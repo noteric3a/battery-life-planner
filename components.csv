@@ -1,4 +1,0 @@
-component,active_ma,sleep_ma,baseline_duty,alternative_duty
-Controller,18,2,0.50,0.50
-Environmental sensor,5,1,0.25,0.25
-Radio,102,2,0.20,0.05

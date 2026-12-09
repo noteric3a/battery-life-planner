@@ -1,9 +1,6 @@
 #!/bin/sh
-# Open the interactive planner from Finder or pass command-line arguments.
 cd "$(dirname "$0")" || exit 1
-for python in .venv/bin/python ../../work/planner-env/bin/python; do
-    if [ -x "$python" ]; then
-        exec "$python" main.py "$@"
-    fi
-done
+if [ -x .venv/bin/python ]; then
+    exec .venv/bin/python main.py "$@"
+fi
 exec python3 main.py "$@"

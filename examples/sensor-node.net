@@ -1,0 +1,6 @@
+(export (version "E")
+  (design (source "sensor-node.kicad_sch"))
+  (components
+    (comp (ref "U1") (value "ESP32-DevKitC-32E"))
+    (comp (ref "U2") (value "BME280"))
+    (comp (ref "D1") (value "WP7113ID"))))
