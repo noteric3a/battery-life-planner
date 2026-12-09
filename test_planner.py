@@ -188,24 +188,53 @@ class GameControls(unittest.TestCase):
             output = Path(directory)
             app = Workbench(pg.display.set_mode((1000, 660)), load_catalog(), output)
 
+            from bench_view import body_rect, xy
+            from wiring import pin_end
+
+            def mouse(kind, pos, button=1):
+                app.event(pg.event.Event(kind, pos=pos, button=button))
+
             def click(x, y):
                 app.manager.update(.01)
                 app.draw()
-                app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(x, y)))
+                mouse(pg.MOUSEBUTTONDOWN, (x, y))
+                mouse(pg.MOUSEBUTTONUP, (x, y))
+
+            def drag(start, end):
+                app.draw()
+                mouse(pg.MOUSEBUTTONDOWN, start)
+                mouse(pg.MOUSEMOTION, end)
+                mouse(pg.MOUSEBUTTONUP, end)
+
+            def connect(a, b):
+                click(*xy(app.bench.end_hole(a)))
+                click(*xy(app.bench.end_hole(b)))
 
             def press(caption):
                 widget = next(b for b in app.dialogs.actions if b.text == caption)
                 app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
 
-            click(100, 358)  # Place ESP32 on the next breadboard page.
-            self.assertEqual(app.board["P3"].label, "ESP32-DevKitC V4")
-            click(542, 317)
-            self.assertEqual(app.pin_ref, "P3")
+            # Drag a sensor onto four separate upper-bank strips.
+            target = body_rect("bme280", (0, 24, 2)).center
+            drag((98, 378), target)
+            self.assertEqual(app.board.wiring.positions["P3"], (0, 24, 2))
+            self.assertNotIn("P3", app.bench.nets.powered)
+            connect(pin_end("P1", "right4"), pin_end("P3", "VDD"))
+            connect(pin_end("P1", "right2"), pin_end("P3", "GND"))
+            self.assertIn("P3", app.bench.nets.powered)
+            connect(pin_end("P1", "left5"), pin_end("P3", "SDA"))  # GP4
+            connect(pin_end("P1", "left6"), pin_end("P3", "SCL"))  # GP5
+            self.assertIn("P3", app.bench.nets.signal_ready)
+            # Repositioning the body retains pin-terminated leads.
+            new = body_rect("bme280", (0, 25, 1)).center
+            drag(target, new)
+            self.assertEqual(app.board.wiring.positions["P3"], (0, 25, 1))
+            self.assertIn("P3", app.bench.nets.signal_ready)
+            click(*body_rect("pico", app.board.wiring.positions["P1"]).center)
+            click(799, 562)
+            self.assertEqual(app.pin_ref, "P1")
             click(895, 132)
-            click(360, 520)  # Return to the first pair of sockets.
-            click(417, 318)
-            self.assertFalse(app.board["P1"].connected)
-            click(682, 342)
+            click(911,563)
             fields = app.dialogs.fields
             fields["Active current (mA)"].set_text("-1")
             press("Save load")
@@ -231,10 +260,10 @@ class GameControls(unittest.TestCase):
             confirm.kill()
             app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=confirm))
             self.assertEqual(list(app.board), ["U1", "U2", "D1"])
-            click(755, 520)
+            click(496, 131)
             self.assertTrue((output / "breadboard.json").is_file())
 
-            click(880, 593)
+            click(880, 608)
             app.advance(2)
             pixels = pg.image.tobytes(app.plot, "RGB")
             click(716, 595)

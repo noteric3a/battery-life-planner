@@ -16,13 +16,14 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 ## Try a circuit
 
-1. Start with the included Pico and red LED. Click a controller drawing or **Pinout** to inspect its headers, onboard LEDs, and debug or programming connections. **Workbench** returns to the circuit.
-2. Click a catalog entry to place another instance. **Edit load** changes its active and sleep current, input rail, and active percentage for each scenario. For a new part, choose **Custom load**. Each socket represents a parallel load. Opening either rail contact removes its draw from both scenarios.
-3. Open **Battery setup** and select a product independently for the baseline and alternative. You can also enter your own capacity, voltage, converter efficiency, and shared target.
-4. Click **Run test**. The twelve-second animation advances through simulated hours. Pause to inspect the remaining Wh. At completion, **Export results** writes the assumptions, per-component budget, scenario runtimes, and chart to a new folder under `results/`.
-5. **Save board** stores both battery configurations, editable components, and jumper states in `results/breadboard.json`. The app reopens it on the next launch. Use `--output-dir` to keep a different collection of runs and its saved circuit.
+1. Drag a part from the catalog onto the breadboard. Its pins snap to holes. Drag its body to move it. Clicking the catalog item and then a location also places it. Use **>** beside **Board** for another 30-column board.
+2. Hover over a pin to see its name. Click the starting pin or hole, then the destination. The gold outline shows the five connected holes in that column and bank. The center channel separates rows A–E from F–J. The upper red and blue rails supply power and return across all pages. Both lower rails start isolated and can be fed with jumpers.
+3. The starter Pico drives the Kingbright LED from **GP15** to **A** through the modeled series resistor. **K** returns to ground. Right-click the green jumper to unplug it, then reconnect GP15 to A to include the LED's duty-cycle draw again. Press **Esc** to cancel an unfinished jumper. A lead attached directly to a pin follows the part. A lead attached to a breadboard hole stays there.
+4. Drag a **Bosch BME280** or **TI TMP117** to four free columns. These bare chips appear on virtual four-pin I²C carriers. Connect Pico **3V3 OUT → VDD**, **GND → GND**, **GP4 → SDA**, and **GP5 → SCL**. Select the sensor body to see its power and data status. Its supply current counts even if the data lines are still open. **SDA/SCL wired** means the two signals reach distinct GPIOs on the same powered controller. Firmware configures those GPIOs and the model assumes the required bus pull-ups and sensor configuration.
+5. Select a part body and choose **Edit load** to set current, voltage and duty cycle. **Pinout** enlarges a controller. Clicking a header label there starts a jumper and returns you to the breadboard.
+6. Choose a pack for each scenario under **Battery setup**, then click **Run test**. The twelve-second animation shows simulated hours. **Export results** saves a report and chart after the run. **Save board** stores positions, pin and hole endpoints, load profiles, and battery settings in `results/breadboard.json`. Previous saves reopen with their original parallel loads and switch states translated to jumpers.
 
-![Pico top-view drawing with the complete header labels and onboard LED](assets/pico-pinout.png)
+![Pico GPIO driving an LED and connected to a four-pin sensor carrier on the solderless breadboard](assets/wired-breadboard.png)
 
 ## Product presets
 
@@ -41,7 +42,7 @@ Three Adafruit 3.7 V lithium-polymer packs supply the battery presets. The selec
 
 Use **Import KiCad**, or drop a file on the workbench. `.kicad_pcb`, KiCad XML netlists (`.xml`), and KiCad netlists (`.net`, XML or S-expression) open directly. Native `.kicad_sch` import uses `kicad-cli sch export netlist` to resolve sheets and component instances. Put KiCad CLI on PATH or use the standard macOS KiCad installation. An exported netlist also works on a computer without KiCad. Try `examples/sensor-node.net` for a three-part example.
 
-The import preview shows the part count and how many need current data before replacing the breadboard. The app matches values and aliases to product profiles and retains reference designators. For an unknown part, choose **Edit load** to assign a preset or enter currents. Unplug parts you intend to exclude. The import uses a component inventory. Review which loads are powered, their input voltages, and whether another preset already includes their consumption. The pinout view documents the hardware. The simulation models average power and does not execute firmware or solve signal nets.
+The import preview shows the part count and how many need current data before replacing the breadboard. The app matches values and aliases to product profiles and retains reference designators. For an unknown part, choose **Edit load** to assign a preset or enter currents. Unplug parts you intend to exclude. The import uses a component inventory. Review which loads are powered, their input voltages, and whether another preset already includes their consumption. Imported parts start with editable power jumpers. The workbench resolves connectivity through the placed pins, breadboard strips, and jumpers. Electrical draw still comes from each profile’s input voltage and current schedule. Firmware behavior, pin voltage limits, and I²C timing require separate hardware checks.
 
 ## How the calculation works
 
@@ -57,7 +58,7 @@ A single effective conversion efficiency covers all modeled rails. The breadboar
 
 ## Code and checks
 
-`power_model.py` contains the calculation. `breadboard.py` converts connected sockets into baseline and alternative lists and calls the same model for both. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
+`power_model.py` contains the calculation. `breadboard.py` uses the powered references from `wiring.py` to build baseline and alternative lists and calls the same model for both. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
 
 ```sh
 .venv/bin/python -m unittest -v
