@@ -82,20 +82,26 @@ class SandboxCircuit(Circuit):
         contacts = (switch.pins,) if not switch_open and "S1" in pins else ()
         super().__init__(level, pins, wires, switch_open=True, contacts=contacts)
 
-    def probe_dc(self, red, black):
-        """Read red minus black on resistor networks and driven logic pins."""
+    def probe_dc(self, red, black=None):
+        """Read red minus black, using the ground rail for a quick hover reading."""
+        hover = black is None
         if self.short:
-            return "Separate the shorted sources before measuring."
+            return "Short circuit" if hover else "Separate the shorted sources before measuring."
         sources = dc_sources(self, self.rows[0].levels)
         # The continuity model knows when LEDs light but cannot resolve voltage
         # inside a nonlinear branch. Stop at driven nodes, which are known.
-        a, b = self.net(red), self.net(black)
+        a, b = self.net(red), self.nodes["-"] if hover else self.net(black)
         if {a, b} & led_branches(self, sources):
+            if hover:
+                return "LED branch • voltage unavailable"
             return "LED branch. Probe a driven pin or a resistor divider instead."
         high, low = solve(self, a, sources), solve(self, b, sources)
         if high is None or low is None:
+            if hover:
+                return "Floating • no reference"
             return "Floating probe. Check that both strips connect to the circuit."
-        return f"{round(high[0] - low[0], 2) or 0:.2f} V"
+        reading = f"{round(high[0] - low[0], 2) or 0:.2f} V"
+        return reading + " to ground" if hover else reading
 
     def check(self):
         if self.short:

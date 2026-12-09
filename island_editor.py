@@ -230,6 +230,11 @@ class BoardEditor:
             return
         self.reset_tools()
 
+    def pin_readout(self, pin):
+        if self.live and pin in self.live.levels:
+            return f"Signal {self.live.levels[pin]}"
+        return ""
+
     def draw_toolbar(self, hover_target):
         c = self.c
         c.button((18, 625, 76, 35), "Undo", self.history)
@@ -259,7 +264,7 @@ class BoardEditor:
         if not self.alert and not self.start and not self.selected and self.moving is None:
             h, wire = hover_target
             idx = board.part_at(self, self.pointer)
-            if wire or (h and not self.message):
+            if wire or h:
                 names = self.circuit.probe(wire[0] if wire else h)
                 if wire:
                     status = f"Wire    {board.address(wire[0])}  to  {board.address(wire[1])}"
@@ -268,10 +273,8 @@ class BoardEditor:
                 status += "    •    " + (
                     "   ·   ".join(names) or ("No pins connected" if wire else "Free strip")
                 )
-                if self.live and names:
-                    value = next((self.live.levels[p] for p in names if p in self.live.levels), None)
-                    if value is not None:
-                        status += f"    •    Signal {value}"
+                if names and (reading := self.pin_readout(names[0])):
+                    status += f"    •    {reading}"
             elif idx is not None:
                 m = self.level.modules[idx]
                 status = f"{m.product or m.label}     •     {'   '.join(m.pins)}     •     Drag to move. Right-click to return."

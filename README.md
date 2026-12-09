@@ -69,7 +69,7 @@ The trainer uses ideal sources, a high-impedance meter and a simplified voltage 
 
 Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
 
-Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a wire to see both endpoints and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
+Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. Use **Probe V** to compare two points. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
 
 **Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Use a green slot to add another part.
 

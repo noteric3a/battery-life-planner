@@ -40,7 +40,7 @@ from island_levels import LESSONS
 from island_meter import FINDINGS, LIVE, PROBES, Probe, meter, readout
 from island_story import Story
 from island_table import draw_table
-from island_trials import TRIALS, observe
+from island_trials import TRIALS, experiment_key, observe, trial_matches
 from island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from island_victory import REVEAL, draw_victory, victory_button
 from meter_bay import MeterBay
@@ -221,6 +221,8 @@ class Campaign(BoardEditor):
         self.bits = dict.fromkeys(self.level.inputs.split(), 0)
         self.past = []
         self.future = []
+        self.experiments = {}
+        self.experiment = None
         self.reset_tools()
         self.update()
 
@@ -282,6 +284,10 @@ class Campaign(BoardEditor):
         return steps[self.stage] if self.stage < len(steps) else None
 
     @property
+    def can_record(self):
+        return "Q0" not in self.bits and trial_matches(self)
+
+    @property
     def ready(self):
         return (
             not self.circuit.error
@@ -320,14 +326,17 @@ class Campaign(BoardEditor):
 
     def update(self, edited=True):
         self.indication = None
-        if edited:
-            self.stage = 0
-            self.probe_index = self.measured = 0
+        # Trials belong to the tested connections. Undoing a stray lead should
+        # restore the observations without rewinding switches, memory or hints.
+        if edited and self.experiment is not None:
+            self.experiments[self.experiment] = self.stage, self.measured, self.probe_index
         self.pins = pin_holes(self.level, self.slots)
         self.circuit = Circuit(self.level, self.pins, self.wires, self.switch_open)
+        if self.number in TRIALS or self.number in PROBES:
+            self.experiment = experiment_key(self.circuit)
+        if edited or self.experiment is None:
+            self.stage, self.measured, self.probe_index = self.experiments.get(self.experiment, (0, 0, 0))
         self.reading = meter(self.circuit, self.probes[self.probe_index])
-        if edited:
-            observe(self)
 
     def snapshot(self):
         return self.wires.copy(), self.slots.copy(), self.pages, self.page, self.repair
@@ -456,23 +465,32 @@ class Campaign(BoardEditor):
     def tick(self):
         self.indication = None
         if self.live is None:
-            self.message = "Separate the outputs before clocking the memory."
-            self.indicate(self.circuit.fault_hole, self.circuit.error)
+            self.show_fault()
             return
         levels = self.live.levels
         state = [p for p in self.bits if p.startswith("Q")]
         missing = next((f"D{p[1:]}" for p in state if f"D{p[1:]}" not in levels), None)
         if missing:
+            if self.circuit.error:
+                self.show_fault()
+                return
             self.message = "Connect the D inputs before tapping Tick."
             self.indicate(
                 self.pins.get(missing), f"The memory needs a signal at {missing} before it can store a bit."
             )
             return
+        old = self.memory_value(self.bits)
         for p in state:
             self.bits[p] = levels["D" + p[1:]]
         self.alert = False
-        self.message = "Tick! The flip-flops captured their D inputs together."
+        new = self.memory_value(self.bits)
+        label = "Count" if len(state) == 2 else "Bit"
+        self.message = f"{label} held at {new}." if new == old else f"{label} changed from {old} to {new}."
         observe(self, tick=True)
+
+    @staticmethod
+    def memory_value(values, prefix="Q"):
+        return values[prefix + "0"] + 2 * values.get(prefix + "1", 0)
 
     def check(self):
         """Run the actual layout once. The board is read-only until the check ends."""
@@ -495,7 +513,9 @@ class Campaign(BoardEditor):
             self.show_fault()
             return
         if self.trial:
-            self.message = "The wiring works! " + self.trial[1]
+            self.message = "The wiring works! " + (
+                "Choose Record setting below Check circuit." if self.can_record else self.trial[1]
+            )
             return
         if not self.ready:
             self.message = "The wiring works! " + self.probes[self.measured + 1].action + " to continue."
@@ -787,8 +807,13 @@ class Campaign(BoardEditor):
             c.box((18, 75, 905, 73), SEA, EDGE)
             c.text("GOAL", 35, 103, 16, MINT, True)
             goal = self.level.goal
-            if self.trial and not self.circuit.error:
-                goal = f"Try it   {self.stage + 1}/{len(TRIALS[i])}     {self.trial[1]}"
+            if self.trial and not self.circuit.error and not self.circuit.bare_leds:
+                action = (
+                    "Already set. Choose Record setting below Check circuit."
+                    if self.can_record
+                    else self.trial[1]
+                )
+                goal = f"Try it   {self.stage + 1}/{len(TRIALS[i])}     {action}"
             if not self.circuit.error and self.measured < len(self.probes) - 1:
                 goal = "Try the meter. " + self.probes[self.measured + 1].action + " and watch the reading."
             wrap(c, goal, (126, 89, 776, 52), 18)
@@ -915,11 +940,17 @@ class Campaign(BoardEditor):
                 pin, value, target = row.first_difference(self.level.outputs)
                 text = f"{pin}={value}   •   Target {target}"
                 color = GOLD
+            elif "Q0" in self.bits:
+                label = "Count" if "Q1" in self.bits else "Bit"
+                text = f"{label} now {self.memory_value(self.bits)}   •   Next tick {self.memory_value(row.levels, 'D')}"
             else:
                 text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, row.actual))
             c.text(text, 955, 559, 15, color, width=296)
             c.button((956, 587, 290, 34), "Truth table  /  live test", self.open_reference)
         c.button((940, 649, 322, 48), "Check circuit   >", self.check, MINT, INK)
+        if self.can_record:
+            c.button((940, 712, 322, 51), "Record setting", self.inputs_changed, GOLD, INK)
+            return
         if self.ready:
             center(c, "Press Enter to test your circuit", (1101, 738), 16, FOAM)
             return

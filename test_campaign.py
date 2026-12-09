@@ -1186,6 +1186,47 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.sandbox.is_lit("A1"))
         self.assertFalse(g.sandbox.save_error)
 
+    def test_sandbox_probe_temporarily_replaces_example_and_replay_messages(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 437))
+
+        def status(pos):
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+            with patch.object(s.c, "text", wraps=s.c.text) as text:
+                self.app.draw()
+                return next(call.args[0] for call in text.call_args_list if call.args[1:3] == (32, 685))
+
+        for replay in (False, True):
+            if replay:
+                self.click(sandbox_library.RUN.center)
+                self.app.advance(10)
+            self.assertEqual(s.mode, "play")
+            message = s.message
+            self.assertTrue(message)
+            output = status(point(s.pins["O1"]))
+            self.assertIn("O1", output)
+            self.assertIn("Signal 0", output)
+            self.assertIn("0.00 V to ground", output)
+            self.assertEqual(status((0, 0)), message)
+        for j in (0, 1):
+            self.click(sandbox_library.button_rect(j).center)
+        self.assertIn("5.00 V to ground", status(point(s.pins["O1"])))
+        self.assertIn("voltage unavailable", status(point(s.pins["A1"])))
+
+    def test_sandbox_hover_tracks_divider_changes_and_floating_contacts(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 523))
+        self.assertEqual(s.pin_readout("T1"), "2.50 V to ground")
+        self.click(sandbox_library.card("r220").center)
+        self.click(block(2).center)
+        self.assertEqual(s.pin_readout("T1"), "3.00 V to ground")
+        self.click((55, 642))
+        self.assertEqual(s.pin_readout("T1"), "2.50 V to ground")
+        self.click((220, 642))
+        self.assertIn("Floating", s.pin_readout("T1"))
+
     def test_sandbox_meter_follows_live_inputs(self):
         s = self.open_sandbox()
         self.click((565, 34))
@@ -1312,6 +1353,85 @@ class CampaignChecks(unittest.TestCase):
         self.click(STOPS[1])
         self.assertTrue(g.installing)
         self.assertEqual(g.hints, 0)
+
+    def test_undo_extra_wire_keeps_finished_experiments_and_live_inputs(self):
+        g = self.g
+        for i in (3, 8, 20, 23):
+            with self.subTest(level=i):
+                g.begin(i)
+                self.place_wires(i)
+                for row in range(2):
+                    self.click(point(hole(0, 0, row)))
+                for _ in g.probes[1:]:
+                    self.click((1101, 603))
+                self.demonstrate()
+                self.check_circuit()
+                self.assertEqual(g.mode, "confirm")
+                self.click((480, 503))
+                before = g.bits.copy(), g.switch_open, g.stage, g.measured, g.probe_index
+                for x in (52, 139, 52):
+                    self.click((x, 641))
+                    self.assertEqual((g.bits, g.switch_open, g.stage, g.measured, g.probe_index), before)
+                    self.assertTrue(g.ready)
+                self.check_circuit()
+                self.assertEqual((g.mode, g.rating), ("win", 3))
+
+    def test_experiment_credit_requires_the_same_valid_connections(self):
+        g = self.g
+        g.begin(8)
+        self.place_wires(8)
+        self.demonstrate()
+        g.hints = 1
+        for pin in ("+", "-"):
+            self.click(point(g.pins[pin]))
+        self.assertTrue(g.circuit.short)
+        self.assertFalse(g.ready)
+        self.assertEqual(g.stage, 0)
+        self.click((52, 641))
+        self.assertTrue(g.ready)
+        self.assertEqual(g.hints, 1)
+        g.wires = dict.fromkeys(build(g.pins, "A P2, B P1, P L, K R1, R2 -"), "Auto")
+        g.update()
+        self.assertFalse(g.circuit.error)
+        self.assertEqual(g.stage, 0)
+        g.begin(8)
+        self.place_wires(8)
+        self.assertEqual(g.stage, 0)
+
+    def test_preselected_input_needs_an_observation_and_tick_needs_a_clock_edge(self):
+        g = self.g
+        for i in (3, 8, 20):
+            g.begin(i)
+            self.click((1171, 44))
+            if i == 3:
+                self.click((1100, 550))
+            else:
+                self.click((985, 530))
+                if i == 8:
+                    self.click((1061, 530))
+            self.place_wires(i)
+            self.assertEqual(g.stage, 0)
+            self.assertEqual(g.can_record, i != 20)
+            self.click((1100, 739))
+            if i == 20:
+                self.assertEqual(g.stage, 0)
+                self.click((1140, 530))
+                self.assertEqual(g.bits["Q0"], 1)
+            self.assertEqual(g.stage, 1)
+
+    def test_tick_reports_missing_upstream_signal_without_overwriting_memory(self):
+        g = self.g
+        for i, missing in ((18, "N1"), (19, "X1"), (20, "V")):
+            g.begin(i)
+            self.place_wires(i)
+            self.click((985, 530))
+            self.click((1140, 530))
+            before = g.bits.copy()
+            g.remove(next(w for w in g.wires if g.pins[missing] in w))
+            self.click((1140, 530))
+            self.assertEqual(g.bits, before)
+            self.assertEqual(g.message, g.circuit.error)
+            self.assertEqual(g.indication[0], point(g.pins[missing]))
 
     def test_autosave_trials_and_readings(self):
         g = self.g

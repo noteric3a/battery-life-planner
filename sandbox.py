@@ -145,8 +145,17 @@ class Sandbox(BoardEditor):
         self.switch_open = self.switch_open and "switch" in self.keys
         self.pins = pin_holes(self.level, self.slots)
         self.circuit = SandboxCircuit(self.level, self.pins, self.wires, self.switch_open, self.bits)
+        self.hover_volts = {}
         if self.tips and len(self.tips) == 2:
             self.manual_reading = self.circuit.probe_dc(*self.tips)
+
+    def pin_readout(self, pin):
+        # Contacts on one strip share a reading until the build or an input changes.
+        node = self.circuit.nodes[pin]
+        if node not in self.hover_volts:
+            self.hover_volts[node] = self.circuit.probe_dc(self.pins[pin])
+        signal = super().pin_readout(pin)
+        return "    •    ".join(filter(None, (signal, self.hover_volts[node])))
 
     def touch_meter(self, h):
         if len(self.tips) == 2:
@@ -426,7 +435,7 @@ class Sandbox(BoardEditor):
         else:
             tip = "Build anything from the parts library. Try an example, or drag a part to a green slot to get started."
             if self.keys or self.wires:
-                tip = "The top rails on board 1 supply 5 V and ground. Click two contacts to wire them. Run the circuit to trace the signals."
+                tip = "Board 1 supplies 5 V and ground on its top rails. Click two contacts to wire them. Hover over a pin to see its voltage."
             if self.pending:
                 tip = "Choose a green space for the new part. Add more copies from the library or press Esc to cancel."
                 if self.swap_targets():
