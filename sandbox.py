@@ -193,6 +193,9 @@ class Sandbox(BoardEditor):
         return self.circuit.rows[0] if self.circuit.rows else None
 
     def toggle(self, pin):
+        # A quick undo or right-click can remove a control before it redraws.
+        if pin not in self.bits:
+            return
         if self.tips is None:
             self.reset_tools()
         self.record()
@@ -200,6 +203,8 @@ class Sandbox(BoardEditor):
         self.update()
 
     def show_truth_table(self):
+        if not self.bits:
+            return
         if self.circuit.short:
             self.show_fault()
             return
@@ -223,6 +228,8 @@ class Sandbox(BoardEditor):
         self.return_to_board()
 
     def flip_switch(self):
+        if "switch" not in self.keys:
+            return
         if self.tips is None:
             self.reset_tools()
         self.record()
@@ -422,7 +429,8 @@ class Sandbox(BoardEditor):
         return False
 
     def open_panel(self, mode):
-        self.reset_tools()
+        # Browsing help or canceling a replacement should leave both probes
+        # and any unfinished wire in place. replace_board resets them on commit.
         self.mode = mode
         self.c.targets.clear()
 
@@ -443,6 +451,8 @@ class Sandbox(BoardEditor):
         self.leave()
 
     def event(self, event):
+        if not self.accept_event(event):
+            return
         if event.type == pg.MOUSEMOTION:
             self.pointer = event.pos
             return
@@ -468,6 +478,7 @@ class Sandbox(BoardEditor):
         self.autosave()
 
     def draw(self):
+        self.drawn_mode = self.mode
         c = self.c
         if self.mode == "controls":
             c.screen.blit(seascape(PIER), (0, 0))

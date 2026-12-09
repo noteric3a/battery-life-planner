@@ -143,7 +143,7 @@ class DockGuide:
         return Step(
             number,
             "Move a part" if placed else "Place a part",
-            f"Drop the {name} on any green slot, or click a slot to place it. Press Esc to cancel.",
+            f"Drop the {name} on a green slot or click one to place it. Right-click the board to cancel.",
             why,
             "Pick up a part by its body. Right-click to return it to the library. Wires stay in their original holes.",
             board.block(choice),
@@ -162,7 +162,7 @@ class DockGuide:
             return Step(
                 5,
                 "Edit a wire",
-                "Choose a color below the board to recolor this wire. Press Esc to deselect it.",
+                "Choose a color below the board to recolor this wire. Click the empty board edge to deselect it.",
                 "Color helps you follow the path. It never changes which holes connect.",
                 "Right-click a wire to remove it. If it overlaps a hole, Shift-click the wire and press Delete.",
                 pg.Rect(384, 627, 339, 30),
@@ -220,7 +220,7 @@ class DockGuide:
             return Step(
                 5,
                 "Let go",
-                "Press Esc to cancel the loose wire. Start again at a gold ring.",
+                "Right-click the board or press Esc to cancel the loose wire. Then start again at a gold ring.",
                 "The first click starts a jumper. Your second click sets its other end.",
                 "You can start at either end. An unfinished wire won't change the circuit.",
             )
@@ -238,7 +238,7 @@ class DockGuide:
             "Use the round pins or the holes on their strips. A is the LED's positive leg. K is its return."
         )
         if "+" in pair:
-            why = "The top red rail on B1 supplies power. Its holes are connected, so any gold ring on that rail works."
+            why = "The top red rail on B1 supplies power. Its holes are connected, so any hole on that rail works."
         if "-" in pair:
             why = "The blue rail at the top is the return. Power needs a way back for current to flow."
         return Step(
@@ -246,7 +246,7 @@ class DockGuide:
             f"Wire {4 - len(missing)} of 3",
             action,
             why,
-            f"Click {a} and then {b}. Choose a wire color below the board or leave Auto on. Esc cancels the first click.",
+            f"Click {a} and then {b}. Choose a color or leave Auto on. Right-click the board to cancel a loose wire.",
             pin=target,
         )
 
@@ -258,8 +258,15 @@ def draw_objective(g, step):
     for i in range(6):
         c.box((35 + 22 * i, 122, 18, 6), MINT if i < step.number else EDGE)
     action = step.action
-    if g.indication:
-        action = "Follow my fin and read the tip below the board. Press Esc to return to the walkthrough."
+    if g.indication and g.moving is not None:
+        action = "That slot is taken. Click another green slot or right-click the board to cancel."
+    elif g.indication and g.start:
+        if step.pin:
+            action += " Right-click the board to cancel."
+    elif g.indication:
+        action = (
+            "Follow my fin and read the tip below the board. Click the empty board edge to dismiss the tip."
+        )
     wrap(c, action, (187, 88, 714, 51), 18)
 
 

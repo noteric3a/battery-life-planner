@@ -14,6 +14,27 @@ from wiring import normalized_wire, strip
 
 
 class BoardEditor:
+    drawn_mode = None
+
+    def accept_event(self, event):
+        """Ignore clicks through a closing dialog and abandon interrupted drags."""
+        if event.type == pg.MOUSEBUTTONDOWN and self.mode != self.drawn_mode:
+            return False
+        if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
+            self.pointer = (-1, -1)
+        if self.mode != "play" or self.drag is None:
+            return True
+        # A release outside the window can be lost. A click-to-place
+        # selection has no physical drag and survives moving the mouse.
+        if (
+            event.type == pg.WINDOWFOCUSLOST
+            or (event.type == pg.MOUSEMOTION and not getattr(event, "buttons", (1,))[0])
+            or (event.type == pg.MOUSEBUTTONDOWN and event.button == 1)
+        ):
+            self.cancel_move()
+            self.message = "Drag canceled. Your parts and wires are unchanged."
+        return True
+
     @property
     def now(self):
         return 0 if self.c.reduced_motion else self.time
@@ -41,6 +62,8 @@ class BoardEditor:
         self.future.clear()
 
     def set_page(self, page):
+        if not 0 <= page <= self.pages:
+            return
         self.indication = None
         self.alert = False
         if page == self.pages:
@@ -188,10 +211,14 @@ class BoardEditor:
     def toggle_meter(self):
         active = self.tips is not None
         self.reset_tools()
+        # Clear wires and Clear tips occupy the same spot in different tools.
+        self.c.targets.clear()
         if not active:
             self.tips = []
 
     def clear_tips(self):
+        if self.tips is None:
+            return
         self.tips = []
         self.manual_reading = None
 
@@ -235,6 +262,15 @@ class BoardEditor:
         if i is not None and self.start:
             self.message = "That's the part body. Click a round pin or any exposed hole in its strip."
             self.alert = True
+            if dock := getattr(self, "dock", None):
+                # A nearby pin can be the wrong end, or even on the wrong part.
+                step = dock.next_step()
+                if step.pin:
+                    self.indicate(
+                        self.pins[step.pin],
+                        "Your first end is still in place. Click here or another hole on this strip.",
+                    )
+                return
             pins = (self.pins[p] for p in self.level.modules[i].pins)
             nearest = min(pins, key=lambda h: pg.Vector2(pos).distance_squared_to(board.point(h)))
             self.indicate(nearest, "These round pins are the contacts. Pick the one you want to wire.")
@@ -271,10 +307,11 @@ class BoardEditor:
             c.button((185, 625, 87, 35), "Clear", self.clear)
             c.text("Wire color" if not self.selected else "Recolor", 294, 633, 15, FOAM)
             palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
-        c.button((736, 625, 35, 35), "<", partial(self.set_page, max(0, self.page - 1)))
+        # Undo or another click can change the page count before the next frame.
+        c.button((736, 625, 35, 35), "<", lambda: self.set_page(max(0, self.page - 1)))
         center(c, f"B{self.page + 1}/{self.pages}", (808, 643), 16)
-        c.button((844, 625, 35, 35), ">", partial(self.set_page, min(self.pages - 1, self.page + 1)))
-        c.button((886, 625, 36, 35), "+", partial(self.set_page, self.pages))
+        c.button((844, 625, 35, 35), ">", lambda: self.set_page(min(self.pages - 1, self.page + 1)))
+        c.button((886, 625, 36, 35), "+", lambda: self.set_page(self.pages))
         status = "Click two holes to wire. Click a wire to recolor it. Right-click to remove it."
         if self.message:
             status = self.message
@@ -286,7 +323,7 @@ class BoardEditor:
                 here = next(h for h in self.selected if h[1] == self.page)
                 status = f"Selected at {board.address(here)}. Click its number to follow the wire. Esc deselects."
         if self.moving is not None:
-            status = "Choose a green slot. Jumpers stay in their holes. Esc cancels."
+            status = "Choose a green slot. Jumpers stay in their holes. Right-click the board or press Esc to cancel."
         if self.alert and self.message:
             status = self.message
         if self.installing and not (self.message or self.start or self.selected or self.moving is not None):
@@ -350,6 +387,7 @@ class BoardEditor:
             self.check()
 
     def drop_part(self, event):
+        self.pointer = event.pos
         if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(event.pos) > 5**2:
             slot = board.slot_at(event.pos, self.page, True)
             if slot is None:

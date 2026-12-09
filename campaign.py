@@ -600,6 +600,8 @@ class Campaign(BoardEditor):
         self.win_started = min(self.win_started, self.time - REVEAL)
 
     def event(self, event):
+        if not self.accept_event(event):
+            return
         if self.mode == "sandbox":
             self.sandbox.event(event)
             return
@@ -659,6 +661,7 @@ class Campaign(BoardEditor):
             self.c.hit(event.pos)
 
     def draw(self):
+        self.drawn_mode = self.mode
         self.c.targets.clear()
         self.c.screen.fill(DEEP)
         if self.mode == "story":

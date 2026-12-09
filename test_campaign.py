@@ -1058,6 +1058,101 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "sandbox")
         return g.sandbox
 
+    def press_before_redraw(self, pos, button=1):
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.app.event(pg.event.Event(kind, pos=pos, button=button))
+
+    def test_quick_undo_then_add_board_keeps_campaign_and_sandbox_saves_valid(self):
+        self.g.path.write_text('{"0":0}')
+        g = self.reopen_island()
+        g.begin(1)
+        g.place_all()
+        for sandbox in (False, True):
+            with self.subTest(sandbox=sandbox):
+                editor = self.open_sandbox() if sandbox else g
+                if sandbox:
+                    self.click((800, 109))
+                self.click((904, 643))
+                self.app.draw()
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=pg.KMOD_CTRL))
+                self.assertEqual((editor.page, editor.pages), (0, 1))
+                self.press_before_redraw((904, 643))
+                self.assertEqual((editor.page, editor.pages), (1, 2))
+                saved = editor.snapshot()
+                g = self.reopen_island()
+                if sandbox:
+                    self.click((990, 34))
+                    self.assertEqual(g.sandbox.snapshot(), saved)
+                else:
+                    g.choose(1)
+                    self.assertEqual(g.snapshot(), saved)
+
+    def test_removed_sandbox_inputs_ignore_stale_clicks_without_losing_redo(self):
+        s = self.open_sandbox()
+        for key, controls in (
+            ("button", (sandbox_library.button_rect(0), sandbox_library.TRUTH)),
+            ("switch", (sandbox_library.SWITCH,)),
+        ):
+            self.click(sandbox_library.card(key).center)
+            self.click(block(2).center)
+            self.app.draw()
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=pg.KMOD_CTRL))
+            for control in controls:
+                self.press_before_redraw(control.center)
+            self.assertEqual((s.keys, s.bits, s.mode), ([], {}, "play"))
+            self.click((139, 643))
+            self.assertEqual(s.keys, [key])
+            self.click(block(2).center, 3)
+            self.press_before_redraw(controls[0].center)
+            self.assertEqual(s.keys, [])
+
+    def test_double_click_does_not_start_a_wire_under_a_closing_panel(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((780, 256))
+        self.press_before_redraw((780, 256))
+        self.assertEqual(s.mode, "play")
+        self.assertIsNone(s.start)
+        # Once rendered, rapid clicks on the board must still place a wire.
+        self.app.draw()
+        wire = normalized_wire(hole(0, 26, 0), hole(0, 28, 0))
+        for end in wire:
+            self.press_before_redraw(point(end))
+        self.assertIn(wire, s.wires)
+
+    def test_sandbox_cancel_preserves_the_experiment_and_confirm_clears_it(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        before = s.tips.copy(), s.manual_reading, s.path.read_bytes(), len(s.past)
+        for x, mode, back in (
+            (740, "controls", (1050, 90)),
+            (860, "reset", (650, 524)),
+            (610, "examples", (650, 616)),
+        ):
+            self.click((x, 34))
+            self.assertEqual(s.mode, mode)
+            self.click(back)
+            self.assertEqual(s.mode, "play")
+            self.assertEqual((s.tips, s.manual_reading, s.path.read_bytes(), len(s.past)), before)
+        self.click((495, 35))
+        self.click(point(s.pins["T1"]))
+        self.click((740, 34))
+        self.click((1050, 90))
+        self.assertEqual(s.start, s.pins["T1"])
+        self.click((860, 34))
+        self.click((640, 446))
+        self.assertEqual((s.start, s.tips, s.keys, s.wires), (None, None, [], {}))
+
+    def test_quick_meter_toolbar_click_cannot_clear_the_wiring(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        before = s.snapshot()
+        for measuring in (False, True):
+            self.click((495, 35))
+            self.press_before_redraw((220, 642))
+            self.assertEqual(s.tips is not None, measuring)
+            self.assertEqual(s.snapshot(), before)
+
     def test_sandbox_unlocks_on_level_five_victory_not_entry(self):
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()
