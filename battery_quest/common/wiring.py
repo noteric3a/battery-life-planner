@@ -13,6 +13,7 @@ HARDWARE = json.loads((DATA / "hardware.json").read_text(encoding="utf-8"))
 BOARDS, BATTERIES = HARDWARE["boards"], HARDWARE["batteries"]
 MODULES = HARDWARE["modules"]
 LOGIC = HARDWARE["logic"]
+IC_ART = frozenset(("ic", "ic_dip", "ic_smd", "ic_grid"))
 COLUMNS = 30
 WIRE_COLORS = {"Red": "#dd473d", "Orange": "#ec8418", "Yellow": "#f5ca26", "Green": "#129569",
                "Blue": "#257fc9", "Violet": "#9550c7", "Pink": "#e45497", "Black": "#202936"}
@@ -33,8 +34,8 @@ FLASH = {"D2 / GPIO9", "D3 / GPIO10", "CMD / GPIO11", "D1 / GPIO8", "D0 / GPIO7"
 
 
 def art_of(socket):
-    """Get the footprint key, falling back to an empty key for unknown parts."""
-    return getattr(socket.profile, "art", "")
+    """Get the modeled footprint or the saved icon for an imported chip."""
+    return getattr(socket.profile, "art", "") or socket.art_hint
 
 
 @dataclass(frozen=True)
