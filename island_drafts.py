@@ -30,6 +30,13 @@ def valid_slots(level, slots, pages):
     return True
 
 
+def valid_progress(i, data):
+    limit = len(PROBES.get(i, (None,)))
+    return index(data["stage"], len(TRIALS.get(i, ())) + 1) and all(
+        index(data[k], limit) for k in ("probe_index", "measured")
+    )
+
+
 def valid(i, data):
     level = ALL_LEVELS[i]
     try:
@@ -50,8 +57,7 @@ def valid(i, data):
             and (not data["repair"] or i >= FIRST_LAB)
             and index(data["hints"], 3)
             and index(data["shown_hint"], data["hints"] + 1)
-            and index(data["stage"], len(TRIALS.get(i, ())) + 1)
-            and all(index(data[k], len(PROBES.get(i, (None,)))) for k in ("probe_index", "measured"))
+            and valid_progress(i, data)
             and isinstance(data["bits"], dict)
             and set(data["bits"]) == set(level.inputs.split())
             and all(index(v, 2) for v in data["bits"].values())
@@ -81,6 +87,7 @@ def capture(g):
         "bits": g.bits.copy(),
         "hints": g.hints,
         "shown_hint": g.shown_hint,
+        "hint_page": g.hint_page,
         "stage": g.stage,
         "probe_index": g.probe_index,
         "measured": g.measured,
@@ -88,6 +95,26 @@ def capture(g):
         "practiced": bool(g.dock and g.dock.practiced),
         "practice": practice,
     }
+
+
+def restore_check(g, check):
+    """Only the same valid groups of connected pins can reclaim observations after a repair."""
+    if not isinstance(check, dict):
+        return
+    try:
+        groups = check["groups"]
+        if not valid_progress(g.number, check) or not isinstance(groups, list):
+            return
+        if not all(isinstance(group, list) and group for group in groups):
+            return
+        pins = [pin for group in groups for pin in group]
+        if len(pins) != len(g.level.pins) or set(pins) != set(g.level.pins):
+            return
+        key = frozenset(frozenset(group) for group in groups)
+        g.experiments[key] = check["stage"], check["measured"], check["probe_index"]
+    except (KeyError, TypeError):
+        # A damaged optional checkpoint must not discard the actual board.
+        return
 
 
 def restore_practice(g, data):
@@ -128,7 +155,20 @@ class Drafts:
     def save(self, game):
         i = game.number
         data = None if game.won else capture(game)
-        if self.boards.get(i) == data and not self.error:
+        previous = self.boards.get(i)
+        if data:
+            # Keep one tested circuit while a wiring edit temporarily breaks it.
+            # Current switch settings, memory bits and hint costs belong to the live board.
+            if game.experiment is not None and (game.stage or game.measured):
+                data["last_check"] = {
+                    "groups": sorted(sorted(group) for group in game.experiment),
+                    "stage": game.stage,
+                    "measured": game.measured,
+                    "probe_index": game.probe_index,
+                }
+            elif previous and "last_check" in previous:
+                data["last_check"] = previous["last_check"]
+        if previous == data and not self.error:
             return
         self.boards.pop(i, None)
         if data:
@@ -154,10 +194,13 @@ class Drafts:
         g.bits.update(data["bits"])
         g.switch_open = data["switch_open"]
         g.hints, g.shown_hint = data["hints"], data["shown_hint"]
+        page = data.get("hint_page")
+        g.hint_page = page if index(page, len(g.hint_pages)) else 0
         g.stage = data["stage"]
         g.probe_index, g.measured = data["probe_index"], data["measured"]
         if g.dock:
             restore_practice(g, data)
+        restore_check(g, data.get("last_check"))
         g.update(edited=False)
         g.message = "Build restored." if g.dock else "Build restored. Undo starts here."
         return True

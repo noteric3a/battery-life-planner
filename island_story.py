@@ -145,7 +145,7 @@ class Story:
         n = g.number
         self.region = g.story_region
         if kind == "hint":
-            self.lines = (g.speech(),)
+            self.lines = g.hint_pages
         elif kind == "finale":
             self.lines = FINALE
         elif n >= FIRST_LAB:
@@ -222,6 +222,8 @@ class Story:
         c.box((x + 42, 199, 351, 53), DEEP)
         center(c, g.guide.upper(), (x + 217, 227), 16 if g.guide == dancer.NAME else 18, SUN, True)
         if self.kind == "hint":
+            if len(self.lines) > 1:
+                c.text("Use < and > below the board to review each step.", x + 45, 258, 16, INK)
             c.text(f"Hint {g.hints}", x + 508, 255, 18, INK)
         wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)
         for j in range(len(self.lines)):

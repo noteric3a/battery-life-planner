@@ -43,6 +43,8 @@ After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold 
 
 In Logic Lagoon levels 12–14, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
 
+**Practice a clock tick.** In levels 18–20, the mint outline shows which control to try next. Changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
+
 **Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
 **Meet your guides.** Tralalero Tralala leads the pier and Logic Lagoon. In World 3, **Ballerina Coppachina** takes over for levels 15–20. Follow her from Chip Cove to Memory Point as she shows how a chip follows an input, how a flip-flop holds a pose between clock ticks, and how two bits guide the ferry home.

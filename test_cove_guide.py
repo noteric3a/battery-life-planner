@@ -74,6 +74,46 @@ class CoveGuideChecks(unittest.TestCase):
                 g.visit(island)
                 self.assert_guide(name)
 
+    def test_lighthouse_wiring_pages_share_one_hint_and_can_be_reviewed_after_restart(self):
+        g = self.game
+        g.begin(20)
+
+        def click(x, y):
+            g.draw()
+            g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(x, y), button=1))
+
+        click(1080, 484)
+        self.assertEqual(len(g.story.lines), 1)
+        click(1140, 50)
+        click(1080, 484)
+        pages = g.story.lines
+        self.assertEqual(len(pages), 4)
+        for i in range(len(pages)):
+            self.assertEqual(g.story.page, i)
+            click(601, 539)
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.speech(), pages[0])
+        self.assertEqual((g.hints, g.rating), (2, 1))
+
+        g = Campaign(Console(self.screen), g.path.parent, lambda: None)
+        g.begin(20)
+        self.assertTrue(g.drafts.restore(g))
+        for text in pages:
+            self.assertEqual(g.speech(), text)
+            click(893, 747)
+        self.assertEqual(g.speech(), g.level.dialogue)
+        click(41, 747)
+        self.assertEqual(g.speech(), pages[-1])
+        g = Campaign(Console(self.screen), g.path.parent, lambda: None)
+        g.begin(20)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual(g.speech(), pages[-1])
+        click(1080, 484)
+        self.assertEqual(g.mode, "story")
+        self.assertEqual(g.story.lines, pages)
+        click(1140, 50)
+        self.assertEqual((g.hints, g.rating), (2, 1))
+
     def test_lesson_scenery_follows_the_stop_and_respects_reduced_motion(self):
         g = self.game
         g.visit(3)

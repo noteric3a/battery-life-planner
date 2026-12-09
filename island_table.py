@@ -31,6 +31,8 @@ def draw_table(g):
 
     if g.number == 13:
         note = "Choose a row to try it. Read L1 then L0. Binary 01 is one crate and 10 is two."
+    elif g.number == 20:
+        note = "Q1 Q0 is the count now. L1 L0 shows it. Tick copies the next count, D1 D0, into Q."
     elif memory:
         note = "Q holds the stored bits. Press Tick on the board to copy D into Q."
     else:

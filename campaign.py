@@ -40,7 +40,7 @@ from island_levels import LESSONS
 from island_meter import FINDINGS, LIVE, PROBES, Probe, meter, readout
 from island_story import Story
 from island_table import draw_table
-from island_trials import TRIALS, experiment_key, observe, trial_matches
+from island_trials import TRIALS, clock_action, experiment_key, observe, trial_matches
 from island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from island_victory import REVEAL, draw_victory, victory_button
 from meter_bay import MeterBay
@@ -218,6 +218,7 @@ class Campaign(BoardEditor):
         self.page = 0
         self.hints = 0
         self.shown_hint = 0
+        self.hint_page = 0
         self.bits = dict.fromkeys(self.level.inputs.split(), 0)
         self.past = []
         self.future = []
@@ -408,9 +409,13 @@ class Campaign(BoardEditor):
         pin = (step or self.dock.next_step()).pin
         return {strip(self.pins[pin])} if pin else set()
 
+    @property
+    def hint_pages(self):
+        return self.level.hints[self.shown_hint - 1].splitlines() if self.shown_hint else ()
+
     def speech(self):
         if self.shown_hint:
-            return self.level.hints[self.shown_hint - 1]
+            return self.hint_pages[self.hint_page]
         if self.number in FINDINGS and self.ready:
             return FINDINGS[self.number]
         if self.tips is not None:
@@ -423,12 +428,18 @@ class Campaign(BoardEditor):
 
     def review(self, direction):
         self.indication = None
-        self.shown_hint = (self.shown_hint + direction) % (self.hints + 1)
+        # Include the original dialogue, then each page of hints already purchased.
+        pages = [(0, 0)]
+        for tip, text in enumerate(self.level.hints[: self.hints], 1):
+            pages.extend((tip, page) for page, _ in enumerate(text.splitlines()))
+        i = pages.index((self.shown_hint, self.hint_page))
+        self.shown_hint, self.hint_page = pages[(i + direction) % len(pages)]
 
     def hint(self):
         self.indication = None
         self.hints = min(2, self.hints + 1)
         self.shown_hint = self.hints
+        self.hint_page = 0
         self.tell(kind="hint")
         self.message = ""
         self.alert = False
@@ -849,7 +860,10 @@ class Campaign(BoardEditor):
             image = dancer.sprite(dancer.IDLE, 44)
             c.screen.blit(image, image.get_rect(center=(41, 748)))
         if self.shown_hint and not self.indication:
-            center(c, f"Tip {self.shown_hint}", (108, 748), 15, SUN, True)
+            label = f"Tip {self.shown_hint}"
+            if len(self.hint_pages) > 1:
+                label += f"   {self.hint_page + 1}/{len(self.hint_pages)}"
+            center(c, label, (115, 748), 15, SUN, True)
         else:
             for line, name in enumerate(self.guide.split()):
                 center(c, name, (118 if is_dancer else 108, 738 + 20 * line), 15, SUN, True)
@@ -869,6 +883,7 @@ class Campaign(BoardEditor):
 
     def draw_instruments(self, step):
         c = self.c
+        clock_step = None
         c.box((940, 411, 322, 226), SEA, EDGE)
         if self.number:
             stars(c, 1008, 439, 13, self.rating if self.ready else 3 - self.hints)
@@ -878,6 +893,8 @@ class Campaign(BoardEditor):
                 c.button((956, 465, 290, 36), "Ask for a hint   •   −1 star", self.hint, GOLD, INK)
             elif self.level.networks and self.number < FIRST_LAB:
                 c.button((956, 465, 290, 36), "View schematic", self.open_reference)
+            elif "\n" in self.level.hints[-1]:
+                c.button((956, 465, 290, 36), "Review wiring steps   •   Free", self.hint)
             else:
                 center(c, "Use < and > to review hints", (1101, 483), 15, GOLD)
         if self.level.networks:
@@ -926,6 +943,10 @@ class Campaign(BoardEditor):
                 )
             if "Q0" in self.bits:
                 c.button((1110, 514, 77, 35), "Tick", self.tick, GOLD, INK)
+                if self.trial and not self.circuit.error and not self.circuit.bare_leds:
+                    pin, clock_step = clock_action(self.bits, self.trial[0])
+                    x, width = (1110, 77) if pin == "Tick" else (956 + tuple(self.bits).index(pin) * 76, 68)
+                    pg.draw.rect(c.screen, MINT, (x - 3, 511, width + 6, 41), 2)
             row = self.live
             color = FOAM
             if self.circuit.short:
@@ -972,6 +993,8 @@ class Campaign(BoardEditor):
             text = "Place all the parts"
         elif self.number >= FIRST_LAB:
             text = "Try the meter above" if not self.circuit.error else "Lab drawing is free to open"
+        elif clock_step:
+            text = "Next step    •    " + clock_step
         elif self.trial and not self.circuit.error:
             text = "Try the goal above"
         else:

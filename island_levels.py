@@ -307,7 +307,7 @@ LESSONS = (
         "Boot camp",
         "Power the microcontroller and make its output E mirror A on the beacon.",
         "Give the chip power at V and a return at G. Its program copies input I to output E. Try turning A on and off.",
-        "A chip needs power and a return before its pins work. The other modules already have power.",
+        "Power V and ground G first. The button supplies its own signal. The LED needs a resistor and a path to minus.",
         "Connect + to V, minus to G, A to I and E to L. Return K to R1 and R2 to minus.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
         "A",
@@ -339,7 +339,7 @@ LESSONS = (
     digital(
         "Keep a bit",
         "Store the opposite of A on each clock tick. L must show the current stored bit Q0.",
-        "D0 is the next pose. Q0 is the one we hold. Change A, then press Tick to copy D0 into Q0. Watch the light.",
+        "D0 is the next bit. Q0 is the bit we hold. Change A, then press Tick to copy D0 into Q0. Watch the light.",
         "Invert A before the memory. Read the light from Q0, not from the changing input.",
         "Wire A to N1, N to D0 and Q0 to L. Return K to R1 and R2 to minus. Try Tick with A off.",
         (button, inv, memory, *light),
@@ -360,10 +360,13 @@ LESSONS = (
     ),
     digital(
         "Lighthouse FSM",
-        "Count 0, 1, 2, 3, then 0 on Tick when A is on and B is off. Otherwise hold. Show Q0 on L0 and Q1 on L1.",
+        "Count 0, 1, 2, 3, then 0 on Tick when A is on and B is off. Otherwise hold. Show Q1 on L1 and Q0 on L0.",
         "Count with me! Q0 is worth one and Q1 is worth two. The chip gives the go signal E when I is on and J is off.",
-        "Power V and G. Use A and B for I and J. Toggle Q0 with E. Toggle Q1 only when E and Q0 are both high.",
-        "Q0 to L0, Q1 to L1. D0 = E XOR Q0. D1 = (E AND Q0) XOR Q1. Wire K0 to R1, K1 to U1, R2 and U2 to minus.",
+        "Power the chip. E tells us to count. Flip Q0 whenever E is high. Flip Q1 only when E and Q0 are both high.",
+        "Power the chip. Wire + to V and − to G. Connect A to I and B to J. E goes high when only A is on.\n"
+        "Use XOR X for the ones bit. Wire E to X1 and Q0 to X2. Connect X to D0 so each count flips Q0.\n"
+        "For the carry, also wire E to P1 and Q0 to P2. Connect Q1 to Y1, P to Y2 and Y to D1. Q1 flips on Tick if P is high.\n"
+        "Light the beacons. Wire Q0 to L0, K0 to R1 and R2 to −. Then wire Q1 to L1, K1 to U1 and U2 to −.",
         (
             buttons,
             cpu,
@@ -374,8 +377,8 @@ LESSONS = (
             part("XOR", "Y1 Y2 Y", "XOR"),
             part("D flip-flop", "D1 Q1"),
         ),
-        "A B Q0 Q1",
-        "L0 L1 D0 D1",
-        "0000 0101 1010 1111 0000 0101 1010 1111 0010 0111 1001 1100 0000 0101 1010 1111",
+        "A B Q1 Q0",
+        "L1 L0 D1 D0",
+        "0000 0101 1010 1111 0000 0101 1010 1111 0001 0110 1011 1100 0000 0101 1010 1111",
     ),
 )

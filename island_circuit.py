@@ -398,6 +398,11 @@ class Circuit:
         pin, actual, target = row.first_difference(self.lesson.outputs)
         names = self.lesson.inputs.split()
         inputs = ", ".join(f"{p}={bit}" for p, bit in zip(names, row.inputs))
+        if "J" in self.nodes and self.nodes["I"] == self.nodes["B"] and self.nodes["J"] == self.nodes["A"]:
+            return self.pin_error(
+                "I",
+                f"{inputs} gives {pin}={actual} (target {target}). MCU inputs swapped. Wire A to I and B to J.",
+            )
         for button in names:
             if button.startswith("Q") or self.nodes[button] in needed:
                 continue
@@ -417,6 +422,10 @@ class Circuit:
         )
 
     def check_logic(self):
+        if self.nodes.get("V") == self.nodes["-"] and self.nodes.get("G") == self.nodes["+"]:
+            return self.pin_error(
+                "V", "MCU power is reversed. Connect V to the top + rail and G to the top − rail."
+            )
         for p, rail in (("V", "+"), ("G", "-")):
             if p in self.nodes and self.nodes[p] != self.nodes[rail]:
                 return self.pin_error(p, f"MCU power missing. Check the {p} pin and the top {rail} rail.")

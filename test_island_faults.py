@@ -94,6 +94,39 @@ class FaultTargets(unittest.TestCase):
             self.assertEqual("".join(row.actual for row in circuit.rows), expected)
             self.assertFalse(any(row.passed for row in circuit.rows))
 
+    def test_mcu_reversed_supply_is_distinct_from_a_missing_lead(self):
+        for index in (15, 16, 17, 20):
+            level = ALL_LEVELS[index]
+            pins = pin_holes(level, range(12, 12 + len(level.modules)))
+            flipped = {**pins, "V": pins["G"], "G": pins["V"]}
+            for alternate in (False, True):
+                with self.subTest(level=index, alternate=alternate):
+                    circuit = Circuit(level, pins, build(flipped, BUILDS[index], alternate))
+                    self.assertEqual(circuit.fault_hole, pins["V"])
+                    self.assertIn("power is reversed", circuit.error)
+                    self.assertIn("V to the top + rail and G to the top − rail", circuit.error)
+                    self.assertFalse(any("E" in row.levels for row in circuit.rows))
+                    for pin, lead in (("V", "+ V, "), ("G", "- G, ")):
+                        plan = BUILDS[index].replace(lead, "")
+                        missing = Circuit(level, pins, build(pins, plan, alternate))
+                        self.assertIn("power missing", missing.error)
+                        self.assertEqual(missing.fault_hole, pins[pin])
+
+    def test_swapped_mcu_inputs_point_to_the_chip_and_keep_the_failed_row(self):
+        for index in (16, 17, 20):
+            level = ALL_LEVELS[index]
+            pins = pin_holes(level, reversed(range(len(level.modules))))
+            swapped = {**pins, "A": pins["B"], "B": pins["A"]}
+            for alternate in (False, True):
+                with self.subTest(level=index, alternate=alternate):
+                    circuit = Circuit(level, pins, build(swapped, BUILDS[index], alternate))
+                    self.assertEqual(circuit.fault_hole, pins["I"])
+                    self.assertIn("MCU inputs swapped", circuit.error)
+                    self.assertIn("A to I and B to J", circuit.error)
+                    self.assertIn("A=0, B=1", circuit.error)
+                    failed = "D0" if index == 20 else "L"
+                    self.assertIn(f"{failed}=1 (target 0)", circuit.error)
+
     def test_wrong_half_adder_output_names_the_failing_bit_and_inputs(self):
         level = ALL_LEVELS[13]
         pins = pin_holes(level, range(len(level.modules)))

@@ -150,11 +150,13 @@ class IslandChecks(unittest.TestCase):
         self.assertTrue(Circuit(LESSONS[11], pins, build(pins, "P N1, N P1, A P2, N L, K R1, R2 -")).error)
 
     def test_counter_transitions(self):
-        for row, value in enumerate(LESSONS[20].table):
-            a, b, low, high = map(int, f"{row:04b}")
-            q = low + 2 * high
-            new = (q + int(a and not b)) % 4
-            self.assertEqual(value, f"{low}{high}{new % 2}{new // 2}")
+        counter = LESSONS[20]
+        self.assertEqual(counter.inputs, "A B Q1 Q0")
+        self.assertEqual(counter.outputs, ("L1", "L0", "D1", "D0"))
+        for row, value in enumerate(counter.table):
+            buttons, count = divmod(row, 4)
+            new = (count + int(buttons == 0b10)) % 4
+            self.assertEqual(value, f"{count:02b}{new:02b}")
 
     def test_live_voltmeter(self):
         for i, offset, amplitude in (

@@ -1758,13 +1758,14 @@ class CampaignChecks(unittest.TestCase):
                     self.click((1100, 64))
                     self.assertEqual(g.mode, "lesson")
                     inputs = [k for k in g.bits if not k.startswith("Q")]
-                    self.click((653, 409 - (len(inputs) - 1) * 26))
-                    self.assertEqual(g.example.bits["A"], 1)
-                    for target, _ in GATE_STEPS.get(n, ())[1:]:
+                    for step, (target, _) in enumerate(GATE_STEPS[n]):
                         for k, bit in enumerate(target):
                             if bit != str(g.example.bits[inputs[k]]):
                                 self.click((653, 409 + (2 * k - len(inputs) + 1) * 26))
-                    self.assertEqual(g.example.step, len(GATE_STEPS.get(n, ())))
+                        if "Q0" in g.example.bits:
+                            self.assertEqual(g.example.step, step)
+                            self.click((651, 518))
+                        self.assertEqual(g.example.step, step + 1)
                 else:
                     self.click((679, 519))
                     self.assertTrue(g.example.alternate)
@@ -1914,6 +1915,41 @@ class CampaignChecks(unittest.TestCase):
         demo.toggle("B")
         demo.tick()
         self.assertEqual(demo.result, dict.fromkeys(LESSONS[20].outputs, 0))
+
+    def test_memory_lesson_waits_for_tick_and_keeps_board_state_separate(self):
+        g = self.g
+        g.begin(20)
+        self.place_wires(20)
+        self.click((988, 530))
+        self.click((1142, 530))
+        self.assertEqual(g.live.actual, "0110")
+        self.assertEqual(g.stage, 1)
+        before = g.snapshot(), g.bits.copy(), g.past.copy(), g.rating
+        self.click((686, 36))
+        demo = g.example
+        self.assertEqual(demo.clock_step, ("A", "Turn A on"))
+        self.click((651, 518))  # Holding zero is valid, but this step asks for a count.
+        self.assertEqual(demo.step, 0)
+        self.click((653, 383))
+        self.assertEqual(demo.step, 0)
+        self.assertEqual(demo.clock_step, ("Tick", "Press Tick"))
+        for step, state in enumerate((1, 2, 3, 0), 1):
+            self.assertEqual(g.memory_value(demo.result, "D"), state)
+            self.click((651, 518))
+            self.assertEqual(g.memory_value(demo.bits), state)
+            self.assertEqual(demo.step, step)
+        self.assertEqual(demo.clock_step, ("B", "Turn B on"))
+        self.click((653, 435))
+        self.assertEqual(demo.step, 4)
+        self.click((651, 518))
+        self.assertEqual(demo.step, 5)
+        self.assertIsNone(demo.clock_step)
+        self.assertEqual(g.memory_value(demo.bits), 0)
+        self.click((1002, 643))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(before, (g.snapshot(), g.bits, g.past, g.rating))
+        self.assertEqual(g.stage, 1)
+        self.assertEqual(g.hints, 0)
 
     def test_art_for_every_inventory_part(self):
         parts = {part for level in ALL_LEVELS for part in level.modules}

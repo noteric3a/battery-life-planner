@@ -4,12 +4,14 @@ from functools import partial
 
 import pygame as pg
 
-from console import GOLD, INK, MINT, MUTED, TILE, WHITE
+from console import GOLD, INK, MINT, MUTED, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from island_circuit import FUNCTIONS
 from island_parts import pixel_part
 from island_pulse import CYAN, YELLOW, pulse
 from island_scenery import dock_view, lesson_frame, pennant
+from island_signals import digital_demo, lamp
+from island_trials import clock_action
 from wiring import ROWS, hole, strip
 
 # The example uses the level's own specification, never the player's wires.
@@ -166,6 +168,39 @@ GATE_STEPS = {
         ("111", "Turn on B. Follow the lower path through the gates."),
         ("011", "Switch A off. Does it matter while B is selected?"),
     ),
+    15: (
+        ("1", "Turn A on. Follow the high signal from pin I to E."),
+        ("0", "Turn A off. The chip still has power. What changed at E?"),
+    ),
+    16: (
+        ("10", "Turn on A to send a request to I."),
+        ("11", "Turn on B too. Watch the stop signal at J block the request."),
+        ("10", "Release B. Does the request get through again?"),
+    ),
+    17: (
+        ("100", "Turn on A. Follow the request through the MCU and OR."),
+        ("110", "Use B to block the request. Check the chip output E."),
+        ("111", "Turn C on. Which path lights L while E stays low?"),
+        ("011", "Turn A off. Can the emergency signal work on its own?"),
+    ),
+    # On memory levels these are the button settings at a clock edge.
+    # Changing an input alone never counts as observing a stored value.
+    18: (
+        ("0", "With A off, NOT sends 1 to D0. Press Tick to store it."),
+        ("1", "Turn A on. Q0 waits while D0 changes. Tick to store 0."),
+    ),
+    19: (
+        ("1", "Turn on A. Press Tick to flip the stored bit."),
+        ("1", "Keep A on. Press Tick again. Watch Q0 feed back into XOR."),
+        ("0", "Turn A off and press Tick. Why does Q0 stay the same?"),
+    ),
+    20: (
+        ("10", "Start the counter. Watch the ones bit change from 0 to 1."),
+        ("10", "Tick from 01 to 10. The ones bit resets and carries into the twos bit."),
+        ("10", "Tick to reach 11. Only the ones bit flips this time."),
+        ("10", "One more Tick. With just two bits, 11 wraps back to 00."),
+        ("11", "Block the count with B. Tick to see both bits hold."),
+    ),
 }
 
 
@@ -180,6 +215,7 @@ class Example:
         self.alternate = False
         self.step = 0
         self.started = None
+        self.clocked = False
         self.contact = hole(0, 5, 1)
         self.bridge_column = None
 
@@ -203,18 +239,30 @@ class Example:
             else "Try any combination, or take it to the board."
         )
 
+    @property
+    def clock_step(self):
+        steps = GATE_STEPS.get(self.index, ())
+        if "Q0" in self.bits and self.step < len(steps):
+            return clock_action(self.bits, steps[self.step][0])
+
     def next_setting(self):
         steps = GATE_STEPS.get(self.index, ())
         if self.step >= len(steps):
             return ""
         pattern = steps[self.step][0]
-        return "Try    " + "    ".join(f"{name}={b}" for name, b in zip(self.bits, pattern))
+        if self.clock_step:
+            return self.clock_step[1]
+        return "Try    " + "    ".join(f"{name}={b}" for name, b in zip(self.buttons, pattern, strict=True))
 
-    def advance(self):
+    @property
+    def buttons(self):
+        return [pin for pin in self.bits if not pin.startswith("Q")]
+
+    def advance(self, *, tick=False):
         n = self.index
-        if n not in GATE_STEPS or self.step >= len(GATE_STEPS[n]):
+        if n not in GATE_STEPS or self.step >= len(GATE_STEPS[n]) or ("Q0" in self.bits and not tick):
             return
-        bits = "".join(map(str, self.bits.values()))
+        bits = "".join(str(self.bits[name]) for name in self.buttons)
         if bits == GATE_STEPS[n][self.step][0]:
             self.step += 1
 
@@ -226,6 +274,7 @@ class Example:
     def toggle(self, name=None):
         self.changed = True
         self.started = None
+        self.clocked = False
         if name is None:
             self.alternate = not self.alternate
             return
@@ -235,8 +284,10 @@ class Example:
     def tick(self):
         self.changed = True
         self.started = None
+        self.clocked = True
         next_bits = {"Q" + p[1:]: v for p, v in self.result.items() if p.startswith("D")}
         self.bits.update(next_bits)
+        self.advance(tick=True)
 
 
 def skip_button(c, back):
@@ -277,13 +328,14 @@ def draw_lesson(game):
         count = len(GATE_STEPS[n])
         c.text(f"{demo.step} / {count} tried", 980, 245, 16, SUN)
     wrap(c, prompt, (589, 280, 517, 56), 17, WHITE, 4)
-    if demo.next_setting():
-        c.text(demo.next_setting(), 706, 245, 15, FOAM, width=258)
+    if setting := demo.next_setting():
+        c.text(setting, 706, 245, 15, FOAM, width=258)
     if demo.started is None:
         demo.started = game.now
-    phase = ((game.now - demo.started) / 2.6) % 1
+    elapsed = game.now - demo.started
+    phase = (elapsed / 2.6) % 1
     if demo.bits:
-        digital_demo(c, demo, n, phase)
+        digital_demo(c, demo, n, phase, capture=demo.clocked and elapsed < 0.45 and not c.reduced_motion)
         center(c, "1   High", (785, 555), 15, YELLOW)
         center(c, "0   Low", (911, 555), 15, CYAN)
     else:
@@ -295,225 +347,6 @@ def draw_lesson(game):
         c.button((891, 621, 246, 49), "Go to board   >", game.back, MINT, INK)
     else:
         center(c, "Follow the steps or skip", (1004, 645), 16, MUTED)
-
-
-def lamp(c, x, y, on, flash, *, dim=False):
-    if on and flash and not c.reduced_motion:
-        pg.draw.circle(c.screen, YELLOW, (x, y), 26, 3)
-    glow = "#bf8e40" if dim else SUN
-    pg.draw.circle(c.screen, "#264e58" if on else TILE, (x, y), 24)
-    pg.draw.circle(c.screen, glow if on else EDGE, (x, y), 17)
-    pg.draw.circle(c.screen, WHITE if on else MUTED, (x - 5, y - 6), 4)
-
-
-def combined_gates(c, demo, phase):
-    """Follow one example through the gates. Dots are branches, gaps are crossings."""
-    bits, result = demo.bits, demo.result
-    a, b = bits["A"], bits["B"]
-
-    def lead(bit, start, end, *path):
-        color = YELLOW if bit else CYAN
-        pg.draw.lines(c.screen, DEEP, False, path, 8)
-        pg.draw.lines(c.screen, color, False, path, 2)
-        pulse(c.screen, path, (phase - start) / (end - start), color, steady=c.reduced_motion, radius=5)
-
-    def branch(x, y, bit):
-        pg.draw.circle(c.screen, YELLOW if bit else CYAN, (x, y), 5)
-
-    def gate(name, x, y, w, h):
-        c.box((x, y, w, h), SEA, FOAM)
-        center(c, name, (x + w // 2, y + h // 2), 16, WHITE)
-
-    def output(pin, x, y, role=""):
-        value = result[pin]
-        lamp(c, x, y, value, phase >= 0.93)
-        color = YELLOW if value else CYAN
-        location = (x, y + 44) if demo.index == 14 else (x + 69, y - 10 if role else y)
-        center(c, f"{pin} = {value}", location, 17, color)
-        if role:
-            center(c, role, (x + 69, y + 12), 15, FOAM)
-
-    for j, (pin, value) in enumerate(bits.items()):
-        row = 409 + (2 * j - len(bits) + 1) * 26
-        c.button(
-            (593, row - 20, 116, 40),
-            f"{pin}     {value}",
-            partial(demo.toggle, pin),
-            MINT if value else TILE,
-            INK if value else WHITE,
-        )
-
-    if demo.index == 13:
-        # Each button fans out to both gates, with no join where B crosses A.
-        lead(a, 0, 0.16, (709, 383), (750, 383))
-        lead(a, 0.16, 0.46, (750, 383), (750, 352), (835, 352))
-        lead(a, 0.16, 0.46, (750, 383), (750, 407), (812, 407), (812, 429), (835, 429))
-        lead(b, 0, 0.16, (709, 435), (786, 435))
-        lead(b, 0.16, 0.46, (786, 435), (786, 386), (835, 386))
-        lead(b, 0.16, 0.46, (786, 435), (786, 466), (835, 466))
-        branch(750, 383, a)
-        branch(786, 435, b)
-        for name, pin, role, row in (("AND", "L1", "Carry", 369), ("XOR", "L0", "Ones", 448)):
-            gate(name, 835, row - 30, 79, 60)
-            lead(result[pin], 0.51, 0.91, (914, row), (960, row))
-            output(pin, 984, row, role)
-        hi, lo = result["L1"], result["L0"]
-        note = f"Binary {hi}{lo}    •    {hi} × 2 + {lo} × 1 = {hi * 2 + lo}"
-    elif demo.index == 12:
-        storm = bits["C"]
-        request, safe = a | b, 1 - storm
-        lead(a, 0, 0.26, (709, 357), (758, 357))
-        lead(b, 0, 0.26, (709, 409), (758, 409))
-        lead(storm, 0, 0.26, (709, 461), (758, 461))
-        gate("OR", 758, 344, 74, 78)
-        gate("NOT", 758, 439, 74, 44)
-        for value, row in ((request, 383), (safe, 461)):
-            lead(value, 0.31, 0.59, (832, row), (902, row))
-            center(c, str(value), (867, row - 16), 16, YELLOW if value else CYAN)
-        gate("AND", 902, 365, 70, 111)
-        lead(result["L"], 0.65, 0.91, (972, 420), (1006, 420))
-        output("L", 1030, 420)
-        note = f"Request {request}    •    Safe weather {safe}    •    " + (
-            "Launch!" if result["L"] else "Stay docked"
-        )
-    else:
-        select = bits["C"]
-        lead(a, 0, 0.42, (709, 357), (845, 357))
-        lead(b, 0, 0.42, (709, 409), (778, 409), (778, 426), (845, 426))
-        lead(select, 0, 0.08, (709, 461), (730, 461))
-        lead(select, 0.08, 0.42, (730, 461), (845, 461))
-        lead(select, 0.08, 0.26, (730, 461), (730, 383), (753, 383))
-        branch(730, 461, select)
-        gate("NOT", 753, 366, 58, 34)
-        lead(1 - select, 0.29, 0.42, (811, 383), (845, 383))
-        for value, row in ((a & (1 - select), 370), (b & select, 444)):
-            gate("AND", 845, row - 30, 60, 60)
-            lead(value, 0.48, 0.68, (905, row), (951, row))
-            center(c, str(value), (928, row - 15), 16, YELLOW if value else CYAN)
-        gate("OR", 951, 356, 52, 103)
-        lead(result["L"], 0.73, 0.91, (1003, 407), (1030, 407))
-        output("L", 1054, 407)
-        channel = "B" if select else "A"
-        note = f"C is {select}. Only {channel} gets through, so L copies {channel} = {bits[channel]}."
-    center(c, note, (848, 519), 16, FOAM)
-
-
-def digital_demo(c, demo, n, phase):
-    if n in (12, 13, 14):
-        combined_gates(c, demo, phase)
-        return
-
-    def signal(x1, x2, row, bit, start, end):
-        color = YELLOW if bit else CYAN
-        pg.draw.line(c.screen, color, (x1, row), (x2, row), 2)
-        progress = (phase - start) / (end - start)
-        pulse(c.screen, ((x1, row), (x2, row)), progress, color, steady=c.reduced_motion)
-
-    data = demo.result
-    memory = "Q0" in demo.bits
-    inputs = [p for p in demo.bits if not p.startswith("Q")]
-    y = 409
-    if n in (9, 10, 11, 17):
-        # Show two real stages and the intermediate result for three-input gates.
-        a, b = demo.bits["A"], demo.bits["B"]
-        middle = {9: a | b, 10: a ^ b, 11: a & b, 17: a & (1 - b)}[n]
-        label = {9: "OR", 10: "XOR", 11: "AND", 17: "MCU"}[n]
-        for j, p in enumerate(inputs):
-            y0 = y + (2 * j - len(inputs) + 1) * 26
-            on = demo.bits[p]
-            if j == 2:
-                signal(709, 836, y0, on, 0, 0.56)
-            else:
-                signal(709, 742, y0, on, 0, 0.25)
-            c.button(
-                (593, y0 - 20, 116, 40),
-                f"{p}     {on}",
-                partial(demo.toggle, p),
-                MINT if on else TILE,
-                INK if on else WHITE,
-            )
-        top = 383 if n != 11 else y
-        c.box((742, top - 36, 66, 72), SEA, FOAM)
-        center(c, label, (775, top), 17)
-        signal(808, 836, top, middle, 0.30, 0.56)
-        center(c, str(middle), (821, top - 17), 16, YELLOW if middle else CYAN)
-        c.box((836, top - 15, 76, 111 if n != 11 else 45), SEA, FOAM)
-        second = {11: "NOT", 17: "OR"}.get(n, label)
-        center(c, second, (874, top + 38 if n != 11 else top + 7), 17)
-        signal(912, 959, y, data["L"], 0.61, 0.92)
-        lamp(c, 983, y, data["L"], phase >= 0.92)
-        c.text(f"L = {data['L']}", 1020, y - 11, 17, YELLOW if data["L"] else CYAN)
-        center(
-            c,
-            f"{label} gives {middle}. Then {second} sends {data['L']} to L.",
-            (848, 524),
-            16,
-            FOAM,
-        )
-        return
-    if n == 8:
-        # The AND silhouette shows two distinct inputs and one output.
-        pg.draw.circle(c.screen, FOAM, (850, y), 52)
-        c.box((786, y - 52, 64, 105), FOAM)
-        c.box((790, y - 48, 60, 97), DEEP)
-        pg.draw.circle(c.screen, DEEP, (850, y), 48)
-    else:
-        c.box((786, 350, 119, 118), SEA, FOAM)
-    label = (
-        "NOT",
-        "AND",
-        "OR",
-        "XOR",
-        "NAND",
-        "Veto",
-        "Adder",
-        "Select",
-        "MCU",
-        "MCU",
-        "Relay",
-        "Store",
-        "Toggle",
-        "Count",
-    )[n - 7]
-    center(c, label, (844, y), 18, WHITE)
-    for i, p in enumerate(inputs):
-        row = y + (2 * i - len(inputs) + 1) * 26
-        on = demo.bits[p]
-        signal(709, 786, row, on, 0, 0.42)
-        c.button(
-            (593, row - 20, 116, 40),
-            f"{p}     {on}",
-            partial(demo.toggle, p),
-            MINT if on else TILE,
-            INK if on else WHITE,
-        )
-    beacons = [p for p in data if p.startswith("L")]
-    for i, p in enumerate(beacons):
-        row = y + (2 * i - len(beacons) + 1) * 29
-        on = data[p]
-        signal(900 if n == 8 else 905, 959, row, on, 0.50, 0.90)
-        lamp(c, 983, row, on, phase >= 0.90)
-        c.text(f"{p} = {on}", 1020, row - 11, 17, YELLOW if on else CYAN)
-    if memory:
-        c.button((593, 497, 116, 42), "Tick", demo.tick, GOLD, INK)
-        now = "".join(str(demo.bits[p]) for p in ("Q1", "Q0") if p in demo.bits)
-        after = "".join(str(data[p]) for p in ("D1", "D0") if p in data)
-        present, future = ("Q1 Q0", "D1 D0") if n == 20 else ("Q0", "D0")
-        center(c, f"{present} = {now}     Next   {future} = {after}", (908, 518), 16, FOAM)
-        return
-    if n == 7:
-        note = f"A is {demo.bits['A']}. NOT flips it, so L is {data['L']}."
-    elif n == 8:
-        note = (
-            "Both inputs are 1. The output is on."
-            if data["L"]
-            else "At least one input is 0. The output stays off."
-        )
-    else:
-        note = (
-            "Beacon on    •    Output is high (1)" if data["L"] else "Beacon off    •    Output is low (0)"
-        )
-    center(c, note, (848, 520), 17, FOAM)
 
 
 def resistor(x, y, vertical=False):
@@ -876,6 +709,8 @@ def draw_datasheet(game):
     note = "Black shows button settings. Red shows the expected beacon values. 0 is low and 1 is high."
     if game.number == 13:
         note = "Read L1 first, then L0. L1 counts twos and L0 counts ones. Binary 10 means two crates."
+    elif game.number == 20:
+        note = "Read each pair as twos then ones. Q is the count now, L shows it and D is the next count. Tick copies both D bits to Q together."
     elif "Q0" in level.pins:
         note = "Black shows inputs and current Q. Red shows lights and D. All Q bits take their D values together on Tick."
     wrap(c, note, (742, end_table + 11, 440, 80), 15, PRINT, 3)
