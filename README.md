@@ -37,7 +37,11 @@ After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold 
 
 **Repair or build.** Open a pier lab and choose **Repair a board** to troubleshoot a circuit the crew left behind. Choose **Start empty** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes.
 
-**Take a measurement.** On a board with a meter, choose **Probe holes**, click a hole for the red lead, then one for the black lead. The meter shows red minus black. Try swapping the leads or probing a different hole on the same strip. Press **Esc** to resume wiring. In the mixer lab, the small oscilloscope plots a full cycle of the signal between your probes. The lab meter also lets you freeze the wave at its crest and trough.
+**Take a measurement.** Choose **Probe holes**, click a hole for the red lead, then one for the black lead. The meter shows red minus black. Once the circuit works, gold rings mark a strip you can use. Try another hole on the same connection. Press **Esc** to resume wiring.
+
+In **Tide sensor**, open **Lab drawing** and move the black lead from ground to +5 V. The voltage at M stays 1 V above ground, but the meter now reads −4 V. On your board, **Swap tips** reverses the sign. In **Balance bridge** and **Echo station**, either probe order works. Measure across the two indicated points. Two tips on the same strip also read zero and won’t count.
+
+In **Radio mixer**, the drawing lets you compare the input and output at their highest and lowest points. On your board, hover over the scope to inspect a voltage. Click the gold ring at the crest, then the trough, to record both readings. If you are probing other contacts, choose **Return to lab meter** first. Practice on the drawing is free and leaves the board measurements to you.
 
 **Follow a signal.** Open **Lesson** or **Lab drawing** to watch a circuit in slow motion. Yellow follows current or a high signal. Cyan shows logic zero. In **Mini datasheet**, select a part and try its inputs. For a flip-flop, change D and press **Tick** to see when Q changes. Practice leaves your board and score alone.
 

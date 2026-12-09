@@ -13,11 +13,20 @@ class Probe:
     black: str | tuple = "-"
     action: str = "Restore live meter"
     phase: float | None = None
+    either_order: bool = False
 
     def terminals(self, circuit):
         return tuple(
             circuit.nodes.get(p) if isinstance(p, str) else circuit.net(p) for p in (self.red, self.black)
         )
+
+    def accepts(self, circuit, tips):
+        """Compare electrical contacts, even when two different nodes read the same voltage."""
+        if self.phase is not None or len(tips) != 2:
+            return False
+        pair = tuple(circuit.net(h) for h in tips)
+        target = self.terminals(circuit)
+        return pair == target or (self.either_order and pair == target[::-1])
 
 
 LIVE = Probe()
@@ -29,15 +38,62 @@ PROBES = {
         Probe("Wave at its highest", action="Hold at the crest", phase=1),
         Probe("Wave at its lowest", action="Hold at the trough", phase=3),
     ),
-    24: (LIVE, Probe("Across 330 Ω", "F1", "F2", "Probe across 330 Ω")),
-    25: (LIVE, Probe("Output minus input", "6", "3", "Compare pins 6 and 3")),
+    24: (LIVE, Probe("Across 330 Ω", "F1", "F2", "Probe across 330 Ω", either_order=True)),
+    25: (LIVE, Probe("Output minus input", "6", "3", "Compare pins 6 and 3", either_order=True)),
 }
 FINDINGS = {
-    22: "The red probe is at 1 V and the black probe is at 5 V. The meter subtracts them and reads −4 V.",
+    22: "With red on M and black on +5 V, you measured 1 V − 5 V = −4 V. The minus sign tells you M is lower.",
     23: "The mixer swings from 1.00 V to 2.33 V. The steady 5 V source lifts the whole wave above ground.",
     24: "Both taps are at 2.50 V. The meter reads 0 V between them, so no current flows through the bridge resistor.",
     25: "The follower makes pin 6 match pin 3. Their difference is 0 V, even with the 10 kΩ load connected.",
 }
+
+
+def measurement_goal(g):
+    """Return the next available action and an optional pin to mark on the board."""
+    if g.circuit.error or g.number not in PROBES:
+        return g.level.goal, None
+    if g.ready:
+        return FINDINGS[g.number], None
+    target = g.probes[g.measured + 1]
+    if target.phase is not None:
+        meaning = "highest" if not g.measured else "lowest"
+        if g.tips is not None:
+            return (
+                f"Choose Return to lab meter. {target.action} to measure the wave’s {meaning} voltage.",
+                None,
+            )
+        return (
+            f"Click the gold ring on the wave or choose {target.action} to measure its {meaning} voltage.",
+            None,
+        )
+    if g.tips is None:
+        return f"{target.action} using the button above Check circuit, or choose Probe holes.", None
+
+    red, black = target.red, target.black
+    first = g.circuit.net(g.tips[0]) if g.tips else None
+    if first == g.circuit.nodes[black]:
+        if target.either_order:
+            red, black = black, red
+        elif len(g.tips) == 1:
+            page = g.pins[red][1] + 1
+            return (
+                f"Red is on +5 V. Try black on M on board {page}, then use Swap tips to reverse the sign.",
+                red,
+            )
+        elif len(g.tips) == 2 and g.circuit.net(g.tips[1]) == g.circuit.nodes[red]:
+            return "Right contacts, opposite sign. Choose Swap tips to measure M relative to +5 V.", None
+    if len(g.tips) == 1 and first == g.circuit.nodes[red]:
+        name = "the +5 V rail" if black == "+" else black
+        page = g.pins[black][1] + 1
+        return f"Red is in place. Touch the black probe to {name} on board {page}.", black
+    retry = "Choose Clear tips. " if g.tips else ""
+    page = g.pins[red][1] + 1
+    choice = f" or {black}" if target.either_order and g.pins[red][1] == g.pins[black][1] else ""
+    return (
+        f"{retry}Touch the red probe to {red}{choice} on board {page}. Gold marks a contact you can use.",
+        red,
+    )
 
 
 def solve(circuit, probe, sources):
@@ -123,9 +179,12 @@ def volts(reading, time):
     return offset + amplitude * sin(tau * time / 4)
 
 
-def readout(reading, time, probe=LIVE):
+def readout(reading, time, probe=LIVE, *, reduced_motion=False):
     if reading is None:
         return "— V"
     instant = time if probe.phase is None else probe.phase
     voltage = round(volts(reading, instant), 2)
-    return f"{voltage or 0:.2f} V" + ("   •   slow sweep" if reading[1] and probe.phase is None else "")
+    value = f"{voltage or 0:.2f} V"
+    if reading[1] and probe.phase is None:
+        value += "   •   midpoint" if reduced_motion else "   •   slow sweep"
+    return value

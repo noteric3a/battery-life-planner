@@ -2,10 +2,10 @@
 
 import pygame as pg
 
-from console import INK, MINT, WHITE
+from console import INK, MINT, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
 from island_labs import FIRST_LAB
-from island_meter import volts
+from island_meter import LIVE, volts
 from island_pulse import PURPLE, YELLOW, pulse, spark
 from island_scenery import PIER, dock_view, lesson_frame
 
@@ -40,9 +40,9 @@ DRAWINGS = (
 )
 
 NOTES = (
-    "The two branches rejoin before A. K faces the blue rail. The LED glows as soon as it has a forward path.",
-    "The meter measures from M to 0 V. Use the ratio below the tap. Here 500 out of 2,500 gives one fifth of 5 V.",
-    "W rises to +2 V at its crest and falls to −2 V at its trough. Use the meter to hold each point and see how far M moves.",
+    "In this example the paths rejoin at A. The lower resistance lets more current through the 470 Ω branch.",
+    "The 500 Ω section gets one fifth of the 5 V. Keep red at M and move black. What changes when black is higher?",
+    "Hold the crest and trough. W swings by 4 V in all. Watch how M moves only a third as far and stays above 0 V.",
     "Each matching pair splits 5 V evenly. A 330 Ω resistor links the center dots. A wire across that resistor would bypass it.",
     "Pin 7 takes +5 V. Pin 4 takes −5 V from Z. Pin 3 senses the divider. Feed 6 back to 2. Leave pins 1, 5 and 8 free.",
 )
@@ -57,7 +57,45 @@ def resistor_path(a, b):
     return [a, *((x + dx * u + dy * v, y + dy * u + dx * v) for u, v in zig), b]
 
 
-def diagram(c, n, elapsed):
+def mixer_preview(c, instant):
+    """Use identical voltage axes to compare one cycle of W with the smaller wave at M."""
+    t = instant % 4
+    for left, reading, name, tint in (
+        (523, (0, 2), "W input", SUN),
+        (934, (5 / 3, 2 / 3), "M output", MINT),
+    ):
+
+        def sample(s, left=left, reading=reading):
+            return left + round(45 * s), 478 - round(21 * volts(reading, s))
+
+        center(c, f"{name}   {volts(reading, t):.2f} V", (left + 90, 392), 16, tint)
+        for value in (2, 0, -2):
+            y = 478 - 21 * value
+            center(c, f"{value} V", (left - 25, y), 14, FOAM)
+            pg.draw.line(c.screen, FOAM if value == 0 else EDGE, (left, y), (left + 180, y))
+        x, y = sample(t)
+        pg.draw.line(c.screen, EDGE, (x, 418), (x, 534), 2)
+        pg.draw.lines(c.screen, tint, False, [sample(i / 45) for i in range(181)], 3)
+        pg.draw.circle(c.screen, WHITE, (x, y), 5)
+
+
+def divider_preview(c, points, probe):
+    """Move the reference lead without changing the divider or its current."""
+    high = probe.black == "+"
+    contact = "5 V" if high else "0 V"
+    for pin, direction, color, sign in (("M", -1, "#c33731", "+"), (contact, 1, "#111927", "−")):
+        x, y = points[pin]
+        end = x + 32 * direction, y + 32
+        pg.draw.line(c.screen, WHITE, (x, y), end, 8)
+        pg.draw.line(c.screen, color, (x, y), end, 5)
+        pg.draw.circle(c.screen, WHITE, end, 14)
+        pg.draw.circle(c.screen, color, end, 12)
+        center(c, sign, end, 17, WHITE)
+    result = "1 V − 5 V = −4 V" if high else "1 V − 0 V = 1 V"
+    center(c, f"Red minus black      {result}", (810, 547), 18, MINT)
+
+
+def diagram(c, n, elapsed, preview=LIVE):
     """Animate the example circuit, independent of the player's current wiring."""
     coords, edges = DRAWINGS[n]
     points = {k: (515 + 96 * x, 263 + 70 * y) for k, (x, y) in coords.items()}
@@ -108,15 +146,23 @@ def diagram(c, n, elapsed):
     for name, (x, y) in points.items():
         pg.draw.circle(c.screen, SUN, (x, y), 5)
         if not name.islower():
-            center(
-                c, name, (x - 16 if name == "M" and n == 3 else x, y - 24 if y < 540 else y + 23), 16, SUN
-            )
+            # Keep the labels clear of the vertical forks at the parallel resistors.
+            offset = {(1, "M"): -19, (1, "0 V"): 28, (3, "M"): -20}.get((n, name), 0)
+            center(c, name, (x + offset, y - 24 if y < 540 else y + 23), 16, SUN)
     for path, progress in traces:
         pulse(c.screen, path, progress, steady=c.reduced_motion)
-    wave = volts((0, 2), elapsed)
+    instant = elapsed if preview.phase is None else preview.phase
+    if n == 1:
+        divider_preview(c, points, preview)
+    if n == 2:
+        mixer_preview(c, instant)
+    if n == 3:
+        for x in (553, 1053):
+            center(c, "2.50 V", (x, 403), 16, MINT)
+    wave = volts((0, 2), instant)
     caption = (
-        "Current splits, rejoins, then lights the LED.",
-        "The two lower paths share the current. M reads 1.00 V.",
+        "About 68% of the current takes the 470 Ω path and 32% takes the 1 kΩ path.",
+        "The voltage at M stays 1 V above ground. Only the meter’s reference moves.",
         f"W = {wave:+.2f} V      M = (5 V + W) / 3 = {(5 + wave) / 3:.2f} V",
         "Both taps are at 2.50 V. No current crosses the 330 Ω link.",
     )[n]
@@ -190,6 +236,9 @@ def amplifier(c, elapsed, gain_demo):
     center(c, f"{gain:g}×", (801, 377), 20, PURPLE if gain_demo else WHITE, True)
     center(c, "7   +5 V", (844, 305), 16, SUN)
     center(c, "4   −5 V", (844, 448), 16, SUN)
+    for y, edge in ((305, 321), (448, 433)):
+        pg.draw.line(screen, SUN, (793, y), (793, edge), 3)
+        pg.draw.circle(screen, SUN, (793, y), 4)
     for pt, color in (
         (tap, YELLOW),
         ((734, 411), YELLOW),
@@ -201,6 +250,7 @@ def amplifier(c, elapsed, gain_demo):
         pg.draw.circle(screen, color, pt, 5)
     for label, x, y in (("3", 715, 389), ("2", 715, 321), ("6", 962, 355), ("M", 1094, 355)):
         center(c, label, (x, y), 16, WHITE)
+    center(c, "Colors trace voltages. The ideal inputs draw no current.", (830, 562), 15, FOAM)
     caption = (
         "Gain demo   •   2.50 V × 1.5 = 3.75 V"
         if gain_demo
@@ -237,7 +287,23 @@ def draw_scope(g):
     pg.draw.lines(c.screen, MINT, False, [sample(i / 52) for i in range(209)], 3)
     t = g.now % 4 if free or view.phase is None else view.phase
     pg.draw.circle(c.screen, SUN, sample(t), 6)
-    center(c, f"{high - low:.2f} V peak to peak", (1163, 262), 14, WHITE)
+    if not free and not g.circuit.error and not g.ready:
+        # Use the identical steps as the lab meter. Probing W or a free strip
+        # must never earn credit for sampling the actual output at M.
+        target = sample(g.probes[g.next_probe_index].phase)
+        hit = pg.Rect(0, 0, 36, 34)
+        hit.center = target
+        pg.draw.circle(c.screen, SUN, target, 11, 3)
+        c.targets.append((hit, g.move_probes))
+    caption = f"{high - low:.2f} V peak to peak"
+    if pg.Rect(1027, 280, 209, 103).collidepoint(g.pointer):
+        # The cursor inspects the waveform without changing the held sample.
+        instant = (g.pointer[0] - 1027) / 52
+        x, y = sample(instant)
+        pg.draw.line(c.screen, FOAM, (x, 288), (x, 374))
+        pg.draw.circle(c.screen, WHITE, (x, y), 4)
+        caption = f"Cursor   {round(volts(reading, instant), 2) or 0:.2f} V"
+    center(c, caption, (1163, 262), 14, WHITE)
 
 
 def draw_lab(g):
@@ -296,7 +362,24 @@ def draw_lab(g):
         )
     else:
         center(c, "Yellow follows current. Zigzags are resistors.", (810, 186), 17, YELLOW)
-        diagram(c, n, elapsed)
+        if n in (1, 2):
+            # These held samples belong to the drawing, never the scored board meter.
+            labels = (
+                ("Black on 0 V", "Black on +5 V")
+                if n == 1
+                else ("Midpoint" if c.reduced_motion else "Live wave", "Hold crest", "Hold trough")
+            )
+            start = 815 - 171 * len(labels) // 2
+            for i, (label, view) in enumerate(zip(labels, g.probes, strict=True)):
+                active = g.lesson_probe == view
+                c.button(
+                    (start + i * 171, 222, 160, 40),
+                    label,
+                    lambda t=view: setattr(g, "lesson_probe", t),
+                    MINT if active else TILE,
+                    INK if active else WHITE,
+                )
+        diagram(c, n, elapsed, g.lesson_probe)
     goal = g.level.goal
     if g.gain_demo:
         goal = "Compare the two voltages. Choose Show lab circuit to see the wiring for Echo Station."

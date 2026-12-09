@@ -54,9 +54,9 @@ LABS = (
     ),
     lab(
         "Tide sensor",
-        "Make M read 1 V from 5 V. Put two 1 kΩ resistors above the tap and two in parallel below.",
+        "Make M read 1 V. Use two 1 kΩ resistors in series from +5 V to M and two in parallel from M to ground.",
         "A tap is a point where you measure voltage. Two equal resistors in series double the resistance. Two in parallel halve it.",
-        "You need 2 kΩ above M and 500 Ω below it. The meter compares M to the blue rail.",
+        "You need 2 kΩ from +5 V to M and 500 Ω from M to the blue ground rail.",
         "Try + to R1, R2 to T1. Join T2, M, U1 and S1 together. Both remaining ends go to minus.",
         (*bank(1000, 1000, 1000, 1000), METER),
         "+ R1, R2 T1, T2 U1 S1 M, U2 S2 -",

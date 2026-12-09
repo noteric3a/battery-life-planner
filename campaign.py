@@ -37,7 +37,7 @@ from island_guide import Example, draw_datasheet, draw_lesson
 from island_lab_view import draw_lab, draw_scope
 from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from island_levels import LESSONS
-from island_meter import FINDINGS, LIVE, PROBES, Probe, meter, readout
+from island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
 from island_story import Story
 from island_table import draw_table
 from island_trials import TRIALS, clock_action, experiment_key, observe, trial_matches
@@ -231,6 +231,7 @@ class Campaign(BoardEditor):
         if self.number >= FIRST_LAB:
             self.lab_started = self.now
             self.gain_demo = False
+            self.lesson_probe = LIVE
             self.mode = "lab"
             self.c.targets.clear()
             return
@@ -301,9 +302,16 @@ class Campaign(BoardEditor):
     def probes(self):
         return PROBES.get(self.number, (LIVE,))
 
+    @property
+    def next_probe_index(self):
+        if not self.circuit.error and self.measured + 1 < len(self.probes):
+            return self.measured + 1
+        return (self.probe_index + 1) % len(self.probes)
+
     def move_probes(self):
         self.reset_tools()
-        self.probe_index = (self.probe_index + 1) % len(self.probes)
+        self.c.targets.clear()
+        self.probe_index = self.next_probe_index
         if not self.circuit.error and self.probe_index == self.measured + 1:
             self.measured = self.probe_index
         self.reading = meter(self.circuit, self.probes[self.probe_index])
@@ -320,7 +328,7 @@ class Campaign(BoardEditor):
         if self.circuit.error or self.measured + 1 >= len(self.probes):
             return
         target = self.probes[self.measured + 1]
-        if target.phase is None and target.terminals(self.circuit) == probe.terminals(self.circuit):
+        if target.accepts(self.circuit, self.tips):
             self.measured += 1
             self.probe_index = self.measured
             self.reading = self.manual_reading
@@ -416,10 +424,16 @@ class Campaign(BoardEditor):
     def speech(self):
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
-        if self.number in FINDINGS and self.ready:
-            return FINDINGS[self.number]
         if self.tips is not None:
-            return "The meter subtracts black from red. Swap the two tips to reverse the sign. A floating contact has no voltage reference."
+            if self.manual_reading is None and len(self.tips) == 2:
+                if self.circuit.short:
+                    return "I can’t read a shorted circuit. Choose Check circuit and I’ll point to the problem."
+                return "One of these contacts has no voltage reference. Try the top blue rail on board 1 as your black reference."
+            if len(self.tips) == 2 and self.circuit.net(self.tips[0]) == self.circuit.net(self.tips[1]):
+                return "Both tips touch the same connection. You’ll read zero there even if the rest of the circuit is working."
+            return "The meter subtracts black from red. Try Swap tips to see what happens to the sign."
+        if self.number in PROBES and self.ready:
+            return "Your readings are recorded. Try other measurements for free or choose Check circuit to finish."
         if self.repair and self.circuit.error:
             return self.repair.symptom
         if self.number:
@@ -796,7 +810,7 @@ class Campaign(BoardEditor):
         lab = i >= FIRST_LAB
         c.text(stop_name(i), 135, 13, 15, FOAM)
         c.text(self.level.title, 135, 37, 17, SUN, True, width=358)
-        c.button((503, 16, 103, 40), "Story", self.tell)
+        c.button((503, 16, 103, 40), "Story", partial(self.tell, self.teach) if lab else self.tell)
         c.button((618, 16, 148, 40), "Lab drawing" if lab else "Lesson", self.teach)
         if i <= 6 and "M" not in self.level.pins:
             c.button((776, 16, 147, 40), "Controls", self.controls, FOAM, INK)
@@ -812,12 +826,15 @@ class Campaign(BoardEditor):
                 INK,
             )
         step = self.dock.next_step() if self.dock else None
+        targets = self.tutorial_targets(step)
         if step:
             draw_objective(self, step)
         else:
             c.box((18, 75, 905, 73), SEA, EDGE)
-            c.text("GOAL", 35, 103, 16, MINT, True)
-            goal = self.level.goal
+            c.text("DATA" if self.ready and i in PROBES else "GOAL", 35, 103, 16, MINT, True)
+            goal, pin = measurement_goal(self)
+            if pin is not None:
+                targets.add(strip(self.pins[pin]))
             if self.trial and not self.circuit.error and not self.circuit.bare_leds:
                 action = (
                     "Already set. Choose Record setting below Check circuit."
@@ -825,11 +842,9 @@ class Campaign(BoardEditor):
                     else self.trial[1]
                 )
                 goal = f"Try it   {self.stage + 1}/{len(TRIALS[i])}     {action}"
-            if not self.circuit.error and self.measured < len(self.probes) - 1:
-                goal = "Try the meter. " + self.probes[self.measured + 1].action + " and watch the reading."
             wrap(c, goal, (126, 89, 776, 52), 18)
         hover_target = board.target_at(self, self.pointer)
-        board.draw_board(self, self.tutorial_targets(step), hover_target)
+        board.draw_board(self, targets, hover_target)
         self.draw_tools(step, hover_target)
         self.draw_instruments(step)
         board.inventory(self)
@@ -909,18 +924,24 @@ class Campaign(BoardEditor):
                 if self.tips is not None:
                     text = ("Red probe first", "Black probe next", "Red minus black")[len(self.tips)]
                     center(c, text, (1101, 527), 16, FOAM)
-                    reading = readout(self.manual_reading, self.now)
-                    if len(self.tips) == 2 and self.manual_reading is None:
+                    reading = readout(self.manual_reading, self.now, reduced_motion=c.reduced_motion)
+                    fault = len(self.tips) == 2 and self.manual_reading is None
+                    if fault:
                         reading = "Short circuit" if self.circuit.short else "Floating contact"
-                    center(c, reading, (1101, 560), 18, MINT)
-                    c.button((956, 585, 290, 36), "Return to lab meter", self.toggle_meter)
+                    center(c, reading, (1101, 560), 18, RED if fault else MINT)
+                    needs_scope = "W" in self.level.pins and not self.circuit.error and not self.ready
+                    colors = (MINT, INK) if needs_scope else (TILE, WHITE)
+                    c.button((956, 585, 290, 36), "Return to lab meter", self.toggle_meter, *colors)
                 elif "M" in self.level.pins:
                     view = self.probes[self.probe_index]
                     center(c, view.label, (1101, 527), 16, FOAM)
-                    center(c, readout(self.reading, self.now, view), (1101, 560), 19, MINT)
+                    value = readout(self.reading, self.now, view, reduced_motion=c.reduced_motion)
+                    center(c, value, (1101, 560), 19, MINT)
                     if len(self.probes) > 1:
-                        next_view = self.probes[(self.probe_index + 1) % len(self.probes)]
-                        c.button((956, 585, 290, 36), next_view.action, self.move_probes)
+                        next_view = self.probes[self.next_probe_index]
+                        active = not self.circuit.error and not self.ready
+                        colors = (MINT, INK) if active else (TILE, WHITE)
+                        c.button((956, 585, 290, 36), next_view.action, self.move_probes, *colors)
                 else:
                     center(c, "5 V  •  B1 top rails", (1101, 535), 16, FOAM)
                     center(c, "A is positive. K is the return.", (1101, 588), 15, MUTED)
@@ -992,7 +1013,9 @@ class Campaign(BoardEditor):
         if self.installing:
             text = "Place all the parts"
         elif self.number >= FIRST_LAB:
-            text = "Try the meter above" if not self.circuit.error else "Lab drawing is free to open"
+            text = "Lab drawing is free to open"
+            if not self.circuit.error:
+                text = f"Meter task   {self.measured + 1} / {len(self.probes) - 1}"
         elif clock_step:
             text = "Next step    •    " + clock_step
         elif self.trial and not self.circuit.error:

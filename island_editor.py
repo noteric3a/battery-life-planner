@@ -319,7 +319,15 @@ class BoardEditor:
                 "Now click a hole for the black probe.",
                 "Click another hole to start a new reading.",
             )[len(self.tips)]
-            status = prompt + "    •    Esc returns to wiring."
+            if hover_target[0]:
+                h = hover_target[0]
+                names = " · ".join(self.circuit.probe(h)) or "Free strip"
+                status = f"{prompt}    •    {board.address(h)}    •    {names}"
+            elif self.tips:
+                positions = (f"{name}  {board.address(h)}" for name, h in zip(("Red", "Black"), self.tips))
+                status = "    •    ".join((*positions, prompt))
+            else:
+                status = prompt + "    •    Esc returns to wiring."
         c.box((18, 675, 905, 40), SEA, EDGE)
         width = 878
         if self.wire_marker:

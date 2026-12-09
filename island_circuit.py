@@ -9,6 +9,16 @@ from wiring import TOP_MINUS, TOP_PLUS, Connections, hole, strip
 
 FUNCTIONS = {**OPERATIONS, "COPY": lambda bits: bits[0], "MASK": lambda bits: bits[0] and not bits[1]}
 
+# Distinguish an open supply, signal or measurement lead from a broken load path.
+OPEN_PINS = {
+    "M": "M is floating. Connect the meter to the point you want to measure.",
+    "W": "The wave source W is disconnected. It needs its own resistor to the mixer.",
+    "Z": "The −5 V supply Z is disconnected. The blue rail supplies 0 V.",
+    "7": "Pin 7 has no positive supply. Check the top + rail on board 1.",
+    "2": "The feedback path is open. Pin 2 needs to sense the output voltage.",
+    "3": "The amplifier input at pin 3 is floating. Check the divider tap.",
+}
+
 
 def score(wires, par, hints):
     """One penalty for a nonminimal layout. Credit is awarded only after a pass."""
@@ -263,10 +273,19 @@ class Circuit:
             return self.pin_error(pin, "The 5 V supply is disconnected. Check the top + rail on board 1.")
         if rail == "-":
             return self.pin_error(pin, "No return path to ground. Check the top − rail on board 1.")
-        if pin == "M" and self.pin_counts[self.nodes[pin]] == 1:
-            return self.pin_error(pin, "M is floating. Connect the meter to the point you want to measure.")
-        if self.lit and self.pin_counts[self.nodes[pin]] == 1:
-            return self.pin_error(pin, f"One path lights up, but the branch at {pin} is still open.")
+        if self.pin_counts[self.nodes[pin]] == 1:
+            if pin in OPEN_PINS:
+                return self.pin_error(pin, OPEN_PINS[pin])
+            if pin in ("F1", "F2"):
+                return self.pin_error(pin, f"The bridge is open at {pin}. Each end needs a different tap.")
+            if "Z" in self.nodes and pin in ("U1", "U2"):
+                return self.pin_error(
+                    pin, f"The load is open at {pin}. Check the path from pin 6 to ground."
+                )
+            if "M" in self.nodes and any(m.ohms and pin in m.pins for m in self.parts):
+                return self.pin_error(pin, f"Resistor end {pin} is loose. No current can take this branch.")
+            if self.lit:
+                return self.pin_error(pin, f"One path lights up, but the branch at {pin} is still open.")
         return self.pin_error(pin, f"Open path. Check the strip at {pin} and follow the loop.")
 
     def passive_conflict(self):
@@ -323,6 +342,20 @@ class Circuit:
                         resistors[1].pins[0],
                         f"The resistors are in series ({total:g} Ω). Parallel resistors share both ends.",
                     )
+                if len(resistors) == 3:
+                    return self.pin_error(
+                        "T1",
+                        "All three resistors are in series. The 470 Ω and 1 kΩ branches must split and rejoin.",
+                    )
+            if len(resistors) == 3:
+                first, *branches = resistors
+                if any(
+                    {nodes[p] for p in first.pins} == {nodes[p] for p in part.pins} for part in branches
+                ):
+                    return self.pin_error(
+                        "R1",
+                        "The 100 Ω resistor is in parallel. Put it on the shared path before or after the fork.",
+                    )
         if len(resistors) == 2 and all(len(group) == 2 for group in self.lesson.networks[0]):
             first, second = resistors
             if {nodes[p] for p in first.pins} == {nodes[p] for p in second.pins}:
@@ -334,6 +367,36 @@ class Circuit:
         self.fault_hole = self.conflicting_lead(
             [{p: i for i, group in enumerate(plan) for p in group} for plan in self.lesson.networks]
         )
+        if self.fault_hole is None:
+            return "Check for pins that share a strip but need separate connections."
+        return self.join_error(set(self.probe(self.fault_hole)))
+
+    def join_error(self, joined):
+        """Explain the net containing the marked lead, even on a rerouted repair board."""
+        if "W" in self.nodes:
+            for source, name in (("+", "+5 V"), ("-", "ground"), ("W", "W")):
+                if source in joined and len(joined - {source, "M"}) > 1:
+                    return f"Several resistors share {name}. Give each mixer branch its own source."
+        if (
+            "F1" in self.nodes
+            and joined.isdisjoint(("+", "-"))
+            and {"R", "T", "U", "S"} <= {pin[0] for pin in joined}
+        ):
+            return "The taps are wired together. Only the 330 Ω resistor should join them."
+        if "Z" in self.nodes:
+            for pin in ("1", "5", "8"):
+                if pin in joined:
+                    return f"Pin {pin} is unused on this amplifier. Leave its strip separate."
+            if {"4", "-"} <= joined:
+                return "Pin 4 is at ground (0 V). It needs the −5 V supply from Z."
+            if {"4", "+"} <= joined or {"7", "Z"} <= joined:
+                return "Amplifier power is reversed. Pin 7 needs +5 V and pin 4 needs −5 V."
+            if {"3", "6"} <= joined:
+                return "Pin 6 feeds the wrong input. Feedback belongs on the minus input, pin 2."
+            if "2" in joined and joined.intersection(("R1", "R2", "T1", "T2")):
+                return "The divider feeds pin 2. Use the plus input, pin 3, for the signal."
+            if {"M", "3"} <= joined:
+                return "M is measuring the input. Move it to the amplifier output."
         return "Two points that need to stay separate are connected. Trace the marked wire."
 
     def single_chain(self):

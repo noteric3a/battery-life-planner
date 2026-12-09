@@ -23,7 +23,7 @@ from island_board import block, point
 from island_guide import GATE_STEPS, TOPICS, Example, pin_row
 from island_labs import ALL_LEVELS, FIRST_LAB
 from island_levels import LESSONS
-from island_meter import PROBES, readout
+from island_meter import PROBES, measurement_goal, readout
 from island_parts import pixel_part
 from island_pulse import CYAN, PURPLE, YELLOW
 from island_trials import TRIALS
@@ -400,6 +400,77 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(len(g.past), history)
         self.assertAlmostEqual(g.reading[0], -4)
         self.assertTrue(g.ready)
+
+    def test_hand_meter_accepts_either_order_only_across_the_two_requested_nodes(self):
+        g = self.g
+        for n, first, second in ((24, "F2", "F1"), (25, "3", "6")):
+            for red, black in ((first, second), (second, first)):
+                with self.subTest(n=n, red=red):
+                    g.begin(n)
+                    self.place_wires(n, alternate=True)
+                    self.click((837, 35))
+                    before = g.snapshot()
+                    self.click(point(g.pins[red]))
+                    self.assertEqual(measurement_goal(g)[1], black)
+                    # Two holes on the same node also measure 0 V, but miss the task.
+                    _, page, col, row = g.pins[red]
+                    self.click(point(hole(page, col, 0 if row < 5 else 9)))
+                    self.assertAlmostEqual(g.manual_reading[0], 0)
+                    self.assertFalse(g.ready)
+                    self.assertIn("same connection", g.speech())
+                    for p in (red, black):
+                        self.click(point(g.pins[p]))
+                    self.assertTrue(g.ready)
+                    self.assertEqual(g.snapshot(), before)
+                    self.assertEqual(g.rating, 3)
+
+    def test_scope_samples_only_the_marked_point_on_a_working_mixer(self):
+        g = self.g
+        crest, trough = (1079, 292), (1183, 370)
+        for reduced in (False, True):
+            g.c.reduced_motion = reduced
+            g.begin(23)
+            g.start_repair()
+            self.click(crest)
+            self.assertEqual(g.measured, 0)
+            self.assertIsNone(measurement_goal(g)[1])
+            g.begin(23)
+            self.place_wires(23)
+            self.click((837, 35))
+            for p in ("W", "-"):
+                self.click(point(g.pins[p]))
+            self.click(crest)
+            self.assertEqual(g.measured, 0)
+            self.assertIn("Return to lab meter", measurement_goal(g)[0])
+            self.click((1100, 603))
+            self.click(trough)
+            self.assertEqual(g.measured, 0)
+            self.assertIn("gold ring", measurement_goal(g)[0])
+            self.click(crest)
+            self.assertEqual(g.measured, 1)
+            self.assertEqual(readout(g.reading, g.now, g.probes[g.probe_index]), "2.33 V")
+            self.click(crest)
+            self.assertFalse(g.ready)
+            self.click(trough)
+            self.assertTrue(g.ready)
+            self.assertEqual(readout(g.reading, g.now, g.probes[g.probe_index]), "1.00 V")
+            self.click((1100, 603))
+            self.assertTrue(g.ready)
+            self.assertEqual(g.probe_index, 0)
+            self.assertEqual(g.hints, 0)
+
+    def test_replaying_the_lab_story_opens_the_drawing_without_resetting_a_repair(self):
+        g = self.g
+        g.begin(22)
+        g.start_repair()
+        original = g.snapshot()
+        self.click((550, 35))
+        self.click((1050, 545))
+        self.click((1050, 545))
+        self.assertEqual(g.mode, "lab")
+        self.click((1080, 90))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.snapshot(), original)
 
     def test_gain_comparison_leaves_the_real_follower_alone(self):
         g = self.g
@@ -1260,8 +1331,10 @@ class CampaignChecks(unittest.TestCase):
         g.begin(22)
         self.place_wires(22)
         self.click((837, 35))
+        self.assertEqual(measurement_goal(g)[1], "M")
         self.click(point(hole(0, 2, -2)))
         self.click(point(g.pins["M"]))
+        self.assertIn("Swap tips", measurement_goal(g)[0])
         self.assertFalse(g.ready)
         self.click((372, 642))
         self.assertAlmostEqual(g.manual_reading[0], -4)
