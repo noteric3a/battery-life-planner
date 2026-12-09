@@ -68,6 +68,8 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works in Sandbox when two sources are shorted together.
 
+**Hold a button.** In a level or Sandbox, **Shift-click** a button on the breadboard to hold it down. A gold lock marks each held button. Try holding A and B together on an AND gate, then Shift-click either one again to release it. You can also change those same inputs from the side panel.
+
 **Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 32–40, use the buttons above the table instead of selecting a row. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**. If the state holds, the same row stays lit. These controls operate your board and count toward the level.
 
 **Finish the challenge.** Some levels ask you to try switches, press **Tick** or take a meter reading. Logic puzzles check every input combination. Once the circuit and any required tasks pass, a check with the fewest wires takes you straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.

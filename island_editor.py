@@ -326,7 +326,16 @@ class BoardEditor:
             self.touch_meter(black)
             self.touch_meter(red)
 
-    def handle_board(self, pos, button):
+    def handle_board(self, pos, button, mods=None):
+        # The cap is above any jumper crossing it. Use the same input state
+        # as the sidebar so checks, meters, undo and saved boards stay in sync.
+        if (
+            button == 1
+            and (pin := board.button_at(self, pos))
+            and (pg.key.get_mods() if mods is None else mods) & pg.KMOD_SHIFT
+        ):
+            self.toggle(pin)
+            return
         if self.tips is not None:
             h = board.contact(pos, self.page)
             if button == 3:
@@ -495,6 +504,12 @@ class BoardEditor:
                 status = prompt + "    •    Esc returns to wiring."
             if self.tip_warning and not hover_target[0]:
                 status = self.tip_warning
+        if pin := board.button_at(self, self.pointer):
+            action = "release" if self.bits[pin] else "hold"
+            state = "held" if self.bits[pin] else "released"
+            status = f"Button {pin} is {state}. Shift-click to {action} it."
+            if self.tips is None:
+                status += " Drag to move the part."
         c.box((18, 675, 905, 40), SEA, EDGE)
         width = 704
         if wire := self.wire_marker or self.selected:

@@ -145,9 +145,14 @@ def resistor(s, value):
     s.fill((255, 255, 255, 65), (10, 6, 34, 1), pg.BLEND_RGB_ADD)
 
 
+def button_offset(i, count):
+    """Horizontal offset from the sprite center, in unscaled pixels."""
+    return (2 * i - count + 1) * 9
+
+
 def switches(s, bits):
     for i, value in enumerate(bits):
-        x = 27 + (2 * i - len(bits) + 1) * 9
+        x = 27 + button_offset(i, len(bits))
         s.fill(DARK, (x - 8, 1, 16, 16))
         s.fill(STEEL, (x - 7, 2, 14, 13))
         for dx in (-6, 5):

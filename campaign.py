@@ -668,7 +668,7 @@ class Campaign(BoardEditor):
             else:
                 self.pick_part(i)
         elif self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
-            self.handle_board(self.pointer, event.button)
+            self.handle_board(self.pointer, event.button, getattr(event, "mod", None))
         elif event.button == 1:
             self.c.hit(event.pos)
 

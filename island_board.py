@@ -10,7 +10,7 @@ from console import GOLD, INK, MINT, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, center
 from island_circuit import SLOTS, bay, module_holes
 from island_flow import PART_TIME
-from island_parts import draw_chip, icon, icon_state
+from island_parts import button_offset, draw_chip, icon, icon_state
 from island_pulse import CYAN, OUTLINE, PURPLE, YELLOW, along, arc_lengths, pulse
 from wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 
@@ -127,6 +127,35 @@ def part_at(g, pos):
     return None
 
 
+def button_faces(g, i):
+    """Map each physical button to its signal, including multi-button modules."""
+    m = g.level.modules[i]
+    if m.label.startswith("Button"):
+        x, y = body(g, i).center
+        for j, pin in enumerate(m.pins):
+            yield pin, pg.Rect(x + 2 * button_offset(j, len(m.pins)) - 16, y - 16, 32, 32)
+
+
+def button_at(g, pos):
+    if g.start or g.moving is not None or g.moving_tip is not None:
+        return None
+    i = part_at(g, pos)
+    if i is not None:
+        return next((pin for pin, face in button_faces(g, i) if face.collidepoint(pos)), None)
+
+
+def draw_button_locks(g, i):
+    for pin, face in button_faces(g, i):
+        if g.bits[pin]:
+            x, y = face.right - 12, face.top
+            screen = g.c.screen
+            pg.draw.rect(screen, DEEP, (x + 2, y, 8, 9), border_radius=3)
+            pg.draw.rect(screen, GOLD, (x + 4, y + 2, 4, 6), 1, border_radius=2)
+            screen.fill(DEEP, (x, y + 5, 12, 10))
+            screen.fill(GOLD, (x + 2, y + 7, 8, 6))
+            screen.fill(DEEP, (x + 5, y + 8, 2, 3))
+
+
 def address(h):
     _, page, col, row = h
     rail = {-2: "Top +", -1: "Top −", 10: "Bottom +", 11: "Bottom −"}
@@ -196,7 +225,7 @@ def target_at(g, pos):
         return None, None
     h = contact(pos, g.page)
     wire = wire_at(g, pos) if g.tips is None else None
-    if wire and pg.key.get_mods() & pg.KMOD_SHIFT:
+    if wire and pg.key.get_mods() & pg.KMOD_SHIFT and not button_at(g, pos):
         return None, wire
     if part_at(g, pos) is not None:
         return None, None
@@ -314,6 +343,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             screen.blit(glow, (x - 39, y - 39))
         image = icon(g, m, 2)
         screen.blit(image, image.get_rect(center=(x, y)))
+        draw_button_locks(g, i)
     if g.mode == "flow":
         draw_part_flow(g, flow_rows)
     # Keep all pin names above the wires, even on the most densely wired levels.

@@ -32,7 +32,7 @@ EXAMPLES = {
         ["button", "button", "and", "r330", "green"],
         [0, 6, 1, 3, 4],
         (("A", "X1"), ("B", "Y1"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
-        "Turn A and B on under Live inputs. The AND gate lights the LED only when both inputs are 1.",
+        "Shift-click A and B to hold them down. AND lights the LED only when both are on.",
     ),
     "Voltage divider": (
         ["r330", "r330"],
@@ -626,7 +626,7 @@ class Sandbox(BoardEditor):
             self.drop_part()
         elif event.type == pg.MOUSEBUTTONDOWN:
             if self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
-                self.handle_board(self.pointer, event.button)
+                self.handle_board(self.pointer, event.button, getattr(event, "mod", None))
             elif self.mode == "play" and event.button == 3:
                 for key in CATALOG:
                     if card(key).collidepoint(event.pos):

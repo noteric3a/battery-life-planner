@@ -35,7 +35,7 @@ NOTES = {
     "r680": "Two 680 Ω resistors in parallel have a combined resistance of 340 Ω.",
     "r1000": "1 kΩ means 1,000 ohms. Resistors in series add together.",
     "switch": "A closed switch joins its two pins. Open it below to break the path.",
-    "button": "Each button sends a 0 or 1 to a gate. Change its value under Live inputs.",
+    "button": "Shift-click a button on the board to hold it at 1. Shift-click again to release it to 0.",
     "not": "NOT flips one input. A 0 becomes 1 and a 1 becomes 0.",
     "and": "AND outputs 1 only when both of its inputs are 1.",
     "or": "OR outputs 1 when either or both inputs are 1.",
@@ -220,7 +220,7 @@ def draw_library(g):
         elif warning:
             c.text("Check the highlighted pin first.", 954, 657, 15, GOLD)
         else:
-            c.text("Click a button to change its value.", 954, 657, 15, FOAM)
+            c.text("Shift-click on board to hold or release.", 954, 657, 14, FOAM)
     if playing:
         c.button(RUN, "Run circuit   >", g.check, MINT, INK)
     else:

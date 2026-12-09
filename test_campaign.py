@@ -2375,6 +2375,96 @@ class CampaignChecks(unittest.TestCase):
         self.click((220, 642))
         self.assertIn("Floating", s.pin_readout("T1"))
 
+    def shift_click(self, pos):
+        with patch("pygame.key.get_mods", return_value=pg.KMOD_LSHIFT):
+            self.click(pos)
+
+    def test_shift_click_holds_individual_buttons_through_campaign_trials(self):
+        g = self.g
+        g.begin(8)  # Two keys
+        self.place_wires(8)
+        before = g.snapshot()
+        x, y = island_board.body(g, 0).center
+        left, right = (x - 18, y), (x + 18, y)
+        self.shift_click(left)
+        self.assertEqual(g.bits, {"A": 1, "B": 0})
+        self.assertFalse(g.is_lit("L"))
+        self.shift_click(right)
+        self.assertTrue(g.is_lit("L"))
+        self.assertEqual(g.stage, 1)
+        self.shift_click(right)
+        self.assertEqual(g.bits, {"A": 1, "B": 0})
+        self.assertTrue(g.ready)
+        self.assertFalse(g.is_lit("L"))
+        self.assertEqual(g.snapshot(), before)
+        self.assertIsNone(g.moving)
+        self.click((983, 532))  # The sidebar controls the same held input.
+        self.assertEqual(g.bits, {"A": 0, "B": 0})
+        self.check_circuit()
+        self.assertEqual(g.mode, "win")
+
+    def test_held_button_stays_high_across_clock_ticks(self):
+        g = self.g
+        g.begin(19)  # Blink buoy
+        self.place_wires(19)
+        cap = island_board.body(g, 0).center
+        self.shift_click(cap)
+        self.assertEqual(g.bits, {"A": 1, "Q0": 0})
+        self.assertEqual(g.stage, 0)
+        for state in (1, 0):
+            self.click((1141, 532))
+            self.assertEqual(g.bits, {"A": 1, "Q0": state})
+            self.assertEqual(g.is_lit("L"), bool(state))
+        self.shift_click(cap)
+        self.click((1141, 532))
+        self.assertEqual(g.bits, {"A": 0, "Q0": 0})
+        self.assertTrue(g.ready)
+
+    def test_zoomed_button_bank_keeps_drag_and_wiring_gestures(self):
+        g = self.g
+        g.begin(9)
+        self.place_wires(9)
+        x, y = island_board.body(g, 0).center
+        g.view.change(3, (x, y))
+        for dx, pin in ((36, "C"), (0, "B"), (-36, "A")):
+            pos = g.view.screen((x + dx, y))
+            self.shift_click(pos)
+            self.assertEqual(g.bits[pin], 1)
+        self.assertTrue(all(g.bits.values()))
+        self.click(g.view.screen((x, y)))
+        self.assertEqual(g.moving, 0)
+        self.click(g.view.screen((x, y)), 3)
+        self.click(g.view.screen(point(g.pins["A"])))
+        self.shift_click(g.view.screen((x, y)))
+        self.assertEqual(g.start, g.pins["A"])
+        self.assertTrue(all(g.bits.values()))
+
+    def test_sandbox_shift_click_keeps_live_probes_and_saves_inputs(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 331))  # Two-button AND
+        self.click((495, 35))
+        for pin in ("O1", "-"):
+            self.click(point(s.pins[pin]))
+        tips = s.tips.copy()
+        for i in (0, 1):
+            self.shift_click(island_board.body(s, i).center)
+        self.assertEqual(s.bits, {"A": 1, "B": 1})
+        self.assertTrue(s.is_lit("A1"))
+        self.assertEqual(s.manual_reading, "5.00 V")
+        self.click((55, 642))
+        self.assertEqual(s.manual_reading, "0.00 V")
+        self.assertEqual(s.tips, tips)
+        self.click((140, 642))
+        self.assertEqual(s.manual_reading, "5.00 V")
+        self.click((60, 34))
+        g = self.reopen_island()
+        self.click((990, 34))
+        self.assertTrue(g.sandbox.is_lit("A1"))
+        self.shift_click(island_board.body(g.sandbox, 0).center)
+        self.assertEqual(g.sandbox.bits, {"A": 0, "B": 1})
+        self.assertFalse(g.sandbox.is_lit("A1"))
+
     def test_sandbox_meter_follows_live_inputs(self):
         s = self.open_sandbox()
         self.click((565, 34))

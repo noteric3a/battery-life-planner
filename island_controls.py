@@ -69,11 +69,13 @@ def draw_controls(g, *, sandbox_resistor=None):
     c.text("F1 opens this guide on the board.", 619, 83, 16, FOAM)
     c.button((967, 70, 202, 46), "Back to board   >", g.back, MINT, INK)
     example(c, sandbox_resistor or next(m for m in g.level.modules if m.ohms))
+    placement = "Click a card, then a green slot. Drag a part to move it or right-click to return it."
+    if sandbox_resistor or any(m.label.startswith("Button") for m in g.level.modules):
+        placement += " Shift-click a button to hold or release it. A gold lock means held."
+    else:
+        placement += " Wires stay in their holes."
     sections = (
-        (
-            "Place and move parts",
-            "Click a part in the library, then a green slot. Drag the body to move it or right-click to return it. Wires stay in their holes.",
-        ),
+        ("Place and move parts", placement),
         (
             "Connect two points",
             "Click two pins or holes to wire them. The red wire reaches R1 through a hole in the same strip. Hover to trace a connection.",
