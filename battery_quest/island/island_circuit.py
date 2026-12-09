@@ -6,6 +6,8 @@ from itertools import chain, product
 
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, Connections, hole, strip
+from battery_quest.island.island_nano import nano_holes, nano_slot
+
 
 FUNCTIONS = {**OPERATIONS, "COPY": lambda bits: bits[0], "MASK": lambda bits: bits[0] and not bits[1]}
 
@@ -51,6 +53,9 @@ def placement(page, column, row):
 
 def module_holes(module, slot):
     """Return the physical contacts in pin order for a proposed or installed part."""
+    if module.is_controller and nano_slot(slot):
+        header = nano_holes(slot)
+        return tuple(header[pin] for pin in module.pins)
     page, center, row = bay(slot)
     count = len(module.pins)
     if count == 8:

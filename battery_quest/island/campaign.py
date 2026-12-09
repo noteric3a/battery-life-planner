@@ -428,11 +428,13 @@ class Campaign(BoardEditor):
         used = {strip(h) for h in self.pins.values()}
         used.update(strip(h) for wire in self.wires for h in wire)
         presets = [self.page * SLOTS + j for j in (1, 4, 7, 10, 2, 9, 0, 5, 6, 11, 3, 8)]
-        for i, slot in enumerate(self.slots):
-            if slot is not None:
+        order = sorted(enumerate(self.level.modules), key=lambda item: not item[1].is_controller)
+        for i, part in order:
+            if self.slots[i] is not None:
                 continue
-            part = self.level.modules[i]
-            for candidate in chain(presets, board.positions(part, self.page)):
+            positions = board.positions(part, self.page)
+            candidates = positions if part.is_controller else chain(presets, positions)
+            for candidate in candidates:
                 contacts = {strip(h) for h in module_holes(part, candidate)}
                 if used.isdisjoint(contacts) and self.available(i, candidate):
                     self.slots[i] = candidate
