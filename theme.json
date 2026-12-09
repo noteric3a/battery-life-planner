@@ -1,0 +1,11 @@
+{
+  "defaults": {
+    "colours": {
+      "normal_bg": "#233c51", "hovered_bg": "#34576b", "active_bg": "#366959",
+      "dark_bg": "#142639", "normal_text": "#edf3e9", "normal_border": "#456477",
+      "hovered_border": "#75e3bd", "active_border": "#ffc572"
+    }
+  },
+  "#field_label": {"misc": {"text_horiz_alignment": "left"}},
+  "window": {"misc": {"border_width": "2", "shadow_width": "3"}}
+}

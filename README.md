@@ -1,53 +1,69 @@
-# Battery Life and Power Budget Planner
+# Battery Quest
 
-On this Mac, double-click **Run Planner.command** in Finder. Press **Enter** for the example or **2** to compare your own designs. Each completed run prints the path to a new folder containing the scenario summary, component power budget, and comparison chart.
+A Pygame battery-life workbench for comparing two operating schedules. Place real components on a breadboard, select a battery for each scenario, and watch Matplotlib plot the remaining usable energy as the test runs.
 
-From a terminal in this folder, run the example with:
+## Run it
+
+Use Python 3.10 or newer. In the repository folder on macOS or Linux, run
 
 ```sh
-./"Run Planner.command" --demo
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
 ```
 
-On another computer, run `python3 main.py` with Python 3.10 or newer. For plots, install `matplotlib` in the same environment. The console and CSV exports use only the standard library.
+On this Mac, double-click **Run Planner.command** after setup. On Windows, use `.venv\Scripts\python.exe` for the install and launch commands. The Pygame dependency is the community edition, imported as `pygame`.
 
-## Change the design
+## Try a circuit
 
-Copy `components.csv`, keep its column headings, and enter one component per row. In menu option **2**, enter the path to your copy. Enter active and sleep current in **mA at the regulated rail**. Each duty cycle is the fraction of time that component is active. For example, `0.20` is 20%. Two components may run simultaneously.
+1. Start with the included Pico and red LED. Click a controller drawing or **Pinout** to inspect its headers, onboard LEDs, and debug or programming connections. **Workbench** returns to the circuit.
+2. Click a catalog entry to place another instance. **Edit load** changes its active and sleep current, input rail, and active percentage for each scenario. For a new part, choose **Custom load**. Each socket represents a parallel load. Opening either rail contact removes its draw from both scenarios.
+3. Open **Battery setup** and select a product independently for the baseline and alternative. You can also enter your own capacity, voltage, converter efficiency, and shared target.
+4. Click **Run test**. The twelve-second animation advances through simulated hours. Pause to inspect the remaining Wh. At completion, **Export results** writes the assumptions, per-component budget, scenario runtimes, and chart to a new folder under `results/`.
+5. **Save board** stores both battery configurations, editable components, and jumper states in `results/breadboard.json`. The app reopens it on the next launch. Use `--output-dir` to keep a different collection of runs and its saved circuit.
 
-Enter the **whole pack’s** rated capacity and nominal voltage, the rail voltage, converter efficiency as a fraction, and a shared runtime target. Alternative supply settings default to the baseline values so you can isolate one change. The example uses a 7.4 V, 2200 mAh pack and a 5 V rail from the proposal. The component currents, 90% efficiency, and 96-hour target are illustrative.
+![Pico top-view drawing with the complete header labels and onboard LED](assets/pico-pinout.png)
 
-## Walk through one comparison
+## Product presets
 
-1. **Average the current.** The example radio draws 102 mA active and 2 mA asleep. At 20% duty, it averages `102 × 0.20 + 2 × 0.80 = 22 mA`. At 5% duty, it averages 7 mA.
-2. **Calculate load power.** The other two parts draw 12 mA on average together. The baseline therefore uses `5 V × 0.034 A = 0.170 W`. The alternative uses 0.095 W.
-3. **Estimate usable energy.** Both designs start with `7.4 V × 2.2 Ah × 0.90 = 14.652 Wh` available to the load.
-4. **Divide Wh by W.** The baseline lasts about 86.19 h and misses 96 h. The alternative lasts about 154.23 h and meets the target. The two curves start together because the pack and efficiency are the same. The lower load gives the alternative a shallower slope.
+| Part | What the preset represents | Manufacturer reference |
+| --- | --- | --- |
+| Raspberry Pi Pico SC0915 | Original RP2040 board. The preset uses 5 V USB-active BOOTSEL and dormant measurements at 25 °C. | [Pico product](https://www.raspberrypi.com/products/raspberry-pi-pico/) · [Datasheet, Fig. 2 and Tables 3–4](https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf) |
+| Arduino Nano Classic A000005 | Classic Mini-B board with ATmega328P. Both states start at the published 19 mA board consumption. Enter measured sleep current to model a reduction. | [Arduino store](https://store.arduino.cc/products/arduino-nano) · [Pinout](https://docs.arduino.cc/resources/pinouts/A000005-full-pinout.pdf) |
+| Espressif ESP32-DevKitC V4 | The WROOM-32E variant with 38 header positions and one 5 V indicator. The 100 mA active and 10 mA idle values are editable workload assumptions at the 5 V input. | [Espressif hardware guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) |
+| Bosch BME280 | Bare sensor. Active corresponds to the complete 1 Hz humidity, pressure, and temperature schedule. | [Bosch product specifications](https://www.bosch-sensortec.com/en/products/environmental-sensors/humidity-sensors-bme280) |
+| TI TMP117 | Bare sensor. The preset uses the typical 1 Hz conversion schedule and shutdown current. | [TI product specifications](https://www.ti.com/product/TMP117) |
+| Kingbright WP7113ID | Red LED branch with current limiting, modeled at the 10 mA optical test point. | [Kingbright product page](https://www.kingbrightusa.com/product.asp?catalog_name=LED&product_id=WP7113ID) |
 
-The model assumes steady duty cycles and constant efficiency. It omits battery aging, temperature, voltage cutoff, self-discharge, and converter idle current. With zero load, the CSV reports `inf` for runtime and the energy plot stays flat.
+Three Adafruit 3.7 V lithium-polymer packs supply the battery presets. The selectable capacities are [500 mAh, #1578](https://www.adafruit.com/product/1578), [2000 mAh, #2011](https://www.adafruit.com/product/2011), and [2500 mAh, #328](https://www.adafruit.com/product/328). Battery selection fills in capacity and nominal voltage. Efficiency and rail voltage describe your converter.
 
-## Find the code
+## KiCad import
 
-- `main.py` reads the two schedules, asks for settings, and writes `scenario_summary.csv`, `component_budget.csv`, and `comparison.png`.
-- `power_model.py` validates the settings, calculates each part’s average power, sums the loads, and estimates runtime. Both designs go through the same calculation.
+Use **Import KiCad**, or drop a file on the workbench. `.kicad_pcb`, KiCad XML netlists (`.xml`), and KiCad netlists (`.net`, XML or S-expression) open directly. Native `.kicad_sch` import uses `kicad-cli sch export netlist` to resolve sheets and component instances. Put KiCad CLI on PATH or use the standard macOS KiCad installation. An exported netlist also works on a computer without KiCad. Try `examples/sensor-node.net` for a three-part example.
 
-```mermaid
-flowchart TD
-    CSV["Component CSV"] --> Read["read_inputs"]
-    Read --> Compare["compare_scenarios"]
-    Settings["Supply settings and target hours"] --> Compare
-    Compare --> Validate["validate_inputs for each design"]
-    Validate --> Power["calculate_power for each component"]
-    Power --> Runtime["estimate_runtime from total load and usable energy"]
-    Runtime --> Results["Baseline and alternative estimates"]
-    Results --> Print["print_comparison and target check"]
-    Results --> Export["export_results writes both CSVs"]
-    Export --> Plot["plot_results saves the comparison chart"]
+The import preview shows the part count and how many need current data before replacing the breadboard. The app matches values and aliases to product profiles and retains reference designators. For an unknown part, choose **Edit load** to assign a preset or enter currents. Unplug parts you intend to exclude. The import uses a component inventory. Review which loads are powered, their input voltages, and whether another preset already includes their consumption. The pinout view documents the hardware. The simulation models average power and does not execute firmware or solve signal nets.
+
+## How the calculation works
+
+For each component, average milliamps are `active × duty + sleep × (1 − duty)`. Multiply average amps by the component's input voltage to get watts. A blank component voltage uses the scenario's default rail. Sum watts across the connected parts, then calculate
+
+```text
+usable Wh = battery V × capacity mAh / 1000 × converter efficiency
+runtime h = usable Wh / total load W
+remaining Wh = max(0, usable Wh − load W × elapsed h)
 ```
 
-To run the eight validation checks, install Matplotlib in the active environment and run `python3 -m unittest -v test_planner`. The checks cover the example run, the four-hour hand calculation, zero load, duty-cycle limits, input errors, and exported files.
+A single effective conversion efficiency covers all modeled rails. The breadboard is a power-budget view. Duty schedules, efficiency, and load currents stay constant throughout a run. Temperature, cutoff voltage, battery aging, and regulator quiescent draw can affect hardware runtime. For an ideal zero-current load the graph stays flat and JSON records a null runtime.
 
-## Reproduce the proposal’s 4-hour check
+## Code and checks
 
-Make a CSV with the same headings and one row: `Test load,400,400,1,1`. Choose option **2**. Use a target of **4 h**, a capacity of **1000 mAh**, a pack voltage of **10 V**, a rail voltage of **5 V**, and an efficiency of **0.8**. Accept the same values for the alternative. Each result should show **8 Wh / 2 W = 4 h**, exactly meeting the target.
+`power_model.py` contains the calculation. `breadboard.py` converts connected sockets into baseline and alternative lists and calls the same model for both. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
 
-Then change both currents to zero to see the zero-load case, or change one duty cycle to `1.2` to see input validation.
+```sh
+.venv/bin/python -m unittest -v
+.venv/bin/python main.py --demo
+```
+
+The headless demo preserves the original 7.4 V, 2200 mAh comparison from `examples/original-demo.json`. The 20% and 5% radio duty cycles produce **86.19 h** and **154.23 h**, respectively, against the 96 h target. For the four-hour hand check, a 1000 mAh, 10 V pack at 80% efficiency supplies 8 Wh. A constant 400 mA load on 5 V uses 2 W.
+
+The board illustrations are original component-side diagrams based on the linked pinouts. Press Start 2P is distributed under the SIL Open Font License in `assets/OFL.txt`. OpenAI Codex assisted with the application and tests for this ENGR 130 project.

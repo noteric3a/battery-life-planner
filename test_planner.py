@@ -1,4 +1,5 @@
-import csv
+import json
+import os
 import math
 from pathlib import Path
 import subprocess
@@ -6,7 +7,9 @@ import sys
 import tempfile
 import unittest
 
-from main import read_inputs
+from breadboard import BATTERIES, BOARDS, Profile, default_supplies, demo_board, load_catalog, place, read_board, save_board, simulate
+from charts import EnergyChart, export_results
+from kicad_import import import_board
 from power_model import Component, Supply, compare_scenarios
 
 APP = Path(__file__).resolve().parent
@@ -17,8 +20,8 @@ class PlannerChecks(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
-        self.file = self.folder / "check.csv"
-        self.head = "component,active_ma,sleep_ma,baseline_duty,alternative_duty\n"
+        self.catalog = load_catalog()
+        self.file = self.folder / "components.json"
 
     def run_cli(self, *args, commands=""):
         return subprocess.run([sys.executable, str(APP / "main.py"), "--output-dir", str(self.folder), *args],
@@ -62,53 +65,189 @@ class PlannerChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check_model(Supply(), [good], 0)
 
-    def test_bad_csv(self):
-        with self.assertRaises(FileNotFoundError):
-            read_inputs(self.file)
-        for body in ("", "name,active,sleep,d1,d2\nx,0,0,1,1", self.head + "A,bad,1,1,1",
-                     self.head + "A,1,1,1", self.head + "A,1,1,1,1,extra", self.head + "A,1,1,,1"):
-            self.file.write_text(body)
-            with self.assertRaises(ValueError):
-                read_inputs(self.file)
+    def test_physical_headers_leds_and_real_packs(self):
+        counts = {"pico": (20, {"USER"}), "nano": (15, {"L", "ON", "TX", "RX"}), "esp32": (19, {"5V"})}
+        for key, (count, leds) in counts.items():
+            board = BOARDS[key]
+            self.assertEqual((len(board["left"]), len(board["right"])), (count, count))
+            self.assertEqual({led[0] for led in board["leds"]}, leds)
+            self.assertIn(key, {p.art for p in self.catalog.values()})
+        self.assertEqual(BOARDS["pico"]["right"][:3], ["VBUS", "VSYS", "GND"])
+        self.assertEqual(BOARDS["nano"]["left"][9:11], ["A6 / ADC only", "A7 / ADC only"])
+        self.assertEqual(BOARDS["esp32"]["right"][-1], "CLK / GPIO6")
+        self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2500})
 
-    def test_demo_cli_exports(self):
+    def test_catalog_errors(self):
+        with self.assertRaises(FileNotFoundError):
+            load_catalog(self.file)
+        for data in ([], {}, {"Test": {}}, {"Test": {"active_ma": 4}}, {"Test": []}):
+            self.file.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                load_catalog(self.file)
+
+    def test_demo_command_and_export(self):
         proc = self.run_cli("--demo")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("86.19 h | MISSES", proc.stdout)
         self.assertIn("154.23 h | MEETS", proc.stdout)
         folder, = self.folder.glob("run-*")
-        with (folder / "scenario_summary.csv").open() as f:
-            rows = list(csv.DictReader(f))
-        self.assertEqual([r["meets_target"] for r in rows], ["False", "True"])
-        self.assertAlmostEqual(float(rows[1]["remaining_wh_at_target"]), 5.532)
-        with (folder / "component_budget.csv").open() as f:
-            parts = list(csv.DictReader(f))
-        self.assertEqual(len(parts), 6)
-        for row in rows:
-            self.assertAlmostEqual(sum(float(p["power_w"]) for p in parts if p["scenario"] == row["scenario"]),
-                                   float(row["load_w"]))
+        report = json.loads((folder / "results.json").read_text())
+        self.assertFalse(report["Baseline"]["meets_target"])
+        self.assertAlmostEqual(report["Alternative"]["remaining_wh_at_target"], 5.532)
+        for case in report.values():
+            self.assertEqual(len(case["components"]), 3)
+            self.assertAlmostEqual(sum(case["power_w"].values()), case["load_w"])
         self.assertTrue((folder / "comparison.png").read_bytes().startswith(b"\x89PNG"))
 
-    def test_custom_cli_recovery_and_repeat(self):
-        self.file.write_text(self.head + "Load,400,400,0,1\n")
-        commands = ["wrong", "2", str(self.folder / "missing.csv"), "2", str(self.file),
-                    "-1", "4", "1000", "10", "5", "80", ".8", "", "", "", "", "1", "q"]
-        proc = self.run_cli(commands="\n".join(commands) + "\n")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("Choose 1, 2, or q.", proc.stdout)
-        self.assertIn("No such file", proc.stdout)
-        self.assertIn("4.00 h | MEETS target", proc.stdout)
-        self.assertIn("154.23 h", proc.stdout)
-        self.assertEqual(len(list(self.folder.glob("run-*"))), 2)
+    def test_parallel_loads_and_jumper_states(self):
+        board = {}
+        profile = Profile(100, 0, 1, .5, rail_v=3.3)
+        a = place(board, "MCU", profile)
+        b = place(board, "MCU", profile)
+        self.assertNotEqual(a, b)
+        results = simulate(board, default_supplies(), 4)
+        self.assertAlmostEqual(results[0].load_w, .66)
+        self.assertAlmostEqual(results[1].load_w, .33)
+        board[a].ground = False
+        self.assertAlmostEqual(simulate(board, default_supplies(), 4)[0].load_w, .33)
+        board[b].positive = False
+        with self.assertRaisesRegex(ValueError, "both jumpers"):
+            simulate(board, default_supplies(), 4)
 
-    def test_flat_line_chart(self):
-        self.file.write_text(self.head + "Load,0,0,0,1\n")
-        commands = "\n".join(["2", str(self.file), "4"] + [""] * 8 + ["q"]) + "\n"
-        proc = self.run_cli(commands=commands)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(proc.stdout.count("no finite depletion time"), 2)
-        png, = self.folder.glob("run-*/comparison.png")
-        self.assertGreater(png.stat().st_size, 1000)
+    def test_live_graph_and_zero_load_report(self):
+        board = {}
+        place(board, "Test", Profile(400, 0, 1, 0))
+        results = simulate(board, [Supply(1000, 10, 5, .8)]*2, 8)
+        chart = EnergyChart(results)
+        chart.update(2)
+        self.assertEqual(list(chart.lines[0].get_ydata()), [8, 4, 4])
+        chart.update(8)
+        self.assertEqual(list(chart.lines[0].get_xdata()), [0, 4, 8])
+        self.assertEqual(list(chart.lines[1].get_ydata()), [8, 8, 8])
+        folder = export_results(results, self.folder)
+        saved = json.loads((folder / "results.json").read_text())
+        self.assertIsNone(saved["Alternative"]["runtime_h"])
+
+    def test_xml_import_resolves_or_requires_review(self):
+        xml = self.folder / "design.xml"
+        xml.write_text('<export><components><comp ref="U1"><value>Arduino_Nano_v3.x</value></comp>'
+                       '<comp ref="R1"><value>10k</value></comp>'
+                       '<comp ref="U2"><value>BME280</value><property name="dnp"/></comp>'
+                       '</components></export>')
+        board = import_board(xml, self.catalog)
+        self.assertEqual(list(board), ["U1", "R1"])
+        self.assertEqual(board["U1"].profile, self.catalog["Arduino Nano Classic"])
+        with self.assertRaisesRegex(ValueError, "R1"):
+            simulate(board, default_supplies(), 96)
+        board["R1"].positive = False
+        self.assertGreater(simulate(board, default_supplies(), 96)[0].runtime_h, 0)
+
+    def test_board_and_native_netlist(self):
+        board_file = self.folder / "board.kicad_pcb"
+        board_file.write_text('(kicad_pcb (footprint "A" (property "Reference" "U1") '
+                              '(property "Value" "BME280")) (footprint "B" (attr smd dnp) '
+                              '(property "Reference" "U2")) (footprint "C" (fp_text reference "U3") '
+                              '(fp_text value "New MCU")))')
+        board = import_board(board_file, self.catalog)
+        self.assertEqual(list(board), ["U1", "U3"])
+        self.assertIsNone(board["U3"].profile)
+        imported = import_board(APP / "examples/sensor-node.net", self.catalog)
+        self.assertEqual(len(simulate(imported, default_supplies(), 24)[0].components), 3)
+
+    def test_reject_bad_kicad_files(self):
+        for suffix, text in ((".kicad_pcb", "(kicad_pcb ("), (".net", "(export)"), (".xml", "<bad"),
+                             (".xml", '<export><components><comp ref="U1"/><comp ref="U1"/></components></export>')):
+            path = self.folder / f"broken{suffix}"
+            path.write_text(text)
+            with self.assertRaises(ValueError):
+                import_board(path, self.catalog)
+
+    def test_save_restore_preserves_both_schedules_and_open_jumpers(self):
+        board = demo_board(self.catalog)
+        ref = place(board, "Unknown", None)
+        board[ref].ground = False
+        supplies = [Supply(), Supply(1000, 10, 3.3, .8)]
+        save_board(self.file, board, supplies, 17)
+        restored, packs, target = read_board(self.file)
+        self.assertEqual((packs, target), (supplies, 17))
+        self.assertEqual(restored[ref], board[ref])
+        self.assertEqual(simulate(restored, packs, target), simulate(board, supplies, 17))
+
+
+class GameControls(unittest.TestCase):
+    def test_click_edit_import_run_pause_and_export(self):
+        os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+        os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+        import pygame as pg
+        import pygame_gui as gui
+        from game import Workbench, TEST_SECONDS
+
+        pg.init()
+        self.addCleanup(pg.quit)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            app = Workbench(pg.display.set_mode((1000, 660)), load_catalog(), output)
+
+            def click(x, y):
+                app.manager.update(.01)
+                app.draw()
+                app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(x, y)))
+
+            def press(caption):
+                widget = next(b for b in app.dialogs.actions if b.text == caption)
+                app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
+
+            click(100, 358)  # Place ESP32 on the next breadboard page.
+            self.assertEqual(app.board["P3"].label, "ESP32-DevKitC V4")
+            click(542, 317)
+            self.assertEqual(app.pin_ref, "P3")
+            click(895, 132)
+            click(360, 520)  # Return to the first pair of sockets.
+            click(417, 318)
+            self.assertFalse(app.board["P1"].connected)
+            click(682, 342)
+            fields = app.dialogs.fields
+            fields["Active current (mA)"].set_text("-1")
+            press("Save load")
+            self.assertTrue(app.dialogs.open)
+            fields["Active current (mA)"].set_text("22")
+            press("Save load")
+            self.assertEqual(app.board["P1"].profile.active_ma, 22)
+
+            click(720, 133)
+            pack_menu = next(iter(app.dialogs.menus))
+            app.event(pg.event.Event(gui.UI_DROP_DOWN_MENU_CHANGED, ui_element=pack_menu, text="Adafruit #1578"))
+            app.dialogs.fields["target"].set_text("24")
+            press("Save setup")
+            self.assertEqual(app.target, 24)
+            self.assertEqual([s.capacity_mah for s in app.supplies], [500, 2500])
+
+            click(900, 133)
+            picker = app.dialogs.window
+            picker.kill()
+            app.event(pg.event.Event(gui.UI_FILE_DIALOG_PATH_PICKED, ui_element=picker,
+                                     text=str(APP / "examples/sensor-node.net")))
+            confirm = app.dialogs.window
+            confirm.kill()
+            app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=confirm))
+            self.assertEqual(list(app.board), ["U1", "U2", "D1"])
+            click(755, 520)
+            self.assertTrue((output / "breadboard.json").is_file())
+
+            click(880, 593)
+            app.advance(2)
+            pixels = pg.image.tobytes(app.plot, "RGB")
+            click(716, 595)
+            app.advance(2)
+            self.assertEqual(app.elapsed, 2)
+            click(716, 595)
+            app.advance(TEST_SECONDS)
+            self.assertNotEqual(pg.image.tobytes(app.plot, "RGB"), pixels)
+            self.assertAlmostEqual(app.hours, app.chart.horizon)
+            click(890, 595)
+            self.assertEqual(len(list(output.glob("run-*/results.json"))), 1)
+            click(882, 131)
+            self.assertIsNone(app.chart)
 
 
 if __name__ == "__main__":

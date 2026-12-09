@@ -1,0 +1,36 @@
+{
+  "batteries": {
+    "Adafruit #1578": {"capacity_mah": 500, "battery_v": 3.7, "source": "https://www.adafruit.com/product/1578"},
+    "Adafruit #328": {"capacity_mah": 2500, "battery_v": 3.7, "source": "https://www.adafruit.com/product/328"},
+    "Adafruit #2011": {"capacity_mah": 2000, "battery_v": 3.7, "source": "https://www.adafruit.com/product/2011"}
+  },
+  "boards": {
+    "pico": {
+      "model": "Raspberry Pi Pico", "revision": "Original RP2040 · SC0915", "width": 160, "color": "#1e8056",
+      "rows": [27, 360],
+      "left": ["GP0", "GP1", "GND", "GP2", "GP3", "GP4", "GP5", "GND", "GP6", "GP7", "GP8", "GP9", "GND", "GP10", "GP11", "GP12", "GP13", "GND", "GP14", "GP15"],
+      "right": ["VBUS", "VSYS", "GND", "3V3_EN", "3V3 OUT", "ADC_VREF", "GP28 / ADC2", "AGND", "GP27 / ADC1", "GP26 / ADC0", "RUN", "GP22", "GND", "GP21", "GP20", "GP19", "GP18", "GND", "GP17", "GP16"],
+      "leds": [["USER", "GP25 · firmware controlled", 40, 67]],
+      "notes": ["Debug pads: SWCLK · GND · SWDIO", "Internal GP23: regulator mode", "Internal GP24: VBUS sense", "Internal GP29: VSYS / 3 sense"],
+      "pinout": "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf"
+    },
+    "nano": {
+      "model": "Arduino Nano Classic", "revision": "ATmega328P · A000005", "width": 154, "color": "#157e86",
+      "rows": [34, 350],
+      "left": ["D13 / SCK", "3V3", "AREF", "A0 / D14", "A1 / D15", "A2 / D16", "A3 / D17", "A4 / D18 / SDA", "A5 / D19 / SCL", "A6 / ADC only", "A7 / ADC only", "5V", "RESET", "GND", "VIN"],
+      "right": ["D12 / CIPO", "D11 / COPI", "D10 / SS", "D9", "D8", "D7", "D6", "D5", "D4", "D3", "D2", "GND", "RESET", "D0 / RX", "D1 / TX"],
+      "leds": [["L", "D13 · built-in user LED", 40, 253], ["ON", "Power", 64, 253], ["RX", "USB serial receive", 89, 253], ["TX", "USB serial transmit", 114, 253]],
+      "notes": ["6-pin ICSP header", "CIPO · SCK · RESET", "5V · COPI · GND", "A6 and A7 are analog inputs only."],
+      "pinout": "https://docs.arduino.cc/resources/pinouts/A000005-full-pinout.pdf"
+    },
+    "esp32": {
+      "model": "ESP32-DevKitC V4", "revision": "WROOM-32E · ESP32-DevKitC-32E", "width": 208, "color": "#353e45",
+      "rows": [55, 359],
+      "left": ["3V3", "EN", "VP / GPIO36", "VN / GPIO39", "GPIO34", "GPIO35", "GPIO32", "GPIO33", "GPIO25", "GPIO26", "GPIO27", "GPIO14", "GPIO12", "GND", "GPIO13", "D2 / GPIO9", "D3 / GPIO10", "CMD / GPIO11", "5V"],
+      "right": ["GND", "GPIO23", "GPIO22", "TX / GPIO1", "RX / GPIO3", "GPIO21", "GND", "GPIO19", "GPIO18", "GPIO5", "GPIO17", "GPIO16", "GPIO4", "GPIO0 / BOOT", "GPIO2", "GPIO15", "D1 / GPIO8", "D0 / GPIO7", "CLK / GPIO6"],
+      "leds": [["5V", "5 V power indicator", 45, 278]],
+      "notes": ["GPIO34–39 are input-only.", "GPIO6–11 connect to SPI flash.", "EN resets the module.", "BOOT is connected to GPIO0."],
+      "pinout": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html"
+    }
+  }
+}

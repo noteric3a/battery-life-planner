@@ -1,0 +1,38 @@
+{
+  "Raspberry Pi Pico": {
+    "active_ma": 9.9, "sleep_ma": 0.8, "baseline_duty": 0.50, "alternative_duty": 0.10, "rail_v": 5,
+    "art": "pico", "aliases": ["Pico", "RaspberryPi_Pico"],
+    "basis": "Pico datasheet, tables 3–4: USB-active BOOTSEL and dormant, 5 V at 25 °C. Change for your firmware.",
+    "source": "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf"
+  },
+  "Arduino Nano Classic": {
+    "active_ma": 19, "sleep_ma": 19, "baseline_duty": 1, "alternative_duty": 1, "rail_v": 5,
+    "art": "nano", "aliases": ["Arduino_Nano_v3.x", "A000005", "Arduino Nano"],
+    "basis": "Arduino lists 19 mA at 5 V. Both states use 19 mA until you enter a measured sleep current.",
+    "source": "https://store.arduino.cc/products/arduino-nano"
+  },
+  "ESP32-DevKitC V4": {
+    "active_ma": 100, "sleep_ma": 10, "baseline_duty": 0.20, "alternative_duty": 0.05, "rail_v": 5,
+    "art": "esp32", "aliases": ["ESP32-DEVKITC-32E"],
+    "basis": "Editable example: 100 / 10 mA at the 5 V board input. Measure your radio workload and board idle draw.",
+    "source": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html"
+  },
+  "Bosch BME280": {
+    "active_ma": 0.0036, "sleep_ma": 0.0001, "baseline_duty": 1, "alternative_duty": 0.25, "rail_v": 3.3,
+    "art": "bme280", "aliases": ["BME280"],
+    "basis": "Bare sensor: 3.6 µA for the 1 Hz three-channel schedule and 0.1 µA asleep. Duty scales time in that schedule.",
+    "source": "https://www.bosch-sensortec.com/en/products/environmental-sensors/humidity-sensors-bme280"
+  },
+  "Kingbright WP7113ID": {
+    "active_ma": 10, "sleep_ma": 0, "baseline_duty": 0.5, "alternative_duty": 0.10, "rail_v": 3.3,
+    "art": "led", "aliases": ["WP7113ID"],
+    "basis": "Red LED branch at the 10 mA datasheet test point. Assumes a series resistor or driver sets the current.",
+    "source": "https://www.kingbrightusa.com/product.asp?catalog_name=LED&product_id=WP7113ID"
+  },
+  "TI TMP117": {
+    "active_ma": 0.0035, "sleep_ma": 0.00015, "baseline_duty": 1, "alternative_duty": 0.25, "rail_v": 3.3,
+    "art": "tmp117", "aliases": ["TMP117", "TMP117AIDRVR"],
+    "basis": "Bare sensor: 3.5 µA at one conversion per second and 0.15 µA in shutdown. Duty scales time in that schedule.",
+    "source": "https://www.ti.com/product/TMP117"
+  }
+}

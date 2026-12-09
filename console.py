@@ -1,0 +1,103 @@
+"""Pixel console artwork and clickable controls. All positions use the same logical canvas."""
+
+from functools import cache
+from pathlib import Path
+
+import pygame as pg
+
+SIZE = (1000, 660)
+BG, PANEL, TILE, LINE = "#101c2b", "#192c40", "#233c51", "#375467"
+WHITE, MUTED, MINT, GOLD, RED = "#edf3e9", "#b0c4cd", "#75e3bd", "#ffc572", "#ff9990"
+INK, BOARD = "#142639", "#e8dfc9"
+PIXEL_FONT = Path(__file__).resolve().parent / "assets" / "PressStart2P-Regular.ttf"
+
+
+@cache
+def font(size, pixel=False):
+    if pixel:
+        return pg.font.Font(str(PIXEL_FONT), size)
+    return pg.font.SysFont("Verdana,DejaVu Sans,Arial", size)
+
+
+class Console:
+    def __init__(self, screen):
+        self.screen = screen
+        self.targets = []
+        self.header = self.make_header()
+
+    def box(self, rect, color, border=None):
+        pg.draw.rect(self.screen, color, rect)
+        if border:
+            pg.draw.rect(self.screen, border, rect, 1)
+
+    def text(self, text, x, y, size=15, color=WHITE, pixel=False, width=None):
+        face = font(size, pixel)
+        text = str(text)
+        if width and face.size(text)[0] > width:
+            while text and face.size(text+"…")[0] > width:
+                text = text[:-1]
+            text += "…"
+        self.screen.blit(face.render(text, not pixel, color), (x, y))
+
+    def button(self, rect, caption, action, fill=TILE, color=WHITE):
+        rect = pg.Rect(rect)
+        self.box(rect.move(0, 3), "#0a1521")
+        self.box(rect, fill, LINE)
+        if rect.collidepoint(pg.mouse.get_pos()):
+            pg.draw.rect(self.screen, WHITE, rect, 2)
+        image = font(14).render(caption, True, color)
+        self.screen.blit(image, image.get_rect(center=rect.center))
+        self.targets.append((rect, action))
+
+    def hit(self, pos):
+        for rect, action in self.targets:
+            if rect.collidepoint(pos):
+                action()
+                return
+
+    def make_header(self):
+        # Draw at quarter resolution to keep the skyline and battery on a pixel grid.
+        sky = pg.Surface((250, 25))
+        sky.fill("#1f3952")
+        for x, y, w in ((154, 4, 10), (176, 7, 14), (198, 3, 9), (237, 6, 11)):
+            pg.draw.rect(sky, "#769caf", (x, y, w, 1))
+            pg.draw.rect(sky, "#769caf", (x+3, y-1, w-5, 1))
+        # Stair-step hills and floating copper platforms echo a side-scrolling level.
+        for start, peak, color in ((129, 13, "#315569"), (157, 17, "#376579"),
+                                   (186, 10, "#315569"), (229, 14, "#376579")):
+            for step in range(peak):
+                pg.draw.rect(sky, color, (start+step*2, 22-step, (peak-step)*4, step+1))
+        for x in range(0, 250, 6):
+            pg.draw.rect(sky, "#33585e", (x, 22, 6, 3))
+            pg.draw.rect(sky, "#91cba6", (x, 22, 6, 1))
+            pg.draw.rect(sky, "#577a72", (x, 24, 4, 1))
+        for x in (164, 169, 174):
+            pg.draw.rect(sky, "#573f3c", (x, 14, 5, 4))
+            pg.draw.rect(sky, "#ca8c62", (x, 14, 4, 2))
+        for x in (171, 177):
+            pg.draw.rect(sky, "#c08f4e", (x, 8, 2, 3))
+            pg.draw.rect(sky, "#ffe7a7", (x, 8, 1, 2))
+        # An original battery cartridge sits on the platform.
+        pg.draw.rect(sky, "#101c2b", (219, 6, 15, 16))
+        pg.draw.rect(sky, "#101c2b", (223, 4, 7, 2))
+        pg.draw.rect(sky, "#f5cf89", (220, 7, 13, 14))
+        pg.draw.rect(sky, "#243d4a", (222, 9, 9, 10))
+        for y in (10, 13, 16):
+            pg.draw.rect(sky, MINT, (223, y, 7, 2))
+        return pg.transform.scale(sky, (1000, 100))
+
+    def start_frame(self):
+        self.targets.clear()
+        self.screen.fill(BG)
+        self.screen.blit(self.header, (0, 0))
+        self.text("BATTERY QUEST", 26, 22, 25, WHITE, True)
+        self.text("Battery life & power budget planner", 28, 58, 16, "#d7e8e4")
+
+
+def pager(canvas, x, y, count, per_page, page, select):
+    pages = max(1, (count+per_page-1)//per_page)
+    canvas.text(f"{page+1} / {pages}", x+38, y+6, 13, MUTED)
+    if page > 0:
+        canvas.button((x, y, 29, 27), "<", lambda: select(page-1))
+    if page+1 < pages:
+        canvas.button((x+83, y, 29, 27), ">", lambda: select(page+1))
