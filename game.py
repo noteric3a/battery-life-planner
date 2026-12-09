@@ -49,6 +49,7 @@ from console import (
 from dialogs import Dialogs
 from editing import Edits
 from kicad_import import import_board
+from power_guide import PowerGuide
 from power_model import Supply
 from tutorial import Guide, xor_leads
 from wiring import (
@@ -132,6 +133,16 @@ class Workbench:
         self.defaults()
         self.enter({}, "")
         self.lesson = Guide(self)
+
+    def guide_battery(self):
+        self.lesson.finish()
+        self.show_batteries()
+        if self.preview_error:
+            self.back()
+            self.error, self.error_time = self.preview_error, 0
+            return
+        self.lesson = PowerGuide(self)
+        self.notice = "Pack energy in Wh = capacity in mAh ÷ 1,000 × pack voltage. Both boards share the same battery."
 
     def pico_example(self):
         self.back()
@@ -295,7 +306,6 @@ class Workbench:
         self.view = "graph"
         self.graph_pointer = None
         self.error = ""
-        self.lesson = None
         if not keep_progress:
             self.speed = 2 if self.settings["double_speed"] else 1
             self.breakdown_page = 0
@@ -323,9 +333,19 @@ class Workbench:
             return
         self.elapsed = min(TEST_SECONDS, self.elapsed + seconds * self.speed)
         if self.elapsed == TEST_SECONDS:
-            self.notice = "Hover over the graph to see Wh and % left at any time. Open Battery fit to compare all packs."
-        if self.elapsed - self.last_frame >= 0.10 or self.elapsed == TEST_SECONDS:
+            self.finish_playback()
+        elif self.elapsed - self.last_frame >= 0.10:
             self.refresh_plot()
+
+    def finish_playback(self):
+        self.elapsed = TEST_SECONDS
+        self.paused = False
+        self.refresh_plot()
+        self.notice = (
+            "Hover over the graph to see Wh and % left at any time. Open Battery fit to compare all packs."
+        )
+        if self.lesson:
+            self.lesson.results_ready()
 
     def back(self):
         self.view = "editor"
@@ -376,12 +396,18 @@ class Workbench:
         except ValueError as problem:
             self.preview_error = str(problem)
 
+    def preview_pack(self, name):
+        self.pack_key = name
+        if self.lesson:
+            self.lesson.pack_selected()
+
     def choose_pack(self, name, pack):
         self.edits.checkpoint()
         self.supply = replace(
             self.supply, product=name, capacity_mah=pack["capacity_mah"], battery_v=pack["battery_v"]
         )
         if self.chart:
+            self.lesson = None
             self.start_test(keep_progress=self.view == "graph")
             self.notice = f"Selected {name}. Save the board to keep this battery."
             return
@@ -606,6 +632,9 @@ class Workbench:
         if self.supply == results[1].supply:
             c.text("Already selected", 1032, 585, 15, MINT, True)
             return
+        if self.lesson and not self.lesson.comparing:
+            c.text("Compare in the last step", 1021, 585, 15, MUTED)
+            return
         c.button(
             (999, 575, 241, 42),
             "Use recommended battery",
@@ -614,18 +643,21 @@ class Workbench:
             INK,
         )
 
+    def hover_hours(self):
+        if self.graph_pointer is None or self.dialogs.open:
+            return None
+        # Matplotlib measures from the lower left, Pygame from the upper left.
+        x, y = self.graph_pointer
+        return self.chart.time_at(x - PLOT_RECT.left, PLOT_RECT.bottom - y)
+
     def draw_runtime_plot(self):
         c = self.canvas
         c.screen.blit(self.plot, PLOT_RECT)
-        if self.graph_pointer is None or self.dialogs.open:
-            return
-
-        # Matplotlib measures from the lower left, Pygame from the upper left.
-        axes = self.chart.axes
-        x, y = self.graph_pointer
-        hours = self.chart.time_at(x - PLOT_RECT.left, PLOT_RECT.bottom - y)
+        hours = self.hover_hours()
         if hours is None:
             return
+        axes = self.chart.axes
+        _, y = self.graph_pointer
         guide_x, _ = axes.transData.transform((hours, 0))
         x = PLOT_RECT.left + round(guide_x)
         top = PLOT_RECT.bottom - round(axes.bbox.ymax)
@@ -654,8 +686,9 @@ class Workbench:
 
     def results_screen(self):
         c = self.canvas
-        c.text("Runtime test", 24, 127, 20, WHITE, True)
-        c.button((1097, 116, 159, 35), "<  Workbench", self.back)
+        if not self.lesson:
+            c.text("Runtime test", 24, 127, 20, WHITE, True)
+            c.button((1097, 116, 159, 35), "<  Workbench", self.back)
         c.box((24, 169, 641, 466), PANEL, LINE)
         c.text("Energy remaining", 40, 176, 15, WHITE, True)
         c.text(f"At {runtime_text(self.hours)}", 40, 197, 14, MUTED, width=199)
@@ -674,6 +707,8 @@ class Workbench:
         self.load_breakdown()
         self.recommendation_panel()
         self.draw_runtime_plot()
+        if self.lesson:
+            self.lesson.draw()
         c.box((24, 651, 1232, 67), TILE, LINE)
         c.text(
             f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 665, 15, WHITE, width=556
@@ -684,6 +719,9 @@ class Workbench:
             c.button((567, 667, 97, 35), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
             label = "Resume" if self.paused else "Pause"
             c.button((679, 667, 122, 35), label, self.pause)
+            return
+        if self.lesson:
+            c.text("Test complete", 1090, 674, 16, MINT)
             return
         c.button((679, 667, 122, 35), "Run again", self.start_test)
         c.button((817, 667, 158, 35), "Export results", self.export)
@@ -721,7 +759,7 @@ class Workbench:
         if self.view == "graph":
             selected = self.chart.results[0]
             charge = selected.remaining_wh(self.hours) / selected.usable_wh
-        c.start_frame(charge)
+        c.start_frame(charge, guided=self.lesson is not None and self.view != "editor")
         if (
             self.pin_ref not in self.board
             or getattr(self.board[self.pin_ref].profile, "art", "") not in PINOUTS
@@ -764,7 +802,7 @@ class Workbench:
     def toggle_settings(self):
         self.settings_open = not self.settings_open
         self.graph_pointer = None
-        if self.lesson:
+        if self.lesson and self.view == "editor":
             self.lesson.dragging = self.lesson.armed = False
             self.lesson.hint = ""
         self.bench.camera.pan_start = self.bench.camera.pan_button = None

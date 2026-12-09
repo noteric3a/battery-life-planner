@@ -201,6 +201,9 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.bench.nets.signal_ready, {"P2", "P3", "P4"})
         self.assertTrue(app.bench.nets.power_led_on("P7"))
         self.click((1120, 606))
+        self.assertEqual(app.view, "batteries")
+        self.click((120, 320))  # Pick the original Adafruit pack.
+        self.click((120, 650))
         self.assertEqual(app.view, "graph")
         self.assertEqual(len(app.chart.results[0].components), 8)
         manual = deepcopy(app.design())
@@ -211,6 +214,101 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.design(), manual)
         self.assertIsNone(app.lesson)
         self.assertEqual(app.view, "editor")
+
+    def open_guided_batteries(self):
+        self.app.demo()
+        for _ in STEPS:
+            self.click((1120, 606))
+        self.click((1120, 606))  # Choose battery
+        self.assertEqual(self.app.view, "batteries")
+
+    def test_guided_simulation_uses_the_selected_pack_and_explains_live_results(self):
+        app = self.app
+        self.open_guided_batteries()
+        self.click((120, 650))  # The run button needs a pack selection.
+        self.assertIsNone(app.chart)
+        self.click((160, 511))  # Spektrum 3S
+        self.assertEqual(app.pack_key, "Spektrum 3S")
+        self.assertEqual(app.supply.product, "Adafruit #328")
+        self.assertIn("21.98 Wh", app.lesson.run()[1])
+        self.click((160, 650))
+        self.assertEqual(app.view, "graph")
+        self.assertEqual(app.supply.product, "Spektrum 3S")
+        self.click((1100, 591))  # Applying the recommendation waits for the comparison.
+        self.assertEqual(app.supply.product, "Spektrum 3S")
+        self.click((740, 683))
+        app.advance(1)
+        self.assertEqual(app.elapsed, 0)
+        self.click((740, 683))
+        self.click((600, 683))
+        app.advance(1)
+        self.assertEqual(app.elapsed, 2)
+        self.click((1236, 46))  # Settings pause the guide as well as the chart.
+        app.advance(TEST_SECONDS)
+        self.assertEqual(app.elapsed, 2)
+        self.key(pg.K_ESCAPE)
+        app.advance(TEST_SECONDS)
+        self.assertIn("59.43 h short", app.lesson.runtime()[1])
+        x, _ = app.chart.axes.transData.transform((0, 0))
+        app.event(pg.event.Event(pg.MOUSEMOTION, pos=(PLOT_RECT.left + round(x), PLOT_RECT.centery)))
+        self.assertIn("21.978 Wh left (100.0%)", app.lesson.runtime()[2])
+        self.click((1000, 130))
+        self.assertIn("500 mW", app.lesson.loads()[1])
+        self.assertIn("83%", app.lesson.loads()[1])
+        self.click((1000, 130))
+        self.assertTrue(app.lesson.comparing)
+        self.assertIn("Spektrum 3S Pro", app.lesson.compare()[1])
+        self.click((1100, 591))
+        self.assertIsNone(app.lesson)
+        self.assertEqual(app.supply.product, "Spektrum 3S Pro")
+        self.assertEqual(app.elapsed, TEST_SECONDS)
+        self.click((1170, 132))
+        self.assertEqual(app.view, "editor")
+        self.assertEqual(app.bench.nets.powered, set(app.board))
+
+    def test_guided_test_can_keep_the_recommended_pack_or_explain_no_fit(self):
+        app = self.app
+        for target, explanation in ((96, "one line"), (500, "external power")):
+            app.demo()
+            app.target = target
+            for _ in STEPS:
+                app.lesson.skip_step()
+            self.click((1120, 606))
+            self.click((150, 568))  # Spektrum 3S Pro
+            self.click((160, 650))
+            self.assertEqual(len(app.chart.series), 1)
+            self.click((740, 683))  # Pause, then skip playback.
+            self.click((1000, 130))
+            self.assertFalse(app.paused)
+            self.assertEqual(app.elapsed, TEST_SECONDS)
+            self.click((1000, 130))  # Skip graph hover.
+            self.click((1000, 130))  # Next
+            self.assertIn(explanation, app.lesson.compare()[2])
+            self.click((1180, 130))  # Finish
+            self.assertIsNone(app.lesson)
+            self.assertEqual(app.view, "graph")
+            self.assertEqual(app.supply.product, "Spektrum 3S Pro")
+            self.click((1100, 683))
+            self.assertEqual(app.view, "batteries")
+
+    def test_skip_power_guide_preserves_the_circuit_and_the_current_test(self):
+        app = self.app
+        self.open_guided_batteries()
+        original = deepcopy(app.design())
+        self.click((150, 568))
+        self.click((1180, 130))
+        self.assertEqual(app.view, "editor")
+        self.assertIsNone(app.lesson)
+        self.assertEqual(app.design(), original)
+        self.open_guided_batteries()
+        self.click((1000, 130))  # Skip the choice to use the default.
+        self.click((1000, 130))  # Start with the default.
+        app.advance(1)
+        self.click((1180, 130))  # Leave the tutorial during the test.
+        self.assertEqual(app.view, "graph")
+        self.assertIsNone(app.lesson)
+        self.assertEqual(app.elapsed, 1)
+        self.assertEqual(app.design(), original)
 
     def test_guide_rejects_wrong_contacts_and_allows_skipping_during_a_wire(self):
         app = self.app

@@ -321,10 +321,6 @@ class Guide:
         app.bench.fit_all()
         app.notice = "All eight parts are wired. Run test compares the batteries for both boards."
 
-    def run(self):
-        self.finish()
-        self.app.start_test()
-
     def event(self, event):
         app = self.app
         if event.type == pg.MOUSEMOTION:
@@ -391,12 +387,17 @@ class Guide:
             c.text("All wired!", 46, 221, 16, MINT, True)
             centered(c, "8 parts · 2 boards", (129, 288))
             centered(c, "Ready to test", (129, 331), 17, GOLD)
-            c.text("You built a working circuit across two breadboards!", 171, 625, 20)
+            c.text(f"Both boards are powered! Can one battery last {app.target:g} hours?", 171, 625, 20)
             c.text(
-                "Run the test to see how long your battery lasts, or keep building.", 171, 664, 16, MUTED
+                "Choose a battery with me, run the simulation and see where the energy goes.",
+                171,
+                664,
+                16,
+                MUTED,
             )
-            c.button((1040, 586, 185, 43), "Run test  >", self.run, MINT, INK)
-            c.button((1040, 651, 185, 39), "Keep building", self.finish)
+            c.text("Skip tutorial opens your completed circuit in the workbench.", 171, 699, 14, MINT)
+            c.button((1040, 586, 185, 43), "Choose battery  >", app.guide_battery, MINT, INK)
+            c.button((1040, 651, 185, 39), "Skip tutorial", self.finish)
         self.draw_character(c)
         if self.finished:
             return

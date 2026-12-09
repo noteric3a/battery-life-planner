@@ -124,7 +124,7 @@ class Console:
         pg.draw.rect(sky, "#243d4a", (222, 9, 9, 10))
         return pg.transform.scale(sky, (SIZE[0], 100))
 
-    def start_frame(self, charge=1.0):
+    def start_frame(self, charge=1.0, *, guided=False):
         self.targets.clear()
         self.screen.fill(BG)
         self.screen.blit(self.header, (0, 0))
@@ -133,6 +133,8 @@ class Console:
             fraction = max(0, min(1, charge * 3 - i))
             if fraction:
                 self.box((1142, y, max(1, round(36 * fraction)), 8), RED if charge < 0.2 else MINT)
+        if guided:
+            return
         self.text("BATTERY QUEST", 26, 22, 24, WHITE, True)
         self.text("Battery life & power budget planner", 28, 58, 16, "#d7e8e4")
 

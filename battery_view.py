@@ -10,6 +10,8 @@ from charts import runtime_text
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, info_button
 from wiring import BATTERIES
 
+PACK_ACTION = pg.Rect(47, 636, 240, 37)
+
 
 def recommendation_text(results):
     """Explain the actual catalog decision once per simulation."""
@@ -110,8 +112,11 @@ def draw_batteries(app):
     name = app.pack_key if app.pack_key in packs else next(iter(packs))
     pack = packs[name]
     results = app.chart.results if app.chart else app.preview_results
-    c.text("Battery overview", 32, 124, 21, WHITE, True)
-    c.button((1060, 114, 185, 36), "<  Runtime graph" if app.chart else "<  Workbench", app.leave_batteries)
+    if not app.lesson:
+        c.text("Battery overview", 32, 124, 21, WHITE, True)
+        c.button(
+            (1060, 114, 185, 36), "<  Runtime graph" if app.chart else "<  Workbench", app.leave_batteries
+        )
     c.box((32, 176, 270, 512), PANEL, LINE)
     c.text("Pack library", 48, 198, 13, MINT, True)
     stride = min(63, 393 // len(packs))
@@ -128,12 +133,14 @@ def draw_batteries(app):
             fit = assess(item, results[0])
             status = f"{fit.status}  ·  {runtime_text(fit.hours)}"
         c.text(status, card.x + 10, card.y + 33, 12, fg, width=220)
-        c.targets.append((card, lambda k=key: setattr(app, "pack_key", k)))
-    if name == pack_name(app.supply):
+        c.targets.append((card, lambda k=key: app.preview_pack(k)))
+    if app.lesson:
+        app.lesson.draw_pack_action()
+    elif name == pack_name(app.supply):
         c.text("Your selected battery", 49, 648, 15, MINT)
     else:
         label = "Test with this pack" if app.chart else "Use this battery"
-        c.button((47, 636, 240, 37), label, lambda: app.choose_pack(name, pack), MINT, INK)
+        c.button(PACK_ACTION, label, lambda: app.choose_pack(name, pack), MINT, INK)
     c.box((318, 176, 395, 512), PANEL, LINE)
     c.text(name, 340, 199, 16, WHITE, True, width=350)
     caption = "Protected Li-polymer pouch" if "source" in pack else "User-defined battery"
@@ -184,3 +191,5 @@ def draw_batteries(app):
     c.text(message, 750, 573, 15, MINT, width=478)
     c.text("Assumes a converter for each required rail voltage.", 750, 611, 14, MUTED)
     c.text("Peak assumes simultaneous active loads.", 750, 634, 14, MUTED)
+    if app.lesson:
+        app.lesson.draw()

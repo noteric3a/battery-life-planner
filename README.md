@@ -37,9 +37,15 @@ In **Demo**, drag each part to the glowing outline, or click the card and then t
 
 The supply leads come preconnected. You add 25 jumpers across two boards. The OLED shares the sensor's breadboard strips, so it needs no jumpers. **Skip wire** finishes one jumper. **Skip wiring** finishes the current part's remaining connections. **Skip step** places and wires a part, and **Skip tutorial** finishes the whole design and opens it in the editor.
 
-The eight steps cover every library category. On the first board, a Pico shares an I²C bus with a sensor, display and clock. On the second, a 74HC86 XOR gate drives an LED through a resistor, and a fan draws power from the rails. Choose **Run test** to see how much power each part uses or **Keep building** to experiment with the circuit.
+The eight steps cover every library category. On the first board, a Pico shares an I²C bus with a sensor, display and clock. On the second, a 74HC86 XOR gate drives an LED through a resistor, and a fan draws power from the rails.
 
 ![triple t pointing to the sensor's VDD pin while wiring the first board](assets/guided-build.png)
+
+After the last wire, click **Choose battery**. Select any pack to see how much energy reaches the circuit after conversion losses. Click **Run test** to use that pack. Triple t explains the graph as it runs. You can pause, change speed or use **Skip playback** to jump to the completed graph.
+
+Hover over the graph to check remaining Wh and percent at a particular time. Click **Next** to see the largest load and its share of the total, then compare your battery with the recommendation. **Finish** keeps your choice. **Use recommended battery** switches packs and updates the results. If no pack qualifies, triple t explains the shortfall. You can skip the walkthrough at any time without losing the circuit.
+
+![triple t walking through the battery runtime and remaining energy](assets/guided-runtime.png)
 
 The **gear** opens settings for part labels, pin hints, wire highlights, 2× playback and reduced motion. Reduced motion keeps triple t still and disables button animations. Settings save automatically in `results/settings.json` and apply across designs.
 
