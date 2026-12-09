@@ -51,7 +51,3 @@ To run the eight validation checks, install Matplotlib in the active environment
 Make a CSV with the same headings and one row: `Test load,400,400,1,1`. Choose option **2**. Use a target of **4 h**, a capacity of **1000 mAh**, a pack voltage of **10 V**, a rail voltage of **5 V**, and an efficiency of **0.8**. Accept the same values for the alternative. Each result should show **8 Wh / 2 W = 4 h**, exactly meeting the target.
 
 Then change both currents to zero to see the zero-load case, or change one duty cycle to `1.2` to see input validation.
-
-## AI assistance
-
-OpenAI Codex generated this implementation and the illustrative component data from the submitted proposal. For the project’s AI attribution statement, record your prompt, which code you kept or changed, and the tests you personally ran.
