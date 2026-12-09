@@ -5,12 +5,16 @@ from math import pi, sin
 import pygame as pg
 
 from battery_quest.island import island_dancer as dancer
-from battery_quest.common.console import INK, MINT, WHITE
+from battery_quest.common.console import INK, MINT, WHITE, font
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, wrap
 from battery_quest.island.island_story import shark_pose
 
 ENTER, LEAVE = 0.68, 0.56
-BUBBLE = pg.Rect(284, 593, 961, 163)
+# Leave the entire board visible, with a separate lane for the widest guide pose.
+GUIDE_SLOT = pg.Rect(36, 604, 260, 162)
+BUBBLE = pg.Rect(330, 625, 852, 130)
+TIP_X = BUBBLE.left - 22
+TEXT_BOX = pg.Rect(351, 648, 810, 55)
 
 
 class HintVisit:
@@ -116,8 +120,8 @@ class HintVisit:
         c.screen.blit(self.shade, (0, 0))
         self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
         c.screen.blit(self.floor, (0, 604))
-        distance = round(285 * progress)
-        x = distance - 151
+        distance = round(GUIDE_SLOT.right * progress)
+        x = distance - GUIDE_SLOT.width // 2
         t = 0 if c.reduced_motion else self.age
         talking = (
             not walking and not c.reduced_motion and not self.paused and self.read < self.duration * 0.83
@@ -128,14 +132,14 @@ class HintVisit:
             if walking:
                 pose = dancer.STEP if beat % 1 < 0.5 else dancer.LEAP
             lift = round(15 * sin(pi * beat) ** 2) if walking else round(3 * sin(4 * t))
-            image = dancer.sprite(pose, 211, not exiting)
+            image = dancer.sprite(pose, 155, not exiting)
         else:
             pose = shark_pose(t, distance * 1.6, walking, not exiting, talking)
-            image = pg.transform.scale_by(pose, 2.4)
-            lift = -9
+            image = pg.transform.scale_by(pose, 2.1)
+            lift = -6
         width = image.get_width() * 2 // 3
-        pg.draw.ellipse(c.screen, "#061420", (x - width // 2, 748, width, 15))
-        c.screen.blit(image, image.get_rect(midbottom=(x, 758 - lift)))
+        pg.draw.ellipse(c.screen, "#061420", (x - width // 2, 754, width, 13))
+        c.screen.blit(image, image.get_rect(midbottom=(x, 761 - lift)))
         if not walking:
             self.dialogue()
 
@@ -145,18 +149,23 @@ class HintVisit:
         for extra, ink in ((6, DEEP), (3, "#d6934c"), (0, "#fff8df")):
             box = BUBBLE.inflate(2 * extra, 2 * extra)
             pg.draw.rect(c.screen, ink, box, border_radius=16)
-            pg.draw.polygon(c.screen, ink, [(291, 628 - extra), (258 - extra, 650), (291, 669 + extra)])
-        c.box((315, 570, 358, 44), DEEP)
-        center(c, self.guide.upper(), (494, 592), 16, SUN, True)
+            pg.draw.polygon(c.screen, ink, [(334, 655 - extra), (TIP_X - extra, 671), (334, 687 + extra)])
+        c.box((350, 610, 354, 32), DEEP)
+        center(c, self.guide.upper(), (527, 626), 16, SUN, True)
         label = self.title
         if len(self.lines) > 1:
             label += f"    ·    {self.page + 1} / {len(self.lines)}"
-        center(c, label, (1119, 615), 16, INK)
-        wrap(c, self.lines[self.page], (319, 629, 892, 65), 22, INK, 5)
-        c.button((319, 701, 112, 37), "Resume" if self.paused else "Pause", self.pause, SEA, WHITE)
-        c.box((452, 717, 372, 6), "#e4d7b8")
-        c.box((452, 717, round(372 * (1 - self.read / self.duration)), 6), "#1a8d7e")
+        c.box((704, 610, 156, 32), SEA)
+        center(c, label, (782, 626), 16, WHITE)
+        text = self.lines[self.page]
+        if font(22).size(text)[0] <= TEXT_BOX.width:
+            c.text(text, TEXT_BOX.left, TEXT_BOX.centery - font(22).get_height() // 2, 22, INK)
+        else:
+            wrap(c, text, TEXT_BOX, 22, INK, 2)
+        c.button((351, 708, 105, 34), "Resume" if self.paused else "Pause", self.pause, SEA, WHITE)
+        c.box((475, 723, 313, 5), "#e4d7b8")
+        c.box((475, 723, round(313 * (1 - self.read / self.duration)), 5), "#1a8d7e")
         if self.page:
-            c.button((896, 701, 115, 37), "<  Back", lambda: self.step(-1), SEA, WHITE)
+            c.button((873, 708, 115, 34), "<  Back", lambda: self.step(-1), SEA, WHITE)
         last = self.page == len(self.lines) - 1
-        c.button((1028, 701, 182, 37), "Got it" if last else "Next  >", self.step, MINT, INK)
+        c.button((1001, 708, 160, 34), "Got it" if last else "Next  >", self.step, MINT, INK)

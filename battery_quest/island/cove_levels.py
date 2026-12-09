@@ -21,15 +21,15 @@ from battery_quest.island.island_levels import (
 )
 
 second_bit = part("D flip-flop", "D1 Q1")
-two_lamps = "Connect Q0 to L0, K0 to R1 and R2 to −. Connect Q1 to L1, K1 to U1 and U2 to −."
+two_lamps = "Wire Q0 to L0, K0 to R1 and R2 to −. Wire Q1 to L1, K1 to U1 and U2 to −."
 
 LEVELS = (
     digital(
         "Exit sign",
         "Use the copy controller and NOT gate. Light L while A is off and turn it off when A is on.",
         "A tells us the stage is busy. The controller copies A to E. We need the exit sign to do the opposite.",
-        "Use V and G for the controller supply. Put the NOT gate between the controller and the light.",
-        "Connect + to V, − to G and A to I. Wire E to N1 and N to L. Return K through R1 and R2 to −.",
+        "E copies button A. Use NOT to turn the light on when E is off.",
+        "Wire + to V, − to G and A to I. Join E to N1 and N to L. Wire K to R1 and R2 to −.",
         (button, part("MCU • copy", "V G I E", "COPY"), inv, *light),
         "A",
         "L",
@@ -39,8 +39,9 @@ LEVELS = (
         "Curtain call",
         "Raise the curtain (L) only when A requests it, B is off and C confirms the stage is clear.",
         "The controller lets I through when J is low. Even with permission at E, we still need the crew’s signal C.",
-        "A requests and B blocks. Use AND to check the controller’s answer and the crew’s signal together.",
-        "Connect + to V, − to G, A to I and B to J. Wire E to P1, C to P2 and P to L. Join K to R1 and R2 to −.",
+        "B blocks A. Use AND so both E and C must be on to light L.",
+        "Wire + to V, − to G, A to I and B to J.\n"
+        "Wire E to P1, C to P2 and P to L. Join K to R1 and R2 to −.",
         (three, cpu, both, *light),
         "A B C",
         "L",
@@ -50,8 +51,8 @@ LEVELS = (
         "Freeze frame",
         "Store A on each Tick. The lamp L should show the saved value Q0 until the next Tick.",
         "D0 is waiting for the next beat. Q0 holds the last move. Change A and see which one changes right away.",
-        "The button sets the next value at D0. The lamp must read the stored value at Q0.",
-        "Wire A to D0 and Q0 to L. Connect K to R1 and R2 to −. Turn A on and press Tick.",
+        "D0 takes the button signal. Q0 remembers it after Tick. Which one should light L?",
+        "Wire A to D0 and Q0 to L. Join K to R1 and R2 to −. Turn A on and press Tick.",
         (button, memory, *light),
         "A Q0",
         "L D0",
@@ -61,8 +62,8 @@ LEVELS = (
         "Backbeat",
         "Make L alternate on every Tick with no buttons. L shows Q0, and D0 must always be its opposite.",
         "Feed a copy of the stored bit back through NOT. The flip-flop waits for Tick, so we get one change per beat.",
-        "Q0 can drive both the lamp and the input of NOT. Let the inverted signal choose the next bit.",
-        "Wire Q0 to L and also to N1. Wire N to D0. Connect K to R1 and R2 to −. Tick twice.",
+        "Q0 runs the lamp. Send Q0 through NOT to get the opposite value for the next Tick.",
+        "Wire Q0 to L and Q0 to N1. Join N to D0. Wire K to R1 and R2 to −. Press Tick twice.",
         (memory, inv, *light),
         "Q0",
         "L D0",
@@ -72,9 +73,9 @@ LEVELS = (
         "Pause button",
         "Flip Q0 on Tick only when A is on and B is off. Otherwise hold Q0. Use L to show Q0.",
         "The controller turns two buttons into one permission signal E. XOR can use that signal to flip a bit or leave it alone.",
-        "The controller passes I while J is low. Feed E and the saved bit into XOR to decide the next bit.",
-        "Connect + to V, − to G, A to I and B to J. Wire E to X1 and Q0 to X2. Wire X to D0.\n"
-        "Give Q0 a second path to L. Connect K to R1 and R2 to −. Try Tick with A on, then add B to pause.",
+        "On Tick, XOR flips Q0 if E is on. If E is off, Q0 stays the same.",
+        "Wire + to V, − to G, A to I and B to J. Join E to X1 and Q0 to X2. Wire X to D0.\n"
+        "Also wire Q0 to L. Join K to R1 and R2 to −. Try Tick with A on, then with B on too.",
         (buttons, cpu, xor, memory, *light),
         "A B Q0",
         "L D0",
@@ -84,8 +85,9 @@ LEVELS = (
         "Duet",
         "Capture A in Q0 and B in Q1 on the same Tick. L0 and L1 show the two saved bits.",
         "Two flip-flops share one beat. Read the lights from L1 to L0. A alone makes 01 and B alone makes 10 after Tick.",
-        "Build two copies of the first memory circuit. Each light needs its own resistor and return to −.",
-        "Connect A to D0 and B to D1. " + two_lamps,
+        "Give each button its own memory and light. Each light needs a separate resistor.",
+        "Wire A to D0 and B to D1.\n"
+        + two_lamps,
         (buttons, memory, second_bit, *lights),
         "A B Q1 Q0",
         "L1 L0 D1 D0",
@@ -95,8 +97,8 @@ LEVELS = (
         "Echo step",
         "On Tick, put A XOR B in Q0 and move the old Q0 to Q1. Show Q0 on L0 and Q1 on L1.",
         "The green light repeats the red light one beat later. Both flip-flops read their inputs before either one changes.",
-        "XOR supplies the new bit. The other flip-flop needs the previous bit, so feed it from the first flip-flop’s output.",
-        "Send A to X1 and B to X2. Connect X to D0. Branch Q0 to D1 to delay that bit by one Tick.\n"
+        "XOR turns on when A and B differ. Let Q1 copy the old Q0 on each Tick.",
+        "Wire A to X1 and B to X2. Join X to D0. Wire Q0 to D1 for the one-tick delay.\n"
         + two_lamps,
         (buttons, xor, memory, second_bit, *lights),
         "A B Q1 Q0",
@@ -107,9 +109,9 @@ LEVELS = (
         "Carry the beat",
         "Count 00, 01, 10, 11, then 00 on Tick while A is on. Hold when A is off. L1 and L0 show Q1 and Q0.",
         "To go from 01 to 10, both lights flip together. The twos bit flips only if we’re counting and the ones bit was already 1.",
-        "XOR flips a bit when its other input is 1. Use A for the ones bit. Use A AND Q0 for the twos bit.",
-        "Send A to X1 and Q0 to X2. Wire X to D0. This flips the ones bit when A is on.\n"
-        "Branch A to P1 and Q0 to P2. Send P to Y1 and Q1 to Y2. Wire Y to D1 to flip the twos bit on a carry.\n"
+        "Use XOR to flip Q0 when A is on. Flip Q1 only when A and Q0 are both on.",
+        "Wire A to X1 and Q0 to X2. Join X to D0. That makes Q0 flip when A is on.\n"
+        "Also wire A to P1 and Q0 to P2. Join P to Y1 and Q1 to Y2. Wire Y to D1.\n"
         + two_lamps,
         (button, xor, memory, both, part("XOR", "Y1 Y2 Y", "XOR"), second_bit, *lights),
         "A Q1 Q0",

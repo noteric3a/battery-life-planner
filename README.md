@@ -22,6 +22,8 @@ Build a dock light with the shark in six short steps. Pick a resistor and a red 
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Choose **Replay tutorial** on the map to try it again.
 
+**Ask for a hint** and your guide walks in beside the board. The first hint gives a clue. The second shows which pins to connect. Use **Pause** to keep a tip on screen, **Next** to read another step, or **Got it** to go back to building. Press **Esc** to dismiss a hint early. With reduced motion enabled, the guide stays still and waits for you to advance.
+
 ![The pier map with a main route and five optional labs](assets/signal-island.png)
 
 The tutorial leads into **40 story levels**. Five optional pier labs and 20 Meter Bay labs bring the total to **65 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new stops for more stars.
