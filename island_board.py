@@ -15,6 +15,11 @@ from island_pulse import CYAN, OUTLINE, PURPLE, YELLOW, along, arc_lengths, puls
 from wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 
 BOARD = pg.Rect(18, 162, 905, 446)
+TERMINAL_X = BOARD.left + 16
+SUPPLY_LEADS = (
+    (hole(0, 0, TOP_PLUS), "+", "#bf4539"),
+    (hole(0, 0, TOP_MINUS), "−", "#2872aa"),
+)
 CONTACTS = tuple(
     hole(0, col, row) for col in range(30) for row in range(-2, 12) if valid_hole(hole(0, col, row))
 )
@@ -38,6 +43,13 @@ def dots():
 def contact(pos, page):
     if not BOARD.collidepoint(pos):
         return None
+    # The round supply terminals are shortcuts to real holes. Other boards
+    # have printed polarity labels, but no supply leads of their own.
+    if page == 0:
+        for h, _, _ in SUPPLY_LEADS:
+            x, y = point(h)
+            if pos[0] <= x and abs(pos[1] - y) <= 10:
+                return h
     for (x, y), col, row in dots():
         if (x - pos[0]) ** 2 + (y - pos[1]) ** 2 <= 12**2:
             return hole(page, col, row)
@@ -201,15 +213,18 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
     screen = c.screen
     screen.blit(plastic(), BOARD)
     page = g.page
+    hover, hovered_wire = hover_target
     if page == 0:
-        for row, name, col in ((TOP_PLUS, "+", "#bf4539"), (TOP_MINUS, "−", "#2872aa")):
-            _, y = point(hole(0, 0, row))
-            pg.draw.line(screen, col, (18, y), (72, y), 5)
-            pg.draw.circle(screen, col, (34, y), 10)
-            center(c, name, (34, y), 15)
+        for h, name, col in SUPPLY_LEADS:
+            x, y = point(h)
+            terminal = (TERMINAL_X, y)
+            pg.draw.line(screen, col, (BOARD.left, y), (x - 6, y), 5)
+            if h == hover or h == g.start:
+                pg.draw.circle(screen, "#159a84", terminal, 12)
+            pg.draw.circle(screen, col, terminal, 10)
+            center(c, name, terminal, 15)
     # The part body catches clicks on the middle row. Never direct a beginner
     # to one of these holes when the same strip has exposed contacts.
-    hover, hovered_wire = hover_target
     traced = {g.circuit.net(h) for h in (hover, g.start) if h}
     if hovered_wire:
         traced.add(g.circuit.net(hovered_wire[0]))
@@ -284,7 +299,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
         center(c, pin, pt, 14, INK)
     if g.start and g.start[1] == page:
         pg.draw.circle(screen, "#e79012", point(g.start), 15, 3)
-        if BOARD.collidepoint(g.pointer):
+        if BOARD.collidepoint(g.pointer) and hover != g.start:
             pg.draw.lines(screen, WIRE_COLORS.get(g.ink, INK), False, route(point(g.start), g.pointer), 3)
     for tip, color, direction, sign in zip(g.tips or (), ("#c33731", "#202536"), (-1, 1), ("+", "−")):
         if tip[1] != page:

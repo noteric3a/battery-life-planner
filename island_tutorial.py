@@ -236,12 +236,13 @@ class DockGuide:
         target = b if g.start else a
         if g.pins[target][1] != g.page:
             return self.change_board(target, 5)
-        names = {"+": "the red + rail at the top", "-": "the blue − rail at the top"}
+        names = {"+": "a hole on the top red + rail", "-": "a hole on the top blue − rail"}
+        origin = names.get(a, a)
         dest = names.get(b, b)
         action = (
             f"Now click {dest} to finish this jumper."
             if g.start
-            else f"Click {names.get(a, a)}, then {dest}. Follow the gold rings."
+            else f"Click {origin}, then {dest}. Follow the gold rings."
         )
         why = (
             "Use the round pins or the holes on their strips. A is the LED's positive leg. K is its return."
@@ -255,7 +256,7 @@ class DockGuide:
             f"Wire {4 - len(missing)} of 3",
             action,
             why,
-            f"Click {a} and then {b}. Choose a color or leave Auto on. Right-click the board to cancel a loose wire.",
+            f"Click {origin} and then {dest}. Choose a color or leave Auto on. Right-click to cancel a loose wire.",
             pin=target,
         )
 
