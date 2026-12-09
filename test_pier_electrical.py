@@ -9,7 +9,10 @@ from wiring import strip
 
 
 class PierFaults(unittest.TestCase):
+    """Diagnose repair circuits using electrically equivalent wiring layouts."""
+
     def test_lit_reef_light_still_needs_the_correct_pair_of_branches(self):
+        """Require the intended parallel branches even when another layout lights the LED."""
         level = ALL_LEVELS[21]
         pins = pin_holes(level, (2, 8, 4, 9))
         for plan, detail, pin in (
@@ -24,6 +27,7 @@ class PierFaults(unittest.TestCase):
                 self.assertIsNone(board.fault_wire)
 
     def test_repair_feedback_follows_the_remaining_faults(self):
+        """Update repair advice as each faulty connection is corrected."""
         for number, faults in (
             (23, (("+ T1", "share +5 V"),)),
             (24, (("R2 U2", "taps are wired together"),)),
@@ -46,6 +50,7 @@ class PierFaults(unittest.TestCase):
             self.assertIsNone(Circuit(level, pins, wires).fault_wire)
 
     def test_faults_follow_the_live_net_with_reversed_resistors_and_other_boards(self):
+        """Track the actual source net across boards and reversed resistor leads."""
         for number, plan, detail in (
             (23, "W U2 T1", "share W"),
             (23, "- R2 T2", "share ground"),
@@ -64,6 +69,7 @@ class PierFaults(unittest.TestCase):
                     self.assertEqual(board.fault_wire, wires[-1])
 
     def test_open_sources_and_sensing_pins_identify_their_purpose(self):
+        """Explain the role of a loose sensor or supply pin and mark its socket."""
         for number, plan, pin, detail in (
             (22, "+ R1, R2 T1, T2 M U1, U2 S2 -", "S1", "Resistor end S1 is loose"),
             (23, "+ R1, - T2, M R2 T1 U2", "W", "wave source"),

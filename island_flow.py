@@ -11,6 +11,8 @@ PART_TIME = 0.30  # fraction of an arrival stage spent crossing the component
 
 @dataclass
 class Flow:
+    """Animate propagation through the player's wiring during a circuit check."""
+
     wires: dict = field(default_factory=dict)  # jumper -> (starting hole, zero-based stage)
     parts: dict = field(default_factory=dict)  # (entry, exit) pins -> stage at exit
     output: set = field(default_factory=set)  # op-amp output, feedback and load
@@ -19,9 +21,11 @@ class Flow:
 
     @property
     def stages(self):
+        """Count the playback intervals needed to reach the last scheduled wire."""
         return 1 + max((stage for _, stage in self.wires.values()), default=0)
 
     def wire_progress(self, phase, stage):
+        """Scale jumper travel to leave time for the following component animation."""
         duration = 1 - PART_TIME if stage + 1 in self.parts.values() else 1
         return (phase - stage) / duration
 
@@ -70,6 +74,7 @@ def _paths(circuit, levels, lit, time, supplies, dc):
     suffixes = {}
 
     def walk(node, seen, path, headroom):
+        """Yield conducting routes to sinks without revisiting nodes in a loop."""
         if node in seen:
             return
         if seen and node in drivers:
@@ -124,6 +129,7 @@ def trace(circuit, live=None, *, time=0.0):
         links[right].append((left, None, (b, a)))
 
     def carry(a, b, stage, low=False, output=False):
+        """Schedule the jumper segments between two pins and return their arrival stage."""
         start, end = strip(circuit.pins[a]), strip(circuit.pins[b])
         for wire, hole in _route(links, start, end):
             if wire is None:
@@ -145,6 +151,7 @@ def trace(circuit, live=None, *, time=0.0):
     ready = dict.fromkeys(("+", "-", *circuit.lesson.inputs.split()), 0)
 
     def signal(pin):
+        """Trace a logic input from its driver once the driver has a known value."""
         driver = circuit.sources[circuit.nodes[pin]]
         return carry(driver, pin, ready[driver], low=not levels[driver])
 

@@ -48,6 +48,7 @@ def clock_wave(screen, box, age=None):
 
 @lru_cache(maxsize=512)
 def arc_lengths(path):
+    """Accumulate distance at each bend so charge moves uniformly along a path."""
     return tuple(accumulate((dist(a, b) for a, b in pairwise(path)), initial=0))
 
 
@@ -63,6 +64,7 @@ def along(path, lengths, distance):
 
 @cache
 def spark(color, radius=10):
+    """Build a translucent glow around a charge of the requested color."""
     image = pg.Surface((39, 39), pg.SRCALPHA)
     rgb = pg.Color(color)[:3]
     for scale, alpha in ((1.9, 45), (1.5, 90), (1.2, 155)):

@@ -13,7 +13,10 @@ from tutorial import sprite
 
 
 class PowerGuide:
+    """Walk through choosing a pack, running a test and comparing results."""
+
     def __init__(self, app):
+        """Set up the lesson sequence from choosing a pack to comparing results."""
         self.app = app
         self.time = 0
         self.read_at = None
@@ -21,13 +24,16 @@ class PowerGuide:
         self.step = 0
 
     def advance(self, seconds):
+        """Accumulate animation time for the guide."""
         self.time += seconds
 
     @property
     def comparing(self):
+        """Identify the final step where the player can apply a recommendation."""
         return self.step == len(self.steps) - 1
 
     def event(self, event):
+        """Dispatch lesson clicks and remember the time inspected on the chart."""
         if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             self.app.canvas.hit(event.pos)
             self.app.canvas.targets.clear()
@@ -37,9 +43,11 @@ class PowerGuide:
                 self.read_at = hours
 
     def pack_selected(self):
+        """Advance from choosing a pack to the test prompt."""
         self.step = 1
 
     def start(self):
+        """Apply the previewed pack and begin the guided simulation."""
         app = self.app
         if app.pack_key != pack_name(app.supply):
             app.choose_pack(app.pack_key, packs_for(app.supply)[app.pack_key])
@@ -51,6 +59,7 @@ class PowerGuide:
         app.notice = "Use Pause to study the graph. Changing playback speed has no effect on battery life."
 
     def results_ready(self):
+        """Introduce the runtime calculation using the finished simulation."""
         self.step = 3
         case = self.app.chart.results[0]
         self.app.notice = (
@@ -59,10 +68,12 @@ class PowerGuide:
         )
 
     def next_step(self):
+        """Move to the next explanation and reset the load list."""
         self.step += 1
         self.app.breakdown_page = 0
 
     def leave(self):
+        """Release tutorial controls and hand the current project back to the player."""
         app = self.app
         app.lesson = None
         app.canvas.targets.clear()
@@ -72,6 +83,7 @@ class PowerGuide:
         app.notice = "Explore the graph or return to the workbench to try a different circuit."
 
     def draw_pack_action(self):
+        """Offer the test button once the player has chosen a pack."""
         c = self.app.canvas
         if self.step == 0:
             c.text("Select a pack above", PACK_ACTION.x + 15, PACK_ACTION.y + 9, 16, MUTED)
@@ -79,6 +91,7 @@ class PowerGuide:
         c.button(PACK_ACTION, "Run test  >", self.start, MINT, INK)
 
     def pick(self):
+        """Introduce watt-hours and peak current before battery selection."""
         return (
             "Choose a battery",
             "Compare stored energy in watt-hours (Wh). Each pack must also handle peak current.",
@@ -89,6 +102,7 @@ class PowerGuide:
         )
 
     def run(self):
+        """Explain how to test the highlighted pack or choose another."""
         app = self.app
         pack = packs_for(app.supply)[app.pack_key]
         energy = nominal_energy_wh(pack["capacity_mah"], pack["battery_v"])
@@ -103,6 +117,7 @@ class PowerGuide:
         )
 
     def watch(self):
+        """Describe the changing energy trace during playback."""
         chart = self.app.chart
         message = "The mint line shows your pack. It reaches zero when the battery runs out."
         if len(chart.series) > 1:
@@ -120,6 +135,7 @@ class PowerGuide:
         )
 
     def runtime(self):
+        """Explain the runtime margin and energy at the hovered hour."""
         case = self.app.chart.results[0]
         margin = case.runtime_h - case.target_h
         outcome = f"{abs(margin):.2f} h " + ("short" if margin < 0 else "to spare")
@@ -139,6 +155,7 @@ class PowerGuide:
         )
 
     def loads(self):
+        """Identify the largest load and its share of total power."""
         case = self.app.chart.results[0]
         name = max(case.power_w, key=case.power_w.get)
         power = case.power_w[name]
@@ -152,6 +169,7 @@ class PowerGuide:
         )
 
     def compare(self):
+        """Explain the recommendation or why no listed pack qualifies."""
         chart = self.app.chart
         summary = "No listed pack meets both the runtime goal and the peak current requirement."
         action = "Try a larger pack or external power. Battery fit shows the limits for each pack."
@@ -164,6 +182,7 @@ class PowerGuide:
         return "Compare batteries", summary, action, (681, 507, 575, 128), "Finish", self.leave
 
     def draw(self):
+        """Show the current lesson beside the highlighted application control."""
         c = self.app.canvas
         title, message, prompt, focus, action, callback = self.steps[self.step]()
         # Leave the live battery gauge and gear visible above the real controls.

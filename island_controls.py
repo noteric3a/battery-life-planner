@@ -25,6 +25,7 @@ def example(c, resistor):
     c.screen.blit(plastic(), corner, (0, 0, 470, 390))
 
     def contact(col, row):
+        """Translate a breadboard hole into the controls illustration's coordinate system."""
         x, y = point(hole(0, col, row))
         return x - BOARD.x + corner[0], y - BOARD.y + corner[1]
 
@@ -62,6 +63,7 @@ def example(c, resistor):
 
 
 def draw_controls(g, *, sandbox_resistor=None):
+    """Present illustrated instructions for placing parts and editing jumpers."""
     c = g.c
     c.box((76, 46, 1128, 692), SEA, FOAM)
     c.box((77, 47, 1126, 6), MINT)

@@ -33,6 +33,7 @@ from wiring import strip
 
 
 def scores(path):
+    """Load consecutive lab scores, stopping at the first missing or invalid rating."""
     try:
         saved = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -47,9 +48,12 @@ def scores(path):
 
 
 class MeterBay:
+    """Coordinate the lab map, instrument controls, feedback and results."""
+
     total = 3 * len(LABS)
 
     def __init__(self, game):
+        """Set up the lab session, saved scores and resumable attempts for this game."""
         self.game = game
         self.c = game.c
         self.path = game.path.with_name("meter-bay.json")
@@ -63,21 +67,26 @@ class MeterBay:
 
     @property
     def current(self):
+        """Return the furthest unlocked lab, capped at the end of the course."""
         return min(len(self.best) + 1, len(LABS))
 
     @property
     def time(self):
+        """Use the parent game's clock for lab animations."""
         return self.game.time
 
     @property
     def hints(self):
+        """Return the hint cost accumulated in this experiment."""
         return self.session.hints
 
     @property
     def rating(self):
+        """Deduct hint costs while guaranteeing one star for completing the lab."""
         return max(1, 3 - self.hints)
 
     def draw_map(self):
+        """Show lab progress and mark attempts that can be resumed."""
         resume = self.drafts.entries.keys()
         draw_bay_map(
             self.c,
@@ -92,12 +101,14 @@ class MeterBay:
         )
 
     def leave(self):
+        """Retry pending saves and return to the Meter Bay map."""
         retry_save(self)
         self.session.cancel_move()
         self.game.mode = "map"
         self.game.visit(3)
 
     def choose(self, n):
+        """Open an unlocked lab, retaining the active attempt when reselected."""
         retry_save(self)
         self.focus = n
         self.c.targets.clear()
@@ -111,6 +122,7 @@ class MeterBay:
         self.indication = None
 
     def win(self):
+        """Record the completion, start the star reveal and unlock the next draft."""
         self.screen = "win"
         self.win_started = self.time
         self.focus = self.number
@@ -120,6 +132,7 @@ class MeterBay:
         self.drafts.unlock_through(self.current)
 
     def next_action(self):
+        """Choose the main button and callback for this stage of the experiment."""
         s = self.session
         if not s.logged:
             return "Log reading", self.log
@@ -130,6 +143,7 @@ class MeterBay:
         return "Finish lab  >", self.win
 
     def log(self):
+        """Try to record the reading and flag a misplaced probe without revealing the answer."""
         s = self.session
         s.log()
         self.indication = None
@@ -145,14 +159,17 @@ class MeterBay:
         self.indication = (point(suspect), self.time, s.message)
 
     def ask(self):
+        """Open the comparison question after measurements are recorded."""
         self.screen = "question"
         self.session.message = ""
 
     def review(self):
+        """Return to the bench to inspect the recorded readings."""
         self.screen = "bench"
         self.session.message = ""
 
     def answer(self, i):
+        """Finish on a correct choice or show the question's clue for a retry."""
         question = self.session.lab.question
         if question.answer == i:
             self.win()
@@ -160,22 +177,27 @@ class MeterBay:
         self.session.message = question.clue
 
     def guide(self):
+        """Toggle the field guide and cancel any pending probe move."""
         self.session.cancel_move()
         self.screen = "guide" if self.screen == "bench" else "bench"
 
     def hint(self):
+        """Ask the experiment for the next step and present it through the guide."""
         self.session.hint()
         self.game.show_hint("Meter Bay", (self.session.message,))
 
     def skip(self):
+        """Advance the victory animation to its final frame."""
         self.win_started = self.time - REVEAL
 
     def event(self, event):
+        """Dispatch input and save unfinished work after key presses or clicks."""
         self._handle_event(event)
         if self.screen != "win" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
             self.drafts.save(self.session, self.screen)
 
     def _handle_event(self, event):
+        """Route keyboard and pointer input to the current lab screen."""
         if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
             self.game.pointer = event.pos
         if event.type == pg.KEYDOWN:
@@ -206,6 +228,7 @@ class MeterBay:
             self.c.targets.clear()
 
     def draw(self):
+        """Render the current lab screen and its active controls."""
         if self.screen == "win":
             self.draw_win()
             return
@@ -260,6 +283,7 @@ class MeterBay:
         self.coach(reading, legend)
 
     def draw_controls(self):
+        """Offer probe and supply controls or the logged reading, plus the next action."""
         c, s = self.c, self.session
         if s.logged:
             c.box((18, 620, 905, 42), SEA, EDGE)
@@ -276,6 +300,7 @@ class MeterBay:
                 c.button((294, 620, 216, 40), f"Generator   {s.frequency:,} Hz  >", s.generator, GOLD, INK)
 
             def name(h):
+                """Prefer the test point's label over the raw hole address on its strip."""
                 return next(
                     (p.replace("-", "−") for p in "+-" + s.rig.points if strip(pad(p)) == strip(h)),
                     address(h).split(" / ")[-1],
@@ -309,11 +334,13 @@ class MeterBay:
         c.button((938, 710, 324, 57), caption, action, MINT, INK)
 
     def draw_history(self, x, y):
+        """Lay out the recorded measurements in task order."""
         for i, value in enumerate(self.session.history, 1):
             self.c.text(f"{i}.   {value}", x, y, 17, WHITE)
             x += 318
 
     def coach(self, reading, legend):
+        """Show the guide's feedback and explain the current animation."""
         c, s = self.c, self.session
         c.box((18, 676, 905, 92), SEA, EDGE)
         shark(c, 79, 757, 97, self.game.now)
@@ -358,6 +385,7 @@ class MeterBay:
         wrap(c, text, (145, 711, 757, 51), 17, color)
 
     def draw_guide(self):
+        """Render the field guide for the lab instruments."""
         c, s = self.c, self.session
         lesson_frame(c, (166, 73, 948, 635), BAY)
         c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
@@ -402,6 +430,7 @@ class MeterBay:
             wrap(c, text, (365, y + 13, 688, 69), 17)
 
     def draw_question(self):
+        """Present the comparison choices alongside the recorded measurements."""
         c, s = self.c, self.session
         q = s.lab.question
         lesson_frame(c, (150, 144, 980, 484), BAY)
@@ -425,6 +454,7 @@ class MeterBay:
         )
 
     def draw_win(self):
+        """Animate the earned stars and offer the next unlocked destination."""
         n, s = self.number, self.session
         notes = {
             5: "Next up, measure resistance with the supply off.",

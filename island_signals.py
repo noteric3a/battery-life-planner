@@ -12,6 +12,7 @@ from logic import OPERATIONS
 
 
 def lamp(c, x, y, on, flash, *, dim=False):
+    """Show an output lamp's state and flash its rim when a high signal arrives."""
     if on and flash and not c.reduced_motion:
         pg.draw.circle(c.screen, YELLOW, (x, y), 26, 3)
     glow = "#bf8e40" if dim else SUN
@@ -28,13 +29,16 @@ def combined_gates(c, demo, phase):
     lead = partial(signal_path, c, phase)
 
     def branch(x, y, bit):
+        """Color a junction to match the logic value on its incoming wire."""
         pg.draw.circle(c.screen, YELLOW if bit else CYAN, (x, y), 5)
 
     def gate(name, x, y, w, h):
+        """Draw a labeled operation block at the given schematic bounds."""
         c.box((x, y, w, h), SEA, FOAM)
         center(c, name, (x + w // 2, y + h // 2), 16, WHITE)
 
     def output(pin, x, y, role=""):
+        """Show an output bit and its role beside the corresponding indicator."""
         value = result[pin]
         lamp(c, x, y, value, phase >= 0.93)
         color = YELLOW if value else CYAN
@@ -125,6 +129,7 @@ def combined_gates(c, demo, phase):
 
 
 def digital_demo(c, demo, n, phase, *, tick_age=None):
+    """Present input toggles and the interactive signal diagram for a digital lesson."""
     buttons = demo.buttons
     for j, pin in enumerate(buttons):
         value = demo.bits[pin]
@@ -151,7 +156,9 @@ def digital_demo(c, demo, n, phase, *, tick_age=None):
 
 
 def gate_demo(c, demo, n, phase):
+    """Animate a gate example from input signals through to the resulting output."""
     def signal(x1, x2, row, bit, start, end):
+        """Carry a bit across a horizontal trace during its assigned time interval."""
         color = YELLOW if bit else CYAN
         pg.draw.line(c.screen, color, (x1, row), (x2, row), 2)
         progress = (phase - start) / (end - start)
@@ -287,6 +294,7 @@ def gate_demo(c, demo, n, phase):
 
 
 def bit_color(bit):
+    """Distinguish high and low signal paths with yellow and cyan."""
     return YELLOW if bit else CYAN
 
 
@@ -358,6 +366,7 @@ def memory_demo(c, demo, phase, tick_age):
 
     # Q already holds the sampled D. Feedback may have changed D again.
     def display(values, prefix):
+        """Format one or two stored bits, including the decimal value for a pair."""
         low = values[prefix + "0"]
         if prefix + "1" not in values:
             return str(low)

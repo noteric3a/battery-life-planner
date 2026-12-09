@@ -10,12 +10,16 @@ from test_island import BUILDS, build
 
 
 class RepairDrafts(unittest.TestCase):
+    """Check that a saved repair can resume without stale simulation state."""
+
     def setUp(self):
+        """Allocate an isolated directory for saved builds and checkpoints."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
 
     def open_board(self, number, resume=False):
+        """Start a campaign at the requested stop using the test save directory."""
         game = Campaign(SimpleNamespace(targets=[]), self.folder, None)
         game.begin(number)
         if resume:
@@ -28,6 +32,7 @@ class RepairDrafts(unittest.TestCase):
         return game
 
     def interrupt(self, game):
+        """Save the working build, introduce a wiring change and leave for the map."""
         game.drafts.save(game)
         game.connect(game.pins["+"])
         game.connect(game.pins["-"])
@@ -35,6 +40,7 @@ class RepairDrafts(unittest.TestCase):
         game.show_map()
 
     def test_repair_resumes_trial_without_rewinding_memory_or_hint_cost(self):
+        """Recover trial progress after a repair while retaining stored bits and hint cost."""
         game = self.open_board(20)
         game.toggle("A")
         game.tick()
@@ -54,6 +60,7 @@ class RepairDrafts(unittest.TestCase):
         self.assertEqual(restored.rating, 2)
 
     def test_old_counter_save_loads_by_pin_name_even_when_ones_bit_comes_first(self):
+        """Restore older counter drafts by terminal name regardless of key order."""
         game = self.open_board(20)
         game.toggle("A")
         game.tick()
@@ -73,6 +80,7 @@ class RepairDrafts(unittest.TestCase):
         self.assertEqual(restored.stage, 2)
 
     def test_probe_credit_is_specific_to_the_tested_connections(self):
+        """Associate completed readings with the wiring on which they were taken."""
         game = self.open_board(23)
         game.move_probes()
         self.interrupt(game)
@@ -88,6 +96,7 @@ class RepairDrafts(unittest.TestCase):
         self.assertTrue(restored.ready)
 
     def test_missing_or_corrupt_checkpoint_does_not_discard_the_build_or_grant_credit(self):
+        """Keep valid wiring but reset unverified progress when checkpoint data is bad."""
         game = self.open_board(8)
         game.toggle("A")
         game.toggle("B")

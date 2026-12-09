@@ -73,7 +73,10 @@ PLOT_RECT = pg.Rect(31, 223, 626, 409)
 
 
 class Workbench:
+    """Coordinate planner input, dialogs, simulation results and the game."""
+
     def __init__(self, screen, catalog, output_dir):
+        """Prepare the workbench, dialog manager, project storage and view state."""
         self.canvas = Console(screen)
         self.settings_path = output_dir / "settings.json"
         self.settings = preferences.read_settings(self.settings_path)
@@ -115,6 +118,7 @@ class Workbench:
         self.campaign = None
 
     def play_island(self):
+        """Open the adventure map and reuse the campaign between visits."""
         if self.campaign is None:
             self.campaign = Campaign(self.canvas, self.output_dir, self.home_screen)
         self.view = "island"
@@ -122,6 +126,7 @@ class Workbench:
         pg.display.set_caption("Signal Island | Breadboard adventure")
 
     def enter(self, board, message):
+        """Load a design as a fresh editing session with a clean undo history."""
         self.set_board(board, message)
         self.edits = Edits(self)
         self.view = "editor"
@@ -131,20 +136,24 @@ class Workbench:
         self.clean_design = deepcopy(self.design())
 
     def defaults(self):
+        """Reset the project to the starter pack and a 96-hour target."""
         pack = BATTERIES["Adafruit #328"]
         self.supply = Supply(pack["capacity_mah"], pack["battery_v"], product="Adafruit #328")
         self.target = 96
 
     def create_board(self):
+        """Open an empty breadboard with the default supply."""
         self.defaults()
         self.enter({}, "Drag a part onto the breadboard. The two supply leads power the top rails.")
 
     def demo(self):
+        """Start the guided wiring lesson on a clean workbench."""
         self.defaults()
         self.enter({}, "")
         self.lesson = Guide(self)
 
     def guide_battery(self):
+        """Hand the wired project to the battery lesson after a valid preview."""
         self.lesson.finish()
         self.show_batteries()
         if self.preview_error:
@@ -155,6 +164,7 @@ class Workbench:
         self.notice = "Pack energy in Wh = capacity in mAh ÷ 1,000 × pack voltage. Both boards share the same battery."
 
     def pico_example(self):
+        """Install the sample circuit where GP15 drives a red LED."""
         self.back()
         board = demo_board(self.catalog, ("Raspberry Pi Pico", "Kingbright WP7113ID"))
         board.wiring = Wiring({"P1": (0, 2, 2), "P2": (0, 25, 7)})
@@ -184,9 +194,11 @@ class Workbench:
         self.bench.select(["P1"])
 
     def design(self):
+        """Collect the editable project fields used to detect unsaved changes."""
         return dict(self.board), self.board.wiring, self.supply, self.target
 
     def home_screen(self):
+        """Return to the launcher and dismiss transient editing controls."""
         pg.display.set_caption("Battery Quest | Circuit Lab")
         self.canvas.targets.clear()
         self.view = "home"
@@ -194,6 +206,7 @@ class Workbench:
         self.edits.menu = None
 
     def go_home(self):
+        """Ask before leaving a project that differs from its saved state."""
         if self.design() == self.clean_design:
             self.home_screen()
             return
@@ -205,6 +218,7 @@ class Workbench:
         )
 
     def restore(self):
+        """Load a saved board and restore its battery and target."""
         try:
             board, supply, target = read_board(self.save_path)
             self.enter(board, "Saved breadboard loaded. Click two pins or holes to add a jumper.")
@@ -217,6 +231,7 @@ class Workbench:
             self.notice = f"Could not open saved board: {error}"
 
     def save(self):
+        """Write the design and record the clean state on success."""
         try:
             save_board(self.save_path, self.board, self.supply, self.target)
             self.clean_design = deepcopy(self.design())
@@ -225,9 +240,11 @@ class Workbench:
             self.notice = f"Could not save board: {error}"
 
     def place_part(self, name):
+        """Create a socket using the catalog profile when available."""
         return place(self.board, name, self.catalog.get(name))
 
     def custom(self):
+        """Place a custom load and open its editor."""
         self.edits.checkpoint()
         ref = self.place_part("Custom load")
         layout = self.board.wiring
@@ -239,6 +256,7 @@ class Workbench:
         self.dialogs.edit(self, ref)
 
     def remove_part(self, ref):
+        """Remove a socket and its wiring as one undoable operation."""
         self.edits.checkpoint()
         self.board.wiring.forget(ref)
         del self.board[ref]
@@ -247,6 +265,7 @@ class Workbench:
         self.bench.refresh()
 
     def update_part(self, ref, name, profile):
+        """Update the label and load data, accounting for footprint changes."""
         self.edits.checkpoint()
         socket = self.board[ref]
         if art_of(socket) != profile.art:
@@ -255,6 +274,7 @@ class Workbench:
         self.bench.refresh()
 
     def change_footprint(self, ref, art):
+        """Adapt the mounting position and connections for replacement artwork."""
         layout = self.board.wiring
         spot = layout.positions[ref]
         layout.disconnect("pin", ref)
@@ -268,6 +288,7 @@ class Workbench:
         self.notice = "Footprint changed. Review the connections on the replacement part."
 
     def set_board(self, board, message):
+        """Bind the replacement design to a fresh breadboard view."""
         design = Board(board)
         design.wiring = getattr(board, "wiring", None) or Wiring.from_parallel(design)
         self.board = design
@@ -276,11 +297,13 @@ class Workbench:
         self.notice = message
 
     def replace_design(self, board, message):
+        """Make a whole-project replacement reversible through undo."""
         self.edits.checkpoint()
         self.edits.replacing = self.edits.menu = self.edits.join_mode = None
         self.set_board(board, message)
 
     def import_file(self, path):
+        """Parse a KiCad design and confirm replacing the current project."""
         try:
             board = import_board(path, self.catalog)
         except (ValueError, OSError) as error:
@@ -299,6 +322,7 @@ class Workbench:
         )
 
     def clear(self):
+        """Ask before removing all loads from the workbench."""
         self.dialogs.confirm(
             "Clear breadboard",
             "Remove all loads from this breadboard?",
@@ -307,6 +331,7 @@ class Workbench:
         )
 
     def start_test(self, *, keep_progress=False):
+        """Validate the wiring and prepare runtime playback for the chosen pack."""
         self.bench.cancel()
         try:
             results = simulate(self.board, self.supply, self.target, strict=True)
@@ -328,6 +353,7 @@ class Workbench:
         self.notice = f"Simulating {len(results[0].components)} loads. Hover over the graph to see Wh and % left at any time."
 
     def refresh_plot(self):
+        """Map elapsed playback time to simulated hours and redraw the graph."""
         self.hours = self.chart.horizon * (self.elapsed / TEST_SECONDS)
         self.chart.update(self.hours)
         buffer = self.chart.canvas.buffer_rgba()
@@ -335,6 +361,7 @@ class Workbench:
         self.last_frame = self.elapsed
 
     def advance(self, seconds):
+        """Tick interface animations and throttle runtime plot updates."""
         self.canvas.advance(seconds)
         if self.view == "island":
             self.campaign.advance(seconds)
@@ -353,6 +380,7 @@ class Workbench:
             self.refresh_plot()
 
     def finish_playback(self):
+        """Show the final readings and notify the active lesson."""
         self.elapsed = TEST_SECONDS
         self.paused = False
         self.refresh_plot()
@@ -363,6 +391,7 @@ class Workbench:
             self.lesson.results_ready()
 
     def back(self):
+        """Return to circuit editing and dismiss the current detail view."""
         self.view = "editor"
         self.chart = None
         self.pin_ref = None
@@ -371,9 +400,11 @@ class Workbench:
         )
 
     def pause(self):
+        """Toggle runtime playback without changing the simulated time."""
         self.paused = not self.paused
 
     def export(self):
+        """Write the current results and display the destination or error."""
         try:
             folder = export_results(self.chart.results, self.output_dir)
         except (ValueError, OSError) as error:
@@ -382,23 +413,28 @@ class Workbench:
         self.notice = f"Saved {folder.parent.name}/{folder.name}/  •  results.json and comparison.png"
 
     def filter_parts(self, name):
+        """Switch library categories and restart at the first page."""
         self.category, self.library_page = name, 0
 
     def clear_search(self):
+        """Clear the text filter and reset library pagination."""
         self.search.set_text("")
         self.library_page = 0
 
     def reset_library(self):
+        """Show the full component library from the first page."""
         self.clear_search()
         self.filter_parts("All")
 
     def pick_part(self, name):
+        """Route a catalog choice to replacement or drag placement."""
         if self.edits.replacing:
             self.edits.replace(name)
             return
         self.bench.begin_catalog(name)
 
     def show_batteries(self):
+        """Open pack selection with current results or a fresh circuit preview."""
         self.view = "batteries"
         self.preview_error = ""
         if self.chart:
@@ -412,11 +448,13 @@ class Workbench:
             self.preview_error = str(problem)
 
     def preview_pack(self, name):
+        """Highlight a candidate and tell the guide about the selection."""
         self.pack_key = name
         if self.lesson:
             self.lesson.pack_selected()
 
     def choose_pack(self, name, pack):
+        """Apply the pack and recompute any displayed estimates."""
         self.edits.checkpoint()
         self.supply = replace(
             self.supply, product=name, capacity_mah=pack["capacity_mah"], battery_v=pack["battery_v"]
@@ -430,14 +468,17 @@ class Workbench:
         self.notice = f"Selected {name} for your circuit."
 
     def leave_batteries(self):
+        """Return to the results if available, otherwise reopen the editor."""
         self.view = "graph" if self.chart else "editor"
 
     def open_power(self):
+        """Open the supply view with the upper rail pair selected."""
         self.view = "feeds"
         self.notice = ""
         self.lower_rails = False
 
     def rail_output(self):
+        """Find the selected rails' feed or propose one for unused rails."""
         page, lower = self.bench.page, self.lower_rails
         for key, feed in self.board.wiring.feeds.items():
             if (feed.page, feed.lower) == (page, lower):
@@ -445,13 +486,16 @@ class Workbench:
         return ui.next_feed(self.board.wiring, page, lower)
 
     def set_rail_voltage(self, voltage):
+        """Apply a voltage choice to the selected rail pair."""
         key, feed = self.rail_output()
         self.save_feed(key, replace(feed, voltage=voltage))
 
     def edit_feed(self):
+        """Open the output editor for the selected rails."""
         self.dialogs.feed(self, *self.rail_output())
 
     def reconnect_feed(self, key):
+        """Replace the output's current wiring with both default rail leads."""
         self.edits.checkpoint()
         feed = self.board.wiring.feeds[key]
         self.board.wiring.disconnect("source", key)
@@ -460,6 +504,7 @@ class Workbench:
         self.notice = f"Reconnected both leads for {feed.name}."
 
     def save_feed(self, key, feed):
+        """Validate a proposed rail configuration before updating the project."""
         # Validate on a copy before adding a history entry.
         layout = deepcopy(self.board.wiring)
         layout.set_feed(key, feed)
@@ -471,16 +516,19 @@ class Workbench:
         self.notice = f"{feed.name} supplies Board {feed.page + 1}."
 
     def remove_feed(self, key):
+        """Remove the supply and its leads, then refresh the circuit."""
         self.edits.checkpoint()
         self.board.wiring.remove_feed(key)
         self.bench.cancel()
         self.bench.refresh()
 
     def show_rails(self, page):
+        """Focus the workbench on the selected supply's breadboard."""
         self.back()
         self.bench.page_to(page)
 
     def inspect(self, ref):
+        """Show the selected part's pin map or open its load editor."""
         self.bench.drag = self.bench.armed = None
         profile = self.board[ref].profile
         if profile and profile.art in PINOUTS:
@@ -490,6 +538,7 @@ class Workbench:
         self.dialogs.edit(self, ref)
 
     def pinout(self):
+        """Draw the header map and make each pin a jumper starting point."""
         c = self.canvas
         socket = self.board[self.pin_ref]
         key = socket.profile.art
@@ -527,10 +576,12 @@ class Workbench:
         c.button((820, 569, 138, 35), "Official pinout", lambda: webbrowser.open(board["pinout"]))
 
     def wire_from_pinout(self, end):
+        """Start a jumper on the physical pin selected in the map."""
         self.back()
         self.bench.choose_pin(end)
 
     def selection_bar(self):
+        """Show details and editing commands for the current selection."""
         c, bench = self.canvas, self.bench
         c.box((24, 546, 952, 36), PANEL, LINE)
         ui.board_selector(self, 29, 550)
@@ -552,6 +603,7 @@ class Workbench:
             c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
 
     def workbench(self):
+        """Draw the guided lesson or the editor with its local wiring checks."""
         if self.lesson is not None:
             self.lesson.draw()
             return
@@ -606,6 +658,7 @@ class Workbench:
             c.text("Wiring check  ·  " + local_issues[0], 24, 632, 13, GOLD, width=1220)
 
     def result_card(self, case, index):
+        """Show pack specifications, runtime and fit for one simulation."""
         x, y = 681, 169 + index * 169
         c = self.canvas
         color = COLORS[index]
@@ -623,6 +676,7 @@ class Workbench:
         c.text(status, x + 17, y + 124, 15, color if case.fit_status == "Meets target" else RED, width=264)
 
     def target_card(self, case):
+        """Report remaining energy and the runtime margin at the target."""
         c = self.canvas
         c.box((681, 338, 295, 157), PANEL, LINE)
         c.text(f"At the {case.target_h:g} h target", 699, 351, 15, GOLD, True, width=262)
@@ -635,6 +689,7 @@ class Workbench:
         c.text(label, 699, 457, 15, MINT if margin >= 0 else RED, width=262)
 
     def recommendation_panel(self):
+        """Explain the pack decision and offer to apply an eligible choice."""
         c = self.canvas
         results = self.chart.results
         reason, runtime, current = self.recommendation
@@ -664,6 +719,7 @@ class Workbench:
         )
 
     def hover_hours(self):
+        """Convert the hovered plot coordinate to a simulated hour."""
         if self.graph_pointer is None or self.dialogs.open:
             return None
         # Matplotlib measures from the lower left, Pygame from the upper left.
@@ -671,6 +727,7 @@ class Workbench:
         return self.chart.time_at(x - PLOT_RECT.left, PLOT_RECT.bottom - y)
 
     def draw_runtime_plot(self):
+        """Draw runtime traces with energy readings at the inspected time."""
         c = self.canvas
         c.screen.blit(self.plot, PLOT_RECT)
         hours = self.hover_hours()
@@ -705,6 +762,7 @@ class Workbench:
                 pg.draw.circle(c.screen, color, point, 5)
 
     def results_screen(self):
+        """Present the energy plot, comparison cards and playback controls."""
         c = self.canvas
         if not self.lesson:
             c.text("Runtime test", 24, 127, 20, WHITE, True)
@@ -748,9 +806,11 @@ class Workbench:
         c.button((996, 667, 243, 35), "Battery fit   >", self.show_batteries)
 
     def toggle_speed(self):
+        """Switch between normal and double-speed playback."""
         self.speed = 3 - self.speed
 
     def load_breakdown(self):
+        """Page through the average power drawn by individual components."""
         c = self.canvas
         first = self.chart.results[0]
         c.box((992, 169, 264, 326), PANEL, LINE)
@@ -774,6 +834,7 @@ class Workbench:
             )
 
     def draw(self):
+        """Render the active application view and its overlays."""
         c = self.canvas
         if self.view == "island":
             self.campaign.draw()
@@ -823,6 +884,7 @@ class Workbench:
         c.draw_feedback()
 
     def toggle_settings(self):
+        """Switch the preferences panel and discard stale click targets."""
         self.settings_open = not self.settings_open
         self.graph_pointer = None
         if self.lesson and self.view == "editor":
@@ -833,6 +895,7 @@ class Workbench:
         self.canvas.targets.clear()
 
     def menu_event(self, event):
+        """Handle clicks and Escape while a context menu has focus."""
         if event.type == pg.MOUSEBUTTONDOWN:
             self.edits.menu = None
             self.canvas.hit(event.pos)
@@ -841,6 +904,7 @@ class Workbench:
             self.edits.menu = None
 
     def event(self, event):
+        """Dispatch window, dialog and application events to the active view."""
         if self.view == "island" and event.type != pg.QUIT:
             self.campaign.event(event)
             return
@@ -881,6 +945,7 @@ class Workbench:
             self.back()
 
     def editor_event(self, event):
+        """Handle board gestures, camera movement and editing shortcuts."""
         bench = self.bench
         if event.type == gui.UI_TEXT_ENTRY_CHANGED and event.ui_element == self.search:
             self.library_page = 0
@@ -936,6 +1001,7 @@ class Workbench:
 
 
 def open_display():
+    """Create a scalable game window that fits the current desktop."""
     # pygame-ce uses this SDL hint to allow fractional scaling of a logical canvas.
     os.environ.setdefault("SDL_HINT_RENDER_SCALE_QUALITY", "1")
     # SDL's texture filter preserves thin strokes when the window is resized.
@@ -950,6 +1016,7 @@ def open_display():
 
 
 def play(catalog, output_dir):
+    """Run the application event and rendering loop and release Pygame on exit."""
     pg.init()
     try:
         pg.display.set_caption("Battery Quest | Circuit Lab")

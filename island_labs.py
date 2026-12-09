@@ -18,10 +18,12 @@ AMP = part("Op-amp", "1 2 3 4 5 6 7 8")
 
 
 def bank(*values):
+    """Assign a unique pair of terminal names to each resistor in the set."""
     return tuple(resistance(k + "1 " + k + "2", v) for k, v in zip("RTUSF", values))
 
 
 def lab(name, goal, intro, hint, solution, parts, *routes):
+    """Assemble an instrument lesson with its accepted networks and interchangeable parts."""
     # Swapping two identical resistors leaves the physical circuit unchanged.
     families = {}
     for m in parts:
@@ -97,6 +99,8 @@ ALL_LEVELS = LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS
 
 @dataclass(frozen=True)
 class Repair:
+    """Define a faulty starter layout and the symptom the player investigates."""
+
     symptom: str
     slots: tuple
     jumpers: str
@@ -107,6 +111,7 @@ class Repair:
         used = Counter()
 
         def contact(pin, other):
+            """Choose a jumper socket on the pin's strip while spacing repeated connections."""
             _, page, col, row = pins[pin]
             if row < 0:
                 near = pins[other][2]

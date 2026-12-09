@@ -66,6 +66,7 @@ def mixer_preview(c, instant):
     ):
 
         def sample(s, left=left, reading=reading):
+            """Map a time sample to the scope trace using the display's voltage scale."""
             return left + round(45 * s), 478 - round(21 * volts(reading, s))
 
         center(c, f"{name}   {volts(reading, t):.2f} V", (left + 90, 392), 16, tint)
@@ -180,6 +181,7 @@ def amplifier(c, elapsed, gain_demo):
     center(c, f"Output {2.5 * gain:.2f} V", (808, 181), 16, PURPLE, True)
 
     def draw(path, color, t, *, arrow=None, resistive=False):
+        """Overlay a moving pulse on a circuit path, marking any resistor span."""
         pg.draw.lines(screen, color, False, path, 3)
         # A resistor_path ends in a nine-point symbol and a straight lead.
         spans = ((len(path) - 10, len(path) - 2),) if resistive else ()
@@ -285,6 +287,7 @@ def draw_scope(g):
     size = max(0.5, abs(swing))
 
     def sample(t):
+        """Project the voltage onto the small waveform display around its midpoint."""
         return round(1027 + 52 * t), round(331 - 39 * (volts(reading, t) - mid) / size)
 
     for i in range(5):
@@ -317,10 +320,12 @@ def draw_scope(g):
 
 
 def draw_lab(g):
+    """Present the current lab's illustration, controls and measurement goal."""
     c = g.c
     n = g.number - FIRST_LAB
 
     def compare_gain():
+        """Switch gain examples and restart the animated signal comparison."""
         g.gain_demo = not g.gain_demo
         g.lab_started = g.now
 

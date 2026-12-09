@@ -12,12 +12,16 @@ from wiring import hole
 
 
 def probe_pair(session, pair):
+    """Place red then black on the two named bench pads."""
     for name in pair:
         session.probe(pad(name))
 
 
 class ExperimentTests(unittest.TestCase):
+    """Check the lab sequence from probe placement to recorded answers."""
+
     def test_closed_current_link_and_unsafe_pair_do_not_get_a_landing_ring(self):
+        """Suppress probe targets until the ammeter can safely bridge a gap."""
         s = Experiment(11)
         probe_pair(s, "+-")
         s.select("mA")
@@ -33,6 +37,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertIn("Open the link", s.message)
 
     def test_single_tip_resistance_guide_accepts_a_reversed_parallel_branch(self):
+        """Guide the second tip from the opposite end of a parallel network."""
         s = Experiment(8)
         s.power()
         s.select("Ω")
@@ -46,6 +51,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(s.hints, 1)
 
     def test_guided_resistance_follows_the_red_net_even_across_a_jumper(self):
+        """Resolve equivalent red contacts before recommending the black probe."""
         for number, red, black in ((6, "A", "B"), (6, "B", "A"), (8, "E", "A"), (9, "F", "B")):
             with self.subTest(lab=number, start=red):
                 s = Experiment(number)
@@ -63,6 +69,7 @@ class ExperimentTests(unittest.TestCase):
                 self.assertTrue(s.logged)
 
     def test_guide_never_highlights_red_again_on_signed_or_incomplete_setups(self):
+        """Avoid directing the black tip back to a misplaced red probe."""
         for n, mode, first in ((1, "V", "-"), (11, "mA", "A"), (16, "Scope", "-")):
             s = Experiment(n)
             s.select(mode)
@@ -79,6 +86,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(s.next_pad(), "A")
 
     def test_voltage_hint_recovers_from_a_powered_ammeter_at_the_return_link(self):
+        """Guide the user from a live current setup back to a closed voltage loop."""
         s = Experiment(13)
         s.power()
         s.link()
@@ -98,6 +106,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(s.hints, 1)
 
     def test_equivalent_holes_but_not_equal_values(self):
+        """Require the target nets even when a different pair reads the same voltage."""
         s = Experiment(3)
         # The upper resistor drops 2.5 V too, but is not the midpoint-to-ground pair.
         probe_pair(s, "AB")
@@ -110,6 +119,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertTrue(s.logged)
 
     def test_wrong_direction_and_floating_contact(self):
+        """Reject reversed and floating probes before logging a positive voltage."""
         s = Experiment(1)
         s.log()
         self.assertFalse(s.logged)
@@ -127,6 +137,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(s.hints, 0)
 
     def test_offline_resistance_accepts_either_orientation(self):
+        """Require power off and accept either probe polarity for resistance."""
         s = Experiment(8)
         s.select("Ω")
         self.assertEqual(s.mode, "V")
@@ -140,6 +151,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(s.history, ["500.00 Ω"])
 
     def test_current_requires_a_safe_gap_and_is_signed(self):
+        """Require series insertion and the requested current direction before logging."""
         s = Experiment(12)
         s.link()
         self.assertTrue(s.linked)
@@ -168,6 +180,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertTrue(s.logged)
 
     def test_open_return_link_invalidates_voltage_measurement(self):
+        """Require a closed return path before accepting a voltage reading."""
         s = Experiment(13)
         s.power()
         s.link()
@@ -178,6 +191,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertIn("close", s.message)
 
     def test_scope_ground_hold_and_timebase(self):
+        """Check scope availability, grounding, frozen controls and time-base changes."""
         s = Experiment(15)
         s.select("Scope")
         self.assertEqual(s.mode, "V")
@@ -209,6 +223,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertLess(s.read().amplitude, before.amplitude)
 
     def test_hints_are_charged_once_per_task(self):
+        """Charge repeated hints only once for each measurement."""
         s = Experiment(2)
         s.hint()
         s.hint()
@@ -220,6 +235,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(s.hints, 2)
 
     def test_scope_hint_accounts_for_frozen_trace_and_the_required_tool(self):
+        """Tailor scope instructions to the active instrument and trace state."""
         s = Experiment(18)
         s.select("Scope")
         probe_pair(s, "A-")
@@ -249,6 +265,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(s.hints, 1)
 
     def test_unlocks_require_valid_contiguous_scores(self):
+        """Ignore invalid ratings and stop unlocking labs at the first score gap."""
         with TemporaryDirectory() as folder:
             path = Path(folder) / "scores.json"
             for data in ("not json", "[]", '{"1":true}', '{"1":4}', '{"3":3}'):

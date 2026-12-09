@@ -14,6 +14,7 @@ PIXEL_FONT = Path(__file__).resolve().parent / "assets" / "PressStart2P-Regular.
 
 @cache
 def font(size, pixel=False):
+    """Use the pixel face at readable sizes and a system face for small text."""
     # The pixel face loses entire strokes at small, fractional glyph sizes.
     if pixel and size >= 16:
         return pg.font.Font(str(PIXEL_FONT), size)
@@ -21,7 +22,10 @@ def font(size, pixel=False):
 
 
 class Console:
+    """Draw the shared interface and track clickable regions for the current frame."""
+
     def __init__(self, screen):
+        """Bind the drawing surface and initialize button targets and feedback."""
         self.screen = screen
         self.targets = []
         self.header = self.make_header()
@@ -30,11 +34,13 @@ class Console:
         self.press_age = 0
 
     def box(self, rect, color, border=None):
+        """Paint a filled panel with an optional one-pixel border."""
         pg.draw.rect(self.screen, color, rect)
         if border:
             pg.draw.rect(self.screen, border, rect, 1)
 
     def text(self, text, x, y, size=15, color=WHITE, pixel=False, width=None):
+        """Draw a label and trim it with an ellipsis if it exceeds the width."""
         face = font(max(size, 14), pixel)
         text = str(text)
         if width and face.size(text)[0] > width:
@@ -44,6 +50,7 @@ class Console:
         self.screen.blit(face.render(text, True, color), (x, y))
 
     def press(self, pos):
+        """Begin click feedback unless reduced motion is enabled."""
         if self.reduced_motion:
             self.press_point = None
             return
@@ -51,17 +58,20 @@ class Console:
         self.press_age = 0
 
     def advance(self, seconds):
+        """Expire the button animation after its short playback window."""
         self.press_age += seconds
         if self.press_age >= .24:
             self.press_point = None
 
     def button_face(self, rect):
+        """Offset the pressed button's face without moving its hit area."""
         # Move the artwork only. The hit area stays put during the bounce.
         if self.press_point and rect.collidepoint(self.press_point):
             return rect.move(0, (3, 3, -1, 0)[int(self.press_age / .06)])
         return rect
 
     def draw_feedback(self):
+        """Animate pixel sparks around the most recent press."""
         if not self.press_point:
             return
         # A stepped spark burst survives transitions to a different screen.
@@ -75,6 +85,7 @@ class Console:
             self.box((px, py - size, size, 3 * size), color)
 
     def button(self, rect, caption, action, fill=TILE, color=WHITE):
+        """Draw a labeled control and register its action for this frame."""
         rect = pg.Rect(rect)
         self.box(rect.move(0, 3), "#0a1521")
         face = self.button_face(rect)
@@ -89,6 +100,7 @@ class Console:
         self.targets.append((rect, action))
 
     def hit(self, pos):
+        """Dispatch a click to the first button containing the pointer."""
         for rect, action in self.targets:
             if rect.collidepoint(pos):
                 self.press(pos)
@@ -96,6 +108,7 @@ class Console:
                 return
 
     def make_header(self):
+        """Build the pixel landscape at low resolution and scale it to the window."""
         # Draw at quarter resolution to keep the skyline and battery on a pixel grid.
         sky = pg.Surface((250, 25))
         sky.fill("#1f3952")
@@ -125,6 +138,7 @@ class Console:
         return pg.transform.scale(sky, (SIZE[0], 100))
 
     def start_frame(self, charge=1.0, *, guided=False):
+        """Clear old targets and redraw the header with the current charge."""
         self.targets.clear()
         self.screen.fill(BG)
         self.screen.blit(self.header, (0, 0))
@@ -140,6 +154,7 @@ class Console:
 
 
 def palette(c, x, y, selected, choose):
+    """Draw selectable jumper colors and name the hovered swatch."""
     from wiring import WIRE_COLORS
 
     c.button((x, y, 56, 30), "Auto", lambda: choose("Auto"), MINT if selected == "Auto" else TILE, INK if selected == "Auto" else WHITE)
@@ -154,6 +169,7 @@ def palette(c, x, y, selected, choose):
 
 
 def pager(canvas, x, y, count, per_page, page, select):
+    """Offer navigation only to valid pages of a result list."""
     pages = max(1, (count+per_page-1)//per_page)
     label = font(14).render(f"{page+1}/{pages}", True, MUTED)
     canvas.screen.blit(label, label.get_rect(center=(x+56, y+14)))
@@ -164,6 +180,7 @@ def pager(canvas, x, y, count, per_page, page, select):
 
 
 def info_button(c, pos, action):
+    """Register a circular help control centered at the requested position."""
     rect = pg.Rect(0, 0, 32, 32)
     rect.center = pos
     pg.draw.circle(c.screen, TILE, pos, 15)

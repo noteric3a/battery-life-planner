@@ -314,6 +314,7 @@ class Example:
     """An isolated preview. Switching a lesson input never changes the real test."""
 
     def __init__(self, level, index=None):
+        """Prepare the lesson's practice inputs, guided steps and breadboard selection."""
         self.index = index
         self.level = level
         self.bits = dict.fromkeys(level.inputs.split(), 0)
@@ -326,19 +327,23 @@ class Example:
         self.bridge_column = None
 
     def trace_hole(self, contact):
+        """Restart the strip demonstration from the chosen socket."""
         self.contact = contact
         self.started = None
 
     def bridge_gap(self):
+        """Toggle a jumper between the upper and lower strips of the selected column."""
         self.toggle()
         self.bridge_column = self.contact[2] if self.alternate else None
 
     def connected(self, contact):
+        """Test whether the demo socket shares the selected strip or its jumper bridge."""
         return strip(contact) == strip(self.contact) or (
             contact[2] == self.contact[2] == self.bridge_column
         )
 
     def coach(self, n):
+        """Explain the current gate experiment and prompt for the next input pattern."""
         steps = GATE_STEPS[n]
         if self.step >= len(steps):
             return "Try any combination, or take it to the board."
@@ -355,16 +360,19 @@ class Example:
 
     @property
     def next_input(self):
+        """Find the next input action needed to reach the guided example."""
         steps = GATE_STEPS.get(self.index, ())
         if self.step < len(steps):
             return input_action(self.bits, steps[self.step][0])
 
     @property
     def clock_step(self):
+        """Expose the next action only for examples that store a bit."""
         if "Q0" in self.bits:
             return self.next_input
 
     def next_setting(self):
+        """Describe the remaining input adjustment, or return an empty prompt."""
         steps = GATE_STEPS.get(self.index, ())
         if self.step >= len(steps):
             return ""
@@ -374,9 +382,11 @@ class Example:
 
     @property
     def buttons(self):
+        """List the player-controlled inputs, excluding bits stored by the circuit."""
         return [pin for pin in self.bits if not pin.startswith("Q")]
 
     def advance(self, *, tick=False):
+        """Credit a matching input pattern after any required clock edge."""
         n = self.index
         if n not in GATE_STEPS or self.step >= len(GATE_STEPS[n]) or ("Q0" in self.bits and not tick):
             return
@@ -386,10 +396,12 @@ class Example:
 
     @property
     def result(self):
+        """Look up the output bits for the current inputs and stored state."""
         index = int("".join(map(str, self.bits.values())), 2)
         return dict(zip(self.level.outputs, map(int, self.level.table[index]), strict=True))
 
     def toggle(self, name=None):
+        """Change an input or switch between the two passive demonstrations."""
         self.changed = True
         self.started = None
         self.clocked = False
@@ -400,6 +412,7 @@ class Example:
         self.advance()
 
     def tick(self):
+        """Capture D values in the corresponding Q bits and advance the clock exercise."""
         self.changed = True
         self.started = None
         self.clocked = True
@@ -409,6 +422,7 @@ class Example:
 
 
 def skip_button(c, back):
+    """Draw the lesson bypass control with its pixel expression."""
     # A pixel face avoids missing emoji glyphs in SDL's platform fonts.
     rect = pg.Rect(142, 621, 282, 49)
     c.button(rect, "", back)
@@ -426,6 +440,7 @@ def skip_button(c, back):
 
 
 def draw_lesson(game):
+    """Present the illustrated concept and controls for the current experiment."""
     c, n, demo = game.c, game.number, game.example
     title, words, prompt = topic(n)
     coast = game.coast
@@ -474,6 +489,7 @@ def draw_lesson(game):
 
 
 def resistor(x, y, vertical=False):
+    """Generate a horizontal or vertical zigzag centered on the schematic symbol."""
     zig = [(-24, 0)] + [(k * 6, 7 * (-1) ** k) for k in range(-3, 4)] + [(24, 0)]
     if vertical:
         return [(x + dy, y + dx) for dx, dy in zig]
@@ -481,6 +497,7 @@ def resistor(x, y, vertical=False):
 
 
 def current_path(c, points, phase, active=True, *, arrow=None, resistors=()):
+    """Draw a conducting or idle branch and animate charge through its resistors."""
     pg.draw.lines(c.screen, FOAM if active else EDGE, False, points, 3)
     if active:
         # Pick a straight run for the still arrow so it doesn't point along a resistor zigzag.
@@ -490,6 +507,7 @@ def current_path(c, points, phase, active=True, *, arrow=None, resistors=()):
 
 
 def draw_loop(c, n, alt, phase):
+    """Lay out the supply, return and component branches for a circuit example."""
     center(c, "+", (623, 409), 25, SUN)
     center(c, "−", (1076, 409), 25, FOAM)
     # A single pulse splits at the fork. Only conducting branches carry it to the return.
@@ -505,12 +523,14 @@ def draw_loop(c, n, alt, phase):
 
 
 def draw_branch(c, n, alt, lane, phase):
+    """Show how the selected switch configuration affects one LED path."""
     switched = n == 3 or (n == 4 and lane == 381)
     on = not (alt and (n == 1 or switched))
     points = [(689, 409)]
     spans = []
 
     def add_resistor(x):
+        """Append the resistor symbol and mark its span for the current animation."""
         start = len(points)
         points.extend(resistor(x, lane))
         spans.append((start, len(points) - 1))
@@ -565,6 +585,7 @@ def strip_demo(c, demo, phase):
     )
 
     def point(column, r):
+        """Map a demonstration socket to the miniature board, including the center gap."""
         return 860 + (column - 2) * 35, 342 + r * 19 + (27 if r >= 5 else 0)
 
     pg.draw.rect(c.screen, "#b7b4a9", (815, 314, 294, 244), border_radius=9)
@@ -604,6 +625,7 @@ def strip_demo(c, demo, phase):
 
 
 def passive_demo(c, demo, n, phase):
+    """Choose the strip, loop or measurement example for the current lesson."""
     if n == 0:
         strip_demo(c, demo, phase)
         return
@@ -702,12 +724,14 @@ def pin_diagram(game, top):
     phase = ((game.now - game.pin_started) / 2.4) % 1
 
     def change():
+        """Update a practice input only while its component sheet is still selected."""
         if game.sheet_module is not module:
             return
         game.pin_setting = (game.pin_setting + 1) % (2 ** len(inputs))
         game.pin_started = game.now
 
     def tick():
+        """Clock the displayed example and restart the pin transition animation."""
         if game.sheet_module is not module:
             return
         # Toggle D and Tick can arrive together before the next redraw.
@@ -773,6 +797,7 @@ def pin_diagram(game, top):
 
 
 def module_notes(module):
+    """Explain the displayed component's pins and behavior in beginner terms."""
     if module.op:
         return {
             "MASK": "V takes power from +. G returns to the minus rail. E copies I while J is 0. A high J forces E to 0.",

@@ -27,6 +27,7 @@ GROUPS = (
 
 
 def part_rect(key):
+    """Locate a device in the grouped datasheet sidebar."""
     y = 74
     for _, keys in GROUPS:
         y += 31
@@ -37,6 +38,7 @@ def part_rect(key):
 
 
 def name(key):
+    """Return the compact display name used in the datasheet index."""
     return {"switch": "Switch", "r1000": "1 kΩ"}.get(key, CATALOG[key].label)
 
 
@@ -48,6 +50,7 @@ class Datasheet:
     """
 
     def __init__(self, key, now, module=None):
+        """Prepare an isolated demonstration with an initially lit LED."""
         self.key = key
         self.module = module or make_level([key]).modules[0]
         self.led = key if self.module.led else "red"
@@ -59,6 +62,7 @@ class Datasheet:
         self.row = next(row for row in self.rows if row.lit)
 
     def solve(self):
+        """Build the device's example circuit and evaluate its input combinations."""
         keys = [self.resistor, self.led]
         pairs = [("T1", "A1"), ("K1", "-")]
         if self.module.op:
@@ -82,6 +86,7 @@ class Datasheet:
 
     @property
     def current_ma(self):
+        """Estimate LED current in milliamps from the series resistor's voltage drop."""
         if not self.row.lit:
             return 0.0
         nodes = self.circuit.nodes
@@ -89,24 +94,29 @@ class Datasheet:
         return (v[nodes["R1"]] - v[nodes["T1"]]) * 1000 / CATALOG[self.resistor].ohms
 
     def toggle_switch(self, now):
+        """Recompute the circuit with the switch flipped and restart playback."""
         self.switch_open = not self.switch_open
         self.solve()
         self.started = now
 
     def select(self, row, now):
+        """Show one input combination and restart its flow animation."""
         self.row = row
         self.started = now
 
     def toggle(self, index, now):
+        """Flip one input bit and select the matching precomputed row."""
         bits = list(self.row.inputs)
         bits[index] = "0" if bits[index] == "1" else "1"
         self.select(next(row for row in self.rows if row.inputs == "".join(bits)), now)
 
     def replay(self, now):
+        """Restart the animation without changing the demonstrated inputs."""
         self.started = now
 
 
 def _reference(c, demo, now):
+    """Draw the pin guide and electrical or logic details for the selected device."""
     m = demo.module
     pins = m.pins
     c.text("Pin guide", 332, 146, 15, RUBY, True)
@@ -162,6 +172,7 @@ def _reference(c, demo, now):
 
 
 def _navigation(g, demo):
+    """Draw the grouped datasheet list and register links to other devices."""
     c = g.c
     c.box((29, 24, 244, 736), SEA, EDGE)
     c.text("Datasheets", 48, 52, 18, MINT, True)
@@ -180,6 +191,7 @@ def _navigation(g, demo):
 
 
 def _device(c, key, x, y, on, caption):
+    """Draw a labeled component in its current demonstration state."""
     sprite = pixel_part(CATALOG[key], (on,), 2)
     c.screen.blit(sprite, sprite.get_rect(center=(x, y)))
     center(c, caption, (x, y - 40), 16, WHITE)
@@ -292,6 +304,7 @@ def _demo(c, demo, now):
 
 
 def draw_sheet(g):
+    """Compose the device reference, live example and its interactive controls."""
     c, demo = g.c, g.sheet
     c.targets.clear()
     c.screen.blit(seascape(LAGOON if demo.row.inputs else PIER), (0, 0))

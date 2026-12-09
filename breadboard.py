@@ -16,6 +16,8 @@ HERE = Path(__file__).resolve().parent
 
 @dataclass(frozen=True)
 class Profile:
+    """Describe active and sleeping currents, duty cycle and optional supply voltage."""
+
     active_ma: float
     sleep_ma: float
     duty: float
@@ -31,6 +33,7 @@ class Profile:
 
     @classmethod
     def from_fields(cls, fields):
+        """Migrate older duty cycle and capacitor fields into a current profile."""
         fields = dict(fields)
         if fields.get("art") == "capacitor":
             fields.setdefault("capacitance_nf", 100)  # Original saves only had 100 nF.
@@ -40,9 +43,11 @@ class Profile:
         return cls(**fields)
 
     def component(self, name):
+        """Package the profile's current schedule as a named simulation load."""
         return Component(name, self.active_ma, self.sleep_ma, self.duty, self.rail_v)
 
     def validate(self):
+        """Check device-specific ratings as well as the shared load settings."""
         if self.forward_v:
             positive("LED forward voltage", self.forward_v)
         if self.art == "resistor":
@@ -53,6 +58,7 @@ class Profile:
 
 
 def load_catalog(path=HERE / "components.json"):
+    """Read named profiles and include the offending part in validation errors."""
     with path.open(encoding="utf-8-sig") as source:
         entries = json.load(source)
     if not isinstance(entries, dict) or not entries:
@@ -80,6 +86,8 @@ class Board(dict):
 
 @dataclass
 class Socket:
+    """Pair a component profile with the availability of its two supply connections."""
+
     label: str
     profile: Profile | None
     positive: bool = True
@@ -87,10 +95,12 @@ class Socket:
 
     @property
     def connected(self):
+        """Require both supply and return for a socket to draw power."""
         return self.positive and self.ground
 
 
 def place(board, label, profile):
+    """Add a socket under an unused part reference and return that reference."""
     index = len(board) + 1
     while f"P{index}" in board:
         index += 1
@@ -100,6 +110,7 @@ def place(board, label, profile):
 
 
 def demo_board(catalog, names=None):
+    """Populate a sample project with selected parts or the whole catalog."""
     board = Board()
     for name in names or catalog:
         place(board, name, catalog[name])
@@ -107,6 +118,7 @@ def demo_board(catalog, names=None):
 
 
 def simulate(board, supply, target_h, strict=False):
+    """Derive one load schedule for both the chosen and recommended batteries."""
     # Previous API versions accepted a list of two scenario supplies.
     if isinstance(supply, (list, tuple)):
         supply = supply[0]
@@ -115,6 +127,7 @@ def simulate(board, supply, target_h, strict=False):
 
 
 def circuit_loads(board, supply, strict):
+    """Reject electrical faults and build a schedule from powered components."""
     nets = Nets(board, board.wiring, supply.rail_v) if getattr(board, "wiring", None) is not None else None
     powered = nets.powered if nets else {r for r, s in board.items() if s.connected}
     if nets and nets.shorted:
@@ -151,6 +164,7 @@ def circuit_loads(board, supply, strict):
 
 
 def wired_load(nets, ref, part):
+    """Use the resolved supply voltage when the wiring determines it."""
     if not nets:
         return part
     if ref in nets.input_voltages:
@@ -160,6 +174,7 @@ def wired_load(nets, ref, part):
 
 
 def default_supplies():
+    """Create independent supply defaults for the two legacy scenario slots."""
     return [Supply(), Supply()]
 
 
@@ -180,6 +195,7 @@ def save_board(path, board, supply, target):
 
 
 def read_board(path):
+    """Restore a saved project and translate malformed data into a board error."""
     data = json.loads(path.read_text(encoding="utf-8"))
     try:
         if "battery" in data:

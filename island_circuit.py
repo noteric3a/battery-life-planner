@@ -26,6 +26,7 @@ def score(wires, par, hints):
 
 
 def part_name(part):
+    """Describe a component in player-facing diagnostics, including resistor values."""
     if part.ohms:
         return f"{part.label} resistor"
     return "switch" if part.label == "Closed switch" else part.label
@@ -54,6 +55,7 @@ def module_holes(module, slot):
 
 
 def pin_holes(lesson, slots):
+    """Resolve the lesson's named pins and power contacts to physical sockets."""
     pins = {"+": hole(0, 1, TOP_PLUS), "-": hole(0, 1, TOP_MINUS)}
     for module, slot in zip(lesson.modules, slots, strict=True):
         if slot is not None:
@@ -63,6 +65,8 @@ def pin_holes(lesson, slots):
 
 @dataclass
 class Reading:
+    """Record the expected and observed signals for one set of inputs."""
+
     inputs: str
     target: str
     actual: str
@@ -73,9 +77,11 @@ class Reading:
 
     @property
     def passed(self):
+        """Check whether all observed output bits match the expected row."""
         return self.target == self.actual
 
     def first_difference(self, outputs):
+        """Find the first mismatched output and its actual and expected bits."""
         return next(
             (pin, actual, target)
             for pin, actual, target in zip(outputs, self.actual, self.target, strict=True)
@@ -84,7 +90,10 @@ class Reading:
 
 
 class Circuit:
+    """Evaluate the connected strips, devices and output indicators for a lesson."""
+
     def __init__(self, lesson, pins, wires, switch_open=False, *, contacts=()):
+        """Build connected nets from shared strips and jumpers and track wiring faults."""
         self.lesson = lesson
         self.pins = pins
         self.wires = tuple(wires)
@@ -140,6 +149,7 @@ class Circuit:
                 return b
 
     def pin_error(self, pin, message):
+        """Mark the socket to highlight alongside an explanation of the fault."""
         self.fault_hole = self.pins[pin]
         return message
 
@@ -209,12 +219,15 @@ class Circuit:
         return lit, bare
 
     def net(self, h):
+        """Identify the electrically common set of strips containing this hole."""
         return self.links.root(strip(h))
 
     def probe(self, h):
+        """List named terminals electrically connected to a socket."""
         return [p for p, node in self.nodes.items() if node == self.net(h)]
 
     def check(self):
+        """Report a short or incomplete build before testing the lesson's behavior."""
         if self.short:
             return self.short
         if self.lesson.networks:
@@ -246,12 +259,14 @@ class Circuit:
         return loose or None
 
     def polarity_error(self, led):
+        """Highlight the reversed LED and explain which leg should receive current."""
         a, k = led.pins
         return self.pin_error(
             a, f"{led.label} is reversed. Swap the leads so current enters {a} and leaves {k}."
         )
 
     def check_passive(self):
+        """Compare the build with valid paths and locate missing or bypassed connections."""
         loose = self.open_groups(self.nodes)
         if loose == []:
             return ""
@@ -436,6 +451,7 @@ class Circuit:
         return None
 
     def led_source(self, pins):
+        """Find the net feeding an LED through its associated series path."""
         return self.nodes.get(self.led_feed(pins))
 
     def lamp_fault(self, led):
@@ -509,6 +525,7 @@ class Circuit:
         cases = [(dict(zip(names, map(int, row.inputs))), row.target) for row in self.rows]
 
         def matches(nodes):
+            """Test a candidate routing against every supplied input and output pair."""
             targets = [outputs.get(p, nodes[p]) for p in self.lesson.outputs]
             for bits, target in cases:
                 levels = self.propagate(bits, nodes)
@@ -532,6 +549,7 @@ class Circuit:
         return candidates
 
     def wrong_row(self, row, needed):
+        """Explain the first incorrect signal for the failing combination of inputs."""
         pin, actual, target = row.first_difference(self.lesson.outputs)
         names = self.lesson.inputs.split()
         inputs = ", ".join(f"{p}={bit}" for p, bit in zip(names, row.inputs))
@@ -571,6 +589,7 @@ class Circuit:
         return self.pin_error(pin, f"{detail} Check the signal order.")
 
     def check_logic(self):
+        """Diagnose supply, input and output mistakes before accepting a logic design."""
         if self.nodes.get("V") == self.nodes["-"] and self.nodes.get("G") == self.nodes["+"]:
             return self.pin_error(
                 "V", "MCU power is reversed. Connect V to the top + rail and G to the top − rail."
@@ -620,10 +639,12 @@ class Circuit:
         return ""
 
     def lamp_reading(self, values):
+        """Report lit and unprotected LEDs with no analog voltage data."""
         lit, bare = self.illuminate(values)
         return lit, bare, None
 
     def propagate(self, inputs, nodes):
+        """Follow known input and supply values through gates until signals settle."""
         values = {nodes["+"]: 1, nodes["-"]: 0}
         values.update({nodes[p]: v for p, v in inputs.items() if p in nodes})
         for _ in self.blocks:
@@ -639,6 +660,7 @@ class Circuit:
         return values
 
     def evaluate(self, inputs, target):
+        """Simulate one test case and collect signal levels and LED observations."""
         values = self.propagate(inputs, self.nodes)
         levels = {p: values[n] for p, n in self.nodes.items() if n in values}
         lit, unprotected, voltages = self.lamp_reading(values)

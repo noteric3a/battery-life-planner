@@ -10,7 +10,10 @@ MODE_NAMES = {"V": "DC volts (V)", "Ω": "resistance (Ω)", "mA": "current (mA)"
 
 
 class Experiment:
+    """Track the current instrument, probes, readings and remaining lab tasks."""
+
     def __init__(self, number):
+        """Set up the numbered lab and capture its starting settings for draft tracking."""
         self.number = number
         self.lab = LABS[number - 1]
         self.rig = self.lab.rig
@@ -31,6 +34,7 @@ class Experiment:
         self.initial = self.settings()
 
     def settings(self):
+        """Snapshot instrument settings and exact probe holes for replay."""
         # Keep the actual contacts, including equivalent holes on a shared strip.
         return {
             "mode": self.mode,
@@ -46,13 +50,16 @@ class Experiment:
 
     @property
     def task(self):
+        """Return the measurement requested at the current step."""
         return self.lab.tasks[self.index]
 
     @property
     def logged(self):
+        """Tell whether the current reading is already in the lab notebook."""
         return len(self.history) > self.index
 
     def reconnect(self):
+        """Rebuild the electrical nets from fixed jumpers and the optional link."""
         self.nets = Connections()
         links = list(self.rig.links)
         if self.linked:
@@ -61,17 +68,20 @@ class Experiment:
             self.nets.join(strip(pad(a)), strip(pad(b)))
 
     def net(self, contact):
+        """Resolve a pad name or board contact to its connected strip group."""
         if isinstance(contact, str):
             contact = pad(contact)
         return self.nets.root(strip(contact))
 
     def matches(self, pair):
+        """Compare probe nets in order, allowing reversed tips for resistance."""
         actual = (self.net(self.red), self.net(self.black))
         target = tuple(map(self.net, pair))
         return actual == target or (self.mode == "Ω" and actual == target[::-1])
 
     @property
     def guided(self):
+        """Reveal probe targets in introductory labs or after a hint."""
         return self.number in (1, 2, 6, 11, 16) or self.tried_hint
 
     def next_pad(self):
@@ -94,6 +104,7 @@ class Experiment:
         return None
 
     def probe_prompt(self):
+        """Explain where the next probe goes using the available level of guidance."""
         if correction := self.setup_correction():
             return correction
         if not self.guided:
@@ -110,9 +121,11 @@ class Experiment:
         return f"Choose Clear tips and start with red on {a}. The direction matters for this reading."
 
     def resistor_branches(self):
+        """Map each resistor to its two electrical nets and resistance in ohms."""
         return [(self.net(a), self.net(b), r) for a, b, r in self.rig.resistors]
 
     def current_error(self):
+        """Explain why the ammeter cannot safely replace the missing link."""
         if not self.black:
             return "Place both tips in the open path before turning power on."
         red, black = self.net(self.red), self.net(self.black)
@@ -130,6 +143,7 @@ class Experiment:
         return ""
 
     def read(self):
+        """Measure the connected tips, returning no reading until both are placed."""
         if not self.red or not self.black:
             return None
         rig = self.rig
@@ -169,6 +183,7 @@ class Experiment:
         )
 
     def can_edit(self):
+        """Cancel pending moves and block changes to logged or frozen readings."""
         self.moving = None
         if self.logged:
             return False
@@ -179,6 +194,7 @@ class Experiment:
         return True
 
     def can_move(self):
+        """Check that editing is allowed and the current probes are safe to move."""
         if not self.can_edit():
             return False
         if self.powered and self.mode == "mA":
@@ -187,6 +203,7 @@ class Experiment:
         return True
 
     def cancel_move(self):
+        """Deselect a tip without disturbing its contact or the reading."""
         if self.moving:
             self.moving = None
             self.message = ""
@@ -198,6 +215,7 @@ class Experiment:
             self.moving = color
 
     def probe(self, h):
+        """Move the selected tip or place a red and black pair in distinct holes."""
         moving = self.moving
         if not self.can_move():
             return
@@ -219,14 +237,17 @@ class Experiment:
             self.black = h
 
     def clear(self):
+        """Lift both probes when the current setup allows it."""
         if self.can_move():
             self.red = self.black = None
 
     def swap(self):
+        """Reverse a placed pair of probes without changing the measured points."""
         if self.can_move() and self.black:
             self.red, self.black = self.black, self.red
 
     def select(self, mode):
+        """Change instruments or modes and lift the tips when the current socket changes."""
         if not self.can_edit() or mode == self.mode:
             return
         if mode == "Scope" and self.number < 16:
@@ -244,6 +265,7 @@ class Experiment:
         self.mode = mode
 
     def power(self):
+        """Toggle the supply after checking resistance mode and the current path."""
         if not self.can_edit():
             return
         if not self.powered and self.mode == "Ω":
@@ -256,6 +278,7 @@ class Experiment:
         self.powered = not self.powered
 
     def link(self):
+        """Open or close the removable jumper with power off, then rebuild the nets."""
         if not self.can_edit() or not self.rig.gap:
             return
         if self.powered:
@@ -265,14 +288,17 @@ class Experiment:
         self.reconnect()
 
     def cycle_scale(self, step=1):
+        """Step through the scope time bases, wrapping at either end."""
         if self.can_edit():
             self.scale = SCALES[(SCALES.index(self.scale) + step) % len(SCALES)]
 
     def generator(self):
+        """Switch the signal generator between 100 Hz and 2 kHz."""
         if self.can_edit():
             self.frequency = 2000 if self.frequency == 100 else 100
 
     def freeze(self):
+        """Hold a valid scope trace or release it for live measurements."""
         self.moving = None
         if self.logged or self.mode != "Scope":
             return
@@ -286,12 +312,14 @@ class Experiment:
         self.frozen = not self.frozen
 
     def guidance(self):
+        """Explain the next correction, including when to resume a frozen trace."""
         reason = self._correction()
         if reason and self.frozen:
             return "Press Resume first. " + reason
         return reason
 
     def setup_correction(self):
+        """Identify the next setup change before guiding probe placement."""
         task = self.task
         if task.mode == "mA" and (self.mode != "mA" or not self.black):
             if self.powered:
@@ -313,6 +341,7 @@ class Experiment:
         return ""
 
     def _correction(self):
+        """Return the first unmet condition for logging the requested reading."""
         task = self.task
         if correction := self.setup_correction():
             return correction
@@ -342,6 +371,7 @@ class Experiment:
         return ""
 
     def log(self):
+        """Record a valid measurement once, using peak-to-peak voltage for scope traces."""
         if self.logged:
             return
         if self.moving:
@@ -361,6 +391,7 @@ class Experiment:
         self.history.append(label)
 
     def advance(self):
+        """Save the logged setup and prepare probes and hints for the next task."""
         if not self.logged or self.index + 1 == len(self.lab.tasks):
             return
         self.previous.append(self.settings())
@@ -372,11 +403,13 @@ class Experiment:
             self.red = self.black = None
 
     def count_hint(self):
+        """Charge at most one hint per task and two per lab."""
         if not self.tried_hint:
             self.hints = min(2, self.hints + 1)
         self.tried_hint = True
 
     def hint(self):
+        """Describe the required setup and waive the hint cost for a ready reading."""
         self.moving = None
         if self.logged:
             return

@@ -10,6 +10,7 @@ from test_island import build
 
 
 def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
+    """Build a free-play circuit from catalog keys, named connections and input bits."""
     lesson = make_level(keys.split())
     pins = pin_holes(lesson, range(len(lesson.modules)))
     wires = build(pins, wiring, alternate) if wiring else []
@@ -17,7 +18,10 @@ def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
 
 
 class SandboxChecks(unittest.TestCase):
+    """Check sandbox predictions across analog and digital circuits."""
+
     def test_open_led_advice_follows_the_actual_free_pin_across_boards(self):
+        """Trace the unfinished branch across boards to the exact disconnected pin."""
         level = make_level(["r330", "red", "blue", "r680", "r220"])
         pins = pin_holes(level, (0, 4, 13, 16, 26))
         for plan, pin, advice in (
@@ -40,6 +44,7 @@ class SandboxChecks(unittest.TestCase):
                     self.assertIsNone(c.fault_hole)
 
     def test_closed_switch_marks_the_free_contact_even_when_its_other_side_is_wired(self):
+        """Identify the unwired switch contact regardless of the direction of current."""
         for first, last in (("S1", "S2"), ("S2", "S1")):
             for alt in (True, False):
                 for path, rail in (("+ A1, K1 R1, T1", "-"), ("K1 -, A1 R1, T1", "+")):
@@ -53,6 +58,7 @@ class SandboxChecks(unittest.TestCase):
                     self.assertIsNone(repaired.open_led_end())
 
     def test_spare_lamps_open_switches_and_active_low_leds_need_no_repair(self):
+        """Avoid false repair prompts for intentionally dark or unused LEDs."""
         for keys, plan in (
             ("red blue r330", "+ R1, T1 A1, K1 -"),
             ("red r330 switch", "+ S1, S2 R1, T1 A1, K1 -"),
@@ -64,6 +70,7 @@ class SandboxChecks(unittest.TestCase):
                 self.assertIsNone(c.open_led_end())
 
     def test_series_advice_uses_outer_pins_and_leaves_the_middle_floating(self):
+        """Diagnose insufficient series voltage without inventing a midpoint reading."""
         for plan in ("+ R1, T1 A2, K2 A1, K1 -", "+ A2, K2 T1, R1 A1, K1 -"):
             c = board("r330 red blue", plan)
             self.assertFalse(c.lit)
@@ -76,6 +83,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertIsNone(board("r330 red blue", plan).led_hint)
 
     def test_bypassed_led_and_reversed_divider_leads(self):
+        """Locate a bypass jumper and check the sign of a reversed divider measurement."""
         c = board("r330 red", "+ R1, T1 A1, K1 -, A1 K1")
         self.assertIn("bypasses", c.error)
         self.assertEqual(c.fault_wire, c.wires[-1])
@@ -86,6 +94,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertIsNone(c.led_hint)
 
     def test_wire_bypass_is_permanent_even_with_a_switch(self):
+        """Distinguish a fixed bypass wire from an intentional switch across an LED."""
         base = "+ R1, T1 A1, K1 -"
         shunt = base + ", A1 S1, K1 S2"
         for plan in (base, shunt):
@@ -100,6 +109,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertEqual(board("r330 red switch", shunt, switch_open=True).lit, {"A1"})
 
     def test_polarity_follows_the_led_branch_instead_of_the_number_of_parts(self):
+        """Detect reversed polarity in several resistor and divider layouts."""
         for plan in ("+ R1, T1 R2 K1, T2 A1 -", "+ R1 K1, T1 R2 A1, T2 -", "+ R1, T1 K1, A1 R2, T2 -"):
             c = board("r330 r330 red switch button r220", plan, A=1)
             self.assertIn("reversed", c.error)
@@ -114,6 +124,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertEqual("A1" in c.lit, bool(bit))
 
     def test_closed_switch_extends_dark_series_path_across_boards(self):
+        """Trace the combined LED drop through a closed switch on another board."""
         lesson = make_level(["r330", "red", "blue", "switch"])
         pins = pin_holes(lesson, (0, 4, 16, 22))
         for alternate in (False, True):
@@ -125,6 +136,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertIsNone(SandboxCircuit(lesson, pins, wires, switch_open=True).led_hint)
 
     def test_leds_share_the_actual_tap_voltage(self):
+        """Check that a conducting red LED can hold a parallel green LED below threshold."""
         # A lower-drop red LED pulls the common tap below green's threshold.
         c = board("r220 red green", "+ R1, T1 A1 A2, K1 K2 -")
         self.assertEqual(c.lit, {"A1"})
@@ -137,6 +149,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertEqual(set(trace(c).leds), expected)
 
     def test_dark_upper_led_does_not_disconnect_a_series_pair_below_the_tap(self):
+        """Keep the lower LED path active when the upper diode stops conducting."""
         # The two red LEDs each drop 1.9 V plus 1 ohm times their common current.
         # The unloaded divider is equivalent to a source with R1 and R2 in parallel.
         unloaded = 5 * 1000 / (220 + 1000)
@@ -155,6 +168,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertAlmostEqual(c.rows[0].voltages[c.nodes["A2"]], 1.9 + amps)
 
     def test_led_between_two_powered_branches_remains_below_threshold(self):
+        """Use the difference between two live nodes to decide whether an LED lights."""
         # The first LED bridges a 2.5 V divider and the anode of the second LED.
         # A2 and A3 share a 330 ohm series path independently of the divider.
         c = board("r330 r220 r220 green green green", "+ R2 A3, T2 R3 A1, R1 K1 A2, T1 K3, - T3 K2")
@@ -165,6 +179,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertAlmostEqual(volts[c.nodes["K1"]], 2 + (5 - 4) / (330 + 2))
 
     def test_unprotected_led_preserves_voltage_checks_on_a_separate_divider(self):
+        """Keep divider measurements available despite a separate unsafe lamp branch."""
         # A2 is directly across the rails. A1 still sees only 0.90 V.
         c = board("r1000 r220 red blue", "+ R1 A2, T1 R2 A1, T2 K1 K2 -")
         self.assertEqual(c.bare_leds, {"A2"})
@@ -175,6 +190,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertAlmostEqual(c.rows[0].voltages[c.nodes["T1"]], 5 * 220 / (1000 + 220))
 
     def test_sampling_a_different_driver_does_not_change_live_voltage(self):
+        """Leave probe readings unchanged after evaluating hypothetical inputs."""
         c = board("button r330 r330 red", "A R1, T1 R2 A1, T2 K1 -", A=0)
         row = c.evaluate({"A": 1}, "")
         self.assertEqual(set(trace(c, row).leds), {"A1"})
@@ -183,6 +199,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertIsNone(c.dim_led())
 
     def test_dark_led_safety_matches_the_truth_table_and_preserves_live_inputs(self):
+        """Find unsafe truth-table rows without changing the active button settings."""
         for alternate in (True, False):
             c = board("button button and red", "A X1, B Y1, O1 A1, K1 -", alternate=alternate)
             live = c.rows[0]
@@ -198,6 +215,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertEqual(c.probe_dc(c.pins["O1"]), "0.00 V to ground")
 
     def test_safety_handles_active_low_indicators_and_open_switches(self):
+        """Check active-low LED protection only when the switch completes its path."""
         plan = "+ A1, K1 S1, S2 A"
         opened = board("button switch red", plan, switch_open=True, A=1)
         self.assertIsNone(opened.unsafe_setting())
@@ -210,6 +228,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertIsNone(board("button red r330", safe, A=1).unsafe_setting())
 
     def test_safety_uses_the_actual_button_and_lamp_labels(self):
+        """Preserve nonconsecutive device IDs in safety advice."""
         level = make_level(["button", "button", "red"], [4, 2, 9])
         pins = pin_holes(level, (3, 0, 12))
         c = SandboxCircuit(level, pins, build(pins, "D A9, K9 B"))
@@ -219,6 +238,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertIsNone(short.unsafe_setting())
 
     def test_divider_can_carry_current_without_lighting_its_led(self):
+        """Trace divider current even when the LED lacks forward voltage."""
         # The tap has 5 * lower / (upper + lower) volts before the LED conducts.
         # Exactly the forward drop leaves no voltage to drive LED current.
         for upper, lower, color, lights in (
@@ -241,6 +261,7 @@ class SandboxChecks(unittest.TestCase):
                     self.assertTrue({("R1", "T1"), ("R2", "T2")} <= flow.parts.keys())
 
     def test_divider_voltage_is_relative_to_the_led_cathode(self):
+        """Measure the drop across the upper branch with the cathode above ground."""
         # Place the LED across the upper resistor and reverse both resistors.
         # The anode stays at 5 V while the cathode moves from 4.1 V to 2.5 V.
         for upper, lights in ((220, False), (1000, True)):
@@ -249,6 +270,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertEqual("A1" in trace(c).leds, lights)
 
     def test_divider_advice_depends_on_the_measured_nodes(self):
+        """Match divider guidance to the selected tap and reference."""
         for alternate in (True, False):
             c = board("r680 r220", "+ T2, R2 T1, R1 -", alternate=alternate)
             for tap in ("R2", "T1"):
@@ -261,6 +283,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertIsNone(c.measured_divider((c.pins["R2"], c.pins["-"])))
 
     def test_labels_stay_unique_across_families_and_deletions(self):
+        """Keep pin names distinct as parts are removed and IDs become available."""
         level = make_level(list(CATALOG))
         self.assertEqual(len(level.pins), len(set(level.pins)))
         self.assertTrue(all(len(pin) <= 2 for pin in level.pins))
@@ -284,6 +307,7 @@ class SandboxChecks(unittest.TestCase):
                 make_level(bad_keys, bad_ids)
 
     def test_free_layout_with_multiple_lamps_and_no_goal(self):
+        """Allow empty boards and independent lamp branches without campaign goals."""
         self.assertFalse(board("").error)
         for alternate in (True, False):
             c = board(
@@ -298,6 +322,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertTrue(board("green red r680", "+ A1, K1 A2, K2 R1, T1 -").lit)
 
     def test_shorts_and_unprotected_leds(self):
+        """Flag conflicting sources and LED paths missing a current-limiting resistor."""
         for keys, wiring in (("", "+ -"), ("switch", "+ S1, S2 -"), ("button", "A +")):
             c = board(keys, wiring)
             self.assertTrue(c.short)
@@ -312,6 +337,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertIsNone(short.fault_wire)  # The internal switch contact is not a jumper.
 
     def test_reversed_fixed_supply_and_intentionally_active_low_indicator(self):
+        """Distinguish a backward LED from one driven by a sinking output."""
         c = board("red r330", "+ T1, R1 K1, A1 -")
         self.assertIn("reversed", c.error)
         self.assertFalse(c.lit)
@@ -322,6 +348,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertFalse(off.lit)
 
     def test_switch_can_gate_light_or_logic(self):
+        """Test a switch in both a lamp path and a gate's input path."""
         for keys, plan in (
             ("switch red r330", "+ R1, T1 S1, S2 A1, K1 -"),
             ("switch button not red r330", "A S1, S2 X1, O1 R1, T1 A1, K1 -"),
@@ -333,6 +360,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertFalse(board(keys, plan, switch_open=True).lit)
 
     def test_live_buttons_drive_every_gate(self):
+        """Compare live LED states with the truth table for each gate."""
         table = {"and": "0001", "or": "0111", "xor": "0110", "nand": "1110", "nor": "1000"}
         for op, expected in table.items():
             for (a, b), bit in zip(product((0, 1), repeat=2), expected):
@@ -349,6 +377,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertIn("X1", board("not").error)
 
     def test_bridge_trace_follows_the_measured_drop_in_both_directions(self):
+        """Reverse or suppress the bridge animation as the voltage difference changes."""
         wiring = "+ R1 R3, T1 R2 R5, T3 R4 T5, - T2 T4"
         for upper, direction in ((220, 1), (330, 0), (680, -1)):
             with self.subTest(upper=upper):
@@ -361,6 +390,7 @@ class SandboxChecks(unittest.TestCase):
                 self.assertEqual(len(flow.wires), 8 if direction else 6)
 
     def test_bridge_shares_rails_with_an_independent_logic_led(self):
+        """Keep bridge behavior independent of a logic lamp on the same rails."""
         c = board(
             "r330 r330 r330 r330 r330 button not red r220",
             "+ R1 R3, T1 R2 R5, T3 R4 T5, - T2 T4 K1, A X1, O1 R6, T6 A1",
@@ -373,6 +403,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertFalse({("R5", "T5"), ("T5", "R5")} & flow.parts.keys())
 
     def test_logic_outputs_can_drive_a_resistor_in_either_direction(self):
+        """Reverse the resistor trace when the signal and its inverse trade levels."""
         for bit in (0, 1):
             c = board("button not r330", "A X1 R1, O1 T1", A=bit)
             flow = trace(c)
@@ -380,6 +411,7 @@ class SandboxChecks(unittest.TestCase):
             self.assertIn(("X1", "O1"), flow.parts)
 
     def test_parallel_chains_trace_every_component_once(self):
+        """Trace each branch once even when the circuit has thousands of complete paths."""
         # Eleven groups of three parallel branches imply 177147 full paths.
         level = make_level(["r330"] * 33 + ["red"])
         pins = pin_holes(level, range(len(level.modules)))

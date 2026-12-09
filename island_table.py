@@ -12,6 +12,7 @@ from island_trials import TRIALS, input_action
 
 
 def _columns(x, pins):
+    """Space the truth table's pin columns evenly around the given center."""
     return [x + (2 * i - len(pins) + 1) * 22 for i in range(len(pins))]
 
 
@@ -71,6 +72,7 @@ def memory_strip(g, top):
 
 
 def draw_table(g):
+    """Show expected and simulated outputs with feedback for the current wiring."""
     c = g.c
     rows = g.circuit.rows
     memory = "Q0" in g.bits

@@ -46,6 +46,7 @@ NOTES = {
 
 
 def card(key):
+    """Return the part's hit box, spanning both columns for a single-item row."""
     for i, row in enumerate(ROWS):
         if key in row:
             y = 81 + i * 42 + (25 if i >= 5 else 0)
@@ -54,10 +55,12 @@ def card(key):
 
 
 def button_rect(i):
+    """Locate the indexed input control below the parts library."""
     return pg.Rect(954 + i * 75, 602, 69, 35)
 
 
 def draw_library(g):
+    """Render draggable components, input controls and the run or skip action."""
     c = g.c
     playing = g.mode != "flow"
     c.box((940, 16, 322, 527), SEA, EDGE)

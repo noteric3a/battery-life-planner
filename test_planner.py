@@ -1,3 +1,5 @@
+"""Exercise planner calculations, file imports, exports and interactive workflows."""
+
 import json
 import os
 import math
@@ -16,7 +18,10 @@ APP = Path(__file__).resolve().parent
 
 
 class PlannerChecks(unittest.TestCase):
+    """Exercise the shared model, saved boards and command-line demo."""
+
     def setUp(self):
+        """Load the catalog and isolate this test's saved files and exports."""
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
@@ -24,18 +29,22 @@ class PlannerChecks(unittest.TestCase):
         self.file = self.folder / "components.json"
 
     def run_cli(self, *args, commands=""):
+        """Run the planner from a temporary directory with scripted terminal input."""
         return subprocess.run([sys.executable, str(APP / "main.py"), "--output-dir", str(self.folder), *args],
                               input=commands, text=True, capture_output=True, timeout=40, cwd=self.folder)
 
     def check_model(self, supply, parts, target=4):
+        """Evaluate a single supply and load set against a target in hours."""
         return compare_scenarios([("Test", supply, parts)], target)[0]
 
     def test_four_hours_and_cutoff(self):
+        """Check an 8 Wh pack under a 2 W load and clamp remaining energy at zero."""
         result = self.check_model(Supply(1000, 10, 5, 0.8), [Component("test", 400, 400, 1)])
         self.assertEqual((result.usable_wh, result.load_w, result.runtime_h), (8, 2, 4))
         self.assertEqual([result.remaining_wh(x) for x in (0, 1.5, 4, 5)], [8, 5, 0, 0])
 
     def test_zero_load_and_duty_endpoints(self):
+        """Cover idle-only and active-only loads, including an empty power budget."""
         a = Component("A", 100, 0, 0)
         b = Component("B", 400, 3, 1)
         s = Supply(1000, 10, 5, .8)
@@ -47,12 +56,14 @@ class PlannerChecks(unittest.TestCase):
         self.assertEqual(r.runtime_h, 4)
 
     def test_capacity_efficiency_and_simultaneous_loads(self):
+        """Scale runtime with capacity and efficiency while both loads draw power."""
         parts = [Component("A", 100, 0, 1), Component("B", 300, 0, 1)]
         expected = [(1000, .8, 4), (2000, .8, 8), (1000, .4, 2)]
         for capacity, efficiency, hours in expected:
             self.assertEqual(self.check_model(Supply(capacity, 10, 5, efficiency), parts).runtime_h, hours)
 
     def test_bad_supply_and_components(self):
+        """Reject invalid pack, rail and component parameters before simulation."""
         good = Component("OK", 10, 1, .1)
         for supply in (Supply(0), Supply(-1), Supply(battery_v=0), Supply(rail_v=float("nan")),
                        Supply(efficiency=90), Supply(efficiency=0), Supply(efficiency=float("nan"))):
@@ -66,6 +77,7 @@ class PlannerChecks(unittest.TestCase):
             self.check_model(Supply(), [good], 0)
 
     def test_physical_headers_leds_and_real_packs(self):
+        """Check catalog header layouts, onboard indicators and pack capacities."""
         counts = {"pico": (20, {"USER"}), "nano": (15, {"L", "ON", "TX", "RX"}), "esp32": (19, {"5V"})}
         for key, (count, leds) in counts.items():
             board = BOARDS[key]
@@ -78,6 +90,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2200, 2500, 6800})
 
     def test_catalog_errors(self):
+        """Distinguish a missing catalog from invalid component records."""
         with self.assertRaises(FileNotFoundError):
             load_catalog(self.file)
         for data in ([], {}, {"Test": {}}, {"Test": {"active_ma": 4}}, {"Test": []}):
@@ -86,6 +99,7 @@ class PlannerChecks(unittest.TestCase):
                 load_catalog(self.file)
 
     def test_demo_command_and_export(self):
+        """Verify the CLI demo's runtime, exported load totals and chart file."""
         proc = self.run_cli("--demo")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("86.19 h | MISSES", proc.stdout)
@@ -101,6 +115,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertTrue((folder / "comparison.png").read_bytes().startswith(b"\x89PNG"))
 
     def test_parallel_loads_and_jumper_states(self):
+        """Count each parallel load only when both of its jumpers are connected."""
         board = {}
         profile = Profile(100, 0, 1, rail_v=3.3)
         a = place(board, "MCU", profile)
@@ -116,6 +131,7 @@ class PlannerChecks(unittest.TestCase):
             simulate(board, default_supplies(), 4)
 
     def test_recommendation_checks_peak_and_does_not_change_the_load(self):
+        """Enforce peak current limits without changing the pulsed load for comparison."""
         board = {}
         place(board, "Pulsed load", Profile(4000, 0, .001))
         chosen = Supply(500, 3.7, product="Adafruit #1578")
@@ -128,6 +144,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertEqual(recommended.fit_status, "Meets target")
 
     def test_live_graph_and_zero_load_report(self):
+        """Stop the curve at depletion and export an unbounded runtime as null."""
         board = {}
         place(board, "Test", Profile(400, 0, 1))
         results = simulate(board, [Supply(1000, 10, 5, .8)]*2, 8)
@@ -149,6 +166,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertIsNone(saved["Recommended"]["runtime_h"])
 
     def test_xml_import_resolves_or_requires_review(self):
+        """Resolve known XML parts and require review before simulating unknown loads."""
         xml = self.folder / "design.xml"
         xml.write_text('<export><components><comp ref="U1"><value>Arduino_Nano_v3.x</value></comp>'
                        '<comp ref="R1"><value>10k</value></comp>'
@@ -163,6 +181,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertGreater(simulate(board, default_supplies(), 96)[0].runtime_h, 0)
 
     def test_board_and_native_netlist(self):
+        """Check KiCad board and netlist imports, including unpopulated footprints."""
         board_file = self.folder / "board.kicad_pcb"
         board_file.write_text('(kicad_pcb (footprint "A" (property "Reference" "U1") '
                               '(property "Value" "BME280")) (footprint "B" (attr smd dnp) '
@@ -175,6 +194,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertEqual(len(simulate(imported, default_supplies(), 24)[0].components), 3)
 
     def test_reject_bad_kicad_files(self):
+        """Reject incomplete structures and duplicate component references."""
         for suffix, text in ((".kicad_pcb", "(kicad_pcb ("), (".net", "(export)"), (".xml", "<bad"),
                              (".xml", '<export><components><comp ref="U1"/><comp ref="U1"/></components></export>')):
             path = self.folder / f"broken{suffix}"
@@ -183,6 +203,7 @@ class PlannerChecks(unittest.TestCase):
                 import_board(path, self.catalog)
 
     def test_save_restore_preserves_both_schedules_and_open_jumpers(self):
+        """Compare simulation results before and after saving schedules and loose leads."""
         board = demo_board(self.catalog)
         ref = place(board, "Unknown", None)
         board[ref].ground = False
@@ -195,7 +216,10 @@ class PlannerChecks(unittest.TestCase):
 
 
 class GameControls(unittest.TestCase):
+    """Check the planner interface against the same model used in the CLI."""
+
     def test_click_edit_import_run_pause_and_export(self):
+        """Exercise the graphical workflow from board editing through runtime export."""
         os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
         os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
         import pygame as pg
@@ -212,25 +236,30 @@ class GameControls(unittest.TestCase):
             from wiring import pin_end
 
             def mouse(kind, pos, button=1):
+                """Dispatch a pointer event directly to the test workbench."""
                 app.event(pg.event.Event(kind, pos=pos, button=button))
 
             def click(x, y):
+                """Refresh widget targets before sending a complete left click."""
                 app.manager.update(.01)
                 app.draw()
                 mouse(pg.MOUSEBUTTONDOWN, (x, y))
                 mouse(pg.MOUSEBUTTONUP, (x, y))
 
             def drag(start, end):
+                """Simulate a press, move and release between two screen coordinates."""
                 app.draw()
                 mouse(pg.MOUSEBUTTONDOWN, start)
                 mouse(pg.MOUSEMOTION, end)
                 mouse(pg.MOUSEBUTTONUP, end)
 
             def connect(a, b):
+                """Wire two endpoints by clicking their resolved board holes."""
                 click(*xy(app.bench.end_hole(a)))
                 click(*xy(app.bench.end_hole(b)))
 
             def press(caption):
+                """Send a button event to the dialog action with the requested caption."""
                 widget = next(b for b in app.dialogs.actions if b.text == caption)
                 app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
 

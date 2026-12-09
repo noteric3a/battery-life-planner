@@ -17,18 +17,23 @@ from wiring import hole
 
 
 class BenchFlowTests(unittest.TestCase):
+    """Check how instrument settings affect the bench current animation."""
+
     @classmethod
     def setUpClass(cls):
+        """Start a display and a fresh font cache for the bench renderer."""
         pg.init()
         font.cache_clear()
         cls.c = Console(pg.display.set_mode(SIZE))
 
     @classmethod
     def tearDownClass(cls):
+        """Drop cached fonts before shutting down the shared display."""
         font.cache_clear()
         pg.quit()
 
     def paths(self, s, t=0.5, *, color=YELLOW, steady=False):
+        """Capture pulse paths for one frame, filtered by the requested current color."""
         self.c.reduced_motion = steady
         with patch("bench_board.pulse") as pulse:
             legend = draw_bench(self.c, s, s.read(), None, None, t)
@@ -41,6 +46,7 @@ class BenchFlowTests(unittest.TestCase):
         return paths
 
     def test_reversing_ac_heats_only_the_resistor_in_each_direction(self):
+        """Check that the resistor effect follows both halves of the AC cycle."""
         self.c.reduced_motion = False
         s = Experiment(20)
         traces = []
@@ -52,6 +58,7 @@ class BenchFlowTests(unittest.TestCase):
         self.assertEqual(traces[0], traces[1][::-1])
 
     def test_voltage_probes_do_not_conduct_or_reverse_current(self):
+        """Verify that swapping voltage probes leaves the active paths unchanged."""
         s = Experiment(2)
         active = self.paths(s)
         self.assertEqual(len(active), 3)
@@ -63,6 +70,7 @@ class BenchFlowTests(unittest.TestCase):
         self.assertFalse(self.paths(s))
 
     def test_meter_supplies_only_the_measured_path_in_ohms(self):
+        """Trace the meter's test current through just the resistance under test."""
         s = Experiment(7)
         s.power()
         s.select("Ω")
@@ -76,6 +84,7 @@ class BenchFlowTests(unittest.TestCase):
         self.assertEqual(len(self.paths(s, color=CYAN)), 4)
 
     def test_open_branch_is_dark_until_meter_bridges_it(self):
+        """Confirm that inserting the ammeter restores only the interrupted branch."""
         s = Experiment(14)
         s.power()
         s.link()
@@ -93,6 +102,7 @@ class BenchFlowTests(unittest.TestCase):
         self.assertTrue(set(upper).issubset(both))
 
     def test_filter_current_reverses_and_stops_at_the_plates(self):
+        """Keep animated AC paths on opposite sides of the capacitor dielectric."""
         s = Experiment(20)
         charge = self.paths(s)
         self.assertEqual(len(charge), 5)
@@ -101,6 +111,7 @@ class BenchFlowTests(unittest.TestCase):
         self.assertEqual(len(self.paths(s, 0, steady=True)), 5)
 
     def test_filter_ohmmeter_keeps_test_current_direction_with_generator_off(self):
+        """Let probe polarity alone set the direction of the meter's test current."""
         s = Experiment(20)
         s.power()
         s.select("Ω")

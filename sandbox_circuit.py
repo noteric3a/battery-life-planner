@@ -29,6 +29,7 @@ LED_ESTIMATE = "LED branch ≈ "
 
 
 def _family(key):
+    """Validate a catalog key and identify the group that shares its pin numbering."""
     if not isinstance(key, str) or key not in CATALOG:
         raise ValueError("Unknown sandbox part.")
     module = CATALOG[key]
@@ -40,6 +41,7 @@ def _family(key):
 
 
 def _numbers(family):
+    """Return the permitted one-based IDs for a family of components."""
     limit = {"switch": 1, "button": len(BUTTONS)}.get(family, len(SUFFIXES))
     return range(1, limit + 1)
 
@@ -78,6 +80,8 @@ def make_level(keys, ids=None):
 
 
 class LedHint(NamedTuple):
+    """Identify the affected LED terminals and explain a lighting fault."""
+
     anode: str
     cathode: str
     reason: str
@@ -88,6 +92,7 @@ class SandboxCircuit(Circuit):
     """Simulate just the chosen inputs, without a target layout or a score."""
 
     def __init__(self, level, pins, wires, switch_open=False, bits=None):
+        """Build the sandbox nets with the current input bits and switch continuity."""
         self.inputs = {p: (bits or {}).get(p, 0) for p in level.inputs.split() if p in pins}
         # A closed switch carries logic and power in either direction. Include
         # it in net connectivity and replay it as a component, not a jumper.
@@ -289,6 +294,7 @@ class SandboxCircuit(Circuit):
         )
 
     def check(self):
+        """Evaluate the live inputs and identify the first circuit fault to explain."""
         if self.short:
             return self.short
         reading = self.evaluate(self.inputs, "")

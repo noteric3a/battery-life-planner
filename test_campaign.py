@@ -43,8 +43,11 @@ from wiring import Wiring, hole, normalized_wire, strip, valid_hole
 
 
 class CampaignChecks(unittest.TestCase):
+    """Drive the complete game through pointer and keyboard events."""
+
     @classmethod
     def setUpClass(cls):
+        """Initialize a shared display and catalog for full-window interaction tests."""
         pg.init()
         font.cache_clear()
         cls.surface = pg.display.set_mode(SIZE)
@@ -52,10 +55,12 @@ class CampaignChecks(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        """Release cached fonts before shutting down the display they depend on."""
         font.cache_clear()
         pg.quit()
 
     def setUp(self):
+        """Start each campaign through the workbench with an isolated save directory."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.app = Workbench(self.surface, self.catalog, Path(temp.name))
@@ -63,6 +68,7 @@ class CampaignChecks(unittest.TestCase):
         self.g = self.app.campaign
 
     def click(self, pos, button=1):
+        """Refresh hover targets and send a complete press and release at the given point."""
         self.app.advance(0.032)
         self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
         self.app.draw()
@@ -71,6 +77,7 @@ class CampaignChecks(unittest.TestCase):
 
     def wait_for_check(self):
         # Render a frame in the middle of the check, then let it resolve on its own.
+        """Sample the current animation and require it to resolve without another click."""
         if self.g.mode == "flow":
             self.app.advance(0.35)
             self.app.draw()
@@ -78,10 +85,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertNotEqual(self.g.mode, "flow")
 
     def check_circuit(self):
+        """Submit the build through the board controls and wait for a verdict."""
         self.click((1100, 676))
         self.wait_for_check()
 
     def place_wires(self, i, alternate=False):
+        """Install the parts and connect each fixture net through actual hole clicks."""
         if self.g.installing:
             self.click((1171, 44))
         self.assertFalse(self.g.installing)
@@ -91,6 +100,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertIn(wire, self.g.wires)
 
     def demonstrate(self):
+        """Perform the required switch patterns and clock edges in order."""
         g = self.g
         for stage, (pattern, _) in enumerate(TRIALS.get(g.number, ())):
             self.assertEqual(g.stage, stage)
@@ -110,6 +120,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
 
     def skip_intro(self):
+        """Dismiss the opening dialogue and any introductory lesson."""
         self.assertEqual(self.g.mode, "story")
         self.click((1156, 50))
         if self.g.mode == "lesson":
@@ -119,6 +130,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(self.g.mode, "play")
 
     def test_play_through_both_routes(self):
+        """Play the campaign along both wiring routes to catch progression dead ends."""
         g = self.g
         for alternate in (False, True):
             self.click((458, 35))
@@ -151,6 +163,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(self.app.view, "home")
 
     def test_heat_follows_the_resistor_and_leaves_the_led_alone(self):
+        """Keep the heat effect attached to the resistor even with a nearby LED."""
         g = self.g
         g.begin(1)
         self.place_wires(1)
@@ -179,6 +192,7 @@ class CampaignChecks(unittest.TestCase):
             heat.assert_not_called()
 
     def test_check_replays_led_arrival_and_can_be_canceled(self):
+        """Allow the player to interrupt the pulse before the LED receives it."""
         g = self.g
         g.begin(1)
         self.place_wires(1)
@@ -205,6 +219,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.best[1], 3)
 
     def test_longer_build_can_be_improved_without_saving_or_losing_undo(self):
+        """Keep undo history available when declining a win to save a wire."""
         g = self.g
         g.begin(1)
         self.place_wires(1)
@@ -225,6 +240,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.best[1], 3)
 
     def test_check_follows_jumper_both_ways_and_restores_view(self):
+        """Restore the original camera after following the jumper in either direction."""
         g = self.g
         g.begin(1)
         g.set_page(1)
@@ -250,6 +266,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.best[1], 3)
 
     def test_skip_cannot_bypass_demonstrations_or_meter_readings(self):
+        """Require experimental evidence even when the player skips the explanation."""
         g = self.g
         for i in (3, 7, 20, 23):
             with self.subTest(level=i):
@@ -263,9 +280,11 @@ class CampaignChecks(unittest.TestCase):
                 self.assertFalse(g.path.exists())
 
     def test_victory_animation_and_half_star(self):
+        """Check the star reveal timing and the fractional reward for extra wires."""
         g = self.g
 
         def win():
+            """Complete a build to start the victory sequence."""
             g.begin(1)
             self.place_wires(1)
             # A redundant jumper on one strip earns a half-star deduction.
@@ -278,6 +297,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.rating, 2.5)
 
         def shown_stars(seconds):
+            """Count the stars visible at a given point in the reveal."""
             self.app.advance(seconds)
             self.app.draw()
             # Sample both halves of each medal. Gold is warmer than its blue socket.
@@ -302,6 +322,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.best[1], 2.5)
 
     def test_victory_controls_during_reveal(self):
+        """Accept navigation while the victory animation is still running."""
         g = self.g
         g.best = {i: 3 if i else 0 for i in range(6)}
         actions = (
@@ -320,6 +341,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual((g.mode, g.number), (mode, number))
 
     def test_five_labs_and_unlocks(self):
+        """Exercise all five optional experiments and their unlock conditions."""
         g = self.g
         self.click(STOPS[FIRST_LAB])
         self.assertEqual(g.mode, "map")
@@ -348,6 +370,7 @@ class CampaignChecks(unittest.TestCase):
 
     def test_repair_every_lab_without_rebuilding(self):
         # Use the UI to snip only the faulty leads, leaving the good ones in place.
+        """Fix each starter circuit in place so working branches can be reused."""
         repairs = (
             ((), ("U1 T1",)),
             (("S1 S2",), ("S1 M",)),
@@ -413,6 +436,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual(g.mode, "lab")
 
     def test_hand_meter_uses_real_strips_without_editing_the_board(self):
+        """Probe electrically shared strips without adding jumpers or undo entries."""
         g = self.g
         g.begin(22)
         self.place_wires(22)
@@ -440,6 +464,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
 
     def test_hand_meter_accepts_either_order_only_across_the_two_requested_nodes(self):
+        """Accept reversed probe order but reject measurements across unrelated nodes."""
         g = self.g
         for n, first, second in ((24, "F2", "F1"), (25, "3", "6")):
             for red, black in ((first, second), (second, first)):
@@ -463,6 +488,7 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.rating, 3)
 
     def test_scope_samples_only_the_marked_point_on_a_working_mixer(self):
+        """Require the requested mixer output and a working circuit for scope credit."""
         g = self.g
         crest, trough = (1079, 292), (1183, 370)
         for reduced in (False, True):
@@ -498,6 +524,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.hints, 0)
 
     def test_replaying_the_lab_story_opens_the_drawing_without_resetting_a_repair(self):
+        """Return from the lab introduction to the drawing with repairs intact."""
         g = self.g
         g.begin(22)
         g.start_repair()
@@ -511,6 +538,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.snapshot(), original)
 
     def test_gain_comparison_leaves_the_real_follower_alone(self):
+        """Keep the gain illustration independent of the player's follower circuit."""
         g = self.g
         g.begin(25)
         self.place_wires(25)
@@ -529,6 +557,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.measured, 0)
 
     def test_pier_pulse_completes_last_branch_and_lights_led_before_repeating(self):
+        """Finish the last branch and light the lamp before restarting the pulse."""
         self.g.begin(21)
         self.g.teach()
         self.app.draw()
@@ -542,7 +571,9 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(self.surface.get_at(lamp), off)
 
     def test_pier_drawings_animate_and_respect_reduced_motion(self):
+        """Compare animated and still lab drawings under both motion settings."""
         def drawing():
+            """Capture a drawing frame for comparison without changing the experiment."""
             self.app.draw()
             return hash(pg.image.tobytes(self.surface.subsurface((452, 218, 716, 397)), "RGB"))
 
@@ -557,6 +588,7 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(before == drawing(), reduced)
 
     def test_datasheet_practice_clock_is_separate_from_the_board(self):
+        """Prevent practice ticks on the reference sheet from clocking the build."""
         g = self.g
         g.begin(20)
         before = g.bits.copy(), g.snapshot()
@@ -578,6 +610,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.bits, g.snapshot()), before)
 
     def test_scope_reads_the_source_separately_from_the_mixer(self):
+        """Distinguish source readings from mixer output at the scope probe."""
         g = self.g
         g.begin(23)
         self.place_wires(23)
@@ -597,11 +630,13 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.hints, 0)
 
     def assert_dock_step(self, number, target=None):
+        """Check the expected tutorial milestone after a player action."""
         g = self.g
         self.assertEqual(g.dock.next_step().number, number)
         self.assertEqual(g.tutorial_targets(), {strip(g.pins[target])} if target else set())
 
     def test_manual_parts_and_story(self):
+        """Follow the story into manual component placement."""
         g = self.g
         self.click(STOPS[0])
         self.assertEqual(g.mode, "story")
@@ -664,6 +699,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(progress(g.path), {0: 0})
 
     def test_practice_board_traces_each_strip_and_only_bridges_one_column(self):
+        """Teach the difference between connected holes and bridging the center gap."""
         g = self.g
         g.begin(0)
         self.click((688, 36))
@@ -689,6 +725,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.mode, g.wires, g.slots), ("play", {}, [None, None]))
 
     def test_dock_picking_a_part_at_rail_zoom_reveals_the_gold_slot(self):
+        """Bring the placement target into view when a part is picked at high zoom."""
         g = self.g
         g.begin(0)
         for i, pos in enumerate(((131, 193), (865, 580))):
@@ -707,10 +744,12 @@ class CampaignChecks(unittest.TestCase):
         self.assert_dock_step(3)
 
     def test_sandbox_placement_stays_visible_after_zooming_before_or_after_pickup(self):
+        """Keep sandbox placement usable whichever comes first, zoom or pickup."""
         s = self.open_sandbox()
         pos = (131, 193)
 
         def zoom_to_rail():
+            """Focus the camera on a rail away from the placement target."""
             self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
             for _ in range(2):
                 self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=5))
@@ -733,6 +772,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.view.zoom, 3.5)
 
     def test_placing_an_amplifier_at_max_zoom_keeps_both_pin_rows_readable(self):
+        """Fit both rows of amplifier contacts even from the tightest zoom."""
         g = self.g
         g.begin(25)
         self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=(854, 601), rel=(0, 0), buttons=(0, 0, 0)))
@@ -746,6 +786,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertTrue(g.view.crop.inflate(-26, -26).collidepoint(point(g.pins[pin])))
 
     def test_dock_only_marks_exposed_contacts_and_saves_hover_without_a_click(self):
+        """Highlight only reachable holes during practice and retain hover progress."""
         g = self.g
         g.begin(0)
         for i, slot in enumerate((1, 9)):
@@ -771,6 +812,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready and g.is_lit("A"))
 
     def test_dock_led_first_and_optional_practice(self):
+        """Allow the LED to be placed first and the optional exercise to be skipped."""
         g = self.g
         g.begin(0)
         for i, slot in ((1, 9), (0, 1)):
@@ -789,6 +831,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.best)
 
     def test_dock_early_check_follows_the_next_open_pair(self):
+        """Point an early check at the next pair the player still needs to wire."""
         g = self.g
         g.begin(0)
         self.click((1171, 44))
@@ -803,6 +846,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
 
     def test_dock_skip_setup_recover_and_finish_alternate_path(self):
+        """Recover from skipped setup and finish with an equivalent circuit."""
         g = self.g
         g.begin(0)
         self.click(island_board.card(g, 1).center)
@@ -841,6 +885,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "win")
 
     def test_pier_controls_are_free_and_leave_meter_accessible(self):
+        """Keep instrument access and stars intact while consulting the controls."""
         g = self.g
         for i in range(7):
             with self.subTest(level=i):
@@ -866,6 +911,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertFalse(g.best)
 
     def test_live_led_and_manual_short_test(self):
+        """Update the lamp immediately while reserving short diagnosis for Check."""
         g = self.g
         g.begin(4)
         g.place_all()
@@ -895,6 +941,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.best)
 
     def test_check_marks_only_the_conflicting_jumper_and_removal_is_undoable(self):
+        """Highlight just the faulty jumper and allow its removal to be undone."""
         g = self.g
         g.begin(3)
         self.place_wires(3)
@@ -918,6 +965,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.mode, g.hints, g.rating), ("win", 0, 3))
 
     def test_right_click_at_a_crossing_lifts_the_highlighted_wire(self):
+        """Remove the hovered wire when two routes cross at the pointer."""
         s = self.open_sandbox()
         short = (hole(0, 0, -2), hole(0, 28, -1))
         other = (hole(0, 0, 0), hole(0, 19, 0))
@@ -932,6 +980,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIsNone(s.wire_marker)
 
     def test_sandbox_cross_board_short_can_be_removed_without_touching_other_wires(self):
+        """Repair a short between boards without removing unrelated wires."""
         s = self.open_sandbox()
         s.c.reduced_motion = True
         self.click(point(s.pins["+"]))
@@ -953,6 +1002,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(self.g.sandbox.wires, before)
 
     def test_ready_board_shows_the_same_half_star_as_the_finish_prompt(self):
+        """Show the same efficiency penalty before and after submitting a build."""
         g = self.g
         g.begin(2)
         self.place_wires(2)
@@ -970,6 +1020,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.mode, g.rating), ("win", 3))
 
     def test_guide_follows_fault_across_boards_and_clears_on_edit(self):
+        """Follow the highlighted fault to another board and clear it after a repair."""
         g = self.g
         g.begin(1)
         g.set_page(1)
@@ -986,6 +1037,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.start, g.circuit.fault_hole)
 
     def test_inventory_and_occupied_slot_gestures(self):
+        """Exercise placement, return and drop gestures over occupied slots."""
         g = self.g
         g.begin(1)
         self.check_circuit()
@@ -1000,9 +1052,11 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "play")
 
     def test_fin_animation_and_reduced_motion(self):
+        """Check pointing motion and the steady pose used with reduced motion."""
         c = self.g.c
 
         def frame(target, age, pointer=(-1, -1)):
+            """Sample the guide at a given age and pointer position."""
             c.screen.fill("black")
             point_out(c, target, age, pointer)
             return pg.image.tobytes(c.screen, "RGB")
@@ -1077,6 +1131,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.speech(), visit.lines[0])
 
     def test_hints_progress_and_lock(self):
+        """Track hint costs and prevent access to locked challenges."""
         g = self.g
         self.click(STOPS[1])
         self.assertEqual(g.mode, "map")
@@ -1128,12 +1183,14 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(progress(g.path), {})
 
     def reopen_island(self):
+        """Reload the campaign from the same temporary save directory."""
         self.app = Workbench(self.surface, self.catalog, self.g.path.parent)
         self.app.play_island()
         self.g = self.app.campaign
         return self.g
 
     def test_story_unlocks_one_step_at_a_time_and_keeps_lab_scores_separate(self):
+        """Unlock story stops in sequence without mixing in optional lab scores."""
         g = self.g
         self.assertEqual([display_number(i) for i in STORY], list(range(41)))
         self.assertCountEqual((*STORY, *PIER_LABS), range(len(ALL_LEVELS)))
@@ -1150,6 +1207,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(sum(g.best.values()) + 3 * len(PIER_LABS), TOTAL_STARS)
 
     def test_every_trail_marker_opens_the_level_it_labels(self):
+        """Click each map marker and compare its destination with its label."""
         g = self.g
         g.best = {i: 3 if i else 0 for i in range(len(ALL_LEVELS))}
         for area, route in enumerate(ROUTES):
@@ -1163,6 +1221,7 @@ class CampaignChecks(unittest.TestCase):
                     g.show_map()
 
     def test_old_save_can_resume_an_interrupted_level_across_new_stops(self):
+        """Restore legacy drafts even when new levels precede them on the route."""
         g = self.g
         old = {i: 2.5 if i else 0 for i in range(9)}
         g.path.write_text(json.dumps(old))
@@ -1187,6 +1246,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(all(g.unlocked(i) for i in STORY[: display_number(9)]))
 
     def test_old_finale_unlocks_inserted_lessons_without_granting_stars(self):
+        """Make new lessons accessible to returning players without awarding credit."""
         old = {i: 1.5 if i else 0 for i in range(26)}
         self.g.path.write_text(json.dumps(old))
         g = self.reopen_island()
@@ -1205,6 +1265,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.mode, g.number), ("story", 27))
 
     def test_dock_practices_the_latest_edit_and_resumes_the_right_board(self):
+        """Resume the tutorial at the right board and most recent practice edit."""
         for extra_board in (True, False):
             with self.subTest(extra_board=extra_board):
                 g = self.g
@@ -1239,6 +1300,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assert_dock_step(5, "+")
 
     def test_dock_accepts_legacy_practice_and_ignores_bad_history(self):
+        """Read older practice saves while discarding invalid history entries."""
         self.g.begin(0)
         self.g.slots = [1, 9]
         self.g.drafts.save(self.g)
@@ -1255,6 +1317,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.slots, [1, None] if isinstance(practice, list) else [1, 9])
 
     def test_dock_practice_survives_restart_and_discard_needs_confirmation(self):
+        """Retain practice after relaunch and require confirmation before discarding."""
         self.g.begin(0)
         for i, slot in enumerate((1, 9)):
             self.click(island_board.card(self.g, i).center)
@@ -1279,6 +1342,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(self.reopen_island().drafts.boards)
 
     def test_completed_routes_offer_the_next_stop_but_keep_replays_and_drafts(self):
+        """Suggest the next challenge without hiding replay and resume options."""
         g = self.g
         g.best = {i: 3 if i else 0 for i in (*range(7), *PIER_LABS)}
         g.visit(0)
@@ -1302,6 +1366,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.mode, g.number), ("story", 15))
 
     def test_after_the_finale_continue_bonus_labs_then_meter_bay_then_free_play(self):
+        """Advance from the finale through unfinished labs to free play."""
         g = self.g
         g.best = {i: 3 if i else 0 for i in (*STORY, *PIER_LABS[:2])}
         g.visit(2)
@@ -1321,6 +1386,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "sandbox")
 
     def test_locked_preview_cancels_previous_map_action_before_next_frame(self):
+        """Retire the last map action immediately when previewing a locked stop."""
         g = self.g
         self.click(STOPS[6])
         self.press_before_redraw((1113, 645))
@@ -1331,6 +1397,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.mode, g.bay.focus), ("map", 20))
 
     def test_current_stop_skips_replays_and_follows_the_bonus_route(self):
+        """Prefer unfinished stops over replays when choosing the next destination."""
         self.g.path.write_text('{"0":0,"1":3,"2":3,"3":3}')
         g = self.reopen_island()
         self.click(STOPS[2])
@@ -1346,6 +1413,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.world, g.focus), (0, FIRST_LAB + 1))
 
     def open_sandbox(self):
+        """Enter free play from the unlocked campaign map."""
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(6)}))
         g = self.reopen_island()
         self.click((990, 34))
@@ -1353,10 +1421,12 @@ class CampaignChecks(unittest.TestCase):
         return g.sandbox
 
     def press_before_redraw(self, pos, button=1):
+        """Send another button press before the next frame can refresh hit targets."""
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.event(pg.event.Event(kind, pos=pos, button=button))
 
     def test_quick_undo_then_add_board_keeps_campaign_and_sandbox_saves_valid(self):
+        """Keep both save formats valid through rapid undo and board creation."""
         self.g.path.write_text('{"0":0}')
         g = self.reopen_island()
         g.begin(1)
@@ -1382,6 +1452,7 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.snapshot(), saved)
 
     def test_removed_sandbox_inputs_ignore_stale_clicks_without_losing_redo(self):
+        """Ignore stale controls after removing an input without clearing redo."""
         s = self.open_sandbox()
         for key, controls in (
             ("button", (sandbox_library.button_rect(0), sandbox_library.TRUTH)),
@@ -1401,6 +1472,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(s.keys, [])
 
     def test_double_click_does_not_start_a_wire_under_a_closing_panel(self):
+        """Prevent a closing panel's second click from reaching a board contact."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((780, 256))
@@ -1415,6 +1487,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIn(wire, s.wires)
 
     def test_sandbox_cancel_preserves_the_experiment_and_confirm_clears_it(self):
+        """Exercise both choices in the confirmation for clearing a sandbox build."""
         s = self.open_sandbox()
         self.click((800, 109))
         before = s.tips.copy(), s.manual_reading, s.path.read_bytes(), len(s.past)
@@ -1438,6 +1511,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((s.start, s.tips, s.keys, s.wires), (None, None, [], {}))
 
     def test_sandbox_datasheets_cover_every_card_and_do_not_place_parts(self):
+        """Read every library reference without consuming or placing a component."""
         s = self.open_sandbox()
         before = s.snapshot()
         keys = tuple(sandbox_library.CATALOG)
@@ -1462,6 +1536,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(s.path.exists())
 
     def test_sandbox_demo_truth_tables_drive_a_protected_led_without_supply_wiring(self):
+        """Drive the demo LED from each gate's truth table with implicit chip power."""
         s = self.open_sandbox()
         self.click(sandbox_library.DATASHEETS.center)
         for key, expected in (
@@ -1495,6 +1570,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(s.path.exists())
 
     def test_sandbox_divider_heats_each_resistor_in_order(self):
+        """Show heat at each divider resistor as the illustrated current reaches it."""
         s = self.open_sandbox()
         s.try_divider()
         before = s.snapshot()
@@ -1510,6 +1586,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.snapshot(), before)
 
     def test_sandbox_flow_demo_tracks_current_and_stops_at_an_open_switch(self):
+        """Stop the example current at a break and restart it when the switch closes."""
         s = self.open_sandbox()
         self.click(sandbox_library.DATASHEETS.center)
         for key, ma in (
@@ -1545,6 +1622,7 @@ class CampaignChecks(unittest.TestCase):
                     self.assertLess(marker.call_args.args[2], first)
 
     def test_sandbox_datasheets_keep_probes_and_undo_history(self):
+        """Preserve the measuring points and edit stack across a reference visit."""
         s = self.open_sandbox()
         self.click((800, 109))  # Starter divider with both probes in place.
         before = s.snapshot(), s.path.read_bytes(), s.tips.copy(), s.manual_reading, len(s.past)
@@ -1563,6 +1641,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(s.empty)
 
     def test_sandbox_datasheet_shortcut_uses_zoomed_chip_and_preserves_unfinished_wire(self):
+        """Open the zoomed chip's sheet without abandoning an unfinished jumper."""
         s = self.open_sandbox()
         # The second copy uses X2, Y2 and O2 even though the library has just one XOR card.
         for slot in (1, 7):
@@ -1585,6 +1664,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((s.snapshot(), s.path.read_bytes(), s.view.crop), before)
 
     def test_recent_sandbox_builds_survive_examples_reset_and_restarts(self):
+        """Keep past experiments recoverable after resets, examples and relaunches."""
         s = self.open_sandbox()
         scores = self.g.path.read_bytes()
         self.click((800, 109))
@@ -1623,6 +1703,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.path.read_bytes(), scores)
 
     def test_sandbox_failed_recovery_copy_cancels_replacement(self):
+        """Retain the current build if its recovery copy cannot be saved."""
         s = self.open_sandbox()
         self.click((800, 109))
         before = s.snapshot(), s.tips.copy(), len(s.past), s.path.read_bytes()
@@ -1635,6 +1716,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual((s.snapshot(), s.tips, len(s.past), s.path.read_bytes()), before)
 
     def test_undo_starter_clears_probes_and_no_op_replacements_preserve_redo(self):
+        """Clear stale probes on undo but keep redo when a replacement changes nothing."""
         s = self.open_sandbox()
         self.click((800, 109))
         self.click((53, 642))
@@ -1654,6 +1736,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(s.switch_open)
 
     def test_sandbox_save_copy_keeps_instruments_and_recent_paging_is_read_only(self):
+        """Keep instrument settings while copying and browsing recent builds."""
         s = self.open_sandbox()
         self.click((800, 109))
         tips = s.tips.copy()
@@ -1677,6 +1760,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((s.snapshot(), s.recent_path.read_bytes(), s.path.read_bytes()), before)
 
     def test_quick_meter_toolbar_click_cannot_clear_the_wiring(self):
+        """Prevent a stale toolbar target from clearing jumpers after opening the meter."""
         s = self.open_sandbox()
         self.click((800, 109))
         before = s.snapshot()
@@ -1687,6 +1771,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(s.snapshot(), before)
 
     def test_quick_fit_after_deselect_cannot_remove_the_old_wire(self):
+        """Avoid deleting a previously selected wire when fitting the board view."""
         s = self.open_sandbox()
         self.click((800, 109))
         self.click((495, 35))
@@ -1703,6 +1788,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.path.read_bytes(), saved)
 
     def test_restoring_parked_probes_cannot_leave_clear_wires_active(self):
+        """Disable the old clear action as soon as parked probes are restored."""
         s = self.open_sandbox()
         self.click((800, 109))
         wires = s.wires.copy()
@@ -1719,6 +1805,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.wires, wires)
 
     def test_sandbox_unlocks_on_level_five_victory_not_entry(self):
+        """Grant free play only after a successful fifth level."""
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()
         self.assertEqual(g.current, 5)
@@ -1747,6 +1834,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual((g.mode, g.world), ("map", world))
 
     def test_one_star_unlock_waits_for_confirmation_and_keeps_the_sandbox_separate(self):
+        """Wait for the one-star win to be accepted before opening a separate sandbox."""
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()
         self.click(STOPS[5])
@@ -1774,6 +1862,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.path.read_bytes(), scores)
 
     def test_retry_level_five_save_after_visiting_sandbox_keeps_the_build_and_unlock(self):
+        """Preserve progress and the experiment while retrying a failed unlock save."""
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()
         self.click(STOPS[5])
@@ -1804,6 +1893,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.sandbox.keys, ["red"])
 
     def test_next_win_retires_only_unchanged_drafts_after_a_failed_save(self):
+        """Protect edited drafts when an earlier score write is retried on a later win."""
         g = self.g
         g.best = {0: 0}
         g.begin(1)
@@ -1811,6 +1901,7 @@ class CampaignChecks(unittest.TestCase):
         replace = Path.replace
 
         def fail_score(path, target):
+            """Simulate a failed progress write while allowing unrelated saves."""
             if target == g.path:
                 raise PermissionError
             return replace(path, target)
@@ -1839,6 +1930,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.drafts.boards[1]["hints"], 1)
 
     def test_sandbox_level_five_starter_measures_swaps_and_leaves_other_builds_alone(self):
+        """Measure and modify the unlocked starter without changing other designs."""
         s = self.open_sandbox()
         progress_before = self.g.path.read_bytes()
         starter = (800, 109)
@@ -1869,6 +1961,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.path.read_bytes(), progress_before)
 
     def test_sandbox_edits_and_replays_keep_the_campaign_untouched(self):
+        """Isolate campaign state from free play and its animation replays."""
         s = self.open_sandbox()
         g = self.g
         self.click((60, 34))
@@ -1920,6 +2013,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.installing)
 
     def test_sandbox_build_with_mouse_then_reopen_and_correct_a_short(self):
+        """Build by mouse, reload the saved circuit and repair a short."""
         s = self.open_sandbox()
         start = sandbox_library.card("blue").center
         end = block(4).center
@@ -1968,6 +2062,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertNotIn("A1", s.pins)
 
     def test_sandbox_hover_and_click_trace_the_same_wire_across_unrelated_holes(self):
+        """Select the visible route even where it passes over an unrelated hole."""
         s = self.open_sandbox()
         for part, slot in (("blue", 4), ("r330", 1)):
             self.click(sandbox_library.card(part).center)
@@ -1991,6 +2086,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.tips, [island_board.contact((405, 188), 0)])
 
     def test_sandbox_half_adder_counts_buttons_and_reopens_after_replay(self):
+        """Check half-adder inputs after replay and restoring the saved design."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 550))
@@ -2017,6 +2113,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.sandbox.live.lit, {"A2"})
 
     def test_sandbox_bridge_can_be_unbalanced_and_restored_without_rewiring(self):
+        """Change the bridge balance through component swaps alone."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 477))
@@ -2045,6 +2142,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual(s.snapshot(), before)
 
     def test_sandbox_swap_needs_a_matching_footprint_and_a_body_drop(self):
+        """Allow a drop to replace only a matching component body."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 331))
@@ -2070,6 +2168,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.sandbox.snapshot(), saved)
 
     def test_sandbox_probes_series_leds_across_boards_without_hiding_live_inputs(self):
+        """Keep live switches available while probing a string across boards."""
         s = self.open_sandbox()
         for key, slot in (("r330", 0), ("red", 4), ("blue", 16), ("switch", 22), ("button", 20)):
             if slot == 16:
@@ -2095,6 +2194,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.bits, {"A": 1})
 
     def test_sandbox_probe_a_dark_string_then_repair_it_without_rewiring(self):
+        """Diagnose a dark string and restore current with a component change."""
         s = self.open_sandbox()
         self.click((800, 109))
         for key, slot in (("green", 10), ("red", 8)):
@@ -2120,6 +2220,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIsNone(s.circuit.led_hint)
 
     def test_sandbox_level_five_led_experiment_and_estimated_voltage(self):
+        """Check the starter LED experiment against the voltage estimate."""
         s = self.open_sandbox()
         self.click((800, 109))
         self.assertIn("blue LED", s.circuit.divider_experiment())
@@ -2153,6 +2254,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.manual_reading, "LED branch ≈ -2.500 V")
 
     def test_sandbox_probe_divider_and_reverse_tips_without_editing(self):
+        """Reverse meter polarity across the divider without creating an edit."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 404))
@@ -2173,6 +2275,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.snapshot(), before)
 
     def test_probe_toolbar_clears_only_the_tips_and_reverses_the_measurement(self):
+        """Separate probe reversal and removal from wire editing."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 404))
@@ -2192,6 +2295,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((s.snapshot(), s.path.read_bytes(), len(s.past)), before)
 
     def test_move_one_lab_probe_keeps_reference_and_records_only_the_requested_pair(self):
+        """Keep the reference probe fixed and credit only the target measurement."""
         g = self.g
         for n, red, black in ((22, "M", "+"), (24, "F2", "F1"), (25, "3", "6")):
             with self.subTest(lab=n):
@@ -2213,6 +2317,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual(g.rating, 3)
 
     def test_sandbox_move_probe_cancel_and_rapid_right_click_protect_autosave(self):
+        """Protect saved state through canceled probe moves and rapid right-clicks."""
         s = self.open_sandbox()
         self.click((800, 109))
         before = s.snapshot(), s.path.read_bytes(), len(s.past)
@@ -2237,6 +2342,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((s.snapshot(), s.path.read_bytes(), len(s.past)), before)
 
     def test_cross_board_probe_survives_history_only_while_its_board_exists(self):
+        """Retain a probe through undo only if its board is still present."""
         s = self.open_sandbox()
         self.click((800, 109))
         original = s.tips.copy()
@@ -2256,6 +2362,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIsNone(s.manual_reading)
 
     def test_history_updates_lab_meter_without_recording_a_new_observation(self):
+        """Refresh the meter on undo without awarding new measurement credit."""
         g = self.g
         g.begin(22)
         self.place_wires(22)
@@ -2280,6 +2387,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
 
     def test_lab_tip_swap_registers_the_required_polarity(self):
+        """Recognize the requested polarity after the tips trade places."""
         g = self.g
         g.begin(22)
         self.place_wires(22)
@@ -2297,6 +2405,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
 
     def test_sandbox_retry_from_board_or_map_preserves_live_measurements_and_history(self):
+        """Preserve readings and undo history when retrying a save from either screen."""
         s = self.open_sandbox()
         self.click((800, 109))
         original = s.path.read_bytes()
@@ -2326,6 +2435,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.sandbox.snapshot(), state)
 
     def test_sandbox_unreadable_build_is_kept_until_a_real_edit(self):
+        """Hold an unreadable save until a deliberate change supplies a replacement."""
         path = self.g.path.with_name("sandbox.json")
         damaged = b'{"keys": ["red"],"slots": [\xff'
         path.write_bytes(damaged)
@@ -2355,6 +2465,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.sandbox.save_error)
 
     def test_sandbox_open_switch_advice_checks_the_closed_path_without_mutating_it(self):
+        """Evaluate the hypothetical closed switch without moving the live switch."""
         s = self.open_sandbox()
         for keys, plan, message, marker in (
             ("switch", "", "No flow", None),
@@ -2391,6 +2502,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual((s.snapshot(), len(s.past), s.path.read_bytes()), before)
 
     def test_sandbox_hidden_led_fault_takes_priority_over_a_different_dim_lamp(self):
+        """Prioritize a hidden wiring fault over an unrelated dim indicator."""
         s = self.open_sandbox()
         for slot, key in enumerate(("button", "red", "r330", "r330", "blue")):
             self.click(sandbox_library.card(key).center)
@@ -2412,6 +2524,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((s.snapshot(), len(s.past), s.path.read_bytes()), before)
 
     def test_drag_off_board_cancels_without_stealing_the_next_wire(self):
+        """Let the next contact start a wire after an off-board drop is canceled."""
         s = self.open_sandbox()
         card = sandbox_library.card("green").center
         slot = block(1).center
@@ -2432,11 +2545,13 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.slots, [1])
 
     def test_sandbox_probe_temporarily_replaces_example_and_replay_messages(self):
+        """Return to the prior example or replay message when probing ends."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 331))
 
         def status(pos):
+            """Read the current status line from the rendered sandbox controls."""
             self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
             with patch.object(s.c, "text", wraps=s.c.text) as text:
                 self.app.draw()
@@ -2465,6 +2580,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIn("5.00 V", status(endpoint))
 
     def test_sandbox_hover_tracks_divider_changes_and_floating_contacts(self):
+        """Refresh the hover reading after changes to a divider or an isolated strip."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 404))
@@ -2478,10 +2594,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertIn("Floating", s.pin_readout("T1"))
 
     def shift_click(self, pos):
+        """Send the modifier gesture used to latch an input high."""
         with patch("pygame.key.get_mods", return_value=pg.KMOD_LSHIFT):
             self.click(pos)
 
     def test_shift_click_holds_individual_buttons_through_campaign_trials(self):
+        """Hold individual inputs independently while completing the trials."""
         g = self.g
         g.begin(8)  # Two keys
         self.place_wires(8)
@@ -2506,6 +2624,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "win")
 
     def test_held_button_stays_high_across_clock_ticks(self):
+        """Keep a latched signal high through repeated sampling edges."""
         g = self.g
         g.begin(19)  # Blink buoy
         self.place_wires(19)
@@ -2523,6 +2642,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
 
     def test_zoomed_button_bank_keeps_drag_and_wiring_gestures(self):
+        """Distinguish button gestures from dragging and wiring when zoomed in."""
         g = self.g
         g.begin(9)
         self.place_wires(9)
@@ -2542,6 +2662,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(all(g.bits.values()))
 
     def test_sandbox_shift_click_keeps_live_probes_and_saves_inputs(self):
+        """Retain the measured contacts and persist the held input on disk."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 331))  # Two-button AND
@@ -2568,6 +2689,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.sandbox.is_lit("A1"))
 
     def test_sandbox_meter_follows_live_inputs(self):
+        """Update voltage readings immediately when the player changes an input."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 331))
@@ -2583,6 +2705,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIn("LED branch", s.manual_reading)
 
     def test_sandbox_table_samples_do_not_edit_until_selected(self):
+        """Keep preview rows read-only until the player chooses one."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 331))
@@ -2628,6 +2751,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIn("Short", s.message)
 
     def test_sandbox_every_library_card_and_reduced_motion(self):
+        """Draw each library item with motion effects disabled."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 258))
@@ -2655,6 +2779,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIsNotNone(s.indication)
 
     def test_autosave_multiple_stops_and_replay(self):
+        """Recover separate drafts after visiting multiple levels and replaying one."""
         g = self.g
         g.path.write_text('{"0":0,"1":3}')
         g = self.reopen_island()
@@ -2695,6 +2820,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.hints, 0)
 
     def test_undo_extra_wire_keeps_finished_experiments_and_live_inputs(self):
+        """Keep valid trial credit and switch settings when undoing redundant wiring."""
         g = self.g
         for i in (3, 8, 20, 23):
             with self.subTest(level=i):
@@ -2717,6 +2843,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual((g.mode, g.rating), ("win", 3))
 
     def test_experiment_credit_requires_the_same_valid_connections(self):
+        """Invalidate experiment credit when the underlying circuit changes."""
         g = self.g
         g.begin(8)
         self.place_wires(8)
@@ -2739,6 +2866,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.stage, 0)
 
     def test_preselected_input_needs_an_observation_and_tick_needs_a_clock_edge(self):
+        """Require observation of a preset value and a real clock transition."""
         g = self.g
         for i in (3, 8, 20):
             g.begin(i)
@@ -2760,6 +2888,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.stage, 1)
 
     def test_tick_reports_missing_upstream_signal_without_overwriting_memory(self):
+        """Explain an undriven input without corrupting the previous stored bit."""
         g = self.g
         for i, missing in ((18, "N1"), (19, "X1"), (20, "V")):
             g.begin(i)
@@ -2774,6 +2903,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.indication[0], point(g.pins[missing]))
 
     def test_autosave_trials_and_readings(self):
+        """Resume with completed trials and recorded measurements intact."""
         g = self.g
         g.best = {i: 3 if i else 0 for i in range(len(ALL_LEVELS))}
         g.path.write_text(json.dumps(g.best))
@@ -2795,6 +2925,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual(g.mode, "win")
 
     def test_bad_draft_does_not_destroy_other_boards_or_unlock_stops(self):
+        """Quarantine a malformed draft without affecting other saves or access."""
         g = self.g
         g.begin(0)
         self.place_wires(0)
@@ -2816,6 +2947,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.installing)
 
     def test_sandbox_destination_numbers_follow_the_jumper_without_editing(self):
+        """Follow a jumper's destination label without editing the circuit."""
         s = self.open_sandbox()
         self.click(sandbox_library.card("r330").center)
         self.click(block(1).center)
@@ -2843,6 +2975,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((s.wires, len(s.past)), before)
 
     def test_multiple_boards_wire_colors_and_undo(self):
+        """Exercise wire color and undo history across separate boards."""
         g = self.g
         g.begin(1)
         g.place_all()
@@ -2877,6 +3010,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.circuit.error)
 
     def test_start_from_lamp_and_recolor_at_endpoint(self):
+        """Begin at the lamp and target an existing endpoint for recoloring."""
         g = self.g
         self.click(STOPS[0])
         self.skip_intro()
@@ -2907,6 +3041,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "win")
 
     def test_every_lesson_and_reference_is_free(self):
+        """Keep lessons and reference material available without spending stars."""
         self.assertEqual(len(TOPICS), len(LESSONS))
         g = self.g
         for n in STORY:
@@ -2947,6 +3082,7 @@ class CampaignChecks(unittest.TestCase):
                 self.assertFalse(g.best or g.wires or any(g.bits.values()))
 
     def test_combined_gate_practice_and_live_trials_are_independent(self):
+        """Isolate the combined-gate demonstration from scored live inputs."""
         g = self.g
         for n in (12, 13, 14):
             with self.subTest(level=n):
@@ -2994,9 +3130,11 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual(g.rating, 3)
 
     def test_passive_lesson_pulses_follow_only_complete_paths(self):
+        """Animate closed branches and leave disconnected paths still."""
         g = self.g
 
         def moving(y):
+            """Compare successive pixel samples along a single diagram branch."""
             area = self.surface.subsurface((690, y - 14, 300, 28))
             self.app.draw()
             self.app.advance(0.62)
@@ -3021,6 +3159,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(moving(450))
 
     def test_and_lesson_sends_inputs_before_the_output(self):
+        """Delay the AND output pulse until both input pulses have arrived."""
         g = self.g
         g.begin(8)
         g.teach()
@@ -3032,6 +3171,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(self.surface.get_at((940, 409)), pg.Color(YELLOW))
 
         def frame(delay):
+            """Advance the lesson and sample the signal animation after a delay."""
             self.app.advance(delay)
             self.app.draw()
             return tuple(
@@ -3046,6 +3186,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertNotEqual(output, frame(1.2)[1])
 
     def test_and_lesson_and_sheet_preserve_a_partial_build(self):
+        """Restore a half-finished jumper after practicing AND and reading its sheet."""
         g = self.g
         g.begin(8)
         g.place_all()
@@ -3079,11 +3220,13 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.rating, 3)
 
     def test_clock_wave_runs_once_per_tick_and_holds_through_the_falling_edge(self):
+        """Run a single clock cycle and hold the captured bit on the falling edge."""
         g = self.g
         g.begin(40)
         g.teach()
 
         def wave():
+            """Inspect the rendered waveform at a chosen point in its cycle."""
             self.app.draw()
             return pg.image.tobytes(self.surface.subsurface((741, 492, 127, 49)), "RGB")
 
@@ -3111,6 +3254,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.example.bits["Q0"], 0)
 
     def test_clock_highlights_both_chips_only_on_a_valid_sample(self):
+        """Highlight both memory chips only when the sample is valid."""
         g = self.g
         g.begin(20)
         g.place_all()
@@ -3135,6 +3279,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.memory_value(g.bits), 2)
 
     def test_demo_clock_uses_both_old_bits(self):
+        """Update the two demonstration registers from the same prior state."""
         demo = Example(LESSONS[20])
         demo.toggle("A")
         for state in (1, 2, 3, 0):
@@ -3145,6 +3290,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(demo.result, dict.fromkeys(LESSONS[20].outputs, 0))
 
     def test_memory_lesson_waits_for_tick_and_keeps_board_state_separate(self):
+        """Require an explicit lesson tick and leave the board registers alone."""
         g = self.g
         g.begin(20)
         self.place_wires(20)
@@ -3180,6 +3326,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.hints, 0)
 
     def test_art_for_every_inventory_part(self):
+        """Render every inventory part through the same drawing path as gameplay."""
         parts = {part for level in ALL_LEVELS for part in level.modules}
         for part in parts:
             with self.subTest(part=part.label):
@@ -3195,6 +3342,7 @@ class CampaignChecks(unittest.TestCase):
                         self.assertEqual(sum(on and not prev for on, prev in zip(row, [False] + row)), 4)
 
     def test_passive_diagrams_and_switch(self):
+        """Unlock the passive diagrams and check that the switch controls the LED."""
         g = self.g
         for i in range(1, 7):
             g.begin(i)
@@ -3215,6 +3363,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.is_lit("A"))
 
     def test_trying_a_truth_table_row_is_one_input_change_and_keeps_the_board(self):
+        """Apply a truth-table row as one action without disturbing the wiring."""
         g = self.g
         g.begin(8)
         self.place_wires(8)
@@ -3233,6 +3382,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.best[8], 3)
 
     def test_live_table_can_reproduce_a_failure_without_passing_the_trial(self):
+        """Reproduce a failing input combination without advancing the trial."""
         g = self.g
         g.begin(8)
         self.click((1171, 44))
@@ -3252,6 +3402,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertIn("A=1, B=0", g.message)
 
     def test_memory_table_ticks_the_live_board_and_preserves_trials_after_restart(self):
+        """Clock the actual circuit from the table and restore earned trial credit."""
         g = self.g
         g.begin(20)
         self.place_wires(20, alternate=True)
@@ -3285,6 +3436,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.mode, g.best[20]), ("win", 3))
 
     def test_table_clock_waits_for_every_d_and_uses_actual_miswired_signal(self):
+        """Wait for every data input and use the connected signal even if incorrect."""
         g = self.g
         g.begin(20)
         g.place_all()
@@ -3305,6 +3457,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.ready)
 
     def test_gate_lesson_recovers_when_the_player_tries_another_switch_first(self):
+        """Let players try inputs out of order and still finish the guided example."""
         g = self.g
         g.begin(8)
         g.teach()
@@ -3320,6 +3473,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.bits, g.stage, g.hints), ({"A": 0, "B": 0}, 0, 0))
 
     def test_clock_and_live_table(self):
+        """Exercise clock transitions through the live truth-table controls."""
         g = self.g
         g.begin(20)
         self.place_wires(20)
@@ -3340,6 +3494,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "play")
 
     def test_editor_recolor_roundtrip_and_auto(self):
+        """Restore automatic wire coloring after choosing a manual color."""
         self.click((1199, 34))
         self.click((307, 392))
         self.click((371, 711))

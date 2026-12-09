@@ -9,6 +9,8 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Reading:
+    """Carry a measurement or diagnostic and optional waveform parameters."""
+
     value: float | None
     unit: str
     error: str = ""
@@ -78,6 +80,7 @@ def current_connection_error(red, black, branches, fixed):
 
 
 def _current(red, black, branches, fixed):
+    """Return signed red-to-black milliamps or explain why the meter cannot read."""
     problem = current_connection_error(red, black, branches, fixed)
     if problem:
         return Reading(None, "mA", problem)

@@ -12,10 +12,12 @@ from wiring import WIRE_COLORS, normalized_wire, valid_hole
 
 
 def index(value, size):
+    """Accept only integer indices within bounds, rejecting booleans in save data."""
     return type(value) is int and 0 <= value < size
 
 
 def valid_slots(level, slots, pages):
+    """Check that a saved layout fits the lesson's parts and allowed board space."""
     if not isinstance(slots, list) or len(slots) != len(level.modules):
         return False
     used = set()
@@ -33,6 +35,7 @@ def valid_slots(level, slots, pages):
 
 
 def valid_progress(i, data):
+    """Bound the saved trial and meter steps by the exercises for this level."""
     limit = len(PROBES.get(i, (None,)))
     return index(data["stage"], len(TRIALS.get(i, ())) + 1) and all(
         index(data[k], limit) for k in ("probe_index", "measured")
@@ -40,6 +43,7 @@ def valid_progress(i, data):
 
 
 def valid(i, data):
+    """Reject malformed drafts before rebuilding a playable circuit from them."""
     level = ALL_LEVELS[i]
     try:
         pages = data["pages"]
@@ -69,6 +73,7 @@ def valid(i, data):
 
 
 def capture(g):
+    """Snapshot the current build, measurement progress and tutorial practice state."""
     # The dock explicitly asks the player to undo and redo the last edit.
     # Retain that one exercise even though ordinary undo history is temporary.
     practice = None
@@ -142,14 +147,19 @@ def restore_practice(g, data):
 
 
 class Drafts:
+    """Save unfinished circuit challenges by permanent map identifier."""
+
     @property
     def entries(self):
+        """Expose the saved drafts indexed by campaign stop."""
         return self.boards
 
     def flush(self):
+        """Write the draft collection and flag any failure for the game to report."""
         self.error = not write_progress(self.path, self.boards)
 
     def __init__(self, path):
+        """Match stored level IDs to the current campaign and discard invalid drafts."""
         self.path = path
         self.error = False
         self.boards = {}
@@ -162,6 +172,7 @@ class Drafts:
             self.boards = {ids[k]: v for k, v in saved.items() if k in ids and valid(ids[k], v)}
 
     def save(self, game):
+        """Persist unfinished work or clear the draft for a completed level."""
         i = game.number
         data = None if game.won else capture(game)
         previous = self.boards.get(i)
@@ -185,6 +196,7 @@ class Drafts:
         self.flush()
 
     def restore(self, g):
+        """Rebuild the saved level and its active tools, returning whether a draft existed."""
         data = self.boards.get(g.number)
         if not data:
             return False

@@ -15,9 +15,12 @@ from wiring import normalized_wire, strip
 
 
 class BoardEditor:
+    """Handle part placement, wire gestures and editing history on the game board."""
+
     drawn_mode = None
 
     def __init__(self):
+        """Initialize the board viewport, editing tools and transient feedback state."""
         self.view = BoardView()
         self.pointer = (-1, -1)
         self.drew_meter = False
@@ -56,13 +59,16 @@ class BoardEditor:
 
     @property
     def now(self):
+        """Supply a stationary animation clock when reduced motion is enabled."""
         return 0 if self.c.reduced_motion else self.time
 
     def return_to_board(self):
+        """Resume wiring and discard click targets belonging to the previous overlay."""
         self.mode = "play"
         self.c.targets.clear()
 
     def reset_tools(self):
+        """Cancel pending edits, probes and fault highlights without changing the build."""
         self.start = self.selected = self.moving = None
         self.tips = None
         self.cancel_tip()
@@ -75,13 +81,16 @@ class BoardEditor:
 
     @property
     def installing(self):
+        """Check whether any required part is still in the inventory."""
         return None in self.slots
 
     def record(self):
+        """Save the current build for undo and discard the old redo branch."""
         self.past.append(self.snapshot())
         self.future.clear()
 
     def set_page(self, page):
+        """Switch boards or create the next page with its own independent supply rails."""
         if not 0 <= page <= self.pages:
             return
         self.indication = None
@@ -98,6 +107,7 @@ class BoardEditor:
         )
 
     def pick_color(self, color):
+        """Recolor the selected jumper or set the ink for future connections."""
         if not self.selected:
             self.ink = color
             return
@@ -106,6 +116,7 @@ class BoardEditor:
             self.wires[self.selected] = color
 
     def remove(self, wire):
+        """Delete an existing jumper as an undoable edit and recompute the circuit."""
         if wire in self.wires:
             self.record()
             del self.wires[wire]
@@ -113,12 +124,14 @@ class BoardEditor:
             self.update()
 
     def remove_displayed_wire(self, wire):
+        """Ignore stale delete actions if the indicated or selected wire has changed."""
         # Fit replaces this button when a selection or fault is dismissed.
         # Don't let an old click target lift a wire after the player moves on.
         if wire == (self.wire_marker or self.selected):
             self.remove(wire)
 
     def connect(self, h):
+        """Start or finish a jumper and explain any redundant strip connection."""
         self.indication = None
         self.selected = None
         self.message = ""
@@ -151,6 +164,7 @@ class BoardEditor:
             self.indication = (target, self.time, advice)
 
     def show_fault(self):
+        """Guide the player to the short or other fault found during checking."""
         self.reset_tools()
         fault = self.circuit.short
         bare = self.circuit.bare_leds
@@ -173,26 +187,31 @@ class BoardEditor:
 
     @property
     def wire_marker(self):
+        """Expose the diagnostic jumper only while the wiring alert is visible."""
         if self.mode == "play" and self.indication and self.alert:
             return self.marked_wire
 
     def footprint(self, i, slot):
+        """List the bays occupied by a part, including both sides of a wide chip."""
         if len(self.level.modules[i].pins) == 8:
             return {slot, slot + 6}
         return {slot}
 
     def occupying_part(self, i, slot):
+        """Find another component that would overlap the proposed placement."""
         footprint = self.footprint(i, slot)
         for j, other in enumerate(self.slots):
             if j != i and other is not None and footprint & self.footprint(j, other):
                 return j
 
     def available(self, i, slot):
+        """Check bay bounds and clearance for the entire component footprint."""
         if slot is None or (len(self.level.modules[i].pins) == 8 and slot % SLOTS >= 6):
             return False
         return self.occupying_part(i, slot) is None
 
     def pick_part(self, i):
+        """Start moving a part and reveal a possible landing spot."""
         self.reset_tools()
         self.moving = i
         self.drag = self.pointer
@@ -215,6 +234,7 @@ class BoardEditor:
             self.view.reveal_area(min(choices, key=lambda rect: center.distance_squared_to(rect.center)))
 
     def place_in_view(self, slot):
+        """Move the component and update the pointer after adjusting the view."""
         # The drop zone extends past the green label. Keep the actual result
         # visible even when the player pans or zooms after picking a card.
         i = self.moving
@@ -230,15 +250,18 @@ class BoardEditor:
                 self.pointer = self.view.pointer()
 
     def cancel_move(self):
+        """Release the part being carried and clear temporary placement indicators."""
         self.reset_tools()
 
     def is_lit(self, pin):
+        """Use trace arrival time during playback and protected LED readings while editing."""
         if self.mode == "flow":
             return pin in self.flow.leds and self.flow_phase >= self.flow.leds[pin]
         reading = self.live or self.circuit
         return pin in reading.lit and pin not in reading.unprotected
 
     def start_flow(self, sample_time=0):
+        """Build the current trace and begin following it across board pages."""
         self.flow = trace(self.circuit, self.live, time=sample_time)
         if not self.flow.wires:
             self.resolve_check()
@@ -251,11 +274,13 @@ class BoardEditor:
 
     @property
     def flow_phase(self):
+        """Convert elapsed animation time to a fractional circuit stage."""
         if self.c.reduced_motion:
             return self.flow.stages
         return (self.time - self.flow_started) * self.flow.stages / self.flow_duration
 
     def advance(self, seconds):
+        """Tick the editor clock and resolve the circuit check when playback finishes."""
         self.time += seconds
         if self.mode != "flow":
             return
@@ -265,11 +290,13 @@ class BoardEditor:
             self.resolve_check()
 
     def stop_check(self):
+        """Return to the original board page after interrupting a current trace."""
         if self.mode == "flow":
             self.page = self.origin_page
         self.return_to_board()
 
     def toggle_meter(self):
+        """Switch between circuit editing and placing a pair of meter probes."""
         active = self.tips is not None
         self.reset_tools()
         # Clear wires and Clear tips occupy the same spot in different tools.
@@ -278,6 +305,7 @@ class BoardEditor:
             self.tips = []
 
     def clear_tips(self):
+        """Lift both probes and discard the measurement from their former positions."""
         if self.tips is None:
             return
         self.cancel_tip()
@@ -285,10 +313,12 @@ class BoardEditor:
         self.manual_reading = None
 
     def cancel_tip(self):
+        """Stop repositioning an individual probe and clear its warning."""
         self.moving_tip = None
         self.tip_warning = ""
 
     def move_tip(self, index):
+        """Choose one of two connected probes to move to another contact."""
         if not self.tips or len(self.tips) != 2:
             return
         cancel = self.moving_tip == index
@@ -319,6 +349,7 @@ class BoardEditor:
             self.read_tips(record=False)
 
     def swap_tips(self):
+        """Reverse red and black probes and measure again with the new polarity."""
         if self.tips and len(self.tips) == 2:
             red, black = self.tips
             self.clear_tips()
@@ -327,6 +358,7 @@ class BoardEditor:
             self.touch_meter(red)
 
     def handle_board(self, pos, button, mods=None):
+        """Dispatch a board click to a component, probe, jumper or empty socket."""
         # The cap is above any jumper crossing it. Use the same input state
         # as the sidebar so checks, meters, undo and saved boards stay in sync.
         if (
@@ -398,16 +430,19 @@ class BoardEditor:
         self.reset_tools()
 
     def pin_readout(self, pin):
+        """Describe the known live signal at a named terminal."""
         if self.live and pin in self.live.levels:
             return f"Signal {self.live.levels[pin]}"
         return ""
 
     @staticmethod
     def pin_names(names):
+        """Keep long lists of electrically connected pins within the status area."""
         listed = " · ".join(names[:8])
         return f"{listed} and {len(names) - 8} more" if len(names) > 8 else listed
 
     def draw_toolbar(self, hover_target):
+        """Draw the active wiring or meter tools and the current interaction prompt."""
         c = self.c
         self.drew_meter = self.tips is not None
         c.button((18, 625, 76, 35), "Undo", self.history)
@@ -530,6 +565,7 @@ class BoardEditor:
             c.text(status, 32, 685, size, color, width=width)
 
     def edit_key(self, event):
+        """Handle editing shortcuts and the circuit check command."""
         if event.key == pg.K_z and event.mod & (pg.KMOD_CTRL | pg.KMOD_GUI):
             self.history(bool(event.mod & pg.KMOD_SHIFT))
         elif event.key in (pg.K_DELETE, pg.K_BACKSPACE):
@@ -541,6 +577,7 @@ class BoardEditor:
             self.check()
 
     def drop_part(self):
+        """Finish a drag once the pointer has moved beyond the click threshold."""
         if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(self.pointer) > 5**2:
             slot = board.slot_at(self.pointer, self.page, True)
             if slot is None:

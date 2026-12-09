@@ -14,6 +14,8 @@ from wiring import strip
 
 @dataclass(frozen=True)
 class Step:
+    """Describe one dock exercise and the control or pin it introduces."""
+
     number: int
     title: str
     action: str
@@ -39,6 +41,7 @@ def missing_pairs(game):
 
 
 def next_pair(game, missing):
+    """Choose an unfinished connection, favoring the player's current starting net."""
     if game.start:
         source = game.circuit.net(game.start)
         for a, b in missing:
@@ -48,12 +51,16 @@ def next_pair(game, missing):
 
 
 class DockGuide:
+    """Track practice actions and choose the next tutorial prompt."""
+
     def __init__(self, game):
+        """Track which editing and strip exercises the player has practiced."""
         self.g = game
         self.practiced = False
         self.traced = False
 
     def skip_setup(self):
+        """Place all remaining components and mark the setup exercises complete."""
         self.g.place_all()
         self.practiced = self.traced = True
 
@@ -69,6 +76,7 @@ class DockGuide:
         return None
 
     def practice_step(self, redo, snapshot):
+        """Explain how to undo or restore the change recorded in the snapshot."""
         _, slots, pages, _, _ = snapshot
         if pages != self.g.pages:
             action = "bring back the empty board" if redo else "remove the new empty board"
@@ -90,6 +98,7 @@ class DockGuide:
         )
 
     def skip_step(self):
+        """Bypass the current practice action, restoring any temporarily removed part."""
         practice = self.practice_edit()
         if practice and practice[0]:
             self.g.history(True)
@@ -116,6 +125,7 @@ class DockGuide:
         return False
 
     def placement(self, i):
+        """Guide selection or placement of the next LED or resistor in a free bay."""
         g = self.g
         part = g.level.modules[i]
         name = "red LED" if part.led else "330 Ω resistor"
@@ -159,6 +169,7 @@ class DockGuide:
         )
 
     def next_step(self):
+        """Choose the next instruction from the player's current build and active tool."""
         g = self.g
         if g.moving is not None:
             return self.placement(g.moving)
@@ -200,6 +211,7 @@ class DockGuide:
         return self.wiring()
 
     def change_board(self, pin, number):
+        """Point to the page control needed to reach the requested terminal."""
         g = self.g
         page = g.pins[pin][1]
         return Step(
@@ -225,6 +237,7 @@ class DockGuide:
         return True
 
     def wiring(self):
+        """Guide one missing connection at a time from either end of the jumper."""
         g = self.g
         missing = missing_pairs(g)
         if not missing:
@@ -275,6 +288,7 @@ class DockGuide:
 
 
 def draw_objective(g, step):
+    """Show the current tutorial action above the board."""
     c = g.c
     c.box((18, 75, 905, 73), SEA, EDGE)
     c.text(f"STEP {step.number}/6", 35, 91, 16, MINT, True)
@@ -302,6 +316,7 @@ def draw_objective(g, step):
 
 
 def draw_coach(g, step):
+    """Display the guide's explanation and outline the relevant interface target."""
     c = g.c
     c.box((940, 411, 322, 226), SEA, EDGE)
     shark(c, 1007, 514, 100, g.now, g.ready)
@@ -316,6 +331,7 @@ def draw_coach(g, step):
 
 
 def draw_library_info(g):
+    """Explain the part under the pointer in the tutorial inventory."""
     c = g.c
     hover = board.card_at(g, g.pointer)
     i = g.moving if g.moving is not None else hover

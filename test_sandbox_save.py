@@ -12,7 +12,10 @@ from wiring import hole, normalized_wire
 
 
 class SandboxSaveTests(unittest.TestCase):
+    """Exercise autosave, recovery copies and invalid sandbox files."""
+
     def setUp(self):
+        """Prepare an isolated save path and a build with nonconsecutive part IDs."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "results" / "sandbox.json"
@@ -32,11 +35,13 @@ class SandboxSaveTests(unittest.TestCase):
         )
 
     def test_sparse_ids_and_cross_board_wires(self):
+        """Round-trip the exact device IDs and jumpers spanning multiple boards."""
         self.assertIsNone(load(self.path))
         save(self.path, self.game)
         self.assertEqual(load(self.path), vars(self.game))
 
     def test_failed_replace_keeps_previous_build(self):
+        """Preserve the previous save if the final file replacement fails."""
         save(self.path, self.game)
         self.game.ink = "Pink"
         with patch.object(Path, "replace", side_effect=PermissionError), self.assertRaises(PermissionError):
@@ -45,6 +50,7 @@ class SandboxSaveTests(unittest.TestCase):
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
 
     def test_recent_builds_keep_distinct_circuits_and_protect_the_one_being_opened(self):
+        """Keep distinct snapshots and protect the chosen build during history eviction."""
         path = self.path.with_name("sandbox-recent.json")
         for i in range(RECENT_LIMIT):
             state = dict(vars(self.game), pages=101 + i)
@@ -65,6 +71,7 @@ class SandboxSaveTests(unittest.TestCase):
         self.assertFalse(self.path.exists())
 
     def test_invalid_history_is_backed_up_before_saving_a_new_copy(self):
+        """Retain damaged history in a backup before writing a fresh entry."""
         path = self.path.with_name("sandbox-recent.json")
         remember(path, vars(self.game), "Working")
         rows = json.loads(path.read_bytes())
@@ -81,6 +88,7 @@ class SandboxSaveTests(unittest.TestCase):
         self.assertEqual([p.read_bytes() for p in path.parent.glob("*.bak")], [before])
 
     def test_invalid_builds_cannot_restore_partial_data(self):
+        """Reject the entire save if any required field or connection is invalid."""
         save(self.path, self.game)
         data = json.loads(self.path.read_text())
         a, b, color = data["wires"][0]

@@ -32,11 +32,15 @@ from wiring import (
 
 
 class CatalogChecks(unittest.TestCase):
+    """Check catalog entries against their board footprints and profiles."""
+
     @classmethod
     def setUpClass(cls):
+        """Load the shared catalog of component presets."""
         cls.catalog = load_catalog()
 
     def test_all_presets_can_be_wired_saved_and_simulated(self):
+        """Round-trip a board of every preset and compare its wiring and runtime."""
         board = demo_board(self.catalog)
         board.wiring = Wiring.from_parallel(board)
         self.assertGreaterEqual(len(board), 83)
@@ -56,6 +60,7 @@ class CatalogChecks(unittest.TestCase):
         self.assertEqual(simulate(restored, pack, target, strict=True)[0], estimate)
 
     def test_kicad_aliases_and_legacy_capacitor(self):
+        """Resolve KiCad aliases and supply a capacitance for older profiles."""
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "parts.xml"
             path.write_text(
@@ -69,6 +74,7 @@ class CatalogChecks(unittest.TestCase):
         self.assertEqual(legacy.capacitance_nf, 100)
 
     def test_servo_and_one_wire_power_pins(self):
+        """Check servo and sensor pin names and require a ground return."""
         board = demo_board(self.catalog, ["SG92R servo", "DS18B20 temp"])
         board.wiring = Wiring.from_parallel(board)
         self.assertEqual([p.name for p in pins("sg92r")], ["GND", "V+", "PWM"])
@@ -83,11 +89,15 @@ class CatalogChecks(unittest.TestCase):
 
 
 class LogicChecks(unittest.TestCase):
+    """Exercise the supported chip functions and their pin mappings."""
+
     @classmethod
     def setUpClass(cls):
+        """Index catalog sockets by artwork ID for logic-circuit fixtures."""
         cls.by_art = {p.art: Socket(name, p) for name, p in load_catalog().items()}
 
     def circuit(self, art="74hc08"):
+        """Place the chosen logic chip across the gap and wire its supply pins."""
         self.board = Board(U1=self.by_art[art])
         self.layout = self.board.wiring = Wiring({"U1": (0, 3, 4)})
         self.high = hole(0, 0, TOP_PLUS)
@@ -96,11 +106,13 @@ class LogicChecks(unittest.TestCase):
         self.wire("GND", self.low)
 
     def wire(self, pin, end):
+        """Connect a named U1 pin and return the normalized jumper for later edits."""
         wire = normalized_wire(pin_end("U1", pin), end)
         self.layout.wires.add(wire)
         return wire
 
     def test_dip14_rows_and_package_specific_pins(self):
+        """Check gate pin numbering and DIP placement in both orientations."""
         first_gate = {
             "quad": [1, 2, 3],
             "quad_nor": [2, 3, 1],
@@ -122,6 +134,7 @@ class LogicChecks(unittest.TestCase):
                 self.assertEqual(locations(art, pos, 2)["VCC"], hole(0, 9, 5))
 
     def test_all_gate_truth_tables(self):
+        """Compare each gate's output with its expected input combinations."""
         expected = {
             "00": "1110",
             "02": "1000",
@@ -149,6 +162,7 @@ class LogicChecks(unittest.TestCase):
                     self.assertEqual(nets.logic_state("U1", "1Y"), "HIGH" if result == "1" else "LOW")
 
     def test_cascade_changes_led_and_runtime_without_rewiring_load(self):
+        """Switch cascaded gates and verify LED state and power draw change together."""
         self.circuit("74hc04")
         self.board["D1"] = self.by_art["yellow_led"]
         self.board["R1"] = Socket("1k", load_catalog()["1,000 Ω resistor"])
@@ -170,6 +184,7 @@ class LogicChecks(unittest.TestCase):
         self.assertTrue(Nets(self.board, self.layout).power_led_on("D1"))
 
     def test_output_can_sink_a_branch_from_vcc(self):
+        """Confirm that a low output can light an LED fed from the positive rail."""
         self.circuit("74hc04")
         self.board["D1"] = self.by_art["blue_led"]
         self.layout.positions["D1"] = (0, 16, 5)
@@ -185,6 +200,7 @@ class LogicChecks(unittest.TestCase):
         self.assertAlmostEqual(on.load_w - off.load_w, 0.05)
 
     def test_bad_supply_output_conflict_and_feedback(self):
+        """Reject unsupported voltages, conflicting drivers and unresolved feedback."""
         self.circuit("74hc04")
         with self.assertRaisesRegex(ValueError, "2–6 V"):
             simulate(self.board, Supply(rail_v=9), 96, strict=True)

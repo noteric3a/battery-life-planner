@@ -67,18 +67,21 @@ WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
 
 
 def stop_name(i):
+    """Format a saved stop ID as a tutorial, level number or optional lab."""
     if is_lab(i):
         return f"Pier lab {i - FIRST_LAB + 1}"
     return f"Level {display_number(i)}" if i else "Tutorial"
 
 
 def chapter(i):
+    """Choose the chapter title, distinguishing Memory Point from the rest of Chip Cove."""
     if is_memory(i):
         return "Memory Point"
     return WORLDS[region(i)]
 
 
 def progress(path):
+    """Load valid star scores while keeping earlier saves playable after new levels are added."""
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -88,6 +91,7 @@ def progress(path):
     result = {}
 
     def valid(i):
+        """Accept only the scores the given stop can actually award."""
         value = data.get(str(i))
         return type(value) in (float, int) and value in ((0,) if i == 0 else (1, 1.5, 2, 2.5, 3))
 
@@ -110,7 +114,10 @@ def progress(path):
 
 
 class Campaign(BoardEditor):
+    """Coordinate progression, circuit editing, guide visits and victory screens."""
+
     def __init__(self, canvas, output_dir, home):
+        """Load campaign records and open the island map with the shared drawing canvas."""
         super().__init__()
         self.c = canvas
         self.path = Path(output_dir) / "signal-island.json"
@@ -128,9 +135,11 @@ class Campaign(BoardEditor):
 
     @property
     def current(self):
+        """Find the next story stop to recommend from the player's best scores."""
         return current_stop(self.best)
 
     def unlocked(self, i):
+        """Check prerequisites without locking out stages reached in an older campaign."""
         if not i or i in self.best or previous_stop(i) in self.best:
             return True
         if is_lab(i):
@@ -143,25 +152,30 @@ class Campaign(BoardEditor):
 
     @property
     def story_region(self):
+        """Select a backdrop for the active level, including the separate memory chapter."""
         return 3 if is_memory(self.number) else region(self.number)
 
     @property
     def coast(self):
+        """Get the scenery palette and landmarks for this lesson."""
         return (scenery.PIER, scenery.LAGOON, scenery.COVE, scenery.POINT)[self.story_region]
 
     @property
     def guide(self):
+        """Use the map's guide while browsing and the level's guide while playing."""
         # Browsing the map can take the player away from their active level.
         area = self.world if self.mode in ("map", "bay") else region(self.number)
         return dancer.NAME if area == 2 else GUIDE
 
     def portrait(self, x, floor, *, on_map=False):
+        """Draw the guide at floor height with the appropriate map or lesson scale."""
         if self.guide == dancer.NAME:
             dancer.portrait(self.c, x, floor, 162 if on_map else 150, self.now, right=not on_map)
         else:
             shark(self.c, x, floor, 206 if on_map else 190, self.now)
 
     def visit(self, region):
+        """Focus an island and choose a stop on its route."""
         self.confirm_restart = False
         self.world = region
         self.c.targets.clear()
@@ -175,6 +189,7 @@ class Campaign(BoardEditor):
         )
 
     def show_map(self):
+        """Save unfinished work and return to the map with a resumable stop selected."""
         self.hint_visit = None
         retry_save(self)
         self.confirm_restart = False
@@ -191,6 +206,7 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def restart(self):
+        """Require a second press before replacing an unfinished build."""
         if not self.confirm_restart:
             self.confirm_restart = True
             self.c.targets.clear()
@@ -198,6 +214,7 @@ class Campaign(BoardEditor):
         self.choose(self.focus, restart=True)
 
     def choose(self, i, *, restart=False):
+        """Resume an unlocked stop or start its introduction and lesson."""
         retry_save(self)
         self.confirm_restart = False
         self.focus = i
@@ -218,11 +235,13 @@ class Campaign(BoardEditor):
             self.teach()
 
     def tell(self, after=None, kind="intro"):
+        """Play a story scene and continue with the supplied action when it ends."""
         self.mode = "story"
         self.story = Story(self, after or self.return_to_board, kind)
         self.c.targets.clear()
 
     def begin(self, i):
+        """Initialize a fresh board, input state and trial history for one stop."""
         self.hint_visit = None
         self.view.reset()
         self.c.targets.clear()
@@ -251,6 +270,7 @@ class Campaign(BoardEditor):
         self.update()
 
     def teach(self):
+        """Open an isolated practice circuit or the lab's annotated drawing."""
         if is_lab(self.number):
             self.lab_started = self.now
             self.gain_demo = False
@@ -263,10 +283,12 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def controls(self):
+        """Show the control reference without editing the circuit."""
         self.mode = "controls"
         self.c.targets.clear()
 
     def datasheet(self):
+        """Open the level's pin reference and remember which screen to return to."""
         modules = self.level.modules
         module = next(
             (m for m in modules if m.op in ("MASK", "COPY") or m.pins[0] == "D0"),
@@ -278,6 +300,7 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def select_pin_demo(self, module):
+        """Reset the practice inputs and stored bit for the selected component."""
         self.sheet_module = module
         self.pin_setting = self.pin_stored = 0
         self.pin_started = self.now
@@ -285,6 +308,7 @@ class Campaign(BoardEditor):
 
     @property
     def can_repair(self):
+        """Allow the repair challenge only on a fresh, empty lab board."""
         return (
             is_lab(self.number)
             and not self.repair
@@ -294,6 +318,7 @@ class Campaign(BoardEditor):
         )
 
     def start_repair(self):
+        """Install the lab's faulty example as a single undoable change."""
         if not self.can_repair:
             return
         self.record()
@@ -306,15 +331,18 @@ class Campaign(BoardEditor):
 
     @property
     def trial(self):
+        """Get the next input demonstration, or None once all have been observed."""
         steps = TRIALS.get(self.number, ())
         return steps[self.stage] if self.stage < len(steps) else None
 
     @property
     def can_record(self):
+        """Allow manual recording only for a matching trial that needs no clock edge."""
         return "Q0" not in self.bits and trial_matches(self)
 
     @property
     def ready(self):
+        """Check that the wiring, demonstrations and required measurements are complete."""
         return (
             not self.circuit.error
             and not self.circuit.bare_leds
@@ -324,15 +352,18 @@ class Campaign(BoardEditor):
 
     @property
     def probes(self):
+        """List the prescribed measurement views, starting with the live circuit."""
         return PROBES.get(self.number, (LIVE,))
 
     @property
     def next_probe_index(self):
+        """Prioritize the next required reading before cycling through completed views."""
         if not self.circuit.error and self.measured + 1 < len(self.probes):
             return self.measured + 1
         return (self.probe_index + 1) % len(self.probes)
 
     def move_probes(self):
+        """Select a prescribed probe pair and measure the circuit at those contacts."""
         self.reset_tools()
         self.c.targets.clear()
         self.probe_index = self.next_probe_index
@@ -341,6 +372,7 @@ class Campaign(BoardEditor):
         self.reading = meter(self.circuit, self.probes[self.probe_index])
 
     def read_tips(self, *, record=True):
+        """Measure the player's contacts and credit a matching required observation."""
         probe = Probe("Hand meter", *self.tips)
         self.manual_reading = meter(self.circuit, probe)
         if not record or self.circuit.error or self.measured + 1 >= len(self.probes):
@@ -352,6 +384,7 @@ class Campaign(BoardEditor):
             self.reading = self.manual_reading
 
     def update(self, edited=True):
+        """Rebuild the electrical model and recover the observations for this wiring."""
         self.indication = None
         self.tick_at = None
         # Trials belong to the tested connections. Undoing a stray lead should
@@ -367,9 +400,11 @@ class Campaign(BoardEditor):
         self.reading = meter(self.circuit, self.probes[self.probe_index])
 
     def snapshot(self):
+        """Copy the editable board layout without rewinding inputs or earned progress."""
         return self.wires.copy(), self.slots.copy(), self.pages, self.page, self.repair
 
     def history(self, redo=False):
+        """Undo or redo the layout and restore probes that still have valid contacts."""
         src, dst = (self.future, self.past) if redo else (self.past, self.future)
         if not src:
             self.message = "No more changes in that direction."
@@ -384,6 +419,7 @@ class Campaign(BoardEditor):
         self.restore_tips(probes)
 
     def place_all(self):
+        """Fit remaining parts into available slots on the visible board."""
         if not self.installing:
             return
         self.record()
@@ -402,6 +438,7 @@ class Campaign(BoardEditor):
             self.message = "Leave two opposite slots free for the eight-pin chip, or add a board."
 
     def put_back(self, i):
+        """Return one part to the library, leaving its jumpers where they were placed."""
         self.reset_tools()
         if self.slots[i] is None:
             return
@@ -411,6 +448,7 @@ class Campaign(BoardEditor):
         self.message = "Part returned to the library. Jumpers stay in their holes."
 
     def relocate(self, slot):
+        """Check the entire footprint before placing or moving the selected part."""
         i = self.moving
         if i is None:
             return
@@ -433,6 +471,7 @@ class Campaign(BoardEditor):
             self.message = "Part moved. Jumpers stay in their original holes."
 
     def tutorial_targets(self, step=None):
+        """Highlight the connected strip requested by the current dock lesson."""
         if not self.dock or self.indication:
             return set()
         pin = (step or self.dock.next_step()).pin
@@ -440,9 +479,11 @@ class Campaign(BoardEditor):
 
     @property
     def hint_pages(self):
+        """Split the selected hint into individually reviewable wiring steps."""
         return self.level.hints[self.shown_hint - 1].splitlines() if self.shown_hint else ()
 
     def speech(self):
+        """Choose the current hint, instrument guidance or level dialogue for the footer."""
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
         if self.tips is not None:
@@ -465,6 +506,7 @@ class Campaign(BoardEditor):
         return self.dock.next_step().tip
 
     def review(self, direction):
+        """Cycle through the original dialogue and previously unlocked hint pages."""
         self.indication = None
         # Include the original dialogue, then each page of hints already purchased.
         pages = [(0, 0)]
@@ -474,6 +516,7 @@ class Campaign(BoardEditor):
         self.shown_hint, self.hint_page = pages[(i + direction) % len(pages)]
 
     def hint(self):
+        """Unlock the next hint up to the two-star limit and bring in the guide."""
         self.indication = None
         self.hints = min(2, self.hints + 1)
         self.shown_hint = self.hints
@@ -483,10 +526,12 @@ class Campaign(BoardEditor):
         self.alert = False
 
     def show_hint(self, title, lines):
+        """Stop panning and let the guide speak over the current board."""
         self.view.release()
         self.hint_visit = HintVisit(self.c, self.guide, title, lines)
 
     def advance_hint(self, seconds):
+        """Advance the visit and discard its click targets when the guide leaves."""
         if self.hint_visit.advance(seconds):
             self.hint_visit = None
             self.c.targets.clear()
@@ -494,25 +539,30 @@ class Campaign(BoardEditor):
 
     @property
     def rating(self):
+        """Compute stars for this attempt from wire count and hints used."""
         return score(len(self.wires), self.level.par, self.hints) if self.number else 0
 
     @property
     def live(self):
+        """Select the truth-table row matching the current inputs and stored bits."""
         if not self.circuit.rows:
             return None
         return self.circuit.rows[int("".join(map(str, self.bits.values())), 2)]
 
     def toggle(self, pin):
+        """Flip one button and check whether the new state demonstrates a trial."""
         self.bits[pin] ^= 1
         self.inputs_changed()
 
     def inputs_changed(self):
+        """Clear stale warnings and evaluate the new combination of inputs."""
         self.indication = None
         self.alert = False
         self.message = ""
         observe(self)
 
     def try_inputs(self, pattern):
+        """Apply a truth-table pattern without changing clocked memory."""
         # Apply the whole row at once. Intermediate combinations must not
         # count toward the lesson, and only a clock edge can change Q.
         if self.mode != "table" or "Q0" in self.bits:
@@ -532,6 +582,7 @@ class Campaign(BoardEditor):
             return bits
 
     def tick(self):
+        """Sample all connected D inputs together, preserving memory if any are missing."""
         self.indication = None
         pending = self.next_memory
         if pending is None:
@@ -550,6 +601,7 @@ class Campaign(BoardEditor):
 
     @staticmethod
     def memory_value(values, prefix="Q"):
+        """Decode the low bit and optional high bit of the named register."""
         return values[prefix + "0"] + 2 * values.get(prefix + "1", 0)
 
     def check(self):
@@ -563,6 +615,7 @@ class Campaign(BoardEditor):
         self.start_flow(self.sample_time)
 
     def advance(self, seconds):
+        """Route elapsed time to the active hint, free build or campaign animation."""
         if self.hint_visit:
             self.advance_hint(seconds)
             return
@@ -571,6 +624,7 @@ class Campaign(BoardEditor):
         super().advance(seconds)
 
     def resolve_check(self):
+        """Finish playback and explain faults, request remaining work or award the win."""
         self.stop_check()
         if self.circuit.error or self.circuit.bare_leds:
             if self.dock and self.dock.guide_open_path():
@@ -591,6 +645,7 @@ class Campaign(BoardEditor):
         self.complete()
 
     def complete(self):
+        """End the attempt, start the celebration and record its score."""
         self.reset_tools()
         self.won = True
         self.mode = "win"
@@ -599,6 +654,7 @@ class Campaign(BoardEditor):
         record_win(self)
 
     def back(self):
+        """Dismiss the current overlay or cancel the active tool before leaving the board."""
         if self.mode in ("flow", "confirm"):
             self.stop_check()
         elif self.mode == "story":
@@ -628,9 +684,11 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def skip_victory(self):
+        """Reveal all earned stars immediately without changing the result."""
         self.win_started = min(self.win_started, self.time - REVEAL)
 
     def event(self, event):
+        """Dispatch player input and autosave changes to unfinished levels."""
         if self.hint_visit:
             self.hint_visit.event(event)
             self.advance_hint(0)
@@ -650,6 +708,7 @@ class Campaign(BoardEditor):
             self.drafts.save(self)
 
     def _handle_event(self, event):
+        """Route keyboard and mouse actions according to the active screen and tool."""
         if self.mode == "bay":
             self.bay.event(event)
             return
@@ -696,6 +755,7 @@ class Campaign(BoardEditor):
             self.c.hit(event.pos)
 
     def draw(self):
+        """Paint the current screen and register only its active controls."""
         self.drawn_mode = self.mode
         if self.hint_visit:
             self.hint_visit.draw()
@@ -742,9 +802,11 @@ class Campaign(BoardEditor):
 
     @property
     def sandbox_unlocked(self):
+        """Enable free building after any recorded win on level five."""
         return 5 in self.best
 
     def open_sandbox(self):
+        """Open the persistent free-build board once it is unlocked."""
         if not self.sandbox_unlocked:
             return
         if self.mode == "win":
@@ -756,10 +818,12 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def leave_sandbox(self):
+        """Return to the island map without discarding the free build."""
         self.mode = "map"
         self.c.targets.clear()
 
     def retry_progress(self):
+        """Retry failed score writes for both the story campaign and Meter Bay."""
         for game in (self, self.bay):
             if game.save_error:
                 retry_save(game)
@@ -770,9 +834,11 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def next_pier_lab(self):
+        """Locate the first optional pier experiment still awaiting a win."""
         return next((i for i in PIER_LABS if i not in self.best), None)
 
     def visit_current_lab(self):
+        """Focus the Meter Bay map on the player's next measurement challenge."""
         self.bay.focus = self.bay.current
         self.visit(3)
 
@@ -816,6 +882,7 @@ class Campaign(BoardEditor):
         return intro, area, ALL_LEVELS[n].title, ALL_LEVELS[n].goal, label, partial(self.choose, n)
 
     def draw_destination(self, replay, replay_action):
+        """Show the recommended next destination and an option to replay."""
         c = self.c
         intro, area, title, goal, label, action = self.next_destination()
         wrap(c, intro, (972, 318, 285, 110), 17)
@@ -828,6 +895,7 @@ class Campaign(BoardEditor):
         center(c, "Choose any stop to play it again.", (1113, 760), 14, FOAM)
 
     def draw_map(self):
+        """Paint the selected island, progress markers and available travel actions."""
         c = self.c
         if self.sandbox and self.sandbox.unsaved_edits:
             c.button((18, 14, 316, 40), "Sandbox unsaved   ·   Retry save", self.retry_progress, SUN, INK)
@@ -939,6 +1007,7 @@ class Campaign(BoardEditor):
             center(c, "Gold stars mark your best run.", (1113, 760), 14, FOAM)
 
     def draw_level(self):
+        """Compose the goal, breadboard, inventory, instruments and guide cues."""
         c = self.c
         i = self.number
         c.button((18, 16, 98, 40), "< Map", self.show_map)
@@ -1009,6 +1078,7 @@ class Campaign(BoardEditor):
             )
 
     def draw_tools(self, step, hover_target):
+        """Draw the editing controls and reviewable guide dialogue beneath the board."""
         self.draw_toolbar(hover_target)
         c = self.c
         c.box((18, 723, 905, 51), SEA, EDGE)
@@ -1034,6 +1104,7 @@ class Campaign(BoardEditor):
         wrap(c, text, (left, 727, 871 - left, 43), 15, WHITE, 2)
 
     def clear(self):
+        """Remove all jumpers as one undoable edit while retaining parts and hint costs."""
         self.reset_tools()
         if self.wires:
             self.record()
@@ -1042,6 +1113,7 @@ class Campaign(BoardEditor):
             self.message = "Wires cleared. Undo restores them. Hints still count."
 
     def draw_instruments(self, step):
+        """Offer the controls and live readings relevant to this level's goal."""
         c = self.c
         next_step = None
         c.box((940, 411, 322, 226), SEA, EDGE)
@@ -1163,6 +1235,7 @@ class Campaign(BoardEditor):
         center(c, text, (1101, 738), 16, FOAM)
 
     def flip_switch(self):
+        """Change the current path and check the resulting switch demonstration."""
         self.switch_open = not self.switch_open
         self.alert = False
         self.message = ""
@@ -1170,11 +1243,13 @@ class Campaign(BoardEditor):
         observe(self)
 
     def open_reference(self):
+        """Show a schematic for passive circuits or the live truth table for logic."""
         self.schematic_started = self.now
         self.mode = "schematic" if self.level.networks else "table"
         self.c.targets.clear()
 
     def draw_win(self):
+        """Show the level result with options to advance, replay or return to the map."""
         c = self.c
         following = next_stop(self.number)
         # After filling a gap in a legacy save, offer the next unplayed

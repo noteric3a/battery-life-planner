@@ -11,6 +11,8 @@ from island_art import DEEP, SEA, SUN, map_image
 
 
 class Coast(NamedTuple):
+    """Select a region's palette and map crops for the lesson backdrop."""
+
     name: str
     accent: str
     # Framing on the map, then a closer view of the local landmark behind the guide.
@@ -93,6 +95,7 @@ def pier():
 
 @cache
 def overlook(coast, size):
+    """Enlarge a coastal landmark from the island map for a lesson backdrop."""
     w, h = size
     view = pg.transform.scale(map_image().subsurface(coast.landmark), size)
     view.fill("#93aaba", special_flags=pg.BLEND_RGB_MULT)
@@ -110,6 +113,7 @@ def overlook(coast, size):
 
 
 def dock_view(c, coast, bounds, time):
+    """Frame the dock scene and add the details of the selected coast."""
     rect = pg.Rect(bounds)
     c.box(rect.inflate(6, 6), DEEP)
     c.screen.blit(overlook(coast, rect.size), rect)

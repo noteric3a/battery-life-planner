@@ -23,6 +23,7 @@ def channels(pins):
 
 
 def level(voltage, vcc):
+    """Recognize ground and VCC as logic levels, leaving other voltages unknown."""
     if voltage == 0:
         return False
     if voltage is not None and isclose(voltage, vcc):

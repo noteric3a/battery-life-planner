@@ -20,6 +20,7 @@ BUILDS = {
 
 
 def circuit_for(i, *, alternate=False):
+    """Assemble a reference Chip Cove solution with the chosen resistor placement."""
     from test_island import build
 
     level = LEVELS[i - 38]
@@ -36,7 +37,10 @@ def circuit_for(i, *, alternate=False):
 
 
 class CoveChecks(unittest.TestCase):
+    """Check the Chip Cove puzzles with independent wiring plans."""
+
     def test_each_lesson_has_both_working_resistor_positions(self):
+        """Check every output row with current limiting on either side of the LED."""
         for i, lesson in enumerate(LEVELS, 38):
             with self.subTest(level=i):
                 self.assertLessEqual(len(lesson.title), 15)
@@ -49,6 +53,7 @@ class CoveChecks(unittest.TestCase):
                     self.assertTrue(all(row.passed for row in circuit.rows))
 
     def test_guidance_reaches_each_trial_from_every_initial_state(self):
+        """Follow suggested button presses and clock edges from every possible start."""
         for i, trials in TRIALS.items():
             circuit = circuit_for(i)
             pins = circuit.lesson.inputs.split()
@@ -75,6 +80,7 @@ class CoveChecks(unittest.TestCase):
                         )
 
     def test_counter_increments_with_carry_and_holds_when_disabled(self):
+        """Check all two-bit states, including rollover and the disabled counter."""
         for row in circuit_for(45).rows:
             enable = int(row.inputs[0])
             count = int(row.inputs[1:], 2)

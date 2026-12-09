@@ -80,11 +80,13 @@ STOPS = {
 
 
 def center(c, label, pos, size=16, color=WHITE, bold=False):
+    """Draw a label around its midpoint so different captions share the same anchor."""
     image = font(size, bold).render(str(label), True, color)
     c.screen.blit(image, image.get_rect(center=pos))
 
 
 def wrap(c, text, box, size=17, color=WHITE, gap=5):
+    """Wrap and shrink text to fit its box, returning the next vertical position."""
     x, y, w, h = box
     face = font(size)
     lines = []
@@ -103,11 +105,13 @@ def wrap(c, text, box, size=17, color=WHITE, gap=5):
 
 @cache
 def map_image():
+    """Load the first island's background at the campaign map size."""
     return pg.transform.smoothscale(pg.image.load(ASSETS / "island.png").convert(), MAP.size)
 
 
 @cache
 def sprite(width, jumping):
+    """Scale the shark's standing or jumping pose while retaining its pixel edges."""
     original = pg.image.load(
         ASSETS / ("tralalero-jump.png" if jumping else "tralalero.png")
     ).convert_alpha()
@@ -116,6 +120,7 @@ def sprite(width, jumping):
 
 
 def shark(c, x, floor, width, time, excited=False):
+    """Animate the guide and nearby bubbles, respecting the reduced motion setting."""
     t = 0 if c.reduced_motion else time
     lift = round(3 + 3 * sin(4 * t)) if not excited else round(16 * abs(sin(5 * t)))
     if c.reduced_motion:
@@ -167,6 +172,7 @@ def pointing_pose(right, raised, reach):
 
     # Retract the tip toward the shoulder and lower it between pointing beats.
     def bend(x, y):
+        """Retract points near the fin tip while keeping the shoulder anchored."""
         pull = (6 - reach) * max(0, 64 - x) / 52
         return round(x + 3 * pull), round(y + pull * (3 if raised else 1))
 
@@ -204,6 +210,7 @@ def point_out(c, target, age, pointer, *, gesture=None, face_right=None):
 
 
 def star(surface, x, y, r, fraction):
+    """Clip the gold fill to the earned fraction of a single outlined star."""
     points = [
         (
             x + round(r * (1 if i % 2 == 0 else 0.49) * sin(i * pi / 5)),
@@ -221,12 +228,14 @@ def star(surface, x, y, r, fraction):
 
 
 def stars(c, x, y, r, amount):
+    """Arrange the three score stars in an arc and distribute any half star."""
     for i in range(3):
         star(c.screen, x + (i - 1) * (2 * r + 2), y + abs(i - 1) * 3, r, amount - i)
 
 
 @cache
 def region_image(world):
+    """Prepare the map background for a particular world."""
     if not world:
         return map_image()
     original = pg.image.load(ASSETS / "island.png").convert()
@@ -238,6 +247,7 @@ def region_image(world):
 
 
 def trail(c, lessons, route, unlocked, best, focus, t, world):
+    """Connect the route stops and draw their progress markers over the island."""
     c.screen.blit(region_image(world), MAP)
     for i, k in pairwise(route):
         x, y = STOPS[i]
@@ -341,9 +351,11 @@ def schematic(c, lesson, back, time=0):
     traces = []
 
     def line(*points):
+        """Trace a schematic wire through the given bends."""
         pg.draw.lines(c.screen, FOAM, False, points, 3)
 
     def junction(x):
+        """Mark a shared node on the schematic's main horizontal path."""
         pg.draw.circle(c.screen, SUN, (x, y), 6)
 
     for i, sign in ((0, "+"), (len(groups) - 1, "−")):

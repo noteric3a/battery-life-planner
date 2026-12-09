@@ -24,6 +24,7 @@ def solve_lamps(circuit, values, unsafe):
             leds[a] = circuit.nodes[a], circuit.nodes[k], part.profile.forward_v
 
     def solve(active):
+        """Solve node voltages for a trial set of conducting LEDs with fixed forward drops."""
         branches = resistors.copy()
         injections = Counter()
         for pin in active:

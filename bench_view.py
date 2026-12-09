@@ -45,12 +45,14 @@ PLASTIC, PRINT = "#ede9de", "#545c5e"
 
 
 def xy(end):
+    """Convert a contact's column and row to its position on one board."""
     _, _, col, row = end
     y = RAIL_Y[row] if row in RAIL_Y else Y0 + STEP * PITCH_ROW[row]
     return X0 + STEP * col, y
 
 
 def write(surface, value, pos, size=12, color=PRINT, center=False):
+    """Draw a board label from its upper left corner or center."""
     image = font(size).render(str(value), True, color)
     rect = image.get_rect(center=pos) if center else image.get_rect(topleft=pos)
     surface.blit(image, rect)
@@ -66,9 +68,11 @@ def molded_board(index=0):
     pg.draw.rect(surface, "#f9f6ed", body.inflate(-8, -9).move(0, -1), 2, border_radius=10)
 
     def point(x, y):
+        """Translate shell coordinates to the cached board surface."""
         return x - SHELL.x, y - SHELL.y
 
     def line(color, x1, y1, x2, y2, width=1):
+        """Draw a segment using the same shell origin as the holes."""
         pg.draw.line(surface, color, point(x1, y1), point(x2, y2), width)
 
     for y in (232, 487):
@@ -217,6 +221,7 @@ def module_face(surface, art, powered):
 
 
 def profile_image(profile, powered, turns=0):
+    """Pass component values through to the matching sprite renderer."""
     if profile is None:
         return component_image("", powered, turns)
     return component_image(profile.art, powered, turns, profile.ohms, profile.capacitance_nf)
@@ -243,6 +248,7 @@ def dip_image(art, powered):
 
 @cache
 def component_image(art, powered, turns=0, ohms=0, capacitance_nf=100):
+    """Return the oriented sprite and its placement anchor offset."""
     if turns:
         image, _ = component_image(art, powered, ohms=ohms, capacitance_nf=capacitance_nf)
         left, top, _, _ = outline(art, turns)
@@ -290,18 +296,21 @@ def component_image(art, powered, turns=0, ohms=0, capacitance_nf=100):
 
 
 def body_rect(art, pos, turns=0):
+    """Align the rotated body with its anchor on a single board."""
     image, offset = component_image(art, False, turns)
     x, y = xy(hole(*pos))
     return image.get_rect(topleft=(x - offset[0], y - offset[1]))
 
 
 def selection_rect(a, b):
+    """Normalize a drag in any direction into a selection rectangle."""
     rect = pg.Rect(a, (b[0] - a[0], b[1] - a[1]))
     rect.normalize()
     return rect
 
 
 def near_segment(point, a, b):
+    """Test the pointer against a four-pixel margin around a wire segment."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     t = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / max(1, dx * dx + dy * dy)
     t = min(1, max(0, t))
@@ -330,7 +339,10 @@ def route(a, b):
 
 
 class BenchView:
+    """Render the workbench board and map pointer positions back to contacts."""
+
     def __init__(self, app):
+        """Initialize the camera, selection and gestures for the loaded project."""
         self.app = app
         self.ink = "Auto"
         self.page = 0
@@ -347,17 +359,21 @@ class BenchView:
 
     @property
     def board(self):
+        """Follow the application's current project as designs are replaced."""
         return self.app.board
 
     @property
     def layout(self):
+        """Get physical positions and wiring from the active project."""
         return self.board.wiring
 
     @property
     def area(self):
+        """Bound every breadboard in the camera's world coordinates."""
         return SHELL.unionall(list(self.panels.values())) if self.panels else SHELL
 
     def arrange(self):
+        """Lay out pages in a grid with space for the widest board."""
         pages = self.layout.page_ids()
         self.panels = {}
         columns = max(1, ceil(sqrt(len(pages))))
@@ -371,30 +387,37 @@ class BenchView:
             self.page = next(iter(self.panels), 0)
 
     def offset(self, page):
+        """Find the translation from the first board origin to this page."""
         panel = self.panels[page]
         return panel.x - SHELL.x, panel.y - SHELL.y
 
     def point(self, contact):
+        """Locate a contact in the shared scene across all board pages."""
         x, y = xy(contact)
         dx, dy = self.offset(contact[1])
         return x + dx, y + dy
 
     def board_at(self, pos):
+        """Find the page under a world point, allowing gaps between boards."""
         return next((p for p, rect in self.panels.items() if rect.collidepoint(pos)), None)
 
     def fit_all(self):
+        """Frame every board and refresh the pointer's world position."""
         self.camera.fit(self.area, self.area.center)
         self.move_pointer(self.pointer)
 
     def move_pointer(self, point):
+        """Track the mouse in both screen and world coordinates."""
         self.pointer = point
         self.mouse = self.camera.world(point)
 
     def zoom(self, scale, point=None):
+        """Scale around the pointer or the center of the workbench."""
         self.camera.magnify(scale, point or SHELL.center, self.area)
         self.move_pointer(self.pointer)
 
     def add_board(self):
+        """Create an unpowered page and fit it alongside the existing boards."""
         self.app.edits.checkpoint()
         page = self.layout.add_board()
         self.page_to(page)
@@ -404,6 +427,7 @@ class BenchView:
         )
 
     def request_remove_board(self):
+        """Ask before deleting a board that has parts, jumpers or supplies."""
         page = self.page
         if page not in self.panels:
             return
@@ -421,6 +445,7 @@ class BenchView:
         )
 
     def remove_board(self, page):
+        """Record an undo point, remove the page and refit the remaining boards."""
         self.app.edits.checkpoint()
         self.layout.remove_board(page, self.board)
         self.cancel()
@@ -430,6 +455,7 @@ class BenchView:
         self.app.notice = f"Removed Board {page + 1}. Undo restores the board and its wiring."
 
     def paint_board(self, surface):
+        """Blit only visible sections of each molded breadboard."""
         for page, panel in self.panels.items():
             if not self.camera.crop.colliderect(panel):
                 continue
@@ -446,20 +472,24 @@ class BenchView:
                 )
 
     def refs(self):
+        """Resolve the current group or single selection to component IDs."""
         return self.group or ({self.selected} if self.selected in self.board else set())
 
     def select(self, refs):
+        """Set the selected components and clear any wire selection."""
         self.group = set(refs)
         self.selected = next(iter(sorted(self.group)), None)
         self.selected_wire = None
 
     def rect(self, ref):
+        """Get a component's body bounds in the shared board scene."""
         pos = self.layout.positions[ref]
         return body_rect(art_of(self.board[ref]), pos, self.layout.turns.get(ref, 0)).move(
             self.offset(pos[0])
         )
 
     def refresh(self):
+        """Rebuild nets, contact labels and power diagnostics after an edit."""
         self.arrange()
         self.routes.clear()
         self.nets = Nets(self.board, self.layout, self.app.supply.rail_v)
@@ -493,6 +523,7 @@ class BenchView:
                     self.pin_names[pin_end(ref, pin.key)] += f" · {state}"
 
     def page_to(self, page):
+        """Center the view on a board and clear the previous selection."""
         self.arrange()
         if page not in self.panels:
             return
@@ -504,6 +535,7 @@ class BenchView:
         self.selected = self.selected_wire = None
 
     def name(self, end):
+        """Format a pin or breadboard contact for the hover label."""
         if end[0] == "pin":
             return f"{end[1]} · {self.pin_names[end]}"
         if end[0] == "source":
@@ -514,6 +546,7 @@ class BenchView:
         return f"{label} {col + 1}"
 
     def describe(self, ref):
+        """Summarize the selected part and its electrical status."""
         socket = self.board[ref]
         state = "unpowered"
         if ref in self.nets.powered:
@@ -568,10 +601,12 @@ class BenchView:
         return None
 
     def begin_catalog(self, name):
+        """Start dragging a library part and cancel pending wiring."""
         self.pending = self.armed = None
         self.drag = (name, None, self.mouse, (0, 0))
 
     def snapped(self, art, pos, turns=0, page=None):
+        """Choose a legal anchor row and column near the drop position."""
         page = self.board_at(pos) if page is None else page
         if page is None:
             return None
@@ -586,6 +621,7 @@ class BenchView:
         return page, col, row
 
     def drop(self, name, ref, pos, offset):
+        """Place or move a component after checking its footprint."""
         art = art_of(self.board[ref]) if ref else self.app.catalog[name].art
         spot = self.snapped(
             art, (pos[0] - offset[0], pos[1] - offset[1]), self.layout.turns.get(ref, 0), self.board_at(pos)
@@ -607,6 +643,7 @@ class BenchView:
         self.app.notice = f"{ref} placed. Holes on the same five-hole strip are already connected."
 
     def choose_pin(self, end):
+        """Begin or finish a jumper and report any resulting rail short."""
         if self.pending is None:
             self.pending = end
             self.selected_wire = None
@@ -634,6 +671,7 @@ class BenchView:
             self.app.notice = "Power and ground share a net. Right-click a jumper to remove it."
 
     def remove_wire(self, wire):
+        """Save an undo point and disconnect the chosen jumper."""
         self.app.edits.checkpoint()
         self.layout.remove_wires([wire])
         self.selected_wire = self.pending = None
@@ -641,12 +679,14 @@ class BenchView:
         self.app.notice = "Jumper removed."
 
     def wire_at(self, pos):
+        """Find the topmost routed jumper near the pointer."""
         for wire, path in reversed(list(self.routes.items())):
             if any(near_segment(pos, a, b) for a, b in pairwise(path)):
                 return wire
         return None
 
     def down(self, pos, button):
+        """Route a pointer press to the appropriate board editing gesture."""
         self.move_pointer(pos)
         if not SHELL.collidepoint(pos) or button not in (1, 2, 3):
             return False
@@ -691,6 +731,7 @@ class BenchView:
         return True
 
     def finish_selection(self, pos):
+        """Resolve a box drag or a click on the starting contact."""
         start, end = self.box_start, self.click_contact
         self.box_start = self.click_contact = None
         self.app.edits.box_mode = False
@@ -707,6 +748,7 @@ class BenchView:
             self.choose_pin(end)
 
     def up(self, point):
+        """Finish the current drag, selection or contact click."""
         self.move_pointer(point)
         pos = self.mouse
         if self.box_start:
@@ -729,11 +771,13 @@ class BenchView:
             self.drop(name, ref, pos, offset)
 
     def cancel(self):
+        """Clear transient gestures and return to ordinary board editing."""
         self.box_start = self.click_contact = None
         self.pending = self.drag = self.armed = self.selected_wire = None
         self.app.notice = "Drag a part onto the board. Click two contacts to wire them."
 
     def end_hole(self, end):
+        """Resolve a pin or supply terminal to its physical board hole."""
         if end[0] == "source":
             feed = self.layout.feeds[end[1]]
             first = LOWER_PLUS if feed.lower else TOP_PLUS
@@ -741,6 +785,7 @@ class BenchView:
         return self.pad_holes.get(end, end)
 
     def pick_color(self, color):
+        """Set the drawing color and repaint the selected jumper if present."""
         wire = self.selected_wire
         if wire is None:
             self.ink = color
@@ -752,6 +797,7 @@ class BenchView:
         self.app.notice = f"Jumper · {color}. Press Esc to deselect."
 
     def wire_color(self, wire):
+        """Prefer a saved color, otherwise infer one from the connected pins."""
         if wire in self.layout.colors:
             return WIRE_COLORS[self.layout.colors[wire]]
         endpoints = [self.nets.root(self.nets.endpoint(e)) for e in wire]
@@ -762,6 +808,7 @@ class BenchView:
         return PURPLE if any(self.pin_names.get(e) == "SCL" for e in wire) else GREEN
 
     def draw_parts(self, screen):
+        """Render mounted parts and their accessible contacts."""
         for ref in self.layout.positions:
             image, _ = profile_image(
                 self.board[ref].profile,
@@ -779,6 +826,7 @@ class BenchView:
             pg.draw.circle(screen, "#323e40", self.camera.local(self.point(h)), 3)
 
     def draw_wires(self, screen):
+        """Paint jumpers and cache their routes for pointer hit testing."""
         self.routes.clear()
         for wire in sorted(self.layout.wires):
             a, b = (self.end_hole(e) for e in wire)
@@ -804,6 +852,7 @@ class BenchView:
                     pg.draw.circle(screen, "#fff6c7", self.camera.local(pt), 5)
 
     def draw_sources(self, screen):
+        """Mark the positive and return terminals of every supply."""
         for key in self.layout.feeds:
             for pole, color in (("+", "#df6a58"), ("-", "#496d91")):
                 pt = self.camera.local(self.point(self.end_hole(("source", key, pole))))
@@ -812,6 +861,7 @@ class BenchView:
                 write(screen, pole, pt, 12, WHITE, True)
 
     def highlight_strip(self, screen, h):
+        """Outline the other holes electrically joined to this contact."""
         _, page, col, row = h
         group = [hole(page, col, i) for i in range(row // 5 * 5, row // 5 * 5 + 5)]
         if row in RAIL_Y:
@@ -833,6 +883,7 @@ class BenchView:
             pg.draw.circle(screen, "#ce9d48", self.camera.local(self.point(contact)), 6, 1)
 
     def draw_pointer(self, screen):
+        """Preview the pending jumper and identify the hovered contact group."""
         end = self.hit(self.mouse)
         if self.pending and SHELL.collidepoint(self.pointer):
             start = self.point(self.end_hole(self.pending))
@@ -855,6 +906,7 @@ class BenchView:
             self.contact_label = f"{self.name(end)}  ·  shared {shared}"
 
     def draw_region(self, target, region, destination):
+        """Render one scene tile and restore the full camera crop afterward."""
         # Limit temporary surface size even when fitting many boards into one view.
         full = self.camera.crop
         self.camera.crop = region
@@ -868,6 +920,7 @@ class BenchView:
             self.camera.crop = full
 
     def draw(self, canvas, *, show_tooltip=True):
+        """Compose the board view with fixed-size badges and hover text."""
         self.contact_label = None
         crop = self.camera.crop
         if crop.w <= 2200 and crop.h <= 1200:
@@ -917,6 +970,7 @@ class BenchView:
             canvas.screen.blit(ghost, ghost.get_rect(center=self.pointer))
 
     def draw_scene(self, screen):
+        """Layer parts, leads, supply terminals and editing previews."""
         self.draw_parts(screen)
         self.draw_wires(screen)
         self.draw_sources(screen)

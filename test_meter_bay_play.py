@@ -42,6 +42,7 @@ ANSWERS = {5: 0, 10: 1, 15: 2, 17: 0, 18: 1, 20: 2}
 
 
 def filter_peak(hz):
+    """Compute the expected peak voltage of the lab's 1 kΩ, 100 nF low-pass filter."""
     return 2 / hypot(1, tau * hz * 1000 * 100e-9)
 
 
@@ -75,8 +76,11 @@ LAB_RUNS = (
 
 
 class MeterBayPlay(unittest.TestCase):
+    """Drive the measurement lessons through the on-screen controls."""
+
     @classmethod
     def setUpClass(cls):
+        """Create the shared display and load the catalog for simulated clicks."""
         pg.init()
         font.cache_clear()
         cls.surface = pg.display.set_mode(SIZE)
@@ -84,10 +88,12 @@ class MeterBayPlay(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        """Release cached fonts and shut down the test display."""
         font.cache_clear()
         pg.quit()
 
     def click(self, pos):
+        """Advance one frame, hover to refresh targets and send a left click."""
         self.app.advance(0.032)
         self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
         self.app.draw()
@@ -105,6 +111,7 @@ class MeterBayPlay(unittest.TestCase):
         self.assertIsNone(self.game.hint_visit)
 
     def open_bay(self, directory):
+        """Start the workbench with isolated saves and navigate to the Meter Bay map."""
         self.app = Workbench(self.surface, self.catalog, Path(directory))
         self.click((310, 584))
         self.click((850, 35))
@@ -113,6 +120,7 @@ class MeterBayPlay(unittest.TestCase):
         return self.game.bay
 
     def test_one_probe_move_preserves_reference_and_reopens_at_last_real_contact(self):
+        """Keep the reference probe fixed and restore only committed tip positions."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             self.click(STOPS[1])
@@ -148,7 +156,9 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(s.hints, 0)
 
     def test_follow_up_current_coach_tracks_open_links_and_mode_after_a_restart(self):
+        """Match the resumed coach prompt to the link position and meter mode."""
         def coach():
+            """Capture the instruction rendered in the bench's coaching panel."""
             with patch("meter_bay.wrap") as lines:
                 self.app.draw()
             return lines.call_args.args[1]
@@ -193,6 +203,7 @@ class MeterBayPlay(unittest.TestCase):
                     self.click((64, 38))
 
     def test_current_gap_tracks_open_links_and_protects_live_probes(self):
+        """Follow the open jumper and block live ammeter probe moves."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.best = dict.fromkeys(range(1, 14), 3)
@@ -218,6 +229,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(s.history, ["2.50 mA"])
 
     def test_scope_does_not_recommend_swapping_to_a_floating_signal(self):
+        """Avoid recommending a polarity swap that would leave the signal floating."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.best = dict.fromkeys(range(1, 16), 3)
@@ -240,6 +252,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertTrue(s.logged)
 
     def test_guide_resume_faults_and_best_score(self):
+        """Exercise the guide and fault recovery while preserving the best saved rating."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             self.click(STOPS[1])
@@ -276,6 +289,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(self.open_bay(directory).best, {1: 3})
 
     def test_ammeter_explains_the_actual_wiring_fault_before_power_on(self):
+        """Diagnose the specific probe error before allowing current to flow."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.best = dict.fromkeys(range(1, 12), 3)
@@ -311,6 +325,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(s.history, ["2.50 mA"])
 
     def test_resume_two_labs_after_switching_and_reopening(self):
+        """Restore each lab's independent probe setup across navigation and relaunch."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             self.click(STOPS[1])
@@ -344,6 +359,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual((bay.number, bay.session.red, bay.session.black), (1, pad("-"), None))
 
     def test_failed_score_save_preserves_the_quiz_until_retry(self):
+        """Keep the quiz draft until the winning score reaches disk."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 5), 3)))
@@ -360,6 +376,7 @@ class MeterBayPlay(unittest.TestCase):
             replace = Path.replace
 
             def fail_score(path, target):
+                """Deny the score file replacement while allowing draft writes."""
                 if target == bay.path:
                     raise PermissionError
                 return replace(path, target)
@@ -383,11 +400,13 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(bay.drafts.entries)
 
     def test_later_readings_wait_for_their_prerequisites_after_a_score_write_failure(self):
+        """Hide later drafts until their prerequisite scores have been saved."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             replace = Path.replace
 
             def fail_score(path, target):
+                """Simulate unavailable score storage without blocking later draft saves."""
                 if target == bay.path:
                     raise PermissionError
                 return replace(path, target)
@@ -426,6 +445,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
     def test_retry_draft_cleanup_does_not_rewrite_the_saved_score(self):
+        """Retry only the draft removal after the score has already been saved."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             self.click(STOPS[1])
@@ -435,6 +455,7 @@ class MeterBayPlay(unittest.TestCase):
             writes = []
 
             def fail_cleanup(path, target):
+                """Track write order and fail the first draft cleanup attempt."""
                 writes.append(target)
                 if target == bay.drafts.path and len(writes) == 2:
                     raise PermissionError
@@ -450,6 +471,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
     def test_filter_lab_freeze_question_and_hint_cost_survive_restart(self):
+        """Resume a frozen filter measurement and quiz with the original hint cost."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 20), 3)))
@@ -487,6 +509,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
     def test_scope_explains_reversed_tips_and_preserves_hint_after_correction(self):
+        """Retain hint costs after fixing the scope reference and logging the trace."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 16), 3)))
@@ -521,6 +544,7 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertFalse(any(rect.collidepoint(BUTTONS[key]) for rect, _ in bay.c.targets))
 
     def test_inspect_a_wave_while_frozen_and_after_logging(self):
+        """Show the waveform cursor without changing the recorded instrument state."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.best = dict.fromkeys(range(1, 17), 3)
@@ -552,6 +576,7 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertEqual(self.surface.get_at(pos)[:3], pg.Color("#ffc572")[:3])
 
     def test_damaged_or_unsafe_entries_do_not_affect_other_labs_or_unlocks(self):
+        """Isolate bad draft entries from valid attempts and earned progress."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 12), 3)))
@@ -577,6 +602,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertIsNone(bay.session.red)
 
     def test_meter_bay_first_finish_points_to_tutorial_and_keeps_lab_replay(self):
+        """Keep lab replay available when the final destination is the tutorial."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 21), 1)))
@@ -589,6 +615,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(self.game.sandbox_unlocked)
 
     def test_all_labs_and_reload(self):
+        """Complete all twenty labs through the UI and reload their three-star scores."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         bay = self.open_bay(temp.name)

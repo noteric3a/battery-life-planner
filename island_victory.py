@@ -18,6 +18,7 @@ GOLD = "#ffc644"
 
 
 def clamp(t):
+    """Keep an animation fraction between its start and end values."""
     return min(1, max(0, t))
 
 
@@ -90,6 +91,7 @@ def harbor():
 
 
 def backdrop(c, t):
+    """Add the victory lighting to the harbor and scale it to the canvas."""
     scene = harbor().copy()
     glow = pg.Surface(scene.get_size(), pg.SRCALPHA)
     for r in range(139, 0, -4):
@@ -116,6 +118,7 @@ def backdrop(c, t):
 
 
 def sparkle(screen, x, y, size, color):
+    """Paint a small cross-shaped glint from overlapping pixel rectangles."""
     for a, b in ((1, 4), (2, 2), (4, 1)):
         pg.draw.rect(screen, color, (x - a * size, y - b * size, 2 * a * size, 2 * b * size))
 
@@ -126,6 +129,7 @@ def medal(fill, lean):
     image = pg.Surface((124, 124), pg.SRCALPHA)
 
     def points(r):
+        """Generate the alternating outer and inner vertices of a five-point star."""
         return [
             (
                 62 + round(sin(i * pi / 5 + lean * 0.13) * r * (0.49 if i % 2 else 1)),
@@ -165,6 +169,7 @@ def ribbon():
     for sign in (-1, 1):
 
         def fold(color, vertices, sign=sign):
+            """Mirror a colored ribbon fold around the center of the banner."""
             pg.draw.polygon(cloth, color, [(198 + sign * x, y) for x, y in vertices])
 
         fold(INK, [(126, 16), (197, 16), (180, 43), (197, 71), (125, 71)])
@@ -191,6 +196,7 @@ def ribbon():
 
 
 def burst(screen, x, y, age):
+    """Scatter short-lived sparkles around a star as it lands."""
     if not 0 <= age < 0.55:
         return
     progress = age / 0.55
@@ -203,11 +209,13 @@ def burst(screen, x, y, age):
 
 
 def draw_medal(screen, image, x, y, size):
+    """Scale a medal around its center so it stays anchored during the reveal."""
     scaled = pg.transform.scale(image, (size, size))
     screen.blit(scaled, scaled.get_rect(center=(x, y)))
 
 
 def awards(c, rating, t):
+    """Time the landing and glint of each star according to the earned score."""
     for i, (x, y, r) in enumerate(STARS):
         age = t - (FIRST_IMPACT + i * INTERVAL)
         fraction = clamp(rating - i)
@@ -229,10 +237,12 @@ def awards(c, rating, t):
 
 @cache
 def mascot(jumping):
+    """Turn the shark's standing or jumping pose toward the victory display."""
     return pg.transform.flip(sprite(250, jumping), True, False)
 
 
 def celebration(c, t, count, dancer_on_pier):
+    """Synchronize the guide's jumps and confetti with the star landings."""
     # The guide lands on each impact, including a partial star.
     phase = 1 + (t - FIRST_IMPACT) / INTERVAL
     lift = 0
@@ -257,6 +267,7 @@ def celebration(c, t, count, dancer_on_pier):
 
 
 def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
+    """Frame the completed level's results and explain the player's score."""
     for rect, color in [
         ((327, 409, 626, 163), INK),
         ((330, 412, 620, 153), "#497ba0"),
@@ -284,6 +295,7 @@ def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
 
 
 def victory_button(c, x, label, action, primary=False):
+    """Draw a raised result control and register its clickable area."""
     rect = pg.Rect(x, 594, 258 if primary else 136, 48)
     raised, fill, shade = ("#b7ffcd", MINT, "#1d8b74") if primary else ("#91c4e2", "#365b82", "#1f3458")
     face = c.button_face(rect)
@@ -299,6 +311,7 @@ def victory_button(c, x, label, action, primary=False):
 
 
 def draw_victory(g, name, note, *, readings=None, dancer_on_pier=False):
+    """Stage the results reveal or show the final frame immediately in reduced motion."""
     c = g.c
     t = REVEAL if c.reduced_motion else g.time - g.win_started
     backdrop(c, t)

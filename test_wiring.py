@@ -1,3 +1,5 @@
+"""Check physical breadboard connections, valid pin use and saved wiring migration."""
+
 import json
 import tempfile
 import unittest
@@ -8,7 +10,10 @@ from wiring import Nets, TOP_MINUS, TOP_PLUS, Wiring, hole, normalized_wire, pin
 
 
 class BreadboardConnections(unittest.TestCase):
+    """Check physical connectivity and power delivery across board strips."""
+
     def setUp(self):
+        """Power a Pico beside an unconnected LED and TMP117 sensor."""
         catalog = load_catalog()
         self.board = Board(
             {
@@ -25,11 +30,13 @@ class BreadboardConnections(unittest.TestCase):
         self.jump(hole(0, 1, TOP_MINUS), pin_end("U1", "right2"))
 
     def jump(self, a, b):
+        """Add a normalized jumper and return its key for disconnection."""
         wire = normalized_wire(a, b)
         self.board.wiring.wires.add(wire)
         return wire
 
     def test_gpio_led_via_tie_strips_and_center_gap(self):
+        """Verify GPIO current follows connected strips and stops across the center gap."""
         pico_watts = simulate(self.board, default_supplies(), 24)[0].load_w
         # GP15 is at H22. I22 is on its strip. The LED anode is I25.
         self.jump(hole(0, 21, 8), hole(0, 24, 5))
@@ -43,6 +50,7 @@ class BreadboardConnections(unittest.TestCase):
         self.assertEqual(simulate(self.board, default_supplies(), 24)[0].load_w, pico_watts)
 
     def test_i2c_requires_distinct_gpio_on_powered_controller(self):
+        """Require separate data and clock pins on a powered controller."""
         self.jump(pin_end("U1", "right4"), pin_end("U2", "VDD"))
         self.jump(pin_end("U1", "left17"), pin_end("U2", "GND"))
         self.jump(pin_end("U1", "left5"), pin_end("U2", "SDA"))
@@ -57,6 +65,7 @@ class BreadboardConnections(unittest.TestCase):
         self.assertFalse(Nets(self.board, self.board.wiring).powered)
 
     def test_shorts_and_isolated_lower_bus(self):
+        """Keep the lower bus isolated and report a direct supply short."""
         self.jump(hole(0, 1, 11), pin_end("D1", "K"))
         self.jump(pin_end("U1", "left19"), pin_end("D1", "A"))
         self.assertNotIn("D1", Nets(self.board, self.board.wiring).powered)
@@ -67,6 +76,7 @@ class BreadboardConnections(unittest.TestCase):
             simulate(self.board, default_supplies(), 24)
 
     def test_positions_and_rewiring_round_trip(self):
+        """Restore physical placement and jumpers, rejecting corrupt endpoints."""
         self.jump(pin_end("U1", "left19"), pin_end("D1", "A"))
         self.jump(hole(0, 0, TOP_MINUS), pin_end("D1", "K"))
         with tempfile.TemporaryDirectory() as directory:
@@ -82,6 +92,7 @@ class BreadboardConnections(unittest.TestCase):
                 read_board(file)
 
     def test_old_board_switches_migrate_without_new_loads(self):
+        """Preserve disabled loads when converting legacy switches to wiring."""
         self.board["D1"].ground = False
         self.board["U2"].positive = False
         self.board.wiring = Wiring.from_parallel(self.board)
@@ -90,12 +101,14 @@ class BreadboardConnections(unittest.TestCase):
         self.assertEqual(Wiring.decode(encoded, self.board).positions, self.board.wiring.positions)
 
     def test_footprints_cannot_overlap_or_run_off_the_board(self):
+        """Reject overlaps and edge overhangs while allowing another board."""
         layout = self.board.wiring
         for at in ((0, 3, 2), (0, 29, 2), (0, 2, 8)):
             self.assertFalse(layout.fits(self.board, "pico", at))
         self.assertTrue(layout.fits(self.board, "pico", (1, 1, 2)))
 
     def test_controller_variants_drive_only_output_capable_pins(self):
+        """Distinguish output-capable GPIOs from input-only pins on each controller."""
         catalog = load_catalog()
         variants = [
             ("Arduino Nano Classic", "right0", "left9"),  # D12 and analog-only A6
@@ -112,6 +125,7 @@ class BreadboardConnections(unittest.TestCase):
             self.assertIn("D1", Nets(self.board, self.board.wiring).powered)
 
     def test_replace_sensor_footprint_disconnects_matching_wires(self):
+        """Disconnect sensor leads when the replacement changes its footprint."""
         self.jump(pin_end("U1", "left5"), pin_end("U2", "SDA"))
         self.jump(pin_end("U1", "left6"), pin_end("U2", "SCL"))
         self.jump(pin_end("U1", "right4"), pin_end("U2", "VDD"))
@@ -121,6 +135,7 @@ class BreadboardConnections(unittest.TestCase):
         self.assertNotIn("U2", Nets(self.board, self.board.wiring).signal_ready)
 
     def test_removing_part_keeps_hole_terminated_jumpers(self):
+        """Retain loose hole-to-hole wires when deleting the sensor."""
         self.jump(pin_end("U1", "left5"), pin_end("U2", "SDA"))
         loose = self.jump(hole(0, 24, 2), hole(0, 2, 10))
         self.board.wiring.forget("U2")

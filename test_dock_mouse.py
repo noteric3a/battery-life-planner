@@ -8,12 +8,16 @@ from wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 
 
 class DockMouseTests(unittest.TestCase):
+    """Follow the dock tutorial with pointer input alone."""
+
     @classmethod
     def setUpClass(cls):
+        """Share the campaign's mouse test display and register its cleanup."""
         play.CampaignChecks.setUpClass()
         cls.addClassCleanup(play.CampaignChecks.tearDownClass)
 
     def setUp(self):
+        """Start the dock lesson with a component selected for placement."""
         session = play.CampaignChecks()
         self.addCleanup(session.doCleanups)
         session.setUp()
@@ -25,6 +29,7 @@ class DockMouseTests(unittest.TestCase):
         self.click(card(self.g, 1).center)
 
     def test_cancel_conflicting_placement_and_loose_wire(self):
+        """Recover from an occupied bay and a canceled jumper without moving either part."""
         g = self.g
         self.click(block(2).center)
         self.assertIsNotNone(g.indication)
@@ -43,6 +48,7 @@ class DockMouseTests(unittest.TestCase):
         self.assertEqual(g.slots, [2, 8])
 
     def test_body_miss_points_to_the_guided_pin_and_preserves_the_first_end(self):
+        """Preserve the loose lead and guide a missed part click back to the target pin."""
         g = self.g
         self.click(block(8).center)
         self.click(point(g.pins["+"]))
@@ -57,6 +63,7 @@ class DockMouseTests(unittest.TestCase):
         self.assertEqual(g.dock.next_step().pin, "R2")
 
     def test_supply_terminals_start_and_finish_jumpers_on_real_rail_holes(self):
+        """Resolve clicks on the supply symbols to physical holes at either jumper end."""
         g = self.g
         self.click(block(8).center)
         self.click((1100, 740))  # Skip undo practice and tracing.
@@ -76,6 +83,7 @@ class DockMouseTests(unittest.TestCase):
         self.assertEqual(len(g.wires), 3)
 
     def test_hand_meter_reads_the_supply_terminals_without_adding_wires(self):
+        """Touch both supply symbols with the meter while leaving the wiring unchanged."""
         g = self.g
         g.begin(5)
         self.click((837, 35))

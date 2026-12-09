@@ -25,6 +25,8 @@ DISCRETE = LEDS | {"resistor"}
 
 @dataclass(frozen=True)
 class Branch:
+    """Describe a series path with its total resistance and LED voltage drop."""
+
     source: tuple
     members: tuple
     leds: tuple
@@ -33,6 +35,7 @@ class Branch:
     off: bool = False
 
     def loads(self, board, voltage):
+        """Allocate the shared branch current and individual voltage drops to parts."""
         if self.off:
             return {
                 ref: replace(
@@ -70,6 +73,7 @@ class Branch:
 
 
 def resolve_branches(board, nets):
+    """Find correctly polarized paths to ground or a sinking output."""
     # Each edge records polarity in the direction of traversal. Resistors are reversible.
     edges = defaultdict(list)
     for r, socket in board.items():
@@ -104,6 +108,7 @@ def resolve_branches(board, nets):
 
 
 def trace(edges, edge, boundaries):
+    """Follow a series chain to a boundary, rejecting forks and cycles."""
     path, visited = [], set()
     while edge[0] not in visited:
         ref, dest, _ = edge

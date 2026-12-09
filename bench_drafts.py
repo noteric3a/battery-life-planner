@@ -9,6 +9,7 @@ from wiring import valid_hole
 
 
 def _probe(value):
+    """Restore a tip only if its saved hole belongs to the lab board."""
     if value is None:
         return None
     if not isinstance(value, list) or not valid_hole(value) or value[1] != 0:
@@ -17,6 +18,7 @@ def _probe(value):
 
 
 def _apply(s, row):
+    """Validate and replay a saved setup against the current measurement task."""
     if not isinstance(row, dict) or row.keys() != s.initial.keys():
         raise ValueError("Invalid instrument settings")
     for key in ("linked", "powered", "frozen", "tried_hint"):
@@ -72,7 +74,10 @@ def restore(number, data):
 
 
 class LabDrafts:
+    """Store unfinished measurement sessions separately from earned scores."""
+
     def __init__(self, path, unlocked):
+        """Load replayable drafts and keep unearned labs hidden until unlocked."""
         self.path = path
         self.entries = {}
         self._locked = {}
@@ -97,16 +102,19 @@ class LabDrafts:
         self.unlock_through(unlocked)
 
     def unlock_through(self, current):
+        """Reveal saved attempts up to the furthest available lab."""
         for number in tuple(self._locked):
             if number <= current:
                 self.entries[number] = self._locked.pop(number)
 
     def open(self, number):
+        """Resume the saved phase or start a fresh experiment at the bench."""
         if number in self.entries:
             return restore(number, self.entries[number])
         return Experiment(number), "bench"
 
     def save(self, s, screen):
+        """Keep changed attempts and discard drafts for finished or untouched labs."""
         record = None
         current = s.settings()
         if screen != "win" and (s.previous or s.logged or current != s.initial):
@@ -121,4 +129,5 @@ class LabDrafts:
         self.flush()
 
     def flush(self):
+        """Write visible and locked drafts together and remember failed writes."""
         self.error = not write_progress(self.path, {**self._locked, **self.entries})

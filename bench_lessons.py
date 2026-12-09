@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Rig:
+    """Describe the components, connections and excitation for a bench experiment."""
+
     points: str
     resistors: tuple
     links: tuple
@@ -17,6 +19,8 @@ class Rig:
 
 @dataclass(frozen=True)
 class Task:
+    """Specify a measurement the player must make on the rig."""
+
     mode: str
     pair: str
     goal: str
@@ -28,6 +32,8 @@ class Task:
 
 @dataclass(frozen=True)
 class Question:
+    """Ask the player to interpret the measurements they recorded."""
+
     prompt: str
     options: tuple[str, str, str]
     answer: int
@@ -36,6 +42,8 @@ class Question:
 
 @dataclass(frozen=True)
 class Lab:
+    """Group the apparatus, measurements and closing question for one lesson."""
+
     title: str
     intro: str
     rig: Rig
@@ -44,15 +52,18 @@ class Lab:
 
 
 def loop(ohms=1000, *, gap="", **kwargs):
+    """Build a single-resistor circuit with an optional break for an ammeter."""
     return Rig("AB", (("A", "B", ohms),), tuple(w for w in ("+A", "B-") if w != gap), gap, **kwargs)
 
 
 def divider(r1, r2, *, gap="", **kwargs):
+    """Put two resistors in series with a shared test point at B."""
     links = tuple(w for w in ("+A", "C-") if w != gap)
     return Rig("ABC", (("A", "B", r1), ("B", "C", r2)), links, gap, **kwargs)
 
 
 def parallel(r1, r2, gap=""):
+    """Connect two branches across the rails, omitting the requested link."""
     links = tuple(w for w in ("+A", "B-", "AD", "BE") if w != gap)
     return Rig("ABDE", (("A", "B", r1), ("D", "E", r2)), links, gap)
 

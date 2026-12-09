@@ -42,6 +42,7 @@ MARKS = {
 
 
 def stamp(s, label, x, y, ink=SHINE):
+    """Paint each glyph directly onto the component's pixel grid."""
     for i, char in enumerate(label):
         for j, row in enumerate(MARKS[char]):
             for k in range(3):
@@ -50,6 +51,7 @@ def stamp(s, label, x, y, ink=SHINE):
 
 
 def chip(s, label, tint, power, pins=14):
+    """Draw a pin package with a stamped device name and a power indicator."""
     contacts = (7, 19, 32, 44) if pins == 8 else range(9, 48, 6)
     for x in contacts:
         s.fill(STEEL, (x, 0, 4, 18))
@@ -64,6 +66,7 @@ def chip(s, label, tint, power, pins=14):
 
 
 def chip_label(m):
+    """Choose the short marking that fits on this chip package."""
     if m.op in ("COPY", "MASK"):
         return "MCU"
     return m.op or {"D flip-flop": "DFF", "Op-amp": "AMP"}[m.label]
@@ -111,6 +114,7 @@ def draw_chip(screen, module, contacts, rect, active):
 
 
 def lamp(s, art, lit):
+    """Shade the LED lens and add highlights appropriate to its color and state."""
     edge, glass, high = {
         "green_led": ("#0a573d", "#209862", "#72ff99"),
         "blue_led": ("#173b85", "#2879ce", "#82e9ff"),
@@ -131,6 +135,7 @@ def lamp(s, art, lit):
 
 
 def resistor(s, value):
+    """Draw the axial leads, resistor body and value-specific bands."""
     s.fill(STEEL, (1, 8, 52, 3))
     s.fill(SHINE, (1, 8, 52, 1))
     for box, color in (
@@ -151,6 +156,7 @@ def button_offset(i, count):
 
 
 def switches(s, bits):
+    """Place each button face at the height corresponding to its pressed state."""
     for i, value in enumerate(bits):
         x = 27 + button_offset(i, len(bits))
         s.fill(DARK, (x - 8, 1, 16, 16))
@@ -165,6 +171,7 @@ def switches(s, bits):
 
 @cache
 def pixel_part(m, state=(), scale=1):
+    """Render a component in the specified state and scale its pixel artwork."""
     if scale != 1:
         return pg.transform.scale_by(pixel_part(m, state), scale)
     s = pg.Surface((54, 18), pg.SRCALPHA)
@@ -217,6 +224,7 @@ def pixel_part(m, state=(), scale=1):
 
 
 def icon_state(g, m):
+    """Collect the live pin or switch values that affect the component's appearance."""
     if m.led:
         state = (g.is_lit(m.pins[0]),)
     elif m.label.startswith("Button"):
@@ -231,4 +239,5 @@ def icon_state(g, m):
 
 
 def icon(g, m, scale=1):
+    """Return the scaled component sprite for the current board state."""
     return pixel_part(m, icon_state(g, m), scale)

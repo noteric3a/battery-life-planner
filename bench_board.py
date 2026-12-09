@@ -29,15 +29,18 @@ POSITIVE, RETURN, JUMPER = "#c53f36", "#196bab", "#158467"
 
 
 def pad(name):
+    """Resolve a labeled test point to its hole on the lab board."""
     return hole(0, *PADS[name])
 
 
 def contact(pos):
+    """Find the board contact under the pointer, if any."""
     return island_board.contact(pos, 0)
 
 
 @cache
 def _part(ohms, capacitance):
+    """Scale a banded resistor or a capacitance-coded sprite for the bench."""
     if capacitance:
         sprite, _ = component_image("capacitor", False, capacitance_nf=round(capacitance * 1e9))
     else:
@@ -47,6 +50,7 @@ def _part(ohms, capacitance):
 
 
 def _component(c, a, b, value, capacitor=False, hidden=False):
+    """Draw a part and return its flow paths, keeping capacitor plates separate."""
     # Stagger the legs on a shared strip so each part gets its own pair of holes.
     left, right = sorted((PADS[a][0], PADS[b][0]))
     row = 2 if left == PADS["A"][0] else 3
@@ -90,6 +94,7 @@ def _component(c, a, b, value, capacitor=False, hidden=False):
 
 
 def _link(c, link, opened):
+    """Draw a jumper or dashed gap and orient its path from the first pad to the second."""
     a, b = link
     if a in "+-" or b in "+-":
         rail, other = (a, b) if a in "+-" else (b, a)
@@ -121,6 +126,7 @@ def _link(c, link, opened):
 
 
 def _supply(c, rig, powered, frequency):
+    """Label the rails with the source settings and show whether power is on."""
     for rail, color in (("+", POSITIVE), ("-", RETURN)):
         y = point(pad(rail))[1]
         pg.draw.line(c.screen, color if powered else "#85878a", (18, y), (70, y), 5)
@@ -135,12 +141,14 @@ def _supply(c, rig, powered, frequency):
 
 
 def _probe(screen, tip, red, marked):
+    """Draw one angled probe and return its lead endpoints for the flow animation."""
     x, y = point(tip)
     dx = -1 if red else 1
     dy = 1 if y < 240 or 395 < y < 550 else -1
     body, shine = ("#e03534", "#ff9481") if red else ("#141b2a", "#657086")
 
     def along(n, offset=0):
+        """Offset a point along and across the probe shaft in screen pixels."""
         return x + round(n - 0.6 * offset) * dx, y + round(n * 0.6 + offset) * dy
 
     # The metal point touches the edge of the pad, leaving its letter readable.
@@ -182,6 +190,7 @@ def current_edges(links, start, end):
 
 
 def _flow(c, s, reading, paths, probes, t):
+    """Animate the active paths and return the legend for this measurement."""
     # Only a current meter closes a gap. A powered voltmeter or scope is a spectator.
     valid = reading is not None and not reading.error and reading.value not in (None, 0)
     test = not s.powered and s.mode == "Ω" and valid
@@ -237,6 +246,7 @@ def connected_pads(s, hover):
 
 
 def _contact_label(screen, hover, names):
+    """Show the hovered hole and any test points connected to it."""
     location = address(hover).split(" / ")[-1]
     group = "  =  ".join(names).replace("-", "−") or "unused"
     image = font(15).render(f"{location}   ·   {group}", True, MINT if names else WHITE)
@@ -246,6 +256,7 @@ def _contact_label(screen, hover, names):
 
 
 def draw_bench(c, s, reading, highlight, pointer, t):
+    """Render the rig, probes and connected strips, then return the flow legend."""
     rig = s.rig
     screen = c.screen
     screen.blit(plastic(), BOARD)

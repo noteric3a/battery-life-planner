@@ -12,11 +12,13 @@ MASK, METAL, EDGE, COPPER = "#20272a", "#b9c7c8", "#778c91", "#dcb66e"
 
 
 def silkscreen(surface, text, center, size=10, color="#e5eee4"):
+    """Center a printed label on the component surface."""
     image = font(size).render(text, True, color)
     surface.blit(image, image.get_rect(center=center))
 
 
 def chip(surface, rect, label):
+    """Draw an IC package with edge pins and a part marking."""
     x, y, w, h = rect
     for dx in range(4, w-2, 5):
         pg.draw.rect(surface, METAL, (x+dx, y-3, 2, h+6))
@@ -28,6 +30,7 @@ def chip(surface, rect, label):
 
 
 def usb(surface, x, y, width, height):
+    """Shade the connector shell and its raised metal edge."""
     pg.draw.rect(surface, EDGE, (x-2, y, width+4, height), border_radius=3)
     pg.draw.rect(surface, METAL, (x, y, width, height-3))
     for offset in (5, width-11):
@@ -36,18 +39,21 @@ def usb(surface, x, y, width, height):
 
 
 def switch(surface, x, y, label):
+    """Draw a push button and print its function below it."""
     pg.draw.rect(surface, METAL, (x-12, y-9, 24, 18))
     pg.draw.circle(surface, MASK, (x,y), 7)
     silkscreen(surface, label, (x, y+18), 8)
 
 
 def pads(surface, x, y, count):
+    """Space a row of copper pads along the header."""
     for i in range(count):
         pg.draw.circle(surface, COPPER, (x+i*15,y), 5)
         pg.draw.circle(surface, MASK, (x+i*15,y), 2)
 
 
 def pico(surface, key):
+    """Draw the selected Pico variant and its mounting holes."""
     usb(surface, 53, 2, 54, 38)
     switch(surface, 49, 98, "BOOTSEL")
     chip(surface, (60, 161, 40, 40), "RP2350" if key == "pico2" else "RP2040")
@@ -72,6 +78,7 @@ def pico(surface, key):
 
 
 def nano(surface):
+    """Draw the Nano USB socket, controller and programming header."""
     usb(surface, 41, 3, 72, 65)
     # The square ATmega package is mounted at 45 degrees.
     package = pg.Surface((56, 56), pg.SRCALPHA)
@@ -88,6 +95,7 @@ def nano(surface):
 
 
 def esp32(surface):
+    """Draw the ESP32 radio module, controls and USB connector."""
     pg.draw.rect(surface, MASK, (39, 2, 130, 184))
     trace = [(48,41),(48,12),(59,12),(59,29),(73,29),(73,12),(88,12),(88,29),
              (104,29),(104,12),(119,12),(119,29),(135,29),(135,12),(151,12),(151,43)]
@@ -105,6 +113,7 @@ def esp32(surface):
 
 
 def pin_positions(key):
+    """Interpolate header pad centers between the board's end pins."""
     board = BOARDS[key]
     start, stop = board["rows"]
     count = len(board["left"])
@@ -113,6 +122,7 @@ def pin_positions(key):
 
 @cache
 def board_art(key, powered=True):
+    """Render the board and its headers with the current power indication."""
     board = BOARDS[key]
     width = board["width"]
     surface = pg.Surface((width, HEIGHT), pg.SRCALPHA)

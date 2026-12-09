@@ -24,32 +24,40 @@ NAMES = {word.casefold() for name in (BALLERINA, SHARK) for word in (name, *name
 
 
 class CoveGuideChecks(unittest.TestCase):
+    """Verify which guide appears as the player crosses regions."""
+
     @classmethod
     def setUpClass(cls):
+        """Initialize the shared display and drop fonts from earlier Pygame sessions."""
         pg.init()
         font.cache_clear()
         cls.screen = pg.display.set_mode(SIZE)
 
     @classmethod
     def tearDownClass(cls):
+        """Release cached fonts before shutting down the test display."""
         font.cache_clear()
         pg.quit()
 
     def setUp(self):
+        """Start an isolated campaign with still frames for repeatable comparisons."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.game = Campaign(Console(self.screen), temp.name, lambda: None)
         self.game.c.reduced_motion = True
 
     def assert_guide(self, expected):
+        """Check that the visible name belongs only to the expected island guide."""
         # Capture the rendered strings, including centered labels and split names.
         labels = []
 
         @cache
         def record_font(size, pixel=False):
+            """Wrap the real typeface to observe names without changing text rendering."""
             face = font(size, pixel)
 
             def render(text, *args):
+                """Collect guide names as they are painted and return the original text image."""
                 if str(text).casefold() in NAMES:
                     labels.append(text.casefold())
                 return face.render(text, *args)
@@ -69,6 +77,7 @@ class CoveGuideChecks(unittest.TestCase):
         self.assertEqual(set(" ".join(labels).split()), set(expected.casefold().split()), self.game.mode)
 
     def test_map_guide_tracks_the_selected_island(self):
+        """Switch islands repeatedly to catch a stale guide on the map."""
         g = self.game
         for island, name in ((0, SHARK), (2, BALLERINA), (1, SHARK), (2, BALLERINA), (3, SHARK)):
             with self.subTest(island=island):
@@ -76,12 +85,14 @@ class CoveGuideChecks(unittest.TestCase):
                 self.assert_guide(name)
 
     def test_datasheet_tick_reads_latest_input_even_before_redraw(self):
+        """Change data and clock it in one frame without affecting the player's circuit."""
         g = self.game
         g.begin(20)
         g.teach()
         g.datasheet()
 
         def click(x, y):
+            """Send a press without redrawing so input order can be tested within a frame."""
             g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(x, y), button=1))
 
         g.draw()
@@ -103,10 +114,12 @@ class CoveGuideChecks(unittest.TestCase):
         self.assertFalse(any(g.example.bits.values()) or any(g.bits.values()))
 
     def test_lighthouse_wiring_pages_share_one_hint_and_can_be_reviewed_after_restart(self):
+        """Review a multi-page hint after resuming and charge only for newly opened hints."""
         g = self.game
         g.begin(20)
 
         def click(x, y):
+            """Refresh the current dialogue targets before pressing one of its controls."""
             g.draw()
             g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(x, y), button=1))
 
@@ -143,6 +156,7 @@ class CoveGuideChecks(unittest.TestCase):
         self.assertEqual((g.hints, g.rating), (2, 1))
 
     def test_lesson_scenery_follows_the_stop_and_respects_reduced_motion(self):
+        """Check the lesson backdrop against the stop and freeze it under reduced motion."""
         g = self.game
         g.visit(3)
         for level, coast in (
@@ -167,6 +181,7 @@ class CoveGuideChecks(unittest.TestCase):
                 self.assertEqual(hash(pg.image.tobytes(self.screen, "RGB")), before)
 
     def test_guide_follows_level_even_when_entered_from_another_map(self):
+        """Enter levels from a different island and check that the local guide appears."""
         g = self.game
         for level in (*LAGOON, *COVE, *MEMORY, PIER_LABS[0]):
             with self.subTest(level=level):
@@ -186,13 +201,16 @@ class CoveGuideChecks(unittest.TestCase):
                     self.assert_guide(BALLERINA)
 
     def test_pointer_and_victory_art_change_at_chip_cove(self):
+        """Compare guide artwork in fault and victory scenes across chapter boundaries."""
         g = self.game
 
         def victory():
+            """Fingerprint the mascot area without including the rest of the results screen."""
             # Compare the same area of the pier after the stars have landed.
             return hash(pg.image.tobytes(self.screen.subsurface((10, 365, 300, 290)), "RGB"))
 
         def portraits(level):
+            """Exercise both the fault pointer and the victory portrait for a given stop."""
             g.begin(level)
             g.indicate(hole(0, 5, 3), "Here")
             self.assert_guide(BALLERINA if level in COVE + MEMORY else SHARK)
@@ -213,6 +231,7 @@ class CoveGuideChecks(unittest.TestCase):
         self.assertEqual(lagoon, victory())
 
     def test_pointer_reverses_direction_and_leaves_the_contact_clear(self):
+        """Keep the highlighted socket unobstructed when the guide switches sides."""
         c = self.game.c
         for x, side in ((215, 1), (780, -1)):
             with self.subTest(x=x):
@@ -227,11 +246,13 @@ class CoveGuideChecks(unittest.TestCase):
                 self.assertFalse(any(pg.image.tobytes(c.screen.subsurface(area), "RGB")))
 
     def test_dance_respects_reduced_motion(self):
+        """Compare timed frames and pose selections with and without reduced motion."""
         g = self.game
         g.begin(15)
         g.tell()
 
         def scene(seconds):
+            """Capture the rendered scene at a specified point in the dance."""
             g.time = seconds
             g.draw()
             return pg.image.tobytes(self.screen, "RGB")

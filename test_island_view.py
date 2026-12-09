@@ -13,28 +13,36 @@ from wiring import hole
 
 
 class CloseUpTests(unittest.TestCase):
+    """Check that zooming preserves the intended board contact."""
+
     @classmethod
     def setUpClass(cls):
+        """Reuse the campaign display for mouse and viewport checks."""
         play.CampaignChecks.setUpClass()
         cls.addClassCleanup(play.CampaignChecks.tearDownClass)
 
     def setUp(self):
+        """Open a fresh test campaign and reuse its board click helper."""
         self.t = play.CampaignChecks()
         self.addCleanup(self.t.doCleanups)
         self.t.setUp()
         self.click = self.t.click
 
     def send(self, kind, **attrs):
+        """Deliver a synthetic input event through the application dispatcher."""
         self.t.app.event(pg.event.Event(kind, **attrs))
 
     def move(self, pos, buttons=(0, 0, 0)):
+        """Position the pointer with the selected mouse buttons held."""
         self.send(pg.MOUSEMOTION, pos=pos, buttons=buttons, rel=(0, 0))
 
     def zoom(self, anchor, amount):
+        """Scroll over a chosen board position to exercise cursor anchoring."""
         self.move(anchor)
         self.send(pg.MOUSEWHEEL, x=0, y=amount)
 
     def test_cursor_anchor_and_outermost_pixels_stay_inside_board(self):
+        """Keep the anchor stable and every sampled edge pixel inside the breadboard."""
         view = BoardView()
         for pos in (BOARD.center, BOARD.topleft, (BOARD.right - 1, BOARD.bottom - 1), point(hole(0, 3, 3))):
             view.cursor = pos
@@ -46,6 +54,7 @@ class CloseUpTests(unittest.TestCase):
             self.assertEqual(view.crop, BOARD)
 
     def test_chip_legs_land_on_the_labeled_holes_on_both_banks(self):
+        """Align chip pins and bodies with physical socket centers across both banks."""
         columns = [point(hole(0, col, 3))[0] for col in range(30)]
         self.assertEqual(columns, [columns[0] + 25 * i for i in range(30)])
         g = self.t.g
@@ -71,6 +80,7 @@ class CloseUpTests(unittest.TestCase):
                     )
 
     def test_zoomed_gate_preview_matches_placement_and_pin_clicks(self):
+        """Match a magnified gate preview to its final footprint and clickable pins."""
         s = self.t.open_sandbox()
         for slot, row, key in ((1, 3, "and"), (7, 6, "nand")):
             self.zoom(block(slot).center, 5)
@@ -95,6 +105,7 @@ class CloseUpTests(unittest.TestCase):
             self.click((830, 695))
 
     def test_pan_with_a_loose_wire_and_fit_to_finish(self):
+        """Pan with a jumper in progress and complete it after fitting the board."""
         g = self.t.g
         g.begin(1)
         g.place_all()
@@ -120,6 +131,7 @@ class CloseUpTests(unittest.TestCase):
         self.assertEqual(len(g.wires), 1)
 
     def test_find_the_tutorial_rail_without_canceling_the_first_end(self):
+        """Reveal the guided supply contact without losing the first lead or a star."""
         g = self.t.g
         g.begin(0)
         g.dock.skip_setup()
@@ -135,6 +147,7 @@ class CloseUpTests(unittest.TestCase):
         self.assertEqual(g.hints, 0)
 
     def test_scaled_drop_and_reading_survive_zoom_and_focus_loss(self):
+        """Retain dropped parts and probe readings across zoom and interrupted gestures."""
         s = self.t.open_sandbox()
         self.click((800, 109))
         self.zoom(block(2).center, 4)
@@ -159,6 +172,7 @@ class CloseUpTests(unittest.TestCase):
         self.assertEqual((s.snapshot(), s.path.read_bytes()), before)
 
     def test_cross_board_badge_and_mouse_only_removal(self):
+        """Follow a jumper between boards and exercise mouse-only removal and recovery."""
         s = self.t.open_sandbox()
         self.click((900, 694))
         self.assertGreater(s.view.zoom, 1)
@@ -177,6 +191,7 @@ class CloseUpTests(unittest.TestCase):
         self.assertIn(wire, s.wires)
 
     def test_short_outside_the_close_up_is_visible_and_repairable(self):
+        """Reveal a fault outside the zoomed region so its jumper can be removed."""
         s = self.t.open_sandbox()
         for pin in ("+", "-"):
             self.click(point(s.pins[pin]))

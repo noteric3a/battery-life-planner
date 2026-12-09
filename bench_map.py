@@ -55,6 +55,7 @@ CHAPTERS = (
 
 @cache
 def _bay():
+    """Crop and tint the island artwork to fit the Meter Bay map."""
     island = pg.image.load(ASSETS / "island.png").convert()
     bay = pg.transform.scale(island.subsurface((22, 31, 1290, 974)), MAP.size)
     bay.fill("#b0c3f2", special_flags=pg.BLEND_RGB_MULT)
@@ -62,6 +63,7 @@ def _bay():
 
 
 def _route(screen, best):
+    """Draw dotted paths and highlight routes from completed labs."""
     for index, following in pairwise(STOPS):
         x, y = STOPS[index]
         u, v = STOPS[following]
@@ -82,6 +84,7 @@ def _route(screen, best):
 
 
 def _sign(c, chapter, start):
+    """Place a chapter sign beside its first lab."""
     title, unit, color = chapter
     x, y = STOPS[start]
     width = font(15, True).size(title)[0] + 56
@@ -99,11 +102,13 @@ def _sign(c, chapter, start):
 
 
 def _resume_badge(screen, x, y):
+    """Mark an unfinished lab with a small play symbol."""
     pg.draw.circle(screen, DEEP, (x, y), 10)
     pg.draw.polygon(screen, MINT, ((x - 3, y - 5), (x - 3, y + 5), (x + 5, y)))
 
 
 def _stop(c, index, title, best, current, focus, choose, t):
+    """Draw a lab marker and make it selectable when unlocked."""
     x, y = STOPS[index]
     unlocked = index <= current or index in best
     fill = "#d85b1e" if unlocked else "#405773"
@@ -132,6 +137,7 @@ def _stop(c, index, title, best, current, focus, choose, t):
 
 
 def draw_bay_map(c, lessons, best, focus, current, resume, choose, t, draw_destination):
+    """Render the lab trail, saved attempts and selected destination."""
     c.screen.blit(_bay(), MAP)
     _route(c.screen, best)
     for row, chapter in enumerate(CHAPTERS):

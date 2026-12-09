@@ -32,6 +32,7 @@ CATEGORIES = ("All", "Boards", "Sensors", "LEDs", "Passives", "Modules", "Displa
 
 
 def home(app):
+    """Present the planner, saved project, tutorials and adventure launch options."""
     c = app.canvas
     c.box((96, 172, 1088, 464), PANEL, LINE)
     c.text("Breadboard lab", 154, 236, 31, WHITE, True)
@@ -51,6 +52,7 @@ def home(app):
 
 
 def category(part):
+    """Group a component by its footprint and catalog metadata."""
     if part.art in LOGIC:
         return "Logic"
     if part.art in BOARDS:
@@ -63,11 +65,13 @@ def category(part):
 
 
 def title(name, part):
+    """Expand abbreviated LED names to include their visible color."""
     return {"led": "Red LED WP7113ID", "green_led": "Green LED WP7113GD"}.get(part.art, name)
 
 
 @lru_cache(maxsize=128)
 def part_icon(art, ohms, capacitance_nf, size):
+    """Fit a cropped component sprite into the library icon area."""
     image, _ = component_image(art, True, ohms=ohms, capacitance_nf=capacitance_nf)
     sprite = image.subsurface(image.get_bounding_rect())
     bounds = sprite.get_rect().fit(pg.Rect((0, 0), size))
@@ -75,11 +79,13 @@ def part_icon(art, ohms, capacitance_nf, size):
 
 
 def draw_part_icon(c, part, rect):
+    """Center a value-specific part image in the library row."""
     image = part_icon(part.art, part.ohms, part.capacitance_nf, rect.size)
     c.screen.blit(image, image.get_rect(center=rect.center))
 
 
 def search_text(text):
+    """Normalize symbols and punctuation for component searches."""
     return (
         text.casefold()
         .replace("²", "2")
@@ -92,6 +98,7 @@ def search_text(text):
 
 
 def part_keywords(name, part):
+    """Index names, aliases, categories and part-specific search terms."""
     words = [name, title(name, part), *part.aliases, category(part), part.basis]
     if part.art == "resistor":
         words.append(f"{part.ohms:.0f} ohm")
@@ -105,6 +112,7 @@ def part_keywords(name, part):
 
 
 def filtered_parts(app):
+    """Apply the selected category and search query to the catalog."""
     query = search_text(app.search.get_text())
     gate = query.upper() if query.upper() in OPERATIONS else None
     items = [
@@ -120,6 +128,7 @@ def filtered_parts(app):
 
 
 def logic_pinout(app):
+    """Show chip contacts, current logic states and the device datasheet link."""
     c, ref, nets = app.canvas, app.pin_ref, app.bench.nets
     profile = app.board[ref].profile
     art = profile.art
@@ -168,6 +177,7 @@ def logic_pinout(app):
 
 
 def catalog(app):
+    """Draw the current page of parts and return the hovered entry."""
     c = app.canvas
     items = filtered_parts(app)
     c.box(CATALOG_RECT, PANEL, LINE)
@@ -243,6 +253,7 @@ def edit_icon(label):
 
 
 def edit_toolbar(app):
+    """Arrange the editor actions and indicate active box selection."""
     edits = app.edits
     actions = (
         ("Rotate", edits.rotate),
@@ -259,6 +270,7 @@ def edit_toolbar(app):
 
 
 def tool_button(app, button, label, action, selected=False):
+    """Draw an editing icon and show its action name on hover."""
     c = app.canvas
     hover = button.collidepoint(app.bench.pointer)
     c.box(button.move(0, 2), INK)
@@ -275,6 +287,7 @@ def tool_button(app, button, label, action, selected=False):
 
 
 def board_tools(app):
+    """Offer controls to add or remove boards, zoom and fit the workspace."""
     c, bench = app.canvas, app.bench
     c.button((696, 690, 87, 34), "+ Rails", bench.add_board)
     if bench.panels:
@@ -286,6 +299,7 @@ def board_tools(app):
 
 
 def board_selector(app, x, y):
+    """Navigate adjacent pages using their actual board numbers."""
     c, bench = app.canvas, app.bench
     pages = sorted(bench.panels)
     if not pages:
@@ -300,6 +314,7 @@ def board_selector(app, x, y):
 
 
 def meter(c, y, name, value, fraction):
+    """Display a labeled reading with a twelve-segment relative scale."""
     c.text(name, 1014, y, 13, MUTED)
     c.text(value, 1133, y, 13, WHITE)
     for i in range(12):
@@ -307,6 +322,7 @@ def meter(c, y, name, value, fraction):
 
 
 def sidebar(app, hover):
+    """Show library filters and specifications for the part under review."""
     c = app.canvas
     c.box((992, 178, 264, 451), PANEL, LINE)
     c.text("Library", 1007, 185, 13, MINT, True)
@@ -375,6 +391,7 @@ def sidebar(app, hover):
 
 
 def rail_state(app, lower):
+    """Describe the selected rail pair's voltage and return connection."""
     nets, page = app.bench.nets, app.bench.page
     row = LOWER_PLUS if lower else TOP_PLUS
     positive = nets.root(("bus", page, row))
@@ -390,10 +407,12 @@ def rail_state(app, lower):
 
 @lru_cache(maxsize=1)
 def rail_preview():
+    """Scale the molded breadboard for the supply configuration preview."""
     return pg.transform.smoothscale(molded_board(), (640, 315))
 
 
 def supplies_screen(app):
+    """Show rail connections and controls for the active board's outputs."""
     c, bench = app.canvas, app.bench
     c.text("Power supplies", 24, 125, 20, WHITE, True)
     c.button((1084, 115, 172, 36), "<  Workbench", app.back)
@@ -470,6 +489,7 @@ def supplies_screen(app):
 
 
 def next_feed(layout, page, lower):
+    """Suggest an unused supply identifier for the selected board and rails."""
     index = 1
     while f"S{index}" in layout.feeds:
         index += 1

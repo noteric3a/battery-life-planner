@@ -18,8 +18,11 @@ from sandbox_library import card
 
 
 class IslandDragTests(unittest.TestCase):
+    """Check accepted and canceled part moves through pointer gestures."""
+
     @classmethod
     def setUpClass(cls):
+        """Initialize the display, fonts and component catalog used by drag tests."""
         pg.init()
         font.cache_clear()
         cls.surface = pg.display.set_mode(SIZE)
@@ -27,10 +30,12 @@ class IslandDragTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        """Clear the font cache before closing Pygame."""
         font.cache_clear()
         pg.quit()
 
     def setUp(self):
+        """Launch a campaign with fresh save files for each drag scenario."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.app = Workbench(self.surface, self.catalog, Path(temp.name))
@@ -38,16 +43,20 @@ class IslandDragTests(unittest.TestCase):
         self.game = self.app.campaign
 
     def press(self, pos):
+        """Refresh clickable targets and send a left-button press at the given point."""
         self.app.draw()
         self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=pos))
 
     def move(self, pos, held=True):
+        """Move the pointer while simulating the specified left-button state."""
         self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(held, 0, 0)))
 
     def release(self, pos):
+        """End the simulated drag at the supplied screen position."""
         self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=pos))
 
     def divider(self):
+        """Prepare a sandbox voltage divider with probes for checking drag recovery."""
         self.game.best[5] = 1
         self.game.open_sandbox()
         self.press((800, 109))
@@ -57,6 +66,7 @@ class IslandDragTests(unittest.TestCase):
         return sandbox
 
     def test_swap_without_a_motion_event_uses_release_position_and_can_undo(self):
+        """Swap on release alone and verify that Undo restores the divider measurement."""
         sandbox = self.divider()
         before = sandbox.snapshot()
         self.press(card("r680").center)
@@ -68,6 +78,7 @@ class IslandDragTests(unittest.TestCase):
         self.assertEqual(sandbox.manual_reading, "2.50 V")
 
     def test_passing_over_a_part_then_releasing_above_it_does_not_swap(self):
+        """Ignore an earlier hover when a part is dropped outside the destination."""
         sandbox = self.divider()
         before = sandbox.snapshot()
         self.press(card("r680").center)
@@ -76,6 +87,7 @@ class IslandDragTests(unittest.TestCase):
         self.assertEqual(sandbox.snapshot(), before)
 
     def test_lost_focus_cancels_campaign_drag_even_if_release_arrives_later(self):
+        """Prevent a late mouse release from completing a drag canceled by focus loss."""
         self.game.begin(1)
         self.game.place_all()
         before = self.game.snapshot(), len(self.game.past)
@@ -87,6 +99,7 @@ class IslandDragTests(unittest.TestCase):
         self.assertIsNone(self.game.moving)
 
     def test_interrupted_swap_restores_probes_and_keeps_autosave(self):
+        """Cancel a swap without changing the original probes or persisted board."""
         sandbox = self.divider()
         before = sandbox.path.read_bytes(), sandbox.tips.copy()
         self.press(card("r680").center)
@@ -99,6 +112,7 @@ class IslandDragTests(unittest.TestCase):
         self.assertIsNone(sandbox.moving)
 
     def test_missing_release_cancels_physical_drag_but_not_click_to_place(self):
+        """Recover a lost mouse release while preserving intentional click-to-place mode."""
         self.game.begin(1)
         source = board.card(self.game, 0).center
         target = board.block(1).center

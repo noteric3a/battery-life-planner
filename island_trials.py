@@ -58,6 +58,7 @@ def input_action(bits, pattern):
 
 
 def trial_matches(g):
+    """Check a safe circuit's inputs against the trial pattern, allowing wildcards."""
     if g.circuit.error or g.circuit.bare_leds or not g.trial:
         return False
     pattern, _ = g.trial
@@ -66,5 +67,6 @@ def trial_matches(g):
 
 
 def observe(g, tick=False):
+    """Advance a matching demonstration only after any required clock tick."""
     if (tick or "Q0" not in g.bits) and trial_matches(g):
         g.stage += 1

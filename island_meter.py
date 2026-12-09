@@ -8,6 +8,8 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Probe:
+    """Describe the target measurement and whether lead polarity matters."""
+
     label: str = "M to ground"
     red: str | tuple = "M"
     black: str | tuple = "-"
@@ -16,6 +18,7 @@ class Probe:
     either_order: bool = False
 
     def terminals(self, circuit):
+        """Resolve named pins or physical probe contacts to the circuit's two nets."""
         return tuple(
             circuit.nodes.get(p) if isinstance(p, str) else circuit.net(p) for p in (self.red, self.black)
         )
@@ -182,6 +185,7 @@ def voltage_sources(circuit):
 
 
 def meter(circuit, probe=LIVE):
+    """Compute the red-minus-black signal, leaving invalid measurements undefined."""
     red, black = probe.terminals(circuit)
     if red is None or black is None or circuit.short:
         return None
@@ -194,11 +198,13 @@ def meter(circuit, probe=LIVE):
 
 
 def volts(reading, time):
+    """Sample the reading's DC offset and four-second sinusoidal component."""
     offset, amplitude = reading
     return offset + amplitude * sin(tau * time / 4)
 
 
 def readout(reading, time, probe=LIVE, *, reduced_motion=False):
+    """Format the measured voltage or show a placeholder for an unavailable reading."""
     if reading is None:
         return "— V"
     instant = time if probe.phase is None else probe.phase

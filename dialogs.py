@@ -33,7 +33,10 @@ CURRENT_FIELDS = (
 
 
 class Dialogs:
+    """Build and manage the workbench's input windows."""
+
     def __init__(self, manager):
+        """Track the active form, callbacks and last file picker location."""
         self.manager = manager
         self.info_close = None
         self.window = None
@@ -44,9 +47,11 @@ class Dialogs:
 
     @property
     def open(self):
+        """Report whether the current dialog window is still alive."""
         return self.window is not None and self.window.alive()
 
     def form(self, title, height):
+        """Open a centered form with fresh controls and a validation message area."""
         self.window = UIWindow(
             pg.Rect((SIZE[0] - 520) // 2, (SIZE[1] - height) // 2, 520, height), self.manager, title
         )
@@ -58,20 +63,24 @@ class Dialogs:
         self.label((12, height - 117, 480, 26), "", error=True)
 
     def label(self, rect, text, error=False):
+        """Add text to the form and optionally reserve it for error messages."""
         label = UILabel(pg.Rect(rect), text, self.manager, self.container, object_id="#field_label")
         if error:
             self.error = label
         return label
 
     def field(self, key, rect, value):
+        """Initialize a named text input, leaving missing values blank."""
         text = "" if value is None else str(value)
         self.fields[key] = UITextEntryLine(pg.Rect(rect), self.manager, self.container, initial_text=text)
 
     def button(self, rect, text, action):
+        """Associate a form button with its event callback."""
         button = UIButton(pg.Rect(rect), text, self.manager, self.container)
         self.actions[button] = action
 
     def number(self, key):
+        """Read a finite numeric value from a named input."""
         try:
             value = float(self.fields[key].get_text().strip())
         except ValueError as error:
@@ -81,6 +90,7 @@ class Dialogs:
         return value
 
     def supply(self, app):
+        """Open the editor for the battery, rail voltage and runtime goal."""
         self.form("Your battery", 462)
         supply = app.supply
         current = pack_name(supply)
@@ -109,6 +119,7 @@ class Dialogs:
         self.label((16, 286, 468, 30), "Run the circuit to find a battery that meets your target.")
 
         def save():
+            """Validate the battery settings and apply the requested runtime goal."""
             supply = Supply(
                 self.number("capacity_mah"),
                 self.number("battery_v"),
@@ -130,9 +141,11 @@ class Dialogs:
         self.button((16, 372, 227, 34), "How batteries are compared", self.battery_help)
 
     def battery_help(self):
+        """Explain pack selection while retaining the current form's unsaved edits."""
         parent = self.window if self.open else None
 
         def close():
+            """Dismiss the explanation and restore the parent window reference."""
             self.window.kill()
             self.window = parent
 
@@ -153,6 +166,7 @@ class Dialogs:
         )
 
         def done():
+            """Restore the hidden form's controls and event handlers."""
             self.info_close = None
             close()
             self.fields, self.actions, self.menus, self.error = saved
@@ -163,6 +177,7 @@ class Dialogs:
         self.button((351, 280, 133, 35), "Got it", done)
 
     def feed(self, app, key, feed):
+        """Edit which board and rail pair receive a supply output."""
         self.form("Configure rail output", 398)
         for i, (label, field, value) in enumerate(
             (
@@ -184,6 +199,7 @@ class Dialogs:
         )
 
         def save():
+            """Convert the displayed board number to a page index and save the output."""
             page = self.number("page")
             if not page.is_integer():
                 raise ValueError("Choose a whole board number.")
@@ -195,6 +211,7 @@ class Dialogs:
         self.button((339, 307, 145, 35), "Save output", save)
 
     def set_battery(self, name):
+        """Fill in preset capacity and voltage when a catalog pack is chosen."""
         self.battery_product = name
         if name not in BATTERIES:
             return
@@ -202,6 +219,7 @@ class Dialogs:
             self.fields[key].set_text(str(BATTERIES[name][key]))
 
     def resistor(self, app, ref):
+        """Open a resistance editor for the selected resistor."""
         socket = app.board[ref]
         self.form(f"{ref} · Resistor", 295)
         self.label((12, 13, 190, 34), "Resistance (Ω)")
@@ -209,6 +227,7 @@ class Dialogs:
         self.label((12, 72, 468, 34), "The circuit voltage determines current through this part.")
 
         def save():
+            """Validate and apply the new resistance before closing the form."""
             value = self.number("ohms")
             positive("Resistance", value)
             app.update_part(ref, f"{value:g} Ω resistor", replace(socket.profile, ohms=value))
@@ -217,6 +236,7 @@ class Dialogs:
         self.button((342, 204, 140, 35), "Save resistance", save)
 
     def edit(self, app, ref):
+        """Choose the appropriate editor for a resistor or general load."""
         if getattr(app.board[ref].profile, "art", "") == "resistor":
             self.resistor(app, ref)
             return
@@ -247,6 +267,7 @@ class Dialogs:
         )
 
         def fill(profile):
+            """Populate the load fields from the selected component profile."""
             self.profile = profile
             info.set_text(
                 escape(profile.basis or "Custom load profile.")
@@ -266,6 +287,7 @@ class Dialogs:
             fill(socket.profile)
 
         def save():
+            """Read the current schedule and apply the edited load profile."""
             active, sleep, duty = [self.number(key) for key in CURRENT_FIELDS[:3]]
             rail_key = CURRENT_FIELDS[-1]
             rail = self.number(rail_key) if self.fields[rail_key].get_text().strip() else None
@@ -285,6 +307,7 @@ class Dialogs:
             self.window.kill()
 
         def remove():
+            """Delete the part being edited and dismiss its dialog."""
             app.remove_part(ref)
             self.window.kill()
 
@@ -292,6 +315,7 @@ class Dialogs:
         self.button((354, 449, 132, 36), "Save load", save)
 
     def file(self, accept_path):
+        """Open a KiCad file picker and remember the import callback."""
         self.window = UIFileDialog(
             pg.Rect(190, 55, 620, 550),
             self.manager,
@@ -304,6 +328,7 @@ class Dialogs:
         self.pick_path = accept_path
 
     def confirm(self, title, message, action, caption):
+        """Defer the supplied action until the user accepts the prompt."""
         self.window = UIConfirmationDialog(
             pg.Rect(240, 185, 520, 260),
             message,
@@ -314,6 +339,7 @@ class Dialogs:
         self.confirm_action = action
 
     def event(self, event):
+        """Route dialog events to form actions and display validation failures."""
         element = getattr(event, "ui_element", None)
         if event.type == gui.UI_BUTTON_PRESSED and element in self.actions and element.alive():
             try:

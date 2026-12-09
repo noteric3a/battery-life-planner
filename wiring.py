@@ -33,11 +33,14 @@ FLASH = {"D2 / GPIO9", "D3 / GPIO10", "CMD / GPIO11", "D1 / GPIO8", "D0 / GPIO7"
 
 
 def art_of(socket):
+    """Get the footprint key, falling back to an empty key for unknown parts."""
     return getattr(socket.profile, "art", "")
 
 
 @dataclass(frozen=True)
 class Pin:
+    """Identify a physical header contact and its electrical role."""
+
     key: str
     name: str
     column: int
@@ -46,6 +49,7 @@ class Pin:
 
 
 def header_role(art, name):
+    """Classify a controller header pin by its electrical function."""
     if name in POWER_PINS[art]:
         return "vin"
     if name in {"GND", "AGND"}:
@@ -61,6 +65,7 @@ def header_role(art, name):
 
 @cache
 def pins(art):
+    """Build named pins with physical offsets and roles for this footprint."""
     if art in LOGIC:
         labels = HARDWARE["dip14"][LOGIC[art]["layout"]]
         roles = {"VCC": "vin", "GND": "ground", "NC3": "reserved", "NC11": "reserved"}
@@ -92,18 +97,22 @@ def pins(art):
 
 
 def pin_end(ref, key):
+    """Identify a jumper endpoint that moves with a component pin."""
     return ("pin", ref, key)
 
 
 def hole(page, column, row):
+    """Identify a fixed contact by page, column and row."""
     return ("hole", page, column, row)
 
 
 def rail_hole(column):
+    """Skip the gap after every five contacts along a power rail."""
     return column % 6 != 5
 
 
 def valid_hole(end, columns=COLUMNS):
+    """Check the page and coordinates against the grid and rail gaps."""
     if len(end) != 4 or end[0] != "hole" or any(type(v) is not int for v in end[1:]):
         return False
     _, page, col, row = end
@@ -126,6 +135,7 @@ def footprint(art, turns=0):
 
 
 def locations(art, position, turns=0):
+    """Map rotated pin offsets to holes while accounting for the center trench."""
     page, col, row = position
     return {
         key: hole(page, col + x, PITCH_ROW.index(PITCH_ROW[row] + y))
@@ -135,12 +145,14 @@ def locations(art, position, turns=0):
 
 @cache
 def dimensions(art, turns=0):
+    """Return the column count and vertical pitch span of the rotated pins."""
     points = footprint(art, turns).values()
     return max(x for x, y in points) + 1, max(y for x, y in points)
 
 
 @cache
 def allowed_rows(art, turns=0):
+    """Find anchor rows that seat every pin and keep DIP chips across the trench."""
     if art in LOGIC:
         return () if turns % 2 else (4,)  # DIP pins land in rows e and f.
     offsets = {y for x, y in footprint(art, turns).values()}
@@ -150,6 +162,7 @@ def allowed_rows(art, turns=0):
 
 
 def bounds(art, position, turns=0):
+    """Translate the package outline to absolute hole-pitch coordinates."""
     _, col, row = position
     left, top, right, bottom = outline(art, turns)
     return col + left, PITCH_ROW[row] + top, col + right, PITCH_ROW[row] + bottom
@@ -180,10 +193,12 @@ def outline(art, turns=0):
 
 
 def overlaps(a, b):
+    """Test whether two package rectangles touch or intersect."""
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
 def strip(end):
+    """Map each hole to its shared rail or five-contact terminal strip."""
     _, page, col, row = end
     if row in (TOP_PLUS, TOP_MINUS, LOWER_PLUS, LOWER_MINUS):
         return ("bus", page, row)
@@ -191,17 +206,21 @@ def strip(end):
 
 
 def normalized_wire(a, b):
+    """Give either ordering of the same jumper a single storage key."""
     return tuple(sorted((a, b)))
 
 
 @dataclass(frozen=True)
 class Feed:
+    """Supply a pair of board rails at a fixed voltage or the default rail voltage."""
+
     name: str = "Main output"
     page: int = 0
     lower: bool = False
     voltage: float | None = None  # Follow the scenario's default rail when blank.
 
     def validate(self):
+        """Check the output name, board index, rail selection and optional voltage."""
         if (
             not self.name.strip()
             or type(self.page) is not int
@@ -213,6 +232,7 @@ class Feed:
             raise ValueError("Output voltage must be positive.")
 
     def leads(self, key):
+        """Generate the positive and return jumpers for the selected rail pair."""
         rows = (LOWER_PLUS, LOWER_MINUS) if self.lower else (TOP_PLUS, TOP_MINUS)
         return {
             normalized_wire(("source", key, polarity), hole(self.page, 28, row))
@@ -222,6 +242,8 @@ class Feed:
 
 @dataclass
 class Wiring:
+    """Track components, jumpers and power connections across breadboards."""
+
     positions: dict = field(default_factory=dict)  # ref -> (board page, column, row)
     wires: set = field(default_factory=lambda: Feed().leads("S1"))  # unordered pairs of endpoints
 
@@ -234,17 +256,20 @@ class Wiring:
     colors: dict = field(default_factory=dict)
 
     def paint(self, wire, color):
+        """Store an explicit jumper color or revert to automatic coloring."""
         if color in WIRE_COLORS and wire in self.wires:
             self.colors[wire] = color
         else:
             self.colors.pop(wire, None)
 
     def remove_wires(self, wires):
+        """Discard the requested jumpers and any matching color overrides."""
         for wire in list(wires):
             self.wires.discard(wire)
             self.colors.pop(wire, None)
 
     def page_ids(self):
+        """Collect board numbers from explicit pages and placed circuit elements."""
         return sorted(
             self.panels
             | self.widths.keys()
@@ -254,11 +279,13 @@ class Wiring:
         )
 
     def add_board(self):
+        """Allocate a new page after the highest existing board number."""
         page = max(self.page_ids(), default=-1) + 1
         self.panels.add(page)
         return page
 
     def endpoint_page(self, end):
+        """Resolve a pin, rail hole or supply terminal to its board page."""
         if end[0] == "source":
             return self.feeds[end[1]].page
         if end[0] == "pin":
@@ -266,12 +293,14 @@ class Wiring:
         return end[1]
 
     def board_contents(self, page):
+        """Collect parts, attached wires and outputs affected by deleting a page."""
         refs = {ref for ref, pos in self.positions.items() if pos[0] == page}
         wires = {w for w in self.wires if any(self.endpoint_page(e) == page for e in w)}
         feeds = {key for key, f in self.feeds.items() if f.page == page}
         return refs, wires, feeds
 
     def remove_board(self, page, board):
+        """Remove the page and all connections that depend on its contents."""
         refs, wires, feeds = self.board_contents(page)
         self.panels = set(self.page_ids()) - {page}
         self.remove_wires(wires)
@@ -284,9 +313,11 @@ class Wiring:
         self.widths.pop(page, None)
 
     def columns(self, page):
+        """Use the saved width for extended boards and the standard width otherwise."""
         return self.widths.get(page, COLUMNS)
 
     def set_feed(self, key, feed):
+        """Validate the assignment and rewire only when changing rail pairs."""
         feed.validate()
         if any((f.page, f.lower) == (feed.page, feed.lower) for k, f in self.feeds.items() if k != key):
             raise ValueError("Those rails already have an output. Choose another bank or board number.")
@@ -300,13 +331,16 @@ class Wiring:
         self.wires.update(feed.leads(key))
 
     def remove_feed(self, key):
+        """Delete an output and disconnect its terminals."""
         self.feeds.pop(key, None)
         self.disconnect("source", key)
 
     def disconnect(self, kind, ref):
+        """Remove every lead attached to a particular device or supply."""
         self.remove_wires(w for w in self.wires if any(e[:2] == (kind, ref) for e in w))
 
     def fits(self, board, art, position, excluding=None, turns=None):
+        """Check grid limits and package clearance, ignoring the part being moved."""
         if turns is None:
             turns = self.turns.get(excluding, 0)
         page, col, row = position
@@ -325,6 +359,7 @@ class Wiring:
 
     @staticmethod
     def collides(art, pos, turns, rect, other_art, other_pos, other_turns):
+        """Allow nearby discrete parts to overlap visually if their holes differ."""
         if not overlaps(rect, bounds(other_art, other_pos, other_turns)):
             return False
         small = DISCRETE | {"capacitor"}
@@ -334,6 +369,7 @@ class Wiring:
         return True
 
     def free_position(self, board, art, page=0, excluding=None):
+        """Search successive pages for the first available mounting position."""
         while True:
             for col in range(self.columns(page)):
                 for row in allowed_rows(art, self.turns.get(excluding, 0)):
@@ -343,11 +379,13 @@ class Wiring:
             page += 1
 
     def forget(self, ref):
+        """Drop a component's position, rotation and pin connections."""
         self.positions.pop(ref, None)
         self.turns.pop(ref, None)
         self.disconnect("pin", ref)
 
     def encoded(self):
+        """Assemble the board layout and jumper colors for project storage."""
         return {
             "panels": sorted(self.panels),
             "widths": self.widths,
@@ -360,6 +398,7 @@ class Wiring:
 
     @classmethod
     def decode(cls, data, board):
+        """Restore and validate the wiring, migrating older board layouts as needed."""
         layout = cls()
         if set(data["positions"]) != set(board):
             raise ValueError("Each part needs one breadboard position.")
@@ -406,6 +445,7 @@ class Wiring:
         return layout
 
     def legacy_feeds(self, pages):
+        """Recreate the implicit supply outputs of older multi-board saves."""
         for page in sorted(pages - {0}):
             self.set_feed(f"S{page + 1}", Feed(f"Board {page + 1}", page))
 
@@ -456,14 +496,17 @@ class Connections:
     """Merge electrically common points without relying on jumper direction."""
 
     def __init__(self):
+        """Start with each electrical node in its own set."""
         self.parents = {}
 
     def root(self, net):
+        """Follow parent links to the representative of a connected net."""
         while net in self.parents:
             net = self.parents[net]
         return net
 
     def join(self, a, b):
+        """Merge the two endpoint sets when their representatives differ."""
         a, b = self.root(a), self.root(b)
         if a != b:
             self.parents[a] = b
@@ -473,6 +516,7 @@ class Nets(Connections):
     """Join occupied strips, jumpers and common controller ground pins into nets."""
 
     def __init__(self, board, wiring, default_rail_v=5.0):
+        """Resolve physical connections, driven nets, logic outputs and DC branches."""
         super().__init__()
         self.terminals = {}
         for ref, position in wiring.positions.items():
@@ -513,6 +557,7 @@ class Nets(Connections):
         self.powered.update(self.series_parts)
 
     def logic_state(self, ref, key):
+        """Report a pin's logic level relative to its chip supply."""
         if ref not in self.powered:
             return "OFF"
         vcc = self.drives[self.root(pin_end(ref, "VCC"))]
@@ -521,6 +566,7 @@ class Nets(Connections):
         return {True: "HIGH", False: "LOW", None: "?"}[level(voltage, vcc)]
 
     def issue(self, board, ref):
+        """Explain the missing connection or invalid supply for one part."""
         tag = f"{ref} {board[ref].label}"
         if ref in self.input_errors:
             return f"{tag}: {self.input_errors[ref]}"
@@ -533,9 +579,11 @@ class Nets(Connections):
         return f"{tag} needs its power input wired to a live supply."
 
     def endpoint(self, end):
+        """Collapse a physical hole to its strip while preserving device terminals."""
         return strip(end) if end[0] == "hole" else end
 
     def nets(self, ref, role):
+        """Collect the electrical nets connected to a part's pins of one role."""
         return {net for pin, net in self.terminals[ref] if pin.role == role}
 
     def regulator_outputs(self, board, controllers):
@@ -556,6 +604,7 @@ class Nets(Connections):
                 return rails, owners
 
     def esp_input(self, ref, rails, owners):
+        """Check for conflicting ESP32 power inputs and out-of-range rail voltages."""
         five = self.nets(ref, "vin") & rails.keys()
         direct = {n for n in self.nets(ref, "3v3") if n in self.voltages or owners.get(n, set()) - {ref}}
         if five and direct:
@@ -571,6 +620,7 @@ class Nets(Connections):
         return voltage, ""
 
     def evaluate(self, board):
+        """Resolve powered controllers, GPIO drivers and connected I²C devices."""
         controllers = {
             r
             for r in self.terminals
@@ -616,9 +666,11 @@ class Nets(Connections):
                 self.signal_ready.add(ref)
 
     def gpio_voltage(self, board, ref):
+        """Determine the controller's driven high voltage from its supply path."""
         if ref in self.direct_3v3:
             return self.input_voltages[ref]
         return 5 if art_of(board[ref]) == "nano" else 3.3
 
     def power_led_on(self, ref):
+        """Account for boards that bypass the indicator on direct 3.3 V power."""
         return ref in self.powered and ref not in self.direct_3v3 and ref not in self.off

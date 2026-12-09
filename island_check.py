@@ -19,6 +19,7 @@ def follow_page(flow, phase, current):
 
 
 def draw_flow(g):
+    """Show the current trace's progress and a way back to circuit editing."""
     c = g.c
     progress = min(1, g.flow_phase / g.flow.stages)
     c.text("Circuit check", 23, 29, 22, SUN, True)
@@ -88,6 +89,7 @@ def draw_flow(g):
 
 
 def draw_confirmation(g):
+    """Ask whether to finish with extra jumpers or keep refining the build."""
     c = g.c
     c.box((307, 203, 666, 378), DEEP)
     c.box((307, 196, 666, 378), SEA, FOAM)

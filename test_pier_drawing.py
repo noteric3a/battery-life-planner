@@ -16,23 +16,29 @@ from island_art import center
 
 
 class PierDrawingChecks(unittest.TestCase):
+    """Keep sample diagrams independent of live instrument readings."""
+
     @classmethod
     def setUpClass(cls):
+        """Create the shared surface for rendered lab diagram tests."""
         pg.init()
         font.cache_clear()
         cls.screen = pg.display.set_mode(SIZE)
 
     @classmethod
     def tearDownClass(cls):
+        """Release cached fonts and close the lab display."""
         font.cache_clear()
         pg.quit()
 
     def setUp(self):
+        """Give each illustration test a campaign with its own save directory."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.g = Campaign(Console(self.screen), temp.name, lambda: None)
 
     def test_mixer_holds_both_waves_without_changing_the_board(self):
+        """Freeze both mixer signals without modifying the player's circuit."""
         g = self.g
         for reduced in (False, True):
             with self.subTest(reduced=reduced):
@@ -57,6 +63,7 @@ class PierDrawingChecks(unittest.TestCase):
                 self.assertIsNone(g.lesson_probe.phase)
 
     def test_moving_the_reference_on_the_drawing_does_not_record_a_measurement(self):
+        """Move a demo probe without earning measurement credit or spending a hint."""
         g = self.g
         g.begin(22)
         g.start_repair()
@@ -72,6 +79,7 @@ class PierDrawingChecks(unittest.TestCase):
             self.assertEqual((g.measured, g.probe_index, g.hints), (0, 0, 0))
 
     def test_tide_sensor_labels_clear_the_parallel_connections(self):
+        """Keep sensor labels clear of the neighboring parallel wires."""
         g = self.g
         g.begin(22)
         g.teach()

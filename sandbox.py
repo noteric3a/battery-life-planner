@@ -76,6 +76,7 @@ EXAMPLES = {
 
 
 def new_build(example, ink):
+    """Create a blank or prewired example board with the selected wire color."""
     state = {
         "keys": [],
         "slots": [],
@@ -108,7 +109,10 @@ def new_build(example, ink):
 
 
 class Sandbox(BoardEditor):
+    """Provide a free-form editor independent of campaign goals and scoring."""
+
     def __init__(self, canvas, path, leave):
+        """Restore the autosave or start blank while protecting an unreadable save."""
         super().__init__()
         self.c, self.path, self.leave = canvas, path, leave
         self.mode = "play"
@@ -133,14 +137,17 @@ class Sandbox(BoardEditor):
 
     @property
     def empty(self):
+        """Check for a single board with no parts or jumpers."""
         return not self.keys and not self.wires and self.pages == 1
 
     @property
     def unsaved_edits(self):
+        """Distinguish failed edits from an untouched fallback after a load error."""
         # Simply opening an unreadable file must never replace it with the blank fallback.
         return bool(self.save_error) and (not self.needs_backup or self.saved != self.snapshot())
 
     def snapshot(self):
+        """Copy the build and input state without transient tools or animations."""
         return {
             "keys": self.keys.copy(),
             "slots": self.slots.copy(),
@@ -154,6 +161,7 @@ class Sandbox(BoardEditor):
         }
 
     def restore(self, state):
+        """Install a build snapshot and recompute its circuit."""
         self.keys, self.ids, self.slots = state["keys"], state["ids"], state["slots"]
         self.wires, self.bits = state["wires"], state["bits"]
         self.pages, self.page, self.ink = state["pages"], state["page"], state["ink"]
@@ -161,6 +169,7 @@ class Sandbox(BoardEditor):
         self.update()
 
     def autosave(self):
+        """Save changed builds outside playback, backing up unreadable originals first."""
         if self.mode == "flow":
             return
         state = self.snapshot()
@@ -177,10 +186,12 @@ class Sandbox(BoardEditor):
             self.save_error = "Your changes aren't saved. Retry before closing the game."
 
     def record(self, *, replacement=False):
+        """Save the pre-edit state for undo and invalidate the redo stack."""
         self.past.append((self.snapshot(), replacement))
         self.future.clear()
 
     def history(self, redo=False):
+        """Undo or redo an edit, resetting the view only for whole-board replacements."""
         src, dst = (self.future, self.past) if redo else (self.past, self.future)
         if not src:
             self.message = "Nothing to redo." if redo else "Nothing to undo."
@@ -198,11 +209,13 @@ class Sandbox(BoardEditor):
             self.restore_tips(probes)
 
     def reset_tools(self):
+        """Clear the shared editor tools, pending library part and parked probes."""
         super().reset_tools()
         self.pending = None
         self.parked_probes = None
 
     def update(self):
+        """Rebuild the circuit after an edit and refresh any connected voltmeter."""
         self.indication = None
         self.level = make_level(self.keys, self.ids)
         self.bits = {pin: self.bits.get(pin, 0) for pin in self.level.inputs.split()}
@@ -214,6 +227,7 @@ class Sandbox(BoardEditor):
             self.manual_reading = self.circuit.probe_dc(*self.tips)
 
     def pin_readout(self, pin):
+        """Combine the logic signal with a DC reading cached per electrical node."""
         # Contacts on one strip share a reading until the build or an input changes.
         node = self.circuit.nodes[pin]
         if node not in self.hover_volts:
@@ -222,13 +236,16 @@ class Sandbox(BoardEditor):
         return "    •    ".join(filter(None, (signal, self.hover_volts[node])))
 
     def read_tips(self, *, record=True):
+        """Refresh the voltmeter across the two selected contacts."""
         self.manual_reading = self.circuit.probe_dc(*self.tips)
 
     @property
     def live(self):
+        """Return the simulated row for the current inputs, if available."""
         return self.circuit.rows[0] if self.circuit.rows else None
 
     def toggle(self, pin):
+        """Flip an existing input and recompute the circuit as one undoable edit."""
         # A quick undo or right-click can remove a control before it redraws.
         if pin not in self.bits:
             return
@@ -239,6 +256,7 @@ class Sandbox(BoardEditor):
         self.update()
 
     def show_truth_table(self):
+        """Sample input combinations once when opening the truth table."""
         if not self.bits:
             return
         if self.circuit.short:
@@ -253,6 +271,7 @@ class Sandbox(BoardEditor):
         self.c.targets.clear()
 
     def apply_sample(self, sample):
+        """Copy a truth-table row's inputs to the live board and close the panel."""
         values = dict(zip(self.bits, map(int, sample.inputs)))
         if values != self.bits:
             self.record()
@@ -261,6 +280,7 @@ class Sandbox(BoardEditor):
         self.return_to_board()
 
     def flip_switch(self):
+        """Toggle the physical switch and recalculate the connected circuit."""
         if "switch" not in self.keys:
             return
         if self.tips is None:
@@ -270,6 +290,7 @@ class Sandbox(BoardEditor):
         self.update()
 
     def add_part(self, key):
+        """Start a library drag while keeping the real circuit intact until the drop."""
         # Temporarily free the mouse for placement. A compatible swap leaves
         # the probe contacts and jumpers exactly where the player put them.
         if next_id(self.keys, self.ids, key) is None:
@@ -291,6 +312,7 @@ class Sandbox(BoardEditor):
         self.show_landing_slot(self.swap_targets())
 
     def cancel_move(self):
+        """Discard the preview and restore any probes parked during placement."""
         # A canceled drop is a no-op for an attached voltmeter.
         probes = self.parked_probes
         self.reset_tools()
@@ -299,9 +321,11 @@ class Sandbox(BoardEditor):
             self.manual_reading = self.circuit.probe_dc(*probes)
 
     def available(self, i, slot):
+        """Check whether a drop slot is empty or already belongs to the moving part."""
         return slot is not None and (slot not in self.slots or self.slots.index(slot) == i)
 
     def swap_targets(self):
+        """Find installed parts whose pin layout matches the pending library part."""
         # Identical pin names mean identical contacts and spacing in the tray.
         # Only a new library part can replace a part already on the board.
         if not self.pending:
@@ -315,6 +339,7 @@ class Sandbox(BoardEditor):
         ]
 
     def relocate(self, slot):
+        """Commit a valid move, new placement or pin-compatible replacement."""
         i = self.moving
         target = board.part_at(self, self.pointer)
         if target in self.swap_targets() and self.slots[target] == slot:
@@ -346,6 +371,7 @@ class Sandbox(BoardEditor):
         self.update()
 
     def put_back(self, i):
+        """Remove a part while leaving its jumpers in their original holes."""
         if i >= len(self.keys):
             self.cancel_move()
             return
@@ -357,6 +383,7 @@ class Sandbox(BoardEditor):
         self.message = "Part removed. Its wires stay in their holes. Undo brings the part back."
 
     def clear(self):
+        """Remove jumpers as one undoable edit unless the meter tool is active."""
         # Restoring parked probes after a swap or cancel can leave the old
         # Clear wires button clickable until Clear tips is drawn in its place.
         if self.tips is not None:
@@ -369,10 +396,12 @@ class Sandbox(BoardEditor):
             self.message = "Wires cleared. Undo restores them."
 
     def replace_board(self, example=None):
+        """Start a blank board or load an example while retaining the wire color."""
         message = EXAMPLES[example][-1] if example else "New board. Find your previous circuit in Recent."
         self.switch_build(new_build(example, self.ink), message)
 
     def build_title(self):
+        """Describe matching examples or list the build's parts and input states."""
         # A pair of loose resistors isn't necessarily a voltage divider.
         title = None
         for name, (keys, slots, _, _) in EXAMPLES.items():
@@ -391,6 +420,7 @@ class Sandbox(BoardEditor):
         return title
 
     def remember(self, opening=None):
+        """Save a copy to Recent and report whether it is safe to switch builds."""
         try:
             sandbox_save.remember(self.recent_path, self.snapshot(), self.build_title(), opening)
         except OSError:
@@ -401,6 +431,7 @@ class Sandbox(BoardEditor):
         return True
 
     def switch_build(self, state, message):
+        """Archive a nonempty circuit before replacing it in one undoable step."""
         if self.snapshot() == state:
             self.return_to_board()
             return
@@ -414,6 +445,7 @@ class Sandbox(BoardEditor):
         self.return_to_board()
 
     def open_recent(self):
+        """Load saved builds and prepare the first page of circuit previews."""
         self.open_panel("recent")
         self.recent_page = 0
         try:
@@ -424,10 +456,12 @@ class Sandbox(BoardEditor):
         self.previews = [preview(item.state) for item in self.copies]
 
     def save_copy(self):
+        """Archive the current nonempty build and show it in Recent on success."""
         if not self.empty and self.remember():
             self.open_recent()
 
     def turn_recent(self, page):
+        """Change preview pages and discard click targets from the previous page."""
         self.recent_page = page
         self.c.targets.clear()
 
@@ -442,6 +476,7 @@ class Sandbox(BoardEditor):
         self.touch_meter(self.pins["-"])
 
     def check(self):
+        """Leave editing tools behind and start the circuit flow demonstration."""
         if self.mode != "play":
             return
         self.reset_tools()
@@ -463,6 +498,7 @@ class Sandbox(BoardEditor):
         self.touch_meter(black)
 
     def resolve_check(self):
+        """End playback and point out faults, open paths or ways to explore the build."""
         self.stop_check()
         if self.circuit.short or self.circuit.bare_leds:
             self.show_fault()
@@ -499,6 +535,7 @@ class Sandbox(BoardEditor):
             self.message = "Replay finished. Change the wiring or inputs and run it again."
 
     def warn_unsafe_inputs(self, circuit, *, closing=False):
+        """Flag an input combination that could short the circuit or bypass LED protection."""
         risk = circuit.unsafe_setting()
         if not risk:
             return False
@@ -565,6 +602,7 @@ class Sandbox(BoardEditor):
         self.open_panel("sheet")
 
     def inspect_part(self):
+        """Open a reference sheet from a component body, pin or library card."""
         i = board.part_at(self, self.pointer)
         if i is None and board.BOARD.collidepoint(self.pointer):
             contact = board.contact(self.pointer, self.page)
@@ -582,6 +620,7 @@ class Sandbox(BoardEditor):
             self.open_sheet(self.keys[i], self.level.modules[i])
 
     def open_panel(self, mode):
+        """Switch panels without disturbing probes or a partially drawn wire."""
         # Browsing help or canceling a replacement should leave both probes
         # and any unfinished wire in place. replace_board resets them on commit.
         self.panel_error = ""
@@ -589,6 +628,7 @@ class Sandbox(BoardEditor):
         self.c.targets.clear()
 
     def back(self):
+        """Dismiss the current overlay or tool before leaving the sandbox."""
         if self.mode == "flow":
             self.stop_check()
         elif self.mode != "play":
@@ -601,10 +641,12 @@ class Sandbox(BoardEditor):
             self.exit()
 
     def exit(self):
+        """Clear temporary editing tools and return to the parent screen."""
         self.reset_tools()
         self.leave()
 
     def event(self, event):
+        """Dispatch sandbox input and autosave changes after actionable events."""
         if not self.accept_event(event):
             return
         if event.type == pg.MOUSEMOTION:
@@ -639,6 +681,7 @@ class Sandbox(BoardEditor):
         self.autosave()
 
     def draw(self):
+        """Render the sandbox and any active playback, reference or build panel."""
         self.drawn_mode = self.mode
         c = self.c
         if self.mode == "sheet":
@@ -813,6 +856,7 @@ class Sandbox(BoardEditor):
             draw_truth_table(self)
 
     def draw_meter(self):
+        """Display the probe voltage with special formatting for LED estimates."""
         c = self.c
         reading = self.manual_reading
         if reading and reading.startswith(LED_ESTIMATE):
@@ -830,6 +874,7 @@ class Sandbox(BoardEditor):
         center(c, reading or "— V", (800, 111), size, MINT if reading else FOAM, True)
 
     def draw_panel(self):
+        """Dim the board and present the reset confirmation or example picker."""
         c = self.c
         c.targets.clear()
         shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)

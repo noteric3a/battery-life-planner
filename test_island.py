@@ -43,6 +43,7 @@ BUILDS = (
 
 
 def build(pins, plan, alternate=False):
+    """Turn named connection groups into jumper pairs for a reference solution."""
     wires = []
     for group in plan.split(","):
         ends = [pins[p] for p in group.split()]
@@ -54,7 +55,10 @@ def build(pins, plan, alternate=False):
 
 
 class IslandChecks(unittest.TestCase):
+    """Evaluate independent solutions to the campaign challenges."""
+
     def test_levels(self):
+        """Solve each campaign circuit and check the supported alternative layouts."""
         self.assertEqual(len(LESSONS), 46)
         for i, (lesson, plan) in enumerate(zip(LESSONS, BUILDS, strict=True)):
             with self.subTest(level=i):
@@ -90,12 +94,14 @@ class IslandChecks(unittest.TestCase):
                             self.assertFalse(Circuit(lesson, pins, build(pins, swap)).error)
 
     def test_bad_function_and_short(self):
+        """Distinguish an incorrect logic function from two outputs shorted together."""
         pins = pin_holes(LESSONS[16], range(4))
         wrong = build(pins, "+ V, - G, B I, A J, E L, K R1, R2 -")
         self.assertIn("target", Circuit(LESSONS[16], pins, wrong).error)
         self.assertIn("outputs", Circuit(LESSONS[16], pins, wrong + [(pins["A"], pins["B"])]).error)
 
     def test_logic_loop_points_inside_feedback_instead_of_at_a_downstream_gate(self):
+        """Trace a cycle back to its feedback pair even when another gate receives it."""
         for n, plan, driver, pin in (
             (7, "N N1, N L, K R1, R2 -", "N", "N1"),
             (9, "O T1, T O1, A O2, B T2, T L, K R1, R2 -", "T", "O1"),
@@ -112,6 +118,7 @@ class IslandChecks(unittest.TestCase):
                 self.assertIn(f"{driver} from {pin}", circuit.error)
 
     def test_unused_logic_button_and_tied_inputs_preserve_the_failed_truth_row(self):
+        """Keep the counterexample visible when a button is unused or inputs are tied."""
         lesson = LESSONS[8]
         pins = pin_holes(lesson, (13, 0, 7, 3))
         for plan, unused, row in (
@@ -129,6 +136,7 @@ class IslandChecks(unittest.TestCase):
                 self.assertEqual("P1 and P2" in circuit.error, "+" not in plan)
 
     def test_equivalent_circuits_and_bypass(self):
+        """Accept electrically equivalent paths while rejecting bypassed components."""
         for i, plan in (
             (2, "+ A, K R2, R1 S2, S1 -"),
             (3, "+ A, K S2, S1 R2, R1 -"),
@@ -154,6 +162,7 @@ class IslandChecks(unittest.TestCase):
         self.assertTrue(Circuit(LESSONS[11], pins, build(pins, "P N1, N P1, A P2, N L, K R1, R2 -")).error)
 
     def test_counter_transitions(self):
+        """Verify both the displayed state and the next count for each control pattern."""
         counter = LESSONS[20]
         self.assertEqual(counter.inputs, "A B Q1 Q0")
         self.assertEqual(counter.outputs, ("L1", "L0", "D1", "D0"))
@@ -163,6 +172,7 @@ class IslandChecks(unittest.TestCase):
             self.assertEqual(value, f"{count:02b}{new:02b}")
 
     def test_live_voltmeter(self):
+        """Check expected DC and AC readings and suppress readings across a short."""
         for i, offset, amplitude in (
             (5, 2.5, 0),
             (22, 1, 0),
@@ -188,6 +198,7 @@ class IslandChecks(unittest.TestCase):
         self.assertIsNone(meter(Circuit(level, pins, build(pins, "+ M -"))))
 
     def test_interchangeable_resistors_and_digital_led(self):
+        """Accept equivalent resistor assignments and verify LED state across input rows."""
         level = LESSONS[21]
         pins = pin_holes(level, range(len(level.modules)))
         for plan in ("+ A, K R2, R1 U1 T2, U2 T1 -", "+ T2 U2, T1 U1 A, K R2, R1 -"):
@@ -213,6 +224,7 @@ class IslandChecks(unittest.TestCase):
         self.assertEqual([r.lit for r in circuit.rows], [set(), set(), set(), {"L"}])
 
     def test_switch_short_depends_on_position(self):
+        """Detect a supply short only when closing the switch completes the path."""
         level = LESSONS[3]
         pins = pin_holes(level, range(len(level.modules)))
         wires = build(pins, "+ S1,S2 -")
@@ -220,6 +232,7 @@ class IslandChecks(unittest.TestCase):
         self.assertIn("Short", Circuit(level, pins, wires, switch_open=False).short)
 
     def test_stars(self):
+        """Apply a single half-star wire penalty and preserve the one-star minimum."""
         for extra in (0, 1, 10):
             self.assertEqual(
                 [score(5 + extra, 5, h) for h in range(4)],

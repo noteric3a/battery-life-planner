@@ -9,7 +9,10 @@ from wiring import TOP_MINUS, TOP_PLUS, hole
 
 
 class FaultTargets(unittest.TestCase):
+    """Trace a reported fault back to an affected breadboard contact."""
+
     def test_lit_but_incorrect_pier_builds_explain_the_actual_difference(self):
+        """Identify the missing circuit requirement even when a pier LED already lights."""
         for index, plan, pin, message in (
             (2, "+ R1, R2 A, K -", "S1", "220 Ω resistor"),
             (2, "+ S2 R1, R2 S1 A, K -", "S1", "parallel paths"),
@@ -32,6 +35,7 @@ class FaultTargets(unittest.TestCase):
                     self.assertIsNone(circuit.fault_wire)
 
     def test_open_supply_ground_and_meter_have_distinct_diagnoses(self):
+        """Point to the correct missing connection for each divider terminal."""
         level = ALL_LEVELS[5]
         pins = pin_holes(level, (1, 4, 7))
         for plan, pin, message in (
@@ -48,6 +52,7 @@ class FaultTargets(unittest.TestCase):
                 self.assertIsNone(circuit.fault_wire)
 
     def test_reversed_led_is_identified_by_name_and_pin_across_all_islands(self):
+        """Name the reversed LED, highlight its anode and keep it dark across all levels."""
         for index, level in enumerate(ALL_LEVELS):
             pins = pin_holes(level, range(len(level.modules)))
             for led in (part for part in level.modules if part.led):
@@ -64,6 +69,7 @@ class FaultTargets(unittest.TestCase):
                         self.assertFalse(any(a in row.lit for row in circuit.rows))
 
     def test_resistor_on_output_side_and_incomplete_branches(self):
+        """Accept output-side resistance and avoid calling incomplete branches reversed."""
         level = ALL_LEVELS[7]
         pins = pin_holes(level, range(len(level.modules)))
         for plan, expected in (
@@ -81,6 +87,7 @@ class FaultTargets(unittest.TestCase):
             self.assertNotIn("is reversed", circuit.error)
 
     def test_logic_lamps_point_to_the_failed_end_on_either_side_of_the_resistor(self):
+        """Locate an incorrect LED connection regardless of resistor placement."""
         for n, plan, pin, note in (
             (7, "A N1, N L, K +, R2 -", "K", "through a resistor"),
             (7, "A N1, N L, K R2, R1 A", "R1", "tied to A"),
@@ -101,6 +108,7 @@ class FaultTargets(unittest.TestCase):
                     self.assertEqual(circuit.fault_hole, pins[pin])
 
     def test_follow_a_failing_row_to_an_input_without_rewriting_the_truth_table(self):
+        """Trace a bad output to its input while retaining the observed failing case."""
         for n, plan, pin, note in (
             (13, BUILDS[13].replace("A X1 P1", "A P1, + X1"), "X1", "from + to X1"),
             (13, BUILDS[13].replace("A X1 P1", "A P1, B X1"), "X1", "X1 and X2 share"),
@@ -123,6 +131,7 @@ class FaultTargets(unittest.TestCase):
                         self.assertEqual(row, circuit.evaluate(bits, row.target))
 
     def test_missing_or_unsafe_leds_never_match_the_truth_table(self):
+        """Prevent unsafe or absent lamps from passing even a row that expects darkness."""
         level = ALL_LEVELS[8]
         pins = pin_holes(level, range(len(level.modules)))
         for plan, expected, detail in (
@@ -137,6 +146,7 @@ class FaultTargets(unittest.TestCase):
             self.assertFalse(any(row.passed for row in circuit.rows))
 
     def test_mcu_reversed_supply_is_distinct_from_a_missing_lead(self):
+        """Distinguish reversed microcontroller power from a disconnected supply pin."""
         for index in (15, 16, 17, 20):
             level = ALL_LEVELS[index]
             pins = pin_holes(level, range(12, 12 + len(level.modules)))
@@ -155,6 +165,7 @@ class FaultTargets(unittest.TestCase):
                         self.assertEqual(missing.fault_hole, pins[pin])
 
     def test_swapped_mcu_inputs_point_to_the_chip_and_keep_the_failed_row(self):
+        """Highlight a swapped chip input and retain the mismatched output evidence."""
         for index in (16, 17, 20):
             level = ALL_LEVELS[index]
             pins = pin_holes(level, reversed(range(len(level.modules))))
@@ -170,6 +181,7 @@ class FaultTargets(unittest.TestCase):
                     self.assertIn(f"{failed}=1 (target 0)", circuit.error)
 
     def test_wrong_half_adder_output_names_the_failing_bit_and_inputs(self):
+        """Report the offending half-adder bit and the input combination that exposes it."""
         level = ALL_LEVELS[13]
         pins = pin_holes(level, range(len(level.modules)))
         swapped = "A X1 P1, B X2 P2, X L1, P L0, K0 R1, R2 -, K1 U1, U2 -"
@@ -180,6 +192,7 @@ class FaultTargets(unittest.TestCase):
         self.assertEqual(circuit.fault_hole, pins["L1"])
 
     def test_open_path_and_repairs(self):
+        """Locate the open net after removing a lead from a working build or repair."""
         for index, level in enumerate(ALL_LEVELS):
             pins = pin_holes(level, range(len(level.modules)))
             wires = build(pins, BUILDS[index], alternate=True)
@@ -191,6 +204,7 @@ class FaultTargets(unittest.TestCase):
                     self.assertIn(circuit.net(circuit.fault_hole), (circuit.net(a), circuit.net(b)))
 
     def test_short_points_to_actual_jumper_even_with_other_leads_on_same_net(self):
+        """Identify the jumper that closed the short among several leads on its net."""
         level = ALL_LEVELS[1]
         pins = pin_holes(level, (None, None))
         self.assertIsNone(Circuit(level, pins, []).fault_hole)
@@ -206,6 +220,7 @@ class FaultTargets(unittest.TestCase):
         self.assertEqual(circuit.fault_wire, short)
 
     def test_switch_conflict_and_unprotected_led(self):
+        """Separate a switch-induced connection conflict from missing LED protection."""
         level = ALL_LEVELS[3]
         pins = pin_holes(level, range(3))
         short = Circuit(level, pins, build(pins, "+ S1, S2 -"))
@@ -219,6 +234,7 @@ class FaultTargets(unittest.TestCase):
         self.assertEqual(bare.fault_hole, pins["L"])
 
     def test_bypass_points_to_wire_across_resistor(self):
+        """Highlight the jumper that shunts the resistor in the repair example."""
         level = ALL_LEVELS[22]
         repair = REPAIRS[1]
         pins = pin_holes(level, repair.slots)
@@ -229,6 +245,7 @@ class FaultTargets(unittest.TestCase):
         self.assertIn("bypasses the 1000 Ω resistor", circuit.error)
 
     def test_two_interchangeable_resistors_cannot_both_use_one_source(self):
+        """Reject a mixer with both interchangeable input resistors on the same source."""
         level = ALL_LEVELS[23]
         repair = REPAIRS[2]
         pins = pin_holes(level, repair.slots)

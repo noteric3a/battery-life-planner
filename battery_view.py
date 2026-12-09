@@ -107,6 +107,7 @@ def draw_pack(c, box, pack, name):
 
 
 def draw_batteries(app):
+    """Render pack choices, fit information and any active battery lesson."""
     c = app.canvas
     packs = packs_for(app.supply)
     name = app.pack_key if app.pack_key in packs else next(iter(packs))

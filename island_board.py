@@ -37,6 +37,7 @@ CONTACTS = tuple(
 
 
 def point(h):
+    """Convert a hole to canvas coordinates with consistent rounding across columns."""
     x, y = xy(h)
     # All column centers land on half pixels at 1.25×. Round them in the same
     # direction so adjacent holes are always 25 pixels apart, never 24 or 26.
@@ -45,15 +46,18 @@ def point(h):
 
 @cache
 def plastic():
+    """Scale the molded breadboard surface to the game's board rectangle."""
     return pg.transform.smoothscale(molded_board(), BOARD.size)
 
 
 @cache
 def dots():
+    """Pair each visible socket center with its column and row for hit testing."""
     return [(point(h), h[2], h[3]) for h in CONTACTS]
 
 
 def contact(pos, page):
+    """Find the socket under the pointer on the displayed board."""
     if not BOARD.collidepoint(pos):
         return None
     # The round supply terminals are shortcuts to real holes. Other boards
@@ -70,16 +74,19 @@ def contact(pos, page):
 
 
 def block(slot):
+    """Locate the rectangular part bay next to the center gap for this slot."""
     page, col, row = bay(slot)
     x, y = point(hole(page, col, 4 if row == 3 else 5))
     return pg.Rect(x - 59, y - 12, 118, 25)
 
 
 def slots(page):
+    """Enumerate global slot indices belonging to one board page."""
     return range(page * SLOTS, (page + 1) * SLOTS)
 
 
 def slot_at(pos, page, drop=False):
+    """Find the bay under a pointer, widening its target for dropped parts."""
     for slot in slots(page):
         rect = block(slot)
         if drop:
@@ -108,6 +115,7 @@ def chip_body(contacts):
 
 
 def body(g, i):
+    """Compute the draggable area for a chip or ordinary part in its current bay."""
     m = g.level.modules[i]
     if m.is_chip:
         return chip_body([point(g.pins[p]) for p in m.pins])
@@ -121,6 +129,7 @@ def body(g, i):
 
 
 def part_at(g, pos):
+    """Identify the placed component under the pointer on this page."""
     for i, slot in enumerate(g.slots):
         if slot not in slots(g.page):
             continue
@@ -148,6 +157,7 @@ def button_faces(g, i):
 
 
 def button_at(g, pos):
+    """Find a pressable input face unless a wiring or move tool owns the click."""
     if g.start or g.moving is not None or g.moving_tip is not None:
         return None
     i = part_at(g, pos)
@@ -156,6 +166,7 @@ def button_at(g, pos):
 
 
 def draw_button_locks(g, i):
+    """Mark held inputs so the player can tell which buttons remain pressed."""
     for pin, face in button_faces(g, i):
         if g.bits[pin]:
             x, y = face.right - 12, face.top
@@ -168,6 +179,7 @@ def draw_button_locks(g, i):
 
 
 def address(h):
+    """Format a board and socket as a numbered terminal or a named supply rail."""
     _, page, col, row = h
     rail = {-2: "Top +", -1: "Top −", 10: "Bottom +", 11: "Bottom −"}
     name = rail[row] if row in rail else f"{ROWS[row]}{col + 1}"
@@ -196,6 +208,7 @@ def arch(a, b):
 
 
 def wire_path(wire, page):
+    """Route a local jumper or draw a short lead to an off-page destination."""
     a, b = wire
     if a[1] == b[1]:
         return arch(point(a), point(b))
@@ -207,6 +220,7 @@ def wire_path(wire, page):
 
 
 def badge_at(wire, page, pos):
+    """Check whether the pointer touches a jumper's off-page link marker."""
     if wire[0][1] == wire[1][1]:
         return False
     return pg.Vector2(pos).distance_squared_to(wire_path(wire, page)[-1]) <= 9**2
@@ -222,6 +236,7 @@ def paths(game, hovered=None):
 
 
 def wire_at(game, pos):
+    """Pick a visible jumper near the pointer, favoring the uppermost path."""
     visible = paths(game)
     for w in reversed(visible):
         path = visible[w]
@@ -254,6 +269,7 @@ def target_at(g, pos):
 
 
 def wire_color(game, wire):
+    """Resolve the player's chosen color or infer one from the connected pins."""
     color = game.wires[wire]
     if color in WIRE_COLORS:
         return WIRE_COLORS[color]
@@ -412,6 +428,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
 
 
 def draw_current(screen, path, progress, color, charge):
+    """Paint the moving charge along the energized portion of a wire."""
     if progress <= 0:
         return
     lengths = arc_lengths(path)
@@ -461,6 +478,7 @@ def draw_part_flow(g, flow_rows):
 
 
 def draw_wires(g, hovered, traced):
+    """Render jumpers, highlights, destination markers and active current pulses."""
     c = g.c
     screen = c.screen
     page = g.page
@@ -468,6 +486,7 @@ def draw_wires(g, hovered, traced):
     marked = g.wire_marker
 
     def flow_stage(item):
+        """Sort energized wires above dormant ones as the demonstration advances."""
         wire = item[0]
         if wire in flow.wires:
             stage = flow.wires[wire][1]
@@ -518,6 +537,7 @@ def draw_wires(g, hovered, traced):
 
 
 def card(g, i):
+    """Size and position one inventory item according to the number of parts."""
     n = len(g.slots)
     if n <= 4:
         return pg.Rect(954, 93 + i * 66, 294, 59)
@@ -525,15 +545,18 @@ def card(g, i):
 
 
 def card_at(g, pos):
+    """Identify an inventory item at the given screen position."""
     return next((i for i in range(len(g.slots)) if card(g, i).collidepoint(pos)), None)
 
 
 def icon_position(g, i):
+    """Find the center of the part illustration within its inventory card."""
     rect = card(g, i)
     return rect.x + (29 if len(g.slots) > 4 else 57), rect.centery
 
 
 def inventory(g):
+    """Draw the parts library and distinguish placed items from available ones."""
     c = g.c
     c.box((940, 16, 322, 384), SEA, EDGE)
     c.text("Parts library", 956, 32, 15, MINT, True)

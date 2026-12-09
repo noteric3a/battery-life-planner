@@ -4,6 +4,7 @@ import json
 
 
 def write_progress(path, data):
+    """Save campaign data and report whether the write succeeded."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_suffix(".tmp")
@@ -15,6 +16,7 @@ def write_progress(path, data):
 
 
 def record_win(game):
+    """Keep the best star rating for this stop and attempt to save progress."""
     number = game.number
     game.best[number] = max(game.rating, game.best.get(number, 0))
     game.pending_wins[number] = game.drafts.entries.get(number)

@@ -13,6 +13,7 @@ from breadboard import Socket
 
 
 def xml_parts(path):
+    """Read populated part references and values from an XML netlist."""
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError as error:
@@ -26,10 +27,12 @@ def xml_parts(path):
 
 
 def nodes(tree, tag):
+    """Select immediate children of a KiCad expression by tag."""
     return [node for node in tree if isinstance(node, list) and node and str(node[0]) == tag]
 
 
 def field(tree, tag):
+    """Read the first matching field value or return an empty string."""
     for node in nodes(tree, tag):
         if len(node) >= 2:
             return str(node[1])
@@ -37,6 +40,7 @@ def field(tree, tag):
 
 
 def sexpr(path, expected):
+    """Parse a design file and verify its top-level KiCad tag."""
     try:
         tree = sexpdata.loads(path.read_text(encoding="utf-8-sig"), nil=None, true=None, false=None)
         if not isinstance(tree, list) or not tree or str(tree[0]) != expected:
@@ -48,6 +52,7 @@ def sexpr(path, expected):
 
 
 def pcb_parts(path):
+    """Extract part references and values from PCB footprints."""
     board = sexpr(path, "kicad_pcb")
     for footprint in nodes(board, "footprint") + nodes(board, "module"):
         attrs = {str(item) for node in nodes(footprint, "attr") for item in node[1:]}
@@ -60,6 +65,7 @@ def pcb_parts(path):
 
 
 def netlist_parts(path):
+    """Detect the netlist syntax and skip parts marked do not populate."""
     with path.open(encoding="utf-8-sig") as source:
         prefix = source.read(128).lstrip()
     if prefix.startswith("<"):
@@ -71,6 +77,7 @@ def netlist_parts(path):
 
 
 def schematic_parts(path):
+    """Export a schematic to a temporary XML netlist using KiCad's CLI."""
     cli = shutil.which("kicad-cli")
     mac_cli = Path("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli")
     if not cli and mac_cli.is_file():
@@ -93,10 +100,12 @@ READERS = {".kicad_sch": schematic_parts, ".kicad_pcb": pcb_parts, ".xml": xml_p
 
 
 def normalized(value):
+    """Fold case and punctuation for matching part names and aliases."""
     return re.sub(r"[^a-z0-9+]", "", value.casefold())
 
 
 def import_board(path, catalog):
+    """Match imported components to catalog profiles and retain unknown loads."""
     reader = READERS.get(path.suffix.lower())
     if reader is None:
         raise ValueError("Choose a .kicad_sch, .kicad_pcb, .net, or .xml file.")

@@ -1,3 +1,5 @@
+"""Exercise workbench editing, tutorials, wiring diagnostics and battery results through Pygame."""
+
 import json
 import os
 import tempfile
@@ -36,8 +38,11 @@ from workbench_ui import CATEGORIES, category, filtered_parts
 
 
 class WorkbenchChecks(unittest.TestCase):
+    """Exercise planner interactions through the Pygame event loop."""
+
     @classmethod
     def setUpClass(cls):
+        """Initialize Pygame, the shared workbench display and component presets."""
         pg.init()
         font.cache_clear()
         cls.surface = pg.display.set_mode(SIZE)
@@ -45,35 +50,43 @@ class WorkbenchChecks(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        """Shut down the display after the workbench tests finish."""
         pg.quit()
 
     def setUp(self):
+        """Start each workbench with an isolated folder for saves and reports."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.app = Workbench(self.surface, self.catalog, Path(temp.name))
 
     def click(self, pos, button=1):
+        """Draw current targets and deliver a complete mouse click."""
         self.app.draw()
         self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=pos, button=button))
         self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=pos, button=button))
 
     def key(self, key, mod=0):
+        """Send a key press with optional shortcut modifiers."""
         self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=mod))
 
     def jump(self, a, b):
+        """Join two board endpoints using the editor's canonical wire key."""
         self.app.board.wiring.wires.add(normalized_wire(a, b))
 
     def add(self, ref, name, pos):
+        """Check the footprint before installing a catalog part at the given position."""
         app = self.app
         self.assertTrue(app.board.wiring.fits(app.board, self.catalog[name].art, pos))
         app.board[ref] = Socket(name, self.catalog[name])
         app.board.wiring.positions[ref] = pos
 
     def results(self):
+        """Refresh the breadboard nets and simulate with strict wiring validation."""
         self.app.bench.refresh()
         return simulate(self.app.board, self.app.supply, self.app.target, strict=True)
 
     def test_library_search_scroll_drag_and_logic_pinout(self):
+        """Find and place a logic chip, then inspect its physical pin assignments."""
         app = self.app
         app.create_board()
         app.draw()
@@ -102,6 +115,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.bench.pending, pin_end("P1", "VCC"))
 
     def test_library_categories_values_and_artwork(self):
+        """Check category coverage, component values and rendered catalog sprites."""
         app = self.app
         app.create_board()
         self.assertEqual({category(p) for p in self.catalog.values()}, set(CATEGORIES) - {"All"})
@@ -121,6 +135,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(len(markings), 5)
 
     def test_logic_example_is_undoable_and_drives_the_led(self):
+        """Verify the example lights its LED and can be undone in one step."""
         app = self.app
         app.create_board()
         app.filter_parts("Logic")
@@ -132,6 +147,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertFalse(app.board)
 
     def test_empty_board_flash_tutorial_and_open_previous(self):
+        """Exercise the home screen's new board, tutorial and reopen actions."""
         app = self.app
         self.assertEqual(app.view, "home")
         self.click((300, 387))
@@ -157,6 +173,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertIsNone(app.lesson)
 
     def test_guided_build_requires_placement_and_skip_builds_the_same_circuit(self):
+        """Require manual placement or an explicit skip that completes the same build."""
         app = self.app
         self.click((300, 519))
         guide = app.lesson
@@ -216,6 +233,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.view, "editor")
 
     def open_guided_batteries(self):
+        """Skip the construction steps and enter the guided battery picker."""
         self.app.demo()
         for _ in STEPS:
             self.click((1120, 606))
@@ -223,6 +241,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(self.app.view, "batteries")
 
     def test_guided_simulation_uses_the_selected_pack_and_explains_live_results(self):
+        """Follow a selected pack through the tutorial's live runtime explanation."""
         app = self.app
         self.open_guided_batteries()
         self.click((120, 650))  # The run button needs a pack selection.
@@ -267,6 +286,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.bench.nets.powered, set(app.board))
 
     def test_guided_test_can_keep_the_recommended_pack_or_explain_no_fit(self):
+        """Check the tutorial's advice for a matching pack and an unattainable target."""
         app = self.app
         for target, explanation in ((96, "one line"), (500, "external power")):
             app.demo()
@@ -292,6 +312,7 @@ class WorkbenchChecks(unittest.TestCase):
             self.assertEqual(app.view, "batteries")
 
     def test_skip_power_guide_preserves_the_circuit_and_the_current_test(self):
+        """Leave the walkthrough without losing the build or simulation progress."""
         app = self.app
         self.open_guided_batteries()
         original = deepcopy(app.design())
@@ -311,6 +332,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.design(), original)
 
     def test_guide_rejects_wrong_contacts_and_allows_skipping_during_a_wire(self):
+        """Reject incorrect pins and safely finish a partially drawn wire on skip."""
         app = self.app
         app.demo()
         guide = app.lesson
@@ -347,6 +369,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.bench.nets.powered, set(app.board))
 
     def test_guide_jumps_points_and_settings_persist(self):
+        """Exercise the guide's movement and verify preferences survive a restart."""
         app = self.app
         app.demo()
         guide = app.lesson
@@ -400,6 +423,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.elapsed, 2)
 
     def test_lost_ground_and_actual_load_changes(self):
+        """Recompute the connected load and block simulation when ground is missing."""
         app = self.app
         app.pico_example()
         base = self.results()[0]
@@ -423,6 +447,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertIsNone(app.chart)
 
     def test_parallel_leds_fit_adjacent_rows_and_sum(self):
+        """Add an LED on shared strips and verify its extra load shortens runtime."""
         app = self.app
         app.pico_example()
         base = self.results()[0]
@@ -433,6 +458,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertFalse(app.board.wiring.fits(app.board, "led", (0, 25, 7)))
 
     def test_two_leds_and_a_resistor_in_series_on_five_volts(self):
+        """Check common branch current and reject a rail below the combined LED drop."""
         self.app.create_board()
         self.add("D1", "Kingbright WP7113ID", (0, 1, 2))
         self.add("D2", "Kingbright WP7113ID", (0, 5, 2))
@@ -455,6 +481,7 @@ class WorkbenchChecks(unittest.TestCase):
             self.results()
 
     def test_sources_rails_rotation_and_legacy_save(self):
+        """Preserve migrated supply leads, extended boards and rotated parts on save."""
         app = self.app
         app.pico_example()
         layout = app.board.wiring
@@ -482,6 +509,7 @@ class WorkbenchChecks(unittest.TestCase):
             self.results()
 
     def test_box_cut_undo_redo_and_replace(self):
+        """Exercise selection and replacement across the editor's undo and redo stacks."""
         app = self.app
         app.pico_example()
         self.click((92, 669))
@@ -513,6 +541,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.board.wiring.wires, before)
 
     def test_zoom_pointer_and_wire_hover_near_extension(self):
+        """Keep pointer and wire hit testing aligned on a zoomed additional board."""
         app = self.app
         app.create_board()
         app.bench.add_board()
@@ -536,6 +565,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(self.surface.get_at(point)[:3], (255, 197, 114))
 
     def test_shared_strips_series_parallel_and_optional_jumper(self):
+        """Allow an optional jumper between contacts already joined by a strip."""
         app = self.app
         app.create_board()
         self.add("D1", "Kingbright WP7113ID", (0, 20, 1))
@@ -561,6 +591,7 @@ class WorkbenchChecks(unittest.TestCase):
             self.results()
 
     def test_separate_boards_cross_jumpers_confirmation_and_restore(self):
+        """Protect occupied boards during removal and restore cross-board wiring."""
         app = self.app
         app.create_board()
         bench = app.bench
@@ -597,6 +628,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(restored.wiring.page_ids(), [0, 1, 2])
 
     def test_fit_many_boards_and_select_last(self):
+        """Keep the last board clickable after fitting a large layout in the editor."""
         app = self.app
         app.create_board()
         for i in range(9):
@@ -609,12 +641,14 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(bench.pending, hole(last, 12, 3))
 
     def test_mouse_wheel_and_middle_drag(self):
+        """Handle one zoom per wheel notch and pan while the middle button is held."""
         app = self.app
         app.create_board()
         bench = app.bench
         anchor = (SHELL.centerx + 60, SHELL.centery - 40)
 
         def motion(point):
+            """Move the pointer with the middle button held down."""
             app.event(pg.event.Event(pg.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 1, 0)))
 
         motion(anchor)
@@ -638,6 +672,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(bench.layout.wires, Feed().leads("S1"))
 
     def test_recommendation_and_single_pack_graph_when_none_qualifies(self):
+        """Plot only the chosen pack and export no pick when the catalog falls short."""
         app = self.app
         app.pico_example()
         app.target = 1
@@ -666,6 +701,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.pack_key, "Adafruit #1578")
 
     def test_demo_battery_drains_while_recommended_pack_reaches_96_hours(self):
+        """Compare demo packs at equal load and apply the one that lasts 96 hours."""
         app = self.app
         app.demo()
         app.lesson.finish()
@@ -694,6 +730,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(len(app.chart.series), 1)
 
     def test_graph_hover_shows_each_packs_remaining_energy_without_seeking(self):
+        """Display watt-hours and percent at the cursor without moving playback."""
         app = self.app
         app.pico_example()
         app.start_test()
@@ -702,6 +739,7 @@ class WorkbenchChecks(unittest.TestCase):
         chosen, pick = app.chart.series
 
         def hover(hours):
+            """Move to a simulation time on the chart and collect the rendered labels."""
             x, _ = app.chart.axes.transData.transform((hours, 0))
             pos = PLOT_RECT.left + round(x), PLOT_RECT.centery
             app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
@@ -728,6 +766,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertIsNone(app.graph_pointer)
 
     def test_apply_recommendation_from_finished_results(self):
+        """Adopt the recommended pack after playback and verify it survives a reload."""
         app = self.app
         app.pico_example()
         app.start_test()
@@ -752,6 +791,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.supply, pick.supply)
 
     def test_apply_while_paused_keeps_progress_and_can_be_undone(self):
+        """Preserve paused progress through a battery change and support undo."""
         app = self.app
         app.pico_example()
         app.start_test()
@@ -770,6 +810,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.supply, first.supply)
 
     def test_use_pack_from_library_updates_runtime_and_keeps_rail(self):
+        """Recalculate runtime without replacing the regulated rail voltage."""
         app = self.app
         app.pico_example()
         app.start_test()
@@ -784,6 +825,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertGreater(app.chart.results[0].runtime_h, initially.runtime_h)
 
     def test_older_design_uses_saved_baseline_schedule(self):
+        """Migrate the original load schedule from a two-scenario save."""
         app = self.app
         app.pico_example()
         app.save()
@@ -805,6 +847,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertNotIn("supplies", json.loads(app.save_path.read_text()))
 
     def test_resistor_bands_follow_preset_and_edited_value(self):
+        """Match color bands to both catalog and edited resistance values."""
         for ohms, colors in (
             (220, "red red black black brown"),
             (330, "orange orange black black brown"),
@@ -831,6 +874,7 @@ class WorkbenchChecks(unittest.TestCase):
         )
 
     def test_tooltips_and_multicell_batteries(self):
+        """Check toolbar explanations and compare runtime for multicell packs."""
         app = self.app
         app.pico_example()
         for x, y, label in (
@@ -859,6 +903,7 @@ class WorkbenchChecks(unittest.TestCase):
         )
 
     def test_series_and_parallel_wiring_commands(self):
+        """Exercise both ways of joining selected parts from the workbench."""
         app = self.app
         app.create_board()
         self.add("D1", "Kingbright WP7113ID", (0, 1, 2))
@@ -876,6 +921,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertAlmostEqual(self.results()[0].load_w, 0.050)
 
     def test_battery_fit_info_and_double_speed(self):
+        """Check battery fit details and the accelerated playback controls."""
         app = self.app
         app.pico_example()
         self.click((326, 609))
@@ -901,10 +947,12 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.view, "graph")
 
     def test_source_form_and_info_preserve_setup_fields(self):
+        """Keep setup edits intact while opening source settings and help."""
         app = self.app
         app.pico_example()
 
         def press(text):
+            """Activate the dialog button with the requested visible label."""
             button = next(w for w in app.dialogs.actions if w.text == text)
             app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
 
@@ -930,6 +978,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.target, 96)
 
     def test_series_resistors_in_parallel_with_other_load(self):
+        """Add the series branch's power to that of the existing parallel load."""
         app = self.app
         app.pico_example()
         expected = self.results()[0].load_w
@@ -945,6 +994,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertAlmostEqual(self.results()[0].load_w - expected, 5**2 / 1330)
 
     def esp32_led(self):
+        """Build a 3.3 V ESP32 fixture with an indicator driven by GPIO13."""
         app = self.app
         app.create_board()
         self.add("P1", "ESP32-DevKitC V4", (0, 0, 0))
@@ -961,6 +1011,7 @@ class WorkbenchChecks(unittest.TestCase):
         return app
 
     def test_esp32_direct_header_and_gpio13_on_both_scenarios(self):
+        """Verify direct 3V3 operation for both packs and reject a 5 V feed there."""
         app = self.esp32_led()
         self.assertEqual(app.bench.nets.powered, {"P1", "P2"})
         self.assertIn("powered via 3V3", app.bench.describe("P1"))
@@ -979,6 +1030,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(app.view, "graph")
 
     def test_esp32_wrong_header_dual_feed_and_ground(self):
+        """Reject wrong-voltage, dual-supply and missing-ground ESP32 connections."""
         app = self.esp32_led()
         app.board.wiring.wires.remove(normalized_wire(hole(0, 6, TOP_PLUS), pin_end("P1", "left0")))
         self.jump(hole(0, 6, TOP_PLUS), pin_end("P1", "left18"))

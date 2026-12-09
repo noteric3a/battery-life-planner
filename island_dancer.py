@@ -13,6 +13,7 @@ IDLE, POINT, LEAP, STEP = range(4)
 
 @cache
 def poses():
+    """Cut the dancer's four poses from the sprite atlas at a shared scale."""
     atlas = pg.image.load(ASSETS / "coppachina.png").convert_alpha()
     w, h = atlas.get_width() // 2, atlas.get_height() // 2
     cells = [atlas.subsurface(i % 2 * w, i // 2 * h, w, h) for i in range(4)]
@@ -24,6 +25,7 @@ def poses():
 
 @cache
 def sprite(pose, height, right=True):
+    """Scale the selected dance pose and turn it toward the active scene."""
     image = pg.transform.scale_by(poses()[pose], height / 100)
     return image if right else pg.transform.flip(image, True, False)
 

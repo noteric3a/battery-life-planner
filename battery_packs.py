@@ -9,12 +9,15 @@ from wiring import BATTERIES
 
 @dataclass(frozen=True)
 class Fit:
+    """Summarize a pack's runtime and current capability for a given load."""
+
     hours: float
     peak_ma: float | None
     status: str
 
 
 def assess(pack, case):
+    """Check runtime and peak demand against the pack's continuous rating."""
     supply = Supply(pack["capacity_mah"], pack["battery_v"], case.supply.rail_v, case.supply.efficiency)
     _, hours = estimate_runtime(supply, case.load_w)
     # Allow simultaneous active loads, using sleep for a schedule that never wakes.
@@ -38,6 +41,7 @@ def assess(pack, case):
 
 
 def pack_name(supply):
+    """Recognize a preset only while its capacity and voltage still match."""
     pack = BATTERIES.get(supply.product, {})
     if (pack.get("capacity_mah"), pack.get("battery_v")) == (supply.capacity_mah, supply.battery_v):
         return supply.product
@@ -45,6 +49,7 @@ def pack_name(supply):
 
 
 def packs_for(supply):
+    """Include a custom supply alongside the catalog choices."""
     packs = dict(BATTERIES)
     packs.setdefault(
         pack_name(supply), {"capacity_mah": supply.capacity_mah, "battery_v": supply.battery_v}
@@ -53,6 +58,7 @@ def packs_for(supply):
 
 
 def compare_batteries(supply, parts, target):
+    """Compare the chosen battery with the lowest-energy pack that qualifies."""
     chosen = estimate("Your battery", supply, parts, target)
     chosen.fit_status = assess(packs_for(supply)[pack_name(supply)], chosen).status
     eligible = [

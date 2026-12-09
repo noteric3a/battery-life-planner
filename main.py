@@ -13,6 +13,7 @@ from power_model import Supply
 
 
 def main():
+    """Launch the interactive planner or export a headless example run."""
     parser = argparse.ArgumentParser(description="Battery life and power budget planner")
     parser.add_argument("--demo", action="store_true", help="export the example without opening a window")
     parser.add_argument("--output-dir", type=Path, default=HERE / "results")

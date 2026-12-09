@@ -8,20 +8,26 @@ from island_labs import ALL_LEVELS
 
 
 class IslandControlsTests(unittest.TestCase):
+    """Open and close the control guide during a build."""
+
     @classmethod
     def setUpClass(cls):
+        """Prepare the shared campaign display for help overlay tests."""
         play.CampaignChecks.setUpClass()
         cls.addClassCleanup(play.CampaignChecks.tearDownClass)
 
     def setUp(self):
+        """Give each control test its own campaign and temporary save files."""
         self.game = play.CampaignChecks()
         self.addCleanup(self.game.doCleanups)
         self.game.setUp()
 
     def key(self, key):
+        """Send an unmodified keyboard event through the application input handler."""
         self.game.app.event(play.pg.event.Event(play.pg.KEYDOWN, key=key, mod=0))
 
     def test_open_by_mouse_and_keyboard_at_every_stop_with_a_wire_in_progress(self):
+        """Open and close help at every stop without dropping a pending jumper."""
         g = self.game.g
         for i in range(len(ALL_LEVELS)):
             with self.subTest(level=i):
@@ -39,6 +45,7 @@ class IslandControlsTests(unittest.TestCase):
                 self.assertEqual(g.snapshot(), before)
 
     def test_sandbox_keyboard_help_keeps_the_measured_voltage(self):
+        """Preserve sandbox probes and saved data across a keyboard help visit."""
         s = self.game.open_sandbox()
         self.game.click((800, 109))
         before = s.tips.copy(), s.path.read_bytes()

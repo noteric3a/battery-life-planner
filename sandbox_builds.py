@@ -58,6 +58,7 @@ def preview(state):
 
 
 def counts(state):
+    """Format a build's board, part and wire counts with singular or plural units."""
     totals = (state["pages"], len(state["keys"]), len(state["wires"]))
     return "   ·   ".join(
         f"{n} {unit}" + ("s" if n != 1 else "") for n, unit in zip(totals, ("board", "part", "wire"))
@@ -65,6 +66,7 @@ def counts(state):
 
 
 def draw_builds(g):
+    """Render a page of saved previews and controls for reopening a build."""
     c = g.c
     c.targets.clear()
     shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)

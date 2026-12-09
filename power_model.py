@@ -18,12 +18,15 @@ from calculations import (
 
 
 def positive(label, value):
+    """Reject nonfinite and nonpositive measurements with a labeled error."""
     if not isfinite(value) or value <= 0:
         raise ValueError(f"{label} must be finite and greater than zero.")
 
 
 @dataclass(frozen=True)
 class Component:
+    """Describe a single electrical load for the runtime calculation."""
+
     name: str
     active_ma: float
     sleep_ma: float
@@ -31,6 +34,7 @@ class Component:
     rail_v: float | None = None  # Use the scenario rail when unspecified.
 
     def validate(self):
+        """Check the load name, currents, duty fraction and optional rail voltage."""
         if not self.name.strip():
             raise ValueError("Enter a component name.")
         if any(not isfinite(i) or i < 0 for i in (self.active_ma, self.sleep_ma)):
@@ -41,11 +45,14 @@ class Component:
             positive("Component rail voltage", self.rail_v)
 
     def average_ma(self):
+        """Weight active and sleep currents by the duty fraction."""
         return average_current_ma(self.active_ma, self.sleep_ma, self.duty)
 
 
 @dataclass(frozen=True)
 class Supply:
+    """Capture pack capacity, voltages and conversion efficiency."""
+
     capacity_mah: float = 2200
     battery_v: float = 7.4
     rail_v: float = 5.0
@@ -53,6 +60,7 @@ class Supply:
     product: str | None = None
 
     def validate(self):
+        """Check pack and rail ratings and constrain conversion efficiency."""
         positive("Capacity", self.capacity_mah)
         positive("Battery voltage", self.battery_v)
         positive("Default rail voltage", self.rail_v)
@@ -62,6 +70,8 @@ class Supply:
 
 @dataclass
 class Estimate:
+    """Report a simulated load's power demand and expected runtime."""
+
     name: str
     supply: Supply
     components: list[Component]
@@ -73,6 +83,7 @@ class Estimate:
     fit_status: str = ""
 
     def remaining_wh(self, hours):
+        """Return usable energy at the requested time, clamped at depletion."""
         if hours >= self.runtime_h:
             return 0.0
         return remaining_energy_wh(self.usable_wh, self.load_w, hours)
@@ -88,6 +99,7 @@ def calculate_power(components, rail_v):
 
 
 def estimate_runtime(supply, load_w):
+    """Convert the pack rating to usable energy and hours at constant load."""
     usable_wh = usable_energy_wh(supply.capacity_mah, supply.battery_v, supply.efficiency)
     positive("Usable energy", usable_wh)
     if not isfinite(load_w) or load_w < 0:
@@ -99,6 +111,7 @@ def estimate_runtime(supply, load_w):
 
 
 def estimate(name, supply, components, target_h):
+    """Validate one configuration and aggregate its per-component power budget."""
     positive("Target hours", target_h)
     supply.validate()
     if not components:
@@ -114,4 +127,5 @@ def estimate(name, supply, components, target_h):
 
 
 def compare_scenarios(inputs, target_h):
+    """Evaluate each named supply and load schedule against the shared goal."""
     return [estimate(name, supply, parts, target_h) for name, supply, parts in inputs]

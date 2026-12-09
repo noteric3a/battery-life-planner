@@ -12,6 +12,8 @@ CATALOG = load_catalog()
 
 @dataclass(frozen=True)
 class Module:
+    """Describe a lesson part, its contacts and optional logic operation."""
+
     label: str
     pins: tuple
     op: str = ""  # For a logic block, the last contact is the output.
@@ -19,27 +21,34 @@ class Module:
 
     @property
     def is_chip(self):
+        """Identify modules requiring a chip package, including non-logic devices."""
         return bool(self.op) or self.label in ("D flip-flop", "Op-amp")
 
     @property
     def profile(self):
+        """Look up the catalog specifications linked to this lesson component."""
         return CATALOG.get(self.product)
 
     @property
     def led(self):
+        """Recognize LEDs by the forward voltage specified in their catalog entry."""
         return bool(self.profile and self.profile.forward_v)
 
     @property
     def ohms(self):
+        """Get the rated resistance, defaulting to zero for parts without a profile."""
         return self.profile.ohms if self.profile else 0
 
 
 def part(label, pins, op=""):
+    """Build a lesson module from its caption, terminal list and optional operation."""
     return Module(label, tuple(pins.split()), op)
 
 
 @dataclass(frozen=True)
 class Lesson:
+    """Bundle a challenge's goal, available parts, expected behavior and guide text."""
+
     title: str
     goal: str
     dialogue: str
@@ -52,15 +61,18 @@ class Lesson:
 
     @property
     def pins(self):
+        """Enumerate both supply contacts and all component terminals for the lesson."""
         return ("+", "-") + tuple(p for m in self.modules for p in m.pins)
 
     @property
     def drivers(self):
+        """List the supply, external input and device pins that originate signals."""
         extra = tuple(p for p in ("W", "Z", "6") if p in self.pins)
         return ("+", "-", *extra, *self.inputs.split(), *(m.pins[-1] for m in self.modules if m.op))
 
     @property
     def par(self):
+        """Estimate the fewest jumpers required by the accepted networks or logic pins."""
         # Each tree of n isolated strips needs n-1 links. In logic levels each
         # driven tree has exactly one source, so every sink adds one link.
         if self.networks:
@@ -82,6 +94,7 @@ def passive(title, goal, dialogue, hint1, hint2, modules, plans, reversible=()):
 
 
 def digital(title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table):
+    """Assemble a logic challenge with its inputs, outputs and expected truth table."""
     return Lesson(
         title,
         goal,
@@ -96,11 +109,13 @@ def digital(title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table
 
 
 def led(pins, green=False):
+    """Link a red or green lesson LED to the corresponding catalog part."""
     product = "Green LED · WP7113GD" if green else "Kingbright WP7113ID"
     return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product)
 
 
 def resistance(pins, ohms=330):
+    """Create a two-terminal resistor with the requested catalog value in ohms."""
     return Module(f"{ohms} Ω", tuple(pins.split()), product=f"{ohms:,} Ω resistor")
 
 

@@ -26,16 +26,19 @@ def backup(path):
 
 
 def save(path, game):
+    """Persist only the editable portion of the current sandbox build."""
     _write(Path(path), _encode(vars(game)))
 
 
 def _encode(state):
+    """Convert the wire map into JSON records alongside the saved build fields."""
     data = {key: state[key] for key in FIELDS}
     data["wires"] = [(a, b, color) for (a, b), color in state["wires"].items()]
     return data
 
 
 def _write(path, data):
+    """Stage JSON beside the save and replace it only after a successful write."""
     path.parent.mkdir(parents=True, exist_ok=True)
     # A failed write or replacement must leave the previous build available.
     with TemporaryDirectory(dir=path.parent) as staging:
@@ -45,6 +48,7 @@ def _write(path, data):
 
 
 def _wires(records, pages):
+    """Validate endpoints and colors, rejecting duplicate or zero-length jumpers."""
     wires = {}
     for record in records:
         if not isinstance(record, list) or len(record) != 3:
@@ -66,6 +70,7 @@ def load(path):
 
 
 def _read(path):
+    """Parse saved JSON, reserving None for a file that does not exist."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -78,6 +83,7 @@ def _read(path):
 
 
 def _decode(data):
+    """Validate the full build and reconstruct the editor's native data structures."""
     if not isinstance(data, dict) or data.keys() != {*FIELDS, "wires"}:
         raise ValueError("Unexpected sandbox save format.")
     pages = data["pages"]
@@ -106,6 +112,8 @@ def _decode(data):
 
 @dataclass
 class SavedBuild:
+    """Store the information needed to restore a sandbox design."""
+
     when: datetime
     label: str
     state: dict

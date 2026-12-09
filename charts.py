@@ -21,7 +21,10 @@ COLORS = ("#64dec0", "#ffbf70")
 
 
 class EnergyChart:
+    """Plot usable energy over time for the selected and recommended packs."""
+
     def __init__(self, results, size=(626, 315)):
+        """Set up the energy axes, target marker and initial traces."""
         self.results = results
         # Retain both report entries but draw an already-selected recommendation once.
         self.series = results
@@ -73,6 +76,7 @@ class EnergyChart:
         return nearest if abs(snap_x - x) <= 2 else hours
 
     def update(self, hours):
+        """Advance the plotted traces up to each pack's depletion time."""
         for case, line in zip(self.series, self.lines):
             end = min(hours, case.runtime_h)
             line.set_data([0, end], [case.usable_wh, case.remaining_wh(end)])
@@ -81,6 +85,7 @@ class EnergyChart:
 
 
 def report(case):
+    """Collect serializable per-load readings and battery fit results."""
     data = asdict(case)
     if not isfinite(case.runtime_h):
         data["runtime_h"] = None
@@ -119,6 +124,7 @@ def save_comparison(results, path):
 
 
 def export_results(results, output_dir):
+    """Publish the JSON report and comparison plot together in a new folder."""
     output_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output_dir) as temp:
         folder = Path(temp) / "report"
@@ -135,6 +141,7 @@ def export_results(results, output_dir):
 
 
 def runtime_text(hours):
+    """Format a runtime in hours or label a load that never drains the pack."""
     if not isfinite(hours):
         return "No depletion"
     return f"{hours:,.2f} h"

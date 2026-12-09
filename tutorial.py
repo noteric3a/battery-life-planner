@@ -23,6 +23,8 @@ from wiring import (
 
 @dataclass(frozen=True)
 class Step:
+    """Pair one library part with a placement target and its required leads."""
+
     category: str
     part: str
     spot: tuple
@@ -116,6 +118,7 @@ RAILS = {TOP_PLUS: "Top + rail", TOP_MINUS: "Top − rail", LOWER_MINUS: "Bottom
 
 
 def wire_tip(lead):
+    """Explain the electrical purpose of the current tutorial jumper."""
     a, b = lead
     if a[0] == "hole":
         return "The center gap separates the two halves. Join the blue rails so both share ground."
@@ -144,6 +147,7 @@ def wire_tip(lead):
 
 @lru_cache(maxsize=6)
 def sprite(pose, left):
+    """Load the requested pose, orient it toward the target and double its size."""
     suffix = {"wave": "", "point": "-point", "jump": "-jump"}[pose]
     path = Path(__file__).with_name("assets") / f"triple-t{suffix}.png"
     image = pg.image.load(path).convert_alpha()
@@ -153,12 +157,16 @@ def sprite(pose, left):
 
 
 def centered(c, text, center, size=16, color=WHITE):
+    """Render a tutorial label around the supplied midpoint."""
     label = font(size).render(text, True, color)
     c.screen.blit(label, label.get_rect(center=center))
 
 
 class Guide:
+    """Lead a workbench build from component selection to runtime results."""
+
     def __init__(self, app):
+        """Initialize the guide's motion and prepare the first placement task."""
         self.app = app
         self.index = 0
         self.time = 0
@@ -170,9 +178,11 @@ class Guide:
 
     @property
     def finished(self):
+        """Report when every part and its required jumpers are in place."""
         return self.index == len(STEPS)
 
     def prepare(self):
+        """Focus the next library category, board page and placement outline."""
         app, bench = self.app, self.app.bench
         self.wire_index = None
         self.dragging = self.armed = False
@@ -196,22 +206,27 @@ class Guide:
 
     @property
     def wiring(self):
+        """Distinguish lead placement from component placement."""
         return self.wire_index is not None
 
     @property
     def lead(self):
+        """Retrieve the two endpoints of the active jumper."""
         return self.step.leads[self.wire_index]
 
     @property
     def next_end(self):
+        """Identify which end to highlight given the current contact selection."""
         a, b = self.lead
         return b if self.app.bench.pending == a else a
 
     def point(self, end):
+        """Project a tutorial pin or rail hole into screen coordinates."""
         bench = self.app.bench
         return bench.camera.screen(bench.point(bench.end_hole(end)))
 
     def mark_pin(self):
+        """Position the guide so both jumper targets remain visible."""
         # Turn between nearby contacts. Leave both rings unobstructed.
         x, y = self.point(self.next_end)
         other = next(end for end in self.lead if end != self.next_end)
@@ -227,6 +242,7 @@ class Guide:
         self.move_to(self.by_target)
 
     def move_to(self, destination, *, celebrate=False):
+        """Set the guide's destination and start a jump when motion is enabled."""
         if self.app.settings["reduced_motion"]:
             return
         if self.destination == destination and not celebrate:
@@ -236,6 +252,7 @@ class Guide:
         self.flight = 0
 
     def advance(self, seconds):
+        """Update the guide's idle animation and flight between targets."""
         self.time += seconds
         if self.app.settings["reduced_motion"]:
             self.position = self.destination = HOME
@@ -259,6 +276,7 @@ class Guide:
         self.position = (round(x), round(y))
 
     def place(self):
+        """Mount the requested part and begin its wiring instructions."""
         if self.finished or self.wiring:
             return
         app = self.app
@@ -274,11 +292,13 @@ class Guide:
         self.next_part()
 
     def next_part(self):
+        """Advance the lesson and move the guide back toward the library or home."""
         self.index += 1
         self.prepare()
         self.move_to(HOME if self.finished else PART, celebrate=True)
 
     def connect(self):
+        """Install this lead and highlight the next required wire or part."""
         if not self.wiring:
             return
         bench = self.app.bench
@@ -293,6 +313,7 @@ class Guide:
         self.mark_pin()
 
     def select_contact(self):
+        """Accept either highlighted contact first and guide misplaced clicks."""
         bench = self.app.bench
         # Include the visible ring in the click target, even on scaled displays.
         pointer = pg.Vector2(bench.pointer)
@@ -308,11 +329,13 @@ class Guide:
         self.mark_pin()
 
     def skip_step(self):
+        """Complete the current placement and any outstanding leads for this part."""
         self.place()
         while self.wiring:
             self.connect()
 
     def finish(self):
+        """Fill in all remaining tasks and return to the full board view."""
         while not self.finished:
             self.skip_step()
         app = self.app
@@ -322,6 +345,7 @@ class Guide:
         app.notice = "All eight parts are wired. Run test compares the batteries for both boards."
 
     def event(self, event):
+        """Interpret tutorial input according to the active placement or wiring task."""
         app = self.app
         if event.type == pg.MOUSEMOTION:
             app.bench.move_pointer(event.pos)
@@ -361,6 +385,7 @@ class Guide:
         self.hint = "Click the glowing outline to place it."
 
     def draw(self):
+        """Render the guided workbench and the instructions for the current step."""
         app, c = self.app, self.app.canvas
         c.text("Guided build", 24, 126, 20, WHITE, True)
         c.text(f"{self.index} / {len(STEPS)} complete", 1044, 127, 17, MINT)
@@ -408,6 +433,7 @@ class Guide:
         c.button((1040, 651, 185, 39), "Skip tutorial", self.finish)
 
     def endpoint_label(self, end):
+        """Pair each rail or pin name with its physical breadboard position."""
         if end[0] == "hole":
             return RAILS[end[3]], f"Column {end[2] + 1}"
         bench = self.app.bench
@@ -418,6 +444,7 @@ class Guide:
         return f"{end[1]} · {signal}", f"Hole {ROWS[row]}{col + 1}"
 
     def draw_wiring(self, c):
+        """Highlight both ends of the active lead and explain their connection."""
         pending = self.app.bench.pending
         centered(c, f"Wire {self.wire_index + 1} of {len(self.step.leads)}", (129, 210), 19, GOLD)
         centered(c, self.step.part, (129, 237), 14, MUTED)
@@ -449,6 +476,7 @@ class Guide:
         c.button((1040, 586, 185, 43), "Skip wire", self.connect)
 
     def draw_task(self, c):
+        """Show the part to pick and its destination on the breadboard."""
         part = self.profile
         centered(c, self.step.category, (129, 211), 19, GOLD)
         c.box(CARD, TILE, GOLD)
@@ -478,6 +506,7 @@ class Guide:
         c.text("Skip step places this part and connects its wires for you.", 171, 699, 14, MINT)
 
     def draw_character(self, c):
+        """Choose the guide's pose and facing direction for the current action."""
         pose = "point"
         if self.destination == HOME:
             pose = "wave"

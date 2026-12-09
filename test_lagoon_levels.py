@@ -39,7 +39,10 @@ ALTERNATES = {
 
 
 class LagoonChecks(unittest.TestCase):
+    """Verify alternative valid gate connections in Logic Lagoon."""
+
     def test_station_content_and_trials(self):
+        """Check lesson coverage and require trials that demonstrate changing outputs."""
         ids = set(range(26, 38))
         self.assertEqual(len(LEVELS), len(ids))
         for collection in (TRIALS, TOPICS, STORIES, BUILDS, ALTERNATES):
@@ -58,6 +61,7 @@ class LagoonChecks(unittest.TestCase):
                 self.assertGreaterEqual(len(observed), 2)
 
     def test_distinct_lagoon_solutions_and_unprotected_lights(self):
+        """Accept different valid networks and detect an LED protection bypass."""
         from test_island import build
 
         for i, level in enumerate(LEVELS, 26):

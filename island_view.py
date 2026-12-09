@@ -8,36 +8,45 @@ from island_board import BOARD
 
 
 class BoardView(Camera):
+    """Map the game's breadboard coordinates into a zoomable viewport."""
+
     def __init__(self):
+        """Start with the full board visible and no active pan gesture."""
         super().__init__(BOARD)
         self.cursor = (-1, -1)
         self.space = False
 
     def reset(self):
+        """Fit the entire breadboard in view and release any ongoing drag."""
         self.fit(BOARD, BOARD.center)
         self.release()
 
     def release(self):
+        """Clear the pan anchor and the held spacebar state."""
         self.pan_button = self.pan_start = None
         self.space = False
 
     def pointer(self):
+        """Convert the on-screen cursor to a position in the unscaled board image."""
         if not BOARD.collidepoint(self.cursor):
             return self.cursor
         x, y = self.world(self.cursor)
         return min(x, self.crop.right - 1), min(y, self.crop.bottom - 1)
 
     def change(self, steps, anchor=None):
+        """Zoom around an anchor while keeping the visible crop inside the board."""
         scale = max(1 / self.zoom, 1.25 ** max(-5, min(5, steps)))
         self.magnify(scale, anchor or BOARD.center, BOARD)
         self.crop.clamp_ip(BOARD)
 
     def reveal(self, target):
+        """Bring a target socket and its immediate surroundings into view."""
         # A newly diagnosed fault must be visible even on a different board.
         if BOARD.collidepoint(target):
             self.reveal_area(pg.Rect(target, (1, 1)).inflate(30, 30))
 
     def reveal_area(self, rect):
+        """Adjust the crop to include a highlighted part or group of contacts."""
         if not self.crop.contains(rect):
             # At maximum zoom a chip spanning the trench is taller than the
             # view. Back out just enough to include both rows of pin labels.
@@ -87,11 +96,13 @@ class BoardView(Camera):
         return False
 
     def draw(self, screen):
+        """Scale only the cropped breadboard, leaving surrounding controls unchanged."""
         if self.crop != BOARD:
             enlarged = pg.transform.scale(screen.subsurface(self.crop), BOARD.size)
             screen.blit(enlarged, BOARD)
 
     def controls(self, c):
+        """Provide zoom buttons and a readout that restores the full board on click."""
         # Distinguish zoom from the add-board button directly above.
         for left, direction in ((745, -1), (881, 1)):
             rect = pg.Rect(left, 680, 36, 29)

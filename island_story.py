@@ -90,6 +90,7 @@ FINALE = (
 
 @cache
 def backdrop(region):
+    """Frame the relevant island region behind the story dialogue."""
     area = pg.Rect(((0, 481), (640, 420), (620, 30), (0, 0))[region], (840, 515))
     island = pg.image.load(ASSETS / "island.png").convert()
     image = pg.transform.scale(island.subsurface(area), SIZE)
@@ -140,13 +141,17 @@ def shark_pose(t, distance, walking, right, talking):
 
 
 def walker(c, x, t, distance, walking, right, talking):
+    """Draw the shark's current walking or talking pose above its shadow."""
     pose = shark_pose(t, distance, walking, right, talking)
     pg.draw.ellipse(c.screen, "#48313a", (x - 161, 639, 322, 24))
     c.screen.blit(pg.transform.scale_by(pose, 4), (x - 224, 350))
 
 
 class Story:
+    """Stage the guide and dialogue for one campaign scene."""
+
     def __init__(self, g, after, kind):
+        """Select the scene's dialogue and remember where play resumes afterward."""
         self.g, self.after, self.kind = g, after, kind
         self.page = 0
         self.started = self.since = g.time
@@ -163,10 +168,12 @@ class Story:
             self.lines = STORIES[n]
 
     def finish(self):
+        """Run the continuation and clear the story's clickable targets."""
         self.after()
         self.g.c.targets.clear()
 
     def step(self, offset=1):
+        """Move between dialogue pages or finish after the final line."""
         if self.page + offset >= len(self.lines):
             self.finish()
             return
@@ -175,6 +182,7 @@ class Story:
         self.g.c.targets.clear()
 
     def key(self, key):
+        """Handle keyboard requests to skip the scene or navigate its dialogue."""
         if key == pg.K_ESCAPE:
             self.finish()
         elif key == pg.K_LEFT:
@@ -183,6 +191,7 @@ class Story:
             self.step()
 
     def draw(self):
+        """Present the current story frame, character and dialogue controls."""
         g = self.g
         c = g.c
         c.screen.blit(backdrop(self.region), (0, 0))

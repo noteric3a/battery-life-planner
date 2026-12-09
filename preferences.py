@@ -19,6 +19,7 @@ BAR = pg.Rect(762, 103, 498, 572)
 
 
 def read_settings(path):
+    """Load recognized Boolean preferences with defaults for invalid entries."""
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -32,6 +33,7 @@ def read_settings(path):
 
 
 def toggle(app, key):
+    """Apply one setting immediately and attempt to persist it for future runs."""
     settings = app.settings
     settings[key] = not settings[key]
     app.canvas.reduced_motion = settings["reduced_motion"]
@@ -51,6 +53,7 @@ def toggle(app, key):
 
 
 def draw(app):
+    """Render the gear control and the settings panel when open."""
     c = app.canvas
     if app.settings_open:
         shade = pg.Surface(SIZE, pg.SRCALPHA)
@@ -79,6 +82,7 @@ def draw(app):
     color = INK if app.settings_open else WHITE
 
     def tooth(i, r):
+        """Locate a gear outline vertex at the given radius and angular step."""
         angle = (i + 0.5) * tau / 32
         return (round(face.centerx + cos(angle) * r), round(face.centery + sin(angle) * r))
 
@@ -90,6 +94,7 @@ def draw(app):
 
 
 def event(app, event):
+    """Handle settings clicks and dismiss the panel on Escape or an outside click."""
     if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
         app.toggle_settings()
     if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:

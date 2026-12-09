@@ -13,13 +13,17 @@ from wiring import hole
 
 
 class BoardHitTests(unittest.TestCase):
+    """Resolve clicks where traces, component bodies and pins compete."""
+
     def setUp(self):
+        """Isolate saved boards and supply a minimal canvas for pointer tests."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         self.canvas = SimpleNamespace(targets=[])
 
     def test_visible_edges_can_be_swapped_and_removed_in_both_banks(self):
+        """Target exposed part edges for replacement and deletion on either bank."""
         game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
         for slot, key, replacement, offset in ((0, "red", "green", 17), (7, "and", "or", -17)):
             with self.subTest(key=key):
@@ -34,6 +38,7 @@ class BoardHitTests(unittest.TestCase):
                 self.assertEqual(game.keys, [])
 
     def test_jumper_visible_beside_an_led_can_still_be_removed(self):
+        """Remove an adjacent jumper without picking up the LED beside it."""
         game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
         game.add_part("red")
         game.relocate(0)
@@ -48,6 +53,7 @@ class BoardHitTests(unittest.TestCase):
         self.assertEqual(game.keys, ["red"])
 
     def test_campaign_drags_from_the_edge_and_keeps_pins_available(self):
+        """Drag a campaign part by its outline while keeping its terminals clickable."""
         game = Campaign(self.canvas, self.folder, None)
         game.begin(1)
         game.place_all()
@@ -64,6 +70,7 @@ class BoardHitTests(unittest.TestCase):
 
     @patch("pygame.key.get_mods", return_value=0)
     def test_stacked_badges_follow_and_remove_the_visible_wire(self, _mods):
+        """Navigate and delete the visible lead when destination badges overlap."""
         game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
         common = hole(0, 3, 0)
         for page in (1, 2):
@@ -85,6 +92,7 @@ class BoardHitTests(unittest.TestCase):
         self.assertEqual(list(game.wires), [second])
 
     def test_marked_jumper_takes_precedence_over_a_selected_badge(self):
+        """Give a fault marker priority over a selected lead during removal."""
         game = Campaign(self.canvas, self.folder, None)
         game.begin(1)
         common = hole(0, 3, 0)

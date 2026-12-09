@@ -95,6 +95,7 @@ def digits(c, text):
 
 
 def socket(c, x, y, label, cable):
+    """Draw a labeled instrument jack with an optional plugged-in lead."""
     center(c, label, (x, y - 34), 15, WHITE, True)
     for r, col in ((21, DARK), (18, "#738899"), (15, "#102134"), (8, DARK)):
         pg.draw.circle(c.screen, col, (x, y), r)
@@ -146,6 +147,7 @@ def dial(c, mode, select_mode):
 
 
 def multimeter(c, mode, reading, select_mode, powered):
+    """Draw the meter reading, selectable modes and lead sockets for the active mode."""
     c.box((960, 139, 280, 105), DARK)
     c.box((965, 144, 270, 95), LCD)
     c.box((965, 144, 270, 4), "#8eb18d")
@@ -238,6 +240,7 @@ def plot(c, reading, t, scale, frozen, pointer):
 
 
 def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logged, pointer):
+    """Draw the trace, time base, freeze controls and probe connections."""
     plot(c, reading, t, scale, frozen or logged, pointer)
     valid = reading is not None and not reading.error and reading.value is not None
     c.box((960, 348, 280, 82), DARK)
