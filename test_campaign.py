@@ -1414,6 +1414,33 @@ class CampaignChecks(unittest.TestCase):
             self.click((60, 34))
             self.assertEqual((g.mode, g.world), ("map", world))
 
+    def test_one_star_unlock_waits_for_confirmation_and_keeps_the_sandbox_separate(self):
+        self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
+        g = self.reopen_island()
+        self.click(STOPS[5])
+        self.skip_intro()
+        self.place_wires(5, alternate=True)
+        for _ in range(2):
+            self.click((1080, 485))
+            self.click((1140, 50))
+        for row in (0, 1):
+            self.click(point(hole(0, 0, row)))
+        self.check_circuit()
+        self.assertEqual(g.mode, "confirm")
+        self.assertFalse(g.sandbox_unlocked)
+        self.click((800, 503))
+        self.assertEqual(g.best[5], 1)
+        scores = g.path.read_bytes()
+        self.click((610, 666))
+        self.click((800, 109))
+        self.assertEqual(g.sandbox.manual_reading, "2.50 V")
+        saved = g.sandbox.snapshot()
+        g = self.reopen_island()
+        self.assertEqual(g.focus, 6)
+        self.click((990, 34))
+        self.assertEqual(g.sandbox.snapshot(), saved)
+        self.assertEqual(g.path.read_bytes(), scores)
+
     def test_retry_level_five_save_after_visiting_sandbox_keeps_the_build_and_unlock(self):
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()

@@ -80,6 +80,48 @@ class FaultTargets(unittest.TestCase):
             self.assertTrue(circuit.error)
             self.assertNotIn("is reversed", circuit.error)
 
+    def test_logic_lamps_point_to_the_failed_end_on_either_side_of_the_resistor(self):
+        for n, plan, pin, note in (
+            (7, "A N1, N L, K +, R2 -", "K", "through a resistor"),
+            (7, "A N1, N L, K R2, R1 A", "R1", "tied to A"),
+            (7, "A N1, N R2, R1 L, K +", "K", "Connect K to the top"),
+            (7, "A N1, R2 L, K -", "R1", "needs the signal"),
+            (7, "A N1, L K, R2 -", "K", "Separate the two LED legs"),
+            (9, "B O1, A O2, O T1, C T2, + L, K R1, R2 -", "L", "tied to +"),
+            (9, "B O1, A O2, O T1, C T2, + R2, R1 L, K -", "R2", "tied to +"),
+            (9, "B O1, A O2, O T1, C T2, A L, K R1, R2 -", "T", "bypassed"),
+            (18, "A N1, N D0, A R1, R2 L, K -", "R1", "from A to R1"),
+        ):
+            level = ALL_LEVELS[n]
+            pins = pin_holes(level, [i * 13 for i in range(len(level.modules))])
+            for alt in (False, True):
+                with self.subTest(plan=plan, alt=alt):
+                    circuit = Circuit(level, pins, build(pins, plan, alt))
+                    self.assertIn(note, circuit.error)
+                    self.assertEqual(circuit.fault_hole, pins[pin])
+
+    def test_follow_a_failing_row_to_an_input_without_rewriting_the_truth_table(self):
+        for n, plan, pin, note in (
+            (13, BUILDS[13].replace("A X1 P1", "A P1, + X1"), "X1", "from + to X1"),
+            (13, BUILDS[13].replace("A X1 P1", "A P1, B X1"), "X1", "X1 and X2 share"),
+            (14, BUILDS[14].replace("C N1 T1", "C N1, - T1"), "T1", "from - to T1"),
+            (20, BUILDS[20].replace("A I", "P I"), "I", "Disconnect P from I"),
+            (20, BUILDS[20].replace("B J", "Y J"), "J", "Disconnect Y from J"),
+        ):
+            level = ALL_LEVELS[n]
+            pins = pin_holes(level, reversed(range(len(level.modules))))
+            for alt in (False, True):
+                with self.subTest(plan=plan, alt=alt):
+                    wires = build(pins, plan, alt)
+                    circuit = Circuit(level, pins, wires)
+                    self.assertIn(note, circuit.error)
+                    self.assertEqual(circuit.fault_hole, pins[pin])
+                    self.assertEqual(circuit.wires, tuple(wires))
+                    self.assertTrue(any(not row.passed for row in circuit.rows))
+                    for row in circuit.rows:
+                        bits = dict(zip(level.inputs.split(), map(int, row.inputs), strict=True))
+                        self.assertEqual(row, circuit.evaluate(bits, row.target))
+
     def test_missing_or_unsafe_leds_never_match_the_truth_table(self):
         level = ALL_LEVELS[8]
         pins = pin_holes(level, range(len(level.modules)))

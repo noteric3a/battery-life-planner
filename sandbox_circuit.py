@@ -153,6 +153,52 @@ class SandboxCircuit(Circuit):
                 return LedHint(a, k, reason, count)
         return None
 
+    def open_end(self, pin):
+        """Follow series resistors in either orientation, stopping at junctions and sources."""
+        seen = set()
+        while (node := self.nodes[pin]) not in seen:
+            seen.add(node)
+            if self.pin_counts[node] == 1:
+                return pin
+            if node in self.sources or self.branch_pins(node) != 2:
+                break
+            # Cross the next resistor, never the one we arrived through.
+            resistor = next((m for m, _ in self.edges.get(node, ()) if m.ohms and pin not in m.pins), None)
+            if not resistor:
+                break
+            left, right = resistor.pins
+            pin = right if self.nodes[left] == node else left
+
+    def open_led_end(self):
+        """Give an optional tip for a partly wired LED. Ignore spare parts and open switches."""
+        if self.error:
+            return None
+        for lamp in self.parts:
+            if not lamp.led or lamp.pins[0] in self.lit:
+                continue
+            a, k = lamp.pins
+            if all(self.pin_counts[self.nodes[p]] == 1 for p in lamp.pins):
+                continue
+            for start in (a, k):
+                if not (pin := self.open_end(start)):
+                    continue
+                other = self.nodes[k if start == a else a]
+                volts = self.rows[0].voltages.get(other)
+                if (
+                    volts is not None
+                    and self.fixed_terminal(other)
+                    and abs(volts - (5 if start == a else 0)) < 1e-9
+                ):
+                    return (
+                        pin,
+                        f"The path stops at {pin}. Check polarity too. {a} needs a higher voltage than {k}.",
+                    )
+                direction = "toward + or a signal output" if start == a else "toward ground (top −)"
+                return (
+                    pin,
+                    f"{lamp.label} {a} has an open path at {pin}. Continue {direction} with a resistor in the loop.",
+                )
+
     def measured_divider(self, tips):
         """Identify a simple divider by connectivity, regardless of placement or pin order."""
         if len(tips) != 2 or len(self.parts) != 2 or self.short:

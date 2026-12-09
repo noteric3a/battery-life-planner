@@ -477,9 +477,15 @@ class Sandbox(BoardEditor):
                 if hint.count > 1
                 else "Try another resistor or LED color. Probe V shows how the voltage changes."
             )
+        elif branch := self.circuit.open_led_end():
+            pin, advice = branch
+            self.indicate(self.pins[pin], advice)
+            self.message = "Keep a resistor in series with the LED. It can go on either side."
         elif not self.flow.wires:
             if not self.keys:
                 self.message = "Choose parts on the right or open Examples to try a working circuit."
+            elif self.switch_open and not self.bits:
+                self.message = "No flow. Try a loop from + through the switch, a resistor and an LED to −."
             elif self.bits:
                 self.message = (
                     "No active path. Try another input or trace the route from a signal to ground."
@@ -542,9 +548,6 @@ class Sandbox(BoardEditor):
             return True
         if not closed.error and any("S1" in pair for pair in trace(closed).parts):
             self.message = "The open switch breaks the path. Close it in Live inputs and run again."
-            return True
-        if not self.circuit.error and not self.bits:
-            self.message = "No flow. Try a loop from + through the switch, a resistor and an LED to −."
             return True
         return False
 

@@ -17,6 +17,39 @@ def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
 
 
 class SandboxChecks(unittest.TestCase):
+    def test_open_led_advice_follows_the_actual_free_pin_across_boards(self):
+        level = make_level(["r330", "red", "blue", "r680", "r220"])
+        pins = pin_holes(level, (0, 4, 13, 16, 26))
+        for plan, pin, advice in (
+            ("+ R2, T2 A2", "K2", "ground"),
+            ("K2 T2, R2 -", "A2", "signal output"),
+            ("+ A2, K2 T2, R2 R3", "T3", "ground"),
+            ("R3 R2, T2 A2, K2 -", "T3", "signal output"),
+            ("+ K2", "A2", "polarity"),
+            ("- R2, T2 A2", "K2", "polarity"),
+        ):
+            for alt in (False, True):
+                with self.subTest(plan=plan, alternate=alt):
+                    wires = build(pins, "+ R1, T1 A1, K1 -, " + plan, alt)
+                    c = SandboxCircuit(level, pins, wires)
+                    self.assertFalse(c.error)
+                    self.assertEqual(c.lit, {"A1"})
+                    target, note = c.open_led_end()
+                    self.assertEqual(target, pin)
+                    self.assertIn(advice, note)
+                    self.assertIsNone(c.fault_hole)
+
+    def test_spare_lamps_open_switches_and_active_low_leds_need_no_repair(self):
+        for keys, plan in (
+            ("red blue r330", "+ R1, T1 A1, K1 -"),
+            ("red r330 switch", "+ S1, S2 R1, T1 A1, K1 -"),
+            ("button red r330", "+ R1, T1 A1, K1 A"),
+            ("button red r330", "A R1, T1 A1, K1 -"),
+        ):
+            for bit in (0, 1):
+                c = board(keys, plan, switch_open=True, A=bit)
+                self.assertIsNone(c.open_led_end())
+
     def test_series_advice_uses_outer_pins_and_leaves_the_middle_floating(self):
         for plan in ("+ R1, T1 A2, K2 A1, K1 -", "+ A2, K2 T1, R1 A1, K1 -"):
             c = board("r330 red blue", plan)
