@@ -42,7 +42,7 @@ def category(part):
 
 
 def title(name, part):
-    return {"led": "Red LED · WP7113ID"}.get(part.art, name)
+    return {"led": "Red LED WP7113ID", "green_led": "Green LED WP7113GD"}.get(part.art, name)
 
 
 @lru_cache(maxsize=128)
@@ -69,12 +69,12 @@ def catalog(app):
         rect = pg.Rect(34, 247 + i * 39, 191, 35)
         active = rect.collidepoint(app.bench.pointer)
         c.box(rect, TILE, MINT if active else None)
-        draw_part_icon(c, part, pg.Rect(rect.x + 4, rect.y + 5, 32, 25))
-        c.text(title(name, part), rect.x + 42, rect.y + 1, 13, WHITE, width=145)
+        draw_part_icon(c, part, pg.Rect(rect.x + 3, rect.y + 5, 28, 25))
+        c.text(title(name, part), rect.x + 35, rect.y, 14, WHITE, width=154)
         detail = {"resistor": "Axial metal film", "capacitor": "Ceramic bypass"}.get(
             part.art, f"{part.active_ma:g} mA active"
         )
-        c.text(detail, rect.x + 42, rect.y + 18, 12, MUTED, width=145)
+        c.text(detail, rect.x + 35, rect.y + 17, 14, MUTED, width=154)
         c.targets.append((rect, lambda n=name: app.pick_part(n)))
         if active:
             hover = name, part
@@ -146,12 +146,13 @@ def tool_button(app, button, label, action, selected=False):
     c = app.canvas
     hover = button.collidepoint(app.bench.pointer)
     c.box(button.move(0, 2), INK)
-    c.box(button, TILE, MINT if hover or selected else LINE)
+    face = c.button_face(button)
+    c.box(face, TILE, MINT if hover or selected else LINE)
     icon = edit_icon(label)
-    c.screen.blit(icon, icon.get_rect(center=button.center))
+    c.screen.blit(icon, icon.get_rect(center=face.center))
     c.targets.append((button, action))
     if hover:
-        tip = pg.Rect(0, 0, font(13).size(label)[0] + 18, 24)
+        tip = pg.Rect(0, 0, font(14).size(label)[0] + 18, 24)
         tip.midtop = (button.centerx, button.bottom + 5)
         c.box(tip, INK, MINT)
         c.text(label, tip.x + 9, tip.y + 3, 13, WHITE)
@@ -233,7 +234,7 @@ def sidebar(app, hover):
         for i, name in enumerate(bands):
             x = 1014 + i * 46
             c.box((x, 539, 37, 16), BAND_COLORS[name], MUTED)
-            c.text(name.title(), x, 564, 11, WHITE)
+            c.text(name.title(), x, 564 + (i % 2) * 20, 14, WHITE)
         return
     abilities = {
         "pico": "RP2040 controller with PWM, I²C and SPI.",
@@ -267,7 +268,7 @@ LESSONS = [
     ),
     (
         "Run the board",
-        "Run test plots remaining energy. Use 2× to speed it up, then Next for battery fit.",
+        "Run test plots remaining energy. Use 2× to speed it up, then check the recommended battery.",
         (806, 592, 155, 35),
     ),
 ]

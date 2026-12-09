@@ -722,13 +722,7 @@ class BenchView:
             pg.draw.circle(screen, "#d99421", pt, 8, 2)
             row = h[3]
             shared = "rail" if row in RAIL_Y else f"{h[2] + 1}{'a–e' if row < 5 else 'f–j'}"
-            label = f"{self.name(end)}  ·  shared {shared}"
-            face = font(13)
-            rect = pg.Rect(0, 0, face.size(label)[0] + 14, 23)
-            rect.midbottom = (pt[0], pt[1] - 10)
-            rect.clamp_ip(screen.get_rect())
-            pg.draw.rect(screen, INK, rect, border_radius=4)
-            write(screen, label, rect.center, 13, WHITE, True)
+            self.contact_label = f"{self.name(end)}  ·  shared {shared}"
 
     def draw_region(self, target, region, destination):
         # Limit temporary surface size even when fitting many boards into one view.
@@ -744,6 +738,7 @@ class BenchView:
             self.camera.crop = full
 
     def draw(self, canvas):
+        self.contact_label = None
         crop = self.camera.crop
         if crop.w <= 2200 and crop.h <= 1200:
             self.draw_region(canvas.screen, crop, SHELL)
@@ -774,6 +769,16 @@ class BenchView:
                         GOLD if page == self.page else WHITE,
                         True,
                     )
+        # Render the tooltip after zooming so the text keeps its screen size.
+        if self.contact_label and SHELL.collidepoint(self.pointer):
+            label = font(15).render(self.contact_label, True, WHITE)
+            rect = label.get_rect().inflate(16, 8)
+            rect.midbottom = (self.pointer[0], self.pointer[1] - 14)
+            if rect.top < SHELL.top:
+                rect.top = self.pointer[1] + 14
+            rect.clamp_ip(SHELL)
+            pg.draw.rect(canvas.screen, INK, rect, border_radius=4)
+            canvas.screen.blit(label, label.get_rect(center=rect.center))
         if self.drag and not SHELL.collidepoint(self.pointer):
             name, ref, _, _ = self.drag
             art = art_of(self.board[ref]) if ref else self.app.catalog[name].art

@@ -23,7 +23,7 @@ from breadboard import (
     simulate,
 )
 from console import SIZE, font
-from game import TEST_SECONDS, Workbench
+from game import PLOT_RECT, TEST_SECONDS, Workbench
 from wiring import TOP_MINUS, TOP_PLUS, Feed, Wiring, hole, normalized_wire, pin_end
 
 
@@ -338,18 +338,97 @@ class WorkbenchChecks(unittest.TestCase):
         first, recommended = app.chart.results
         self.assertEqual(first.supply, recommended.supply)
         self.assertEqual(first.runtime_h, recommended.runtime_h)
+        self.click((1100, 591))
+        self.assertIsNone(app.canvas.press_point)
         app.back()
         app.target = 100000
         app.start_test()
         self.assertEqual(len(app.chart.results), 1)
         app.advance(TEST_SECONDS)
-        app.draw()
+        self.click((1100, 591))
+        self.assertIsNone(app.canvas.press_point)
         app.export()
         report = json.loads(next(app.output_dir.glob("run-*/results.json")).read_text())
         self.assertIsNone(report["Recommended"]["product"])
         app.show_batteries()
         app.draw()
         self.assertEqual(app.pack_key, "Adafruit #1578")
+
+    def test_graph_hover_shows_each_packs_remaining_energy_without_seeking(self):
+        app = self.app
+        app.demo()
+        app.start_test()
+        app.advance(1)
+        app.pause()
+        chosen, pick = app.chart.series
+
+        def hover(hours):
+            x, _ = app.chart.axes.transData.transform((hours, 0))
+            pos = PLOT_RECT.left + round(x), PLOT_RECT.centery
+            app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+            with patch.object(app.canvas, "text") as text:
+                app.draw_runtime_plot()
+            return [call.args[0] for call in text.call_args_list]
+
+        self.assertIn("8.325 Wh  ·  100.0%", hover(0))
+        values = hover(app.target)
+        self.assertIn("Forecast 96.00 h", values)
+        for case in (chosen, pick):
+            wh = case.remaining_wh(app.target)
+            self.assertIn(f"{wh:,.3f} Wh  ·  {wh / case.usable_wh:.1%}", values)
+        self.assertEqual(app.elapsed, 1)
+        self.assertTrue(app.paused)
+        app.pause()
+        app.advance(TEST_SECONDS)
+        self.assertEqual(hover(pick.runtime_h).count("0.000 Wh  ·  0.0%"), 1)
+        self.assertEqual(hover(chosen.runtime_h).count("0.000 Wh  ·  0.0%"), 2)
+        self.assertEqual(hover(-1), [])
+        self.click((1100, 591))
+        self.assertEqual(hover(0).count("6.660 Wh  ·  100.0%"), 1)
+        app.event(pg.event.Event(pg.WINDOWLEAVE))
+        self.assertIsNone(app.graph_pointer)
+
+    def test_apply_recommendation_from_finished_results(self):
+        app = self.app
+        app.demo()
+        app.start_test()
+        app.advance(TEST_SECONDS)
+        first, pick = app.chart.results
+        self.assertNotEqual(first.supply, pick.supply)
+        self.assertIn(f"{pick.runtime_h:,.2f} h", app.recommendation[1])
+        self.assertIn("mA peak", app.recommendation[2])
+        self.click((1100, 591))
+        self.assertEqual(app.view, "graph")
+        self.assertEqual(app.supply, pick.supply)
+        self.assertEqual(app.elapsed, TEST_SECONDS)
+        self.assertEqual(app.chart.results[0].runtime_h, pick.runtime_h)
+        self.assertEqual(app.chart.results[0].power_w, first.power_w)
+        self.assertEqual(len(app.chart.lines), 1)
+        self.assertEqual(app.canvas.press_point, (1100, 591))
+        app.advance(.3)
+        self.assertIsNone(app.canvas.press_point)
+        app.back()
+        app.save()
+        app.restore()
+        self.assertEqual(app.supply, pick.supply)
+
+    def test_apply_while_paused_keeps_progress_and_can_be_undone(self):
+        app = self.app
+        app.demo()
+        app.start_test()
+        first, pick = app.chart.results
+        self.click((620, 683))
+        app.advance(1)
+        self.click((740, 683))
+        self.click((1100, 591))
+        app.advance(.3)
+        self.assertTrue(app.paused)
+        self.assertEqual((app.speed, app.elapsed), (2, 2))
+        self.assertIsNone(app.canvas.press_point)
+        self.assertEqual(app.supply, pick.supply)
+        app.back()
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.assertEqual(app.supply, first.supply)
 
     def test_use_pack_from_library_updates_runtime_and_keeps_rail(self):
         app = self.app

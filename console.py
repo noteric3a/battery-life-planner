@@ -7,16 +7,17 @@ import pygame as pg
 
 SIZE = (1280, 784)
 BG, PANEL, TILE, LINE = "#101c2b", "#192c40", "#233c51", "#375467"
-WHITE, MUTED, MINT, GOLD, RED = "#edf3e9", "#b0c4cd", "#75e3bd", "#ffc572", "#ff9990"
+WHITE, MUTED, MINT, GOLD, RED = "#edf3e9", "#cadbe4", "#75e3bd", "#ffc572", "#ff9990"
 INK, BOARD = "#142639", "#e8dfc9"
 PIXEL_FONT = Path(__file__).resolve().parent / "assets" / "PressStart2P-Regular.ttf"
 
 
 @cache
 def font(size, pixel=False):
-    if pixel:
+    # The pixel face loses entire strokes at small, fractional glyph sizes.
+    if pixel and size >= 16:
         return pg.font.Font(str(PIXEL_FONT), size)
-    return pg.font.SysFont("Verdana,DejaVu Sans,Arial", size)
+    return pg.font.SysFont("Verdana,DejaVu Sans,Arial", 17 if pixel else size, bold=pixel)
 
 
 class Console:
@@ -24,6 +25,8 @@ class Console:
         self.screen = screen
         self.targets = []
         self.header = self.make_header()
+        self.press_point = None
+        self.press_age = 0
 
     def box(self, rect, color, border=None):
         pg.draw.rect(self.screen, color, rect)
@@ -31,27 +34,60 @@ class Console:
             pg.draw.rect(self.screen, border, rect, 1)
 
     def text(self, text, x, y, size=15, color=WHITE, pixel=False, width=None):
-        face = font(size, pixel)
+        face = font(max(size, 14), pixel)
         text = str(text)
         if width and face.size(text)[0] > width:
             while text and face.size(text+"…")[0] > width:
                 text = text[:-1]
             text += "…"
-        self.screen.blit(face.render(text, not pixel, color), (x, y))
+        self.screen.blit(face.render(text, True, color), (x, y))
+
+    def press(self, pos):
+        self.press_point = pos
+        self.press_age = 0
+
+    def advance(self, seconds):
+        self.press_age += seconds
+        if self.press_age >= .24:
+            self.press_point = None
+
+    def button_face(self, rect):
+        # Move the artwork only. The hit area stays put during the bounce.
+        if self.press_point and rect.collidepoint(self.press_point):
+            return rect.move(0, (3, 3, -1, 0)[int(self.press_age / .06)])
+        return rect
+
+    def draw_feedback(self):
+        if not self.press_point:
+            return
+        # A stepped spark burst survives transitions to a different screen.
+        x, y = self.press_point
+        frame = int(self.press_age / .04)
+        radius = 8 + 3 * frame
+        size = 3 if frame < 4 else 2
+        for dx, dy, color in ((-1, -1, GOLD), (1, -1, MINT), (-1, 1, MINT), (1, 1, GOLD)):
+            px, py = x + dx * radius, y + dy * radius - 2 * frame
+            self.box((px - size, py, 3 * size, size), color)
+            self.box((px, py - size, size, 3 * size), color)
 
     def button(self, rect, caption, action, fill=TILE, color=WHITE):
         rect = pg.Rect(rect)
         self.box(rect.move(0, 3), "#0a1521")
-        self.box(rect, fill, LINE)
+        face = self.button_face(rect)
+        self.box(face, fill, LINE)
         if rect.collidepoint(pg.mouse.get_pos()):
-            pg.draw.rect(self.screen, WHITE, rect, 2)
-        image = font(14).render(caption, True, color)
-        self.screen.blit(image, image.get_rect(center=rect.center))
+            pg.draw.rect(self.screen, WHITE, face, 2)
+        size = 16
+        while size > 14 and font(size).size(caption)[0] > rect.width - 10:
+            size -= 1
+        image = font(size).render(caption, True, color)
+        self.screen.blit(image, image.get_rect(center=face.center))
         self.targets.append((rect, action))
 
     def hit(self, pos):
         for rect, action in self.targets:
             if rect.collidepoint(pos):
+                self.press(pos)
                 action()
                 return
 
@@ -90,7 +126,7 @@ class Console:
         self.targets.clear()
         self.screen.fill(BG)
         self.screen.blit(self.header, (0, 0))
-        self.text("BATTERY QUEST", 26, 22, 25, WHITE, True)
+        self.text("BATTERY QUEST", 26, 22, 24, WHITE, True)
         self.text("Battery life & power budget planner", 28, 58, 16, "#d7e8e4")
 
 

@@ -1,5 +1,6 @@
 {
   "defaults": {
+    "font": {"name": "noto_sans", "size": "15"},
     "colours": {
       "normal_bg": "#233c51", "hovered_bg": "#34576b", "active_bg": "#366959",
       "dark_bg": "#142639", "normal_text": "#edf3e9", "normal_border": "#456477",
