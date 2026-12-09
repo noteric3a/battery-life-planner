@@ -1,0 +1,147 @@
+"""Autosave unfinished Signal Island builds independently of stars and unlocks."""
+
+import json
+
+from island_circuit import SLOTS
+from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
+from island_meter import PROBES
+from island_trials import TRIALS
+from wiring import WIRE_COLORS, normalized_wire, valid_hole
+
+
+def index(value, size):
+    return type(value) is int and 0 <= value < size
+
+
+def valid_slots(level, slots, pages):
+    if not isinstance(slots, list) or len(slots) != len(level.modules):
+        return False
+    used = set()
+    for part, slot in zip(level.modules, slots):
+        if slot is None:
+            continue
+        if not index(slot, pages * SLOTS) or slot in used:
+            return False
+        used.add(slot)
+        if len(part.pins) == 8:
+            if slot % SLOTS >= 6 or slot + 6 in used:
+                return False
+            used.add(slot + 6)
+    return True
+
+
+def valid(i, data):
+    level = ALL_LEVELS[i]
+    try:
+        pages = data["pages"]
+        if type(pages) is not int or not index(data["page"], pages):
+            return False
+        if not valid_slots(level, data["slots"], pages) or not isinstance(data["wires"], list):
+            return False
+        for a, b, color in data["wires"]:
+            if a == b or color not in ("Auto", *WIRE_COLORS):
+                return False
+            if any(not isinstance(h, list) or not valid_hole(h) or h[1] >= pages for h in (a, b)):
+                return False
+        return (
+            type(data["switch_open"]) is bool
+            and (not data["switch_open"] or i == 3)
+            and type(data["repair"]) is bool
+            and (not data["repair"] or i >= FIRST_LAB)
+            and index(data["hints"], 3)
+            and index(data["shown_hint"], data["hints"] + 1)
+            and index(data["stage"], len(TRIALS.get(i, ())) + 1)
+            and all(index(data[k], len(PROBES.get(i, (None,)))) for k in ("probe_index", "measured"))
+            and isinstance(data["bits"], dict)
+            and set(data["bits"]) == set(level.inputs.split())
+            and all(index(v, 2) for v in data["bits"].values())
+        )
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+def capture(g):
+    # The dock explicitly asks the player to undo and redo the last placement.
+    # Retain that one exercise even though ordinary undo history is temporary.
+    practice = None
+    if g.dock and not g.wires:
+        if g.dock.restoring():
+            practice = g.future[-1][1]
+        elif not g.installing and g.dock.needs_undo():
+            practice = g.past[-1][1]
+    if not (
+        practice or g.wires or g.hints or g.pages > 1 or g.repair or any(s is not None for s in g.slots)
+    ):
+        return None
+    return {
+        "pages": g.pages,
+        "page": g.page,
+        "slots": g.slots.copy(),
+        "wires": [[list(a), list(b), color] for (a, b), color in g.wires.items()],
+        "repair": bool(g.repair),
+        "switch_open": g.switch_open,
+        "bits": g.bits.copy(),
+        "hints": g.hints,
+        "shown_hint": g.shown_hint,
+        "stage": g.stage,
+        "probe_index": g.probe_index,
+        "measured": g.measured,
+        "traced": bool(g.dock and g.dock.traced),
+        "practice": practice,
+    }
+
+
+class Drafts:
+    def __init__(self, path):
+        self.path = path
+        self.error = False
+        self.boards = {}
+        try:
+            saved = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return
+        if isinstance(saved, dict):
+            ids = {str(i): i for i in range(len(ALL_LEVELS))}
+            self.boards = {ids[k]: v for k, v in saved.items() if k in ids and valid(ids[k], v)}
+
+    def save(self, game):
+        i = game.number
+        data = None if game.won else capture(game)
+        if self.boards.get(i) == data and not self.error:
+            return
+        self.boards.pop(i, None)
+        if data:
+            self.boards[i] = data
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self.path.with_suffix(".tmp")
+            temp.write_text(json.dumps(self.boards))
+            temp.replace(self.path)
+            self.error = False
+        except OSError:
+            self.error = True
+
+    def restore(self, g):
+        data = self.boards.get(g.number)
+        if not data:
+            return False
+        g.pages, g.page = data["pages"], data["page"]
+        g.slots = data["slots"].copy()
+        g.wires = {normalized_wire(tuple(a), tuple(b)): color for a, b, color in data["wires"]}
+        if data["repair"]:
+            g.repair = REPAIRS[g.number - FIRST_LAB]
+        g.bits.update(data["bits"])
+        g.switch_open = data["switch_open"]
+        g.hints, g.shown_hint = data["hints"], data["shown_hint"]
+        g.stage = data["stage"]
+        g.probe_index, g.measured = data["probe_index"], data["measured"]
+        if g.dock:
+            g.dock.traced = data.get("traced") is True
+            practice = data.get("practice")
+            if not g.wires and valid_slots(g.level, practice, g.pages):
+                history = g.future if g.installing else g.past
+                history.append(({}, practice.copy(), g.pages, g.page, None))
+                g.dock.practiced = g.installing
+        g.update(edited=False)
+        g.message = "Build restored." if g.dock else "Build restored. Undo starts here."
+        return True

@@ -1,5 +1,6 @@
 """Full Pygame actions, including hit testing. Keep scores and designs in scratch directories."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -756,6 +757,118 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(progress(g.path), {0: 0})
         g.path.write_text("{")
         self.assertEqual(progress(g.path), {})
+
+    def reopen_island(self):
+        self.app = Workbench(self.surface, self.catalog, self.g.path.parent)
+        self.app.play_island()
+        self.g = self.app.campaign
+        return self.g
+
+    def test_dock_practice_survives_restart_and_discard_needs_confirmation(self):
+        self.g.begin(0)
+        for i, slot in enumerate((1, 9)):
+            self.click(island_board.card(self.g, i).center)
+            self.click(block(slot).center)
+        for pos, expected in (((52, 641), [1, None]), ((132, 641), [1, 9])):
+            g = self.reopen_island()
+            self.click((1100, 645))
+            self.assert_dock_step(3)
+            self.click(pos)
+            self.assertEqual(g.slots, expected)
+        self.assert_dock_step(4, "R1")
+        self.click((57, 37))
+        self.click((1100, 710))
+        self.assertTrue(g.confirm_restart)
+        self.click((1100, 710))
+        self.assertFalse(g.confirm_restart)
+        self.assertIn(0, g.drafts.boards)
+        self.click((1100, 710))
+        self.click((1100, 645))
+        self.assertEqual(g.mode, "story")
+        self.assertEqual(g.slots, [None, None])
+        self.assertFalse(self.reopen_island().drafts.boards)
+
+    def test_autosave_multiple_stops_and_replay(self):
+        g = self.g
+        g.path.write_text('{"0":0,"1":3}')
+        g = self.reopen_island()
+        self.click(STOPS[1])
+        self.place_wires(1)
+        self.click((1080, 485))
+        self.click((1140, 50))
+        first = g.snapshot()
+        self.click((57, 37))
+        self.click(STOPS[2])
+        self.skip_intro()
+        self.click((1171, 44))
+        self.click((906, 640))
+        g.pick_color("Violet")
+        self.click(point(hole(1, 1, 3)))
+        self.click((754, 640))
+        self.click(point(hole(0, 5, 2)))
+        second = g.snapshot()
+        self.assertIn("Violet", g.wires.values())
+        # Close the window directly without first returning to the map.
+        g = self.reopen_island()
+        self.assertEqual(g.focus, 2)
+        self.click((1120, 650))
+        self.assertEqual(g.snapshot(), second)
+        self.assertEqual(g.past, [])
+        self.click((57, 37))
+        self.click(STOPS[1])
+        self.assertEqual(g.snapshot(), first)
+        self.assertEqual(g.rating, 2)
+        self.assertEqual(g.speech(), LESSONS[1].hints[0])
+        self.check_circuit()
+        self.assertEqual(g.mode, "win")
+        g = self.reopen_island()
+        self.assertEqual(g.best, {0: 0, 1: 3})
+        self.assertEqual(set(g.drafts.boards), {2})
+        self.click(STOPS[1])
+        self.assertTrue(g.installing)
+        self.assertEqual(g.hints, 0)
+
+    def test_autosave_trials_and_readings(self):
+        g = self.g
+        g.best = {i: 3 if i else 0 for i in range(len(ALL_LEVELS))}
+        g.path.write_text(json.dumps(g.best))
+        for i in (3, 8, 20, 22, 23, 25):
+            with self.subTest(level=i):
+                g.begin(i)
+                self.place_wires(i)
+                for _ in g.probes[1:]:
+                    self.click((1101, 603))
+                self.demonstrate()
+                g.show_map()
+                expected = g.bits, g.switch_open, g.stage, g.measured, g.probe_index
+                g = self.reopen_island()
+                self.assertEqual(g.focus, i)
+                self.click((1120, 650))
+                self.assertEqual((g.bits, g.switch_open, g.stage, g.measured, g.probe_index), expected)
+                self.assertTrue(g.ready)
+                self.check_circuit()
+                self.assertEqual(g.mode, "win")
+
+    def test_bad_draft_does_not_destroy_other_boards_or_unlock_stops(self):
+        g = self.g
+        g.begin(0)
+        self.place_wires(0)
+        data = json.loads(g.drafts.path.read_text())
+        data["1"] = data["0"]
+        data["2"] = {"pages": 8}
+        g.drafts.path.write_text(json.dumps(data))
+        g = self.reopen_island()
+        self.click(STOPS[1])
+        self.assertEqual(g.mode, "map")
+        self.click(STOPS[0])
+        self.assertTrue(g.ready)
+        self.assertFalse(g.path.exists())
+        data["0"]["wires"][0][0][1] = 500
+        g.drafts.path.write_text(json.dumps(data))
+        g = self.reopen_island()
+        self.click(STOPS[0])
+        self.assertEqual(g.mode, "story")
+        self.assertTrue(g.installing)
 
     def test_multiple_boards_wire_colors_and_undo(self):
         g = self.g

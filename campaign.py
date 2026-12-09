@@ -30,6 +30,7 @@ from island_art import (
 from island_check import draw_confirmation, draw_flow, follow_page
 from island_circuit import SLOTS, Circuit, pin_holes, score
 from island_controls import draw_controls
+from island_drafts import Drafts
 from island_flow import trace
 from island_guide import Example, draw_datasheet, draw_lesson
 from island_lab_view import draw_lab, draw_scope
@@ -99,6 +100,7 @@ class Campaign:
         self.path = Path(output_dir) / "signal-island.json"
         self.home = home
         self.best = progress(self.path)
+        self.drafts = Drafts(self.path.with_name("signal-drafts.json"))
         self.save_error = ""
         self.time = 0
         self.pointer = (-1, -1)
@@ -143,6 +145,7 @@ class Campaign:
             shark(self.c, x, floor, 206 if on_map else 190, self.now)
 
     def visit(self, region):
+        self.confirm_restart = False
         self.world = region
         self.c.targets.clear()
         if region == 3:
@@ -155,23 +158,40 @@ class Campaign:
         return 0 if self.c.reduced_motion else self.time
 
     def show_map(self):
+        self.confirm_restart = False
+        if self.number is not None and not self.won:
+            self.drafts.save(self)
         self.reset_tools()
         self.mode = "map"
         self.focus = self.number if self.number is not None and not self.won else self.current
+        if self.number is None:
+            self.focus = next((i for i in reversed(self.drafts.boards) if self.unlocked(i)), self.current)
         if self.number is not None and self.number >= FIRST_LAB:
             self.focus = min(self.number + int(self.won), len(ALL_LEVELS) - 1)
         self.world = self.region(self.focus)
         self.c.targets.clear()
 
-    def choose(self, i):
+    def restart(self):
+        if not self.confirm_restart:
+            self.confirm_restart = True
+            self.c.targets.clear()
+            return
+        self.choose(self.focus, restart=True)
+
+    def choose(self, i, *, restart=False):
+        self.confirm_restart = False
         self.focus = i
         if not self.unlocked(i):
             return
-        if i == self.number and not self.won:
+        if not restart and i == self.number and not self.won:
             self.mode = "play"
             self.c.targets.clear()
             return
         self.begin(i)
+        if restart:
+            self.drafts.save(self)
+        elif self.drafts.restore(self):
+            return
         if i not in self.best:
             self.tell(self.teach)
         elif i >= FIRST_LAB:
@@ -637,6 +657,7 @@ class Campaign:
             temp = self.path.with_suffix(".tmp")
             temp.write_text(json.dumps(self.best))
             temp.replace(self.path)
+            self.drafts.save(self)
             self.save_error = ""
         except OSError:
             self.save_error = "Progress is in memory. Could not write the save file."
@@ -696,6 +717,8 @@ class Campaign:
             self.stop_check()
         elif self.mode == "story":
             self.story.finish()
+        elif self.mode == "map" and self.confirm_restart:
+            self.confirm_restart = False
         elif self.mode == "map":
             self.home()
         elif self.mode == "sheet":
@@ -722,6 +745,16 @@ class Campaign:
         self.win_started = min(self.win_started, self.time - REVEAL)
 
     def event(self, event):
+        self._handle_event(event)
+        if (
+            event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.KEYDOWN)
+            and self.number is not None
+            and not self.won
+            and self.mode in ("play", "story", "table", "schematic", "lab")
+        ):
+            self.drafts.save(self)
+
+    def _handle_event(self, event):
         if self.mode == "bay":
             self.bay.event(event)
             return
@@ -836,6 +869,9 @@ class Campaign:
         trail(c, ALL_LEVELS, route, self.unlocked, self.best, self.focus, self.now, self.world)
         for i in route:
             x, y = STOPS[i]
+            if i in self.drafts.boards and self.unlocked(i):
+                pg.draw.circle(c.screen, DEEP, (x + 19, y + 17), 10)
+                pg.draw.polygon(c.screen, MINT, ((x + 16, y + 12), (x + 16, y + 22), (x + 24, y + 17)))
             c.targets.append((pg.Rect(x - 65, y - 32, 130, 87), partial(self.choose, i)))
         if self.world == 0:
             ferry(c, partial(self.visit, 1), self.unlocked(7), self.now)
@@ -856,19 +892,39 @@ class Campaign:
         c.box((968, 434, 291, 175), DEEP, EDGE)
         c.text(chapter(i), 985, 447, 15, FOAM)
         c.text(ALL_LEVELS[i].title, 985, 481, 15, WHITE, True)
-        wrap(c, ALL_LEVELS[i].goal, (985, 510, 255, 92), 15, MUTED, 3)
+        if self.confirm_restart:
+            wrap(
+                c,
+                "Discard this build and its hints? Your best score and other builds will stay safe.",
+                (985, 510, 255, 92),
+                15,
+                SUN,
+                3,
+            )
+        else:
+            wrap(c, ALL_LEVELS[i].goal, (985, 510, 255, 92), 15, MUTED, 3)
         if not self.unlocked(i):
             need = 6 if i == FIRST_LAB else i - 1
             center(c, "Finish " + stop_name(need).lower() + " first", (1113, 650), 17, SUN)
             c.button((970, 691, 287, 44), "Go to current stop", self.show_map)
+        elif self.confirm_restart:
+            c.button((970, 624, 287, 49), "Discard and restart", self.restart, SUN, INK)
+            c.button((970, 691, 287, 44), "Cancel", self.back)
         else:
             label = "Play " + stop_name(i).lower()
-            if i == self.number and not self.won:
-                label = "Resume"
+            if i in self.drafts.boards or (i == self.number and not self.won):
+                label = "Resume build"
             c.button((970, 624, 287, 49), label, partial(self.choose, i), MINT, INK)
-            if self.current:
+            if i in self.drafts.boards:
+                c.button((970, 691, 287, 44), "Start over", self.restart)
+            elif self.current:
                 c.button((970, 691, 287, 44), "Replay tutorial", partial(self.choose, 0))
-        center(c, "Gold stars mark your best run.", (1113, 760), 14, FOAM)
+        if self.drafts.error:
+            center(c, "Autosave failed. Builds are in memory.", (1113, 760), 14, RED)
+        elif self.drafts.boards:
+            center(c, "Green arrows mark saved builds.", (1113, 760), 14, FOAM)
+        else:
+            center(c, "Gold stars mark your best run.", (1113, 760), 14, FOAM)
 
     def draw_level(self):
         c = self.c
