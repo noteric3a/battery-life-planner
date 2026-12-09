@@ -9,6 +9,7 @@ import pygame as pg
 import island_board as board
 import island_dancer as dancer
 import island_scenery as scenery
+from bench_lessons import LABS
 from console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from island_art import (
     DEEP,
@@ -185,11 +186,11 @@ class Campaign(BoardEditor):
         retry_save(self)
         self.confirm_restart = False
         self.focus = i
+        self.c.targets.clear()
         if not self.unlocked(i):
             return
         if not restart and i == self.number and not self.won:
             self.mode = "play"
-            self.c.targets.clear()
             return
         self.begin(i)
         if restart:
@@ -725,6 +726,64 @@ class Campaign(BoardEditor):
             self.sandbox.autosave()
         self.c.targets.clear()
 
+    def next_pier_lab(self):
+        return next((i for i in range(FIRST_LAB, len(ALL_LEVELS)) if i not in self.best), None)
+
+    def visit_current_lab(self):
+        self.bay.focus = self.bay.current
+        self.visit(3)
+
+    def next_destination(self):
+        """Offer a route out of a completed island while keeping every stop replayable."""
+        if self.current not in self.best:
+            n = self.current
+            area = WORLDS[self.region(n)]
+            intro = f"The crew is waiting! Let's pick up the story at level {n}."
+            if n == 0:
+                intro = "You mastered the instruments! Meet me at the dock to build your first circuit."
+        elif (n := self.next_pier_lab()) is not None:
+            area = "Bonus labs"
+            intro = "The ferry made it home! Back at the pier, the crew has a few more circuits to repair."
+        elif len(self.bay.best) < len(LABS):
+            lab = LABS[self.bay.current - 1]
+            goal = lab.tasks[0].goal
+            if self.bay.current in self.bay.drafts.entries:
+                goal = (
+                    "Your experiment is waiting. Resume with the same meter settings, probes and readings."
+                )
+            return (
+                "You finished the story and all five pier labs! Let's try the instruments in Meter Bay.",
+                f"Meter Bay · Lab {self.bay.current}",
+                lab.title,
+                goal,
+                "Visit Meter Bay   >",
+                self.visit_current_lab,
+            )
+        else:
+            return (
+                "The lighthouse is shining and every lab is complete! What will you build next?",
+                "Sandbox",
+                "Free play",
+                "Experiment with your own circuits or change a working example. Your stars stay safe.",
+                "Open Sandbox   >",
+                self.open_sandbox,
+            )
+        verb = "Resume" if n in self.drafts.boards else "Play"
+        label = f"{verb} {stop_name(n).lower()}   >"
+        return intro, area, ALL_LEVELS[n].title, ALL_LEVELS[n].goal, label, partial(self.choose, n)
+
+    def draw_destination(self, replay, replay_action):
+        c = self.c
+        intro, area, title, goal, label, action = self.next_destination()
+        wrap(c, intro, (972, 318, 285, 110), 17)
+        c.box((968, 434, 291, 175), DEEP, EDGE)
+        c.text(f"Up next   /   {area}", 985, 447, 15, MINT)
+        c.text(title, 985, 481, 15, WHITE, True, width=255)
+        wrap(c, goal, (985, 510, 255, 92), 15, MUTED, 3)
+        c.button((970, 624, 287, 49), label, action, MINT, INK)
+        c.button((970, 691, 287, 44), replay, replay_action)
+        center(c, "Choose any stop to play it again.", (1113, 760), 14, FOAM)
+
     def draw_map(self):
         c = self.c
         if self.sandbox and self.sandbox.unsaved_edits:
@@ -768,6 +827,10 @@ class Campaign(BoardEditor):
         self.portrait(1113, 263, on_map=True)
         center(c, self.guide.upper(), (1113, 293), 16, SUN, True)
         i = self.focus
+        resume = i in self.drafts.boards or (i == self.number and not self.won)
+        if i == route[-1] and i in self.best and not resume and not self.confirm_restart:
+            self.draw_destination(f"Replay {stop_name(i).lower()}", partial(self.choose, i))
+            return
         intro = f"I'm {GUIDE}. Let's bring the lighthouse back to life! Start at the dock and follow the trail up the island."
         if self.current or self.world:
             intro = (
@@ -776,7 +839,9 @@ class Campaign(BoardEditor):
                 "Welcome to Chip Cove! I'll show you how a chip follows your lead. Then we'll teach the lighthouse a four-step dance.",
             )[self.world]
         if 20 in self.best:
-            intro = "The lighthouse is back! Replay a stop for more stars, or head to the pier for five extra labs."
+            intro = "The lighthouse is back! Pick a stop to replay it, or try your own circuits in Sandbox."
+            if self.next_pier_lab() is not None:
+                intro = "The lighthouse is back! Follow the gold trail on the pier to find the remaining bonus labs."
         wrap(c, intro, (972, 318, 285, 110), 17)
         c.box((968, 434, 291, 175), DEEP, EDGE)
         c.text(chapter(i), 985, 447, 15, FOAM)
@@ -801,8 +866,8 @@ class Campaign(BoardEditor):
             c.button((970, 624, 287, 49), "Discard and restart", self.restart, SUN, INK)
             c.button((970, 691, 287, 44), "Cancel", self.back)
         else:
-            label = "Play " + stop_name(i).lower()
-            if i in self.drafts.boards or (i == self.number and not self.won):
+            label = ("Replay " if i in self.best else "Play ") + stop_name(i).lower()
+            if resume:
                 label = "Resume build"
             c.button((970, 624, 287, 49), label, partial(self.choose, i), MINT, INK)
             if i in self.drafts.boards:
@@ -1094,10 +1159,16 @@ class Campaign(BoardEditor):
         if self.number == 5:
             c.button((362, 650, 555, 30), "Try Sandbox   >", self.open_sandbox)
         elif self.number == 6:
+            lab = self.next_pier_lab()
+            bonus = "Or stay at the pier for five bonus labs"
+            if lab is None:
+                bonus = "Replay the first bonus lab"
+            elif lab != FIRST_LAB or lab in self.drafts.boards:
+                bonus = f"Continue with {stop_name(lab).lower()}   >"
             c.button(
                 (362, 650, 555, 30),
-                "Or stay at the pier for five bonus labs",
-                partial(self.choose, FIRST_LAB),
+                bonus,
+                partial(self.choose, lab or FIRST_LAB),
             )
         victory_button(c, 662, caption, action, primary=True)
         # Buttons stay live throughout the reveal. A click elsewhere skips the animation.

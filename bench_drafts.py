@@ -2,6 +2,7 @@
 
 import json
 
+from bench_lessons import LABS
 from bench_session import MODE_NAMES, SCALES, Experiment
 from island_progress import write_progress
 from wiring import valid_hole
@@ -74,20 +75,31 @@ class LabDrafts:
     def __init__(self, path, unlocked):
         self.path = path
         self.entries = {}
+        self._locked = {}
         self.error = False
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             return
-        if isinstance(data, dict):
-            for number in range(1, unlocked + 1):
-                if str(number) in data:
-                    record = data[str(number)]
-                    try:
-                        restore(number, record)
-                    except (KeyError, TypeError, ValueError):
-                        continue
-                    self.entries[number] = record
+        if not isinstance(data, dict):
+            return
+        # A score write can fail even when the following lab's draft was saved.
+        # Validate it like any other attempt but keep it off the map until earned.
+        for number in range(1, len(LABS) + 1):
+            if str(number) not in data:
+                continue
+            record = data[str(number)]
+            try:
+                restore(number, record)
+            except (KeyError, TypeError, ValueError):
+                continue
+            self._locked[number] = record
+        self.unlock_through(unlocked)
+
+    def unlock_through(self, current):
+        for number in tuple(self._locked):
+            if number <= current:
+                self.entries[number] = self._locked.pop(number)
 
     def open(self, number):
         if number in self.entries:
@@ -109,4 +121,4 @@ class LabDrafts:
         self.flush()
 
     def flush(self):
-        self.error = not write_progress(self.path, self.entries)
+        self.error = not write_progress(self.path, {**self._locked, **self.entries})

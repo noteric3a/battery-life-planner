@@ -131,7 +131,7 @@ def _stop(c, index, title, best, current, focus, choose, t):
     c.screen.blit(label, label.get_rect(center=plaque.center))
 
 
-def draw_bay_map(c, lessons, best, focus, current, resume, choose, t):
+def draw_bay_map(c, lessons, best, focus, current, resume, choose, t, draw_destination):
     c.screen.blit(_bay(), MAP)
     _route(c.screen, best)
     for row, chapter in enumerate(CHAPTERS):
@@ -145,6 +145,9 @@ def draw_bay_map(c, lessons, best, focus, current, resume, choose, t):
     c.box((946, 70, 334, 714), SEA, EDGE)
     shark(c, 1113, 247, 206, t)
     center(c, GUIDE.upper(), (1113, 277), 16, SUN, True)
+    if focus == len(lessons) and focus in best and focus not in resume:
+        draw_destination(f"Replay lab {focus}", partial(choose, focus))
+        return
     lesson = lessons[focus - 1]
     chapter, _, color = CHAPTERS[(focus - 1) // 5]
     c.box((967, 309, 292, 270), DEEP, EDGE)

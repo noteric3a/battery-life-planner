@@ -137,6 +137,51 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(s.history, ["5.00 V"])
             self.assertEqual(s.hints, 0)
 
+    def test_follow_up_current_coach_tracks_open_links_and_mode_after_a_restart(self):
+        def coach():
+            with patch("meter_bay.wrap") as lines:
+                self.app.draw()
+            return lines.call_args.args[1]
+
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 15), 3)))
+            bay = self.open_bay(directory)
+            for n, first, second, expected in (
+                (13, "A C", "C-", "2.50 mA"),
+                (15, "power link Ω A B", "+A", "7.50 mA"),
+            ):
+                with self.subTest(lab=n):
+                    self.click(STOPS[n])
+                    for token in first.split():
+                        self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
+                    self.click(LOG_OR_NEXT)
+                    self.click(LOG_OR_NEXT)
+                    if n == 13:
+                        self.assertIn("Switch off", coach())
+                        self.click(BUTTONS["power"])
+                        self.assertIn("open the link", coach())
+                        self.click(BUTTONS["link"])
+                    self.assertFalse(bay.session.linked)
+                    self.assertIn("Select mA", coach())
+                    bay = self.open_bay(directory)
+                    self.click(STOPS[n])
+                    self.assertIn(bay.session.history[0], coach())
+                    self.assertIn("Select mA", coach())
+                    self.click(BUTTONS["mA"])
+                    self.assertIn("dashed gap", coach())
+                    self.click(BUTTONS["link"])
+                    self.assertIn("open the link", coach())
+                    self.click(BUTTONS["link"])
+                    for name in second:
+                        self.click(point(pad(name)))
+                    self.assertIn("Turn power on", coach())
+                    self.click(BUTTONS["power"])
+                    self.click(LOG_OR_NEXT)
+                    self.assertEqual(bay.session.history[-1], expected)
+                    self.assertEqual(bay.session.hints, 0)
+                    self.click((64, 38))
+
     def test_current_gap_tracks_open_links_and_protects_live_probes(self):
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
@@ -326,6 +371,49 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.best[5], 2)
             self.assertFalse(bay.drafts.entries)
 
+    def test_later_readings_wait_for_their_prerequisites_after_a_score_write_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            replace = Path.replace
+
+            def fail_score(path, target):
+                if target == bay.path:
+                    raise PermissionError
+                return replace(path, target)
+
+            self.click(STOPS[1])
+            with patch.object(Path, "replace", fail_score):
+                for n in (1, 2, 3):
+                    if n == 3:
+                        self.click((1095, 657))
+                    for i, (steps, *_) in enumerate(LAB_RUNS[n - 1]):
+                        if i:
+                            self.click(LOG_OR_NEXT)
+                        for token in steps.split():
+                            self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
+                        self.click(LOG_OR_NEXT)
+                    self.assertTrue(bay.session.logged)
+                    if n < 3:
+                        self.click(LOG_OR_NEXT)
+                        self.click((790, 618))
+            bay = self.open_bay(directory)
+            self.assertEqual(set(bay.drafts.entries), {1})
+            self.click(STOPS[3])
+            self.assertEqual((bay.current, self.game.mode), (1, "map"))
+            self.click(STOPS[1])
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(set(bay.drafts.entries), {2})
+            self.assertEqual(set(json.loads(bay.drafts.path.read_text())), {"2", "3"})
+            bay = self.open_bay(directory)
+            self.click(STOPS[2])
+            self.assertEqual(bay.session.history, ["5.00 V", "-5.00 V"])
+            self.click(LOG_OR_NEXT)
+            self.click((790, 618))
+            self.assertEqual((bay.number, bay.session.history, bay.rating), (3, ["2.50 V"], 2))
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.best, {1: 3, 2: 3, 3: 2})
+            self.assertFalse(self.open_bay(directory).drafts.entries)
+
     def test_retry_draft_cleanup_does_not_rewrite_the_saved_score(self):
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
@@ -476,6 +564,18 @@ class MeterBayPlay(unittest.TestCase):
             self.click(STOPS[12])
             self.assertEqual(bay.session.mode, "V")
             self.assertIsNone(bay.session.red)
+
+    def test_meter_bay_first_finish_points_to_tutorial_and_keeps_lab_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 21), 1)))
+            bay = self.open_bay(directory)
+            self.click((1100, 714))
+            self.assertEqual((self.game.mode, bay.number, bay.screen), ("bay", 20, "bench"))
+            self.click((64, 38))
+            self.click((1100, 645))
+            self.assertEqual((self.game.mode, self.game.number), ("story", 0))
+            self.assertFalse(self.game.sandbox_unlocked)
 
     def test_all_labs_and_reload(self):
         temp = tempfile.TemporaryDirectory()

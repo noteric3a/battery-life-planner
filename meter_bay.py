@@ -79,7 +79,17 @@ class MeterBay:
 
     def draw_map(self):
         resume = self.drafts.entries.keys()
-        draw_bay_map(self.c, LABS, self.best, self.focus, self.current, resume, self.choose, self.game.now)
+        draw_bay_map(
+            self.c,
+            LABS,
+            self.best,
+            self.focus,
+            self.current,
+            resume,
+            self.choose,
+            self.game.now,
+            self.game.draw_destination,
+        )
 
     def leave(self):
         retry_save(self)
@@ -90,10 +100,10 @@ class MeterBay:
     def choose(self, n):
         retry_save(self)
         self.focus = n
+        self.c.targets.clear()
         if n > self.current:
             return
         self.game.mode = "bay"
-        self.c.targets.clear()
         if n == self.number and self.screen != "win":
             return
         self.number = n
@@ -107,6 +117,7 @@ class MeterBay:
         if self.number < len(LABS):
             self.focus += 1
         record_win(self)
+        self.drafts.unlock_through(self.current)
 
     def next_action(self):
         s = self.session
@@ -322,7 +333,9 @@ class MeterBay:
                 text = "Hover over the trace to read time and voltage. Each square is 1 V high. Change ms/div to see more or less time."
             if s.frozen:
                 text = "The trace is held. Log your measurement or press Resume to make adjustments."
-        if reading and reading.error:
+        if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
+            text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
+        elif reading and reading.error:
             text, color = reading.error, GOLD
         elif s.previous and (
             not s.red or s.settings() == {**s.previous[-1], "frozen": False, "tried_hint": False}

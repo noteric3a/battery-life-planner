@@ -293,16 +293,21 @@ class Experiment:
 
     def setup_correction(self):
         task = self.task
+        if task.mode == "mA" and (self.mode != "mA" or not self.black):
+            if self.powered:
+                return "Switch off the supply before fitting the current meter."
+            if self.linked:
+                return "Power is off. Now open the link so the meter can replace the jumper."
+            if self.mode != "mA":
+                return "The link is open. Select mA on the meter to measure current."
         if self.mode != task.mode:
             if self.powered and self.mode == "mA":
                 return "Power off before switching away from mA."
-            if self.powered and task.mode in ("Ω", "mA"):
+            if self.powered and task.mode == "Ω":
                 return "Switch off the supply first. Then select " + MODE_NAMES[task.mode] + "."
             if self.mode == "Scope":
                 return "Return to Meter for a DC reading."
             return "Select " + MODE_NAMES[task.mode] + " on the instrument."
-        if task.mode == "mA" and self.linked and not self.black:
-            return "Turn power off and open the link. The meter must replace the jumper."
         if task.mode == "V" and self.rig.gap and not self.linked:
             return "Switch off and close the link for a complete circuit before measuring voltage."
         return ""
@@ -311,6 +316,10 @@ class Experiment:
         task = self.task
         if correction := self.setup_correction():
             return correction
+        if self.mode == "mA" and not self.red:
+            return (
+                "Bridge the dashed gap. Put red where current enters the meter and black where it leaves."
+            )
         if self.black is None:
             return self.probe_prompt() if self.red else "Click a red test point, then a black reference."
         reading = self.read()

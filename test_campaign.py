@@ -1093,6 +1093,58 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.slots, [None, None])
         self.assertFalse(self.reopen_island().drafts.boards)
 
+    def test_completed_routes_offer_the_next_stop_but_keep_replays_and_drafts(self):
+        g = self.g
+        g.best = {i: 3 if i else 0 for i in (*range(7), *range(FIRST_LAB, len(ALL_LEVELS)))}
+        g.visit(0)
+        self.click((1113, 645))
+        self.assertEqual((g.mode, g.number), ("story", 7))
+        self.skip_intro()
+        self.click((1171, 44))
+        self.click((60, 36))
+        self.click((420, 35))
+        self.click((1113, 645))
+        self.assertEqual((g.mode, g.number, g.installing), ("play", 7, False))
+        self.click((60, 36))
+        self.click((420, 35))
+        self.click((1113, 710))
+        self.assertEqual((g.mode, g.number), ("lab", len(ALL_LEVELS) - 1))
+
+        g.best.update(dict.fromkeys(range(7, 15), 3))
+        g.show_map()
+        g.visit(1)
+        self.click((1113, 645))
+        self.assertEqual((g.mode, g.number), ("story", 15))
+
+    def test_after_the_finale_continue_bonus_labs_then_meter_bay_then_free_play(self):
+        g = self.g
+        g.best = {i: 3 if i else 0 for i in range(FIRST_LAB + 2)}
+        g.visit(2)
+        self.click((1113, 645))
+        self.assertEqual((g.mode, g.number), ("story", FIRST_LAB + 2))
+        g.best.update(dict.fromkeys(range(FIRST_LAB + 2, len(ALL_LEVELS)), 3))
+        g.show_map()
+        self.click((850, 35))
+        self.click((107, 173))
+        self.assertEqual(g.bay.focus, 20)
+        self.click((705, 35))
+        self.click((1113, 645))
+        self.assertEqual((g.mode, g.world, g.bay.focus), ("map", 3, 1))
+        g.bay.best = dict.fromkeys(range(1, 21), 1)
+        self.click((705, 35))
+        self.click((1113, 645))
+        self.assertEqual(g.mode, "sandbox")
+
+    def test_locked_preview_cancels_previous_map_action_before_next_frame(self):
+        g = self.g
+        self.click(STOPS[6])
+        self.press_before_redraw((1113, 645))
+        self.assertEqual((g.mode, g.focus), ("map", 6))
+        self.click((850, 35))
+        self.click((107, 173))  # Preview the locked final lab.
+        self.press_before_redraw((1113, 622))
+        self.assertEqual((g.mode, g.bay.focus), ("map", 20))
+
     def test_current_stop_skips_replays_and_follows_the_bonus_route(self):
         self.g.path.write_text('{"0":0,"1":3,"2":3,"3":3}')
         g = self.reopen_island()

@@ -276,7 +276,7 @@ LABS = (
             Task(
                 "mA",
                 "C-",
-                "Measure current leaving C through the return link. Switch off before opening it.",
+                "Measure the current leaving C with the meter in place of the return link.",
                 "The return carries the full 2.50 mA. Each resistor drops voltage, but current is the same everywhere in a series loop.",
             ),
         ),
@@ -308,7 +308,7 @@ LABS = (
             Task(
                 "mA",
                 "+A",
-                "Open the supply link. Measure the total current flowing into the fork.",
+                "Measure the supply current before it splits between the two branches.",
                 "Total current is 7.50 mA. The 1 kΩ path takes 5 mA. The rest travels down the other branch.",
             ),
         ),

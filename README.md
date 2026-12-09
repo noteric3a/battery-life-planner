@@ -35,6 +35,8 @@ The LED lights up as soon as the circuit works. Choose **Check circuit** to watc
 
 After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold trail to the five pier labs. You can return to either route.
 
+When you finish an island, **Up next** points to your next unfinished story level. After the lighthouse, it offers any remaining pier labs, then Meter Bay and Sandbox. Choose a completed stop on the map to replay it.
+
 **Repair or build.** Open a pier lab and choose **Repair a board** to troubleshoot a circuit the crew left behind. Choose **Start empty** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes.
 
 **Take a measurement.** Choose **Probe holes**, click a hole for the red lead, then one for the black lead. The meter shows red minus black. Once the circuit works, gold rings mark a strip you can use. Choose **Move red** or **Move black** to change one contact while keeping the other fixed. Press **Esc** to cancel a move or, when no move is pending, resume wiring.
