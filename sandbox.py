@@ -676,7 +676,9 @@ class Sandbox(BoardEditor):
                 warning = self.save_error if self.needs_backup and not self.unsaved_edits else ""
                 wrap(c, warning or tip, (142, 88, 762, 52), 17, RED if warning else WHITE, 4)
         hover_target = board.target_at(self, self.pointer)
-        board.draw_board(self, (), hover_target, inventory_hover=False)
+        snapped = board.draw_board(
+            self, (), hover_target, inventory_hover=False, pending=CATALOG.get(self.pending)
+        )
         for i in self.swap_targets():
             rect = board.body(self, i)
             pg.draw.rect(
@@ -750,7 +752,7 @@ class Sandbox(BoardEditor):
                 # clear by pointing from the left when the shark fits there.
                 face_right = location[0] >= board.BOARD.left + 248 if self.circuit.led_hint else None
                 point_out(c, location, self.time - since, self.view.cursor, face_right=face_right)
-        if playing and self.drag and self.moving is not None and self.pointer != self.drag:
+        if playing and self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
             image = (
                 pixel_part(CATALOG[self.pending], scale=2)
                 if self.pending

@@ -5,7 +5,8 @@ import unittest
 import pygame as pg
 
 import test_campaign as play
-from island_board import BOARD, block, point, wire_path
+from island_board import BOARD, block, body, point, target_at, wire_path
+from island_parts import SHINE
 from island_view import BoardView
 from sandbox_library import card
 from wiring import hole
@@ -43,6 +44,55 @@ class CloseUpTests(unittest.TestCase):
                 self.assertTrue(view.crop.collidepoint(view.pointer()))
                 self.assertLessEqual(pg.Vector2(view.pointer()).distance_to(pos), 2)
             self.assertEqual(view.crop, BOARD)
+
+    def test_chip_legs_land_on_the_labeled_holes_on_both_banks(self):
+        columns = [point(hole(0, col, 3))[0] for col in range(30)]
+        self.assertEqual(columns, [columns[0] + 25 * i for i in range(30)])
+        g = self.t.g
+        for level in (7, 15, 20, 25):
+            g.begin(level)
+            g.place_all()
+            self.t.app.draw()
+            for i, part in enumerate(g.level.modules):
+                if not part.is_chip:
+                    continue
+                rect = body(g, i)
+                for pin in part.pins:
+                    h = g.pins[pin]
+                    x, y = point(h)
+                    self.assertEqual(target_at(g, (x, y)), (h, None))
+                    self.assertTrue(rect.left < x < rect.right)
+                    # Sample the exposed metal between the pin badge and package.
+                    lead = y + (15 if y < rect.top else -15)
+                    self.assertEqual(self.t.surface.get_at((x, lead)), pg.Color(SHINE), (level, pin))
+                if part.label == "Op-amp":
+                    self.assertEqual(
+                        rect.centery, round((point(g.pins["1"])[1] + point(g.pins["8"])[1]) / 2)
+                    )
+
+    def test_zoomed_gate_preview_matches_placement_and_pin_clicks(self):
+        s = self.t.open_sandbox()
+        for slot, row, key in ((1, 3, "and"), (7, 6, "nand")):
+            self.zoom(block(slot).center, 5)
+            self.zoom(block(slot).center, 2)
+            self.click(card(key).center)
+            drop = s.view.screen(block(slot).center)
+            self.move(drop)
+            self.t.app.draw()
+            pins = [hole(0, col, row) for col in (5, 7, 9)]
+            direction = 1 if row == 3 else -1
+            legs = [s.view.screen((x, y + 15 * direction)) for x, y in map(point, pins)]
+            for pos in legs:
+                self.assertEqual(self.t.surface.get_at(pos), pg.Color(SHINE))
+            self.click(drop)
+            self.move((10, 10))
+            self.t.app.draw()
+            for pos, h in zip(legs, pins):
+                self.assertEqual(self.t.surface.get_at(pos), pg.Color(SHINE))
+                self.click(s.view.screen(point(h)))
+                self.assertEqual(s.start, h)
+                self.click(s.view.screen(point(h)), 3)
+            self.click((830, 695))
 
     def test_pan_with_a_loose_wire_and_fit_to_finish(self):
         g = self.t.g

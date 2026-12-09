@@ -39,23 +39,25 @@ def bay(slot):
     return slot // SLOTS, 2 + 5 * (slot % 6), 3 if slot % SLOTS < 6 else 6
 
 
+def module_holes(module, slot):
+    """Return the physical contacts in pin order for a proposed or installed part."""
+    page, center, row = bay(slot)
+    count = len(module.pins)
+    if count == 8:
+        # A DIP straddles the center trench. Number counterclockwise from the notch.
+        return tuple(hole(page, center - 2 + min(i, 7 - i), 6 if i < 4 else 3) for i in range(8))
+    pitch = 2 if count <= 3 else 1
+    if module.ohms:
+        pitch = 4
+    left = center - (count - 1) * pitch // 2
+    return tuple(hole(page, left + i * pitch, row) for i in range(count))
+
+
 def pin_holes(lesson, slots):
     pins = {"+": hole(0, 1, TOP_PLUS), "-": hole(0, 1, TOP_MINUS)}
     for module, slot in zip(lesson.modules, slots, strict=True):
-        if slot is None:
-            continue
-        page, center, row = bay(slot)
-        if len(module.pins) == 8:
-            # A DIP straddles the center trench. Number counterclockwise from the notch.
-            for i, pin in enumerate(module.pins):
-                pins[pin] = hole(page, center - 2 + min(i, 7 - i), 6 if i < 4 else 3)
-            continue
-        pitch = 2 if len(module.pins) <= 3 else 1
-        if module.ohms:
-            pitch = 4
-        for i, pin in enumerate(module.pins):
-            offset = i * pitch - (len(module.pins) - 1) * pitch // 2
-            pins[pin] = hole(page, center + offset, row)
+        if slot is not None:
+            pins.update(zip(module.pins, module_holes(module, slot), strict=True))
     return pins
 
 

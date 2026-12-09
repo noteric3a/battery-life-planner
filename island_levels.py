@@ -18,6 +18,10 @@ class Module:
     product: str = ""
 
     @property
+    def is_chip(self):
+        return bool(self.op) or self.label in ("D flip-flop", "Op-amp")
+
+    @property
     def profile(self):
         return CATALOG.get(self.product)
 

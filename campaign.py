@@ -924,7 +924,7 @@ class Campaign(BoardEditor):
                 goal = f"Try it   {self.stage + 1}/{len(TRIALS[i])}     {action}"
             wrap(c, goal, (126, 89, 776, 52), 18)
         hover_target = board.target_at(self, self.pointer)
-        board.draw_board(self, targets, hover_target)
+        snapped = board.draw_board(self, targets, hover_target)
         self.draw_tools(step, hover_target)
         self.draw_instruments(step)
         board.inventory(self)
@@ -934,7 +934,7 @@ class Campaign(BoardEditor):
         if "W" in self.level.pins:
             draw_scope(self)
         self.view.draw(c.screen)
-        if self.drag and self.moving is not None and self.pointer != self.drag:
+        if self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
             image = board.icon(self, self.level.modules[self.moving], 2)
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode == "play" and self.indication:

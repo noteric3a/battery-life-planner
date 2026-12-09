@@ -8,9 +8,9 @@ import pygame as pg
 from bench_view import SHELL, molded_board, near_segment, route, xy
 from console import GOLD, INK, MINT, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, center
-from island_circuit import SLOTS, bay
+from island_circuit import SLOTS, bay, module_holes
 from island_flow import PART_TIME
-from island_parts import icon
+from island_parts import draw_chip, icon, icon_state
 from island_pulse import CYAN, OUTLINE, PURPLE, YELLOW, along, arc_lengths, pulse
 from wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 
@@ -27,7 +27,9 @@ CONTACTS = tuple(
 
 def point(h):
     x, y = xy(h)
-    return BOARD.x + round((x - SHELL.x) * 1.25), BOARD.y + round((y - SHELL.y) * 1.25)
+    # All column centers land on half pixels at 1.25×. Round them in the same
+    # direction so adjacent holes are always 25 pixels apart, never 24 or 26.
+    return BOARD.x + int((x - SHELL.x) * 1.25 + 0.5), BOARD.y + round((y - SHELL.y) * 1.25)
 
 
 @cache
@@ -76,16 +78,34 @@ def slot_at(pos, page, drop=False):
     return None
 
 
-def body(g, i):
-    rect = block(g.slots[i])
-    if len(g.level.modules[i].pins) == 8:
-        rect.height = 98
+def chip_body(contacts):
+    """Fit the case to its pin span, leaving the labeled ends free to wire."""
+    xs, ys = zip(*contacts)
+    lead = 19  # Room for the 12 px contact label and a visible metal leg.
+    margin = 16 if len(contacts) == 2 else 9
+    left, right = min(xs) - margin, max(xs) + margin
+    top, bottom = min(ys), max(ys)
+    if top == bottom:
+        # Single-row trainers sit on the trench side of their pins.
+        height = 28
+        top += lead if top < BOARD.centery else -(lead + height - 1)
     else:
-        # The 2× sprite extends past its placement slot toward the center gap.
-        sprite = pg.Rect(0, 0, 108, 36)
-        sprite.center = rect.center
-        sprite.y += 6 if rect.centery < BOARD.centery else -6
-        rect.union_ip(sprite)
+        # A DIP has a row on each bank and sits over the trench.
+        height = bottom - top + 1 - 2 * lead
+        top += lead
+    return pg.Rect(left, top, right - left + 1, height)
+
+
+def body(g, i):
+    m = g.level.modules[i]
+    if m.is_chip:
+        return chip_body([point(g.pins[p]) for p in m.pins])
+    rect = block(g.slots[i])
+    # The 2× sprite extends past its placement slot toward the center gap.
+    sprite = pg.Rect(0, 0, 108, 36)
+    sprite.center = rect.center
+    sprite.y += 6 if rect.centery < BOARD.centery else -6
+    rect.union_ip(sprite)
     return rect
 
 
@@ -97,7 +117,7 @@ def part_at(g, pos):
         if not rect.collidepoint(pos):
             continue
         m = g.level.modules[i]
-        if len(m.pins) == 8 or block(slot).collidepoint(pos):
+        if m.is_chip or block(slot).collidepoint(pos):
             return i
         # Keep jumpers clickable in the transparent space beside the sprite.
         image = icon(g, m, 2)
@@ -208,7 +228,8 @@ def wire_color(game, wire):
     return WIRE_COLORS["Green"]
 
 
-def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
+def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, pending=None):
+    """Draw in board coordinates and report whether a chip preview snapped to a slot."""
     c = g.c
     screen = c.screen
     screen.blit(plastic(), BOARD)
@@ -241,32 +262,48 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
     draw_wires(g, hovered_wire, traced)
     if hover and hover not in g.pins.values():
         pg.draw.circle(screen, "#159a84", point(hover), 9, 3)
+    snapped = False
     if g.moving is not None:
+        drop = slot_at(g.pointer, page, True)
+        moving = pending or g.level.modules[g.moving]
         for slot in slots(page):
-            if g.available(g.moving, slot):
+            if not g.available(g.moving, slot):
+                continue
+            if moving.is_chip and slot == drop:
+                # Preview the exact holes that will receive this chip, including at zoom.
+                contacts = [point(h) for h in module_holes(moving, slot)]
+                rect = chip_body(contacts)
+                draw_chip(screen, moving, contacts, rect, False)
+                pg.draw.rect(screen, "#0c9a78", rect, 2, border_radius=4)
+                for pt in contacts:
+                    pg.draw.circle(screen, DEEP, pt, 10)
+                    pg.draw.circle(screen, MINT, pt, 8, 3)
+                snapped = True
+            else:
                 rect = block(slot)
-                color = "#0c9a78" if slot_at(g.pointer, page, True) == slot else "#277567"
+                color = "#0c9a78" if drop == slot else "#277567"
                 pg.draw.rect(screen, color, rect, border_radius=4)
                 center(c, "Place here", rect.center, 14)
     hovered_part = part_at(g, g.pointer) if g.mode == "play" else None
+    flow_rows = {}
     for i, slot in enumerate(g.slots):
         if slot not in slots(page):
             continue
         m = g.level.modules[i]
         rect = body(g, i)
         x, y = rect.center
-        if len(m.pins) == 8:
-            x -= 12
-            y -= 6
+        if g.mode == "flow":
+            flow_rows.update(dict.fromkeys(m.pins, y))
         if g.mode == "play" and (
             g.moving == i or hovered_part == i or (inventory_hover and card(g, i).collidepoint(g.pointer))
         ):
             pg.draw.rect(screen, "#e99413", rect.inflate(1, 7), 2, border_radius=5)
-        for p in m.pins:
-            pt = point(g.pins[p])
-            link = [pt, (pt[0], y)]
-            if len(m.pins) != 8:
-                link.append((x, y))
+        contacts = [point(g.pins[p]) for p in m.pins]
+        if m.is_chip:
+            draw_chip(screen, m, contacts, rect, bool(icon_state(g, m)[0]))
+            continue
+        for pt in contacts:
+            link = [pt, (pt[0], y), (x, y)]
             pg.draw.lines(screen, "#536771", False, link, 5)
             pg.draw.lines(screen, "#c4d3d8", False, link, 2)
         if m.led and g.is_lit(m.pins[0]):
@@ -276,11 +313,9 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
                 pg.draw.circle(glow, (*rgb, alpha), (39, 39), r)
             screen.blit(glow, (x - 39, y - 39))
         image = icon(g, m, 2)
-        if len(m.pins) == 8:
-            image = pg.transform.scale(image, (108, 68))
         screen.blit(image, image.get_rect(center=(x, y)))
     if g.mode == "flow":
-        draw_part_flow(g)
+        draw_part_flow(g, flow_rows)
     # Keep all pin names above the wires, even on the most densely wired levels.
     for pin, h in g.pins.items():
         if h[1] != page or pin in ("+", "-"):
@@ -314,6 +349,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
             pg.draw.circle(screen, MINT, base, 15)
         pg.draw.circle(screen, color, base, 12)
         center(c, sign, base, 16, WHITE)
+    return snapped
 
 
 def draw_current(screen, path, progress, color, charge):
@@ -328,7 +364,7 @@ def draw_current(screen, path, progress, color, charge):
         pulse(screen, path, progress, charge, radius=10)
 
 
-def draw_part_flow(g):
+def draw_part_flow(g, flow_rows):
     """Connect a jumper's arrival to the next departure through the actual part."""
     for (entry, exit_pin), stage in g.flow.parts.items():
         if g.pins[entry][1] != g.page:
@@ -337,11 +373,8 @@ def draw_part_flow(g):
         if not g.c.reduced_motion and not 0 <= phase <= 1:
             continue
         a, b = point(g.pins[entry]), point(g.pins[exit_pin])
-        if a[1] == b[1]:
-            row = a[1] + (31 if a[1] < BOARD.centery else -31)
-            path = [a, (a[0], row), (b[0], row), b]
-        else:
-            path = [a, (a[0], BOARD.centery), (b[0], BOARD.centery), b]
+        row = flow_rows[entry]
+        path = [a, (a[0], row), (b[0], row), b]
         # A resistor returning to ground still carries current. Only a logic
         # output propagating a low signal uses the cyan pulse.
         low = g.live and g.live.levels.get(exit_pin) == 0 and exit_pin in g.level.drivers

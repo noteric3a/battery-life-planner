@@ -9,7 +9,7 @@ import island_board as board
 from console import INK, MINT, RED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
 from island_circuit import pin_holes
-from island_parts import icon
+from island_parts import draw_chip, icon, icon_state
 from sandbox_circuit import SandboxCircuit, make_level
 from sandbox_save import RECENT_LIMIT, same_build
 
@@ -43,6 +43,12 @@ def preview(state):
             pg.draw.circle(image, color, pt, 10)
     for slot, part in zip(state["slots"], level.modules):
         if slot in board.slots(page):
+            if part.is_chip:
+                points = [board.point(pins[p]) for p in part.pins]
+                rect = board.chip_body(points).move(-dx, -dy)
+                contacts = [(x - dx, y - dy) for x, y in points]
+                draw_chip(image, part, contacts, rect, bool(icon_state(view, part)[0]))
+                continue
             sprite = icon(view, part, scale=2)
             rect = board.block(slot).move(-dx, -dy)
             if part.led and view.is_lit(part.pins[0]):

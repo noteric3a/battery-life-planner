@@ -5,8 +5,19 @@ from functools import cache
 import pygame as pg
 
 from bench_view import BAND_COLORS, resistor_bands
+from console import font
 
 DARK, STEEL, SHINE, BRASS = "#101d30", "#8496aa", "#e1ebef", "#f7c36c"
+CHIP_COLORS = {
+    "NOT": "#ffa380",
+    "AND": "#5be2cb",
+    "OR": "#74bdff",
+    "XOR": "#f9d669",
+    "NAND": "#ce9aff",
+    "NOR": "#ff92be",
+    "DFF": "#c997f5",
+    "AMP": "#ffaa71",
+}
 MARKS = {
     "A": (2, 5, 7, 5, 5),
     "C": (7, 4, 4, 4, 7),
@@ -50,6 +61,53 @@ def chip(s, label, tint, power, pins=14):
     s.fill(tint, (11, 6, 3, 6))
     stamp(s, label, 28 - len(label) * 2, 7)
     s.fill("#79ffc5" if power else "#54677b", (42, 7, 3, 3))
+
+
+def chip_label(m):
+    if m.op in ("COPY", "MASK"):
+        return "MCU"
+    return m.op or {"D flip-flop": "DFF", "Op-amp": "AMP"}[m.label]
+
+
+@cache
+def chip_face(label, op, active, size):
+    """The package only. Mounted legs are drawn at the board's actual contacts."""
+    face = pg.Surface(size, pg.SRCALPHA)
+    box = face.get_rect()
+    x, y = box.center
+    pg.draw.rect(face, DARK, box, border_radius=4)
+    if label == "MCU":
+        pg.draw.rect(face, "#148078" if op == "COPY" else "#3564aa", box.inflate(-4, -4))
+        face.fill(STEEL, (0, y - 8, 14, 16))
+        face.fill(SHINE, (1, y - 6, 10, 12))
+        face.fill(DARK, (x - 26, y - 10, 52, 20))
+        face.fill(BRASS, (box.w - 19, y + 3, 12, 4))
+    else:
+        pg.draw.rect(face, "#435870", box.inflate(-4, -4), border_radius=2)
+        face.fill("#222d42", (2, 5, box.w - 4, box.h - 9))
+        pg.draw.circle(face, DARK, (1, y), 5)
+        face.fill(CHIP_COLORS[label], (10, y - 6, 5, 12))
+        if label == "AMP":
+            pg.draw.circle(face, BRASS, (10, box.h - 10), 3)
+    light = "#79ffc5" if active else "#54677b"
+    face.fill(light, (box.w - 15, y - (7 if label == "MCU" else 3), 6, 6))
+    text = font(16, True).render(label, False, SHINE)
+    face.blit(text, text.get_rect(center=box.center))
+    return face
+
+
+def draw_chip(screen, module, contacts, rect, active):
+    """Each silver leg meets one labeled hole, with no extra inventory-icon pins."""
+    for x, y in contacts:
+        end = (x, rect.centery)
+        for width, color in ((9, DARK), (7, STEEL), (3, SHINE)):
+            pg.draw.line(screen, color, (x, y), end, width)
+    screen.blit(chip_face(chip_label(module), module.op, active, rect.size), rect)
+    if module.op in ("COPY", "MASK"):
+        for x, y in contacts:
+            edge = rect.top + 1 if y < rect.top else rect.bottom - 5
+            screen.fill(BRASS, (x - 3, edge, 7, 4))
+            screen.fill(DARK, (x - 1, edge + 1, 3, 2))
 
 
 def lamp(s, art, lit):
@@ -147,24 +205,13 @@ def pixel_part(m, state=(), scale=1):
             stamp(s, "-5V", 17, 7)
         for y, col in ((5, "#bc3931"), (12, DARK)):
             pg.draw.circle(s, col, (41, y), 3)
-    elif m.label == "Op-amp":
-        chip(s, "AMP", "#ffaa71", active, 8)
-    elif m.label == "D flip-flop":
-        chip(s, "DFF", "#c997f5", active)
     else:
-        tint = {
-            "NOT": "#ffa380",
-            "AND": "#5be2cb",
-            "OR": "#74bdff",
-            "XOR": "#f9d669",
-            "NAND": "#ce9aff",
-            "NOR": "#ff92be",
-        }
-        chip(s, m.op, tint[m.op], active)
+        label = chip_label(m)
+        chip(s, label, CHIP_COLORS[label], active, 8 if label == "AMP" else 14)
     return s
 
 
-def icon(g, m, scale=1):
+def icon_state(g, m):
     if m.led:
         state = (g.is_lit(m.pins[0]),)
     elif m.label.startswith("Button"):
@@ -175,4 +222,8 @@ def icon(g, m, scale=1):
         state = (g.live.levels.get(m.pins[-1], 0),)
     else:
         state = (not g.circuit.error,)
-    return pixel_part(m, state, scale)
+    return state
+
+
+def icon(g, m, scale=1):
+    return pixel_part(m, icon_state(g, m), scale)
