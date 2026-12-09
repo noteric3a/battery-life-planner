@@ -2,10 +2,10 @@
 
 import json
 
+from battery_quest.common.wiring import valid_hole
+from battery_quest.island.island_progress import write_progress
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_session import MODE_NAMES, SCALES, Experiment
-from battery_quest.island.island_progress import write_progress
-from battery_quest.common.wiring import valid_hole
 
 
 def _probe(value):

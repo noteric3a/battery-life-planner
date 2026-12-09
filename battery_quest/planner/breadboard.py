@@ -5,12 +5,12 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from battery_quest.paths import DATA
-from battery_quest.planner.battery_packs import compare_batteries
-from battery_quest.planner.power_model import Component, Supply, positive
 from battery_quest.common.wiring import BATTERIES as BATTERIES
 from battery_quest.common.wiring import BOARDS as BOARDS
 from battery_quest.common.wiring import Nets, Wiring
+from battery_quest.paths import DATA
+from battery_quest.planner.battery_packs import compare_batteries
+from battery_quest.planner.power_model import Component, Supply, positive
 
 
 @dataclass(frozen=True)

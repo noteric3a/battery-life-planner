@@ -5,7 +5,6 @@ from copy import deepcopy
 import pygame as pg
 
 from battery_quest.common.branches import DISCRETE
-from battery_quest.planner.breadboard import place
 from battery_quest.common.console import GOLD, INK, PANEL, WHITE
 from battery_quest.common.wiring import (
     COLUMNS,
@@ -19,6 +18,7 @@ from battery_quest.common.wiring import (
     pins,
     strip,
 )
+from battery_quest.planner.breadboard import place
 
 
 class Edits:

@@ -5,11 +5,11 @@ from dataclasses import replace
 from itertools import product
 from typing import NamedTuple
 
+from battery_quest.common.wiring import Connections, strip
 from battery_quest.island.island_circuit import Circuit
 from battery_quest.island.island_levels import Lesson, Module, button, led, part, resistance, switch
 from battery_quest.island.island_meter import dc_sources, led_branches
 from battery_quest.sandbox.sandbox_dc import solve_lamps
-from battery_quest.common.wiring import Connections, strip
 
 CATALOG = {
     "red": led("A K"),

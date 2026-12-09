@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pygame as pg
 
-from battery_quest.island import island_board as board
 from battery_quest.common.console import INK, MINT, RED, TILE, WHITE
+from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_parts import draw_chip, icon, icon_state

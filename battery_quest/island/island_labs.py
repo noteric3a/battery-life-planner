@@ -4,11 +4,11 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import permutations
 
+from battery_quest.common.wiring import hole, normalized_wire, valid_hole
 from battery_quest.island.cove_levels import LEVELS as COVE_LEVELS
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_levels import LESSONS, diode, part, passive, resistance, series_plans
 from battery_quest.island.lagoon_levels import LEVELS as LAGOON_LEVELS
-from battery_quest.common.wiring import hole, normalized_wire, valid_hole
 
 FIRST_LAB = len(LESSONS)
 METER = part("Meter", "M")

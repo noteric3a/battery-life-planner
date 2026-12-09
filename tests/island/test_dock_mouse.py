@@ -2,9 +2,9 @@
 
 import unittest
 
-from tests.island import test_campaign as play
-from battery_quest.island.island_board import block, card, contact, point, target_at
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
+from battery_quest.island.island_board import block, card, contact, point, target_at
+from tests.island import test_campaign as play
 
 
 class DockMouseTests(unittest.TestCase):

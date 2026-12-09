@@ -5,12 +5,8 @@ from functools import partial
 
 import pygame as pg
 
-from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
-from battery_quest.meter_bay.bench_drafts import LabDrafts
-from battery_quest.meter_bay.bench_instruments import draw_instrument
-from battery_quest.meter_bay.bench_lessons import LABS
-from battery_quest.meter_bay.bench_map import draw_bay_map
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
+from battery_quest.common.wiring import strip
 from battery_quest.island.island_art import (
     DEEP,
     EDGE,
@@ -29,7 +25,11 @@ from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_scenery import BAY, dock_view, lesson_frame, pennant, seascape
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
-from battery_quest.common.wiring import strip
+from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
+from battery_quest.meter_bay.bench_drafts import LabDrafts
+from battery_quest.meter_bay.bench_instruments import draw_instrument
+from battery_quest.meter_bay.bench_lessons import LABS
+from battery_quest.meter_bay.bench_map import draw_bay_map
 
 
 def scores(path):

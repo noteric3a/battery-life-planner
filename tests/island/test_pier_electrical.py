@@ -2,10 +2,10 @@
 
 import unittest
 
+from battery_quest.common.wiring import strip
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_labs import ALL_LEVELS, REPAIRS
 from tests.island.test_island import build
-from battery_quest.common.wiring import strip
 
 
 class PierFaults(unittest.TestCase):

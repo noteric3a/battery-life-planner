@@ -3,12 +3,12 @@
 import unittest
 from collections import Counter
 
+from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island.island_circuit import Circuit, pin_holes, score
 from battery_quest.island.island_labs import ALL_LEVELS as LESSONS
 from battery_quest.island.island_meter import meter, readout
 from tests.island.test_cove_levels import BUILDS as COVE_BUILDS
 from tests.island.test_lagoon_levels import BUILDS as LAGOON_BUILDS
-from battery_quest.common.wiring import hole, normalized_wire, strip
 
 BUILDS = (
     "+ R1, R2 A, K -",

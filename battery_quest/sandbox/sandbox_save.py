@@ -6,9 +6,9 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
+from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
 from battery_quest.island.island_drafts import index, valid_slots
 from battery_quest.sandbox.sandbox_circuit import make_level
-from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
 
 FIELDS = ("keys", "ids", "slots", "pages", "page", "bits", "switch_open", "ink")
 COLORS = ("Auto", *WIRE_COLORS)

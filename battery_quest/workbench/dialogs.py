@@ -17,12 +17,12 @@ from pygame_gui.elements import (
 )
 from pygame_gui.windows import UIConfirmationDialog, UIFileDialog
 
+from battery_quest.common.console import SIZE
+from battery_quest.common.wiring import Feed
 from battery_quest.planner.battery_packs import pack_name
 from battery_quest.planner.breadboard import BATTERIES, Profile
-from battery_quest.common.console import SIZE
 from battery_quest.planner.kicad_import import READERS
 from battery_quest.planner.power_model import Supply, positive
-from battery_quest.common.wiring import Feed
 
 CURRENT_FIELDS = (
     "Active current (mA)",

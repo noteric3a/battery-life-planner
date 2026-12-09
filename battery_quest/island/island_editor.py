@@ -4,14 +4,14 @@ from functools import partial
 
 import pygame as pg
 
-from battery_quest.island import island_board as board
 from battery_quest.common.console import INK, MINT, RED, TILE, WHITE, font, palette
+from battery_quest.common.wiring import normalized_wire, strip
+from battery_quest.island import island_board as board
 from battery_quest.island.island_art import EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_check import follow_page
 from battery_quest.island.island_circuit import SLOTS
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_view import BoardView
-from battery_quest.common.wiring import normalized_wire, strip
 
 
 class BoardEditor:

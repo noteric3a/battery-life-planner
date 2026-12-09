@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from battery_quest.common.wiring import hole
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_session import Experiment
 from battery_quest.meter_bay.meter_bay import scores
-from battery_quest.common.wiring import hole
 
 
 def probe_pair(session, pair):

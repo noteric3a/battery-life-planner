@@ -9,11 +9,11 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
+from battery_quest.common.console import SIZE, Console, font
+from battery_quest.common.wiring import hole
+from battery_quest.island.island_pulse import CYAN, YELLOW
 from battery_quest.meter_bay.bench_board import draw_bench, pad
 from battery_quest.meter_bay.bench_session import Experiment
-from battery_quest.common.console import SIZE, Console, font
-from battery_quest.island.island_pulse import CYAN, YELLOW
-from battery_quest.common.wiring import hole
 
 
 class BenchFlowTests(unittest.TestCase):

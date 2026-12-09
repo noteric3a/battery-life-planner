@@ -5,10 +5,10 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
+from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import CLOCK_CAPTURE, CYAN, YELLOW, clock_wave, pulse, resistor_body
-from battery_quest.common.logic import OPERATIONS
 
 
 def lamp(c, x, y, on, flash, *, dim=False):

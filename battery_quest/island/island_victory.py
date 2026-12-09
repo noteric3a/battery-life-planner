@@ -5,8 +5,8 @@ from math import ceil, cos, pi, sin, tau
 
 import pygame as pg
 
-from battery_quest.island import island_dancer as dancer
 from battery_quest.common.console import MINT, RED, SIZE, WHITE, font
+from battery_quest.island import island_dancer as dancer
 from battery_quest.island.island_art import DEEP, FOAM, SUN, center, sprite
 from battery_quest.island.island_progress import retry_save
 

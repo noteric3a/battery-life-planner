@@ -4,12 +4,12 @@ from math import sin, tau
 
 import pygame as pg
 
-from battery_quest.planner.battery_packs import pack_name, packs_for
-from battery_quest.workbench.battery_view import PACK_ACTION
-from calculations import nominal_energy_wh, watts_to_milliwatts
-from battery_quest.planner.charts import runtime_text
 from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, WHITE
+from battery_quest.planner.battery_packs import pack_name, packs_for
+from battery_quest.planner.charts import runtime_text
+from battery_quest.workbench.battery_view import PACK_ACTION
 from battery_quest.workbench.tutorial import sprite
+from calculations import nominal_energy_wh, watts_to_milliwatts
 
 
 class PowerGuide:

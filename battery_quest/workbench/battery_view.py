@@ -4,11 +4,11 @@ import webbrowser
 
 import pygame as pg
 
-from battery_quest.planner.battery_packs import assess, pack_name, packs_for
-from calculations import nominal_energy_wh, watts_to_milliwatts
-from battery_quest.planner.charts import runtime_text
 from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, info_button
 from battery_quest.common.wiring import BATTERIES
+from battery_quest.planner.battery_packs import assess, pack_name, packs_for
+from battery_quest.planner.charts import runtime_text
+from calculations import nominal_energy_wh, watts_to_milliwatts
 
 PACK_ACTION = pg.Rect(47, 636, 240, 37)
 

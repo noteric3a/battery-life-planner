@@ -4,12 +4,12 @@ import unittest
 
 import pygame as pg
 
-from tests.island import test_campaign as play
+from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import BOARD, block, body, point, target_at, wire_path
 from battery_quest.island.island_parts import SHINE
 from battery_quest.island.island_view import BoardView
 from battery_quest.sandbox.sandbox_library import card
-from battery_quest.common.wiring import hole
+from tests.island import test_campaign as play
 
 
 class CloseUpTests(unittest.TestCase):

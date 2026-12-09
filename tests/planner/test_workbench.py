@@ -15,6 +15,15 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame as pg
 import pygame_gui as gui
 
+from battery_quest.common.console import SIZE, font
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, Feed, Wiring, hole, normalized_wire, pin_end
+from battery_quest.planner.breadboard import (
+    BATTERIES,
+    Socket,
+    load_catalog,
+    read_board,
+    simulate,
+)
 from battery_quest.workbench.battery_view import assess
 from battery_quest.workbench.bench_view import (
     BAND_COLORS,
@@ -23,17 +32,8 @@ from battery_quest.workbench.bench_view import (
     profile_image,
     resistor_bands,
 )
-from battery_quest.planner.breadboard import (
-    BATTERIES,
-    Socket,
-    load_catalog,
-    read_board,
-    simulate,
-)
-from battery_quest.common.console import SIZE, font
 from battery_quest.workbench.game import PLOT_RECT, TEST_SECONDS, Workbench
 from battery_quest.workbench.tutorial import CARD, HOME, PART, STEPS
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, Feed, Wiring, hole, normalized_wire, pin_end
 from battery_quest.workbench.workbench_ui import CATEGORIES, category, filtered_parts
 
 

@@ -6,8 +6,8 @@ AI assistance: OpenAI Codex helped implement this application.
 import argparse
 from pathlib import Path
 
-from battery_quest.planner.battery_packs import pack_name
 from battery_quest.paths import ROOT
+from battery_quest.planner.battery_packs import pack_name
 from battery_quest.planner.breadboard import demo_board, load_catalog, simulate
 from battery_quest.planner.charts import export_results, runtime_text
 from battery_quest.planner.power_model import Supply

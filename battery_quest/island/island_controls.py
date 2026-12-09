@@ -3,10 +3,10 @@
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.wiring import hole
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import BOARD, arch, plastic, point
 from battery_quest.island.island_parts import pixel_part
-from battery_quest.common.wiring import hole
 
 
 def example(c, resistor):

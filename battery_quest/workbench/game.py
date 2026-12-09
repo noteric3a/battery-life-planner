@@ -12,26 +12,6 @@ from pathlib import Path
 import pygame as pg
 import pygame_gui as gui
 
-from battery_quest.paths import DATA
-from battery_quest.workbench import preferences
-from battery_quest.workbench import workbench_ui as ui
-from battery_quest.workbench.artwork import board_art, pin_positions
-from battery_quest.planner.battery_packs import pack_name
-from battery_quest.workbench.battery_view import draw_batteries, recommendation_text
-from battery_quest.workbench.bench_view import SHELL, BenchView
-from battery_quest.planner.breadboard import (
-    BATTERIES,
-    BOARDS,
-    Board,
-    demo_board,
-    place,
-    read_board,
-    save_board,
-    simulate,
-)
-from calculations import watts_to_milliwatts
-from battery_quest.island.campaign import Campaign
-from battery_quest.planner.charts import COLORS, EnergyChart, export_results, runtime_text
 from battery_quest.common.console import (
     BG,
     GOLD,
@@ -49,12 +29,6 @@ from battery_quest.common.console import (
     pager,
     palette,
 )
-from battery_quest.workbench.dialogs import Dialogs
-from battery_quest.workbench.editing import Edits
-from battery_quest.planner.kicad_import import import_board
-from battery_quest.workbench.power_guide import PowerGuide
-from battery_quest.planner.power_model import Supply
-from battery_quest.workbench.tutorial import Guide, xor_leads
 from battery_quest.common.wiring import (
     LOGIC,
     LOWER_MINUS,
@@ -66,6 +40,32 @@ from battery_quest.common.wiring import (
     normalized_wire,
     pin_end,
 )
+from battery_quest.island.campaign import Campaign
+from battery_quest.paths import DATA
+from battery_quest.planner.battery_packs import pack_name
+from battery_quest.planner.breadboard import (
+    BATTERIES,
+    BOARDS,
+    Board,
+    demo_board,
+    place,
+    read_board,
+    save_board,
+    simulate,
+)
+from battery_quest.planner.charts import COLORS, EnergyChart, export_results, runtime_text
+from battery_quest.planner.kicad_import import import_board
+from battery_quest.planner.power_model import Supply
+from battery_quest.workbench import preferences
+from battery_quest.workbench import workbench_ui as ui
+from battery_quest.workbench.artwork import board_art, pin_positions
+from battery_quest.workbench.battery_view import draw_batteries, recommendation_text
+from battery_quest.workbench.bench_view import SHELL, BenchView
+from battery_quest.workbench.dialogs import Dialogs
+from battery_quest.workbench.editing import Edits
+from battery_quest.workbench.power_guide import PowerGuide
+from battery_quest.workbench.tutorial import Guide, xor_leads
+from calculations import watts_to_milliwatts
 
 PINOUTS = BOARDS.keys() | LOGIC.keys()
 

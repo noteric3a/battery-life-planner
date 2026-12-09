@@ -5,18 +5,6 @@ import unittest
 from itertools import product
 from pathlib import Path
 
-from battery_quest.planner.breadboard import (
-    Board,
-    Profile,
-    Socket,
-    demo_board,
-    load_catalog,
-    read_board,
-    save_board,
-    simulate,
-)
-from battery_quest.planner.kicad_import import import_board
-from battery_quest.planner.power_model import Supply
 from battery_quest.common.wiring import (
     LOGIC,
     TOP_MINUS,
@@ -29,6 +17,18 @@ from battery_quest.common.wiring import (
     pin_end,
     pins,
 )
+from battery_quest.planner.breadboard import (
+    Board,
+    Profile,
+    Socket,
+    demo_board,
+    load_catalog,
+    read_board,
+    save_board,
+    simulate,
+)
+from battery_quest.planner.kicad_import import import_board
+from battery_quest.planner.power_model import Supply
 
 
 class CatalogChecks(unittest.TestCase):

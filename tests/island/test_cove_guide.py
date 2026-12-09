@@ -11,12 +11,12 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
+from battery_quest.common.console import SIZE, Console, font
+from battery_quest.common.wiring import hole
 from battery_quest.island import island_dancer
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.campaign import Campaign
-from battery_quest.common.console import SIZE, Console, font
 from battery_quest.island.island_route import COVE, LAGOON, MEMORY, PIER_LABS
-from battery_quest.common.wiring import hole
 
 BALLERINA = "Ballerina Coppachina"
 SHARK = "Tralalero Tralala"

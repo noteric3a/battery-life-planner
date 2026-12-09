@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pygame as pg
 
+from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
+from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_scenery as scenery
-from battery_quest.meter_bay.bench_lessons import LABS
-from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.island.island_art import (
     DEEP,
     EDGE,
@@ -59,9 +59,9 @@ from battery_quest.island.island_table import draw_live_inputs, draw_table
 from battery_quest.island.island_trials import TRIALS, experiment_key, observe, trial_matches
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
+from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.meter_bay import MeterBay
 from battery_quest.sandbox.sandbox import Sandbox
-from battery_quest.common.wiring import strip
 
 WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
 

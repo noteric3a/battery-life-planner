@@ -2,11 +2,11 @@
 
 import unittest
 
+from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_labs import ALL_LEVELS
 from tests.island.test_island import BUILDS, build
-from battery_quest.common.wiring import hole, normalized_wire
 
 
 def board(index, plan=None, *, alternate=False, switch_open=False):

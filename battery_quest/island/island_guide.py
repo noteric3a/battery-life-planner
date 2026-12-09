@@ -4,9 +4,9 @@ from functools import partial
 
 import pygame as pg
 
-from battery_quest.island import cove_levels
-from battery_quest.island import lagoon_levels
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, WHITE
+from battery_quest.common.wiring import ROWS, hole, strip
+from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_circuit import FUNCTIONS
 from battery_quest.island.island_parts import pixel_part
@@ -15,7 +15,6 @@ from battery_quest.island.island_route import display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
 from battery_quest.island.island_signals import digital_demo, lamp
 from battery_quest.island.island_trials import input_action
-from battery_quest.common.wiring import ROWS, hole, strip
 
 # The example uses the level's own specification, never the player's wires.
 # Each prompt describes an experiment, without prescribing a wiring route.

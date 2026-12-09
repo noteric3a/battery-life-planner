@@ -1,16 +1,27 @@
 """Exercise planner calculations, file imports, exports and interactive workflows."""
 
 import json
-import os
 import math
-from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from battery_quest.paths import ROOT
-from battery_quest.planner.breadboard import BATTERIES, BOARDS, Profile, default_supplies, demo_board, load_catalog, place, read_board, save_board, simulate
+from battery_quest.planner.breadboard import (
+    BATTERIES,
+    BOARDS,
+    Profile,
+    default_supplies,
+    demo_board,
+    load_catalog,
+    place,
+    read_board,
+    save_board,
+    simulate,
+)
 from battery_quest.planner.charts import EnergyChart, export_results
 from battery_quest.planner.kicad_import import import_board
 from battery_quest.planner.power_model import Component, Supply, compare_scenarios
@@ -223,7 +234,8 @@ class GameControls(unittest.TestCase):
         os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
         import pygame as pg
         import pygame_gui as gui
-        from battery_quest.workbench.game import Workbench, TEST_SECONDS
+
+        from battery_quest.workbench.game import TEST_SECONDS, Workbench
 
         pg.init()
         self.addCleanup(pg.quit)
@@ -231,8 +243,8 @@ class GameControls(unittest.TestCase):
             output = Path(directory)
             app = Workbench(pg.display.set_mode((1280, 784)), load_catalog(), output)
 
-            from battery_quest.workbench.bench_view import body_rect, xy
             from battery_quest.common.wiring import pin_end
+            from battery_quest.workbench.bench_view import body_rect, xy
 
             def mouse(kind, pos, button=1):
                 """Dispatch a pointer event directly to the test workbench."""

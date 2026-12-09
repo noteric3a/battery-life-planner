@@ -4,8 +4,8 @@ from functools import cache
 
 import pygame as pg
 
-from battery_quest.workbench.bench_view import BAND_COLORS, resistor_bands
 from battery_quest.common.console import font
+from battery_quest.workbench.bench_view import BAND_COLORS, resistor_bands
 
 DARK, STEEL, SHINE, BRASS = "#101d30", "#8496aa", "#e1ebef", "#f7c36c"
 CHIP_COLORS = {

@@ -3,8 +3,8 @@
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-from battery_quest.island.island_meter import dc_sources, led_branches, solve, voltage_sources, volts
 from battery_quest.common.wiring import strip
+from battery_quest.island.island_meter import dc_sources, led_branches, solve, voltage_sources, volts
 
 PART_TIME = 0.30  # fraction of an arrival stage spent crossing the component
 

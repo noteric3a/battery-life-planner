@@ -6,8 +6,6 @@ from math import sin, tau
 
 import pygame as pg
 
-from battery_quest.paths import ASSETS
-from battery_quest.workbench.bench_view import SHELL, body_rect, profile_image
 from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, PANEL, RED, TILE, WHITE, font
 from battery_quest.common.wiring import (
     LOWER_MINUS,
@@ -19,6 +17,8 @@ from battery_quest.common.wiring import (
     normalized_wire,
     pin_end,
 )
+from battery_quest.paths import ASSETS
+from battery_quest.workbench.bench_view import SHELL, body_rect, profile_image
 
 
 @dataclass(frozen=True)

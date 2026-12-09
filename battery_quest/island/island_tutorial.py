@@ -5,11 +5,11 @@ from math import sin
 
 import pygame as pg
 
-from battery_quest.island import island_board as board
 from battery_quest.common.console import GOLD, MINT, MUTED, WHITE
+from battery_quest.common.wiring import strip
+from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, EDGE, GUIDE, SEA, SUN, shark, wrap
 from battery_quest.island.island_circuit import SLOTS
-from battery_quest.common.wiring import strip
 
 
 @dataclass(frozen=True)

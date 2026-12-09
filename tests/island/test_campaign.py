@@ -12,13 +12,10 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
-from battery_quest.island import island_board
-from battery_quest.sandbox import sandbox_library
-from battery_quest.sandbox import sandbox_sheets
-from battery_quest.planner.breadboard import load_catalog, read_board
-from battery_quest.island.campaign import progress
 from battery_quest.common.console import SIZE, font
-from battery_quest.workbench.game import Workbench
+from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
+from battery_quest.island import island_board
+from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import STOPS, point_out
 from battery_quest.island.island_board import block, point
 from battery_quest.island.island_guide import GATE_STEPS, TOPICS, Example, pin_row
@@ -38,8 +35,10 @@ from battery_quest.island.island_route import (
 )
 from battery_quest.island.island_trials import TRIALS
 from battery_quest.island.island_victory import STARS
+from battery_quest.planner.breadboard import load_catalog, read_board
+from battery_quest.sandbox import sandbox_library, sandbox_sheets
+from battery_quest.workbench.game import Workbench
 from tests.island.test_island import BUILDS, build
-from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 
 
 class CampaignChecks(unittest.TestCase):

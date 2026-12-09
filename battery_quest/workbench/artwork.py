@@ -4,8 +4,8 @@ from functools import cache
 
 import pygame as pg
 
-from battery_quest.planner.breadboard import BOARDS
 from battery_quest.common.console import font
+from battery_quest.planner.breadboard import BOARDS
 
 HEIGHT = 384
 MASK, METAL, EDGE, COPPER = "#20272a", "#b9c7c8", "#778c91", "#dcb66e"

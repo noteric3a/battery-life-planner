@@ -4,9 +4,9 @@ from functools import partial
 
 import pygame as pg
 
-from battery_quest.island import island_board as board
-from battery_quest.sandbox import sandbox_save
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
+from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, point_out, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_controls import draw_controls
@@ -14,11 +14,11 @@ from battery_quest.island.island_editor import BoardEditor
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_parts import icon, pixel_part
 from battery_quest.island.island_scenery import PIER, seascape
+from battery_quest.sandbox import sandbox_save
 from battery_quest.sandbox.sandbox_builds import draw_builds, preview
 from battery_quest.sandbox.sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
 from battery_quest.sandbox.sandbox_library import card, draw_library, draw_truth_table
 from battery_quest.sandbox.sandbox_sheets import Datasheet, draw_sheet
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 
 # Editable examples use the same contacts and parts as a hand-built board.
 EXAMPLES = {

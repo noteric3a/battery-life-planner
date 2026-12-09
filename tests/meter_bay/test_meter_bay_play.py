@@ -13,15 +13,15 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
+from battery_quest.common.console import SIZE, font
+from battery_quest.common.wiring import hole
+from battery_quest.island.island_board import point
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
 from battery_quest.meter_bay.bench_instruments import GRID, scope_sample
 from battery_quest.meter_bay.bench_map import STOPS
 from battery_quest.planner.breadboard import load_catalog
-from battery_quest.common.console import SIZE, font
 from battery_quest.workbench.game import Workbench
-from battery_quest.island.island_board import point
-from battery_quest.common.wiring import hole
 
 BUTTONS = {
     "move_red": (620, 640),

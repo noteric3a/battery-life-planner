@@ -5,9 +5,9 @@ from dataclasses import dataclass, field
 from functools import cache
 from math import isclose, isfinite
 
-from battery_quest.paths import DATA
 from battery_quest.common.branches import DISCRETE, LEDS, resolve_branches
 from battery_quest.common.logic import level, resolve_logic
+from battery_quest.paths import DATA
 
 HARDWARE = json.loads((DATA / "hardware.json").read_text(encoding="utf-8"))
 BOARDS, BATTERIES = HARDWARE["boards"], HARDWARE["batteries"]

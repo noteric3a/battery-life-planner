@@ -7,9 +7,6 @@ from math import log10
 
 import pygame as pg
 
-from battery_quest.planner.battery_packs import pack_name
-from battery_quest.workbench.battery_view import draw_pack
-from battery_quest.workbench.bench_view import BAND_COLORS, component_image, molded_board, resistor_bands
 from battery_quest.common.branches import LEDS
 from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, pager
 from battery_quest.common.logic import OPERATIONS, channels
@@ -25,6 +22,9 @@ from battery_quest.common.wiring import (
     pin_end,
     pins,
 )
+from battery_quest.planner.battery_packs import pack_name
+from battery_quest.workbench.battery_view import draw_pack
+from battery_quest.workbench.bench_view import BAND_COLORS, component_image, molded_board, resistor_bands
 
 CATALOG_RECT = pg.Rect(24, 178, 211, 357)
 PAGE_SIZE = 6

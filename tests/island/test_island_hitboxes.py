@@ -6,10 +6,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from battery_quest.common.wiring import hole
 from battery_quest.island.campaign import Campaign
 from battery_quest.island.island_board import block, part_at, point, target_at, wire_at, wire_path
 from battery_quest.sandbox.sandbox import Sandbox
-from battery_quest.common.wiring import hole
 
 
 class BoardHitTests(unittest.TestCase):

@@ -1,9 +1,9 @@
 """One Meter Bay attempt. The solver and marking use the same breadboard nets."""
 
+from battery_quest.common.wiring import Connections, strip
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_meter import Reading, current_connection_error, measure
-from battery_quest.common.wiring import Connections, strip
 
 SCALES = (0.1, 0.2, 0.5, 1, 2, 5)
 MODE_NAMES = {"V": "DC volts (V)", "Ω": "resistance (Ω)", "mA": "current (mA)", "Scope": "Scope"}

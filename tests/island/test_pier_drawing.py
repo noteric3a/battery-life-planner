@@ -10,8 +10,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
-from battery_quest.island.campaign import Campaign
 from battery_quest.common.console import SIZE, Console, font
+from battery_quest.island.campaign import Campaign
 from battery_quest.island.island_art import center
 
 

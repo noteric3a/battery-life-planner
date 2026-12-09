@@ -2,13 +2,13 @@
 
 import json
 
+from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
 from battery_quest.island.island_circuit import SLOTS
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from battery_quest.island.island_meter import PROBES
 from battery_quest.island.island_progress import write_progress
 from battery_quest.island.island_route import is_lab
 from battery_quest.island.island_trials import TRIALS
-from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
 
 
 def index(value, size):

@@ -10,11 +10,11 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
+from battery_quest.common.console import SIZE, font
 from battery_quest.island import island_board as board
 from battery_quest.planner.breadboard import load_catalog
-from battery_quest.common.console import SIZE, font
-from battery_quest.workbench.game import Workbench
 from battery_quest.sandbox.sandbox_library import card
+from battery_quest.workbench.game import Workbench
 
 
 class IslandDragTests(unittest.TestCase):

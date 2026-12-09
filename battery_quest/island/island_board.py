@@ -5,8 +5,8 @@ from itertools import pairwise
 
 import pygame as pg
 
-from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, route, xy
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
 from battery_quest.island.island_circuit import SLOTS, bay, module_holes
 from battery_quest.island.island_flow import PART_TIME
@@ -23,7 +23,7 @@ from battery_quest.island.island_pulse import (
     pulse,
     resistor_body,
 )
-from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
+from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, route, xy
 
 BOARD = pg.Rect(18, 162, 905, 446)
 TERMINAL_X = BOARD.left + 16

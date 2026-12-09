@@ -2,9 +2,9 @@
 
 import unittest
 
-from tests.island import test_campaign as play
 from battery_quest.island.island_board import point
 from battery_quest.island.island_labs import ALL_LEVELS
+from tests.island import test_campaign as play
 
 
 class IslandControlsTests(unittest.TestCase):

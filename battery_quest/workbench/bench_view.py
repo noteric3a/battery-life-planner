@@ -7,7 +7,6 @@ from math import ceil, hypot, sqrt
 
 import pygame as pg
 
-from battery_quest.workbench.artwork import board_art
 from battery_quest.common.board_camera import Camera
 from battery_quest.common.branches import LED_COLORS, LEDS
 from battery_quest.common.console import GOLD, INK, WHITE, font
@@ -36,6 +35,7 @@ from battery_quest.common.wiring import (
     rail_hole,
     strip,
 )
+from battery_quest.workbench.artwork import board_art
 
 SHELL = pg.Rect(251, 178, 724, 357)
 STEP, X0, Y0 = 20, 321, 253

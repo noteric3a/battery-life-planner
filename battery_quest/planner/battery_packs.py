@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass, replace
 
-from calculations import battery_current_ma, nominal_energy_wh, peak_current_ma, power, total_power
-from battery_quest.planner.power_model import Supply, estimate, estimate_runtime
 from battery_quest.common.wiring import BATTERIES
+from battery_quest.planner.power_model import Supply, estimate, estimate_runtime
+from calculations import battery_current_ma, nominal_energy_wh, peak_current_ma, power, total_power
 
 
 @dataclass(frozen=True)

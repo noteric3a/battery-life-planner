@@ -6,14 +6,14 @@ from itertools import pairwise
 
 import pygame as pg
 
-from battery_quest.island import island_board
-from battery_quest.workbench.bench_view import component_image
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, WHITE, font
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, strip
+from battery_quest.island import island_board
 from battery_quest.island.island_art import DEEP, center
 from battery_quest.island.island_board import BOARD, CONTACTS, address, arch, plastic, point
 from battery_quest.island.island_parts import resistor
 from battery_quest.island.island_pulse import CYAN, YELLOW, pulse, resistor_body
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, strip
+from battery_quest.workbench.bench_view import component_image
 
 PADS = {
     "+": (1, TOP_PLUS),

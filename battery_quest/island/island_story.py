@@ -5,14 +5,13 @@ from math import cos, pi, sin
 
 import pygame as pg
 
-from battery_quest.island import cove_levels
-from battery_quest.island import island_dancer as dancer
-from battery_quest.island import lagoon_levels
 from battery_quest.common.console import INK, MINT, SIZE, WHITE
-from battery_quest.paths import ASSETS
+from battery_quest.island import cove_levels, lagoon_levels
+from battery_quest.island import island_dancer as dancer
 from battery_quest.island.island_art import DEEP, GUIDE, SUN, center, sprite, wrap
 from battery_quest.island.island_route import is_lab
 from battery_quest.island.island_scenery import pier
+from battery_quest.paths import ASSETS
 
 SCENES = (
     (

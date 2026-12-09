@@ -4,8 +4,8 @@ from math import pi, sin
 
 import pygame as pg
 
-from battery_quest.island import island_dancer as dancer
 from battery_quest.common.console import INK, MINT, WHITE, font
+from battery_quest.island import island_dancer as dancer
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, wrap
 from battery_quest.island.island_story import shark_pose
 

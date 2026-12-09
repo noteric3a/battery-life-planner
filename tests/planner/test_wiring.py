@@ -5,8 +5,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from battery_quest.planner.breadboard import Board, Socket, default_supplies, load_catalog, read_board, save_board, simulate
-from battery_quest.common.wiring import Nets, TOP_MINUS, TOP_PLUS, Wiring, hole, normalized_wire, pin_end
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, Nets, Wiring, hole, normalized_wire, pin_end
+from battery_quest.planner.breadboard import (
+    Board,
+    Socket,
+    default_supplies,
+    load_catalog,
+    read_board,
+    save_board,
+    simulate,
+)
 
 
 class BreadboardConnections(unittest.TestCase):

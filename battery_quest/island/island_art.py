@@ -6,10 +6,10 @@ from math import cos, hypot, pi, sin
 
 import pygame as pg
 
-from battery_quest.paths import ASSETS
 from battery_quest.common.console import GOLD, MUTED, WHITE, font
 from battery_quest.island.island_pulse import YELLOW, pulse
 from battery_quest.island.island_route import ROUTES, display_number, is_lab
+from battery_quest.paths import ASSETS
 
 GUIDE = "Tralalero Tralala"
 SEA, DEEP, EDGE, FOAM = "#113349", "#0b2136", "#376481", "#98dce5"

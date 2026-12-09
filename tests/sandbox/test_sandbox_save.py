@@ -7,8 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from battery_quest.sandbox.sandbox_save import RECENT_LIMIT, load, recent, remember, save
 from battery_quest.common.wiring import hole, normalized_wire
+from battery_quest.sandbox.sandbox_save import RECENT_LIMIT, load, recent, remember, save
 
 
 class SandboxSaveTests(unittest.TestCase):
