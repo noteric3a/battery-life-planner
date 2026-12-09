@@ -75,7 +75,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertEqual(BOARDS["pico"]["right"][:3], ["VBUS", "VSYS", "GND"])
         self.assertEqual(BOARDS["nano"]["left"][9:11], ["A6 / ADC only", "A7 / ADC only"])
         self.assertEqual(BOARDS["esp32"]["right"][-1], "CLK / GPIO6")
-        self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2200, 2500})
+        self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2200, 2500, 6800})
 
     def test_catalog_errors(self):
         with self.assertRaises(FileNotFoundError):
@@ -234,8 +234,10 @@ class GameControls(unittest.TestCase):
                 widget = next(b for b in app.dialogs.actions if b.text == caption)
                 app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
 
-            click(306, 519)  # Demo on the home screen
-            click(1014, 686)  # Skip the tutorial
+            click(306, 387)  # Create a fresh design
+            click(1122, 224)  # Boards
+            click(1188, 333)  # Try Pico
+            click(1045, 224)  # All
             # Drag a sensor onto four separate upper-bank strips.
             target = body_rect("bme280", (0, 24, 2)).center
             drag((98, 378), target)

@@ -27,10 +27,13 @@ class Profile:
 
     ohms: float = 0
     forward_v: float = 0
+    capacitance_nf: int = 0
 
     @classmethod
     def from_fields(cls, fields):
         fields = dict(fields)
+        if fields.get("art") == "capacitor":
+            fields.setdefault("capacitance_nf", 100)  # Original saves only had 100 nF.
         if "baseline_duty" in fields:
             fields.setdefault("duty", fields.pop("baseline_duty"))
             fields.pop("alternative_duty", None)
@@ -44,6 +47,8 @@ class Profile:
             positive("LED forward voltage", self.forward_v)
         if self.art == "resistor":
             positive("Resistance", self.ohms)
+        if self.art == "capacitor":
+            positive("Capacitance", self.capacitance_nf)
         self.component("Load").validate()
 
 

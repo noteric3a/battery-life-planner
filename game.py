@@ -12,6 +12,7 @@ from pathlib import Path
 import pygame as pg
 import pygame_gui as gui
 
+import preferences
 import workbench_ui as ui
 from artwork import board_art, pin_positions
 from battery_packs import pack_name
@@ -48,8 +49,22 @@ from console import (
 from dialogs import Dialogs
 from editing import Edits
 from kicad_import import import_board
+from power_guide import PowerGuide
 from power_model import Supply
-from wiring import TOP_MINUS, TOP_PLUS, Wiring, art_of, hole, normalized_wire, pin_end
+from tutorial import Guide, xor_leads
+from wiring import (
+    LOGIC,
+    LOWER_MINUS,
+    TOP_MINUS,
+    TOP_PLUS,
+    Wiring,
+    art_of,
+    hole,
+    normalized_wire,
+    pin_end,
+)
+
+PINOUTS = BOARDS.keys() | LOGIC.keys()
 
 TEST_SECONDS = 12
 PLOT_RECT = pg.Rect(31, 223, 626, 409)
@@ -58,9 +73,18 @@ PLOT_RECT = pg.Rect(31, 223, 626, 409)
 class Workbench:
     def __init__(self, screen, catalog, output_dir):
         self.canvas = Console(screen)
+        self.settings_path = output_dir / "settings.json"
+        self.settings = preferences.read_settings(self.settings_path)
+        self.settings_open = False
+        self.settings_error = ""
+        self.canvas.reduced_motion = self.settings["reduced_motion"]
         self.manager = gui.UIManager(SIZE, Path(__file__).with_name("theme.json"))
         self.dialogs = Dialogs(self.manager)
         self.catalog, self.output_dir = catalog, output_dir
+        self.keywords = {name: ui.part_keywords(name, part) for name, part in catalog.items()}
+        self.search = gui.elements.UITextEntryLine(
+            pg.Rect(33, 208, 161, 32), self.manager, visible=0, placeholder_text="Search parts"
+        )
         self.view = "home"
         self.edits = Edits(self)
         self.error = ""
@@ -93,7 +117,7 @@ class Workbench:
         self.view = "editor"
         self.lesson = self.chart = None
         self.error = ""
-        self.category, self.library_page = "All", 0
+        self.reset_library()
         self.clean_design = deepcopy(self.design())
 
     def defaults(self):
@@ -107,6 +131,21 @@ class Workbench:
 
     def demo(self):
         self.defaults()
+        self.enter({}, "")
+        self.lesson = Guide(self)
+
+    def guide_battery(self):
+        self.lesson.finish()
+        self.show_batteries()
+        if self.preview_error:
+            self.back()
+            self.error, self.error_time = self.preview_error, 0
+            return
+        self.lesson = PowerGuide(self)
+        self.notice = "Pack energy in Wh = capacity in mAh ÷ 1,000 × pack voltage. Both boards share the same battery."
+
+    def pico_example(self):
+        self.back()
         board = demo_board(self.catalog, ("Raspberry Pi Pico", "Kingbright WP7113ID"))
         board.wiring = Wiring({"P1": (0, 2, 2), "P2": (0, 25, 7)})
         for a, b in (
@@ -116,12 +155,23 @@ class Workbench:
             (hole(0, 26, TOP_MINUS), pin_end("P2", "K")),
         ):
             board.wiring.wires.add(normalized_wire(a, b))
-        self.enter(board, "GP15 drives the red LED branch.")
+        self.replace_design(board, "GP15 drives the red LED branch.")
         self.bench.select(["P1"])
-        self.lesson = 0
 
-    def next_lesson(self):
-        self.lesson = self.lesson + 1 if self.lesson < len(ui.LESSONS) - 1 else None
+    def try_xor(self):
+        """Start on an empty board, with all unused gate inputs tied low."""
+        board = demo_board(self.catalog, ("74HC86 XOR", "1,000 Ω resistor", "Green LED · WP7113GD"))
+        board.wiring = Wiring({"P1": (0, 9, 4), "P2": (0, 18, 7), "P3": (0, 21, 8)})
+        connections = [
+            *xor_leads(0, "P1"),
+            (pin_end("P1", "1Y"), pin_end("P2", "1")),
+            (pin_end("P3", "K"), hole(0, 22, LOWER_MINUS)),
+        ]
+        board.wiring.wires.update(normalized_wire(a, b) for a, b in connections)
+        self.replace_design(
+            board, "XOR demo   ·   1A is HIGH and 1B is LOW. Move 1A to ground to turn the LED off."
+        )
+        self.bench.select(["P1"])
 
     def design(self):
         return dict(self.board), self.board.wiring, self.supply, self.target
@@ -256,9 +306,8 @@ class Workbench:
         self.view = "graph"
         self.graph_pointer = None
         self.error = ""
-        self.lesson = None
         if not keep_progress:
-            self.speed = 1
+            self.speed = 2 if self.settings["double_speed"] else 1
             self.breakdown_page = 0
             self.elapsed = 0.0
             self.paused = False
@@ -275,14 +324,28 @@ class Workbench:
 
     def advance(self, seconds):
         self.canvas.advance(seconds)
+        if self.settings_open:
+            return
+        if self.lesson is not None:
+            self.lesson.advance(seconds)
         self.error_time += seconds
         if self.view != "graph" or self.chart is None or self.paused or self.elapsed >= TEST_SECONDS:
             return
         self.elapsed = min(TEST_SECONDS, self.elapsed + seconds * self.speed)
         if self.elapsed == TEST_SECONDS:
-            self.notice = "Hover over the graph to see Wh and % left at any time. Open Battery fit to compare all packs."
-        if self.elapsed - self.last_frame >= 0.10 or self.elapsed == TEST_SECONDS:
+            self.finish_playback()
+        elif self.elapsed - self.last_frame >= 0.10:
             self.refresh_plot()
+
+    def finish_playback(self):
+        self.elapsed = TEST_SECONDS
+        self.paused = False
+        self.refresh_plot()
+        self.notice = (
+            "Hover over the graph to see Wh and % left at any time. Open Battery fit to compare all packs."
+        )
+        if self.lesson:
+            self.lesson.results_ready()
 
     def back(self):
         self.view = "editor"
@@ -306,6 +369,14 @@ class Workbench:
     def filter_parts(self, name):
         self.category, self.library_page = name, 0
 
+    def clear_search(self):
+        self.search.set_text("")
+        self.library_page = 0
+
+    def reset_library(self):
+        self.clear_search()
+        self.filter_parts("All")
+
     def pick_part(self, name):
         if self.edits.replacing:
             self.edits.replace(name)
@@ -325,12 +396,18 @@ class Workbench:
         except ValueError as problem:
             self.preview_error = str(problem)
 
+    def preview_pack(self, name):
+        self.pack_key = name
+        if self.lesson:
+            self.lesson.pack_selected()
+
     def choose_pack(self, name, pack):
         self.edits.checkpoint()
         self.supply = replace(
             self.supply, product=name, capacity_mah=pack["capacity_mah"], battery_v=pack["battery_v"]
         )
         if self.chart:
+            self.lesson = None
             self.start_test(keep_progress=self.view == "graph")
             self.notice = f"Selected {name}. Save the board to keep this battery."
             return
@@ -391,7 +468,7 @@ class Workbench:
     def inspect(self, ref):
         self.bench.drag = self.bench.armed = None
         profile = self.board[ref].profile
-        if profile and profile.art in BOARDS:
+        if profile and profile.art in PINOUTS:
             self.pin_ref = ref
             self.notice = f"{ref}  /  Click a header label to start a jumper."
             return
@@ -401,6 +478,9 @@ class Workbench:
         c = self.canvas
         socket = self.board[self.pin_ref]
         key = socket.profile.art
+        if key in LOGIC:
+            ui.logic_pinout(self)
+            return
         board = BOARDS[key]
         c.text(board["model"], 24, 128, 18, WHITE, True)
         c.button((818, 115, 158, 36), "<  Workbench", self.back)
@@ -453,10 +533,13 @@ class Workbench:
         ref = bench.selected
         c.text(bench.describe(ref), 182, 555, 14, MINT, width=555)
         c.button((857, 550, 107, 25), "Edit load", lambda: self.dialogs.edit(self, ref))
-        if art_of(self.board[ref]) in BOARDS:
+        if art_of(self.board[ref]) in PINOUTS:
             c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
 
     def workbench(self):
+        if self.lesson is not None:
+            self.lesson.draw()
+            return
         c = self.canvas
         c.text("Workbench", 24, 127, 20, WHITE, True)
         c.button((445, 115, 99, 36), "Save board", self.save)
@@ -490,9 +573,6 @@ class Workbench:
         c.button((807, 595, 153, 27), "Run test   >", self.start_test, MINT, INK)
         info_button(c, (326, 609), self.dialogs.battery_help)
         ui.board_tools(self)
-        if self.lesson is not None:
-            ui.tutorial(self)
-            return
         ui.edit_toolbar(self)
         c.text(
             "Scroll to zoom  ·  Hold wheel and drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
@@ -542,7 +622,7 @@ class Workbench:
         if len(results) == 1:
             c.text(reason, 699, 524, 15, GOLD, True)
             c.text(runtime, 699, 563, 15, WHITE, width=540)
-            c.text(current, 699, 593, 15, MUTED)
+            c.text(current, 699, 593, 15, MUTED, width=540)
             return
         name = results[1].supply.product
         c.text(f"Why {name}?", 699, 518, 15, GOLD, True)
@@ -552,6 +632,9 @@ class Workbench:
         if self.supply == results[1].supply:
             c.text("Already selected", 1032, 585, 15, MINT, True)
             return
+        if self.lesson and not self.lesson.comparing:
+            c.text("Compare in the last step", 1021, 585, 15, MUTED)
+            return
         c.button(
             (999, 575, 241, 42),
             "Use recommended battery",
@@ -560,18 +643,21 @@ class Workbench:
             INK,
         )
 
+    def hover_hours(self):
+        if self.graph_pointer is None or self.dialogs.open:
+            return None
+        # Matplotlib measures from the lower left, Pygame from the upper left.
+        x, y = self.graph_pointer
+        return self.chart.time_at(x - PLOT_RECT.left, PLOT_RECT.bottom - y)
+
     def draw_runtime_plot(self):
         c = self.canvas
         c.screen.blit(self.plot, PLOT_RECT)
-        if self.graph_pointer is None or self.dialogs.open:
-            return
-
-        # Matplotlib measures from the lower left, Pygame from the upper left.
-        axes = self.chart.axes
-        x, y = self.graph_pointer
-        hours = self.chart.time_at(x - PLOT_RECT.left, PLOT_RECT.bottom - y)
+        hours = self.hover_hours()
         if hours is None:
             return
+        axes = self.chart.axes
+        _, y = self.graph_pointer
         guide_x, _ = axes.transData.transform((hours, 0))
         x = PLOT_RECT.left + round(guide_x)
         top = PLOT_RECT.bottom - round(axes.bbox.ymax)
@@ -600,15 +686,20 @@ class Workbench:
 
     def results_screen(self):
         c = self.canvas
-        c.text("Runtime test", 24, 127, 20, WHITE, True)
-        c.button((1097, 116, 159, 35), "<  Workbench", self.back)
+        if not self.lesson:
+            c.text("Runtime test", 24, 127, 20, WHITE, True)
+            c.button((1097, 116, 159, 35), "<  Workbench", self.back)
         c.box((24, 169, 641, 466), PANEL, LINE)
         c.text("Energy remaining", 40, 176, 15, WHITE, True)
         c.text(f"At {runtime_text(self.hours)}", 40, 197, 14, MUTED, width=199)
         for index, case in enumerate(self.chart.series):
             x = 251 + index * 188
             c.text(case.name, x, 176, 15, COLORS[index])
-            c.text(f"{case.remaining_wh(self.hours):,.3f} Wh", x, 197, 14, WHITE, width=173)
+            left = case.remaining_wh(self.hours)
+            reading = f"{left:,.3f} Wh  ·  {left / case.usable_wh:.1%}"
+            if self.hours >= case.runtime_h:
+                reading = f"Empty at {runtime_text(case.runtime_h)}"
+            c.text(reading, x, 197, 14, WHITE, width=173)
             self.result_card(case, index)
         if len(self.chart.series) == 1:
             self.target_card(self.chart.results[0])
@@ -616,6 +707,8 @@ class Workbench:
         self.load_breakdown()
         self.recommendation_panel()
         self.draw_runtime_plot()
+        if self.lesson:
+            self.lesson.draw()
         c.box((24, 651, 1232, 67), TILE, LINE)
         c.text(
             f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 665, 15, WHITE, width=556
@@ -626,6 +719,9 @@ class Workbench:
             c.button((567, 667, 97, 35), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
             label = "Resume" if self.paused else "Pause"
             c.button((679, 667, 122, 35), label, self.pause)
+            return
+        if self.lesson:
+            c.text("Test complete", 1090, 674, 16, MINT)
             return
         c.button((679, 667, 122, 35), "Run again", self.start_test)
         c.button((817, 667, 158, 35), "Export results", self.export)
@@ -640,7 +736,7 @@ class Workbench:
         c.box((992, 169, 264, 326), PANEL, LINE)
         c.text("Load breakdown", 1007, 180, 15, MINT, True)
         c.text(f"{watts_to_milliwatts(first.load_w):,.2f} mW average", 1007, 207, 16, WHITE, width=234)
-        names = list(first.power_w)
+        names = sorted(first.power_w, key=first.power_w.get, reverse=True)
         start = self.breakdown_page * 4
         for i, name in enumerate(names[start : start + 4]):
             y = 243 + i * 53
@@ -659,10 +755,14 @@ class Workbench:
 
     def draw(self):
         c = self.canvas
-        c.start_frame()
+        charge = 1.0
+        if self.view == "graph":
+            selected = self.chart.results[0]
+            charge = selected.remaining_wh(self.hours) / selected.usable_wh
+        c.start_frame(charge, guided=self.lesson is not None and self.view != "editor")
         if (
             self.pin_ref not in self.board
-            or getattr(self.board[self.pin_ref].profile, "art", "") not in BOARDS
+            or getattr(self.board[self.pin_ref].profile, "art", "") not in PINOUTS
         ):
             self.pin_ref = None
         screens = {
@@ -673,6 +773,14 @@ class Workbench:
             "batteries": lambda: draw_batteries(self),
         }
         screens[self.view]()
+        show_search = self.view == "editor" and not (
+            self.pin_ref or self.edits.menu or self.dialogs.open or self.settings_open or self.lesson
+        )
+        if show_search != bool(self.search.visible):
+            if self.search.is_focused:
+                self.manager.set_focus_set(None)
+            self.search.visible = int(show_search)
+            self.manager.update(0)
         c.text(self.notice, 25, 748, 15, MUTED, width=1232)
         if self.error and self.view == "editor":
             flash = self.error_time < 3 and int(self.error_time * 2) % 2 == 0
@@ -687,7 +795,19 @@ class Workbench:
             shade.fill((4, 12, 21, 155))
             c.screen.blit(shade, (0, 0))
         self.manager.draw_ui(c.screen)
+        if not self.dialogs.open and not self.edits.menu:
+            preferences.draw(self)
         c.draw_feedback()
+
+    def toggle_settings(self):
+        self.settings_open = not self.settings_open
+        self.graph_pointer = None
+        if self.lesson and self.view == "editor":
+            self.lesson.dragging = self.lesson.armed = False
+            self.lesson.hint = ""
+        self.bench.camera.pan_start = self.bench.camera.pan_button = None
+        self.bench.drag = self.bench.box_start = self.bench.click_contact = None
+        self.canvas.targets.clear()
 
     def menu_event(self, event):
         if event.type == pg.MOUSEBUTTONDOWN:
@@ -715,6 +835,12 @@ class Workbench:
         if self.edits.menu:
             self.menu_event(event)
             return
+        if self.settings_open:
+            preferences.event(self, event)
+            return
+        if self.lesson is not None:
+            self.lesson.event(event)
+            return
         editing = self.view == "editor" and self.pin_ref is None
         if editing and self.editor_event(event):
             return
@@ -730,8 +856,20 @@ class Workbench:
 
     def editor_event(self, event):
         bench = self.bench
+        if event.type == gui.UI_TEXT_ENTRY_CHANGED and event.ui_element == self.search:
+            self.library_page = 0
+        if event.type == pg.KEYDOWN and self.search.is_focused:
+            if event.key == pg.K_ESCAPE:
+                self.clear_search()
+            if event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
+                self.manager.set_focus_set(None)
+            return True
         if event.type == pg.MOUSEWHEEL:
             anchor = bench.pointer if bench.pointer != (-100, -100) else pg.mouse.get_pos()
+            if ui.CATALOG_RECT.collidepoint(anchor):
+                last = (len(ui.filtered_parts(self)) - 1) // ui.PAGE_SIZE
+                self.library_page = max(0, min(last, self.library_page - event.y))
+                return True
             if SHELL.collidepoint(anchor):
                 steps = getattr(event, "precise_y", event.y)
                 bench.zoom(1.25 ** max(-4, min(4, steps)), anchor)
@@ -760,6 +898,7 @@ class Workbench:
             self.edits.delete()
         if event.type == pg.KEYDOWN and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI):
             shortcuts = {
+                pg.K_f: lambda: self.manager.set_focus_set(self.search),
                 pg.K_z: lambda: self.edits.history(bool(event.mod & pg.KMOD_SHIFT)),
                 pg.K_c: self.edits.copy,
                 pg.K_x: lambda: self.edits.copy(True),

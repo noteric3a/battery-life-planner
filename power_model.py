@@ -73,6 +73,8 @@ class Estimate:
     fit_status: str = ""
 
     def remaining_wh(self, hours):
+        if hours >= self.runtime_h:
+            return 0.0
         return remaining_energy_wh(self.usable_wh, self.load_w, hours)
 
 

@@ -16,13 +16,13 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 ## Try a circuit
 
-1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** for a guided Pico and LED circuit. You can skip the tutorial at any step.
-2. Choose **Boards**, **Sensors**, **LEDs** or **Passives** in the component library. The catalog and **Part stats** use the same miniature artwork as the board. Hover to see capabilities and electrical ratings. Drag a part to place it, or click its catalog entry and then a location. Two small parts can use the same connected strip through separate holes.
+1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** to build two circuits with triple t.
+2. Pick a category or click **Search parts** (Ctrl/Cmd+F). Try `74HC08`, `OLED`, `humidity` or `4.7k`. Scroll over the list to change pages. Hover to see part stats, then drag a part to the board or click its entry and a location. Two small parts can use the same connected strip through separate holes.
 3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
 4. **Power supplies** opens a diagram of the selected breadboard. Click its top or bottom rails to see the battery pack and regulated output for your circuit. **Power these rails** connects positive and ground. Choose **3.3 V**, **5 V**, or **Use setup defaults**. Outputs share the selected battery and return.
    **+ Rails** adds a separate 30-column breadboard to the same workbench. Each breadboard has independent strips and rail pairs. Wire between boards or assign another output. **− Rails** removes the selected board and asks first if it contains parts, jumpers or an output. Scroll to zoom at the pointer and hold the wheel while dragging to pan. **Fit boards** returns to the overview.
 5. Select a body to **Edit load** or inspect a controller's **Pinout**. Right-click for copy, cut, delete and replace. Replace detaches the old footprint's jumpers. Use **Rotate** to turn to the next orientation that fits. Resistors show their five-band value on the board and in the library. Hover or select one to read the colors in order. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.
-6. For the demo sensor, connect Pico **3V3 OUT** to **VDD**, **GND** to **GND**, **GP4** to **SDA** and **GP5** to **SCL**. Its power contributes to the estimate once its supply and return are connected. Its inspector reports whether the two data signals reach distinct GPIOs on a powered controller.
+6. To wire a BME280 yourself, connect Pico **3V3 OUT** to **VDD**, **GND** to **GND**, **GP4** to **SDA** and **GP5** to **SCL**. Its power contributes to the estimate once its supply and return are connected. Its inspector reports whether the two data signals reach distinct GPIOs on a powered controller.
 7. Use **Battery setup** to choose your pack, rail, efficiency and runtime target. The circled **i** explains how the recommended battery is selected. **Run test** checks the entire design and identifies a missing ground, open branch, short, conflicting supplies or insufficient LED drive voltage. The powered count on the workbench is local to the selected board. The graph includes all boards and lists each load's average milliwatts.
 8. Hover anywhere inside the graph to see each battery's remaining Wh and percentage of its starting usable energy. The guide snaps to the target and each depletion point. During playback, **Forecast** marks readings ahead of the animation.
 9. Use **2× speed** to finish the animation sooner. The results explain which battery meets your runtime and current requirements with the fewest watt-hours. Click **Use recommended battery** to apply it directly. **Battery fit** compares the full catalog and indicates when a larger pack or external supply is needed. **Battery overview** also opens the product diagrams and datasheets before a test. **Save board** stores the complete editable design in `results/breadboard.json`. **Export results** saves the report and plot.
@@ -31,17 +31,58 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a nominal 5 V output to **5V + GND**. Use one power input at a time. A blank output voltage follows your configured rail. An explicit voltage under **Power supplies** overrides that default. Both battery estimates use the same regulated rails. Direct 3V3 power enables GPIOs while the board's 5 V indicator stays dark. The model accepts 3.0–3.6 V for direct module power and treats 5 V ±5% as a nominal 5 V header supply. The ESP32 preset currents are editable estimates. [Espressif power supply options](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html#power-supply-options)
 
+### Guided build and settings
+
+In **Demo**, drag each part to the glowing outline, or click the card and then the outline. Triple t points to the next contact and bounces gently while waiting. Click the two marked contacts in either order to add a jumper. The gold ring shows the next click. The panel on the left lists both pin names and hole locations. Press **Esc** to cancel the first click. A wrong click gives a hint and leaves the circuit unchanged.
+
+The supply leads come preconnected. You add 25 jumpers across two boards. The OLED shares the sensor's breadboard strips, so it needs no jumpers. **Skip wire** finishes one jumper. **Skip wiring** finishes the current part's remaining connections. **Skip step** places and wires a part, and **Skip tutorial** finishes the whole design and opens it in the editor.
+
+The eight steps cover every library category. On the first board, a Pico shares an I²C bus with a sensor, display and clock. On the second, a 74HC86 XOR gate drives an LED through a resistor, and a fan draws power from the rails.
+
+![triple t pointing to the sensor's VDD pin while wiring the first board](assets/guided-build.png)
+
+After the last wire, click **Choose battery**. Select any pack to see how much energy reaches the circuit after conversion losses. Click **Run test** to use that pack. Triple t explains the graph as it runs. You can pause, change speed or use **Skip playback** to jump to the completed graph.
+
+Hover over the graph to check remaining Wh and percent at a particular time. Click **Next** to see the largest load and its share of the total, then compare your battery with the recommendation. **Finish** keeps your choice. **Use recommended battery** switches packs and updates the results. If no pack qualifies, triple t explains the shortfall. You can skip the walkthrough at any time without losing the circuit.
+
+![triple t walking through the battery runtime and remaining energy](assets/guided-runtime.png)
+
+The **gear** opens settings for part labels, pin hints, wire highlights, 2× playback and reduced motion. Reduced motion keeps triple t still and disables button animations. Settings save automatically in `results/settings.json` and apply across designs.
+
 ### Series and parallel branches
 
 Each numbered strip connects a–e on one side and f–j on the other. The center trench separates the two halves. Place leads in different holes of one strip to connect them directly. Hover over a hole or preview a placement to see the contacts it shares. Extra jumpers on a strip are allowed.
 
-Use jumpers or **Wire in series** / **Wire in parallel** from a two-terminal part's context menu, then click the second part. Verify the outer supply and return. For parallel LEDs, each anode goes to the same drive net and each cathode returns to ground through its own current limiter. The two currents add. An LED placed one hole row below another on the same pair of five-hole strips already shares those two nets.
+Use jumpers or choose **Wire in series** for resistors and discrete LEDs, or **Wire in parallel** for two-terminal parts. Then click the second part. Verify the outer supply and return. For parallel LEDs, each anode goes to the same drive net and each cathode returns to ground through its own current limiter. The two currents add. An LED placed one hole row below another on the same pair of five-hole strips already shares those two nets.
 
 In series, current passes through every component once. Two red Kingbright LEDs at their typical 1.9 V drop, with a 330 Ω series resistor on 5 V, draw approximately **3.64 mA** when active. That chain needs more voltage than a 3.3 V Pico GPIO supplies. The planner checks the sum of the forward drops and reports the affected LED references.
 
 The steady-state model handles independent parallel branches and chains of resistors and forward-facing LEDs in either order. Each branch with an explicit resistor uses its total resistance and the source voltage. LED-only chains assume an implicit current limiter set to the lowest configured LED current. Series LEDs share the lowest active-duty fraction, assuming overlapping on-times. Capacitors are open circuits in the steady-state model. Branched networks with floating internal junctions, such as multiple LEDs sharing a single ballast resistor, require a separate circuit analysis.
 
+### Try a 74HC logic circuit
+
+Choose **Create → Logic → Try XOR** on a fresh board. The 74HC86 drives a green LED through 1 kΩ. Select the chip and open **Pinout** to see each gate's inputs and output. The first gate starts with 1A HIGH and 1B LOW. Remove the jumper from 1A to the positive rail and connect 1A to ground. The two inputs now match, so 1Y goes LOW and the LED stops drawing current. [TI SN74HC86 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc86.pdf)
+
+![The 74HC86 pinout with all four XOR gate states](assets/logic-pinout.png)
+
+Drag any **Logic** chip onto the breadboard. Its two rows snap across the center gap. The dot marks pin 1. Connect pin 14 to VCC and pin 7 to ground, then wire inputs to ground, a matching HIGH rail or a gate output. Tie unused inputs to a defined level. Hover over pins for live values or click a pin in **Pinout** to start a wire. A **?** marks an unresolved level. A connected output with unresolved inputs blocks the test.
+
+The model evaluates static HIGH and LOW levels and cascaded gates. It uses matching supply voltages for HIGH and 0 V for LOW. A GPIO acting as a source uses the controller's logic voltage. The 74HC14 is a static inverter here. Propagation delay, hysteresis, switching transients, output current limits and firmware timing need separate checks. The editable 2 µA budget represents an idle package. Adjust **Edit load** for switching activity. Each **Pinout** page links to the corresponding TI datasheet. [TI SN74HC14 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc14.pdf)
+
 ## Product presets
+
+The 83 presets are stored in [components.json](components.json). Each entry has a product reference and describes the operating assumptions behind its current estimate. Update active current, idle current and duty cycle to match your measurements. Peripheral modules use simplified carrier headers for wiring and power estimates. Check the exact breakout's pin order, voltage limits and driver requirements before building a physical circuit.
+
+| Library category | Parts | Examples |
+| --- | ---: | --- |
+| Boards | 5 | Pico, Pico W, Pico 2, Arduino Nano Classic, ESP32-DevKitC V4 |
+| Sensors | 18 | SHT31-D humidity, SCD-30 CO2, MPU6050 motion, BH1750 light, INA219 current, VL53L0X distance |
+| LEDs | 7 | Red, green, yellow, blue, white, infrared and one addressable RGB pixel |
+| Passives | 23 | 18 resistor values from 10 Ω to 1 MΩ and five ceramic capacitors from 1 to 100 nF |
+| Modules | 8 | ADC, DAC, real-time clocks, GPS, LoRa, Bluetooth LE and microSD |
+| Displays | 3 | SSD1306 OLED, four-digit seven-segment display and 8×8 LED matrix |
+| Outputs | 7 | Two servos, DC motor, vibration motor, cooling fan, buzzer and relay |
+| Logic | 12 | 74HC00, 02, 04, 08, 10, 11, 14, 20, 21, 27, 32 and 86 |
 
 | Part | What the preset represents | Manufacturer reference |
 | --- | --- | --- |
@@ -52,12 +93,16 @@ The steady-state model handles independent parallel branches and chains of resis
 | TI TMP117 | Bare sensor. The preset uses the typical 1 Hz conversion schedule and shutdown current. | [TI product specifications](https://www.ti.com/product/TMP117) |
 | Kingbright WP7113ID | Red LED branch with current limiting, modeled at the 10 mA optical test point. | [Kingbright product page](https://www.kingbrightusa.com/product.asp?catalog_name=LED&product_id=WP7113ID) |
 
-The LED library also includes the green Kingbright WP7113GD. The passive library includes 220 Ω, 330 Ω, 1 kΩ and 10 kΩ Vishay MRS25 axial resistors and the KEMET 100 nF bypass capacitor. Select **Edit load** on a resistor to enter another resistance. [Green LED datasheet](https://www.kingbrightusa.com/images/catalog/SPEC/WP7113GD.pdf) · [Vishay MRS25 datasheet](https://www.vishay.com/docs/28724/mrs16m25.pdf) · [KEMET C315C104K5R5TA](https://search.kemet.com/component-documentation/download/specsheet/C315C104K5R5TA)
+Select **Edit load** on a resistor to enter another resistance. The color bands update to match the new value. [Green LED datasheet](https://www.kingbrightusa.com/images/catalog/SPEC/WP7113GD.pdf) · [Vishay MRS25 datasheet](https://www.vishay.com/docs/28724/mrs16m25.pdf) · [KEMET C315C104K5R5TA](https://search.kemet.com/component-documentation/download/specsheet/C315C104K5R5TA)
 
 The library includes three Adafruit 3.7 V lithium-polymer packs. The selectable capacities are [500 mAh, #1578](https://www.adafruit.com/product/1578), [2000 mAh, #2011](https://www.adafruit.com/product/2011), and [2500 mAh, #328](https://www.adafruit.com/product/328). Battery selection fills in capacity and nominal voltage. Efficiency and rail voltage describe your converter. Battery fit uses nominal energy for runtime and checks simultaneous active draw at the cell's discharge cutoff against the published continuous current. The datasheets list 500 mA, 2000 mA and 1500 mA respectively. Custom packs need a verified discharge rating. [500 mAh datasheet](https://cdn-shop.adafruit.com/product-files/1578/Datasheet.pdf) · [2000 mAh datasheet](https://cdn-shop.adafruit.com/datasheets/LiIon2000mAh37V.pdf) · [2500 mAh datasheet](https://cdn-shop.adafruit.com/product-files/328/LP785060+2500mAh+3.7V+20190510.pdf)
 
 Two Spektrum 2200 mAh LiPo options are available in Battery setup and Battery overview. The 2S SmartFit (SPMX-3209) is 7.4 V nominal and stores 16.28 Wh. The 3S Smart G2 (SPMX223S30) is 11.1 V nominal and stores 24.42 Wh. Both list 30C discharge. The peak-current estimate uses a planning cutoff of 3.0 V per cell. Set the regulated output separately to match the circuit. [Spektrum 2S specifications](https://www.spektrumrc.com/product/spektrum-7.4v-2200mah-2s-30c-smart-g2-lipo-battery-ic2-smartfit-case/SPMX-3209.html) · [Spektrum 3S specifications](https://www.spektrumrc.com/product/spektrum-11.1v-2200mah-3s-30c-smart-g2-lipo-battery-ic3/SPMX223S30.html) · [LiPo cutoff guidance](https://www.spektrumrc.com/on/demandware.static/Sites-spektrum-us-Site/Sites-horizon-master/default/Manuals/EFL-LiPoSafetyWarnings.pdf)
 
+
+The [Spektrum 3S Pro SPMXB3S68](https://www.spektrumrc.com/product/spektrum-11.1v-6800mah-3s-120c-smart-g2-pro-basher-lipo-battery-ic5/SPMXB3S68.html) stores 75.48 Wh at 11.1 V and 6800 mAh. With the tutorial's 600.93 mW load and 90% efficiency, the 2200 mAh 3S pack lasts an estimated 36.57 hours and the 6800 mAh 3S pack lasts 113.04 hours. The fan alone uses 500 mW. The load breakdown shows the largest loads first.
+
+During playback, the header battery tracks your selected pack. The graph marks each depletion time and playback ends when the last pack runs out. If the target is far beyond both runtimes, an arrow marks the off-screen target. A zero-watt circuit runs to the target with no energy loss in this model.
 
 ## KiCad import
 

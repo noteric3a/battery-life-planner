@@ -9,13 +9,15 @@ import pygame as pg
 
 from artwork import board_art
 from board_camera import Camera
-from branches import LEDS
+from branches import LED_COLORS, LEDS
 from console import GOLD, INK, WHITE, font
 from wiring import (
     BOARDS,
     COLUMNS,
+    LOGIC,
     LOWER_MINUS,
     LOWER_PLUS,
+    MODULES,
     PITCH_ROW,
     ROWS,
     TOP_MINUS,
@@ -139,18 +141,120 @@ def resistor_bands(ohms):
     return tuple(BAND_NAMES[int(d)] for d in str(int(digits))) + (multiplier, "brown")
 
 
+def module_face(surface, art, powered):
+    """Draw a small carrier with room below the artwork for every header label."""
+    module = MODULES.get(art, {})
+    style = module.get("style", "chip")
+    label = module.get("label", "LOAD")
+    colors = {
+        "Sensors": "#135a60",
+        "Outputs": "#375790",
+        "Modules": "#604581",
+        "Displays": "#234565",
+        "LEDs": "#333941",
+    }
+    pg.draw.rect(surface, colors[module.get("category", "Sensors")], surface.get_rect(), border_radius=5)
+    pg.draw.rect(surface, "#82aaa4", surface.get_rect(), 1, border_radius=5)
+    x = surface.get_width() - 13
+    write(surface, label, (4, 3), 9 if x < 60 else 10, WHITE)
+    dark, metal = "#18232e", "#c3cdcc"
+    light = "#ff604e" if powered else "#844345"
+    if style in {"matrix", "digits", "oled"}:
+        pg.draw.rect(surface, dark, (x - 22, 2, 33, 15), border_radius=2)
+        if style == "matrix":
+            for dx in range(-19, 11, 4):
+                for y in (5, 9, 13):
+                    pg.draw.rect(surface, light, (x + dx, y, 2, 2))
+        if style == "digits":
+            write(surface, "12:34", (x - 6, 9), 10, light, True)
+        if style == "oled" and powered:
+            for y, width in ((5, 24), (9, 14), (13, 20)):
+                pg.draw.line(surface, "#71efff", (x - 18, y), (x - 18 + width, y))
+        return
+    if style in {"optic", "clock", "motor", "buzzer", "fan", "rgb"}:
+        pg.draw.circle(surface, dark, (x, 10), 8)
+        pg.draw.circle(surface, metal, (x, 10), 6)
+        pg.draw.circle(surface, dark, (x, 10), 3)
+        if style == "fan":
+            for dx, dy in ((0, 4), (0, -4), (4, 0), (-4, 0)):
+                pg.draw.circle(surface, dark, (x + dx, 10 + dy), 2)
+        if style == "rgb":
+            for dx, color in zip((-4, 0, 4), ("#ff655d", "#6bffb8", "#5095ff")):
+                pg.draw.circle(surface, color, (x + dx, 10), 2)
+        if style == "clock":
+            pg.draw.lines(surface, dark, False, [(x, 5), (x, 10), (x + 4, 11)], 2)
+        return
+    if style == "servo":
+        pg.draw.circle(surface, dark, (x, 10), 8)
+        pg.draw.line(surface, WHITE, (x - 9, 13), (x + 9, 6), 4)
+        pg.draw.circle(surface, metal, (x, 10), 3)
+        return
+    if style == "radio":
+        pg.draw.lines(
+            surface,
+            GOLD,
+            False,
+            [(x - 35 + i * 4, y) for i in range(10) for y in ((5, 14) if i % 2 else (14, 5))],
+            2,
+        )
+        x -= 53
+    shell = {
+        "gps": "#e5b168",
+        "relay": "#4a92e2",
+        "soil": GOLD,
+        "sd": metal,
+        "imu": dark,
+        "radio": metal,
+    }.get(style, "#bcbbaa")
+    pg.draw.rect(surface, dark, (x - 10, 3, 20, 14), border_radius=2)
+    pg.draw.rect(surface, shell, (x - 8, 4, 16, 12), border_radius=2)
+    pg.draw.circle(surface, dark, (x - 3, 8), 2)
+    if style == "imu":
+        pg.draw.lines(surface, WHITE, False, [(x - 4, 6), (x - 4, 13), (x + 5, 13)])
+    if style == "sd":
+        pg.draw.rect(surface, dark, (x - 6, 9, 12, 7))
+
+
+def profile_image(profile, powered, turns=0):
+    if profile is None:
+        return component_image("", powered, turns)
+    return component_image(profile.art, powered, turns, profile.ohms, profile.capacitance_nf)
+
+
+def dip_image(art, powered):
+    """DIP-14 seen from above, notch on the left and pin 1 at lower left."""
+    surface = pg.Surface((140, 78), pg.SRCALPHA)
+    pg.draw.rect(surface, "#202630", (0, 13, 140, 52), border_radius=5)
+    pg.draw.rect(surface, "#373c42", (2, 15, 136, 48), 2, border_radius=4)
+    pg.draw.circle(surface, "#11141a", (0, 39), 8)
+    pg.draw.circle(surface, GOLD, (10, 43), 2)
+    for pin in pins(art):
+        x, y = 10 + pin.column * STEP, 9 + pin.pitch * STEP
+        direction = 1 if pin.pitch == 0 else -1
+        pg.draw.rect(surface, "#b7bfc4", (x - 4, min(y, y + direction * 9), 9, 10))
+        color = {"vin": "#ff9782", "ground": "#92c9ff", "output": GOLD}.get(pin.role, WHITE)
+        label = "NC" if pin.role == "reserved" else pin.key
+        write(surface, label, (x, y + direction * 16), 8, color, True)
+    text = f"{art.upper()}  {LOGIC[art]['gate']}"
+    write(surface, text, (71, 39), 11, "#75e3bd" if powered else "#bcc2c6", True)
+    return surface, (10, 9)
+
+
 @cache
-def component_image(art, powered, turns=0, ohms=0):
+def component_image(art, powered, turns=0, ohms=0, capacitance_nf=100):
     if turns:
-        image, _ = component_image(art, powered, ohms=ohms)
+        image, _ = component_image(art, powered, ohms=ohms, capacitance_nf=capacitance_nf)
         left, top, _, _ = outline(art, turns)
         return pg.transform.rotate(image, -90 * turns), (round(-left * STEP), round(-top * STEP))
+    if art in LOGIC:
+        return dip_image(art, powered)
     if art == "capacitor":
         surface = pg.Surface((36, 28), pg.SRCALPHA)
         for x in (8, 28):
             pg.draw.line(surface, "#899394", (x, 9), (x, 21), 3)
         pg.draw.rect(surface, "#c27f48", (6, 1, 25, 16), border_radius=4)
-        write(surface, "104", (9, 2), 10, INK)
+        pf = str(int(capacitance_nf * 1000))
+        write(surface, pf[:2] + str(len(pf) - 2), (9, 2), 10, INK)
         return surface, (8, 21)
     if art == "resistor":
         surface = pg.Surface((76, 28), pg.SRCALPHA)
@@ -171,23 +275,12 @@ def component_image(art, powered, turns=0, ohms=0):
     if art in LEDS:
         surface = pg.Surface((36, 24), pg.SRCALPHA)
         pg.draw.lines(surface, "#898e88", False, [(8, 16), (12, 9), (22, 9), (28, 16)], 2)
-        lens = {
-            ("led", False): "#713d3d",
-            ("led", True): "#ed6252",
-            ("green_led", False): "#405d4b",
-            ("green_led", True): "#6edb7e",
-        }[art, bool(powered)]
+        lens = LED_COLORS[art][bool(powered)]
         pg.draw.circle(surface, "#544d4a", (18, 8), 9)
         pg.draw.circle(surface, lens, (18, 8), 8)
         pg.draw.circle(surface, "#dbd8bc", (15, 5), 2)
         return surface, (8, 16)
-    pg.draw.rect(surface, "#135a60", surface.get_rect(), border_radius=5)
-    pg.draw.rect(surface, "#68a6a0", surface.get_rect(), 1, border_radius=5)
-    if art in {"bme280", "tmp117"}:
-        metal = "#c7c1ad" if art == "bme280" else "#455057"
-        pg.draw.rect(surface, metal, (55, 4, 19, 12), border_radius=2)
-        pg.draw.circle(surface, INK, (60, 8), 2)
-    write(surface, {"bme280": "BME280", "tmp117": "TMP117"}.get(art, "LOAD"), (7, 2), 11, WHITE)
+    module_face(surface, art, powered)
     for i, pin in enumerate(pins(art)):
         x = 12 + i * STEP
         write(surface, pin.name, (x, 22), 8, WHITE, True)
@@ -376,11 +469,12 @@ class BenchView:
         self.incomplete = {
             ref: self.nets.issue(self.board, ref)
             for ref in self.board
-            if ref not in self.nets.powered and art_of(self.board[ref]) != "capacitor"
+            if (ref not in self.nets.powered or ref in self.nets.input_errors)
+            and art_of(self.board[ref]) != "capacitor"
         }
         for branch in self.nets.branches:
             voltage = self.nets.drives[branch.source]
-            if branch.forward_v >= voltage:
+            if not branch.off and branch.forward_v >= voltage:
                 refs = ", ".join(branch.leds)
                 self.incomplete[branch.leds[0]] = (
                     f"{refs} need more than {branch.forward_v:g} V in series. Driver supplies {voltage:g} V."
@@ -388,6 +482,13 @@ class BenchView:
         self.pin_names = {
             pin_end(ref, p.key): p.name for ref, s in self.board.items() for p in pins(art_of(s))
         }
+        for ref, socket in self.board.items():
+            if art_of(socket) not in LOGIC:
+                continue
+            for pin in pins(art_of(socket)):
+                if pin.role in ("input", "output"):
+                    state = self.nets.logic_state(ref, pin.key)
+                    self.pin_names[pin_end(ref, pin.key)] += f" · {state}"
 
     def page_to(self, page):
         self.arrange()
@@ -417,10 +518,15 @@ class BenchView:
             state = "powered"
         if ref in self.nets.direct_3v3:
             state = "powered via 3V3"
-        if art_of(socket) in ("tmp117", "bme280"):
+        if self.nets.nets(ref, "sda"):
             state += " · I²C open"
         if ref in self.incomplete:
             return self.incomplete[ref]
+        if ref in self.nets.off:
+            state = "connected · logic off"
+        if art_of(socket) in LOGIC:
+            outputs = [p.key for p in pins(art_of(socket)) if p.role == "output"]
+            state = "  ".join(f"{key} {self.nets.logic_state(ref, key)}" for key in sorted(outputs))
         if ref in self.nets.signal_ready:
             state = "powered · SDA/SCL wired"
         return f"{ref}  {socket.label}  /  {state}"
@@ -641,18 +747,17 @@ class BenchView:
 
     def draw_parts(self, screen):
         for ref in self.layout.positions:
-            art = art_of(self.board[ref])
-            image, _ = component_image(
-                art,
+            image, _ = profile_image(
+                self.board[ref].profile,
                 self.nets.power_led_on(ref) and ref not in self.incomplete,
                 self.layout.turns.get(ref, 0),
-                getattr(self.board[ref].profile, "ohms", 0),
             )
             rect = self.rect(ref).move(-self.camera.crop.x, -self.camera.crop.y)
             screen.blit(image, rect)
             if ref in self.refs():
                 pg.draw.rect(screen, "#328780", rect.inflate(4, 4), 2, border_radius=3)
-            write(screen, ref, (rect.left + 2, rect.top - 14), 10, INK)
+            if self.app.settings["labels"]:
+                write(screen, ref, (rect.left + 2, rect.top - 14), 10, INK)
         for h in self.pad_holes.values():
             pg.draw.circle(screen, "#d5b878", self.camera.local(self.point(h)), 5)
             pg.draw.circle(screen, "#323e40", self.camera.local(self.point(h)), 3)
@@ -672,7 +777,8 @@ class BenchView:
                 pg.draw.circle(screen, "#314146", pt, 4)
                 pg.draw.circle(screen, color, pt, 2)
 
-        for wire in (self.selected_wire, self.wire_at(self.mouse)):
+        hovered = self.wire_at(self.mouse) if self.app.settings["wire_hover"] else None
+        for wire in (self.selected_wire, hovered):
             if wire in self.routes:
                 pg.draw.lines(screen, GOLD, False, [self.camera.local(p) for p in self.routes[wire]], 6)
                 for pt in (self.routes[wire][0], self.routes[wire][-1]):
@@ -715,7 +821,12 @@ class BenchView:
                 screen, "#de982f", False, [self.camera.local(p) for p in route(start, self.mouse)], 3
             )
             pg.draw.circle(screen, GOLD, self.camera.local(start), 8, 2)
-        if end and end[0] in ("pin", "hole") and self.camera.crop.collidepoint(self.mouse):
+        if (
+            self.app.settings["pin_hints"]
+            and end
+            and end[0] in ("pin", "hole")
+            and self.camera.crop.collidepoint(self.mouse)
+        ):
             h = self.end_hole(end)
             self.highlight_strip(screen, h)
             pt = self.camera.local(self.point(h))
@@ -737,7 +848,7 @@ class BenchView:
         finally:
             self.camera.crop = full
 
-    def draw(self, canvas):
+    def draw(self, canvas, *, show_tooltip=True):
         self.contact_label = None
         crop = self.camera.crop
         if crop.w <= 2200 and crop.h <= 1200:
@@ -770,7 +881,7 @@ class BenchView:
                         True,
                     )
         # Render the tooltip after zooming so the text keeps its screen size.
-        if self.contact_label and SHELL.collidepoint(self.pointer):
+        if show_tooltip and self.contact_label and SHELL.collidepoint(self.pointer):
             label = font(15).render(self.contact_label, True, WHITE)
             rect = label.get_rect().inflate(16, 8)
             rect.midbottom = (self.pointer[0], self.pointer[1] - 14)
@@ -781,11 +892,8 @@ class BenchView:
             canvas.screen.blit(label, label.get_rect(center=rect.center))
         if self.drag and not SHELL.collidepoint(self.pointer):
             name, ref, _, _ = self.drag
-            art = art_of(self.board[ref]) if ref else self.app.catalog[name].art
             profile = self.board[ref].profile if ref else self.app.catalog[name]
-            ghost = pg.transform.scale_by(
-                component_image(art, False, ohms=getattr(profile, "ohms", 0))[0], 0.45
-            )
+            ghost = pg.transform.scale_by(profile_image(profile, False)[0], 0.45)
             ghost.set_alpha(170)
             canvas.screen.blit(ghost, ghost.get_rect(center=self.pointer))
 
@@ -812,7 +920,7 @@ class BenchView:
         pos = (self.mouse[0] - offset[0], self.mouse[1] - offset[1])
         turns = self.layout.turns.get(ref, 0)
         profile = self.board[ref].profile if ref else self.app.catalog[name]
-        image, _ = component_image(art, False, turns, getattr(profile, "ohms", 0))
+        image, _ = profile_image(profile, False, turns)
         ghost = image.copy()
         ghost.set_alpha(150)
         if not SHELL.collidepoint(self.pointer):

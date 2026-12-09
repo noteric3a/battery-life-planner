@@ -10,10 +10,13 @@ from charts import runtime_text
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, info_button
 from wiring import BATTERIES
 
+PACK_ACTION = pg.Rect(47, 636, 240, 37)
+
 
 def recommendation_text(results):
     """Explain the actual catalog decision once per simulation."""
     chosen = results[0]
+    required = chosen.load_w * chosen.target_h / chosen.supply.efficiency
     if len(results) == 1:
         longest = max(assess(pack, chosen).hours for pack in BATTERIES.values())
         reason = "Packs that last long enough lack a sufficient verified current rating."
@@ -21,14 +24,18 @@ def recommendation_text(results):
             reason = (
                 f"The longest estimate is {runtime_text(longest)}. Your target is {chosen.target_h:g} h."
             )
-        return "No catalog pack meets both requirements", reason, "Try a larger pack or use external power."
+        return (
+            "No catalog pack meets both requirements",
+            reason,
+            f"Need {required:,.2f} Wh. Try a larger rated pack or external power.",
+        )
 
     recommended = results[1]
     pack = BATTERIES[recommended.supply.product]
     fit = assess(pack, chosen)
     energy = nominal_energy_wh(pack["capacity_mah"], pack["battery_v"])
     return (
-        f"{energy:g} Wh is the lowest rated energy that meets both requirements.",
+        f"Need {required:,.2f} Wh at {chosen.supply.efficiency:.0%} efficiency. {energy:g} Wh is the smallest fit.",
         f"{runtime_text(fit.hours)} estimated  /  {chosen.target_h:g} h target",
         f"{fit.peak_ma:,.2f} mA peak  /  {pack['continuous_ma']:,g} mA rated",
     )
@@ -62,7 +69,7 @@ def draw_pack(c, box, pack, name):
         stripe = pg.Rect(body.left + 4, body.centery - 37, body.w - 8, 74)
         c.box(stripe, "#e59747", "#ffbb6c")
         for i, text in enumerate((f"{pack['cells']}S", f"{pack['battery_v']:g} V", "LiPo")):
-            ink = font(16).render(text, True, INK)
+            ink = font(14 if stripe.w < 60 else 16).render(text, True, INK)
             c.screen.blit(ink, ink.get_rect(midtop=(stripe.centerx, stripe.top + 5 + i * 21)))
         return
     c.box((jack[0] - 4, jack[1] - 22, 17, 16), "#ece8d6", "#819094")
@@ -105,27 +112,35 @@ def draw_batteries(app):
     name = app.pack_key if app.pack_key in packs else next(iter(packs))
     pack = packs[name]
     results = app.chart.results if app.chart else app.preview_results
-    c.text("Battery overview", 32, 124, 21, WHITE, True)
-    c.button((1060, 114, 185, 36), "<  Runtime graph" if app.chart else "<  Workbench", app.leave_batteries)
+    if not app.lesson:
+        c.text("Battery overview", 32, 124, 21, WHITE, True)
+        c.button(
+            (1060, 114, 185, 36), "<  Runtime graph" if app.chart else "<  Workbench", app.leave_batteries
+        )
     c.box((32, 176, 270, 512), PANEL, LINE)
     c.text("Pack library", 48, 198, 13, MINT, True)
+    stride = min(63, 393 // len(packs))
     for i, (key, item) in enumerate(packs.items()):
         color = MINT if key == name else TILE
         fg = INK if key == name else WHITE
-        card = pg.Rect(47, 235 + i * 63, 240, 56)
+        card = pg.Rect(47, 235 + i * stride, 240, stride - 5)
         c.box(card, color, LINE)
-        c.text(f"{key} · {item['capacity_mah']:g} mAh", card.x + 10, card.y + 7, 15, fg, width=220)
+        label = f"{key} · {item['capacity_mah']:g} mAh"
+        size = 14 if font(15).size(label)[0] > 220 else 15
+        c.text(label, card.x + 10, card.y + 7, size, fg, width=220)
         status = "View pack specifications"
         if results:
             fit = assess(item, results[0])
             status = f"{fit.status}  ·  {runtime_text(fit.hours)}"
         c.text(status, card.x + 10, card.y + 33, 12, fg, width=220)
-        c.targets.append((card, lambda k=key: setattr(app, "pack_key", k)))
-    if name == pack_name(app.supply):
+        c.targets.append((card, lambda k=key: app.preview_pack(k)))
+    if app.lesson:
+        app.lesson.draw_pack_action()
+    elif name == pack_name(app.supply):
         c.text("Your selected battery", 49, 648, 15, MINT)
     else:
         label = "Test with this pack" if app.chart else "Use this battery"
-        c.button((47, 636, 240, 37), label, lambda: app.choose_pack(name, pack), MINT, INK)
+        c.button(PACK_ACTION, label, lambda: app.choose_pack(name, pack), MINT, INK)
     c.box((318, 176, 395, 512), PANEL, LINE)
     c.text(name, 340, 199, 16, WHITE, True, width=350)
     caption = "Protected Li-polymer pouch" if "source" in pack else "User-defined battery"
@@ -176,3 +191,5 @@ def draw_batteries(app):
     c.text(message, 750, 573, 15, MINT, width=478)
     c.text("Assumes a converter for each required rail voltage.", 750, 611, 14, MUTED)
     c.text("Peak assumes simultaneous active loads.", 750, 634, 14, MUTED)
+    if app.lesson:
+        app.lesson.draw()

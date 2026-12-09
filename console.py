@@ -26,6 +26,7 @@ class Console:
         self.targets = []
         self.header = self.make_header()
         self.press_point = None
+        self.reduced_motion = False
         self.press_age = 0
 
     def box(self, rect, color, border=None):
@@ -43,6 +44,9 @@ class Console:
         self.screen.blit(face.render(text, True, color), (x, y))
 
     def press(self, pos):
+        if self.reduced_motion:
+            self.press_point = None
+            return
         self.press_point = pos
         self.press_age = 0
 
@@ -118,21 +122,27 @@ class Console:
         pg.draw.rect(sky, "#101c2b", (223, 4, 7, 2))
         pg.draw.rect(sky, "#f5cf89", (220, 7, 13, 14))
         pg.draw.rect(sky, "#243d4a", (222, 9, 9, 10))
-        for y in (10, 13, 16):
-            pg.draw.rect(sky, MINT, (223, y, 7, 2))
         return pg.transform.scale(sky, (SIZE[0], 100))
 
-    def start_frame(self):
+    def start_frame(self, charge=1.0, *, guided=False):
         self.targets.clear()
         self.screen.fill(BG)
         self.screen.blit(self.header, (0, 0))
+        # The three cartridge segments drain from the top down.
+        for i, y in enumerate((64, 52, 40)):
+            fraction = max(0, min(1, charge * 3 - i))
+            if fraction:
+                self.box((1142, y, max(1, round(36 * fraction)), 8), RED if charge < 0.2 else MINT)
+        if guided:
+            return
         self.text("BATTERY QUEST", 26, 22, 24, WHITE, True)
         self.text("Battery life & power budget planner", 28, 58, 16, "#d7e8e4")
 
 
 def pager(canvas, x, y, count, per_page, page, select):
     pages = max(1, (count+per_page-1)//per_page)
-    canvas.text(f"{page+1} / {pages}", x+38, y+6, 13, MUTED)
+    label = font(14).render(f"{page+1}/{pages}", True, MUTED)
+    canvas.screen.blit(label, label.get_rect(center=(x+56, y+14)))
     if page > 0:
         canvas.button((x, y, 29, 27), "<", lambda: select(page-1))
     if page+1 < pages:
