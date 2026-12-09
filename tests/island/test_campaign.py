@@ -643,6 +643,58 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.dock.next_step().number, number)
         self.assertEqual(g.tutorial_targets(), {strip(g.pins[target])} if target else set())
 
+    def test_duplicate_gate_card_counts_copies_and_selects_the_next_part(self):
+        """Place two inverters from one card and interrupt the selection to add a button."""
+        g = self.g
+        g.begin(31)
+        first, second = 1, 2
+        rect = island_board.card(g, first)
+        self.assertEqual(rect, island_board.card(g, second))
+        self.assertEqual(island_board.card_members(g, first), (first, second))
+        self.assertNotIn(second, island_board.visible_cards(g))
+
+        def assert_count(count):
+            """Read the quantity drawn inside the shared NOT card."""
+            with patch.object(g.c, "text", wraps=g.c.text) as labels:
+                self.app.draw()
+            text = [call.args[0] for call in labels.call_args_list if rect.collidepoint(call.args[1:3])]
+            self.assertIn(f"{count}/2 left", text)
+
+        assert_count(2)
+        start, end = rect.center, block(1).center
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=start))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=end, rel=(0, 0), buttons=(1, 0, 0)))
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=end))
+        self.assertEqual((g.slots[first], g.moving, g.drag), (1, second, None))
+        assert_count(1)
+
+        self.click(end)
+        self.assertEqual((g.slots[second], g.moving), (None, second))
+        self.click(island_board.card(g, 0).center)
+        self.assertEqual(g.moving, 0)
+        self.click(block(0).center)
+        self.assertIsNone(g.moving)
+        self.click(rect.center)
+        self.assertEqual(g.moving, second)
+        self.click(block(3).center)
+        self.assertIsNone(g.moving)
+        self.assertEqual((g.slots[first], g.slots[second]), (1, 3))
+        self.assertNotEqual(g.pins["N1"], g.pins["F1"])
+        assert_count(0)
+
+        self.click(island_board.body(g, second).center, 3)
+        assert_count(1)
+        self.click((52, 641))
+        assert_count(0)
+        self.click((132, 641))
+        assert_count(1)
+        saved = g.snapshot()
+        g.begin(31)
+        self.assertTrue(g.drafts.restore(g))
+        self.click(rect.center)
+        self.assertEqual(g.moving, second)
+        self.assertEqual(g.snapshot(), saved)
+
     def test_manual_parts_and_story(self):
         """Follow the story into manual component placement."""
         g = self.g
