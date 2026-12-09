@@ -5,6 +5,7 @@ from math import cos, pi, sin
 
 import pygame as pg
 
+import island_dancer as dancer
 from console import INK, MINT, SIZE, WHITE
 from island_art import ASSETS, DEEP, GUIDE, SUN, center, sprite, wrap
 from island_labs import FIRST_LAB
@@ -52,26 +53,34 @@ SCENES = (
     (
         "Crates keep washing up on the beach. Count them with two lights. The second light is worth two crates!",
     ),
-    ("We found two radio channels and one speaker. Use the third switch to choose which captain we hear.",),
-    ("Land ho! This is Chip Cove. The little computer here runs a program as soon as you give it power.",),
     (
-        "The harbor master wants a stop button that always wins. This time the two inputs have different jobs.",
+        "We found two radio channels and one speaker. Use the third switch to choose which captain we hear.",
+        f"Once the radio works, call ahead to Chip Cove. My friend {dancer.NAME} has the next watch.",
     ),
     (
-        "Someone's calling for help. Can we get the emergency signal through even when the harbor is closed?",
+        f"Welcome to Chip Cove! I'm {dancer.NAME}. I can do a full turn without spilling a drop.",
+        "Meet my tiny dance partner, the microcontroller. Give it power and it'll copy every move you make with A.",
     ),
     (
-        "The lighthouse keeper wants a light that remembers its last order. A flip-flop keeps a bit until the next tick.",
+        "A means go. B means freeze. Even halfway through a twirl, B wins! Can you teach the launch light that rule?",
     ),
-    ("That buoy needs to blink. What if the memory could send its old answer back to the gate?",),
     (
-        "There it is! The lighthouse uses four flashes so the ferry can tell our island from the others.",
-        "Think of two little counters working together. Every tick moves the pattern forward, unless the keeper calls a stop.",
+        "A rescue call! Even when the harbor is closed, the crew needs a light. Can you give C a way around the stop signal?",
+    ),
+    (
+        "Strike a pose. Hold it... now change on the beat! A flip-flop holds a signal like that between ticks.",
+    ),
+    (
+        "The buoy needs to blink. With A on, make it switch between light and dark on each tick. A off? Hold that pose!",
+    ),
+    (
+        "I know the lighthouse dance by heart. Zero, one, two, three, then back to zero. That's how the ferry finds us!",
+        "Our two lights count together. With A on and B off, each tick takes us one step forward. Turn B on to pause.",
     ),
 )
 FINALE = (
     "There! One, two, three, dark. The ferry's flashing the same pattern back at us!",
-    "You got everybody home. And all three of my shoes are still dry. Thanks, partner.",
+    "The ferry made it home! Take a bow, partner. We earned this one.",
 )
 
 
@@ -214,7 +223,8 @@ class Story:
             if c.reduced_motion
             else min(stop, round(-118 + age * 320), stop - 33 + round(elapsed * 225) if self.page else stop)
         )
-        walker(
+        enter = dancer.entrance if g.guide == dancer.NAME else walker
+        enter(
             c,
             dist if right else 1280 - dist,
             t,
@@ -237,7 +247,7 @@ class Story:
             b = x - 59 + inset * 2 if right else x + 751 - inset * 2
             pg.draw.polygon(c.screen, col, [(a, 379 + inset), (a, 437 - inset), (b, 457 - inset)])
         c.box((x + 42, 199, 351, 53), DEEP)
-        center(c, GUIDE.upper(), (x + 217, 227), 18, SUN, True)
+        center(c, g.guide.upper(), (x + 217, 227), 16 if g.guide == dancer.NAME else 18, SUN, True)
         if self.kind == "hint":
             c.text(f"Hint {g.hints}", x + 508, 255, 18, INK)
         wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)

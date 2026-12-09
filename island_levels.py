@@ -306,7 +306,7 @@ LESSONS = (
     digital(
         "Boot camp",
         "Power the microcontroller and make its output E mirror A on the beacon.",
-        "At Chip Cove our MCU runs a tiny program. V needs + and G needs minus. The program copies input I to E.",
+        "Give the chip power at V and a return at G. Its program copies input I to output E. Try turning A on and off.",
         "A chip needs power and a return before its pins work. The other modules already have power.",
         "Connect + to V, minus to G, A to I and E to L.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
@@ -317,7 +317,7 @@ LESSONS = (
     digital(
         "Harbor master",
         "Use MCU firmware E = I AND NOT J. Light L for A on and B off only.",
-        "Our captain wants a launch signal and a veto. Firmware gives the two input pins different jobs.",
+        "Try both buttons together. The launch request goes to I. A stop signal at J always turns the light off.",
         "Power V and G. Input I is the request. A high J blocks it.",
         "Connect + to V, minus to G, A to I, B to J and E to L.",
         (buttons, cpu, *light),
@@ -328,7 +328,7 @@ LESSONS = (
     digital(
         "Radio relay",
         "Use the MCU and a gate. L = (A AND NOT B) OR C. The MCU computes E = I AND NOT J.",
-        "The rescue radio C must still work if the harbor is closed. Combine it with the programmed output.",
+        "Turn B on to close the harbor. Now try C. The rescue signal should light the beacon even with the chip's output off.",
         "Power the MCU and give it the launch and veto signals. Put the emergency override after the MCU.",
         "Wire + to V and minus to G. A to I, B to J. Feed E and C into OR, then O to L.",
         (three, cpu, either, *light),
@@ -339,7 +339,7 @@ LESSONS = (
     digital(
         "Keep a bit",
         "Store the opposite of A on each clock tick. L must show the current stored bit Q0.",
-        "A D flip-flop remembers. Tick copies D0 into Q0. Change A between ticks and watch the beacon hold its value.",
+        "D0 is the next pose. Q0 is the one we hold. Change A, then press Tick to copy D0 into Q0. Watch the light.",
         "Invert A before the memory. Read the light from Q0, not from the changing input.",
         "Wire A to N1, N to D0 and Q0 to L. Try Tick. The checker tests both possible stored bits.",
         (button, inv, memory, *light),
@@ -350,7 +350,7 @@ LESSONS = (
     digital(
         "Blink buoy",
         "L shows Q0. On Tick, flip Q0 if A is 1. Otherwise hold the current state.",
-        "Feed memory back into logic. XOR with 0 leaves a bit alone. XOR with 1 flips it.",
+        "Send the stored bit back through XOR. A at 1 flips the bit on the next tick. A at 0 keeps it in place.",
         "Split Q0 between the light and one XOR input. The other input is the enable button.",
         "Q0 to L and X1, A to X2, then X to D0. Tick with A on to see the buoy blink.",
         (button, xor, memory, *light),
@@ -361,7 +361,7 @@ LESSONS = (
     digital(
         "Lighthouse FSM",
         "Count 0, 1, 2, 3, then 0 on Tick when A is on and B is off. Otherwise hold. Show Q0 on L0 and Q1 on L1.",
-        "The last beacon! Our finite state machine stores two bits. Q0 is the low bit. The MCU computes enable E = I AND NOT J.",
+        "Count with me! Q0 is worth one and Q1 is worth two. The chip gives the go signal E when I is on and J is off.",
         "Power V and G. Use A and B for I and J. Toggle Q0 with E. Toggle Q1 only when E and Q0 are both high.",
         "Q0 and Q1 feed L0 and L1. XOR E with Q0 for D0. AND E with Q0, then XOR that result with Q1 for D1.",
         (

@@ -5,6 +5,7 @@ from math import ceil, cos, pi, sin, tau
 
 import pygame as pg
 
+import island_dancer as dancer
 from console import MINT, RED, SIZE, WHITE, font
 from island_art import DEEP, FOAM, SUN, center, sprite
 
@@ -73,7 +74,7 @@ def harbor():
     pg.draw.polygon(sky, INK, [(271, 108), (281, 100), (291, 108)])
     pg.draw.polygon(sky, "#e14c53", [(274, 107), (281, 102), (286, 107)])
     sky.fill("#ffdc80", (280, 97, 3, 2))
-    # A little pier leaves space for the shark's landing.
+    # A little pier leaves space for the guide's landing.
     for x in (7, 31, 57, 73):
         sky.fill(INK, (x, 157, 6, 26))
         sky.fill("#763e43", (x + 1, 158, 3, 20))
@@ -230,15 +231,18 @@ def mascot(jumping):
     return pg.transform.flip(sprite(250, jumping), True, False)
 
 
-def celebration(c, t, count):
-    # The shark lands on each impact, including a partial star.
+def celebration(c, t, count, dancer_on_pier):
+    # The guide lands on each impact, including a partial star.
     phase = 1 + (t - FIRST_IMPACT) / INTERVAL
     lift = 0
     if 0 < phase < count:
         lift = round(49 * 4 * (phase % 1) * (1 - phase % 1))
-    pg.draw.ellipse(c.screen, "#40243a", (63 + lift // 2, 631, 193 - lift, 14))
-    image = mascot(lift > 8)
-    c.screen.blit(image, image.get_rect(midbottom=(161, 640 - lift)))
+    if dancer_on_pier:
+        dancer.celebrate(c, lift)
+    else:
+        pg.draw.ellipse(c.screen, "#40243a", (63 + lift // 2, 631, 193 - lift, 14))
+        image = mascot(lift > 8)
+        c.screen.blit(image, image.get_rect(midbottom=(161, 640 - lift)))
     for i in range(96):
         age = t - 0.48 - (i % 27) * 0.047
         if not 0 < age < 2.05 or t >= REVEAL:
@@ -293,12 +297,12 @@ def victory_button(c, x, label, action, primary=False):
     c.targets.append((rect, action))
 
 
-def draw_victory(g, name, note, *, readings=None):
+def draw_victory(g, name, note, *, readings=None, dancer_on_pier=False):
     c = g.c
     t = REVEAL if c.reduced_motion else g.time - g.win_started
     backdrop(c, t)
     count = ceil(g.rating) if g.number else 1
-    celebration(c, t, count)
+    celebration(c, t, count, dancer_on_pier)
     if g.number:
         awards(c, g.rating, t)
     else:

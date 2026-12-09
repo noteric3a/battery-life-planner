@@ -1,0 +1,149 @@
+"""Guard the guide handoff when changing islands or crossing into Memory Point."""
+
+import os
+import tempfile
+import unittest
+from functools import cache
+from unittest.mock import Mock, patch
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame as pg
+
+import island_dancer
+from campaign import Campaign
+from console import SIZE, Console, font
+from wiring import hole
+
+BALLERINA = "Ballerina Coppachina"
+SHARK = "Tralalero Tralala"
+NAMES = {word.casefold() for name in (BALLERINA, SHARK) for word in (name, *name.split())}
+
+
+class CoveGuideChecks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pg.init()
+        font.cache_clear()
+        cls.screen = pg.display.set_mode(SIZE)
+
+    @classmethod
+    def tearDownClass(cls):
+        font.cache_clear()
+        pg.quit()
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.game = Campaign(Console(self.screen), temp.name, lambda: None)
+        self.game.c.reduced_motion = True
+
+    def assert_guide(self, expected):
+        # Capture the rendered strings, including centered labels and split names.
+        labels = []
+
+        @cache
+        def record_font(size, pixel=False):
+            face = font(size, pixel)
+
+            def render(text, *args):
+                if str(text).casefold() in NAMES:
+                    labels.append(text.casefold())
+                return face.render(text, *args)
+
+            return Mock(wraps=face, render=render)
+
+        with (
+            patch("console.font", record_font),
+            patch("island_art.font", record_font),
+            patch.object(island_dancer, "sprite", wraps=island_dancer.sprite) as dancer,
+        ):
+            self.game.draw()
+        self.assertEqual(dancer.called, expected == BALLERINA, self.game.mode)
+        if self.game.mode == "play" and self.game.indication and expected == BALLERINA:
+            self.assertIn(island_dancer.POINT, [call.args[0] for call in dancer.call_args_list])
+        # Lessons overlay the board, so both nameplates should agree.
+        self.assertEqual(set(" ".join(labels).split()), set(expected.casefold().split()), self.game.mode)
+
+    def test_map_guide_tracks_the_selected_island(self):
+        g = self.game
+        for island, name in ((0, SHARK), (2, BALLERINA), (1, SHARK), (2, BALLERINA), (3, SHARK)):
+            with self.subTest(island=island):
+                g.visit(island)
+                self.assert_guide(name)
+
+    def test_guide_follows_level_even_when_entered_from_another_map(self):
+        g = self.game
+        for level in range(14, 22):
+            with self.subTest(level=level):
+                expected = BALLERINA if 15 <= level <= 20 else SHARK
+                g.begin(level)
+                self.assert_guide(expected)
+                g.tell()
+                self.assert_guide(expected)
+                g.teach()
+                self.assert_guide(expected)
+                g.back()
+                g.hint()
+                self.assert_guide(expected)
+                if level == 20:
+                    g.tell(kind="finale")
+                    self.assert_guide(BALLERINA)
+
+    def test_pointer_and_victory_art_change_at_chip_cove(self):
+        g = self.game
+
+        def victory():
+            # Compare the same area of the pier after the stars have landed.
+            return hash(pg.image.tobytes(self.screen.subsurface((10, 365, 300, 290)), "RGB"))
+
+        def portraits(level):
+            g.begin(level)
+            g.indicate(hole(0, 5, 3), "Here")
+            self.assert_guide(BALLERINA if level >= 15 else SHARK)
+            g.draw_win()
+            return victory()
+
+        lagoon = portraits(14)
+        cove = portraits(15)
+        self.assertNotEqual(lagoon, cove)
+        self.assertEqual(cove, portraits(20))
+        # Meter Bay also has a level 15 and shares the victory renderer.
+        g.bay.best = dict.fromkeys(range(1, 15), 3)
+        g.bay.choose(15)
+        self.assert_guide(SHARK)
+        g.bay.draw_win()
+        self.assertEqual(lagoon, victory())
+
+    def test_pointer_reverses_direction_and_leaves_the_contact_clear(self):
+        c = self.game.c
+        for x, side in ((215, 1), (780, -1)):
+            with self.subTest(x=x):
+                c.screen.fill("black")
+                island_dancer.point_at(c, (x, 300), 0, (-1, -1))
+                area = pg.Rect(x if side == 1 else x - 150, 200, 150, 220)
+                drawn = pg.image.tobytes(c.screen.subsurface(area), "RGB")
+                self.assertTrue(any(drawn))
+                self.assertEqual(c.screen.get_at((x, 300)), pg.Color("black"))
+                c.screen.fill("black")
+                island_dancer.point_at(c, (x, 300), 0, (x + 70 * side, 300))
+                self.assertFalse(any(pg.image.tobytes(c.screen.subsurface(area), "RGB")))
+
+    def test_dance_respects_reduced_motion(self):
+        g = self.game
+        g.begin(15)
+        g.tell()
+
+        def scene(seconds):
+            g.time = seconds
+            g.draw()
+            return pg.image.tobytes(self.screen, "RGB")
+
+        self.assertEqual(scene(0.7), scene(1.6))
+        g.c.reduced_motion = False
+        with patch.object(island_dancer, "sprite", wraps=island_dancer.sprite) as poses:
+            self.assertNotEqual(scene(0.7), scene(1.6))
+            self.assertEqual(
+                [call.args[0] for call in poses.call_args_list], [island_dancer.LEAP, island_dancer.POINT]
+            )

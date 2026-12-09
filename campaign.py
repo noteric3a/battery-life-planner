@@ -7,6 +7,7 @@ from pathlib import Path
 import pygame as pg
 
 import island_board as board
+import island_dancer as dancer
 from console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE, palette
 from island_art import (
     DEEP,
@@ -64,7 +65,7 @@ def chapter(i):
         return "02   /   Logic Lagoon"
     if i <= 17:
         return "03   /   Chip Cove"
-    return "04   /   Memory Point"
+    return "03   /   Memory Point"
 
 
 def progress(path):
@@ -116,6 +117,18 @@ class Campaign:
         if i >= FIRST_LAB or i <= 6:
             return 0
         return 1 if i <= 14 else 2
+
+    @property
+    def guide(self):
+        # Browsing the map can take the player away from their active level.
+        region = self.world if self.mode in ("map", "bay") else self.region(self.number)
+        return dancer.NAME if region == 2 else GUIDE
+
+    def portrait(self, x, floor, *, on_map=False):
+        if self.guide == dancer.NAME:
+            dancer.portrait(self.c, x, floor, 162 if on_map else 150, self.now, right=not on_map)
+        else:
+            shark(self.c, x, floor, 206 if on_map else 190, self.now)
 
     def visit(self, region):
         self.world = region
@@ -742,15 +755,15 @@ class Campaign:
         if self.world == 0:
             ferry(c, partial(self.visit, 1), self.unlocked(7), self.now)
         c.box((946, 70, 334, 714), SEA, EDGE)
-        shark(c, 1113, 263, 206, self.now)
-        center(c, GUIDE.upper(), (1113, 293), 16, SUN, True)
+        self.portrait(1113, 263, on_map=True)
+        center(c, self.guide.upper(), (1113, 293), 16, SUN, True)
         i = self.focus
         intro = f"I'm {GUIDE}. Let's bring the lighthouse back to life! Start at the dock and follow the trail up the island."
         if self.current or self.world:
             intro = (
                 "Take the ferry to Logic Lagoon after stop 6, or follow the gold trail for five extra labs. The lab drawings are free.",
                 "Welcome to Logic Lagoon! Try each gate with me before you wire it. The lighthouse crew needs eight signal circuits.",
-                "Power the chips, then give the beacon a memory. The last stop is our four-state lighthouse.",
+                "Welcome to Chip Cove! I'll show you how a chip follows your lead. Then we'll teach the lighthouse a four-step dance.",
             )[self.world]
         if 20 in self.best:
             intro = "The lighthouse is back! Replay a stop for more stars, or head to the pier for five extra labs."
@@ -817,7 +830,13 @@ class Campaign:
             draw_scope(self)
         if self.mode == "play" and self.indication:
             target, since, _ = self.indication
-            point_out(c, target, self.time - since, self.pointer)
+            point_out(
+                c,
+                target,
+                self.time - since,
+                self.pointer,
+                gesture=dancer.point_at if self.guide == dancer.NAME else None,
+            )
 
     def draw_tools(self, step):
         c = self.c
@@ -866,18 +885,23 @@ class Campaign:
         c.box((18, 675, 905, 40), SEA, EDGE)
         c.text(status, 32, 685, 16, RED if self.alert else WHITE, width=878)
         c.box((18, 723, 905, 51), SEA, EDGE)
+        is_dancer = self.guide == dancer.NAME
         if self.hints:
             c.button((25, 730, 31, 34), "<", lambda: self.review(-1))
             c.button((879, 730, 31, 34), ">", lambda: self.review(1))
+        elif is_dancer:
+            image = dancer.sprite(dancer.IDLE, 44)
+            c.screen.blit(image, image.get_rect(center=(41, 748)))
         if self.shown_hint and not self.indication:
             center(c, f"Tip {self.shown_hint}", (108, 748), 15, SUN, True)
         else:
-            for line, name in enumerate(GUIDE.split()):
-                center(c, name, (108, 738 + 20 * line), 15, SUN, True)
+            for line, name in enumerate(self.guide.split()):
+                center(c, name, (118 if is_dancer else 108, 738 + 20 * line), 15, SUN, True)
         text = step.tip if step else self.speech()
         if self.indication:
             text = self.indication[2]
-        wrap(c, text, (164, 727, 707, 43), 15, WHITE, 2)
+        left = 184 if is_dancer else 164
+        wrap(c, text, (left, 727, 871 - left, 43), 15, WHITE, 2)
 
     def clear(self):
         self.reset_tools()
@@ -1026,7 +1050,12 @@ class Campaign:
             note = "Four states, one lighthouse. The boats are safe again!"
         elif self.number in (6, 14, 17):
             note = f"New area unlocked!  {chapter(self.number + 1).split('/')[-1].strip()}"
-        draw_victory(self, f"{stop_name(self.number)}  /  {self.level.title}", note)
+        draw_victory(
+            self,
+            f"{stop_name(self.number)}  /  {self.level.title}",
+            note,
+            dancer_on_pier=self.guide == dancer.NAME,
+        )
         victory_button(c, 356, "Map", self.show_map)
         victory_button(c, 509, "Retry", partial(self.choose, self.number))
         caption = f"Level {self.number + 1}    >"
