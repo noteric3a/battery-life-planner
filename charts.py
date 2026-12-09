@@ -32,7 +32,7 @@ class EnergyChart:
         self.figure = Figure(figsize=(size[0] / 100, size[1] / 100), dpi=100, facecolor=INK)
         self.canvas = FigureCanvasAgg(self.figure)
         self.figure.subplots_adjust(left=.15, bottom=.18, right=.96, top=.91)
-        ax = self.figure.subplots()
+        ax = self.axes = self.figure.subplots()
         ax.set_facecolor(INK)
         # Leave room around depletion points without extending the simulated time.
         energy = max(r.usable_wh for r in results)
@@ -50,6 +50,19 @@ class EnergyChart:
             for _, color, style in zip(self.series, COLORS, ("-", "--"))
         ]
         self.update(0)
+
+    def time_at(self, x, y):
+        """Read a time from Matplotlib display pixels inside the plotting area."""
+        if not self.axes.bbox.contains(x, y):
+            return None
+        transform = self.axes.transData
+        hours, _ = transform.inverted().transform((x, y))
+        # Snap within two pixels so exact target and depletion times are reachable.
+        milestones = [0, self.results[0].target_h]
+        milestones.extend(case.runtime_h for case in self.series if isfinite(case.runtime_h))
+        nearest = min(milestones, key=lambda t: abs(t - hours))
+        snap_x, _ = transform.transform((nearest, 0))
+        return nearest if abs(snap_x - x) <= 2 else hours
 
     def update(self, hours):
         for case, line in zip(self.series, self.lines):

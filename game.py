@@ -30,6 +30,7 @@ from breadboard import (
 from calculations import watts_to_milliwatts
 from charts import COLORS, EnergyChart, export_results, runtime_text
 from console import (
+    BG,
     GOLD,
     INK,
     LINE,
@@ -51,6 +52,7 @@ from power_model import Supply
 from wiring import TOP_MINUS, TOP_PLUS, Wiring, art_of, hole, normalized_wire, pin_end
 
 TEST_SECONDS = 12
+PLOT_RECT = pg.Rect(31, 223, 626, 409)
 
 
 class Workbench:
@@ -81,6 +83,7 @@ class Workbench:
         self.pin_ref = None
         self.library_page = 0
         self.chart = None
+        self.graph_pointer = None
         self.notice = ""
         self.clean_design = None
 
@@ -245,12 +248,13 @@ class Workbench:
         self.bench.cancel()
         try:
             results = simulate(self.board, self.supply, self.target, strict=True)
-            self.chart = EnergyChart(results, size=(626, 409))
+            self.chart = EnergyChart(results, size=PLOT_RECT.size)
         except ValueError as error:
             self.chart = None
             self.error, self.error_time = str(error), 0
             return
         self.view = "graph"
+        self.graph_pointer = None
         self.error = ""
         self.lesson = None
         if not keep_progress:
@@ -260,7 +264,7 @@ class Workbench:
             self.paused = False
         self.recommendation = recommendation_text(results)
         self.refresh_plot()
-        self.notice = f"Simulating {len(results[0].components)} connected loads across the workbench."
+        self.notice = f"Simulating {len(results[0].components)} loads. Hover over the graph to see Wh and % left at any time."
 
     def refresh_plot(self):
         self.hours = self.chart.horizon * (self.elapsed / TEST_SECONDS)
@@ -276,7 +280,7 @@ class Workbench:
             return
         self.elapsed = min(TEST_SECONDS, self.elapsed + seconds * self.speed)
         if self.elapsed == TEST_SECONDS:
-            self.notice = "Test complete. Open Battery fit to compare all catalog packs."
+            self.notice = "Hover over the graph to see Wh and % left at any time. Open Battery fit to compare all packs."
         if self.elapsed - self.last_frame >= 0.10 or self.elapsed == TEST_SECONDS:
             self.refresh_plot()
 
@@ -556,12 +560,51 @@ class Workbench:
             INK,
         )
 
+    def draw_runtime_plot(self):
+        c = self.canvas
+        c.screen.blit(self.plot, PLOT_RECT)
+        if self.graph_pointer is None or self.dialogs.open:
+            return
+
+        # Matplotlib measures from the lower left, Pygame from the upper left.
+        axes = self.chart.axes
+        x, y = self.graph_pointer
+        hours = self.chart.time_at(x - PLOT_RECT.left, PLOT_RECT.bottom - y)
+        if hours is None:
+            return
+        guide_x, _ = axes.transData.transform((hours, 0))
+        x = PLOT_RECT.left + round(guide_x)
+        top = PLOT_RECT.bottom - round(axes.bbox.ymax)
+        bottom = PLOT_RECT.bottom - round(axes.bbox.ymin)
+        pg.draw.line(c.screen, MUTED, (x, top), (x, bottom))
+        tip = pg.Rect(0, 0, 212, 42 + 50 * len(self.chart.series))
+        tip.midleft = (x + 15, y)
+        if tip.right > PLOT_RECT.left + axes.bbox.xmax:
+            tip.right = x - 15
+        tip.top = max(top + 5, min(tip.top, bottom - tip.height - 5))
+        c.box(tip.move(3, 3), "#081421")
+        c.box(tip, BG, MUTED)
+        title = "Forecast" if self.elapsed < TEST_SECONDS and hours > self.hours else "At"
+        c.text(f"{title} {runtime_text(hours)}", tip.x + 12, tip.y + 8, 15, WHITE, True, width=188)
+        for index, case in enumerate(self.chart.series):
+            color = COLORS[index]
+            wh = case.remaining_wh(hours)
+            row = tip.y + 37 + index * 50
+            c.text(case.name, tip.x + 12, row, 15, color)
+            c.text(f"{wh:,.3f} Wh  ·  {wh / case.usable_wh:.1%}", tip.x + 12, row + 20, 15, WHITE)
+            if hours <= case.runtime_h:
+                _, py = axes.transData.transform((hours, wh))
+                point = x, PLOT_RECT.bottom - round(py)
+                pg.draw.circle(c.screen, INK, point, 7)
+                pg.draw.circle(c.screen, color, point, 5)
+
     def results_screen(self):
         c = self.canvas
         c.text("Runtime test", 24, 127, 20, WHITE, True)
         c.button((1097, 116, 159, 35), "<  Workbench", self.back)
         c.box((24, 169, 641, 466), PANEL, LINE)
-        c.text("Energy remaining", 40, 184, 15, WHITE, True)
+        c.text("Energy remaining", 40, 176, 15, WHITE, True)
+        c.text(f"At {runtime_text(self.hours)}", 40, 197, 14, MUTED, width=199)
         for index, case in enumerate(self.chart.series):
             x = 251 + index * 188
             c.text(case.name, x, 176, 15, COLORS[index])
@@ -572,7 +615,7 @@ class Workbench:
         info_button(c, (643, 193), self.dialogs.battery_help)
         self.load_breakdown()
         self.recommendation_panel()
-        c.screen.blit(self.plot, (31, 223))
+        self.draw_runtime_plot()
         c.box((24, 651, 1232, 67), TILE, LINE)
         c.text(
             f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 665, 15, WHITE, width=556
@@ -657,6 +700,10 @@ class Workbench:
     def event(self, event):
         modal = self.dialogs.open
         self.manager.process_events(event)
+        if self.view == "graph" and event.type == pg.MOUSEMOTION:
+            self.graph_pointer = event.pos
+        if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
+            self.graph_pointer = None
         if event.type == gui.UI_BUTTON_PRESSED:
             self.canvas.press(event.ui_element.get_abs_rect().center)
         self.dialogs.event(event)
