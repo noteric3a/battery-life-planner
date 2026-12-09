@@ -8,6 +8,7 @@ from pathlib import Path
 import pygame as pg
 
 from console import GOLD, MUTED, WHITE, font
+from island_pulse import YELLOW, pulse
 
 GUIDE = "Tralalero Tralala"
 ASSETS = Path(__file__).parent / "assets"
@@ -270,18 +271,32 @@ def ferry(c, action, unlocked, t):
     c.targets.append((pg.Rect(rect.x, y - 40, rect.w, 89), action))
 
 
-def schematic(c, lesson, back):
+def schematic(c, lesson, back, time=0):
     """Draw one valid topology from the passive lesson's actual junctions."""
     c.box((230, 140, 820, 510), SEA, FOAM)
     c.text("Circuit schematic", 263, 175, 20, SUN, True)
     c.button((882, 161, 130, 41), "Back", back)
-    c.text("A solid line joins one net. You can use any holes on the same strip.", 265, 225, 16, MUTED)
-    # Unpolarized parts are drawn in the order of one valid series/parallel plan.
-    groups = lesson.networks[0]
+    c.text("Each line is a connection. You can use any free hole on the same strip.", 265, 225, 16, MUTED)
+    # Mirror the wiring tip below, even where another valid layout comes first.
+    first = {"S1"} if any("switch" in m.label for m in lesson.modules) else {"R1"}
+    if "A2" in lesson.pins:
+        first.add("T1")
+    groups = next((plan for plan in lesson.networks if first.issubset(plan[0])), lesson.networks[0])
     nodes = {p: i for i, group in enumerate(groups) for p in group}
     twin = "A2" in nodes
     step = 610 // (len(groups) - 1)
     y = 408
+    # Parallel lanes start together and meet before the next component.
+    stages = 2 if twin else len(groups) - 1
+    phase = (time / 1.45) % (stages + 0.35)
+    legend = "Yellow follows current from + to − through each part."
+    if twin or any(len(group) > 2 and "M" not in group for group in groups):
+        legend = "Current splits at the fork, then rejoins on its way to −."
+    elif "M" in nodes:
+        legend = "The meter reads voltage at M without drawing current."
+    pg.draw.circle(c.screen, YELLOW, (273, 272), 6)
+    c.text(legend, 292, 261, 16, SUN)
+    traces = []
 
     def line(*points):
         pg.draw.lines(c.screen, FOAM, False, points, 3)
@@ -310,35 +325,46 @@ def schematic(c, lesson, back):
             row = y + int(132 * (j - (len(parts) - 1) / 2))
             if twin:
                 row = y + (-66 if 1 in (a, b) else 66)
-            line(
+            incoming = (
                 (start, row if twin and a else y),
                 (start + 26, row if twin and a else y),
                 (start + 26, row),
                 (mid - 40, row),
             )
-            line(
+            outgoing = (
                 (mid + 40, row),
                 (end - 26, row),
                 (end - 26, row if twin and b != 3 else y),
                 (end, row if twin and b != 3 else y),
             )
-            if len(parts) > 1:
+            line(*incoming)
+            line(*outgoing)
+            progress = phase - (int(a != 0) if twin else a)
+            interior = ()
+            if len(parts) > 1 or (twin and not a):
                 junction(start + 26)
+            if len(parts) > 1 or (twin and b == 3):
                 junction(end - 26)
             if m.ohms:
-                line(
-                    (mid - 40, row),
-                    *((mid - 30 + 10 * k, row + 12 * (-1) ** k) for k in range(7)),
-                    (mid + 40, row),
-                )
+                interior = tuple((mid - 30 + 10 * k, row + 12 * (-1) ** k) for k in range(7))
+                line(incoming[-1], *interior, outgoing[0])
             elif "switch" in m.label:
                 line((mid - 40, row), (mid + 40, row))
                 for dx in (-25, 25):
                     pg.draw.circle(c.screen, GOLD, (mid + dx, row), 6)
             else:
+                on = c.reduced_motion or progress >= 0.5
+                color = "#62f59c" if m.profile.art == "green_led" else "#ff796d"
+                if on:
+                    glow = pg.Surface((72, 72), pg.SRCALPHA)
+                    for r, alpha in ((35, 30), (28, 60), (22, 100)):
+                        pg.draw.circle(glow, (*pg.Color(color)[:3], alpha), (36, 36), r)
+                    c.screen.blit(glow, (mid - 36, row - 36))
                 line((mid - 40, row), (mid - 17, row))
                 pg.draw.polygon(
-                    c.screen, GOLD, [(mid - 17, row - 16), (mid - 17, row + 16), (mid + 14, row)]
+                    c.screen,
+                    color if on else EDGE,
+                    [(mid - 17, row - 16), (mid - 17, row + 16), (mid + 14, row)],
                 )
                 line((mid + 14, row - 17), (mid + 14, row + 17))
                 line((mid + 14, row), (mid + 40, row))
@@ -347,12 +373,15 @@ def schematic(c, lesson, back):
             center(c, m.label, (mid, row + 35), 15, WHITE)
             for dx, pin in zip((-45, 45), m.pins):
                 center(c, pin, (mid + dx, row - 25), 15, SUN)
-            if a and not twin:
+            if a and not twin and len(groups[a]) == 2:
                 junction(left)
+            traces.append((outgoing[:2] if c.reduced_motion else incoming + interior + outgoing, progress))
     if "M" in nodes:
         x = 335 + step * nodes["M"]
         line((x, y), (x, y + 65))
         pg.draw.circle(c.screen, DEEP, (x, y + 84), 20)
         center(c, "M", (x, y + 84), 17, GOLD)
         junction(x)
+    for path, progress in traces:
+        pulse(c.screen, path, progress, steady=c.reduced_motion)
     wrap(c, lesson.hints[1], (265, 552, 745, 70), 17, WHITE)

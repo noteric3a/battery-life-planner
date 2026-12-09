@@ -6,16 +6,24 @@ from dataclasses import dataclass, field
 from island_meter import Probe, meter, volts
 from wiring import strip
 
+PART_TIME = 0.30  # fraction of an arrival stage spent crossing the component
+
 
 @dataclass
 class Flow:
     wires: dict = field(default_factory=dict)  # jumper -> (starting hole, zero-based stage)
+    parts: dict = field(default_factory=dict)  # (entry, exit) pins -> stage at exit
+    output: set = field(default_factory=set)  # op-amp output, feedback and load
     leds: dict = field(default_factory=dict)  # anode name -> stage reached
     low: set = field(default_factory=set)  # logic-zero signals, distinct from load current
 
     @property
     def stages(self):
         return 1 + max((stage for _, stage in self.wires.values()), default=0)
+
+    def wire_progress(self, phase, stage):
+        duration = 1 - PART_TIME if stage + 1 in self.parts.values() else 1
+        return (phase - stage) / duration
 
 
 def _route(links, start, end):
@@ -84,13 +92,15 @@ def trace(circuit, live=None, *, time=0.0):
         links[strip(a)].append((strip(b), wire, a))
         links[strip(b)].append((strip(a), wire, b))
 
-    def carry(a, b, stage, low=False):
+    def carry(a, b, stage, low=False, output=False):
         start, end = strip(circuit.pins[a]), strip(circuit.pins[b])
         for wire, hole in _route(links, start, end):
             if wire not in flow.wires or stage < flow.wires[wire][1]:
                 flow.wires[wire] = hole, stage
             if low:
                 flow.low.add(wire)
+            if output:
+                flow.output.add(wire)
             stage += 1
         return stage
 
@@ -117,14 +127,27 @@ def trace(circuit, live=None, *, time=0.0):
                 carry("G", "-", power)
                 inputs = inputs[2:]
             ready[output] = max(power, *(signal(p) for p in inputs))
+            for pin in inputs:
+                flow.parts[pin, output] = ready[output]
     for pin in circuit.lesson.outputs:
         if pin.startswith("D") and pin in levels:
             signal(pin)
 
+    # The ideal follower senses voltage at pin 3. Show this signal and its
+    # feedback separately from the divider and the load's conducting paths.
+    follower = "6" in circuit.nodes and not circuit.error
     for path in _paths(circuit, levels, lit, time):
         stage = ready.get(path[0], 0)
-        for a, b in zip(path[::2], path[1::2]):
-            stage = carry(a, b, stage)
+        for i in range(0, len(path), 2):
+            a, b = path[i : i + 2]
+            if follower and circuit.nodes[a] == circuit.nodes["3"]:
+                ready["6"] = carry(a, "3", stage)
+                flow.parts["3", "6"] = ready["6"]
+                carry("6", "2", ready["6"], output=True)
+            stage = carry(a, b, stage, output=a == "6")
+            if i + 2 < len(path):
+                pair = b, path[i + 2]
+                flow.parts[pair] = min(flow.parts.get(pair, stage), stage)
             if b in lit:
                 flow.leds[b] = min(flow.leds.get(b, stage), stage)
     return flow

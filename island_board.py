@@ -1,9 +1,7 @@
 """Rendering and hit testing share one scaled copy of the planner breadboard."""
 
-from bisect import bisect_left
 from functools import cache, lru_cache
-from itertools import accumulate, pairwise
-from math import dist
+from itertools import pairwise
 
 import pygame as pg
 
@@ -11,7 +9,9 @@ from bench_view import SHELL, molded_board, near_segment, route, xy
 from console import GOLD, INK, MINT, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, center
 from island_circuit import SLOTS, bay
+from island_flow import PART_TIME
 from island_parts import icon
+from island_pulse import CYAN, OUTLINE, PURPLE, YELLOW, along, arc_lengths, pulse
 from wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 
 BOARD = pg.Rect(18, 162, 905, 446)
@@ -200,6 +200,8 @@ def draw_board(g, targets):
         if len(m.pins) == 8:
             image = pg.transform.scale(image, (108, 68))
         screen.blit(image, image.get_rect(center=(x, y)))
+    if g.mode == "flow":
+        draw_part_flow(g)
     # Keep all pin names above the wires, even on the most densely wired levels.
     for pin, h in g.pins.items():
         if h[1] != page or pin in ("+", "-"):
@@ -230,50 +232,39 @@ def draw_board(g, targets):
         center(c, sign, base, 16, WHITE)
 
 
-@lru_cache(maxsize=512)
-def arc_lengths(path):
-    """Travel at a constant speed even around the steep ends of a jumper."""
-    return tuple(accumulate((dist(a, b) for a, b in pairwise(path)), initial=0))
-
-
-@cache
-def spark(charge, edge):
-    image = pg.Surface((39, 39), pg.SRCALPHA)
-    rgb = pg.Color(charge)[:3]
-    for r, alpha in ((19, 45), (15, 90), (12, 155)):
-        pg.draw.circle(image, (*rgb, alpha), (19, 19), r)
-    for r, ink in ((10, edge), (8, charge), (5, "white")):
-        pg.draw.circle(image, ink, (19, 19), r)
-    return image
-
-
-def draw_current(screen, path, progress, color, low):
+def draw_current(screen, path, progress, color, charge):
     if progress <= 0:
         return
-    charge = "#40e9ff" if low else "#ffce29"
-    edge = "#075383" if low else "#924808"
     lengths = arc_lengths(path)
-    distance = lengths[-1] * min(1, progress)
-
-    def at(d):
-        i = bisect_left(lengths, d)
-        f = (d - lengths[i - 1]) / (lengths[i] - lengths[i - 1])
-        pos = pg.Vector2(path[i - 1]).lerp(path[i], f)
-        return i, (round(pos.x), round(pos.y))
-
-    i, head = at(distance)
+    i, head = along(path, lengths, lengths[-1] * min(1, progress))
     lit = path[:i] + (head,)
-    for width, ink in ((11, edge), (9, charge), (5, color)):
+    for width, ink in ((11, OUTLINE[charge]), (9, charge), (5, color)):
         pg.draw.lines(screen, ink, False, lit, width)
-    if progress >= 1:
-        return
-    for lag, radius in ((44, 2), (29, 3), (15, 4)):
-        if distance > lag:
-            _, pt = at(distance - lag)
-            pg.draw.circle(screen, charge, pt, radius + 1)
-            pg.draw.circle(screen, "white", pt, radius)
-    packet = spark(charge, edge)
-    screen.blit(packet, packet.get_rect(center=head))
+    if progress < 1:
+        pulse(screen, path, progress, charge, radius=10)
+
+
+def draw_part_flow(g):
+    """Connect a jumper's arrival to the next departure through the actual part."""
+    for (entry, exit_pin), stage in g.flow.parts.items():
+        if g.pins[entry][1] != g.page:
+            continue
+        phase = (g.flow_phase - stage + PART_TIME) / PART_TIME
+        if not g.c.reduced_motion and not 0 <= phase <= 1:
+            continue
+        a, b = point(g.pins[entry]), point(g.pins[exit_pin])
+        if a[1] == b[1]:
+            row = a[1] + (31 if a[1] < BOARD.centery else -31)
+            path = [a, (a[0], row), (b[0], row), b]
+        else:
+            path = [a, (a[0], BOARD.centery), (b[0], BOARD.centery), b]
+        color = CYAN if g.live and g.live.levels.get(exit_pin) == 0 else YELLOW
+        if exit_pin == "6" or g.circuit.sources.get(g.circuit.nodes[entry]) == "6":
+            color = PURPLE
+        # Keep still arrows clear of the chip lettering and resistor bands.
+        if g.c.reduced_motion:
+            path = path[:2]
+        pulse(g.c.screen, path, phase, color, steady=g.c.reduced_motion, radius=6)
 
 
 def draw_wires(g):
@@ -302,14 +293,15 @@ def draw_wires(g):
         pg.draw.lines(screen, col, False, path, 5)
         if flow and w in flow.wires:
             source, stage = flow.wires[w]
-            progress = g.flow_phase - stage
+            progress = flow.wire_progress(g.flow_phase, stage)
             # The local stub always runs from its hole toward the other board's badge.
             outward = source == w[0]
             if w[0][1] != w[1][1]:
                 outward = source[1] == page
                 progress = progress * 2 - int(not outward)
             trail = tuple(path if outward else reversed(path))
-            draw_current(screen, trail, 1 if c.reduced_motion else progress, col, w in flow.low)
+            charge = PURPLE if w in flow.output else CYAN if w in flow.low else YELLOW
+            draw_current(screen, trail, progress, col, charge)
         if w[0][1] != w[1][1]:
             other = next(e for e in w if e[1] != page)
             pg.draw.circle(screen, INK, path[-1], 12)

@@ -1,6 +1,8 @@
 """Meter Bay fixtures. A named test pad is an ordinary breadboard contact."""
 
+from collections import defaultdict
 from functools import cache
+from itertools import pairwise
 
 import pygame as pg
 
@@ -10,6 +12,7 @@ from console import GOLD, INK, MINT, MUTED, WHITE, font
 from island_art import DEEP, center
 from island_board import BOARD, CONTACTS, arch, plastic, point
 from island_parts import resistor
+from island_pulse import CYAN, YELLOW, pulse
 from wiring import TOP_MINUS, TOP_PLUS, hole, strip
 
 PADS = {
@@ -74,6 +77,14 @@ def _component(c, a, b, value, capacitor=False, hidden=False):
     name = label.get_rect(center=(x, y + (36 if capacitor or row > 4 else -35)))
     pg.draw.rect(c.screen, DEEP, name.inflate(16, 5), border_radius=5)
     c.screen.blit(label, name)
+    if capacitor:
+        # Charge reaches one plate and leaves the other. It never crosses the insulator.
+        return ((start, (x - span, y)), ((x + span, y), end))
+    # Keep still arrows on a metal lead, clear of the color bands.
+    if c.reduced_motion:
+        end = x - span, y
+    path = (start, end) if PADS[a][0] == left else (end, start)
+    return (path,)
 
 
 def _link(c, link, opened):
@@ -100,6 +111,9 @@ def _link(c, link, opened):
     for pos in (start, end):
         pg.draw.circle(c.screen, DEEP, pos, 7)
         pg.draw.circle(c.screen, GOLD if opened else color, pos, 5)
+    if b in "+-":
+        path = path[::-1]  # The jumper was drawn starting at the rail.
+    return (path,)
 
 
 def _supply(c, rig, powered, frequency):
@@ -141,9 +155,70 @@ def _probe(screen, tip, red, marked):
         pg.draw.circle(screen, DEEP, (x, y), 7)
         pg.draw.circle(screen, body, (x, y), 6)
         pg.draw.circle(screen, WHITE, (x, y), 2)
+    return start, along(66)
 
 
-def draw_bench(c, rig, red, black, powered, linked, highlight, pointer, frequency):
+def current_edges(links, start, end):
+    """Trace all complete paths in the bay's series and parallel fixtures."""
+    adjacent = defaultdict(list)
+    for a, b in links:
+        adjacent[a].append(b)
+        adjacent[b].append(a)
+    active = set()
+    pending = [(start,)]
+    while pending:
+        path = pending.pop()
+        if path[-1] == end:
+            active.update(pairwise(path))
+            continue
+        for other in adjacent[path[-1]]:
+            if other not in path:
+                pending.append((*path, other))
+    return active
+
+
+def _flow(c, s, reading, paths, probes, t):
+    # Only a current meter closes a gap. A powered voltmeter or scope is a spectator.
+    valid = reading is not None and not reading.error and reading.value not in (None, 0)
+    test = not s.powered and s.mode == "Ω" and valid
+    if not s.powered and not test:
+        return
+    color, label = YELLOW, "Current  ·  slow motion"
+    start, end = "+", "-"
+    if test or (s.mode == "mA" and valid):
+        names = {strip(pad(name)): name for name in "+-" + s.rig.points}
+        red, black = names[strip(s.red)], names[strip(s.black)]
+        if test:
+            # The isolated ohmmeter supplies its own small current, from red to black.
+            color, label = CYAN, "Meter test current  ·  supply off"
+            start, end = "red", "black"
+            paths[start, red] = (probes[0][::-1],)
+            paths[black, end] = (probes[1],)
+        else:
+            label = "Current through the meter  ·  slow motion"
+            paths[red, black] = (probes[0], probes[1][::-1])
+    if s.rig.capacitor:
+        # This AC-only series path alternates. The scope gives the actual time scale.
+        if int(t / 2) % 2:
+            start, end = end, start
+            label = "Capacitor discharging  ·  slow motion"
+        else:
+            label = "Capacitor charging  ·  slow motion"
+    active = current_edges(paths, start, end)
+    if not active:
+        return None
+    for (a, b), pieces in paths.items():
+        if (a, b) not in active and (b, a) not in active:
+            continue
+        for path in pieces:
+            if (b, a) in active:
+                path = path[::-1]
+            pulse(c.screen, path, t / 2 % 1, color, steady=c.reduced_motion, radius=6)
+    return color, label.removesuffix("  ·  slow motion") if c.reduced_motion else label
+
+
+def draw_bench(c, s, reading, highlight, pointer, t):
+    rig = s.rig
     screen = c.screen
     screen.blit(plastic(), BOARD)
     hover = contact(pointer) if pointer else None
@@ -154,19 +229,22 @@ def draw_bench(c, rig, red, black, powered, linked, highlight, pointer, frequenc
             pg.draw.circle(screen, "#00856c", point(h), 10, 3)
         elif strip(h) in used:
             pg.draw.circle(screen, "#518094", point(h), 9, 2)
-    _supply(c, rig, powered, frequency)
+    _supply(c, rig, s.powered, s.frequency)
+    paths = {}
     for link in rig.links:
-        _link(c, link, False)
+        paths[tuple(link)] = _link(c, link, False)
     if rig.gap:
-        _link(c, rig.gap, not linked)
+        path = _link(c, rig.gap, not s.linked)
+        if s.linked:
+            paths[tuple(rig.gap)] = path
     for index, (a, b, value) in enumerate(rig.resistors):
-        _component(c, a, b, value, hidden=rig.hidden and index == len(rig.resistors) - 1)
+        paths[a, b] = _component(c, a, b, value, hidden=rig.hidden and index == len(rig.resistors) - 1)
     if rig.capacitor:
-        _component(c, *rig.capacitor, capacitor=True)
-    if red:
-        _probe(screen, red, True, red in pads)
-    if black:
-        _probe(screen, black, False, black in pads)
+        path = _component(c, *rig.capacitor, capacitor=True)
+        if s.powered and s.frequency:
+            paths[rig.capacitor[:2]] = path
+    probes = [_probe(screen, tip, tip == s.red, tip in pads) for tip in (s.red, s.black) if tip]
+    legend = _flow(c, s, reading, paths, probes, t)
     for h, name in pads.items():
         pos = point(h)
         if name == highlight:
@@ -178,3 +256,4 @@ def draw_bench(c, rig, red, black, powered, linked, highlight, pointer, frequenc
         pg.draw.circle(screen, DEEP, pos, 12)
         pg.draw.circle(screen, face, pos, 10)
         center(c, "−" if name == "-" else name, pos, 15, WHITE if name in "+-" else INK, True)
+    return legend

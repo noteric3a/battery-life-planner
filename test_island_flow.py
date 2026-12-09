@@ -87,6 +87,25 @@ class FlowTests(unittest.TestCase):
         for wire in build(circuit.pins, "R2 F1 M, U2 F2"):
             self.assertNotIn(wire, flow.wires)
         self.assertEqual(len(flow.wires), 6)
+        self.assertFalse(any("F1" in pair for pair in flow.parts))
+
+    def test_part_traces_follow_actual_current_direction(self):
+        self.assertEqual(trace(board(1)).parts, {("A", "K"): 1, ("R1", "R2"): 2})
+        reversed_resistor = trace(board(1, "+ R2, R1 A, K -"))
+        self.assertEqual(reversed_resistor.parts, {("R2", "R1"): 1, ("A", "K"): 2})
+        self.assertFalse(trace(board(3, switch_open=True)).parts)
+
+    def test_follower_output_waits_for_sense_signal_and_includes_feedback(self):
+        for alternate in (False, True):
+            circuit = board(25, alternate=alternate)
+            flow = trace(circuit)
+            sensed = flow.parts["3", "6"]
+            self.assertGreater(sensed, flow.parts["R1", "R2"])
+            self.assertEqual(len(flow.output), 2)
+            for wire in flow.output:
+                self.assertGreaterEqual(flow.wires[wire][1], sensed)
+                for h in wire:
+                    self.assertEqual(circuit.net(h), circuit.nodes["6"])
 
     def test_wave_can_sink_or_source_on_an_unfinished_mixer(self):
         circuit = board(23, "W T1, T2 U2, U1 -")

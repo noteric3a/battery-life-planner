@@ -6,6 +6,9 @@ import pygame as pg
 
 from console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from island_circuit import FUNCTIONS
+from island_parts import pixel_part
+from island_pulse import CYAN, YELLOW, pulse
 
 # The example uses the level's own specification, never the player's wires.
 # Each prompt describes an experiment, without prescribing a wiring route.
@@ -23,7 +26,7 @@ TOPICS = (
     (
         "Limiting current",
         "A resistor limits current. Divide the voltage across it by its resistance in ohms to get current in amps. In series, the same current flows through the resistor and the LED.",
-        "The example leaves 3.2 V across the resistors. Start with 100 Ω, then add 220 Ω in series. What happens to the current?",
+        "The resistors share 3.2 V. Start with 100 Ω and add 220 Ω in series. What happens to the current?",
     ),
     (
         "Switches in series",
@@ -38,7 +41,7 @@ TOPICS = (
     (
         "Voltage dividers",
         "Two resistors in series share the voltage. The bottom one gets its fraction of the total resistance. If the resistors are equal, a meter across the bottom one reads half the supply.",
-        "Keep the top resistor at 1,000 ohms. Change the bottom one.",
+        "1 kΩ means 1,000 ohms. Try 2 kΩ on the bottom.",
     ),
     (
         "Parallel resistance",
@@ -157,6 +160,7 @@ class Example:
         self.changed = False
         self.alternate = False
         self.step = 0
+        self.started = None
 
     def coach(self, n):
         return (
@@ -187,6 +191,7 @@ class Example:
 
     def toggle(self, name=None):
         self.changed = True
+        self.started = None
         if name is None:
             self.alternate = not self.alternate
             return
@@ -195,6 +200,7 @@ class Example:
 
     def tick(self):
         self.changed = True
+        self.started = None
         next_bits = {"Q" + p[1:]: v for p, v in self.result.items() if p.startswith("D")}
         self.bits.update(next_bits)
 
@@ -237,10 +243,15 @@ def draw_lesson(game):
     wrap(c, prompt, (589, 280, 517, 56), 17, WHITE, 4)
     if demo.next_setting():
         c.text(demo.next_setting(), 706, 245, 15, FOAM, width=258)
+    if demo.started is None:
+        demo.started = game.now
+    phase = ((game.now - demo.started) / 2.6) % 1
     if demo.bits:
-        digital_demo(c, demo, n)
+        digital_demo(c, demo, n, phase)
+        center(c, "1   High", (785, 555), 15, YELLOW)
+        center(c, "0   Low", (911, 555), 15, CYAN)
     else:
-        passive_demo(c, demo, n)
+        passive_demo(c, demo, n, phase)
     skip_button(c, game.back)
     if demo.bits:
         c.button((559, 621, 198, 49), "Mini datasheet", game.datasheet, FOAM, INK)
@@ -250,28 +261,38 @@ def draw_lesson(game):
         center(c, "Follow the steps or skip", (1004, 645), 16, MUTED)
 
 
-def lamp(c, x, y, on):
+def lamp(c, x, y, on, flash, *, dim=False):
+    if on and flash and not c.reduced_motion:
+        pg.draw.circle(c.screen, YELLOW, (x, y), 26, 3)
+    glow = "#bf8e40" if dim else SUN
     pg.draw.circle(c.screen, "#264e58" if on else TILE, (x, y), 24)
-    pg.draw.circle(c.screen, SUN if on else EDGE, (x, y), 17)
+    pg.draw.circle(c.screen, glow if on else EDGE, (x, y), 17)
     pg.draw.circle(c.screen, WHITE if on else MUTED, (x - 5, y - 6), 4)
 
 
-def digital_demo(c, demo, n):
+def digital_demo(c, demo, n, phase):
+    def signal(x1, x2, row, bit, start, end):
+        color = YELLOW if bit else CYAN
+        pg.draw.line(c.screen, color, (x1, row), (x2, row), 2)
+        progress = (phase - start) / (end - start)
+        pulse(c.screen, ((x1, row), (x2, row)), progress, color, steady=c.reduced_motion)
+
     data = demo.result
     memory = "Q0" in demo.bits
     inputs = [p for p in demo.bits if not p.startswith("Q")]
     y = 409
-    # The AND silhouette shows the two distinct inputs and its single output.
-    if n in (9, 10, 11):
+    if n in (9, 10, 11, 17):
         # Show two real stages and the intermediate result for three-input gates.
         a, b = demo.bits["A"], demo.bits["B"]
-        middle = {9: a | b, 10: a ^ b, 11: a & b}[n]
-        label = {9: "OR", 10: "XOR", 11: "AND"}[n]
+        middle = {9: a | b, 10: a ^ b, 11: a & b, 17: a & (1 - b)}[n]
+        label = {9: "OR", 10: "XOR", 11: "AND", 17: "MCU"}[n]
         for j, p in enumerate(inputs):
             y0 = y + (2 * j - len(inputs) + 1) * 26
             on = demo.bits[p]
-            end = 836 if j == 2 else 742
-            c.box((709, y0 - 2, end - 709, 4), MINT if on else EDGE)
+            if j == 2:
+                signal(709, 836, y0, on, 0, 0.56)
+            else:
+                signal(709, 742, y0, on, 0, 0.25)
             c.button(
                 (593, y0 - 20, 116, 40),
                 f"{p}     {on}",
@@ -282,22 +303,24 @@ def digital_demo(c, demo, n):
         top = 383 if n != 11 else y
         c.box((742, top - 36, 66, 72), SEA, FOAM)
         center(c, label, (775, top), 17)
-        c.box((808, top - 2, 28, 4), MINT if middle else EDGE)
-        center(c, str(middle), (821, top - 17), 16, SUN)
+        signal(808, 836, top, middle, 0.30, 0.56)
+        center(c, str(middle), (821, top - 17), 16, YELLOW if middle else CYAN)
         c.box((836, top - 15, 76, 111 if n != 11 else 45), SEA, FOAM)
-        center(c, label if n != 11 else "NOT", (874, top + 38 if n != 11 else top + 7), 17)
-        c.box((912, y - 2, 57, 4), SUN if data["L"] else EDGE)
-        lamp(c, 983, y, data["L"])
-        c.text(f"L = {data['L']}", 1020, y - 11, 17, SUN)
+        second = {11: "NOT", 17: "OR"}.get(n, label)
+        center(c, second, (874, top + 38 if n != 11 else top + 7), 17)
+        signal(912, 959, y, data["L"], 0.61, 0.92)
+        lamp(c, 983, y, data["L"], phase >= 0.92)
+        c.text(f"L = {data['L']}", 1020, y - 11, 17, YELLOW if data["L"] else CYAN)
         center(
             c,
-            f"A and B give {middle} at the first gate. The final result is {data['L']}.",
+            f"{label} gives {middle}. Then {second} sends {data['L']} to L.",
             (848, 524),
             16,
             FOAM,
         )
         return
     if n == 8:
+        # The AND silhouette shows two distinct inputs and one output.
         pg.draw.circle(c.screen, FOAM, (850, y), 52)
         c.box((786, y - 52, 64, 105), FOAM)
         c.box((790, y - 48, 60, 97), DEEP)
@@ -324,7 +347,7 @@ def digital_demo(c, demo, n):
     for i, p in enumerate(inputs):
         row = y + (2 * i - len(inputs) + 1) * 26
         on = demo.bits[p]
-        c.box((709, row - 2, 77, 4), MINT if on else EDGE)
+        signal(709, 786, row, on, 0, 0.42)
         c.button(
             (593, row - 20, 116, 40),
             f"{p}     {on}",
@@ -336,9 +359,9 @@ def digital_demo(c, demo, n):
     for i, p in enumerate(beacons):
         row = y + (2 * i - len(beacons) + 1) * 29
         on = data[p]
-        c.box((902, row - 2, 79, 4), SUN if on else EDGE)
-        lamp(c, 983, row, on)
-        c.text(f"{p} = {on}", 1020, row - 11, 17, SUN if on else MUTED)
+        signal(900 if n == 8 else 905, 959, row, on, 0.50, 0.90)
+        lamp(c, 983, row, on, phase >= 0.90)
+        c.text(f"{p} = {on}", 1020, row - 11, 17, YELLOW if on else CYAN)
     if memory:
         c.button((593, 497, 116, 42), "Tick", demo.tick, GOLD, INK)
         now = "".join(str(demo.bits[p]) for p in ("Q1", "Q0") if p in demo.bits)
@@ -363,7 +386,73 @@ def digital_demo(c, demo, n):
     center(c, note, (848, 520), 17, FOAM)
 
 
-def passive_demo(c, demo, n):
+def resistor(x, y, vertical=False):
+    zig = [(-24, 0)] + [(k * 6, 7 * (-1) ** k) for k in range(-3, 4)] + [(24, 0)]
+    if vertical:
+        return [(x + dy, y + dx) for dx, dy in zig]
+    return [(x + dx, y + dy) for dx, dy in zig]
+
+
+def current_path(c, points, phase, active=True, *, arrow=None):
+    pg.draw.lines(c.screen, FOAM if active else EDGE, False, points, 3)
+    if active:
+        # Pick a straight run for the still arrow so it doesn't point along a resistor zigzag.
+        if c.reduced_motion and arrow:
+            points = arrow
+        pulse(c.screen, points, phase, steady=c.reduced_motion)
+
+
+def draw_loop(c, n, alt, phase):
+    center(c, "+", (623, 409), 25, SUN)
+    center(c, "−", (1076, 409), 25, FOAM)
+    # A single pulse splits at the fork. Only conducting branches carry it to the return.
+    parallel = n == 4 or (n == 6 and alt)
+    active = n in (2, 4, 6) or not alt
+    current_path(c, [(642, 409), (689, 409)], phase / 0.10, active)
+    current_path(c, [(1011, 409), (1058, 409)], (phase - 0.90) / 0.10, active)
+    for lane in (381, 450) if parallel else (409,):
+        draw_branch(c, n, alt, lane, phase)
+    if parallel:
+        for x in (689, 1011):
+            pg.draw.circle(c.screen, SUN, (x, 409), 5)
+
+
+def draw_branch(c, n, alt, lane, phase):
+    switched = n == 3 or (n == 4 and lane == 381)
+    on = not (alt and (n == 1 or switched))
+    points = [(689, 409)]
+    if lane != 409:
+        points.append((689, lane))
+    if switched:
+        points.extend([(717, lane), (799, lane)])
+    if n == 2:
+        points.extend(resistor(751, lane))
+        center(c, "100 Ω", (751, lane - 32), 16)
+        if alt:
+            points.extend(resistor(853, lane))
+            center(c, "220 Ω", (853, lane - 32), 16)
+    else:
+        x = {1: 744, 3: 854, 4: 854, 6: 850}[n]
+        points.extend(resistor(x, lane))
+        if n == 6:
+            center(c, "680 Ω", (x, lane - 25), 16)
+    if lane != 409:
+        points.append((1011, lane))
+    points.append((1011, 409))
+    current_path(c, points, (phase - 0.10) / 0.80, on, arrow=((968, lane), (1008, lane)))
+    if switched:
+        if not on:
+            c.box((717, lane - 3, 82, 7), DEEP)
+            pg.draw.line(c.screen, SUN, (717, lane), (799, lane - 32), 4)
+        for x in (717, 799):
+            pg.draw.circle(c.screen, FOAM, (x, lane), 6)
+    if n != 6:
+        lamp(c, 905 if n == 1 else 939, lane, on, 0.70 <= phase < 0.82, dim=n == 2 and alt)
+    if n == 4:
+        center(c, "1" if lane == 381 else "2", (939, lane), 15, INK if on else WHITE)
+
+
+def passive_demo(c, demo, n, phase):
     alt = int(demo.alternate)
     changes = (
         ("Bridge gap", "Remove bridge"),
@@ -376,63 +465,55 @@ def passive_demo(c, demo, n):
     )
     c.button((592, 496, 183, 44), changes[n][alt], demo.toggle, MINT, INK)
     if n == 0:
+        # A continuity scan across connected strips, without a power source.
+        path = [(623, 412), (803, 412)]
+        if alt:
+            path.extend([(803, 372), (888, 372), (888, 412), (1068, 412)])
+        pg.draw.lines(c.screen, MINT, False, path, 3)
         for i in range(10):
             x = 623 + i * 45 + 40 * (i >= 5)
             col = MINT if i < 5 or alt else EDGE
             pg.draw.circle(c.screen, col, (x, 412), 15)
             pg.draw.circle(c.screen, DEEP, (x, 412), 8)
             center(c, "ABCDEFGHIJ"[i], (x, 452), 15, WHITE)
-        if alt:
-            pg.draw.lines(c.screen, SUN, False, [(803, 412), (803, 372), (888, 372), (888, 412)], 4)
+        pulse(c.screen, path, phase, CYAN, steady=c.reduced_motion)
         note = ("Two separate strips", "All ten holes connected")[alt]
-    elif n in (1, 3, 4):
-        center(c, "+", (640, 410), 25, SUN)
-        center(c, "−", (1056, 410), 25, FOAM)
-        pg.draw.line(c.screen, FOAM, (661, 410), (1035, 410), 3)
-        # The drawing also shows the separate current-limiting resistors.
-        for lane in (410, 465) if n == 4 else (410,):
-            pos = 732 if n == 1 else 862
-            c.box((pos - 28, lane - 4, 56, 9), DEEP)
-            pg.draw.lines(
-                c.screen,
-                SUN,
-                False,
-                [(pos - 28, lane)]
-                + [(pos + j * 7, lane + 7 * (-1) ** j) for j in range(-3, 4)]
-                + [(pos + 28, lane)],
-                3,
-            )
-        if n == 1:
-            lamp(c, 848, 410, not alt)
-            for x, pin in zip((796, 900), ("AK", "KA")[alt]):
-                center(c, pin, (x, 383), 18, SUN)
-            center(c, ("Forward", "Reversed")[alt], (848, 456), 16, MUTED)
-        if n in (3, 4):
-            c.box((725, 404, 89, 12), DEEP)
-            pg.draw.line(c.screen, SUN, (725, 410), (814, 410 - 37 * alt), 4)
-            for x in (725, 814):
-                pg.draw.circle(c.screen, FOAM, (x, 410), 6)
-            lamp(c, 923, 410, not alt)
-        if n == 4:
-            pg.draw.lines(c.screen, FOAM, False, [(685, 410), (685, 465), (834, 465)], 3)
-            pg.draw.lines(c.screen, FOAM, False, [(890, 465), (1001, 465), (1001, 410)], 3)
-            lamp(c, 923, 465, True)
-            for y, name in ((410, "1"), (465, "2")):
-                center(c, name, (923, y), 15, INK if y == 465 or not alt else WHITE)
-        note = ("Lamp on", "Lamp off")[alt] if n != 4 else ("Both lamps on", "Only lamp 2 is on")[alt]
+    elif n == 5:
+        # The meter senses the center tap without drawing current.
+        points = [
+            (682, 345),
+            (733, 345),
+            *resistor(733, 377, True),
+            (733, 409),
+            *resistor(733, 441, True),
+            (733, 473),
+            (682, 473),
+        ]
+        current_path(c, points, phase, arrow=points[:2])
+        center(c, "5 V", (656, 345), 16, SUN)
+        center(c, "0 V", (656, 473), 16, FOAM)
+        center(c, "1 kΩ", (666, 377), 17)
+        center(c, ("1 kΩ", "2 kΩ")[alt], (666, 441), 17)
+        pg.draw.circle(c.screen, SUN, (733, 409), 5)
+        pg.draw.line(c.screen, FOAM, (733, 409), (819, 409), 3)
+        center(c, "M", (838, 409), 17, SUN)
+        center(c, ("5 V × 1,000 / 2,000", "5 V × 2,000 / 3,000")[alt], (963, 408), 17)
+        note = ("Meter reads 2.50 V", "Meter reads 3.33 V")[alt]
     else:
-        formula, note = {
-            2: (("3.2 V  /  100 Ω", "3.2 V  /  (100 + 220) Ω")[alt], ("32 mA", "10 mA")[alt]),
-            5: (
-                ("5 V  ×  1,000 / 2,000", "5 V  ×  2,000 / 3,000")[alt],
-                ("Meter reads 2.50 V", "Meter reads 3.33 V")[alt],
-            ),
-            6: (("680 ohms", "680 ohms  /  2")[alt], ("680 ohms", "340 ohms")[alt]),
-        }[n]
-        center(c, formula, (848, 388), 22, SUN)
-        c.box((640, 435, 416, 14), EDGE)
-        fraction = {2: (1, 10 / 32), 5: (0.5, 2 / 3), 6: (1, 0.5)}[n][alt]
-        c.box((640, 435, round(416 * fraction), 14), MINT)
+        draw_loop(c, n, alt, phase)
+        if n == 1:
+            for x, pin in zip((853, 957), ("AK", "KA")[alt]):
+                center(c, pin, (x, 382), 18, SUN)
+            center(c, ("Forward", "Reversed")[alt], (905, 455), 16, MUTED)
+        elif n == 2:
+            center(c, ("3.2 V / 100 Ω", "3.2 V / (100 + 220) Ω")[alt], (848, 462), 17, SUN)
+        note = {
+            1: ("Lamp on", "Lamp off"),
+            2: ("32 mA", "10 mA"),
+            3: ("Lamp on", "Lamp off"),
+            4: ("Both lamps on", "Only lamp 2 is on"),
+            6: ("680 Ω", "680 Ω / 2 = 340 Ω"),
+        }[n][alt]
     center(c, note, (945, 517), 17, FOAM)
 
 
@@ -461,20 +542,75 @@ def pin_row(module):
     return module.label, "–", "  ".join(pins), "Switch sets 0 or 1"
 
 
-def pin_diagram(c, module, top):
-    """Show the selected block with its inputs on the left."""
+def pin_diagram(game, top):
+    """Try one part in isolation without changing the lesson, board or target table."""
+    c, module = game.c, game.sheet_module
     name, incoming, outgoing, _ = pin_row(module)
-    c.box((202, top, 158, 116), PAPER, PRINT)
-    center(c, name, (281, top + 58), 15, PRINT, True)
+    passive = bool(module.led or module.ohms)
+    memory = module.pins[0].startswith("D")
+    buttons = module.label.startswith("Button")
+    pins = module.pins if buttons else module.pins[:-1]
+    inputs = [p for p in pins if p not in ("V", "G")]
+    bits = tuple(map(int, f"{game.pin_setting:0{len(inputs)}b}"))
+    values = dict(zip(inputs, bits))
+    if module.op:
+        values[module.pins[-1]] = int(FUNCTIONS[module.op](bits))
+    if memory:
+        values[module.pins[-1]] = game.pin_stored
+    if passive:
+        incoming, outgoing = module.pins
+    live = not passive or game.pin_setting == 0
+    phase = ((game.now - game.pin_started) / 2.4) % 1
+
+    def change():
+        game.pin_setting = (game.pin_setting + 1) % (2 ** len(inputs))
+        game.pin_started = game.now
+
+    def tick():
+        game.pin_stored = bits[0]
+        game.pin_started = game.now
+
+    label = "Next input"
+    if passive:
+        label = "Open path" if live else "Close path"
+    if memory:
+        label = "Toggle D"
+        c.button((463, top - 51, 81, 33), "Tick", tick, GOLD, INK)
+    c.button((558, top - 51, 151, 33), label, change, SEA, WHITE)
+    c.box((202, top, 158, 116), TINT, PRINT)
+    center(c, name, (281, top + 24), 15, PRINT, True)
+    state = bits if buttons else (live if passive else values[module.pins[-1]],)
+    image = pixel_part(module, state, 2)
+    c.screen.blit(image, image.get_rect(center=(281, top + 58)))
+    if passive:
+        caption = "Current flows" if live else "Open circuit"
+    else:
+        caption = "1 high   /   0 low"
+    center(c, caption, (281, top + 94), 15, PRINT)
     for labels, edge, direction in ((incoming.split(), 202, -1), (outgoing.split(), 360, 1)):
         if labels == ["–"]:
             continue
         for j, pin in enumerate(labels):
             y = top + round(116 * (j + 1) / (len(labels) + 1))
-            x = edge + direction * 55
-            pg.draw.line(c.screen, PRINT, (edge, y), (x, y), 2)
+            x = edge + direction * 45
+            start, end = sorted((x, edge))
+            pg.draw.line(c.screen, PRINT, (start, y), (end, y), 3)
             pg.draw.circle(c.screen, RUBY, (x, y), 4)
-            center(c, pin, (x + direction * 23, y), 16, PRINT)
+            label = pin
+            if not passive and pin in values:
+                label = f"{pin}={values[pin]}"
+            center(c, label, (x + direction * 28, y), 15, PRINT)
+            if passive or pin in ("V", "G"):
+                continue
+            color = YELLOW if values[pin] else CYAN
+            # Q holds its stored value independently of D until the player ticks.
+            stage = phase if buttons or memory else (phase * 2 - int(direction > 0))
+            pulse(c.screen, [(start, y), (end, y)], stage, color, steady=c.reduced_motion, radius=6)
+    if passive and live:
+        y = top + 58
+        # Draw after both leads so the moving dot stays visible on its way out.
+        start = 360 if c.reduced_motion else 157
+        pulse(c.screen, [(start, y), (405, y)], phase, steady=c.reduced_motion, radius=6)
 
 
 def module_notes(module):
@@ -522,7 +658,7 @@ def draw_datasheet(game):
         if j:
             module = level.modules[j - 1]
             rect = pg.Rect(98, y, 614, height)
-            c.targets.append((rect, partial(setattr, game, "sheet_module", module)))
+            c.targets.append((rect, partial(game.select_pin_demo, module)))
             if module is game.sheet_module:
                 c.box(rect, "#d5ebf4")
                 c.box((98, y, 5, height), EDGE)
@@ -533,8 +669,8 @@ def draw_datasheet(game):
     end = 180 + len(pin_rows) * height
     c.box((98, end, 614, 1), RULE)
     top = end + 65
-    c.text("2    Functional pinout", 98, end + 23, 15, RUBY, True)
-    pin_diagram(c, game.sheet_module, top)
+    c.text("2    Pin demo   ·   practice only", 98, end + 23, 15, RUBY, True)
+    pin_diagram(game, top)
     wrap(c, module_notes(game.sheet_module), (467, top, 243, 136), 16, PRINT, 3)
     if top + 230 < 700:
         wrap(c, level.goal, (98, top + 153, 600, 74), 17, PRINT, 3)

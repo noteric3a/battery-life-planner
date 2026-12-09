@@ -2,9 +2,10 @@
 
 from console import INK, MINT, MUTED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
-from island_board import draw_board, spark
+from island_board import draw_board
 from island_meter import volts
 from island_parts import icon
+from island_pulse import CYAN, PURPLE, YELLOW, spark
 
 
 def follow_page(flow, phase, current):
@@ -13,7 +14,7 @@ def follow_page(flow, phase, current):
     for (a, b), (source, stage) in flow.wires.items():
         if stage == int(phase):
             dest = b if source == a else a
-            pages.add((source if phase - stage < 0.5 else dest)[1])
+            pages.add((source if flow.wire_progress(phase, stage) < 0.5 else dest)[1])
     return current if not pages or current in pages else min(pages)
 
 
@@ -24,7 +25,8 @@ def draw_flow(g):
     c.text(g.level.title, 350, 27, 20, WHITE, width=395)
     center(c, f"Board {g.page + 1} / {g.pages}", (851, 40), 17, FOAM)
     c.box((18, 75, 905, 73), SEA, EDGE)
-    label = "Following signals" if g.bits else "Tracing current"
+    amp = bool(g.flow.output)
+    label = "Following signals" if g.bits or amp else "Tracing current"
     c.text(label, 38, 85, 17, WHITE)
     center(c, f"{int(progress * 100)}%", (868, 96), 17, SUN)
     c.box((38, 119, 865, 10), DEEP)
@@ -32,13 +34,20 @@ def draw_flow(g):
     draw_board(g, ())
 
     c.box((18, 624, 905, 139), SEA, EDGE)
-    c.screen.blit(spark("#ffce29", "#924808"), (30, 642))
-    c.text("Current or logic 1" if g.bits else "Current", 80, 649, 18, SUN)
+    c.screen.blit(spark(YELLOW), (30, 642))
+    c.text("Current or logic 1" if g.bits else "Input divider" if amp else "Current", 80, 649, 18, SUN)
     if g.bits:
-        c.screen.blit(spark("#40e9ff", "#075383"), (294, 642))
+        c.screen.blit(spark(CYAN), (294, 642))
         c.text("Logic 0", 344, 649, 18, FOAM)
         c.text("     ".join(f"{pin} = {value}" for pin, value in g.bits.items()), 525, 649, 18)
+    if amp:
+        c.screen.blit(spark(PURPLE), (294, 642))
+        c.text("Op-amp output and feedback", 344, 649, 18, PURPLE)
     explanation = "The trace slows things down so you can follow each connection."
+    if amp:
+        explanation = (
+            "The colors show signal paths. The input pins sense voltage and draw no current in this model."
+        )
     if g.c.reduced_motion:
         explanation = "Active paths are highlighted while reduced motion is on."
     c.text(explanation, 40, 705, 17, MUTED)
@@ -63,6 +72,8 @@ def draw_flow(g):
             center(c, "ON" if on else "OFF", (1219, y), 15, MINT if on else MUTED, True)
     else:
         tip = "A voltmeter reads the difference between its probes. The reading stays fixed while we trace this instant."
+        if amp:
+            tip = "Pin 3 senses the input. Pin 6 drives the load and feeds back to pin 2. This follower keeps the same voltage."
         probe = g.probes[g.probe_index]
         center(c, probe.label, (1101, 441), 17, FOAM)
         value = round(volts(g.reading, g.sample_time), 2) if g.reading is not None else None

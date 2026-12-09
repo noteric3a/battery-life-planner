@@ -200,6 +200,8 @@ class Campaign:
 
     def teach(self):
         if self.number >= FIRST_LAB:
+            self.lab_started = self.now
+            self.gain_demo = False
             self.mode = "lab"
             self.c.targets.clear()
             return
@@ -213,13 +215,19 @@ class Campaign:
 
     def datasheet(self):
         modules = self.level.modules
-        self.sheet_module = next(
+        module = next(
             (m for m in modules if m.op in ("MASK", "COPY") or m.pins[0] == "D0"),
             next(m for m in modules if m.op),
         )
+        self.select_pin_demo(module)
         self.sheet_return = self.mode
         self.mode = "sheet"
         self.c.targets.clear()
+
+    def select_pin_demo(self, module):
+        self.sheet_module = module
+        self.pin_setting = self.pin_stored = 0
+        self.pin_started = self.now
 
     def reset_tools(self):
         self.start = self.selected = self.moving = None
@@ -784,7 +792,9 @@ class Campaign:
                 "confirm": lambda: draw_confirmation(self),
                 "controls": lambda: draw_controls(self),
                 "lab": lambda: draw_lab(self),
-                "schematic": lambda: schematic(self.c, self.level, self.back),
+                "schematic": lambda: schematic(
+                    self.c, self.level, self.back, self.now - self.schematic_started
+                ),
                 "table": self.draw_table,
                 "lesson": lambda: draw_lesson(self),
                 "sheet": lambda: draw_datasheet(self),
@@ -1064,6 +1074,7 @@ class Campaign:
         observe(self)
 
     def open_reference(self):
+        self.schematic_started = self.now
         self.mode = "schematic" if self.level.networks else "table"
         self.c.targets.clear()
 

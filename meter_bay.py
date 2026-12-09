@@ -10,7 +10,7 @@ from bench_instruments import draw_instrument
 from bench_lessons import LABS
 from bench_map import draw_bay_map
 from bench_session import Experiment
-from console import GOLD, INK, MINT, TILE, WHITE
+from console import GOLD, INK, MINT, TILE, WHITE, font
 from island_art import (
     DEEP,
     EDGE,
@@ -25,6 +25,7 @@ from island_art import (
     wrap,
 )
 from island_board import BOARD, address, point
+from island_pulse import spark
 from island_victory import REVEAL, draw_victory, victory_button
 from wiring import strip
 
@@ -198,7 +199,7 @@ class MeterBay:
         highlight = None
         if not s.black and (self.number in (1, 2, 6, 11, 16) or s.tried_hint):
             highlight = s.task.pair[int(s.red is not None)]
-        draw_bench(c, s.rig, s.red, s.black, s.powered, s.linked, highlight, self.game.pointer, s.frequency)
+        legend = draw_bench(c, s, reading, highlight, self.game.pointer, self.game.now)
         if self.indication and self.indication[2] == s.message:
             target, start, _ = self.indication
             point_out(c, target, self.time - start, self.game.pointer)
@@ -216,7 +217,7 @@ class MeterBay:
             toggle_freeze=s.freeze,
         )
         self.draw_controls()
-        self.coach(reading)
+        self.coach(reading, legend)
         if self.screen in ("guide", "question"):
             c.targets.clear()
             shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
@@ -269,11 +270,17 @@ class MeterBay:
             self.c.text(f"{i}.   {value}", x, y, 17, WHITE)
             x += 318
 
-    def coach(self, reading):
+    def coach(self, reading, legend):
         c, s = self.c, self.session
         c.box((18, 676, 905, 92), SEA, EDGE)
         shark(c, 79, 757, 97, self.game.now)
         c.text(GUIDE.upper(), 145, 688, 14, SUN, True)
+        if legend:
+            color, label = legend
+            image = font(15).render(label, True, color)
+            rect = image.get_rect(midright=(897, 697))
+            c.screen.blit(spark(color, 6), (rect.left - 36, 678))
+            c.screen.blit(image, rect)
         text, color = s.lab.intro, WHITE
         if s.index and not s.logged:
             text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway

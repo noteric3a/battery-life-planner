@@ -22,6 +22,7 @@ from island_labs import ALL_LEVELS, FIRST_LAB
 from island_levels import LESSONS
 from island_meter import PROBES, readout
 from island_parts import pixel_part
+from island_pulse import CYAN, PURPLE, YELLOW
 from island_trials import TRIALS
 from island_victory import STARS
 from test_island import BUILDS, build
@@ -396,6 +397,73 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(len(g.past), history)
         self.assertAlmostEqual(g.reading[0], -4)
         self.assertTrue(g.ready)
+
+    def test_gain_comparison_leaves_the_real_follower_alone(self):
+        g = self.g
+        g.begin(25)
+        self.place_wires(25)
+        before = g.snapshot()
+        self.click((680, 36))
+        self.assertEqual(g.mode, "lab")
+        self.assertFalse(g.gain_demo)
+        for expected in (True, False):
+            self.click((1050, 182))
+            self.app.draw()
+            self.assertEqual(g.gain_demo, expected)
+            self.assertEqual(self.surface.get_at((610, 411)), pg.Color(YELLOW))
+            self.assertEqual(self.surface.get_at((1020, 377)), pg.Color(PURPLE))
+            self.assertEqual(g.snapshot(), before)
+            self.assertAlmostEqual(g.reading[0], 2.5)
+        self.assertEqual(g.measured, 0)
+
+    def test_pier_pulse_completes_last_branch_and_lights_led_before_repeating(self):
+        self.g.begin(21)
+        self.g.teach()
+        self.app.draw()
+        lamp = (989, 403)
+        off = self.surface.get_at(lamp)
+        self.app.advance(1.22 * 2.8)
+        self.app.draw()
+        self.assertEqual(self.surface.get_at(lamp), pg.Color("#ff886b"))
+        self.app.advance(1.22)
+        self.app.draw()
+        self.assertEqual(self.surface.get_at(lamp), off)
+
+    def test_pier_drawings_animate_and_respect_reduced_motion(self):
+        def drawing():
+            self.app.draw()
+            return hash(pg.image.tobytes(self.surface.subsurface((452, 218, 716, 397)), "RGB"))
+
+        for reduced in (True, False):
+            self.g.c.reduced_motion = reduced
+            for i in range(FIRST_LAB, len(ALL_LEVELS)):
+                with self.subTest(level=i, reduced=reduced):
+                    self.g.begin(i)
+                    self.g.teach()
+                    before = drawing()
+                    self.app.advance(0.62)
+                    self.assertEqual(before == drawing(), reduced)
+
+    def test_datasheet_practice_clock_is_separate_from_the_board(self):
+        g = self.g
+        g.begin(20)
+        before = g.bits.copy(), g.snapshot()
+        self.click((837, 35))
+        self.assertEqual(g.mode, "sheet")
+        modules = g.level.modules
+        row = next(i for i, m in enumerate(modules) if m.pins[0] == "D0")
+        height = min(32, 288 // (len(modules) + 1))
+        button_y = 180 + (len(modules) + 1) * height + 30
+        self.click((200, 180 + (row + 1) * height + height // 2))
+        self.assertEqual(g.sheet_module.pins[0], "D0")
+        self.click((616, button_y))
+        self.assertEqual((g.pin_setting, g.pin_stored), (1, 0))
+        self.click((494, button_y))
+        self.click((616, button_y))
+        self.assertEqual((g.pin_setting, g.pin_stored), (0, 1))
+        self.click((1100, 62))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual((g.bits, g.snapshot()), before)
 
     def test_scope_reads_the_source_separately_from_the_mixer(self):
         g = self.g
@@ -786,6 +854,58 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual(g.mode, "play")
                 self.assertEqual(g.hints, 0)
                 self.assertFalse(g.best or g.wires or any(g.bits.values()))
+
+    def test_passive_lesson_pulses_follow_only_complete_paths(self):
+        g = self.g
+
+        def moving(y):
+            area = self.surface.subsurface((690, y - 14, 300, 28))
+            self.app.draw()
+            self.app.advance(0.62)
+            self.app.draw()
+            before = pg.image.tobytes(area, "RGB")
+            self.app.advance(0.44)
+            self.app.draw()
+            return before != pg.image.tobytes(area, "RGB")
+
+        for n in (1, 3):
+            g.begin(n)
+            g.teach()
+            self.assertTrue(moving(409))
+            self.click((679, 519))  # Reverse the LED or open the switch.
+            self.assertFalse(moving(409))
+        g.begin(4)
+        g.teach()
+        self.click((679, 519))
+        self.assertFalse(moving(381))
+        self.assertTrue(moving(450))
+        g.c.reduced_motion = True
+        self.assertFalse(moving(450))
+
+    def test_and_lesson_sends_inputs_before_the_output(self):
+        g = self.g
+        g.begin(8)
+        g.teach()
+        self.click((650, 383))
+        self.app.draw()
+        self.assertEqual(self.surface.get_at((940, 409)), pg.Color(CYAN))
+        self.click((650, 435))
+        self.app.draw()
+        self.assertEqual(self.surface.get_at((940, 409)), pg.Color(YELLOW))
+
+        def frame(delay):
+            self.app.advance(delay)
+            self.app.draw()
+            return tuple(
+                pg.image.tobytes(self.surface.subsurface(rect), "RGB")
+                for rect in ((710, 369, 74, 28), (905, 395, 54, 28))
+            )
+
+        inputs, output = frame(0.25)
+        later_inputs, later_output = frame(0.40)
+        self.assertNotEqual(inputs, later_inputs)
+        self.assertEqual(output, later_output)
+        self.assertNotEqual(output, frame(1.2)[1])
 
     def test_and_lesson_and_sheet_preserve_a_partial_build(self):
         g = self.g

@@ -36,6 +36,10 @@ After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold 
 
 **Take a measurement.** On a board with a meter, choose **Probe holes**, click a hole for the red lead, then one for the black lead. The meter shows red minus black. Try swapping the leads or probing a different hole on the same strip. Press **Esc** to resume wiring. In the mixer lab, the small oscilloscope plots a full cycle of the signal between your probes. The lab meter also lets you freeze the wave at its crest and trough.
 
+**Follow a signal.** Open **Lesson** or **Lab drawing** to watch a circuit in slow motion. Yellow follows current or a high signal. Cyan shows logic zero. In **Mini datasheet**, select a part and try its inputs. For a flip-flop, change D and press **Tick** to see when Q changes. Practice leaves your board and score alone.
+
+**Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
+
 **Meet your guides.** Tralalero Tralala leads the pier and Logic Lagoon. In World 3, **Ballerina Coppachina** takes over for levels 15–20. Follow her from Chip Cove to Memory Point as she shows how a chip follows an input, how a flip-flop holds a pose between clock ticks, and how two bits guide the ferry home.
 
 Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. For example, turn on each key separately, then both together, to see what AND does. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
@@ -55,6 +59,8 @@ The trainer uses ideal sources, a high-impedance meter and a simplified voltage 
 ### Meter Bay
 
 Choose **Play breadboard game → Meter Bay**. The first lab is open from the start. Tralalero Tralala introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
+
+Yellow pulses show current in a complete circuit. With the supply off, a resistance measurement sends a small test current from the meter, shown in cyan. The animation is slowed down for clarity. Read the oscilloscope for actual timing.
 
 | Labs | What to try |
 | --- | --- |
