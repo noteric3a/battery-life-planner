@@ -52,7 +52,6 @@ class DockGuide:
         self.g = game
         self.practiced = False
         self.traced = False
-        self.checked = False
 
     def skip_setup(self):
         self.g.place_all()
@@ -140,22 +139,13 @@ class DockGuide:
                 pg.Rect(384, 627, 339, 30),
             )
         if g.ready:
-            if not self.checked:
-                return Step(
-                    6,
-                    "Light on!",
-                    "The LED is glowing! Try Check for shorts, or choose Finish tutorial to unlock level 1.",
-                    "A short is a shortcut between the power rails. Check for shorts can point out a bad connection.",
-                    "A glowing LED tells you current is flowing. Checking for shorts is free on every level.",
-                    pg.Rect(940, 649, 322, 48),
-                )
             return Step(
                 6,
-                "All clear!",
-                "No shorts found. Choose Finish tutorial to unlock level 1.",
-                "You made a complete loop. Current flows through the LED and its resistor, then back to the blue rail.",
-                "On the pier, hints cost stars. Checking for shorts and opening Controls are always free.",
-                pg.Rect(940, 712, 322, 51),
+                "Light on!",
+                "Choose Check circuit to watch current flow and unlock level 1.",
+                "You made a loop. Follow the glow through the resistor and LED, then back to the blue rail.",
+                "Checking is free. If you used extra wires, you can finish or keep editing.",
+                pg.Rect(940, 649, 322, 48),
             )
         if not g.wires and not g.start:
             if self.needs_undo():
@@ -200,7 +190,7 @@ class DockGuide:
             return Step(
                 5,
                 "Trace a fault",
-                "Choose Check for shorts to find the problem. Undo the last change or right-click a bad jumper.",
+                "Choose Check circuit to find the problem. Undo the last change or right-click a bad jumper.",
                 "A direct path from + to − bypasses the parts. The LED also needs its resistor in the same path.",
                 "Hover over a hole to trace its connections. Undo removes your last change without clearing the whole board.",
                 pg.Rect(940, 649, 322, 48),

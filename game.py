@@ -337,7 +337,7 @@ class Workbench:
     def advance(self, seconds):
         self.canvas.advance(seconds)
         if self.view == "island":
-            self.campaign.time += seconds
+            self.campaign.advance(seconds)
             return
         if self.settings_open:
             return

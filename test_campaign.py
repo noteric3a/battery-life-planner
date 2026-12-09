@@ -55,6 +55,18 @@ class CampaignChecks(unittest.TestCase):
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.event(pg.event.Event(kind, pos=pos, button=button))
 
+    def wait_for_check(self):
+        # Render a frame in the middle of the check, then let it resolve on its own.
+        if self.g.mode == "flow":
+            self.app.advance(0.35)
+            self.app.draw()
+            self.app.advance(10)
+        self.assertNotEqual(self.g.mode, "flow")
+
+    def check_circuit(self):
+        self.click((1100, 676))
+        self.wait_for_check()
+
     def place_wires(self, i, alternate=False):
         if self.g.installing:
             self.click((1171, 44))
@@ -104,14 +116,15 @@ class CampaignChecks(unittest.TestCase):
                         self.skip_intro()
                     self.assertEqual(g.mode, "play")
                     self.assertTrue(g.installing)
-                    self.click((1100, 676))
-                    self.assertFalse(g.alert)
+                    self.check_circuit()
+                    self.assertEqual(g.mode, "play")
+                    self.assertIsNotNone(g.indication)
                     if not alternate:
                         self.assertNotIn(i, g.best)
                     self.place_wires(i, alternate)
                     self.assertFalse(g.circuit.error)
                     self.demonstrate()
-                    self.click((1100, 740))
+                    self.check_circuit()
                     self.assertEqual(g.mode, "win", g.message)
                     self.assertEqual(g.rating, 3 if i else 0)
                     self.click((751, 619))
@@ -123,6 +136,90 @@ class CampaignChecks(unittest.TestCase):
         self.click((1192, 35))
         self.assertEqual(self.app.view, "home")
 
+    def test_check_replays_led_arrival_and_can_be_canceled(self):
+        g = self.g
+        g.begin(1)
+        self.place_wires(1)
+        self.assertTrue(g.is_lit("A"))
+        before = g.snapshot()
+        self.click((1100, 676))
+        self.assertEqual(g.mode, "flow")
+        self.assertFalse(g.is_lit("A"))
+        self.app.advance(g.flow_duration / 6)
+        self.app.draw()
+        self.assertFalse(g.is_lit("A"))
+        self.click(point(g.pins["A"]), 3)  # The animation locks the work surface.
+        self.app.advance(g.flow_duration / 3)
+        self.assertTrue(g.is_lit("A"))
+        self.assertFalse(g.path.exists())
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.snapshot(), before)
+        self.assertFalse(g.path.exists())
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+        self.assertEqual(g.mode, "flow")
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))
+        self.assertEqual(g.mode, "win")
+        self.assertEqual(g.best[1], 3)
+
+    def test_longer_build_can_be_improved_without_saving_or_losing_undo(self):
+        g = self.g
+        g.begin(1)
+        self.place_wires(1)
+        for row in (0, 1):
+            self.click(point(hole(0, 0, row)))
+        before = g.snapshot()
+        self.check_circuit()
+        self.assertEqual(g.mode, "confirm")
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+        self.assertEqual(g.mode, "confirm")
+        self.click((480, 503))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.snapshot(), before)
+        self.assertFalse(g.path.exists())
+        self.click((52, 641))  # Undo the extra jumper.
+        self.check_circuit()
+        self.assertEqual(g.mode, "win")
+        self.assertEqual(g.best[1], 3)
+
+    def test_check_follows_jumper_both_ways_and_restores_view(self):
+        g = self.g
+        g.begin(1)
+        g.set_page(1)
+        g.place_all()
+        for pair in build(g.pins, BUILDS[1]):
+            for end in pair:
+                g.connect(end)
+        g.check()
+        self.assertEqual(g.page, 0)
+        self.app.advance(g.flow_duration / 4)
+        self.app.draw()
+        self.assertEqual(g.page, 1)
+        self.app.advance(g.flow_duration * 0.65)
+        self.app.draw()
+        self.assertEqual(g.page, 0)
+        self.click((1100, 738))
+        self.assertEqual((g.mode, g.page), ("play", 1))
+        g.c.reduced_motion = True
+        g.check()
+        self.assertTrue(g.is_lit("A"))
+        self.app.advance(0.85)
+        self.assertEqual(g.mode, "win")
+        self.assertEqual(g.best[1], 3)
+
+    def test_skip_cannot_bypass_demonstrations_or_meter_readings(self):
+        g = self.g
+        for i in (3, 7, 20, 23):
+            with self.subTest(level=i):
+                g.begin(i)
+                self.place_wires(i)
+                self.click((1100, 676))
+                self.assertEqual(g.mode, "flow")
+                self.click((1100, 676))  # Skip animation.
+                self.assertEqual(g.mode, "play")
+                self.assertIn(g.trial[1] if g.trial else g.probes[1].action, g.message)
+                self.assertFalse(g.path.exists())
+
     def test_victory_animation_and_half_star(self):
         g = self.g
 
@@ -131,8 +228,10 @@ class CampaignChecks(unittest.TestCase):
             self.place_wires(1)
             # A redundant jumper on one strip earns a half-star deduction.
             for row in (0, 1):
-                g.connect(hole(0, 0, row))
-            g.check()
+                self.click(point(hole(0, 0, row)))
+            self.check_circuit()
+            self.assertEqual(g.mode, "confirm")
+            self.click((800, 503))
             self.assertEqual(g.mode, "win")
             self.assertEqual(g.rating, 2.5)
 
@@ -173,7 +272,7 @@ class CampaignChecks(unittest.TestCase):
             with self.subTest(button=button):
                 g.begin(6)
                 self.place_wires(6)
-                g.check()
+                self.check_circuit()
                 self.assertEqual(g.mode, "win")
                 self.click(button)
                 self.assertEqual((g.mode, g.number), (mode, number))
@@ -194,7 +293,7 @@ class CampaignChecks(unittest.TestCase):
                 expected = {22: ("-4.00 V",), 23: ("2.33 V", "1.00 V"), 24: ("0.00 V",), 25: ("0.00 V",)}
                 self.assertEqual(readout(g.reading, g.now, probe), expected[i][index - 1])
             self.assertTrue(g.ready)
-            self.click((1100, 740))
+            self.check_circuit()
             self.assertEqual(g.mode, "win")
             self.click((751, 619))
         self.assertEqual(g.mode, "map")
@@ -265,7 +364,8 @@ class CampaignChecks(unittest.TestCase):
                     self.click((1101, 603))
                 self.assertTrue(g.ready)
                 self.assertEqual(g.rating, 3)
-                self.click((1103, 736))
+                self.check_circuit()
+                self.assertEqual(g.mode, "win")
                 self.click((577, 617))
                 self.assertTrue(g.can_repair)
                 self.assertEqual(g.mode, "lab")
@@ -379,7 +479,7 @@ class CampaignChecks(unittest.TestCase):
             self.click(point(g.pins[pin]))
         self.assert_dock_step(6)
         self.assertTrue(g.is_lit("A"))
-        self.click((1100, 740))  # Checking for shorts is optional.
+        self.check_circuit()
         self.assertEqual(g.mode, "win")
         self.assertEqual(progress(g.path), {0: 0})
 
@@ -414,7 +514,7 @@ class CampaignChecks(unittest.TestCase):
         for pin in ("+", "K"):  # The LED is backwards.
             self.click(point(g.pins[pin]))
         self.assert_dock_step(5)
-        self.click((1100, 676))
+        self.check_circuit()
         self.assertIsNotNone(g.indication)
         self.assertFalse(g.ready)
         self.click((52, 641))
@@ -429,13 +529,11 @@ class CampaignChecks(unittest.TestCase):
         self.click(point(g.pins["-"]))
         self.assert_dock_step(6)
         self.assertTrue(g.dock.next_step().focus.collidepoint(1100, 676))
-        self.click((1100, 676))
-        self.assertTrue(g.dock.next_step().focus.collidepoint(1100, 740))
         self.click((52, 641))
         self.assertFalse(g.ready)
         self.click((132, 641))
         self.assertTrue(g.dock.next_step().focus.collidepoint(1100, 676))
-        self.click((1100, 740))
+        self.check_circuit()
         self.assertEqual(g.mode, "win")
 
     def test_pier_controls_are_free_and_leave_meter_accessible(self):
@@ -476,16 +574,17 @@ class CampaignChecks(unittest.TestCase):
             self.click(point(g.pins[p]))
         self.assertFalse(g.alert)
         self.assertFalse(g.is_lit("A1"))
-        self.click((1115, 672))
+        self.check_circuit()
         self.assertTrue(g.alert)
         self.assertIn("Short circuit", g.message)
         self.click((55, 643))
         self.assertTrue(g.is_lit("A1"))
         for p in ("+", "A2", "K2", "-"):
             self.click(point(g.pins[p]))
-        self.assertTrue(g.is_lit("A2"))
+        self.assertTrue(g.is_lit("A1"))
+        self.assertFalse(g.is_lit("A2"))  # The second branch bypasses its current limiter.
         self.assertFalse(g.ready)
-        self.click((1115, 672))
+        self.check_circuit()
         self.assertIn("no resistor", g.message)
         self.assertEqual(g.indication[0], point(g.pins["A2"]))
         self.assertEqual(g.hints, 0)
@@ -497,7 +596,7 @@ class CampaignChecks(unittest.TestCase):
         g.set_page(1)
         g.place_all()
         g.set_page(0)
-        self.click((1115, 672))
+        self.check_circuit()
         self.assertEqual(g.page, 1)
         target = point(g.circuit.fault_hole)
         self.assertEqual(g.indication[0], target)
@@ -510,7 +609,7 @@ class CampaignChecks(unittest.TestCase):
     def test_inventory_and_occupied_slot_gestures(self):
         g = self.g
         g.begin(1)
-        self.click((1115, 672))
+        self.check_circuit()
         self.assertEqual(g.indication[0], island_board.icon_position(g, 0))
         self.click(g.indication[0])
         self.click(block(1).center)
@@ -547,9 +646,10 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.installing)
         self.skip_intro()
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
+        self.wait_for_check()
         self.assertNotIn(0, g.best)
         self.place_wires(0)
-        self.click((1100, 740))
+        self.check_circuit()
         self.click((751, 619))
         self.skip_intro()
         self.place_wires(1)
@@ -568,17 +668,21 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.rating, 1)
         self.click((40, 747))
         self.assertEqual(g.speech(), LESSONS[1].hints[0])
-        self.click((1100, 740))
+        self.check_circuit()
+        self.assertEqual(g.mode, "confirm")
+        self.assertEqual(progress(g.path), {0: 0})
+        self.click((800, 503))
         self.assertEqual(progress(g.path), {0: 0, 1: 1})
         self.click((582, 618))
         self.place_wires(1)
-        self.click((1100, 740))
+        self.check_circuit()
         self.assertEqual(progress(g.path), {0: 0, 1: 3})
         self.click((582, 618))
         self.click((1080, 485))
         self.click((1140, 50))
         self.place_wires(1)
-        self.click((1100, 740))
+        self.check_circuit()
+        self.assertEqual(g.mode, "win")
         self.assertEqual(progress(g.path), {0: 0, 1: 3})
         g.path.write_text('{"0":0,"2":3}')
         self.assertEqual(progress(g.path), {0: 0})
@@ -642,7 +746,7 @@ class CampaignChecks(unittest.TestCase):
         self.click((52, 641))
         self.assertEqual(g.wires[wire], "Auto")
         self.assertFalse(g.circuit.error)
-        self.click((1100, 740))
+        self.check_circuit()
         self.assertEqual(g.mode, "win")
 
     def test_every_lesson_and_reference_is_free(self):

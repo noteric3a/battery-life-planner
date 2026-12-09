@@ -26,8 +26,10 @@ from island_art import (
     trail,
     wrap,
 )
+from island_check import draw_confirmation, draw_flow, follow_page
 from island_circuit import SLOTS, Circuit, pin_holes, score
 from island_controls import draw_controls
+from island_flow import trace
 from island_guide import Example, draw_datasheet, draw_lesson
 from island_lab_view import draw_lab, draw_scope
 from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
@@ -260,7 +262,12 @@ class Campaign:
 
     @property
     def ready(self):
-        return not self.circuit.error and not self.trial and self.measured == len(self.probes) - 1
+        return (
+            not self.circuit.error
+            and not self.circuit.bare_leds
+            and not self.trial
+            and self.measured == len(self.probes) - 1
+        )
 
     @property
     def probes(self):
@@ -299,8 +306,6 @@ class Campaign:
     def update(self, edited=True):
         self.indication = None
         if edited:
-            if self.dock:
-                self.dock.checked = False
             self.stage = 0
             self.probe_index = self.measured = 0
         self.pins = pin_holes(self.level, self.slots)
@@ -385,29 +390,23 @@ class Campaign:
             target = board.icon_position(self, self.slots.index(None))
             self.indication = (target, self.time, advice)
 
-    def check_shorts(self):
+    def show_fault(self):
         self.reset_tools()
-        if self.dock:
-            self.dock.checked = self.ready
         fault = self.circuit.short
         bare = self.circuit.bare_leds
         if bare and not fault:
-            fault = (
-                "No direct short. LED "
-                + ", ".join(sorted(bare))
-                + " has a path with no resistor. Add one in series."
-            )
-        self.message = fault or "No short detected. The supply rails and signal outputs are separate."
-        if not fault and self.circuit.error:
-            self.message = "No short detected. There's still something to check."
-        self.alert = bool(fault)
-        if fault or self.circuit.error:
-            advice = self.circuit.error
-            if self.circuit.short:
-                advice = "Trace the highlighted connection. Right-click a jumper to remove it."
-            elif bare:
-                advice = "This LED needs a resistor in its path, on either side of the LED."
-            self.indicate(self.circuit.fault_hole, advice)
+            fault = "LED path with no resistor at " + ", ".join(sorted(bare)) + "."
+        self.message = fault or self.circuit.error
+        self.alert = True
+        if self.circuit.short:
+            advice = "Trace the highlighted connection. Right-click a jumper to remove it."
+        elif bare:
+            advice = "Put a resistor in series on either side of the LED."
+        elif self.installing:
+            advice = "Pick the marked part, then click a green slot to place it."
+        else:
+            advice = "Hover over the marked pin to trace its connections. Check again after your edit."
+        self.indicate(self.circuit.fault_hole, advice)
 
     def footprint(self, i, slot):
         if len(self.level.modules[i].pins) == 8:
@@ -521,7 +520,10 @@ class Campaign:
         return self.circuit.rows[int("".join(map(str, self.bits.values())), 2)]
 
     def is_lit(self, pin):
-        return pin in (self.live or self.circuit).lit
+        if self.mode == "flow":
+            return pin in self.flow.leds and self.flow_phase >= self.flow.leds[pin]
+        reading = self.live or self.circuit
+        return pin in reading.lit and pin not in reading.unprotected
 
     def toggle(self, pin):
         self.indication = None
@@ -552,9 +554,60 @@ class Campaign:
         observe(self, tick=True)
 
     def check(self):
-        if not self.ready:
-            self.check_shorts()
+        """Run the actual layout once. The board is read-only until the check ends."""
+        if self.mode != "play":
             return
+        self.reset_tools()
+        self.c.targets.clear()
+        phase = self.probes[self.probe_index].phase
+        self.sample_time = self.now if phase is None else phase
+        self.flow = trace(self.circuit, self.live, time=self.sample_time)
+        if not self.flow.wires:
+            self.resolve_check()
+            return
+        self.mode = "flow"
+        self.origin_page = self.page
+        self.flow_started = self.time
+        self.flow_duration = min(6.0, max(2.4, 0.9 * self.flow.stages))
+        self.page = follow_page(self.flow, self.flow_phase, self.page)
+
+    @property
+    def flow_phase(self):
+        if self.c.reduced_motion:
+            return self.flow.stages
+        return (self.time - self.flow_started) * self.flow.stages / self.flow_duration
+
+    def advance(self, seconds):
+        self.time += seconds
+        if self.mode != "flow":
+            return
+        self.page = follow_page(self.flow, self.flow_phase, self.page)
+        duration = 0 if self.c.reduced_motion else self.flow_duration
+        if self.time - self.flow_started >= duration + 0.8:
+            self.resolve_check()
+
+    def stop_check(self):
+        if self.mode == "flow":
+            self.page = self.origin_page
+        self.return_to_board()
+
+    def resolve_check(self):
+        self.stop_check()
+        if self.circuit.error or self.circuit.bare_leds:
+            self.show_fault()
+            return
+        if self.trial:
+            self.message = "The wiring works! " + self.trial[1]
+            return
+        if not self.ready:
+            self.message = "The wiring works! " + self.probes[self.measured + 1].action + " to continue."
+            return
+        if len(self.wires) > self.level.par:
+            self.mode = "confirm"
+            return
+        self.complete()
+
+    def complete(self):
         self.reset_tools()
         self.won = True
         self.mode = "win"
@@ -621,7 +674,9 @@ class Campaign:
         self.selected = wire
 
     def back(self):
-        if self.mode == "story":
+        if self.mode in ("flow", "confirm"):
+            self.stop_check()
+        elif self.mode == "story":
             self.story.finish()
         elif self.mode == "map":
             self.home()
@@ -630,7 +685,7 @@ class Campaign:
         elif self.mode == "table":
             self.mode = "play"
             if self.circuit.error:
-                self.check_shorts()
+                self.show_fault()
         elif self.mode in ("schematic", "lesson", "lab", "controls"):
             self.mode = "play"
         elif self.mode == "play" and (
@@ -658,6 +713,9 @@ class Campaign:
                 self.dock.inspect(event.pos)
             return
         if event.type == pg.KEYDOWN:
+            if self.mode == "flow" and event.key in (pg.K_SPACE, pg.K_RETURN):
+                self.resolve_check()
+                return
             if self.mode == "win" and event.key in (pg.K_SPACE, pg.K_RETURN):
                 self.skip_victory()
                 return
@@ -713,14 +771,17 @@ class Campaign:
             self.bay.draw()
         elif self.mode == "win":
             self.draw_win()
+        elif self.mode == "flow":
+            draw_flow(self)
         else:
             self.draw_level()
-        if self.mode in ("table", "schematic", "lesson", "sheet", "lab", "controls"):
+        if self.mode in ("table", "schematic", "lesson", "sheet", "lab", "controls", "confirm"):
             self.c.targets.clear()
             shade = pg.Surface(self.c.screen.get_size(), pg.SRCALPHA)
             shade.fill((3, 13, 28, 193))
             self.c.screen.blit(shade, (0, 0))
             overlays = {
+                "confirm": lambda: draw_confirmation(self),
                 "controls": lambda: draw_controls(self),
                 "lab": lambda: draw_lab(self),
                 "schematic": lambda: schematic(self.c, self.level, self.back),
@@ -915,8 +976,9 @@ class Campaign:
         c = self.c
         c.box((940, 411, 322, 226), SEA, EDGE)
         if self.number:
-            stars(c, 1008, 439, 13, self.rating)
-            c.text(f"{len(self.wires)} wires  /  best {self.level.par}", 1065, 429, 15)
+            stars(c, 1008, 439, 13, 3 - self.hints)
+            count = len(self.wires)
+            c.text(f"{count} wire" + ("" if count == 1 else "s") + " placed", 1065, 429, 15)
             if self.hints < 2:
                 c.button((956, 465, 290, 36), "Ask for a hint   •   −1 star", self.hint, GOLD, INK)
             elif self.level.networks and self.number < FIRST_LAB:
@@ -974,15 +1036,9 @@ class Campaign:
                 text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, self.live.actual))
             c.text(text, 955, 559, 15, FOAM, width=296)
             c.button((956, 587, 290, 34), "Truth table  /  live test", self.open_reference)
-        c.button((940, 649, 322, 48), "Check for shorts", self.check_shorts, TILE, WHITE)
+        c.button((940, 649, 322, 48), "Check circuit   >", self.check, MINT, INK)
         if self.ready:
-            c.button(
-                (940, 712, 322, 51),
-                "Finish level    >" if self.number else "Finish tutorial    >",
-                self.check,
-                MINT,
-                INK,
-            )
+            center(c, "Press Enter to test your circuit", (1101, 738), 16, FOAM)
             return
         if step:
             if step.number in (3, 4):
@@ -1043,7 +1099,9 @@ class Campaign:
         final = self.number == 20
         note = "Perfect wiring!"
         if self.rating < 3:
-            note = f"Try {self.level.par} wires and no hints for all three stars."
+            note = "Try fewer wires and no hints for three stars."
+            if len(self.wires) <= self.level.par:
+                note = "Try again without hints for three stars."
         if not self.number:
             note = "You're ready for the pier. Let's light our first LED."
         elif final:

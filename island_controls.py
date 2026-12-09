@@ -83,7 +83,7 @@ def draw_controls(g):
         ),
         (
             "Edit and check",
-            "Pick a color before wiring, or click a wire to recolor it. Right-click a wire to remove it. Esc cancels a selection. Undo reverses an edit. Use Check for shorts to find faults.",
+            "Pick a color before wiring, or click a wire to recolor it. Right-click a wire to remove it. Esc cancels a selection. Undo reverses an edit. Choose Check circuit to trace your wiring and find faults.",
         ),
     )
     for i, (title, text) in enumerate(sections):
@@ -94,7 +94,7 @@ def draw_controls(g):
     stars(c, 183, 678, 18, 3)
     wrap(
         c,
-        "On scored levels, each new hint costs one star. Extra wires cost half a star in total. Finish for at least one star. This guide and short checks are free.",
+        "Circuit checks are free. The shortest solution finishes automatically. Extra wires cost half a star in total. Each hint costs one star. You always earn at least one star for finishing.",
         (266, 656, 880, 49),
         17,
         FOAM,

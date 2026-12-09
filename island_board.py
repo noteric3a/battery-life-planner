@@ -1,7 +1,9 @@
 """Rendering and hit testing share one scaled copy of the planner breadboard."""
 
+from bisect import bisect_left
 from functools import cache, lru_cache
-from itertools import pairwise
+from itertools import accumulate, pairwise
+from math import dist
 
 import pygame as pg
 
@@ -151,6 +153,8 @@ def draw_board(g, targets):
             pg.draw.circle(screen, col, (34, y), 10)
             center(c, name, (34, y), 15)
     hover = contact(g.pointer, page)
+    if g.mode == "flow":
+        hover, targets = None, ()
     traced = {g.circuit.net(h) for h in (hover, g.start) if h}
     for pt, col, row in dots():
         h = hole(page, col, row)
@@ -175,7 +179,9 @@ def draw_board(g, targets):
         y += 6 if y < 390 else -6
         if len(m.pins) == 8:
             x -= 12
-        if g.moving == i or rect.collidepoint(g.pointer) or card(g, i).collidepoint(g.pointer):
+        if g.mode == "play" and (
+            g.moving == i or rect.collidepoint(g.pointer) or card(g, i).collidepoint(g.pointer)
+        ):
             pg.draw.rect(screen, "#e99413", rect.inflate(1, 7), 2, border_radius=5)
         for p in m.pins:
             pt = point(g.pins[p])
@@ -224,12 +230,67 @@ def draw_board(g, targets):
         center(c, sign, base, 16, WHITE)
 
 
+@lru_cache(maxsize=512)
+def arc_lengths(path):
+    """Travel at a constant speed even around the steep ends of a jumper."""
+    return tuple(accumulate((dist(a, b) for a, b in pairwise(path)), initial=0))
+
+
+@cache
+def spark(charge, edge):
+    image = pg.Surface((39, 39), pg.SRCALPHA)
+    rgb = pg.Color(charge)[:3]
+    for r, alpha in ((19, 45), (15, 90), (12, 155)):
+        pg.draw.circle(image, (*rgb, alpha), (19, 19), r)
+    for r, ink in ((10, edge), (8, charge), (5, "white")):
+        pg.draw.circle(image, ink, (19, 19), r)
+    return image
+
+
+def draw_current(screen, path, progress, color, low):
+    if progress <= 0:
+        return
+    charge = "#40e9ff" if low else "#ffce29"
+    edge = "#075383" if low else "#924808"
+    lengths = arc_lengths(path)
+    distance = lengths[-1] * min(1, progress)
+
+    def at(d):
+        i = bisect_left(lengths, d)
+        f = (d - lengths[i - 1]) / (lengths[i] - lengths[i - 1])
+        pos = pg.Vector2(path[i - 1]).lerp(path[i], f)
+        return i, (round(pos.x), round(pos.y))
+
+    i, head = at(distance)
+    lit = path[:i] + (head,)
+    for width, ink in ((11, edge), (9, charge), (5, color)):
+        pg.draw.lines(screen, ink, False, lit, width)
+    if progress >= 1:
+        return
+    for lag, radius in ((44, 2), (29, 3), (15, 4)):
+        if distance > lag:
+            _, pt = at(distance - lag)
+            pg.draw.circle(screen, charge, pt, radius + 1)
+            pg.draw.circle(screen, "white", pt, radius)
+    packet = spark(charge, edge)
+    screen.blit(packet, packet.get_rect(center=head))
+
+
 def draw_wires(g):
     c = g.c
     screen = c.screen
     page = g.page
-    hovered = wire_at(g, g.pointer)
-    for w, path in sorted(paths(g).items(), key=lambda item: item[0] in (hovered, g.selected)):
+    flow = g.flow if g.mode == "flow" else None
+    hovered = None if flow else wire_at(g, g.pointer)
+
+    def priority(item):
+        wire = item[0]
+        if flow and wire in flow.wires:
+            stage = flow.wires[wire][1]
+            return stage + 1 if g.flow_phase >= stage else 0
+        return wire in (hovered, g.selected)
+
+    for w, path in sorted(paths(g).items(), key=priority):
         col = wire_color(g, w)
         pg.draw.lines(
             screen,
@@ -239,6 +300,16 @@ def draw_wires(g):
             9 if w in (g.selected, hovered) else 7,
         )
         pg.draw.lines(screen, col, False, path, 5)
+        if flow and w in flow.wires:
+            source, stage = flow.wires[w]
+            progress = g.flow_phase - stage
+            # The local stub always runs from its hole toward the other board's badge.
+            outward = source == w[0]
+            if w[0][1] != w[1][1]:
+                outward = source[1] == page
+                progress = progress * 2 - int(not outward)
+            trail = tuple(path if outward else reversed(path))
+            draw_current(screen, trail, 1 if c.reduced_motion else progress, col, w in flow.low)
         if w[0][1] != w[1][1]:
             other = next(e for e in w if e[1] != page)
             pg.draw.circle(screen, INK, path[-1], 12)

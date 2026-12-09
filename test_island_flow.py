@@ -1,0 +1,96 @@
+"""Regression tests for Check playback, independent of the graphics clock."""
+
+import unittest
+
+from island_circuit import Circuit, pin_holes
+from island_flow import trace
+from island_labs import ALL_LEVELS
+from test_island import BUILDS, build
+from wiring import hole, normalized_wire
+
+
+def board(index, plan=None, *, alternate=False, switch_open=False):
+    lesson = ALL_LEVELS[index]
+    pins = pin_holes(lesson, range(len(lesson.modules)))
+    wires = build(pins, plan or BUILDS[index], alternate)
+    return Circuit(lesson, pins, wires, switch_open)
+
+
+class FlowTests(unittest.TestCase):
+    def test_all_builds_and_live_states(self):
+        for index in range(len(ALL_LEVELS)):
+            for alternate in (False, True):
+                circuit = board(index, alternate=alternate)
+                for row in circuit.rows or [None]:
+                    with self.subTest(level=index, alternate=alternate, inputs=row and row.inputs):
+                        flow = trace(circuit, row)
+                        self.assertEqual(set(flow.leds), (row or circuit).lit)
+                        self.assertLessEqual(flow.low, flow.wires.keys())
+                        self.assertEqual({s for _, s in flow.wires.values()}, set(range(flow.stages)))
+                        for wire, (start, _) in flow.wires.items():
+                            self.assertIn(wire, circuit.wires)
+                            self.assertIn(start, wire)
+
+    def test_free_strips_detour_and_unused_leads(self):
+        circuit = board(0, alternate=True)
+        _, second, last = circuit.wires
+        pins = circuit.pins
+        via_in, via_out = hole(2, 10, 9), hole(2, 10, 5)
+        first = normalized_wire(pins["+"], via_in)
+        onward = normalized_wire(via_out, pins["R1"])
+        dead_end = normalized_wire(via_out, hole(2, 4, 8))
+        wires = [dead_end, last, second, onward, first]
+        flow = trace(Circuit(circuit.lesson, pins, wires))
+        self.assertEqual(flow.wires[first], (pins["+"], 0))
+        self.assertEqual(flow.wires[onward], (via_out, 1))
+        self.assertEqual(flow.wires[second][1], 2)
+        self.assertEqual(flow.wires[last][1], 3)
+        self.assertEqual(flow.leds, {"A": 3})
+        self.assertNotIn(dead_end, flow.wires)
+
+    def test_parallel_paths_and_incomplete_branch(self):
+        both = board(4)
+        flow = trace(both)
+        self.assertEqual(flow.leds, {"A1": 2, "A2": 2})
+        self.assertEqual(flow.stages, 3)
+        one = trace(Circuit(both.lesson, both.pins, both.wires[:-1]))
+        self.assertEqual(one.leds, {"A1": 2})
+        self.assertEqual(len(one.wires), 3)
+
+    def test_open_switch_short_reversed_or_bare_led_stay_dark(self):
+        for circuit in (
+            board(3, switch_open=True),
+            board(0, "+ R1, R2 A, K -, + -"),
+            board(0, "+ R1, R2 K, A -"),
+            board(0, "+ A, K -"),
+            board(0, "+ R1, R2 A"),
+        ):
+            flow = trace(circuit)
+            self.assertFalse(flow.wires)
+            self.assertFalse(flow.leds)
+            self.assertGreaterEqual(flow.stages, 1)
+
+    def test_inverter_waits_for_input_and_follows_selected_row(self):
+        circuit = board(7)
+        lit = trace(circuit, circuit.rows[0])
+        self.assertEqual(lit.low, {circuit.wires[0]})
+        self.assertEqual(lit.wires[circuit.wires[1]], (circuit.pins["N"], 1))
+        self.assertEqual(lit.leds, {"L": 2})
+        dark = trace(circuit, circuit.rows[1])
+        self.assertFalse(dark.leds)
+        self.assertFalse(dark.low)
+        self.assertEqual(set(dark.wires), {circuit.wires[0]})
+
+    def test_balanced_bridge_and_meter_do_not_draw_current(self):
+        circuit = board(24)
+        flow = trace(circuit)
+        for wire in build(circuit.pins, "R2 F1 M, U2 F2"):
+            self.assertNotIn(wire, flow.wires)
+        self.assertEqual(len(flow.wires), 6)
+
+    def test_wave_can_sink_or_source_on_an_unfinished_mixer(self):
+        circuit = board(23, "W T1, T2 U2, U1 -")
+        lead = circuit.wires[0]
+        self.assertEqual(trace(circuit, time=1).wires[lead], (circuit.pins["W"], 0))
+        self.assertEqual(trace(circuit, time=3).wires[lead], (circuit.pins["T1"], 2))
+        self.assertFalse(trace(circuit, time=0).wires)
