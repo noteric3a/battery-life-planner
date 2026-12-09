@@ -1076,7 +1076,7 @@ class Campaign(BoardEditor):
             draw_scope(self)
         self.view.draw(c.screen)
         if self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
-            image = board.icon(self, self.level.modules[self.moving], 2)
+            image = board.icon(self, self.level.modules[self.moving], 2, vertical=self.vertical_placement)
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode == "play" and self.indication:
             target, since, _ = self.indication

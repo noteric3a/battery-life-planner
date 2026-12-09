@@ -13,6 +13,9 @@ from battery_quest.island.island_flow import trace
 from battery_quest.island.island_view import BoardView
 
 
+ROTATE_RESISTOR = pg.Rect(606, 679, 123, 30)
+
+
 class BoardEditor:
     """Handle part placement, wire gestures and editing history on the game board."""
 
@@ -88,6 +91,7 @@ class BoardEditor:
     def reset_tools(self):
         """Cancel pending edits, probes and fault highlights without changing the build."""
         self.start = self.selected = self.moving = None
+        self.vertical_placement = None  # A replacement can inherit the part's orientation.
         self.tips = None
         self.cancel_tip()
         self.manual_reading = None
@@ -217,7 +221,8 @@ class BoardEditor:
 
     def drop_at(self, pos):
         """Use one snap rule for pointer previews, card clicks and drag releases."""
-        return board.slot_at(pos, self.page, self.placement_part(self.moving))
+        part = self.placement_part(self.moving)
+        return board.slot_at(pos, self.page, part, vertical=self.vertical_placement)
 
     def occupying_part(self, i, slot):
         """Find another component whose contacts or body would overlap this one."""
@@ -234,9 +239,23 @@ class BoardEditor:
         """Start moving a part and reveal a possible landing spot."""
         self.reset_tools()
         self.moving = i
+        self.vertical_placement = board.is_vertical(self.slots[i])
         self.drag = self.pointer
         if not board.BOARD.collidepoint(self.pointer):
             self.show_landing_slot()
+
+    @property
+    def can_rotate_resistor(self):
+        """Make the rotation control available while a resistor is being placed."""
+        return self.moving is not None and bool(self.placement_part(self.moving).ohms)
+
+    def rotate_resistor(self):
+        """Turn the placement preview by a quarter turn without editing the board."""
+        if self.can_rotate_resistor:
+            self.vertical_placement = not self.vertical_placement
+            self.alert = False
+            self.message = ""
+            self.indication = None
 
     def show_landing_slot(self, swaps=()):
         """At rail-level zoom a library card can otherwise have no visible target."""
@@ -247,7 +266,7 @@ class BoardEditor:
         if any(crop.contains(rect) for rect in choices):
             return
         part = self.placement_part(self.moving)
-        for slot in board.positions(part, self.page):
+        for slot in board.positions(part, self.page, vertical=self.vertical_placement):
             rect = board.block(slot)
             if slot not in self.slots and self.available(self.moving, slot):
                 if crop.contains(rect):
@@ -599,6 +618,13 @@ class BoardEditor:
             self.view.controls(c)
             if not self.alert and pg.Rect(745, 680, 172, 29).collidepoint(self.pointer):
                 status = "Scroll to zoom. Drag with the middle button or Space to pan. Fit resets the view."
+        if self.can_rotate_resistor:
+            c.button(ROTATE_RESISTOR, "Rotate   R", self.rotate_resistor)
+            width = min(width, ROTATE_RESISTOR.left - 42)
+            if not self.alert and board.is_vertical(slot := self.drop_at(self.pointer)):
+                a, b = board.module_holes(self.placement_part(self.moving), slot)
+                if strip(a) == strip(b):
+                    status = "Both leads share one strip here. Cross the center gap to separate them."
         color = RED if self.alert else WHITE
         if font(16).size(status)[0] > width:
             status = status.replace("    •    ", "  •  ")
@@ -617,6 +643,8 @@ class BoardEditor:
                 self.put_back(self.moving)
             else:
                 self.remove(self.selected)
+        elif event.key == pg.K_r:
+            self.rotate_resistor()
         elif event.key == pg.K_RETURN:
             self.check()
 
