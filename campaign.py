@@ -16,21 +16,42 @@ from island_art import (
     STOPS,
     SUN,
     center,
+    ferry,
     finn,
     schematic,
     stars,
     trail,
     wrap,
 )
-from island_circuit import Circuit, pin_holes, score
+from island_circuit import SLOTS, Circuit, pin_holes, score
 from island_guide import Example, draw_datasheet, draw_lesson
+from island_lab_view import draw_lab, draw_scope
+from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from island_levels import LESSONS
+from island_meter import FINDINGS, LIVE, PROBES, Probe, meter, readout
+from island_story import Story
+from island_trials import TRIALS, observe
 from wiring import normalized_wire, strip
+
+ROUTES = (
+    tuple(range(7)) + tuple(range(FIRST_LAB, len(ALL_LEVELS))),
+    tuple(range(7, 15)),
+    tuple(range(15, 21)),
+)
+WORLDS = ("The pier", "Logic Lagoon", "Chip Cove")
+
+
+def stop_name(i):
+    if i >= FIRST_LAB:
+        return f"Pier lab {i - FIRST_LAB + 1}"
+    return f"Level {i}" if i else "Tutorial"
 
 
 def chapter(i):
     if not i:
         return "Tutorial"
+    if i >= FIRST_LAB:
+        return f"Pier lab   /   {i - FIRST_LAB + 1}"
     if i <= 6:
         return "01   /   Pier basics"
     if i <= 14:
@@ -53,6 +74,12 @@ def progress(path):
         if type(value) not in (float, int) or value not in ((0,) if i == 0 else (1, 1.5, 2, 2.5, 3)):
             break
         result[i] = value
+    if 6 in result:
+        for i in range(FIRST_LAB, len(ALL_LEVELS)):
+            value = data.get(str(i))
+            if type(value) not in (float, int) or value not in (1, 1.5, 2, 2.5, 3):
+                break
+            result[i] = value
     return result
 
 
@@ -72,7 +99,23 @@ class Campaign:
 
     @property
     def current(self):
-        return min(len(self.best), len(LESSONS) - 1)
+        return next((i for i in range(len(LESSONS)) if i not in self.best), 20)
+
+    def unlocked(self, i):
+        if i >= FIRST_LAB:
+            return (6 if i == FIRST_LAB else i - 1) in self.best
+        return i <= self.current
+
+    def region(self, i):
+        if i >= FIRST_LAB or i <= 6:
+            return 0
+        return 1 if i <= 14 else 2
+
+    def visit(self, region):
+        self.world = region
+        route = ROUTES[region]
+        self.focus = next((i for i in route if i not in self.best), route[-1])
+        self.c.targets.clear()
 
     @property
     def now(self):
@@ -81,12 +124,15 @@ class Campaign:
     def show_map(self):
         self.reset_tools()
         self.mode = "map"
-        self.focus = self.current
+        self.focus = self.number if self.number is not None and not self.won else self.current
+        if self.number is not None and self.number >= FIRST_LAB:
+            self.focus = min(self.number + int(self.won), len(ALL_LEVELS) - 1)
+        self.world = self.region(self.focus)
         self.c.targets.clear()
 
     def choose(self, i):
         self.focus = i
-        if i > self.current:
+        if not self.unlocked(i):
             return
         if i == self.number and not self.won:
             self.mode = "play"
@@ -94,19 +140,30 @@ class Campaign:
             return
         self.begin(i)
         if i not in self.best:
+            self.tell(self.teach)
+        elif i >= FIRST_LAB:
             self.teach()
+
+    def tell(self, after=None, kind="intro"):
+        self.mode = "story"
+        self.story = Story(self, after or self.return_to_board, kind)
+        self.c.targets.clear()
+
+    def return_to_board(self):
+        self.mode = "play"
+        self.c.targets.clear()
 
     def begin(self, i):
         self.c.targets.clear()
         self.number = i
-        self.level = LESSONS[i]
+        self.level = ALL_LEVELS[i]
         self.mode = "play"
         self.won = False
-        self.installing = i == 0
         self.switch_open = False
         count = len(self.level.modules)
-        self.slots = [1, 6, 2][:count] if count <= 3 else list(range(count))
+        self.slots = [None] * count
         self.wires = {}
+        self.repair = None
         self.pages = 1
         self.page = 0
         self.hints = 0
@@ -119,7 +176,11 @@ class Campaign:
         self.jump_until = self.time + 0.7
 
     def teach(self):
-        self.example = Example(self.level)
+        if self.number >= FIRST_LAB:
+            self.mode = "lab"
+            self.c.targets.clear()
+            return
+        self.example = Example(self.level, self.number)
         self.mode = "lesson"
         self.c.targets.clear()
 
@@ -135,16 +196,92 @@ class Campaign:
 
     def reset_tools(self):
         self.start = self.selected = self.moving = None
+        self.tips = None
+        self.manual_reading = None
         self.drag = None
         self.message = ""
         self.alert = False
 
-    def update(self):
+    @property
+    def installing(self):
+        return None in self.slots
+
+    @property
+    def can_repair(self):
+        return (
+            self.number >= FIRST_LAB
+            and not self.repair
+            and not self.wires
+            and self.pages == 1
+            and all(slot is None for slot in self.slots)
+        )
+
+    def start_repair(self):
+        if not self.can_repair:
+            return
+        self.record()
+        self.reset_tools()
+        self.repair = REPAIRS[self.number - FIRST_LAB]
+        self.slots = list(self.repair.slots)
+        self.wires = self.repair.wires(self.level)
+        self.update()
+        self.return_to_board()
+
+    @property
+    def trial(self):
+        steps = TRIALS.get(self.number, ())
+        return steps[self.stage] if self.stage < len(steps) else None
+
+    @property
+    def ready(self):
+        return not self.circuit.error and not self.trial and self.measured == len(self.probes) - 1
+
+    @property
+    def probes(self):
+        return PROBES.get(self.number, (LIVE,))
+
+    def move_probes(self):
+        self.reset_tools()
+        self.probe_index = (self.probe_index + 1) % len(self.probes)
+        if not self.circuit.error and self.probe_index == self.measured + 1:
+            self.measured = self.probe_index
+        self.reading = meter(self.circuit, self.probes[self.probe_index])
+
+    def toggle_meter(self):
+        active = self.tips is not None
+        self.reset_tools()
+        if not active:
+            self.tips = []
+
+    def touch_meter(self, h):
+        if len(self.tips) == 2:
+            self.tips.clear()
+            self.manual_reading = None
+        self.tips.append(h)
+        if len(self.tips) != 2:
+            return
+        probe = Probe("Hand meter", *self.tips)
+        self.manual_reading = meter(self.circuit, probe)
+        if self.circuit.error or self.measured + 1 >= len(self.probes):
+            return
+        target = self.probes[self.measured + 1]
+        if target.phase is None and target.terminals(self.circuit) == probe.terminals(self.circuit):
+            self.measured += 1
+            self.probe_index = self.measured
+            self.reading = self.manual_reading
+
+    def update(self, edited=True):
+        if edited:
+            self.stage = 0
+            self.probe_index = self.measured = 0
         self.pins = pin_holes(self.level, self.slots)
-        self.circuit = Circuit(self.level, self.pins, self.wires)
+        self.circuit = Circuit(self.level, self.pins, self.wires, self.switch_open)
+        self.reading = meter(self.circuit, self.probes[self.probe_index])
+        if edited:
+            observe(self)
 
     def snapshot(self):
-        return self.wires.copy(), self.slots.copy(), self.pages, self.page
+        return self.wires.copy(), self.slots.copy(), self.pages, self.page, self.repair
 
     def record(self):
         self.past.append(self.snapshot())
@@ -157,7 +294,7 @@ class Campaign:
             self.message = "No more changes in that direction."
             return
         dst.append(self.snapshot())
-        self.wires, self.slots, self.pages, self.page = src.pop()
+        self.wires, self.slots, self.pages, self.page, self.repair = src.pop()
         self.update()
 
     def set_page(self, page):
@@ -205,48 +342,132 @@ class Campaign:
         self.update()
         if strip(start) == strip(h):
             self.message = "These holes share a strip already. Undo to save a jumper."
-        if self.circuit.error.startswith("Short"):
-            self.message = self.circuit.error
-            self.alert = True
 
-    def relocate(self, slot):
-        if self.moving is None:
-            return
-        if slot in self.slots:
-            self.reset_tools()
+    def check_shorts(self):
+        self.reset_tools()
+        fault = self.circuit.short
+        bare = self.circuit.unprotected.union(*(r.unprotected for r in self.circuit.rows))
+        if bare and not fault:
+            fault = (
+                "No direct short. LED "
+                + ", ".join(sorted(bare))
+                + " has a path with no resistor. Add one in series."
+            )
+        self.message = fault or "No short detected. The supply rails and signal outputs are separate."
+        self.alert = bool(fault)
+
+    def footprint(self, i, slot):
+        if len(self.level.modules[i].pins) == 8:
+            return {slot, slot + 6}
+        return {slot}
+
+    def available(self, i, slot):
+        if slot is None:
+            return False
+        if len(self.level.modules[i].pins) == 8 and slot % SLOTS >= 6:
+            return False
+        used = set()
+        for j, other in enumerate(self.slots):
+            if j != i and other is not None:
+                used.update(self.footprint(j, other))
+        return self.footprint(i, slot).isdisjoint(used)
+
+    def place_all(self):
+        if not self.installing:
             return
         self.record()
-        self.slots[self.moving] = slot
         self.reset_tools()
+        for i, slot in enumerate(self.slots):
+            if slot is not None:
+                continue
+            for local in (1, 4, 7, 10, 2, 9, 0, 5, 6, 11, 3, 8):
+                candidate = self.page * SLOTS + local
+                if self.available(i, candidate):
+                    self.slots[i] = candidate
+                    break
         self.update()
-        self.message = "Module moved. Jumpers stay in their original holes."
+        self.message = ""
+        if self.installing:
+            self.message = "Leave two opposite slots free for the eight-pin chip, or add a board."
+
+    def pick_part(self, i):
+        self.reset_tools()
+        self.moving = i
+        self.drag = self.pointer
+
+    def put_back(self, i):
+        self.reset_tools()
+        if self.slots[i] is None:
+            return
+        self.record()
+        self.slots[i] = None
+        self.update()
+        self.message = "Part returned to the inventory. Jumpers stay in their holes."
+
+    def relocate(self, slot):
+        i = self.moving
+        if i is None:
+            return
+        if len(self.level.modules[i].pins) == 8 and slot % SLOTS >= 6:
+            slot -= 6
+        if not self.available(i, slot):
+            self.message = "That spot is taken. Pick a green slot or press Esc."
+            self.alert = True
+            return
+        moved = self.slots[i] is not None
+        if self.slots[i] != slot:
+            self.record()
+            self.slots[i] = slot
+            self.update()
+        self.reset_tools()
+        if moved:
+            self.message = "Part moved. Jumpers stay in their original holes."
+
+    def tutorial_pair(self):
+        if self.installing or self.number or not self.circuit.error:
+            return ()
+        nodes = self.circuit.nodes
+        paths = (
+            [pair for pair in plan if nodes[pair[0]] != nodes[pair[1]]] for plan in self.level.networks
+        )
+        missing = min(paths, key=len)
+        if not missing:
+            return ()
+        if self.start:
+            source = self.circuit.net(self.start)
+            for a, b in missing:
+                if source in (nodes[a], nodes[b]):
+                    return (a, b) if nodes[a] == source else (b, a)
+        return missing[0]
 
     def tutorial_targets(self):
-        if self.installing or self.number or not self.circuit.error:
+        pair = self.tutorial_pair()
+        if not pair:
             return set()
-        target = (
-            "+" if self.start is None or self.circuit.net(self.start) != self.circuit.nodes["+"] else "L"
-        )
-        return {strip(self.pins[target])}
+        index = int(bool(self.start and self.circuit.net(self.start) == self.circuit.nodes[pair[0]]))
+        return {strip(self.pins[pair[index]])}
 
     def speech(self):
-        if self.installing:
-            return "I'm Finn! A storm cut power to the lighthouse. First, click any green slot to plug in our dock lamp. Its return is already connected."
         if self.shown_hint:
             return self.level.hints[self.shown_hint - 1]
+        if self.number in FINDINGS and self.ready:
+            return FINDINGS[self.number]
+        if self.tips is not None:
+            return "The meter subtracts black from red. Swap the two tips to reverse the sign. A floating contact has no voltage reference."
+        if self.repair and self.circuit.error:
+            return self.repair.symptom
         if self.number:
             return self.level.dialogue
-        if not self.circuit.error:
-            return "The lamp is on! The top rail runs sideways. Each numbered strip links five holes vertically. Click Check circuit to finish."
-        if self.start:
-            if self.circuit.net(self.start) == self.circuit.nodes["+"]:
-                return "Now click L or a hole in its gold strip. The other lamp lead is already grounded. The center gap separates the two banks."
-            if self.circuit.net(self.start) == self.circuit.nodes["L"]:
-                return "Starting at the lamp works too! Click any gold ring on the top red rail to finish the wire."
-            return "Start on the top red rail. Press Esc to cancel this end, then try a gold ring."
-        if self.wires:
-            return "That didn't reach L. Right-click the wire to remove it, or click Undo. Start on the top red rail."
-        return "The red rail runs sideways. Click any gold ring on it to start your first wire. Pick a color below the board if you like."
+        if self.installing:
+            return "Choose each part on the right, then click a green slot. Place all plugs them in for you. You'll do the wiring."
+        if self.ready:
+            return "The LED is glowing! Each group of five holes shares a strip. Choose Finish tutorial to open the pier."
+        if self.circuit.short or not self.tutorial_pair():
+            return "Try Check for shorts. Undo an extra wire or clear the wires to try again."
+        a, b = self.tutorial_pair()
+        if self.start and self.circuit.net(self.start) != self.circuit.nodes[a]:
+            return "Press Esc to let go of that wire. Click a gold ring to start again."
+        return f"Click {a} and then {b}. The gold rings mark holes that share the same connection. A is the LED's positive leg and K is its return."
 
     def review(self, direction):
         self.shown_hint = (self.shown_hint + direction) % (self.hints + 1)
@@ -254,7 +475,7 @@ class Campaign:
     def hint(self):
         self.hints = min(2, self.hints + 1)
         self.shown_hint = self.hints
-        self.jump_until = self.time + 0.7
+        self.tell(kind="hint")
         self.message = ""
         self.alert = False
 
@@ -269,12 +490,13 @@ class Campaign:
         return self.circuit.rows[int("".join(map(str, self.bits.values())), 2)]
 
     def is_lit(self, pin):
-        if self.level.networks:
-            return not self.circuit.error and not self.switch_open
-        return self.live is not None and self.live.levels.get(pin) == 1
+        return pin in (self.live or self.circuit).lit
 
     def toggle(self, pin):
         self.bits[pin] ^= 1
+        self.alert = False
+        self.message = ""
+        observe(self)
 
     def tick(self):
         if self.live is None:
@@ -287,15 +509,13 @@ class Campaign:
             return
         for p in state:
             self.bits[p] = levels["D" + p[1:]]
+        self.alert = False
         self.message = "Tick! The flip-flops captured their D inputs together."
+        observe(self, tick=True)
 
     def check(self):
-        if self.installing:
-            self.message = "Plug in the lamp first. Click any green slot."
-            return
-        if self.circuit.error:
-            self.alert = True
-            self.message = self.circuit.error
+        if not self.ready:
+            self.check_shorts()
             return
         self.reset_tools()
         self.won = True
@@ -313,41 +533,40 @@ class Campaign:
             self.save_error = "Progress is in memory. Could not write the save file."
 
     def handle_board(self, pos, button):
-        slot = next(
-            (s for s in range(self.page * 8, self.page * 8 + 8) if board.block(s).collidepoint(pos)), None
-        )
-        if self.installing:
-            if slot is not None and button == 1:
-                self.slots = [slot]
-                self.installing = False
+        if self.tips is not None:
+            h = board.contact(pos, self.page)
+            if button == 3:
                 self.reset_tools()
-                self.update()
+            elif h is not None and board.part_at(self, pos) is None:
+                self.touch_meter(h)
             return
+        i = board.part_at(self, pos)
         wire = board.wire_at(self, pos)
         if button == 3:
             if self.start or self.moving is not None:
                 self.reset_tools()
+            elif i is not None:
+                self.put_back(i)
             else:
                 self.remove(wire)
             return
-        if self.moving is not None and slot is not None:
-            self.relocate(slot)
+        if self.moving is not None:
+            slot = board.slot_at(pos, self.page, True)
+            if slot is not None:
+                self.relocate(slot)
             return
         h = board.contact(pos, self.page)
         if wire and pg.key.get_mods() & pg.KMOD_SHIFT:
             self.reset_tools()
             self.selected = wire
             return
-        if slot in self.slots and self.start:
+        if i is not None and self.start:
+            self.message = "That's the part body. Click a round pin or any exposed hole in its strip."
             self.alert = True
-            self.message = "That is a module title. Click a round pin or an exposed hole on its strip."
             return
-        if slot in self.slots:
-            self.reset_tools()
-            self.moving = self.slots.index(slot)
-            self.drag = pos
+        if i is not None:
+            self.pick_part(i)
             return
-        self.moving = None
         if h and (
             self.start
             or not wire
@@ -361,13 +580,17 @@ class Campaign:
         self.selected = wire
 
     def back(self):
-        if self.mode == "map":
+        if self.mode == "story":
+            self.story.finish()
+        elif self.mode == "map":
             self.home()
         elif self.mode == "sheet":
             self.mode = self.sheet_return
-        elif self.mode in ("table", "schematic", "lesson"):
+        elif self.mode in ("table", "schematic", "lesson", "lab"):
             self.mode = "play"
-        elif self.mode == "play" and (self.start or self.selected or self.moving is not None):
+        elif self.mode == "play" and (
+            self.start or self.selected or self.moving is not None or self.tips is not None
+        ):
             self.reset_tools()
         else:
             self.show_map()
@@ -378,33 +601,41 @@ class Campaign:
             self.pointer = event.pos
             return
         if event.type == pg.KEYDOWN:
+            if self.mode == "story":
+                self.story.key(event.key)
+                return
             if event.key == pg.K_ESCAPE or (self.mode in ("lesson", "sheet") and event.key == pg.K_RETURN):
                 self.back()
             elif self.mode == "play":
                 if event.key == pg.K_z and event.mod & (pg.KMOD_CTRL | pg.KMOD_GUI):
                     self.history(bool(event.mod & pg.KMOD_SHIFT))
                 elif event.key in (pg.K_DELETE, pg.K_BACKSPACE):
-                    self.remove(self.selected)
+                    if self.moving is not None:
+                        self.put_back(self.moving)
+                    else:
+                        self.remove(self.selected)
                 elif event.key == pg.K_RETURN:
                     self.check()
             return
         if event.type == pg.MOUSEBUTTONUP and event.button == 1 and self.mode == "play" and self.drag:
-            slot = next(
-                (
-                    s
-                    for s in range(self.page * 8, self.page * 8 + 8)
-                    if board.block(s).collidepoint(event.pos)
-                ),
-                None,
-            )
-            if slot is not None and slot not in self.slots:
+            slot = board.slot_at(event.pos, self.page, True)
+            if slot is not None and self.moving is not None and self.drag != event.pos:
                 self.relocate(slot)
             self.drag = None
             return
         if event.type != pg.MOUSEBUTTONDOWN:
             return
         self.pointer = event.pos
-        if self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
+        if (
+            self.mode == "play"
+            and event.button in (1, 3)
+            and (i := board.card_at(self, event.pos)) is not None
+        ):
+            if event.button == 3:
+                self.put_back(i)
+            else:
+                self.pick_part(i)
+        elif self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
             self.handle_board(event.pos, event.button)
         elif event.button == 1:
             self.c.hit(event.pos)
@@ -412,17 +643,20 @@ class Campaign:
     def draw(self):
         self.c.targets.clear()
         self.c.screen.fill(DEEP)
-        if self.mode == "map":
+        if self.mode == "story":
+            self.story.draw()
+        elif self.mode == "map":
             self.draw_map()
         else:
             self.draw_level()
-        if self.mode in ("win", "table", "schematic", "lesson", "sheet"):
+        if self.mode in ("win", "table", "schematic", "lesson", "sheet", "lab"):
             self.c.targets.clear()
             shade = pg.Surface(self.c.screen.get_size(), pg.SRCALPHA)
             shade.fill((3, 13, 28, 193))
             self.c.screen.blit(shade, (0, 0))
             overlays = {
                 "win": self.draw_win,
+                "lab": lambda: draw_lab(self),
                 "schematic": lambda: schematic(self.c, self.level, self.back),
                 "table": self.draw_table,
                 "lesson": lambda: draw_lesson(self),
@@ -434,48 +668,47 @@ class Campaign:
     def draw_map(self):
         c = self.c
         c.text("SIGNAL ISLAND", 25, 23, 24, SUN, True)
-        c.text("Breadboard adventure", 405, 22, 19, FOAM)
-        star_count = sum(self.best.values())
-        c.text(
-            f"{max(0, len(self.best) - 1)} / 20 cleared     •     {star_count:g} / 60 stars",
-            738,
-            23,
-            17,
-            WHITE,
-        )
+        for j, name in enumerate(WORLDS):
+            c.button(
+                (374 + 168 * j, 14, 158, 40),
+                name,
+                partial(self.visit, j),
+                MINT if j == self.world else TILE,
+                INK if j == self.world else WHITE,
+            )
+        c.text(f"{sum(self.best.values()):g} / 75 stars", 942, 23, 17, WHITE)
         c.button((1147, 14, 110, 40), "Home", self.home)
-        trail(c, LESSONS, self.current, self.best, self.focus, self.now)
-        for i, (x, y) in enumerate(STOPS):
-            c.targets.append((pg.Rect(x - 56, y - 32, 112, 87), partial(self.choose, i)))
+        route = ROUTES[self.world]
+        trail(c, ALL_LEVELS, route, self.unlocked, self.best, self.focus, self.now, self.world)
+        for i in route:
+            x, y = STOPS[i]
+            c.targets.append((pg.Rect(x - 65, y - 32, 130, 87), partial(self.choose, i)))
+        if self.world == 0:
+            ferry(c, partial(self.visit, 1), self.unlocked(7), self.now)
         c.box((946, 70, 334, 714), SEA, EDGE)
         finn(c, 1113, 263, 206, self.now)
         center(c, "FINN", (1113, 293), 16, SUN, True)
         i = self.focus
         intro = "I'm Finn. Let's bring the lighthouse back to life! Start at the dock and follow the trail up the island."
-        if self.current:
+        if self.current or self.world:
             intro = (
-                "The beacon is back! Replay any stop to improve your stars."
-                if 20 in self.best
-                else "Follow the lit trail. Select a numbered stop to play, or replay a cleared stop for a better score."
-            )
+                "Take the ferry to Logic Lagoon after stop 6, or follow the gold trail for five extra labs. The lab drawings are free.",
+                "Welcome to Logic Lagoon! Try each gate with me before you wire it. The lighthouse crew needs eight signal circuits.",
+                "Power the chips, then give the beacon a memory. The last stop is our four-state lighthouse.",
+            )[self.world]
+        if 20 in self.best:
+            intro = "The lighthouse is back! Replay a stop for more stars, or head to the pier for five extra labs."
         wrap(c, intro, (972, 318, 285, 110), 17)
         c.box((968, 434, 291, 175), DEEP, EDGE)
         c.text(chapter(i), 985, 447, 15, FOAM)
-        c.text(LESSONS[i].title, 985, 481, 15, WHITE, True)
-        wrap(c, LESSONS[i].goal, (985, 510, 255, 92), 15, MUTED, 3)
-        if i > self.current:
-            center(
-                c,
-                "Finish the tutorial first" if not self.current else f"Clear level {i - 1} to unlock",
-                (1113, 650),
-                17,
-                SUN,
-            )
-            c.button(
-                (970, 691, 287, 44), "Back to current stop", lambda: setattr(self, "focus", self.current)
-            )
+        c.text(ALL_LEVELS[i].title, 985, 481, 15, WHITE, True)
+        wrap(c, ALL_LEVELS[i].goal, (985, 510, 255, 92), 15, MUTED, 3)
+        if not self.unlocked(i):
+            need = 6 if i == FIRST_LAB else i - 1
+            center(c, "Finish " + stop_name(need).lower() + " first", (1113, 650), 17, SUN)
+            c.button((970, 691, 287, 44), "Go to current stop", self.show_map)
         else:
-            label = "Play tutorial" if not i else f"Play level {i}"
+            label = "Play " + stop_name(i).lower()
             if i == self.number and not self.won:
                 label = "Resume"
             c.button((970, 624, 287, 49), label, partial(self.choose, i), MINT, INK)
@@ -487,64 +720,39 @@ class Campaign:
         c = self.c
         i = self.number
         c.button((18, 16, 98, 40), "< Map", self.show_map)
-        c.text(f"{i:02}   {self.level.title}" if i else "Tutorial   First jumper", 138, 27, 19, SUN, True)
-        c.button((618, 16, 148, 40), "Finn's lesson", self.teach)
+        lab = i >= FIRST_LAB
+        c.text(stop_name(i), 135, 13, 15, FOAM)
+        c.text(self.level.title, 135, 37, 17, SUN, True, width=358)
+        c.button((503, 16, 103, 40), "Story", self.tell)
+        c.button((618, 16, 148, 40), "Lab drawing" if lab else "Finn's lesson", self.teach)
         if self.level.inputs:
             c.button((776, 16, 147, 40), "Mini datasheet", self.datasheet, FOAM, INK)
+        if "M" in self.level.pins:
+            measuring = self.tips is not None
+            c.button(
+                (776, 16, 147, 40),
+                "Back to wiring" if measuring else "Probe holes",
+                self.toggle_meter,
+                GOLD if measuring else FOAM,
+                INK,
+            )
         c.box((18, 75, 905, 73), SEA, EDGE)
         c.text("GOAL", 35, 103, 16, MINT, True)
-        text = (
-            "Place the dock lamp on either side of the center gap." if self.installing else self.level.goal
-        )
-        wrap(c, text, (126, 89, 776, 52), 18)
+        goal = self.level.goal
+        if self.trial and not self.circuit.error:
+            goal = f"Try it   {self.stage + 1}/{len(TRIALS[i])}     {self.trial[1]}"
+        if not self.circuit.error and self.measured < len(self.probes) - 1:
+            goal = "Try the meter. " + self.probes[self.measured + 1].action + " and watch the reading."
+        wrap(c, goal, (126, 89, 776, 52), 18)
         board.draw_board(self)
-        self.draw_coach()
         self.draw_tools()
         self.draw_instruments()
-
-    def draw_coach(self):
-        c = self.c
-        c.box((940, 16, 322, 432), SEA, EDGE)
-        finn(c, 1101, 144, 144, self.now, self.time < self.jump_until)
-        center(
-            c,
-            "FINN" if not self.shown_hint else f"FINN  /  HINT {self.shown_hint}",
-            (1101, 169),
-            16,
-            SUN,
-            True,
-        )
-        if self.hints:
-            c.button((954, 151, 31, 29), "<", lambda: self.review(-1))
-            c.button((1216, 151, 31, 29), ">", lambda: self.review(1))
-        wrap(c, self.speech(), (960, 199, 281, 130), 17, WHITE, 4)
-        if self.number:
-            if self.hints < 2:
-                c.button((961, 342, 280, 38), "Hint from Finn  •  −1 star", self.hint, GOLD, INK)
-            elif self.level.networks:
-                c.button((961, 342, 280, 38), "View schematic", self.open_reference)
-            else:
-                center(c, "Both hints used", (1101, 362), 16, GOLD)
-            stars(c, 1009, 409, 13, self.rating)
-            c.text(f"{len(self.wires)} wires  /  best {self.level.par}", 1065, 400, 15, WHITE)
-        else:
-            wrap(
-                c,
-                "Practice is free. After this, use the fewest jumpers and no hints to earn all three stars.",
-                (960, 341, 278, 98),
-                16,
-                FOAM,
-            )
-        c.box((940, 462, 322, 237), SEA, EDGE)
-        if not self.installing:
-            c.button((940, 715, 322, 49), "Check circuit    >", self.check, MINT, INK)
+        board.inventory(self)
+        if "W" in self.level.pins:
+            draw_scope(self)
 
     def draw_tools(self):
         c = self.c
-        if self.installing:
-            c.box((18, 629, 905, 70), SEA, EDGE)
-            center(c, "Step 1    •    Click a green slot to place the dock lamp.", (470, 663), 18, SUN)
-            return
         c.button((18, 625, 76, 35), "Undo", self.history)
         c.button((101, 625, 76, 35), "Redo", partial(self.history, True))
         c.button((185, 625, 87, 35), "Clear", self.clear)
@@ -562,13 +770,38 @@ class Campaign:
         if self.selected:
             status = "Wire selected. Choose a color, press Delete to remove it or Esc to deselect."
         if self.moving is not None:
-            status = "Choose a green slot to move the module. The jumpers stay put. Esc cancels."
+            status = "Choose a green slot. Jumpers stay in their holes. Esc cancels."
         if self.alert and self.message:
             status = self.message
-        c.box((18, 679, 905, 47), SEA, EDGE)
-        c.text(status, 33, 692, 16, RED if self.alert else WHITE, width=875)
-        note = "Drag module titles to move them.  + adds a board.  Extra wires cost ½ star total.  Finish for at least 1 star."
-        c.text(note, 19, 744, 15, MUTED, width=905)
+        if self.installing and not (self.message or self.start or self.selected or self.moving is not None):
+            status = "Choose a part in the inventory or click Place all. You can wire any installed part."
+        if not self.alert and not self.start and self.moving is None:
+            h = board.contact(self.pointer, self.page)
+            idx = board.part_at(self, self.pointer)
+            if h and not self.message:
+                names = self.circuit.probe(h)
+                status = board.address(h) + "    •    " + ("   ·   ".join(names) or "Free strip")
+                if self.live and names:
+                    status += f"    •    Signal {self.live.levels.get(names[0], '?')}"
+            if idx is not None:
+                m = self.level.modules[idx]
+                status = f"{m.product or m.label}     •     {'   '.join(m.pins)}     •     Drag to move. Right-click to return."
+        if self.tips is not None:
+            prompt = (
+                "Click a hole for the red probe.",
+                "Now click a hole for the black probe.",
+                "Click another hole to start a new reading.",
+            )[len(self.tips)]
+            status = prompt + "    •    Esc returns to wiring."
+        c.box((18, 675, 905, 40), SEA, EDGE)
+        c.text(status, 32, 685, 16, RED if self.alert else WHITE, width=878)
+        c.box((18, 723, 905, 51), SEA, EDGE)
+        if self.hints:
+            c.button((25, 730, 31, 34), "<", lambda: self.review(-1))
+            c.button((879, 730, 31, 34), ">", lambda: self.review(1))
+        label = f"Tip {self.shown_hint}" if self.shown_hint else "Finn"
+        c.text(label, 63, 738, 15, SUN, True)
+        wrap(c, self.speech(), (129, 727, 743, 43), 15, WHITE, 2)
 
     def clear(self):
         self.reset_tools()
@@ -580,75 +813,101 @@ class Campaign:
 
     def draw_instruments(self):
         c = self.c
-        if self.installing:
-            center(c, "Inventory", (1100, 503), 16, FOAM)
-            icon = board.component_badge(self, self.level.modules[0])
-            c.screen.blit(pg.transform.scale_by(icon, 3), (1055, 542))
-            center(c, "Dock lamp   × 1", (1100, 640), 18)
-            return
-        h = board.contact(self.pointer, self.page)
-        probe = "Hover over a hole to probe"
-        if h:
-            names = self.circuit.probe(h)
-            probe = board.address(h) + "   " + (" · ".join(names) or "Free strip")
-            if self.live and names:
-                probe += f"  = {self.live.levels.get(names[0], '?')}"
-        c.text(probe, 956, 477, 15, FOAM, width=293)
+        c.box((940, 411, 322, 226), SEA, EDGE)
+        if self.number:
+            stars(c, 1008, 439, 13, self.rating)
+            c.text(f"{len(self.wires)} wires  /  best {self.level.par}", 1065, 429, 15)
+            if self.hints < 2:
+                c.button((956, 465, 290, 36), "Ask Finn for a hint   •   −1 star", self.hint, GOLD, INK)
+            elif self.level.networks and self.number < FIRST_LAB:
+                c.button((956, 465, 290, 36), "View schematic", self.open_reference)
+            else:
+                center(c, "Use < and > to review hints", (1101, 483), 15, GOLD)
+        else:
+            c.text("PRACTICE", 956, 432, 16, SUN, True)
+            wrap(
+                c,
+                "No stars at risk. The red rail is + and the blue rail is minus. Only the top rails on B1 supply power.",
+                (956, 470, 288, 106),
+                16,
+            )
         if self.level.networks:
-            ok = not self.circuit.error and not self.switch_open
-            pg.draw.circle(c.screen, MINT if ok else EDGE, (977, 544), 13)
-            c.text("Circuit complete" if ok else "Waiting for a path", 1005, 533, 17, WHITE)
             if self.number == 3:
                 c.button(
-                    (961, 589, 280, 36),
+                    (956, 537, 290, 41),
                     "Close switch" if self.switch_open else "Open switch",
                     self.flip_switch,
                 )
-                center(c, "Open breaks the current path.", (1101, 661), 15, MUTED)
-                return
-            if self.number == 5 and ok:
+                center(c, "An open switch leaves a gap.", (1101, 607), 15, FOAM)
+            elif self.number == 5 or self.number >= FIRST_LAB:
+                if self.tips is not None:
+                    text = ("Red probe first", "Black probe next", "Red minus black")[len(self.tips)]
+                    center(c, text, (1101, 527), 16, FOAM)
+                    reading = readout(self.manual_reading, self.now)
+                    if len(self.tips) == 2 and self.manual_reading is None:
+                        reading = "Short circuit" if self.circuit.short else "Floating contact"
+                    center(c, reading, (1101, 560), 18, MINT)
+                    c.button((956, 585, 290, 36), "Return to lab meter", self.toggle_meter)
+                elif "M" in self.level.pins:
+                    view = self.probes[self.probe_index]
+                    center(c, view.label, (1101, 527), 16, FOAM)
+                    center(c, readout(self.reading, self.now, view), (1101, 560), 19, MINT)
+                    if len(self.probes) > 1:
+                        next_view = self.probes[(self.probe_index + 1) % len(self.probes)]
+                        c.button((956, 585, 290, 36), next_view.action, self.move_probes)
+                else:
+                    center(c, "5 V  •  B1 top rails", (1101, 535), 16, FOAM)
+                    center(c, "A is positive. K is the return.", (1101, 588), 15, MUTED)
+            elif self.number:
                 wrap(
                     c,
-                    "M reads 50% of the supply. Each 1k resistor drops half the total voltage.",
-                    (958, 584, 286, 99),
+                    "The top rails on B1 supply power. Five holes in each column share a strip. The middle gap separates the two sides.",
+                    (956, 518, 290, 105),
                     16,
                     MUTED,
                 )
-                return
-            wrap(
-                c,
-                "Only the top rails on B1 have power. A–E share one strip per number. F–J share a separate strip.",
-                (958, 584, 286, 99),
-                16,
-                MUTED,
+        else:
+            for j, p in enumerate(k for k in self.bits if not k.startswith("Q")):
+                c.button(
+                    (956 + j * 76, 514, 68, 35),
+                    f"{p}   {self.bits[p]}",
+                    partial(self.toggle, p),
+                    MINT if self.bits[p] else TILE,
+                    INK if self.bits[p] else WHITE,
+                )
+            if "Q0" in self.bits:
+                c.button((1110, 514, 77, 35), "Tick", self.tick, GOLD, INK)
+            text = "Each LED needs a series resistor."
+            if self.live and not self.circuit.error:
+                text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, self.live.actual))
+            c.text(text, 955, 559, 15, FOAM, width=296)
+            c.button((956, 587, 290, 34), "Truth table  /  live test", self.open_reference)
+        c.button((940, 649, 322, 48), "Check for shorts", self.check_shorts, TILE, WHITE)
+        if self.ready:
+            c.button(
+                (940, 712, 322, 51),
+                "Finish level    >" if self.number else "Finish tutorial    >",
+                self.check,
+                MINT,
+                INK,
             )
             return
-        c.text("Amber sends  •  Blue receives", 956, 504, 15, MUTED)
-        for i, p in enumerate(k for k in self.bits if not k.startswith("Q")):
-            c.button(
-                (956 + i * 76, 539, 67, 34),
-                f"{p}  {self.bits[p]}",
-                partial(self.toggle, p),
-                MINT if self.bits[p] else TILE,
-                INK if self.bits[p] else WHITE,
-            )
-        if "Q0" in self.bits:
-            c.button((1110, 539, 77, 34), "Tick", self.tick, GOLD, INK)
-        values = self.live.actual if self.live else "?" * len(self.level.outputs)
-        c.text("  ".join(f"{p}={b}" for p, b in zip(self.level.outputs, values)), 956, 588, 16)
-        if self.live:
-            c.text(
-                "Target  " + "  ".join(self.live.target) + "   •   In  " + self.live.inputs,
-                956,
-                614,
-                15,
-                FOAM,
-            )
-        c.button((956, 646, 288, 35), "Truth table  /  live test", self.open_reference)
+        if self.installing:
+            text = "Place all the parts"
+        elif self.number >= FIRST_LAB:
+            text = "Try the meter above" if not self.circuit.error else "Lab drawing is free to open"
+        elif self.trial and not self.circuit.error:
+            text = "Try the goal above"
+        else:
+            text = "Use Finn's lesson for help"
+        center(c, text, (1101, 738), 16, FOAM)
 
     def flip_switch(self):
         self.switch_open = not self.switch_open
-        self.message = "Open switch. The LED is off." if self.switch_open else "Switch closed."
+        self.alert = False
+        self.message = ""
+        self.update(edited=False)
+        observe(self)
 
     def open_reference(self):
         self.mode = "schematic" if self.level.networks else "table"
@@ -676,7 +935,10 @@ class Campaign:
                 c.box((310, y - 14, 660, 30), EDGE)
             for x, value in ((419, row.inputs), (633, row.target), (866, row.actual)):
                 center(c, "    ".join(value), (x, y), 16, MINT if x == 866 and row.passed else WHITE)
-        center(c, "The highlighted row follows the switches and clock.", (640, 714), 15, MUTED)
+        if self.circuit.rows and self.circuit.error:
+            wrap(c, self.circuit.error, (315, 684, 648, 54), 15, GOLD)
+        elif self.circuit.rows:
+            center(c, "The highlighted row follows the switches and clock.", (640, 714), 15, MUTED)
 
     def draw_win(self):
         c = self.c
@@ -714,11 +976,25 @@ class Campaign:
             RED if self.save_error else MUTED,
         )
         c.button((356, 594, 136, 48), "Map", self.show_map)
-        c.button((509, 594, 136, 48), "Retry", partial(self.begin, self.number))
+        c.button((509, 594, 136, 48), "Retry", partial(self.choose, self.number))
+        caption = f"Level {self.number + 1}    >"
+        action = partial(self.choose, self.number + 1)
+        if final:
+            caption, action = "Finish adventure", partial(self.tell, self.show_map, "finale")
+        if self.number >= FIRST_LAB:
+            caption = f"Lab {self.number - FIRST_LAB + 2}    >"
+        if self.number == len(ALL_LEVELS) - 1:
+            caption, action = "Back to the pier", self.show_map
+        if self.number == 6:
+            c.button(
+                (362, 650, 555, 30),
+                "Or stay at the pier for five bonus labs",
+                partial(self.choose, FIRST_LAB),
+            )
         c.button(
             (662, 594, 258, 48),
-            "Finish adventure" if final else f"Level {self.number + 1}    >",
-            self.show_map if final else partial(self.choose, self.number + 1),
+            caption,
+            action,
             MINT,
             INK,
         )

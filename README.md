@@ -16,26 +16,32 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 ## Signal Island
 
-Choose **Play breadboard game** on the home screen. Finn, the shark in blue sneakers, needs help relighting a lighthouse. Click **Play tutorial**, try bridging the gap in Finn's example and choose **Go to board**. Place the lamp in a green slot and follow the highlighted holes. Completing the tutorial opens level 1. The game saves unlocked stops and best scores in `results/signal-island.json` separately from your planner board.
+Choose **Play breadboard game** on the home screen. Finn, a shark in three blue sneakers, needs your help bringing a ferry home. On the dock he shows you how five breadboard holes share a metal strip. Place a red LED and a resistor, follow the gold rings to connect the jumpers, and watch the LED light up. **Finish tutorial** opens the first challenge.
 
-![Signal Island map with a dotted route from the dock to the lighthouse](assets/signal-island.png)
+![The pier map with a main route and five optional labs](assets/signal-island.png)
 
-| Stops | What you build |
+| Destination | What you build |
 | --- | --- |
-| 1–6 · Pier basics | LED loops, a switched path, parallel branches and a voltage divider |
-| 7–14 · Logic Lagoon | Inversion, AND, OR, parity, a veto, a half adder and a selector |
-| 15–17 · Chip Cove | Powered MCU input and output circuits using the indicated program |
-| 18–20 · Memory Point | A stored bit, a gated toggle and a four-state lighthouse counter |
+| The pier · levels 1–6 | An LED loop, a switched lamp, independent parallel branches and a voltage divider |
+| The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
+| Logic Lagoon · levels 7–14 | A night light using NOT, a two-key AND lock, three-input gates, a half adder and a selector |
+| Chip Cove · levels 15–20 | A powered controller, a stored bit and a four-state lighthouse that can count or hold on a clock tick |
 
-Finn introduces each new level with a hands-on example. Try the controls or choose **I already know this 😒** to go straight to the challenge. Use **Finn's lesson** to revisit the example while wiring. Practice never changes your circuit or costs stars.
+After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold trail to the five pier labs. You can return to either route.
 
-On levels 7–20, open **Mini datasheet** from the lesson or the board. Click a module row to see its pinout and behavior. The highlighted truth table row follows the example or your board's inputs and stored bits. The single-page sheet uses the game's pin labels. Check the manufacturer's pinout before wiring physical parts. **Back** or **Esc** returns to where you left off.
+**Repair or build.** Open a pier lab and choose **Repair a board** to troubleshoot a circuit the crew left behind. Choose **Start empty** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes.
 
-Click two exposed holes or round contacts to add a jumper. Hover over a hole to trace the connected strips. Click a wire to recolor it, or Shift-click it near a hole. Right-click to remove a wire. Drag a module title to an empty slot to move it. Jumpers stay in their holes. Use **+** to add a board, then use the arrows between endpoint clicks to connect boards. Only the top rails of board 1 start powered.
+**Take a measurement.** On a board with a meter, choose **Probe holes**, click a hole for the red lead, then one for the black lead. The meter shows red minus black. Try swapping the leads or probing a different hole on the same strip. Press **Esc** to resume wiring. In the mixer lab, the small oscilloscope plots a full cycle of the signal between your probes. The lab meter also lets you freeze the wave at its crest and trough.
 
-**Check circuit** accepts equivalent connections. On the first six levels, Finn's second hint unlocks a schematic. Digital levels use simplified training modules with built-in power for gates, buttons and beacon indicators. The MCU needs both power leads and runs the fixed behavior shown in the lesson. Try the switches, **Tick** the clock on memory levels, and open **Truth table** to compare every input and stored state. The game checks connectivity and logic. It does not model analog transients or execute uploaded firmware.
+**Learn with Finn.** Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. For example, turn on each key separately, then both together, to see what AND does. **I already know this 😒** skips the lesson. **Story**, **Finn’s lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
 
-Earn three stars for a minimum-wire solution without hints. Each new hint costs one star. Using more than the minimum costs half a star once, regardless of wire length or board count. Every completion earns at least one star. Replaying can improve your best score.
+**Build and explore.** Drag pixel-art parts from the right-hand inventory, or click a part and then a green slot. **Place all** installs the parts and leaves the wiring to you. The LEDs and color-banded resistors are separate catalog parts. Wire two round contacts or exposed holes. Five holes in each numbered column connect on either side of the center gap. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards.
+
+**Try your circuit.** LEDs respond as soon as a forward path reaches a return. Use **Check for shorts** to test your wiring, including an LED with no series resistor. Meters update as you wire. In the bridge lab, measure 2.50 V from a tap to ground, then move the probes across the bridge resistor and explain the 0 V reading with Finn. In the mixer lab, hold the wave at its highest and lowest points. Logic levels check every input combination. Use the switches and **Tick** to demonstrate the requested behavior on your own board. **Finish level** appears when the circuit and any demonstration are complete.
+
+**Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked stops are saved in `results/signal-island.json`, separately from your planner board.
+
+The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Trainer gates have internal power, and controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
 
 ## Try a circuit
 

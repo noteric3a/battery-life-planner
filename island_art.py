@@ -15,27 +15,32 @@ SUN = "#ffe094"
 MAP = pg.Rect(0, 70, 946, 714)
 # From the dock up to the lighthouse, in play order.
 STOPS = (
-    (99, 705),
-    (258, 656),
-    (413, 703),
-    (559, 639),
-    (703, 683),
-    (847, 628),
-    (782, 506),
-    (628, 532),
-    (496, 466),
-    (345, 525),
-    (179, 501),
-    (85, 390),
-    (235, 356),
-    (390, 393),
-    (533, 318),
-    (688, 380),
-    (837, 315),
-    (742, 188),
-    (566, 166),
-    (378, 235),
-    (172, 175),
+    (100, 693),
+    (298, 618),
+    (482, 672),
+    (686, 609),
+    (837, 502),
+    (629, 442),
+    (446, 488),
+    (111, 651),
+    (322, 586),
+    (535, 680),
+    (794, 584),
+    (692, 415),
+    (447, 375),
+    (227, 282),
+    (481, 168),
+    (820, 653),
+    (628, 525),
+    (392, 562),
+    (196, 422),
+    (385, 280),
+    (177, 170),
+    (247, 405),
+    (105, 278),
+    (333, 195),
+    (575, 271),
+    (801, 170),
 )
 
 
@@ -113,17 +118,34 @@ def stars(c, x, y, r, amount):
         star(c.screen, x + (i - 1) * (2 * r + 2), y + abs(i - 1) * 3, r, amount - i)
 
 
-def trail(c, lessons, current, best, focus, t):
-    c.screen.blit(map_image(), MAP)
-    for i, ((x, y), (u, v)) in enumerate(pairwise(STOPS)):
+@cache
+def region_image(world):
+    if not world:
+        return map_image()
+    original = pg.image.load(ASSETS / "island.png").convert()
+    area = pg.Rect((670, 270, 855, 645) if world == 1 else (0, 0, 880, 664))
+    image = pg.transform.scale(original.subsurface(area), MAP.size)
+    if world == 1:
+        image.fill("#adc9fc", special_flags=pg.BLEND_RGB_MULT)
+    return image
+
+
+def trail(c, lessons, route, unlocked, best, focus, t, world):
+    c.screen.blit(region_image(world), MAP)
+    for i, k in pairwise(route):
+        x, y = STOPS[i]
+        u, v = STOPS[k]
         for j in range(1, 10):
             f = j / 10
             dot = (round(x + (u - x) * f), round(y + (v - y) * f + sin(pi * f) * 12))
             pg.draw.circle(c.screen, DEEP, dot, 5)
-            pg.draw.circle(c.screen, SUN if i < current else WHITE, dot, 3)
-    for i, (x, y) in enumerate(STOPS):
-        open_level = i <= current
+            pg.draw.circle(c.screen, SUN if i in best or k >= 21 else WHITE, dot, 3)
+    for i in route:
+        x, y = STOPS[i]
+        open_level = unlocked(i)
         fill = "#e2732e" if open_level else "#405773"
+        if i >= 21 and open_level:
+            fill = "#80549e"
         if i in best:
             fill = "#168477"
         if i == focus:
@@ -136,7 +158,10 @@ def trail(c, lessons, current, best, focus, t):
         ):
             pg.draw.circle(c.screen, col, (x, y + dy), rad)
         pg.draw.line(c.screen, WHITE, (x - 9, y - 14), (x + 5, y - 14), 2)
-        center(c, str(i) if i else "GO", (x, y + 1), 15, WHITE, True)
+        badge = str(i) if i else "GO"
+        if i >= 21:
+            badge = f"B{i - 20}"
+        center(c, badge, (x, y + 1), 15, WHITE, True)
         if i:
             stars(c, x, y - 37, 10, best.get(i, 0))
         label = lessons[i].title if i else "Tutorial"
@@ -144,6 +169,32 @@ def trail(c, lessons, current, best, focus, t):
         rect = img.get_rect(center=(x, y + 40))
         pg.draw.rect(c.screen, DEEP, rect.inflate(14, 6), border_radius=5)
         c.screen.blit(img, rect)
+
+
+def ferry(c, action, unlocked, t):
+    """Show the fork in the route even before the first logic stop is unlocked."""
+    x, y = 138, 521
+    for j in range(1, 12):
+        f = j / 12
+        dot = (round(415 + (x - 415) * f), round(487 + (y - 487) * f + 12 * sin(pi * f)))
+        pg.draw.circle(c.screen, DEEP, dot, 5)
+        pg.draw.circle(c.screen, FOAM, dot, 3)
+    deck = y + round(2 * sin(3 * t))
+    pg.draw.polygon(
+        c.screen, DEEP, [(x - 30, deck - 5), (x + 31, deck - 5), (x + 18, deck + 11), (x - 19, deck + 11)]
+    )
+    pg.draw.polygon(
+        c.screen,
+        SUN if unlocked else FOAM,
+        [(x - 25, deck - 3), (x + 24, deck - 3), (x + 15, deck + 6), (x - 16, deck + 6)],
+    )
+    c.box((x - 2, deck - 40, 4, 36), DEEP)
+    pg.draw.polygon(c.screen, WHITE, [(x - 4, deck - 38), (x - 4, deck - 9), (x - 23, deck - 9)])
+    pg.draw.polygon(c.screen, "#eb9352", [(x + 3, deck - 34), (x + 22, deck - 9), (x + 3, deck - 9)])
+    rect = pg.Rect(x - 89, y + 17, 178, 30)
+    c.box(rect, DEEP, FOAM)
+    center(c, "Ferry to Logic Lagoon", rect.center, 15, WHITE)
+    c.targets.append((pg.Rect(rect.x, y - 40, rect.w, 89), action))
 
 
 def schematic(c, lesson, back):
@@ -155,6 +206,7 @@ def schematic(c, lesson, back):
     # Unpolarized parts are drawn in the order of one valid series/parallel plan.
     groups = lesson.networks[0]
     nodes = {p: i for i, group in enumerate(groups) for p in group}
+    twin = "A2" in nodes
     step = 610 // (len(groups) - 1)
     y = 408
 
@@ -175,17 +227,32 @@ def schematic(c, lesson, back):
             lanes.setdefault(key, []).append(m)
     for (a, b), parts in lanes.items():
         left, right = 335 + step * a, 335 + step * b
+        if twin:
+            left = 335 if a == 0 else 640
+            right = 945 if b == 3 else 640
         mid = (left + right) // 2
         start = left + 23 if a == 0 else left
         end = right - 23 if b == len(groups) - 1 else right
         for j, m in enumerate(parts):
             row = y + int(132 * (j - (len(parts) - 1) / 2))
-            line((start, y), (start + 26, y), (start + 26, row), (mid - 40, row))
-            line((mid + 40, row), (end - 26, row), (end - 26, y), (end, y))
+            if twin:
+                row = y + (-66 if 1 in (a, b) else 66)
+            line(
+                (start, row if twin and a else y),
+                (start + 26, row if twin and a else y),
+                (start + 26, row),
+                (mid - 40, row),
+            )
+            line(
+                (mid + 40, row),
+                (end - 26, row),
+                (end - 26, row if twin and b != 3 else y),
+                (end, row if twin and b != 3 else y),
+            )
             if len(parts) > 1:
                 junction(start + 26)
                 junction(end - 26)
-            if "ohm" in m.label:
+            if m.ohms:
                 line(
                     (mid - 40, row),
                     *((mid - 30 + 10 * k, row + 12 * (-1) ** k) for k in range(7)),
@@ -207,7 +274,7 @@ def schematic(c, lesson, back):
             center(c, m.label, (mid, row + 35), 15, WHITE)
             for dx, pin in zip((-45, 45), m.pins):
                 center(c, pin, (mid + dx, row - 25), 15, SUN)
-            if a:
+            if a and not twin:
                 junction(left)
     if "M" in nodes:
         x = 335 + step * nodes["M"]

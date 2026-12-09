@@ -17,10 +17,14 @@ from console import SIZE, font
 from game import Workbench
 from island_art import STOPS
 from island_board import block, point
-from island_guide import TOPICS, Example, pin_row
+from island_guide import GATE_STEPS, TOPICS, Example, pin_row
+from island_labs import ALL_LEVELS, FIRST_LAB
 from island_levels import LESSONS
+from island_meter import PROBES, readout
+from island_parts import pixel_part
+from island_trials import TRIALS
 from test_island import BUILDS, build
-from wiring import Wiring, hole, normalized_wire
+from wiring import Wiring, hole, normalized_wire, strip, valid_hole
 
 
 class CampaignChecks(unittest.TestCase):
@@ -51,37 +55,266 @@ class CampaignChecks(unittest.TestCase):
             self.app.event(pg.event.Event(kind, pos=pos, button=button))
 
     def place_wires(self, i, alternate=False):
+        if self.g.installing:
+            self.click((1171, 44))
+        self.assertFalse(self.g.installing)
         for wire in build(self.g.pins, BUILDS[i], alternate):
             for h in wire:
                 self.click(point(h))
             self.assertIn(wire, self.g.wires)
 
+    def demonstrate(self):
+        g = self.g
+        for stage, (pattern, _) in enumerate(TRIALS.get(g.number, ())):
+            self.assertEqual(g.stage, stage)
+            self.assertFalse(g.ready)
+            if g.number == 3:
+                self.click((1100, 550))
+            else:
+                for j, (k, value) in enumerate(g.bits.items()):
+                    if k.startswith("Q") or pattern[j] == "-" or str(value) == pattern[j]:
+                        continue
+                    self.click((983 + j * 76, 532))
+                    if g.stage > stage:
+                        break
+                if "Q0" in g.bits:
+                    self.click((1141, 532))
+            self.assertEqual(g.stage, stage + 1)
+        self.assertTrue(g.ready)
+
+    def skip_intro(self):
+        self.assertEqual(self.g.mode, "story")
+        self.click((1156, 50))
+        if self.g.mode == "lesson":
+            self.click((240, 644))
+        elif self.g.mode == "lab":
+            self.click((1048, 95))
+        self.assertEqual(self.g.mode, "play")
+
     def test_play_through_both_routes(self):
         g = self.g
         for alternate in (False, True):
+            self.click((458, 35))
             self.click(STOPS[0])
             for i in range(21):
                 with self.subTest(i=i, alternate=alternate):
                     self.assertEqual(g.number, i)
                     if not alternate:
-                        self.assertEqual(g.mode, "lesson")
-                        self.click((240, 644))  # Skip the explanation, never the challenge.
+                        self.skip_intro()
                     self.assertEqual(g.mode, "play")
-                    if not i:
-                        self.click(block(6 if alternate else 1).center)
-                    self.click((1100, 740))
-                    self.assertEqual(g.mode, "play")
-                    self.assertTrue(g.alert)
+                    self.assertTrue(g.installing)
+                    self.click((1100, 676))
+                    self.assertFalse(g.alert)
+                    if not alternate:
+                        self.assertNotIn(i, g.best)
                     self.place_wires(i, alternate)
+                    self.assertFalse(g.circuit.error)
+                    self.demonstrate()
                     self.click((1100, 740))
                     self.assertEqual(g.mode, "win", g.message)
                     self.assertEqual(g.rating, 3 if i else 0)
                     self.click((751, 619))
+            self.assertEqual(g.mode, "story")
+            self.click((1156, 50))
             self.assertEqual(g.mode, "map")
             self.assertEqual(sum(progress(g.path).values()), 60)
         self.assertFalse(self.app.save_path.exists())
         self.click((1192, 35))
         self.assertEqual(self.app.view, "home")
+
+    def test_five_labs_and_unlocks(self):
+        g = self.g
+        self.click(STOPS[FIRST_LAB])
+        self.assertEqual(g.mode, "map")
+        g.best = {i: 3 if i else 0 for i in range(7)}
+        self.click(STOPS[FIRST_LAB])
+        for i in range(FIRST_LAB, len(ALL_LEVELS)):
+            self.skip_intro()
+            self.place_wires(i)
+            for index, probe in enumerate(PROBES.get(i, ())[1:], 1):
+                self.assertFalse(g.ready)
+                self.click((1090, 600))
+                self.assertEqual(g.measured, index)
+                expected = {22: ("-4.00 V",), 23: ("2.33 V", "1.00 V"), 24: ("0.00 V",), 25: ("0.00 V",)}
+                self.assertEqual(readout(g.reading, g.now, probe), expected[i][index - 1])
+            self.assertTrue(g.ready)
+            self.click((1100, 740))
+            self.assertEqual(g.mode, "win")
+            self.click((751, 619))
+        self.assertEqual(g.mode, "map")
+        self.assertEqual(progress(g.path), g.best)
+        self.assertEqual(g.current, 7)
+        self.click((138, 549))  # The ferry links the fork at the pier to the separate logic map.
+        self.assertEqual(g.world, 1)
+        self.click(STOPS[7])
+        self.assertEqual(g.number, 7)
+
+    def test_repair_every_lab_without_rebuilding(self):
+        # Use the UI to snip only the faulty leads, leaving the good ones in place.
+        repairs = (
+            ((), ("U1 T1",)),
+            (("S1 S2",), ("S1 M",)),
+            (("+ T1",), ("W T1", "- U1")),
+            (("R2 U2",), ("F1 R2", "F2 S1")),
+            (("- 4", "R2 2", "6 3"), ("Z 4", "R2 3", "6 2", "- U2")),
+        )
+        g = self.g
+        g.best = {i: 3 if i else 0 for i in range(7)}
+        for n, (cut, add) in enumerate(repairs, FIRST_LAB):
+            with self.subTest(n=n):
+                g.begin(n)
+                self.click((676, 34))
+                self.click((862, 93))
+                self.assertEqual(g.mode, "play")
+                self.assertFalse(g.ready)
+                self.assertTrue(g.circuit.error)
+                self.assertFalse(g.circuit.short)
+                self.assertEqual(g.speech(), g.repair.symptom)
+                ends = [h for wire in g.wires for h in wire]
+                self.assertTrue(all(valid_hole(h) for h in ends))
+                self.assertEqual(len(ends), len(set(ends)))
+                self.assertTrue(set(ends).isdisjoint(h for h in g.pins.values() if h[3] >= 0))
+                if n == 21:
+                    self.assertTrue(g.is_lit("A"))
+                if n in (22, 23, 24):
+                    self.assertAlmostEqual(g.reading[0], {22: 5 / 3, 23: 5, 24: 2.5}[n])
+                before = g.snapshot()
+                self.click((48, 641))
+                self.assertTrue(g.can_repair)
+                self.click((130, 641))
+                self.assertEqual(g.snapshot(), before)
+                self.click((676, 34))
+                self.click((862, 93))
+                self.assertEqual(g.mode, "lab")  # Opening the drawing never overwrites a build.
+                self.click((1048, 95))
+                self.assertEqual(g.snapshot(), before)
+                for pair in cut:
+                    contacts = {strip(g.pins[p]) for p in pair.split()}
+                    wire = next(w for w in g.wires if set(map(strip, w)) == contacts)
+                    path = island_board.wire_path(wire, 0)
+                    pos = next(
+                        pos
+                        for pos in path[3:-3]
+                        if island_board.part_at(g, pos) is None and island_board.wire_at(g, pos) == wire
+                    )
+                    self.click(pos, 3)
+                    self.assertNotIn(wire, g.wires)
+                if g.installing:
+                    self.click((1171, 44))
+                for pair in add:
+                    for pin in pair.split():
+                        self.click(point(g.pins[pin]))
+                self.assertFalse(g.circuit.error)
+                for _ in g.probes[1:]:
+                    self.click((1101, 603))
+                self.assertTrue(g.ready)
+                self.assertEqual(g.rating, 3)
+                self.click((1103, 736))
+                self.click((577, 617))
+                self.assertTrue(g.can_repair)
+                self.assertEqual(g.mode, "lab")
+
+    def test_hand_meter_uses_real_strips_without_editing_the_board(self):
+        g = self.g
+        g.begin(22)
+        self.place_wires(22)
+        original = g.snapshot()
+        history = len(g.past)
+        self.click((837, 35))
+        _, page, col, row = g.pins["M"]
+        tap = point(hole(page, col, 0 if row < 5 else 9))
+        power = point(hole(0, 2, -2))
+        for a, b, expected in ((power, tap, 4), (tap, power, -4)):
+            self.click(a)
+            self.assertIsNone(g.manual_reading)
+            self.click(b)
+            self.assertAlmostEqual(g.manual_reading[0], expected)
+            self.assertEqual(g.ready, expected < 0)
+        self.click(point(hole(0, 29, 0)))
+        self.click(power)
+        self.assertIsNone(g.manual_reading)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.assertIsNone(g.tips)
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.snapshot(), original)
+        self.assertEqual(len(g.past), history)
+        self.assertAlmostEqual(g.reading[0], -4)
+        self.assertTrue(g.ready)
+
+    def test_scope_reads_the_source_separately_from_the_mixer(self):
+        g = self.g
+        g.begin(23)
+        self.place_wires(23)
+        self.click((837, 35))
+        for pin in ("W", "-"):
+            self.click(point(g.pins[pin]))
+        self.assertEqual(g.manual_reading, (0, 2))
+        self.assertAlmostEqual(g.reading[1], 2 / 3)
+        self.assertFalse(g.ready)
+        self.click((1100, 604))
+        self.assertIsNone(g.tips)
+        self.click((1100, 604))
+        self.assertEqual(g.measured, 1)
+        self.assertFalse(g.ready)
+        self.click((1100, 604))
+        self.assertTrue(g.ready)
+        self.assertEqual(g.hints, 0)
+
+    def test_manual_parts_and_story(self):
+        g = self.g
+        self.click(STOPS[0])
+        self.assertEqual(g.mode, "story")
+        self.click((768, 380))
+        self.assertEqual(g.story.page, 1)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_LEFT, mod=0))
+        self.assertEqual(g.story.page, 0)
+        g.c.reduced_motion = True
+        self.skip_intro()
+        self.click(island_board.card(g, 0).center)
+        self.click(block(1).center)
+        self.assertEqual(g.slots, [1, None])
+        start = island_board.card(g, 1).center
+        end = block(9).center
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=start))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=end, rel=(0, 0), buttons=(1, 0, 0)))
+        self.app.draw()
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=end))
+        self.assertEqual(g.slots, [1, 9])
+        self.click(block(9).center, 3)
+        self.assertTrue(g.installing)
+        self.click((49, 641))
+        self.assertFalse(g.installing)
+        self.click((530, 36))
+        self.assertEqual(g.mode, "story")
+        self.click((1156, 50))
+        self.assertEqual(g.slots, [1, 9])
+        self.assertEqual(g.mode, "play")
+
+    def test_live_led_and_manual_short_test(self):
+        g = self.g
+        g.begin(4)
+        g.place_all()
+        for p in ("+", "R1", "R2", "A1", "K1", "-"):
+            self.click(point(g.pins[p]))
+        self.assertTrue(g.is_lit("A1"))
+        self.assertFalse(g.is_lit("A2"))
+        self.assertFalse(g.ready)
+        for p in ("+", "-"):
+            self.click(point(g.pins[p]))
+        self.assertFalse(g.alert)
+        self.assertFalse(g.is_lit("A1"))
+        self.click((1115, 672))
+        self.assertTrue(g.alert)
+        self.assertIn("Short circuit", g.message)
+        self.click((55, 643))
+        self.assertTrue(g.is_lit("A1"))
+        for p in ("+", "A2", "K2", "-"):
+            self.click(point(g.pins[p]))
+        self.assertTrue(g.is_lit("A2"))
+        self.assertFalse(g.ready)
+        self.click((1115, 672))
+        self.assertIn("no resistor", g.message)
+        self.assertFalse(g.best)
 
     def test_hints_progress_and_lock(self):
         g = self.g
@@ -89,26 +322,28 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "map")
         self.click(STOPS[0])
         self.assertTrue(g.installing)
+        self.skip_intro()
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
         self.assertNotIn(0, g.best)
-        self.click(block(0).center)
         self.place_wires(0)
         self.click((1100, 740))
         self.click((751, 619))
-        self.click((240, 644))
+        self.skip_intro()
         self.place_wires(1)
         self.click(point(hole(0, 29, 8)))
         self.click(point(hole(0, 27, 8)))
         self.assertEqual(g.rating, 2.5)
-        self.click((1080, 357))
+        self.click((1080, 485))
+        self.click((1140, 50))
         self.assertEqual(g.rating, 1.5)
         self.assertEqual(g.speech(), LESSONS[1].hints[0])
         self.click((57, 37))
         self.click(STOPS[1])
         self.assertEqual(g.rating, 1.5)
-        self.click((1080, 357))
+        self.click((1080, 485))
+        self.click((1140, 50))
         self.assertEqual(g.rating, 1)
-        self.click((966, 166))
+        self.click((40, 747))
         self.assertEqual(g.speech(), LESSONS[1].hints[0])
         self.click((1100, 740))
         self.assertEqual(progress(g.path), {0: 0, 1: 1})
@@ -117,7 +352,8 @@ class CampaignChecks(unittest.TestCase):
         self.click((1100, 740))
         self.assertEqual(progress(g.path), {0: 0, 1: 3})
         self.click((582, 618))
-        self.click((1080, 357))
+        self.click((1080, 485))
+        self.click((1140, 50))
         self.place_wires(1)
         self.click((1100, 740))
         self.assertEqual(progress(g.path), {0: 0, 1: 3})
@@ -129,19 +365,24 @@ class CampaignChecks(unittest.TestCase):
     def test_multiple_boards_wire_colors_and_undo(self):
         g = self.g
         g.begin(1)
+        g.place_all()
         self.click(block(1).center)
         self.click((906, 640))
-        self.click(block(8).center)
+        self.click(block(12).center)
         self.assertEqual(g.pins["A"][1], 1)
         self.click((499, 641))
-        for pin, rail in (("A", "+"), ("K", "-")):
+        for pin, rail in (("A", "+"), ("K", "R1")):
             self.click(point(g.pins[pin]))
             self.click((754, 642))
             self.click(point(g.pins[rail]))
             self.click((863, 642))
+        self.click((754, 642))
+        self.click(point(g.pins["R2"]))
+        self.click(point(g.pins["-"]))
+        self.click((863, 642))
         self.assertFalse(g.circuit.error)
         self.assertEqual(g.rating, 3)
-        self.assertEqual(list(g.wires.values()), ["Orange", "Orange"])
+        self.assertEqual(list(g.wires.values()), ["Orange"] * 3)
         w = next(iter(g.wires))
         end = island_board.wire_path(w, 1)[-1]
         self.click(end, 3)
@@ -154,14 +395,15 @@ class CampaignChecks(unittest.TestCase):
     def test_start_from_lamp_and_recolor_at_endpoint(self):
         g = self.g
         self.click(STOPS[0])
-        self.click((240, 644))
-        self.click(block(1).center)
-        lamp = point(g.pins["L"])
+        self.skip_intro()
+        g.place_all()
+        lamp = point(g.pins["A"])
         self.click(lamp)
-        self.assertIn("Starting at the lamp", g.speech())
+        self.assertIn("A and then R2", g.speech())
         self.click(block(1).center)
-        self.assertIn("module title", g.message)
-        self.click(point(g.pins["+"]))
+        self.assertIn("part body", g.message)
+        for pin in ("R2", "+", "R1", "K", "-"):
+            self.click(point(g.pins[pin]))
         self.assertFalse(g.circuit.error)
         wire = next(iter(g.wires))
         previous = pg.key.get_mods()
@@ -193,7 +435,8 @@ class CampaignChecks(unittest.TestCase):
                     self.click((665, 645))
                     self.assertEqual(g.mode, "sheet")
                     for i, module in enumerate(level.modules):
-                        self.click((250, 228 + 32 * i))
+                        height = min(32, 288 // (len(level.modules) + 1))
+                        self.click((250, 180 + height * (i + 1) + height // 2))
                         self.assertIs(g.sheet_module, module)
                     self.assertEqual(g.mode, "sheet")
                     self.click((1100, 64))
@@ -201,6 +444,11 @@ class CampaignChecks(unittest.TestCase):
                     inputs = [k for k in g.bits if not k.startswith("Q")]
                     self.click((653, 409 - (len(inputs) - 1) * 26))
                     self.assertEqual(g.example.bits["A"], 1)
+                    for target, _ in GATE_STEPS.get(n, ())[1:]:
+                        for k, bit in enumerate(target):
+                            if bit != str(g.example.bits[inputs[k]]):
+                                self.click((653, 409 + (2 * k - len(inputs) + 1) * 26))
+                    self.assertEqual(g.example.step, len(GATE_STEPS.get(n, ())))
                 else:
                     self.click((679, 519))
                     self.assertTrue(g.example.alternate)
@@ -212,6 +460,7 @@ class CampaignChecks(unittest.TestCase):
     def test_and_lesson_and_sheet_preserve_a_partial_build(self):
         g = self.g
         g.begin(8)
+        g.place_all()
         self.click(point(g.pins["B"]))
         self.click(point(g.pins["P2"]))
         self.click(point(g.pins["A"]))
@@ -236,6 +485,8 @@ class CampaignChecks(unittest.TestCase):
         self.click(point(g.pins["P1"]))
         self.click(point(g.pins["P"]))
         self.click(point(g.pins["L"]))
+        for pin in ("K", "R1", "R2", "-"):
+            self.click(point(g.pins[pin]))
         self.assertFalse(g.circuit.error)
         self.assertEqual(g.rating, 3)
 
@@ -249,12 +500,29 @@ class CampaignChecks(unittest.TestCase):
         demo.tick()
         self.assertEqual(demo.result, dict.fromkeys(LESSONS[20].outputs, 0))
 
+    def test_art_for_every_inventory_part(self):
+        parts = {part for level in ALL_LEVELS for part in level.modules}
+        for part in parts:
+            with self.subTest(part=part.label):
+                sprite = pixel_part(part)
+                self.assertGreater(sprite.get_bounding_rect().width, 9)
+                if part.led or part.label in ("Meter", "Closed switch"):
+                    self.assertNotEqual(
+                        pg.image.tobytes(sprite, "RGBA"), pg.image.tobytes(pixel_part(part, (1,)), "RGBA")
+                    )
+                if part.label == "Op-amp":
+                    for y in (0, sprite.get_height() - 1):
+                        row = [bool(sprite.get_at((x, y)).a) for x in range(sprite.get_width())]
+                        self.assertEqual(sum(on and not prev for on, prev in zip(row, [False] + row)), 4)
+
     def test_passive_diagrams_and_switch(self):
         g = self.g
         for i in range(1, 7):
             g.begin(i)
-            for _ in range(3):
-                self.click((1060, 358))
+            for _ in range(2):
+                self.click((1060, 485))
+                self.click((1150, 48))
+            self.click((1060, 485))
             self.assertEqual(g.mode, "schematic")
             self.click((935, 179))
             self.assertEqual(g.mode, "play")
@@ -262,23 +530,23 @@ class CampaignChecks(unittest.TestCase):
         g.begin(3)
         self.place_wires(3)
         self.assertTrue(g.is_lit("A"))
-        self.click((1100, 602))
+        self.click((1100, 550))
         self.assertFalse(g.is_lit("A"))
-        self.click((1100, 602))
+        self.click((1100, 550))
         self.assertTrue(g.is_lit("A"))
 
     def test_clock_and_live_table(self):
         g = self.g
         g.begin(20)
         self.place_wires(20)
-        self.click((988, 555))
+        self.click((988, 530))
         for state in (1, 2, 3, 0):
-            self.click((1142, 555))
+            self.click((1142, 530))
             self.assertEqual(g.bits["Q0"] + 2 * g.bits["Q1"], state)
-        self.click((1067, 555))
-        self.click((1142, 555))
+        self.click((1067, 530))
+        self.click((1142, 530))
         self.assertEqual(g.live.actual, "0000")
-        self.click((1094, 658))
+        self.click((1094, 606))
         self.assertEqual(g.mode, "table")
         self.click((880, 78))
         self.assertEqual(g.mode, "play")

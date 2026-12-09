@@ -5,10 +5,11 @@ from itertools import pairwise
 
 import pygame as pg
 
-from bench_view import SHELL, component_image, molded_board, near_segment, route, xy
-from console import GOLD, INK, MINT
-from island_art import DEEP, center
-from island_circuit import bay
+from bench_view import SHELL, molded_board, near_segment, route, xy
+from console import GOLD, INK, MINT, TILE, WHITE
+from island_art import DEEP, EDGE, FOAM, SEA, center
+from island_circuit import SLOTS, bay
+from island_parts import icon
 from wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 
 BOARD = pg.Rect(18, 162, 905, 446)
@@ -44,7 +45,35 @@ def contact(pos, page):
 def block(slot):
     page, col, row = bay(slot)
     x, y = point(hole(page, col, 4 if row == 3 else 5))
-    return pg.Rect(x - 77, y - 13, 154, 27)
+    return pg.Rect(x - 59, y - 12, 118, 25)
+
+
+def slots(page):
+    return range(page * SLOTS, (page + 1) * SLOTS)
+
+
+def slot_at(pos, page, drop=False):
+    for slot in slots(page):
+        rect = block(slot)
+        if drop:
+            rect = pg.Rect(rect.x - 3, 235 if rect.y < 390 else 395, 125, 152)
+        if rect.collidepoint(pos):
+            return slot
+    return None
+
+
+def body(g, i):
+    rect = block(g.slots[i])
+    if len(g.level.modules[i].pins) == 8:
+        rect.height = 98
+    return rect
+
+
+def part_at(g, pos):
+    return next(
+        (i for i, slot in enumerate(g.slots) if slot in slots(g.page) and body(g, i).collidepoint(pos)),
+        None,
+    )
 
 
 def address(h):
@@ -101,9 +130,9 @@ def wire_color(game, wire):
         return WIRE_COLORS[color]
     net = game.circuit.net(wire[0])
     for p, name in (("+", "Red"), ("-", "Blue")):
-        if game.circuit.nodes[p] == net:
+        if game.circuit.nodes.get(p) == net:
             return WIRE_COLORS[name]
-    signals = [p for p in game.level.drivers if game.circuit.nodes[p] == net]
+    signals = [p for p in game.level.drivers if game.circuit.nodes.get(p) == net]
     if signals:
         index = game.level.drivers.index(signals[0]) - 2
         return WIRE_COLORS[("Green", "Violet", "Orange", "Pink", "Black", "Blue", "Red")[index % 7]]
@@ -130,65 +159,70 @@ def draw_board(g):
             pg.draw.circle(screen, "#159a84", pt, 9, 3)
         if strip(h) in targets:
             pg.draw.circle(screen, "#e39315", pt, 10, 3)
-    if g.installing:
-        for slot in range(8):
-            rect = block(slot)
-            pg.draw.rect(screen, "#187468", rect, border_radius=4)
-            center(c, "Place lamp", rect.center, 15)
-        return
     draw_wires(g)
-    for slot in range(page * 8, page * 8 + 8):
-        rect = block(slot)
-        if slot not in g.slots:
-            if g.moving is not None:
-                pg.draw.rect(screen, "#277f71", rect, border_radius=4)
-                center(c, "Place here", rect.center, 15)
+    if g.moving is not None:
+        for slot in slots(page):
+            if g.available(g.moving, slot):
+                rect = block(slot)
+                color = "#0c9a78" if slot_at(g.pointer, page, True) == slot else "#277567"
+                pg.draw.rect(screen, color, rect, border_radius=4)
+                center(c, "Place here", rect.center, 14)
+    for i, slot in enumerate(g.slots):
+        if slot not in slots(page):
             continue
-        idx = g.slots.index(slot)
-        module = g.level.modules[idx]
-        selected = idx == g.moving or rect.collidepoint(g.pointer)
-        pg.draw.rect(screen, DEEP, rect.move(0, 2), border_radius=5)
-        pg.draw.rect(screen, "#127867" if module.op else "#304d67", rect, border_radius=5)
-        if selected:
-            pg.draw.rect(screen, GOLD, rect, 2, border_radius=5)
-        icon = component_badge(g, module)
-        if icon:
-            screen.blit(icon, icon.get_rect(midleft=(rect.left + 4, rect.centery)))
-        for pin in module.pins:
-            h = g.pins[pin]
-            for w in g.wires:
-                if h in w:
-                    x, y = point(h)
-                    direction = 1 if h[3] == 3 else -1
-                    pg.draw.line(screen, wire_color(g, w), (x, y), (x, y + direction * 16), 4)
-                    break
-        label = "Open switch" if module.label == "Closed switch" and g.switch_open else module.label
-        center(c, label, (rect.centerx + (14 if icon else 0), rect.centery), 14)
+        m = g.level.modules[i]
+        rect = body(g, i)
+        x, y = rect.center
+        y += 6 if y < 390 else -6
+        if len(m.pins) == 8:
+            x -= 12
+        if g.moving == i or rect.collidepoint(g.pointer) or card(g, i).collidepoint(g.pointer):
+            pg.draw.rect(screen, "#e99413", rect.inflate(1, 7), 2, border_radius=5)
+        for p in m.pins:
+            pt = point(g.pins[p])
+            link = [pt, (pt[0], y)]
+            if len(m.pins) != 8:
+                link.append((x, y))
+            pg.draw.lines(screen, "#536771", False, link, 5)
+            pg.draw.lines(screen, "#c4d3d8", False, link, 2)
+        if m.led and g.is_lit(m.pins[0]):
+            glow = pg.Surface((78, 78), pg.SRCALPHA)
+            rgb = (55, 255, 96) if m.profile.art == "green_led" else (255, 68, 22)
+            for r, alpha in ((37, 36), (30, 70), (23, 152)):
+                pg.draw.circle(glow, (*rgb, alpha), (39, 39), r)
+            screen.blit(glow, (x - 39, y - 39))
+        image = icon(g, m, 2)
+        if len(m.pins) == 8:
+            image = pg.transform.scale(image, (108, 68))
+        screen.blit(image, image.get_rect(center=(x, y)))
     # Keep all pin names above the wires, even on the most densely wired levels.
     for pin, h in g.pins.items():
         if h[1] != page or pin in ("+", "-"):
             continue
         pt = point(h)
-        source = bool(g.level.inputs) and pin in g.level.drivers
+        source = pin in g.level.drivers
         col = "#ffbe56" if source else "#9fdef7"
-        if pin.startswith("L") and g.is_lit(pin):
-            col = MINT
-            pg.draw.circle(screen, "#17b892", pt, 15, 4)
+        if pin.startswith("K"):
+            col = "#c0cdda"
         if strip(h) in targets or h == g.start or hover == h:
             col = "#ffe44f"
-        pg.draw.circle(screen, DEEP, pt, 13)
+        pg.draw.circle(screen, DEEP, pt, 12)
         pg.draw.circle(screen, col, pt, 11)
         center(c, pin, pt, 14, INK)
     if g.start and g.start[1] == page:
         pg.draw.circle(screen, "#e79012", point(g.start), 15, 3)
         if BOARD.collidepoint(g.pointer):
             pg.draw.lines(screen, WIRE_COLORS.get(g.ink, INK), False, route(point(g.start), g.pointer), 3)
-    if g.drag and g.moving is not None and g.pointer != g.drag:
-        label = g.level.modules[g.moving].label
-        rect = pg.Rect(0, 0, 162, 30)
-        rect.center = g.pointer
-        c.box(rect, INK, GOLD)
-        center(c, label, g.pointer)
+    for tip, color, direction, sign in zip(g.tips or (), ("#c33731", "#202536"), (-1, 1), ("+", "−")):
+        if tip[1] != page:
+            continue
+        x, y = point(tip)
+        dy = -1 if y > BOARD.centery else 1
+        base = (x + direction * 32, y + dy * 34)
+        pg.draw.circle(screen, color, (x, y), 14, 3)
+        pg.draw.line(screen, color, (x + 9 * direction, y + 9 * dy), base, 6)
+        pg.draw.circle(screen, color, base, 12)
+        center(c, sign, base, 16, WHITE)
 
 
 def draw_wires(g):
@@ -216,20 +250,60 @@ def draw_wires(g):
                 pg.draw.circle(screen, col, point(h), 4)
 
 
-def component_badge(g, m):
-    if "ohm" in m.label:
-        ohms = int(m.label.split()[0].replace("k", "000"))
-        image, _ = component_image("resistor", False, ohms=ohms)
-        return pg.transform.smoothscale(image, (44, 18))
-    if "LED" in m.label or "lamp" in m.label or "Beacon" in m.label:
-        lit = any(g.is_lit(p) for p in m.pins)
-        image, _ = component_image("led", lit)
-        return pg.transform.scale(image, (31, 21))
-    if m.op or "flip-flop" in m.label:
-        image = pg.Surface((28, 23), pg.SRCALPHA)
-        for i in range(4):
-            pg.draw.rect(image, "#dbc588", (4 + i * 6, 1, 3, 21))
-        pg.draw.rect(image, "#121e2b", (1, 4, 26, 15))
-        pg.draw.circle(image, "#98b6bd", (6, 9), 2)
-        return image
-    return None
+def card(g, i):
+    n = len(g.slots)
+    if n <= 4:
+        return pg.Rect(954, 93 + i * 66, 294, 59)
+    return pg.Rect(952 + 151 * (i % 2), 88 + 50 * (i // 2), 146, 46)
+
+
+def card_at(g, pos):
+    return next((i for i in range(len(g.slots)) if card(g, i).collidepoint(pos)), None)
+
+
+def inventory(g):
+    c = g.c
+    c.box((940, 16, 322, 384), SEA, EDGE)
+    c.text("PARTS", 956, 34, 17, MINT, True)
+    if g.installing:
+        c.button((1120, 26, 126, 34), "Place all", g.place_all, MINT, INK)
+    else:
+        c.text("All placed", 1156, 34, 15, MINT)
+    c.text("Drag a part or click it, then a slot.", 955, 64, 15, FOAM)
+    small = len(g.slots) > 4
+    for i, m in enumerate(g.level.modules):
+        rect = card(g, i)
+        slot = g.slots[i]
+        active = g.moving == i or rect.collidepoint(g.pointer)
+        placed = slot is not None
+        fill, border = ("#194c50", MINT) if placed else (TILE, EDGE)
+        c.box(rect, fill, GOLD if active else border)
+        if active:
+            pg.draw.rect(c.screen, GOLD, rect, 2)
+        image = icon(g, m, 1 if small else 2)
+        c.screen.blit(image, image.get_rect(center=(rect.x + (29 if small else 57), rect.centery)))
+        label = (
+            m.label.replace("Closed switch", "Switch")
+            .replace("MCU • ", "MCU ")
+            .replace("Wave source", "Wave")
+        )
+        left = rect.x + (57 if small else 111)
+        c.text(label, left, rect.y + 5, 14 if small else 17, WHITE, width=rect.right - left - 3)
+        c.text(
+            "Pins 1–8" if len(m.pins) == 8 else " ".join(m.pins),
+            left,
+            rect.y + (24 if small else 31),
+            14,
+            FOAM,
+            width=rect.right - left - 1,
+        )
+        if placed:
+            x, y = rect.x + 5, rect.y + 5
+            pg.draw.lines(c.screen, MINT, False, [(x, y + 2), (x + 3, y + 5), (x + 9, y - 1)], 2)
+            if not small:
+                c.text(f"B{slot // SLOTS + 1}", rect.right - 34, rect.y + 30, 14, MINT)
+    if not small:
+        c.text("Right-click a part to put it back.", 955, 367, 15, FOAM)
+    if g.drag and g.moving is not None and g.pointer != g.drag:
+        image = icon(g, g.level.modules[g.moving], 2)
+        c.screen.blit(image, image.get_rect(center=g.pointer))

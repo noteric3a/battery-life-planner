@@ -17,13 +17,13 @@ TOPICS = (
     ),
     (
         "LED polarity",
-        "An LED is a light-emitting diode. It lights when current flows from its anode (A) to its cathode (K). Our first lamp has a built-in resistor to limit current.",
+        "An LED is a light-emitting diode. It lights when current flows from its anode (A) to its cathode (K). Put a resistor anywhere in that path to limit the current.",
         "Reverse the LED in this protected circuit. Does it still light?",
     ),
     (
         "Limiting current",
         "A resistor limits current. Divide the voltage across it by its resistance in ohms to get current in amps. In series, the same current flows through the resistor and the LED.",
-        "Try two resistors, one at a time. Each has 3 V across it.",
+        "The example leaves 3.2 V across the resistors. Start with 100 Ω, then add 220 Ω in series. What happens to the current?",
     ),
     (
         "Switches in series",
@@ -33,7 +33,7 @@ TOPICS = (
     (
         "Parallel branches",
         "Parallel branches connect across the same two points, so each gets the full supply voltage. If one path opens, current can still flow through the other.",
-        "Disconnect one protected lamp. Watch the other lamp.",
+        "Disconnect one branch. Watch the other lamp.",
     ),
     (
         "Voltage dividers",
@@ -118,14 +118,67 @@ TOPICS = (
 )
 
 
+# A short series of observations for each new gate. Always free and skippable.
+GATE_STEPS = {
+    7: (
+        ("1", "A starts at 0, so L is on. Turn A on."),
+        ("0", "See the opposite result? Turn A off again."),
+    ),
+    8: (
+        ("10", "Turn on just A. Will one key open the door?"),
+        ("11", "One key was not enough. Now turn on B too."),
+        ("01", "Both keys worked! Leave B on and switch A off."),
+    ),
+    9: (
+        ("100", "Turn on A alone. One call is enough."),
+        ("110", "Add B. OR stays on with two callers."),
+        ("111", "Now add C. The second OR hears that call too."),
+    ),
+    10: (
+        ("100", "Turn on just A. One flag gives 1."),
+        ("110", "Add B. Two flags cancel. Compare that with OR."),
+        ("111", "Now add C. Three is odd, so the light returns."),
+    ),
+    11: (
+        ("10", "Turn on A alone. NAND stays on."),
+        ("11", "Turn on B too. AND is now 1. What does NOT do?"),
+        ("01", "Turn A off. Watch the inverted result."),
+    ),
+}
+
+
 class Example:
     """An isolated preview. Switching a lesson input never changes the real test."""
 
-    def __init__(self, level):
+    def __init__(self, level, index=None):
+        self.index = index
         self.level = level
         self.bits = dict.fromkeys(level.inputs.split(), 0)
         self.changed = False
         self.alternate = False
+        self.step = 0
+
+    def coach(self, n):
+        return (
+            GATE_STEPS[n][self.step][1]
+            if self.step < len(GATE_STEPS[n])
+            else "Try any combination, or take it to the board."
+        )
+
+    def next_setting(self):
+        steps = GATE_STEPS.get(self.index, ())
+        if self.step >= len(steps):
+            return ""
+        pattern = steps[self.step][0]
+        return "Try    " + "    ".join(f"{name}={b}" for name, b in zip(self.bits, pattern))
+
+    def advance(self):
+        n = self.index
+        if n not in GATE_STEPS or self.step >= len(GATE_STEPS[n]):
+            return
+        bits = "".join(map(str, self.bits.values()))
+        if bits == GATE_STEPS[n][self.step][0]:
+            self.step += 1
 
     @property
     def result(self):
@@ -138,6 +191,7 @@ class Example:
             self.alternate = not self.alternate
             return
         self.bits[name] ^= 1
+        self.advance()
 
     def tick(self):
         self.changed = True
@@ -176,7 +230,13 @@ def draw_lesson(game):
     wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
     c.box((559, 222, 578, 355), DEEP, EDGE)
     c.text("TRY IT", 589, 248, 16, MINT, True)
+    if n in GATE_STEPS:
+        prompt = demo.coach(n)
+        count = len(GATE_STEPS[n])
+        c.text(f"{demo.step} / {count} tried", 980, 245, 16, SUN)
     wrap(c, prompt, (589, 280, 517, 56), 17, WHITE, 4)
+    if demo.next_setting():
+        c.text(demo.next_setting(), 706, 245, 15, FOAM, width=258)
     if demo.bits:
         digital_demo(c, demo, n)
     else:
@@ -184,10 +244,10 @@ def draw_lesson(game):
     skip_button(c, game.back)
     if demo.bits:
         c.button((559, 621, 198, 49), "Mini datasheet", game.datasheet, FOAM, INK)
-    if demo.changed:
+    if demo.changed and demo.step >= len(GATE_STEPS.get(n, ())):
         c.button((891, 621, 246, 49), "Go to board   >", game.back, MINT, INK)
     else:
-        center(c, "Try the example or skip", (1004, 645), 16, MUTED)
+        center(c, "Follow the steps or skip", (1004, 645), 16, MUTED)
 
 
 def lamp(c, x, y, on):
@@ -202,6 +262,41 @@ def digital_demo(c, demo, n):
     inputs = [p for p in demo.bits if not p.startswith("Q")]
     y = 409
     # The AND silhouette shows the two distinct inputs and its single output.
+    if n in (9, 10, 11):
+        # Show two real stages and the intermediate result for three-input gates.
+        a, b = demo.bits["A"], demo.bits["B"]
+        middle = {9: a | b, 10: a ^ b, 11: a & b}[n]
+        label = {9: "OR", 10: "XOR", 11: "AND"}[n]
+        for j, p in enumerate(inputs):
+            y0 = y + (2 * j - len(inputs) + 1) * 26
+            on = demo.bits[p]
+            end = 836 if j == 2 else 742
+            c.box((709, y0 - 2, end - 709, 4), MINT if on else EDGE)
+            c.button(
+                (593, y0 - 20, 116, 40),
+                f"{p}     {on}",
+                partial(demo.toggle, p),
+                MINT if on else TILE,
+                INK if on else WHITE,
+            )
+        top = 383 if n != 11 else y
+        c.box((742, top - 36, 66, 72), SEA, FOAM)
+        center(c, label, (775, top), 17)
+        c.box((808, top - 2, 28, 4), MINT if middle else EDGE)
+        center(c, str(middle), (821, top - 17), 16, SUN)
+        c.box((836, top - 15, 76, 111 if n != 11 else 45), SEA, FOAM)
+        center(c, label if n != 11 else "NOT", (874, top + 38 if n != 11 else top + 7), 17)
+        c.box((912, y - 2, 57, 4), SUN if data["L"] else EDGE)
+        lamp(c, 983, y, data["L"])
+        c.text(f"L = {data['L']}", 1020, y - 11, 17, SUN)
+        center(
+            c,
+            f"A and B give {middle} at the first gate. The final result is {data['L']}.",
+            (848, 524),
+            16,
+            FOAM,
+        )
+        return
     if n == 8:
         pg.draw.circle(c.screen, FOAM, (850, y), 52)
         c.box((786, y - 52, 64, 105), FOAM)
@@ -253,6 +348,8 @@ def digital_demo(c, demo, n):
         return
     if n == 13:
         note = f"Binary {data['L1']}{data['L0']}    •    {data['L1']} × 2 + {data['L0']} × 1 = {data['L1'] * 2 + data['L0']}"
+    elif n == 7:
+        note = f"A is {demo.bits['A']}. NOT flips it, so L is {data['L']}."
     elif n == 8:
         note = (
             "Both inputs are 1. The output is on."
@@ -271,7 +368,7 @@ def passive_demo(c, demo, n):
     changes = (
         ("Bridge gap", "Remove bridge"),
         ("Reverse LED", "Flip back"),
-        ("Try 600 ohms", "Try 300 ohms"),
+        ("Add 220 Ω", "Remove 220 Ω"),
         ("Open switch", "Close switch"),
         ("Unplug lamp 1", "Restore lamp 1"),
         ("Try 2,000 ohms", "Try 1,000 ohms"),
@@ -292,6 +389,19 @@ def passive_demo(c, demo, n):
         center(c, "+", (640, 410), 25, SUN)
         center(c, "−", (1056, 410), 25, FOAM)
         pg.draw.line(c.screen, FOAM, (661, 410), (1035, 410), 3)
+        # The drawing also shows the separate current-limiting resistors.
+        for lane in (410, 465) if n == 4 else (410,):
+            pos = 732 if n == 1 else 862
+            c.box((pos - 28, lane - 4, 56, 9), DEEP)
+            pg.draw.lines(
+                c.screen,
+                SUN,
+                False,
+                [(pos - 28, lane)]
+                + [(pos + j * 7, lane + 7 * (-1) ** j) for j in range(-3, 4)]
+                + [(pos + 28, lane)],
+                3,
+            )
         if n == 1:
             lamp(c, 848, 410, not alt)
             for x, pin in zip((796, 900), ("AK", "KA")[alt]):
@@ -304,23 +414,24 @@ def passive_demo(c, demo, n):
                 pg.draw.circle(c.screen, FOAM, (x, 410), 6)
             lamp(c, 923, 410, not alt)
         if n == 4:
-            pg.draw.lines(c.screen, FOAM, False, [(685, 410), (685, 465), (1001, 465), (1001, 410)], 3)
+            pg.draw.lines(c.screen, FOAM, False, [(685, 410), (685, 465), (834, 465)], 3)
+            pg.draw.lines(c.screen, FOAM, False, [(890, 465), (1001, 465), (1001, 410)], 3)
             lamp(c, 923, 465, True)
             for y, name in ((410, "1"), (465, "2")):
                 center(c, name, (923, y), 15, INK if y == 465 or not alt else WHITE)
         note = ("Lamp on", "Lamp off")[alt] if n != 4 else ("Both lamps on", "Only lamp 2 is on")[alt]
     else:
         formula, note = {
-            2: (f"3 V  /  {300 + 300 * alt} ohms", ("10 mA", "5 mA")[alt]),
+            2: (("3.2 V  /  100 Ω", "3.2 V  /  (100 + 220) Ω")[alt], ("32 mA", "10 mA")[alt]),
             5: (
-                ("6 V  ×  1,000 / 2,000", "6 V  ×  2,000 / 3,000")[alt],
-                ("Meter reads 3 V", "Meter reads 4 V")[alt],
+                ("5 V  ×  1,000 / 2,000", "5 V  ×  2,000 / 3,000")[alt],
+                ("Meter reads 2.50 V", "Meter reads 3.33 V")[alt],
             ),
-            6: (("660 ohms", "660 ohms  /  2")[alt], ("660 ohms", "330 ohms")[alt]),
+            6: (("680 ohms", "680 ohms  /  2")[alt], ("680 ohms", "340 ohms")[alt]),
         }[n]
         center(c, formula, (848, 388), 22, SUN)
         c.box((640, 435, 416, 14), EDGE)
-        fraction = (0.5, 2 / 3)[alt] if n == 5 else 1 / (1 + alt)
+        fraction = {2: (1, 10 / 32), 5: (0.5, 2 / 3), 6: (1, 0.5)}[n][alt]
         c.box((640, 435, round(416 * fraction), 14), MINT)
     center(c, note, (945, 517), 17, FOAM)
 
@@ -343,8 +454,10 @@ def pin_row(module):
         return module.label, "  ".join(terms), out, expr
     if pins[0].startswith("D"):
         return module.label, pins[0], pins[1], f"Stores {pins[0]} on Tick"
-    if pins[0].startswith("L"):
-        return module.label, "  ".join(pins), "–", "Lights at 1"
+    if module.led:
+        return module.label, "  ".join(pins), "–", "Anode / cathode"
+    if module.ohms:
+        return module.label, "  ".join(pins), "–", "Limits current"
     return module.label, "–", "  ".join(pins), "Switch sets 0 or 1"
 
 
@@ -377,8 +490,13 @@ def module_notes(module):
     if module.pins[0].startswith("D"):
         d, q = module.pins
         return f"{q} holds the stored bit. Tick copies {d} into {q}. The clock and power are built in."
-    if module.pins[0].startswith("L"):
-        return "A blue input lights its beacon at 1. The beacon has its own resistor and power. Each input needs a signal."
+    if module.led:
+        a, k = module.pins
+        return f"{a} is the anode. {k} is the cathode. Run from a signal through the LED and a separate resistor to minus."
+    if module.ohms:
+        return (
+            "A resistor limits current. Use one per LED. Either end can face the LED, on either side of it."
+        )
     return "Each button sends 0 or 1 from its amber output. One output can feed several inputs. Keep outputs separate."
 
 
@@ -397,21 +515,22 @@ def draw_datasheet(game):
     c.text("3    Target function table", 742, 145, 15, RUBY, True)
     columns = (108, 274, 412, 513)
     pin_rows = [("Module", "In / power", "Out", "Function"), *map(pin_row, level.modules)]
+    height = min(32, 288 // len(pin_rows))
     for j, row in enumerate(pin_rows):
-        y = 180 + j * 32
-        c.box((98, y, 614, 32), PRINT if not j else (TINT if j % 2 else PAPER))
+        y = 180 + j * height
+        c.box((98, y, 614, height), PRINT if not j else (TINT if j % 2 else PAPER))
         if j:
             module = level.modules[j - 1]
-            rect = pg.Rect(98, y, 614, 32)
+            rect = pg.Rect(98, y, 614, height)
             c.targets.append((rect, partial(setattr, game, "sheet_module", module)))
             if module is game.sheet_module:
                 c.box(rect, "#d5ebf4")
-                c.box((98, y, 5, 32), EDGE)
+                c.box((98, y, 5, height), EDGE)
             elif rect.collidepoint(game.pointer):
                 pg.draw.rect(c.screen, EDGE, rect, 1)
         for x, label in zip(columns, row):
-            c.text(label, x, y + 6, 15, WHITE if not j else PRINT)
-    end = 180 + len(pin_rows) * 32
+            c.text(label, x, y + (height - 19) // 2, 15, WHITE if not j else PRINT)
+    end = 180 + len(pin_rows) * height
     c.box((98, end, 614, 1), RULE)
     top = end + 65
     c.text("2    Functional pinout", 98, end + 23, 15, RUBY, True)
