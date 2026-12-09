@@ -3,7 +3,7 @@
 import pygame as pg
 
 from console import INK, MINT, WHITE
-from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, wrap
 from island_labs import FIRST_LAB
 from island_meter import volts
 
@@ -155,7 +155,7 @@ def draw_lab(g):
         c.button((993, 71, 176, 42), "Start empty", g.back)
     else:
         c.button((993, 71, 176, 42), "Go to board   >", g.back, MINT, INK)
-    c.text("FINN", 102, 159, 16, SUN, True)
+    c.text(GUIDE.upper(), 102, 159, 16, SUN, True)
     wrap(c, g.level.dialogue, (102, 202, 323, 180), 18, WHITE)
     wrap(c, NOTES[n], (102, 393, 323, 219), 17, FOAM)
     if g.can_repair:

@@ -261,6 +261,11 @@ def card_at(g, pos):
     return next((i for i in range(len(g.slots)) if card(g, i).collidepoint(pos)), None)
 
 
+def icon_position(g, i):
+    rect = card(g, i)
+    return rect.x + (29 if len(g.slots) > 4 else 57), rect.centery
+
+
 def inventory(g):
     c = g.c
     c.box((940, 16, 322, 384), SEA, EDGE)
@@ -281,7 +286,7 @@ def inventory(g):
         if active:
             pg.draw.rect(c.screen, GOLD, rect, 2)
         image = icon(g, m, 1 if small else 2)
-        c.screen.blit(image, image.get_rect(center=(rect.x + (29 if small else 57), rect.centery)))
+        c.screen.blit(image, image.get_rect(center=icon_position(g, i)))
         label = (
             m.label.replace("Closed switch", "Switch")
             .replace("MCU • ", "MCU ")

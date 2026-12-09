@@ -9,6 +9,7 @@ import pygame as pg
 
 from console import GOLD, MUTED, WHITE, font
 
+GUIDE = "Tralalero Tralala"
 ASSETS = Path(__file__).parent / "assets"
 SEA, DEEP, EDGE, FOAM = "#113349", "#0b2136", "#376481", "#98dce5"
 SUN = "#ffe094"
@@ -73,12 +74,14 @@ def map_image():
 
 @cache
 def sprite(width, jumping):
-    original = pg.image.load(ASSETS / ("finn-jump.png" if jumping else "finn.png")).convert_alpha()
+    original = pg.image.load(
+        ASSETS / ("tralalero-jump.png" if jumping else "tralalero.png")
+    ).convert_alpha()
     small = pg.transform.smoothscale(original, (100, 72))
     return pg.transform.scale(small, (width, round(width * 0.72)))
 
 
-def finn(c, x, floor, width, time, excited=False):
+def shark(c, x, floor, width, time, excited=False):
     t = 0 if c.reduced_motion else time
     lift = round(3 + 3 * sin(4 * t)) if not excited else round(16 * abs(sin(5 * t)))
     if c.reduced_motion:
@@ -94,6 +97,73 @@ def finn(c, x, floor, width, time, excited=False):
         pos = (round(x + side * (width * 0.52 + 6 * sin(f * 7))), round(floor - f * width * 0.77))
         pg.draw.circle(c.screen, EDGE, pos, 3 + i, 1)
         pg.draw.circle(c.screen, FOAM, (pos[0] - 1, pos[1] - 2), 1)
+
+
+@cache
+def pointing_pose(right, raised, reach):
+    """Draw a jointed pectoral fin on the same pixel grid as the walking sprite."""
+    pose = pg.Surface((124, 80), pg.SRCALPHA)
+    pose.blit(sprite(100, False), (24, 0))
+    # Sweep below the jaw to point back up at the power rails without covering the eye.
+    low = [
+        (72, 34),
+        (65, 33),
+        (57, 39),
+        (46, 46),
+        (13, 56),
+        (12, 58),
+        (31, 58),
+        (51, 55),
+        (67, 50),
+        (75, 42),
+    ]
+    high = [
+        (72, 34),
+        (64, 34),
+        (54, 41),
+        (42, 42),
+        (13, 24),
+        (12, 26),
+        (25, 44),
+        (40, 53),
+        (59, 54),
+        (74, 44),
+    ]
+    outline = high if raised else low
+
+    # Retract the tip toward the shoulder and lower it between pointing beats.
+    def bend(x, y):
+        pull = (6 - reach) * max(0, 64 - x) / 52
+        return round(x + 3 * pull), round(y + pull * (3 if raised else 1))
+
+    path = [bend(x, y) for x, y in outline]
+    pg.draw.polygon(pose, "#374362", path)
+    pg.draw.polygon(pose, "#606e90", path[:5] + [bend(44, 49 if raised else 51), (67, 44)])
+    pg.draw.lines(pose, "#a1badd", False, path[:5], 2)
+    pg.draw.lines(pose, "#111835", False, path, 2)
+    pg.draw.lines(pose, "#90b2d5", False, [(66, 37), (61, 41), (57, 43)], 1)
+    if right:
+        pose = pg.transform.flip(pose, True, False)
+    return pg.transform.scale_by(pose, 2)
+
+
+def point_out(c, target, age, pointer):
+    """Indicate one specific contact. Leave it clickable and step aside for the mouse."""
+    x, y = target
+    t = 0 if c.reduced_motion else age
+    radius = 17 + round(2 * sin(8 * t))
+    for delta, color in ((2, DEEP), (0, "#ff643d"), (-2, "#fff3b7")):
+        pg.draw.circle(c.screen, color, target, radius + delta, 2)
+    if age > 4:
+        return
+    right = x > 470
+    raised = y < 316
+    reach = 6 if c.reduced_motion else min(6, round(24 * age), round(5 + 1.5 * sin(8 * t)))
+    pose = pointing_pose(right, raised, reach)
+    rect = pose.get_rect(topleft=(x - pose.get_width() if right else x, y - (34 if raised else 139)))
+    rect.y += round(3 * sin(4 * t))
+    if not rect.inflate(-54, -16).collidepoint(pointer):
+        c.screen.blit(pose, rect)
 
 
 def star(surface, x, y, r, fraction):
@@ -200,7 +270,7 @@ def ferry(c, action, unlocked, t):
 def schematic(c, lesson, back):
     """Draw one valid topology from the passive lesson's actual junctions."""
     c.box((230, 140, 820, 510), SEA, FOAM)
-    c.text("Finn's schematic", 263, 175, 20, SUN, True)
+    c.text("Circuit schematic", 263, 175, 20, SUN, True)
     c.button((882, 161, 130, 41), "Back", back)
     c.text("A solid line joins one net. You can use any holes on the same strip.", 265, 225, 16, MUTED)
     # Unpolarized parts are drawn in the order of one valid series/parallel plan.

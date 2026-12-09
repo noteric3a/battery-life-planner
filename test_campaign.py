@@ -15,7 +15,7 @@ from breadboard import load_catalog, read_board
 from campaign import progress
 from console import SIZE, font
 from game import Workbench
-from island_art import STOPS
+from island_art import STOPS, point_out
 from island_board import block, point
 from island_guide import GATE_STEPS, TOPICS, Example, pin_row
 from island_labs import ALL_LEVELS, FIRST_LAB
@@ -314,7 +314,57 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.ready)
         self.click((1115, 672))
         self.assertIn("no resistor", g.message)
+        self.assertEqual(g.indication[0], point(g.pins["A2"]))
+        self.assertEqual(g.hints, 0)
         self.assertFalse(g.best)
+
+    def test_guide_follows_fault_across_boards_and_clears_on_edit(self):
+        g = self.g
+        g.begin(1)
+        g.set_page(1)
+        g.place_all()
+        g.set_page(0)
+        self.click((1115, 672))
+        self.assertEqual(g.page, 1)
+        target = point(g.circuit.fault_hole)
+        self.assertEqual(g.indication[0], target)
+        self.assertIn("B2", g.indication[2])
+        self.assertEqual(g.rating, 3)
+        self.click(target)
+        self.assertIsNone(g.indication)
+        self.assertEqual(g.start, g.circuit.fault_hole)
+
+    def test_inventory_and_occupied_slot_gestures(self):
+        g = self.g
+        g.begin(1)
+        self.click((1115, 672))
+        self.assertEqual(g.indication[0], island_board.icon_position(g, 0))
+        self.click(g.indication[0])
+        self.click(block(1).center)
+        self.click(island_board.card(g, 1).center)
+        self.click(block(1).center)
+        self.assertEqual(g.indication[0], point(g.pins["A"]))
+        g.back()
+        self.assertIsNone(g.indication)
+        self.assertEqual(g.mode, "play")
+
+    def test_fin_animation_and_reduced_motion(self):
+        c = self.g.c
+
+        def frame(target, age, pointer=(-1, -1)):
+            c.screen.fill("black")
+            point_out(c, target, age, pointer)
+            return pg.image.tobytes(c.screen, "RGB")
+
+        for target in ((205, 332), (780, 215)):
+            c.reduced_motion = False
+            self.assertNotEqual(frame(target, 0), frame(target, 0.3))
+            c.reduced_motion = True
+            self.assertEqual(frame(target, 0), frame(target, 0.3))
+            self.assertNotEqual(frame(target, 0), frame(target, 5))
+            x, y = target
+            side = 1 if x < 470 else -1
+            self.assertEqual(frame(target, 0, (x + 125 * side, y)), frame(target, 5))
 
     def test_hints_progress_and_lock(self):
         g = self.g

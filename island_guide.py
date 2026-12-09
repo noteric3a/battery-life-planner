@@ -1,11 +1,11 @@
-"""Finn's free lessons and one-page references for the Signal Island trainer."""
+"""Tralalero Tralala's free lessons and one-page references for the Signal Island trainer."""
 
 from functools import partial
 
 import pygame as pg
 
 from console import GOLD, INK, MINT, MUTED, TILE, WHITE
-from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, finn, wrap
+from island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
 
 # The example uses the level's own specification, never the player's wires.
 # Each prompt describes an experiment, without prescribing a wiring route.
@@ -221,12 +221,12 @@ def draw_lesson(game):
     title, words, prompt = TOPICS[n]
     c.box((104, 74, 1072, 636), SEA, FOAM)
     c.box((105, 75, 1070, 6), MINT)
-    c.text("FINN'S LESSON", 142, 111, 17, MINT, True)
+    c.text(GUIDE.upper(), 142, 111, 16, MINT, True)
     label = f"Level {n}    /    {game.level.title}" if n else "Tutorial    /    First jumper"
-    c.text(label, 430, 108, 17, FOAM)
+    c.text(label, 453, 108, 17, FOAM)
     c.text("No star cost", 1017, 108, 16, SUN)
     c.text(title, 142, 161, 23, SUN, True)
-    finn(c, 326, 362, 190, game.now)
+    shark(c, 326, 362, 190, game.now)
     wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
     c.box((559, 222, 578, 355), DEEP, EDGE)
     c.text("TRY IT", 589, 248, 16, MINT, True)

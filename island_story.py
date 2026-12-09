@@ -6,12 +6,12 @@ from math import cos, pi, sin
 import pygame as pg
 
 from console import INK, MINT, SIZE, WHITE
-from island_art import ASSETS, DEEP, SUN, center, sprite, wrap
+from island_art import ASSETS, DEEP, GUIDE, SUN, center, sprite, wrap
 from island_labs import FIRST_LAB
 
 SCENES = (
     (
-        "Hey! I'm Finn. Three shoes, two fins, and one very dark lighthouse.",
+        f"Hey! I'm {GUIDE}. Three shoes, two fins, and one very dark lighthouse.",
         "Last night's storm knocked out every light from here to the reef. Our ferry needs a way home.",
         "Let's start small. You bring the wires. I'll show you where the first light goes.",
     ),
@@ -112,7 +112,7 @@ def backdrop(region):
 
 
 def walker(c, x, t, distance, walking, right, talking):
-    """Animate planted feet, knee bend and swing using Finn's three original shoes."""
+    """Animate planted feet, knee bend and swing using the shark's three original shoes."""
     source = sprite(100, False)
     pose = pg.Surface((112, 80), pg.SRCALPHA)
     phase = distance / 96
@@ -236,8 +236,8 @@ class Story:
             a = rect.left + 3 if right else rect.right - 3
             b = x - 59 + inset * 2 if right else x + 751 - inset * 2
             pg.draw.polygon(c.screen, col, [(a, 379 + inset), (a, 437 - inset), (b, 457 - inset)])
-        c.box((x + 42, 199, 166, 53), DEEP)
-        center(c, "FINN", (x + 125, 227), 20, SUN, True)
+        c.box((x + 42, 199, 351, 53), DEEP)
+        center(c, GUIDE.upper(), (x + 217, 227), 18, SUN, True)
         if self.kind == "hint":
             c.text(f"Hint {g.hints}", x + 508, 255, 18, INK)
         wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)

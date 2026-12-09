@@ -1,6 +1,6 @@
 """Signal Island circuit checker. No graphics, coordinates, or reference wire lists."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import product
 
@@ -60,10 +60,14 @@ class Reading:
 class Circuit:
     def __init__(self, lesson, pins, wires, switch_open=False):
         self.lesson = lesson
+        self.pins = pins
+        self.wires = tuple(wires)
+        self.fault_hole = None
         self.links = Connections()
-        for a, b in wires:
+        for a, b in self.wires:
             self.links.join(strip(a), strip(b))
         self.nodes = {p: self.net(h) for p, h in pins.items()}
+        self.pin_counts = Counter(self.nodes.values())
         self.parts = [m for m in lesson.modules if m.pins[0] in pins]
         self.blocks = [m for m in self.parts if m.op]
         self.sources = {}
@@ -72,6 +76,37 @@ class Circuit:
         self.lit, self.unprotected = set(), set()
         self.short = self.connect_parts(switch_open)
         self.error = self.check()
+        # Safety checks also cover LED paths that only conduct on another input row.
+        self.bare_leds = self.unprotected.union(*(r.unprotected for r in self.rows))
+        if self.bare_leds:
+            self.fault_hole = pins[min(self.bare_leds)]
+
+    def conflicting_lead(self, layouts):
+        """Find the first jumper that makes every candidate pin grouping impossible.
+
+        Replay the player's leads in order. One named terminal per joined strip
+        suffices because the surviving layouts already agree on earlier joins.
+        """
+        terminal = {strip(self.pins[p]): p for p in layouts[0]}
+        links = Connections()
+        for a, b in self.wires:
+            left, right = links.root(strip(a)), links.root(strip(b))
+            if left == right:
+                continue
+            links.join(left, right)
+            if left not in terminal:
+                continue
+            if right not in terminal:
+                terminal[right] = terminal[left]
+                continue
+            x, y = terminal[left], terminal[right]
+            layouts = [layout for layout in layouts if layout[x] == layout[y]]
+            if not layouts:
+                return b
+
+    def pin_error(self, pin, message):
+        self.fault_hole = self.pins[pin]
+        return message
 
     def connect_parts(self, switch_open):
         """Only jumpers and a closed switch are direct connections."""
@@ -81,6 +116,7 @@ class Circuit:
             node = self.nodes[p]
             if node in self.sources:
                 other = self.sources[node]
+                self.fault_hole = self.conflicting_lead([{other: 0, p: 1}]) or self.pins[p]
                 if p == "-":
                     return "Short circuit! Separate the red and blue supply rails."
                 return f"Output conflict! {other} and {p} are both outputs. Separate these sources."
@@ -91,7 +127,9 @@ class Circuit:
                 continue
             a, b = (self.nodes[p] for p in m.pins)
             if switch and a != b and a in self.sources and b in self.sources:
-                return "Short circuit! The closed switch joins the two supply rails."
+                return self.pin_error(
+                    m.pins[0], "Short circuit! The closed switch joins the two supply rails."
+                )
             self.edges[a].append((m, b))
             if not m.led:
                 self.edges[b].append((m, a))
@@ -161,8 +199,16 @@ class Circuit:
                 return ""
             loose.extend(missing)
         if not loose:
-            return "Check for a bypass or reversed LED. Hover over a pin to trace its entire net."
-        return "Open path. Check the strip at " + min(loose, key=len)[0] + " and follow the loop."
+            self.fault_hole = self.conflicting_lead(
+                [{p: i for i, group in enumerate(plan) for p in group} for plan in self.lesson.networks]
+            )
+            if any(m.led for m in self.parts):
+                return "Check for a bypass or reversed LED. Hover over a pin to trace its entire net."
+            return "Trace this connection against the drawing. Two separate junctions have been joined."
+        group = min(loose, key=len)
+        terminals = (p for p in group if p not in ("+", "-"))
+        pin = min(terminals, key=lambda p: self.pin_counts[self.nodes[p]])
+        return self.pin_error(pin, f"Open path. Check the strip at {pin} and follow the loop.")
 
     def led_source(self, led):
         """Accept either resistor orientation on either side of the LED."""
@@ -173,7 +219,7 @@ class Circuit:
                 continue
             for x, y in (r.pins, r.pins[::-1]):
                 middle, outer = self.nodes[x], self.nodes[y]
-                if list(self.nodes.values()).count(middle) != 2:
+                if self.pin_counts[middle] != 2:
                     continue
                 if cathode == middle and outer == ground:
                     return anode
@@ -181,19 +227,33 @@ class Circuit:
                     return outer
         return None
 
+    def loose_led_pin(self, led):
+        """Trace the LED's own branch before pointing at an open resistor lead."""
+        for pin in led.pins:
+            node = self.nodes[pin]
+            if self.pin_counts[node] == 1:
+                return pin
+            for part, other in self.edges[node]:
+                if part.ohms and self.pin_counts[other] == 1:
+                    return next(p for p in part.pins if self.nodes[p] == other)
+        return led.pins[0]
+
     def check_logic(self):
         for p, rail in (("V", "+"), ("G", "-")):
             if p in self.nodes and self.nodes[p] != self.nodes[rail]:
-                return f"MCU power missing. Check the {p} pin and the top {rail} rail."
+                return self.pin_error(p, f"MCU power missing. Check the {p} pin and the top {rail} rail.")
         logic_pins = [p for m in self.parts if not m.profile for p in m.pins]
         for p in logic_pins:
             if self.nodes[p] not in self.sources:
-                return f"{p} is floating. It needs a signal from a source."
+                return self.pin_error(p, f"{p} is floating. It needs a signal from a source.")
         needed = {self.nodes[p] for p in self.lesson.outputs if p.startswith("D")}
         for led in (m for m in self.parts if m.led):
             source = self.led_source(led)
             if source not in self.sources:
-                return f"{led.pins[0]} needs an output, its own series resistor and a return to minus."
+                return self.pin_error(
+                    self.loose_led_pin(led),
+                    f"{led.pins[0]} needs an output, its own series resistor and a return to minus.",
+                )
             needed.add(source)
         # A direct button-to-LED wire cannot substitute for the required MCU.
         for _ in self.blocks:
@@ -202,12 +262,24 @@ class Circuit:
                     needed.update(self.nodes[p] for p in m.pins[:-1])
         for m in self.blocks:
             if self.nodes[m.pins[-1]] not in needed:
-                return f"{m.label} is bypassed. Use its output {m.pins[-1]} in your circuit."
+                pin = m.pins[-1]
+                return self.pin_error(pin, f"{m.label} is bypassed. Use its output {pin} in your circuit.")
         for row in self.rows:
-            if "?" in row.actual or any(p not in row.levels for p in logic_pins):
-                return "Logic loop. Route feedback through a flip-flop so it has a stored value."
+            for pin in logic_pins:
+                if pin not in row.levels:
+                    return self.pin_error(
+                        pin, "Logic loop. Route feedback through a flip-flop so it has a stored value."
+                    )
             if not row.passed:
-                return f"At {row.inputs} I read {row.actual}. The target is {row.target}. Check the signal order."
+                pin = next(
+                    p
+                    for p, actual, target in zip(self.lesson.outputs, row.actual, row.target)
+                    if actual != target
+                )
+                return self.pin_error(
+                    pin,
+                    f"At {row.inputs} I read {row.actual}. The target is {row.target}. Check the signal order.",
+                )
         return ""
 
     def evaluate(self, inputs, target):
