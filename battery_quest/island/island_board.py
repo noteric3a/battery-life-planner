@@ -1,0 +1,694 @@
+"""Rendering and hit testing share one scaled copy of the planner breadboard."""
+
+from functools import cache, lru_cache
+from itertools import pairwise
+
+import pygame as pg
+
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
+from battery_quest.island.island_circuit import SLOTS, bay, module_holes, placement
+from battery_quest.island.island_flow import PART_TIME
+from battery_quest.island.island_parts import button_offset, draw_chip, icon, icon_state, pixel_part
+from battery_quest.island.island_pulse import (
+    CLOCK_CAPTURE,
+    CLOCK_RISE,
+    CYAN,
+    OUTLINE,
+    PURPLE,
+    YELLOW,
+    along,
+    arc_lengths,
+    draw_strip_flow,
+    pulse,
+    resistor_body,
+)
+from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, route, xy
+
+BOARD = pg.Rect(18, 162, 905, 446)
+TERMINAL_X = BOARD.left + 16
+SUPPLY_LEADS = (
+    (hole(0, 0, TOP_PLUS), "+", "#bf4539"),
+    (hole(0, 0, TOP_MINUS), "−", "#2872aa"),
+)
+CONTACTS = tuple(
+    hole(0, col, row) for col in range(30) for row in range(-2, 12) if valid_hole(hole(0, col, row))
+)
+
+
+def point(h):
+    """Convert a hole to canvas coordinates with consistent rounding across columns."""
+    x, y = xy(h)
+    # All column centers land on half pixels at 1.25×. Round them in the same
+    # direction so adjacent holes are always 25 pixels apart, never 24 or 26.
+    return BOARD.x + int((x - SHELL.x) * 1.25 + 0.5), BOARD.y + round((y - SHELL.y) * 1.25)
+
+
+@cache
+def plastic():
+    """Scale the molded breadboard surface to the game's board rectangle."""
+    return pg.transform.smoothscale(molded_board(), BOARD.size)
+
+
+@cache
+def dots():
+    """Pair each visible socket center with its column and row for hit testing."""
+    return [(point(h), h[2], h[3]) for h in CONTACTS]
+
+
+def contact(pos, page):
+    """Find the socket under the pointer on the displayed board."""
+    if not BOARD.collidepoint(pos):
+        return None
+    # The round supply terminals are shortcuts to real holes. Other boards
+    # have printed polarity labels, but no supply leads of their own.
+    if page == 0:
+        for h, _, _ in SUPPLY_LEADS:
+            x, y = point(h)
+            if pos[0] <= x and abs(pos[1] - y) <= 10:
+                return h
+    for (x, y), col, row in dots():
+        if (x - pos[0]) ** 2 + (y - pos[1]) ** 2 <= 12**2:
+            return hole(page, col, row)
+    return None
+
+
+def block(slot):
+    """Center the part one pitch toward the trench from its row of terminals."""
+    page, col, row = bay(slot)
+    x, y = point(hole(page, col, row))
+    return pg.Rect(x - 59, y + (25 if row < 5 else -25) - 12, 118, 25)
+
+
+def slots(page):
+    """Offer the original spaced-out positions as optional automatic placements."""
+    return range(page * SLOTS, (page + 1) * SLOTS)
+
+
+def on_page(slot, page):
+    """Identify a part on this board, whether hand-placed or automatically arranged."""
+    return slot is not None and bay(slot)[0] == page
+
+
+@cache
+def column_range(module):
+    """Find the outermost centers that keep even asymmetric pin rows on the board."""
+    columns = [h[2] for h in module_holes(module, (0, 0, 3))]
+    return -min(columns), 29 - max(columns)
+
+
+def positions(module, page):
+    """Visit every legal pin anchor, starting with the rows beside the trench."""
+    first, last = column_range(module)
+    rows = (3,) if len(module.pins) == 8 else (3, 6, 0, 9, 1, 8, 2, 7, 4, 5)
+    for row in rows:
+        for column in range(first, last + 1):
+            yield placement(page, column, row)
+
+
+def slot_at(pos, page, module):
+    """Snap the body under the cursor and keep all pins in the terminal strips."""
+    x, y = pos
+    left, top = point(hole(page, 0, 0))
+    right, bottom = point(hole(page, 29, 9))
+    if not (left - 13 <= x <= right + 13 and top - 13 <= y <= bottom + 13):
+        return None
+    first, last = column_range(module)
+    # Even rows of chip pins have their center between two columns. Keep the
+    # same anchor when the player picks up the chip by the middle of its case.
+    offset = int((29 - last - first) * 25 / 2)
+    column = min(last, max(first, round((x - left - offset) / 25)))
+    # Only dual-row packages must span the trench. Each bank otherwise has
+    # five possible pin rows, with space in the trench for the innermost bodies.
+    if len(module.pins) == 8:
+        row = 3
+    elif y < (top + bottom) / 2:
+        row = min(4, max(0, round((y - top) / 25) - 1))
+    else:
+        row = max(5, min(9, 10 - round((bottom - y) / 25)))
+    return placement(page, column, row)
+
+
+def in_bounds(module, slot, pages):
+    """Validate the anchor and pin span before drawing or restoring a placement."""
+    if type(slot) is not int and not (
+        isinstance(slot, (list, tuple)) and len(slot) == 3 and all(type(v) is int for v in slot)
+    ):
+        return False
+    page, col, row = bay(slot)
+    first, last = column_range(module)
+    row_ok = row == 3 if len(module.pins) == 8 else 0 <= row < 10
+    return 0 <= page < pages and first <= col <= last and row_ok
+
+
+def chip_body(contacts):
+    """Fit the case to its pin span, leaving the labeled ends free to wire."""
+    xs, ys = zip(*contacts)
+    lead = 19  # Room for the 12 px contact label and a visible metal leg.
+    margin = 16 if len(contacts) == 2 else 9
+    left, right = min(xs) - margin, max(xs) + margin
+    top, bottom = min(ys), max(ys)
+    if top == bottom:
+        # Single-row trainers sit on the trench side of their pins.
+        height = 28
+        top += lead if top < BOARD.centery else -(lead + height - 1)
+    else:
+        # A DIP has a row on each bank and sits over the trench.
+        height = bottom - top + 1 - 2 * lead
+        top += lead
+    return pg.Rect(left, top, right - left + 1, height)
+
+
+def part_body(module, slot):
+    """Measure the actual case or artwork, excluding the sprite's transparent margins."""
+    if module.is_chip:
+        return chip_body([point(h) for h in module_holes(module, slot)])
+    anchor = block(slot)
+    sprite = pixel_part(module, scale=2).get_bounding_rect()
+    # Include the horizontal leads joining the body to the sockets.
+    first, last = column_range(module)
+    width = max(sprite.width, 25 * (first + 29 - last) + 5)
+    rect = pg.Rect(0, anchor.top, width, max(25, sprite.height))
+    rect.centerx = anchor.centerx
+    if bay(slot)[2] >= 5:
+        rect.bottom = anchor.bottom
+    return rect
+
+
+def body(g, i):
+    """Use the same body for picking, drawing and collision checks."""
+    # Camera framing can enlarge its copy without mutating the cached footprint.
+    return footprint(g.level.modules[i], bay(g.slots[i]))[0].copy()
+
+
+@lru_cache(maxsize=2048)
+def footprint(module, anchor):
+    """Reserve the case and each labeled contact, leaving all other holes accessible."""
+    pads = []
+    for h in module_holes(module, anchor):
+        x, y = point(h)
+        pads.append(pg.Rect(x - 12, y - 12, 25, 25))
+    return (part_body(module, anchor), *pads)
+
+
+def obstruction(module, slot, parts, positions, ignore=None):
+    """Return the first overlapping part, ignoring a moving part's old location."""
+    anchor = bay(slot)
+    proposed = footprint(module, anchor)
+    for i, other in enumerate(positions):
+        if i == ignore or not on_page(other, anchor[0]):
+            continue
+        occupied = footprint(parts[i], bay(other))
+        if any(rect.collidelist(occupied) >= 0 for rect in proposed):
+            return i
+
+
+def part_at(g, pos):
+    """Identify the placed component under the pointer on this page."""
+    for i, slot in enumerate(g.slots):
+        if not on_page(slot, g.page):
+            continue
+        rect = body(g, i)
+        if not rect.collidepoint(pos):
+            continue
+        m = g.level.modules[i]
+        if m.is_chip or block(slot).collidepoint(pos):
+            return i
+        # Keep jumpers clickable in the transparent space beside the sprite.
+        image = icon(g, m, 2)
+        art = image.get_rect(center=rect.center)
+        if art.collidepoint(pos) and image.get_at((pos[0] - art.x, pos[1] - art.y)).a:
+            return i
+    return None
+
+
+def button_faces(g, i):
+    """Map each physical button to its signal, including multi-button modules."""
+    m = g.level.modules[i]
+    if m.label.startswith("Button"):
+        x, y = body(g, i).center
+        for j, pin in enumerate(m.pins):
+            yield pin, pg.Rect(x + 2 * button_offset(j, len(m.pins)) - 16, y - 16, 32, 32)
+
+
+def button_at(g, pos):
+    """Find a pressable input face unless a wiring or move tool owns the click."""
+    if g.start or g.moving is not None or g.moving_tip is not None:
+        return None
+    i = part_at(g, pos)
+    if i is not None:
+        return next((pin for pin, face in button_faces(g, i) if face.collidepoint(pos)), None)
+
+
+def draw_button_locks(g, i):
+    """Mark held inputs so the player can tell which buttons remain pressed."""
+    for pin, face in button_faces(g, i):
+        if g.bits[pin]:
+            x, y = face.right - 12, face.top
+            screen = g.c.screen
+            pg.draw.rect(screen, DEEP, (x + 2, y, 8, 9), border_radius=3)
+            pg.draw.rect(screen, GOLD, (x + 4, y + 2, 4, 6), 1, border_radius=2)
+            screen.fill(DEEP, (x, y + 5, 12, 10))
+            screen.fill(GOLD, (x + 2, y + 7, 8, 6))
+            screen.fill(DEEP, (x + 5, y + 8, 2, 3))
+
+
+def address(h):
+    """Format a board and socket as a numbered terminal or a named supply rail."""
+    _, page, col, row = h
+    rail = {-2: "Top +", -1: "Top −", 10: "Bottom +", 11: "Bottom −"}
+    name = rail[row] if row in rail else f"{ROWS[row]}{col + 1}"
+    return f"B{page + 1} / {name}"
+
+
+@lru_cache(maxsize=512)
+def arch(a, b):
+    """Vary the loop height with span so branches stay visible."""
+    x, y = a
+    dx, dy = b[0] - x, b[1] - y
+    rise = min(85, 16 + abs(dx) * 0.14)
+    bend_x, bend_y = 0, 0
+    if abs(dx) < abs(dy) * 0.4:
+        bend_x = 22 if x < 470 else -22
+    else:
+        bend_y = rise if y + b[1] > 770 else -rise
+    pts = []
+    for i in range(25):
+        t = i / 24
+        f = 4 * t * (1 - t)
+        px = x + t * dx + f * bend_x
+        py = y + t * dy + f * bend_y
+        pts.append((round(px), round(max(173, min(598, py)))))
+    return pts
+
+
+def wire_path(wire, page):
+    """Route a local jumper or draw a short lead to an off-page destination."""
+    a, b = wire
+    if a[1] == b[1]:
+        return arch(point(a), point(b))
+    here = a if a[1] == page else b
+    x, y = point(here)
+    # Point away from the part body, keeping the destination inside the board.
+    direction = 1 if BOARD.centery < y < BOARD.bottom - 39 or y < BOARD.top + 39 else -1
+    return [(x, y), (x + 12, y + direction * 12), (x + 12, y + direction * 27)]
+
+
+def badge_at(wire, page, pos):
+    """Check whether the pointer touches a jumper's off-page link marker."""
+    if wire[0][1] == wire[1][1]:
+        return False
+    return pg.Vector2(pos).distance_squared_to(wire_path(wire, page)[-1]) <= 9**2
+
+
+def paths(game, hovered=None):
+    """Keep drawing and picking in the same order, including shared badges."""
+    visible = {w: wire_path(w, game.page) for w in game.wires if game.page in (w[0][1], w[1][1])}
+    for wire in (hovered, game.selected, game.wire_marker):
+        if wire in visible:
+            visible[wire] = visible.pop(wire)
+    return visible
+
+
+def wire_at(game, pos):
+    """Pick a visible jumper near the pointer, favoring the uppermost path."""
+    visible = paths(game)
+    for w in reversed(visible):
+        path = visible[w]
+        if badge_at(w, game.page, pos) or any(near_segment(pos, a, b) for a, b in pairwise(path)):
+            return w
+    return None
+
+
+def target_at(g, pos):
+    """Pick the visible contact or jumper using the same rules for hover and left-click."""
+    if not BOARD.collidepoint(pos) or g.mode != "play" or g.moving is not None:
+        return None, None
+    h = contact(pos, g.page)
+    wire = wire_at(g, pos) if g.tips is None else None
+    if wire and pg.key.get_mods() & pg.KMOD_SHIFT and not button_at(g, pos):
+        return None, wire
+    if part_at(g, pos) is not None:
+        return None, None
+    # Keep the center of a crossed hole available for starting a new wire.
+    # A loose end or probe can use its entire hit area.
+    if (
+        wire
+        and not g.start
+        and h not in g.pins.values()
+        and h not in wire
+        and (not h or pg.Vector2(pos).distance_squared_to(point(h)) > 3**2)
+    ):
+        return None, wire
+    return h, None
+
+
+def wire_color(game, wire):
+    """Resolve the player's chosen color or infer one from the connected pins."""
+    color = game.wires[wire]
+    if color in WIRE_COLORS:
+        return WIRE_COLORS[color]
+    net = game.circuit.net(wire[0])
+    for p, name in (("+", "Red"), ("-", "Blue")):
+        if game.circuit.nodes.get(p) == net:
+            return WIRE_COLORS[name]
+    signals = [p for p in game.level.drivers if game.circuit.nodes.get(p) == net]
+    if signals:
+        index = game.level.drivers.index(signals[0]) - 2
+        return WIRE_COLORS[("Green", "Violet", "Orange", "Pink", "Black", "Blue", "Red")[index % 7]]
+    return WIRE_COLORS["Green"]
+
+
+def draw_placement(g, pending):
+    """Preview the exact body and pin holes without changing the circuit underneath."""
+    slot = g.drop_at(g.pointer)
+    if slot is None:
+        return False
+    part = pending or g.level.modules[g.moving]
+    rect = part_body(part, slot)
+    contacts = [point(h) for h in module_holes(part, slot)]
+    swap = pending and part_at(g, g.pointer) in g.swap_targets()
+    fits = swap or g.available(g.moving, slot)
+    ink = GOLD if swap else "#00a47c" if fits else "#d44236"
+    screen = g.c.screen
+    if fits:
+        if part.is_chip:
+            draw_chip(screen, part, contacts, rect, False)
+        else:
+            for x, y in contacts:
+                pg.draw.lines(screen, "#52646b", False, [(x, y), (x, rect.centery), rect.center], 4)
+            image = pixel_part(part, scale=2) if pending else icon(g, part, 2)
+            screen.blit(image, image.get_rect(center=rect.center))
+    pg.draw.rect(screen, ink, rect.inflate(4, 4), 2, border_radius=5)
+    for pin, pt in zip(part.pins, contacts, strict=True):
+        if fits:
+            pg.draw.circle(screen, DEEP, pt, 12)
+            pg.draw.circle(screen, GOLD if swap else MINT, pt, 10)
+            center(g.c, pin, pt, 14 if len(pin) < 3 else 11, INK)
+        else:
+            pg.draw.circle(screen, ink, pt, 12, 3)
+            x, y = pt
+            for sign in (-1, 1):
+                pg.draw.line(screen, ink, (x - 6, y - 6 * sign), (x + 6, y + 6 * sign), 3)
+    return True
+
+
+def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, pending=None):
+    """Draw the board and tell the caller whether the placement preview is visible."""
+    c = g.c
+    screen = c.screen
+    screen.blit(plastic(), BOARD)
+    page = g.page
+    hover, hovered_wire = hover_target
+    if page == 0:
+        for h, name, col in SUPPLY_LEADS:
+            x, y = point(h)
+            terminal = (TERMINAL_X, y)
+            pg.draw.line(screen, col, (BOARD.left, y), (x - 6, y), 5)
+            if h == hover or h == g.start:
+                pg.draw.circle(screen, "#159a84", terminal, 12)
+            pg.draw.circle(screen, col, terminal, 10)
+            center(c, name, terminal, 15)
+    # Never point to a hole that a part covers, regardless of the chosen row.
+    traced = {g.circuit.net(h) for h in (hover, g.start) if h}
+    if hovered_wire:
+        traced.add(g.circuit.net(hovered_wire[0]))
+    if traced or targets:
+        covered = [body(g, i) for i, slot in enumerate(g.slots) if on_page(slot, page)]
+        for pt, col, row in dots():
+            if any(rect.collidepoint(pt) for rect in covered):
+                continue
+            h = hole(page, col, row)
+            if g.circuit.net(h) in traced:
+                pg.draw.circle(screen, "#159a84", pt, 9, 3)
+            if strip(h) in targets:
+                pg.draw.circle(screen, "#e39315", pt, 10, 3)
+    if g.mode == "flow":
+        draw_strip_flow(g, point)
+    draw_wires(g, hovered_wire, traced)
+    if hover and hover not in g.pins.values():
+        pg.draw.circle(screen, "#159a84", point(hover), 9, 3)
+    hovered_part = part_at(g, g.pointer) if g.mode == "play" else None
+    flow_rows = {}
+    for i, slot in enumerate(g.slots):
+        if not on_page(slot, page):
+            continue
+        m = g.level.modules[i]
+        rect = body(g, i)
+        x, y = rect.center
+        if g.mode == "flow":
+            flow_rows.update(dict.fromkeys(m.pins, (x, y, bool(m.ohms))))
+        if g.mode == "play" and (
+            g.moving == i or hovered_part == i or (inventory_hover and card(g, i).collidepoint(g.pointer))
+        ):
+            pg.draw.rect(screen, "#e99413", rect.inflate(1, 7), 2, border_radius=5)
+        contacts = [point(g.pins[p]) for p in m.pins]
+        if m.is_chip:
+            draw_chip(screen, m, contacts, rect, bool(icon_state(g, m)[0]))
+            if (
+                m.label == "D flip-flop"
+                and g.mode == "play"
+                and not c.reduced_motion
+                and g.tick_at is not None
+                and 0 <= g.time - g.tick_at < CLOCK_CAPTURE
+            ):
+                # Every register samples the same edge, including bits that held.
+                pg.draw.rect(screen, CLOCK_RISE, rect.inflate(4, 4), 3, border_radius=5)
+                progress = (g.time - g.tick_at) / CLOCK_CAPTURE
+                color = YELLOW if g.bits[m.pins[-1]] else CYAN
+                pulse(
+                    screen,
+                    [(contacts[0][0], rect.bottom), (contacts[1][0], rect.bottom)],
+                    progress,
+                    color,
+                    radius=5,
+                )
+            continue
+        for pt in contacts:
+            link = [pt, (pt[0], y), (x, y)]
+            pg.draw.lines(screen, "#536771", False, link, 5)
+            pg.draw.lines(screen, "#c4d3d8", False, link, 2)
+        if m.led and g.is_lit(m.pins[0]):
+            glow = pg.Surface((78, 78), pg.SRCALPHA)
+            rgb = {"green_led": (55, 255, 96), "blue_led": (48, 154, 255)}.get(m.profile.art, (255, 68, 22))
+            for r, alpha in ((37, 36), (30, 70), (23, 152)):
+                pg.draw.circle(glow, (*rgb, alpha), (39, 39), r)
+            screen.blit(glow, (x - 39, y - 39))
+        image = icon(g, m, 2)
+        screen.blit(image, image.get_rect(center=(x, y)))
+        draw_button_locks(g, i)
+    if g.mode == "flow":
+        draw_part_flow(g, flow_rows)
+    # Keep all pin names above the wires, even on the most densely wired levels.
+    for pin, h in g.pins.items():
+        if h[1] != page or pin in ("+", "-"):
+            continue
+        pt = point(h)
+        source = pin in g.level.drivers
+        col = "#ffbe56" if source else "#9fdef7"
+        if pin.startswith("K"):
+            col = "#c0cdda"
+        if strip(h) in targets or h == g.start or hover == h:
+            col = "#ffe44f"
+        if g.circuit.net(h) in traced:
+            pg.draw.circle(screen, "#159a84", pt, 15)
+        pg.draw.circle(screen, DEEP, pt, 12)
+        pg.draw.circle(screen, col, pt, 11)
+        center(c, pin, pt, 14, INK)
+    if g.start and g.start[1] == page:
+        pg.draw.circle(screen, "#e79012", point(g.start), 15, 3)
+        if BOARD.collidepoint(g.pointer) and hover != g.start:
+            pg.draw.lines(screen, WIRE_COLORS.get(g.ink, INK), False, route(point(g.start), g.pointer), 3)
+    for tip, color, direction, sign in zip(g.tips or (), ("#c33731", "#202536"), (-1, 1), ("+", "−")):
+        if tip[1] != page:
+            continue
+        x, y = point(tip)
+        dy = -1 if y > BOARD.centery else 1
+        base = (x + direction * 32, y + dy * 34)
+        pg.draw.circle(screen, color, (x, y), 14, 3)
+        pg.draw.line(screen, color, (x + 9 * direction, y + 9 * dy), base, 6)
+        if g.moving_tip == (0 if direction == -1 else 1):
+            pg.draw.circle(screen, DEEP, base, 17)
+            pg.draw.circle(screen, MINT, base, 15)
+        pg.draw.circle(screen, color, base, 12)
+        center(c, sign, base, 16, WHITE)
+    return draw_placement(g, pending) if g.moving is not None else False
+
+
+def draw_current(screen, path, progress, color, charge):
+    """Paint the moving charge along the energized portion of a wire."""
+    if progress <= 0:
+        return
+    lengths = arc_lengths(path)
+    i, head = along(path, lengths, lengths[-1] * min(1, progress))
+    lit = path[:i] + (head,)
+    for width, ink in ((11, OUTLINE[charge]), (9, charge), (5, color)):
+        pg.draw.lines(screen, ink, False, lit, width)
+    if progress < 1:
+        pulse(screen, path, progress, charge, radius=10)
+
+
+def draw_part_flow(g, flow_rows):
+    """Connect a jumper's arrival to the next departure through the actual part."""
+    # Keep the shimmer visible for half a second even on fast, many-stage circuits.
+    cooldown = 0.5 * g.flow.stages / (g.flow_duration * PART_TIME)
+    for (entry, exit_pin), stage in g.flow.parts.items():
+        if g.pins[entry][1] != g.page:
+            continue
+        phase = (g.flow_phase - stage + PART_TIME) / PART_TIME
+        x, row, resistor = flow_rows[entry]
+        if not g.c.reduced_motion and not 0 <= phase <= 1 + (cooldown if resistor else 0):
+            continue
+        a, b = point(g.pins[entry]), point(g.pins[exit_pin])
+        path = [a, (a[0], row), (b[0], row), b]
+        if resistor:
+            edges = resistor_body(x, row)
+            path[2:2] = edges if a[0] < b[0] else edges[::-1]
+        # A resistor returning to ground still carries current. Only a logic
+        # output propagating a low signal uses the cyan pulse.
+        low = g.live and g.live.levels.get(exit_pin) == 0 and exit_pin in g.level.drivers
+        color = CYAN if low else YELLOW
+        if exit_pin == "6" or (g.flow.output and g.circuit.sources.get(g.circuit.nodes[entry]) == "6"):
+            color = PURPLE
+        # Keep still arrows clear of the chip lettering and resistor bands.
+        if g.c.reduced_motion:
+            path = path[:2]
+        pulse(
+            g.c.screen,
+            path,
+            phase,
+            color,
+            steady=g.c.reduced_motion,
+            radius=6,
+            resistors=((2, 3),) if resistor else (),
+            cooldown=cooldown,
+        )
+
+
+def draw_wires(g, hovered, traced):
+    """Render jumpers, highlights, destination markers and active current pulses."""
+    c = g.c
+    screen = c.screen
+    page = g.page
+    flow = g.flow if g.mode == "flow" else None
+    marked = g.wire_marker
+
+    def flow_stage(item):
+        """Sort energized wires above dormant ones as the demonstration advances."""
+        wire = item[0]
+        if wire in flow.wires:
+            stage = flow.wires[wire][1]
+            return stage + 1 if g.flow_phase >= stage else 0
+        return 0
+
+    visible = paths(g, hovered).items()
+    if flow:
+        visible = sorted(visible, key=flow_stage)
+    for w, path in visible:
+        col = wire_color(g, w)
+        active = w in (g.selected, hovered)
+        connected = g.circuit.net(w[0]) in traced
+        border = GOLD if active else MINT if connected else "#6e797b"
+        if w == marked:
+            # Keep the original wire color visible inside the dotted outline.
+            for width, ink in ((13, "#77232a"), (9, "#ffec99"), (5, col)):
+                pg.draw.lines(screen, ink, False, path, width)
+            lengths = arc_lengths(tuple(path))
+            for offset in range(10, int(lengths[-1]), 16):
+                _, p = along(path, lengths, offset)
+                pg.draw.circle(screen, "#77232a", p, 5)
+                pg.draw.circle(screen, "#fff4be", p, 2)
+        else:
+            pg.draw.lines(screen, border, False, path, 11 if active else 9 if connected else 7)
+            pg.draw.lines(screen, col, False, path, 5)
+        if flow and w in flow.wires:
+            source, stage = flow.wires[w]
+            progress = flow.wire_progress(g.flow_phase, stage)
+            # The local stub always runs from its hole toward the other board's badge.
+            outward = source == w[0]
+            if w[0][1] != w[1][1]:
+                outward = source[1] == page
+                progress = progress * 2 - int(not outward)
+            trail = tuple(path if outward else reversed(path))
+            charge = PURPLE if w in flow.output else CYAN if w in flow.low else YELLOW
+            draw_current(screen, trail, progress, col, charge)
+        if w[0][1] != w[1][1]:
+            other = next(e for e in w if e[1] != page)
+            if active:
+                pg.draw.circle(screen, GOLD, path[-1], 14)
+            pg.draw.circle(screen, INK, path[-1], 12)
+            center(c, str(other[1] + 1), path[-1], 14)
+        for h in w:
+            if h[1] == page:
+                pg.draw.circle(screen, DEEP, point(h), 6)
+                pg.draw.circle(screen, col, point(h), 4)
+
+
+def card(g, i):
+    """Size and position one inventory item according to the number of parts."""
+    n = len(g.slots)
+    if n <= 4:
+        return pg.Rect(954, 93 + i * 66, 294, 59)
+    return pg.Rect(952 + 151 * (i % 2), 88 + 50 * (i // 2), 146, 46)
+
+
+def card_at(g, pos):
+    """Identify an inventory item at the given screen position."""
+    return next((i for i in range(len(g.slots)) if card(g, i).collidepoint(pos)), None)
+
+
+def icon_position(g, i):
+    """Find the center of the part illustration within its inventory card."""
+    rect = card(g, i)
+    return rect.x + (29 if len(g.slots) > 4 else 57), rect.centery
+
+
+def inventory(g):
+    """Draw the parts library and distinguish placed items from available ones."""
+    c = g.c
+    c.box((940, 16, 322, 384), SEA, EDGE)
+    c.text("Parts library", 956, 32, 15, MINT, True)
+    if g.installing and g.dock:
+        c.button((1120, 26, 126, 34), "Skip setup", g.dock.skip_setup)
+    elif g.installing:
+        c.button((1120, 26, 126, 34), "Place all", g.place_all, MINT, INK)
+    else:
+        c.text("All placed", 1156, 34, 15, MINT)
+    c.text("Drag a part or click it, then the board.", 955, 64, 15, FOAM)
+    small = len(g.slots) > 4
+    for i, m in enumerate(g.level.modules):
+        rect = card(g, i)
+        slot = g.slots[i]
+        active = g.moving == i or rect.collidepoint(g.pointer)
+        placed = slot is not None
+        fill, border = ("#194c50", MINT) if placed else (TILE, EDGE)
+        c.box(rect, fill, GOLD if active else border)
+        if active:
+            pg.draw.rect(c.screen, GOLD, rect, 2)
+        image = icon(g, m, 1 if small else 2)
+        c.screen.blit(image, image.get_rect(center=icon_position(g, i)))
+        label = (
+            m.label.replace("Closed switch", "Switch")
+            .replace("MCU • ", "MCU ")
+            .replace("Wave source", "Wave")
+        )
+        left = rect.x + (57 if small else 111)
+        if m.ohms and not small:
+            label += " resistor"
+        c.text(label, left, rect.y + 5, 14 if small else 17, WHITE, width=rect.right - left - 3)
+        c.text(
+            "Pins 1–8" if len(m.pins) == 8 else " ".join(m.pins),
+            left,
+            rect.y + (24 if small else 31),
+            14,
+            FOAM,
+            width=rect.right - left - 1,
+        )
+        if placed:
+            x, y = rect.x + 5, rect.y + 5
+            pg.draw.lines(c.screen, MINT, False, [(x, y + 2), (x + 3, y + 5), (x + 9, y - 1)], 2)
+            if not small:
+                c.text(f"B{bay(slot)[0] + 1}", rect.right - 34, rect.y + 30, 14, MINT)
+    if not small:
+        c.text("Right-click a part to put it back.", 955, 367, 15, FOAM)

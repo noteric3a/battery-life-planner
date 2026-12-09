@@ -18,9 +18,11 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 Choose **Play breadboard game** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
 
-Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part onto a green slot, or click its card and then a slot. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
+Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part to free holes or click its card and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Choose **Replay tutorial** on the map to try it again.
+
+**Ask for a hint** and your guide walks in beside the board. The first hint gives a clue. The second shows which pins to connect. Use **Pause** to keep a tip on screen, **Next** to read another step, or **Got it** to go back to building. Press **Esc** to dismiss a hint early. With reduced motion enabled, the guide stays still and waits for you to advance.
 
 ![The pier map with a main route and five optional labs](assets/signal-island.png)
 
@@ -64,7 +66,11 @@ In the later Logic Lagoon lessons, follow a signal through several gates. A dot 
 
 Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. For example, turn on each key separately, then both together, to see what AND does. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
 
-**Build and explore.** Drag pixel-art parts from the right-hand inventory, or click a part and then a green slot. **Place all** installs the parts and leaves the wiring to you. The LEDs and color-banded resistors are separate catalog parts. Wire two round contacts or exposed holes. Five holes in each numbered column connect on either side of the center gap. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
+**Build and explore.** Drag a part from the library or click its card and then the board. The preview shows exactly where its pins will land in rows A–J. Green means it fits. Red crosses mean another part is in the way. Two-row chips span the center gap. **Place all** arranges the remaining parts for you.
+
+**Flip a switch.** Click the switch itself to open or close it. Drag its body to move it without changing its state. Click the round pins to wire it.
+
+**Wire the board.** Click two round contacts or exposed holes. Each numbered column connects A–E together and F–J together. The center gap separates those groups. Two pins on the same strip already share a connection, so you can save a jumper by placing them there. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
 
 **Look closer.** Scroll over a contact to zoom, or use the magnifying glasses below the board. Hold the middle mouse button or Space and drag to pan. Choose **Fit** to see the whole board again. You can keep a wire attached at one end while you move the view. If wires overlap, click both ends of the one you want, then choose **Remove wire**. Press **F1** for the illustrated guide in any level or Sandbox.
 
@@ -106,7 +112,7 @@ Drag parts onto the board, add another board with **+**, and click two contacts 
 
 Choose **Probe V** to compare two points. Click red first, then black. Try keeping black on the top minus rail and choosing **Move red** to compare voltages across the board. **Move black** changes the reference. **Swap tips** reverses the measurement. Right-click the board to cancel a move or clear the pair. Press **Esc** to cancel a move or return to wiring.
 
-**Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Use a green slot to add another part.
+**Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Drop on free holes instead to add another part.
 
 **Run circuit** replays the current inputs and points out wiring faults. If an LED branch is unfinished, the shark points to the loose leg or resistor pin, even when another LED already lights up. It also checks other button combinations for an LED path missing a resistor, even when the LED is off. With the switch open, it checks whether closing it would short the rails or bypass a resistor. Your inputs stay as you set them. **Examples** loads one of five working circuits. **Undo** restores the previous build during the session.
 
@@ -206,7 +212,7 @@ The model evaluates static HIGH and LOW levels and cascaded gates. It uses match
 
 ## Product presets
 
-The 83 presets are stored in [components.json](components.json). Each entry has a product reference and describes the operating assumptions behind its current estimate. Update active current, idle current and duty cycle to match your measurements. Peripheral modules use simplified carrier headers for wiring and power estimates. Check the exact breakout's pin order, voltage limits and driver requirements before building a physical circuit.
+The 83 presets are stored in [components.json](data/components.json). Each entry has a product reference and describes the operating assumptions behind its current estimate. Update active current, idle current and duty cycle to match your measurements. Peripheral modules use simplified carrier headers for wiring and power estimates. Check the exact breakout's pin order, voltage limits and driver requirements before building a physical circuit.
 
 | Library category | Parts | Examples |
 | --- | ---: | --- |
@@ -267,7 +273,19 @@ from calculations import power
 watts = power(0.4, 5.0)  # 2.0 W
 ```
 
-`branches.py` uses these equations to find series currents and voltage drops. `power_model.py` uses them to estimate load power and battery runtime. `breadboard.py` uses the powered references from `wiring.py` to calculate one shared load schedule. `battery_packs.py` picks the catalog pack with the lowest nominal energy that meets the target runtime and rated continuous current. A tie favors the user’s pack. Older saves use their Baseline battery and duty cycles. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
+| Folder | What you’ll find |
+| --- | --- |
+| [Common](battery_quest/common/) | Board geometry, wiring, series branches, logic and shared drawing tools |
+| [Planner](battery_quest/planner/) | Power estimates, pack selection, charts, KiCad import and saved board formats |
+| [Workbench](battery_quest/workbench/) | The editor, dialogs, settings and Triple T’s planner tutorial |
+| [Signal Island](battery_quest/island/) | Campaign levels, guides, hint visits, board interactions and animations |
+| [Meter Bay](battery_quest/meter_bay/) | Measurement labs, instruments and recorded observations |
+| [Sandbox](battery_quest/sandbox/) | Free play, example circuits, reference sheets and saved experiments |
+| [Tests](tests/) | Regression tests grouped by feature |
+| [Data](data/) | Component profiles, hardware definitions and interface theme |
+| [Assets](assets/) and [examples](examples/) | Sprites, screenshots, fonts and example circuits |
+
+[main.py](main.py) launches the workbench or the headless demo. Both share the [power model](battery_quest/planner/power_model.py) and [reporting code](battery_quest/planner/charts.py). The [board model](battery_quest/planner/breadboard.py) builds one load schedule using each powered component. The [battery selector](battery_quest/planner/battery_packs.py) chooses the lowest nominal energy that meets the target runtime and rated continuous current. Ties favor the user’s pack. Older saves use their Baseline battery and duty cycles.
 
 ```sh
 .venv/bin/python -m unittest -v

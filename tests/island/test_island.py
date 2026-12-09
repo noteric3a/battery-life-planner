@@ -1,0 +1,240 @@
+"""Independent builds for every island puzzle, using named pins only in these fixtures."""
+
+import unittest
+from collections import Counter
+
+from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.island.island_circuit import Circuit, pin_holes, score
+from battery_quest.island.island_labs import ALL_LEVELS as LESSONS
+from battery_quest.island.island_meter import meter, readout
+from tests.island.test_cove_levels import BUILDS as COVE_BUILDS
+from tests.island.test_lagoon_levels import BUILDS as LAGOON_BUILDS
+
+BUILDS = (
+    "+ R1, R2 A, K -",
+    "+ A, K R1, R2 -",
+    "+ R1, R2 S1, S2 A, K -",
+    "+ S1, S2 A, K R1, R2 -",
+    "+ R1 T1, R2 A1, T2 A2, K1 -, K2 -",
+    "+ R1, R2 M T1, T2 -",
+    "+ R1 T1, R2 T2 A, K -",
+    "A N1, N L, K R1, R2 -",
+    "A P1, B P2, P L, K R1, R2 -",
+    "B O1, A O2, O T1, C T2, T L, K R1, R2 -",
+    "A X1, B X2, X Y1, C Y2, Y L, K R1, R2 -",
+    "B P1, A P2, P N1, N L, K R1, R2 -",
+    "A O2, B O1, C N1, O P1, N P2, P L, K R1, R2 -",
+    "A X1 P1, B X2 P2, X L0, P L1, K0 R1, R2 -, K1 U1, U2 -",
+    "A P1, C N1 T1, N P2, B T2, P O1, T O2, O L, K R1, R2 -",
+    "+ V, - G, A I, E L, K R1, R2 -",
+    "+ V, - G, A I, B J, E L, K R1, R2 -",
+    "+ V, - G, A I, B J, E O1, C O2, O L, K R1, R2 -",
+    "A N1, N D0, Q0 L, K R1, R2 -",
+    "A X1, Q0 L X2, X D0, K R1, R2 -",
+    "+ V, - G, A I, B J, E X1 P1, Q0 X2 P2 L0, X D0, Q1 L1 Y1, P Y2, Y D1, K0 R1, R2 -, K1 U1, U2 -",
+    "+ R1, R2 T1 U1, T2 U2 A, K -",
+    "+ R1, R2 T1, T2 U1 S1 M, U2 S2 -",
+    "+ R1, W T1, - U1, R2 T2 U2 M",
+    "+ R1 U1, R2 T1 F1 M, U2 S1 F2, T2 S2 -",
+    "+ R1 7, Z 4, 3 R2 T1, 6 M U1 2, - T2 U2",
+    *(LAGOON_BUILDS[i] for i in range(26, 38)),
+    *(COVE_BUILDS[i] for i in range(38, 46)),
+)
+
+
+def build(pins, plan, alternate=False):
+    """Turn named connection groups into jumper pairs for a reference solution."""
+    wires = []
+    for group in plan.split(","):
+        ends = [pins[p] for p in group.split()]
+        if alternate:
+            ends = [hole(page, col, row if row < 0 else 0 if row < 5 else 9) for _, page, col, row in ends]
+            ends.reverse()
+        wires.extend(normalized_wire(ends[0], h) for h in ends[1:])
+    return wires
+
+
+class IslandChecks(unittest.TestCase):
+    """Evaluate independent solutions to the campaign challenges."""
+
+    def test_levels(self):
+        """Solve each campaign circuit and check the supported alternative layouts."""
+        self.assertEqual(len(LESSONS), 46)
+        for i, (lesson, plan) in enumerate(zip(LESSONS, BUILDS, strict=True)):
+            with self.subTest(level=i):
+                pins = pin_holes(lesson, range(len(lesson.modules)))
+                self.assertEqual(len(pins), len(lesson.pins))
+                self.assertEqual(len(set(map(strip, pins.values()))), len(pins))
+                self.assertTrue(Circuit(lesson, pins, []).error)
+                self.assertEqual(len(set(lesson.hints)), 2)
+                wires = build(pins, plan)
+                self.assertEqual(lesson.par, len(wires))
+                self.assertNotEqual(wires, build(pins, plan, True))
+                for alternate in (False, True):
+                    trial = build(pins, plan, alternate)
+                    self.assertFalse(Circuit(lesson, pins, trial).error)
+                    for w in trial:
+                        self.assertTrue(Circuit(lesson, pins, [x for x in trial if x != w]).error)
+                self.assertTrue(Circuit(lesson, pins, wires + [(pins["+"], pins["-"])]).error)
+                a, b = wires.pop()
+                bridge = hole(4, 21, 7)
+                self.assertFalse(Circuit(lesson, pins, wires + [(a, bridge), (b, bridge)]).error)
+                if lesson.networks:
+                    for groups in lesson.networks:
+                        self.assertEqual(
+                            Counter(p for group in groups for p in group),
+                            Counter(lesson.pins),
+                        )
+                else:
+                    self.assertEqual(len(lesson.table), 2 ** len(lesson.inputs.split()))
+                    for m in lesson.modules:
+                        if m.op in ("AND", "XOR", "OR", "NAND", "NOR"):
+                            a, b = m.pins[:2]
+                            swap = plan.replace(a, "@").replace(b, a).replace("@", b)
+                            self.assertFalse(Circuit(lesson, pins, build(pins, swap)).error)
+
+    def test_bad_function_and_short(self):
+        """Distinguish an incorrect logic function from two outputs shorted together."""
+        pins = pin_holes(LESSONS[16], range(4))
+        wrong = build(pins, "+ V, - G, B I, A J, E L, K R1, R2 -")
+        self.assertIn("target", Circuit(LESSONS[16], pins, wrong).error)
+        self.assertIn("outputs", Circuit(LESSONS[16], pins, wrong + [(pins["A"], pins["B"])]).error)
+
+    def test_logic_loop_points_inside_feedback_instead_of_at_a_downstream_gate(self):
+        """Trace a cycle back to its feedback pair even when another gate receives it."""
+        for n, plan, driver, pin in (
+            (7, "N N1, N L, K R1, R2 -", "N", "N1"),
+            (9, "O T1, T O1, A O2, B T2, T L, K R1, R2 -", "T", "O1"),
+            (9, "O T1, T O1, A O2, B T2, O L, K R1, R2 -", "O", "T1"),
+            (9, "T O1 T1, A O2, B T2, O L, K R1, R2 -", "T", "T1"),
+        ):
+            with self.subTest(plan=plan):
+                lesson = LESSONS[n]
+                pins = pin_holes(lesson, range(len(lesson.modules)))
+                circuit = Circuit(lesson, pins, build(pins, plan, alternate=True))
+                self.assertIn("Logic loop", circuit.error)
+                self.assertNotIn("flip-flop", circuit.error)
+                self.assertEqual(circuit.fault_hole, pins[pin])
+                self.assertIn(f"{driver} from {pin}", circuit.error)
+
+    def test_unused_logic_button_and_tied_inputs_preserve_the_failed_truth_row(self):
+        """Keep the counterexample visible when a button is unused or inputs are tied."""
+        lesson = LESSONS[8]
+        pins = pin_holes(lesson, (13, 0, 7, 3))
+        for plan, unused, row in (
+            ("A P1 P2", "B", "A=1, B=0"),
+            ("B P1 P2", "A", "A=0, B=1"),
+            ("A P1, + P2", "B", "A=1, B=0"),
+        ):
+            with self.subTest(plan=plan):
+                wires = build(pins, plan + ", P L, K R1, R2 -", alternate=True)
+                circuit = Circuit(lesson, pins, wires)
+                self.assertEqual(circuit.fault_hole, pins[unused])
+                self.assertIn(f"{unused} is unused", circuit.error)
+                self.assertIn(row, circuit.error)
+                self.assertIn("L=1 (target 0)", circuit.error)
+                self.assertEqual("P1 and P2" in circuit.error, "+" not in plan)
+
+    def test_equivalent_circuits_and_bypass(self):
+        """Accept electrically equivalent paths while rejecting bypassed components."""
+        for i, plan in (
+            (2, "+ A, K R2, R1 S2, S1 -"),
+            (3, "+ A, K S2, S1 R2, R1 -"),
+            (5, "+ T2, T1 M R1, R2 -"),
+            (6, "+ A, K T1 R2, R1 T2 -"),
+            (9, "A T1, C T2, T O1, B O2, O L"),
+            (10, "B Y1, C Y2, Y X2, A X1, X L"),
+            (14, "B P1, C P2 N1, A T1, N T2, P O2, T O1, O L"),
+            (20, "+ V, - G, A I, B J, E Y2 P2, Q0 Y1 P1 L0, Y D0, Q1 L1 X1, P X2, X D1"),
+        ):
+            lesson = LESSONS[i]
+            pins = pin_holes(lesson, range(len(lesson.modules)))
+            if i >= 7:
+                plan += ", K0 R2, R1 -, K1 U2, U1 -" if i == 20 else ", K R2, R1 -"
+            trial = build(pins, plan)
+            self.assertFalse(Circuit(lesson, pins, trial).error, i)
+            self.assertEqual(len(trial), lesson.par)
+        pins = pin_holes(LESSONS[15], range(4))
+        self.assertIn(
+            "bypassed", Circuit(LESSONS[15], pins, build(pins, "+ V I, - G, A L, K R1, R2 -")).error
+        )
+        pins = pin_holes(LESSONS[11], range(5))
+        self.assertTrue(Circuit(LESSONS[11], pins, build(pins, "P N1, N P1, A P2, N L, K R1, R2 -")).error)
+
+    def test_counter_transitions(self):
+        """Verify both the displayed state and the next count for each control pattern."""
+        counter = LESSONS[20]
+        self.assertEqual(counter.inputs, "A B Q1 Q0")
+        self.assertEqual(counter.outputs, ("L1", "L0", "D1", "D0"))
+        for row, value in enumerate(counter.table):
+            buttons, count = divmod(row, 4)
+            new = (count + int(buttons == 0b10)) % 4
+            self.assertEqual(value, f"{count:02b}{new:02b}")
+
+    def test_live_voltmeter(self):
+        """Check expected DC and AC readings and suppress readings across a short."""
+        for i, offset, amplitude in (
+            (5, 2.5, 0),
+            (22, 1, 0),
+            (23, 5 / 3, 2 / 3),
+            (24, 2.5, 0),
+            (25, 2.5, 0),
+        ):
+            with self.subTest(i=i):
+                level = LESSONS[i]
+                pins = pin_holes(level, range(len(level.modules)))
+                circuit = Circuit(level, pins, build(pins, BUILDS[i]))
+                self.assertFalse(circuit.error)
+                reading = meter(circuit)
+                self.assertAlmostEqual(reading[0], offset)
+                self.assertAlmostEqual(reading[1], amplitude)
+                self.assertIn(f"{offset + amplitude:.2f} V", readout(reading, 1))
+                self.assertIn(f"{offset - amplitude:.2f} V", readout(reading, 3))
+        self.assertIsNone(meter(Circuit(level, pins, [])))
+        for plan, expected in (("+ M", 5), ("+ R1, R2 M", 5), ("Z M", -5), ("- M", 0)):
+            circuit = Circuit(level, pins, build(pins, plan))
+            self.assertTrue(circuit.error)
+            self.assertEqual(meter(circuit), (expected, 0))
+        self.assertIsNone(meter(Circuit(level, pins, build(pins, "+ M -"))))
+
+    def test_interchangeable_resistors_and_digital_led(self):
+        """Accept equivalent resistor assignments and verify LED state across input rows."""
+        level = LESSONS[21]
+        pins = pin_holes(level, range(len(level.modules)))
+        for plan in ("+ A, K R2, R1 U1 T2, U2 T1 -", "+ T2 U2, T1 U1 A, K R2, R1 -"):
+            circuit = Circuit(level, pins, build(pins, plan))
+            self.assertFalse(circuit.error)
+            self.assertSetEqual(circuit.lit, {"A"})
+        level = LESSONS[22]
+        pins = pin_holes(level, range(len(level.modules)))
+        for mapping in ({"R": "U", "U": "R"}, {"R": "S", "S": "T", "T": "R"}):
+            circuit = Circuit(level, pins, build(pins, BUILDS[22].translate(str.maketrans(mapping))))
+            self.assertFalse(circuit.error)
+            self.assertAlmostEqual(meter(circuit)[0], 1)
+        level = LESSONS[24]
+        pins = pin_holes(level, range(len(level.modules)))
+        other_tap = build(pins, "+ R1 U1, R2 T1 F1, U2 S1 F2 M, T2 S2 -")
+        circuit = Circuit(level, pins, other_tap)
+        self.assertFalse(circuit.error)
+        self.assertAlmostEqual(meter(circuit)[0], 2.5)
+        level = LESSONS[8]
+        pins = pin_holes(level, range(len(level.modules)))
+        circuit = Circuit(level, pins, build(pins, "A P1,B P2,P R2,R1 L,K -"))
+        self.assertFalse(circuit.error)
+        self.assertEqual([r.lit for r in circuit.rows], [set(), set(), set(), {"L"}])
+
+    def test_switch_short_depends_on_position(self):
+        """Detect a supply short only when closing the switch completes the path."""
+        level = LESSONS[3]
+        pins = pin_holes(level, range(len(level.modules)))
+        wires = build(pins, "+ S1,S2 -")
+        self.assertFalse(Circuit(level, pins, wires, switch_open=True).short)
+        self.assertIn("Short", Circuit(level, pins, wires, switch_open=False).short)
+
+    def test_stars(self):
+        """Apply a single half-star wire penalty and preserve the one-star minimum."""
+        for extra in (0, 1, 10):
+            self.assertEqual(
+                [score(5 + extra, 5, h) for h in range(4)],
+                [3 - 0.5 * bool(extra), 2 - 0.5 * bool(extra), 1, 1],
+            )
