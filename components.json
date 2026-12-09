@@ -2,8 +2,7 @@
   "Raspberry Pi Pico": {
     "active_ma": 9.9,
     "sleep_ma": 0.8,
-    "baseline_duty": 0.5,
-    "alternative_duty": 0.1,
+    "duty": 0.5,
     "rail_v": 5,
     "art": "pico",
     "aliases": [
@@ -16,8 +15,7 @@
   "Arduino Nano Classic": {
     "active_ma": 19,
     "sleep_ma": 19,
-    "baseline_duty": 1,
-    "alternative_duty": 1,
+    "duty": 1,
     "rail_v": 5,
     "art": "nano",
     "aliases": [
@@ -31,8 +29,7 @@
   "ESP32-DevKitC V4": {
     "active_ma": 100,
     "sleep_ma": 10,
-    "baseline_duty": 0.2,
-    "alternative_duty": 0.05,
+    "duty": 0.2,
     "rail_v": 5,
     "art": "esp32",
     "aliases": [
@@ -44,8 +41,7 @@
   "Bosch BME280": {
     "active_ma": 0.0036,
     "sleep_ma": 0.0001,
-    "baseline_duty": 1,
-    "alternative_duty": 0.25,
+    "duty": 1,
     "rail_v": 3.3,
     "art": "bme280",
     "aliases": [
@@ -57,8 +53,7 @@
   "Kingbright WP7113ID": {
     "active_ma": 10,
     "sleep_ma": 0,
-    "baseline_duty": 0.5,
-    "alternative_duty": 0.1,
+    "duty": 0.5,
     "rail_v": 3.3,
     "art": "led",
     "aliases": [
@@ -71,8 +66,7 @@
   "TI TMP117": {
     "active_ma": 0.0035,
     "sleep_ma": 0.00015,
-    "baseline_duty": 1,
-    "alternative_duty": 0.25,
+    "duty": 1,
     "rail_v": 3.3,
     "art": "tmp117",
     "aliases": [
@@ -85,8 +79,7 @@
   "Green LED · WP7113GD": {
     "active_ma": 10,
     "sleep_ma": 0,
-    "baseline_duty": 0.5,
-    "alternative_duty": 0.1,
+    "duty": 0.5,
     "rail_v": 3.3,
     "art": "green_led",
     "aliases": [
@@ -101,8 +94,7 @@
     "ohms": 220,
     "active_ma": 0,
     "sleep_ma": 0,
-    "baseline_duty": 1,
-    "alternative_duty": 1,
+    "duty": 1,
     "basis": "Vishay MRS25 metal film, 220 Ω. Use across a rail or in series with one LED.",
     "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
     "aliases": []
@@ -112,8 +104,7 @@
     "ohms": 330,
     "active_ma": 0,
     "sleep_ma": 0,
-    "baseline_duty": 1,
-    "alternative_duty": 1,
+    "duty": 1,
     "basis": "Vishay MRS25 metal film, 330 Ω. Use across a rail or in series with one LED.",
     "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
     "aliases": []
@@ -123,8 +114,7 @@
     "ohms": 1000,
     "active_ma": 0,
     "sleep_ma": 0,
-    "baseline_duty": 1,
-    "alternative_duty": 1,
+    "duty": 1,
     "basis": "Vishay MRS25 metal film, 1,000 Ω. Use across a rail or in series with one LED.",
     "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
     "aliases": []
@@ -134,8 +124,7 @@
     "ohms": 10000,
     "active_ma": 0,
     "sleep_ma": 0,
-    "baseline_duty": 1,
-    "alternative_duty": 1,
+    "duty": 1,
     "basis": "Vishay MRS25 metal film, 10,000 Ω. Use across a rail or in series with one LED.",
     "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
     "aliases": []
@@ -144,8 +133,7 @@
     "art": "capacitor",
     "active_ma": 0,
     "sleep_ma": 0,
-    "baseline_duty": 1,
-    "alternative_duty": 1,
+    "duty": 1,
     "basis": "KEMET C315C104K5R5TA ceramic bypass capacitor. An open circuit in the steady-state DC estimate.",
     "source": "https://search.kemet.com/component-documentation/download/specsheet/C315C104K5R5TA",
     "aliases": [

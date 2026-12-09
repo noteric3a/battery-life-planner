@@ -2,14 +2,16 @@
 
 import json
 from dataclasses import asdict
+from datetime import datetime
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from datetime import datetime
 from uuid import uuid4
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+
+from battery_packs import pack_name
 
 INK = "#142639"
 TEXT = "#e5ede8"
@@ -35,7 +37,8 @@ class EnergyChart:
         ax.axvline(results[0].target_h, color=MUTED, ls="--", linewidth=1)
         ax.annotate("target", (results[0].target_h, 1), xycoords=("data", "axes fraction"),
                     xytext=(-3, 3), textcoords="offset points", ha="right", color=MUTED, fontsize=8)
-        self.lines = [ax.plot([], [], color=c, lw=2.8, solid_capstyle="round")[0] for c in COLORS]
+        self.lines = [ax.plot([], [], color=color, lw=2.8, ls=style, solid_capstyle="round")[0]
+                      for _, color, style in zip(results, COLORS, ("-", "--"))]
         self.update(0)
 
     def update(self, hours):
@@ -53,7 +56,7 @@ def report(case):
     data["components"] = {p.name: {**asdict(p), "average_ma": p.average_ma(),
                                    "input_v": p.rail_v or case.supply.rail_v}
                           for p in case.components}
-    data.update(meets_target=case.runtime_h >= case.target_h,
+    data.update(meets_target=case.runtime_h >= case.target_h, meets_requirements=case.fit_status == "Meets target",
                 remaining_wh_at_target=case.remaining_wh(case.target_h))
     return data
 
@@ -68,13 +71,11 @@ def save_comparison(results, path):
     energy.set_position((.08, .15, .39, .75))
     energy.set_title("Remaining usable energy", color=TEXT)
     for case, line in zip(results, chart.lines):
-        line.set_label(case.name)
+        line.set_label(f"{case.name} · {pack_name(case.supply)}")
     energy.legend(facecolor=INK, labelcolor=TEXT)
     loads = fig.add_axes((.69, .15, .28, .75), facecolor=INK)
     names = sorted(results[0].power_w, key=lambda n: max(r.power_w[n] for r in results), reverse=True)[:10]
-    for case, color, offset in zip(results, COLORS, (-.18, .18)):
-        loads.barh([i+offset for i in range(len(names))], [case.power_w[n]*1000 for n in names],
-                   height=.34, color=color)
+    loads.barh(range(len(names)), [results[0].power_w[n]*1000 for n in names], color=COLORS[0])
     loads.set_yticks(range(len(names)), [n[:26] for n in names])
     loads.invert_yaxis()
     loads.tick_params(colors=MUTED, labelsize=8)
@@ -90,6 +91,8 @@ def export_results(results, output_dir):
         folder = Path(temp) / "report"
         folder.mkdir()
         data = {r.name: report(r) for r in results}
+        if len(results) == 1:
+            data["Recommended"] = {"product": None, "fit_status": "No catalog pack qualifies"}
         (folder / "results.json").write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         save_comparison(results, folder / "comparison.png")
         name = datetime.now().strftime("run-%Y%m%d-%H%M%S") + "-" + uuid4().hex[:6]

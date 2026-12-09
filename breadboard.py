@@ -1,25 +1,24 @@
-"""Load profiles, saved circuits, and their baseline and alternative power budgets."""
+"""Load profiles, saved circuits, and battery selection for a shared power budget."""
 
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from power_model import Component, Supply, compare_scenarios, positive
+from battery_packs import compare_batteries
+from power_model import Component, Supply, positive
 from wiring import BATTERIES as BATTERIES
 from wiring import BOARDS as BOARDS
 from wiring import Nets, Wiring
 
 HERE = Path(__file__).resolve().parent
-SCENARIOS = ("Baseline", "Alternative")
 
 
 @dataclass(frozen=True)
 class Profile:
     active_ma: float
     sleep_ma: float
-    baseline_duty: float
-    alternative_duty: float
+    duty: float
     rail_v: float | None = None
     aliases: tuple[str, ...] = ()
     art: str = ""
@@ -29,19 +28,23 @@ class Profile:
     ohms: float = 0
     forward_v: float = 0
 
-    def schedules(self, name):
-        return [
-            Component(name, self.active_ma, self.sleep_ma, duty, self.rail_v)
-            for duty in (self.baseline_duty, self.alternative_duty)
-        ]
+    @classmethod
+    def from_fields(cls, fields):
+        fields = dict(fields)
+        if "baseline_duty" in fields:
+            fields.setdefault("duty", fields.pop("baseline_duty"))
+            fields.pop("alternative_duty", None)
+        return cls(**fields)
+
+    def component(self, name):
+        return Component(name, self.active_ma, self.sleep_ma, self.duty, self.rail_v)
 
     def validate(self):
         if self.forward_v:
             positive("LED forward voltage", self.forward_v)
         if self.art == "resistor":
             positive("Resistance", self.ohms)
-        for part in self.schedules("Load"):
-            part.validate()
+        self.component("Load").validate()
 
 
 def load_catalog(path=HERE / "components.json"):
@@ -52,7 +55,7 @@ def load_catalog(path=HERE / "components.json"):
     catalog = {}
     for name, fields in entries.items():
         try:
-            profile = Profile(**fields)
+            profile = Profile.from_fields(fields)
             profile.validate()
             if not isinstance(profile.aliases, (list, tuple)) or not all(
                 isinstance(a, str) for a in profile.aliases
@@ -98,13 +101,24 @@ def demo_board(catalog, names=None):
     return board
 
 
-def simulate(board, supplies, target_h, strict=False):
-    nets = Nets(board, board.wiring) if getattr(board, "wiring", None) is not None else None
+def simulate(board, supply, target_h, strict=False):
+    # Previous API versions accepted a list of two scenario supplies.
+    if isinstance(supply, (list, tuple)):
+        supply = supply[0]
+    parts = circuit_loads(board, supply, strict)
+    return compare_batteries(supply, parts, target_h)
+
+
+def circuit_loads(board, supply, strict):
+    nets = Nets(board, board.wiring, supply.rail_v) if getattr(board, "wiring", None) is not None else None
     powered = nets.powered if nets else {r for r, s in board.items() if s.connected}
     if nets and nets.shorted:
         raise ValueError("Power is shorted to return. Remove the jumper or move the part.")
     if nets and nets.parallel_sources:
         raise ValueError("Two supply outputs share a positive rail. Separate their positive leads.")
+    if nets and nets.input_errors:
+        ref = next(iter(nets.input_errors))
+        raise ValueError(nets.issue(board, ref))
     if strict and not board:
         raise ValueError("The board is empty. Drag a load from the component library.")
     if strict and not board.wiring.feeds:
@@ -117,29 +131,26 @@ def simulate(board, supplies, target_h, strict=False):
         raise ValueError(f"Board {page} · {nets.issue(board, ref)}{extra}")
     if strict and all(getattr(s.profile, "art", "") == "capacitor" for s in board.values()):
         raise ValueError("Add a DC load. A bypass capacitor alone draws no steady-state current.")
-    derived = [{}, {}]
-    for i, supply in enumerate(supplies):
-        for branch in nets.branches if nets else ():
-            voltage = nets.drives[branch.source] or supply.rail_v
-            derived[i].update(branch.loads(board, voltage, i))
-    schedules = [[], []]
+    derived = {}
+    for branch in nets.branches if nets else ():
+        derived.update(branch.loads(board, nets.drives[branch.source]))
+    schedule = []
     for ref, socket in board.items():
         if ref not in powered:
             continue
         if socket.profile is None:
             raise ValueError(f"Set currents for {ref}, or remove the part.")
-        parts = socket.profile.schedules(f"{ref} {socket.label}")
-        for schedule, part, supply, values in zip(schedules, parts, supplies, derived):
-            schedule.append(values.get(ref) or wired_load(nets, ref, part, supply))
-    return compare_scenarios(zip(SCENARIOS, supplies, schedules), target_h)
+        part = socket.profile.component(f"{ref} {socket.label}")
+        schedule.append(derived.get(ref) or wired_load(nets, ref, part))
+    return schedule
 
 
-def wired_load(nets, ref, part, supply):
+def wired_load(nets, ref, part):
     if not nets:
         return part
-    rail = next(
-        (nets.drives[n] or supply.rail_v for n in nets.nets(ref, "vin") if n in nets.drives), part.rail_v
-    )
+    if ref in nets.input_voltages:
+        return replace(part, rail_v=nets.input_voltages[ref])
+    rail = next((nets.drives[n] for n in nets.nets(ref, "vin") if n in nets.drives), part.rail_v)
     return replace(part, rail_v=rail)
 
 
@@ -147,11 +158,11 @@ def default_supplies():
     return [Supply(), Supply()]
 
 
-def save_board(path, board, supplies, target):
+def save_board(path, board, supply, target):
     """Commit the whole design together, including disconnected and unresolved parts."""
     data = {
         "sockets": {ref: asdict(socket) for ref, socket in board.items()},
-        "supplies": [asdict(s) for s in supplies],
+        "battery": asdict(supply[0] if isinstance(supply, (list, tuple)) else supply),
         "target_h": target,
     }
     if getattr(board, "wiring", None) is not None:
@@ -166,11 +177,17 @@ def save_board(path, board, supplies, target):
 def read_board(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     try:
-        supplies = [Supply(**fields) for fields in data["supplies"]]
-        if len(supplies) != 2:
-            raise ValueError("Expected baseline and alternative supplies.")
-        for supply in supplies:
-            supply.validate()
+        if "battery" in data:
+            supply = Supply(**data["battery"])
+        else:
+            previous = data["supplies"]
+            if len(previous) != 2:
+                raise ValueError("Expected two supplies in this older design.")
+            supply = Supply(**previous[0])
+            product = next((name for name, pack in BATTERIES.items()
+                            if (pack["capacity_mah"], pack["battery_v"]) == (supply.capacity_mah, supply.battery_v)), None)
+            supply = replace(supply, product=product)
+        supply.validate()
         target = data["target_h"]
         positive("Target hours", target)
         board = Board()
@@ -181,11 +198,11 @@ def read_board(path):
             if not all(isinstance(pin, bool) for pin in (socket.positive, socket.ground)):
                 raise ValueError("Jumper states must be true or false.")
             if socket.profile is not None:
-                socket.profile = Profile(**socket.profile)
+                socket.profile = Profile.from_fields(socket.profile)
                 socket.profile.validate()
             board[ref] = socket
         if "wiring" in data:
             board.wiring = Wiring.decode(data["wiring"], board)
-        return board, supplies, target
+        return board, supply, target
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError("Invalid saved breadboard format.") from error

@@ -1,8 +1,11 @@
+import json
 import os
 import tempfile
 import unittest
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -11,7 +14,7 @@ import pygame as pg
 import pygame_gui as gui
 
 from battery_view import assess
-from bench_view import SHELL, xy
+from bench_view import BAND_COLORS, SHELL, component_image, resistor_bands
 from breadboard import (
     BATTERIES,
     Socket,
@@ -60,7 +63,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def results(self):
         self.app.bench.refresh()
-        return simulate(self.app.board, self.app.supplies, self.app.target, strict=True)
+        return simulate(self.app.board, self.app.supply, self.app.target, strict=True)
 
     def test_empty_board_flash_tutorial_and_open_previous(self):
         app = self.app
@@ -153,7 +156,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertTrue(Feed().leads("S1") <= migrated.wires)
         for i in range(1, 9):
             app.save_feed(f"X{i}", Feed(f"Rail {i}", i, True, 3.3))
-        app.bench.extend()
+        app.board.wiring.widths[0] = 60  # Existing extended boards retain their contacts.
         self.add("R1", "330 Ω resistor", (0, 43, 2))
         self.jump(pin_end("R1", "1"), hole(0, 45, TOP_PLUS))
         self.jump(pin_end("R1", "2"), hole(0, 45, TOP_MINUS))
@@ -173,7 +176,7 @@ class WorkbenchChecks(unittest.TestCase):
         app = self.app
         app.demo()
         app.lesson = None
-        self.click((194, 668))
+        self.click((92, 669))
         app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(260, 184), button=1))
         app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=(948, 518), button=1))
         self.assertEqual(app.bench.refs(), {"P1", "P2"})
@@ -204,16 +207,16 @@ class WorkbenchChecks(unittest.TestCase):
     def test_zoom_pointer_and_wire_hover_near_extension(self):
         app = self.app
         app.create_board()
-        app.bench.extend()
+        app.bench.add_board()
         bench = app.bench
-        anchor = (SHELL.centerx + 50, SHELL.centery)
+        anchor = bench.camera.screen((bench.panels[1].centerx, SHELL.centery))
         previous = bench.camera.world(anchor)
         bench.zoom(1.6, anchor)
         self.assertLessEqual(max(abs(a - b) for a, b in zip(previous, bench.camera.world(anchor))), 1)
         self.click((95, 418))  # Arm the red LED from the library
         self.click(anchor)
-        self.assertGreaterEqual(app.board.wiring.positions["P1"][1], 30)
-        self.assertEqual(bench.hit(xy(bench.end_hole(pin_end("P1", "K")))), pin_end("P1", "K"))
+        self.assertEqual(app.board.wiring.positions["P1"][0], 1)
+        self.assertEqual(bench.hit(bench.point(bench.end_hole(pin_end("P1", "K")))), pin_end("P1", "K"))
         app.demo()
         app.draw()
         lead = normalized_wire(hole(0, 1, TOP_PLUS), pin_end("P1", "right0"))
@@ -223,6 +226,220 @@ class WorkbenchChecks(unittest.TestCase):
         app.draw()
         self.assertEqual(app.bench.wire_at(point), lead)
         self.assertEqual(self.surface.get_at(point)[:3], (255, 197, 114))
+
+    def test_shared_strips_series_parallel_and_optional_jumper(self):
+        app = self.app
+        app.create_board()
+        self.add("D1", "Kingbright WP7113ID", (0, 20, 1))
+        self.add("D2", "Kingbright WP7113ID", (0, 21, 2))
+        self.jump(hole(0, 0, TOP_PLUS), hole(0, 20, 4))
+        self.jump(hole(0, 0, TOP_MINUS), hole(0, 22, 4))
+        case = self.results()[0]
+        self.assertEqual(app.bench.nets.series_parts, {"D1", "D2"})
+        self.assertAlmostEqual(case.load_w, 0.025)
+        a, b = pin_end("D1", "K"), pin_end("D2", "A")
+        app.bench.choose_pin(a)
+        app.bench.choose_pin(b)
+        self.assertIn(normalized_wire(a, b), app.board.wiring.wires)
+        self.assertEqual(case.load_w, self.results()[0].load_w)
+        app.bench.remove_wire(normalized_wire(a, b))
+        self.assertEqual(case.load_w, self.results()[0].load_w)
+        app.board.wiring.positions["D2"] = (0, 20, 2)
+        app.board.wiring.wires.remove(normalized_wire(hole(0, 0, TOP_MINUS), hole(0, 22, 4)))
+        self.jump(hole(0, 0, TOP_MINUS), hole(0, 21, 4))
+        self.assertAlmostEqual(self.results()[0].load_w, 0.050)
+        app.board.wiring.positions["D2"] = (0, 20, 7)
+        with self.assertRaisesRegex(ValueError, "D2"):
+            self.results()
+
+    def test_separate_boards_cross_jumpers_confirmation_and_restore(self):
+        app = self.app
+        app.create_board()
+        bench = app.bench
+        self.click((740, 704))
+        self.assertEqual(bench.layout.page_ids(), [0, 1])
+        self.assertTrue(all(bench.camera.crop.contains(panel) for panel in bench.panels.values()))
+        self.add("D1", "Kingbright WP7113ID", (1, 4, 2))
+        for row, col in ((TOP_PLUS, 4), (TOP_MINUS, 5)):
+            self.jump(hole(1, 0, row), hole(1, col, 3))
+        with self.assertRaisesRegex(ValueError, "D1"):
+            self.results()
+        for row in (TOP_PLUS, TOP_MINUS):
+            for page in (0, 1):
+                contact = hole(page, 0, row)
+                self.click(bench.camera.screen(bench.point(contact)))
+        self.assertIn("D1", bench.nets.powered)
+        saved = deepcopy(app.board.wiring.encoded())
+        self.click((830, 705))
+        self.assertTrue(app.dialogs.open)
+        app.dialogs.window.kill()  # Dismiss without confirmation.
+        self.assertEqual(app.design()[1].encoded(), saved)
+        self.click((830, 705))
+        dialog = app.dialogs.window
+        dialog.kill()
+        app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=dialog))
+        self.assertEqual(bench.layout.page_ids(), [0])
+        self.assertEqual(bench.layout.wires, Feed().leads("S1"))
+        self.assertNotIn("D1", app.board)
+        app.edits.history()
+        self.assertEqual(app.board.wiring.encoded(), saved)
+        app.bench.add_board()
+        app.save()
+        restored, _, _ = read_board(app.save_path)
+        self.assertEqual(restored.wiring.page_ids(), [0, 1, 2])
+
+    def test_fit_many_boards_and_select_last(self):
+        app = self.app
+        app.create_board()
+        for i in range(9):
+            app.bench.add_board()
+        bench = app.bench
+        self.assertTrue(bench.camera.crop.contains(bench.area))
+        last = bench.layout.page_ids()[-1]
+        point = bench.camera.screen(bench.point(hole(last, 12, 3)))
+        self.click(point)
+        self.assertEqual(bench.pending, hole(last, 12, 3))
+
+    def test_mouse_wheel_and_middle_drag(self):
+        app = self.app
+        app.create_board()
+        bench = app.bench
+        anchor = (SHELL.centerx + 60, SHELL.centery - 40)
+
+        def motion(point):
+            app.event(pg.event.Event(pg.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 1, 0)))
+
+        motion(anchor)
+        before = bench.camera.world(anchor)
+        app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=1))
+        # SDL can also emit the legacy button event for the same notch.
+        self.click(anchor, 4)
+        self.assertEqual(bench.camera.zoom, 1.25)
+        self.assertEqual(before, bench.camera.world(anchor))
+        moved = (anchor[0] + 55, anchor[1] + 30)
+        app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=anchor, button=2))
+        motion(moved)
+        self.assertEqual(before, bench.camera.world(moved))
+        app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=moved, button=2))
+        crop = bench.camera.crop.copy()
+        motion(anchor)
+        self.assertEqual(bench.camera.crop, crop)
+        app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=-1))
+        self.assertEqual(bench.camera.zoom, 1)
+        self.assertFalse(bench.refs() or bench.pending)
+        self.assertEqual(bench.layout.wires, Feed().leads("S1"))
+
+    def test_recommendation_and_single_pack_graph_when_none_qualifies(self):
+        app = self.app
+        app.demo()
+        app.target = 1
+        app.supply = replace(app.supply, product="Adafruit #1578", capacity_mah=500)
+        app.start_test()
+        first, recommended = app.chart.results
+        self.assertEqual(first.supply, recommended.supply)
+        self.assertEqual(first.runtime_h, recommended.runtime_h)
+        app.back()
+        app.target = 100000
+        app.start_test()
+        self.assertEqual(len(app.chart.results), 1)
+        app.advance(TEST_SECONDS)
+        app.draw()
+        app.export()
+        report = json.loads(next(app.output_dir.glob("run-*/results.json")).read_text())
+        self.assertIsNone(report["Recommended"]["product"])
+        app.show_batteries()
+        app.draw()
+        self.assertEqual(app.pack_key, "Adafruit #1578")
+
+    def test_use_pack_from_library_updates_runtime_and_keeps_rail(self):
+        app = self.app
+        app.demo()
+        app.start_test()
+        initially = app.chart.results[0]
+        app.show_batteries()
+        self.click((160,511))  # Spektrum 3S product card.
+        self.click((160,653))  # Test with this pack.
+        self.assertEqual(app.view, "graph")
+        self.assertEqual(app.supply.product, "Spektrum 3S")
+        self.assertEqual(app.supply.rail_v, initially.supply.rail_v)
+        self.assertEqual(app.chart.results[0].load_w, initially.load_w)
+        self.assertGreater(app.chart.results[0].runtime_h, initially.runtime_h)
+
+    def test_older_design_uses_saved_baseline_schedule(self):
+        app = self.app
+        app.demo()
+        app.save()
+        raw = json.loads(app.save_path.read_text())
+        chosen = raw.pop("battery")
+        chosen.pop("product")
+        raw["supplies"] = [chosen, {**chosen, "capacity_mah": 50}]
+        for socket in raw["sockets"].values():
+            p = socket["profile"]
+            p["baseline_duty"], p["alternative_duty"] = p.pop("duty"), 0
+        app.save_path.write_text(json.dumps(raw))
+        app.restore()
+        self.assertEqual(app.supply.product, "Adafruit #328")
+        first, other = self.results()
+        self.assertEqual(first.components, other.components)
+        self.assertEqual(first.power_w, other.power_w)
+        self.assertTrue(all(part.duty > 0 for part in first.components))
+        app.save()
+        self.assertNotIn("supplies", json.loads(app.save_path.read_text()))
+
+    def test_resistor_bands_follow_preset_and_edited_value(self):
+        for ohms, colors in (
+            (220, "red red black black brown"),
+            (330, "orange orange black black brown"),
+            (1000, "brown black black brown brown"),
+            (10000, "brown black black red brown"),
+            (47.5, "yellow violet green gold brown"),
+        ):
+            bands = tuple(colors.split())
+            self.assertEqual(resistor_bands(ohms), bands)
+            image, _ = component_image("resistor", True, ohms=ohms)
+            actual = [image.get_at((x, 12)) for x in (20, 28, 36, 44, 57)]
+            self.assertEqual(actual, [pg.Color(BAND_COLORS[name]) for name in bands])
+        self.assertFalse(resistor_bands(1234.56))
+        app = self.app
+        app.create_board()
+        self.add("R1", "220 Ω resistor", (0, 3, 3))
+        app.bench.refresh()
+        app.dialogs.edit(app, "R1")
+        app.dialogs.fields["ohms"].set_text("4700")
+        button = next(w for w in app.dialogs.actions if w.text == "Save resistance")
+        app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
+        self.assertEqual(
+            resistor_bands(app.board["R1"].profile.ohms), ("yellow", "violet", "black", "brown", "brown")
+        )
+
+    def test_tooltips_and_multicell_batteries(self):
+        app = self.app
+        app.demo()
+        app.lesson = None
+        for x, y, label in (
+            (42, 670, "Rotate"),
+            (92, 670, "Box select"),
+            (143, 670, "Delete"),
+            (198, 670, "Undo"),
+            (246, 670, "Redo"),
+            (303, 670, "Paste"),
+            (920, 705, "Zoom out"),
+            (966, 705, "Zoom in"),
+        ):
+            app.bench.move_pointer((x, y))
+            with patch.object(app.canvas, "text", wraps=app.canvas.text) as paint:
+                app.draw()
+                self.assertIn(label, [call.args[0] for call in paint.call_args_list])
+        for name, voltage in (("Spektrum 2S", 7.4), ("Spektrum 3S", 11.1)):
+            app.dialogs.supply(app)
+            app.dialogs.set_battery(name)
+            button = next(w for w in app.dialogs.actions if w.text == "Save setup")
+            app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
+            self.assertEqual((app.supply.battery_v, app.supply.rail_v), (voltage, 5))
+        case = self.results()[0]
+        self.assertAlmostEqual(
+            assess(BATTERIES["Spektrum 3S"], case).hours / assess(BATTERIES["Spektrum 2S"], case).hours, 1.5
+        )
 
     def test_series_and_parallel_wiring_commands(self):
         app = self.app
@@ -250,11 +467,11 @@ class WorkbenchChecks(unittest.TestCase):
         app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
         self.assertFalse(app.dialogs.open)
         app.start_test()
-        self.click((616, 595))
+        self.click((620, 683))
         app.advance(2)
         self.assertEqual(app.elapsed, 4)
         app.advance(TEST_SECONDS)
-        self.click((1111, 598))
+        self.click((1111, 683))
         self.assertEqual(app.view, "batteries")
         self.click((170, 255))
         self.assertEqual(app.pack_key, "Adafruit #1578")
@@ -276,7 +493,9 @@ class WorkbenchChecks(unittest.TestCase):
             app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
 
         self.click((352, 133))
-        self.click((114, 240))
+        self.click((358, 601))  # Select the bottom pair in the diagram.
+        self.click((878, 578))  # Connect a new output.
+        self.click((848, 603))  # Edit output details.
         app.dialogs.fields["name"].set_text("Sensor rail")
         app.dialogs.fields["voltage"].set_text("3.3")
         press("Save output")
@@ -285,7 +504,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.click((1120, 133))
         self.click((736, 133))
         app.dialogs.fields["target"].set_text("36")
-        press("ⓘ  Compare scenarios")
+        press("How batteries are compared")
         press("Got it")
         self.assertTrue(app.dialogs.open)
         self.assertEqual(app.dialogs.fields["target"].get_text(), "36")
@@ -308,3 +527,55 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertAlmostEqual(watts - expected, 3.3**2 / 1330)
         app.save_feed("S2", Feed("Resistors", 1, False, 5))
         self.assertAlmostEqual(self.results()[0].load_w - expected, 5**2 / 1330)
+
+    def esp32_led(self):
+        app = self.app
+        app.create_board()
+        self.add("P1", "ESP32-DevKitC V4", (0, 0, 0))
+        self.add("P2", "Kingbright WP7113ID", (0, 21, 7))
+        for a, b in (
+            (hole(0, 6, TOP_PLUS), pin_end("P1", "left0")),
+            (hole(0, 6, TOP_MINUS), pin_end("P1", "right6")),
+            (pin_end("P1", "left14"), pin_end("P2", "A")),
+            (pin_end("P2", "K"), hole(0, 24, TOP_MINUS)),
+        ):
+            self.jump(a, b)
+        app.supply = replace(app.supply, rail_v=3.3)
+        app.bench.refresh()
+        return app
+
+    def test_esp32_direct_header_and_gpio13_on_both_scenarios(self):
+        app = self.esp32_led()
+        self.assertEqual(app.bench.nets.powered, {"P1", "P2"})
+        self.assertIn("powered via 3V3", app.bench.describe("P1"))
+        self.assertFalse(app.bench.nets.power_led_on("P1"))
+        self.assertTrue(app.bench.nets.power_led_on("P2"))
+        for case in self.results():
+            esp, led = case.components
+            self.assertEqual((esp.rail_v, led.rail_v), (3.3, 3.3))
+            self.assertAlmostEqual(case.load_w, (esp.average_ma() + led.average_ma()) * 3.3 / 1000)
+        app.supply = replace(app.supply, rail_v=5)
+        app.start_test()
+        self.assertIn("3V3 pin sees 5 V", app.error)
+        self.assertIsNone(app.chart)
+        app.save_feed("S1", Feed(voltage=3.3))
+        app.start_test()
+        self.assertEqual(app.view, "graph")
+
+    def test_esp32_wrong_header_dual_feed_and_ground(self):
+        app = self.esp32_led()
+        app.board.wiring.wires.remove(normalized_wire(hole(0, 6, TOP_PLUS), pin_end("P1", "left0")))
+        self.jump(hole(0, 6, TOP_PLUS), pin_end("P1", "left18"))
+        with self.assertRaisesRegex(ValueError, "5V pin sees 3.3 V"):
+            self.results()
+        app.save_feed("S1", Feed(voltage=5))
+        self.assertTrue(app.bench.nets.power_led_on("P1"))
+        self.assertEqual(self.results()[0].components[0].rail_v, 5)
+        app.save_feed("S2", Feed("Second", 0, True, 3.3))
+        self.jump(("source", "S2", "+"), pin_end("P1", "left0"))
+        with self.assertRaisesRegex(ValueError, "Both power headers"):
+            self.results()
+        app.remove_feed("S2")
+        app.board.wiring.wires.remove(normalized_wire(hole(0, 6, TOP_MINUS), pin_end("P1", "right6")))
+        with self.assertRaisesRegex(ValueError, "GND"):
+            self.results()

@@ -17,7 +17,8 @@ from pygame_gui.elements import (
 )
 from pygame_gui.windows import UIConfirmationDialog, UIFileDialog
 
-from breadboard import BATTERIES, SCENARIOS, Profile
+from battery_packs import pack_name
+from breadboard import BATTERIES, Profile
 from console import SIZE
 from kicad_import import READERS
 from power_model import Supply, positive
@@ -26,8 +27,7 @@ from wiring import Feed
 CURRENT_FIELDS = (
     "Active current (mA)",
     "Sleep current (mA)",
-    "Baseline active (%)",
-    "Alternative active (%)",
+    "Time active (%)",
     "Profile rail (V, optional)",
 )
 
@@ -81,62 +81,55 @@ class Dialogs:
         return value
 
     def supply(self, app):
-        self.form("Battery setup", 466)
-        self.label((16, 42, 143, 32), "Battery preset")
-        for col, (name, supply) in enumerate(zip(SCENARIOS, app.supplies)):
-            x = 173 + col * 161
-            self.label((x, 4, 150, 28), name)
-            selected = next(
-                (
-                    name
-                    for name, pack in BATTERIES.items()
-                    if (supply.capacity_mah, supply.battery_v) == (pack["capacity_mah"], pack["battery_v"])
-                ),
-                "Custom",
+        self.form("Your battery", 462)
+        supply = app.supply
+        current = pack_name(supply)
+        self.battery_product = current if current in BATTERIES else "Custom"
+        self.label((16, 8, 194, 32), "Battery preset")
+        menu = UIDropDownMenu(
+            ["Custom", *BATTERIES],
+            self.battery_product,
+            pg.Rect(218, 8, 266, 32),
+            self.manager,
+            self.container,
+        )
+        self.menus[menu] = self.set_battery
+        for row, (title, key, value) in enumerate(
+            (
+                ("Pack capacity (mAh)", "capacity_mah", supply.capacity_mah),
+                ("Pack voltage (V)", "battery_v", supply.battery_v),
+                ("Regulated rail (V)", "rail_v", supply.rail_v),
+                ("Efficiency (%)", "efficiency", supply.efficiency * 100),
+                ("Runtime target (h)", "target", app.target),
             )
-            menu = UIDropDownMenu(
-                ["Custom", *BATTERIES], selected, pg.Rect(x, 42, 155, 32), self.manager, self.container
-            )
-            self.menus[menu] = lambda key, i=col: self.set_battery(i, key)
-        rows = [
-            ("Pack capacity (mAh)", "capacity_mah"),
-            ("Pack voltage (V)", "battery_v"),
-            ("Default rail (V)", "rail_v"),
-            ("Efficiency (%)", "efficiency"),
-        ]
-        for row, (title, key) in enumerate(rows):
-            y = 90 + row * 42
-            self.label((16, y, 154, 32), title)
-            for col, supply in enumerate(app.supplies):
-                scale = 100 if key == "efficiency" else 1
-                self.field((col, key), (173 + col * 161, y, 146, 32), f"{getattr(supply, key) * scale:g}")
-        self.label((16, 270, 154, 32), "Shared target (h)")
-        self.field("target", (173, 270, 146, 32), f"{app.target:g}")
+        ):
+            y = 58 + row * 43
+            self.label((16, y, 194, 32), title)
+            self.field(key, (218, y, 266, 32), f"{value:g}")
+        self.label((16, 286, 468, 30), "Run the circuit to find a battery that meets your target.")
 
         def save():
-            supplies = [
-                Supply(
-                    self.number((i, "capacity_mah")),
-                    self.number((i, "battery_v")),
-                    self.number((i, "rail_v")),
-                    self.number((i, "efficiency")) / 100,
-                )
-                for i in range(2)
-            ]
-            for supply in supplies:
-                supply.validate()
+            supply = Supply(
+                self.number("capacity_mah"),
+                self.number("battery_v"),
+                self.number("rail_v"),
+                self.number("efficiency") / 100,
+                self.battery_product,
+            )
+            supply.validate()
+            if pack_name(supply) == "Custom pack":
+                supply = replace(supply, product=None)
             target = self.number("target")
             positive("Target hours", target)
             app.edits.checkpoint()
-            app.supplies, app.target = supplies, target
+            app.supply, app.target = supply, target
             app.bench.refresh()
             self.window.kill()
 
-        self.button((355, 376, 132, 34), "Save setup", save)
+        self.button((330, 372, 154, 34), "Save setup", save)
+        self.button((16, 372, 227, 34), "How batteries are compared", self.battery_help)
 
-        self.button((16, 376, 180, 34), "ⓘ  Compare scenarios", self.scenarios)
-
-    def scenarios(self):
+    def battery_help(self):
         parent = self.window if self.open else None
 
         def close():
@@ -147,12 +140,12 @@ class Dialogs:
         saved = (self.fields, self.actions, self.menus, getattr(self, "error", None))
         if parent:
             parent.hide()
-        self.form("Baseline and Alternative", 370)
+        self.form("How batteries are compared", 370)
         UITextBox(
-            "Both scenarios use the same breadboard and wiring.<br><br>"
-            "Baseline uses your starting battery, efficiency and active-time percentages.<br><br>"
-            "Alternative tries a second battery or different active times for the same parts.<br><br>"
-            "Change the pack under Battery setup. Use Edit load on a part to change its active time in each scenario.",
+            "Your battery is the pack you choose in Battery setup.<br><br>"
+            "The planner tests the same circuit, active times, rail voltage and efficiency with each catalog pack. "
+            "It recommends the lowest-energy pack that meets your runtime target and continuous current requirement.<br><br>"
+            "Your pack can also be the recommendation. Identical packs give identical runtimes.",
             pg.Rect(14, 6, 474, 218),
             self.manager,
             container=self.container,
@@ -174,7 +167,7 @@ class Dialogs:
             (
                 ("Output name", "name", feed.name),
                 ("Board number", "page", feed.page + 1),
-                ("Voltage (blank = scenario rail)", "voltage", feed.voltage),
+                ("Voltage (blank = setup default)", "voltage", feed.voltage),
             )
         ):
             y = 14 + i * 47
@@ -200,11 +193,12 @@ class Dialogs:
 
         self.button((339, 307, 145, 35), "Save output", save)
 
-    def set_battery(self, column, name):
+    def set_battery(self, name):
+        self.battery_product = name
         if name not in BATTERIES:
             return
         for key in ("capacity_mah", "battery_v"):
-            self.fields[column, key].set_text(str(BATTERIES[name][key]))
+            self.fields[key].set_text(str(BATTERIES[name][key]))
 
     def resistor(self, app, ref):
         socket = app.board[ref]
@@ -260,8 +254,7 @@ class Dialogs:
             values = (
                 profile.active_ma,
                 profile.sleep_ma,
-                profile.baseline_duty * 100,
-                profile.alternative_duty * 100,
+                profile.duty * 100,
                 profile.rail_v,
             )
             for key, value in zip(CURRENT_FIELDS, values):
@@ -272,16 +265,15 @@ class Dialogs:
             fill(socket.profile)
 
         def save():
-            active, sleep, base, alt = [self.number(key) for key in CURRENT_FIELDS[:4]]
+            active, sleep, duty = [self.number(key) for key in CURRENT_FIELDS[:3]]
             rail_key = CURRENT_FIELDS[-1]
             rail = self.number(rail_key) if self.fields[rail_key].get_text().strip() else None
-            template = self.profile or Profile(0, 0, 0, 0)
+            template = self.profile or Profile(0, 0, 0)
             profile = replace(
                 template,
                 active_ma=active,
                 sleep_ma=sleep,
-                baseline_duty=base / 100,
-                alternative_duty=alt / 100,
+                duty=duty / 100,
                 rail_v=rail,
             )
             name = self.fields["name"].get_text().strip()
@@ -312,7 +304,11 @@ class Dialogs:
 
     def confirm(self, title, message, action, caption):
         self.window = UIConfirmationDialog(
-            pg.Rect(240, 185, 520, 260), message, self.manager, window_title=title, action_short_name=caption
+            pg.Rect(240, 185, 520, 260),
+            message,
+            self.manager,
+            window_title=title,
+            action_short_name=caption,
         )
         self.confirm_action = action
 

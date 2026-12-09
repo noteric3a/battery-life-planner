@@ -1,50 +1,12 @@
 """Product overviews and target-runtime checks for the current breadboard."""
 
 import webbrowser
-from dataclasses import dataclass
 
 import pygame as pg
 
+from battery_packs import assess, pack_name, packs_for
 from charts import runtime_text
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, info_button
-from power_model import Supply, estimate_runtime
-from wiring import BATTERIES
-
-
-@dataclass(frozen=True)
-class Fit:
-    hours: float
-    peak_ma: float | None
-    status: str
-
-
-def assess(pack, case):
-    supply = Supply(pack["capacity_mah"], pack["battery_v"], case.supply.rail_v, case.supply.efficiency)
-    _, hours = estimate_runtime(supply, case.load_w)
-    # Allow simultaneous active loads, using sleep for a schedule that never wakes.
-    peak_mw = sum(
-        max(p.active_ma if p.duty > 0 else 0, p.sleep_ma if p.duty < 1 else 0) * (p.rail_v or supply.rail_v)
-        for p in case.components
-    )
-    peak = peak_mw / (supply.efficiency * pack["cutoff_v"]) if pack.get("cutoff_v") else None
-    status = "Meets target"
-    if hours < case.target_h:
-        status = "Too little energy"
-    if peak is None and hours >= case.target_h:
-        status = "Verify discharge rating"
-    if peak is not None and peak > pack["continuous_ma"]:
-        status = "Exceeds current rating"
-    return Fit(hours, peak, status)
-
-
-def packs_for(supplies):
-    packs = dict(BATTERIES)
-    for label, supply in zip(("Baseline", "Alternative"), supplies):
-        values = (supply.capacity_mah, supply.battery_v)
-        if any((p["capacity_mah"], p["battery_v"]) == values for p in packs.values()):
-            continue
-        packs[f"{label} custom pack"] = {"capacity_mah": values[0], "battery_v": values[1]}
-    return packs
 
 
 def draw_pack(c, box, pack, name):
@@ -68,6 +30,16 @@ def draw_pack(c, box, pack, name):
             ],
             4,
         )
+    if "cells" in pack:
+        c.box((jack[0] - 4, jack[1] - 22, 19, 16), "#e58d37", "#633c21")
+        c.box(body.move(3, 4), INK)
+        c.box(body, "#313d49", "#77848f")
+        stripe = pg.Rect(body.left + 4, body.centery - 37, body.w - 8, 74)
+        c.box(stripe, "#e59747", "#ffbb6c")
+        for i, text in enumerate((f"{pack['cells']}S", f"{pack['battery_v']:g} V", "LiPo")):
+            ink = font(16).render(text, True, INK)
+            c.screen.blit(ink, ink.get_rect(midtop=(stripe.centerx, stripe.top + 5 + i * 21)))
+        return
     c.box((jack[0] - 4, jack[1] - 22, 17, 16), "#ece8d6", "#819094")
     c.box(body.move(4, 5), "#0b1826")
     c.box(body, "#acb8ba", "#f4f4db")
@@ -104,7 +76,7 @@ def draw_pack(c, box, pack, name):
 
 def draw_batteries(app):
     c = app.canvas
-    packs = packs_for(app.supplies)
+    packs = packs_for(app.supply)
     name = app.pack_key if app.pack_key in packs else next(iter(packs))
     pack = packs[name]
     results = app.chart.results if app.chart else app.preview_results
@@ -115,18 +87,25 @@ def draw_batteries(app):
     for i, (key, item) in enumerate(packs.items()):
         color = MINT if key == name else TILE
         fg = INK if key == name else WHITE
-        card = pg.Rect(47, 242 + i * 72, 240, 56)
+        card = pg.Rect(47, 235 + i * 63, 240, 56)
         c.box(card, color, LINE)
         c.text(f"{key}   ·   {item['capacity_mah']:g} mAh", card.x + 10, card.y + 9, 15, fg, width=220)
         status = "View pack specifications"
         if results:
-            fit = assess(item, results[app.battery_case])
+            fit = assess(item, results[0])
             status = f"{fit.status}  ·  {runtime_text(fit.hours)}"
         c.text(status, card.x + 10, card.y + 33, 12, fg, width=220)
         c.targets.append((card, lambda k=key: setattr(app, "pack_key", k)))
+    if name == pack_name(app.supply):
+        c.text("Your selected battery", 49, 648, 15, MINT)
+    else:
+        label = "Test with this pack" if app.chart else "Use this battery"
+        c.button((47, 636, 240, 37), label, lambda: app.choose_pack(name, pack), MINT, INK)
     c.box((318, 176, 395, 512), PANEL, LINE)
     c.text(name, 340, 199, 16, WHITE, True, width=350)
     caption = "Protected Li-polymer pouch" if "source" in pack else "User-defined battery"
+    if "cells" in pack:
+        caption = f"{pack['model']}  ·  {pack['description']}"
     c.text(caption, 340, 232, 16, MUTED)
     draw_pack(c, (333, 258, 360, 266), pack, name)
     c.text(
@@ -138,9 +117,10 @@ def draw_batteries(app):
     if "size_mm" in pack:
         dimensions = " × ".join(f"{n:g}" for n in pack["size_mm"])
         c.text(f"{dimensions} mm    ·    {pack['mass_g']:g} g", 340, 577, 15, MUTED)
-        c.text("2-pin JST-PH connector", 340, 606, 15, MUTED)
+        c.text(pack.get("connector", "2-pin JST-PH") + " connector", 340, 606, 15, MUTED)
         c.button((340, 638, 146, 31), "Product page", lambda: webbrowser.open(pack["source"]))
-        c.button((503, 638, 152, 31), "Pack datasheet", lambda: webbrowser.open(pack["datasheet"]))
+        if "datasheet" in pack:
+            c.button((503, 638, 152, 31), "Pack datasheet", lambda: webbrowser.open(pack["datasheet"]))
     c.box((730, 176, 515, 512), PANEL, LINE)
     c.text("Circuit fit", 750, 199, 14, MINT, True)
     c.text(f"Runtime goal    {app.target:g} hours", 750, 239, 18, WHITE)
@@ -148,17 +128,10 @@ def draw_batteries(app):
         c.text("Wire a complete circuit to preview runtime and peak draw.", 750, 301, 15, GOLD)
         c.text(app.preview_error, 750, 334, 14, MUTED, width=470)
         return
-    for i, case in enumerate(results):
-        active = i == app.battery_case
-        c.button(
-            (750 + i * 160, 278, 148, 34),
-            case.name,
-            lambda n=i: setattr(app, "battery_case", n),
-            MINT if active else TILE,
-            INK if active else WHITE,
-        )
-    info_button(c,(1090,295), app.dialogs.scenarios)
-    case = results[app.battery_case]
+    recommendation = pack_name(results[1].supply) if len(results) > 1 else "No catalog pack qualifies"
+    c.text(f"Recommended   ·   {recommendation}", 750, 284, 16, GOLD, width=450)
+    info_button(c, (1220, 293), app.dialogs.battery_help)
+    case = results[0]
     fit = assess(pack, case)
     c.text(runtime_text(fit.hours), 750, 340, 25, WHITE, True, width=470)
     c.text(fit.status, 750, 385, 19, GOLD)

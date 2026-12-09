@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from functools import cache
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 
 from branches import DISCRETE, resolve_branches
@@ -119,7 +119,9 @@ def dimensions(art, turns=0):
 @cache
 def allowed_rows(art, turns=0):
     offsets = {y for x, y in footprint(art, turns).values()}
-    return tuple(row for row, pitch in enumerate(PITCH_ROW) if all(pitch + dy in PITCH_ROW for dy in offsets))
+    return tuple(
+        row for row, pitch in enumerate(PITCH_ROW) if all(pitch + dy in PITCH_ROW for dy in offsets)
+    )
 
 
 def bounds(art, position, turns=0):
@@ -202,11 +204,49 @@ class Wiring:
 
     widths: dict = field(default_factory=dict)
 
+    panels: set = field(default_factory=lambda: {0})
+
+    def page_ids(self):
+        return sorted(
+            self.panels
+            | self.widths.keys()
+            | {p[0] for p in self.positions.values()}
+            | {f.page for f in self.feeds.values()}
+            | {end[1] for wire in self.wires for end in wire if end[0] == "hole"}
+        )
+
+    def add_board(self):
+        page = max(self.page_ids(), default=-1) + 1
+        self.panels.add(page)
+        return page
+
+    def endpoint_page(self, end):
+        if end[0] == "source":
+            return self.feeds[end[1]].page
+        if end[0] == "pin":
+            return self.positions[end[1]][0]
+        return end[1]
+
+    def board_contents(self, page):
+        refs = {ref for ref, pos in self.positions.items() if pos[0] == page}
+        wires = {w for w in self.wires if any(self.endpoint_page(e) == page for e in w)}
+        feeds = {key for key, f in self.feeds.items() if f.page == page}
+        return refs, wires, feeds
+
+    def remove_board(self, page, board):
+        refs, wires, feeds = self.board_contents(page)
+        self.panels = set(self.page_ids()) - {page}
+        self.wires.difference_update(wires)
+        for ref in refs:
+            del board[ref]
+            del self.positions[ref]
+            self.turns.pop(ref, None)
+        for key in feeds:
+            del self.feeds[key]
+        self.widths.pop(page, None)
+
     def columns(self, page):
         return self.widths.get(page, COLUMNS)
-
-    def extend(self, page):
-        self.widths[page] = self.columns(page) + COLUMNS
 
     def set_feed(self, key, feed):
         feed.validate()
@@ -218,6 +258,7 @@ class Wiring:
             return
         self.remove_feed(key)
         self.feeds[key] = feed
+        self.panels.add(feed.page)
         self.wires.update(feed.leads(key))
 
     def remove_feed(self, key):
@@ -270,6 +311,7 @@ class Wiring:
 
     def encoded(self):
         return {
+            "panels": sorted(self.panels),
             "widths": self.widths,
             "positions": self.positions,
             "jumpers": sorted(self.wires),
@@ -282,6 +324,10 @@ class Wiring:
         layout = cls()
         if set(data["positions"]) != set(board):
             raise ValueError("Each part needs one breadboard position.")
+        panels = data.get("panels", [0])
+        if not isinstance(panels, list) or any(type(p) is not int or p < 0 for p in panels):
+            raise ValueError("Invalid saved breadboard IDs.")
+        layout.panels = set(panels)
         layout.widths = {int(k): v for k, v in data.get("widths", {}).items()}
         if any(k < 0 or type(v) is not int or v < COLUMNS or v % COLUMNS for k, v in layout.widths.items()):
             raise ValueError("Invalid saved rail length.")
@@ -351,8 +397,11 @@ class Wiring:
             layout.positions[ref] = (page, col, row)
             anchor = min(col + 2, COLUMNS - 2)
             anchor -= int(not rail_hole(anchor))
+            power_role = (
+                "3v3" if art == "esp32" and voltage is not None and 3.0 <= voltage <= 3.6 else "vin"
+            )
             for enabled, role, rail in (
-                (socket.positive, "vin", positive_row),
+                (socket.positive, power_role, positive_row),
                 (socket.ground, "ground", positive_row + 1),
             ):
                 pin = next(p for p in pins(art) if p.role == role)
@@ -365,7 +414,7 @@ class Wiring:
 class Nets:
     """Join occupied strips, jumpers and common controller ground pins into nets."""
 
-    def __init__(self, board, wiring):
+    def __init__(self, board, wiring, default_rail_v=5.0):
         self.parents = {}
         self.terminals = {}
         for ref, position in wiring.positions.items():
@@ -382,7 +431,10 @@ class Nets:
             self.join(self.endpoint(a), self.endpoint(b))
         for key in wiring.feeds:
             self.join(("source", key, "-"), ("return",))
-        self.voltages = {self.root(("source", key, "+")): feed.voltage for key, feed in wiring.feeds.items()}
+        self.voltages = {
+            self.root(("source", key, "+")): (feed.voltage or default_rail_v)
+            for key, feed in wiring.feeds.items()
+        }
         self.parallel_sources = len(self.voltages) != len(wiring.feeds)
         self.ground = self.root(("return",))
         self.terminals = {
@@ -391,18 +443,21 @@ class Nets:
         self.shorted = self.ground in self.voltages
         self.powered = set()
         self.signal_ready = set()
+        self.input_voltages = {}
+        self.input_errors = {}
+        self.direct_3v3 = set()
         self.evaluate(board)
         self.branches, self.series_parts = resolve_branches(board, self)
         self.powered.update(self.series_parts)
 
     def issue(self, board, ref):
         tag = f"{ref} {board[ref].label}"
+        if ref in self.input_errors:
+            return f"{tag}: {self.input_errors[ref]}"
         if self.ground not in self.nets(ref, "ground") and art_of(board[ref]) not in DISCRETE:
             return f"{tag} needs GND connected to supply −."
         if art_of(board[ref]) in {"led", "green_led"}:
-            return (
-                f"{tag} needs a path from a live driver through A → K to supply −. Check polarity and return."
-            )
+            return f"{tag} needs a path from a live driver through A → K to supply −. Check polarity and return."
         if art_of(board[ref]) == "resistor":
             return f"{tag} needs a complete rail-to-return branch. Check both leads."
         return f"{tag} needs its power input wired to a live supply."
@@ -423,37 +478,87 @@ class Nets:
     def nets(self, ref, role):
         return {net for pin, net in self.terminals[ref] if pin.role == role}
 
-    def evaluate(self, board):
-        sources = set(self.voltages)
-        controllers = [r for r in self.terminals if art_of(board[r]) in BOARDS]
-        # A powered board can supply another through its regulated output.
+    def regulator_outputs(self, board, controllers):
+        """Find regulators energized through VIN, retaining who drives each 3V3 net."""
+        rails = dict(self.voltages)
+        owners = {}
         while True:
-            active = {
-                r
-                for r in controllers
-                if self.nets(r, "vin") & sources and self.ground in self.nets(r, "ground")
-            }
-            outputs = {n for r in active for n in self.nets(r, "3v3")}
-            self.powered.update(active)
-            self.shorted |= self.ground in outputs
-            if outputs <= sources:
-                break
-            sources.update(outputs)
+            before = set(rails)
+            for ref in controllers:
+                inputs = self.nets(ref, "vin") & rails.keys()
+                nominal_5v = any(isclose(rails[n], 5, rel_tol=0, abs_tol=0.25) for n in inputs)
+                if not inputs or (art_of(board[ref]) == "esp32" and not nominal_5v):
+                    continue
+                for net in self.nets(ref, "3v3"):
+                    owners.setdefault(net, set()).add(ref)
+                    rails.setdefault(net, 3.3)
+            if before == rails.keys():
+                return rails, owners
+
+    def esp_input(self, ref, rails, owners):
+        five = self.nets(ref, "vin") & rails.keys()
+        direct = {n for n in self.nets(ref, "3v3") if n in self.voltages or owners.get(n, set()) - {ref}}
+        if five and direct:
+            return None, "Both power headers are driven. Use just one supply input."
+        inputs = direct or five
+        if not inputs:
+            return None, ""
+        voltage = rails[next(iter(inputs))]
+        if direct and not 3.0 <= voltage <= 3.6:
+            return None, f"The 3V3 pin sees {voltage:g} V. Supply regulated 3.3 V here."
+        if five and not isclose(voltage, 5, rel_tol=0, abs_tol=0.25):
+            return None, f"The 5V pin sees {voltage:g} V. Use a nominal 5 V supply here."
+        return voltage, ""
+
+    def evaluate(self, board):
+        controllers = {
+            r
+            for r in self.terminals
+            if art_of(board[r]) in BOARDS and self.ground in self.nets(r, "ground")
+        }
+        esp = {r for r in controllers if art_of(board[r]) == "esp32"}
+        rails, owners = self.regulator_outputs(board, controllers)
+        for ref in esp:
+            _, error = self.esp_input(ref, rails, owners)
+            if error:
+                self.input_errors[ref] = error
+        if self.input_errors:
+            controllers.difference_update(self.input_errors)
+            rails, owners = self.regulator_outputs(board, controllers)
+        self.shorted |= self.ground in owners
+        for ref in controllers:
+            inputs = self.nets(ref, "vin") & rails.keys()
+            voltage = next((rails[n] for n in inputs), None)
+            if ref in esp:
+                voltage, _ = self.esp_input(ref, rails, owners)
+            if voltage is None:
+                continue
+            self.input_voltages[ref] = voltage
+            if ref in esp and not inputs:
+                self.direct_3v3.add(ref)
+        active = set(self.input_voltages)
+        self.powered.update(active)
+        sources = set(rails)
         gpio = {r: self.nets(r, "gpio") - sources - {self.ground} for r in active}
         drivers = set().union(*gpio.values())
-        self.drives = {net: 3.3 for net in sources - self.voltages.keys()}
-        self.drives.update(
-            {net: (5 if art_of(board[r]) == "nano" else 3.3) for r, nets in gpio.items() for net in nets}
-        )
-        self.drives.update(self.voltages)
+        self.drives = dict(rails)
+        self.drives.update({net: self.gpio_voltage(board, r) for r, nets in gpio.items() for net in nets})
         self.gpios = drivers
         self.outputs = sources
         for ref, socket in board.items():
             art = art_of(socket)
-            if art in DISCRETE:
+            if art in DISCRETE or art in BOARDS:
                 continue
             if self.nets(ref, "vin") & sources and self.ground in self.nets(ref, "ground"):
                 self.powered.add(ref)
             sda, scl = self.nets(ref, "sda"), self.nets(ref, "scl")
             if ref in self.powered and not sda & scl and any(sda & io and scl & io for io in gpio.values()):
                 self.signal_ready.add(ref)
+
+    def gpio_voltage(self, board, ref):
+        if ref in self.direct_3v3:
+            return self.input_voltages[ref]
+        return 5 if art_of(board[ref]) == "nano" else 3.3
+
+    def power_led_on(self, ref):
+        return ref in self.powered and ref not in self.direct_3v3

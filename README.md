@@ -1,6 +1,6 @@
 # Battery Quest
 
-A Pygame battery-life workbench for comparing two operating schedules. Place real components on a breadboard, select a battery for each scenario, and watch Matplotlib plot the remaining usable energy as the test runs.
+A Pygame battery-life workbench for choosing a battery for a circuit. Place real components on a breadboard, select your battery and target runtime, and watch Matplotlib plot the remaining usable energy as the test runs.
 
 ## Run it
 
@@ -17,17 +17,22 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 ## Try a circuit
 
 1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** for a guided Pico and LED circuit. You can skip the tutorial at any step.
-2. Choose **Boards**, **Sensors**, **LEDs** or **Passives** in the component library. Hover to see capabilities and electrical ratings. Drag a part to place it, or click its catalog entry and then a location. Two small parts can use the same connected strip through separate holes.
+2. Choose **Boards**, **Sensors**, **LEDs** or **Passives** in the component library. The catalog and **Part stats** use the same miniature artwork as the board. Hover to see capabilities and electrical ratings. Drag a part to place it, or click its catalog entry and then a location. Two small parts can use the same connected strip through separate holes.
 3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
-4. The two visible supply leads power the top rails. **Power supplies** lets you add named, regulated outputs to either rail pair on any page, change their voltage or remove them. Each comparison scenario uses one upstream battery and a shared return. Supply outputs add powered rails without adding battery capacity. Pages have independent rails. **+ Rails** adds another 30 columns to the same four buses. Scroll over a contact to zoom there, and hold Space while dragging to pan.
-5. Select a body to **Edit load** or inspect a controller's **Pinout**. Right-click for copy, cut, delete and replace. Replace detaches the old footprint's jumpers. Use **Rotate** to turn to the next orientation that fits. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.
+4. **Power supplies** opens a diagram of the selected breadboard. Click its top or bottom rails to see the battery pack and regulated output for your circuit. **Power these rails** connects positive and ground. Choose **3.3 V**, **5 V**, or **Use setup defaults**. Outputs share the selected battery and return.
+   **+ Rails** adds a separate 30-column breadboard to the same workbench. Each breadboard has independent strips and rail pairs. Wire between boards or assign another output. **− Rails** removes the selected board and asks first if it contains parts, jumpers or an output. Scroll to zoom at the pointer and hold the wheel while dragging to pan. **Fit boards** returns to the overview.
+5. Select a body to **Edit load** or inspect a controller's **Pinout**. Right-click for copy, cut, delete and replace. Replace detaches the old footprint's jumpers. Use **Rotate** to turn to the next orientation that fits. Resistors show their five-band value on the board and in the library. Hover or select one to read the colors in order. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.
 6. For the demo sensor, connect Pico **3V3 OUT** to **VDD**, **GND** to **GND**, **GP4** to **SDA** and **GP5** to **SCL**. Its power contributes to the estimate once its supply and return are connected. Its inspector reports whether the two data signals reach distinct GPIOs on a powered controller.
-7. Use **Battery setup** for each scenario's pack and converter efficiency. The circled **i** explains the scenarios. **Run test** checks the entire design and identifies a missing ground, open branch, short, conflicting supplies or insufficient LED drive voltage. The powered count on the workbench is local to the visible page. The graph includes all pages and lists each load's average milliwatts.
+7. Use **Battery setup** to choose your pack, rail, efficiency and runtime target. The circled **i** explains how the recommended battery is selected. **Run test** checks the entire design and identifies a missing ground, open branch, short, conflicting supplies or insufficient LED drive voltage. The powered count on the workbench is local to the selected board. The graph includes all boards and lists each load's average milliwatts.
 8. Use **2× speed** to finish the animation sooner. **Next · Battery fit** compares each catalog pack against the target duration and peak current, and indicates when a larger pack or external supply is needed. **Battery overview** also opens the product diagrams and datasheets before a test. **Save board** stores the complete editable design in `results/breadboard.json`. **Export results** saves the report and plot.
 
 ![Component library, rail feeds and GPIO jumpers in the breadboard editor](assets/wired-breadboard.png)
 
+On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a nominal 5 V output to **5V + GND**. Use one power input at a time. A blank output voltage follows your configured rail. An explicit voltage under **Power supplies** overrides that default. Both battery estimates use the same regulated rails. Direct 3V3 power enables GPIOs while the board's 5 V indicator stays dark. The model accepts 3.0–3.6 V for direct module power and treats 5 V ±5% as a nominal 5 V header supply. The ESP32 preset currents are editable estimates. [Espressif power supply options](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html#power-supply-options)
+
 ### Series and parallel branches
+
+Each numbered strip connects a–e on one side and f–j on the other. The center trench separates the two halves. Place leads in different holes of one strip to connect them directly. Hover over a hole or preview a placement to see the contacts it shares. Extra jumpers on a strip are allowed.
 
 Use jumpers or **Wire in series** / **Wire in parallel** from a two-terminal part's context menu, then click the second part. Verify the outer supply and return. For parallel LEDs, each anode goes to the same drive net and each cathode returns to ground through its own current limiter. The two currents add. An LED placed one hole row below another on the same pair of five-hole strips already shares those two nets.
 
@@ -48,7 +53,10 @@ The steady-state model handles independent parallel branches and chains of resis
 
 The LED library also includes the green Kingbright WP7113GD. The passive library includes 220 Ω, 330 Ω, 1 kΩ and 10 kΩ Vishay MRS25 axial resistors and the KEMET 100 nF bypass capacitor. Select **Edit load** on a resistor to enter another resistance. [Green LED datasheet](https://www.kingbrightusa.com/images/catalog/SPEC/WP7113GD.pdf) · [Vishay MRS25 datasheet](https://www.vishay.com/docs/28724/mrs16m25.pdf) · [KEMET C315C104K5R5TA](https://search.kemet.com/component-documentation/download/specsheet/C315C104K5R5TA)
 
-Three Adafruit 3.7 V lithium-polymer packs supply the battery presets. The selectable capacities are [500 mAh, #1578](https://www.adafruit.com/product/1578), [2000 mAh, #2011](https://www.adafruit.com/product/2011), and [2500 mAh, #328](https://www.adafruit.com/product/328). Battery selection fills in capacity and nominal voltage. Efficiency and rail voltage describe your converter. Battery fit uses nominal energy for runtime and checks simultaneous active draw at the cell's discharge cutoff against the published continuous current. The datasheets list 500 mA, 2000 mA and 1500 mA respectively. Custom packs need a verified discharge rating. [500 mAh datasheet](https://cdn-shop.adafruit.com/product-files/1578/Datasheet.pdf) · [2000 mAh datasheet](https://cdn-shop.adafruit.com/datasheets/LiIon2000mAh37V.pdf) · [2500 mAh datasheet](https://cdn-shop.adafruit.com/product-files/328/LP785060+2500mAh+3.7V+20190510.pdf)
+The library includes three Adafruit 3.7 V lithium-polymer packs. The selectable capacities are [500 mAh, #1578](https://www.adafruit.com/product/1578), [2000 mAh, #2011](https://www.adafruit.com/product/2011), and [2500 mAh, #328](https://www.adafruit.com/product/328). Battery selection fills in capacity and nominal voltage. Efficiency and rail voltage describe your converter. Battery fit uses nominal energy for runtime and checks simultaneous active draw at the cell's discharge cutoff against the published continuous current. The datasheets list 500 mA, 2000 mA and 1500 mA respectively. Custom packs need a verified discharge rating. [500 mAh datasheet](https://cdn-shop.adafruit.com/product-files/1578/Datasheet.pdf) · [2000 mAh datasheet](https://cdn-shop.adafruit.com/datasheets/LiIon2000mAh37V.pdf) · [2500 mAh datasheet](https://cdn-shop.adafruit.com/product-files/328/LP785060+2500mAh+3.7V+20190510.pdf)
+
+Two Spektrum 2200 mAh LiPo options are available in Battery setup and Battery overview. The 2S SmartFit (SPMX-3209) is 7.4 V nominal and stores 16.28 Wh. The 3S Smart G2 (SPMX223S30) is 11.1 V nominal and stores 24.42 Wh. Both list 30C discharge. The peak-current estimate uses a planning cutoff of 3.0 V per cell. Set the regulated output separately to match the circuit. [Spektrum 2S specifications](https://www.spektrumrc.com/product/spektrum-7.4v-2200mah-2s-30c-smart-g2-lipo-battery-ic2-smartfit-case/SPMX-3209.html) · [Spektrum 3S specifications](https://www.spektrumrc.com/product/spektrum-11.1v-2200mah-3s-30c-smart-g2-lipo-battery-ic3/SPMX223S30.html) · [LiPo cutoff guidance](https://www.spektrumrc.com/on/demandware.static/Sites-spektrum-us-Site/Sites-horizon-master/default/Manuals/EFL-LiPoSafetyWarnings.pdf)
+
 
 ## KiCad import
 
@@ -58,7 +66,7 @@ The import preview shows the part count and how many need current data before re
 
 ## How the calculation works
 
-For each component, average milliamps are `active × duty + sleep × (1 − duty)`. Multiply average amps by the voltage of the connected input net to get watts. A regulated output with a blank voltage uses the scenario’s default rail. Load profile voltages are used for imported inventories and headless comparisons. Sum watts across the connected parts, then calculate
+For each component, average milliamps are `active × duty + sleep × (1 − duty)`. Multiply average amps by the voltage of the connected input net to get watts. A regulated output with a blank voltage uses the configured default rail. Load profile voltages are used for imported inventories and headless comparisons. Sum watts across the connected parts, then calculate
 
 ```text
 usable Wh = battery V × capacity mAh / 1000 × converter efficiency
@@ -70,13 +78,13 @@ A single effective conversion efficiency covers all modeled rails. The breadboar
 
 ## Code and checks
 
-`power_model.py` contains the calculation. `breadboard.py` uses the powered references from `wiring.py` to build baseline and alternative lists and calls the same model for both. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
+`power_model.py` contains the calculation. `breadboard.py` uses the powered references from `wiring.py` to calculate one shared load schedule. `battery_packs.py` picks the catalog pack with the lowest nominal energy that meets the target runtime and rated continuous current. A tie favors the user’s pack. Older saves use their Baseline battery and duty cycles. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
 
 ```sh
 .venv/bin/python -m unittest -v
 .venv/bin/python main.py --demo
 ```
 
-The headless demo preserves the original 7.4 V, 2200 mAh comparison from `examples/original-demo.json`. The 20% and 5% radio duty cycles produce **86.19 h** and **154.23 h**, respectively, against the 96 h target. For the four-hour hand check, a 1000 mAh, 10 V pack at 80% efficiency supplies 8 Wh. A constant 400 mA load on 5 V uses 2 W.
+The headless demo runs one load schedule at 20% radio duty. It compares your 7.4 V, 2200 mAh battery with a catalog recommendation for a 96-hour target. For the four-hour hand check, a 1000 mAh, 10 V pack at 80% efficiency supplies 8 Wh. A constant 400 mA load on 5 V uses 2 W.
 
 The board illustrations are original component-side diagrams based on the linked pinouts. Press Start 2P is distributed under the SIL Open Font License in `assets/OFL.txt`. OpenAI Codex assisted with the application and tests for this ENGR 130 project.

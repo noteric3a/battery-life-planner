@@ -6,8 +6,10 @@ AI assistance: OpenAI Codex helped implement this application.
 import argparse
 from pathlib import Path
 
-from breadboard import HERE, default_supplies, demo_board, load_catalog, simulate
+from battery_packs import pack_name
+from breadboard import HERE, demo_board, load_catalog, simulate
 from charts import export_results, runtime_text
+from power_model import Supply
 
 
 def main():
@@ -17,10 +19,12 @@ def main():
     args = parser.parse_args()
     output_dir = args.output_dir.expanduser()
     if args.demo:
-        results = simulate(demo_board(load_catalog(HERE / "examples/original-demo.json")), default_supplies(), 96)
+        results = simulate(demo_board(load_catalog(HERE / "examples/original-demo.json")), Supply(product="Spektrum 2S"), 96)
         for case in results:
             status = "MEETS" if case.runtime_h >= case.target_h else "MISSES"
-            print(f"{case.name}: {runtime_text(case.runtime_h)} | {status} target")
+            print(f"{case.name} · {pack_name(case.supply)} · {runtime_text(case.runtime_h)} | {status} target")
+        if len(results) == 1:
+            print("No catalog battery meets the runtime and current requirements.")
         print(f"Results saved to {export_results(results, output_dir)}")
         return
     from game import play

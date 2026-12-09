@@ -15,7 +15,7 @@ class Branch:
     resistance: float
     forward_v: float
 
-    def loads(self, board, voltage, scenario):
+    def loads(self, board, voltage):
         profiles = [board[r].profile for r in self.leds]
         if self.forward_v >= voltage:
             raise ValueError(
@@ -25,7 +25,7 @@ class Branch:
         headroom = voltage - self.forward_v
         active = headroom * 1000 / self.resistance if self.resistance else min(p.active_ma for p in profiles)
         sleep = min((p.sleep_ma for p in profiles), default=0)
-        duties = [p.schedules("branch")[scenario].duty for p in profiles]
+        duties = [p.duty for p in profiles]
         duty = min(duties, default=1)
         loads = {}
         for ref in self.members:
@@ -36,7 +36,7 @@ class Branch:
                 drop = headroom * p.ohms / self.resistance
             if not self.resistance and ref == self.leds[0]:
                 drop += headroom  # Include the implicit current limiter's dissipation.
-            component = p.schedules(f"{ref} {socket.label}")[scenario]
+            component = p.component(f"{ref} {socket.label}")
             loads[ref] = replace(component, active_ma=active, sleep_ma=sleep, duty=duty, rail_v=drop)
         return loads
 

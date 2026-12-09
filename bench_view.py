@@ -1,8 +1,9 @@
 """Drawing and pointer interaction for the 30-column solderless breadboard."""
 
+from decimal import Decimal
 from functools import cache, lru_cache
 from itertools import pairwise
-from math import hypot
+from math import ceil, hypot, sqrt
 
 import pygame as pg
 
@@ -30,6 +31,7 @@ from wiring import (
     pin_end,
     pins,
     rail_hole,
+    strip,
 )
 
 SHELL = pg.Rect(251, 178, 724, 357)
@@ -101,10 +103,46 @@ def molded_board(index=0):
     return surface
 
 
+BAND_NAMES = ("black", "brown", "red", "orange", "yellow", "green", "blue", "violet", "gray", "white")
+BAND_COLORS = dict(
+    zip(
+        BAND_NAMES,
+        (
+            "#1e2026",
+            "#844921",
+            "#d32f37",
+            "#ff9028",
+            "#f3d140",
+            "#34874f",
+            "#235eb0",
+            "#8b4ab2",
+            "#86878a",
+            "#fff7eb",
+        ),
+    )
+)
+BAND_COLORS.update(gold="#d2a43f", silver="#ccd1d4")
+
+
+def resistor_bands(ohms):
+    """Three significant digits, a multiplier, and the MRS25's 1% tolerance."""
+    value = Decimal(str(ohms))
+    if not value.is_finite() or value <= 0:
+        return ()
+    exponent = value.adjusted() - 2
+    if not -2 <= exponent <= 9:
+        return ()
+    digits = value.scaleb(-exponent)
+    if digits != int(digits):
+        return ()
+    multiplier = {-2: "silver", -1: "gold"}.get(exponent, BAND_NAMES[exponent])
+    return tuple(BAND_NAMES[int(d)] for d in str(int(digits))) + (multiplier, "brown")
+
+
 @cache
-def component_image(art, powered, turns=0):
+def component_image(art, powered, turns=0, ohms=0):
     if turns:
-        image, _ = component_image(art, powered)
+        image, _ = component_image(art, powered, ohms=ohms)
         left, top, _, _ = outline(art, turns)
         return pg.transform.rotate(image, -90 * turns), (round(-left * STEP), round(-top * STEP))
     if art == "capacitor":
@@ -117,7 +155,10 @@ def component_image(art, powered, turns=0):
     if art == "resistor":
         surface = pg.Surface((76, 28), pg.SRCALPHA)
         pg.draw.line(surface, "#677172", (8, 15), (68, 15), 4)
-        pg.draw.rect(surface, "#96b9c6", (18, 6, 40, 16), border_radius=6)
+        pg.draw.rect(surface, "#648998", (13, 5, 51, 19), border_radius=7)
+        pg.draw.rect(surface, "#a1c7cf", (14, 6, 49, 16), border_radius=6)
+        for x, name in zip((18, 26, 34, 42, 55), resistor_bands(ohms)):
+            pg.draw.rect(surface, BAND_COLORS[name], (x, 6, 5, 16), border_radius=1)
         return surface, (8, 14)
     if art in BOARDS:
         left, top, right, bottom = outline(art)
@@ -142,6 +183,10 @@ def component_image(art, powered, turns=0):
         return surface, (8, 16)
     pg.draw.rect(surface, "#135a60", surface.get_rect(), border_radius=5)
     pg.draw.rect(surface, "#68a6a0", surface.get_rect(), 1, border_radius=5)
+    if art in {"bme280", "tmp117"}:
+        metal = "#c7c1ad" if art == "bme280" else "#455057"
+        pg.draw.rect(surface, metal, (55, 4, 19, 12), border_radius=2)
+        pg.draw.circle(surface, INK, (60, 8), 2)
     write(surface, {"bme280": "BME280", "tmp117": "TMP117"}.get(art, "LOAD"), (7, 2), 11, WHITE)
     for i, pin in enumerate(pins(art)):
         x = 12 + i * STEP
@@ -180,7 +225,14 @@ def route(a, b):
     sx = 1 if bx >= ax else -1
     sa = 1 if mid >= ay else -1
     sb = 1 if by >= mid else -1
-    return [a, (ax, mid - sa * bend), (ax + sx * bend, mid), (bx - sx * bend, mid), (bx, mid + sb * bend), b]
+    return [
+        a,
+        (ax, mid - sa * bend),
+        (ax + sx * bend, mid),
+        (bx - sx * bend, mid),
+        (bx, mid + sb * bend),
+        b,
+    ]
 
 
 class BenchView:
@@ -196,6 +248,7 @@ class BenchView:
         self.box_start = None
         self.click_contact = None
         self.refresh()
+        self.fit_all()
 
     @property
     def board(self):
@@ -207,7 +260,36 @@ class BenchView:
 
     @property
     def area(self):
-        return pg.Rect(SHELL.x, SHELL.y, SHELL.w + (self.layout.columns(self.page) - COLUMNS) * STEP, SHELL.h)
+        return SHELL.unionall(list(self.panels.values())) if self.panels else SHELL
+
+    def arrange(self):
+        pages = self.layout.page_ids()
+        self.panels = {}
+        columns = max(1, ceil(sqrt(len(pages))))
+        widths = [SHELL.w + (self.layout.columns(p) - COLUMNS) * STEP for p in pages]
+        stride = max(widths, default=SHELL.w) + 32
+        for i, (page, width) in enumerate(zip(pages, widths)):
+            self.panels[page] = pg.Rect(
+                SHELL.x + i % columns * stride, SHELL.y + i // columns * (SHELL.h + 32), width, SHELL.h
+            )
+        if self.page not in self.panels:
+            self.page = next(iter(self.panels), 0)
+
+    def offset(self, page):
+        panel = self.panels[page]
+        return panel.x - SHELL.x, panel.y - SHELL.y
+
+    def point(self, contact):
+        x, y = xy(contact)
+        dx, dy = self.offset(contact[1])
+        return x + dx, y + dy
+
+    def board_at(self, pos):
+        return next((p for p, rect in self.panels.items() if rect.collidepoint(pos)), None)
+
+    def fit_all(self):
+        self.camera.fit(self.area, self.area.center)
+        self.move_pointer(self.pointer)
 
     def move_pointer(self, point):
         self.pointer = point
@@ -217,23 +299,56 @@ class BenchView:
         self.camera.magnify(scale, point or SHELL.center, self.area)
         self.move_pointer(self.pointer)
 
-    def extend(self):
+    def add_board(self):
         self.app.edits.checkpoint()
-        self.layout.extend(self.page)
-        self.camera.move(COLUMNS * STEP, 0, self.area)
-        self.app.notice = f"Board {self.page + 1} now has {self.layout.columns(self.page)} columns. Its rails continue across the extension."
+        page = self.layout.add_board()
+        self.page_to(page)
+        self.fit_all()
+        self.app.notice = (
+            f"Added Board {page + 1}. Connect its rails to an output or jumper them to a powered board."
+        )
+
+    def request_remove_board(self):
+        page = self.page
+        if page not in self.panels:
+            return
+        refs, wires, feeds = self.layout.board_contents(page)
+        if not (refs or wires or feeds):
+            self.remove_board(page)
+            return
+        message = (
+            f"Removing Board {page + 1} will also remove {len(refs)} components, "
+            f"{len(wires)} attached jumpers and {len(feeds)} power outputs. "
+            "Other breadboards will stay on the workbench."
+        )
+        self.app.dialogs.confirm(
+            f"Remove Board {page + 1}?", message, lambda: self.remove_board(page), "Remove board"
+        )
+
+    def remove_board(self, page):
+        self.app.edits.checkpoint()
+        self.layout.remove_board(page, self.board)
+        self.cancel()
+        self.select([])
+        self.refresh()
+        self.fit_all()
+        self.app.notice = f"Removed Board {page + 1}. Undo restores the board and its wiring."
 
     def paint_board(self, surface):
-        count = self.layout.columns(self.page) // COLUMNS
-        step = COLUMNS * STEP
-        start = max(0, (self.camera.crop.left - SHELL.right) // step)
-        stop = min(count, (self.camera.crop.right - SHELL.left) // step + 1)
-        for i in range(start, stop):
-            tile = molded_board(i)
-            left = 60 if i else 0
-            right = 60 + step if i + 1 < count else SHELL.w
-            region = pg.Rect(left, 0, right - left, SHELL.h)
-            surface.blit(tile, self.camera.local((SHELL.x + i * step + left, SHELL.y)), region)
+        for page, panel in self.panels.items():
+            if not self.camera.crop.colliderect(panel):
+                continue
+            count = self.layout.columns(page) // COLUMNS
+            step = COLUMNS * STEP
+            start = max(0, (self.camera.crop.left - panel.x - SHELL.w) // step)
+            stop = min(count, (self.camera.crop.right - panel.x) // step + 1)
+            for i in range(start, stop):
+                left = 60 if i else 0
+                right = 60 + step if i + 1 < count else SHELL.w
+                region = pg.Rect(left, 0, right - left, SHELL.h)
+                surface.blit(
+                    molded_board(i), self.camera.local((panel.x + i * step + left, panel.y)), region
+                )
 
     def refs(self):
         return self.group or ({self.selected} if self.selected in self.board else set())
@@ -244,11 +359,15 @@ class BenchView:
         self.selected_wire = None
 
     def rect(self, ref):
-        return body_rect(art_of(self.board[ref]), self.layout.positions[ref], self.layout.turns.get(ref, 0))
+        pos = self.layout.positions[ref]
+        return body_rect(art_of(self.board[ref]), pos, self.layout.turns.get(ref, 0)).move(
+            self.offset(pos[0])
+        )
 
     def refresh(self):
+        self.arrange()
         self.routes.clear()
-        self.nets = Nets(self.board, self.layout)
+        self.nets = Nets(self.board, self.layout, self.app.supply.rail_v)
         self.pad_holes = {
             pin_end(ref, key): h
             for ref, pos in self.layout.positions.items()
@@ -261,7 +380,6 @@ class BenchView:
         }
         for branch in self.nets.branches:
             voltage = self.nets.drives[branch.source]
-            voltage = voltage or getattr(self.app, "supplies", [None])[0].rail_v
             if branch.forward_v >= voltage:
                 refs = ", ".join(branch.leds)
                 self.incomplete[branch.leds[0]] = (
@@ -272,8 +390,12 @@ class BenchView:
         }
 
     def page_to(self, page):
+        self.arrange()
+        if page not in self.panels:
+            return
         self.page = page
-        self.camera = Camera(SHELL)
+        self.camera.crop.center = self.panels[page].center
+        self.camera.crop.clamp_ip(self.area)
         self.routes.clear()
         self.group.clear()
         self.selected = self.selected_wire = None
@@ -293,6 +415,8 @@ class BenchView:
         state = "unpowered"
         if ref in self.nets.powered:
             state = "powered"
+        if ref in self.nets.direct_3v3:
+            state = "powered via 3V3"
         if art_of(socket) in ("tmp117", "bme280"):
             state += " · I²C open"
         if ref in self.incomplete:
@@ -303,26 +427,35 @@ class BenchView:
 
     def hit(self, pos):
         """Pins take priority over their part, which covers the holes beneath it."""
+        page = self.board_at(pos)
+        if page is None:
+            return None
         for end, h in self.pad_holes.items():
-            if h[1] == self.page and hypot(pos[0] - xy(h)[0], pos[1] - xy(h)[1]) <= 8:
+            if h[1] == page and hypot(pos[0] - self.point(h)[0], pos[1] - self.point(h)[1]) <= 8:
                 return end
         for key, feed in self.layout.feeds.items():
             for pole in ("+", "-"):
                 end = ("source", key, pole)
                 if (
-                    feed.page == self.page
-                    and hypot(pos[0] - xy(self.end_hole(end))[0], pos[1] - xy(self.end_hole(end))[1]) <= 8
+                    feed.page == page
+                    and hypot(
+                        pos[0] - self.point(self.end_hole(end))[0],
+                        pos[1] - self.point(self.end_hole(end))[1],
+                    )
+                    <= 8
                 ):
                     return end
         for ref, spot in self.layout.positions.items():
-            if spot[0] == self.page and self.rect(ref).collidepoint(pos):
+            if spot[0] == page and self.rect(ref).collidepoint(pos):
                 return ("body", ref)
-        col = round((pos[0] - X0) / STEP)
-        if not 0 <= col < self.layout.columns(self.page):
+        col = round((pos[0] - self.offset(page)[0] - X0) / STEP)
+        if not 0 <= col < self.layout.columns(page):
             return None
         for row in range(TOP_PLUS, LOWER_MINUS + 1):
-            h = hole(self.page, col, row)
-            if (row not in RAIL_Y or rail_hole(col)) and hypot(pos[0] - xy(h)[0], pos[1] - xy(h)[1]) <= 8:
+            h = hole(page, col, row)
+            if (row not in RAIL_Y or rail_hole(col)) and hypot(
+                pos[0] - self.point(h)[0], pos[1] - self.point(h)[1]
+            ) <= 8:
                 return h
         return None
 
@@ -330,28 +463,40 @@ class BenchView:
         self.pending = self.armed = None
         self.drag = (name, None, self.mouse, (0, 0))
 
-    def snapped(self, art, pos, turns=0):
+    def snapped(self, art, pos, turns=0, page=None):
+        page = self.board_at(pos) if page is None else page
+        if page is None:
+            return None
+        dx, dy = self.offset(page)
+        pos = pos[0] - dx, pos[1] - dy
         width, _ = dimensions(art, turns)
         rows = allowed_rows(art, turns)
         origin = body_rect(art, (0, 0, rows[0]), turns).centerx
         left = round((pos[0] - origin) / STEP)
-        col = max(0, min(self.layout.columns(self.page) - width, left))
-        row = min(rows, key=lambda r: abs(body_rect(art, (self.page, col, r), turns).centery - pos[1]))
-        return self.page, col, row
+        col = max(0, min(self.layout.columns(page) - width, left))
+        row = min(rows, key=lambda r: abs(body_rect(art, (page, col, r), turns).centery - pos[1]))
+        return page, col, row
 
     def drop(self, name, ref, pos, offset):
         art = art_of(self.board[ref]) if ref else self.app.catalog[name].art
-        spot = self.snapped(art, (pos[0] - offset[0], pos[1] - offset[1]), self.layout.turns.get(ref, 0))
+        spot = self.snapped(
+            art, (pos[0] - offset[0], pos[1] - offset[1]), self.layout.turns.get(ref, 0), self.board_at(pos)
+        )
+        if spot is None:
+            return
         if not self.layout.fits(self.board, art, spot, ref):
-            self.app.notice = "That space is occupied. Try open holes or use > beside Board for more space."
+            self.app.notice = (
+                "That space is occupied. Try open holes or add another breadboard with + Rails."
+            )
             return
         self.app.edits.checkpoint()
         if ref is None:
             ref = self.app.place_part(name)
+        self.page = spot[0]
         self.layout.positions[ref] = spot
         self.select([ref])
         self.refresh()
-        self.app.notice = f"{ref} placed. Click a pin, then its destination to add a jumper."
+        self.app.notice = f"{ref} placed. Holes on the same five-hole strip are already connected."
 
     def choose_pin(self, end):
         if self.pending is None:
@@ -371,6 +516,11 @@ class BenchView:
         self.layout.wires.add(wire)
         self.refresh()
         self.app.notice = f"Connected {self.name(start)} to {self.name(end)}."
+        a, b = self.end_hole(start), self.end_hole(end)
+        if a[0] == b[0] == "hole" and strip(a) == strip(b):
+            self.app.notice = (
+                "Jumper added. These contacts already share a strip, so the load is unchanged."
+            )
         if self.nets.shorted:
             self.app.notice = "Power and ground share a net. Right-click a jumper to remove it."
 
@@ -389,15 +539,17 @@ class BenchView:
 
     def down(self, pos, button):
         self.move_pointer(pos)
-        if not SHELL.collidepoint(pos) or not self.area.collidepoint(self.mouse):
+        if not SHELL.collidepoint(pos) or button not in (1, 2, 3):
             return False
         if button == 2 or (button == 1 and pg.key.get_pressed()[pg.K_SPACE]):
+            self.camera.pan_button = button
             self.camera.pan_start = pos
             return True
-        if button in (4, 5):
-            self.zoom(1.25 if button == 4 else 0.8, pos)
-            return True
         pos = self.mouse
+        page = self.board_at(pos)
+        if page is not None and self.page != page:
+            self.page = page
+            self.select([])
         wire = self.wire_at(pos)
         end = self.hit(pos)
         if button == 3:
@@ -448,9 +600,6 @@ class BenchView:
     def up(self, point):
         self.move_pointer(point)
         pos = self.mouse
-        if self.camera.pan_start:
-            self.camera.pan_start = None
-            return
         if self.box_start:
             self.finish_selection(pos)
             return
@@ -465,7 +614,7 @@ class BenchView:
             return
         if (
             SHELL.collidepoint(point)
-            and self.area.collidepoint(pos)
+            and self.board_at(pos) is not None
             and hypot(pos[0] - start[0], pos[1] - start[1]) >= 4
         ):
             self.drop(name, ref, pos, offset)
@@ -491,12 +640,13 @@ class BenchView:
         return PURPLE if any(self.pin_names.get(e) == "SCL" for e in wire) else GREEN
 
     def draw_parts(self, screen):
-        for ref, pos in self.layout.positions.items():
-            if pos[0] != self.page:
-                continue
+        for ref in self.layout.positions:
             art = art_of(self.board[ref])
             image, _ = component_image(
-                art, ref in self.nets.powered and ref not in self.incomplete, self.layout.turns.get(ref, 0)
+                art,
+                self.nets.power_led_on(ref) and ref not in self.incomplete,
+                self.layout.turns.get(ref, 0),
+                getattr(self.board[ref].profile, "ohms", 0),
             )
             rect = self.rect(ref).move(-self.camera.crop.x, -self.camera.crop.y)
             screen.blit(image, rect)
@@ -504,24 +654,15 @@ class BenchView:
                 pg.draw.rect(screen, "#328780", rect.inflate(4, 4), 2, border_radius=3)
             write(screen, ref, (rect.left + 2, rect.top - 14), 10, INK)
         for h in self.pad_holes.values():
-            if h[1] != self.page:
-                continue
-            pg.draw.circle(screen, "#d5b878", self.camera.local(xy(h)), 5)
-            pg.draw.circle(screen, "#323e40", self.camera.local(xy(h)), 3)
+            pg.draw.circle(screen, "#d5b878", self.camera.local(self.point(h)), 5)
+            pg.draw.circle(screen, "#323e40", self.camera.local(self.point(h)), 3)
 
     def draw_wires(self, screen):
         self.routes.clear()
         for wire in sorted(self.layout.wires):
             a, b = (self.end_hole(e) for e in wire)
-            if self.page not in (a[1], b[1]):
-                continue
             color = self.wire_color(wire)
-            points = (xy(a), xy(b))
-            if a[1] != b[1]:
-                local, away = (a, b) if a[1] == self.page else (b, a)
-                points = (xy(local), (xy(local)[0] + 8, xy(local)[1] - 15))
-                write(screen, f"→{away[1] + 1}", self.camera.local(points[1]), 10, INK)
-            path = route(*points)
+            path = route(self.point(a), self.point(b))
             self.routes[wire] = path
             path = [self.camera.local(pt) for pt in path]
             points = [path[0], path[-1]]
@@ -538,11 +679,9 @@ class BenchView:
                     pg.draw.circle(screen, "#fff6c7", self.camera.local(pt), 5)
 
     def draw_sources(self, screen):
-        for key, feed in self.layout.feeds.items():
-            if feed.page != self.page:
-                continue
+        for key in self.layout.feeds:
             for pole, color in (("+", "#df6a58"), ("-", "#496d91")):
-                pt = self.camera.local(xy(self.end_hole(("source", key, pole))))
+                pt = self.camera.local(self.point(self.end_hole(("source", key, pole))))
                 pg.draw.rect(screen, INK, (pt[0] - 8, pt[1] - 8, 17, 17), border_radius=3)
                 pg.draw.circle(screen, color, pt, 5)
                 write(screen, pole, pt, 12, WHITE, True)
@@ -554,31 +693,36 @@ class BenchView:
             group = [
                 hole(page, i, row)
                 for i in range(
-                    max(0, (self.camera.crop.left - X0) // STEP),
-                    min(self.layout.columns(page), (self.camera.crop.right - X0) // STEP + 1),
+                    max(0, (self.camera.crop.left - self.offset(page)[0] - X0) // STEP),
+                    min(
+                        self.layout.columns(page),
+                        (self.camera.crop.right - self.offset(page)[0] - X0) // STEP + 1,
+                    ),
                 )
                 if rail_hole(i)
             ]
         for contact in group:
-            hit = self.hit(xy(contact))
+            hit = self.hit(self.point(contact))
             if hit and hit[0] == "body":
                 continue
-            pg.draw.circle(screen, "#ce9d48", self.camera.local(xy(contact)), 6, 1)
+            pg.draw.circle(screen, "#ce9d48", self.camera.local(self.point(contact)), 6, 1)
 
     def draw_pointer(self, screen):
         end = self.hit(self.mouse)
-        if self.pending and SHELL.collidepoint(self.pointer) and self.end_hole(self.pending)[1] == self.page:
-            start = xy(self.end_hole(self.pending))
+        if self.pending and SHELL.collidepoint(self.pointer):
+            start = self.point(self.end_hole(self.pending))
             pg.draw.lines(
                 screen, "#de982f", False, [self.camera.local(p) for p in route(start, self.mouse)], 3
             )
             pg.draw.circle(screen, GOLD, self.camera.local(start), 8, 2)
-        if end and end[0] in ("pin", "hole"):
+        if end and end[0] in ("pin", "hole") and self.camera.crop.collidepoint(self.mouse):
             h = self.end_hole(end)
             self.highlight_strip(screen, h)
-            pt = self.camera.local(xy(h))
+            pt = self.camera.local(self.point(h))
             pg.draw.circle(screen, "#d99421", pt, 8, 2)
-            label = self.name(end)
+            row = h[3]
+            shared = "rail" if row in RAIL_Y else f"{h[2] + 1}{'a–e' if row < 5 else 'f–j'}"
+            label = f"{self.name(end)}  ·  shared {shared}"
             face = font(13)
             rect = pg.Rect(0, 0, face.size(label)[0] + 14, 23)
             rect.midbottom = (pt[0], pt[1] - 10)
@@ -586,16 +730,57 @@ class BenchView:
             pg.draw.rect(screen, INK, rect, border_radius=4)
             write(screen, label, rect.center, 13, WHITE, True)
 
+    def draw_region(self, target, region, destination):
+        # Limit temporary surface size even when fitting many boards into one view.
+        full = self.camera.crop
+        self.camera.crop = region
+        try:
+            image = pg.Surface(region.size)
+            image.fill("#101c2b")
+            self.paint_board(image)
+            self.draw_scene(image)
+            target.blit(pg.transform.scale(image, destination.size), destination)
+        finally:
+            self.camera.crop = full
+
     def draw(self, canvas):
-        view = pg.Surface(self.camera.crop.size)
-        view.fill("#101c2b")
-        self.paint_board(view)
-        self.draw_scene(view)
-        canvas.screen.blit(pg.transform.scale(view, SHELL.size), SHELL)
+        crop = self.camera.crop
+        if crop.w <= 2200 and crop.h <= 1200:
+            self.draw_region(canvas.screen, crop, SHELL)
+        else:
+            canvas.screen.fill("#101c2b", SHELL)
+            visible = crop.clip(self.area)
+            for y in range(visible.top, visible.bottom, 1024):
+                for x in range(visible.left, visible.right, 1536):
+                    region = visible.clip((x, y, 1536, 1024))
+                    corner = self.camera.screen(region.topleft)
+                    opposite = self.camera.screen(region.bottomright)
+                    destination = pg.Rect(corner, (opposite[0] - corner[0], opposite[1] - corner[1]))
+                    self.draw_region(canvas.screen, region, destination)
+        if not self.panels:
+            write(canvas.screen, "Add a breadboard with + Rails", SHELL.center, 17, WHITE, True)
+        for page, panel in self.panels.items():
+            if len(self.panels) > 1:
+                pos = self.camera.screen((panel.left + 5, panel.top))
+                pos = (pos[0], max(SHELL.top, pos[1] - 20))
+                badge = pg.Rect(pos, (62, 18))
+                if SHELL.contains(badge):
+                    pg.draw.rect(canvas.screen, INK, badge, border_radius=3)
+                    write(
+                        canvas.screen,
+                        f"Board {page + 1}",
+                        badge.center,
+                        12,
+                        GOLD if page == self.page else WHITE,
+                        True,
+                    )
         if self.drag and not SHELL.collidepoint(self.pointer):
             name, ref, _, _ = self.drag
             art = art_of(self.board[ref]) if ref else self.app.catalog[name].art
-            ghost = pg.transform.scale_by(component_image(art, False)[0], .45)
+            profile = self.board[ref].profile if ref else self.app.catalog[name]
+            ghost = pg.transform.scale_by(
+                component_image(art, False, ohms=getattr(profile, "ohms", 0))[0], 0.45
+            )
             ghost.set_alpha(170)
             canvas.screen.blit(ghost, ghost.get_rect(center=self.pointer))
 
@@ -621,13 +806,22 @@ class BenchView:
         art = art_of(self.board[ref]) if ref else self.app.catalog[name].art
         pos = (self.mouse[0] - offset[0], self.mouse[1] - offset[1])
         turns = self.layout.turns.get(ref, 0)
-        image, _ = component_image(art, False, turns)
+        profile = self.board[ref].profile if ref else self.app.catalog[name]
+        image, _ = component_image(art, False, turns, getattr(profile, "ohms", 0))
         ghost = image.copy()
         ghost.set_alpha(150)
         if not SHELL.collidepoint(self.pointer):
             return
-        spot = self.snapped(art, pos, turns)
-        rect = body_rect(art, spot, turns).move(-self.camera.crop.x, -self.camera.crop.y)
+        spot = self.snapped(art, pos, turns, self.board_at(self.mouse))
+        if spot is None:
+            return
+        rect = (
+            body_rect(art, spot, turns)
+            .move(self.offset(spot[0]))
+            .move(-self.camera.crop.x, -self.camera.crop.y)
+        )
+        for h in locations(art, spot, turns).values():
+            self.highlight_strip(screen, h)
         screen.blit(ghost, rect)
         color = GREEN if self.layout.fits(self.board, art, spot, ref) else RED
         pg.draw.rect(screen, color, rect.inflate(5, 5), 2, border_radius=3)
