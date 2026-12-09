@@ -74,6 +74,33 @@ class CoveGuideChecks(unittest.TestCase):
                 g.visit(island)
                 self.assert_guide(name)
 
+    def test_datasheet_tick_reads_latest_input_even_before_redraw(self):
+        g = self.game
+        g.begin(20)
+        g.teach()
+        g.datasheet()
+
+        def click(x, y):
+            g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(x, y), button=1))
+
+        g.draw()
+        click(240, 384)  # Select the first flip-flop.
+        self.assertEqual(g.sheet_module.pins, ("D0", "Q0"))
+        for expected in (1, 0, 1):
+            g.draw()
+            click(633, 497)  # Toggle D and Tick in the same frame.
+            self.assertEqual(g.pin_stored, 1 - expected)
+            click(504, 497)
+            self.assertEqual((g.pin_setting, g.pin_stored), (expected, expected))
+
+        g.draw()
+        click(240, 456)  # Old controls must not act on the second flip-flop.
+        click(633, 497)
+        click(504, 497)
+        self.assertEqual(g.sheet_module.pins, ("D1", "Q1"))
+        self.assertEqual((g.pin_setting, g.pin_stored), (0, 0))
+        self.assertFalse(any(g.example.bits.values()) or any(g.bits.values()))
+
     def test_lighthouse_wiring_pages_share_one_hint_and_can_be_reviewed_after_restart(self):
         g = self.game
         g.begin(20)

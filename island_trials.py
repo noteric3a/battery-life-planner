@@ -43,12 +43,13 @@ def experiment_key(circuit):
     return frozenset(frozenset(group) for group in groups.values())
 
 
-def clock_action(bits, pattern):
-    """Guide the external buttons first. Only a Tick can set the stored bits."""
+def input_action(bits, pattern):
+    """Guide one external button at a time. Only a Tick can set stored bits."""
     for pin, target in zip(bits, pattern):
-        if not pin.startswith("Q") and str(bits[pin]) != target:
+        if target != "-" and not pin.startswith("Q") and str(bits[pin]) != target:
             return pin, f"Turn {pin} {'on' if target == '1' else 'off'}"
-    return "Tick", "Press Tick"
+    if "Q0" in bits:
+        return "Tick", "Press Tick"
 
 
 def trial_matches(g):

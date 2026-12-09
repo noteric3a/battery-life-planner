@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import replace
+from itertools import product
 from typing import NamedTuple
 
 from island_circuit import Circuit
@@ -98,6 +99,24 @@ class SandboxCircuit(Circuit):
         _, bare = self.illuminate(values, bare_only=True)
         lit, volts = solve_lamps(self, values, bare)
         return lit, bare, volts
+
+    def input_rows(self):
+        """Sample the button settings without changing the live row or switch."""
+        if self.short:
+            return
+        for values in product((0, 1), repeat=len(self.inputs)):
+            bits = dict(zip(self.inputs, values, strict=True))
+            yield self.rows[0] if bits == self.inputs else self.evaluate(bits, "")
+
+    def unsafe_setting(self):
+        """Look for a missing resistor masked by the current inputs, only on Run."""
+        if not self.inputs or self.bare_leds or not any(m.led for m in self.parts):
+            return None
+        for row in self.input_rows():
+            if row.unprotected:
+                settings = ", ".join(f"{pin}={v}" for pin, v in zip(self.inputs, row.inputs, strict=True))
+                return min(row.unprotected), settings
+        return None
 
     def dim_led(self):
         """Find a dark LED or an unbranched string with two measurable ends."""

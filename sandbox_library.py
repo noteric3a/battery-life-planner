@@ -100,7 +100,8 @@ def draw_library(g):
             c.targets.append((rect, partial(g.add_part, key)))
 
     c.box((954, 448, 294, 1), EDGE)
-    hint = g.circuit.led_hint
+    warning = playing and g.alert and g.indication
+    hint = None if warning else g.circuit.led_hint
     has_inputs = bool(g.bits) or "switch" in g.keys
     assist = playing and hint and g.indication and g.tips is None
     if not playing:
@@ -110,6 +111,9 @@ def draw_library(g):
         if next_id(g.keys, g.ids, focus) is None:
             title = "Already placed" if focus == "switch" else "Part limit reached"
         note = NOTES[focus]
+    elif warning:
+        title = "Wiring check"
+        note = "Trace the marked connection. Right-click a wire to remove it, then try the circuit again."
     elif assist:
         title = "Check the voltage"
         red, black = hint.anode, hint.cathode
@@ -207,6 +211,8 @@ def draw_library(g):
                 c.button(SWITCH, caption, g.flip_switch)
             else:
                 center(c, "Switch open" if g.switch_open else "Switch closed", SWITCH.center, 16, MUTED)
+        elif warning:
+            c.text("Check the highlighted pin first.", 954, 657, 15, GOLD)
         else:
             c.text("Click a button to change its value.", 954, 657, 15, FOAM)
     if playing:

@@ -49,7 +49,7 @@ In **Radio mixer**, the drawing lets you compare the input and output at their h
 
 In Logic Lagoon levels 12–14, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
 
-**Practice a clock tick.** In levels 18–20, the mint outline shows which control to try next. Changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
+**Follow a signal on your own board.** In levels 7–20, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
 
 **Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
@@ -65,7 +65,7 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works in Sandbox when two sources are shorted together.
 
-**Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In memory challenges the table is read-only. Press **Tick** on the board to copy D into Q.
+**Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 18–20, use the buttons above the table instead of selecting a row. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**. If the state holds, the same row stays lit. These controls operate your board and count toward the level.
 
 **Finish the challenge.** Some levels ask you to try switches, press **Tick** or take a meter reading. Logic puzzles check every input combination. Once the circuit and any required tasks pass, a check with the fewest wires takes you straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 
@@ -97,7 +97,7 @@ Choose **Probe V** to compare two points. Click red first, then black. Try keepi
 
 **Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Use a green slot to add another part.
 
-**Run circuit** replays the current inputs and points out wiring faults. With the switch open, it also checks whether closing it would short the rails or bypass an LED’s resistor. The switch stays open until you change it. **Examples** loads one of five working circuits. **Undo** restores the previous build during the session.
+**Run circuit** replays the current inputs and points out wiring faults. It also checks other button combinations for an LED path missing a resistor, even when the LED is off. With the switch open, it checks whether closing it would short the rails or bypass a resistor. Your inputs stay as you set them. **Examples** loads one of five working circuits. **Undo** restores the previous build during the session.
 
 - **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
 - **Two-button AND** lights the LED when both buttons under **Live inputs** are on. Try all four combinations.

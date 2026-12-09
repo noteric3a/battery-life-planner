@@ -136,6 +136,42 @@ class SandboxChecks(unittest.TestCase):
         self.assertIn("0.000 V", c.probe_dc(c.pins["A1"]))
         self.assertIsNone(c.dim_led())
 
+    def test_dark_led_safety_matches_the_truth_table_and_preserves_live_inputs(self):
+        for alternate in (True, False):
+            c = board("button button and red", "A X1, B Y1, O1 A1, K1 -", alternate=alternate)
+            live = c.rows[0]
+            self.assertFalse(c.bare_leds)
+            self.assertEqual(c.unsafe_setting(), ("A1", "A=1, B=1"))
+            rows = list(c.input_rows())
+            self.assertEqual([r.inputs for r in rows], ["00", "01", "10", "11"])
+            self.assertEqual([r.unprotected for r in rows], [set(), set(), set(), {"A1"}])
+            self.assertIs(rows[0], live)
+            self.assertEqual(c.rows, [live])
+            self.assertEqual(c.inputs, {"A": 0, "B": 0})
+            self.assertFalse(c.lit or c.error or c.fault_hole)
+            self.assertEqual(c.probe_dc(c.pins["O1"]), "0.00 V to ground")
+
+    def test_safety_handles_active_low_indicators_and_open_switches(self):
+        plan = "+ A1, K1 S1, S2 A"
+        opened = board("button switch red", plan, switch_open=True, A=1)
+        self.assertIsNone(opened.unsafe_setting())
+        closed = board("button switch red", plan, A=1)
+        self.assertEqual(closed.unsafe_setting(), ("A1", "A=0"))
+        conducting = board("button switch red", plan, A=0)
+        self.assertEqual(conducting.bare_leds, {"A1"})
+        self.assertIsNone(conducting.unsafe_setting())
+        for safe in ("+ R1, T1 A1, K1 A", "+ A1, K1 R1, T1 A", "A A1", "A A1 K1"):
+            self.assertIsNone(board("button red r330", safe, A=1).unsafe_setting())
+
+    def test_safety_uses_the_actual_button_and_lamp_labels(self):
+        level = make_level(["button", "button", "red"], [4, 2, 9])
+        pins = pin_holes(level, (3, 0, 12))
+        c = SandboxCircuit(level, pins, build(pins, "D A9, K9 B"))
+        self.assertEqual(c.unsafe_setting(), ("A9", "D=1, B=0"))
+        short = board("button red", "A +, K1 -")
+        self.assertEqual(list(short.input_rows()), [])
+        self.assertIsNone(short.unsafe_setting())
+
     def test_divider_can_carry_current_without_lighting_its_led(self):
         # The tap has 5 * lower / (upper + lower) volts before the LED conducts.
         # Exactly the forward drop leaves no voltage to drive LED current.

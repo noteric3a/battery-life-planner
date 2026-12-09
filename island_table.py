@@ -4,12 +4,66 @@ from functools import partial
 
 import pygame as pg
 
-from console import GOLD, MINT, MUTED, RED, TILE, WHITE
+from console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from island_parts import icon
+from island_trials import TRIALS, input_action
 
 
 def _columns(x, pins):
     return [x + (2 * i - len(pins) + 1) * 22 for i in range(len(pins))]
+
+
+def draw_live_inputs(g, x, y):
+    """Use the same real switches, clock and trial prompts on the board and in the table."""
+    c = g.c
+    buttons = [pin for pin in g.bits if not pin.startswith("Q")]
+    for j, pin in enumerate(buttons):
+        value = g.bits[pin]
+        c.button(
+            (x + j * 76, y, 68, 35),
+            f"{pin}   {value}",
+            partial(g.toggle, pin),
+            MINT if value else TILE,
+            INK if value else WHITE,
+        )
+    clock = pg.Rect(x + 154, y, 77, 35)
+    if "Q0" in g.bits:
+        if g.mode == "table" and g.next_memory is None:
+            c.box(clock, DEEP, EDGE)
+            center(c, "Tick", clock.center, 15, MUTED)
+            return
+        c.button(clock, "Tick", g.tick, GOLD, INK)
+    if g.trial and not g.circuit.error and not g.circuit.bare_leds:
+        action = input_action(g.bits, g.trial[0])
+        if action is None:
+            return
+        pin, step = action
+        target = clock if pin == "Tick" else pg.Rect(x + buttons.index(pin) * 76, y, 68, 35)
+        pg.draw.rect(c.screen, MINT, target.inflate(6, 6), 2)
+        return step
+
+
+def memory_strip(g, top):
+    """Preview the row a clock edge actually reaches. A target bit never drives Q."""
+    c = g.c
+    draw_live_inputs(g, 491, top + 18)
+    leds = sorted((m for m in g.level.modules if m.led), key=lambda m: m.pins[0], reverse=True)
+    for j, led in enumerate(leds):
+        x = 753 + 61 * j
+        center(c, led.pins[0], (x, top + 36), 15, WHITE)
+        sprite = icon(g, led)
+        c.screen.blit(sprite, sprite.get_rect(center=(x + 23, top + 36)))
+    pending = g.next_memory
+    if pending is None:
+        return None, "Q holds the stored value. Connect each D input to enable Tick."
+    width = len(pending)
+    now, after = g.memory_value(g.bits), g.memory_value(pending)
+    current = f"Q1 Q0 = {now:02b} ({now})" if width == 2 else f"Q0 = {now}"
+    upcoming = f"D1 D0 = {after:02b} ({after})" if width == 2 else f"D0 = {after}"
+    change = "Tick holds Q." if now == after else "Tick copies D into Q."
+    inputs = "".join(str(pending.get(pin, bit)) for pin, bit in g.bits.items())
+    return g.circuit.rows[int(inputs, 2)], f"Stored  {current}   •   Next  {upcoming}   •   {change}"
 
 
 def draw_table(g):
@@ -29,12 +83,11 @@ def draw_table(g):
         c.text("Separate the marked connections to test your inputs.", 237, top + 168, 16, FOAM)
         return
 
+    upcoming = None
     if g.number == 13:
         note = "Choose a row to try it. Read L1 then L0. Binary 01 is one crate and 10 is two."
-    elif g.number == 20:
-        note = "Q1 Q0 is the count now. L1 L0 shows it. Tick copies the next count, D1 D0, into Q."
     elif memory:
-        note = "Q holds the stored bits. Press Tick on the board to copy D into Q."
+        upcoming, note = memory_strip(g, top)
     else:
         note = "Choose a row to try those buttons on your board. 0 means off and 1 means on."
     c.text(note, 236, top + 66, 17)
@@ -56,6 +109,9 @@ def draw_table(g):
         c.box(rect, "#155756" if row is live else TILE if i % 2 else "#163c54")
         if row is live:
             center(c, "Live", (266, y), 15, MINT)
+        elif row is upcoming:
+            pg.draw.rect(c.screen, GOLD, rect, 1)
+            center(c, "Next", (266, y), 15, GOLD)
         if not memory:
             if rect.collidepoint(g.pointer):
                 pg.draw.rect(c.screen, WHITE, rect, 1)
@@ -78,6 +134,11 @@ def draw_table(g):
         note = "! means the LED has no series resistor. Add one on either side of the LED."
     elif any("?" in row.actual for row in rows):
         note = "? means no signal. " + note
+    elif note and all(row.passed for row in rows):
+        note = "Outputs match. " + note
     elif not note:
-        note = g.trial[1] if g.trial else "All combinations match. Run Check circuit to finish."
+        if g.trial:
+            note = f"Try it   {g.stage + 1}/{len(TRIALS[g.number])}    {g.trial[1]}"
+        else:
+            note = "All trials complete. Return to the board and choose Check circuit."
     wrap(c, note, (236, top + height - 53, 807, 48), 16, GOLD if g.circuit.error else FOAM, 3)

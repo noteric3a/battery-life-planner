@@ -2001,6 +2001,8 @@ class CampaignChecks(unittest.TestCase):
             ("switch", "", "No flow", None),
             ("switch", "+ S1, S2 -", "short", "S1"),
             ("switch button button", "A S1, S2 B", "two sources", "S1"),
+            ("switch button red", "A S1, S2 A1, K1 -", "switch closed and A=1", "A1"),
+            ("switch button red", "+ S1, S2 -, A A1, K1 -", "short", "S1"),
             ("switch red", "+ S1, S2 A1, K1 -", "unprotected", "A1"),
             ("switch red r330", "+ S1, S2 R1, T1 K1, A1 -", "reversed", "A1"),
             ("switch red r330", "+ S1 R1, T1 A1, K1 S2 -", "short", "S1"),
@@ -2028,6 +2030,27 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(s.indication[0], point(s.pins[marker]))
                 self.assertTrue(s.switch_open)
                 self.assertEqual((s.snapshot(), len(s.past), s.path.read_bytes()), before)
+
+    def test_sandbox_hidden_led_fault_takes_priority_over_a_different_dim_lamp(self):
+        s = self.open_sandbox()
+        for slot, key in enumerate(("button", "red", "r330", "r330", "blue")):
+            self.click(sandbox_library.card(key).center)
+            self.click(block(slot).center)
+        for pair in build(s.pins, "+ R1, T1 R2 A2, T2 - K2, A A1, K1 -"):
+            for h in pair:
+                self.click(point(h))
+        self.assertEqual(s.circuit.led_hint.anode, "A2")
+        before = s.snapshot(), len(s.past), s.path.read_bytes()
+        self.click(sandbox_library.RUN.center)
+        self.app.advance(10)
+        self.app.draw()
+        self.assertTrue(s.alert)
+        self.assertIn("A=1", s.message)
+        self.assertEqual(s.indication[0], point(s.pins["A1"]))
+        self.assertNotIn(sandbox_library.PROBE_WITH_INPUTS, [r for r, _ in s.c.targets])
+        s.probe_led(s.circuit.led_hint)
+        self.assertIsNone(s.tips)
+        self.assertEqual((s.snapshot(), len(s.past), s.path.read_bytes()), before)
 
     def test_drag_off_board_cancels_without_stealing_the_next_wire(self):
         s = self.open_sandbox()
@@ -2721,6 +2744,74 @@ class CampaignChecks(unittest.TestCase):
         self.check_circuit()
         self.assertFalse(g.best)
         self.assertIn("A=1, B=0", g.message)
+
+    def test_memory_table_ticks_the_live_board_and_preserves_trials_after_restart(self):
+        g = self.g
+        g.begin(20)
+        self.place_wires(20, alternate=True)
+        original = g.snapshot()
+        self.click((1094, 606))
+        self.click((521, 75))  # A enables counting, but only Tick can change Q.
+        self.assertEqual((g.live.inputs, g.stage), ("1000", 0))
+        self.assertEqual(g.next_memory, {"Q1": 0, "Q0": 1})
+        self.click((680, 75))
+        self.assertEqual((g.live.inputs, g.stage, g.mode), ("1001", 1, "table"))
+        self.assertEqual(g.next_memory, {"Q1": 1, "Q0": 0})
+        self.assertTrue(g.is_lit("L0"))
+        self.assertFalse(g.is_lit("L1"))
+
+        g = self.reopen_island()
+        g.begin(20)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual((g.live.inputs, g.stage), ("1001", 1))
+        self.click((1094, 606))
+        self.click((680, 75))
+        self.assertEqual((g.live.inputs, g.stage), ("1010", 2))
+        self.assertFalse(g.is_lit("L0"))
+        self.assertTrue(g.is_lit("L1"))
+        self.click((594, 75))  # B blocks the count, so the next edge holds 10.
+        self.assertFalse(g.ready)
+        self.click((680, 75))
+        self.assertTrue(g.ready)
+        self.assertEqual((g.live.inputs, g.hints, g.snapshot()), ("1110", 0, original))
+        self.click((950, 76))
+        self.check_circuit()
+        self.assertEqual((g.mode, g.best[20]), ("win", 3))
+
+    def test_table_clock_waits_for_every_d_and_uses_actual_miswired_signal(self):
+        g = self.g
+        g.begin(20)
+        g.place_all()
+        g.wires = dict.fromkeys(build(g.pins, "+ D0"), "Auto")
+        g.update()
+        self.click((1094, 606))
+        self.assertIsNone(g.next_memory)
+        self.click((680, 75))
+        self.assertEqual((g.live.inputs, g.stage), ("0000", 0))
+        self.click((950, 76))
+        g.connect(g.pins["-"])
+        g.connect(g.pins["D1"])
+        self.click((1094, 606))
+        self.assertEqual(g.live.target, "0000")
+        self.assertEqual(g.next_memory, {"Q1": 0, "Q0": 1})
+        self.click((680, 75))
+        self.assertEqual((g.live.inputs, g.stage), ("0001", 0))
+        self.assertFalse(g.ready)
+
+    def test_gate_lesson_recovers_when_the_player_tries_another_switch_first(self):
+        g = self.g
+        g.begin(8)
+        g.teach()
+        demo = g.example
+        self.click((650, 435))
+        self.assertIn("A=1, B=0", demo.coach(8))
+        self.assertEqual(demo.next_input, ("A", "Turn A on"))
+        self.click((650, 383))
+        self.assertEqual(demo.next_input, ("B", "Turn B off"))
+        self.click((650, 435))
+        self.assertEqual(demo.step, 1)
+        self.assertEqual(demo.next_input, ("B", "Turn B on"))
+        self.assertEqual((g.bits, g.stage, g.hints), ({"A": 0, "B": 0}, 0, 0))
 
     def test_clock_and_live_table(self):
         g = self.g

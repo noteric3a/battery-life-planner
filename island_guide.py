@@ -11,7 +11,7 @@ from island_parts import pixel_part
 from island_pulse import CYAN, YELLOW, pulse
 from island_scenery import dock_view, lesson_frame, pennant
 from island_signals import digital_demo, lamp
-from island_trials import clock_action
+from island_trials import input_action
 from wiring import ROWS, hole, strip
 
 # The example uses the level's own specification, never the player's wires.
@@ -186,8 +186,8 @@ GATE_STEPS = {
     # On memory levels these are the button settings at a clock edge.
     # Changing an input alone never counts as observing a stored value.
     18: (
-        ("0", "With A off, NOT sends 1 to D0. Press Tick to store it."),
-        ("1", "Turn A on. Q0 waits while D0 changes. Tick to store 0."),
+        ("0", "Set A to 0 so NOT sends 1 to D0. Press Tick to store it."),
+        ("1", "Set A to 1. Q0 waits while D0 changes. Tick to store 0."),
     ),
     19: (
         ("1", "Turn on A. Press Tick to flip the stored bit."),
@@ -233,26 +233,38 @@ class Example:
         )
 
     def coach(self, n):
-        return (
-            GATE_STEPS[n][self.step][1]
-            if self.step < len(GATE_STEPS[n])
-            else "Try any combination, or take it to the board."
-        )
+        steps = GATE_STEPS[n]
+        if self.step >= len(steps):
+            return "Try any combination, or take it to the board."
+        target, text = steps[self.step]
+        previous = steps[self.step - 1][0] if self.step else "0" * len(target)
+        actual = "".join(str(self.bits[pin]) for pin in self.buttons)
+        if actual not in (previous, target):
+            # The scripted line can assume that the previous switch is still on.
+            settings = ", ".join(f"{p}={v}" for p, v in zip(self.buttons, target, strict=True))
+            if "Q0" in self.bits:
+                return f"Let's try {settings}. Then press Tick to store D."
+            return f"Let's try {settings}. Watch what changes at the output."
+        return text
+
+    @property
+    def next_input(self):
+        steps = GATE_STEPS.get(self.index, ())
+        if self.step < len(steps):
+            return input_action(self.bits, steps[self.step][0])
 
     @property
     def clock_step(self):
-        steps = GATE_STEPS.get(self.index, ())
-        if "Q0" in self.bits and self.step < len(steps):
-            return clock_action(self.bits, steps[self.step][0])
+        if "Q0" in self.bits:
+            return self.next_input
 
     def next_setting(self):
         steps = GATE_STEPS.get(self.index, ())
         if self.step >= len(steps):
             return ""
-        pattern = steps[self.step][0]
-        if self.clock_step:
-            return self.clock_step[1]
-        return "Try    " + "    ".join(f"{name}={b}" for name, b in zip(self.buttons, pattern, strict=True))
+        if action := self.next_input:
+            return action[1]
+        return ""
 
     @property
     def buttons(self):
@@ -571,11 +583,16 @@ def pin_diagram(game, top):
     phase = ((game.now - game.pin_started) / 2.4) % 1
 
     def change():
+        if game.sheet_module is not module:
+            return
         game.pin_setting = (game.pin_setting + 1) % (2 ** len(inputs))
         game.pin_started = game.now
 
     def tick():
-        game.pin_stored = bits[0]
+        if game.sheet_module is not module:
+            return
+        # Toggle D and Tick can arrive together before the next redraw.
+        game.pin_stored = game.pin_setting
         game.pin_started = game.now
 
     label = "Next input"

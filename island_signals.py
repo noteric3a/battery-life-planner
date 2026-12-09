@@ -110,16 +110,16 @@ def digital_demo(c, demo, n, phase, *, capture=False):
         )
     if n >= 18:
         memory_demo(c, demo, phase, capture)
-        if demo.clock_step:
-            pin, _ = demo.clock_step
-            row = 518 if pin == "Tick" else 409 + (2 * buttons.index(pin) - len(buttons) + 1) * 26
-            pg.draw.rect(c.screen, MINT, (589, row - 24, 124, 48), 2)
     elif n >= 15:
         micro_demo(c, demo, phase)
     elif n >= 12:
         combined_gates(c, demo, phase)
     else:
         gate_demo(c, demo, n, phase)
+    if action := demo.next_input:
+        pin, _ = action
+        row = 518 if pin == "Tick" else 409 + (2 * buttons.index(pin) - len(buttons) + 1) * 26
+        pg.draw.rect(c.screen, MINT, (589, row - 24, 124, 48), 2)
 
 
 def gate_demo(c, demo, n, phase):

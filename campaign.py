@@ -41,8 +41,8 @@ from island_levels import LESSONS
 from island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
 from island_progress import record_win, retry_save
 from island_story import Story
-from island_table import draw_table
-from island_trials import TRIALS, clock_action, experiment_key, observe, trial_matches
+from island_table import draw_live_inputs, draw_table
+from island_trials import TRIALS, experiment_key, observe, trial_matches
 from island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from island_victory import REVEAL, draw_victory, victory_button
 from meter_bay import MeterBay
@@ -492,29 +492,27 @@ class Campaign(BoardEditor):
         self.return_to_board()
         self.inputs_changed()
 
+    @property
+    def next_memory(self):
+        """Sample every D pin from the same live row, even when the wiring is wrong."""
+        row = self.live
+        if row is None:
+            return None
+        bits = {p: row.levels.get("D" + p[1:]) for p in self.bits if p.startswith("Q")}
+        if bits and None not in bits.values():
+            return bits
+
     def tick(self):
         self.indication = None
-        if self.live is None:
+        pending = self.next_memory
+        if pending is None:
             self.show_fault()
             return
-        levels = self.live.levels
-        state = [p for p in self.bits if p.startswith("Q")]
-        missing = next((f"D{p[1:]}" for p in state if f"D{p[1:]}" not in levels), None)
-        if missing:
-            if self.circuit.error:
-                self.show_fault()
-                return
-            self.message = "Connect the D inputs before tapping Tick."
-            self.indicate(
-                self.pins.get(missing), f"The memory needs a signal at {missing} before it can store a bit."
-            )
-            return
         old = self.memory_value(self.bits)
-        for p in state:
-            self.bits[p] = levels["D" + p[1:]]
+        self.bits.update(pending)
         self.alert = False
         new = self.memory_value(self.bits)
-        label = "Count" if len(state) == 2 else "Bit"
+        label = "Count" if len(pending) == 2 else "Bit"
         self.message = f"{label} held at {new}." if new == old else f"{label} changed from {old} to {new}."
         observe(self, tick=True)
 
@@ -986,7 +984,7 @@ class Campaign(BoardEditor):
 
     def draw_instruments(self, step):
         c = self.c
-        clock_step = None
+        next_step = None
         c.box((940, 411, 322, 226), SEA, EDGE)
         if self.number:
             stars(c, 1008, 439, 13, self.rating if self.ready else 3 - self.hints)
@@ -1042,20 +1040,7 @@ class Campaign(BoardEditor):
                     MUTED,
                 )
         else:
-            for j, p in enumerate(k for k in self.bits if not k.startswith("Q")):
-                c.button(
-                    (956 + j * 76, 514, 68, 35),
-                    f"{p}   {self.bits[p]}",
-                    partial(self.toggle, p),
-                    MINT if self.bits[p] else TILE,
-                    INK if self.bits[p] else WHITE,
-                )
-            if "Q0" in self.bits:
-                c.button((1110, 514, 77, 35), "Tick", self.tick, GOLD, INK)
-                if self.trial and not self.circuit.error and not self.circuit.bare_leds:
-                    pin, clock_step = clock_action(self.bits, self.trial[0])
-                    x, width = (1110, 77) if pin == "Tick" else (956 + tuple(self.bits).index(pin) * 76, 68)
-                    pg.draw.rect(c.screen, MINT, (x - 3, 511, width + 6, 41), 2)
+            next_step = draw_live_inputs(self, 956, 514)
             row = self.live
             color = FOAM
             if self.circuit.short:
@@ -1066,6 +1051,8 @@ class Campaign(BoardEditor):
                 text = "Place the parts to test inputs."
             elif "?" in row.actual:
                 text = "No signal yet. Check the wiring."
+            elif self.circuit.error and all(r.passed for r in self.circuit.rows):
+                text, color = self.circuit.error.split(".")[0] + ". Check wiring.", GOLD
             elif not row.passed:
                 pin, value, target = row.first_difference(self.level.outputs)
                 text = f"{pin}={value}   •   Target {target}"
@@ -1104,8 +1091,8 @@ class Campaign(BoardEditor):
             text = "Lab drawing is free to open"
             if not self.circuit.error:
                 text = f"Meter task   {self.measured + 1} / {len(self.probes) - 1}"
-        elif clock_step:
-            text = "Next step    •    " + clock_step
+        elif next_step:
+            text = "Next step    •    " + next_step
         elif self.trial and not self.circuit.error:
             text = "Try the goal above"
         else:

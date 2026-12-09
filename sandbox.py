@@ -1,7 +1,6 @@
 """Free building on the island. No objectives, completion state or campaign save access."""
 
 from functools import partial
-from itertools import product
 
 import pygame as pg
 
@@ -247,10 +246,7 @@ class Sandbox(BoardEditor):
         if self.tips is None:
             self.reset_tools()
         # Evaluate only once while opening the panel. Sampling never edits the board.
-        self.samples = [
-            self.circuit.evaluate(dict(zip(self.bits, values)), "")
-            for values in product((0, 1), repeat=len(self.bits))
-        ]
+        self.samples = list(self.circuit.input_rows())
         self.output_page = 0
         self.mode = "truth"
         self.c.targets.clear()
@@ -453,7 +449,7 @@ class Sandbox(BoardEditor):
 
     def probe_led(self, hint):
         """Measure the highlighted path without changing the player's wiring."""
-        if hint is not self.circuit.led_hint or not self.indication or self.tips is not None:
+        if self.alert or hint is not self.circuit.led_hint or not self.indication or self.tips is not None:
             return
         red, black = self.pins[hint.anode], self.pins[hint.cathode]
         self.toggle_meter()
@@ -470,7 +466,7 @@ class Sandbox(BoardEditor):
         if self.circuit.short or self.circuit.bare_leds:
             self.show_fault()
             return
-        if self.switch_open and self.switch_advice():
+        if self.input_advice():
             return
         if self.circuit.error:
             self.show_fault()
@@ -495,8 +491,23 @@ class Sandbox(BoardEditor):
         else:
             self.message = "Replay finished. Change the wiring or inputs and run it again."
 
-    def switch_advice(self):
-        """Check the other switch position without changing the player's board."""
+    def warn_unsafe_inputs(self, circuit, *, closing=False):
+        risk = circuit.unsafe_setting()
+        if not risk:
+            return False
+        pin, settings = risk
+        condition = "With the switch closed and " if closing else "With "
+        self.alert = True
+        self.message = f"{condition}{settings}, LED {pin} would have no series resistor."
+        self.indicate(self.pins[pin], "Wire a resistor in series on either side of this LED.")
+        return True
+
+    def input_advice(self):
+        """Check switch and button settings without changing the player's board."""
+        if not self.switch_open:
+            return self.warn_unsafe_inputs(self.circuit)
+        # An immediate short on closing the switch takes priority over a
+        # missing resistor that only matters after changing a button too.
         closed = SandboxCircuit(self.level, self.pins, self.wires, bits=self.bits)
         if closed.short:
             self.alert = True
@@ -519,6 +530,8 @@ class Sandbox(BoardEditor):
                 self.pins[pin],
                 "Place a resistor before or after this LED so current must pass through both.",
             )
+            return True
+        if self.warn_unsafe_inputs(self.circuit) or self.warn_unsafe_inputs(closed, closing=True):
             return True
         if self.flow.wires and not self.circuit.error:
             return False
