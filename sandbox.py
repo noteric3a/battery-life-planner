@@ -152,10 +152,9 @@ class Sandbox(BoardEditor):
         state = src.pop()
         probes = self.tips
         self.reset_tools()
-        if probes and state["keys"] and all(h[1] < state["pages"] for h in probes):
-            self.tips = probes
         dst.append(self.snapshot())
         self.restore(state)
+        self.restore_tips(probes)
 
     def reset_tools(self):
         super().reset_tools()
@@ -181,13 +180,8 @@ class Sandbox(BoardEditor):
         signal = super().pin_readout(pin)
         return "    •    ".join(filter(None, (signal, self.hover_volts[node])))
 
-    def touch_meter(self, h):
-        if len(self.tips) == 2:
-            self.tips.clear()
-            self.manual_reading = None
-        self.tips.append(h)
-        if len(self.tips) == 2:
-            self.manual_reading = self.circuit.probe_dc(*self.tips)
+    def read_tips(self, *, record=True):
+        self.manual_reading = self.circuit.probe_dc(*self.tips)
 
     @property
     def live(self):

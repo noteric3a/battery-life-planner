@@ -1623,6 +1623,94 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.tips, [])
         self.assertEqual((s.snapshot(), s.path.read_bytes(), len(s.past)), before)
 
+    def test_move_one_lab_probe_keeps_reference_and_records_only_the_requested_pair(self):
+        g = self.g
+        for n, red, black in ((22, "M", "+"), (24, "F2", "F1"), (25, "3", "6")):
+            with self.subTest(lab=n):
+                g.begin(n)
+                self.place_wires(n)
+                self.click((837, 35))
+                for pin in (red, "-"):
+                    self.click(point(g.pins[pin]))
+                self.assertFalse(g.ready)
+                self.assertIn("Move black", measurement_goal(g)[0])
+                self.click((137, 642))  # Redo with an empty history must keep the reading.
+                self.assertEqual(g.tips, [g.pins[red], g.pins["-"]])
+                self.click((653, 642))
+                self.assertEqual(measurement_goal(g)[1], black)
+                self.click(point(g.pins[black]))
+                self.assertTrue(g.ready)
+                self.assertEqual(g.tips, [g.pins[red], g.pins[black]])
+                self.assertAlmostEqual(g.manual_reading[0], -4 if n == 22 else 0)
+                self.assertEqual(g.rating, 3)
+
+    def test_sandbox_move_probe_cancel_and_rapid_right_click_protect_autosave(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        before = s.snapshot(), s.path.read_bytes(), len(s.past)
+        original = s.tips.copy()
+        self.click((511, 642))
+        self.click(block(2).center)
+        self.assertIn("insulated", s.tip_warning)
+        self.assertEqual(s.moving_tip, 0)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.assertIsNone(s.moving_tip)
+        self.assertEqual(s.tips, original)
+        self.click((511, 642))
+        self.click(point(s.pins["+"]))
+        self.assertEqual(s.tips, [s.pins["+"], original[1]])
+        self.assertEqual(s.manual_reading, "5.00 V")
+        self.click(block(2).center, 3)
+        self.press_before_redraw(block(2).center, 3)
+        self.assertEqual(s.tips, [])
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.press_before_redraw(block(2).center, 3)
+        self.assertIsNone(s.tips)
+        self.assertEqual((s.snapshot(), s.path.read_bytes(), len(s.past)), before)
+
+    def test_cross_board_probe_survives_history_only_while_its_board_exists(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        original = s.tips.copy()
+        self.click((905, 642))
+        self.click((53, 642))
+        self.assertEqual(s.tips, original)
+        self.assertEqual(s.manual_reading, "2.50 V")
+        self.click((137, 642))
+        self.click((511, 642))
+        second = hole(1, 5, 0)
+        self.click(point(second))
+        self.assertEqual(s.tips, [second, original[1]])
+        self.assertIn("Floating", s.manual_reading)
+        self.click((53, 642))
+        self.assertEqual(s.pages, 1)
+        self.assertEqual(s.tips, [])
+        self.assertIsNone(s.manual_reading)
+
+    def test_history_updates_lab_meter_without_recording_a_new_observation(self):
+        g = self.g
+        g.begin(22)
+        self.place_wires(22)
+        for pin in ("+", "-"):
+            self.click(point(g.pins[pin]))
+        self.assertTrue(g.circuit.short)
+        self.click((837, 35))
+        for pin in ("M", "+"):
+            self.click(point(g.pins[pin]))
+        self.assertIsNone(g.manual_reading)
+        self.click((53, 642))
+        self.assertAlmostEqual(g.manual_reading[0], -4)
+        self.assertFalse(g.ready)
+        self.assertIn("Move black", measurement_goal(g)[0])
+        self.click((653, 642))
+        self.click(point(g.pins["+"]))
+        self.assertTrue(g.ready)
+        self.click((137, 642))
+        self.assertIsNone(g.manual_reading)
+        self.assertFalse(g.ready)
+        self.click((53, 642))
+        self.assertTrue(g.ready)
+
     def test_lab_tip_swap_registers_the_required_polarity(self):
         g = self.g
         g.begin(22)

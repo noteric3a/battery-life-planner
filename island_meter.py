@@ -71,6 +71,8 @@ def measurement_goal(g):
         return f"{target.action} using the button above Check circuit, or choose Probe holes.", None
 
     red, black = target.red, target.black
+    if len(g.tips) == 2:
+        return move_goal(g, target)
     first = g.circuit.net(g.tips[0]) if g.tips else None
     if first == g.circuit.nodes[black]:
         if target.either_order:
@@ -81,8 +83,6 @@ def measurement_goal(g):
                 f"Red is on +5 V. Try black on M on board {page}, then use Swap tips to reverse the sign.",
                 red,
             )
-        elif len(g.tips) == 2 and g.circuit.net(g.tips[1]) == g.circuit.nodes[red]:
-            return "Right contacts, opposite sign. Choose Swap tips to measure M relative to +5 V.", None
     if len(g.tips) == 1 and first == g.circuit.nodes[red]:
         name = "the +5 V rail" if black == "+" else black
         page = g.pins[black][1] + 1
@@ -94,6 +94,25 @@ def measurement_goal(g):
         f"{retry}Touch the red probe to {red}{choice} on board {page}. Gold marks a contact you can use.",
         red,
     )
+
+
+def move_goal(g, target):
+    """Keep a correctly placed tip and mark the other contact, even after Undo."""
+    actual = tuple(g.circuit.net(h) for h in g.tips)
+    if not target.either_order and actual == target.terminals(g.circuit)[::-1]:
+        return "Right contacts, opposite sign. Choose Swap tips to measure M relative to +5 V.", None
+    pair = (target.red, target.black)
+    pairs = (pair, pair[::-1]) if target.either_order else (pair,)
+    index = g.moving_tip if g.moving_tip is not None else 0
+    order = (0, 1) if g.moving_tip == 0 else (1, 0)
+    moves = ((i, pins[i]) for i in order for pins in pairs if actual[1 - i] == g.circuit.nodes[pins[1 - i]])
+    index, pin = next(moves, (index, pair[index]))
+    color = ("red", "black")[index]
+    name = "the +5 V rail" if pin == "+" else pin
+    page = g.pins[pin][1] + 1
+    if g.moving_tip == index:
+        return f"Click {name} on board {page} to place the {color} probe. Gold marks the connection.", pin
+    return f"Choose Move {color}, then click {name} on board {page}. Gold marks the connection.", pin
 
 
 def solve(circuit, probe, sources):

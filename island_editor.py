@@ -5,7 +5,7 @@ from functools import partial
 import pygame as pg
 
 import island_board as board
-from console import INK, MINT, RED, WHITE, font, palette
+from console import INK, MINT, RED, TILE, WHITE, font, palette
 from island_art import EDGE, FOAM, SEA, center, wrap
 from island_check import follow_page
 from island_circuit import SLOTS
@@ -20,6 +20,7 @@ class BoardEditor:
     def __init__(self):
         self.view = BoardView()
         self.pointer = (-1, -1)
+        self.drew_meter = False
 
     def accept_event(self, event):
         """Ignore clicks through a closing dialog and abandon interrupted drags."""
@@ -30,6 +31,12 @@ class BoardEditor:
             if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):
                 self.pointer = event.pos
             return True
+        if event.type == pg.MOUSEBUTTONDOWN and self.drew_meter and self.tips is None and event.button == 3:
+            # A right-click on the old meter frame must never delete a part or wire.
+            return False
+        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and self.moving_tip is not None:
+            self.cancel_tip()
+            return False
         handled = self.view.event(event, self.drag is not None)
         self.pointer = self.view.pointer()
         if handled:
@@ -58,6 +65,7 @@ class BoardEditor:
     def reset_tools(self):
         self.start = self.selected = self.moving = None
         self.tips = None
+        self.cancel_tip()
         self.manual_reading = None
         self.drag = None
         self.message = ""
@@ -272,8 +280,43 @@ class BoardEditor:
     def clear_tips(self):
         if self.tips is None:
             return
+        self.cancel_tip()
         self.tips = []
         self.manual_reading = None
+
+    def cancel_tip(self):
+        self.moving_tip = None
+        self.tip_warning = ""
+
+    def move_tip(self, index):
+        if not self.tips or len(self.tips) != 2:
+            return
+        cancel = self.moving_tip == index
+        self.cancel_tip()
+        if not cancel:
+            self.moving_tip = index
+
+    def touch_meter(self, h):
+        """Keep the last reading until the player chooses a new contact."""
+        if self.tips is None:
+            return
+        if self.moving_tip is not None:
+            self.tips[self.moving_tip] = h
+        else:
+            if len(self.tips) == 2:
+                self.clear_tips()
+            self.tips.append(h)
+        self.cancel_tip()
+        if len(self.tips) == 2:
+            self.read_tips()
+
+    def restore_tips(self, tips):
+        """History may remove a board. Never attach a probe to a nonexistent hole."""
+        if tips is None:
+            return
+        self.tips = tips if all(h[1] < self.pages for h in tips) else []
+        if len(self.tips) == 2:
+            self.read_tips(record=False)
 
     def swap_tips(self):
         if self.tips and len(self.tips) == 2:
@@ -287,9 +330,18 @@ class BoardEditor:
         if self.tips is not None:
             h = board.contact(pos, self.page)
             if button == 3:
-                self.reset_tools()
-            elif h is not None and board.part_at(self, pos) is None:
+                if self.moving_tip is not None:
+                    self.cancel_tip()
+                else:
+                    self.clear_tips()
+            elif board.part_at(self, pos) is not None:
+                self.tip_warning = (
+                    "Touch a round pin or an exposed hole in its strip. The body is insulated."
+                )
+            elif h is not None:
                 self.touch_meter(h)
+            else:
+                self.tip_warning = "Click a hole or a round pin to place the probe."
             return
         i = board.part_at(self, pos)
         if button == 3:
@@ -348,6 +400,7 @@ class BoardEditor:
 
     def draw_toolbar(self, hover_target):
         c = self.c
+        self.drew_meter = self.tips is not None
         c.button((18, 625, 76, 35), "Undo", self.history)
         c.button((101, 625, 76, 35), "Redo", partial(self.history, True))
         if self.tips is not None:
@@ -358,9 +411,18 @@ class BoardEditor:
                 center(c, "Red first", (243, 643), 16, RED)
             if len(self.tips) == 2:
                 c.button((314, 625, 117, 35), "Swap tips", self.swap_tips, MINT, INK)
+                for i, (name, tint) in enumerate((("red", "#ffaba0"), ("black", FOAM))):
+                    active = self.moving_tip == i
+                    c.button(
+                        (443 + 142 * i, 625, 136, 35),
+                        "Cancel move" if active else f"Move {name}",
+                        partial(self.move_tip, i),
+                        MINT if active else TILE,
+                        INK if active else tint,
+                    )
             else:
                 center(c, "Black next", (372, 643), 16, FOAM)
-            c.text("Voltage  =  red minus black", 456, 633, 16, WHITE)
+                c.text("Voltage  =  red minus black", 456, 633, 16, WHITE)
         else:
             c.button((185, 625, 87, 35), "Clear", self.clear)
             c.text("Wire color" if not self.selected else "Recolor", 294, 633, 15, FOAM)
@@ -417,8 +479,11 @@ class BoardEditor:
             prompt = (
                 "Click a hole for the red probe.",
                 "Now click a hole for the black probe.",
-                "Click a hole to measure again.",
+                "Click a hole for a new pair.",
             )[len(self.tips)]
+            if self.moving_tip is not None:
+                color = ("red", "black")[self.moving_tip]
+                prompt = f"Place {color}. Esc cancels."
             if hover_target[0]:
                 h = hover_target[0]
                 names = self.pin_names(self.circuit.probe(h)) or "Free strip"
@@ -428,6 +493,8 @@ class BoardEditor:
                 status = "    •    ".join((*positions, prompt))
             else:
                 status = prompt + "    •    Esc returns to wiring."
+            if self.tip_warning and not hover_target[0]:
+                status = self.tip_warning
         c.box((18, 675, 905, 40), SEA, EDGE)
         width = 704
         if wire := self.wire_marker or self.selected:

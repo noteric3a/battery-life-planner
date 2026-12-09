@@ -317,16 +317,10 @@ class Campaign(BoardEditor):
             self.measured = self.probe_index
         self.reading = meter(self.circuit, self.probes[self.probe_index])
 
-    def touch_meter(self, h):
-        if len(self.tips) == 2:
-            self.tips.clear()
-            self.manual_reading = None
-        self.tips.append(h)
-        if len(self.tips) != 2:
-            return
+    def read_tips(self, *, record=True):
         probe = Probe("Hand meter", *self.tips)
         self.manual_reading = meter(self.circuit, probe)
-        if self.circuit.error or self.measured + 1 >= len(self.probes):
+        if not record or self.circuit.error or self.measured + 1 >= len(self.probes):
             return
         target = self.probes[self.measured + 1]
         if target.accepts(self.circuit, self.tips):
@@ -353,15 +347,17 @@ class Campaign(BoardEditor):
 
     def history(self, redo=False):
         src, dst = (self.future, self.past) if redo else (self.past, self.future)
-        self.reset_tools()
         if not src:
             self.message = "No more changes in that direction."
             return
+        probes = self.tips
+        self.reset_tools()
         if self.dock and redo and (practice := self.dock.practice_edit()) and practice[0]:
             self.dock.practiced = True
         dst.append(self.snapshot())
         self.wires, self.slots, self.pages, self.page, self.repair = src.pop()
         self.update()
+        self.restore_tips(probes)
 
     def place_all(self):
         if not self.installing:
@@ -426,6 +422,9 @@ class Campaign(BoardEditor):
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
         if self.tips is not None:
+            if self.moving_tip is not None:
+                fixed = ("black", "red")[self.moving_tip]
+                return f"I’ll hold the {fixed} probe still. Pick a hole for the other probe, or press Esc to cancel."
             if self.manual_reading is None and len(self.tips) == 2:
                 if self.circuit.short:
                     return "I can’t read a shorted circuit. Choose Check circuit and I’ll point to the problem."

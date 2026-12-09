@@ -96,6 +96,16 @@ def draw_controls(g, *, sandbox_resistor=None):
         c.text(title, 619, y, 16, MINT, True)
         wrap(c, text, (619, y + 25, 549, 67), 17, WHITE, 3)
     c.box((110, 646, 1059, 67), DEEP, EDGE)
+    if g.tips is not None:
+        wrap(
+            c,
+            "Voltage is red minus black. Click two holes to measure. Choose Move red or Move black to change one contact. Right-click to cancel a move or clear both probes. Esc returns to wiring.",
+            (134, 656, 1010, 49),
+            17,
+            FOAM,
+            4,
+        )
+        return
     if sandbox_resistor or not g.number:
         note = (
             "Sandbox saves your build automatically. Use Live inputs to open the switch or toggle a button. "

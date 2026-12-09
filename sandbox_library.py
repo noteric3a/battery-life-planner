@@ -119,6 +119,12 @@ def draw_library(g):
         note = f"Red on {red}, black on {black}."
         if has_inputs:
             c.button(PROBE_WITH_INPUTS, "Place both probes", partial(g.probe_led, hint), FOAM, INK)
+    elif g.moving_tip is not None:
+        color, fixed = ("red", "black") if g.moving_tip == 0 else ("black", "red")
+        title = f"Move {color}"
+        note = (
+            f"Click a new hole. The {fixed} probe stays put. Press Esc to keep both probes where they are."
+        )
     elif hint:
         title, note = "Why is it dark?", hint.reason
     elif g.tips is not None:

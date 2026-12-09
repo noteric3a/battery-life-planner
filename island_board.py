@@ -294,6 +294,9 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
         base = (x + direction * 32, y + dy * 34)
         pg.draw.circle(screen, color, (x, y), 14, 3)
         pg.draw.line(screen, color, (x + 9 * direction, y + 9 * dy), base, 6)
+        if g.moving_tip == (0 if direction == -1 else 1):
+            pg.draw.circle(screen, DEEP, base, 17)
+            pg.draw.circle(screen, MINT, base, 15)
         pg.draw.circle(screen, color, base, 12)
         center(c, sign, base, 16, WHITE)
 
