@@ -16,7 +16,7 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 ## Signal Island
 
-Choose **Play breadboard game** on the home screen. Finn, the shark in blue sneakers, needs help relighting a lighthouse. Click **Play tutorial**, place the lamp in a green slot, and follow the highlighted holes. Completing the tutorial opens level 1. The game saves unlocked stops and best scores in `results/signal-island.json` separately from your planner board.
+Choose **Play breadboard game** on the home screen. Finn, the shark in blue sneakers, needs help relighting a lighthouse. Click **Play tutorial**, try bridging the gap in Finn's example and choose **Go to board**. Place the lamp in a green slot and follow the highlighted holes. Completing the tutorial opens level 1. The game saves unlocked stops and best scores in `results/signal-island.json` separately from your planner board.
 
 ![Signal Island map with a dotted route from the dock to the lighthouse](assets/signal-island.png)
 
@@ -26,6 +26,10 @@ Choose **Play breadboard game** on the home screen. Finn, the shark in blue snea
 | 7–14 · Logic Lagoon | Inversion, AND, OR, parity, a veto, a half adder and a selector |
 | 15–17 · Chip Cove | Powered MCU input and output circuits using the indicated program |
 | 18–20 · Memory Point | A stored bit, a gated toggle and a four-state lighthouse counter |
+
+Finn introduces each new level with a hands-on example. Try the controls or choose **I already know this 😒** to go straight to the challenge. Use **Finn's lesson** to revisit the example while wiring. Practice never changes your circuit or costs stars.
+
+On levels 7–20, open **Mini datasheet** from the lesson or the board. Click a module row to see its pinout and behavior. The highlighted truth table row follows the example or your board's inputs and stored bits. The single-page sheet uses the game's pin labels. Check the manufacturer's pinout before wiring physical parts. **Back** or **Esc** returns to where you left off.
 
 Click two exposed holes or round contacts to add a jumper. Hover over a hole to trace the connected strips. Click a wire to recolor it, or Shift-click it near a hole. Right-click to remove a wire. Drag a module title to an empty slot to move it. Jumpers stay in their holes. Use **+** to add a board, then use the arrows between endpoint clicks to connect boards. Only the top rails of board 1 start powered.
 

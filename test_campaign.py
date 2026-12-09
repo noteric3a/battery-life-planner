@@ -17,6 +17,7 @@ from console import SIZE, font
 from game import Workbench
 from island_art import STOPS
 from island_board import block, point
+from island_guide import TOPICS, Example, pin_row
 from island_levels import LESSONS
 from test_island import BUILDS, build
 from wiring import Wiring, hole, normalized_wire
@@ -59,10 +60,15 @@ class CampaignChecks(unittest.TestCase):
         g = self.g
         for alternate in (False, True):
             self.click(STOPS[0])
-            self.click(block(6 if alternate else 1).center)
             for i in range(21):
                 with self.subTest(i=i, alternate=alternate):
                     self.assertEqual(g.number, i)
+                    if not alternate:
+                        self.assertEqual(g.mode, "lesson")
+                        self.click((240, 644))  # Skip the explanation, never the challenge.
+                    self.assertEqual(g.mode, "play")
+                    if not i:
+                        self.click(block(6 if alternate else 1).center)
                     self.click((1100, 740))
                     self.assertEqual(g.mode, "play")
                     self.assertTrue(g.alert)
@@ -89,6 +95,7 @@ class CampaignChecks(unittest.TestCase):
         self.place_wires(0)
         self.click((1100, 740))
         self.click((751, 619))
+        self.click((240, 644))
         self.place_wires(1)
         self.click(point(hole(0, 29, 8)))
         self.click(point(hole(0, 27, 8)))
@@ -147,6 +154,7 @@ class CampaignChecks(unittest.TestCase):
     def test_start_from_lamp_and_recolor_at_endpoint(self):
         g = self.g
         self.click(STOPS[0])
+        self.click((240, 644))
         self.click(block(1).center)
         lamp = point(g.pins["L"])
         self.click(lamp)
@@ -168,6 +176,78 @@ class CampaignChecks(unittest.TestCase):
         self.click((52, 641))
         self.assertEqual(g.wires[wire], "Auto")
         self.assertFalse(g.circuit.error)
+
+    def test_every_lesson_and_reference_is_free(self):
+        self.assertEqual(len(TOPICS), len(LESSONS))
+        g = self.g
+        for n, level in enumerate(LESSONS):
+            with self.subTest(level=n):
+                g.begin(n)
+                self.click((688, 36))
+                self.assertEqual(g.mode, "lesson")
+                if level.inputs:
+                    for m in level.modules:
+                        _, incoming, outgoing, _ = pin_row(m)
+                        names = (incoming + " " + outgoing).replace("–", "").split()
+                        self.assertCountEqual(names, m.pins)
+                    self.click((665, 645))
+                    self.assertEqual(g.mode, "sheet")
+                    for i, module in enumerate(level.modules):
+                        self.click((250, 228 + 32 * i))
+                        self.assertIs(g.sheet_module, module)
+                    self.assertEqual(g.mode, "sheet")
+                    self.click((1100, 64))
+                    self.assertEqual(g.mode, "lesson")
+                    inputs = [k for k in g.bits if not k.startswith("Q")]
+                    self.click((653, 409 - (len(inputs) - 1) * 26))
+                    self.assertEqual(g.example.bits["A"], 1)
+                else:
+                    self.click((679, 519))
+                    self.assertTrue(g.example.alternate)
+                self.click((1002, 643))
+                self.assertEqual(g.mode, "play")
+                self.assertEqual(g.hints, 0)
+                self.assertFalse(g.best or g.wires or any(g.bits.values()))
+
+    def test_and_lesson_and_sheet_preserve_a_partial_build(self):
+        g = self.g
+        g.begin(8)
+        self.click(point(g.pins["B"]))
+        self.click(point(g.pins["P2"]))
+        self.click(point(g.pins["A"]))
+        self.click((687, 36))
+        for y, expected in ((383, 0), (435, 1), (383, 0), (435, 0)):
+            self.click((650, y))
+            self.assertEqual(g.example.result["L"], expected)
+        self.click((650, 383))
+        self.click((659, 645))
+        self.click((242, 643))  # No click-through.
+        self.assertEqual(g.mode, "sheet")
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.assertEqual(g.mode, "lesson")
+        self.assertEqual(g.example.bits, {"A": 1, "B": 0})
+        self.click((1002, 643))
+        self.click((819, 36))
+        self.assertEqual(g.mode, "sheet")
+        self.click((1100, 64))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.start, g.pins["A"])
+        self.assertEqual(g.bits, {"A": 0, "B": 0})
+        self.click(point(g.pins["P1"]))
+        self.click(point(g.pins["P"]))
+        self.click(point(g.pins["L"]))
+        self.assertFalse(g.circuit.error)
+        self.assertEqual(g.rating, 3)
+
+    def test_demo_clock_uses_both_old_bits(self):
+        demo = Example(LESSONS[20])
+        demo.toggle("A")
+        for state in (1, 2, 3, 0):
+            demo.tick()
+            self.assertEqual(2 * demo.bits["Q1"] + demo.bits["Q0"], state)
+        demo.toggle("B")
+        demo.tick()
+        self.assertEqual(demo.result, dict.fromkeys(LESSONS[20].outputs, 0))
 
     def test_passive_diagrams_and_switch(self):
         g = self.g
