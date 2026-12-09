@@ -15,6 +15,12 @@ def score(wires, par, hints):
     return max(1, 3 - hints - 0.5 * (wires > par))
 
 
+def part_name(part):
+    if part.ohms:
+        return f"{part.label} resistor"
+    return "switch" if part.label == "Closed switch" else part.label
+
+
 SLOTS = 12
 
 
@@ -64,6 +70,7 @@ class Circuit:
         self.wires = tuple(wires)
         self.contacts = contacts
         self.fault_hole = None
+        self.fault_wire = None
         self.links = Connections()
         for a, b in self.wires:
             self.links.join(strip(a), strip(b))
@@ -83,6 +90,7 @@ class Circuit:
         self.bare_leds = self.unprotected.union(*(r.unprotected for r in self.rows))
         if self.bare_leds:
             self.fault_hole = pins[min(self.bare_leds)]
+            self.fault_wire = None
 
     def conflicting_lead(self, layouts):
         """Find the first jumper that makes every candidate pin grouping impossible.
@@ -93,7 +101,7 @@ class Circuit:
         terminal = {strip(self.pins[p]): p for p in layouts[0]}
         links = Connections()
         contacts = ((self.pins[x], self.pins[y]) for x, y in self.contacts)
-        for a, b in chain(self.wires, contacts):
+        for index, (a, b) in enumerate(chain(self.wires, contacts)):
             left, right = links.root(strip(a)), links.root(strip(b))
             if left == right:
                 continue
@@ -106,6 +114,9 @@ class Circuit:
             x, y = terminal[left], terminal[right]
             layouts = [layout for layout in layouts if layout[x] == layout[y]]
             if not layouts:
+                # A closed switch can complete the short without being a removable jumper.
+                if index < len(self.wires):
+                    self.fault_wire = (a, b)
                 return b
 
     def pin_error(self, pin, message):
@@ -192,7 +203,7 @@ class Circuit:
                 self.rows.append(self.evaluate(dict(zip(names, bits)), self.lesson.table[idx]))
         for module in self.lesson.modules:
             if module.pins[0] not in self.nodes:
-                return f"Place the {module.label} from the inventory first."
+                return f"Place the {part_name(module)} from the Parts library first."
         if self.lesson.networks:
             return self.check_passive()
         return self.check_logic()
@@ -229,16 +240,108 @@ class Circuit:
                 flipped = {**self.nodes, a: self.nodes[k], k: self.nodes[a]}
                 if self.open_groups(flipped) == []:
                     return self.polarity_error(led)
-            self.fault_hole = self.conflicting_lead(
-                [{p: i for i, group in enumerate(plan) for p in group} for plan in self.lesson.networks]
-            )
-            if any(m.led for m in self.parts):
-                return "Check for a bypass or reversed LED. Hover over a pin to trace its entire net."
-            return "Trace this connection against the drawing. Two separate junctions have been joined."
-        group = min(loose, key=len)
+            return self.passive_conflict()
+        rail = next(
+            (
+                p
+                for p in ("+", "-")
+                if self.pin_counts[self.nodes[p]] == 1 and any(p in group for group in loose)
+            ),
+            None,
+        )
+        group = min((group for group in loose if not rail or rail in group), key=len)
         terminals = (p for p in group if p not in ("+", "-"))
         pin = min(terminals, key=lambda p: self.pin_counts[self.nodes[p]])
+        if rail == "+":
+            return self.pin_error(pin, "The 5 V supply is disconnected. Check the top + rail on board 1.")
+        if rail == "-":
+            return self.pin_error(pin, "No return path to ground. Check the top − rail on board 1.")
+        if pin == "M" and self.pin_counts[self.nodes[pin]] == 1:
+            return self.pin_error(pin, "M is floating. Connect the meter to the point you want to measure.")
+        if self.lit and self.pin_counts[self.nodes[pin]] == 1:
+            return self.pin_error(pin, f"One path lights up, but the branch at {pin} is still open.")
         return self.pin_error(pin, f"Open path. Check the strip at {pin} and follow the loop.")
+
+    def passive_conflict(self):
+        """Explain what the player's wiring does, even if a light already works."""
+        nodes = self.nodes
+        if "M" in nodes:
+            for rail, label, volts in (("+", "positive", 5), ("-", "ground", 0)):
+                if nodes["M"] == nodes[rail]:
+                    return self.pin_error(
+                        "M",
+                        f"M is tied to the {label} rail. The meter reads {volts} V at every hole on that rail.",
+                    )
+        for part in self.parts:
+            if len(part.pins) != 2:
+                continue
+            a, b = part.pins
+            if nodes[a] == nodes[b]:
+                self.fault_hole = self.conflicting_lead([{a: 0, b: 1}])
+                return f"{a} and {b} are wired together. This bypasses the {part_name(part)}."
+
+        lights = [m for m in self.parts if m.led]
+        resistors = [m for m in self.parts if m.ohms]
+        for led in lights:
+            a, k = led.pins
+            if nodes[k] == nodes["+"]:
+                return self.pin_error(k, f"{k} is tied to +. Current must enter at {a} and leave at {k}.")
+            if nodes[a] == nodes["-"]:
+                return self.pin_error(
+                    a, f"{a} is tied to ground. Current must enter at {a} and leave at {k}."
+                )
+        if len(lights) == 2 and self.lit:
+            first, second = lights
+            if all(nodes[a] == nodes[b] for a, b in zip(first.pins, second.pins)):
+                return self.pin_error(
+                    second.pins[0],
+                    "The LEDs share both ends. Give each LED its own resistor in a separate branch.",
+                )
+        if self.lit:
+            for part in self.parts:
+                for pin in part.pins:
+                    if self.pin_counts[nodes[pin]] == 1:
+                        return self.pin_error(
+                            pin, f"The light is on, but {pin} on the {part_name(part)} is disconnected."
+                        )
+            if self.single_chain():
+                if len(lights) == 2:
+                    return self.pin_error(
+                        lights[1].pins[0],
+                        "Both LEDs light in one series loop. Each buoy needs its own path from + to −.",
+                    )
+                if len(resistors) == 2:
+                    total = sum(m.ohms for m in resistors)
+                    return self.pin_error(
+                        resistors[1].pins[0],
+                        f"The resistors are in series ({total:g} Ω). Parallel resistors share both ends.",
+                    )
+        if len(resistors) == 2 and all(len(group) == 2 for group in self.lesson.networks[0]):
+            first, second = resistors
+            if {nodes[p] for p in first.pins} == {nodes[p] for p in second.pins}:
+                return self.pin_error(
+                    second.pins[0],
+                    "The resistors share both ends. That makes parallel paths. Use one series path.",
+                )
+
+        self.fault_hole = self.conflicting_lead(
+            [{p: i for i, group in enumerate(plan) for p in group} for plan in self.lesson.networks]
+        )
+        return "Two points that need to stay separate are connected. Trace the marked wire."
+
+    def single_chain(self):
+        """Follow a single, unbranched path from supply to ground through every part."""
+        if any(count != 2 for count in self.pin_counts.values()):
+            return False
+        node = self.nodes["+"]
+        used = set()
+        while node != self.nodes["-"]:
+            step = next(((m, other) for m, other in self.edges[node] if m not in used), None)
+            if not step:
+                return False
+            part, node = step
+            used.add(part)
+        return len(used) == len(self.parts)
 
     def led_source(self, pins):
         """Accept either resistor orientation on either side of the LED."""

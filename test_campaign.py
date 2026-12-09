@@ -711,6 +711,81 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.hints, 0)
         self.assertFalse(g.best)
 
+    def test_check_marks_only_the_conflicting_jumper_and_removal_is_undoable(self):
+        g = self.g
+        g.begin(3)
+        self.place_wires(3)
+        original = g.wires.copy()
+        for p in ("S1", "S2"):
+            self.click(point(g.pins[p]))
+        bypass = normalized_wire(g.pins["S1"], g.pins["S2"])
+        self.assertIsNone(g.wire_marker)
+        self.check_circuit()
+        self.assertEqual(g.wire_marker, bypass)
+        self.assertIn("bypasses the switch", g.message)
+        self.app.advance(5)
+        self.click((820, 695))
+        self.assertEqual(g.wires, original)
+        self.assertIsNone(g.wire_marker)
+        self.click((50, 640))
+        self.assertIn(bypass, g.wires)
+        self.click((140, 640))
+        self.demonstrate()
+        self.check_circuit()
+        self.assertEqual((g.mode, g.hints, g.rating), ("win", 0, 3))
+
+    def test_right_click_at_a_crossing_lifts_the_highlighted_wire(self):
+        s = self.open_sandbox()
+        short = (hole(0, 0, -2), hole(0, 28, -1))
+        other = (hole(0, 0, 0), hole(0, 19, 0))
+        for h in (*short, *other):
+            self.click(point(h))
+        crossing = (310, 173)
+        self.assertEqual(island_board.wire_at(s, crossing), other)
+        self.click(sandbox_library.RUN.center)
+        self.assertEqual(s.wire_marker, short)
+        self.click(crossing, 3)
+        self.assertEqual(list(s.wires), [other])
+        self.assertIsNone(s.wire_marker)
+
+    def test_sandbox_cross_board_short_can_be_removed_without_touching_other_wires(self):
+        s = self.open_sandbox()
+        s.c.reduced_motion = True
+        self.click(point(s.pins["+"]))
+        self.click((904, 642))
+        self.click(point(hole(1, 10, 1)))
+        before = s.wires.copy()
+        self.click(point(hole(1, 10, 3)))
+        self.click((755, 642))
+        self.click(point(s.pins["-"]))
+        self.assertTrue(s.circuit.short)
+        self.click(sandbox_library.RUN.center)
+        self.assertEqual(s.page, 1)
+        self.assertEqual(s.wire_marker, next(reversed(s.wires)))
+        self.click((820, 695))
+        self.assertEqual(s.wires, before)
+        self.assertFalse(s.circuit.short)
+        self.reopen_island()
+        self.click((990, 34))
+        self.assertEqual(self.g.sandbox.wires, before)
+
+    def test_ready_board_shows_the_same_half_star_as_the_finish_prompt(self):
+        g = self.g
+        g.begin(2)
+        self.place_wires(2)
+        for row in (0, 1):
+            self.click(point(hole(0, 2, row)))
+        self.assertTrue(g.ready)
+        with patch("campaign.stars") as stars:
+            self.app.draw()
+            self.assertEqual(stars.call_args.args[-1], 2.5)
+        self.check_circuit()
+        self.assertEqual((g.mode, g.rating), ("confirm", 2.5))
+        self.click((470, 502))
+        self.click((50, 640))
+        self.check_circuit()
+        self.assertEqual((g.mode, g.rating), ("win", 3))
+
     def test_guide_follows_fault_across_boards_and_clears_on_edit(self):
         g = self.g
         g.begin(1)

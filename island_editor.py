@@ -30,6 +30,7 @@ class BoardEditor:
         self.message = ""
         self.alert = False
         self.indication = None
+        self.marked_wire = None
 
     @property
     def installing(self):
@@ -87,8 +88,9 @@ class BoardEditor:
         if strip(start) == strip(h):
             self.message = "These holes share a strip already. Undo to save a jumper."
 
-    def indicate(self, h, advice):
+    def indicate(self, h, advice, *, wire=None):
         """Keep the marker on the diagnosed board, independent of paid hints."""
+        self.marked_wire = wire
         if h is not None:
             self.page = h[1]
             self.indication = (board.point(h), self.time, f"{board.address(h)}   •   {advice}")
@@ -104,15 +106,23 @@ class BoardEditor:
             fault = "LED path with no resistor at " + ", ".join(sorted(bare)) + "."
         self.message = fault or self.circuit.error
         self.alert = True
-        if self.circuit.short:
-            advice = "Trace the highlighted connection. Right-click a jumper to remove it."
+        wire = self.circuit.fault_wire
+        if wire:
+            advice = "Follow the outlined wire. You can remove it and use Undo to put it back."
+        elif self.circuit.short:
+            advice = "The switch joins two power sources. Check the wires on both sides of it."
         elif bare:
             advice = "Put a resistor in series on either side of the LED."
         elif self.installing:
             advice = "Pick the marked part, then click a green slot to place it."
         else:
             advice = "Hover over the marked pin to trace its connections. Check again after your edit."
-        self.indicate(self.circuit.fault_hole, advice)
+        self.indicate(self.circuit.fault_hole, advice, wire=wire)
+
+    @property
+    def wire_marker(self):
+        if self.mode == "play" and self.indication and self.alert:
+            return self.marked_wire
 
     def footprint(self, i, slot):
         if len(self.level.modules[i].pins) == 8:
@@ -273,7 +283,11 @@ class BoardEditor:
             )[len(self.tips)]
             status = prompt + "    •    Esc returns to wiring."
         c.box((18, 675, 905, 40), SEA, EDGE)
-        c.text(status, 32, 685, 16, RED if self.alert else WHITE, width=878)
+        width = 878
+        if self.wire_marker:
+            c.button((724, 679, 194, 30), "Remove marked wire", partial(self.remove, self.wire_marker))
+            width = 684
+        c.text(status, 32, 685, 16, RED if self.alert else WHITE, width=width)
 
     def edit_key(self, event):
         if event.key == pg.K_z and event.mod & (pg.KMOD_CTRL | pg.KMOD_GUI):

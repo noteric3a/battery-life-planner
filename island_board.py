@@ -120,7 +120,14 @@ def paths(game):
 
 
 def wire_at(game, pos):
-    for w, path in reversed(list(paths(game).items())):
+    visible = paths(game)
+    # A diagnosed jumper is drawn on top, even if the player added other
+    # wires later. Right-clicking the outline must lift that same jumper.
+    marker = game.wire_marker
+    if marker in visible:
+        visible[marker] = visible.pop(marker)
+    for w in reversed(visible):
+        path = visible[w]
         if any(near_segment(pos, a, b) for a, b in pairwise(path)):
             return w
     return None
@@ -307,21 +314,32 @@ def draw_wires(g, hovered, traced):
     screen = c.screen
     page = g.page
     flow = g.flow if g.mode == "flow" else None
+    marked = g.wire_marker
 
     def priority(item):
         wire = item[0]
         if flow and wire in flow.wires:
             stage = flow.wires[wire][1]
             return stage + 1 if g.flow_phase >= stage else 0
-        return wire in (hovered, g.selected)
+        return 2 if wire == marked else int(wire in (hovered, g.selected))
 
     for w, path in sorted(paths(g).items(), key=priority):
         col = wire_color(g, w)
         active = w in (g.selected, hovered)
         connected = g.circuit.net(w[0]) in traced
         border = GOLD if active else MINT if connected else "#6e797b"
-        pg.draw.lines(screen, border, False, path, 11 if active else 9 if connected else 7)
-        pg.draw.lines(screen, col, False, path, 5)
+        if w == marked:
+            # Keep the original wire color visible inside the dotted outline.
+            for width, ink in ((13, "#77232a"), (9, "#ffec99"), (5, col)):
+                pg.draw.lines(screen, ink, False, path, width)
+            lengths = arc_lengths(tuple(path))
+            for offset in range(10, int(lengths[-1]), 16):
+                _, p = along(path, lengths, offset)
+                pg.draw.circle(screen, "#77232a", p, 5)
+                pg.draw.circle(screen, "#fff4be", p, 2)
+        else:
+            pg.draw.lines(screen, border, False, path, 11 if active else 9 if connected else 7)
+            pg.draw.lines(screen, col, False, path, 5)
         if flow and w in flow.wires:
             source, stage = flow.wires[w]
             progress = flow.wire_progress(g.flow_phase, stage)

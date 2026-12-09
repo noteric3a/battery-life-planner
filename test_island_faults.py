@@ -9,6 +9,44 @@ from wiring import TOP_MINUS, TOP_PLUS, hole
 
 
 class FaultTargets(unittest.TestCase):
+    def test_lit_but_incorrect_pier_builds_explain_the_actual_difference(self):
+        for index, plan, pin, message in (
+            (2, "+ R1, R2 A, K -", "S1", "220 Ω resistor"),
+            (2, "+ S2 R1, R2 S1 A, K -", "S1", "parallel paths"),
+            (3, "+ R1, R2 A, K -", "S1", "switch is disconnected"),
+            (4, "+ R1, R2 A1 A2, K1 K2 -", "A2", "share both ends"),
+            (4, "+ R1, R2 A1, K1 T1, T2 A2, K2 -", "A2", "one series loop"),
+            (6, "+ R2, R1 T2, T1 A, K -", "T1", "1360 Ω"),
+            (6, "+ A, K T1, T2 R2, R1 -", "T1", "1360 Ω"),
+            (6, "+ R1 T1, R2 A, K -", "T2", "branch at T2"),
+        ):
+            level = ALL_LEVELS[index]
+            pins = pin_holes(level, reversed(range(len(level.modules))))
+            for alternate in (False, True):
+                with self.subTest(index=index, plan=plan, alternate=alternate):
+                    circuit = Circuit(level, pins, build(pins, plan, alternate))
+                    self.assertTrue(circuit.lit)
+                    self.assertNotIn("reversed", circuit.error)
+                    self.assertIn(message, circuit.error)
+                    self.assertEqual(circuit.fault_hole, pins[pin])
+                    self.assertIsNone(circuit.fault_wire)
+
+    def test_open_supply_ground_and_meter_have_distinct_diagnoses(self):
+        level = ALL_LEVELS[5]
+        pins = pin_holes(level, (1, 4, 7))
+        for plan, pin, message in (
+            ("R2 T1 M, T2 -", "R1", "5 V supply"),
+            ("+ R1, R2 T1 M", "T2", "return path"),
+            ("+ R1, R2 T1, T2 -", "M", "floating"),
+            ("+ R1 M, R2 T1, T2 -", "M", "reads 5 V"),
+            ("+ R1, R2 T1, T2 - M", "M", "reads 0 V"),
+        ):
+            with self.subTest(plan=plan):
+                circuit = Circuit(level, pins, build(pins, plan, alternate=True))
+                self.assertEqual(circuit.fault_hole, pins[pin])
+                self.assertIn(message, circuit.error)
+                self.assertIsNone(circuit.fault_wire)
+
     def test_reversed_led_is_identified_by_name_and_pin_across_all_islands(self):
         for index, level in enumerate(ALL_LEVELS):
             pins = pin_holes(level, range(len(level.modules)))
@@ -74,7 +112,9 @@ class FaultTargets(unittest.TestCase):
             short,
             (hole(1, 18, 6), hole(1, 28, 4)),
         ]
-        self.assertIn(Circuit(level, pins, iter(wires)).fault_hole, short)
+        circuit = Circuit(level, pins, iter(wires))
+        self.assertIn(circuit.fault_hole, short)
+        self.assertEqual(circuit.fault_wire, short)
 
     def test_switch_conflict_and_unprotected_led(self):
         level = ALL_LEVELS[3]
@@ -94,7 +134,10 @@ class FaultTargets(unittest.TestCase):
         repair = REPAIRS[1]
         pins = pin_holes(level, repair.slots)
         wires = repair.wires(level)
-        self.assertIn(Circuit(level, pins, wires).fault_hole, next(reversed(wires)))
+        circuit = Circuit(level, pins, wires)
+        self.assertIn(circuit.fault_hole, next(reversed(wires)))
+        self.assertEqual(circuit.fault_wire, next(reversed(wires)))
+        self.assertIn("bypasses the 1000 Ω resistor", circuit.error)
 
     def test_two_interchangeable_resistors_cannot_both_use_one_source(self):
         level = ALL_LEVELS[23]

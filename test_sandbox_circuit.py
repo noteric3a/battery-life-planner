@@ -66,6 +66,7 @@ class SandboxChecks(unittest.TestCase):
         self.assertFalse(trace(c).leds)
         short = board("switch", "+ S1, S2 -")
         self.assertIn(short.fault_hole, (short.pins["S1"], short.pins["S2"]))
+        self.assertIsNone(short.fault_wire)  # The internal switch contact is not a jumper.
 
     def test_reversed_fixed_supply_and_intentionally_active_low_indicator(self):
         c = board("red r330", "+ T1, R1 K1, A1 -")

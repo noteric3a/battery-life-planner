@@ -833,7 +833,7 @@ class Campaign(BoardEditor):
         c = self.c
         c.box((940, 411, 322, 226), SEA, EDGE)
         if self.number:
-            stars(c, 1008, 439, 13, 3 - self.hints)
+            stars(c, 1008, 439, 13, self.rating if self.ready else 3 - self.hints)
             count = len(self.wires)
             c.text(f"{count} wire" + ("" if count == 1 else "s") + " placed", 1065, 429, 15)
             if self.hints < 2:
