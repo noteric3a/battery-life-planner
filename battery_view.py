@@ -8,6 +8,30 @@ from battery_packs import assess, pack_name, packs_for
 from calculations import nominal_energy_wh, watts_to_milliwatts
 from charts import runtime_text
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, info_button
+from wiring import BATTERIES
+
+
+def recommendation_text(results):
+    """Explain the actual catalog decision once per simulation."""
+    chosen = results[0]
+    if len(results) == 1:
+        longest = max(assess(pack, chosen).hours for pack in BATTERIES.values())
+        reason = "Packs that last long enough lack a sufficient verified current rating."
+        if longest < chosen.target_h:
+            reason = (
+                f"The longest estimate is {runtime_text(longest)}. Your target is {chosen.target_h:g} h."
+            )
+        return "No catalog pack meets both requirements", reason, "Try a larger pack or use external power."
+
+    recommended = results[1]
+    pack = BATTERIES[recommended.supply.product]
+    fit = assess(pack, chosen)
+    energy = nominal_energy_wh(pack["capacity_mah"], pack["battery_v"])
+    return (
+        f"{energy:g} Wh is the lowest rated energy that meets both requirements.",
+        f"{runtime_text(fit.hours)} estimated  /  {chosen.target_h:g} h target",
+        f"{fit.peak_ma:,.2f} mA peak  /  {pack['continuous_ma']:,g} mA rated",
+    )
 
 
 def draw_pack(c, box, pack, name):
@@ -90,7 +114,7 @@ def draw_batteries(app):
         fg = INK if key == name else WHITE
         card = pg.Rect(47, 235 + i * 63, 240, 56)
         c.box(card, color, LINE)
-        c.text(f"{key}   ·   {item['capacity_mah']:g} mAh", card.x + 10, card.y + 9, 15, fg, width=220)
+        c.text(f"{key} · {item['capacity_mah']:g} mAh", card.x + 10, card.y + 7, 15, fg, width=220)
         status = "View pack specifications"
         if results:
             fit = assess(item, results[0])

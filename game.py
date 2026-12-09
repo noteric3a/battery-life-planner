@@ -6,6 +6,7 @@ import webbrowser
 from copy import deepcopy
 from dataclasses import replace
 from html import escape
+from math import isfinite
 from pathlib import Path
 
 import pygame as pg
@@ -14,7 +15,7 @@ import pygame_gui as gui
 import workbench_ui as ui
 from artwork import board_art, pin_positions
 from battery_packs import pack_name
-from battery_view import draw_batteries
+from battery_view import draw_batteries, recommendation_text
 from bench_view import SHELL, BenchView
 from breadboard import (
     BATTERIES,
@@ -35,6 +36,7 @@ from console import (
     MINT,
     MUTED,
     PANEL,
+    RED,
     SIZE,
     TILE,
     WHITE,
@@ -239,7 +241,7 @@ class Workbench:
             "Clear board",
         )
 
-    def start_test(self):
+    def start_test(self, *, keep_progress=False):
         self.bench.cancel()
         try:
             results = simulate(self.board, self.supply, self.target, strict=True)
@@ -251,10 +253,12 @@ class Workbench:
         self.view = "graph"
         self.error = ""
         self.lesson = None
-        self.speed = 1
-        self.breakdown_page = 0
-        self.elapsed, self.last_frame = 0.0, 0.0
-        self.paused = False
+        if not keep_progress:
+            self.speed = 1
+            self.breakdown_page = 0
+            self.elapsed = 0.0
+            self.paused = False
+        self.recommendation = recommendation_text(results)
         self.refresh_plot()
         self.notice = f"Simulating {len(results[0].components)} connected loads across the workbench."
 
@@ -266,17 +270,13 @@ class Workbench:
         self.last_frame = self.elapsed
 
     def advance(self, seconds):
+        self.canvas.advance(seconds)
         self.error_time += seconds
         if self.view != "graph" or self.chart is None or self.paused or self.elapsed >= TEST_SECONDS:
             return
         self.elapsed = min(TEST_SECONDS, self.elapsed + seconds * self.speed)
         if self.elapsed == TEST_SECONDS:
-            self.notice = (
-                "No catalog pack meets both requirements. Check Battery fit for the limiting specification."
-            )
-            if len(self.chart.results) == 2:
-                name = pack_name(self.chart.results[1].supply)
-                self.notice = f"{name} has the lowest nominal energy among packs meeting the runtime and peak-current requirements."
+            self.notice = "Test complete. Open Battery fit to compare all catalog packs."
         if self.elapsed - self.last_frame >= 0.10 or self.elapsed == TEST_SECONDS:
             self.refresh_plot()
 
@@ -327,7 +327,8 @@ class Workbench:
             self.supply, product=name, capacity_mah=pack["capacity_mah"], battery_v=pack["battery_v"]
         )
         if self.chart:
-            self.start_test()
+            self.start_test(keep_progress=self.view == "graph")
+            self.notice = f"Selected {name}. Save the board to keep this battery."
             return
         self.show_batteries()
         self.notice = f"Selected {name} for your circuit."
@@ -501,33 +502,58 @@ class Workbench:
             c.text("Wiring check  ·  " + local_issues[0], 24, 632, 13, GOLD, width=1220)
 
     def result_card(self, case, index):
-        x, y = 681, 169 + index * 240
+        x, y = 681, 169 + index * 169
         c = self.canvas
         color = COLORS[index]
-        c.box((x, y, 295, 226), PANEL, LINE)
-        c.box((x, y, 5, 226), color)
-        c.text(case.name.upper(), x + 18, y + 17, 11, color, True)
-        c.text(pack_name(case.supply), x + 18, y + 41, 17, WHITE, width=260)
-        c.text(
-            f"{case.supply.capacity_mah:g} mAh   ·   {case.supply.battery_v:g} V", x + 18, y + 65, 13, MUTED
-        )
-        c.text(runtime_text(case.runtime_h), x + 18, y + 83, 29, WHITE, width=264)
+        c.box((x, y, 295, 157), PANEL, LINE)
+        c.box((x, y, 5, 157), color)
+        c.text(case.name, x + 17, y + 10, 15, color, True)
+        c.text(pack_name(case.supply), x + 17, y + 35, 18, WHITE, width=264)
+        specs = f"{case.supply.capacity_mah:g} mAh   ·   {case.supply.battery_v:g} V"
+        c.text(specs, x + 17, y + 60, 15, MUTED, width=264)
+        c.text(runtime_text(case.runtime_h), x + 17, y + 81, 26, WHITE, width=264)
         status = {
             "Meets target": f"Meets {case.target_h:g} h target",
             "Too little energy": f"Misses {case.target_h:g} h target",
         }.get(case.fit_status, case.fit_status)
-        if index and self.chart.results[0].supply == case.supply:
-            status = "Your choice is also the best fit"
-        c.text(status, x + 18, y + 132, 14, color, width=265)
-        load_mw = watts_to_milliwatts(case.load_w)
-        c.text(f"Average load   {load_mw:,.2f} mW", x + 18, y + 157, 15, MUTED, width=262)
-        c.text(
-            f"Energy left     {case.remaining_wh(self.hours):,.3f} Wh",
-            x + 18,
-            y + 185,
-            15,
-            MUTED,
-            width=262,
+        c.text(status, x + 17, y + 124, 15, color if case.fit_status == "Meets target" else RED, width=264)
+
+    def target_card(self, case):
+        c = self.canvas
+        c.box((681, 338, 295, 157), PANEL, LINE)
+        c.text(f"At the {case.target_h:g} h target", 699, 351, 15, GOLD, True, width=262)
+        c.text("Energy remaining", 699, 383, 15, MUTED)
+        c.text(f"{case.remaining_wh(case.target_h):,.3f} Wh", 699, 406, 25, WHITE, width=262)
+        margin = case.runtime_h - case.target_h
+        label = "No depletion at this load"
+        if isfinite(margin):
+            label = f"{abs(margin):,.2f} h " + ("to spare" if margin >= 0 else "short")
+        c.text(label, 699, 457, 15, MINT if margin >= 0 else RED, width=262)
+
+    def recommendation_panel(self):
+        c = self.canvas
+        results = self.chart.results
+        reason, runtime, current = self.recommendation
+        c.box((681, 507, 575, 128), PANEL, LINE)
+        if len(results) == 1:
+            c.text(reason, 699, 524, 15, GOLD, True)
+            c.text(runtime, 699, 563, 15, WHITE, width=540)
+            c.text(current, 699, 593, 15, MUTED)
+            return
+        name = results[1].supply.product
+        c.text(f"Why {name}?", 699, 518, 15, GOLD, True)
+        c.text(reason, 699, 544, 15, WHITE, width=540)
+        c.text(runtime, 699, 575, 15, MUTED, width=296)
+        c.text(current, 699, 599, 15, MUTED, width=296)
+        if self.supply == results[1].supply:
+            c.text("Already selected", 1032, 585, 15, MINT, True)
+            return
+        c.button(
+            (999, 575, 241, 42),
+            "Use recommended battery",
+            lambda: self.choose_pack(name, BATTERIES[name]),
+            MINT,
+            INK,
         )
 
     def results_screen(self):
@@ -535,20 +561,18 @@ class Workbench:
         c.text("Runtime test", 24, 127, 20, WHITE, True)
         c.button((1097, 116, 159, 35), "<  Workbench", self.back)
         c.box((24, 169, 641, 466), PANEL, LINE)
-        c.text("Energy remaining", 40, 187, 13, WHITE, True)
-        c.text("Your battery", 410, 185, 14, COLORS[0])
-        if len(self.chart.results) > 1:
-            c.text("Recommended", 511, 185, 14, COLORS[1])
-        else:
-            c.box((681, 409, 295, 226), PANEL, LINE)
-            c.text("RECOMMENDATION", 699, 429, 11, GOLD, True)
-            c.text("No catalog pack qualifies", 699, 475, 17, WHITE)
-            c.text("Check a larger pack or external power.", 699, 521, 13, MUTED)
+        c.text("Energy remaining", 40, 184, 15, WHITE, True)
+        for index, case in enumerate(self.chart.series):
+            x = 251 + index * 188
+            c.text(case.name, x, 176, 15, COLORS[index])
+            c.text(f"{case.remaining_wh(self.hours):,.3f} Wh", x, 197, 14, WHITE, width=173)
+            self.result_card(case, index)
+        if len(self.chart.series) == 1:
+            self.target_card(self.chart.results[0])
         info_button(c, (643, 193), self.dialogs.battery_help)
         self.load_breakdown()
+        self.recommendation_panel()
         c.screen.blit(self.plot, (31, 223))
-        for index, case in enumerate(self.chart.results):
-            self.result_card(case, index)
         c.box((24, 651, 1232, 67), TILE, LINE)
         c.text(
             f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 665, 15, WHITE, width=556
@@ -556,37 +580,39 @@ class Workbench:
         c.box((40, 697, 520, 4), LINE)
         c.box((40, 697, round(520 * self.elapsed / TEST_SECONDS), 4), MINT)
         if self.elapsed < TEST_SECONDS:
-            c.button((580, 667, 80, 35), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
+            c.button((567, 667, 97, 35), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
             label = "Resume" if self.paused else "Pause"
             c.button((679, 667, 122, 35), label, self.pause)
             return
         c.button((679, 667, 122, 35), "Run again", self.start_test)
         c.button((817, 667, 158, 35), "Export results", self.export)
-        c.button((996, 667, 243, 35), "Next  ·  Battery fit   >", self.show_batteries, MINT, INK)
+        c.button((996, 667, 243, 35), "Battery fit   >", self.show_batteries)
 
     def toggle_speed(self):
         self.speed = 3 - self.speed
 
     def load_breakdown(self):
         c = self.canvas
-        c.box((992, 169, 264, 466), PANEL, LINE)
-        c.text("Load breakdown", 1006, 190, 11, MINT, True)
-        c.text("Average power  ·  same circuit", 1007, 224, 14, MUTED)
         first = self.chart.results[0]
+        c.box((992, 169, 264, 326), PANEL, LINE)
+        c.text("Load breakdown", 1007, 180, 15, MINT, True)
+        c.text(f"{watts_to_milliwatts(first.load_w):,.2f} mW average", 1007, 207, 16, WHITE, width=234)
         names = list(first.power_w)
-        for i, name in enumerate(names[self.breakdown_page * 6 : self.breakdown_page * 6 + 6]):
-            y = 265 + i * 50
-            c.text(name, 1007, y, 14, WHITE, width=234)
-            c.text(
-                f"{watts_to_milliwatts(first.power_w[name]):.4g} mW",
+        start = self.breakdown_page * 4
+        for i, name in enumerate(names[start : start + 4]):
+            y = 243 + i * 53
+            c.text(name, 1007, y, 15, WHITE, width=234)
+            c.text(f"{watts_to_milliwatts(first.power_w[name]):.4g} mW", 1007, y + 20, 15, GOLD)
+        if len(names) > 4:
+            pager(
+                c,
                 1007,
-                y + 18,
-                13,
-                GOLD,
+                456,
+                len(names),
+                4,
+                self.breakdown_page,
+                lambda n: setattr(self, "breakdown_page", n),
             )
-        pager(
-            c, 1007, 590, len(names), 6, self.breakdown_page, lambda n: setattr(self, "breakdown_page", n)
-        )
 
     def draw(self):
         c = self.canvas
@@ -618,6 +644,7 @@ class Workbench:
             shade.fill((4, 12, 21, 155))
             c.screen.blit(shade, (0, 0))
         self.manager.draw_ui(c.screen)
+        c.draw_feedback()
 
     def menu_event(self, event):
         if event.type == pg.MOUSEBUTTONDOWN:
@@ -630,6 +657,8 @@ class Workbench:
     def event(self, event):
         modal = self.dialogs.open
         self.manager.process_events(event)
+        if event.type == gui.UI_BUTTON_PRESSED:
+            self.canvas.press(event.ui_element.get_abs_rect().center)
         self.dialogs.event(event)
         if event.type == pg.QUIT:
             self.running = False
@@ -697,6 +726,8 @@ class Workbench:
 def open_display():
     # pygame-ce uses this SDL hint to allow fractional scaling of a logical canvas.
     os.environ.setdefault("SDL_HINT_RENDER_SCALE_QUALITY", "1")
+    # SDL's texture filter preserves thin strokes when the window is resized.
+    os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "linear")
     screen = pg.display.set_mode(SIZE, pg.SCALED | pg.RESIZABLE)
     window = pg.Window.from_display_module()
     window.minimum_size = (640, 392)

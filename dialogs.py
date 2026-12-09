@@ -142,11 +142,12 @@ class Dialogs:
             parent.hide()
         self.form("How batteries are compared", 370)
         UITextBox(
-            "Your battery is the pack you choose in Battery setup.<br><br>"
-            "The planner tests the same circuit, active times, rail voltage and efficiency with each catalog pack. "
-            "It recommends the lowest-energy pack that meets your runtime target and continuous current requirement.<br><br>"
-            "Your pack can also be the recommendation. Identical packs give identical runtimes.",
-            pg.Rect(14, 6, 474, 218),
+            "Every pack runs the same circuit with your settings.<br><br>"
+            "The planner picks the pack with the fewest watt-hours that lasts long enough "
+            "and can supply your peak current.<br><br>"
+            "Click Use recommended battery on the results screen to switch packs. "
+            "If yours already wins, the graph shows one line.",
+            pg.Rect(14, 6, 474, 254),
             self.manager,
             container=self.container,
         )
