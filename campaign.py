@@ -23,6 +23,7 @@ from island_art import (
     wrap,
 )
 from island_circuit import Circuit, pin_holes, score
+from island_guide import Example, draw_datasheet, draw_lesson
 from island_levels import LESSONS
 from wiring import normalized_wire, strip
 
@@ -92,6 +93,8 @@ class Campaign:
             self.c.targets.clear()
             return
         self.begin(i)
+        if i not in self.best:
+            self.teach()
 
     def begin(self, i):
         self.c.targets.clear()
@@ -114,6 +117,21 @@ class Campaign:
         self.reset_tools()
         self.update()
         self.jump_until = self.time + 0.7
+
+    def teach(self):
+        self.example = Example(self.level)
+        self.mode = "lesson"
+        self.c.targets.clear()
+
+    def datasheet(self):
+        modules = self.level.modules
+        self.sheet_module = next(
+            (m for m in modules if m.op in ("MASK", "COPY") or m.pins[0] == "D0"),
+            next(m for m in modules if m.op),
+        )
+        self.sheet_return = self.mode
+        self.mode = "sheet"
+        self.c.targets.clear()
 
     def reset_tools(self):
         self.start = self.selected = self.moving = None
@@ -345,7 +363,9 @@ class Campaign:
     def back(self):
         if self.mode == "map":
             self.home()
-        elif self.mode in ("table", "schematic"):
+        elif self.mode == "sheet":
+            self.mode = self.sheet_return
+        elif self.mode in ("table", "schematic", "lesson"):
             self.mode = "play"
         elif self.mode == "play" and (self.start or self.selected or self.moving is not None):
             self.reset_tools()
@@ -358,7 +378,7 @@ class Campaign:
             self.pointer = event.pos
             return
         if event.type == pg.KEYDOWN:
-            if event.key == pg.K_ESCAPE:
+            if event.key == pg.K_ESCAPE or (self.mode in ("lesson", "sheet") and event.key == pg.K_RETURN):
                 self.back()
             elif self.mode == "play":
                 if event.key == pg.K_z and event.mod & (pg.KMOD_CTRL | pg.KMOD_GUI):
@@ -396,17 +416,19 @@ class Campaign:
             self.draw_map()
         else:
             self.draw_level()
-        if self.mode in ("win", "table", "schematic"):
+        if self.mode in ("win", "table", "schematic", "lesson", "sheet"):
             self.c.targets.clear()
             shade = pg.Surface(self.c.screen.get_size(), pg.SRCALPHA)
             shade.fill((3, 13, 28, 193))
             self.c.screen.blit(shade, (0, 0))
-            if self.mode == "win":
-                self.draw_win()
-            elif self.mode == "schematic":
-                schematic(self.c, self.level, self.back)
-            else:
-                self.draw_table()
+            overlays = {
+                "win": self.draw_win,
+                "schematic": lambda: schematic(self.c, self.level, self.back),
+                "table": self.draw_table,
+                "lesson": lambda: draw_lesson(self),
+                "sheet": lambda: draw_datasheet(self),
+            }
+            overlays[self.mode]()
         self.c.draw_feedback()
 
     def draw_map(self):
@@ -466,7 +488,9 @@ class Campaign:
         i = self.number
         c.button((18, 16, 98, 40), "< Map", self.show_map)
         c.text(f"{i:02}   {self.level.title}" if i else "Tutorial   First jumper", 138, 27, 19, SUN, True)
-        c.text(chapter(i), 666, 25, 16, FOAM)
+        c.button((618, 16, 148, 40), "Finn's lesson", self.teach)
+        if self.level.inputs:
+            c.button((776, 16, 147, 40), "Mini datasheet", self.datasheet, FOAM, INK)
         c.box((18, 75, 905, 73), SEA, EDGE)
         c.text("GOAL", 35, 103, 16, MINT, True)
         text = (
