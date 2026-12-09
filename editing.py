@@ -39,7 +39,7 @@ class Edits:
 
     def snapshot(self):
         return deepcopy(
-            (self.board, self.app.supplies, self.app.target, self.bench.page, self.bench.refs())
+            (self.board, self.app.supply, self.app.target, self.bench.page, self.bench.refs())
         )
 
     def checkpoint(self):
@@ -53,7 +53,7 @@ class Edits:
             self.app.notice = "No more edits to restore."
             return
         dest.append(self.snapshot())
-        board, self.app.supplies, self.app.target, page, refs = src.pop()
+        board, self.app.supply, self.app.target, page, refs = src.pop()
         self.app.set_board(board, "Edit restored.")
         self.bench.page_to(page)
         self.bench.select(refs)
@@ -215,7 +215,7 @@ class Edits:
         for first, second in links:
             if strip(self.bench.end_hole(first)) != strip(self.bench.end_hole(second)):
                 draft.wires.add(normalized_wire(first, second))
-        nets = Nets(self.board, draft, self.app.supplies[0].rail_v)
+        nets = Nets(self.board, draft, self.app.supply.rail_v)
         if nets.shorted or nets.parallel_sources:
             self.app.notice = (
                 "These contacts would short a supply. Move the leads to separate strips first."

@@ -6,6 +6,7 @@ from math import log10
 
 import pygame as pg
 
+from battery_packs import pack_name
 from battery_view import draw_pack
 from bench_view import BAND_COLORS, component_image, molded_board, resistor_bands
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, pager
@@ -325,7 +326,7 @@ def supplies_screen(app):
         status, color = rail_state(app, lower)
         label_y = 279 if not lower else 642
         c.text("Bottom rails" if lower else "Top rails", 60, label_y, 18, WHITE)
-        c.text(f"Baseline  ·  {status}", 204, label_y + 3, 15, color)
+        c.text(status, 204, label_y + 3, 15, color)
         c.targets.append(
             (pg.Rect(56, label_y - 5, 640, 32), lambda bank=lower: setattr(app, "lower_rails", bank))
         )
@@ -336,14 +337,15 @@ def supplies_screen(app):
     c.text(f"Board {bench.page + 1}  /  {bank} rails", 778, 233, 16, WHITE, True, width=454)
     c.text("Battery pack", 783, 290, 16, WHITE)
     c.text("Regulated output", 1010, 290, 16, WHITE)
-    for index, (name, supply) in enumerate(zip(("Baseline", "Alternative"), app.supplies)):
-        y = 330 + index * 65
-        c.text(name, 783, y, 13, MUTED)
-        c.text(f"{supply.battery_v:g} V   ·   {supply.capacity_mah:g} mAh", 783, y + 19, 15, WHITE)
-        pg.draw.line(c.screen, LINE, (971, y + 31), (991, y + 31), 2)
-        pg.draw.polygon(c.screen, MINT, [(995, y + 31), (987, y + 26), (987, y + 36)])
-        voltage = f"{feed.voltage or supply.rail_v:g} V" if connected else "No output assigned"
-        c.text(voltage, 1010, y + 14, 21 if connected else 16, MINT if connected else MUTED)
+    supply = app.supply
+    c.text(pack_name(supply), 783, 330, 19, WHITE, width=180)
+    c.text(f"{supply.battery_v:g} V  ·  {supply.capacity_mah:g} mAh", 783, 366, 15, MUTED)
+    pg.draw.line(c.screen, LINE, (971, 365), (991, 365), 2)
+    pg.draw.polygon(c.screen, MINT, [(995, 365), (987, 360), (987, 370)])
+    voltage = f"{feed.voltage or supply.rail_v:g} V" if connected else "Unassigned"
+    c.text(voltage, 1010, 333, 23, MINT if connected else MUTED)
+    c.text(f"{supply.efficiency:.0%} conversion efficiency", 1010, 370, 14, MUTED)
+    c.button((783, 407, 170, 31), "Change battery", lambda: app.dialogs.supply(app))
     pg.draw.line(c.screen, LINE, (778, 463), (1228, 463))
     if not connected:
         state, _ = rail_state(app, app.lower_rails)
@@ -377,7 +379,6 @@ def supplies_screen(app):
     if not feed.leads(key) <= bench.layout.wires:
         c.button((1080, 586, 147, 34), "Reset both leads", lambda: app.reconnect_feed(key))
     c.button((782, 640, 182, 30), "View on workbench", lambda: app.show_rails(bench.page))
-    c.button((976, 640, 149, 30), "Battery setup", lambda: app.dialogs.supply(app))
 
 
 def next_feed(layout, page, lower):

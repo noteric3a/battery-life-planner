@@ -1,5 +1,5 @@
 {
-  "Controller": {"active_ma": 18, "sleep_ma": 2, "baseline_duty": 0.5, "alternative_duty": 0.5},
-  "Environmental sensor": {"active_ma": 5, "sleep_ma": 1, "baseline_duty": 0.25, "alternative_duty": 0.25},
-  "Radio": {"active_ma": 102, "sleep_ma": 2, "baseline_duty": 0.20, "alternative_duty": 0.05}
+  "Controller": {"active_ma": 18, "sleep_ma": 2, "duty": 0.5},
+  "Environmental sensor": {"active_ma": 5, "sleep_ma": 1, "duty": 0.25},
+  "Radio": {"active_ma": 102, "sleep_ma": 2, "duty": 0.20}
 }

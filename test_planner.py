@@ -89,11 +89,12 @@ class PlannerChecks(unittest.TestCase):
         proc = self.run_cli("--demo")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("86.19 h | MISSES", proc.stdout)
-        self.assertIn("154.23 h | MEETS", proc.stdout)
+        self.assertIn("Recommended · Spektrum 3S", proc.stdout)
         folder, = self.folder.glob("run-*")
         report = json.loads((folder / "results.json").read_text())
-        self.assertFalse(report["Baseline"]["meets_target"])
-        self.assertAlmostEqual(report["Alternative"]["remaining_wh_at_target"], 5.532)
+        self.assertFalse(report["Your battery"]["meets_target"])
+        self.assertTrue(report["Recommended"]["meets_target"])
+        self.assertEqual(report["Recommended"]["load_w"], report["Your battery"]["load_w"])
         for case in report.values():
             self.assertEqual(len(case["components"]), 3)
             self.assertAlmostEqual(sum(case["power_w"].values()), case["load_w"])
@@ -101,32 +102,46 @@ class PlannerChecks(unittest.TestCase):
 
     def test_parallel_loads_and_jumper_states(self):
         board = {}
-        profile = Profile(100, 0, 1, .5, rail_v=3.3)
+        profile = Profile(100, 0, 1, rail_v=3.3)
         a = place(board, "MCU", profile)
         b = place(board, "MCU", profile)
         self.assertNotEqual(a, b)
         results = simulate(board, default_supplies(), 4)
         self.assertAlmostEqual(results[0].load_w, .66)
-        self.assertAlmostEqual(results[1].load_w, .33)
+        self.assertAlmostEqual(results[1].load_w, .66)
         board[a].ground = False
         self.assertAlmostEqual(simulate(board, default_supplies(), 4)[0].load_w, .33)
         board[b].positive = False
         with self.assertRaisesRegex(ValueError, "both jumpers"):
             simulate(board, default_supplies(), 4)
 
+    def test_recommendation_checks_peak_and_does_not_change_the_load(self):
+        board = {}
+        place(board, "Pulsed load", Profile(4000, 0, .001))
+        chosen = Supply(500, 3.7, product="Adafruit #1578")
+        user, recommended = simulate(board, chosen, 1)
+        self.assertGreater(user.runtime_h, 1)
+        self.assertEqual(user.fit_status, "Exceeds current rating")
+        self.assertEqual(recommended.supply.product, "Spektrum 2S")
+        self.assertEqual(recommended.components, user.components)
+        self.assertEqual(recommended.load_w, user.load_w)
+        self.assertEqual(recommended.fit_status, "Meets target")
+
     def test_live_graph_and_zero_load_report(self):
         board = {}
-        place(board, "Test", Profile(400, 0, 1, 0))
+        place(board, "Test", Profile(400, 0, 1))
         results = simulate(board, [Supply(1000, 10, 5, .8)]*2, 8)
         chart = EnergyChart(results)
         chart.update(2)
         self.assertEqual(list(chart.lines[0].get_ydata()), [8, 4, 4])
         chart.update(8)
         self.assertEqual(list(chart.lines[0].get_xdata()), [0, 4, 8])
-        self.assertEqual(list(chart.lines[1].get_ydata()), [8, 8, 8])
+        self.assertAlmostEqual(chart.lines[1].get_ydata()[-1], results[1].usable_wh - 16)
+        board[next(iter(board))].profile = Profile(0, 0, 0)
+        results = simulate(board, Supply(1000,10,5,.8), 8)
         folder = export_results(results, self.folder)
         saved = json.loads((folder / "results.json").read_text())
-        self.assertIsNone(saved["Alternative"]["runtime_h"])
+        self.assertIsNone(saved["Recommended"]["runtime_h"])
 
     def test_xml_import_resolves_or_requires_review(self):
         xml = self.folder / "design.xml"
@@ -169,7 +184,7 @@ class PlannerChecks(unittest.TestCase):
         supplies = [Supply(), Supply(1000, 10, 3.3, .8)]
         save_board(self.file, board, supplies, 17)
         restored, packs, target = read_board(self.file)
-        self.assertEqual((packs, target), (supplies, 17))
+        self.assertEqual((packs, target), (supplies[0], 17))
         self.assertEqual(restored[ref], board[ref])
         self.assertEqual(simulate(restored, packs, target), simulate(board, supplies, 17))
 
@@ -251,7 +266,7 @@ class GameControls(unittest.TestCase):
             app.dialogs.fields["target"].set_text("24")
             press("Save setup")
             self.assertEqual(app.target, 24)
-            self.assertEqual([s.capacity_mah for s in app.supplies], [500, 2500])
+            self.assertEqual((app.supply.product, app.supply.capacity_mah), ("Adafruit #1578", 500))
 
             click(900, 133)
             picker = app.dialogs.window

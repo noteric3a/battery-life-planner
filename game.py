@@ -13,6 +13,7 @@ import pygame_gui as gui
 
 import workbench_ui as ui
 from artwork import board_art, pin_positions
+from battery_packs import pack_name
 from battery_view import draw_batteries
 from bench_view import SHELL, BenchView
 from breadboard import (
@@ -62,7 +63,7 @@ class Workbench:
         self.lesson = None
         self.category = "All"
         self.lower_rails = False
-        self.battery_case = self.breakdown_page = 0
+        self.breakdown_page = 0
         self.pack_key = "Adafruit #328"
         self.preview_results = None
         self.preview_error = ""
@@ -71,7 +72,7 @@ class Workbench:
         self.board = Board()
         self.board.wiring = Wiring()
         pack = BATTERIES["Adafruit #328"]
-        self.supplies = [Supply(pack["capacity_mah"], pack["battery_v"])] * 2
+        self.supply = Supply(pack["capacity_mah"], pack["battery_v"], product="Adafruit #328")
         self.target = 96
         self.bench = BenchView(self)
         self.pin_ref = None
@@ -91,7 +92,7 @@ class Workbench:
 
     def defaults(self):
         pack = BATTERIES["Adafruit #328"]
-        self.supplies = [Supply(pack["capacity_mah"], pack["battery_v"])] * 2
+        self.supply = Supply(pack["capacity_mah"], pack["battery_v"], product="Adafruit #328")
         self.target = 96
 
     def create_board(self):
@@ -117,7 +118,7 @@ class Workbench:
         self.lesson = self.lesson + 1 if self.lesson < len(ui.LESSONS) - 1 else None
 
     def design(self):
-        return dict(self.board), self.board.wiring, self.supplies, self.target
+        return dict(self.board), self.board.wiring, self.supply, self.target
 
     def home_screen(self):
         self.view = "home"
@@ -137,9 +138,9 @@ class Workbench:
 
     def restore(self):
         try:
-            board, supplies, target = read_board(self.save_path)
+            board, supply, target = read_board(self.save_path)
             self.enter(board, "Saved breadboard loaded. Click two pins or holes to add a jumper.")
-            self.supplies, self.target = supplies, target
+            self.supply, self.target = supply, target
             self.bench.refresh()
             self.clean_design = deepcopy(self.design())
         except FileNotFoundError:
@@ -149,7 +150,7 @@ class Workbench:
 
     def save(self):
         try:
-            save_board(self.save_path, self.board, self.supplies, self.target)
+            save_board(self.save_path, self.board, self.supply, self.target)
             self.clean_design = deepcopy(self.design())
             self.notice = f"Saved {self.save_path.parent.name}/breadboard.json."
         except (ValueError, OSError) as error:
@@ -240,7 +241,7 @@ class Workbench:
     def start_test(self):
         self.bench.cancel()
         try:
-            results = simulate(self.board, self.supplies, self.target, strict=True)
+            results = simulate(self.board, self.supply, self.target, strict=True)
             self.chart = EnergyChart(results, size=(626, 409))
         except ValueError as error:
             self.chart = None
@@ -268,6 +269,13 @@ class Workbench:
         if self.view != "graph" or self.chart is None or self.paused or self.elapsed >= TEST_SECONDS:
             return
         self.elapsed = min(TEST_SECONDS, self.elapsed + seconds * self.speed)
+        if self.elapsed == TEST_SECONDS:
+            self.notice = (
+                "No catalog pack meets both requirements. Check Battery fit for the limiting specification."
+            )
+            if len(self.chart.results) == 2:
+                name = pack_name(self.chart.results[1].supply)
+                self.notice = f"{name} has the lowest nominal energy among packs meeting the runtime and peak-current requirements."
         if self.elapsed - self.last_frame >= 0.10 or self.elapsed == TEST_SECONDS:
             self.refresh_plot()
 
@@ -303,12 +311,25 @@ class Workbench:
         self.view = "batteries"
         self.preview_error = ""
         if self.chart:
+            self.pack_key = pack_name(self.chart.results[-1].supply)
             return
+        self.pack_key = pack_name(self.supply)
         self.preview_results = None
         try:
-            self.preview_results = simulate(self.board, self.supplies, self.target, strict=True)
+            self.preview_results = simulate(self.board, self.supply, self.target, strict=True)
         except ValueError as problem:
             self.preview_error = str(problem)
+
+    def choose_pack(self, name, pack):
+        self.edits.checkpoint()
+        self.supply = replace(
+            self.supply, product=name, capacity_mah=pack["capacity_mah"], battery_v=pack["battery_v"]
+        )
+        if self.chart:
+            self.start_test()
+            return
+        self.show_batteries()
+        self.notice = f"Selected {name} for your circuit."
 
     def leave_batteries(self):
         self.view = "graph" if self.chart else "editor"
@@ -450,9 +471,9 @@ class Workbench:
         ui.sidebar(self, hover)
         self.bench.draw(c)
         self.selection_bar()
-        baseline = self.supplies[0]
+        chosen = self.supply
         c.box((24, 590, 952, 39), TILE, LINE)
-        c.text(f"Baseline   {baseline.capacity_mah:g} mAh  /  {baseline.battery_v:g} V", 39, 601, 14, WHITE)
+        c.text(f"Your pack   {chosen.capacity_mah:g} mAh  /  {chosen.battery_v:g} V", 39, 601, 14, WHITE)
         c.text(f"Target   {self.target:g} h", 360, 601, 14, WHITE)
         local = {r for r, p in self.board.wiring.positions.items() if p[0] == self.bench.page}
         live = self.bench.nets.powered - self.bench.incomplete.keys()
@@ -461,7 +482,7 @@ class Workbench:
             status = "Power short"
         c.text(status, 587, 601, 14, GOLD)
         c.button((807, 595, 153, 27), "Run test   >", self.start_test, MINT, INK)
-        info_button(c, (326, 609), self.dialogs.scenarios)
+        info_button(c, (326, 609), self.dialogs.battery_help)
         ui.board_tools(self)
         if self.lesson is not None:
             ui.tutorial(self)
@@ -485,9 +506,18 @@ class Workbench:
         c.box((x, y, 295, 226), PANEL, LINE)
         c.box((x, y, 5, 226), color)
         c.text(case.name.upper(), x + 18, y + 17, 11, color, True)
-        c.text(runtime_text(case.runtime_h), x + 18, y + 56, 29, WHITE, width=264)
-        status = "Meets" if case.runtime_h >= case.target_h else "Misses"
-        c.text(f"{status} {case.target_h:g} h target", x + 18, y + 110, 16, color)
+        c.text(pack_name(case.supply), x + 18, y + 41, 17, WHITE, width=260)
+        c.text(
+            f"{case.supply.capacity_mah:g} mAh   ·   {case.supply.battery_v:g} V", x + 18, y + 65, 13, MUTED
+        )
+        c.text(runtime_text(case.runtime_h), x + 18, y + 83, 29, WHITE, width=264)
+        status = {
+            "Meets target": f"Meets {case.target_h:g} h target",
+            "Too little energy": f"Misses {case.target_h:g} h target",
+        }.get(case.fit_status, case.fit_status)
+        if index and self.chart.results[0].supply == case.supply:
+            status = "Your choice is also the best fit"
+        c.text(status, x + 18, y + 132, 14, color, width=265)
         c.text(f"Average load   {case.load_w * 1000:,.2f} mW", x + 18, y + 157, 15, MUTED, width=262)
         c.text(
             f"Energy left     {case.remaining_wh(self.hours):,.3f} Wh",
@@ -504,9 +534,15 @@ class Workbench:
         c.button((1097, 116, 159, 35), "<  Workbench", self.back)
         c.box((24, 169, 641, 466), PANEL, LINE)
         c.text("Energy remaining", 40, 187, 13, WHITE, True)
-        c.text("Baseline", 464, 185, 14, COLORS[0])
-        c.text("Alternative", 548, 185, 14, COLORS[1])
-        info_button(c, (643, 193), self.dialogs.scenarios)
+        c.text("Your battery", 410, 185, 14, COLORS[0])
+        if len(self.chart.results) > 1:
+            c.text("Recommended", 511, 185, 14, COLORS[1])
+        else:
+            c.box((681, 409, 295, 226), PANEL, LINE)
+            c.text("RECOMMENDATION", 699, 429, 11, GOLD, True)
+            c.text("No catalog pack qualifies", 699, 475, 17, WHITE)
+            c.text("Check a larger pack or external power.", 699, 521, 13, MUTED)
+        info_button(c, (643, 193), self.dialogs.battery_help)
         self.load_breakdown()
         c.screen.blit(self.plot, (31, 223))
         for index, case in enumerate(self.chart.results):
@@ -533,14 +569,14 @@ class Workbench:
         c = self.canvas
         c.box((992, 169, 264, 466), PANEL, LINE)
         c.text("Load breakdown", 1006, 190, 11, MINT, True)
-        c.text("Average mW   ·   Base / Alt", 1007, 224, 14, MUTED)
-        first, second = self.chart.results
+        c.text("Average power  ·  same circuit", 1007, 224, 14, MUTED)
+        first = self.chart.results[0]
         names = list(first.power_w)
         for i, name in enumerate(names[self.breakdown_page * 6 : self.breakdown_page * 6 + 6]):
             y = 265 + i * 50
             c.text(name, 1007, y, 14, WHITE, width=234)
             c.text(
-                f"{first.power_w[name] * 1000:.4g}  /  {second.power_w[name] * 1000:.4g} mW",
+                f"{first.power_w[name] * 1000:.4g} mW",
                 1007,
                 y + 18,
                 13,
@@ -663,8 +699,8 @@ def open_display():
     window = pg.Window.from_display_module()
     window.minimum_size = (640, 392)
     width, height = pg.display.get_desktop_sizes()[0]
-    if window.size[0] > width or window.size[1] > height-48:
-        window.size = pg.Rect((0,0), SIZE).fit((0,0,width,height-48)).size
+    if window.size[0] > width or window.size[1] > height - 48:
+        window.size = pg.Rect((0, 0), SIZE).fit((0, 0, width, height - 48)).size
     return screen
 
 

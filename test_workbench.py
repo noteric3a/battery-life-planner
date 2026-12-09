@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -62,7 +63,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def results(self):
         self.app.bench.refresh()
-        return simulate(self.app.board, self.app.supplies, self.app.target, strict=True)
+        return simulate(self.app.board, self.app.supply, self.app.target, strict=True)
 
     def test_empty_board_flash_tutorial_and_open_previous(self):
         app = self.app
@@ -328,6 +329,63 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertFalse(bench.refs() or bench.pending)
         self.assertEqual(bench.layout.wires, Feed().leads("S1"))
 
+    def test_recommendation_and_single_pack_graph_when_none_qualifies(self):
+        app = self.app
+        app.demo()
+        app.target = 1
+        app.supply = replace(app.supply, product="Adafruit #1578", capacity_mah=500)
+        app.start_test()
+        first, recommended = app.chart.results
+        self.assertEqual(first.supply, recommended.supply)
+        self.assertEqual(first.runtime_h, recommended.runtime_h)
+        app.back()
+        app.target = 100000
+        app.start_test()
+        self.assertEqual(len(app.chart.results), 1)
+        app.advance(TEST_SECONDS)
+        app.draw()
+        app.export()
+        report = json.loads(next(app.output_dir.glob("run-*/results.json")).read_text())
+        self.assertIsNone(report["Recommended"]["product"])
+        app.show_batteries()
+        app.draw()
+        self.assertEqual(app.pack_key, "Adafruit #1578")
+
+    def test_use_pack_from_library_updates_runtime_and_keeps_rail(self):
+        app = self.app
+        app.demo()
+        app.start_test()
+        initially = app.chart.results[0]
+        app.show_batteries()
+        self.click((160,511))  # Spektrum 3S product card.
+        self.click((160,653))  # Test with this pack.
+        self.assertEqual(app.view, "graph")
+        self.assertEqual(app.supply.product, "Spektrum 3S")
+        self.assertEqual(app.supply.rail_v, initially.supply.rail_v)
+        self.assertEqual(app.chart.results[0].load_w, initially.load_w)
+        self.assertGreater(app.chart.results[0].runtime_h, initially.runtime_h)
+
+    def test_older_design_uses_saved_baseline_schedule(self):
+        app = self.app
+        app.demo()
+        app.save()
+        raw = json.loads(app.save_path.read_text())
+        chosen = raw.pop("battery")
+        chosen.pop("product")
+        raw["supplies"] = [chosen, {**chosen, "capacity_mah": 50}]
+        for socket in raw["sockets"].values():
+            p = socket["profile"]
+            p["baseline_duty"], p["alternative_duty"] = p.pop("duty"), 0
+        app.save_path.write_text(json.dumps(raw))
+        app.restore()
+        self.assertEqual(app.supply.product, "Adafruit #328")
+        first, other = self.results()
+        self.assertEqual(first.components, other.components)
+        self.assertEqual(first.power_w, other.power_w)
+        self.assertTrue(all(part.duty > 0 for part in first.components))
+        app.save()
+        self.assertNotIn("supplies", json.loads(app.save_path.read_text()))
+
     def test_resistor_bands_follow_preset_and_edited_value(self):
         for ohms, colors in (
             (220, "red red black black brown"),
@@ -372,13 +430,12 @@ class WorkbenchChecks(unittest.TestCase):
             with patch.object(app.canvas, "text", wraps=app.canvas.text) as paint:
                 app.draw()
                 self.assertIn(label, [call.args[0] for call in paint.call_args_list])
-        app.dialogs.supply(app)
-        for i, name in enumerate(("Spektrum 2S", "Spektrum 3S")):
-            app.dialogs.set_battery(i, name)
-        button = next(w for w in app.dialogs.actions if w.text == "Save setup")
-        app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
-        self.assertEqual([s.battery_v for s in app.supplies], [7.4, 11.1])
-        self.assertEqual([s.rail_v for s in app.supplies], [5, 5])
+        for name, voltage in (("Spektrum 2S", 7.4), ("Spektrum 3S", 11.1)):
+            app.dialogs.supply(app)
+            app.dialogs.set_battery(name)
+            button = next(w for w in app.dialogs.actions if w.text == "Save setup")
+            app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
+            self.assertEqual((app.supply.battery_v, app.supply.rail_v), (voltage, 5))
         case = self.results()[0]
         self.assertAlmostEqual(
             assess(BATTERIES["Spektrum 3S"], case).hours / assess(BATTERIES["Spektrum 2S"], case).hours, 1.5
@@ -447,7 +504,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.click((1120, 133))
         self.click((736, 133))
         app.dialogs.fields["target"].set_text("36")
-        press("ⓘ  Compare scenarios")
+        press("How batteries are compared")
         press("Got it")
         self.assertTrue(app.dialogs.open)
         self.assertEqual(app.dialogs.fields["target"].get_text(), "36")
@@ -483,7 +540,7 @@ class WorkbenchChecks(unittest.TestCase):
             (pin_end("P2", "K"), hole(0, 24, TOP_MINUS)),
         ):
             self.jump(a, b)
-        app.supplies = [replace(s, rail_v=3.3) for s in app.supplies]
+        app.supply = replace(app.supply, rail_v=3.3)
         app.bench.refresh()
         return app
 
@@ -497,9 +554,8 @@ class WorkbenchChecks(unittest.TestCase):
             esp, led = case.components
             self.assertEqual((esp.rail_v, led.rail_v), (3.3, 3.3))
             self.assertAlmostEqual(case.load_w, (esp.average_ma() + led.average_ma()) * 3.3 / 1000)
-        app.supplies[1] = replace(app.supplies[1], rail_v=5)
+        app.supply = replace(app.supply, rail_v=5)
         app.start_test()
-        self.assertIn("Alternative", app.error)
         self.assertIn("3V3 pin sees 5 V", app.error)
         self.assertIsNone(app.chart)
         app.save_feed("S1", Feed(voltage=3.3))

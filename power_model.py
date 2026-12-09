@@ -40,6 +40,7 @@ class Supply:
     battery_v: float = 7.4
     rail_v: float = 5.0
     efficiency: float = 0.90
+    product: str | None = None
 
     def validate(self):
         positive("Capacity", self.capacity_mah)
@@ -59,6 +60,7 @@ class Estimate:
     usable_wh: float
     runtime_h: float
     target_h: float
+    fit_status: str = ""
 
     def remaining_wh(self, hours):
         return max(0.0, self.usable_wh - self.load_w * hours)

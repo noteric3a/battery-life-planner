@@ -367,7 +367,7 @@ class BenchView:
     def refresh(self):
         self.arrange()
         self.routes.clear()
-        self.nets = Nets(self.board, self.layout, self.app.supplies[0].rail_v)
+        self.nets = Nets(self.board, self.layout, self.app.supply.rail_v)
         self.pad_holes = {
             pin_end(ref, key): h
             for ref, pos in self.layout.positions.items()
