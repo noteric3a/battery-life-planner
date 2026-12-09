@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -943,6 +944,32 @@ class CampaignChecks(unittest.TestCase):
         self.assertIsNone(s.tips)
         self.assertEqual(s.snapshot(), before)
 
+    def test_sandbox_unreadable_build_is_kept_until_a_real_edit(self):
+        path = self.g.path.with_name("sandbox.json")
+        damaged = b'{"keys": ["red"],"slots": [\xff'
+        path.write_bytes(damaged)
+        s = self.open_sandbox()
+        self.assertTrue(s.save_error)
+        self.click((495, 35))
+        self.click(point(s.pins["+"]))
+        self.click(point(s.pins["-"]))
+        self.assertEqual(s.manual_reading, "5.00 V")
+        self.assertEqual(path.read_bytes(), damaged)
+        self.assertFalse(list(path.parent.glob("sandbox-*.bak")))
+        self.click((565, 34))
+        with patch("sandbox_save.backup", side_effect=PermissionError):
+            self.click((810, 355))
+            self.assertTrue(s.save_error)
+            self.assertEqual(path.read_bytes(), damaged)
+        self.click(sandbox_library.SWITCH.center)
+        self.assertFalse(s.save_error)
+        self.assertEqual([p.read_bytes() for p in path.parent.glob("sandbox-*.bak")], [damaged])
+        self.click(sandbox_library.SWITCH.center)
+        g = self.reopen_island()
+        self.click((990, 34))
+        self.assertTrue(g.sandbox.is_lit("A1"))
+        self.assertFalse(g.sandbox.save_error)
+
     def test_sandbox_meter_follows_live_inputs(self):
         s = self.open_sandbox()
         self.click((565, 34))
@@ -957,6 +984,51 @@ class CampaignChecks(unittest.TestCase):
         self.click(point(s.pins["A1"]))
         self.click(point(s.pins["-"]))
         self.assertIn("LED branch", s.manual_reading)
+
+    def test_sandbox_table_samples_do_not_edit_until_selected(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 437))
+        self.click((495, 35))
+        for pin in ("O1", "-"):
+            self.click(point(s.pins[pin]))
+        before = s.path.read_bytes()
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual(s.mode, "truth")
+        self.assertEqual(
+            [(r.inputs, r.lit) for r in s.samples],
+            [("00", set()), ("01", set()), ("10", set()), ("11", {"A1"})],
+        )
+        self.assertEqual(s.path.read_bytes(), before)
+        self.click((635, 495))
+        self.assertEqual(s.bits, {"A": 1, "B": 1})
+        self.assertEqual(s.manual_reading, "5.00 V")
+        self.assertTrue(s.is_lit("A1"))
+        self.click((50, 642))
+        self.assertEqual(s.bits, {"A": 0, "B": 0})
+        self.assertFalse(s.is_lit("A1"))
+        for key, slot in (
+            ("button", 2),
+            ("button", 5),
+            ("nor", 7),
+            ("green", 8),
+            ("and", 9),
+            ("not", 10),
+            ("red", 11),
+        ):
+            self.click(sandbox_library.card(key).center)
+            self.click(block(slot).center)
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual(len(s.samples), 16)
+        self.click((1058, 713))
+        self.assertEqual(s.output_page, 1)
+        self.click((635, 653))
+        self.assertEqual(s.bits, dict.fromkeys("ABCD", 1))
+        self.click(point(s.pins["+"]))
+        self.click(point(s.pins["-"]))
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual(s.mode, "play")
+        self.assertIn("Short", s.message)
 
     def test_sandbox_every_library_card_and_reduced_motion(self):
         s = self.open_sandbox()

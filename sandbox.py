@@ -1,6 +1,7 @@
 """Free building on the island. No objectives, completion state or campaign save access."""
 
 from functools import partial
+from itertools import product
 
 import pygame as pg
 
@@ -14,7 +15,7 @@ from island_editor import BoardEditor
 from island_parts import icon, pixel_part
 from island_scenery import PIER, seascape
 from sandbox_circuit import CATALOG, SandboxCircuit, make_level, next_id
-from sandbox_library import draw_library
+from sandbox_library import draw_library, draw_truth_table
 from wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 
 # Editable examples use the same contacts and parts as a hand-built board.
@@ -51,12 +52,15 @@ class Sandbox(BoardEditor):
         self.reset_tools()
         self.blank()
         self.save_error = ""
+        self.needs_backup = False
         # Preserve an unreadable original instead of overwriting it with an empty board.
         try:
             saved = sandbox_save.load(path)
         except (ValueError, OSError):
-            self.save_error = "Could not open the saved board. Edits stay in memory."
-            self.path = None
+            self.save_error = (
+                "Couldn't load this build. Your first edit will back up the old file and start a new save."
+            )
+            self.needs_backup = True
             saved = None
         if saved:
             self.restore(saved)
@@ -91,12 +95,15 @@ class Sandbox(BoardEditor):
         self.update()
 
     def autosave(self):
-        if self.path is None or self.mode == "flow":
+        if self.mode == "flow":
             return
         state = self.snapshot()
-        if self.saved == state and not self.save_error:
+        if self.saved == state and (self.needs_backup or not self.save_error):
             return
         try:
+            if self.needs_backup:
+                sandbox_save.backup(self.path)
+                self.needs_backup = False
             sandbox_save.save(self.path, self)
             self.saved = state
             self.save_error = ""
@@ -144,6 +151,29 @@ class Sandbox(BoardEditor):
         self.record()
         self.bits[pin] ^= 1
         self.update()
+
+    def show_truth_table(self):
+        if self.circuit.short:
+            self.show_fault()
+            return
+        if self.tips is None:
+            self.reset_tools()
+        # Evaluate only once while opening the panel. Sampling never edits the board.
+        self.samples = [
+            self.circuit.evaluate(dict(zip(self.bits, values)), "")
+            for values in product((0, 1), repeat=len(self.bits))
+        ]
+        self.output_page = 0
+        self.mode = "truth"
+        self.c.targets.clear()
+
+    def apply_sample(self, sample):
+        values = dict(zip(self.bits, map(int, sample.inputs)))
+        if values != self.bits:
+            self.record()
+            self.bits = values
+            self.update()
+        self.return_to_board()
 
     def flip_switch(self):
         if self.tips is None:
@@ -351,7 +381,7 @@ class Sandbox(BoardEditor):
             c.text(f"{int(100 * fraction)}%", 846, 86, 17, SUN)
             c.box((146, 119, 750, 10), DEEP)
             c.box((146, 119, int(750 * fraction), 10), MINT)
-        elif self.tips is not None and not self.save_error:
+        elif self.tips is not None:
             self.draw_meter()
         else:
             tip = "Build anything from the parts library. Try an example, or drag a part to a green slot to get started."
@@ -409,6 +439,8 @@ class Sandbox(BoardEditor):
             c.screen.blit(image, image.get_rect(center=self.pointer))
         if self.mode in ("examples", "reset"):
             self.draw_panel()
+        elif self.mode == "truth":
+            draw_truth_table(self)
 
     def draw_meter(self):
         c = self.c

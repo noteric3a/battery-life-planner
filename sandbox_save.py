@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from island_drafts import index, valid_slots
 from sandbox_circuit import make_level
@@ -10,6 +10,16 @@ from wiring import WIRE_COLORS, normalized_wire, valid_hole
 
 FIELDS = ("keys", "ids", "slots", "pages", "page", "bits", "switch_open", "ink")
 COLORS = ("Auto", *WIRE_COLORS)
+
+
+def backup(path):
+    """Keep the original bytes before the first edit replaces an unreadable build."""
+    try:
+        original = path.read_bytes()
+    except FileNotFoundError:
+        return
+    with NamedTemporaryFile(dir=path.parent, prefix="sandbox-", suffix=".bak", delete=False) as copy:
+        copy.write(original)
 
 
 def save(path, game):

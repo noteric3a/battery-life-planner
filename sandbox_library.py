@@ -4,7 +4,7 @@ from functools import partial
 
 import pygame as pg
 
-from console import GOLD, INK, MINT, MUTED, TILE, WHITE
+from console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from island_parts import pixel_part
 from sandbox_circuit import BUTTONS, CATALOG, next_id
@@ -21,6 +21,7 @@ ROWS = (
     ("nand", "nor"),
 )
 SWITCH = pg.Rect(954, 649, 294, 35)
+TRUTH = pg.Rect(1101, 561, 147, 31)
 RUN = pg.Rect(940, 714, 322, 54)
 NOTES = {
     "red": "Current enters A and leaves K. Put a resistor in series to protect the LED.",
@@ -55,7 +56,7 @@ def button_rect(i):
 
 def draw_library(g):
     c = g.c
-    playing = g.mode == "play"
+    playing = g.mode != "flow"
     c.box((940, 16, 322, 527), SEA, EDGE)
     c.text("Parts library", 954, 28, 15, MINT, True)
     center(c, f"{len(g.keys)} placed", (1204, 38), 15, FOAM)
@@ -126,6 +127,8 @@ def draw_library(g):
 
     c.box((940, 554, 322, 145), SEA, EDGE)
     c.text("Live inputs", 954, 568, 15, MINT, True)
+    if playing and g.bits:
+        c.button(TRUTH, "Truth table", g.show_truth_table)
     if not g.bits and "switch" not in g.keys:
         wrap(
             c,
@@ -159,3 +162,76 @@ def draw_library(g):
         c.button(RUN, "Run circuit   >", g.check, MINT, INK)
     else:
         c.button(RUN, "Skip animation", g.resolve_check, SUN, INK)
+
+
+def draw_truth_table(g):
+    """Compare all button combinations while leaving the physical switch alone."""
+    c = g.c
+    c.targets.clear()
+    shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
+    shade.fill((3, 13, 28, 192))
+    c.screen.blit(shade, (0, 0))
+    outputs = [(m.pins[-1], m.op) for m in g.level.modules if m.op]
+    outputs += [(m.pins[0], "LED") for m in g.level.modules if m.led]
+    page = g.output_page
+    visible = outputs[6 * page : 6 * page + 6]
+    pitch = 30 if len(g.samples) == 16 else 43
+    height = 239 + len(g.samples) * pitch
+    top = (784 - height) // 2
+    c.box((166, top + 6, 948, height), DEEP)
+    c.box((166, top, 948, height), SEA, EDGE)
+    c.box((166, top, 948, 5), MINT)
+    c.text("TRUTH TABLE", 195, top + 27, 21, SUN, True)
+    c.button((915, top + 18, 170, 38), "Back to board", g.back)
+    c.text("Pick a row to try those inputs. The highlighted row is live.", 195, top + 65, 17, WHITE)
+    if "switch" in g.keys:
+        label = "Switch open" if g.switch_open else "Switch closed"
+        center(c, label, (798, top + 37), 16, FOAM)
+    c.box((194, top + 105, 892, 52), DEEP)
+    center(c, "BUTTONS", (319, top + 119), 14, FOAM)
+    buttons = [319 + (2 * i - len(g.bits) + 1) * 23 for i in range(len(g.bits))]
+    for x, pin in zip(buttons, g.bits):
+        center(c, pin, (x, top + 142), 15, WHITE, True)
+    columns = [410 + (2 * i + 1) * 238 // len(visible) for i in range(len(visible))]
+    for x, (pin, name) in zip(columns, visible):
+        center(c, name, (x, top + 119), 14, FOAM)
+        center(c, pin, (x, top + 142), 15, WHITE, True)
+    center(c, "Total LEDs on", (986, top + 132), 16, FOAM)
+    for i, row in enumerate(g.samples):
+        rect = pg.Rect(194, top + 159 + i * pitch, 892, pitch - 2)
+        y = rect.centery
+        active = row.inputs == g.live.inputs
+        c.box(rect, "#155756" if active else TILE if i % 2 else "#163c54")
+        if active:
+            c.text("Live", 201, y - 9, 14, MINT)
+        if rect.collidepoint(g.pointer):
+            pg.draw.rect(c.screen, WHITE, rect, 1)
+        c.targets.append((rect, partial(g.apply_sample, row)))
+        for x, value in zip(buttons, row.inputs):
+            center(c, value, (x, y), 17, SUN if value == "1" else MUTED)
+        for x, (pin, name) in zip(columns, visible):
+            if pin in row.unprotected:
+                center(c, "Unsafe", (x, y), 15, RED)
+            elif name == "LED":
+                on = pin in row.lit
+                center(c, "On" if on else "Off", (x, y), 16, SUN if on else MUTED)
+            else:
+                bit = row.levels.get(pin, "?")
+                center(c, bit, (x, y), 17, GOLD if bit == 1 else RED if bit == "?" else MUTED)
+        if row.unprotected:
+            center(c, "Add resistor at " + min(row.unprotected), (986, y), 15, RED)
+        else:
+            center(c, len(row.lit), (986, y), 17, MINT if row.lit else MUTED)
+    y = top + height - 38
+    if not outputs:
+        note = "Add a logic gate or LED to see what these buttons control."
+    elif any(pin not in row.levels for pin, name in visible if name != "LED" for row in g.samples):
+        note = "? means an unknown output. Check for loose inputs or loops."
+    else:
+        note = "0 means low. 1 means high. The pin names match your board."
+    c.text(note, 195, y - 10, 16, FOAM)
+    if len(outputs) > 6:
+        pages = (len(outputs) + 5) // 6
+        center(c, f"Pins {page + 1} / {pages}", (958, y), 16, WHITE)
+        for x, step, label in ((828, -1, "<"), (1036, 1, ">")):
+            c.button((x, y - 17, 50, 34), label, partial(setattr, g, "output_page", (page + step) % pages))
