@@ -1,6 +1,6 @@
 """Signal Island's end-of-level animation. Time is measured from the winning check."""
 
-from functools import cache
+from functools import cache, partial
 from math import ceil, cos, pi, sin, tau
 
 import pygame as pg
@@ -8,6 +8,7 @@ import pygame as pg
 import island_dancer as dancer
 from console import MINT, RED, SIZE, WHITE, font
 from island_art import DEEP, FOAM, SUN, center, sprite
+from island_progress import retry_save
 
 REVEAL = 3.5
 FIRST_IMPACT, INTERVAL = 0.55, 0.41
@@ -332,8 +333,9 @@ def draw_victory(g, name, note, *, readings=None, dancer_on_pier=False):
         "WIRES" if readings is None else "READINGS",
     )
     if g.save_error:
-        c.box((368, 698, 544, 38), INK)
-        center(c, g.save_error, (640, 717), 17, RED)
+        c.box((340, 691, 600, 52), INK)
+        center(c, g.save_error, (574, 717), 17, RED)
+        c.button((810, 698, 120, 36), "Retry save", partial(retry_save, g), SUN, INK)
     elif t < 2.1:
         center(c, "Click or press Space to skip", (640, 717), 16, WHITE)
     else:

@@ -38,6 +38,7 @@ from island_lab_view import draw_lab, draw_scope
 from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from island_levels import LESSONS
 from island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
+from island_progress import record_win, retry_save
 from island_story import Story
 from island_table import draw_table
 from island_trials import TRIALS, clock_action, experiment_key, observe, trial_matches
@@ -106,6 +107,7 @@ class Campaign(BoardEditor):
         self.best = progress(self.path)
         self.drafts = Drafts(self.path.with_name("signal-drafts.json"))
         self.save_error = ""
+        self.pending_wins = {}
         self.time = 0
         self.ink = "Auto"
         self.number = None
@@ -158,6 +160,7 @@ class Campaign(BoardEditor):
         self.focus = next((i for i in route if i not in self.best), route[-1])
 
     def show_map(self):
+        retry_save(self)
         self.confirm_restart = False
         if self.number is not None and not self.won:
             self.drafts.save(self)
@@ -179,6 +182,7 @@ class Campaign(BoardEditor):
         self.choose(self.focus, restart=True)
 
     def choose(self, i, *, restart=False):
+        retry_save(self)
         self.confirm_restart = False
         self.focus = i
         if not self.unlocked(i):
@@ -555,17 +559,8 @@ class Campaign(BoardEditor):
         self.won = True
         self.mode = "win"
         self.win_started = self.time
-        self.best[self.number] = max(self.rating, self.best.get(self.number, 0))
         self.c.targets.clear()
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self.path.with_suffix(".tmp")
-            temp.write_text(json.dumps(self.best))
-            temp.replace(self.path)
-            self.drafts.save(self)
-            self.save_error = ""
-        except OSError:
-            self.save_error = "Progress is in memory. Could not write the save file."
+        record_win(self)
 
     def back(self):
         if self.mode in ("flow", "confirm"):
@@ -720,9 +715,24 @@ class Campaign(BoardEditor):
         self.mode = "map"
         self.c.targets.clear()
 
+    def retry_progress(self):
+        for game in (self, self.bay):
+            if game.save_error:
+                retry_save(game)
+            elif game.drafts.error:
+                game.drafts.flush()
+        if self.sandbox and self.sandbox.unsaved_edits:
+            self.sandbox.autosave()
+        self.c.targets.clear()
+
     def draw_map(self):
         c = self.c
-        c.text("SIGNAL ISLAND", 25, 23, 24, SUN, True)
+        if self.sandbox and self.sandbox.unsaved_edits:
+            c.button((18, 14, 316, 40), "Sandbox unsaved   ·   Retry save", self.retry_progress, SUN, INK)
+        elif any(game.save_error or game.drafts.error for game in (self, self.bay)):
+            c.button((18, 14, 316, 40), "Save incomplete   ·   Retry save", self.retry_progress, SUN, INK)
+        else:
+            c.text("SIGNAL ISLAND", 25, 23, 24, SUN, True)
         for j, name in enumerate(WORLDS):
             c.button(
                 (355 + 144 * j, 14, 138, 40),
@@ -1072,7 +1082,7 @@ class Campaign(BoardEditor):
             dancer_on_pier=self.guide == dancer.NAME,
         )
         victory_button(c, 356, "Map", self.show_map)
-        victory_button(c, 509, "Retry", partial(self.choose, self.number))
+        victory_button(c, 509, "Replay", partial(self.choose, self.number))
         caption = f"Level {self.number + 1}    >"
         action = partial(self.choose, self.number + 1)
         if final:

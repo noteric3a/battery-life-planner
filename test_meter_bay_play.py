@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from math import hypot, tau
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -285,6 +286,69 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(set(bay.drafts.entries), {1})
             self.click((1113, 680))
             self.assertEqual((bay.number, bay.session.red, bay.session.black), (1, pad("-"), None))
+
+    def test_failed_score_save_preserves_the_quiz_until_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 5), 3)))
+            bay = self.open_bay(directory)
+            self.click(STOPS[5])
+            self.click((1095, 657))
+            for steps, *_ in LAB_RUNS[4]:
+                for token in steps.split():
+                    self.click(point(pad(token)))
+                self.click(LOG_OR_NEXT)
+                self.click(LOG_OR_NEXT)
+            history = bay.session.history
+            saved = bay.drafts.path.read_bytes()
+            replace = Path.replace
+
+            def fail_score(path, target):
+                if target == bay.path:
+                    raise PermissionError
+                return replace(path, target)
+
+            with patch.object(Path, "replace", fail_score):
+                self.click((336, 420))
+                self.assertTrue(bay.save_error)
+                self.click((45, 325))
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+                self.assertEqual(bay.drafts.path.read_bytes(), saved)
+                bay = self.open_bay(directory)
+                self.click(STOPS[5])
+                self.assertEqual((bay.screen, bay.session.history, bay.rating), ("question", history, 2))
+                self.click((336, 420))
+            start = bay.win_started
+            self.click((870, 717))
+            self.assertFalse(bay.save_error)
+            self.assertEqual((bay.screen, bay.win_started), ("win", start))
+            bay = self.open_bay(directory)
+            self.assertEqual(bay.best[5], 2)
+            self.assertFalse(bay.drafts.entries)
+
+    def test_retry_draft_cleanup_does_not_rewrite_the_saved_score(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            for pos in (point(pad("+")), point(pad("-")), LOG_OR_NEXT):
+                self.click(pos)
+            replace = Path.replace
+            writes = []
+
+            def fail_cleanup(path, target):
+                writes.append(target)
+                if target == bay.drafts.path and len(writes) == 2:
+                    raise PermissionError
+                return replace(path, target)
+
+            with patch.object(Path, "replace", fail_cleanup):
+                self.click(LOG_OR_NEXT)
+                self.assertTrue(bay.save_error)
+                self.assertEqual(json.loads(bay.path.read_text()), {"1": 3})
+                self.click((870, 717))
+                self.assertFalse(bay.save_error)
+                self.assertEqual(writes, [bay.path, bay.drafts.path, bay.drafts.path])
+            self.assertFalse(self.open_bay(directory).drafts.entries)
 
     def test_filter_lab_freeze_question_and_hint_cost_survive_restart(self):
         with tempfile.TemporaryDirectory() as directory:

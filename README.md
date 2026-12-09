@@ -71,7 +71,9 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Resume a build.** The tutorial, main levels and optional pier labs each keep their unfinished circuit in `results/signal-drafts.json`. Look for the green play arrow on the map. Choose **Resume build** to return with your parts, jumpers, hints and completed checks intact. Undo history starts fresh when you reopen a saved build. Winning clears that stop’s draft. To reset an unfinished build, select **Start over** on the map and confirm. Your best score stays saved.
 
-**Victory screen.** Your score saves before the stars land. Choose Map, Retry, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
+**Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
+
+**If a save fails**, keep the game open and choose **Retry save** on the victory screen, in Sandbox or at the top left of any map. A new unlock works immediately in this session. The game keeps your completed circuit or logged readings until it saves your score. If you close the game before saving, reopen the last saved draft and finish it again.
 
 The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Trainer gates have internal power, and controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
 

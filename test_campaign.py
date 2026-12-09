@@ -1362,6 +1362,71 @@ class CampaignChecks(unittest.TestCase):
             self.click((60, 34))
             self.assertEqual((g.mode, g.world), ("map", world))
 
+    def test_retry_level_five_save_after_visiting_sandbox_keeps_the_build_and_unlock(self):
+        self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
+        g = self.reopen_island()
+        self.click(STOPS[5])
+        self.skip_intro()
+        self.place_wires(5)
+        saved_board = g.drafts.path.read_bytes()
+        with patch.object(Path, "replace", side_effect=PermissionError):
+            self.check_circuit()
+            self.assertTrue(g.save_error)
+            self.assertTrue(g.sandbox_unlocked)
+            self.click((870, 717))
+            self.assertEqual(g.mode, "win")
+            self.assertNotIn(5, progress(g.path))
+            self.assertEqual(saved_board, g.drafts.path.read_bytes())
+            self.click((610, 666))
+            self.assertEqual(g.mode, "sandbox")
+        self.click(sandbox_library.card("red").center)
+        self.click(block(0).center)
+        self.click((60, 34))
+        self.assertEqual(g.mode, "map")
+        self.click((160, 34))
+        self.assertFalse(g.save_error)
+        self.assertEqual(progress(g.path)[5], 3)
+        g = self.reopen_island()
+        self.assertEqual(g.focus, 6)
+        self.assertNotIn(5, g.drafts.boards)
+        self.click((990, 34))
+        self.assertEqual(g.sandbox.keys, ["red"])
+
+    def test_next_win_retires_only_unchanged_drafts_after_a_failed_save(self):
+        g = self.g
+        g.best = {0: 0}
+        g.begin(1)
+        self.place_wires(1)
+        replace = Path.replace
+
+        def fail_score(path, target):
+            if target == g.path:
+                raise PermissionError
+            return replace(path, target)
+
+        with patch.object(Path, "replace", fail_score):
+            self.check_circuit()
+            self.click((790, 618))
+            self.skip_intro()
+            self.place_wires(2)
+            self.check_circuit()
+            self.click((420, 618))
+            self.click(STOPS[1])
+            self.click((1080, 485))
+            self.assertEqual(g.hints, 1)
+            self.click((1140, 50))
+            self.click((57, 37))
+            self.assertEqual(set(g.drafts.boards), {1, 2})
+        self.click(STOPS[3])
+        self.skip_intro()
+        self.place_wires(3)
+        self.demonstrate()
+        self.check_circuit()
+        g = self.reopen_island()
+        self.assertEqual(g.best, {0: 0, 1: 3, 2: 3, 3: 3})
+        self.assertEqual(set(g.drafts.boards), {1})
+        self.assertEqual(g.drafts.boards[1]["hints"], 1)
+
     def test_sandbox_level_five_starter_measures_swaps_and_leaves_other_builds_alone(self):
         s = self.open_sandbox()
         progress_before = self.g.path.read_bytes()
@@ -1820,12 +1885,44 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.tips, [])
         self.assertTrue(g.ready)
 
+    def test_sandbox_retry_from_board_or_map_preserves_live_measurements_and_history(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        original = s.path.read_bytes()
+        for from_map in (False, True):
+            with patch("sandbox_save.save", side_effect=PermissionError):
+                self.click(sandbox_library.card("r220" if from_map else "r680").center)
+                self.click(block(2).center)
+                self.assertEqual(s.manual_reading, "3.00 V" if from_map else "1.63 V")
+                self.assertTrue(s.unsaved_edits)
+                if from_map:
+                    self.click((60, 34))
+                    self.click((850, 35))
+                self.assertEqual(s.path.read_bytes(), original)
+            state, history = s.snapshot(), len(s.past)
+            retry = (160, 34) if from_map else (832, 748)
+            self.app.draw()
+            self.assertTrue(any(rect.collidepoint(retry) for rect, _ in s.c.targets))
+            self.click(retry)
+            self.assertFalse(s.unsaved_edits)
+            if not from_map:
+                self.assertEqual(s.manual_reading, "1.63 V")
+            self.assertEqual((s.snapshot(), len(s.past)), (state, history))
+            self.assertNotEqual(s.path.read_bytes(), original)
+            original = s.path.read_bytes()
+        g = self.reopen_island()
+        self.click((990, 34))
+        self.assertEqual(g.sandbox.snapshot(), state)
+
     def test_sandbox_unreadable_build_is_kept_until_a_real_edit(self):
         path = self.g.path.with_name("sandbox.json")
         damaged = b'{"keys": ["red"],"slots": [\xff'
         path.write_bytes(damaged)
         s = self.open_sandbox()
         self.assertTrue(s.save_error)
+        self.assertFalse(s.unsaved_edits)
+        self.g.retry_progress()
+        self.assertEqual(path.read_bytes(), damaged)
         self.click((495, 35))
         self.click(point(s.pins["+"]))
         self.click(point(s.pins["-"]))

@@ -25,6 +25,7 @@ from island_art import (
     wrap,
 )
 from island_board import BOARD, address, point
+from island_progress import record_win, retry_save
 from island_pulse import spark
 from island_scenery import BAY, dock_view, lesson_frame, pennant, seascape
 from island_victory import REVEAL, draw_victory, victory_button
@@ -58,6 +59,7 @@ class MeterBay:
         self.number = None
         self.screen = "bench"
         self.save_error = ""
+        self.pending_wins = {}
 
     @property
     def current(self):
@@ -80,11 +82,13 @@ class MeterBay:
         draw_bay_map(self.c, LABS, self.best, self.focus, self.current, resume, self.choose, self.game.now)
 
     def leave(self):
+        retry_save(self)
         self.session.cancel_move()
         self.game.mode = "map"
         self.game.visit(3)
 
     def choose(self, n):
+        retry_save(self)
         self.focus = n
         if n > self.current:
             return
@@ -100,17 +104,9 @@ class MeterBay:
         self.screen = "win"
         self.win_started = self.time
         self.focus = self.number
-        self.best[self.number] = max(self.rating, self.best.get(self.number, 0))
         if self.number < len(LABS):
             self.focus += 1
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self.path.with_suffix(".tmp")
-            temp.write_text(json.dumps(self.best))
-            temp.replace(self.path)
-            self.save_error = ""
-        except OSError:
-            self.save_error = "Progress is in memory. Could not write the save file."
+        record_win(self)
 
     def next_action(self):
         s = self.session
@@ -161,7 +157,7 @@ class MeterBay:
 
     def event(self, event):
         self._handle_event(event)
-        if event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
+        if self.screen != "win" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
             self.drafts.save(self.session, self.screen)
 
     def _handle_event(self, event):
@@ -426,7 +422,7 @@ class MeterBay:
             readings=len(s.history),
         )
         victory_button(self.c, 356, "Map", self.leave)
-        victory_button(self.c, 509, "Retry", partial(self.choose, n))
+        victory_button(self.c, 509, "Replay", partial(self.choose, n))
         if n == len(LABS):
             victory_button(self.c, 662, "Finish Meter Bay", self.leave, primary=True)
         else:

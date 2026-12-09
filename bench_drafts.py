@@ -3,6 +3,7 @@
 import json
 
 from bench_session import MODE_NAMES, SCALES, Experiment
+from island_progress import write_progress
 from wiring import valid_hole
 
 
@@ -105,11 +106,7 @@ class LabDrafts:
             self.entries[s.number] = record
         else:
             self.entries.pop(s.number, None)
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self.path.with_suffix(".tmp")
-            temp.write_text(json.dumps(self.entries), encoding="utf-8")
-            temp.replace(self.path)
-            self.error = False
-        except OSError:
-            self.error = True
+        self.flush()
+
+    def flush(self):
+        self.error = not write_progress(self.path, self.entries)

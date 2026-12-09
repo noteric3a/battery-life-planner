@@ -5,6 +5,7 @@ import json
 from island_circuit import SLOTS
 from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from island_meter import PROBES
+from island_progress import write_progress
 from island_trials import TRIALS
 from wiring import WIRE_COLORS, normalized_wire, valid_hole
 
@@ -140,6 +141,13 @@ def restore_practice(g, data):
 
 
 class Drafts:
+    @property
+    def entries(self):
+        return self.boards
+
+    def flush(self):
+        self.error = not write_progress(self.path, self.boards)
+
     def __init__(self, path):
         self.path = path
         self.error = False
@@ -173,14 +181,7 @@ class Drafts:
         self.boards.pop(i, None)
         if data:
             self.boards[i] = data
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self.path.with_suffix(".tmp")
-            temp.write_text(json.dumps(self.boards))
-            temp.replace(self.path)
-            self.error = False
-        except OSError:
-            self.error = True
+        self.flush()
 
     def restore(self, g):
         data = self.boards.get(g.number)

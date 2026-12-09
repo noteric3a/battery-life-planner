@@ -135,6 +135,11 @@ class Sandbox(BoardEditor):
     def empty(self):
         return not self.keys and not self.wires and self.pages == 1
 
+    @property
+    def unsaved_edits(self):
+        # Simply opening an unreadable file must never replace it with the blank fallback.
+        return bool(self.save_error) and (not self.needs_backup or self.saved != self.snapshot())
+
     def snapshot(self):
         return {
             "keys": self.keys.copy(),
@@ -169,7 +174,7 @@ class Sandbox(BoardEditor):
             self.saved = state
             self.save_error = ""
         except OSError:
-            self.save_error = "Autosave failed. Keep this window open to preserve your edits."
+            self.save_error = "Your changes aren't saved. Retry before closing the game."
 
     def record(self, *, replacement=False):
         self.past.append((self.snapshot(), replacement))
@@ -652,9 +657,8 @@ class Sandbox(BoardEditor):
                 c.button((694, 90, 212, 41), "Try Level 5 divider", self.try_divider, MINT, INK)
                 wrap(c, tip, (142, 88, 541, 52), 17, WHITE, 4)
             else:
-                wrap(
-                    c, self.save_error or tip, (142, 88, 762, 52), 17, RED if self.save_error else WHITE, 4
-                )
+                warning = self.save_error if self.needs_backup and not self.unsaved_edits else ""
+                wrap(c, warning or tip, (142, 88, 762, 52), 17, RED if warning else WHITE, 4)
         hover_target = board.target_at(self, self.pointer)
         board.draw_board(self, (), hover_target, inventory_hover=False)
         for i in self.swap_targets():
@@ -707,9 +711,18 @@ class Sandbox(BoardEditor):
             )
         else:
             note = "Right-click to remove a part or wire.  + adds a board."
-        c.text(
-            note, 327, 739, 16, RED if self.circuit.short or self.circuit.bare_leds else WHITE, width=578
-        )
+        if playing and self.unsaved_edits:
+            c.text("Retry before closing the game.", 327, 739, 16, RED)
+            c.button((757, 731, 150, 34), "Retry save", self.autosave, SUN, INK)
+        else:
+            c.text(
+                note,
+                327,
+                739,
+                16,
+                RED if self.circuit.short or self.circuit.bare_leds else WHITE,
+                width=578,
+            )
         draw_library(self)
         if not flowing:
             self.view.draw(c.screen)
