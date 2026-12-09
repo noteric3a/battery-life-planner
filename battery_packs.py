@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 
+from calculations import battery_current_ma, nominal_energy_wh, peak_current_ma, power, total_power
 from power_model import Supply, estimate, estimate_runtime
 from wiring import BATTERIES
 
@@ -17,12 +18,12 @@ def assess(pack, case):
     supply = Supply(pack["capacity_mah"], pack["battery_v"], case.supply.rail_v, case.supply.efficiency)
     _, hours = estimate_runtime(supply, case.load_w)
     # Allow simultaneous active loads, using sleep for a schedule that never wakes.
-    peak_mw = sum(
-        max(p.active_ma if p.duty > 0 else 0, p.sleep_ma if p.duty < 1 else 0) * (p.rail_v or supply.rail_v)
+    peak_mw = total_power(
+        power(peak_current_ma(p.active_ma, p.sleep_ma, p.duty), p.rail_v or supply.rail_v)
         for p in case.components
     )
     peak = (
-        peak_mw / (supply.efficiency * pack["cutoff_v"])
+        battery_current_ma(peak_mw, pack["cutoff_v"], supply.efficiency)
         if pack.get("cutoff_v") and pack.get("continuous_ma")
         else None
     )
@@ -63,7 +64,7 @@ def compare_batteries(supply, parts, target):
     name, pack = min(
         eligible,
         key=lambda item: (
-            item[1]["capacity_mah"] * item[1]["battery_v"],
+            nominal_energy_wh(item[1]["capacity_mah"], item[1]["battery_v"]),
             item[0] != pack_name(supply),
             item[0],
         ),

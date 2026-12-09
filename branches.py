@@ -3,6 +3,14 @@
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
+from calculations import (
+    ohms_law_current_ma,
+    series_resistance_ohms,
+    series_voltage_drop_v,
+    voltage_divider_v,
+    voltage_headroom_v,
+)
+
 LEDS = {"led", "green_led"}
 DISCRETE = LEDS | {"resistor"}
 
@@ -17,13 +25,16 @@ class Branch:
 
     def loads(self, board, voltage):
         profiles = [board[r].profile for r in self.leds]
-        if self.forward_v >= voltage:
+        headroom = voltage_headroom_v(voltage, self.forward_v)
+        if headroom <= 0:
             raise ValueError(
                 f"{', '.join(self.leds)} need more than {self.forward_v:g} V together. "
                 f"The driver supplies {voltage:g} V. Use separate branches or a suitable supply."
             )
-        headroom = voltage - self.forward_v
-        active = headroom * 1000 / self.resistance if self.resistance else min(p.active_ma for p in profiles)
+        if self.resistance:
+            active = ohms_law_current_ma(headroom, self.resistance)
+        else:
+            active = min(p.active_ma for p in profiles)
         sleep = min((p.sleep_ma for p in profiles), default=0)
         duties = [p.duty for p in profiles]
         duty = min(duties, default=1)
@@ -33,9 +44,10 @@ class Branch:
             p = socket.profile
             drop = p.forward_v or 1.9
             if p.art == "resistor":
-                drop = headroom * p.ohms / self.resistance
+                drop = voltage_divider_v(headroom, p.ohms, self.resistance)
             if not self.resistance and ref == self.leds[0]:
-                drop += headroom  # Include the implicit current limiter's dissipation.
+                # Attribute the implicit current limiter's voltage drop to the first LED.
+                drop = series_voltage_drop_v((drop, headroom))
             component = p.component(f"{ref} {socket.label}")
             loads[ref] = replace(component, active_ma=active, sleep_ma=sleep, duty=duty, rail_v=drop)
         return loads
@@ -65,8 +77,8 @@ def resolve_branches(board, nets):
             if any(sign < 0 for r, _, sign in path if r in leds):
                 continue
             refs = tuple(r for r, _, _ in path)
-            resistance = sum(board[r].profile.ohms for r in refs)
-            vf = sum(board[r].profile.forward_v or 1.9 for r in leds)
+            resistance = series_resistance_ohms(board[r].profile.ohms for r in refs)
+            vf = series_voltage_drop_v(board[r].profile.forward_v or 1.9 for r in leds)
             branches.append(Branch(start, refs, leds, resistance, vf))
             used.update(refs)
     return branches, used

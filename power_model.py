@@ -4,7 +4,17 @@ AI assistance: OpenAI Codex helped implement the battery model and workbench.
 """
 
 from dataclasses import dataclass
-from math import inf, isfinite
+from math import isfinite
+
+from calculations import (
+    average_current_ma,
+    milliamps_to_amps,
+    power,
+    remaining_energy_wh,
+    runtime_hours,
+    total_power,
+    usable_energy_wh,
+)
 
 
 def positive(label, value):
@@ -31,7 +41,7 @@ class Component:
             positive("Component rail voltage", self.rail_v)
 
     def average_ma(self):
-        return self.active_ma * self.duty + self.sleep_ma * (1 - self.duty)
+        return average_current_ma(self.active_ma, self.sleep_ma, self.duty)
 
 
 @dataclass(frozen=True)
@@ -63,23 +73,26 @@ class Estimate:
     fit_status: str = ""
 
     def remaining_wh(self, hours):
-        return max(0.0, self.usable_wh - self.load_w * hours)
+        return remaining_energy_wh(self.usable_wh, self.load_w, hours)
 
 
 def calculate_power(components, rail_v):
     """Average power of each load at its input rail in watts."""
-    return {p.name: p.average_ma() / 1000 * (p.rail_v or rail_v) for p in components}
+    powers = {}
+    for part in components:
+        current_a = milliamps_to_amps(part.average_ma())
+        powers[part.name] = power(current_a, part.rail_v or rail_v)
+    return powers
 
 
 def estimate_runtime(supply, load_w):
-    usable_wh = supply.capacity_mah / 1000 * supply.battery_v * supply.efficiency
+    usable_wh = usable_energy_wh(supply.capacity_mah, supply.battery_v, supply.efficiency)
     positive("Usable energy", usable_wh)
     if not isfinite(load_w) or load_w < 0:
         raise ValueError("Load power is outside the supported range.")
-    if load_w == 0:
-        return usable_wh, inf
-    hours = usable_wh / load_w
-    positive("Runtime", hours)
+    hours = runtime_hours(usable_wh, load_w)
+    if load_w > 0:
+        positive("Runtime", hours)
     return usable_wh, hours
 
 
@@ -93,7 +106,7 @@ def estimate(name, supply, components, target_h):
     for part in components:
         part.validate()
     powers = calculate_power(components, supply.rail_v)
-    load_w = sum(powers.values())
+    load_w = total_power(powers.values())
     usable_wh, hours = estimate_runtime(supply, load_w)
     return Estimate(name, supply, components, powers, load_w, usable_wh, hours, target_h)
 

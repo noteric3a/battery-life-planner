@@ -5,6 +5,7 @@ import webbrowser
 import pygame as pg
 
 from battery_packs import assess, pack_name, packs_for
+from calculations import nominal_energy_wh, watts_to_milliwatts
 from charts import runtime_text
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, info_button
 
@@ -108,8 +109,9 @@ def draw_batteries(app):
         caption = f"{pack['model']}  ·  {pack['description']}"
     c.text(caption, 340, 232, 16, MUTED)
     draw_pack(c, (333, 258, 360, 266), pack, name)
+    energy_wh = nominal_energy_wh(pack["capacity_mah"], pack["battery_v"])
     c.text(
-        f"{pack['battery_v']:g} V nominal    ·    {pack['capacity_mah'] * pack['battery_v'] / 1000:g} Wh",
+        f"{pack['battery_v']:g} V nominal    ·    {energy_wh:g} Wh",
         340,
         540,
         18,
@@ -139,7 +141,7 @@ def draw_batteries(app):
     peak = f"{fit.peak_ma:.1f} mA" if fit.peak_ma is not None else "Needs cell cutoff voltage"
     c.text(f"Peak pack draw at cutoff    {peak}", 750, 432, 15)
     c.text(f"Rated continuous discharge    {current}", 750, 461, 15)
-    c.text(f"Average circuit load    {case.load_w * 1000:.2f} mW", 750, 490, 15)
+    c.text(f"Average circuit load    {watts_to_milliwatts(case.load_w):.2f} mW", 750, 490, 15)
     c.text(f"Conversion efficiency    {case.supply.efficiency:.0%}", 750, 519, 15)
     statuses = {assess(p, case).status for p in packs.values()}
     message = "Use external power or a larger, suitably rated pack."
