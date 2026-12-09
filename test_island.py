@@ -91,6 +91,39 @@ class IslandChecks(unittest.TestCase):
         self.assertIn("target", Circuit(LESSONS[16], pins, wrong).error)
         self.assertIn("outputs", Circuit(LESSONS[16], pins, wrong + [(pins["A"], pins["B"])]).error)
 
+    def test_logic_loop_points_inside_feedback_instead_of_at_a_downstream_gate(self):
+        for n, plan, driver, pin in (
+            (7, "N N1, N L, K R1, R2 -", "N", "N1"),
+            (9, "O T1, T O1, A O2, B T2, T L, K R1, R2 -", "T", "O1"),
+            (9, "O T1, T O1, A O2, B T2, O L, K R1, R2 -", "O", "T1"),
+            (9, "T O1 T1, A O2, B T2, O L, K R1, R2 -", "T", "T1"),
+        ):
+            with self.subTest(plan=plan):
+                lesson = LESSONS[n]
+                pins = pin_holes(lesson, range(len(lesson.modules)))
+                circuit = Circuit(lesson, pins, build(pins, plan, alternate=True))
+                self.assertIn("Logic loop", circuit.error)
+                self.assertNotIn("flip-flop", circuit.error)
+                self.assertEqual(circuit.fault_hole, pins[pin])
+                self.assertIn(f"{driver} from {pin}", circuit.error)
+
+    def test_unused_logic_button_and_tied_inputs_preserve_the_failed_truth_row(self):
+        lesson = LESSONS[8]
+        pins = pin_holes(lesson, (13, 0, 7, 3))
+        for plan, unused, row in (
+            ("A P1 P2", "B", "A=1, B=0"),
+            ("B P1 P2", "A", "A=0, B=1"),
+            ("A P1, + P2", "B", "A=1, B=0"),
+        ):
+            with self.subTest(plan=plan):
+                wires = build(pins, plan + ", P L, K R1, R2 -", alternate=True)
+                circuit = Circuit(lesson, pins, wires)
+                self.assertEqual(circuit.fault_hole, pins[unused])
+                self.assertIn(f"{unused} is unused", circuit.error)
+                self.assertIn(row, circuit.error)
+                self.assertIn("L=1 (target 0)", circuit.error)
+                self.assertEqual("P1 and P2" in circuit.error, "+" not in plan)
+
     def test_equivalent_circuits_and_bypass(self):
         for i, plan in (
             (2, "+ A, K R2, R1 S2, S1 -"),

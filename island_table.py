@@ -29,7 +29,9 @@ def draw_table(g):
         c.text("Separate the marked connections to test your inputs.", 237, top + 168, 16, FOAM)
         return
 
-    if memory:
+    if g.number == 13:
+        note = "Choose a row to try it. Read L1 then L0. Binary 01 is one crate and 10 is two."
+    elif memory:
         note = "Q holds the stored bits. Press Tick on the board to copy D into Q."
     else:
         note = "Choose a row to try those buttons on your board. 0 means off and 1 means on."

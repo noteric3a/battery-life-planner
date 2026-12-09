@@ -378,6 +378,44 @@ class Circuit:
                     return next(p for p in part.pins if self.nodes[p] == other)
         return led.pins[0]
 
+    def logic_loop(self, output, levels):
+        """Follow unknown gate inputs upstream until an output repeats.
+
+        Power and undriven inputs have already been checked. Each remaining
+        unknown comes from another unresolved gate, possibly the same gate.
+        """
+        gates = {m.pins[-1]: m for m in self.blocks}
+        seen = set()
+        while output not in seen:
+            seen.add(output)
+            pin = next(p for p in gates[output].pins[:-1] if p not in levels)
+            output = self.sources[self.nodes[pin]]
+        return self.pin_error(
+            pin, f"Logic loop. Disconnect {output} from {pin} and drive {pin} from a separate source."
+        )
+
+    def wrong_row(self, row, needed):
+        pin, actual, target = row.first_difference(self.lesson.outputs)
+        names = self.lesson.inputs.split()
+        inputs = ", ".join(f"{p}={bit}" for p, bit in zip(names, row.inputs))
+        for button in names:
+            if button.startswith("Q") or self.nodes[button] in needed:
+                continue
+            advice = "Connect it to an input."
+            for gate in self.blocks:
+                if len(gate.pins) != 3:
+                    continue
+                a, b, _ = gate.pins
+                if self.nodes[a] == self.nodes[b]:
+                    advice = f"Give {a} and {b} separate signals."
+                    break
+            return self.pin_error(
+                button, f"{inputs} gives {pin}={actual} (target {target}). {button} is unused. {advice}"
+            )
+        return self.pin_error(
+            pin, f"With {inputs}, {pin} reads {actual}. Its target is {target}. Check the signal order."
+        )
+
     def check_logic(self):
         for p, rail in (("V", "+"), ("G", "-")):
             if p in self.nodes and self.nodes[p] != self.nodes[rail]:
@@ -411,6 +449,13 @@ class Circuit:
                     f"{led.pins[0]} needs an output, its own series resistor and a return to minus.",
                 )
             needed.add(source)
+        # Start at the LED or memory input so breaking a loop preserves the path to the load.
+        # Gate inputs must all be known regardless of the selected truth-table row.
+        levels = self.rows[0].levels
+        for gate in self.blocks:
+            output = gate.pins[-1]
+            if self.nodes[output] in needed and output not in levels:
+                return self.logic_loop(output, levels)
         # A direct button-to-LED wire cannot substitute for the required MCU.
         for _ in self.blocks:
             for m in self.blocks:
@@ -421,18 +466,8 @@ class Circuit:
                 pin = m.pins[-1]
                 return self.pin_error(pin, f"{m.label} is bypassed. Use its output {pin} in your circuit.")
         for row in self.rows:
-            for pin in logic_pins:
-                if pin not in row.levels:
-                    return self.pin_error(
-                        pin, "Logic loop. Route feedback through a flip-flop so it has a stored value."
-                    )
             if not row.passed:
-                pin, actual, target = row.first_difference(self.lesson.outputs)
-                inputs = ", ".join(f"{p}={bit}" for p, bit in zip(self.lesson.inputs.split(), row.inputs))
-                return self.pin_error(
-                    pin,
-                    f"With {inputs}, {pin} reads {actual}. Its target is {target}. Check the signal order.",
-                )
+                return self.wrong_row(row, needed)
         return ""
 
     def evaluate(self, inputs, target):

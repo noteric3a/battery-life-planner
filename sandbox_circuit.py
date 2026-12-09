@@ -121,7 +121,7 @@ class SandboxCircuit(Circuit):
         for gate in self.blocks:
             output = gate.pins[-1]
             if output not in reading.levels:
-                return self.pin_error(output, f"Logic loop at {output}. Break the feedback path.")
+                return self.logic_loop(output, reading.levels)
         # A dark LED on a logic output may be intentional. Diagnose reversed
         # polarity only on a branch tied to the fixed supply rails.
         for lamp in self.parts:

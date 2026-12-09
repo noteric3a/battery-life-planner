@@ -272,7 +272,7 @@ LESSONS = (
     ),
     digital(
         "Storm veto",
-        "A or B requests launch. C must block every launch. L means launch.",
+        "Light L when A or B requests a launch, unless the storm sensor C is on.",
         "The storm sensor C takes priority, even when both captains request launch.",
         "Make a request with OR. Invert C to get a safe-weather signal. Both must be true.",
         "A and B feed OR. C feeds NOT. O and N feed AND. Wire P to L, K to R1 and R2 to the top − rail.",
@@ -283,14 +283,14 @@ LESSONS = (
     ),
     digital(
         "Cargo count",
-        "Build a half adder. L0 is the sum bit and L1 is the carry bit for A + B.",
+        "Add A and B. Light L0 for one crate or L1 for two. With no crates, both lights stay off.",
         "Count the crates in binary. One crate lights L0. Two light only L1. Each button can feed two gates.",
         "XOR finds the odd count. AND finds the carry. Branch each input to both gates.",
         "A feeds X1 and P1. B feeds X2 and P2. Wire X to L0 and P to L1. Connect K0 to R1, K1 to U1, then R2 and U2 to minus.",
         (buttons, xor, both, *lights),
         "A B",
-        "L0 L1",
-        "00 10 10 01",
+        "L1 L0",
+        "00 01 01 10",
     ),
     digital(
         "Choose a route",

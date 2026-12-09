@@ -940,6 +940,9 @@ class Campaign(BoardEditor):
                 pin, value, target = row.first_difference(self.level.outputs)
                 text = f"{pin}={value}   •   Target {target}"
                 color = GOLD
+            elif self.number == 13:
+                count = int(row.actual, 2)
+                text = f"L1 L0 = {row.actual}    •    {count} {'crate' if count == 1 else 'crates'}"
             elif "Q0" in self.bits:
                 label = "Count" if "Q1" in self.bits else "Bit"
                 text = f"{label} now {self.memory_value(self.bits)}   •   Next tick {self.memory_value(row.levels, 'D')}"
@@ -952,7 +955,12 @@ class Campaign(BoardEditor):
             c.button((940, 712, 322, 51), "Record setting", self.inputs_changed, GOLD, INK)
             return
         if self.ready:
-            center(c, "Press Enter to test your circuit", (1101, 738), 16, FOAM)
+            tip = (
+                "Trials complete  •  Enter to check"
+                if self.number in TRIALS
+                else "Press Enter to test your circuit"
+            )
+            center(c, tip, (1101, 738), 16, FOAM)
             return
         if step:
             if step.number in (3, 4):

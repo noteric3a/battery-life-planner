@@ -100,9 +100,9 @@ class FaultTargets(unittest.TestCase):
         swapped = "A X1 P1, B X2 P2, X L1, P L0, K0 R1, R2 -, K1 U1, U2 -"
         circuit = Circuit(level, pins, build(pins, swapped))
         self.assertIn("A=0, B=1", circuit.error)
-        self.assertIn("L0 reads 0", circuit.error)
-        self.assertIn("target is 1", circuit.error)
-        self.assertEqual(circuit.fault_hole, pins["L0"])
+        self.assertIn("L1 reads 1", circuit.error)
+        self.assertIn("target is 0", circuit.error)
+        self.assertEqual(circuit.fault_hole, pins["L1"])
 
     def test_open_path_and_repairs(self):
         for index, level in enumerate(ALL_LEVELS):

@@ -149,6 +149,23 @@ GATE_STEPS = {
         ("11", "Turn on B too. AND is now 1. What does NOT do?"),
         ("01", "Turn A off. Watch the inverted result."),
     ),
+    12: (
+        ("100", "Turn on A to request a launch in clear weather."),
+        ("101", "Keep A on. Turn on storm sensor C. Can the boat leave?"),
+        ("111", "Add a request from B. Can two captains override the storm?"),
+        ("110", "Clear the storm by turning off C. Watch the final AND gate."),
+    ),
+    13: (
+        ("10", "Load one crate with A. Which light shows one?"),
+        ("11", "Add a second crate with B. Watch the carry light L1."),
+        ("01", "Unload A. Which gate detects the one remaining crate?"),
+    ),
+    14: (
+        ("100", "Turn A on. With C off, the selector listens to A."),
+        ("101", "Turn C on to select B. Does A still reach the lamp?"),
+        ("111", "Turn on B. Follow the lower path through the gates."),
+        ("011", "Switch A off. Does it matter while B is selected?"),
+    ),
 }
 
 
@@ -289,7 +306,103 @@ def lamp(c, x, y, on, flash, *, dim=False):
     pg.draw.circle(c.screen, WHITE if on else MUTED, (x - 5, y - 6), 4)
 
 
+def combined_gates(c, demo, phase):
+    """Follow one example through the gates. Dots are branches, gaps are crossings."""
+    bits, result = demo.bits, demo.result
+    a, b = bits["A"], bits["B"]
+
+    def lead(bit, start, end, *path):
+        color = YELLOW if bit else CYAN
+        pg.draw.lines(c.screen, DEEP, False, path, 8)
+        pg.draw.lines(c.screen, color, False, path, 2)
+        pulse(c.screen, path, (phase - start) / (end - start), color, steady=c.reduced_motion, radius=5)
+
+    def branch(x, y, bit):
+        pg.draw.circle(c.screen, YELLOW if bit else CYAN, (x, y), 5)
+
+    def gate(name, x, y, w, h):
+        c.box((x, y, w, h), SEA, FOAM)
+        center(c, name, (x + w // 2, y + h // 2), 16, WHITE)
+
+    def output(pin, x, y, role=""):
+        value = result[pin]
+        lamp(c, x, y, value, phase >= 0.93)
+        color = YELLOW if value else CYAN
+        location = (x, y + 44) if demo.index == 14 else (x + 69, y - 10 if role else y)
+        center(c, f"{pin} = {value}", location, 17, color)
+        if role:
+            center(c, role, (x + 69, y + 12), 15, FOAM)
+
+    for j, (pin, value) in enumerate(bits.items()):
+        row = 409 + (2 * j - len(bits) + 1) * 26
+        c.button(
+            (593, row - 20, 116, 40),
+            f"{pin}     {value}",
+            partial(demo.toggle, pin),
+            MINT if value else TILE,
+            INK if value else WHITE,
+        )
+
+    if demo.index == 13:
+        # Each button fans out to both gates, with no join where B crosses A.
+        lead(a, 0, 0.16, (709, 383), (750, 383))
+        lead(a, 0.16, 0.46, (750, 383), (750, 352), (835, 352))
+        lead(a, 0.16, 0.46, (750, 383), (750, 407), (812, 407), (812, 429), (835, 429))
+        lead(b, 0, 0.16, (709, 435), (786, 435))
+        lead(b, 0.16, 0.46, (786, 435), (786, 386), (835, 386))
+        lead(b, 0.16, 0.46, (786, 435), (786, 466), (835, 466))
+        branch(750, 383, a)
+        branch(786, 435, b)
+        for name, pin, role, row in (("AND", "L1", "Carry", 369), ("XOR", "L0", "Ones", 448)):
+            gate(name, 835, row - 30, 79, 60)
+            lead(result[pin], 0.51, 0.91, (914, row), (960, row))
+            output(pin, 984, row, role)
+        hi, lo = result["L1"], result["L0"]
+        note = f"Binary {hi}{lo}    •    {hi} × 2 + {lo} × 1 = {hi * 2 + lo}"
+    elif demo.index == 12:
+        storm = bits["C"]
+        request, safe = a | b, 1 - storm
+        lead(a, 0, 0.26, (709, 357), (758, 357))
+        lead(b, 0, 0.26, (709, 409), (758, 409))
+        lead(storm, 0, 0.26, (709, 461), (758, 461))
+        gate("OR", 758, 344, 74, 78)
+        gate("NOT", 758, 439, 74, 44)
+        for value, row in ((request, 383), (safe, 461)):
+            lead(value, 0.31, 0.59, (832, row), (902, row))
+            center(c, str(value), (867, row - 16), 16, YELLOW if value else CYAN)
+        gate("AND", 902, 365, 70, 111)
+        lead(result["L"], 0.65, 0.91, (972, 420), (1006, 420))
+        output("L", 1030, 420)
+        note = f"Request {request}    •    Safe weather {safe}    •    " + (
+            "Launch!" if result["L"] else "Stay docked"
+        )
+    else:
+        select = bits["C"]
+        lead(a, 0, 0.42, (709, 357), (845, 357))
+        lead(b, 0, 0.42, (709, 409), (778, 409), (778, 426), (845, 426))
+        lead(select, 0, 0.08, (709, 461), (730, 461))
+        lead(select, 0.08, 0.42, (730, 461), (845, 461))
+        lead(select, 0.08, 0.26, (730, 461), (730, 383), (753, 383))
+        branch(730, 461, select)
+        gate("NOT", 753, 366, 58, 34)
+        lead(1 - select, 0.29, 0.42, (811, 383), (845, 383))
+        for value, row in ((a & (1 - select), 370), (b & select, 444)):
+            gate("AND", 845, row - 30, 60, 60)
+            lead(value, 0.48, 0.68, (905, row), (951, row))
+            center(c, str(value), (928, row - 15), 16, YELLOW if value else CYAN)
+        gate("OR", 951, 356, 52, 103)
+        lead(result["L"], 0.73, 0.91, (1003, 407), (1030, 407))
+        output("L", 1054, 407)
+        channel = "B" if select else "A"
+        note = f"C is {select}. Only {channel} gets through, so L copies {channel} = {bits[channel]}."
+    center(c, note, (848, 519), 16, FOAM)
+
+
 def digital_demo(c, demo, n, phase):
+    if n in (12, 13, 14):
+        combined_gates(c, demo, phase)
+        return
+
     def signal(x1, x2, row, bit, start, end):
         color = YELLOW if bit else CYAN
         pg.draw.line(c.screen, color, (x1, row), (x2, row), 2)
@@ -388,9 +501,7 @@ def digital_demo(c, demo, n, phase):
         present, future = ("Q1 Q0", "D1 D0") if n == 20 else ("Q0", "D0")
         center(c, f"{present} = {now}     Next   {future} = {after}", (908, 518), 16, FOAM)
         return
-    if n == 13:
-        note = f"Binary {data['L1']}{data['L0']}    •    {data['L1']} × 2 + {data['L0']} × 1 = {data['L1'] * 2 + data['L0']}"
-    elif n == 7:
+    if n == 7:
         note = f"A is {demo.bits['A']}. NOT flips it, so L is {data['L']}."
     elif n == 8:
         note = (
@@ -709,6 +820,7 @@ def draw_datasheet(game):
     c.text(f"SI-{game.number:02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back", game.back)
     c.text(TOPICS[game.number][0], 97, 81, 28, PRINT)
+    wrap(c, level.goal, (478, 85, 704, 40), 16, PRINT, 2)
     c.box((98, 128, 1084, 2), RUBY)
     c.text("1    Pin functions", 98, 145, 15, RUBY, True)
     c.text("Click a row to see its pinout", 481, 145, 15, PRINT)
@@ -736,8 +848,6 @@ def draw_datasheet(game):
     c.text("2    Pin demo   ·   practice only", 98, end + 23, 15, RUBY, True)
     pin_diagram(game, top)
     wrap(c, module_notes(game.sheet_module), (467, top, 243, 136), 16, PRINT, 3)
-    if top + 230 < 700:
-        wrap(c, level.goal, (98, top + 153, 600, 74), 17, PRINT, 3)
 
     inputs = level.inputs.split()
     settings = game.example.bits if game.sheet_return == "lesson" else game.bits
@@ -764,7 +874,9 @@ def draw_datasheet(game):
     c.box((divider, 211, 2, end_table - 211), RULE)
     c.box((742, end_table, 440, 1), RULE)
     note = "Black shows button settings. Red shows the expected beacon values. 0 is low and 1 is high."
-    if "Q0" in level.pins:
+    if game.number == 13:
+        note = "Read L1 first, then L0. L1 counts twos and L0 counts ones. Binary 10 means two crates."
+    elif "Q0" in level.pins:
         note = "Black shows inputs and current Q. Red shows lights and D. All Q bits take their D values together on Tick."
     wrap(c, note, (742, end_table + 11, 440, 80), 15, PRINT, 3)
     c.box((98, 704, 1084, 2), RUBY)

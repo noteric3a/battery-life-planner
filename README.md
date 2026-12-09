@@ -41,6 +41,8 @@ After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold 
 
 **Follow a signal.** Open **Lesson** or **Lab drawing** to watch a circuit in slow motion. Yellow follows current or a high signal. Cyan shows logic zero. In **Mini datasheet**, select a part and try its inputs. For a flip-flop, change D and press **Tick** to see when Q changes. Practice leaves your board and score alone.
 
+In Logic Lagoon levels 12–14, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
+
 **Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
 **Meet your guides.** Tralalero Tralala leads the pier and Logic Lagoon. In World 3, **Ballerina Coppachina** takes over for levels 15–20. Follow her from Chip Cove to Memory Point as she shows how a chip follows an input, how a flip-flop holds a pose between clock ticks, and how two bits guide the ferry home.
@@ -75,12 +77,13 @@ Choose **Probe V** to compare two points. Click red first, then black. **Swap ti
 
 **Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Use a green slot to add another part.
 
-**Run circuit** replays the current inputs and points out wiring faults. With the switch open, it also checks whether closing it would short the rails or bypass an LED’s resistor. The switch stays open until you change it. **Examples** loads one of four working circuits. **Undo** restores the previous build during the session.
+**Run circuit** replays the current inputs and points out wiring faults. With the switch open, it also checks whether closing it would short the rails or bypass an LED’s resistor. The switch stays open until you change it. **Examples** loads one of five working circuits. **Undo** restores the previous build during the session.
 
 - **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
 - **Two-button AND** lights the LED when both buttons under **Live inputs** are on. Try all four combinations.
 - **Voltage divider** uses two equal resistors. Choose **Probe V**, then click T1 and the top minus rail to read 2.50 V. Swap the probes to read −2.50 V.
 - **Balanced bridge** connects two dividers through a fifth resistor. Probe R5 and T5 to see 0 V. Swap the resistor at R1 for 220 Ω and run again. Try 680 Ω to reverse the current through the bridge.
+- **Half adder** counts how many buttons are on. XOR lights the red LED for one. AND lights the green LED for two. Read green then red as two binary digits, just like the lights in **Cargo count**.
 
 Add a button to unlock **Truth table** under **Live inputs**. Each row shows what the gates and LEDs do for one button combination with the switch held in its current position. Choose a row to try it on the board. **Undo** reverses that change in one step.
 

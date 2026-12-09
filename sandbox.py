@@ -54,6 +54,23 @@ EXAMPLES = {
         ),
         "Probe R5 to T5 for 0 V. Swap R1 for 220 Ω, then run again to see current cross the bridge.",
     ),
+    "Half adder": (
+        ["button", "button", "and", "xor", "r330", "r330", "green", "red"],
+        [0, 6, 1, 7, 3, 9, 4, 10],
+        (
+            ("A", "X1"),
+            ("B", "Y2"),
+            ("X1", "X2"),
+            ("Y1", "Y2"),
+            ("O1", "R1"),
+            ("O2", "R2"),
+            ("T1", "A1"),
+            ("T2", "A2"),
+            ("K1", "-"),
+            ("K2", "K1"),
+        ),
+        "Count the buttons that are on. One lights red. Two light up green. Try the truth table.",
+    ),
 }
 
 
@@ -576,10 +593,11 @@ class Sandbox(BoardEditor):
         shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
         shade.fill((3, 13, 28, 190))
         c.screen.blit(shade, (0, 0))
-        height = 376 if self.mode == "reset" else 202 + 83 * len(EXAMPLES)
-        c.box((290, 208, 700, height), DEEP)
-        c.box((290, 202, 700, height), SEA, FOAM)
-        c.box((290, 202, 700, 5), MINT)
+        top = 202 if self.mode == "reset" else 110
+        height = 376 if self.mode == "reset" else 200 + 73 * len(EXAMPLES)
+        c.box((290, top + 6, 700, height), DEEP)
+        c.box((290, top, 700, height), SEA, FOAM)
+        c.box((290, top, 700, 5), MINT)
         if self.mode == "reset":
             center(c, "Start a new build?", (640, 270), 20, SUN, True)
             wrap(
@@ -590,20 +608,22 @@ class Sandbox(BoardEditor):
             )
             c.button((430, 424, 420, 48), "Clear Sandbox", self.replace_board, GOLD, INK)
         else:
-            center(c, "Try a circuit", (640, 253), 21, SUN, True)
+            center(c, "Try a circuit", (640, top + 48), 21, SUN, True)
             center(
                 c,
                 "Load a working example in place of your build. Undo brings it back.",
-                (640, 297),
+                (640, top + 88),
                 16,
                 WHITE,
             )
             for i, (name, (keys, _, _, _)) in enumerate(EXAMPLES.items()):
-                y = 357 + 83 * i
+                y = top + 148 + 73 * i
                 for j, key in enumerate(keys):
                     image = pixel_part(CATALOG[key])
-                    c.screen.blit(image, image.get_rect(center=(355 + j * 58, y)))
+                    row, col = divmod(j, 4) if len(keys) > 5 else (0, j)
+                    dy = 28 * row - 14 if len(keys) > 5 else 0
+                    c.screen.blit(image, image.get_rect(center=(355 + col * 58, y + dy)))
                 c.button(
                     (652, y - 23, 300, 46), name + "   >", partial(self.replace_board, name), MINT, INK
                 )
-        c.button((514, 124 + height, 252, 44), "Cancel", self.back)
+        c.button((514, top + height - 78, 252, 44), "Cancel", self.back)

@@ -1026,7 +1026,7 @@ class CampaignChecks(unittest.TestCase):
         scores, draft = g.path.read_bytes(), g.drafts.path.read_bytes()
         self.click((990, 34))
         self.click((565, 34))
-        self.click((810, 355))
+        self.click((810, 258))
         self.assertTrue(s.is_lit("A1"))
         self.click(sandbox_library.SWITCH.center)
         self.assertFalse(s.is_lit("A1"))
@@ -1041,7 +1041,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(s.is_lit("A1"))
         lamp = s.snapshot()
         self.click((565, 34))
-        self.click((810, 437))
+        self.click((810, 331))
         self.assertFalse(s.is_lit("A1"))
         for index in range(2):
             self.click(sandbox_library.button_rect(index).center)
@@ -1137,10 +1137,36 @@ class CampaignChecks(unittest.TestCase):
         self.click((405, 188))
         self.assertEqual(s.tips, [island_board.contact((405, 188), 0)])
 
+    def test_sandbox_half_adder_counts_buttons_and_reopens_after_replay(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 550))
+        self.assertFalse(s.circuit.error)
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual(
+            [(r.inputs, r.lit) for r in s.samples],
+            [("00", set()), ("01", {"A2"}), ("10", {"A2"}), ("11", {"A1"})],
+        )
+        self.click((635, 495))
+        self.assertEqual(s.bits, {"A": 1, "B": 1})
+        self.click(sandbox_library.RUN.center)
+        self.assertEqual(s.mode, "flow")
+        self.assertEqual(set(s.flow.leds), {"A1"})
+        self.app.advance(12)
+        self.assertEqual(s.mode, "play")
+        self.assertTrue(s.is_lit("A1"))
+        before = s.snapshot()
+        self.click((60, 34))
+        g = self.reopen_island()
+        self.click((990, 34))
+        self.assertEqual(g.sandbox.snapshot(), before)
+        self.click(sandbox_library.button_rect(1).center)
+        self.assertEqual(g.sandbox.live.lit, {"A2"})
+
     def test_sandbox_bridge_can_be_unbalanced_and_restored_without_rewiring(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 606))
+        self.click((810, 477))
         self.assertEqual(s.keys, ["r330"] * 5)
         before = s.snapshot()
         for key, drop, direction in (
@@ -1168,7 +1194,7 @@ class CampaignChecks(unittest.TestCase):
     def test_sandbox_swap_needs_a_matching_footprint_and_a_body_drop(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 437))
+        self.click((810, 331))
         self.click(sandbox_library.button_rect(0).center)
         before = s.snapshot()
         self.click(sandbox_library.card("or").center)
@@ -1193,7 +1219,7 @@ class CampaignChecks(unittest.TestCase):
     def test_sandbox_probe_divider_and_reverse_tips_without_editing(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 519))
+        self.click((810, 404))
         self.assertEqual(s.keys, ["r330", "r330"])
         before = s.snapshot()
         self.click((495, 35))
@@ -1213,7 +1239,7 @@ class CampaignChecks(unittest.TestCase):
     def test_probe_toolbar_clears_only_the_tips_and_reverses_the_measurement(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 519))
+        self.click((810, 404))
         before = s.snapshot(), s.path.read_bytes(), len(s.past)
         self.click((495, 35))
         self.click(point(s.pins["T1"]))
@@ -1258,7 +1284,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(list(path.parent.glob("sandbox-*.bak")))
         self.click((565, 34))
         with patch("sandbox_save.backup", side_effect=PermissionError):
-            self.click((810, 355))
+            self.click((810, 258))
             self.assertTrue(s.save_error)
             self.assertEqual(path.read_bytes(), damaged)
         self.click(sandbox_library.SWITCH.center)
@@ -1327,7 +1353,7 @@ class CampaignChecks(unittest.TestCase):
     def test_sandbox_probe_temporarily_replaces_example_and_replay_messages(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 437))
+        self.click((810, 331))
 
         def status(pos):
             self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
@@ -1360,7 +1386,7 @@ class CampaignChecks(unittest.TestCase):
     def test_sandbox_hover_tracks_divider_changes_and_floating_contacts(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 523))
+        self.click((810, 404))
         self.assertEqual(s.pin_readout("T1"), "2.50 V to ground")
         self.click(sandbox_library.card("r220").center)
         self.click(block(2).center)
@@ -1373,7 +1399,7 @@ class CampaignChecks(unittest.TestCase):
     def test_sandbox_meter_follows_live_inputs(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 437))
+        self.click((810, 331))
         self.click((495, 35))
         self.click(point(s.pins["O1"]))
         self.click(point(s.pins["-"]))
@@ -1388,7 +1414,7 @@ class CampaignChecks(unittest.TestCase):
     def test_sandbox_table_samples_do_not_edit_until_selected(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 437))
+        self.click((810, 331))
         self.click((495, 35))
         for pin in ("O1", "-"):
             self.click(point(s.pins[pin]))
@@ -1433,7 +1459,7 @@ class CampaignChecks(unittest.TestCase):
     def test_sandbox_every_library_card_and_reduced_motion(self):
         s = self.open_sandbox()
         self.click((565, 34))
-        self.click((810, 355))
+        self.click((810, 258))
         self.g.c.reduced_motion = True
         self.click(sandbox_library.RUN.center)
         self.app.draw()
@@ -1746,6 +1772,53 @@ class CampaignChecks(unittest.TestCase):
                 self.assertEqual(g.mode, "play")
                 self.assertEqual(g.hints, 0)
                 self.assertFalse(g.best or g.wires or any(g.bits.values()))
+
+    def test_combined_gate_practice_and_live_trials_are_independent(self):
+        g = self.g
+        for n in (12, 13, 14):
+            with self.subTest(level=n):
+                g.c.reduced_motion = n == 13
+                g.begin(n)
+                self.place_wires(n, alternate=True)
+                self.assertFalse(g.circuit.error)
+                for stage, (pattern, _) in enumerate(TRIALS[n]):
+                    self.click((1090, 605))
+                    self.assertEqual(g.mode, "table")
+                    top = (784 - (224 + 43 * len(g.circuit.rows))) // 2
+                    self.click((600, top + 175 + 43 * int(pattern, 2)))
+                    self.assertEqual(g.stage, stage + 1)
+                    if stage:
+                        continue
+                    self.click((57, 640))
+                    self.assertEqual(g.stage, 0)
+                    self.click((138, 640))
+                    self.assertEqual(g.stage, 1)
+                    before = g.snapshot(), g.bits.copy(), g.past.copy(), g.stage, g.rating
+                    self.click((686, 36))
+                    demo = g.example
+                    for target, _ in GATE_STEPS[n]:
+                        for j, (pin, bit) in enumerate(zip(demo.bits, target, strict=True)):
+                            if int(bit) != demo.bits[pin]:
+                                self.click((653, 409 + (2 * j - len(target) + 1) * 26))
+                        self.app.draw()
+                        a, b, *other = map(int, target)
+                        if n == 13:
+                            self.assertEqual((demo.result["L1"], demo.result["L0"]), divmod(a + b, 2))
+                        else:
+                            expected = (a or b) and not other[0] if n == 12 else (a, b)[other[0]]
+                            self.assertEqual(demo.result["L"], expected)
+                    self.click((655, 645))
+                    self.assertEqual(g.mode, "sheet")
+                    self.click((1099, 65))
+                    self.click((1002, 643))
+                    self.assertEqual(g.mode, "play")
+                    self.assertEqual(before, (g.snapshot(), g.bits, g.past, g.stage, g.rating))
+                if n == 13:
+                    self.assertEqual(g.live.actual, "10")
+                self.assertTrue(g.ready)
+                self.check_circuit()
+                self.assertEqual(g.mode, "win")
+                self.assertEqual(g.rating, 3)
 
     def test_passive_lesson_pulses_follow_only_complete_paths(self):
         g = self.g
