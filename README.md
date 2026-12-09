@@ -206,7 +206,7 @@ The model evaluates static HIGH and LOW levels and cascaded gates. It uses match
 
 ## Product presets
 
-The 83 presets are stored in [components.json](components.json). Each entry has a product reference and describes the operating assumptions behind its current estimate. Update active current, idle current and duty cycle to match your measurements. Peripheral modules use simplified carrier headers for wiring and power estimates. Check the exact breakout's pin order, voltage limits and driver requirements before building a physical circuit.
+The 83 presets are stored in [components.json](data/components.json). Each entry has a product reference and describes the operating assumptions behind its current estimate. Update active current, idle current and duty cycle to match your measurements. Peripheral modules use simplified carrier headers for wiring and power estimates. Check the exact breakout's pin order, voltage limits and driver requirements before building a physical circuit.
 
 | Library category | Parts | Examples |
 | --- | ---: | --- |
@@ -267,7 +267,19 @@ from calculations import power
 watts = power(0.4, 5.0)  # 2.0 W
 ```
 
-`branches.py` uses these equations to find series currents and voltage drops. `power_model.py` uses them to estimate load power and battery runtime. `breadboard.py` uses the powered references from `wiring.py` to calculate one shared load schedule. `battery_packs.py` picks the catalog pack with the lowest nominal energy that meets the target runtime and rated continuous current. A tie favors the user’s pack. Older saves use their Baseline battery and duty cycles. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
+| Folder | What you’ll find |
+| --- | --- |
+| [Common](battery_quest/common/) | Board geometry, wiring, series branches, logic and shared drawing tools |
+| [Planner](battery_quest/planner/) | Power estimates, pack selection, charts, KiCad import and saved board formats |
+| [Workbench](battery_quest/workbench/) | The editor, dialogs, settings and Triple T’s planner tutorial |
+| [Signal Island](battery_quest/island/) | Campaign levels, guides, hint visits, board interactions and animations |
+| [Meter Bay](battery_quest/meter_bay/) | Measurement labs, instruments and recorded observations |
+| [Sandbox](battery_quest/sandbox/) | Free play, example circuits, reference sheets and saved experiments |
+| [Tests](tests/) | Regression tests grouped by feature |
+| [Data](data/) | Component profiles, hardware definitions and interface theme |
+| [Assets](assets/) and [examples](examples/) | Sprites, screenshots, fonts and example circuits |
+
+[main.py](main.py) launches the workbench or the headless demo. Both share the [power model](battery_quest/planner/power_model.py) and [reporting code](battery_quest/planner/charts.py). The [board model](battery_quest/planner/breadboard.py) builds one load schedule using each powered component. The [battery selector](battery_quest/planner/battery_packs.py) chooses the lowest nominal energy that meets the target runtime and rated continuous current. Ties favor the user’s pack. Older saves use their Baseline battery and duty cycles.
 
 ```sh
 .venv/bin/python -m unittest -v

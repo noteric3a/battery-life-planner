@@ -1,3 +1,4 @@
+# Keep local dependencies, temporary files and player saves out of source control.
 __pycache__/
 .venv/
 .DS_Store
