@@ -21,6 +21,7 @@ class Experiment:
         self.powered = number != 11
         self.linked = bool(self.rig.gap) and number != 11
         self.red = self.black = None
+        self.moving = None  # A pending click never changes a saved reading.
         self.scale = 0.1 if number == 17 else 0.2
         self.frequency = self.rig.hz
         self.frozen = False
@@ -75,15 +76,20 @@ class Experiment:
 
     def next_pad(self):
         """Suggest a contact only when it can complete the requested measurement."""
-        if not self.guided or self.black or self.setup_correction():
+        if not self.guided or self.setup_correction() or (self.mode == "mA" and self.linked):
             return None
         a, b = self.task.pair
+        if self.black and not self.moving:
+            return None
         if not self.red:
             return a
-        red = self.net(self.red)
-        if red == self.net(a):
+        fixed = self.red
+        if self.moving == "red":
+            a, b = b, a
+            fixed = self.black
+        if self.net(fixed) == self.net(a):
             return b
-        if self.mode == "Ω" and red == self.net(b):
+        if self.mode == "Ω" and self.net(fixed) == self.net(b):
             return a
         return None
 
@@ -131,12 +137,17 @@ class Experiment:
         if plus == minus and self.powered:
             return Reading(None, self.mode, "Supply short. Turn off power and check the wiring.")
         if self.mode == "mA" and not self.powered:
+            message = self.current_error()
+            if not message and self.matches(rig.gap[::-1]):
+                message = "Current will enter black first, so the reading will be negative. Choose Swap tips for positive current."
             return Reading(
-                None,
-                "mA",
-                self.current_error() or "The meter bridges the gap. Turn power on to read the current.",
+                None, "mA", message or "The meter bridges the gap. Turn power on to read the current."
             )
         if self.mode == "Scope" and self.net(self.black) != minus:
+            if self.net(self.black) not in {self.net(p) for p in "+" + rig.points}:
+                return Reading(
+                    None, "V", "Black is on an unused strip. Move black to ground and red to the signal."
+                )
             if self.net(self.red) == minus:
                 return Reading(
                     None, "V", "The scope tips are reversed. Choose Swap tips to put black on ground."
@@ -158,6 +169,7 @@ class Experiment:
         )
 
     def can_edit(self):
+        self.moving = None
         if self.logged:
             return False
         if self.frozen:
@@ -174,10 +186,32 @@ class Experiment:
             return False
         return True
 
+    def cancel_move(self):
+        if self.moving:
+            self.moving = None
+            self.message = ""
+
+    def move_tip(self, color):
+        """Select a probe for one click. Until placement the original pair still measures."""
+        cancel = self.moving == color
+        if color in ("red", "black") and self.black and self.can_move() and not cancel:
+            self.moving = color
+
     def probe(self, h):
+        moving = self.moving
         if not self.can_move():
             return
-        if self.red is None or self.black is not None:
+        if moving:
+            other = "red" if moving == "black" else "black"
+            if h == (self.red if other == "red" else self.black):
+                self.moving = moving
+                self.message = f"That hole holds {other}. Pick a different hole for {moving}."
+                return
+            if moving == "red":
+                self.red = h
+            else:
+                self.black = h
+        elif self.red is None or self.black is not None:
             self.red, self.black = h, None
         elif self.red == h:
             self.message = "That hole already holds red. Pick a different hole for black."
@@ -203,8 +237,10 @@ class Experiment:
         if mode == "Ω" and self.powered:
             self.message = "Turn power off first. An ohmmeter uses its own test current."
             return
-        if "mA" in (mode, self.mode):
+        keep_pair = mode == "mA" and self.black and not self.current_error()
+        if "mA" in (mode, self.mode) and self.red and not keep_pair:
             self.red = self.black = None
+            self.message = "Changing the current socket lifts the tips. Place red first, then black."
         self.mode = mode
 
     def power(self):
@@ -237,6 +273,7 @@ class Experiment:
             self.frequency = 2000 if self.frequency == 100 else 100
 
     def freeze(self):
+        self.moving = None
         if self.logged or self.mode != "Scope":
             return
         self.message = ""
@@ -280,6 +317,8 @@ class Experiment:
         if reading.error:
             return reading.error
         if not self.matches(task.pair):
+            if self.net(self.red) == self.net(self.black):
+                return "A strip or jumper joins both tips. Move one tip to the other side of the part."
             if self.matches(task.pair[::-1]):
                 if self.mode == "mA":
                     return "Power down, swap the probes, then power on. The meter reads positive current from red to black."
@@ -295,6 +334,11 @@ class Experiment:
 
     def log(self):
         if self.logged:
+            return
+        if self.moving:
+            self.message = (
+                f"Place the {self.moving} tip or press Esc to keep the old position before logging."
+            )
             return
         self.message = self.guidance()
         if self.message:
@@ -324,6 +368,7 @@ class Experiment:
         self.tried_hint = True
 
     def hint(self):
+        self.moving = None
         if self.logged:
             return
         if not self.guidance():

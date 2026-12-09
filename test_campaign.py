@@ -1501,6 +1501,31 @@ class CampaignChecks(unittest.TestCase):
         self.click((990, 34))
         self.assertEqual(g.sandbox.snapshot(), saved)
 
+    def test_sandbox_probes_series_leds_across_boards_without_hiding_live_inputs(self):
+        s = self.open_sandbox()
+        for key, slot in (("r330", 0), ("red", 4), ("blue", 16), ("switch", 22), ("button", 20)):
+            if slot == 16:
+                self.click((905, 642))
+            self.click(sandbox_library.card(key).center)
+            self.click(block(slot).center)
+        for wire in build(s.pins, "+ R1, T1 A1, K1 S1, S2 A2, K2 -"):
+            for h in wire:
+                if s.page != h[1]:
+                    self.click((753 if s.page else 860, 642))
+                self.click(point(h))
+        before = s.snapshot()
+        self.click(sandbox_library.RUN.center)
+        self.app.advance(10)
+        self.assertIn("5.10 V", s.indication[2])
+        self.click(sandbox_library.PROBE_WITH_INPUTS.center)
+        self.assertEqual(s.tips, [s.pins["A1"], s.pins["K2"]])
+        self.assertIn("5.000 V", s.manual_reading)
+        self.assertEqual(s.snapshot(), {**before, "page": s.pins["A1"][1]})
+        self.click(sandbox_library.SWITCH.center)
+        self.assertTrue(s.switch_open)
+        self.click(sandbox_library.button_rect(0).center)
+        self.assertEqual(s.bits, {"A": 1})
+
     def test_sandbox_probe_a_dark_string_then_repair_it_without_rewiring(self):
         s = self.open_sandbox()
         self.click((800, 109))

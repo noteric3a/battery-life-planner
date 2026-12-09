@@ -10,7 +10,7 @@ import island_board
 from bench_view import component_image
 from console import GOLD, INK, MINT, MUTED, WHITE, font
 from island_art import DEEP, center
-from island_board import BOARD, CONTACTS, arch, plastic, point
+from island_board import BOARD, CONTACTS, address, arch, plastic, point
 from island_parts import resistor
 from island_pulse import CYAN, YELLOW, pulse
 from wiring import TOP_MINUS, TOP_PLUS, hole, strip
@@ -102,9 +102,11 @@ def _link(c, link, opened):
         color = JUMPER
     path = arch(start, end)
     if opened:
-        for i in range(0, len(path) - 1, 5):
-            pg.draw.lines(c.screen, DEEP, False, path[i : i + 3], 6)
-            pg.draw.lines(c.screen, GOLD, False, path[i : i + 3], 3)
+        for i in range(0, len(path) - 1, 6):
+            dash = path[i : i + 4]
+            for radius, tint in ((4, DEEP), (2, GOLD)):
+                for pos in dash:
+                    pg.draw.circle(c.screen, tint, pos, radius)
     else:
         pg.draw.lines(c.screen, "#495660", False, path, 8)
         pg.draw.lines(c.screen, color, False, path, 5)
@@ -217,6 +219,21 @@ def _flow(c, s, reading, paths, probes, t):
     return color, label.removesuffix("  ·  slow motion") if c.reduced_motion else label
 
 
+def connected_pads(s, hover):
+    """Only copper strips and closed links join pads. A resistor separates them."""
+    node = s.net(hover)
+    return [name for name in "+-" + s.rig.points if s.net(name) == node]
+
+
+def _contact_label(screen, hover, names):
+    location = address(hover).split(" / ")[-1]
+    group = "  =  ".join(names).replace("-", "−") or "unused"
+    image = font(15).render(f"{location}   ·   {group}", True, MINT if names else WHITE)
+    rect = image.get_rect(midright=(884, 393))
+    pg.draw.rect(screen, DEEP, rect.inflate(20, 8), border_radius=5)
+    screen.blit(image, rect)
+
+
 def draw_bench(c, s, reading, highlight, pointer, t):
     rig = s.rig
     screen = c.screen
@@ -224,12 +241,18 @@ def draw_bench(c, s, reading, highlight, pointer, t):
     hover = contact(pointer) if pointer else None
     pads = {pad(name): name for name in "+-" + rig.points}
     used = {strip(h) for h in pads if h[3] >= 0}
+    shared = connected_pads(s, hover) if hover else []
+    connected = {strip(pad(name)) for name in shared}
+    if hover:
+        connected.add(strip(hover))
     for h in CONTACTS:
-        if hover and strip(h) == strip(hover):
+        if strip(h) in connected:
             pg.draw.circle(screen, "#00856c", point(h), 10, 3)
         elif strip(h) in used:
             pg.draw.circle(screen, "#518094", point(h), 9, 2)
     _supply(c, rig, s.powered, s.frequency)
+    if hover:
+        _contact_label(screen, hover, shared)
     paths = {}
     for link in rig.links:
         paths[tuple(link)] = _link(c, link, False)
@@ -244,13 +267,17 @@ def draw_bench(c, s, reading, highlight, pointer, t):
         if s.powered and s.frequency:
             paths[rig.capacitor[:2]] = path
     probes = [_probe(screen, tip, tip == s.red, tip in pads) for tip in (s.red, s.black) if tip]
+    if s.moving:
+        target = s.red if s.moving == "red" else s.black
+        pg.draw.circle(screen, DEEP, point(target), 19, 4)
+        pg.draw.circle(screen, MINT, point(target), 18, 2)
     legend = _flow(c, s, reading, paths, probes, t)
     for h, name in pads.items():
         pos = point(h)
         if name == highlight:
             pg.draw.circle(screen, "#975917", pos, 18)
             pg.draw.circle(screen, "#ffcb38", pos, 17)
-        elif h == hover:
+        elif name in shared:
             pg.draw.circle(screen, "#00856c", pos, 15)
         face = {"+": POSITIVE, "-": RETURN}.get(name, "#a7e2ee")
         pg.draw.circle(screen, DEEP, pos, 12)

@@ -80,6 +80,7 @@ class MeterBay:
         draw_bay_map(self.c, LABS, self.best, self.focus, self.current, resume, self.choose, self.game.now)
 
     def leave(self):
+        self.session.cancel_move()
         self.game.mode = "map"
         self.game.visit(3)
 
@@ -125,7 +126,7 @@ class MeterBay:
         s = self.session
         s.log()
         self.indication = None
-        if s.logged or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
+        if s.logged or s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
             return
         # Point out the suspect probe without giving away the target hole.
         # Either end can close the ammeter gap. Teach polarity once current flows.
@@ -152,6 +153,7 @@ class MeterBay:
         self.session.message = question.clue
 
     def guide(self):
+        self.session.cancel_move()
         self.screen = "guide" if self.screen == "bench" else "bench"
 
     def skip(self):
@@ -167,7 +169,9 @@ class MeterBay:
             self.game.pointer = event.pos
         if event.type == pg.KEYDOWN:
             if event.key == pg.K_ESCAPE:
-                if self.screen == "guide":
+                if self.screen == "bench" and self.session.moving:
+                    self.session.cancel_move()
+                elif self.screen == "guide":
                     self.guide()
                 elif self.screen == "question":
                     self.review()
@@ -266,10 +270,22 @@ class MeterBay:
                     address(h).split(" / ")[-1],
                 )
 
-            c.text("Red", 544, 631, 16, "#ff9284")
-            c.text(name(s.red) if s.red else "Place first", 587, 631, 16, WHITE)
-            c.text("Black", 720, 631, 16, FOAM)
-            c.text(name(s.black) if s.black else "Place next", 777, 631, 16, WHITE)
+            if s.black and not s.frozen and not (s.powered and s.mode == "mA"):
+                for x, color, tip, tint in ((524, "red", s.red, "#ffaba0"), (731, "black", s.black, FOAM)):
+                    selected = s.moving == color
+                    caption = "Cancel move" if selected else f"Move {color}   ·   {name(tip)}"
+                    c.button(
+                        (x, 620, 192, 40),
+                        caption,
+                        partial(s.move_tip, color),
+                        MINT if selected else TILE,
+                        INK if selected else tint,
+                    )
+            else:
+                c.text("Red", 544, 631, 16, "#ff9284")
+                c.text(name(s.red) if s.red else "Place first", 587, 631, 16, WHITE)
+                c.text("Black", 720, 631, 16, FOAM)
+                c.text(name(s.black) if s.black else "Place next", 777, 631, 16, WHITE)
         c.box((938, 591, 324, 105), SEA, EDGE)
         stars(c, 1000, 615, 14, self.rating)
         c.text("1 hint used" if self.hints == 1 else f"{self.hints} hints used", 1089, 606, 16, WHITE)
@@ -303,7 +319,7 @@ class MeterBay:
         if s.red and not s.black:
             text = s.probe_prompt()
         if reading and not reading.error:
-            text = "Log the reading to check it. To try another spot, click a new red point or swap tips."
+            text = "Choose Log reading to check it. Move one tip to compare points, or click the board to start a new pair."
             if s.mode == "mA":
                 text = "Log the reading or power down to move the current probes."
             if s.mode == "Scope":
@@ -316,6 +332,12 @@ class MeterBay:
             not s.red or s.settings() == {**s.previous[-1], "frozen": False, "tried_hint": False}
         ):
             text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
+        if s.moving:
+            fixed = "black" if s.moving == "red" else "red"
+            text, color = (
+                f"Click a new hole for {s.moving}. The {fixed} tip stays in place. Press Esc to cancel.",
+                WHITE,
+            )
         if s.message:
             text, color = s.message, SUN
         if s.logged:
@@ -334,7 +356,7 @@ class MeterBay:
         rows = [
             (
                 "PROBES",
-                "Click red first, then black. The five holes in each marked strip share a connection. Click again to start over or right-click to clear both tips.",
+                "Click red first, then black. Hover to see which holes share a connection. Use Move red or Move black to change one tip. Right-click to clear both.",
             ),
             (
                 "V",

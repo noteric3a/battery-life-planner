@@ -115,7 +115,7 @@ class SandboxCircuit(Circuit):
             # a meaningful voltage difference. Resistors drop zero at rest.
             seen = {lamp}
             count, required = 1, lamp.profile.forward_v
-            while low not in volts and self.pin_counts[low] == 2:
+            while low not in volts and self.branch_pins(low) == 2:
                 onward = [(m, node) for m, node in self.edges[low] if m not in seen]
                 if len(onward) != 1:
                     break
@@ -199,6 +199,21 @@ class SandboxCircuit(Circuit):
         )
         return reading + " to ground" if hover else reading
 
+    def branch_pins(self, node):
+        """A closed switch merges two strips without adding a branch."""
+        return self.pin_counts[node] - sum(2 for a, _ in self.contacts if self.nodes[a] == node)
+
+    def fixed_terminal(self, node):
+        """A rail, or a lamp terminal tied only to rails through resistors."""
+        if node in self.sources:
+            return self.sources[node] in ("+", "-")
+        ends = [other for part, other in self.edges[node] if part.ohms]
+        return (
+            bool(ends)
+            and self.branch_pins(node) == len(ends) + 1
+            and all(self.sources.get(end) in ("+", "-") for end in ends)
+        )
+
     def check(self):
         if self.short:
             return self.short
@@ -222,20 +237,22 @@ class SandboxCircuit(Circuit):
                 return self.logic_loop(output, reading.levels)
         # A dark LED on a logic output may be intentional. Diagnose reversed
         # polarity only on a branch tied to the fixed supply rails.
+        volts = reading.voltages
         for lamp in self.parts:
-            if lamp.led:
-                a, k = lamp.pins
-                if self.nodes[a] == self.nodes[k] and not self.contacts:
-                    self.fault_hole = self.conflicting_lead([{a: 0, k: 1}])
+            if not lamp.led:
+                continue
+            a, k = lamp.pins
+            left, right = self.nodes[a], self.nodes[k]
+            if left == right:
+                # Wires are replayed first. A switch alone may intentionally
+                # shunt the lamp, but a permanent jumper will bypass it even when open.
+                hole = self.conflicting_lead([{a: 0, k: 1}])
+                if self.fault_wire:
+                    self.fault_hole = hole
                     return f"{a} and {k} are joined. This bypasses the LED, so both legs have the same voltage."
-                direct = self.nodes[k] == self.nodes["+"] and self.nodes[a] == self.nodes["-"]
-                reversed_tap = False
-                if len(self.parts) == 3 and (split := self.divider()):
-                    tap = split[0]
-                    reversed_tap = (self.nodes[a], self.nodes[k]) in (
-                        (self.nodes["-"], tap),
-                        (tap, self.nodes["+"]),
-                    )
-                if direct or reversed_tap or self.led_source((k, a)) == self.nodes["+"]:
-                    return self.polarity_error(lamp)
+                continue
+            if left not in volts or right not in volts or volts[left] >= volts[right] - 1e-9:
+                continue
+            if self.fixed_terminal(left) and self.fixed_terminal(right):
+                return self.polarity_error(lamp)
         return ""

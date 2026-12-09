@@ -12,7 +12,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
-from bench_board import pad
+from bench_board import connected_pads, pad
 from bench_drafts import LabDrafts
 from bench_instruments import GRID, scope_sample
 from bench_map import STOPS
@@ -23,6 +23,8 @@ from island_board import point
 from wiring import hole
 
 BUTTONS = {
+    "move_red": (620, 640),
+    "move_black": (820, 640),
     "power": (1100, 38),
     "swap": (220, 640),
     "link": (399, 640),
@@ -98,6 +100,88 @@ class MeterBayPlay(unittest.TestCase):
         self.game = self.app.campaign
         self.assertEqual((self.game.mode, self.game.world), ("map", 3))
         return self.game.bay
+
+    def test_one_probe_move_preserves_reference_and_reopens_at_last_real_contact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            s = bay.session
+            self.click(point(pad("A")))
+            self.click(point(pad("+")))
+            self.click(LOG_OR_NEXT)
+            self.assertIn("jumper", s.message)
+            before = bay.drafts.path.read_bytes()
+            self.click(BUTTONS["move_black"])
+            self.assertEqual(s.next_pad(), "-")
+            self.click(point(pad("A")))
+            self.assertIn("holds red", s.message)
+            self.click(LOG_OR_NEXT)
+            self.assertFalse(s.logged)
+            self.assertEqual(before, bay.drafts.path.read_bytes())
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+            self.assertEqual(self.game.mode, "bay")
+            self.assertIsNone(s.moving)
+            self.click(BUTTONS["move_black"])
+            self.click(point(pad("B")))
+            self.assertEqual((s.red, s.black), (pad("A"), pad("B")))
+            self.click(BUTTONS["move_red"])
+            self.assertEqual(s.next_pad(), "+")
+            self.click(point(pad("+")))
+            self.click(BUTTONS["move_black"])
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            s = bay.session
+            self.assertEqual((s.red, s.black, s.moving), (pad("+"), pad("B"), None))
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(s.history, ["5.00 V"])
+            self.assertEqual(s.hints, 0)
+
+    def test_current_gap_tracks_open_links_and_protects_live_probes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 14), 3)
+            bay.choose(14)
+            s = bay.session
+            self.assertEqual(connected_pads(s, pad("D")), ["+", "A", "D"])
+            self.click(BUTTONS["power"])
+            self.click(BUTTONS["link"])
+            self.assertEqual(connected_pads(s, pad("D")), ["D"])
+            self.assertEqual(connected_pads(s, hole(0, 6, 4)), ["+", "A"])
+            self.assertEqual(connected_pads(s, hole(0, 4, 5)), [])
+            self.click(point(pad("D")))
+            self.click(point(pad("A")))
+            self.click(BUTTONS["mA"])
+            self.assertIn("negative", s.read().error)
+            self.click(BUTTONS["swap"])
+            self.click(BUTTONS["power"])
+            self.click(BUTTONS["move_red"])
+            self.click(point(pad("B")))
+            self.assertIsNone(s.moving)
+            self.assertEqual((s.red, s.black), (pad("A"), pad("D")))
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(s.history, ["2.50 mA"])
+
+    def test_scope_does_not_recommend_swapping_to_a_floating_signal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 16), 3)
+            bay.choose(16)
+            s = bay.session
+            self.click(BUTTONS["scope"])
+            self.click(point(pad("-")))
+            self.click(point(hole(0, 9, 3)))
+            self.click(LOG_OR_NEXT)
+            self.assertIn("unused", s.message)
+            self.click(BUTTONS["move_red"])
+            self.click(point(pad("A")))
+            self.click(BUTTONS["move_black"])
+            self.click(point(pad("-")))
+            self.click(BUTTONS["freeze"])
+            self.click(BUTTONS["move_red"])
+            self.assertIsNone(s.moving)
+            self.assertTrue(s.frozen)
+            self.click(LOG_OR_NEXT)
+            self.assertTrue(s.logged)
 
     def test_guide_resume_faults_and_best_score(self):
         with tempfile.TemporaryDirectory() as directory:

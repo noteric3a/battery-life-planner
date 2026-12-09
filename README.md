@@ -122,7 +122,11 @@ In introductory experiments and after a hint, a gold ring suggests a probe posit
 | 11–15 · Current | With power off, open the indicated link. Select **mA**, put the tips across the gap and restore power. Compare branch and total currents. |
 | 16–20 · Oscilloscope | Switch to **Scope**. Compare the DC average with a live trace, adjust **ms/div** and freeze a cycle. Test a filter at 100 Hz and 2,000 Hz. |
 
-Click a hole for red, then another for black. Electrically equivalent holes work too. Right-click to clear both tips. **Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Best scores are stored separately in `results/meter-bay.json`.
+Hover over a hole to see which other holes connect to it through strips and jumpers. In **Two paths**, try hovering over A. The green rings also mark D and the positive rail. All three share a connection.
+
+Click a hole for red, then another for black. To keep the black reference in place while checking several points, choose **Move red** and click the new hole. **Move black** works the same way. Esc cancels a move. Right-click clears both tips. Switch off power before moving a current probe.
+
+**Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Best scores are stored separately in `results/meter-bay.json`.
 
 On the scope, hover over the wave to see time and voltage. The line below the controls shows how much time and how many cycles fit across the grid. **Freeze** holds the trace. Choose **Resume** before adjusting the time scale or moving the probes. You can inspect a recorded trace again from **Lab notes → Review reading**.
 

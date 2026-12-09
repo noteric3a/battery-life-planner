@@ -39,6 +39,45 @@ class SandboxChecks(unittest.TestCase):
             self.assertIn("reversed", c.error)
             self.assertIsNone(c.led_hint)
 
+    def test_wire_bypass_is_permanent_even_with_a_switch(self):
+        base = "+ R1, T1 A1, K1 -"
+        shunt = base + ", A1 S1, K1 S2"
+        for plan in (base, shunt):
+            for opened in (True, False):
+                c = board("r330 red switch", plan + ", A1 K1", switch_open=opened)
+                self.assertIn("bypasses", c.error)
+                self.assertEqual(c.fault_wire, c.wires[-1])
+        closed = board("r330 red switch", shunt)
+        self.assertFalse(closed.error)
+        self.assertFalse(closed.lit)
+        self.assertIsNone(closed.fault_wire)
+        self.assertEqual(board("r330 red switch", shunt, switch_open=True).lit, {"A1"})
+
+    def test_polarity_follows_the_led_branch_instead_of_the_number_of_parts(self):
+        for plan in ("+ R1, T1 R2 K1, T2 A1 -", "+ R1 K1, T1 R2 A1, T2 -", "+ R1, T1 K1, A1 R2, T2 -"):
+            c = board("r330 r330 red switch button r220", plan, A=1)
+            self.assertIn("reversed", c.error)
+            self.assertEqual(c.fault_hole, c.pins["A1"])
+        switched = "+ R1, T1 S1, S2 K1, A1 -"
+        self.assertIn("reversed", board("r330 red switch", switched).error)
+        self.assertFalse(board("r330 red switch", switched, switch_open=True).error)
+        # A button can change the polarity, even when driving through a resistor.
+        for bit in (0, 1):
+            c = board("button red r330 r330 r330", "A R1, T1 A1, + R2, T2 K1 R3, T3 -", A=bit)
+            self.assertFalse(c.error)
+            self.assertEqual("A1" in c.lit, bool(bit))
+
+    def test_closed_switch_extends_dark_series_path_across_boards(self):
+        lesson = make_level(["r330", "red", "blue", "switch"])
+        pins = pin_holes(lesson, (0, 4, 16, 22))
+        for alternate in (False, True):
+            wires = build(pins, "+ R1, T1 A1, K1 S1, S2 A2, K2 -", alternate)
+            c = SandboxCircuit(lesson, pins, wires)
+            self.assertEqual((c.led_hint.anode, c.led_hint.cathode), ("A1", "K2"))
+            self.assertIn("5.10 V", c.led_hint.reason)
+            self.assertIn("5.00 V", c.led_hint.reason)
+            self.assertIsNone(SandboxCircuit(lesson, pins, wires, switch_open=True).led_hint)
+
     def test_leds_share_the_actual_tap_voltage(self):
         # A lower-drop red LED pulls the common tap below green's threshold.
         c = board("r220 red green", "+ R1, T1 A1 A2, K1 K2 -")

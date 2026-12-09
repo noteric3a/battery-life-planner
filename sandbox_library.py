@@ -24,6 +24,7 @@ SWITCH = pg.Rect(954, 649, 294, 35)
 TRUTH = pg.Rect(1101, 561, 147, 31)
 RUN = pg.Rect(940, 714, 322, 54)
 PROBE_LED = pg.Rect(954, 649, 294, 35)
+PROBE_WITH_INPUTS = pg.Rect(954, 502, 294, 34)
 NOTES = {
     "red": "Current enters A and leaves K. Put a resistor in series to protect the LED.",
     "green": "Give each LED its own series resistor when wiring parallel branches.",
@@ -100,6 +101,8 @@ def draw_library(g):
 
     c.box((954, 448, 294, 1), EDGE)
     hint = g.circuit.led_hint
+    has_inputs = bool(g.bits) or "switch" in g.keys
+    assist = playing and hint and g.indication and g.tips is None
     if not playing:
         title, note = "Following the wires", "Gold follows current and logic 1. Cyan marks logic 0."
     elif focus:
@@ -107,9 +110,15 @@ def draw_library(g):
         if next_id(g.keys, g.ids, focus) is None:
             title = "Already placed" if focus == "switch" else "Part limit reached"
         note = NOTES[focus]
-    elif g.indication and hint:
+    elif assist:
         title = "Check the voltage"
-        note = f"Measure from {hint.anode} to {hint.cathode}. Put red on {hint.anode} and black on {hint.cathode}."
+        red, black = hint.anode, hint.cathode
+        if g.pages > 1:
+            red += f" (B{g.pins[hint.anode][1] + 1})"
+            black += f" (B{g.pins[hint.cathode][1] + 1})"
+        note = f"Red on {red}, black on {black}."
+        if has_inputs:
+            c.button(PROBE_WITH_INPUTS, "Place both probes", partial(g.probe_led, hint), FOAM, INK)
     elif hint:
         title, note = "Why is it dark?", hint.reason
     elif g.tips is not None:
@@ -151,19 +160,21 @@ def draw_library(g):
     series = playing and hint and hint.count > 1
     if series:
         experiment = "Add the voltage drops of all LEDs in the path. The middle pins have no fixed voltage while the lights are off."
-    assist = playing and hint and g.indication and not g.bits and "switch" not in g.keys
-    heading = "Try an LED" if experiment else "Live inputs"
-    if assist:
-        heading = "Measure this path"
-    elif series and not g.bits and "switch" not in g.keys:
-        heading = "LEDs in series"
+    heading = "Live inputs"
+    if not has_inputs:
+        if assist:
+            heading = "Measure this path"
+        elif series:
+            heading = "LEDs in series"
+        elif experiment:
+            heading = "Try an LED"
     c.text(heading, 954, 568, 15, MINT, True)
     if playing and g.bits:
         c.button(TRUTH, "Truth table", g.show_truth_table)
-    if assist:
+    if assist and not has_inputs:
         c.text("Attach both probes in one click.", 954, 605, 16, MUTED)
         c.button(PROBE_LED, f"Probe {hint.anode} to {hint.cathode}", partial(g.probe_led, hint), FOAM, INK)
-    elif not g.bits and "switch" not in g.keys:
+    elif not has_inputs:
         wrap(
             c,
             experiment or "Place a switch to open a path or add buttons to send signals to logic gates.",

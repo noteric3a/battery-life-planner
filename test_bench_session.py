@@ -17,6 +17,34 @@ def probe_pair(session, pair):
 
 
 class ExperimentTests(unittest.TestCase):
+    def test_closed_current_link_and_unsafe_pair_do_not_get_a_landing_ring(self):
+        s = Experiment(11)
+        probe_pair(s, "+-")
+        s.select("mA")
+        self.assertIsNone(s.red)
+        self.assertIsNone(s.black)
+        self.assertIn("lifts the tips", s.message)
+        s.link()
+        probe_pair(s, "+A")
+        s.move_tip("red")
+        self.assertIsNone(s.next_pad())
+        s.power()
+        self.assertFalse(s.powered)
+        self.assertIn("Open the link", s.message)
+
+    def test_single_tip_resistance_guide_accepts_a_reversed_parallel_branch(self):
+        s = Experiment(8)
+        s.power()
+        s.select("Ω")
+        probe_pair(s, "EB")
+        s.hint()
+        s.move_tip("black")
+        self.assertEqual(s.next_pad(), "A")
+        s.probe(pad("D"))
+        s.log()
+        self.assertEqual(s.history, ["500.00 Ω"])
+        self.assertEqual(s.hints, 1)
+
     def test_guided_resistance_follows_the_red_net_even_across_a_jumper(self):
         for number, red, black in ((6, "A", "B"), (6, "B", "A"), (8, "E", "A"), (9, "F", "B")):
             with self.subTest(lab=number, start=red):
