@@ -750,6 +750,20 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.wires)
         self.assertFalse(g.best)
 
+    def test_dock_early_check_follows_the_next_open_pair(self):
+        g = self.g
+        g.begin(0)
+        self.click((1171, 44))
+        for a, b in (("+", "R1"), ("R2", "A"), ("K", "-")):
+            before = g.snapshot()
+            self.check_circuit()
+            self.assertEqual(g.indication[0], point(g.pins[a]))
+            self.assertEqual(g.dock.next_step().pin, a)
+            self.assertEqual(g.snapshot(), before)
+            for pin in (a, b):
+                self.click(point(g.pins[pin]))
+        self.assertTrue(g.ready)
+
     def test_dock_skip_setup_recover_and_finish_alternate_path(self):
         g = self.g
         g.begin(0)
@@ -773,6 +787,9 @@ class CampaignChecks(unittest.TestCase):
         for pin in ("+", "A", "K", "R2"):
             self.click(point(g.pins[pin]))
         self.assert_dock_step(5, "R1")
+        self.check_circuit()
+        self.assertEqual(g.indication[0], point(g.pins["R1"]))
+        self.assertIn("blue", g.indication[2])
         self.click(point(g.pins["R1"]))
         self.assert_dock_step(5, "-")
         self.click(point(g.pins["-"]))

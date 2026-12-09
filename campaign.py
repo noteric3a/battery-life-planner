@@ -538,6 +538,8 @@ class Campaign(BoardEditor):
     def resolve_check(self):
         self.stop_check()
         if self.circuit.error or self.circuit.bare_leds:
+            if self.dock and self.dock.guide_open_path():
+                return
             self.show_fault()
             return
         if self.trial:

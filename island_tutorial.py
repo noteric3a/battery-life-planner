@@ -211,6 +211,19 @@ class DockGuide:
             pg.Rect(736 if page < g.page else 844, 625, 35, 35),
         )
 
+    def guide_open_path(self):
+        """On an early check, point to the same jumper the player is learning to add."""
+        g = self.g
+        missing = missing_pairs(g)
+        if not missing or g.circuit.bare_leds or self.next_step().number != 5:
+            return False
+        start, end = next_pair(g, missing)
+        destination = "the top blue − rail" if end == "-" else end
+        g.alert = True
+        g.message = "The loop is still open. Add the next jumper to continue."
+        g.indicate(g.pins[start], f"Click here, then {destination} on B{g.pins[end][1] + 1}.")
+        return True
+
     def wiring(self):
         g = self.g
         missing = missing_pairs(g)
@@ -239,11 +252,11 @@ class DockGuide:
         names = {"+": "a hole on the top red + rail", "-": "a hole on the top blue − rail"}
         origin = names.get(a, a)
         dest = names.get(b, b)
-        action = (
-            f"Now click {dest} to finish this jumper."
-            if g.start
-            else f"Click {origin}, then {dest}. Follow the gold rings."
-        )
+        if g.start:
+            action = f"Now click {dest} to finish this jumper."
+        else:
+            cue = "Start at the marked contact." if g.indication else "Follow the gold rings."
+            action = f"Click {origin}, then {dest}. {cue}"
         why = (
             "Use the round pins or the holes on their strips. A is the LED's positive leg. K is its return."
         )
@@ -273,7 +286,7 @@ def draw_objective(g, step):
     elif g.indication and g.start:
         if step.pin:
             action += " Right-click the board to cancel."
-    elif g.indication:
+    elif g.indication and not (step.number == 5 and step.pin):
         action = (
             "Follow my fin and read the tip below the board. Click the empty board edge to dismiss the tip."
         )
