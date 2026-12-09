@@ -1,16 +1,14 @@
-"""A socket has two rail jumpers and an editable load profile."""
+"""Load profiles, saved circuits, and their baseline and alternative power budgets."""
 
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from wiring import BATTERIES as BATTERIES, BOARDS as BOARDS, Nets, Wiring
 from power_model import Component, Supply, compare_scenarios, positive
 
 HERE = Path(__file__).resolve().parent
-HARDWARE = json.loads((HERE / "hardware.json").read_text(encoding="utf-8"))
-BATTERIES = HARDWARE["batteries"]
-BOARDS = HARDWARE["boards"]
 SCENARIOS = ("Baseline", "Alternative")
 
 
@@ -54,6 +52,12 @@ def load_catalog(path=HERE / "components.json"):
     return catalog
 
 
+class Board(dict):
+    """Parts by reference, optionally mounted on a wired breadboard."""
+
+    wiring = None
+
+
 @dataclass
 class Socket:
     label: str
@@ -76,16 +80,26 @@ def place(board, label, profile):
 
 
 def demo_board(catalog, names=None):
-    board = {}
+    board = Board()
     for name in names or catalog:
         place(board, name, catalog[name])
     return board
 
 
+def powered_parts(board):
+    nets = Nets(board, board.wiring)
+    if nets.shorted:
+        raise ValueError("A power net is shorted to return. Move a part or remove the jumper.")
+    return nets.powered
+
+
 def simulate(board, supplies, target_h):
+    powered = {ref for ref, s in board.items() if s.connected}
+    if getattr(board, "wiring", None) is not None:
+        powered = powered_parts(board)
     schedules = [[], []]
     for ref, socket in board.items():
-        if not socket.connected:
+        if ref not in powered:
             continue
         if socket.profile is None:
             raise ValueError(f"Set currents for {ref}, or unplug it to omit it.")
@@ -103,6 +117,8 @@ def save_board(path, board, supplies, target):
     """Commit the whole design together, including disconnected and unresolved parts."""
     data = {"sockets": {ref: asdict(socket) for ref, socket in board.items()},
             "supplies": [asdict(s) for s in supplies], "target_h": target}
+    if getattr(board, "wiring", None) is not None:
+        data["wiring"] = board.wiring.encoded()
     path.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=path.parent) as folder:
         draft = Path(folder) / "board.json"
@@ -120,7 +136,7 @@ def read_board(path):
             supply.validate()
         target = data["target_h"]
         positive("Target hours", target)
-        board = {}
+        board = Board()
         for ref, fields in data["sockets"].items():
             socket = Socket(**fields)
             if not ref or not isinstance(socket.label, str) or not socket.label.strip():
@@ -131,6 +147,8 @@ def read_board(path):
                 socket.profile = Profile(**socket.profile)
                 socket.profile.validate()
             board[ref] = socket
+        if "wiring" in data:
+            board.wiring = Wiring.decode(data["wiring"], board)
         return board, supplies, target
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError("Invalid saved breadboard format.") from error

@@ -143,11 +143,11 @@ class Dialogs:
             if not name:
                 raise ValueError("Enter a load name.")
             profile.validate()
-            socket.label, socket.profile = name, profile
+            app.update_part(ref, name, profile)
             self.window.kill()
 
         def remove():
-            del app.board[ref]
+            app.remove_part(ref)
             self.window.kill()
         self.button((16, 449, 126, 36), "Remove load", remove)
         self.button((354, 449, 132, 36), "Save load", save)
