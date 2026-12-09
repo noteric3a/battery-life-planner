@@ -1,8 +1,10 @@
 import os
 import tempfile
 import unittest
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -11,7 +13,7 @@ import pygame as pg
 import pygame_gui as gui
 
 from battery_view import assess
-from bench_view import SHELL, xy
+from bench_view import BAND_COLORS, SHELL, component_image, resistor_bands
 from breadboard import (
     BATTERIES,
     Socket,
@@ -153,7 +155,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertTrue(Feed().leads("S1") <= migrated.wires)
         for i in range(1, 9):
             app.save_feed(f"X{i}", Feed(f"Rail {i}", i, True, 3.3))
-        app.bench.extend()
+        app.board.wiring.widths[0] = 60  # Existing extended boards retain their contacts.
         self.add("R1", "330 Ω resistor", (0, 43, 2))
         self.jump(pin_end("R1", "1"), hole(0, 45, TOP_PLUS))
         self.jump(pin_end("R1", "2"), hole(0, 45, TOP_MINUS))
@@ -173,7 +175,7 @@ class WorkbenchChecks(unittest.TestCase):
         app = self.app
         app.demo()
         app.lesson = None
-        self.click((194, 668))
+        self.click((92, 669))
         app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(260, 184), button=1))
         app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=(948, 518), button=1))
         self.assertEqual(app.bench.refs(), {"P1", "P2"})
@@ -204,16 +206,16 @@ class WorkbenchChecks(unittest.TestCase):
     def test_zoom_pointer_and_wire_hover_near_extension(self):
         app = self.app
         app.create_board()
-        app.bench.extend()
+        app.bench.add_board()
         bench = app.bench
-        anchor = (SHELL.centerx + 50, SHELL.centery)
+        anchor = bench.camera.screen((bench.panels[1].centerx, SHELL.centery))
         previous = bench.camera.world(anchor)
         bench.zoom(1.6, anchor)
         self.assertLessEqual(max(abs(a - b) for a, b in zip(previous, bench.camera.world(anchor))), 1)
         self.click((95, 418))  # Arm the red LED from the library
         self.click(anchor)
-        self.assertGreaterEqual(app.board.wiring.positions["P1"][1], 30)
-        self.assertEqual(bench.hit(xy(bench.end_hole(pin_end("P1", "K")))), pin_end("P1", "K"))
+        self.assertEqual(app.board.wiring.positions["P1"][0], 1)
+        self.assertEqual(bench.hit(bench.point(bench.end_hole(pin_end("P1", "K")))), pin_end("P1", "K"))
         app.demo()
         app.draw()
         lead = normalized_wire(hole(0, 1, TOP_PLUS), pin_end("P1", "right0"))
@@ -223,6 +225,164 @@ class WorkbenchChecks(unittest.TestCase):
         app.draw()
         self.assertEqual(app.bench.wire_at(point), lead)
         self.assertEqual(self.surface.get_at(point)[:3], (255, 197, 114))
+
+    def test_shared_strips_series_parallel_and_optional_jumper(self):
+        app = self.app
+        app.create_board()
+        self.add("D1", "Kingbright WP7113ID", (0, 20, 1))
+        self.add("D2", "Kingbright WP7113ID", (0, 21, 2))
+        self.jump(hole(0, 0, TOP_PLUS), hole(0, 20, 4))
+        self.jump(hole(0, 0, TOP_MINUS), hole(0, 22, 4))
+        case = self.results()[0]
+        self.assertEqual(app.bench.nets.series_parts, {"D1", "D2"})
+        self.assertAlmostEqual(case.load_w, 0.025)
+        a, b = pin_end("D1", "K"), pin_end("D2", "A")
+        app.bench.choose_pin(a)
+        app.bench.choose_pin(b)
+        self.assertIn(normalized_wire(a, b), app.board.wiring.wires)
+        self.assertEqual(case.load_w, self.results()[0].load_w)
+        app.bench.remove_wire(normalized_wire(a, b))
+        self.assertEqual(case.load_w, self.results()[0].load_w)
+        app.board.wiring.positions["D2"] = (0, 20, 2)
+        app.board.wiring.wires.remove(normalized_wire(hole(0, 0, TOP_MINUS), hole(0, 22, 4)))
+        self.jump(hole(0, 0, TOP_MINUS), hole(0, 21, 4))
+        self.assertAlmostEqual(self.results()[0].load_w, 0.050)
+        app.board.wiring.positions["D2"] = (0, 20, 7)
+        with self.assertRaisesRegex(ValueError, "D2"):
+            self.results()
+
+    def test_separate_boards_cross_jumpers_confirmation_and_restore(self):
+        app = self.app
+        app.create_board()
+        bench = app.bench
+        self.click((740, 704))
+        self.assertEqual(bench.layout.page_ids(), [0, 1])
+        self.assertTrue(all(bench.camera.crop.contains(panel) for panel in bench.panels.values()))
+        self.add("D1", "Kingbright WP7113ID", (1, 4, 2))
+        for row, col in ((TOP_PLUS, 4), (TOP_MINUS, 5)):
+            self.jump(hole(1, 0, row), hole(1, col, 3))
+        with self.assertRaisesRegex(ValueError, "D1"):
+            self.results()
+        for row in (TOP_PLUS, TOP_MINUS):
+            for page in (0, 1):
+                contact = hole(page, 0, row)
+                self.click(bench.camera.screen(bench.point(contact)))
+        self.assertIn("D1", bench.nets.powered)
+        saved = deepcopy(app.board.wiring.encoded())
+        self.click((830, 705))
+        self.assertTrue(app.dialogs.open)
+        app.dialogs.window.kill()  # Dismiss without confirmation.
+        self.assertEqual(app.design()[1].encoded(), saved)
+        self.click((830, 705))
+        dialog = app.dialogs.window
+        dialog.kill()
+        app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=dialog))
+        self.assertEqual(bench.layout.page_ids(), [0])
+        self.assertEqual(bench.layout.wires, Feed().leads("S1"))
+        self.assertNotIn("D1", app.board)
+        app.edits.history()
+        self.assertEqual(app.board.wiring.encoded(), saved)
+        app.bench.add_board()
+        app.save()
+        restored, _, _ = read_board(app.save_path)
+        self.assertEqual(restored.wiring.page_ids(), [0, 1, 2])
+
+    def test_fit_many_boards_and_select_last(self):
+        app = self.app
+        app.create_board()
+        for i in range(9):
+            app.bench.add_board()
+        bench = app.bench
+        self.assertTrue(bench.camera.crop.contains(bench.area))
+        last = bench.layout.page_ids()[-1]
+        point = bench.camera.screen(bench.point(hole(last, 12, 3)))
+        self.click(point)
+        self.assertEqual(bench.pending, hole(last, 12, 3))
+
+    def test_mouse_wheel_and_middle_drag(self):
+        app = self.app
+        app.create_board()
+        bench = app.bench
+        anchor = (SHELL.centerx + 60, SHELL.centery - 40)
+
+        def motion(point):
+            app.event(pg.event.Event(pg.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 1, 0)))
+
+        motion(anchor)
+        before = bench.camera.world(anchor)
+        app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=1))
+        # SDL can also emit the legacy button event for the same notch.
+        self.click(anchor, 4)
+        self.assertEqual(bench.camera.zoom, 1.25)
+        self.assertEqual(before, bench.camera.world(anchor))
+        moved = (anchor[0] + 55, anchor[1] + 30)
+        app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=anchor, button=2))
+        motion(moved)
+        self.assertEqual(before, bench.camera.world(moved))
+        app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=moved, button=2))
+        crop = bench.camera.crop.copy()
+        motion(anchor)
+        self.assertEqual(bench.camera.crop, crop)
+        app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=-1))
+        self.assertEqual(bench.camera.zoom, 1)
+        self.assertFalse(bench.refs() or bench.pending)
+        self.assertEqual(bench.layout.wires, Feed().leads("S1"))
+
+    def test_resistor_bands_follow_preset_and_edited_value(self):
+        for ohms, colors in (
+            (220, "red red black black brown"),
+            (330, "orange orange black black brown"),
+            (1000, "brown black black brown brown"),
+            (10000, "brown black black red brown"),
+            (47.5, "yellow violet green gold brown"),
+        ):
+            bands = tuple(colors.split())
+            self.assertEqual(resistor_bands(ohms), bands)
+            image, _ = component_image("resistor", True, ohms=ohms)
+            actual = [image.get_at((x, 12)) for x in (20, 28, 36, 44, 57)]
+            self.assertEqual(actual, [pg.Color(BAND_COLORS[name]) for name in bands])
+        self.assertFalse(resistor_bands(1234.56))
+        app = self.app
+        app.create_board()
+        self.add("R1", "220 Ω resistor", (0, 3, 3))
+        app.bench.refresh()
+        app.dialogs.edit(app, "R1")
+        app.dialogs.fields["ohms"].set_text("4700")
+        button = next(w for w in app.dialogs.actions if w.text == "Save resistance")
+        app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
+        self.assertEqual(
+            resistor_bands(app.board["R1"].profile.ohms), ("yellow", "violet", "black", "brown", "brown")
+        )
+
+    def test_tooltips_and_multicell_batteries(self):
+        app = self.app
+        app.demo()
+        app.lesson = None
+        for x, y, label in (
+            (42, 670, "Rotate"),
+            (92, 670, "Box select"),
+            (143, 670, "Delete"),
+            (198, 670, "Undo"),
+            (246, 670, "Redo"),
+            (303, 670, "Paste"),
+            (920, 705, "Zoom out"),
+            (966, 705, "Zoom in"),
+        ):
+            app.bench.move_pointer((x, y))
+            with patch.object(app.canvas, "text", wraps=app.canvas.text) as paint:
+                app.draw()
+                self.assertIn(label, [call.args[0] for call in paint.call_args_list])
+        app.dialogs.supply(app)
+        for i, name in enumerate(("Spektrum 2S", "Spektrum 3S")):
+            app.dialogs.set_battery(i, name)
+        button = next(w for w in app.dialogs.actions if w.text == "Save setup")
+        app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
+        self.assertEqual([s.battery_v for s in app.supplies], [7.4, 11.1])
+        self.assertEqual([s.rail_v for s in app.supplies], [5, 5])
+        case = self.results()[0]
+        self.assertAlmostEqual(
+            assess(BATTERIES["Spektrum 3S"], case).hours / assess(BATTERIES["Spektrum 2S"], case).hours, 1.5
+        )
 
     def test_series_and_parallel_wiring_commands(self):
         app = self.app
@@ -250,11 +410,11 @@ class WorkbenchChecks(unittest.TestCase):
         app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
         self.assertFalse(app.dialogs.open)
         app.start_test()
-        self.click((616, 595))
+        self.click((620, 683))
         app.advance(2)
         self.assertEqual(app.elapsed, 4)
         app.advance(TEST_SECONDS)
-        self.click((1111, 598))
+        self.click((1111, 683))
         self.assertEqual(app.view, "batteries")
         self.click((170, 255))
         self.assertEqual(app.pack_key, "Adafruit #1578")
@@ -276,7 +436,9 @@ class WorkbenchChecks(unittest.TestCase):
             app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=button))
 
         self.click((352, 133))
-        self.click((114, 240))
+        self.click((358, 601))  # Select the bottom pair in the diagram.
+        self.click((878, 578))  # Connect a new output.
+        self.click((848, 603))  # Edit output details.
         app.dialogs.fields["name"].set_text("Sensor rail")
         app.dialogs.fields["voltage"].set_text("3.3")
         press("Save output")

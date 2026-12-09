@@ -41,6 +41,40 @@
       ],
       "mass_g": 34,
       "datasheet": "https://cdn-shop.adafruit.com/datasheets/LiIon2000mAh37V.pdf"
+    },
+    "Spektrum 2S": {
+      "capacity_mah": 2200,
+      "battery_v": 7.4,
+      "cells": 2,
+      "model": "SPMX-3209",
+      "description": "SmartFit hard case",
+      "connector": "IC2",
+      "continuous_ma": 66000,
+      "cutoff_v": 6,
+      "size_mm": [
+        34,
+        100,
+        20
+      ],
+      "mass_g": 116,
+      "source": "https://www.spektrumrc.com/product/spektrum-7.4v-2200mah-2s-30c-smart-g2-lipo-battery-ic2-smartfit-case/SPMX-3209.html"
+    },
+    "Spektrum 3S": {
+      "capacity_mah": 2200,
+      "battery_v": 11.1,
+      "cells": 3,
+      "model": "SPMX223S30",
+      "description": "Smart G2 soft case",
+      "connector": "IC3",
+      "continuous_ma": 66000,
+      "cutoff_v": 9,
+      "size_mm": [
+        34,
+        112,
+        24
+      ],
+      "mass_g": 225,
+      "source": "https://www.spektrumrc.com/product/spektrum-11.1v-2200mah-3s-30c-smart-g2-lipo-battery-ic3/SPMX223S30.html"
     }
   },
   "boards": {

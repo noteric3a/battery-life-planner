@@ -75,7 +75,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertEqual(BOARDS["pico"]["right"][:3], ["VBUS", "VSYS", "GND"])
         self.assertEqual(BOARDS["nano"]["left"][9:11], ["A6 / ADC only", "A7 / ADC only"])
         self.assertEqual(BOARDS["esp32"]["right"][-1], "CLK / GPIO6")
-        self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2500})
+        self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2200, 2500})
 
     def test_catalog_errors(self):
         with self.assertRaises(FileNotFoundError):
@@ -186,7 +186,7 @@ class GameControls(unittest.TestCase):
         self.addCleanup(pg.quit)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
-            app = Workbench(pg.display.set_mode((1000, 660)), load_catalog(), output)
+            app = Workbench(pg.display.set_mode((1280, 784)), load_catalog(), output)
 
             from bench_view import body_rect, xy
             from wiring import pin_end
@@ -268,16 +268,16 @@ class GameControls(unittest.TestCase):
             click(880, 608)
             app.advance(2)
             pixels = pg.image.tobytes(app.plot, "RGB")
-            click(716, 595)
+            click(740, 683)
             app.advance(2)
             self.assertEqual(app.elapsed, 2)
-            click(716, 595)
+            click(740, 683)
             app.advance(TEST_SECONDS)
             self.assertNotEqual(pg.image.tobytes(app.plot, "RGB"), pixels)
             self.assertAlmostEqual(app.hours, app.chart.horizon)
-            click(890, 595)
+            click(896, 683)
             self.assertEqual(len(list(output.glob("run-*/results.json"))), 1)
-            click(882, 131)
+            click(1172, 131)
             self.assertIsNone(app.chart)
 
 

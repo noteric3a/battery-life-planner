@@ -68,6 +68,16 @@ def draw_pack(c, box, pack, name):
             ],
             4,
         )
+    if "cells" in pack:
+        c.box((jack[0] - 4, jack[1] - 22, 19, 16), "#e58d37", "#633c21")
+        c.box(body.move(3, 4), INK)
+        c.box(body, "#313d49", "#77848f")
+        stripe = pg.Rect(body.left + 4, body.centery - 37, body.w - 8, 74)
+        c.box(stripe, "#e59747", "#ffbb6c")
+        for i, text in enumerate((f"{pack['cells']}S", f"{pack['battery_v']:g} V", "LiPo")):
+            ink = font(16).render(text, True, INK)
+            c.screen.blit(ink, ink.get_rect(midtop=(stripe.centerx, stripe.top+5+i*21)))
+        return
     c.box((jack[0] - 4, jack[1] - 22, 17, 16), "#ece8d6", "#819094")
     c.box(body.move(4, 5), "#0b1826")
     c.box(body, "#acb8ba", "#f4f4db")
@@ -115,7 +125,7 @@ def draw_batteries(app):
     for i, (key, item) in enumerate(packs.items()):
         color = MINT if key == name else TILE
         fg = INK if key == name else WHITE
-        card = pg.Rect(47, 242 + i * 72, 240, 56)
+        card = pg.Rect(47, 235 + i * 63, 240, 56)
         c.box(card, color, LINE)
         c.text(f"{key}   ·   {item['capacity_mah']:g} mAh", card.x + 10, card.y + 9, 15, fg, width=220)
         status = "View pack specifications"
@@ -127,6 +137,8 @@ def draw_batteries(app):
     c.box((318, 176, 395, 512), PANEL, LINE)
     c.text(name, 340, 199, 16, WHITE, True, width=350)
     caption = "Protected Li-polymer pouch" if "source" in pack else "User-defined battery"
+    if "cells" in pack:
+        caption = f"{pack['model']}  ·  {pack['description']}"
     c.text(caption, 340, 232, 16, MUTED)
     draw_pack(c, (333, 258, 360, 266), pack, name)
     c.text(
@@ -138,9 +150,10 @@ def draw_batteries(app):
     if "size_mm" in pack:
         dimensions = " × ".join(f"{n:g}" for n in pack["size_mm"])
         c.text(f"{dimensions} mm    ·    {pack['mass_g']:g} g", 340, 577, 15, MUTED)
-        c.text("2-pin JST-PH connector", 340, 606, 15, MUTED)
+        c.text(pack.get("connector", "2-pin JST-PH") + " connector", 340, 606, 15, MUTED)
         c.button((340, 638, 146, 31), "Product page", lambda: webbrowser.open(pack["source"]))
-        c.button((503, 638, 152, 31), "Pack datasheet", lambda: webbrowser.open(pack["datasheet"]))
+        if "datasheet" in pack:
+            c.button((503, 638, 152, 31), "Pack datasheet", lambda: webbrowser.open(pack["datasheet"]))
     c.box((730, 176, 515, 512), PANEL, LINE)
     c.text("Circuit fit", 750, 199, 14, MINT, True)
     c.text(f"Runtime goal    {app.target:g} hours", 750, 239, 18, WHITE)

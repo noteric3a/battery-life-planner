@@ -1,8 +1,10 @@
 """The Pygame workbench shares one board and one calculation with the headless demo."""
 
+import os
 import textwrap
 import webbrowser
 from copy import deepcopy
+from dataclasses import replace
 from html import escape
 from pathlib import Path
 
@@ -59,7 +61,8 @@ class Workbench:
         self.error_time = 0
         self.lesson = None
         self.category = "All"
-        self.feed_page = self.battery_case = self.breakdown_page = 0
+        self.lower_rails = False
+        self.battery_case = self.breakdown_page = 0
         self.pack_key = "Adafruit #328"
         self.preview_results = None
         self.preview_error = ""
@@ -238,7 +241,7 @@ class Workbench:
         self.bench.cancel()
         try:
             results = simulate(self.board, self.supplies, self.target, strict=True)
-            self.chart = EnergyChart(results)
+            self.chart = EnergyChart(results, size=(626, 409))
         except ValueError as error:
             self.chart = None
             self.error, self.error_time = str(error), 0
@@ -251,7 +254,7 @@ class Workbench:
         self.elapsed, self.last_frame = 0.0, 0.0
         self.paused = False
         self.refresh_plot()
-        self.notice = f"Simulating {len(results[0].components)} connected loads across all board pages."
+        self.notice = f"Simulating {len(results[0].components)} connected loads across the workbench."
 
     def refresh_plot(self):
         self.hours = self.chart.horizon * (self.elapsed / TEST_SECONDS)
@@ -310,9 +313,32 @@ class Workbench:
     def leave_batteries(self):
         self.view = "graph" if self.chart else "editor"
 
-    def edit_feed(self, key):
-        new_key, default = ui.next_feed(self.board.wiring)
-        self.dialogs.feed(self, key or new_key, self.board.wiring.feeds.get(key, default))
+    def open_power(self):
+        self.view = "feeds"
+        self.notice = ""
+        self.lower_rails = False
+
+    def rail_output(self):
+        page, lower = self.bench.page, self.lower_rails
+        for key, feed in self.board.wiring.feeds.items():
+            if (feed.page, feed.lower) == (page, lower):
+                return key, feed
+        return ui.next_feed(self.board.wiring, page, lower)
+
+    def set_rail_voltage(self, voltage):
+        key, feed = self.rail_output()
+        self.save_feed(key, replace(feed, voltage=voltage))
+
+    def edit_feed(self):
+        self.dialogs.feed(self, *self.rail_output())
+
+    def reconnect_feed(self, key):
+        self.edits.checkpoint()
+        feed = self.board.wiring.feeds[key]
+        self.board.wiring.disconnect("source", key)
+        self.board.wiring.wires.update(feed.leads(key))
+        self.bench.refresh()
+        self.notice = f"Reconnected both leads for {feed.name}."
 
     def save_feed(self, key, feed):
         # Validate on a copy before adding a history entry.
@@ -321,6 +347,8 @@ class Workbench:
         self.edits.checkpoint()
         self.board.wiring = layout
         self.bench.refresh()
+        self.bench.page_to(feed.page)
+        self.lower_rails = feed.lower
         self.notice = f"{feed.name} supplies Board {feed.page + 1}."
 
     def remove_feed(self, key):
@@ -383,16 +411,7 @@ class Workbench:
     def selection_bar(self):
         c, bench = self.canvas, self.bench
         c.box((24, 546, 952, 36), PANEL, LINE)
-        last = max(
-            [
-                bench.page,
-                *(p[0] for p in bench.layout.positions.values()),
-                *(f.page for f in bench.layout.feeds.values()),
-            ]
-        )
-        c.button((29, 550, 29, 25), "<", lambda: bench.page_to(max(0, bench.page - 1)))
-        c.text(f"Board {bench.page + 1}", 67, 555, 13, WHITE)
-        c.button((132, 550, 29, 25), ">", lambda: bench.page_to(min(last + 1, bench.page + 1)))
+        ui.board_selector(self, 29, 550)
         if bench.selected_wire:
             a, b = bench.selected_wire
             c.text(f"{bench.name(a)}  →  {bench.name(b)}", 182, 555, 13, GOLD, width=590)
@@ -417,11 +436,11 @@ class Workbench:
         c.button((554, 115, 111, 36), "Clear board", self.clear)
         c.button((677, 115, 140, 36), "Battery setup", lambda: self.dialogs.supply(self))
         c.button((830, 115, 146, 36), "Import KiCad", lambda: self.dialogs.file(self.import_file))
-        c.button((273, 115, 157, 36), "Power supplies", lambda: setattr(self, "view", "feeds"))
+        c.button((273, 115, 157, 36), "Power supplies", self.open_power)
         c.button((994, 115, 153, 36), "Battery overview", self.show_batteries)
         c.button((1159, 115, 97, 36), "Home", self.go_home)
         c.text(
-            "Click two contacts to wire   ·   Right-click to edit   ·   Drag empty space to select",
+            "Each number shares a–e and f–j separately   ·   Hover to trace a strip   ·   Click two contacts to wire",
             252,
             157,
             12,
@@ -443,37 +462,15 @@ class Workbench:
         c.text(status, 587, 601, 14, GOLD)
         c.button((807, 595, 153, 27), "Run test   >", self.start_test, MINT, INK)
         info_button(c, (326, 609), self.dialogs.scenarios)
-        for i, (label, action) in enumerate(
-            (
-                ("+ Rails", self.bench.extend),
-                ("−", lambda: self.bench.zoom(0.8)),
-                ("+", lambda: self.bench.zoom(1.25)),
-                ("<", lambda: self.bench.camera.move(-220, 0, self.bench.area)),
-                (">", lambda: self.bench.camera.move(220, 0, self.bench.area)),
-            )
-        ):
-            width = 88 if i == 0 else 42
-            x = 801 if i == 0 else 899 + (i - 1) * 52
-            c.button((x, 699, width, 28), label, action)
-        c.text(f"{self.bench.camera.zoom:.0%}", 1118, 704, 14, MINT)
+        ui.board_tools(self)
         if self.lesson is not None:
             ui.tutorial(self)
             return
-        for i, (label, action) in enumerate(
-            (
-                ("Rotate", self.edits.rotate),
-                ("Box select", self.edits.arm_box),
-                ("Delete", self.edits.delete),
-                ("Undo", self.edits.history),
-                ("Redo", lambda: self.edits.history(True)),
-                ("Paste", self.edits.paste),
-            )
-        ):
-            c.button((24 + i * 117, 652, 106, 35), label, action)
+        ui.edit_toolbar(self)
         c.text(
-            "Wheel to zoom  ·  Space-drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
-            25,
-            704,
+            "Scroll to zoom  ·  Hold wheel and drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
+            355,
+            662,
             14,
             MUTED,
         )
@@ -482,25 +479,30 @@ class Workbench:
             c.text("Wiring check  ·  " + local_issues[0], 24, 632, 13, GOLD, width=1220)
 
     def result_card(self, case, index):
-        x, y = 681, 169 + index * 178
+        x, y = 681, 169 + index * 240
         c = self.canvas
         color = COLORS[index]
-        c.box((x, y, 295, 164), PANEL, LINE)
-        c.box((x, y, 5, 164), color)
+        c.box((x, y, 295, 226), PANEL, LINE)
+        c.box((x, y, 5, 226), color)
         c.text(case.name.upper(), x + 18, y + 17, 11, color, True)
-        c.text(runtime_text(case.runtime_h), x + 18, y + 44, 24, WHITE, width=264)
+        c.text(runtime_text(case.runtime_h), x + 18, y + 56, 29, WHITE, width=264)
         status = "Meets" if case.runtime_h >= case.target_h else "Misses"
-        c.text(f"{status} {case.target_h:g} h target", x + 18, y + 81, 14, color)
-        c.text(f"Average load   {case.load_w * 1000:,.2f} mW", x + 18, y + 111, 13, MUTED, width=262)
+        c.text(f"{status} {case.target_h:g} h target", x + 18, y + 110, 16, color)
+        c.text(f"Average load   {case.load_w * 1000:,.2f} mW", x + 18, y + 157, 15, MUTED, width=262)
         c.text(
-            f"Energy left     {case.remaining_wh(self.hours):,.3f} Wh", x + 18, y + 135, 13, MUTED, width=262
+            f"Energy left     {case.remaining_wh(self.hours):,.3f} Wh",
+            x + 18,
+            y + 185,
+            15,
+            MUTED,
+            width=262,
         )
 
     def results_screen(self):
         c = self.canvas
         c.text("Runtime test", 24, 127, 20, WHITE, True)
-        c.button((817, 116, 159, 35), "<  Workbench", self.back)
-        c.box((24, 169, 641, 385), PANEL, LINE)
+        c.button((1097, 116, 159, 35), "<  Workbench", self.back)
+        c.box((24, 169, 641, 466), PANEL, LINE)
         c.text("Energy remaining", 40, 187, 13, WHITE, True)
         c.text("Baseline", 464, 185, 14, COLORS[0])
         c.text("Alternative", 548, 185, 14, COLORS[1])
@@ -509,31 +511,33 @@ class Workbench:
         c.screen.blit(self.plot, (31, 223))
         for index, case in enumerate(self.chart.results):
             self.result_card(case, index)
-        c.box((24, 568, 952, 59), TILE, LINE)
-        c.text(f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 580, 15, WHITE, width=556)
-        c.box((40, 609, 520, 4), LINE)
-        c.box((40, 609, round(520 * self.elapsed / TEST_SECONDS), 4), MINT)
+        c.box((24, 651, 1232, 67), TILE, LINE)
+        c.text(
+            f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 665, 15, WHITE, width=556
+        )
+        c.box((40, 697, 520, 4), LINE)
+        c.box((40, 697, round(520 * self.elapsed / TEST_SECONDS), 4), MINT)
         if self.elapsed < TEST_SECONDS:
-            c.button((580, 580, 69, 32), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
+            c.button((580, 667, 80, 35), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
             label = "Resume" if self.paused else "Pause"
-            c.button((662, 580, 122, 32), label, self.pause)
+            c.button((679, 667, 122, 35), label, self.pause)
             return
-        c.button((662, 580, 122, 32), "Run again", self.start_test)
-        c.button((801, 580, 158, 32), "Export results", self.export)
-        c.button((995, 580, 259, 37), "Next  ·  Battery fit   >", self.show_batteries, MINT, INK)
+        c.button((679, 667, 122, 35), "Run again", self.start_test)
+        c.button((817, 667, 158, 35), "Export results", self.export)
+        c.button((996, 667, 243, 35), "Next  ·  Battery fit   >", self.show_batteries, MINT, INK)
 
     def toggle_speed(self):
         self.speed = 3 - self.speed
 
     def load_breakdown(self):
         c = self.canvas
-        c.box((992, 169, 264, 385), PANEL, LINE)
+        c.box((992, 169, 264, 466), PANEL, LINE)
         c.text("Load breakdown", 1006, 190, 11, MINT, True)
         c.text("Average mW   ·   Base / Alt", 1007, 224, 14, MUTED)
         first, second = self.chart.results
         names = list(first.power_w)
-        for i, name in enumerate(names[self.breakdown_page * 5 : self.breakdown_page * 5 + 5]):
-            y = 265 + i * 47
+        for i, name in enumerate(names[self.breakdown_page * 6 : self.breakdown_page * 6 + 6]):
+            y = 265 + i * 50
             c.text(name, 1007, y, 14, WHITE, width=234)
             c.text(
                 f"{first.power_w[name] * 1000:.4g}  /  {second.power_w[name] * 1000:.4g} mW",
@@ -542,7 +546,9 @@ class Workbench:
                 13,
                 GOLD,
             )
-        pager(c, 1007, 513, len(names), 5, self.breakdown_page, lambda n: setattr(self, "breakdown_page", n))
+        pager(
+            c, 1007, 590, len(names), 6, self.breakdown_page, lambda n: setattr(self, "breakdown_page", n)
+        )
 
     def draw(self):
         c = self.canvas
@@ -610,21 +616,25 @@ class Workbench:
 
     def editor_event(self, event):
         bench = self.bench
-        if event.type == pg.MOUSEWHEEL and SHELL.collidepoint(bench.pointer):
-            bench.zoom(1.25 ** max(-4, min(4, event.y)), bench.pointer)
+        if event.type == pg.MOUSEWHEEL:
+            anchor = bench.pointer if bench.pointer != (-100, -100) else pg.mouse.get_pos()
+            if SHELL.collidepoint(anchor):
+                steps = getattr(event, "precise_y", event.y)
+                bench.zoom(1.25 ** max(-4, min(4, steps)), anchor)
+                return True
+        camera = bench.camera
+        if event.type == pg.WINDOWFOCUSLOST:
+            camera.pan_start = camera.pan_button = None
+        if event.type == pg.MOUSEBUTTONUP and event.button == camera.pan_button:
+            camera.pan_start = camera.pan_button = None
             return True
-        if event.type == pg.MOUSEMOTION and bench.camera.pan_start:
-            prev = bench.camera.pan_start
-            bench.camera.move(
-                (prev[0] - event.pos[0]) / bench.camera.zoom,
-                (prev[1] - event.pos[1]) / bench.camera.zoom,
-                bench.area,
-            )
-            bench.camera.pan_start = event.pos
         if event.type == pg.MOUSEMOTION:
+            if camera.pan_start is not None:
+                prev = camera.world(camera.pan_start)
+                now = camera.world(event.pos)
+                camera.move(prev[0] - now[0], prev[1] - now[1], bench.area)
+                camera.pan_start = event.pos
             bench.move_pointer(event.pos)
-        if event.type == pg.MOUSEBUTTONUP and event.button == 2:
-            bench.camera.pan_start = None
         if event.type == pg.MOUSEBUTTONDOWN:
             return bench.down(event.pos, event.button)
         if event.type == pg.MOUSEBUTTONUP and event.button == 1:
@@ -646,11 +656,23 @@ class Workbench:
         return False
 
 
+def open_display():
+    # pygame-ce uses this SDL hint to allow fractional scaling of a logical canvas.
+    os.environ.setdefault("SDL_HINT_RENDER_SCALE_QUALITY", "1")
+    screen = pg.display.set_mode(SIZE, pg.SCALED | pg.RESIZABLE)
+    window = pg.Window.from_display_module()
+    window.minimum_size = (640, 392)
+    width, height = pg.display.get_desktop_sizes()[0]
+    if window.size[0] > width or window.size[1] > height-48:
+        window.size = pg.Rect((0,0), SIZE).fit((0,0,width,height-48)).size
+    return screen
+
+
 def play(catalog, output_dir):
     pg.init()
     try:
         pg.display.set_caption("Battery Quest | Circuit Lab")
-        screen = pg.display.set_mode(SIZE, pg.SCALED | pg.RESIZABLE)
+        screen = open_display()
         app = Workbench(screen, catalog, output_dir)
         clock = pg.time.Clock()
         while app.running:
