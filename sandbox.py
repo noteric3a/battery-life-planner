@@ -16,7 +16,8 @@ from island_parts import icon, pixel_part
 from island_scenery import PIER, seascape
 from sandbox_builds import draw_builds, preview
 from sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
-from sandbox_library import draw_library, draw_truth_table
+from sandbox_library import card, draw_library, draw_truth_table
+from sandbox_sheets import Datasheet, draw_sheet
 from wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 
 # Editable examples use the same contacts and parts as a hand-built board.
@@ -551,6 +552,35 @@ class Sandbox(BoardEditor):
             return True
         return False
 
+    def open_sheet(self, key=None, module=None):
+        """Keep the experiment separate from the player's tools, circuit and undo history."""
+        if self.drag is not None:
+            return
+        if key is None:
+            key = self.pending or next((k for k in self.keys if CATALOG[k].op), None)
+            key = key or (self.keys[0] if self.keys else "red")
+        if module is None and key in self.keys:
+            module = self.level.modules[self.keys.index(key)]
+        self.sheet = Datasheet(key, self.now, module)
+        self.open_panel("sheet")
+
+    def inspect_part(self):
+        i = board.part_at(self, self.pointer)
+        if i is None and board.BOARD.collidepoint(self.pointer):
+            contact = board.contact(self.pointer, self.page)
+            i = next(
+                (
+                    j
+                    for j, part in enumerate(self.level.modules)
+                    if any(self.pins[p] == contact for p in part.pins)
+                ),
+                None,
+            )
+        if i is None:
+            self.open_sheet(next((k for k in CATALOG if card(k).collidepoint(self.pointer)), None))
+        else:
+            self.open_sheet(self.keys[i], self.level.modules[i])
+
     def open_panel(self, mode):
         # Browsing help or canceling a replacement should leave both probes
         # and any unfinished wire in place. replace_board resets them on commit.
@@ -584,6 +614,8 @@ class Sandbox(BoardEditor):
                 self.back()
             elif self.mode == "flow" and event.key in (pg.K_SPACE, pg.K_RETURN):
                 self.resolve_check()
+            elif self.mode == "play" and event.key == pg.K_d:
+                self.inspect_part()
             elif self.mode == "play" and event.key == pg.K_F1:
                 self.open_panel("controls")
             elif self.mode == "play":
@@ -595,6 +627,11 @@ class Sandbox(BoardEditor):
         elif event.type == pg.MOUSEBUTTONDOWN:
             if self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
                 self.handle_board(self.pointer, event.button)
+            elif self.mode == "play" and event.button == 3:
+                for key in CATALOG:
+                    if card(key).collidepoint(event.pos):
+                        self.open_sheet(key)
+                        break
             elif event.button == 1:
                 self.c.hit(event.pos)
         else:
@@ -604,6 +641,9 @@ class Sandbox(BoardEditor):
     def draw(self):
         self.drawn_mode = self.mode
         c = self.c
+        if self.mode == "sheet":
+            draw_sheet(self)
+            return
         if self.mode == "controls":
             c.screen.blit(seascape(PIER), (0, 0))
             draw_controls(self, sandbox_resistor=make_level(["r330"]).modules[0])

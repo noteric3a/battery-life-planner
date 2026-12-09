@@ -108,8 +108,8 @@ def draw_controls(g, *, sandbox_resistor=None):
         return
     if sandbox_resistor or not g.number:
         note = (
-            "Sandbox saves your build automatically. Use Live inputs to open the switch or toggle a button. "
-            "Run circuit shows how your signals travel. Try an example and edit it freely."
+            "Press D over a part for its datasheet and demo. Use Live inputs to toggle a switch or button. "
+            "Run circuit traces your wiring. Sandbox saves your build automatically."
             if sandbox_resistor
             else "The tutorial is for practice. Follow the gold rings to connect the resistor and LED. "
             "Choose Check circuit to trace the current and see what to fix. No stars are at stake."

@@ -20,6 +20,7 @@ ROWS = (
     ("or", "xor"),
     ("nand", "nor"),
 )
+DATASHEETS = pg.Rect(1124, 22, 124, 32)
 SWITCH = pg.Rect(954, 649, 294, 35)
 TRUTH = pg.Rect(1101, 561, 147, 31)
 RUN = pg.Rect(940, 714, 322, 54)
@@ -61,11 +62,16 @@ def draw_library(g):
     playing = g.mode != "flow"
     c.box((940, 16, 322, 527), SEA, EDGE)
     c.text("Parts library", 954, 28, 15, MINT, True)
-    center(c, f"{len(g.keys)} placed", (1204, 38), 15, FOAM)
-    instruction = "Click a part, then a slot, or drag it." if playing else "Wiring paused during playback."
-    c.text(instruction, 954, 54, 15, FOAM)
+    if playing:
+        c.button(DATASHEETS, "Datasheets", g.open_sheet, FOAM, INK)
+    else:
+        center(c, f"{len(g.keys)} placed", (1204, 38), 15, FOAM)
+    instruction = "Drag to place · Right-click for info" if playing else "Wiring paused during playback."
+    c.text(instruction, 954, 58, 15, FOAM)
     c.text("Logic gates", 954, 291, 15, FOAM)
-    c.box((1048, 301, 200, 1), EDGE)
+    c.box((1048, 301, 107 if playing else 200, 1), EDGE)
+    if playing:
+        center(c, f"{len(g.keys)} placed", (1204, 301), 15, FOAM)
     focus = g.pending if playing else None
     for key, part in CATALOG.items():
         rect = card(key)
@@ -153,7 +159,7 @@ def draw_library(g):
         note = "Join two resistors in series across the rails. Use Probe V to compare their midpoint with ground."
     elif any(CATALOG[k].op for k in g.keys):
         title = "Gate pins"
-        note = "Send a signal to each X or Y input. The O pin carries the result."
+        note = "Gates have built-in power. Wire the X and Y inputs (just X for NOT). O sends the result."
     elif "switch" in g.keys:
         title = "Try a switch"
         note = "Put the switch in series with a light. Open it below to turn the light off."

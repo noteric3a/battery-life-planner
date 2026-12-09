@@ -14,6 +14,7 @@ import pygame as pg
 
 import island_board
 import sandbox_library
+import sandbox_sheets
 from breadboard import load_catalog, read_board
 from campaign import progress
 from console import SIZE, font
@@ -1268,6 +1269,138 @@ class CampaignChecks(unittest.TestCase):
         self.click((860, 34))
         self.click((640, 446))
         self.assertEqual((s.start, s.tips, s.keys, s.wires), (None, None, [], {}))
+
+    def test_sandbox_datasheets_cover_every_card_and_do_not_place_parts(self):
+        s = self.open_sandbox()
+        before = s.snapshot()
+        keys = tuple(sandbox_library.CATALOG)
+        for reduced in (False, True):
+            s.c.reduced_motion = reduced
+            for i, key in enumerate(keys):
+                with self.subTest(key=key, reduced_motion=reduced):
+                    self.click(sandbox_library.card(key).center, 3)
+                    self.assertEqual(s.mode, "sheet")
+                    self.assertEqual(s.sheet.key, key)
+                    self.app.advance(0.7)
+                    self.app.draw()
+                    other = keys[i - 1]
+                    self.click(sandbox_sheets.part_rect(other).center)
+                    self.assertEqual(s.sheet.key, other)
+                    self.app.draw()
+                    self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+                    self.assertEqual(s.mode, "play")
+                    self.press_before_redraw(sandbox_library.card(key).center)
+                    self.assertIsNone(s.pending)
+                    self.assertEqual(s.snapshot(), before)
+        self.assertFalse(s.path.exists())
+
+    def test_sandbox_demo_truth_tables_drive_a_protected_led_without_supply_wiring(self):
+        s = self.open_sandbox()
+        self.click(sandbox_library.DATASHEETS.center)
+        for key, expected in (
+            ("and", "0001"),
+            ("or", "0111"),
+            ("xor", "0110"),
+            ("not", "10"),
+            ("nand", "1110"),
+            ("nor", "1000"),
+            ("button", "01"),
+        ):
+            with self.subTest(key=key):
+                self.click(sandbox_sheets.part_rect(key).center)
+                demo = s.sheet
+                self.assertFalse(demo.circuit.error)
+                self.assertTrue(demo.row.lit)
+                self.assertEqual(len(demo.rows), len(expected))
+                for i, bit in enumerate(expected):
+                    self.click((1050, 216 + 32 * i))
+                    self.assertIs(demo.row, demo.rows[i])
+                    output = "A" if key == "button" else "O1"
+                    self.assertEqual(demo.row.levels[output], int(bit))
+                    self.assertEqual(bool(demo.row.lit), bit == "1")
+                    self.assertAlmostEqual(demo.current_ma, 9.37 if bit == "1" else 0, places=2)
+                self.click((1050, 216))
+                for j in range(len(demo.row.inputs)):
+                    self.click((451, 496 + (2 * j - len(demo.row.inputs) + 1) * 33))
+                    self.assertEqual(demo.row.inputs[j], "1")
+                self.assertIs(demo.row, demo.rows[-1])
+        self.assertTrue(s.empty)
+        self.assertFalse(s.path.exists())
+
+    def test_sandbox_flow_demo_tracks_current_and_stops_at_an_open_switch(self):
+        s = self.open_sandbox()
+        self.click(sandbox_library.DATASHEETS.center)
+        for key, ma in (
+            ("red", 9.37),
+            ("green", 9.06),
+            ("blue", 5.44),
+            ("r220", 14.03),
+            ("r330", 9.37),
+            ("r680", 4.55),
+            ("r1000", 3.10),
+            ("switch", 9.37),
+        ):
+            with self.subTest(key=key):
+                self.click(sandbox_sheets.part_rect(key).center)
+                self.assertAlmostEqual(s.sheet.current_ma, ma, places=2)
+                self.click(sandbox_sheets.SWITCH.center)
+                self.assertFalse(s.sheet.row.lit)
+                self.assertEqual(s.sheet.current_ma, 0)
+                with patch("sandbox_sheets.pulse") as marker:
+                    self.app.draw()
+                    marker.assert_not_called()
+                self.click(sandbox_sheets.SWITCH.center)
+                self.assertTrue(s.sheet.row.lit)
+                with patch("sandbox_sheets.pulse") as marker:
+                    self.app.advance(0.4)
+                    self.app.draw()
+                    first = marker.call_args.args[2]
+                    self.app.advance(0.6)
+                    self.app.draw()
+                    self.assertGreater(marker.call_args.args[2], first)
+                    self.click(sandbox_sheets.REPLAY.center)
+                    self.app.draw()
+                    self.assertLess(marker.call_args.args[2], first)
+
+    def test_sandbox_datasheets_keep_probes_and_undo_history(self):
+        s = self.open_sandbox()
+        self.click((800, 109))  # Starter divider with both probes in place.
+        before = s.snapshot(), s.path.read_bytes(), s.tips.copy(), s.manual_reading, len(s.past)
+        with patch("sandbox_save.save") as save:
+            self.click(sandbox_library.DATASHEETS.center)
+            self.assertEqual(s.mode, "sheet")
+            self.click(sandbox_sheets.part_rect("r680").center)
+            self.assertEqual(s.sheet.key, "r680")
+            self.click(sandbox_sheets.SWITCH.center)
+            self.assertTrue(s.sheet.switch_open)
+            self.click(sandbox_sheets.BACK.center)
+            self.assertEqual(s.mode, "play")
+            save.assert_not_called()
+        self.assertEqual((s.snapshot(), s.path.read_bytes(), s.tips, s.manual_reading, len(s.past)), before)
+        self.click((53, 642))
+        self.assertTrue(s.empty)
+
+    def test_sandbox_datasheet_shortcut_uses_zoomed_chip_and_preserves_unfinished_wire(self):
+        s = self.open_sandbox()
+        # The second copy uses X2, Y2 and O2 even though the library has just one XOR card.
+        for slot in (1, 7):
+            self.click(sandbox_library.card("xor").center)
+            self.click(block(slot).center)
+        self.click(point(s.pins["O2"]))
+        self.assertEqual(s.start, s.pins["O2"])
+        center = island_board.body(s, 1).center
+        s.view.change(3, center)
+        pos = s.view.screen(center)
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+        before = s.snapshot(), s.path.read_bytes(), s.view.crop.copy()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_d, mod=0))
+        self.assertEqual(s.mode, "sheet")
+        self.assertEqual(s.sheet.key, "xor")
+        self.assertEqual(s.sheet.module, s.level.modules[1])
+        self.click(sandbox_sheets.BACK.center)
+        self.assertEqual(s.mode, "play")
+        self.assertEqual(s.start, s.pins["O2"])
+        self.assertEqual((s.snapshot(), s.path.read_bytes(), s.view.crop), before)
 
     def test_recent_sandbox_builds_survive_examples_reset_and_restarts(self):
         s = self.open_sandbox()
