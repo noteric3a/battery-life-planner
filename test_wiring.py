@@ -111,14 +111,14 @@ class BreadboardConnections(unittest.TestCase):
             self.jump(pin_end("U1", output_pin), pin_end("D1", "A"))
             self.assertIn("D1", Nets(self.board, self.board.wiring).powered)
 
-    def test_replace_sensor_footprint_keeps_matching_wires(self):
+    def test_replace_sensor_footprint_disconnects_matching_wires(self):
         self.jump(pin_end("U1", "left5"), pin_end("U2", "SDA"))
         self.jump(pin_end("U1", "left6"), pin_end("U2", "SCL"))
         self.jump(pin_end("U1", "right4"), pin_end("U2", "VDD"))
         self.jump(pin_end("U1", "left17"), pin_end("U2", "GND"))
-        self.board.wiring.change_pins("U2", "tmp117", "bme280")
+        self.board.wiring.disconnect("pin", "U2")
         self.board["U2"] = Socket("BME280", load_catalog()["Bosch BME280"])
-        self.assertIn("U2", Nets(self.board, self.board.wiring).signal_ready)
+        self.assertNotIn("U2", Nets(self.board, self.board.wiring).signal_ready)
 
     def test_removing_part_keeps_hole_terminated_jumpers(self):
         self.jump(pin_end("U1", "left5"), pin_end("U2", "SDA"))

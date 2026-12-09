@@ -1,24 +1,49 @@
 """The Pygame workbench shares one board and one calculation with the headless demo."""
 
-from html import escape
-from pathlib import Path
 import textwrap
 import webbrowser
+from copy import deepcopy
+from html import escape
+from pathlib import Path
 
 import pygame as pg
 import pygame_gui as gui
 
+import workbench_ui as ui
 from artwork import board_art, pin_positions
-from bench_view import BenchView
-from wiring import TOP_MINUS, TOP_PLUS, Wiring, art_of, hole, normalized_wire, pin_end
-from breadboard import BATTERIES, BOARDS, Board, demo_board, place, read_board, save_board, simulate
-from power_model import Supply
+from battery_view import draw_batteries
+from bench_view import SHELL, BenchView
+from breadboard import (
+    BATTERIES,
+    BOARDS,
+    Board,
+    demo_board,
+    place,
+    read_board,
+    save_board,
+    simulate,
+)
 from charts import COLORS, EnergyChart, export_results, runtime_text
-from console import GOLD, INK, LINE, MINT, MUTED, PANEL, SIZE, TILE, WHITE, Console, pager
+from console import (
+    GOLD,
+    INK,
+    LINE,
+    MINT,
+    MUTED,
+    PANEL,
+    SIZE,
+    TILE,
+    WHITE,
+    Console,
+    info_button,
+    pager,
+)
 from dialogs import Dialogs
+from editing import Edits
 from kicad_import import import_board
+from power_model import Supply
+from wiring import TOP_MINUS, TOP_PLUS, Wiring, art_of, hole, normalized_wire, pin_end
 
-PARTS_PER_PAGE = 6
 TEST_SECONDS = 12
 
 
@@ -28,44 +53,102 @@ class Workbench:
         self.manager = gui.UIManager(SIZE, Path(__file__).with_name("theme.json"))
         self.dialogs = Dialogs(self.manager)
         self.catalog, self.output_dir = catalog, output_dir
-        self.board = demo_board(catalog, ("Raspberry Pi Pico", "Kingbright WP7113ID"))
+        self.view = "home"
+        self.edits = Edits(self)
+        self.error = ""
+        self.error_time = 0
+        self.lesson = None
+        self.category = "All"
+        self.feed_page = self.battery_case = self.breakdown_page = 0
+        self.pack_key = "Adafruit #328"
+        self.preview_results = None
+        self.preview_error = ""
+        self.save_path = output_dir / "breadboard.json"
+        self.running = True
+        self.board = Board()
+        self.board.wiring = Wiring()
+        self.bench = BenchView(self)
         pack = BATTERIES["Adafruit #328"]
         self.supplies = [Supply(pack["capacity_mah"], pack["battery_v"])] * 2
         self.target = 96
         self.pin_ref = None
         self.library_page = 0
         self.chart = None
-        self.board.wiring = Wiring()
-        self.board.wiring.positions = {"P1": (0, 2, 2), "P2": (0, 25, 7)}
-        self.board.wiring.wires = {
-            normalized_wire(a, b)
-            for a, b in (
-                (hole(0, 1, TOP_PLUS), pin_end("P1", "right0")),
-                (hole(0, 4, TOP_MINUS), pin_end("P1", "right2")),
-                (pin_end("P1", "left19"), pin_end("P2", "A")),
-                (hole(0, 26, TOP_MINUS), pin_end("P2", "K")),
-            )
-        }
-        self.bench = BenchView(self)
-        self.bench.selected = "P1"
-        self.notice = "GP15 drives the red LED through its series resistor. Drag a sensor from the catalog to add it."
-        self.running = True
-        self.save_path = output_dir / "breadboard.json"
-        if self.save_path.is_file():
-            self.restore()
+        self.notice = ""
+        self.clean_design = None
+
+    def enter(self, board, message):
+        self.set_board(board, message)
+        self.edits = Edits(self)
+        self.view = "editor"
+        self.lesson = self.chart = None
+        self.error = ""
+        self.category, self.library_page = "All", 0
+        self.clean_design = deepcopy(self.design())
+
+    def defaults(self):
+        pack = BATTERIES["Adafruit #328"]
+        self.supplies = [Supply(pack["capacity_mah"], pack["battery_v"])] * 2
+        self.target = 96
+
+    def create_board(self):
+        self.defaults()
+        self.enter({}, "Drag a part onto the breadboard. The two supply leads power the top rails.")
+
+    def demo(self):
+        self.defaults()
+        board = demo_board(self.catalog, ("Raspberry Pi Pico", "Kingbright WP7113ID"))
+        board.wiring = Wiring({"P1": (0, 2, 2), "P2": (0, 25, 7)})
+        for a, b in (
+            (hole(0, 1, TOP_PLUS), pin_end("P1", "right0")),
+            (hole(0, 4, TOP_MINUS), pin_end("P1", "right2")),
+            (pin_end("P1", "left19"), pin_end("P2", "A")),
+            (hole(0, 26, TOP_MINUS), pin_end("P2", "K")),
+        ):
+            board.wiring.wires.add(normalized_wire(a, b))
+        self.enter(board, "GP15 drives the red LED branch.")
+        self.bench.select(["P1"])
+        self.lesson = 0
+
+    def next_lesson(self):
+        self.lesson = self.lesson + 1 if self.lesson < len(ui.LESSONS) - 1 else None
+
+    def design(self):
+        return dict(self.board), self.board.wiring, self.supplies, self.target
+
+    def home_screen(self):
+        self.view = "home"
+        self.error = self.notice = ""
+        self.edits.menu = None
+
+    def go_home(self):
+        if self.design() == self.clean_design:
+            self.home_screen()
+            return
+        self.dialogs.confirm(
+            "Leave workbench",
+            "Return home and discard unsaved edits? Choose Cancel to stay and save this board.",
+            self.home_screen,
+            "Discard edits",
+        )
 
     def restore(self):
         try:
             board, supplies, target = read_board(self.save_path)
-            self.set_board(board, "Saved breadboard loaded. Click two pins or holes to add a jumper.")
-            self.supplies, self.target = supplies,target
+            self.enter(board, "Saved breadboard loaded. Click two pins or holes to add a jumper.")
+            self.supplies, self.target = supplies, target
+            self.bench.refresh()
+            self.clean_design = deepcopy(self.design())
+        except FileNotFoundError:
+            self.notice = "No previous board saved yet. Choose Create or Demo."
         except (ValueError, OSError) as error:
             self.notice = f"Could not open saved board: {error}"
 
     def save(self):
         try:
             save_board(self.save_path, self.board, self.supplies, self.target)
-            self.notice = f"Saved {self.save_path.parent.name}/breadboard.json. It will reopen next launch."
+            self.clean_design = deepcopy(self.design())
+            self.notice = f"Saved {self.save_path.parent.name}/breadboard.json."
         except (ValueError, OSError) as error:
             self.notice = f"Could not save board: {error}"
 
@@ -73,23 +156,26 @@ class Workbench:
         return place(self.board, name, self.catalog.get(name))
 
     def custom(self):
+        self.edits.checkpoint()
         ref = self.place_part("Custom load")
         layout = self.board.wiring
         pos = layout.free_position(self.board, "", self.bench.page)
         layout.positions[ref] = pos
         self.bench.page_to(pos[0])
-        self.bench.selected = ref
+        self.bench.select([ref])
         self.bench.refresh()
         self.dialogs.edit(self, ref)
 
     def remove_part(self, ref):
+        self.edits.checkpoint()
         self.board.wiring.forget(ref)
         del self.board[ref]
         self.bench.cancel()
-        self.bench.selected = None
+        self.bench.select([])
         self.bench.refresh()
 
     def update_part(self, ref, name, profile):
+        self.edits.checkpoint()
         socket = self.board[ref]
         if art_of(socket) != profile.art:
             self.change_footprint(ref, profile.art)
@@ -99,13 +185,14 @@ class Workbench:
     def change_footprint(self, ref, art):
         layout = self.board.wiring
         spot = layout.positions[ref]
-        layout.change_pins(ref, art_of(self.board[ref]), art)
+        layout.disconnect("pin", ref)
+        layout.turns.pop(ref, None)
         if not layout.fits(self.board, art, spot, ref):
             spot = layout.free_position(self.board, art, spot[0], ref)
         layout.positions[ref] = spot
         self.bench.cancel()
         self.bench.page_to(spot[0])
-        self.bench.selected = ref
+        self.bench.select([ref])
         self.notice = "Footprint changed. Review the connections on the replacement part."
 
     def set_board(self, board, message):
@@ -116,6 +203,11 @@ class Workbench:
         self.pin_ref = None
         self.notice = message
 
+    def replace_design(self, board, message):
+        self.edits.checkpoint()
+        self.edits.replacing = self.edits.menu = self.edits.join_mode = None
+        self.set_board(board, message)
+
     def import_file(self, path):
         try:
             board = import_board(path, self.catalog)
@@ -123,28 +215,43 @@ class Workbench:
             self.notice = f"Import failed: {error}"
             return
         unknown = sum(s.profile is None for s in board.values())
-        message = f"{len(board)} parts from {escape(path.name)}. {unknown} need current values. " \
-                  "Replace this breadboard with these parallel loads? Review the rails and duty cycles."
-        self.dialogs.confirm("Import circuit", message,
-                             lambda: self.set_board(board, f"{path.name} loaded. {unknown} loads need review."),
-                             "Use circuit")
+        message = (
+            f"{len(board)} parts from {escape(path.name)}. {unknown} need current values. "
+            "Replace this breadboard with these parallel loads? Review the rails and duty cycles."
+        )
+        self.dialogs.confirm(
+            "Import circuit",
+            message,
+            lambda: self.replace_design(board, f"{path.name} loaded. {unknown} loads need review."),
+            "Use circuit",
+        )
 
     def clear(self):
-        self.dialogs.confirm("Clear breadboard", "Remove all loads from this breadboard?",
-                             lambda: self.set_board({}, "Drag a catalog part onto an open group of holes."), "Clear board")
+        self.dialogs.confirm(
+            "Clear breadboard",
+            "Remove all loads from this breadboard?",
+            lambda: self.replace_design({}, "Drag a catalog part onto an open group of holes."),
+            "Clear board",
+        )
 
     def start_test(self):
         self.bench.cancel()
         try:
-            results = simulate(self.board, self.supplies, self.target)
+            results = simulate(self.board, self.supplies, self.target, strict=True)
             self.chart = EnergyChart(results)
         except ValueError as error:
-            self.notice = str(error)
+            self.chart = None
+            self.error, self.error_time = str(error), 0
             return
+        self.view = "graph"
+        self.error = ""
+        self.lesson = None
+        self.speed = 1
+        self.breakdown_page = 0
         self.elapsed, self.last_frame = 0.0, 0.0
         self.paused = False
         self.refresh_plot()
-        self.notice = f"Accelerated simulation  •  {len(results[0].components)} of {len(self.board)} loads connected."
+        self.notice = f"Simulating {len(results[0].components)} connected loads across all board pages."
 
     def refresh_plot(self):
         self.hours = self.chart.horizon * (self.elapsed / TEST_SECONDS)
@@ -154,16 +261,20 @@ class Workbench:
         self.last_frame = self.elapsed
 
     def advance(self, seconds):
-        if self.chart is None or self.paused or self.elapsed >= TEST_SECONDS:
+        self.error_time += seconds
+        if self.view != "graph" or self.chart is None or self.paused or self.elapsed >= TEST_SECONDS:
             return
-        self.elapsed = min(TEST_SECONDS, self.elapsed+seconds)
-        if self.elapsed-self.last_frame >= .10 or self.elapsed == TEST_SECONDS:
+        self.elapsed = min(TEST_SECONDS, self.elapsed + seconds * self.speed)
+        if self.elapsed - self.last_frame >= 0.10 or self.elapsed == TEST_SECONDS:
             self.refresh_plot()
 
     def back(self):
+        self.view = "editor"
         self.chart = None
         self.pin_ref = None
-        self.notice = "Drag a part to move it. Click two contacts to wire them. Right-click a lead to remove it."
+        self.notice = (
+            "Drag a part to move it. Click two contacts to wire them. Right-click for edit commands."
+        )
 
     def pause(self):
         self.paused = not self.paused
@@ -176,29 +287,51 @@ class Workbench:
             return
         self.notice = f"Saved {folder.parent.name}/{folder.name}/  •  results.json and comparison.png"
 
-    def library(self):
-        c = self.canvas
-        c.box((24, 178, 211, 357), PANEL, LINE)
-        c.text("Parts catalog", 36, 197, 12, WHITE, True)
-        c.text("Drag onto the board", 36, 221, 13, MUTED)
-        start = self.library_page * PARTS_PER_PAGE
-        for row, (name, part) in enumerate(list(self.catalog.items())[start:start+PARTS_PER_PAGE]):
-            rect = pg.Rect(34, 247+row*39, 191, 35)
-            c.box(rect, TILE)
-            c.text(name, rect.x + 8, rect.y + 1, 13, WHITE, width=175)
-            c.text(f"{part.active_ma:g} mA active", rect.x + 8, rect.y + 19, 11, MUTED)
-            c.targets.append((rect, lambda key=name: self.bench.begin_catalog(key)))
-        c.button((151, 495, 74, 28), "Custom", self.custom)
-        if len(self.catalog) > PARTS_PER_PAGE:
-            pager(
-                c,
-                34,
-                496,
-                len(self.catalog),
-                PARTS_PER_PAGE,
-                self.library_page,
-                lambda p: setattr(self, "library_page", p),
-            )
+    def filter_parts(self, name):
+        self.category, self.library_page = name, 0
+
+    def pick_part(self, name):
+        if self.edits.replacing:
+            self.edits.replace(name)
+            return
+        self.bench.begin_catalog(name)
+
+    def show_batteries(self):
+        self.view = "batteries"
+        self.preview_error = ""
+        if self.chart:
+            return
+        self.preview_results = None
+        try:
+            self.preview_results = simulate(self.board, self.supplies, self.target, strict=True)
+        except ValueError as problem:
+            self.preview_error = str(problem)
+
+    def leave_batteries(self):
+        self.view = "graph" if self.chart else "editor"
+
+    def edit_feed(self, key):
+        new_key, default = ui.next_feed(self.board.wiring)
+        self.dialogs.feed(self, key or new_key, self.board.wiring.feeds.get(key, default))
+
+    def save_feed(self, key, feed):
+        # Validate on a copy before adding a history entry.
+        layout = deepcopy(self.board.wiring)
+        layout.set_feed(key, feed)
+        self.edits.checkpoint()
+        self.board.wiring = layout
+        self.bench.refresh()
+        self.notice = f"{feed.name} supplies Board {feed.page + 1}."
+
+    def remove_feed(self, key):
+        self.edits.checkpoint()
+        self.board.wiring.remove_feed(key)
+        self.bench.cancel()
+        self.bench.refresh()
+
+    def show_rails(self, page):
+        self.back()
+        self.bench.page_to(page)
 
     def inspect(self, ref):
         self.bench.drag = self.bench.armed = None
@@ -215,33 +348,33 @@ class Workbench:
         key = socket.profile.art
         board = BOARDS[key]
         c.text(board["model"], 24, 128, 18, WHITE, True)
-        c.button((818,115,158,36), "<  Workbench", self.back)
-        c.box((24,166,620,458), PANEL, LINE)
+        c.button((818, 115, 158, 36), "<  Workbench", self.back)
+        c.box((24, 166, 620, 458), PANEL, LINE)
         c.text("TOP VIEW", 40, 182, 10, MINT, True)
         pic = board_art(key, self.pin_ref in self.bench.nets.powered)
-        rect = pic.get_rect(midtop=(334,216))
+        rect = pic.get_rect(midtop=(334, 216))
         c.screen.blit(pic, rect)
         for row, y in enumerate(pin_positions(key)):
-            cy = rect.top+y
-            pg.draw.line(c.screen, LINE, (rect.left-17,cy), (rect.left+3,cy))
-            pg.draw.line(c.screen, LINE, (rect.right-3,cy), (rect.right+17,cy))
-            c.text(board["left"][row], rect.left-168, cy-8, 13, WHITE)
-            c.text(board["right"][row], rect.right+22, cy-8, 13, WHITE)
+            cy = rect.top + y
+            pg.draw.line(c.screen, LINE, (rect.left - 17, cy), (rect.left + 3, cy))
+            pg.draw.line(c.screen, LINE, (rect.right - 3, cy), (rect.right + 17, cy))
+            c.text(board["left"][row], rect.left - 168, cy - 8, 13, WHITE)
+            c.text(board["right"][row], rect.right + 22, cy - 8, 13, WHITE)
             for side, x in (("left", rect.left - 170), ("right", rect.right - 14)):
                 end = pin_end(self.pin_ref, f"{side}{row}")
-                c.targets.append((pg.Rect(x,cy-8,184,16),lambda e=end: self.wire_from_pinout(e)))
-        c.box((660,166,316,458), PANEL, LINE)
+                c.targets.append((pg.Rect(x, cy - 8, 184, 16), lambda e=end: self.wire_from_pinout(e)))
+        c.box((660, 166, 316, 458), PANEL, LINE)
         c.text(board["revision"], 676, 183, 15, WHITE, width=287)
         c.text("Onboard LEDs", 676, 227, 12, MINT, True)
         for i, (name, function, _, _) in enumerate(board["leds"]):
-            c.text(name, 677, 257+i*24, 13, GOLD)
-            c.text(function, 724, 257+i*24, 13, WHITE)
+            c.text(name, 677, 257 + i * 24, 13, GOLD)
+            c.text(function, 724, 257 + i * 24, 13, WHITE)
         for i, note in enumerate(board["notes"]):
-            c.text(note, 677, 371+i*21, 13, MUTED, width=285)
+            c.text(note, 677, 371 + i * 21, 13, MUTED, width=285)
         for i, line in enumerate(textwrap.wrap(socket.profile.basis, 35)):
-            c.text(line, 677, 470+i*18, 13, WHITE)
-        c.button((676,569,131,35), "Edit load", lambda: self.dialogs.edit(self,self.pin_ref))
-        c.button((820,569,138,35), "Official pinout", lambda: webbrowser.open(board["pinout"]))
+            c.text(line, 677, 470 + i * 18, 13, WHITE)
+        c.button((676, 569, 131, 35), "Edit load", lambda: self.dialogs.edit(self, self.pin_ref))
+        c.button((820, 569, 138, 35), "Official pinout", lambda: webbrowser.open(board["pinout"]))
 
     def wire_from_pinout(self, end):
         self.back()
@@ -250,7 +383,13 @@ class Workbench:
     def selection_bar(self):
         c, bench = self.canvas, self.bench
         c.box((24, 546, 952, 36), PANEL, LINE)
-        last = max((pos[0] for pos in bench.layout.positions.values()), default=0)
+        last = max(
+            [
+                bench.page,
+                *(p[0] for p in bench.layout.positions.values()),
+                *(f.page for f in bench.layout.feeds.values()),
+            ]
+        )
         c.button((29, 550, 29, 25), "<", lambda: bench.page_to(max(0, bench.page - 1)))
         c.text(f"Board {bench.page + 1}", 67, 555, 13, WHITE)
         c.button((132, 550, 29, 25), ">", lambda: bench.page_to(min(last + 1, bench.page + 1)))
@@ -259,6 +398,9 @@ class Workbench:
             c.text(f"{bench.name(a)}  →  {bench.name(b)}", 182, 555, 13, GOLD, width=590)
             c.button((832, 550, 132, 25), "Remove jumper", lambda: bench.remove_wire(bench.selected_wire))
             return
+        if len(bench.refs()) > 1:
+            c.text(f"{len(bench.refs())} components selected", 182, 555, 14, MINT)
+            return
         if bench.selected not in self.board:
             c.text("Select a component body to edit its load.", 182, 555, 14, MUTED)
             return
@@ -266,7 +408,7 @@ class Workbench:
         c.text(bench.describe(ref), 182, 555, 14, MINT, width=555)
         c.button((857, 550, 107, 25), "Edit load", lambda: self.dialogs.edit(self, ref))
         if art_of(self.board[ref]) in BOARDS:
-            c.button((753,550,94,25),"Pinout",lambda: self.inspect(ref))
+            c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
 
     def workbench(self):
         c = self.canvas
@@ -275,32 +417,84 @@ class Workbench:
         c.button((554, 115, 111, 36), "Clear board", self.clear)
         c.button((677, 115, 140, 36), "Battery setup", lambda: self.dialogs.supply(self))
         c.button((830, 115, 146, 36), "Import KiCad", lambda: self.dialogs.file(self.import_file))
-        c.text("Top rails supply power   ·   Click two contacts to wire   ·   Right-click a lead to remove",252,157,12,MUTED)
-        self.library()
+        c.button((273, 115, 157, 36), "Power supplies", lambda: setattr(self, "view", "feeds"))
+        c.button((994, 115, 153, 36), "Battery overview", self.show_batteries)
+        c.button((1159, 115, 97, 36), "Home", self.go_home)
+        c.text(
+            "Click two contacts to wire   ·   Right-click to edit   ·   Drag empty space to select",
+            252,
+            157,
+            12,
+            MUTED,
+        )
+        hover = ui.catalog(self)
+        ui.sidebar(self, hover)
         self.bench.draw(c)
         self.selection_bar()
         baseline = self.supplies[0]
         c.box((24, 590, 952, 39), TILE, LINE)
         c.text(f"Baseline   {baseline.capacity_mah:g} mAh  /  {baseline.battery_v:g} V", 39, 601, 14, WHITE)
         c.text(f"Target   {self.target:g} h", 360, 601, 14, WHITE)
-        status = f"{len(self.bench.nets.powered)} / {len(self.board)} powered"
+        local = {r for r, p in self.board.wiring.positions.items() if p[0] == self.bench.page}
+        live = self.bench.nets.powered - self.bench.incomplete.keys()
+        status = f"Board {self.bench.page + 1}   {len(local & live)} / {len(local)} powered"
         if self.bench.nets.shorted:
             status = "Power short"
         c.text(status, 587, 601, 14, GOLD)
-        c.button((807,595,153,27),"Run test   >",self.start_test,MINT,INK)
+        c.button((807, 595, 153, 27), "Run test   >", self.start_test, MINT, INK)
+        info_button(c, (326, 609), self.dialogs.scenarios)
+        for i, (label, action) in enumerate(
+            (
+                ("+ Rails", self.bench.extend),
+                ("−", lambda: self.bench.zoom(0.8)),
+                ("+", lambda: self.bench.zoom(1.25)),
+                ("<", lambda: self.bench.camera.move(-220, 0, self.bench.area)),
+                (">", lambda: self.bench.camera.move(220, 0, self.bench.area)),
+            )
+        ):
+            width = 88 if i == 0 else 42
+            x = 801 if i == 0 else 899 + (i - 1) * 52
+            c.button((x, 699, width, 28), label, action)
+        c.text(f"{self.bench.camera.zoom:.0%}", 1118, 704, 14, MINT)
+        if self.lesson is not None:
+            ui.tutorial(self)
+            return
+        for i, (label, action) in enumerate(
+            (
+                ("Rotate", self.edits.rotate),
+                ("Box select", self.edits.arm_box),
+                ("Delete", self.edits.delete),
+                ("Undo", self.edits.history),
+                ("Redo", lambda: self.edits.history(True)),
+                ("Paste", self.edits.paste),
+            )
+        ):
+            c.button((24 + i * 117, 652, 106, 35), label, action)
+        c.text(
+            "Wheel to zoom  ·  Space-drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
+            25,
+            704,
+            14,
+            MUTED,
+        )
+        local_issues = [msg for r, msg in self.bench.incomplete.items() if r in local]
+        if local_issues:
+            c.text("Wiring check  ·  " + local_issues[0], 24, 632, 13, GOLD, width=1220)
 
     def result_card(self, case, index):
-        x, y = 681, 169+index*178
+        x, y = 681, 169 + index * 178
         c = self.canvas
         color = COLORS[index]
         c.box((x, y, 295, 164), PANEL, LINE)
         c.box((x, y, 5, 164), color)
-        c.text(case.name.upper(), x+18, y+17, 11, color, True)
-        c.text(runtime_text(case.runtime_h), x+18, y+44, 24, WHITE, width=264)
+        c.text(case.name.upper(), x + 18, y + 17, 11, color, True)
+        c.text(runtime_text(case.runtime_h), x + 18, y + 44, 24, WHITE, width=264)
         status = "Meets" if case.runtime_h >= case.target_h else "Misses"
-        c.text(f"{status} {case.target_h:g} h target", x+18, y+81, 14, color)
-        c.text(f"Average load   {case.load_w*1000:,.2f} mW", x+18, y+111, 13, MUTED, width=262)
-        c.text(f"Energy left     {case.remaining_wh(self.hours):,.3f} Wh", x+18, y+135, 13, MUTED, width=262)
+        c.text(f"{status} {case.target_h:g} h target", x + 18, y + 81, 14, color)
+        c.text(f"Average load   {case.load_w * 1000:,.2f} mW", x + 18, y + 111, 13, MUTED, width=262)
+        c.text(
+            f"Energy left     {case.remaining_wh(self.hours):,.3f} Wh", x + 18, y + 135, 13, MUTED, width=262
+        )
 
     def results_screen(self):
         c = self.canvas
@@ -310,37 +504,84 @@ class Workbench:
         c.text("Energy remaining", 40, 187, 13, WHITE, True)
         c.text("Baseline", 464, 185, 14, COLORS[0])
         c.text("Alternative", 548, 185, 14, COLORS[1])
+        info_button(c, (643, 193), self.dialogs.scenarios)
+        self.load_breakdown()
         c.screen.blit(self.plot, (31, 223))
         for index, case in enumerate(self.chart.results):
             self.result_card(case, index)
         c.box((24, 568, 952, 59), TILE, LINE)
         c.text(f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 580, 15, WHITE, width=556)
         c.box((40, 609, 520, 4), LINE)
-        c.box((40, 609, round(520*self.elapsed/TEST_SECONDS), 4), MINT)
+        c.box((40, 609, round(520 * self.elapsed / TEST_SECONDS), 4), MINT)
         if self.elapsed < TEST_SECONDS:
+            c.button((580, 580, 69, 32), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
             label = "Resume" if self.paused else "Pause"
             c.button((662, 580, 122, 32), label, self.pause)
             return
         c.button((662, 580, 122, 32), "Run again", self.start_test)
-        c.button((801, 580, 158, 32), "Export results", self.export, MINT, INK)
+        c.button((801, 580, 158, 32), "Export results", self.export)
+        c.button((995, 580, 259, 37), "Next  ·  Battery fit   >", self.show_batteries, MINT, INK)
+
+    def toggle_speed(self):
+        self.speed = 3 - self.speed
+
+    def load_breakdown(self):
+        c = self.canvas
+        c.box((992, 169, 264, 385), PANEL, LINE)
+        c.text("Load breakdown", 1006, 190, 11, MINT, True)
+        c.text("Average mW   ·   Base / Alt", 1007, 224, 14, MUTED)
+        first, second = self.chart.results
+        names = list(first.power_w)
+        for i, name in enumerate(names[self.breakdown_page * 5 : self.breakdown_page * 5 + 5]):
+            y = 265 + i * 47
+            c.text(name, 1007, y, 14, WHITE, width=234)
+            c.text(
+                f"{first.power_w[name] * 1000:.4g}  /  {second.power_w[name] * 1000:.4g} mW",
+                1007,
+                y + 18,
+                13,
+                GOLD,
+            )
+        pager(c, 1007, 513, len(names), 5, self.breakdown_page, lambda n: setattr(self, "breakdown_page", n))
 
     def draw(self):
         c = self.canvas
         c.start_frame()
-        if self.pin_ref not in self.board or getattr(self.board[self.pin_ref].profile, "art", "") not in BOARDS:
+        if (
+            self.pin_ref not in self.board
+            or getattr(self.board[self.pin_ref].profile, "art", "") not in BOARDS
+        ):
             self.pin_ref = None
-        draw_screen = self.workbench
-        if self.pin_ref:
-            draw_screen = self.pinout
-        if self.chart:
-            draw_screen = self.results_screen
-        draw_screen()
-        c.text(self.notice, 25, 638, 13, MUTED, width=950)
+        screens = {
+            "home": lambda: ui.home(self),
+            "feeds": lambda: ui.supplies_screen(self),
+            "editor": self.pinout if self.pin_ref else self.workbench,
+            "graph": self.results_screen,
+            "batteries": lambda: draw_batteries(self),
+        }
+        screens[self.view]()
+        c.text(self.notice, 25, 748, 15, MUTED, width=1232)
+        if self.error and self.view == "editor":
+            flash = self.error_time < 3 and int(self.error_time * 2) % 2 == 0
+            c.box((16, 737, 1248, 39), "#753d40" if flash else "#49313a", "#e87f72")
+            c.text("!  RUN BLOCKED", 31, 750, 11, GOLD, True)
+            c.text(self.error, 201, 747, 15, WHITE, width=1042)
+        if self.edits.menu:
+            c.targets.clear()
+            self.edits.draw_menu(c)
         if self.dialogs.open:
             shade = pg.Surface(SIZE, pg.SRCALPHA)
             shade.fill((4, 12, 21, 155))
             c.screen.blit(shade, (0, 0))
         self.manager.draw_ui(c.screen)
+
+    def menu_event(self, event):
+        if event.type == pg.MOUSEBUTTONDOWN:
+            self.edits.menu = None
+            self.canvas.hit(event.pos)
+            self.canvas.targets.clear()
+        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+            self.edits.menu = None
 
     def event(self, event):
         modal = self.dialogs.open
@@ -351,40 +592,69 @@ class Workbench:
             return
         if modal or self.dialogs.open:
             return
-        editing = self.chart is None and self.pin_ref is None
+        if self.edits.menu:
+            self.menu_event(event)
+            return
+        editing = self.view == "editor" and self.pin_ref is None
         if editing and self.editor_event(event):
             return
         if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             self.canvas.hit(event.pos)
-        if event.type == pg.DROPFILE and self.chart is None and self.pin_ref is None:
+        if event.type == pg.DROPFILE and editing:
             self.import_file(Path(event.file))
-        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and (self.chart or self.pin_ref):
+        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and self.view not in ("editor", "home"):
+            action = self.leave_batteries if self.view == "batteries" else self.back
+            action()
+        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and self.pin_ref:
             self.back()
 
     def editor_event(self, event):
         bench = self.bench
+        if event.type == pg.MOUSEWHEEL and SHELL.collidepoint(bench.pointer):
+            bench.zoom(1.25 ** max(-4, min(4, event.y)), bench.pointer)
+            return True
+        if event.type == pg.MOUSEMOTION and bench.camera.pan_start:
+            prev = bench.camera.pan_start
+            bench.camera.move(
+                (prev[0] - event.pos[0]) / bench.camera.zoom,
+                (prev[1] - event.pos[1]) / bench.camera.zoom,
+                bench.area,
+            )
+            bench.camera.pan_start = event.pos
         if event.type == pg.MOUSEMOTION:
-            bench.mouse = event.pos
+            bench.move_pointer(event.pos)
+        if event.type == pg.MOUSEBUTTONUP and event.button == 2:
+            bench.camera.pan_start = None
         if event.type == pg.MOUSEBUTTONDOWN:
             return bench.down(event.pos, event.button)
         if event.type == pg.MOUSEBUTTONUP and event.button == 1:
             bench.up(event.pos)
         if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
             bench.cancel()
-        if event.type == pg.KEYDOWN and event.key in (pg.K_DELETE, pg.K_BACKSPACE) and bench.selected_wire:
-            bench.remove_wire(bench.selected_wire)
+            self.edits.replacing, self.edits.box_mode, self.edits.join_mode = None, False, None
+        if event.type == pg.KEYDOWN and event.key in (pg.K_DELETE, pg.K_BACKSPACE):
+            self.edits.delete()
+        if event.type == pg.KEYDOWN and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI):
+            shortcuts = {
+                pg.K_z: lambda: self.edits.history(bool(event.mod & pg.KMOD_SHIFT)),
+                pg.K_c: self.edits.copy,
+                pg.K_x: lambda: self.edits.copy(True),
+                pg.K_v: self.edits.paste,
+            }
+            shortcuts.get(event.key, lambda: None)()
+            return True
         return False
 
 
 def play(catalog, output_dir):
     pg.init()
     try:
-        pg.display.set_caption("Battery Quest | Breadboard Workbench")
-        screen = pg.display.set_mode(SIZE, pg.SCALED)
+        pg.display.set_caption("Battery Quest | Circuit Lab")
+        screen = pg.display.set_mode(SIZE, pg.SCALED | pg.RESIZABLE)
         app = Workbench(screen, catalog, output_dir)
         clock = pg.time.Clock()
         while app.running:
-            seconds = clock.tick(30)/1000
+            seconds = clock.tick(30) / 1000
             for event in pg.event.get():
                 app.event(event)
             app.advance(seconds)

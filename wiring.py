@@ -3,7 +3,10 @@
 import json
 from dataclasses import dataclass, field
 from functools import cache
+from math import isfinite
 from pathlib import Path
+
+from branches import DISCRETE, resolve_branches
 
 HARDWARE = json.loads(Path(__file__).with_name("hardware.json").read_text(encoding="utf-8"))
 BOARDS, BATTERIES = HARDWARE["boards"], HARDWARE["batteries"]
@@ -53,8 +56,11 @@ def pins(art):
             for side, offset in (("right", 0), ("left", HEADER_SPAN[art]))
             for i, name in enumerate(BOARDS[art][side])
         )
+    if art in {"resistor", "capacitor"}:
+        return (Pin("1", "1", 0, 0, "vin"), Pin("2", "2", 3 if art == "resistor" else 1, 0, "ground"))
     names = {
         "led": ("A", "K"),
+        "green_led": ("A", "K"),
         "bme280": ("VDD", "GND", "SDA", "SCL"),
         "tmp117": ("VDD", "GND", "SDA", "SCL"),
     }.get(art, ("V+", "GND"))
@@ -74,50 +80,74 @@ def rail_hole(column):
     return column % 6 != 5
 
 
-def valid_hole(end):
+def valid_hole(end, columns=COLUMNS):
     if len(end) != 4 or end[0] != "hole" or any(type(v) is not int for v in end[1:]):
         return False
     _, page, col, row = end
     return (
         page >= 0
-        and 0 <= col < COLUMNS
+        and 0 <= col < columns
         and TOP_PLUS <= row <= LOWER_MINUS
         and (0 <= row <= 9 or rail_hole(col))
     )
 
 
-def locations(art, position):
+@cache
+def footprint(art, turns=0):
+    """Rotate the physical header coordinates around the first bounding-box corner."""
+    points = {p.key: (p.column, p.pitch) for p in pins(art)}
+    for _ in range(turns % 4):
+        height = max(y for x, y in points.values())
+        points = {key: (height - y, x) for key, (x, y) in points.items()}
+    return points
+
+
+def locations(art, position, turns=0):
     page, col, row = position
-    return {p.key: hole(page, col + p.column, PITCH_ROW.index(PITCH_ROW[row] + p.pitch)) for p in pins(art)}
+    return {
+        key: hole(page, col + x, PITCH_ROW.index(PITCH_ROW[row] + y))
+        for key, (x, y) in footprint(art, turns).items()
+    }
 
 
 @cache
-def dimensions(art):
-    return max(p.column for p in pins(art)) + 1, HEADER_SPAN.get(art, 0)
+def dimensions(art, turns=0):
+    points = footprint(art, turns).values()
+    return max(x for x, y in points) + 1, max(y for x, y in points)
 
 
 @cache
-def allowed_rows(art):
-    span = dimensions(art)[1]
-    return tuple(row for row, pitch in enumerate(PITCH_ROW) if pitch + span in PITCH_ROW)
+def allowed_rows(art, turns=0):
+    offsets = {y for x, y in footprint(art, turns).values()}
+    return tuple(row for row, pitch in enumerate(PITCH_ROW) if all(pitch + dy in PITCH_ROW for dy in offsets))
 
 
-def bounds(art, position):
-    page, col, row = position
-    left, top, right, bottom = outline(art)
+def bounds(art, position, turns=0):
+    _, col, row = position
+    left, top, right, bottom = outline(art, turns)
     return col + left, PITCH_ROW[row] + top, col + right, PITCH_ROW[row] + bottom
 
 
 @cache
-def outline(art):
-    """Package edges in hole pitches relative to the first contact."""
+def outline(art, turns=0):
+    """Package edges in hole pitches relative to the rotated header bounds."""
+    if turns:
+        left, top, right, bottom = outline(art, turns - 1)
+        height = dimensions(art, turns - 1)[1]
+        return height - bottom, left, height - top, right
     width, span = dimensions(art)
     if art in BOARDS:
         first, last = BOARDS[art]["rows"]
         dx = (width - 1) / (last - first)
         dy = span / (BOARDS[art]["width"] - 19)
         return -first * dx, -9 * dy, (384 - first) * dx, (BOARDS[art]["width"] - 9) * dy
-    tip = 1.75 if art == "led" else 1.65
+    if art in {"led", "green_led"}:
+        return -0.4, -0.8, 1.4, 0.4
+    if art == "capacitor":
+        return -0.4, -1.05, 1.4, 0.35
+    if art == "resistor":
+        return -0.4, -0.7, width - 0.6, 0.7
+    tip = 1.75 if art in {"led", "green_led"} else 1.65
     return -0.6, -tip, width - 0.4, 2.05 - tip
 
 
@@ -127,11 +157,7 @@ def overlaps(a, b):
 
 def strip(end):
     _, page, col, row = end
-    if row == TOP_PLUS:
-        return ("supply",)
-    if row == TOP_MINUS:
-        return ("return",)
-    if row in (LOWER_PLUS, LOWER_MINUS):
+    if row in (TOP_PLUS, TOP_MINUS, LOWER_PLUS, LOWER_MINUS):
         return ("bus", page, row)
     return ("strip", page, col, row // 5)
 
@@ -140,26 +166,98 @@ def normalized_wire(a, b):
     return tuple(sorted((a, b)))
 
 
+@dataclass(frozen=True)
+class Feed:
+    name: str = "Main output"
+    page: int = 0
+    lower: bool = False
+    voltage: float | None = None  # Follow the scenario's default rail when blank.
+
+    def validate(self):
+        if (
+            not self.name.strip()
+            or type(self.page) is not int
+            or self.page < 0
+            or type(self.lower) is not bool
+        ):
+            raise ValueError("Give the output a name and a positive board number.")
+        if self.voltage is not None and (not isfinite(self.voltage) or self.voltage <= 0):
+            raise ValueError("Output voltage must be positive.")
+
+    def leads(self, key):
+        rows = (LOWER_PLUS, LOWER_MINUS) if self.lower else (TOP_PLUS, TOP_MINUS)
+        return {
+            normalized_wire(("source", key, polarity), hole(self.page, 28, row))
+            for polarity, row in zip(("+", "-"), rows)
+        }
+
+
 @dataclass
 class Wiring:
     positions: dict = field(default_factory=dict)  # ref -> (board page, column, row)
-    wires: set = field(default_factory=set)  # unordered pairs of endpoints
+    wires: set = field(default_factory=lambda: Feed().leads("S1"))  # unordered pairs of endpoints
 
-    def fits(self, board, art, position, excluding=None):
+    turns: dict = field(default_factory=dict)
+    feeds: dict = field(default_factory=lambda: {"S1": Feed()})
+
+    widths: dict = field(default_factory=dict)
+
+    def columns(self, page):
+        return self.widths.get(page, COLUMNS)
+
+    def extend(self, page):
+        self.widths[page] = self.columns(page) + COLUMNS
+
+    def set_feed(self, key, feed):
+        feed.validate()
+        if any((f.page, f.lower) == (feed.page, feed.lower) for k, f in self.feeds.items() if k != key):
+            raise ValueError("Those rails already have an output. Choose another bank or board number.")
+        previous = self.feeds.get(key)
+        if previous and (previous.page, previous.lower) == (feed.page, feed.lower):
+            self.feeds[key] = feed
+            return
+        self.remove_feed(key)
+        self.feeds[key] = feed
+        self.wires.update(feed.leads(key))
+
+    def remove_feed(self, key):
+        self.feeds.pop(key, None)
+        self.disconnect("source", key)
+
+    def disconnect(self, kind, ref):
+        self.wires = {w for w in self.wires if not any(e[:2] == (kind, ref) for e in w)}
+
+    def fits(self, board, art, position, excluding=None, turns=None):
+        if turns is None:
+            turns = self.turns.get(excluding, 0)
         page, col, row = position
-        if page < 0 or row not in allowed_rows(art) or not 0 <= col <= COLUMNS - dimensions(art)[0]:
+        if (
+            page < 0
+            or row not in allowed_rows(art, turns)
+            or not 0 <= col <= self.columns(page) - dimensions(art, turns)[0]
+        ):
             return False
-        rect = bounds(art, position)
+        rect = bounds(art, position, turns)
         return all(
-            not overlaps(rect, bounds(art_of(board[ref]), other))
+            not self.collides(art, position, turns, rect, art_of(board[ref]), other, self.turns.get(ref, 0))
             for ref, other in self.positions.items()
             if ref != excluding and other[0] == page
         )
 
+    @staticmethod
+    def collides(art, pos, turns, rect, other_art, other_pos, other_turns):
+        if not overlaps(rect, bounds(other_art, other_pos, other_turns)):
+            return False
+        small = {"led", "green_led", "resistor", "capacitor"}
+        if art in small and other_art in small:
+            a = set(locations(art, pos, turns).values())
+            return not a.isdisjoint(locations(other_art, other_pos, other_turns).values())
+        return True
+
     def free_position(self, board, art, page=0, excluding=None):
         while True:
-            for col in range(COLUMNS):
-                for row in allowed_rows(art):
+            for col in range(self.columns(page)):
+                for row in allowed_rows(art, self.turns.get(excluding, 0)):
                     pos = (page, col, row)
                     if self.fits(board, art, pos, excluding):
                         return pos
@@ -167,53 +265,71 @@ class Wiring:
 
     def forget(self, ref):
         self.positions.pop(ref, None)
-        self.wires = {w for w in self.wires if not any(e[:2] == ("pin", ref) for e in w)}
-
-    def change_pins(self, ref, old_art, new_art):
-        """Retain named connections or equivalent supply/return pins when replacing a part."""
-        new = pins(new_art)
-        by_name = {p.name: p.key for p in reversed(new)}
-        by_role = {p.role: p.key for p in reversed(new) if p.role in ("vin", "ground", "sda", "scl")}
-        mapping = {p.key: by_name.get(p.name, by_role.get(p.role)) for p in pins(old_art)}
-
-        def redirect(end):
-            if end[:2] != ("pin", ref):
-                return end
-            key = mapping[end[2]]
-            return pin_end(ref, key) if key is not None else None
-
-        updated = [(redirect(a), redirect(b)) for a, b in self.wires]
-        self.wires = {normalized_wire(a, b) for a, b in updated if a and b and a != b}
+        self.turns.pop(ref, None)
+        self.disconnect("pin", ref)
 
     def encoded(self):
-        return {"positions": self.positions, "jumpers": sorted(self.wires)}
+        return {
+            "widths": self.widths,
+            "positions": self.positions,
+            "jumpers": sorted(self.wires),
+            "turns": self.turns,
+            "feeds": {k: vars(f) for k, f in self.feeds.items()},
+        }
 
     @classmethod
     def decode(cls, data, board):
         layout = cls()
         if set(data["positions"]) != set(board):
             raise ValueError("Each part needs one breadboard position.")
+        layout.widths = {int(k): v for k, v in data.get("widths", {}).items()}
+        if any(k < 0 or type(v) is not int or v < COLUMNS or v % COLUMNS for k, v in layout.widths.items()):
+            raise ValueError("Invalid saved rail length.")
+        layout.turns = data.get("turns", {})
+        if any(k not in board or type(t) is not int or t not in range(4) for k, t in layout.turns.items()):
+            raise ValueError("Invalid saved rotation.")
+        if "feeds" in data:
+            layout.feeds.clear()
+            for key, spec in data["feeds"].items():
+                layout.set_feed(key, Feed(**spec))
+            layout.wires.clear()
         for ref, raw in data["positions"].items():
             pos = tuple(raw)
             if (
                 len(pos) != 3
                 or any(type(v) is not int for v in pos)
-                or not layout.fits(board, art_of(board[ref]), pos)
+                or not layout.fits(board, art_of(board[ref]), pos, ref)
             ):
                 raise ValueError(f"Invalid breadboard position for {ref}.")
             layout.positions[ref] = pos
         valid = {pin_end(ref, p.key) for ref, s in board.items() for p in pins(art_of(s))}
+        if "feeds" not in data:
+            layout.legacy_feeds(
+                {pos[0] for pos in layout.positions.values()}
+                | {e[1] for wire in data["jumpers"] for e in wire if e[0] == "hole"}
+            )
+        valid.update(("source", key, pole) for key in layout.feeds for pole in ("+", "-"))
         for raw in data["jumpers"]:
             a, b = map(tuple, raw)
-            if a == b or any(e not in valid and not valid_hole(e) for e in (a, b)):
+            if a == b or any(
+                e not in valid and not (len(e) == 4 and valid_hole(e, layout.columns(e[1]))) for e in (a, b)
+            ):
                 raise ValueError("Saved jumper has an invalid endpoint.")
             layout.wires.add(normalized_wire(a, b))
         return layout
+
+    def legacy_feeds(self, pages):
+        for page in sorted(pages - {0}):
+            self.set_feed(f"S{page + 1}", Feed(f"Board {page + 1}", page))
 
     @classmethod
     def from_parallel(cls, board):
         """Give each old load independent strips, preserving its two saved switch states."""
         layout = cls()
+        if not board:
+            return layout
+        layout.remove_feed("S1")
+        banks = {}
         page, col = 0, 1
         for ref, socket in board.items():
             art = art_of(socket)
@@ -221,14 +337,23 @@ class Wiring:
             row = min(allowed_rows(art), key=lambda r: abs(r - 2))
             while col + width <= COLUMNS and not layout.fits(board, art, (page, col, row)):
                 col += 1
-            if col + width > COLUMNS:
+            voltage = getattr(socket.profile, "rail_v", None)
+            banks_full = len(banks.get(page, {})) == 2 and voltage not in banks[page]
+            if col + width > COLUMNS or banks_full:
                 page, col = page + 1, 1
+            rails = banks.setdefault(page, {})
+            if voltage not in rails:
+                lower = bool(rails)
+                rails[voltage] = LOWER_PLUS if lower else TOP_PLUS
+                key = f"S{len(layout.feeds) + 1}"
+                layout.set_feed(key, Feed(f"Output {key[1:]}", page, lower, voltage))
+            positive_row = rails[voltage]
             layout.positions[ref] = (page, col, row)
             anchor = min(col + 2, COLUMNS - 2)
             anchor -= int(not rail_hole(anchor))
             for enabled, role, rail in (
-                (socket.positive, "vin", TOP_PLUS),
-                (socket.ground, "ground", TOP_MINUS),
+                (socket.positive, "vin", positive_row),
+                (socket.ground, "ground", positive_row + 1),
             ):
                 pin = next(p for p in pins(art) if p.role == role)
                 if enabled:
@@ -245,7 +370,7 @@ class Nets:
         self.terminals = {}
         for ref, position in wiring.positions.items():
             art = art_of(board[ref])
-            holes = locations(art, position)
+            holes = locations(art, position, wiring.turns.get(ref, 0))
             terminals = [(p, strip(holes[p.key])) for p in pins(art)]
             self.terminals[ref] = terminals
             grounds = [net for p, net in terminals if p.role == "ground"]
@@ -255,15 +380,32 @@ class Nets:
                 self.join(pin_end(ref, pin.key), net)
         for a, b in wiring.wires:
             self.join(self.endpoint(a), self.endpoint(b))
-        self.positive = self.root(("supply",))
+        for key in wiring.feeds:
+            self.join(("source", key, "-"), ("return",))
+        self.voltages = {self.root(("source", key, "+")): feed.voltage for key, feed in wiring.feeds.items()}
+        self.parallel_sources = len(self.voltages) != len(wiring.feeds)
         self.ground = self.root(("return",))
         self.terminals = {
             ref: [(p, self.root(net)) for p, net in entries] for ref, entries in self.terminals.items()
         }
-        self.shorted = self.positive == self.ground
+        self.shorted = self.ground in self.voltages
         self.powered = set()
         self.signal_ready = set()
         self.evaluate(board)
+        self.branches, self.series_parts = resolve_branches(board, self)
+        self.powered.update(self.series_parts)
+
+    def issue(self, board, ref):
+        tag = f"{ref} {board[ref].label}"
+        if self.ground not in self.nets(ref, "ground") and art_of(board[ref]) not in DISCRETE:
+            return f"{tag} needs GND connected to supply −."
+        if art_of(board[ref]) in {"led", "green_led"}:
+            return (
+                f"{tag} needs a path from a live driver through A → K to supply −. Check polarity and return."
+            )
+        if art_of(board[ref]) == "resistor":
+            return f"{tag} needs a complete rail-to-return branch. Check both leads."
+        return f"{tag} needs its power input wired to a live supply."
 
     def endpoint(self, end):
         return strip(end) if end[0] == "hole" else end
@@ -282,7 +424,7 @@ class Nets:
         return {net for pin, net in self.terminals[ref] if pin.role == role}
 
     def evaluate(self, board):
-        sources = {self.positive}
+        sources = set(self.voltages)
         controllers = [r for r in self.terminals if art_of(board[r]) in BOARDS]
         # A powered board can supply another through its regulated output.
         while True:
@@ -299,15 +441,18 @@ class Nets:
             sources.update(outputs)
         gpio = {r: self.nets(r, "gpio") - sources - {self.ground} for r in active}
         drivers = set().union(*gpio.values())
+        self.drives = {net: 3.3 for net in sources - self.voltages.keys()}
+        self.drives.update(
+            {net: (5 if art_of(board[r]) == "nano" else 3.3) for r, nets in gpio.items() for net in nets}
+        )
+        self.drives.update(self.voltages)
+        self.gpios = drivers
+        self.outputs = sources
         for ref, socket in board.items():
             art = art_of(socket)
-            live, returns = self.nets(ref, "vin"), self.nets(ref, "ground")
-            powered = bool(live & sources and self.ground in returns)
-            if art == "led":
-                high = bool(live & drivers and self.ground in returns)
-                low = bool(live & sources and returns & drivers)
-                powered = (powered or high or low) and not live & returns
-            if powered:
+            if art in DISCRETE:
+                continue
+            if self.nets(ref, "vin") & sources and self.ground in self.nets(ref, "ground"):
                 self.powered.add(ref)
             sda, scl = self.nets(ref, "sda"), self.nets(ref, "scl")
             if ref in self.powered and not sda & scl and any(sda & io and scl & io for io in gpio.values()):
