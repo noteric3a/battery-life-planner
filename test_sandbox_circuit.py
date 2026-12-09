@@ -1,0 +1,394 @@
+"""Sandbox circuits have no target layout. Check their live electrical behavior."""
+
+import unittest
+from itertools import product
+
+from island_circuit import pin_holes
+from island_flow import trace
+from sandbox_circuit import CATALOG, SandboxCircuit, make_level, next_id
+from test_island import build
+
+
+def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
+    lesson = make_level(keys.split())
+    pins = pin_holes(lesson, range(len(lesson.modules)))
+    wires = build(pins, wiring, alternate) if wiring else []
+    return SandboxCircuit(lesson, pins, wires, switch_open, bits)
+
+
+class SandboxChecks(unittest.TestCase):
+    def test_open_led_advice_follows_the_actual_free_pin_across_boards(self):
+        level = make_level(["r330", "red", "blue", "r680", "r220"])
+        pins = pin_holes(level, (0, 4, 13, 16, 26))
+        for plan, pin, advice in (
+            ("+ R2, T2 A2", "K2", "ground"),
+            ("K2 T2, R2 -", "A2", "signal output"),
+            ("+ A2, K2 T2, R2 R3", "T3", "ground"),
+            ("R3 R2, T2 A2, K2 -", "T3", "signal output"),
+            ("+ K2", "A2", "polarity"),
+            ("- R2, T2 A2", "K2", "polarity"),
+        ):
+            for alt in (False, True):
+                with self.subTest(plan=plan, alternate=alt):
+                    wires = build(pins, "+ R1, T1 A1, K1 -, " + plan, alt)
+                    c = SandboxCircuit(level, pins, wires)
+                    self.assertFalse(c.error)
+                    self.assertEqual(c.lit, {"A1"})
+                    target, note = c.open_led_end()
+                    self.assertEqual(target, pin)
+                    self.assertIn(advice, note)
+                    self.assertIsNone(c.fault_hole)
+
+    def test_closed_switch_marks_the_free_contact_even_when_its_other_side_is_wired(self):
+        for first, last in (("S1", "S2"), ("S2", "S1")):
+            for alt in (True, False):
+                for path, rail in (("+ A1, K1 R1, T1", "-"), ("K1 -, A1 R1, T1", "+")):
+                    plan = f"{path} {first}"
+                    circuit = board("r330 red switch", plan, alternate=alt)
+                    self.assertEqual(circuit.open_led_end()[0], last)
+                    opened = board("r330 red switch", plan, alternate=alt, switch_open=True)
+                    self.assertIsNone(opened.open_led_end())
+                    repaired = board("r330 red switch", f"{plan}, {last} {rail}", alternate=alt)
+                    self.assertEqual(repaired.lit, {"A1"})
+                    self.assertIsNone(repaired.open_led_end())
+
+    def test_spare_lamps_open_switches_and_active_low_leds_need_no_repair(self):
+        for keys, plan in (
+            ("red blue r330", "+ R1, T1 A1, K1 -"),
+            ("red r330 switch", "+ S1, S2 R1, T1 A1, K1 -"),
+            ("button red r330", "+ R1, T1 A1, K1 A"),
+            ("button red r330", "A R1, T1 A1, K1 -"),
+        ):
+            for bit in (0, 1):
+                c = board(keys, plan, switch_open=True, A=bit)
+                self.assertIsNone(c.open_led_end())
+
+    def test_series_advice_uses_outer_pins_and_leaves_the_middle_floating(self):
+        for plan in ("+ R1, T1 A2, K2 A1, K1 -", "+ A2, K2 T1, R1 A1, K1 -"):
+            c = board("r330 red blue", plan)
+            self.assertFalse(c.lit)
+            hint = c.led_hint
+            self.assertEqual((hint.anode, hint.cathode, hint.count), ("A2", "K1", 2))
+            self.assertIn("5.10 V", hint.reason)
+            self.assertIn("5.00 V", hint.reason)
+            self.assertIn("Floating", c.probe_dc(c.pins["K2"]))
+        for plan in ("+ R1, T1 A2, K2 A1", "+ A1, K1 K2, A2 R1, T1 -", "+ R1, T1 A1, K1 A2, K2 A1"):
+            self.assertIsNone(board("r330 red blue", plan).led_hint)
+
+    def test_bypassed_led_and_reversed_divider_leads(self):
+        c = board("r330 red", "+ R1, T1 A1, K1 -, A1 K1")
+        self.assertIn("bypasses", c.error)
+        self.assertEqual(c.fault_wire, c.wires[-1])
+        self.assertFalse(c.lit)
+        for plan in ("+ R1, T1 R2 K1, T2 A1 -", "+ R1 K1, T1 R2 A1, T2 -"):
+            c = board("r330 r330 red", plan)
+            self.assertIn("reversed", c.error)
+            self.assertIsNone(c.led_hint)
+
+    def test_wire_bypass_is_permanent_even_with_a_switch(self):
+        base = "+ R1, T1 A1, K1 -"
+        shunt = base + ", A1 S1, K1 S2"
+        for plan in (base, shunt):
+            for opened in (True, False):
+                c = board("r330 red switch", plan + ", A1 K1", switch_open=opened)
+                self.assertIn("bypasses", c.error)
+                self.assertEqual(c.fault_wire, c.wires[-1])
+        closed = board("r330 red switch", shunt)
+        self.assertFalse(closed.error)
+        self.assertFalse(closed.lit)
+        self.assertIsNone(closed.fault_wire)
+        self.assertEqual(board("r330 red switch", shunt, switch_open=True).lit, {"A1"})
+
+    def test_polarity_follows_the_led_branch_instead_of_the_number_of_parts(self):
+        for plan in ("+ R1, T1 R2 K1, T2 A1 -", "+ R1 K1, T1 R2 A1, T2 -", "+ R1, T1 K1, A1 R2, T2 -"):
+            c = board("r330 r330 red switch button r220", plan, A=1)
+            self.assertIn("reversed", c.error)
+            self.assertEqual(c.fault_hole, c.pins["A1"])
+        switched = "+ R1, T1 S1, S2 K1, A1 -"
+        self.assertIn("reversed", board("r330 red switch", switched).error)
+        self.assertFalse(board("r330 red switch", switched, switch_open=True).error)
+        # A button can change the polarity, even when driving through a resistor.
+        for bit in (0, 1):
+            c = board("button red r330 r330 r330", "A R1, T1 A1, + R2, T2 K1 R3, T3 -", A=bit)
+            self.assertFalse(c.error)
+            self.assertEqual("A1" in c.lit, bool(bit))
+
+    def test_closed_switch_extends_dark_series_path_across_boards(self):
+        lesson = make_level(["r330", "red", "blue", "switch"])
+        pins = pin_holes(lesson, (0, 4, 16, 22))
+        for alternate in (False, True):
+            wires = build(pins, "+ R1, T1 A1, K1 S1, S2 A2, K2 -", alternate)
+            c = SandboxCircuit(lesson, pins, wires)
+            self.assertEqual((c.led_hint.anode, c.led_hint.cathode), ("A1", "K2"))
+            self.assertIn("5.10 V", c.led_hint.reason)
+            self.assertIn("5.00 V", c.led_hint.reason)
+            self.assertIsNone(SandboxCircuit(lesson, pins, wires, switch_open=True).led_hint)
+
+    def test_leds_share_the_actual_tap_voltage(self):
+        # A lower-drop red LED pulls the common tap below green's threshold.
+        c = board("r220 red green", "+ R1, T1 A1 A2, K1 K2 -")
+        self.assertEqual(c.lit, {"A1"})
+        self.assertEqual(c.dim_led()[0], "A2")
+        self.assertEqual(set(trace(c).leds), {"A1"})
+        # In series, the tap must support both drops together.
+        for lower, expected in ((330, set()), (1000, {"A1", "A2"})):
+            c = board(f"r220 r{lower} red green", "+ R1, T1 R2 A1, K1 A2, T2 K2 -")
+            self.assertEqual(c.lit, expected)
+            self.assertEqual(set(trace(c).leds), expected)
+
+    def test_dark_upper_led_does_not_disconnect_a_series_pair_below_the_tap(self):
+        # The two red LEDs each drop 1.9 V plus 1 ohm times their common current.
+        # The unloaded divider is equivalent to a source with R1 and R2 in parallel.
+        unloaded = 5 * 1000 / (220 + 1000)
+        source_ohms = 220 * 1000 / (220 + 1000)
+        amps = (unloaded - 3.8) / (source_ohms + 2)
+        for alternate in (False, True):
+            c = board(
+                "r220 r1000 red red green",
+                "+ R1 A3, T1 R2 A1 K3, T2 K2 -, K1 A2",
+                alternate=alternate,
+            )
+            self.assertFalse(c.error)
+            self.assertEqual(c.lit, {"A1", "A2"})
+            self.assertEqual(set(trace(c).leds), c.lit)
+            self.assertAlmostEqual(c.rows[0].voltages[c.nodes["T1"]], 3.8 + 2 * amps)
+            self.assertAlmostEqual(c.rows[0].voltages[c.nodes["A2"]], 1.9 + amps)
+
+    def test_led_between_two_powered_branches_remains_below_threshold(self):
+        # The first LED bridges a 2.5 V divider and the anode of the second LED.
+        # A2 and A3 share a 330 ohm series path independently of the divider.
+        c = board("r330 r220 r220 green green green", "+ R2 A3, T2 R3 A1, R1 K1 A2, T1 K3, - T3 K2")
+        self.assertEqual(c.lit, {"A2", "A3"})
+        self.assertEqual(set(trace(c).leds), c.lit)
+        volts = c.rows[0].voltages
+        self.assertAlmostEqual(volts[c.nodes["A1"]], 2.5)
+        self.assertAlmostEqual(volts[c.nodes["K1"]], 2 + (5 - 4) / (330 + 2))
+
+    def test_unprotected_led_preserves_voltage_checks_on_a_separate_divider(self):
+        # A2 is directly across the rails. A1 still sees only 0.90 V.
+        c = board("r1000 r220 red blue", "+ R1 A2, T1 R2 A1, T2 K1 K2 -")
+        self.assertEqual(c.bare_leds, {"A2"})
+        self.assertEqual(c.fault_hole, c.pins["A2"])
+        self.assertIn("resistor", c.error)
+        self.assertNotIn("A1", c.lit)
+        self.assertFalse(trace(c).leds)
+        self.assertAlmostEqual(c.rows[0].voltages[c.nodes["T1"]], 5 * 220 / (1000 + 220))
+
+    def test_sampling_a_different_driver_does_not_change_live_voltage(self):
+        c = board("button r330 r330 red", "A R1, T1 R2 A1, T2 K1 -", A=0)
+        row = c.evaluate({"A": 1}, "")
+        self.assertEqual(set(trace(c, row).leds), {"A1"})
+        self.assertFalse(trace(c).leds)
+        self.assertIn("0.000 V", c.probe_dc(c.pins["A1"]))
+        self.assertIsNone(c.dim_led())
+
+    def test_dark_led_safety_matches_the_truth_table_and_preserves_live_inputs(self):
+        for alternate in (True, False):
+            c = board("button button and red", "A X1, B Y1, O1 A1, K1 -", alternate=alternate)
+            live = c.rows[0]
+            self.assertFalse(c.bare_leds)
+            self.assertEqual(c.unsafe_setting(), ("A1", "A=1, B=1"))
+            rows = list(c.input_rows())
+            self.assertEqual([r.inputs for r in rows], ["00", "01", "10", "11"])
+            self.assertEqual([r.unprotected for r in rows], [set(), set(), set(), {"A1"}])
+            self.assertIs(rows[0], live)
+            self.assertEqual(c.rows, [live])
+            self.assertEqual(c.inputs, {"A": 0, "B": 0})
+            self.assertFalse(c.lit or c.error or c.fault_hole)
+            self.assertEqual(c.probe_dc(c.pins["O1"]), "0.00 V to ground")
+
+    def test_safety_handles_active_low_indicators_and_open_switches(self):
+        plan = "+ A1, K1 S1, S2 A"
+        opened = board("button switch red", plan, switch_open=True, A=1)
+        self.assertIsNone(opened.unsafe_setting())
+        closed = board("button switch red", plan, A=1)
+        self.assertEqual(closed.unsafe_setting(), ("A1", "A=0"))
+        conducting = board("button switch red", plan, A=0)
+        self.assertEqual(conducting.bare_leds, {"A1"})
+        self.assertIsNone(conducting.unsafe_setting())
+        for safe in ("+ R1, T1 A1, K1 A", "+ A1, K1 R1, T1 A", "A A1", "A A1 K1"):
+            self.assertIsNone(board("button red r330", safe, A=1).unsafe_setting())
+
+    def test_safety_uses_the_actual_button_and_lamp_labels(self):
+        level = make_level(["button", "button", "red"], [4, 2, 9])
+        pins = pin_holes(level, (3, 0, 12))
+        c = SandboxCircuit(level, pins, build(pins, "D A9, K9 B"))
+        self.assertEqual(c.unsafe_setting(), ("A9", "D=1, B=0"))
+        short = board("button red", "A +, K1 -")
+        self.assertEqual(list(short.input_rows()), [])
+        self.assertIsNone(short.unsafe_setting())
+
+    def test_divider_can_carry_current_without_lighting_its_led(self):
+        # The tap has 5 * lower / (upper + lower) volts before the LED conducts.
+        # Exactly the forward drop leaves no voltage to drive LED current.
+        for upper, lower, color, lights in (
+            (1000, 220, "red", False),
+            (680, 330, "red", False),
+            (330, 220, "red", True),
+            (330, 220, "green", False),
+            (330, 330, "green", True),
+            (330, 330, "blue", False),
+            (330, 680, "blue", True),
+        ):
+            for alternate in (False, True):
+                with self.subTest(upper=upper, lower=lower, color=color, alternate=alternate):
+                    c = board(f"r{upper} r{lower} {color}", "+ R1, T1 R2 A1, T2 K1 -", alternate=alternate)
+                    expected = {"A1"} if lights else set()
+                    self.assertEqual(c.lit, expected)
+                    flow = trace(c)
+                    self.assertEqual(set(flow.leds), expected)
+                    self.assertEqual(("A1", "K1") in flow.parts, lights)
+                    self.assertTrue({("R1", "T1"), ("R2", "T2")} <= flow.parts.keys())
+
+    def test_divider_voltage_is_relative_to_the_led_cathode(self):
+        # Place the LED across the upper resistor and reverse both resistors.
+        # The anode stays at 5 V while the cathode moves from 4.1 V to 2.5 V.
+        for upper, lights in ((220, False), (1000, True)):
+            c = board(f"r{upper} r1000 red", "+ T1 A1, R1 T2 K1, R2 -")
+            self.assertEqual("A1" in c.lit, lights)
+            self.assertEqual("A1" in trace(c).leds, lights)
+
+    def test_divider_advice_depends_on_the_measured_nodes(self):
+        for alternate in (True, False):
+            c = board("r680 r220", "+ T2, R2 T1, R1 -", alternate=alternate)
+            for tap in ("R2", "T1"):
+                pair = (c.pins[tap], c.pins["-"])
+                self.assertEqual([p.ohms for p in c.measured_divider(pair)], [220, 680])
+                self.assertIsNone(c.measured_divider(pair[::-1]))
+            self.assertIsNone(c.measured_divider((c.pins["+"], c.pins["-"])))
+        for wiring in ("+ T2, R2 T1", "+ T2 T1, R1 R2 -", "+ T2, R2 T1, R1 -, + -"):
+            c = board("r330 r330", wiring)
+            self.assertIsNone(c.measured_divider((c.pins["R2"], c.pins["-"])))
+
+    def test_labels_stay_unique_across_families_and_deletions(self):
+        level = make_level(list(CATALOG))
+        self.assertEqual(len(level.pins), len(set(level.pins)))
+        self.assertTrue(all(len(pin) <= 2 for pin in level.pins))
+        keys, ids = ["green", "r330", "button", "nor"], [2, 2, 3, 2]
+        level = make_level(keys, ids)
+        self.assertEqual(level.inputs, "C")
+        self.assertEqual(level.modules[0].pins, ("A2", "K2"))
+        self.assertEqual(level.modules[-1].pins, ("X2", "Y2", "O2"))
+        self.assertEqual(next_id(keys, ids, "red"), 1)
+        self.assertIsNone(next_id(["switch"], [1], "switch"))
+        self.assertIsNone(next_id(["button"] * 4, [1, 2, 3, 4], "button"))
+        for bad_keys, bad_ids in (
+            (["blue", "red"], [1, 1]),
+            (["button"], [True]),
+            (["button"], [5]),
+            (["and"], [0]),
+            (["or"], []),
+            (["invalid"], [1]),
+        ):
+            with self.assertRaises(ValueError):
+                make_level(bad_keys, bad_ids)
+
+    def test_free_layout_with_multiple_lamps_and_no_goal(self):
+        self.assertFalse(board("").error)
+        for alternate in (True, False):
+            c = board(
+                "blue r220 green r1000 red r330",
+                "+ A1 R2, K1 T1, R1 - K2, T2 A2",
+                alternate=alternate,
+            )
+            self.assertFalse(c.error)
+            self.assertEqual(c.lit, {"A1", "A2"})
+            self.assertEqual(set(trace(c).leds), c.lit)
+        self.assertFalse(board("blue red r680", "+ A1, K1 A2, K2 R1, T1 -").lit)
+        self.assertTrue(board("green red r680", "+ A1, K1 A2, K2 R1, T1 -").lit)
+
+    def test_shorts_and_unprotected_leds(self):
+        for keys, wiring in (("", "+ -"), ("switch", "+ S1, S2 -"), ("button", "A +")):
+            c = board(keys, wiring)
+            self.assertTrue(c.short)
+            self.assertTrue(c.fault_hole)
+            self.assertFalse(trace(c).wires)
+        c = board("red r330", "+ A1 R1 T1, K1 -")
+        self.assertEqual(c.bare_leds, {"A1"})
+        self.assertEqual(c.fault_hole, c.pins["A1"])
+        self.assertFalse(trace(c).leds)
+        short = board("switch", "+ S1, S2 -")
+        self.assertIn(short.fault_hole, (short.pins["S1"], short.pins["S2"]))
+        self.assertIsNone(short.fault_wire)  # The internal switch contact is not a jumper.
+
+    def test_reversed_fixed_supply_and_intentionally_active_low_indicator(self):
+        c = board("red r330", "+ T1, R1 K1, A1 -")
+        self.assertIn("reversed", c.error)
+        self.assertFalse(c.lit)
+        plan = "+ R1, T1 A1, K1 A"
+        self.assertEqual(board("button red r330", plan, A=0).lit, {"A1"})
+        off = board("button red r330", plan, A=1)
+        self.assertFalse(off.error)
+        self.assertFalse(off.lit)
+
+    def test_switch_can_gate_light_or_logic(self):
+        for keys, plan in (
+            ("switch red r330", "+ R1, T1 S1, S2 A1, K1 -"),
+            ("switch button not red r330", "A S1, S2 X1, O1 R1, T1 A1, K1 -"),
+        ):
+            c = board(keys, plan)
+            self.assertFalse(c.error)
+            self.assertIn(("S1", "S2"), trace(c).parts)
+            self.assertIn("A1", trace(c).leds)
+            self.assertFalse(board(keys, plan, switch_open=True).lit)
+
+    def test_live_buttons_drive_every_gate(self):
+        table = {"and": "0001", "or": "0111", "xor": "0110", "nand": "1110", "nor": "1000"}
+        for op, expected in table.items():
+            for (a, b), bit in zip(product((0, 1), repeat=2), expected):
+                c = board(
+                    f"button button {op} green r330",
+                    "A X1, B Y1, O1 A1, K1 T1, R1 -",
+                    A=a,
+                    B=b,
+                )
+                self.assertFalse(c.error)
+                self.assertEqual(c.rows[0].levels["O1"], int(bit))
+                self.assertEqual("A1" in trace(c).leds, bit == "1")
+        self.assertIn("Logic loop", board("not not", "O1 X2, O2 X1").error)
+        self.assertIn("X1", board("not").error)
+
+    def test_bridge_trace_follows_the_measured_drop_in_both_directions(self):
+        wiring = "+ R1 R3, T1 R2 R5, T3 R4 T5, - T2 T4"
+        for upper, direction in ((220, 1), (330, 0), (680, -1)):
+            with self.subTest(upper=upper):
+                c = board(f"r{upper} r330 r330 r330 r330", wiring)
+                drop = float(c.probe_dc(c.pins["R5"], c.pins["T5"]).split()[0])
+                self.assertEqual((drop > 0) - (drop < 0), direction)
+                flow = trace(c)
+                self.assertEqual(("R5", "T5") in flow.parts, direction > 0)
+                self.assertEqual(("T5", "R5") in flow.parts, direction < 0)
+                self.assertEqual(len(flow.wires), 8 if direction else 6)
+
+    def test_bridge_shares_rails_with_an_independent_logic_led(self):
+        c = board(
+            "r330 r330 r330 r330 r330 button not red r220",
+            "+ R1 R3, T1 R2 R5, T3 R4 T5, - T2 T4 K1, A X1, O1 R6, T6 A1",
+        )
+        self.assertEqual(c.probe_dc(c.pins["R5"], c.pins["T5"]), "0.00 V")
+        self.assertIn("LED branch", c.probe_dc(c.pins["A1"], c.pins["-"]))
+        flow = trace(c)
+        self.assertIn("A1", flow.leds)
+        self.assertIn(("X1", "O1"), flow.parts)
+        self.assertFalse({("R5", "T5"), ("T5", "R5")} & flow.parts.keys())
+
+    def test_logic_outputs_can_drive_a_resistor_in_either_direction(self):
+        for bit in (0, 1):
+            c = board("button not r330", "A X1 R1, O1 T1", A=bit)
+            flow = trace(c)
+            self.assertIn(("R1", "T1") if bit else ("T1", "R1"), flow.parts)
+            self.assertIn(("X1", "O1"), flow.parts)
+
+    def test_parallel_chains_trace_every_component_once(self):
+        # Eleven groups of three parallel branches imply 177147 full paths.
+        level = make_level(["r330"] * 33 + ["red"])
+        pins = pin_holes(level, range(len(level.modules)))
+        junctions = [["+"]] + [[] for _ in range(11)]
+        for i, part in enumerate(level.modules[:-1]):
+            junctions[i // 3].append(part.pins[0])
+            junctions[i // 3 + 1].append(part.pins[1])
+        junctions[-1].append("A1")
+        wires = build(pins, ", ".join(" ".join(group) for group in junctions) + ", K1 -")
+        circuit = SandboxCircuit(level, pins, wires)
+        self.assertEqual(circuit.lit, {"A1"})
+        self.assertEqual(len(trace(circuit).parts), 34)

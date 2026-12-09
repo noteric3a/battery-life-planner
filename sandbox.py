@@ -1,0 +1,882 @@
+"""Free building on the island. No objectives, completion state or campaign save access."""
+
+from functools import partial
+
+import pygame as pg
+
+import island_board as board
+import sandbox_save
+from console import GOLD, INK, MINT, RED, TILE, WHITE
+from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, point_out, shark, wrap
+from island_circuit import pin_holes
+from island_controls import draw_controls
+from island_editor import BoardEditor
+from island_flow import trace
+from island_parts import icon, pixel_part
+from island_scenery import PIER, seascape
+from sandbox_builds import draw_builds, preview
+from sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
+from sandbox_library import card, draw_library, draw_truth_table
+from sandbox_sheets import Datasheet, draw_sheet
+from wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
+
+# Editable examples use the same contacts and parts as a hand-built board.
+EXAMPLES = {
+    "Lamp and switch": (
+        ["switch", "r330", "red"],
+        [1, 2, 4],
+        (("+", "S1"), ("S2", "R1"), ("T1", "A1"), ("K1", "-")),
+        "Open the switch in Live inputs. Watch the LED turn off, then close it and run the circuit.",
+    ),
+    "Two-button AND": (
+        ["button", "button", "and", "r330", "green"],
+        [0, 6, 1, 3, 4],
+        (("A", "X1"), ("B", "Y1"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
+        "Shift-click A and B to hold them down. AND lights the LED only when both are on.",
+    ),
+    "Voltage divider": (
+        ["r330", "r330"],
+        [2, 4],
+        (("+", "R1"), ("T1", "R2"), ("T2", "-")),
+        "Choose Probe V. Click T1, then the top − rail. Two equal resistors split 5 V in half.",
+    ),
+    "Balanced bridge": (
+        ["r330"] * 5,
+        [0, 5, 6, 11, 2],
+        (
+            ("+", "R1"),
+            ("R1", "R3"),
+            ("T1", "R2"),
+            ("T3", "R4"),
+            ("T2", "-"),
+            ("T2", "T4"),
+            ("T1", "R5"),
+            ("R4", "T5"),
+        ),
+        "Probe R5 to T5 for 0 V. Swap R1 for 220 Ω, then run again to see current cross the bridge.",
+    ),
+    "Half adder": (
+        ["button", "button", "and", "xor", "r330", "r330", "green", "red"],
+        [0, 6, 1, 7, 3, 9, 4, 10],
+        (
+            ("A", "X1"),
+            ("B", "Y2"),
+            ("X1", "X2"),
+            ("Y1", "Y2"),
+            ("O1", "R1"),
+            ("O2", "R2"),
+            ("T1", "A1"),
+            ("T2", "A2"),
+            ("K1", "-"),
+            ("K2", "K1"),
+        ),
+        "Count the buttons that are on. One lights red. Two light up green. Try the truth table.",
+    ),
+}
+
+
+def new_build(example, ink):
+    state = {
+        "keys": [],
+        "slots": [],
+        "ids": [],
+        "wires": {},
+        "pages": 1,
+        "page": 0,
+        "bits": {},
+        "switch_open": False,
+        "ink": ink,
+    }
+    if not example:
+        return state
+    keys, slots, pairs, _ = EXAMPLES[example]
+    ids = state["ids"]
+    for i, key in enumerate(keys):
+        ids.append(next_id(keys[:i], ids, key))
+    level = make_level(keys, ids)
+    pins = pin_holes(level, slots)
+    # Keep supply jumpers local so they don't cross the other wires.
+    pins["+"] = hole(0, 6, TOP_PLUS)
+    pins["-"] = hole(0, 24, TOP_MINUS)
+    state.update(
+        keys=keys.copy(),
+        slots=slots.copy(),
+        bits=dict.fromkeys(level.inputs.split(), 0),
+        wires={normalized_wire(pins[a], pins[b]): "Auto" for a, b in pairs},
+    )
+    return state
+
+
+class Sandbox(BoardEditor):
+    def __init__(self, canvas, path, leave):
+        super().__init__()
+        self.c, self.path, self.leave = canvas, path, leave
+        self.mode = "play"
+        self.time = 0
+        self.recent_path = path.with_name("sandbox-recent.json")
+        self.panel_error = ""
+        self.past, self.future = [], []
+        self.reset_tools()
+        self.save_error = ""
+        self.needs_backup = False
+        # Preserve an unreadable original instead of overwriting it with an empty board.
+        try:
+            saved = sandbox_save.load(path)
+        except (ValueError, OSError):
+            self.save_error = (
+                "Couldn't load this build. Your first edit will back up the old file and start a new save."
+            )
+            self.needs_backup = True
+            saved = None
+        self.restore(saved or new_build(None, "Auto"))
+        self.saved = self.snapshot()
+
+    @property
+    def empty(self):
+        return not self.keys and not self.wires and self.pages == 1
+
+    @property
+    def unsaved_edits(self):
+        # Simply opening an unreadable file must never replace it with the blank fallback.
+        return bool(self.save_error) and (not self.needs_backup or self.saved != self.snapshot())
+
+    def snapshot(self):
+        return {
+            "keys": self.keys.copy(),
+            "slots": self.slots.copy(),
+            "ids": self.ids.copy(),
+            "pages": self.pages,
+            "page": self.page,
+            "wires": self.wires.copy(),
+            "bits": self.bits.copy(),
+            "switch_open": self.switch_open,
+            "ink": self.ink,
+        }
+
+    def restore(self, state):
+        self.keys, self.ids, self.slots = state["keys"], state["ids"], state["slots"]
+        self.wires, self.bits = state["wires"], state["bits"]
+        self.pages, self.page, self.ink = state["pages"], state["page"], state["ink"]
+        self.switch_open = state["switch_open"]
+        self.update()
+
+    def autosave(self):
+        if self.mode == "flow":
+            return
+        state = self.snapshot()
+        if self.saved == state and (self.needs_backup or not self.save_error):
+            return
+        try:
+            if self.needs_backup:
+                sandbox_save.backup(self.path)
+                self.needs_backup = False
+            sandbox_save.save(self.path, self)
+            self.saved = state
+            self.save_error = ""
+        except OSError:
+            self.save_error = "Your changes aren't saved. Retry before closing the game."
+
+    def record(self, *, replacement=False):
+        self.past.append((self.snapshot(), replacement))
+        self.future.clear()
+
+    def history(self, redo=False):
+        src, dst = (self.future, self.past) if redo else (self.past, self.future)
+        if not src:
+            self.message = "Nothing to redo." if redo else "Nothing to undo."
+            return
+        state, replacement = src.pop()
+        probes = self.tips
+        self.reset_tools()
+        dst.append((self.snapshot(), replacement))
+        self.restore(state)
+        if replacement:
+            self.view.reset()
+            self.c.targets.clear()
+            self.message = "Build restored." if not self.empty else "Blank board restored."
+        else:
+            self.restore_tips(probes)
+
+    def reset_tools(self):
+        super().reset_tools()
+        self.pending = None
+        self.parked_probes = None
+
+    def update(self):
+        self.indication = None
+        self.level = make_level(self.keys, self.ids)
+        self.bits = {pin: self.bits.get(pin, 0) for pin in self.level.inputs.split()}
+        self.switch_open = self.switch_open and "switch" in self.keys
+        self.pins = pin_holes(self.level, self.slots)
+        self.circuit = SandboxCircuit(self.level, self.pins, self.wires, self.switch_open, self.bits)
+        self.hover_volts = {}
+        if self.tips and len(self.tips) == 2:
+            self.manual_reading = self.circuit.probe_dc(*self.tips)
+
+    def pin_readout(self, pin):
+        # Contacts on one strip share a reading until the build or an input changes.
+        node = self.circuit.nodes[pin]
+        if node not in self.hover_volts:
+            self.hover_volts[node] = self.circuit.probe_dc(self.pins[pin])
+        signal = super().pin_readout(pin)
+        return "    •    ".join(filter(None, (signal, self.hover_volts[node])))
+
+    def read_tips(self, *, record=True):
+        self.manual_reading = self.circuit.probe_dc(*self.tips)
+
+    @property
+    def live(self):
+        return self.circuit.rows[0] if self.circuit.rows else None
+
+    def toggle(self, pin):
+        # A quick undo or right-click can remove a control before it redraws.
+        if pin not in self.bits:
+            return
+        if self.tips is None:
+            self.reset_tools()
+        self.record()
+        self.bits[pin] ^= 1
+        self.update()
+
+    def show_truth_table(self):
+        if not self.bits:
+            return
+        if self.circuit.short:
+            self.show_fault()
+            return
+        if self.tips is None:
+            self.reset_tools()
+        # Evaluate only once while opening the panel. Sampling never edits the board.
+        self.samples = list(self.circuit.input_rows())
+        self.output_page = 0
+        self.mode = "truth"
+        self.c.targets.clear()
+
+    def apply_sample(self, sample):
+        values = dict(zip(self.bits, map(int, sample.inputs)))
+        if values != self.bits:
+            self.record()
+            self.bits = values
+            self.update()
+        self.return_to_board()
+
+    def flip_switch(self):
+        if "switch" not in self.keys:
+            return
+        if self.tips is None:
+            self.reset_tools()
+        self.record()
+        self.switch_open = not self.switch_open
+        self.update()
+
+    def add_part(self, key):
+        # Temporarily free the mouse for placement. A compatible swap leaves
+        # the probe contacts and jumpers exactly where the player put them.
+        if next_id(self.keys, self.ids, key) is None:
+            if self.pending:
+                self.cancel_move()
+            self.message = (
+                "Use the switch in Live inputs."
+                if key == "switch"
+                else "All available parts of that type are in use."
+            )
+            return
+        probes = self.parked_probes if self.pending else self.tips
+        self.reset_tools()
+        self.parked_probes = probes
+        # The preview is never a real component until the player commits the drop.
+        self.moving = len(self.keys)
+        self.pending = key
+        self.drag = self.pointer
+        self.show_landing_slot(self.swap_targets())
+
+    def cancel_move(self):
+        # A canceled drop is a no-op for an attached voltmeter.
+        probes = self.parked_probes
+        self.reset_tools()
+        self.tips = probes
+        if probes and len(probes) == 2:
+            self.manual_reading = self.circuit.probe_dc(*probes)
+
+    def available(self, i, slot):
+        return slot is not None and (slot not in self.slots or self.slots.index(slot) == i)
+
+    def swap_targets(self):
+        # Identical pin names mean identical contacts and spacing in the tray.
+        # Only a new library part can replace a part already on the board.
+        if not self.pending:
+            return []
+        return [
+            i
+            for i, key in enumerate(self.keys)
+            if self.slots[i] in board.slots(self.page)
+            and key != self.pending
+            and CATALOG[key].pins == CATALOG[self.pending].pins
+        ]
+
+    def relocate(self, slot):
+        i = self.moving
+        target = board.part_at(self, self.pointer)
+        if target in self.swap_targets() and self.slots[target] == slot:
+            self.record()
+            self.keys[target] = self.pending
+            probes = self.parked_probes
+            self.reset_tools()
+            self.tips = probes
+            self.update()
+            self.message = "Part replaced. The pins and wires stayed in place. Undo restores the old part."
+            return
+        if not self.available(i, slot):
+            self.message = (
+                "Drop directly on a gold part to swap it, or use a green slot to add another."
+                if self.swap_targets()
+                else "That space is occupied. Pick a green slot or use + to add a board."
+            )
+            self.alert = True
+            return
+        if self.pending:
+            self.record()
+            self.ids.append(next_id(self.keys, self.ids, self.pending))
+            self.keys.append(self.pending)
+            self.slots.append(slot)
+        elif self.slots[i] != slot:
+            self.record()
+            self.slots[i] = slot
+        self.reset_tools()
+        self.update()
+
+    def put_back(self, i):
+        if i >= len(self.keys):
+            self.cancel_move()
+            return
+        self.reset_tools()
+        self.record()
+        for items in (self.slots, self.keys, self.ids):
+            items.pop(i)
+        self.update()
+        self.message = "Part removed. Its wires stay in their holes. Undo brings the part back."
+
+    def clear(self):
+        # Restoring parked probes after a swap or cancel can leave the old
+        # Clear wires button clickable until Clear tips is drawn in its place.
+        if self.tips is not None:
+            return
+        self.reset_tools()
+        if self.wires:
+            self.record()
+            self.wires.clear()
+            self.update()
+            self.message = "Wires cleared. Undo restores them."
+
+    def replace_board(self, example=None):
+        message = EXAMPLES[example][-1] if example else "New board. Find your previous circuit in Recent."
+        self.switch_build(new_build(example, self.ink), message)
+
+    def build_title(self):
+        # A pair of loose resistors isn't necessarily a voltage divider.
+        title = None
+        for name, (keys, slots, _, _) in EXAMPLES.items():
+            if self.keys == keys and self.slots == slots:
+                example = new_build(name, self.ink)
+                if self.wires.keys() == example["wires"].keys() and self.ids == example["ids"]:
+                    title = name
+                    break
+        if not title:
+            parts = dict.fromkeys("Switch" if k == "switch" else CATALOG[k].label for k in self.keys)
+            title = " + ".join(list(parts)[:3]) or "Breadboard"
+        if self.bits:
+            title += "   ·   " + "  ".join(f"{p}={v}" for p, v in self.bits.items())
+        if "switch" in self.keys:
+            title += "   ·   " + ("Open" if self.switch_open else "Closed")
+        return title
+
+    def remember(self, opening=None):
+        try:
+            sandbox_save.remember(self.recent_path, self.snapshot(), self.build_title(), opening)
+        except OSError:
+            self.panel_error = (
+                "Couldn’t save a copy. Your board is unchanged. Check folder access and try again."
+            )
+            return False
+        return True
+
+    def switch_build(self, state, message):
+        if self.snapshot() == state:
+            self.return_to_board()
+            return
+        if not self.empty and not self.remember(state):
+            return
+        self.record(replacement=True)
+        self.reset_tools()
+        self.view.reset()
+        self.restore(state)
+        self.message = message
+        self.return_to_board()
+
+    def open_recent(self):
+        self.open_panel("recent")
+        self.recent_page = 0
+        try:
+            self.copies = sandbox_save.recent(self.recent_path)
+        except (ValueError, OSError):
+            self.copies = []
+            self.panel_error = "Couldn’t read Recent. Your current build is safe."
+        self.previews = [preview(item.state) for item in self.copies]
+
+    def save_copy(self):
+        if not self.empty and self.remember():
+            self.open_recent()
+
+    def turn_recent(self, page):
+        self.recent_page = page
+        self.c.targets.clear()
+
+    def try_divider(self):
+        """Carry the level 5 experiment into a blank Sandbox without a score or goal."""
+        if self.keys or self.wires or self.pages != 1 or self.save_error:
+            return
+        self.replace_board("Voltage divider")
+        self.toggle_meter()
+        # Use a free hole on T1's strip so the tip doesn't hide the color bands.
+        self.touch_meter(hole(0, self.pins["T1"][2], 0))
+        self.touch_meter(self.pins["-"])
+
+    def check(self):
+        if self.mode != "play":
+            return
+        self.reset_tools()
+        self.c.targets.clear()
+        self.start_flow()
+
+    def probe_led(self, hint):
+        """Measure the highlighted path without changing the player's wiring."""
+        if self.alert or hint is not self.circuit.led_hint or not self.indication or self.tips is not None:
+            return
+        red, black = self.pins[hint.anode], self.pins[hint.cathode]
+        self.toggle_meter()
+        self.set_page(red[1])
+        area = pg.Rect(board.point(red), (1, 1))
+        if red[1] == black[1]:
+            area.union_ip(pg.Rect(board.point(black), (1, 1)))
+        self.view.reveal_area(area.inflate(48, 62))
+        self.touch_meter(red)
+        self.touch_meter(black)
+
+    def resolve_check(self):
+        self.stop_check()
+        if self.circuit.short or self.circuit.bare_leds:
+            self.show_fault()
+            return
+        if self.input_advice():
+            return
+        if self.circuit.error:
+            self.show_fault()
+        elif hint := self.circuit.led_hint:
+            self.indicate(self.pins[hint.anode], hint.reason)
+            self.message = (
+                "Try fewer LEDs in series. Keep a resistor in each path."
+                if hint.count > 1
+                else "Try another resistor or LED color. Probe V shows how the voltage changes."
+            )
+        elif branch := self.circuit.open_led_end():
+            pin, advice = branch
+            self.indicate(self.pins[pin], advice)
+            self.message = "Keep a resistor in series with the LED. It can go on either side."
+        elif not self.flow.wires:
+            if not self.keys:
+                self.message = "Choose parts on the right or open Examples to try a working circuit."
+            elif self.switch_open and not self.bits:
+                self.message = "No flow. Try a loop from + through the switch, a resistor and an LED to −."
+            elif self.bits:
+                self.message = (
+                    "No active path. Try another input or trace the route from a signal to ground."
+                )
+            else:
+                self.message = (
+                    "No flow. Follow a path from top + through your parts to top −. Check LED polarity."
+                )
+        else:
+            self.message = "Replay finished. Change the wiring or inputs and run it again."
+
+    def warn_unsafe_inputs(self, circuit, *, closing=False):
+        risk = circuit.unsafe_setting()
+        if not risk:
+            return False
+        pin, settings = risk
+        condition = "With the switch closed and " if closing else "With "
+        self.alert = True
+        self.message = f"{condition}{settings}, LED {pin} would have no series resistor."
+        self.indicate(self.pins[pin], "Wire a resistor in series on either side of this LED.")
+        return True
+
+    def input_advice(self):
+        """Check switch and button settings without changing the player's board."""
+        if not self.switch_open:
+            return self.warn_unsafe_inputs(self.circuit)
+        # An immediate short on closing the switch takes priority over a
+        # missing resistor that only matters after changing a button too.
+        closed = SandboxCircuit(self.level, self.pins, self.wires, bits=self.bits)
+        if closed.short:
+            self.alert = True
+            if closed.nodes["+"] == closed.nodes["-"]:
+                self.message = (
+                    "Closing the switch would short + to −. Keep it open and add a load in series."
+                )
+            else:
+                self.message = "Closing the switch would join two sources. Keep them separate."
+            self.indicate(
+                self.pins["S1"],
+                "Follow the wires from S1 and S2. A closed switch connects these pins directly.",
+            )
+            return True
+        if closed.bare_leds:
+            pin = min(closed.bare_leds)
+            self.alert = True
+            self.message = f"Closing the switch would leave {pin} unprotected. Add a series resistor first."
+            self.indicate(
+                self.pins[pin],
+                "Place a resistor before or after this LED so current must pass through both.",
+            )
+            return True
+        if self.warn_unsafe_inputs(self.circuit) or self.warn_unsafe_inputs(closed, closing=True):
+            return True
+        if self.flow.wires and not self.circuit.error:
+            return False
+        if closed.error and not self.circuit.error:
+            self.alert = True
+            self.message = closed.error
+            self.indicate(closed.fault_hole, "Check this connection before closing the switch.")
+            return True
+        if not closed.error and any("S1" in pair for pair in trace(closed).parts):
+            self.message = "The open switch breaks the path. Close it in Live inputs and run again."
+            return True
+        return False
+
+    def open_sheet(self, key=None, module=None):
+        """Keep the experiment separate from the player's tools, circuit and undo history."""
+        if self.drag is not None:
+            return
+        if key is None:
+            key = self.pending or next((k for k in self.keys if CATALOG[k].op), None)
+            key = key or (self.keys[0] if self.keys else "red")
+        if module is None and key in self.keys:
+            module = self.level.modules[self.keys.index(key)]
+        self.sheet = Datasheet(key, self.now, module)
+        self.open_panel("sheet")
+
+    def inspect_part(self):
+        i = board.part_at(self, self.pointer)
+        if i is None and board.BOARD.collidepoint(self.pointer):
+            contact = board.contact(self.pointer, self.page)
+            i = next(
+                (
+                    j
+                    for j, part in enumerate(self.level.modules)
+                    if any(self.pins[p] == contact for p in part.pins)
+                ),
+                None,
+            )
+        if i is None:
+            self.open_sheet(next((k for k in CATALOG if card(k).collidepoint(self.pointer)), None))
+        else:
+            self.open_sheet(self.keys[i], self.level.modules[i])
+
+    def open_panel(self, mode):
+        # Browsing help or canceling a replacement should leave both probes
+        # and any unfinished wire in place. replace_board resets them on commit.
+        self.panel_error = ""
+        self.mode = mode
+        self.c.targets.clear()
+
+    def back(self):
+        if self.mode == "flow":
+            self.stop_check()
+        elif self.mode != "play":
+            self.return_to_board()
+        elif self.moving is not None:
+            self.cancel_move()
+        elif self.start or self.selected or self.indication or self.tips is not None:
+            self.reset_tools()
+        else:
+            self.exit()
+
+    def exit(self):
+        self.reset_tools()
+        self.leave()
+
+    def event(self, event):
+        if not self.accept_event(event):
+            return
+        if event.type == pg.MOUSEMOTION:
+            return
+        if event.type == pg.KEYDOWN:
+            if event.key == pg.K_ESCAPE:
+                self.back()
+            elif self.mode == "flow" and event.key in (pg.K_SPACE, pg.K_RETURN):
+                self.resolve_check()
+            elif self.mode == "play" and event.key == pg.K_d:
+                self.inspect_part()
+            elif self.mode == "play" and event.key == pg.K_F1:
+                self.open_panel("controls")
+            elif self.mode == "play":
+                self.edit_key(event)
+            elif self.mode == "controls" and event.key == pg.K_RETURN:
+                self.back()
+        elif event.type == pg.MOUSEBUTTONUP and event.button == 1 and self.mode == "play" and self.drag:
+            self.drop_part()
+        elif event.type == pg.MOUSEBUTTONDOWN:
+            if self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
+                self.handle_board(self.pointer, event.button, getattr(event, "mod", None))
+            elif self.mode == "play" and event.button == 3:
+                for key in CATALOG:
+                    if card(key).collidepoint(event.pos):
+                        self.open_sheet(key)
+                        break
+            elif event.button == 1:
+                self.c.hit(event.pos)
+        else:
+            return
+        self.autosave()
+
+    def draw(self):
+        self.drawn_mode = self.mode
+        c = self.c
+        if self.mode == "sheet":
+            draw_sheet(self)
+            return
+        if self.mode == "controls":
+            c.screen.blit(seascape(PIER), (0, 0))
+            draw_controls(self, sandbox_resistor=make_level(["r330"]).modules[0])
+            return
+        playing = self.mode == "play"
+        flowing = self.mode == "flow"
+        c.button(
+            (18, 16, 98, 40),
+            "< Map" if not flowing else "Stop",
+            self.exit if not flowing else self.stop_check,
+        )
+        c.text("SANDBOX", 136, 13, 21, SUN, True)
+        status, color = ("Free play", FOAM) if self.empty else ("Autosaved", MINT)
+        if self.save_error:
+            status, color = "Unsaved", RED
+        pg.draw.circle(c.screen, color, (143, 50), 4)
+        c.text(status, 156, 41, 15, color)
+        if flowing:
+            center(c, "Space skips playback   •   Esc stops", (721, 35), 17, FOAM)
+        else:
+            measuring = self.tips is not None
+            c.button((313, 16, 124, 40), "Recent", self.open_recent, TILE, MINT)
+            c.button(
+                (446, 16, 99, 40),
+                "Wire" if measuring else "Probe V",
+                self.toggle_meter,
+                MINT if measuring else TILE,
+                INK if measuring else WHITE,
+            )
+            for x, name, mode in (
+                (553, "Examples", "examples"),
+                (679, "Controls", "controls"),
+                (805, "New build", "reset"),
+            ):
+                c.button(
+                    (x, 16, 118, 40),
+                    name,
+                    partial(self.open_panel, mode),
+                    FOAM if mode == "examples" else TILE,
+                    INK if mode == "examples" else WHITE,
+                )
+        c.box((18, 75, 905, 73), SEA, EDGE)
+        shark(c, 78, 140, 77, self.now)
+        if flowing:
+            fraction = min(1, self.flow_phase / self.flow.stages)
+            c.text("Tracing your circuit", 146, 86, 18, WHITE)
+            c.text(f"{int(100 * fraction)}%", 846, 86, 17, SUN)
+            c.box((146, 119, 750, 10), DEEP)
+            c.box((146, 119, int(750 * fraction), 10), MINT)
+        elif self.tips is not None:
+            self.draw_meter()
+        else:
+            tip = "Drag a part from the library to start a new circuit."
+            if self.keys or self.wires:
+                tip = "Board 1 supplies 5 V and ground on its top rails. Click two contacts to wire them. Hover over a pin to see its voltage."
+            if self.pending:
+                tip = "Choose a green space for the new part. Add more copies from the library or press Esc to cancel."
+                if self.swap_targets():
+                    tip = "Use a green slot to add a part, or drop it on a gold outline to swap parts and keep the wires."
+            if self.indication:
+                tip = self.indication[2]
+            if (
+                not (self.keys or self.wires or self.pending or self.start or self.save_error)
+                and self.pages == 1
+            ):
+                tip += " Or change the resistors from Level 5 and watch the voltage."
+                c.button((694, 90, 212, 41), "Try Level 5 divider", self.try_divider, MINT, INK)
+                wrap(c, tip, (142, 88, 541, 52), 17, WHITE, 4)
+            else:
+                warning = self.save_error if self.needs_backup and not self.unsaved_edits else ""
+                wrap(c, warning or tip, (142, 88, 762, 52), 17, RED if warning else WHITE, 4)
+        hover_target = board.target_at(self, self.pointer)
+        snapped = board.draw_board(
+            self, (), hover_target, inventory_hover=False, pending=CATALOG.get(self.pending)
+        )
+        for i in self.swap_targets():
+            rect = board.body(self, i)
+            pg.draw.rect(
+                c.screen,
+                GOLD,
+                rect.inflate(1, 7),
+                3 if rect.collidepoint(self.pointer) else 2,
+                border_radius=5,
+            )
+        if not flowing:
+            self.draw_toolbar(hover_target)
+        else:
+            c.box((18, 625, 905, 90), SEA, EDGE)
+            center(
+                c,
+                "Gold shows current or a high signal. Cyan shows low. Orange shows resistor heat.",
+                (470, 656),
+                17,
+                SUN,
+            )
+            center(c, "Press Esc to stop the replay and edit the board.", (470, 685), 16, FOAM)
+        c.box((18, 723, 905, 51), SEA, EDGE)
+        lamps = [m.pins[0] for m in self.level.modules if m.led]
+        lit = sum(self.is_lit(p) for p in lamps)
+        count = len(self.wires)
+        c.text("1 wire" if count == 1 else f"{count} wires", 35, 739, 16, FOAM)
+        c.text(f"{lit} / {len(lamps)} lit" if lamps else "No LEDs", 150, 739, 16, MINT if lit else FOAM)
+        if self.circuit.short:
+            note = self.circuit.short
+        elif self.circuit.bare_leds:
+            note = "Add a series resistor to protect the LED."
+        elif self.tips is not None:
+            note = "Try two different strips. Measuring leaves the wires in place."
+            if self.manual_reading and self.manual_reading.endswith(" V"):
+                if self.manual_reading.startswith(LED_ESTIMATE):
+                    note = "LED branch estimate. Swap the LED color to compare."
+                elif self.manual_reading.startswith("-"):
+                    note = "Negative reading. Black is at a higher voltage than red."
+                elif self.manual_reading == "0.00 V":
+                    note = "Both points are at the same voltage to meter precision."
+                else:
+                    note = "Positive reading. Red is at a higher voltage than black."
+        elif self.circuit.blocks:
+            values = self.live.levels if self.live else {}
+            pins = [
+                m.pins[-1]
+                for m, slot in zip(self.level.modules, self.slots)
+                if m.op and slot in board.slots(self.page)
+            ]
+            note = (
+                "Outputs    " + "    ".join(f"{p}={values.get(p, '?')}" for p in pins)
+                if pins
+                else "No gates on this board."
+            )
+        else:
+            note = "Right-click to remove a part or wire.  + adds a board."
+        if playing and self.unsaved_edits:
+            c.text("Retry before closing the game.", 327, 739, 16, RED)
+            c.button((757, 731, 150, 34), "Retry save", self.autosave, SUN, INK)
+        else:
+            c.text(
+                note,
+                327,
+                739,
+                16,
+                RED if self.circuit.short or self.circuit.bare_leds else WHITE,
+                width=578,
+            )
+        draw_library(self)
+        if not flowing:
+            self.view.draw(c.screen)
+        if playing and self.indication:
+            target, since, _ = self.indication
+            if self.view.crop.collidepoint(target):
+                location = self.view.screen(target)
+                # Anodes sit on the left. Keep the lamp and its return pin
+                # clear by pointing from the left when the shark fits there.
+                face_right = location[0] >= board.BOARD.left + 248 if self.circuit.led_hint else None
+                point_out(c, location, self.time - since, self.view.cursor, face_right=face_right)
+        if playing and self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
+            image = (
+                pixel_part(CATALOG[self.pending], scale=2)
+                if self.pending
+                else icon(self, self.level.modules[self.moving], 2)
+            )
+            c.screen.blit(image, image.get_rect(center=self.view.cursor))
+        if self.mode in ("examples", "reset"):
+            self.draw_panel()
+        elif self.mode == "recent":
+            draw_builds(self)
+        elif self.mode == "truth":
+            draw_truth_table(self)
+
+    def draw_meter(self):
+        c = self.c
+        reading = self.manual_reading
+        if reading and reading.startswith(LED_ESTIMATE):
+            reading = "≈ " + reading.removeprefix(LED_ESTIMATE)
+        if reading and not reading.endswith(" V"):
+            wrap(c, reading, (140, 88, 533, 50), 17, SUN)
+            reading = None
+        else:
+            for i, (name, color) in enumerate((("Red", RED), ("Black", FOAM))):
+                target = board.address(self.tips[i]) if i < len(self.tips) else "Choose a contact"
+                c.text(name, 140, 87 + 26 * i, 16, color, True)
+                c.text(target, 249, 85 + 26 * i, 17)
+        c.box((690, 84, 220, 54), "#071f2a", EDGE)
+        size = 19 if reading and reading.startswith("≈") else 23
+        center(c, reading or "— V", (800, 111), size, MINT if reading else FOAM, True)
+
+    def draw_panel(self):
+        c = self.c
+        c.targets.clear()
+        shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
+        shade.fill((3, 13, 28, 190))
+        c.screen.blit(shade, (0, 0))
+        top = 202 if self.mode == "reset" else 110
+        height = 376 if self.mode == "reset" else 200 + 73 * len(EXAMPLES)
+        c.box((290, top + 6, 700, height), DEEP)
+        c.box((290, top, 700, height), SEA, FOAM)
+        c.box((290, top, 700, 5), MINT)
+        if self.mode == "reset":
+            center(c, "Start a new build?", (640, 270), 20, SUN, True)
+            wrap(
+                c,
+                self.panel_error
+                or (
+                    "Your board is already empty. Choose Examples to try a working circuit."
+                    if self.empty
+                    else "Start with an empty board. You can reopen this build from Recent, even after closing the game."
+                ),
+                (359, 320, 560, 82),
+                18,
+                RED if self.panel_error else WHITE,
+            )
+            c.button((430, 424, 420, 48), "Clear Sandbox", self.replace_board, GOLD, INK)
+        else:
+            center(c, "Try a circuit", (640, top + 48), 21, SUN, True)
+            wrap(
+                c,
+                self.panel_error
+                or (
+                    "Pick an example. You can change the parts and wires, then run the circuit."
+                    if self.empty
+                    else "Your current build will be saved in Recent before the example opens."
+                ),
+                (325, top + 76, 630, 49),
+                16,
+                RED if self.panel_error else WHITE,
+            )
+            for i, (name, (keys, _, _, _)) in enumerate(EXAMPLES.items()):
+                y = top + 148 + 73 * i
+                for j, key in enumerate(keys):
+                    image = pixel_part(CATALOG[key])
+                    row, col = divmod(j, 4) if len(keys) > 5 else (0, j)
+                    dy = 28 * row - 14 if len(keys) > 5 else 0
+                    c.screen.blit(image, image.get_rect(center=(355 + col * 58, y + dy)))
+                c.button(
+                    (652, y - 23, 300, 46), name + "   >", partial(self.replace_board, name), MINT, INK
+                )
+        c.button((514, top + height - 78, 252, 44), "Cancel", self.back)
