@@ -49,7 +49,19 @@ from dialogs import Dialogs
 from editing import Edits
 from kicad_import import import_board
 from power_model import Supply
-from wiring import TOP_MINUS, TOP_PLUS, Wiring, art_of, hole, normalized_wire, pin_end
+from wiring import (
+    LOGIC,
+    LOWER_MINUS,
+    TOP_MINUS,
+    TOP_PLUS,
+    Wiring,
+    art_of,
+    hole,
+    normalized_wire,
+    pin_end,
+)
+
+PINOUTS = BOARDS.keys() | LOGIC.keys()
 
 TEST_SECONDS = 12
 PLOT_RECT = pg.Rect(31, 223, 626, 409)
@@ -61,6 +73,10 @@ class Workbench:
         self.manager = gui.UIManager(SIZE, Path(__file__).with_name("theme.json"))
         self.dialogs = Dialogs(self.manager)
         self.catalog, self.output_dir = catalog, output_dir
+        self.keywords = {name: ui.part_keywords(name, part) for name, part in catalog.items()}
+        self.search = gui.elements.UITextEntryLine(
+            pg.Rect(33, 208, 161, 32), self.manager, visible=0, placeholder_text="Search parts"
+        )
         self.view = "home"
         self.edits = Edits(self)
         self.error = ""
@@ -93,7 +109,7 @@ class Workbench:
         self.view = "editor"
         self.lesson = self.chart = None
         self.error = ""
-        self.category, self.library_page = "All", 0
+        self.reset_library()
         self.clean_design = deepcopy(self.design())
 
     def defaults(self):
@@ -122,6 +138,28 @@ class Workbench:
 
     def next_lesson(self):
         self.lesson = self.lesson + 1 if self.lesson < len(ui.LESSONS) - 1 else None
+
+    def try_xor(self):
+        """Start on an empty board, with all unused gate inputs tied low."""
+        board = demo_board(self.catalog, ("74HC86 XOR", "1,000 Ω resistor", "Green LED · WP7113GD"))
+        board.wiring = Wiring({"P1": (0, 9, 4), "P2": (0, 18, 7), "P3": (0, 21, 8)})
+        connections = [
+            (pin_end("P1", "VCC"), hole(0, 9, TOP_PLUS)),
+            (pin_end("P1", "GND"), hole(0, 15, LOWER_MINUS)),
+            (hole(0, 27, TOP_MINUS), hole(0, 27, LOWER_MINUS)),
+            (pin_end("P1", "1A"), hole(0, 4, TOP_PLUS)),
+            (pin_end("P1", "1Y"), pin_end("P2", "1")),
+            (pin_end("P3", "K"), hole(0, 22, LOWER_MINUS)),
+        ]
+        for key, col in (("1B", 10), ("2A", 12), ("2B", 13)):
+            connections.append((pin_end("P1", key), hole(0, col, LOWER_MINUS)))
+        for key, col in (("4B", 10), ("4A", 12), ("3B", 13), ("3A", 14)):
+            connections.append((pin_end("P1", key), hole(0, col, TOP_MINUS)))
+        board.wiring.wires.update(normalized_wire(a, b) for a, b in connections)
+        self.replace_design(
+            board, "XOR demo   ·   1A is HIGH and 1B is LOW. Move 1A to ground to turn the LED off."
+        )
+        self.bench.select(["P1"])
 
     def design(self):
         return dict(self.board), self.board.wiring, self.supply, self.target
@@ -306,6 +344,14 @@ class Workbench:
     def filter_parts(self, name):
         self.category, self.library_page = name, 0
 
+    def clear_search(self):
+        self.search.set_text("")
+        self.library_page = 0
+
+    def reset_library(self):
+        self.clear_search()
+        self.filter_parts("All")
+
     def pick_part(self, name):
         if self.edits.replacing:
             self.edits.replace(name)
@@ -391,7 +437,7 @@ class Workbench:
     def inspect(self, ref):
         self.bench.drag = self.bench.armed = None
         profile = self.board[ref].profile
-        if profile and profile.art in BOARDS:
+        if profile and profile.art in PINOUTS:
             self.pin_ref = ref
             self.notice = f"{ref}  /  Click a header label to start a jumper."
             return
@@ -401,6 +447,9 @@ class Workbench:
         c = self.canvas
         socket = self.board[self.pin_ref]
         key = socket.profile.art
+        if key in LOGIC:
+            ui.logic_pinout(self)
+            return
         board = BOARDS[key]
         c.text(board["model"], 24, 128, 18, WHITE, True)
         c.button((818, 115, 158, 36), "<  Workbench", self.back)
@@ -453,7 +502,7 @@ class Workbench:
         ref = bench.selected
         c.text(bench.describe(ref), 182, 555, 14, MINT, width=555)
         c.button((857, 550, 107, 25), "Edit load", lambda: self.dialogs.edit(self, ref))
-        if art_of(self.board[ref]) in BOARDS:
+        if art_of(self.board[ref]) in PINOUTS:
             c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
 
     def workbench(self):
@@ -662,7 +711,7 @@ class Workbench:
         c.start_frame()
         if (
             self.pin_ref not in self.board
-            or getattr(self.board[self.pin_ref].profile, "art", "") not in BOARDS
+            or getattr(self.board[self.pin_ref].profile, "art", "") not in PINOUTS
         ):
             self.pin_ref = None
         screens = {
@@ -673,6 +722,12 @@ class Workbench:
             "batteries": lambda: draw_batteries(self),
         }
         screens[self.view]()
+        show_search = self.view == "editor" and not (self.pin_ref or self.edits.menu or self.dialogs.open)
+        if show_search != bool(self.search.visible):
+            if self.search.is_focused:
+                self.manager.set_focus_set(None)
+            self.search.visible = int(show_search)
+            self.manager.update(0)
         c.text(self.notice, 25, 748, 15, MUTED, width=1232)
         if self.error and self.view == "editor":
             flash = self.error_time < 3 and int(self.error_time * 2) % 2 == 0
@@ -730,8 +785,20 @@ class Workbench:
 
     def editor_event(self, event):
         bench = self.bench
+        if event.type == gui.UI_TEXT_ENTRY_CHANGED and event.ui_element == self.search:
+            self.library_page = 0
+        if event.type == pg.KEYDOWN and self.search.is_focused:
+            if event.key == pg.K_ESCAPE:
+                self.clear_search()
+            if event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
+                self.manager.set_focus_set(None)
+            return True
         if event.type == pg.MOUSEWHEEL:
             anchor = bench.pointer if bench.pointer != (-100, -100) else pg.mouse.get_pos()
+            if ui.CATALOG_RECT.collidepoint(anchor):
+                last = (len(ui.filtered_parts(self)) - 1) // ui.PAGE_SIZE
+                self.library_page = max(0, min(last, self.library_page - event.y))
+                return True
             if SHELL.collidepoint(anchor):
                 steps = getattr(event, "precise_y", event.y)
                 bench.zoom(1.25 ** max(-4, min(4, steps)), anchor)
@@ -760,6 +827,7 @@ class Workbench:
             self.edits.delete()
         if event.type == pg.KEYDOWN and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI):
             shortcuts = {
+                pg.K_f: lambda: self.manager.set_focus_set(self.search),
                 pg.K_z: lambda: self.edits.history(bool(event.mod & pg.KMOD_SHIFT)),
                 pg.K_c: self.edits.copy,
                 pg.K_x: lambda: self.edits.copy(True),

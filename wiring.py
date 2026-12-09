@@ -6,10 +6,13 @@ from functools import cache
 from math import isclose, isfinite
 from pathlib import Path
 
-from branches import DISCRETE, resolve_branches
+from branches import DISCRETE, LEDS, resolve_branches
+from logic import level, resolve_logic
 
 HARDWARE = json.loads(Path(__file__).with_name("hardware.json").read_text(encoding="utf-8"))
 BOARDS, BATTERIES = HARDWARE["boards"], HARDWARE["batteries"]
+MODULES = HARDWARE["modules"]
+LOGIC = HARDWARE["logic"]
 COLUMNS = 30
 ROWS = "ABCDEFGHIJ"
 TOP_PLUS, TOP_MINUS, LOWER_PLUS, LOWER_MINUS = -2, -1, 10, 11
@@ -17,6 +20,12 @@ TOP_PLUS, TOP_MINUS, LOWER_PLUS, LOWER_MINUS = -2, -1, 10, 11
 PITCH_ROW = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11)
 HEADER_SPAN = {"pico": 7, "nano": 6, "esp32": 10}
 POWER_PINS = {"pico": ("VBUS", "VSYS"), "nano": ("5V", "VIN"), "esp32": ("5V",)}
+for key, board in BOARDS.items():
+    if "header" in board:
+        base = board["header"]
+        BOARDS[key] = {**BOARDS[base], **board}
+        HEADER_SPAN[key] = HEADER_SPAN[base]
+        POWER_PINS[key] = POWER_PINS[base]
 INPUT_ONLY = {"VP / GPIO36", "VN / GPIO39", "GPIO34", "GPIO35", "A6 / ADC only", "A7 / ADC only"}
 FLASH = {"D2 / GPIO9", "D3 / GPIO10", "CMD / GPIO11", "D1 / GPIO8", "D0 / GPIO7", "CLK / GPIO6"}
 
@@ -50,6 +59,19 @@ def header_role(art, name):
 
 @cache
 def pins(art):
+    if art in LOGIC:
+        labels = HARDWARE["dip14"][LOGIC[art]["layout"]]
+        roles = {"VCC": "vin", "GND": "ground", "NC3": "reserved", "NC11": "reserved"}
+        return tuple(
+            Pin(
+                key,
+                f"{i} · {key}",
+                min(i - 1, 14 - i),
+                3 if i <= 7 else 0,
+                roles.get(key, "output" if key.endswith("Y") else "input"),
+            )
+            for i, key in enumerate(labels, 1)
+        )
     if art in BOARDS:
         return tuple(
             Pin(f"{side}{i}", name, i, offset, header_role(art, name))
@@ -58,14 +80,13 @@ def pins(art):
         )
     if art in {"resistor", "capacitor"}:
         return (Pin("1", "1", 0, 0, "vin"), Pin("2", "2", 3 if art == "resistor" else 1, 0, "ground"))
-    names = {
-        "led": ("A", "K"),
-        "green_led": ("A", "K"),
-        "bme280": ("VDD", "GND", "SDA", "SCL"),
-        "tmp117": ("VDD", "GND", "SDA", "SCL"),
-    }.get(art, ("V+", "GND"))
-    roles = ("vin", "ground", "sda", "scl")
-    return tuple(Pin(name, name, i, 0, role) for i, (name, role) in enumerate(zip(names, roles)))
+    if art in LEDS:
+        return (Pin("A", "A", 0, 0, "vin"), Pin("K", "K", 1, 0, "ground"))
+    names = ("V+", "GND")
+    if art in MODULES:
+        names = MODULES[art].get("pins", ("VDD", "GND", "SDA", "SCL"))
+    roles = {"VDD": "vin", "V+": "vin", "GND": "ground", "SDA": "sda", "SCL": "scl"}
+    return tuple(Pin(name, name, i, 0, roles.get(name, "signal")) for i, name in enumerate(names))
 
 
 def pin_end(ref, key):
@@ -118,6 +139,8 @@ def dimensions(art, turns=0):
 
 @cache
 def allowed_rows(art, turns=0):
+    if art in LOGIC:
+        return () if turns % 2 else (4,)  # DIP pins land in rows e and f.
     offsets = {y for x, y in footprint(art, turns).values()}
     return tuple(
         row for row, pitch in enumerate(PITCH_ROW) if all(pitch + dy in PITCH_ROW for dy in offsets)
@@ -138,19 +161,20 @@ def outline(art, turns=0):
         height = dimensions(art, turns - 1)[1]
         return height - bottom, left, height - top, right
     width, span = dimensions(art)
+    if art in LOGIC:
+        return -0.5, -0.45, 6.5, 3.45
     if art in BOARDS:
         first, last = BOARDS[art]["rows"]
         dx = (width - 1) / (last - first)
         dy = span / (BOARDS[art]["width"] - 19)
         return -first * dx, -9 * dy, (384 - first) * dx, (BOARDS[art]["width"] - 9) * dy
-    if art in {"led", "green_led"}:
+    if art in LEDS:
         return -0.4, -0.8, 1.4, 0.4
     if art == "capacitor":
         return -0.4, -1.05, 1.4, 0.35
     if art == "resistor":
         return -0.4, -0.7, width - 0.6, 0.7
-    tip = 1.75 if art in {"led", "green_led"} else 1.65
-    return -0.6, -tip, width - 0.4, 2.05 - tip
+    return -0.6, -1.65, width - 0.4, 0.4
 
 
 def overlaps(a, b):
@@ -289,7 +313,7 @@ class Wiring:
     def collides(art, pos, turns, rect, other_art, other_pos, other_turns):
         if not overlaps(rect, bounds(other_art, other_pos, other_turns)):
             return False
-        small = {"led", "green_led", "resistor", "capacitor"}
+        small = DISCRETE | {"capacitor"}
         if art in small and other_art in small:
             a = set(locations(art, pos, turns).values())
             return not a.isdisjoint(locations(other_art, other_pos, other_turns).values())
@@ -447,8 +471,20 @@ class Nets:
         self.input_errors = {}
         self.direct_3v3 = set()
         self.evaluate(board)
+        chips = {ref: LOGIC[art_of(s)]["gate"] for ref, s in board.items() if art_of(s) in LOGIC}
+        self.logic_outputs = resolve_logic(self, chips)
+        self.drives.update(self.logic_outputs)
         self.branches, self.series_parts = resolve_branches(board, self)
+        self.off = {ref for branch in self.branches if branch.off for ref in branch.members}
         self.powered.update(self.series_parts)
+
+    def logic_state(self, ref, key):
+        if ref not in self.powered:
+            return "OFF"
+        vcc = self.drives[self.root(pin_end(ref, "VCC"))]
+        net = self.root(pin_end(ref, key))
+        voltage = 0 if net == self.ground else self.drives.get(net)
+        return {True: "HIGH", False: "LOW", None: "?"}[level(voltage, vcc)]
 
     def issue(self, board, ref):
         tag = f"{ref} {board[ref].label}"
@@ -456,7 +492,7 @@ class Nets:
             return f"{tag}: {self.input_errors[ref]}"
         if self.ground not in self.nets(ref, "ground") and art_of(board[ref]) not in DISCRETE:
             return f"{tag} needs GND connected to supply −."
-        if art_of(board[ref]) in {"led", "green_led"}:
+        if art_of(board[ref]) in LEDS:
             return f"{tag} needs a path from a live driver through A → K to supply −. Check polarity and return."
         if art_of(board[ref]) == "resistor":
             return f"{tag} needs a complete rail-to-return branch. Check both leads."
@@ -561,4 +597,4 @@ class Nets:
         return 5 if art_of(board[ref]) == "nano" else 3.3
 
     def power_led_on(self, ref):
-        return ref in self.powered and ref not in self.direct_3v3
+        return ref in self.powered and ref not in self.direct_3v3 and ref not in self.off

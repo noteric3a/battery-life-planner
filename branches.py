@@ -11,7 +11,15 @@ from calculations import (
     voltage_headroom_v,
 )
 
-LEDS = {"led", "green_led"}
+LED_COLORS = {
+    "led": ("#713d3d", "#ed6252"),
+    "green_led": ("#405d4b", "#6edb7e"),
+    "yellow_led": ("#856732", "#ffd84c"),
+    "blue_led": ("#334e8d", "#519fff"),
+    "white_led": ("#a9b2b8", "#fffefa"),
+    "ir_led": ("#45395c", "#b795ef"),
+}
+LEDS = LED_COLORS.keys()
 DISCRETE = LEDS | {"resistor"}
 
 
@@ -22,8 +30,16 @@ class Branch:
     leds: tuple
     resistance: float
     forward_v: float
+    off: bool = False
 
     def loads(self, board, voltage):
+        if self.off:
+            return {
+                ref: replace(
+                    board[ref].profile.component(f"{ref} {board[ref].label}"), active_ma=0, sleep_ma=0
+                )
+                for ref in self.members
+            }
         profiles = [board[r].profile for r in self.leds]
         headroom = voltage_headroom_v(voltage, self.forward_v)
         if headroom <= 0:
@@ -71,7 +87,8 @@ def resolve_branches(board, nets):
             if not path or path[0][0] in used:
                 continue
             end = path[-1][1]
-            if end != nets.ground and not (start in nets.outputs and end in nets.gpios):
+            sink = start in nets.outputs and (end in nets.gpios or end in nets.logic_outputs)
+            if end != nets.ground and not sink:
                 continue
             leds = tuple(r for r, _, _ in path if board[r].profile.art in LEDS)
             if any(sign < 0 for r, _, sign in path if r in leds):
@@ -79,7 +96,9 @@ def resolve_branches(board, nets):
             refs = tuple(r for r, _, _ in path)
             resistance = series_resistance_ohms(board[r].profile.ohms for r in refs)
             vf = series_voltage_drop_v(board[r].profile.forward_v or 1.9 for r in leds)
-            branches.append(Branch(start, refs, leds, resistance, vf))
+            # A low output to GND or a high output to VCC is connected but draws no current.
+            off = nets.drives[start] == 0 or nets.logic_outputs.get(end, 0) > 0
+            branches.append(Branch(start, refs, leds, resistance, vf, off))
             used.update(refs)
     return branches, used
 

@@ -77,6 +77,66 @@
       "source": "https://www.spektrumrc.com/product/spektrum-11.1v-2200mah-3s-30c-smart-g2-lipo-battery-ic3/SPMX223S30.html"
     }
   },
+  "dip14": {
+    "quad": ["1A", "1B", "1Y", "2A", "2B", "2Y", "GND", "3Y", "3A", "3B", "4Y", "4A", "4B", "VCC"],
+    "quad_nor": ["1Y", "1A", "1B", "2Y", "2A", "2B", "GND", "3A", "3B", "3Y", "4A", "4B", "4Y", "VCC"],
+    "hex": ["1A", "1Y", "2A", "2Y", "3A", "3Y", "GND", "4Y", "4A", "5Y", "5A", "6Y", "6A", "VCC"],
+    "triple": ["1A", "1B", "2A", "2B", "2C", "2Y", "GND", "3Y", "3A", "3B", "3C", "1Y", "1C", "VCC"],
+    "dual": ["1A", "1B", "NC3", "1C", "1D", "1Y", "GND", "2Y", "2A", "2B", "NC11", "2C", "2D", "VCC"]
+  },
+  "logic": {
+    "74hc00": {"gate": "NAND", "layout": "quad"},
+    "74hc02": {"gate": "NOR", "layout": "quad_nor"},
+    "74hc04": {"gate": "NOT", "layout": "hex"},
+    "74hc08": {"gate": "AND", "layout": "quad"},
+    "74hc32": {"gate": "OR", "layout": "quad"},
+    "74hc86": {"gate": "XOR", "layout": "quad"},
+    "74hc14": {"gate": "NOT", "layout": "hex"},
+    "74hc10": {"gate": "NAND", "layout": "triple"},
+    "74hc11": {"gate": "AND", "layout": "triple"},
+    "74hc27": {"gate": "NOR", "layout": "triple"},
+    "74hc20": {"gate": "NAND", "layout": "dual"},
+    "74hc21": {"gate": "AND", "layout": "dual"}
+  },
+  "modules": {
+    "bme280": {"label": "BME280"},
+    "tmp117": {"label": "TMP117"},
+    "sht31": {"label": "SHT31"},
+    "mcp9808": {"label": "MCP9808"},
+    "bmp388": {"label": "BMP388"},
+    "bh1750": {"label": "BH1750", "style": "optic"},
+    "vl53l0x": {"label": "VL53L0X", "style": "optic"},
+    "adxl345": {"label": "ADXL345", "style": "imu"},
+    "mpu6050": {"label": "MPU6050", "style": "imu"},
+    "bno055": {"label": "BNO055", "style": "imu"},
+    "scd30": {"label": "SCD30"},
+    "soil": {"label": "SOIL", "style": "soil"},
+    "ds18b20": {"label": "18B20", "pins": ["GND", "DQ", "VDD"]},
+    "pir": {"label": "PIR", "style": "optic", "pins": ["VDD", "OUT", "GND"]},
+    "tmp102": {"label": "TMP102"},
+    "opt3001": {"label": "OPT3001", "style": "optic"},
+    "hdc1080": {"label": "HDC1080"},
+    "ina219": {"label": "INA219", "pins": ["VDD", "GND", "SDA", "SCL", "IN+", "IN-"]},
+    "ads1115": {"label": "ADS1115", "pins": ["VDD", "GND", "SDA", "SCL", "A0", "A1", "A2", "A3"], "category": "Modules"},
+    "mcp4725": {"label": "MCP4725", "pins": ["VDD", "GND", "SDA", "SCL", "OUT"], "category": "Modules"},
+    "ds3231": {"label": "DS3231", "style": "clock", "category": "Modules"},
+    "pcf8523": {"label": "PCF8523", "style": "clock", "category": "Modules"},
+    "pa1010d": {"label": "GPS", "style": "gps", "category": "Modules"},
+    "rfm95w": {"label": "LoRa", "style": "radio", "pins": ["VDD", "GND", "SCK", "MISO", "MOSI", "CS", "RST", "IRQ"], "category": "Modules"},
+    "bluefruit": {"label": "BLE", "style": "radio", "pins": ["VDD", "GND", "TX", "RX", "CTS", "RTS"], "category": "Modules"},
+    "microsd": {"label": "SD", "style": "sd", "pins": ["VDD", "GND", "SCK", "MISO", "MOSI", "CS"], "category": "Modules"},
+    "ssd1306": {"label": "OLED", "style": "oled", "category": "Displays"},
+    "sevenseg": {"label": "7 SEG", "style": "digits", "category": "Displays"},
+    "matrix": {"label": "8×8", "style": "matrix", "category": "Displays"},
+    "sg92r": {"label": "SG92R", "style": "servo", "pins": ["GND", "V+", "PWM"], "category": "Outputs"},
+    "fs90r": {"label": "FS90R", "style": "servo", "pins": ["GND", "V+", "PWM"], "category": "Outputs"},
+    "dc130": {"label": "DC", "style": "motor", "pins": ["V+", "GND"], "category": "Outputs"},
+    "vibration": {"label": "VIB", "style": "motor", "pins": ["V+", "GND"], "category": "Outputs"},
+    "fan": {"label": "FAN", "style": "fan", "pins": ["V+", "GND"], "category": "Outputs"},
+    "ps1240": {"label": "BZ", "style": "buzzer", "pins": ["V+", "GND"], "category": "Outputs"},
+    "relay": {"label": "RLY", "style": "relay", "pins": ["VDD", "GND", "SIG"], "category": "Outputs"},
+    "neopixel": {"label": "RGB", "style": "rgb", "pins": ["VDD", "GND", "DIN", "DOUT"], "category": "LEDs"}
+  },
   "boards": {
     "pico": {
       "model": "Raspberry Pi Pico", "revision": "Original RP2040 · SC0915", "width": 160, "color": "#1e8056",
@@ -86,6 +146,18 @@
       "leds": [["USER", "GP25 · firmware controlled", 40, 67]],
       "notes": ["Debug pads: SWCLK · GND · SWDIO", "Internal GP23: regulator mode", "Internal GP24: VBUS sense", "Internal GP29: VSYS / 3 sense"],
       "pinout": "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf"
+    },
+    "pico_w": {
+      "header": "pico", "model": "Raspberry Pi Pico W", "revision": "RP2040 · CYW43439", "color": "#1b7551",
+      "leds": [["USER", "WL_GPIO0 · wireless chip", 40, 67]],
+      "notes": ["Debug pads near board center", "Wireless LAN and Bluetooth", "USER LED connects via CYW43439"],
+      "pinout": "https://pip-assets.raspberrypi.com/categories/686-raspberry-pi-pico-w/documents/RP-008312-DS-3-pico-w-datasheet.pdf"
+    },
+    "pico2": {
+      "header": "pico", "model": "Raspberry Pi Pico 2", "revision": "RP2350", "color": "#147354",
+      "leds": [["USER", "GP25 · firmware controlled", 40, 67]],
+      "notes": ["Debug pads: SWCLK · GND · SWDIO", "Internal GP25: user LED"],
+      "pinout": "https://pip-assets.raspberrypi.com/categories/1005-raspberry-pi-pico-2/documents/RP-008299-DS-1-pico-2-datasheet.pdf"
     },
     "nano": {
       "model": "Arduino Nano Classic", "revision": "ATmega328P · A000005", "width": 154, "color": "#157e86",

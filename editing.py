@@ -4,6 +4,7 @@ from copy import deepcopy
 
 import pygame as pg
 
+from branches import DISCRETE
 from breadboard import place
 from console import GOLD, INK, PANEL, WHITE
 from wiring import (
@@ -201,6 +202,9 @@ class Edits:
         if ref == target or len(pins(art_of(self.board[target]))) != 2:
             self.app.notice = "Choose two different two-terminal parts."
             return
+        if mode == "series" and art_of(self.board[target]) not in DISCRETE:
+            self.app.notice = "Choose a resistor or a discrete LED for the series branch."
+            return
         layout = self.board.wiring
         a, b = [pin_end(ref, p.key) for p in pins(art_of(self.board[ref]))]
         c, d = [pin_end(target, p.key) for p in pins(art_of(self.board[target]))]
@@ -244,12 +248,9 @@ class Edits:
             actions = [("Copy", self.copy), ("Cut", lambda: self.copy(True)), ("Delete", self.delete)]
         single = part and len(self.bench.refs()) == 1
         if single and len(pins(art_of(self.board[part]))) == 2:
-            actions.extend(
-                (
-                    ("Wire in series…", lambda: self.arm_join("series", part)),
-                    ("Wire in parallel…", lambda: self.arm_join("parallel", part)),
-                )
-            )
+            if art_of(self.board[part]) in DISCRETE:
+                actions.append(("Wire in series…", lambda: self.arm_join("series", part)))
+            actions.append(("Wire in parallel…", lambda: self.arm_join("parallel", part)))
         if single:
             actions.append(("Replace…", lambda: self.arm_replace(part)))
         if wire and part:

@@ -132,7 +132,8 @@ class Console:
 
 def pager(canvas, x, y, count, per_page, page, select):
     pages = max(1, (count+per_page-1)//per_page)
-    canvas.text(f"{page+1} / {pages}", x+38, y+6, 13, MUTED)
+    label = font(14).render(f"{page+1}/{pages}", True, MUTED)
+    canvas.screen.blit(label, label.get_rect(center=(x+56, y+14)))
     if page > 0:
         canvas.button((x, y, 29, 27), "<", lambda: select(page-1))
     if page+1 < pages:

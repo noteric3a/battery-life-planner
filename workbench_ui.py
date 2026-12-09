@@ -1,6 +1,7 @@
 """Home, component library, tutorial and rail supply controls."""
 
 import textwrap
+import webbrowser
 from functools import lru_cache
 from math import log10
 
@@ -9,8 +10,25 @@ import pygame as pg
 from battery_packs import pack_name
 from battery_view import draw_pack
 from bench_view import BAND_COLORS, component_image, molded_board, resistor_bands
+from branches import LEDS
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, pager
-from wiring import BATTERIES, BOARDS, LOWER_PLUS, TOP_PLUS, Feed, pins
+from logic import OPERATIONS, channels
+from wiring import (
+    BATTERIES,
+    BOARDS,
+    LOGIC,
+    LOWER_PLUS,
+    MODULES,
+    TOP_PLUS,
+    Feed,
+    Wiring,
+    pin_end,
+    pins,
+)
+
+CATALOG_RECT = pg.Rect(24, 178, 211, 357)
+PAGE_SIZE = 6
+CATEGORIES = ("All", "Boards", "Sensors", "LEDs", "Passives", "Modules", "Displays", "Outputs", "Logic")
 
 
 def home(app):
@@ -32,13 +50,15 @@ def home(app):
 
 
 def category(part):
+    if part.art in LOGIC:
+        return "Logic"
     if part.art in BOARDS:
         return "Boards"
-    if part.art in {"led", "green_led"}:
+    if part.art in LEDS:
         return "LEDs"
     if part.art in {"resistor", "capacitor"}:
         return "Passives"
-    return "Sensors"
+    return MODULES.get(part.art, {}).get("category", "Sensors")
 
 
 def title(name, part):
@@ -46,40 +66,135 @@ def title(name, part):
 
 
 @lru_cache(maxsize=128)
-def part_icon(art, ohms, size):
-    image, _ = component_image(art, True, ohms=ohms)
+def part_icon(art, ohms, capacitance_nf, size):
+    image, _ = component_image(art, True, ohms=ohms, capacitance_nf=capacitance_nf)
     sprite = image.subsurface(image.get_bounding_rect())
     bounds = sprite.get_rect().fit(pg.Rect((0, 0), size))
     return pg.transform.smoothscale(sprite, bounds.size)
 
 
 def draw_part_icon(c, part, rect):
-    image = part_icon(part.art, part.ohms, rect.size)
+    image = part_icon(part.art, part.ohms, part.capacitance_nf, rect.size)
     c.screen.blit(image, image.get_rect(center=rect.center))
+
+
+def search_text(text):
+    return (
+        text.casefold()
+        .replace("²", "2")
+        .replace("×", "x")
+        .replace(",", "")
+        .replace("-", "")
+        .replace(" ", "")
+        .replace("ω", "ohm")
+    )
+
+
+def part_keywords(name, part):
+    words = [name, title(name, part), *part.aliases, category(part), part.basis]
+    if part.art == "resistor":
+        words.append(f"{part.ohms:.0f} ohm")
+        if part.ohms >= 1e6:
+            words.append(f"{part.ohms / 1e6:g}MΩ")
+        elif part.ohms >= 1000:
+            words.append(f"{part.ohms / 1000:g}kΩ")
+    if any(p.role == "sda" for p in pins(part.art)):
+        words.append("I2C")
+    return " | ".join(search_text(word) for word in words)
+
+
+def filtered_parts(app):
+    query = search_text(app.search.get_text())
+    gate = query.upper() if query.upper() in OPERATIONS else None
+    items = [
+        (name, part)
+        for name, part in app.catalog.items()
+        if (app.category == "All" or category(part) == app.category)
+        and (not gate or LOGIC.get(part.art, {}).get("gate") == gate)
+        and (gate or query in app.keywords[name])
+    ]
+    if app.category == "Passives":
+        items.sort(key=lambda item: (item[1].capacitance_nf, item[1].ohms))
+    return items
+
+
+def logic_pinout(app):
+    c, ref, nets = app.canvas, app.pin_ref, app.bench.nets
+    profile = app.board[ref].profile
+    art = profile.art
+    operation = LOGIC[art]["gate"]
+    contacts = pins(art)
+    c.text(f"{art.upper()}  /  {operation}", 24, 126, 20, WHITE, True)
+    c.button((1097, 115, 158, 36), "<  Workbench", app.back)
+    c.box((24, 171, 758, 510), PANEL, LINE)
+    c.text("DIP-14   ·   Top view", 47, 191, 16, MINT, True)
+    c.text("Click a pin to start a jumper.", 48, 225, 16, MUTED)
+    c.box((53, 350, 700, 136), "#22282e", "#535b60")
+    pg.draw.circle(c.screen, PANEL, (54, 418), 24)
+    pg.draw.circle(c.screen, GOLD, (98, 461), 5)
+    c.text("SN" + art.upper() + "N", 291, 405, 23, WHITE, True)
+    for number, pin in enumerate(contacts, 1):
+        x = 58 + 100 * pin.column
+        y = 505 if pin.pitch else 267
+        c.box((x + 31, 486 if pin.pitch else 331, 28, 19), MUTED)
+        end = pin_end(ref, pin.key)
+        name = "NC" if pin.role == "reserved" else pin.key
+        c.button((x, y, 90, 33), f"{number}  {name}", lambda e=end: app.wire_from_pinout(e))
+        if pin.role == "reserved":
+            continue
+        state = nets.logic_state(ref, pin.key)
+        color = {"HIGH": MINT, "LOW": "#93cbff", "?": GOLD}.get(state, MUTED)
+        label = font(15).render(state, True, color)
+        c.screen.blit(label, label.get_rect(center=(x + 45, y + 51)))
+    c.text("Pin 14 = VCC (2–6 V)      Pin 7 = GND      A–D = inputs      Y = output", 49, 602, 16)
+    c.text("Tie unused inputs to a defined level. Leave NC pins open.", 49, 637, 15, MUTED)
+    c.box((800, 171, 455, 510), PANEL, LINE)
+    c.text("Gate states", 825, 191, 16, MINT, True)
+    for index, (output, inputs) in enumerate(sorted(channels(contacts).items())):
+        y = 240 + index * 41
+        values = [nets.logic_state(ref, key) for key in inputs]
+        c.text(f"Gate {output[0]}", 825, y, 15, MUTED)
+        c.text("  ".join(values), 901, y, 15)
+        pg.draw.line(c.screen, GOLD, (1099, y + 9), (1113, y + 9), 2)
+        pg.draw.polygon(c.screen, GOLD, [(1110, y + 4), (1117, y + 9), (1110, y + 14)])
+        c.text(f"{output}   {nets.logic_state(ref, output)}", 1130, y, 15, GOLD)
+    for i, line in enumerate(textwrap.wrap(profile.basis, 45)):
+        c.text(line, 825, 497 + 21 * i, 15, WHITE)
+    c.text("? means an input or output is unresolved.", 825, 575, 15, MUTED)
+    c.button((825, 617, 180, 36), "Edit load", lambda: app.dialogs.edit(app, ref))
+    datasheet = f"https://www.ti.com/lit/ds/symlink/sn{art}.pdf"
+    c.button((1021, 617, 205, 36), "TI datasheet", lambda: webbrowser.open(datasheet))
 
 
 def catalog(app):
     c = app.canvas
-    items = [(n, p) for n, p in app.catalog.items() if app.category == "All" or category(p) == app.category]
-    c.box((24, 178, 211, 357), PANEL, LINE)
-    c.text("Components", 36, 197, 12, WHITE, True)
-    c.text(f"{app.category}   /   Drag to place", 36, 221, 13, MUTED)
+    items = filtered_parts(app)
+    c.box(CATALOG_RECT, PANEL, LINE)
+    c.text("Components", 34, 185, 14, WHITE, True)
+    c.text(str(len(items)), 197, 187, 15, MINT)
+    if app.search.get_text():
+        c.button((198, 210, 27, 28), "×", app.clear_search)
+    if not items:
+        c.text("No matching parts", 42, 282, 16)
+        c.button((43, 320, 171, 32), "Show all parts", app.reset_library)
     hover = None
-    for i, (name, part) in enumerate(items[app.library_page * 6 : app.library_page * 6 + 6]):
+    start = app.library_page * PAGE_SIZE
+    for i, (name, part) in enumerate(items[start : start + PAGE_SIZE]):
         rect = pg.Rect(34, 247 + i * 39, 191, 35)
         active = rect.collidepoint(app.bench.pointer)
         c.box(rect, TILE, MINT if active else None)
         draw_part_icon(c, part, pg.Rect(rect.x + 3, rect.y + 5, 28, 25))
         c.text(title(name, part), rect.x + 35, rect.y, 14, WHITE, width=154)
         detail = {"resistor": "Axial metal film", "capacitor": "Ceramic bypass"}.get(
-            part.art, f"{part.active_ma:g} mA active"
+            part.art,
+            f"{part.active_ma:g} mA  ·  {part.rail_v:g} V" if part.rail_v else f"{part.active_ma:g} mA",
         )
         c.text(detail, rect.x + 35, rect.y + 17, 14, MUTED, width=154)
         c.targets.append((rect, lambda n=name: app.pick_part(n)))
         if active:
             hover = name, part
     c.button((151, 495, 74, 28), "Custom", app.custom)
-    pager(c, 34, 496, len(items), 6, app.library_page, lambda n: setattr(app, "library_page", n))
+    pager(c, 34, 496, len(items), PAGE_SIZE, app.library_page, lambda n: setattr(app, "library_page", n))
     return hover
 
 
@@ -193,18 +308,21 @@ def meter(c, y, name, value, fraction):
 def sidebar(app, hover):
     c = app.canvas
     c.box((992, 178, 264, 451), PANEL, LINE)
-    c.text("Library", 1013, 197, 13, MINT, True)
-    for i, name in enumerate(("All", "Boards", "Sensors", "LEDs", "Passives")):
-        x, y = 1007 + (i % 3) * 80, 229 + (i // 3) * 37
+    c.text("Library", 1007, 185, 13, MINT, True)
+    c.text("Drag to place", 1131, 187, 14, MUTED)
+    for i, name in enumerate(CATEGORIES):
+        x, y = 1007 + (i % 3) * 80, 211 + (i // 3) * 35
         on = name == app.category
         c.button(
-            (x, y, 76, 29),
+            (x, y, 76, 28),
             name,
             lambda n=name: app.filter_parts(n),
             MINT if on else TILE,
             INK if on else WHITE,
         )
     c.text("Part stats", 1014, 328, 12, GOLD, True)
+    if app.category == "Logic" and not app.board and app.board.wiring == Wiring():
+        c.button((1141, 321, 100, 28), "Try XOR", app.try_xor, MINT, INK)
     ref = app.bench.selected
     if not hover and ref in app.board and app.board[ref].profile:
         hover = app.board[ref].label, app.board[ref].profile
@@ -222,7 +340,11 @@ def sidebar(app, hover):
     if part.art == "resistor":
         label, value, fraction = "Resistance", f"{part.ohms:g} Ω", min(1, log10(part.ohms) / 4)
     if part.art == "capacitor":
-        label, value, fraction = "Capacitance", "100 nF", 1
+        label, value, fraction = (
+            "Capacitance",
+            f"{part.capacitance_nf:g} nF",
+            min(1, part.capacitance_nf / 100),
+        )
     meter(c, 407, label, value, fraction)
     meter(c, 452, "Pins", str(len(contacts)), min(1, len(contacts) / 40))
     if part.art == "resistor":
@@ -246,8 +368,8 @@ def sidebar(app, hover):
         "green_led": "Green light indicator. Connect A to the driver and K to return.",
     }
     details = abilities.get(part.art, part.basis)
-    for i, line in enumerate(textwrap.wrap(details, 32)[:5]):
-        c.text(line, 1014, 508 + i * 19, 13, MUTED)
+    for i, line in enumerate(textwrap.wrap(details, 28)[:6]):
+        c.text(line, 1014, 499 + i * 19, 14, MUTED, width=235)
 
 
 LESSONS = [

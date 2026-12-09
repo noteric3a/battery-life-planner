@@ -14,7 +14,13 @@ import pygame as pg
 import pygame_gui as gui
 
 from battery_view import assess
-from bench_view import BAND_COLORS, SHELL, component_image, resistor_bands
+from bench_view import (
+    BAND_COLORS,
+    SHELL,
+    component_image,
+    profile_image,
+    resistor_bands,
+)
 from breadboard import (
     BATTERIES,
     Socket,
@@ -25,6 +31,7 @@ from breadboard import (
 from console import SIZE, font
 from game import PLOT_RECT, TEST_SECONDS, Workbench
 from wiring import TOP_MINUS, TOP_PLUS, Feed, Wiring, hole, normalized_wire, pin_end
+from workbench_ui import CATEGORIES, category, filtered_parts
 
 
 class WorkbenchChecks(unittest.TestCase):
@@ -64,6 +71,64 @@ class WorkbenchChecks(unittest.TestCase):
     def results(self):
         self.app.bench.refresh()
         return simulate(self.app.board, self.app.supply, self.app.target, strict=True)
+
+    def test_library_search_scroll_drag_and_logic_pinout(self):
+        app = self.app
+        app.create_board()
+        app.draw()
+        app.bench.move_pointer((115, 322))
+        app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=-1))
+        self.assertEqual(app.library_page, 1)
+        self.click((1206, 294))  # Logic
+        self.assertEqual((app.category, app.library_page), ("Logic", 0))
+        self.click((91, 220))
+        app.event(pg.event.Event(pg.TEXTINPUT, text="sn74hc08n"))
+        self.assertEqual([n for n, p in filtered_parts(app)], ["74HC08 AND"])
+        app.draw()
+        app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(90, 263), button=1))
+        app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=(585, 345), button=1))
+        self.assertEqual(app.board["P1"].profile.art, "74hc08")
+        self.assertEqual(app.board.wiring.positions["P1"][2], 4)
+        self.key(pg.K_f, pg.KMOD_GUI)
+        self.key(pg.K_BACKSPACE)
+        self.assertIn("P1", app.board)
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(app.search.get_text())
+        self.click((797, 560))
+        self.assertEqual(app.pin_ref, "P1")
+        self.click((99, 282))
+        self.assertIsNone(app.pin_ref)
+        self.assertEqual(app.bench.pending, pin_end("P1", "VCC"))
+
+    def test_library_categories_values_and_artwork(self):
+        app = self.app
+        app.create_board()
+        self.assertEqual({category(p) for p in self.catalog.values()}, set(CATEGORIES) - {"All"})
+        app.search.set_text("AND")
+        self.assertEqual({p.art for _, p in filtered_parts(app)}, {"74hc08", "74hc11", "74hc21"})
+        for query, expected in (("4.7k", "4,700 Ω resistor"), ("1MΩ", "1,000,000 Ω resistor"),
+                                ("ssd1306", "SSD1306 OLED"), ("adafruit #169", "SG92R servo")):
+            app.search.set_text(query)
+            self.assertEqual([n for n, p in filtered_parts(app)], [expected])
+        markings = set()
+        for part in self.catalog.values():
+            for turns in (0, 2):
+                image, offset = profile_image(part, True, turns)
+                self.assertTrue(image.get_rect().collidepoint(offset))
+            if part.art == "capacitor":
+                markings.add(pg.image.tobytes(image, "RGBA"))
+        self.assertEqual(len(markings), 5)
+
+    def test_logic_example_is_undoable_and_drives_the_led(self):
+        app = self.app
+        app.create_board()
+        app.filter_parts("Logic")
+        self.click((1187, 335))
+        self.assertEqual(app.bench.nets.logic_state("P1", "1Y"), "HIGH")
+        self.assertTrue(app.bench.nets.power_led_on("P3"))
+        self.assertAlmostEqual(self.results()[0].load_w, .00751)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.assertFalse(app.board)
 
     def test_empty_board_flash_tutorial_and_open_previous(self):
         app = self.app

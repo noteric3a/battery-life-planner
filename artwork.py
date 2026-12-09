@@ -47,16 +47,24 @@ def pads(surface, x, y, count):
         pg.draw.circle(surface, MASK, (x+i*15,y), 2)
 
 
-def pico(surface):
+def pico(surface, key):
     usb(surface, 53, 2, 54, 38)
     switch(surface, 49, 98, "BOOTSEL")
-    chip(surface, (60, 161, 40, 40), "RP2040")
+    chip(surface, (60, 161, 40, 40), "RP2350" if key == "pico2" else "RP2040")
     pg.draw.rect(surface, MASK, (95, 101, 17, 22))
-    pg.draw.rect(surface, METAL, (63, 236, 22, 12), border_radius=2)
-    silkscreen(surface, "Raspberry Pi", (80, 280), 12)
-    silkscreen(surface, "PICO", (80, 301), 16)
-    pads(surface, 65, 371, 3)
-    silkscreen(surface, "DEBUG", (80, 354), 8)
+    if key == "pico_w":
+        pads(surface, 65, 221, 3)
+        pg.draw.rect(surface, EDGE, (38, 244, 84, 81), border_radius=6)
+        pg.draw.rect(surface, METAL, (40, 246, 80, 77), border_radius=4)
+        silkscreen(surface, "PICO W", (80, 272), 15, MASK)
+        silkscreen(surface, "CYW43439", (80, 295), 10, MASK)
+        pg.draw.lines(surface, COPPER, False, [(57,366),(57,342),(71,342),(71,362),(87,362),(87,342),(103,342)], 3)
+    else:
+        pg.draw.rect(surface, METAL, (63, 236, 22, 12), border_radius=2)
+        silkscreen(surface, "Raspberry Pi", (80, 280), 12)
+        silkscreen(surface, "PICO 2" if key == "pico2" else "PICO", (80, 301), 16)
+        pads(surface, 65, 371, 3)
+        silkscreen(surface, "DEBUG", (80, 354), 8)
     for x in (37,123):
         for y in (33,354):
             pg.draw.circle(surface, COPPER, (x,y), 8)
@@ -114,7 +122,10 @@ def board_art(key, powered=True):
         for x in (9,width-10):
             pg.draw.circle(surface, COPPER, (x,y), 6)
             pg.draw.circle(surface, MASK, (x,y), 3)
-    {"pico": pico, "nano": nano, "esp32": esp32}[key](surface)
+    if board.get("header", key) == "pico":
+        pico(surface, key)
+    else:
+        {"nano": nano, "esp32": esp32}[key](surface)
     for label, _, x, y in board["leds"]:
         lit = powered and label in ("ON", "5V")
         pg.draw.rect(surface, METAL, (x-6,y-3,12,6))

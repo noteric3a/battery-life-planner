@@ -138,6 +138,899 @@
     "source": "https://search.kemet.com/component-documentation/download/specsheet/C315C104K5R5TA",
     "aliases": [
       "C315C104K5R5TA"
-    ]
+    ],
+    "capacitance_nf": 100
+  },
+  "Raspberry Pi Pico W": {
+    "art": "pico_w",
+    "active_ma": 45,
+    "sleep_ma": 2,
+    "duty": 0.3,
+    "rail_v": 5,
+    "aliases": [
+      "Pico W",
+      "RaspberryPi_Pico_W"
+    ],
+    "basis": "Wi-Fi and Bluetooth RP2040 board. Example radio workload at 5 V. Adjust for your firmware.",
+    "source": "https://pip-assets.raspberrypi.com/categories/686-raspberry-pi-pico-w/documents/RP-008312-DS-3-pico-w-datasheet.pdf"
+  },
+  "Raspberry Pi Pico 2": {
+    "art": "pico2",
+    "active_ma": 15,
+    "sleep_ma": 1,
+    "duty": 0.5,
+    "rail_v": 5,
+    "aliases": [
+      "Pico 2",
+      "RaspberryPi_Pico_2"
+    ],
+    "basis": "RP2350 controller with PWM, I²C and SPI. Example at 5 V. Adjust for your firmware.",
+    "source": "https://pip-assets.raspberrypi.com/categories/1005-raspberry-pi-pico-2/documents/RP-008299-DS-1-pico-2-datasheet.pdf"
+  },
+  "SHT31-D humidity": {
+    "art": "sht31",
+    "active_ma": 0.8,
+    "sleep_ma": 0.002,
+    "duty": 0.05,
+    "rail_v": 3.3,
+    "aliases": [
+      "SHT31-D",
+      "SHT31",
+      "Adafruit #2857"
+    ],
+    "basis": "Humidity and temperature over I²C. Example pulsed measurements.",
+    "source": "https://www.adafruit.com/product/2857"
+  },
+  "MCP9808 temp": {
+    "art": "mcp9808",
+    "active_ma": 0.2,
+    "sleep_ma": 0.2,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "MCP9808",
+      "Adafruit #1782"
+    ],
+    "basis": "High precision I²C temperature sensor. Estimate for continuous conversion.",
+    "source": "https://www.adafruit.com/product/1782"
+  },
+  "BMP388 pressure": {
+    "art": "bmp388",
+    "active_ma": 0.01,
+    "sleep_ma": 0.01,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "BMP388",
+      "Adafruit #3966"
+    ],
+    "basis": "Pressure and altitude over I²C. Example background sampling.",
+    "source": "https://www.adafruit.com/product/3966"
+  },
+  "BH1750 light": {
+    "art": "bh1750",
+    "active_ma": 0.12,
+    "sleep_ma": 0.12,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "BH1750",
+      "BH1750FVI",
+      "Adafruit #4681"
+    ],
+    "basis": "Ambient light in lux over I²C. Estimate for continuous readings.",
+    "source": "https://www.adafruit.com/product/4681"
+  },
+  "VL53L0X range": {
+    "art": "vl53l0x",
+    "active_ma": 20,
+    "sleep_ma": 0.01,
+    "duty": 0.2,
+    "rail_v": 3.3,
+    "aliases": [
+      "VL53L0X",
+      "Adafruit #3317"
+    ],
+    "basis": "Laser time-of-flight distance over I²C. Example periodic ranging.",
+    "source": "https://www.adafruit.com/product/3317"
+  },
+  "ADXL345 accel": {
+    "art": "adxl345",
+    "active_ma": 0.14,
+    "sleep_ma": 0.14,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "ADXL345",
+      "Adafruit #1231"
+    ],
+    "basis": "Three-axis accelerometer for tilt and motion. Example I²C sampling.",
+    "source": "https://www.adafruit.com/product/1231"
+  },
+  "MPU6050 IMU": {
+    "art": "mpu6050",
+    "active_ma": 3.9,
+    "sleep_ma": 3.9,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "MPU6050",
+      "Adafruit #3886"
+    ],
+    "basis": "Six-axis motion sensor. Example with accelerometer and gyroscope running.",
+    "source": "https://www.adafruit.com/product/3886"
+  },
+  "BNO055 IMU": {
+    "art": "bno055",
+    "active_ma": 12,
+    "sleep_ma": 12,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "BNO055",
+      "Adafruit #2472"
+    ],
+    "basis": "Nine-axis orientation with sensor fusion over I²C. Example active draw.",
+    "source": "https://www.adafruit.com/product/2472"
+  },
+  "SCD-30 CO2": {
+    "art": "scd30",
+    "active_ma": 19,
+    "sleep_ma": 19,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "SCD30",
+      "Adafruit #4867"
+    ],
+    "basis": "CO2, humidity and temperature. Average at one measurement every two seconds.",
+    "source": "https://www.adafruit.com/product/4867"
+  },
+  "STEMMA soil": {
+    "art": "soil",
+    "active_ma": 5,
+    "sleep_ma": 5,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "STEMMA Soil Sensor",
+      "Adafruit #4026"
+    ],
+    "basis": "Capacitive soil moisture and temperature sensor. Example I²C load.",
+    "source": "https://www.adafruit.com/product/4026"
+  },
+  "DS18B20 temp": {
+    "art": "ds18b20",
+    "active_ma": 1.5,
+    "sleep_ma": 0.001,
+    "duty": 0.1,
+    "rail_v": 3.3,
+    "aliases": [
+      "DS18B20",
+      "Adafruit #374"
+    ],
+    "basis": "1-Wire temperature sensor. DQ carries data. Example periodic conversions.",
+    "source": "https://www.adafruit.com/product/374"
+  },
+  "PIR motion": {
+    "art": "pir",
+    "active_ma": 0.1,
+    "sleep_ma": 0.1,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "Adafruit #189"
+    ],
+    "basis": "Passive infrared motion detector. OUT signals movement. Example idle monitoring.",
+    "source": "https://www.adafruit.com/product/189"
+  },
+  "TI TMP102 temp": {
+    "art": "tmp102",
+    "active_ma": 0.01,
+    "sleep_ma": 0.01,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "TMP102"
+    ],
+    "basis": "Digital temperature over I²C. Uses a 10 µA budget.",
+    "source": "https://www.ti.com/product/TMP102"
+  },
+  "TI OPT3001 light": {
+    "art": "opt3001",
+    "active_ma": 0.0018,
+    "sleep_ma": 0.0018,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "OPT3001"
+    ],
+    "basis": "Ambient light sensor. Typical 1.8 µA operating current.",
+    "source": "https://www.ti.com/product/OPT3001"
+  },
+  "TI HDC1080 humidity": {
+    "art": "hdc1080",
+    "active_ma": 0.0013,
+    "sleep_ma": 0.0013,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "HDC1080"
+    ],
+    "basis": "Temperature and humidity. Estimate for one reading per second.",
+    "source": "https://www.ti.com/product/HDC1080"
+  },
+  "TI INA219 current": {
+    "art": "ina219",
+    "active_ma": 1,
+    "sleep_ma": 1,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "INA219"
+    ],
+    "basis": "I²C current and power monitor. Estimate excludes the measured load.",
+    "source": "https://www.ti.com/product/INA219"
+  },
+  "ADS1115 ADC": {
+    "art": "ads1115",
+    "active_ma": 0.15,
+    "sleep_ma": 0.15,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "ADS1115",
+      "Adafruit #1085"
+    ],
+    "basis": "Four-channel 16-bit analog to digital converter. Example continuous draw.",
+    "source": "https://www.adafruit.com/product/1085"
+  },
+  "MCP4725 DAC": {
+    "art": "mcp4725",
+    "active_ma": 0.4,
+    "sleep_ma": 0.4,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "MCP4725",
+      "Adafruit #935"
+    ],
+    "basis": "12-bit digital to analog converter. Example excludes the load on OUT.",
+    "source": "https://www.adafruit.com/product/935"
+  },
+  "DS3231 RTC": {
+    "art": "ds3231",
+    "active_ma": 0.2,
+    "sleep_ma": 0.2,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "DS3231",
+      "Adafruit #3013"
+    ],
+    "basis": "Precision real-time clock. Example from the main rail, excluding backup cell.",
+    "source": "https://www.adafruit.com/product/3013"
+  },
+  "PCF8523 RTC": {
+    "art": "pcf8523",
+    "active_ma": 0.001,
+    "sleep_ma": 0.001,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "PCF8523",
+      "Adafruit #3295"
+    ],
+    "basis": "Low-power real-time clock. Example timekeeping from the main rail.",
+    "source": "https://www.adafruit.com/product/3295"
+  },
+  "PA1010D GPS": {
+    "art": "pa1010d",
+    "active_ma": 30,
+    "sleep_ma": 30,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "PA1010D",
+      "Adafruit #4415"
+    ],
+    "basis": "Satellite positioning. Example continuous tracking over I²C.",
+    "source": "https://www.adafruit.com/product/4415"
+  },
+  "RFM95W LoRa": {
+    "art": "rfm95w",
+    "active_ma": 100,
+    "sleep_ma": 12,
+    "duty": 0.05,
+    "rail_v": 3.3,
+    "aliases": [
+      "RFM95W",
+      "RFM95",
+      "Adafruit #3072"
+    ],
+    "basis": "SPI radio transceiver. Estimate for short transmissions with listening between packets.",
+    "source": "https://www.adafruit.com/product/3072"
+  },
+  "Bluefruit LE UART": {
+    "art": "bluefruit",
+    "active_ma": 15,
+    "sleep_ma": 2,
+    "duty": 0.2,
+    "rail_v": 3.3,
+    "aliases": [
+      "Bluefruit LE UART Friend",
+      "Adafruit #2479"
+    ],
+    "basis": "Bluetooth Low Energy serial link. Example intermittent radio activity.",
+    "source": "https://www.adafruit.com/product/2479"
+  },
+  "microSD SPI": {
+    "art": "microsd",
+    "active_ma": 80,
+    "sleep_ma": 1,
+    "duty": 0.1,
+    "rail_v": 3.3,
+    "aliases": [
+      "Adafruit #254"
+    ],
+    "basis": "Memory card storage. Example writes and idle draw. Check your card's peaks.",
+    "source": "https://www.adafruit.com/product/254"
+  },
+  "SSD1306 OLED": {
+    "art": "ssd1306",
+    "active_ma": 20,
+    "sleep_ma": 20,
+    "duty": 1,
+    "rail_v": 3.3,
+    "aliases": [
+      "SSD1306",
+      "Adafruit #326"
+    ],
+    "basis": "128 × 64 monochrome I²C display. Example draw depends on pixels lit.",
+    "source": "https://www.adafruit.com/product/326"
+  },
+  "4-digit 7-segment": {
+    "art": "sevenseg",
+    "active_ma": 40,
+    "sleep_ma": 40,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "Adafruit #878"
+    ],
+    "basis": "Red numeric display with I²C backpack. Example at medium brightness.",
+    "source": "https://www.adafruit.com/product/878"
+  },
+  "8×8 LED matrix": {
+    "art": "matrix",
+    "active_ma": 60,
+    "sleep_ma": 60,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "Adafruit #870"
+    ],
+    "basis": "Red I²C dot matrix display. Example draw varies with pattern and brightness.",
+    "source": "https://www.adafruit.com/product/870"
+  },
+  "SG92R servo": {
+    "art": "sg92r",
+    "active_ma": 250,
+    "sleep_ma": 8,
+    "duty": 0.25,
+    "rail_v": 5,
+    "aliases": [
+      "SG92R",
+      "Adafruit #169"
+    ],
+    "basis": "Position servo. Example movement and idle current. Stall current can be higher.",
+    "source": "https://www.adafruit.com/product/169"
+  },
+  "FS90R servo": {
+    "art": "fs90r",
+    "active_ma": 100,
+    "sleep_ma": 6,
+    "duty": 0.5,
+    "rail_v": 5,
+    "aliases": [
+      "FS90R",
+      "Adafruit #2442"
+    ],
+    "basis": "Continuous rotation servo. Example no-load motion. Stall current can be higher.",
+    "source": "https://www.adafruit.com/product/2442"
+  },
+  "130 DC motor": {
+    "art": "dc130",
+    "active_ma": 250,
+    "sleep_ma": 0,
+    "duty": 0.4,
+    "rail_v": 6,
+    "aliases": [
+      "Adafruit #711"
+    ],
+    "basis": "Hobby motor. Example running load on a switched 6 V driver. Excludes stall.",
+    "source": "https://www.adafruit.com/product/711"
+  },
+  "Vibration disc": {
+    "art": "vibration",
+    "active_ma": 60,
+    "sleep_ma": 0,
+    "duty": 0.1,
+    "rail_v": 3,
+    "aliases": [
+      "Adafruit #1201"
+    ],
+    "basis": "Haptic vibration motor. Example short pulses on a switched 3 V driver.",
+    "source": "https://www.adafruit.com/product/1201"
+  },
+  "5 V cooling fan": {
+    "art": "fan",
+    "active_ma": 100,
+    "sleep_ma": 100,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "Adafruit #4468"
+    ],
+    "basis": "Miniature cooling fan. Example running current. Check startup draw.",
+    "source": "https://www.adafruit.com/product/4468"
+  },
+  "PS1240 buzzer": {
+    "art": "ps1240",
+    "active_ma": 3,
+    "sleep_ma": 0,
+    "duty": 0.1,
+    "rail_v": 5,
+    "aliases": [
+      "PS1240",
+      "Adafruit #160"
+    ],
+    "basis": "Piezo buzzer. Example pulsed load including its external driver.",
+    "source": "https://www.adafruit.com/product/160"
+  },
+  "STEMMA relay": {
+    "art": "relay",
+    "active_ma": 50,
+    "sleep_ma": 0,
+    "duty": 0.25,
+    "rail_v": 5,
+    "aliases": [
+      "Adafruit #4409"
+    ],
+    "basis": "Non-latching relay. Example coil draw. Add the switched load separately.",
+    "source": "https://www.adafruit.com/product/4409"
+  },
+  "NeoPixel RGB": {
+    "art": "neopixel",
+    "active_ma": 60,
+    "sleep_ma": 1,
+    "duty": 0.5,
+    "rail_v": 5,
+    "aliases": [
+      "WS2812B",
+      "Adafruit #2541"
+    ],
+    "basis": "One addressable RGB strip pixel. Budget for full white. DIN and DOUT carry data.",
+    "source": "https://www.adafruit.com/product/2541"
+  },
+  "Yellow LED 5 mm": {
+    "art": "yellow_led",
+    "active_ma": 10,
+    "sleep_ma": 0,
+    "duty": 0.5,
+    "rail_v": 3.3,
+    "aliases": [
+      "WP7113YD"
+    ],
+    "basis": "Kingbright WP7113YD. Example 1.95 V forward drop. Use a current limiter.",
+    "source": "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113YD.pdf",
+    "forward_v": 1.95
+  },
+  "Blue LED 5 mm": {
+    "art": "blue_led",
+    "active_ma": 20,
+    "sleep_ma": 0,
+    "duty": 0.5,
+    "rail_v": 5,
+    "aliases": [
+      "Adafruit #301"
+    ],
+    "basis": "Adafruit indicator. Example 3.2 V forward drop. Use a current limiter.",
+    "source": "https://www.adafruit.com/product/301",
+    "forward_v": 3.2
+  },
+  "White LED 5 mm": {
+    "art": "white_led",
+    "active_ma": 20,
+    "sleep_ma": 0,
+    "duty": 0.5,
+    "rail_v": 5,
+    "aliases": [
+      "Adafruit #754"
+    ],
+    "basis": "Adafruit indicator. Example 3 V forward drop. Use a current limiter.",
+    "source": "https://www.adafruit.com/product/754",
+    "forward_v": 3
+  },
+  "IR LED 940 nm": {
+    "art": "ir_led",
+    "active_ma": 20,
+    "sleep_ma": 0,
+    "duty": 0.5,
+    "rail_v": 3.3,
+    "aliases": [
+      "Adafruit #388"
+    ],
+    "basis": "Infrared emitter, shown in violet. Example 1.6 V forward drop. Use a current limiter.",
+    "source": "https://www.adafruit.com/product/388",
+    "forward_v": 1.6
+  },
+  "10 Ω resistor": {
+    "art": "resistor",
+    "ohms": 10,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 10 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "22 Ω resistor": {
+    "art": "resistor",
+    "ohms": 22,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 22 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "47 Ω resistor": {
+    "art": "resistor",
+    "ohms": 47,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 47 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "100 Ω resistor": {
+    "art": "resistor",
+    "ohms": 100,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 100 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "150 Ω resistor": {
+    "art": "resistor",
+    "ohms": 150,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 150 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "470 Ω resistor": {
+    "art": "resistor",
+    "ohms": 470,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 470 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "680 Ω resistor": {
+    "art": "resistor",
+    "ohms": 680,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 680 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "2,200 Ω resistor": {
+    "art": "resistor",
+    "ohms": 2200,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 2,200 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "3,300 Ω resistor": {
+    "art": "resistor",
+    "ohms": 3300,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 3,300 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "4,700 Ω resistor": {
+    "art": "resistor",
+    "ohms": 4700,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 4,700 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "22,000 Ω resistor": {
+    "art": "resistor",
+    "ohms": 22000,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 22,000 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "47,000 Ω resistor": {
+    "art": "resistor",
+    "ohms": 47000,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 47,000 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "100,000 Ω resistor": {
+    "art": "resistor",
+    "ohms": 100000,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 100,000 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "1,000,000 Ω resistor": {
+    "art": "resistor",
+    "ohms": 1000000,
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "Vishay MRS25 metal film, 1,000,000 Ω. Current depends on the circuit.",
+    "source": "https://www.vishay.com/docs/28724/mrs16m25.pdf",
+    "aliases": []
+  },
+  "1 nF capacitor": {
+    "art": "capacitor",
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "KEMET C315C102K5R5TA ceramic capacitor. Open circuit in the steady-state DC estimate.",
+    "source": "https://content.kemet.com/datasheets/KEM_C1050_GOLDMAX_X7R.pdf",
+    "aliases": [
+      "C315C102K5R5TA"
+    ],
+    "capacitance_nf": 1
+  },
+  "10 nF capacitor": {
+    "art": "capacitor",
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "KEMET C315C103K5R5TA ceramic capacitor. Open circuit in the steady-state DC estimate.",
+    "source": "https://content.kemet.com/datasheets/KEM_C1050_GOLDMAX_X7R.pdf",
+    "aliases": [
+      "C315C103K5R5TA"
+    ],
+    "capacitance_nf": 10
+  },
+  "22 nF capacitor": {
+    "art": "capacitor",
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "KEMET C315C223K5R5TA ceramic capacitor. Open circuit in the steady-state DC estimate.",
+    "source": "https://content.kemet.com/datasheets/KEM_C1050_GOLDMAX_X7R.pdf",
+    "aliases": [
+      "C315C223K5R5TA"
+    ],
+    "capacitance_nf": 22
+  },
+  "47 nF capacitor": {
+    "art": "capacitor",
+    "active_ma": 0,
+    "sleep_ma": 0,
+    "duty": 1,
+    "basis": "KEMET C315C473K5R5TA ceramic capacitor. Open circuit in the steady-state DC estimate.",
+    "source": "https://content.kemet.com/datasheets/KEM_C1050_GOLDMAX_X7R.pdf",
+    "aliases": [
+      "C315C473K5R5TA"
+    ],
+    "capacitance_nf": 47
+  },
+  "74HC00 NAND": {
+    "art": "74hc00",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC00",
+      "SN74HC00",
+      "74HC00N",
+      "SN74HC00N"
+    ],
+    "basis": "Four 2-input NAND gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc00.pdf"
+  },
+  "74HC02 NOR": {
+    "art": "74hc02",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC02",
+      "SN74HC02",
+      "74HC02N",
+      "SN74HC02N"
+    ],
+    "basis": "Four 2-input NOR gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc02.pdf"
+  },
+  "74HC04 NOT": {
+    "art": "74hc04",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC04",
+      "SN74HC04",
+      "74HC04N",
+      "SN74HC04N"
+    ],
+    "basis": "Six inverters. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc04.pdf"
+  },
+  "74HC08 AND": {
+    "art": "74hc08",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC08",
+      "SN74HC08",
+      "74HC08N",
+      "SN74HC08N"
+    ],
+    "basis": "Four 2-input AND gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc08.pdf"
+  },
+  "74HC32 OR": {
+    "art": "74hc32",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC32",
+      "SN74HC32",
+      "74HC32N",
+      "SN74HC32N"
+    ],
+    "basis": "Four 2-input OR gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc32.pdf"
+  },
+  "74HC86 XOR": {
+    "art": "74hc86",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC86",
+      "SN74HC86",
+      "74HC86N",
+      "SN74HC86N"
+    ],
+    "basis": "Four 2-input XOR gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc86.pdf"
+  },
+  "74HC14 Schmitt": {
+    "art": "74hc14",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC14",
+      "SN74HC14",
+      "74HC14N",
+      "SN74HC14N"
+    ],
+    "basis": "Six Schmitt-trigger inverters (static NOT). DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc14.pdf"
+  },
+  "74HC10 NAND": {
+    "art": "74hc10",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC10",
+      "SN74HC10",
+      "74HC10N",
+      "SN74HC10N"
+    ],
+    "basis": "Three 3-input NAND gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc10.pdf"
+  },
+  "74HC11 AND": {
+    "art": "74hc11",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC11",
+      "SN74HC11",
+      "74HC11N",
+      "SN74HC11N"
+    ],
+    "basis": "Three 3-input AND gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc11.pdf"
+  },
+  "74HC27 NOR": {
+    "art": "74hc27",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC27",
+      "SN74HC27",
+      "74HC27N",
+      "SN74HC27N"
+    ],
+    "basis": "Three 3-input NOR gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc27.pdf"
+  },
+  "74HC20 NAND": {
+    "art": "74hc20",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC20",
+      "SN74HC20",
+      "74HC20N",
+      "SN74HC20N"
+    ],
+    "basis": "Two 4-input NAND gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc20.pdf"
+  },
+  "74HC21 AND": {
+    "art": "74hc21",
+    "active_ma": 0.002,
+    "sleep_ma": 0.002,
+    "duty": 1,
+    "rail_v": 5,
+    "aliases": [
+      "74HC21",
+      "SN74HC21",
+      "74HC21N",
+      "SN74HC21N"
+    ],
+    "basis": "Two 4-input AND gates. DIP-14, 2–6 V. Budget of 2 µA at rest. Edit for switching.",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74hc21.pdf"
   }
 }
