@@ -23,7 +23,7 @@ from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
 from battery_quest.island.island_levels import LESSONS
 from battery_quest.island.island_meter import PROBES, measurement_goal, readout
 from battery_quest.island.island_parts import pixel_part
-from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW
+from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, along, arc_lengths
 from battery_quest.island.island_route import (
     LAGOON,
     PIER_LABS,
@@ -419,10 +419,12 @@ class CampaignChecks(unittest.TestCase):
                 for pair in cut:
                     contacts = {strip(g.pins[p]) for p in pair.split()}
                     wire = next(w for w in g.wires if set(map(strip, w)) == contacts)
-                    path = island_board.wire_path(wire, 0)
+                    path = island_board.paths(g)[wire]
+                    distances = arc_lengths(path)
+                    points = (along(path, distances, d)[1] for d in range(8, int(distances[-1]) - 8, 3))
                     pos = next(
                         pos
-                        for pos in path[3:-3]
+                        for pos in points
                         if island_board.part_at(g, pos) is None and island_board.wire_at(g, pos) == wire
                     )
                     self.click(pos, 3)
@@ -2973,7 +2975,7 @@ class CampaignChecks(unittest.TestCase):
         wire = next(iter(s.wires))
         before = s.wires.copy(), len(s.past)
         for page in (0, 1):
-            badge = island_board.wire_path(wire, page)[-1]
+            badge = island_board.paths(s)[wire][-1]
             self.assertIsNone(island_board.part_at(s, badge))
             self.assertEqual(island_board.target_at(s, badge), (None, wire))
             self.click(badge)
@@ -2981,7 +2983,7 @@ class CampaignChecks(unittest.TestCase):
         mods = pg.key.get_mods()
         try:
             pg.key.set_mods(pg.KMOD_SHIFT)
-            self.click(island_board.wire_path(wire, 0)[-1])
+            self.click(island_board.paths(s)[wire][-1])
             self.assertEqual((s.page, s.selected), (0, wire))
         finally:
             pg.key.set_mods(mods)
@@ -3010,10 +3012,10 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.rating, 3)
         self.assertEqual(list(g.wires.values()), ["Orange"] * 3)
         w = next(iter(g.wires))
-        end = island_board.wire_path(w, 1)[-1]
+        end = island_board.paths(g)[w][-1]
         self.click(end)
         self.assertEqual((g.page, g.selected), (0, w))
-        self.click(island_board.wire_path(w, 0)[-1])
+        self.click(island_board.paths(g)[w][-1])
         self.assertEqual((g.page, g.selected), (1, w))
         self.click(end, 3)
         self.assertTrue(g.circuit.error)

@@ -439,7 +439,7 @@ class BoardEditor:
         h, wire = board.target_at(self, pos)
         if wire:
             self.reset_tools()
-            if board.badge_at(wire, self.page, pos) and not pg.key.get_mods() & pg.KMOD_SHIFT:
+            if board.badge_at(self, wire, pos) and not pg.key.get_mods() & pg.KMOD_SHIFT:
                 self.set_page(next(end[1] for end in wire if end[1] != self.page))
             self.selected = wire
             return
@@ -552,7 +552,7 @@ class BoardEditor:
                 jumper = wire or next((w for w in reversed(self.wires) if h in w), None)
                 if jumper and strip(jumper[0]) == strip(jumper[1]):
                     status += "    •    Shared strip. This jumper is optional."
-                elif wire and board.badge_at(wire, self.page, self.pointer):
+                elif wire and board.badge_at(self, wire, self.pointer):
                     status = f"Click to follow the jumper    •    {board.address(wire[0])}  to  {board.address(wire[1])}"
             elif idx is not None:
                 m = self.level.modules[idx]
