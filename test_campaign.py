@@ -650,6 +650,63 @@ class CampaignChecks(unittest.TestCase):
         self.click((1004, 644))
         self.assertEqual((g.mode, g.wires, g.slots), ("play", {}, [None, None]))
 
+    def test_dock_picking_a_part_at_rail_zoom_reveals_the_gold_slot(self):
+        g = self.g
+        g.begin(0)
+        for i, pos in enumerate(((131, 193), (865, 580))):
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+            for _ in range(2):
+                self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=5))
+            self.assertFalse(any(g.view.crop.colliderect(block(j)) for j in range(12)))
+            self.click(island_board.card(g, i).center)
+            focus = g.dock.next_step().focus
+            self.assertTrue(g.view.crop.contains(focus))
+            self.click(g.view.screen(focus.center))
+            self.assertEqual(block(g.slots[i]), focus)
+            self.assertTrue(g.view.crop.contains(island_board.body(g, i)))
+            self.assertEqual(g.view.zoom, 3.5)
+            self.click((831, 694))  # Fit before looking at the opposite rail.
+        self.assert_dock_step(3)
+
+    def test_sandbox_placement_stays_visible_after_zooming_before_or_after_pickup(self):
+        s = self.open_sandbox()
+        pos = (131, 193)
+
+        def zoom_to_rail():
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+            for _ in range(2):
+                self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=5))
+
+        self.click(sandbox_library.card("red").center)
+        zoom_to_rail()
+        self.assertFalse(s.view.crop.colliderect(block(1)))
+        self.click((575, 510))  # In the drop zone above the offscreen label.
+        self.assertEqual(s.slots, [1])
+        self.assertTrue(s.view.crop.contains(island_board.body(s, 0)))
+        before = s.view.crop.copy()
+        self.click(sandbox_library.card("blue").center)
+        self.assertEqual(s.view.crop, before)  # A visible swap target is enough.
+        self.click(s.view.screen(block(1).center))
+        self.assertEqual(s.keys, ["blue"])
+        self.click((831, 694))
+        zoom_to_rail()
+        self.click(sandbox_library.card("r330").center)
+        self.assertTrue(any(s.view.crop.contains(block(j)) for j in range(12) if j != 1))
+        self.assertEqual(s.view.zoom, 3.5)
+
+    def test_placing_an_amplifier_at_max_zoom_keeps_both_pin_rows_readable(self):
+        g = self.g
+        g.begin(25)
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=(854, 601), rel=(0, 0), buttons=(0, 0, 0)))
+        for _ in range(2):
+            self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=5))
+        self.click(island_board.card(g, 0).center)
+        slot = next(s for s in range(6) if g.view.crop.contains(block(s)))
+        self.click(g.view.screen(block(slot).center))
+        self.assertGreater(g.view.zoom, 2.5)
+        for pin in g.level.modules[0].pins:
+            self.assertTrue(g.view.crop.inflate(-26, -26).collidepoint(point(g.pins[pin])))
+
     def test_dock_only_marks_exposed_contacts_and_saves_hover_without_a_click(self):
         g = self.g
         g.begin(0)
@@ -1443,6 +1500,31 @@ class CampaignChecks(unittest.TestCase):
         g = self.reopen_island()
         self.click((990, 34))
         self.assertEqual(g.sandbox.snapshot(), saved)
+
+    def test_sandbox_probe_a_dark_string_then_repair_it_without_rewiring(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        for key, slot in (("green", 10), ("red", 8)):
+            self.click(sandbox_library.card(key).center)
+            self.click(block(slot).center)
+        for wire in build(s.pins, "T1 A2, K2 A1, K1 -"):
+            for h in wire:
+                self.click(point(h))
+        before = s.snapshot(), len(s.past)
+        self.click(sandbox_library.RUN.center)
+        self.assertFalse(s.flow.leds)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE, mod=0))
+        self.assertIn("3.90 V", s.indication[2])
+        self.click(sandbox_library.PROBE_LED.center)
+        self.assertEqual(s.tips, [s.pins["A2"], s.pins["K1"]])
+        self.assertIn("2.500 V", s.manual_reading)
+        self.assertEqual((s.snapshot(), len(s.past)), before)
+        for key, slot in (("r220", 2), ("r1000", 4)):
+            self.click(sandbox_library.card(key).center)
+            self.click(block(slot).center)
+        self.assertEqual(s.circuit.lit, {"A1", "A2"})
+        self.assertIn("3.902 V", s.manual_reading)
+        self.assertIsNone(s.circuit.led_hint)
 
     def test_sandbox_level_five_led_experiment_and_estimated_voltage(self):
         s = self.open_sandbox()

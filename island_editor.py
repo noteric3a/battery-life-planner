@@ -188,6 +188,38 @@ class BoardEditor:
         self.reset_tools()
         self.moving = i
         self.drag = self.pointer
+        if not board.BOARD.collidepoint(self.pointer):
+            self.show_landing_slot()
+
+    def show_landing_slot(self, swaps=()):
+        """At rail-level zoom a library card can otherwise have no visible target."""
+        crop = self.view.crop
+        if crop == board.BOARD:
+            return
+        choices = [
+            board.block(s)
+            for s in board.slots(self.page)
+            if s not in self.slots and self.available(self.moving, s)
+        ]
+        choices.extend(board.body(self, i) for i in swaps)
+        if choices and not any(crop.contains(rect) for rect in choices):
+            center = pg.Vector2(crop.center)
+            self.view.reveal_area(min(choices, key=lambda rect: center.distance_squared_to(rect.center)))
+
+    def place_in_view(self, slot):
+        # The drop zone extends past the green label. Keep the actual result
+        # visible even when the player pans or zooms after picking a card.
+        i = self.moving
+        self.relocate(slot)
+        if self.moving is None:
+            if i >= len(self.slots):  # Sandbox replaced an existing part.
+                i = self.slots.index(slot)
+            area = board.body(self, i)
+            for pin in self.level.modules[i].pins:
+                area.union_ip(pg.Rect(board.point(self.pins[pin]), (1, 1)).inflate(30, 30))
+            if not self.view.crop.contains(area):
+                self.view.reveal_area(area)
+                self.pointer = self.view.pointer()
 
     def cancel_move(self):
         self.reset_tools()
@@ -271,7 +303,7 @@ class BoardEditor:
         if self.moving is not None:
             slot = board.slot_at(pos, self.page, True)
             if slot is not None:
-                self.relocate(slot)
+                self.place_in_view(slot)
             return
         h, wire = board.target_at(self, pos)
         if wire:
@@ -433,5 +465,5 @@ class BoardEditor:
                 self.cancel_move()
                 self.message = "Move canceled. Drop a part on a green slot or right-click it to remove it."
             else:
-                self.relocate(slot)
+                self.place_in_view(slot)
         self.drag = None

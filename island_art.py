@@ -148,7 +148,7 @@ def pointing_pose(right, raised, reach):
     return pg.transform.scale_by(pose, 2)
 
 
-def point_out(c, target, age, pointer, *, gesture=None):
+def point_out(c, target, age, pointer, *, gesture=None, face_right=None):
     """Indicate one specific contact. Leave it clickable and step aside for the mouse."""
     x, y = target
     t = 0 if c.reduced_motion else age
@@ -160,7 +160,7 @@ def point_out(c, target, age, pointer, *, gesture=None):
     if gesture:
         gesture(c, target, t, pointer)
         return
-    right = x > 470
+    right = x > 470 if face_right is None else face_right
     raised = y < 316
     reach = 6 if c.reduced_motion else min(6, round(24 * age), round(5 + 1.5 * sin(8 * t)))
     pose = pointing_pose(right, raised, reach)

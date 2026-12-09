@@ -168,7 +168,7 @@ class Circuit:
                 self.edges[b].append((m, a))
         return ""
 
-    def illuminate(self, values):
+    def illuminate(self, values, *, bare_only=False):
         """Trace forward paths independently of lesson goals, even during placement.
 
         A path ends at the next driven node. The trainer uses ideal 5 V highs
@@ -191,7 +191,7 @@ class Circuit:
                     continue
                 visited.add(state)
                 for m, dest in self.edges[node]:
-                    if dest in seen:
+                    if dest in seen or (bare_only and m.ohms):
                         continue
                     volts = headroom - (m.profile.forward_v if m.led else 0)
                     if volts <= 0:
@@ -545,6 +545,10 @@ class Circuit:
                 return self.wrong_row(row, needed)
         return ""
 
+    def lamp_reading(self, values):
+        lit, bare = self.illuminate(values)
+        return lit, bare, None
+
     def evaluate(self, inputs, target):
         values = {self.nodes["+"]: 1, self.nodes["-"]: 0}
         values.update({self.nodes[p]: v for p, v in inputs.items() if p in self.nodes})
@@ -559,7 +563,7 @@ class Circuit:
                     bits = [values[self.nodes[p]] for p in args]
                     values[self.nodes[m.pins[-1]]] = int(FUNCTIONS[m.op](bits))
         levels = {p: values[n] for p, n in self.nodes.items() if n in values}
-        lit, unprotected = self.illuminate(values)
+        lit, unprotected, voltages = self.lamp_reading(values)
         # An unsafe path is suppressed on the board. A missing signal is
         # unknown, even on a row where the target happens to be zero.
         outputs = {}
@@ -578,4 +582,6 @@ class Circuit:
             outputs.get(p, "?") if p.startswith("L") else str(levels.get(p, "?"))
             for p in self.lesson.outputs
         )
-        return Reading("".join(map(str, inputs.values())), target, actual, levels, lit, unprotected)
+        return Reading(
+            "".join(map(str, inputs.values())), target, actual, levels, lit, unprotected, voltages
+        )

@@ -17,6 +17,28 @@ def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
 
 
 class SandboxChecks(unittest.TestCase):
+    def test_series_advice_uses_outer_pins_and_leaves_the_middle_floating(self):
+        for plan in ("+ R1, T1 A2, K2 A1, K1 -", "+ A2, K2 T1, R1 A1, K1 -"):
+            c = board("r330 red blue", plan)
+            self.assertFalse(c.lit)
+            hint = c.led_hint
+            self.assertEqual((hint.anode, hint.cathode, hint.count), ("A2", "K1", 2))
+            self.assertIn("5.10 V", hint.reason)
+            self.assertIn("5.00 V", hint.reason)
+            self.assertIn("Floating", c.probe_dc(c.pins["K2"]))
+        for plan in ("+ R1, T1 A2, K2 A1", "+ A1, K1 K2, A2 R1, T1 -", "+ R1, T1 A1, K1 A2, K2 A1"):
+            self.assertIsNone(board("r330 red blue", plan).led_hint)
+
+    def test_bypassed_led_and_reversed_divider_leads(self):
+        c = board("r330 red", "+ R1, T1 A1, K1 -, A1 K1")
+        self.assertIn("bypasses", c.error)
+        self.assertEqual(c.fault_wire, c.wires[-1])
+        self.assertFalse(c.lit)
+        for plan in ("+ R1, T1 R2 K1, T2 A1 -", "+ R1 K1, T1 R2 A1, T2 -"):
+            c = board("r330 r330 red", plan)
+            self.assertIn("reversed", c.error)
+            self.assertIsNone(c.led_hint)
+
     def test_leds_share_the_actual_tap_voltage(self):
         # A lower-drop red LED pulls the common tap below green's threshold.
         c = board("r220 red green", "+ R1, T1 A1 A2, K1 K2 -")
@@ -28,6 +50,44 @@ class SandboxChecks(unittest.TestCase):
             c = board(f"r220 r{lower} red green", "+ R1, T1 R2 A1, K1 A2, T2 K2 -")
             self.assertEqual(c.lit, expected)
             self.assertEqual(set(trace(c).leds), expected)
+
+    def test_dark_upper_led_does_not_disconnect_a_series_pair_below_the_tap(self):
+        # The two red LEDs each drop 1.9 V plus 1 ohm times their common current.
+        # The unloaded divider is equivalent to a source with R1 and R2 in parallel.
+        unloaded = 5 * 1000 / (220 + 1000)
+        source_ohms = 220 * 1000 / (220 + 1000)
+        amps = (unloaded - 3.8) / (source_ohms + 2)
+        for alternate in (False, True):
+            c = board(
+                "r220 r1000 red red green",
+                "+ R1 A3, T1 R2 A1 K3, T2 K2 -, K1 A2",
+                alternate=alternate,
+            )
+            self.assertFalse(c.error)
+            self.assertEqual(c.lit, {"A1", "A2"})
+            self.assertEqual(set(trace(c).leds), c.lit)
+            self.assertAlmostEqual(c.rows[0].voltages[c.nodes["T1"]], 3.8 + 2 * amps)
+            self.assertAlmostEqual(c.rows[0].voltages[c.nodes["A2"]], 1.9 + amps)
+
+    def test_led_between_two_powered_branches_remains_below_threshold(self):
+        # The first LED bridges a 2.5 V divider and the anode of the second LED.
+        # A2 and A3 share a 330 ohm series path independently of the divider.
+        c = board("r330 r220 r220 green green green", "+ R2 A3, T2 R3 A1, R1 K1 A2, T1 K3, - T3 K2")
+        self.assertEqual(c.lit, {"A2", "A3"})
+        self.assertEqual(set(trace(c).leds), c.lit)
+        volts = c.rows[0].voltages
+        self.assertAlmostEqual(volts[c.nodes["A1"]], 2.5)
+        self.assertAlmostEqual(volts[c.nodes["K1"]], 2 + (5 - 4) / (330 + 2))
+
+    def test_unprotected_led_preserves_voltage_checks_on_a_separate_divider(self):
+        # A2 is directly across the rails. A1 still sees only 0.90 V.
+        c = board("r1000 r220 red blue", "+ R1 A2, T1 R2 A1, T2 K1 K2 -")
+        self.assertEqual(c.bare_leds, {"A2"})
+        self.assertEqual(c.fault_hole, c.pins["A2"])
+        self.assertIn("resistor", c.error)
+        self.assertNotIn("A1", c.lit)
+        self.assertFalse(trace(c).leds)
+        self.assertAlmostEqual(c.rows[0].voltages[c.nodes["T1"]], 5 * 220 / (1000 + 220))
 
     def test_sampling_a_different_driver_does_not_change_live_voltage(self):
         c = board("button r330 r330 red", "A R1, T1 R2 A1, T2 K1 -", A=0)

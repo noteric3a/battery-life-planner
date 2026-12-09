@@ -34,8 +34,16 @@ class BoardView(Camera):
 
     def reveal(self, target):
         # A newly diagnosed fault must be visible even on a different board.
-        if BOARD.collidepoint(target) and not self.crop.inflate(-30, -30).collidepoint(target):
-            self.crop.center = target
+        if BOARD.collidepoint(target):
+            self.reveal_area(pg.Rect(target, (1, 1)).inflate(30, 30))
+
+    def reveal_area(self, rect):
+        if not self.crop.contains(rect):
+            # At maximum zoom a chip spanning the trench is taller than the
+            # view. Back out just enough to include both rows of pin labels.
+            if rect.w > self.crop.w or rect.h > self.crop.h:
+                self.magnify(min(self.crop.w / rect.w, self.crop.h / rect.h), BOARD.center, BOARD)
+            self.crop.center = rect.center
             self.crop.clamp_ip(BOARD)
 
     def event(self, event, dragging):

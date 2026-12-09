@@ -137,6 +137,15 @@ class DockGuide:
         placed = g.slots[i] is not None
         candidates = (g.page * SLOTS + local for local in (1, 4, 7, 10))
         choice = next(slot for slot in candidates if g.available(i, slot) and slot != g.slots[i])
+        if not g.view.crop.contains(board.block(choice)):
+            choice = next(
+                (
+                    s
+                    for s in board.slots(g.page)
+                    if s not in g.slots and g.view.crop.contains(board.block(s))
+                ),
+                choice,
+            )
         hover = board.slot_at(g.pointer, g.page, True)
         if g.available(i, hover):
             choice = hover

@@ -256,6 +256,7 @@ class Sandbox(BoardEditor):
         self.moving = len(self.keys)
         self.pending = key
         self.drag = self.pointer
+        self.show_landing_slot(self.swap_targets())
 
     def cancel_move(self):
         # A canceled drop is a no-op for an attached voltmeter.
@@ -370,6 +371,20 @@ class Sandbox(BoardEditor):
         self.c.targets.clear()
         self.start_flow()
 
+    def probe_led(self, hint):
+        """Measure the highlighted path without changing the player's wiring."""
+        if hint is not self.circuit.led_hint or not self.indication or self.tips is not None:
+            return
+        red, black = self.pins[hint.anode], self.pins[hint.cathode]
+        self.toggle_meter()
+        self.set_page(red[1])
+        area = pg.Rect(board.point(red), (1, 1))
+        if red[1] == black[1]:
+            area.union_ip(pg.Rect(board.point(black), (1, 1)))
+        self.view.reveal_area(area.inflate(48, 62))
+        self.touch_meter(red)
+        self.touch_meter(black)
+
     def resolve_check(self):
         self.stop_check()
         if self.circuit.short or self.circuit.bare_leds:
@@ -379,10 +394,13 @@ class Sandbox(BoardEditor):
             return
         if self.circuit.error:
             self.show_fault()
-        elif dim := self.circuit.dim_led():
-            pin, reason = dim
-            self.indicate(self.pins[pin], reason)
-            self.message = "Try another resistor or LED color. Probe V shows how the voltage changes."
+        elif hint := self.circuit.led_hint:
+            self.indicate(self.pins[hint.anode], hint.reason)
+            self.message = (
+                "Try fewer LEDs in series. Keep a resistor in each path."
+                if hint.count > 1
+                else "Try another resistor or LED color. Probe V shows how the voltage changes."
+            )
         elif not self.flow.wires:
             if not self.keys:
                 self.message = "Choose parts on the right or open Examples to try a working circuit."
@@ -623,7 +641,11 @@ class Sandbox(BoardEditor):
         if playing and self.indication:
             target, since, _ = self.indication
             if self.view.crop.collidepoint(target):
-                point_out(c, self.view.screen(target), self.time - since, self.view.cursor)
+                location = self.view.screen(target)
+                # Anodes sit on the left. Keep the lamp and its return pin
+                # clear by pointing from the left when the shark fits there.
+                face_right = location[0] >= board.BOARD.left + 248 if self.circuit.led_hint else None
+                point_out(c, location, self.time - since, self.view.cursor, face_right=face_right)
         if playing and self.drag and self.moving is not None and self.pointer != self.drag:
             image = (
                 pixel_part(CATALOG[self.pending], scale=2)

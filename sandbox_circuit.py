@@ -2,11 +2,12 @@
 
 from collections import Counter
 from dataclasses import replace
+from typing import NamedTuple
 
-from bench_meter import solve_network
 from island_circuit import Circuit
 from island_levels import Lesson, Module, button, led, part, resistance, switch
-from island_meter import dc_sources, led_branches, solve
+from island_meter import dc_sources, led_branches
+from sandbox_dc import solve_lamps
 
 CATALOG = {
     "red": led("A K"),
@@ -74,6 +75,13 @@ def make_level(keys, ids=None):
     return Lesson("Sandbox", "", "", (), tuple(parts), inputs=" ".join(inputs))
 
 
+class LedHint(NamedTuple):
+    anode: str
+    cathode: str
+    reason: str
+    count: int
+
+
 class SandboxCircuit(Circuit):
     """Simulate just the chosen inputs, without a target layout or a score."""
 
@@ -83,69 +91,47 @@ class SandboxCircuit(Circuit):
         # it in net connectivity and replay it as a component, not a jumper.
         contacts = (switch.pins,) if not switch_open and "S1" in pins else ()
         super().__init__(level, pins, wires, switch_open=True, contacts=contacts)
+        self.led_hint = self.dim_led()
 
-    def evaluate(self, inputs, target):
-        """Use continuity for safety, then check which LEDs have enough voltage."""
-        row = super().evaluate(inputs, target)
-        if row.unprotected:
-            return row
-        fixed = {self.nodes[pin]: 5 * value for pin, value in row.levels.items()}
-        resistors = []
-        candidates = {}
-        for module in self.parts:
-            if module.ohms:
-                a, b = (self.nodes[p] for p in module.pins)
-                resistors.append((a, b, 1 / module.ohms))
-            elif module.led and module.pins[0] in row.lit:
-                a, k = module.pins
-                candidates[a] = self.nodes[a], self.nodes[k], module.profile.forward_v
-
-        # Start with every forward path connected so series LEDs share current.
-        # A conducting LED drops Vf plus a small slope resistance (1 ohm).
-        # Its branch current is (Va - Vk - Vf) / 1 ohm. Recheck adjacent
-        # branches after each change, since one LED can pull a shared tap down.
-        active = frozenset(candidates)
-        tried = set()
-        while active not in tried and len(tried) <= 2 * len(candidates):
-            tried.add(active)
-            branches = resistors.copy()
-            injections = Counter()
-            for pin in active:
-                a, k, drop = candidates[pin]
-                branches.append((a, k, 1.0))
-                injections[a] += drop
-                injections[k] -= drop
-            solution, _ = solve_network(branches, fixed, injections=injections)
-            volts = {node: float(v.real) for node, v in solution.items()}
-            forward = frozenset(
-                pin
-                for pin, (a, k, drop) in candidates.items()
-                if a in volts and k in volts and volts[a] - volts[k] > drop + 1e-9
-            )
-            if forward == active:
-                row.voltages = volts
-                row.lit = set(forward)
-                break
-            active = forward
-        return row
+    def lamp_reading(self, values):
+        """Only resistor-free routes are unsafe. Solve other branches independently."""
+        _, bare = self.illuminate(values, bare_only=True)
+        lit, volts = solve_lamps(self, values, bare)
+        return lit, bare, volts
 
     def dim_led(self):
-        """Explain a low positive voltage without calling a logic zero a fault."""
-        if self.short or not self.rows[0].voltages:
+        """Find a dark LED or an unbranched string with two measurable ends."""
+        if self.error:
             return None
         volts = self.rows[0].voltages
-        for module in self.parts:
-            if not module.led or module.pins[0] in self.lit:
+        for lamp in self.parts:
+            if not lamp.led or lamp.pins[0] in self.lit:
                 continue
-            a, k = module.pins
+            a, k = lamp.pins
             high, low = self.nodes[a], self.nodes[k]
-            if high in volts and low in volts:
-                available = volts[high] - volts[low]
-                if 0.005 <= available <= module.profile.forward_v + 1e-9:
-                    return a, (
-                        f"{module.label} off. {a} to {k} has {available:.2f} V. "
-                        f"It needs more than {module.profile.forward_v:.2f} V to light."
-                    )
+            if high not in volts:
+                continue
+            # A dark string's middle pins float. Only its outer two pins have
+            # a meaningful voltage difference. Resistors drop zero at rest.
+            seen = {lamp}
+            count, required = 1, lamp.profile.forward_v
+            while low not in volts and self.pin_counts[low] == 2:
+                onward = [(m, node) for m, node in self.edges[low] if m not in seen]
+                if len(onward) != 1:
+                    break
+                component, low = onward[0]
+                seen.add(component)
+                if component.led:
+                    k = component.pins[1]
+                    count += 1
+                    required += component.profile.forward_v
+            if low not in volts or self.nodes[k] != low:
+                continue
+            available = volts[high] - volts[low]
+            if 0.005 <= available <= required + 1e-9:
+                subject = f"{lamp.label} needs" if count == 1 else f"{count} LEDs in series need"
+                reason = f"{a} to {k} has {available:.2f} V. {subject} more than {required:.2f} V to light."
+                return LedHint(a, k, reason, count)
         return None
 
     def measured_divider(self, tips):
@@ -193,7 +179,6 @@ class SandboxCircuit(Circuit):
         if unloaded > CATALOG["red"].profile.forward_v:
             return "Drop a red LED onto this LED. It needs less voltage. The wires stay in place."
         return f"Try a smaller resistor at {upper.pins[0]} or a larger one at {lower.pins[0]} to raise the tap voltage."
-        return None
 
     def probe_dc(self, red, black=None):
         """Read red minus black, using the ground rail for a quick hover reading."""
@@ -204,18 +189,11 @@ class SandboxCircuit(Circuit):
         a, b = self.net(red), self.nodes["-"] if hover else self.net(black)
         nonlinear = bool({a, b} & led_branches(self, sources))
         volts = self.rows[0].voltages
-        if volts is not None:
-            if a not in volts or b not in volts:
-                return "Floating • no reference" if hover else "Floating probe. Check both connections."
-            delta = volts[a] - volts[b]
-        else:
-            # Never show guessed LED voltages on an unsafe or unresolved board.
-            if nonlinear:
-                return "LED branch • voltage unavailable"
-            high, low = solve(self, a, sources), solve(self, b, sources)
-            if high is None or low is None:
-                return "Floating • no reference" if hover else "Floating probe. Check both connections."
-            delta = high[0] - low[0]
+        if not volts or (nonlinear and self.bare_leds):
+            return "Voltage unavailable. Check the circuit."
+        if a not in volts or b not in volts:
+            return "Floating • no reference" if hover else "Floating probe. Check both connections."
+        delta = volts[a] - volts[b]
         reading = (
             f"{LED_ESTIMATE}{round(delta, 3) or 0:.3f} V" if nonlinear else f"{round(delta, 2) or 0:.2f} V"
         )
@@ -230,6 +208,8 @@ class SandboxCircuit(Circuit):
         if self.unprotected:
             pin = min(self.unprotected)
             return self.pin_error(pin, f"Add a resistor in series with the LED at {pin}.")
+        if not reading.voltages:
+            return "Could not resolve this circuit. Try one LED branch at a time."
         for gate in self.blocks:
             for pin in gate.pins[:-1]:
                 if self.nodes[pin] not in self.sources:
@@ -245,7 +225,17 @@ class SandboxCircuit(Circuit):
         for lamp in self.parts:
             if lamp.led:
                 a, k = lamp.pins
+                if self.nodes[a] == self.nodes[k] and not self.contacts:
+                    self.fault_hole = self.conflicting_lead([{a: 0, k: 1}])
+                    return f"{a} and {k} are joined. This bypasses the LED, so both legs have the same voltage."
                 direct = self.nodes[k] == self.nodes["+"] and self.nodes[a] == self.nodes["-"]
-                if direct or self.led_source((k, a)) == self.nodes["+"]:
+                reversed_tap = False
+                if len(self.parts) == 3 and (split := self.divider()):
+                    tap = split[0]
+                    reversed_tap = (self.nodes[a], self.nodes[k]) in (
+                        (self.nodes["-"], tap),
+                        (tap, self.nodes["+"]),
+                    )
+                if direct or reversed_tap or self.led_source((k, a)) == self.nodes["+"]:
                     return self.polarity_error(lamp)
         return ""
