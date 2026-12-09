@@ -8,9 +8,9 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
-from battery_quest.island.island_circuit import SLOTS, bay, module_holes
+from battery_quest.island.island_circuit import SLOTS, bay, module_holes, placement
 from battery_quest.island.island_flow import PART_TIME
-from battery_quest.island.island_parts import button_offset, draw_chip, icon, icon_state
+from battery_quest.island.island_parts import button_offset, draw_chip, icon, icon_state, pixel_part
 from battery_quest.island.island_pulse import (
     CLOCK_CAPTURE,
     CLOCK_RISE,
@@ -20,6 +20,7 @@ from battery_quest.island.island_pulse import (
     YELLOW,
     along,
     arc_lengths,
+    draw_strip_flow,
     pulse,
     resistor_body,
 )
@@ -74,26 +75,71 @@ def contact(pos, page):
 
 
 def block(slot):
-    """Locate the rectangular part bay next to the center gap for this slot."""
+    """Center the part one pitch toward the trench from its row of terminals."""
     page, col, row = bay(slot)
-    x, y = point(hole(page, col, 4 if row == 3 else 5))
-    return pg.Rect(x - 59, y - 12, 118, 25)
+    x, y = point(hole(page, col, row))
+    return pg.Rect(x - 59, y + (25 if row < 5 else -25) - 12, 118, 25)
 
 
 def slots(page):
-    """Enumerate global slot indices belonging to one board page."""
+    """Offer the original spaced-out positions as optional automatic placements."""
     return range(page * SLOTS, (page + 1) * SLOTS)
 
 
-def slot_at(pos, page, drop=False):
-    """Find the bay under a pointer, widening its target for dropped parts."""
-    for slot in slots(page):
-        rect = block(slot)
-        if drop:
-            rect = pg.Rect(rect.x - 3, 235 if rect.y < 390 else 395, 125, 152)
-        if rect.collidepoint(pos):
-            return slot
-    return None
+def on_page(slot, page):
+    """Identify a part on this board, whether hand-placed or automatically arranged."""
+    return slot is not None and bay(slot)[0] == page
+
+
+@cache
+def column_range(module):
+    """Find the outermost centers that keep even asymmetric pin rows on the board."""
+    columns = [h[2] for h in module_holes(module, (0, 0, 3))]
+    return -min(columns), 29 - max(columns)
+
+
+def positions(module, page):
+    """Visit every legal pin anchor, starting with the rows beside the trench."""
+    first, last = column_range(module)
+    rows = (3,) if len(module.pins) == 8 else (3, 6, 0, 9, 1, 8, 2, 7, 4, 5)
+    for row in rows:
+        for column in range(first, last + 1):
+            yield placement(page, column, row)
+
+
+def slot_at(pos, page, module):
+    """Snap the body under the cursor and keep all pins in the terminal strips."""
+    x, y = pos
+    left, top = point(hole(page, 0, 0))
+    right, bottom = point(hole(page, 29, 9))
+    if not (left - 13 <= x <= right + 13 and top - 13 <= y <= bottom + 13):
+        return None
+    first, last = column_range(module)
+    # Even rows of chip pins have their center between two columns. Keep the
+    # same anchor when the player picks up the chip by the middle of its case.
+    offset = int((29 - last - first) * 25 / 2)
+    column = min(last, max(first, round((x - left - offset) / 25)))
+    # Only dual-row packages must span the trench. Each bank otherwise has
+    # five possible pin rows, with space in the trench for the innermost bodies.
+    if len(module.pins) == 8:
+        row = 3
+    elif y < (top + bottom) / 2:
+        row = min(4, max(0, round((y - top) / 25) - 1))
+    else:
+        row = max(5, min(9, 10 - round((bottom - y) / 25)))
+    return placement(page, column, row)
+
+
+def in_bounds(module, slot, pages):
+    """Validate the anchor and pin span before drawing or restoring a placement."""
+    if type(slot) is not int and not (
+        isinstance(slot, (list, tuple)) and len(slot) == 3 and all(type(v) is int for v in slot)
+    ):
+        return False
+    page, col, row = bay(slot)
+    first, last = column_range(module)
+    row_ok = row == 3 if len(module.pins) == 8 else 0 <= row < 10
+    return 0 <= page < pages and first <= col <= last and row_ok
 
 
 def chip_body(contacts):
@@ -114,24 +160,54 @@ def chip_body(contacts):
     return pg.Rect(left, top, right - left + 1, height)
 
 
-def body(g, i):
-    """Compute the draggable area for a chip or ordinary part in its current bay."""
-    m = g.level.modules[i]
-    if m.is_chip:
-        return chip_body([point(g.pins[p]) for p in m.pins])
-    rect = block(g.slots[i])
-    # The 2× sprite extends past its placement slot toward the center gap.
-    sprite = pg.Rect(0, 0, 108, 36)
-    sprite.center = rect.center
-    sprite.y += 6 if rect.centery < BOARD.centery else -6
-    rect.union_ip(sprite)
+def part_body(module, slot):
+    """Measure the actual case or artwork, excluding the sprite's transparent margins."""
+    if module.is_chip:
+        return chip_body([point(h) for h in module_holes(module, slot)])
+    anchor = block(slot)
+    sprite = pixel_part(module, scale=2).get_bounding_rect()
+    # Include the horizontal leads joining the body to the sockets.
+    first, last = column_range(module)
+    width = max(sprite.width, 25 * (first + 29 - last) + 5)
+    rect = pg.Rect(0, anchor.top, width, max(25, sprite.height))
+    rect.centerx = anchor.centerx
+    if bay(slot)[2] >= 5:
+        rect.bottom = anchor.bottom
     return rect
+
+
+def body(g, i):
+    """Use the same body for picking, drawing and collision checks."""
+    # Camera framing can enlarge its copy without mutating the cached footprint.
+    return footprint(g.level.modules[i], bay(g.slots[i]))[0].copy()
+
+
+@lru_cache(maxsize=2048)
+def footprint(module, anchor):
+    """Reserve the case and each labeled contact, leaving all other holes accessible."""
+    pads = []
+    for h in module_holes(module, anchor):
+        x, y = point(h)
+        pads.append(pg.Rect(x - 12, y - 12, 25, 25))
+    return (part_body(module, anchor), *pads)
+
+
+def obstruction(module, slot, parts, positions, ignore=None):
+    """Return the first overlapping part, ignoring a moving part's old location."""
+    anchor = bay(slot)
+    proposed = footprint(module, anchor)
+    for i, other in enumerate(positions):
+        if i == ignore or not on_page(other, anchor[0]):
+            continue
+        occupied = footprint(parts[i], bay(other))
+        if any(rect.collidelist(occupied) >= 0 for rect in proposed):
+            return i
 
 
 def part_at(g, pos):
     """Identify the placed component under the pointer on this page."""
     for i, slot in enumerate(g.slots):
-        if slot not in slots(g.page):
+        if not on_page(slot, g.page):
             continue
         rect = body(g, i)
         if not rect.collidepoint(pos):
@@ -284,8 +360,42 @@ def wire_color(game, wire):
     return WIRE_COLORS["Green"]
 
 
+def draw_placement(g, pending):
+    """Preview the exact body and pin holes without changing the circuit underneath."""
+    slot = g.drop_at(g.pointer)
+    if slot is None:
+        return False
+    part = pending or g.level.modules[g.moving]
+    rect = part_body(part, slot)
+    contacts = [point(h) for h in module_holes(part, slot)]
+    swap = pending and part_at(g, g.pointer) in g.swap_targets()
+    fits = swap or g.available(g.moving, slot)
+    ink = GOLD if swap else "#00a47c" if fits else "#d44236"
+    screen = g.c.screen
+    if fits:
+        if part.is_chip:
+            draw_chip(screen, part, contacts, rect, False)
+        else:
+            for x, y in contacts:
+                pg.draw.lines(screen, "#52646b", False, [(x, y), (x, rect.centery), rect.center], 4)
+            image = pixel_part(part, scale=2) if pending else icon(g, part, 2)
+            screen.blit(image, image.get_rect(center=rect.center))
+    pg.draw.rect(screen, ink, rect.inflate(4, 4), 2, border_radius=5)
+    for pin, pt in zip(part.pins, contacts, strict=True):
+        if fits:
+            pg.draw.circle(screen, DEEP, pt, 12)
+            pg.draw.circle(screen, GOLD if swap else MINT, pt, 10)
+            center(g.c, pin, pt, 14 if len(pin) < 3 else 11, INK)
+        else:
+            pg.draw.circle(screen, ink, pt, 12, 3)
+            x, y = pt
+            for sign in (-1, 1):
+                pg.draw.line(screen, ink, (x - 6, y - 6 * sign), (x + 6, y + 6 * sign), 3)
+    return True
+
+
 def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, pending=None):
-    """Draw in board coordinates and report whether a chip preview snapped to a slot."""
+    """Draw the board and tell the caller whether the placement preview is visible."""
     c = g.c
     screen = c.screen
     screen.blit(plastic(), BOARD)
@@ -300,50 +410,29 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
                 pg.draw.circle(screen, "#159a84", terminal, 12)
             pg.draw.circle(screen, col, terminal, 10)
             center(c, name, terminal, 15)
-    # The part body catches clicks on the middle row. Never direct a beginner
-    # to one of these holes when the same strip has exposed contacts.
+    # Never point to a hole that a part covers, regardless of the chosen row.
     traced = {g.circuit.net(h) for h in (hover, g.start) if h}
     if hovered_wire:
         traced.add(g.circuit.net(hovered_wire[0]))
     if traced or targets:
-        covered = [body(g, i) for i, slot in enumerate(g.slots) if slot in slots(page)]
+        covered = [body(g, i) for i, slot in enumerate(g.slots) if on_page(slot, page)]
         for pt, col, row in dots():
-            if row in (4, 5) and any(rect.collidepoint(pt) for rect in covered):
+            if any(rect.collidepoint(pt) for rect in covered):
                 continue
             h = hole(page, col, row)
             if g.circuit.net(h) in traced:
                 pg.draw.circle(screen, "#159a84", pt, 9, 3)
             if strip(h) in targets:
                 pg.draw.circle(screen, "#e39315", pt, 10, 3)
+    if g.mode == "flow":
+        draw_strip_flow(g, point)
     draw_wires(g, hovered_wire, traced)
     if hover and hover not in g.pins.values():
         pg.draw.circle(screen, "#159a84", point(hover), 9, 3)
-    snapped = False
-    if g.moving is not None:
-        drop = slot_at(g.pointer, page, True)
-        moving = pending or g.level.modules[g.moving]
-        for slot in slots(page):
-            if not g.available(g.moving, slot):
-                continue
-            if moving.is_chip and slot == drop:
-                # Preview the exact holes that will receive this chip, including at zoom.
-                contacts = [point(h) for h in module_holes(moving, slot)]
-                rect = chip_body(contacts)
-                draw_chip(screen, moving, contacts, rect, False)
-                pg.draw.rect(screen, "#0c9a78", rect, 2, border_radius=4)
-                for pt in contacts:
-                    pg.draw.circle(screen, DEEP, pt, 10)
-                    pg.draw.circle(screen, MINT, pt, 8, 3)
-                snapped = True
-            else:
-                rect = block(slot)
-                color = "#0c9a78" if drop == slot else "#277567"
-                pg.draw.rect(screen, color, rect, border_radius=4)
-                center(c, "Place here", rect.center, 14)
     hovered_part = part_at(g, g.pointer) if g.mode == "play" else None
     flow_rows = {}
     for i, slot in enumerate(g.slots):
-        if slot not in slots(page):
+        if not on_page(slot, page):
             continue
         m = g.level.modules[i]
         rect = body(g, i)
@@ -424,7 +513,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             pg.draw.circle(screen, MINT, base, 15)
         pg.draw.circle(screen, color, base, 12)
         center(c, sign, base, 16, WHITE)
-    return snapped
+    return draw_placement(g, pending) if g.moving is not None else False
 
 
 def draw_current(screen, path, progress, color, charge):
@@ -566,7 +655,7 @@ def inventory(g):
         c.button((1120, 26, 126, 34), "Place all", g.place_all, MINT, INK)
     else:
         c.text("All placed", 1156, 34, 15, MINT)
-    c.text("Drag a part or click it, then a slot.", 955, 64, 15, FOAM)
+    c.text("Drag a part or click it, then the board.", 955, 64, 15, FOAM)
     small = len(g.slots) > 4
     for i, m in enumerate(g.level.modules):
         rect = card(g, i)
@@ -600,6 +689,6 @@ def inventory(g):
             x, y = rect.x + 5, rect.y + 5
             pg.draw.lines(c.screen, MINT, False, [(x, y + 2), (x + 3, y + 5), (x + 9, y - 1)], 2)
             if not small:
-                c.text(f"B{slot // SLOTS + 1}", rect.right - 34, rect.y + 30, 14, MINT)
+                c.text(f"B{bay(slot)[0] + 1}", rect.right - 34, rect.y + 30, 14, MINT)
     if not small:
         c.text("Right-click a part to put it back.", 955, 367, 15, FOAM)

@@ -91,3 +91,47 @@ class DockMouseTests(unittest.TestCase):
             self.click((34, point(g.pins[pin])[1]))
         self.assertEqual(g.manual_reading[0], 5)
         self.assertFalse(g.wires)
+
+    def test_shared_strip_replaces_one_wire_and_survives_undo(self):
+        """Use an unsuggested placement to join R2 directly to the LED's anode."""
+        g = self.g
+        spot = (0, 15, 0)
+        self.assertNotEqual(g.dock.next_step().focus, block(spot))
+        self.click(block(spot).center)
+        self.assertEqual(g.slots, [2, spot])
+        self.click((52, 641))
+        self.assertIsNone(g.slots[1])
+        self.click((132, 641))
+        step = g.dock.next_step()
+        self.assertEqual((step.number, step.pin), (4, "R2"))
+        self.assertIn("R2 and A", step.why)
+        self.click(point(g.pins["R2"]))
+        self.assertTrue(g.dock.traced)
+        self.click(point(g.pins["R2"]), 3)  # Cancel the loose lead after tracing.
+        for pin in ("+", "R1", "K", "-"):
+            self.assertEqual(g.dock.next_step().pin, pin)
+            self.click(point(g.pins[pin]))
+        self.assertEqual(len(g.wires), 2)
+        self.assertTrue(g.ready and g.is_lit("A"))
+        self.click((52, 641))
+        self.assertEqual(g.dock.next_step().pin, "K")
+        self.click((132, 641))
+        self.assertEqual(g.dock.next_step().number, 6)
+
+    def test_conflicting_wire_on_shared_strip_has_a_way_back(self):
+        """Recover from wiring a shared cathode to ground, then finish LED first."""
+        g = self.g
+        self.click(block((0, 9, 0)).center)
+        self.click((1100, 740))
+        self.click((1100, 740))
+        self.assertIn("R1 and K", g.dock.next_step().why)
+        for pin in ("K", "-"):
+            self.click(point(g.pins[pin]))
+        step = g.dock.next_step()
+        self.assertIn("move the LED", step.action)
+        self.assertIn("R1 and K", step.why)
+        self.click((52, 641))
+        for pin in ("+", "A", "R2", "-"):
+            self.assertEqual(g.dock.next_step().pin, pin)
+            self.click(point(g.pins[pin]))
+        self.assertTrue(g.ready and g.is_lit("A"))

@@ -2,6 +2,7 @@
 
 import json
 from functools import partial
+from itertools import chain
 from pathlib import Path
 
 import pygame as pg
@@ -30,7 +31,7 @@ from battery_quest.island.island_art import (
     wrap,
 )
 from battery_quest.island.island_check import draw_confirmation, draw_flow
-from battery_quest.island.island_circuit import SLOTS, Circuit, pin_holes, score
+from battery_quest.island.island_circuit import SLOTS, Circuit, module_holes, pin_holes, score
 from battery_quest.island.island_controls import draw_controls
 from battery_quest.island.island_drafts import Drafts
 from battery_quest.island.island_editor import BoardEditor
@@ -419,23 +420,28 @@ class Campaign(BoardEditor):
         self.restore_tips(probes)
 
     def place_all(self):
-        """Fit remaining parts into available slots on the visible board."""
+        """Fill open space without silently joining the player's existing terminals."""
         if not self.installing:
             return
         self.record()
         self.reset_tools()
+        used = {strip(h) for h in self.pins.values()}
+        used.update(strip(h) for wire in self.wires for h in wire)
+        presets = [self.page * SLOTS + j for j in (1, 4, 7, 10, 2, 9, 0, 5, 6, 11, 3, 8)]
         for i, slot in enumerate(self.slots):
             if slot is not None:
                 continue
-            for local in (1, 4, 7, 10, 2, 9, 0, 5, 6, 11, 3, 8):
-                candidate = self.page * SLOTS + local
-                if self.available(i, candidate):
+            part = self.level.modules[i]
+            for candidate in chain(presets, board.positions(part, self.page)):
+                contacts = {strip(h) for h in module_holes(part, candidate)}
+                if used.isdisjoint(contacts) and self.available(i, candidate):
                     self.slots[i] = candidate
+                    used.update(contacts)
                     break
         self.update()
         self.message = ""
         if self.installing:
-            self.message = "Leave two opposite slots free for the eight-pin chip, or add a board."
+            self.message = "No unused strips left. Place the remaining parts by hand or add a board."
 
     def put_back(self, i):
         """Return one part to the library, leaving its jumpers where they were placed."""
@@ -452,11 +458,13 @@ class Campaign(BoardEditor):
         i = self.moving
         if i is None:
             return
-        if len(self.level.modules[i].pins) == 8 and slot % SLOTS >= 6:
-            slot -= 6
+        if not board.in_bounds(self.level.modules[i], slot, self.pages):
+            self.message = "Keep all the pins in rows A–J."
+            self.alert = True
+            return
         blocked = self.occupying_part(i, slot)
         if blocked is not None:
-            self.message = "That spot is taken. Pick a green slot or press Esc."
+            self.message = "That spot is taken. Move to a clear spot or press Esc."
             self.alert = True
             part = self.level.modules[blocked]
             self.indicate(self.pins[part.pins[0]], f"The {part.label} is already using this space.")
@@ -540,7 +548,7 @@ class Campaign(BoardEditor):
     @property
     def rating(self):
         """Compute stars for this attempt from wire count and hints used."""
-        return score(len(self.wires), self.level.par, self.hints) if self.number else 0
+        return score(len(self.wires), self.circuit.effective_par, self.hints) if self.number else 0
 
     @property
     def live(self):
@@ -639,7 +647,7 @@ class Campaign(BoardEditor):
         if not self.ready:
             self.message = "The wiring works! " + self.probes[self.measured + 1].action + " to continue."
             return
-        if len(self.wires) > self.level.par:
+        if len(self.wires) > self.circuit.effective_par:
             self.mode = "confirm"
             return
         self.complete()
@@ -784,7 +792,14 @@ class Campaign(BoardEditor):
             elif self.mode == "sheet":
                 draw_datasheet(self)
             elif self.mode == "schematic":
-                schematic(self.c, self.level, self.back, self.now - self.schematic_started)
+                schematic(
+                    self.c,
+                    self.level,
+                    self.back,
+                    self.now - self.schematic_started,
+                    switch_open=self.schematic_open,
+                    toggle_switch=self.toggle_schematic_switch,
+                )
             else:
                 draw_controls(self)
         else:
@@ -1131,12 +1146,14 @@ class Campaign(BoardEditor):
                 center(c, "Use < and > to review hints", (1101, 483), 15, GOLD)
         if self.level.networks:
             if self.number == 3:
-                c.button(
-                    (956, 537, 290, 41),
-                    "Close switch" if self.switch_open else "Open switch",
-                    self.flip_switch,
-                )
-                center(c, "An open switch leaves a gap.", (1101, 607), 15, FOAM)
+                if "S1" in self.pins:
+                    state = "Open" if self.switch_open else "Closed"
+                    page = self.pins["S1"][1] + 1
+                    center(c, f"Switch on B{page}   •   {state}", (1101, 540), 17, MINT)
+                    center(c, "Click the switch to flip it.", (1101, 576), 16, WHITE)
+                    center(c, "Drag it to move it.", (1101, 605), 15, FOAM)
+                else:
+                    center(c, "Place the switch on the board.", (1101, 563), 16, FOAM)
             elif self.number == 5 or is_lab(self.number):
                 if self.tips is not None:
                     text = ("Red probe first", "Black probe next", "Red minus black")[len(self.tips)]
@@ -1245,8 +1262,14 @@ class Campaign(BoardEditor):
     def open_reference(self):
         """Show a schematic for passive circuits or the live truth table for logic."""
         self.schematic_started = self.now
+        self.schematic_open = False
         self.mode = "schematic" if self.level.networks else "table"
         self.c.targets.clear()
+
+    def toggle_schematic_switch(self):
+        """Restart the example current without changing the player's switch or trials."""
+        self.schematic_open = not self.schematic_open
+        self.schematic_started = self.now
 
     def draw_win(self):
         """Show the level result with options to advance, replay or return to the map."""
@@ -1261,7 +1284,7 @@ class Campaign(BoardEditor):
         note = "Perfect wiring!"
         if self.rating < 3:
             note = "Try fewer wires and no hints for three stars."
-            if len(self.wires) <= self.level.par:
+            if len(self.wires) <= self.circuit.effective_par:
                 note = "Try again without hints for three stars."
         if not self.number:
             note = "You're ready for the pier. Let's light our first LED."

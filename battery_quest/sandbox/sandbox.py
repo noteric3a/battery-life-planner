@@ -26,7 +26,7 @@ EXAMPLES = {
         ["switch", "r330", "red"],
         [1, 2, 4],
         (("+", "S1"), ("S2", "R1"), ("T1", "A1"), ("K1", "-")),
-        "Open the switch in Live inputs. Watch the LED turn off, then close it and run the circuit.",
+        "Click the switch on the board to turn the LED off. Click it again, then run the circuit.",
     ),
     "Two-button AND": (
         ["button", "button", "and", "r330", "green"],
@@ -297,7 +297,7 @@ class Sandbox(BoardEditor):
             if self.pending:
                 self.cancel_move()
             self.message = (
-                "Use the switch in Live inputs."
+                "Click the switch on the board to open or close it."
                 if key == "switch"
                 else "All available parts of that type are in use."
             )
@@ -320,9 +320,26 @@ class Sandbox(BoardEditor):
         if probes and len(probes) == 2:
             self.manual_reading = self.circuit.probe_dc(*probes)
 
-    def available(self, i, slot):
-        """Check whether a drop slot is empty or already belongs to the moving part."""
-        return slot is not None and (slot not in self.slots or self.slots.index(slot) == i)
+    def placement_part(self, i):
+        """Use the catalog footprint before a new part has an assigned instance ID."""
+        return CATALOG[self.pending] if self.pending and i == len(self.keys) else self.level.modules[i]
+
+    def preview_part(self):
+        """Show the pin names the player will get, preserving IDs on a compatible swap."""
+        if self.pending:
+            target = board.part_at(self, self.pointer)
+            if target in self.swap_targets():
+                number = self.ids[target]
+            else:
+                number = next_id(self.keys, self.ids, self.pending)
+            return make_level([self.pending], [number]).modules[0]
+
+    def drop_at(self, pos):
+        """Snap compatible replacements to the original pins anywhere on their body."""
+        target = board.part_at(self, pos)
+        if target in self.swap_targets():
+            return self.slots[target]
+        return super().drop_at(pos)
 
     def swap_targets(self):
         """Find installed parts whose pin layout matches the pending library part."""
@@ -333,7 +350,7 @@ class Sandbox(BoardEditor):
         return [
             i
             for i, key in enumerate(self.keys)
-            if self.slots[i] in board.slots(self.page)
+            if board.on_page(self.slots[i], self.page)
             and key != self.pending
             and CATALOG[key].pins == CATALOG[self.pending].pins
         ]
@@ -353,9 +370,9 @@ class Sandbox(BoardEditor):
             return
         if not self.available(i, slot):
             self.message = (
-                "Drop directly on a gold part to swap it, or use a green slot to add another."
+                "Drop on a gold part to replace it, or find an open spot."
                 if self.swap_targets()
-                else "That space is occupied. Pick a green slot or use + to add a board."
+                else "That space is occupied. Try a clear spot or use + to add a board."
             )
             self.alert = True
             return
@@ -518,7 +535,7 @@ class Sandbox(BoardEditor):
             pin, advice = branch
             self.indicate(self.pins[pin], advice)
             self.message = "Keep a resistor in series with the LED. It can go on either side."
-        elif not self.flow.wires:
+        elif not self.flow.active:
             if not self.keys:
                 self.message = "Choose parts on the right or open Examples to try a working circuit."
             elif self.switch_open and not self.bits:
@@ -577,7 +594,7 @@ class Sandbox(BoardEditor):
             return True
         if self.warn_unsafe_inputs(self.circuit) or self.warn_unsafe_inputs(closed, closing=True):
             return True
-        if self.flow.wires and not self.circuit.error:
+        if self.flow.active and not self.circuit.error:
             return False
         if closed.error and not self.circuit.error:
             self.alert = True
@@ -585,7 +602,7 @@ class Sandbox(BoardEditor):
             self.indicate(closed.fault_hole, "Check this connection before closing the switch.")
             return True
         if not closed.error and any("S1" in pair for pair in trace(closed).parts):
-            self.message = "The open switch breaks the path. Close it in Live inputs and run again."
+            self.message = "The open switch breaks the path. Close it on the board and run again."
             return True
         return False
 
@@ -743,9 +760,9 @@ class Sandbox(BoardEditor):
             if self.keys or self.wires:
                 tip = "Board 1 supplies 5 V and ground on its top rails. Click two contacts to wire them. Hover over a pin to see its voltage."
             if self.pending:
-                tip = "Choose a green space for the new part. Add more copies from the library or press Esc to cancel."
+                tip = "Move over the holes to preview the pins. Green fits, red overlaps. Click to place or press Esc."
                 if self.swap_targets():
-                    tip = "Use a green slot to add a part, or drop it on a gold outline to swap parts and keep the wires."
+                    tip = "Place the part where it fits, or drop it on a gold outline to swap it and keep the wires."
             if self.indication:
                 tip = self.indication[2]
             if (
@@ -759,9 +776,7 @@ class Sandbox(BoardEditor):
                 warning = self.save_error if self.needs_backup and not self.unsaved_edits else ""
                 wrap(c, warning or tip, (142, 88, 762, 52), 17, RED if warning else WHITE, 4)
         hover_target = board.target_at(self, self.pointer)
-        snapped = board.draw_board(
-            self, (), hover_target, inventory_hover=False, pending=CATALOG.get(self.pending)
-        )
+        snapped = board.draw_board(self, (), hover_target, inventory_hover=False, pending=self.preview_part())
         for i in self.swap_targets():
             rect = board.body(self, i)
             pg.draw.rect(
@@ -809,7 +824,7 @@ class Sandbox(BoardEditor):
             pins = [
                 m.pins[-1]
                 for m, slot in zip(self.level.modules, self.slots)
-                if m.op and slot in board.slots(self.page)
+                if m.op and board.on_page(slot, self.page)
             ]
             note = (
                 "Outputs    " + "    ".join(f"{p}={values.get(p, '?')}" for p in pins)

@@ -13,6 +13,24 @@ CLOCK_RISE = "#75efc3"
 CLOCK_CAPTURE = 0.45
 
 
+def draw_strip_flow(game, point):
+    """Light the clip between directly connected pins without drawing a fake jumper."""
+    flow = game.flow
+    for segment, stage in flow.strips.items():
+        start, end = segment
+        if start[1] != game.page:
+            continue
+        phase = flow.wire_progress(game.flow_phase, stage)
+        if phase < 0:
+            continue
+        color = PURPLE if segment in flow.output else CYAN if segment in flow.low else YELLOW
+        path = point(start), point(end)
+        head = pg.Vector2(path[0]).lerp(path[1], min(1, phase))
+        pg.draw.line(game.c.screen, OUTLINE[color], path[0], head, 6)
+        pg.draw.line(game.c.screen, color, path[0], head, 3)
+        pulse(game.c.screen, path, phase, color, steady=game.c.reduced_motion)
+
+
 def clock_wave(screen, box, age=None):
     """Show one clock cycle per Tick. Only the rising edge samples the inputs."""
     left, top, width, height = box

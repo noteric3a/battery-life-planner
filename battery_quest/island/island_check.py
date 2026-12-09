@@ -10,7 +10,7 @@ from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, spark
 
 def follow_page(flow, phase, current):
     """Follow a jumper across boards at the same instant its spark changes ends."""
-    pages = set()
+    pages = {a[1] for (a, _), stage in flow.strips.items() if stage == int(phase)}
     for (a, b), (source, stage) in flow.wires.items():
         if stage == int(phase):
             dest = b if source == a else a

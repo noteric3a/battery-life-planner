@@ -78,12 +78,17 @@ class IslandDragTests(unittest.TestCase):
         self.assertEqual(sandbox.manual_reading, "2.50 V")
 
     def test_passing_over_a_part_then_releasing_above_it_does_not_swap(self):
-        """Ignore an earlier hover when a part is dropped outside the destination."""
+        """Release on free holes above a resistor to add a second part without swapping."""
         sandbox = self.divider()
         before = sandbox.snapshot()
         self.press(card("r680").center)
         self.move(board.block(2).center)
         self.release((board.block(2).centerx, 272))
+        self.assertEqual(sandbox.keys, before["keys"] + ["r680"])
+        self.assertEqual(sandbox.slots, before["slots"] + [(0, 12, 0)])
+        self.assertEqual(sandbox.wires, before["wires"])
+        self.press((52, 642))
+        self.release((52, 642))
         self.assertEqual(sandbox.snapshot(), before)
 
     def test_lost_focus_cancels_campaign_drag_even_if_release_arrives_later(self):

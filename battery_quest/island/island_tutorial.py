@@ -1,6 +1,7 @@
 """Hands-on coaching for the dock. The player's board drives the next instruction."""
 
 from dataclasses import dataclass
+from itertools import chain
 from math import sin
 
 import pygame as pg
@@ -9,7 +10,6 @@ from battery_quest.common.console import GOLD, MINT, MUTED, WHITE
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, EDGE, GUIDE, SEA, SUN, shark, wrap
-from battery_quest.island.island_circuit import SLOTS
 
 
 @dataclass(frozen=True)
@@ -83,9 +83,9 @@ class DockGuide:
             why = "Adding a board is an edit too. The parts on your other boards stay in place."
         elif self.g.installing or None in slots:
             action = "put the part back where it was" if redo else "lift the last part"
-            why = "Undo lifts the last part you placed. Redo puts it back in the same slot."
+            why = "Undo lifts the last part you placed. Redo returns it to the same holes."
         else:
-            action = "repeat the move" if redo else "move the part back to its previous slot"
+            action = "repeat the move" if redo else "move the part back to its old holes"
             why = "You can try a new layout and undo the move if you prefer the old one."
         button = "Redo" if redo else "Undo"
         return Step(
@@ -106,6 +106,14 @@ class DockGuide:
             self.traced = True
         self.practiced = True
 
+    def shared_pins(self):
+        """Find a direct resistor-to-LED connection made by placement alone."""
+        pins = self.g.pins
+        for end in ("R1", "R2"):
+            for leg in ("A", "K"):
+                if strip(pins[end]) == strip(pins[leg]):
+                    return end, leg
+
     def inspect(self, pos) -> bool:
         """Report a newly completed trace so a hover-only step can be saved."""
         g = self.g
@@ -119,13 +127,15 @@ class DockGuide:
         ):
             return False
         h = board.contact(pos, g.page)
-        if h and board.part_at(g, pos) is None and strip(h) == strip(g.pins["R1"]):
+        shared = self.shared_pins()
+        target = g.pins[shared[0] if shared else "R1"]
+        if h and board.part_at(g, pos) is None and strip(h) == strip(target):
             self.traced = True
             return True
         return False
 
     def placement(self, i):
-        """Guide selection or placement of the next LED or resistor in a free bay."""
+        """Show one optional placement and follow the preview at any valid drop point."""
         g = self.g
         part = g.level.modules[i]
         name = "red LED" if part.led else "330 Ω resistor"
@@ -145,27 +155,27 @@ class DockGuide:
                 board.card(g, i),
             )
         placed = g.slots[i] is not None
-        candidates = (g.page * SLOTS + local for local in (1, 4, 7, 10))
-        choice = next(slot for slot in candidates if g.available(i, slot) and slot != g.slots[i])
-        if not g.view.crop.contains(board.block(choice)):
-            choice = next(
-                (
-                    s
-                    for s in board.slots(g.page)
-                    if s not in g.slots and g.view.crop.contains(board.block(s))
-                ),
-                choice,
-            )
-        hover = board.slot_at(g.pointer, g.page, True)
+        hover = g.drop_at(g.pointer)
+        focus = None
         if g.available(i, hover):
-            choice = hover
+            focus = board.block(hover)
+        elif not board.BOARD.collidepoint(g.pointer):
+            # Give beginners one example without restricting the rest of the board.
+            for slot in chain(board.slots(g.page), board.positions(part, g.page)):
+                rect = board.block(slot)
+                if slot != g.slots[i] and g.view.crop.contains(rect) and g.available(i, slot):
+                    focus = rect
+                    break
+        action = f"Drop the {name} on free holes. Right-click to cancel."
+        if focus and hover is None:
+            action = f"Try the gold outline or choose any free spot for the {name}. Right-click to cancel."
         return Step(
             number,
             "Move a part" if placed else "Place a part",
-            f"Drop the {name} on a green slot or click one to place it. Right-click the board to cancel.",
+            action,
             why,
-            "Pick up a part by its body. Right-click to return it to the library. Wires stay in their original holes.",
-            board.block(choice),
+            "Drag a part by its body. Right-click it to return it to the library. Wires stay in their holes.",
+            focus,
         )
 
     def next_step(self):
@@ -197,16 +207,21 @@ class DockGuide:
                 pg.Rect(940, 649, 322, 48),
             )
         if not g.wires and not g.start and not self.traced:
-            pin = g.pins["R1"]
-            if pin[1] != g.page:
-                return self.change_board("R1", 4)
+            shared = self.shared_pins()
+            pin = shared[0] if shared else "R1"
+            if g.pins[pin][1] != g.page:
+                return self.change_board(pin, 4)
             return Step(
                 4,
                 "Find a strip",
-                "Hover over R1 or a gold ring in its column. Watch the connected holes turn green.",
-                "One metal clip joins five holes. The center gap separates the top and bottom clips, even at the same number.",
-                "Move the part by its body. Wire to a round pin or an exposed hole on the same strip.",
-                pin="R1",
+                f"Hover over {pin} or a gold ring in its column. Watch the connected holes turn green.",
+                (
+                    f"{pin} and {shared[1]} share a strip. The metal clip already joins them, so skip that wire."
+                    if shared
+                    else "One clip joins five holes. The center gap separates the top and bottom clips."
+                ),
+                "Wire to a round pin or an exposed hole on the same strip.",
+                pin=pin,
             )
         return self.wiring()
 
@@ -240,7 +255,17 @@ class DockGuide:
         """Guide one missing connection at a time from either end of the jumper."""
         g = self.g
         missing = missing_pairs(g)
+        shared = self.shared_pins()
         if not missing:
+            if shared and not g.circuit.short:
+                end, leg = shared
+                return Step(
+                    5,
+                    "Check a strip",
+                    "Undo the last edit, or move the LED to unused columns and check the wires.",
+                    f"{end} and {leg} share a strip. Moving the LED can separate them. Wires stay in their holes.",
+                    "Right-click a wrong wire to remove it. Drag the LED by its body to move it.",
+                )
             return Step(
                 5,
                 "Trace a fault",
@@ -277,9 +302,11 @@ class DockGuide:
             why = "The top red rail on B1 supplies power. Its holes are connected, so any hole on that rail works."
         if "-" in pair:
             why = "The blue rail at the top is the return. Power needs a way back for current to flow."
+        if shared:
+            why = f"{shared[0]} and {shared[1]} already share a strip. You only need to wire the two free ends to the top rails."
         return Step(
             5,
-            f"Wire {4 - len(missing)} of 3",
+            "Next wire",
             action,
             why,
             f"Click {origin} and then {dest}. Choose a color or leave Auto on. Right-click to cancel a loose wire.",
@@ -296,7 +323,7 @@ def draw_objective(g, step):
         c.box((35 + 22 * i, 122, 18, 6), MINT if i < step.number else EDGE)
     action = step.action
     if g.indication and g.moving is not None:
-        action = "That slot is taken. Click another green slot or right-click the board to cancel."
+        action = "That spot is taken. Try other holes or right-click the board to cancel."
     elif g.indication and g.start:
         if step.pin:
             action += " Right-click the board to cancel."

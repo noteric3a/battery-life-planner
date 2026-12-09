@@ -9,7 +9,6 @@ from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_check import follow_page
-from battery_quest.island.island_circuit import SLOTS
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_view import BoardView
 
@@ -18,15 +17,25 @@ class BoardEditor:
     """Handle part placement, wire gestures and editing history on the game board."""
 
     drawn_mode = None
+    drag_threshold_sq = 5**2
 
     def __init__(self):
         """Initialize the board viewport, editing tools and transient feedback state."""
         self.view = BoardView()
         self.pointer = (-1, -1)
         self.drew_meter = False
+        self.switch_press = None
 
     def accept_event(self, event):
         """Ignore clicks through a closing dialog and abandon interrupted drags."""
+        if self.switch_press is not None and (
+            self.mode != "play"
+            or event.type in (pg.WINDOWFOCUSLOST, pg.WINDOWLEAVE, pg.MOUSEBUTTONDOWN, pg.KEYDOWN)
+            or (event.type == pg.MOUSEMOTION and not getattr(event, "buttons", (1,))[0])
+        ):
+            self.drag = self.switch_press = None
+            if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                return False
         if event.type == pg.MOUSEBUTTONDOWN and self.mode != self.drawn_mode:
             return False
         if self.mode != "play":
@@ -45,6 +54,15 @@ class BoardEditor:
         if handled:
             return False
         if self.drag is None:
+            return True
+        if self.switch_press is not None and event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONUP):
+            # Remember a drag even if it circles back to the switch before release.
+            if pg.Vector2(self.drag).distance_squared_to(self.pointer) > self.drag_threshold_sq:
+                i, origin = self.switch_press, self.drag
+                self.drag = self.switch_press = None
+                if self.tips is None:
+                    self.pick_part(i)
+                    self.drag = origin
             return True
         # A release outside the window can be lost. A click-to-place
         # selection has no physical drag and survives moving the mouse.
@@ -73,7 +91,7 @@ class BoardEditor:
         self.tips = None
         self.cancel_tip()
         self.manual_reading = None
-        self.drag = None
+        self.drag = self.switch_press = None
         self.message = ""
         self.alert = False
         self.indication = None
@@ -101,7 +119,7 @@ class BoardEditor:
         if page != self.page:
             self.view.reset()
         self.page = page
-        self.drag = self.selected = None
+        self.drag = self.switch_press = self.selected = None
         self.message = (
             "The extra board has independent rails. Wire between boards using the arrows." if page else ""
         )
@@ -175,12 +193,14 @@ class BoardEditor:
         wire = self.circuit.fault_wire
         if wire:
             advice = "Follow the outlined wire. You can remove it and use Undo to put it back."
+        elif self.circuit.short and "switch" not in self.circuit.short.lower():
+            advice = "These outputs share a strip. Move one part to a different column."
         elif self.circuit.short:
             advice = "The switch joins two power sources. Check the wires on both sides of it."
         elif bare:
             advice = "Put a resistor in series on either side of the LED."
         elif self.installing:
-            advice = "Pick the marked part, then click a green slot to place it."
+            advice = "Pick the marked part, then click a free spot on the board."
         else:
             advice = "Hover over the marked pin to trace its connections. Check again after your edit."
         self.indicate(self.circuit.fault_hole, advice, wire=wire)
@@ -191,24 +211,24 @@ class BoardEditor:
         if self.mode == "play" and self.indication and self.alert:
             return self.marked_wire
 
-    def footprint(self, i, slot):
-        """List the bays occupied by a part, including both sides of a wide chip."""
-        if len(self.level.modules[i].pins) == 8:
-            return {slot, slot + 6}
-        return {slot}
+    def placement_part(self, i):
+        """Resolve the part being moved, including a library part when adding in free play."""
+        return self.level.modules[i]
+
+    def drop_at(self, pos):
+        """Use one snap rule for pointer previews, card clicks and drag releases."""
+        return board.slot_at(pos, self.page, self.placement_part(self.moving))
 
     def occupying_part(self, i, slot):
-        """Find another component that would overlap the proposed placement."""
-        footprint = self.footprint(i, slot)
-        for j, other in enumerate(self.slots):
-            if j != i and other is not None and footprint & self.footprint(j, other):
-                return j
+        """Find another component whose contacts or body would overlap this one."""
+        return board.obstruction(self.placement_part(i), slot, self.level.modules, self.slots, i)
 
     def available(self, i, slot):
-        """Check bay bounds and clearance for the entire component footprint."""
-        if slot is None or (len(self.level.modules[i].pins) == 8 and slot % SLOTS >= 6):
-            return False
-        return self.occupying_part(i, slot) is None
+        """Allow any position with enough room for the case and all of its contacts."""
+        return (
+            board.in_bounds(self.placement_part(i), slot, self.pages)
+            and self.occupying_part(i, slot) is None
+        )
 
     def pick_part(self, i):
         """Start moving a part and reveal a possible landing spot."""
@@ -223,20 +243,23 @@ class BoardEditor:
         crop = self.view.crop
         if crop == board.BOARD:
             return
-        choices = [
-            board.block(s)
-            for s in board.slots(self.page)
-            if s not in self.slots and self.available(self.moving, s)
-        ]
-        choices.extend(board.body(self, i) for i in swaps)
-        if choices and not any(crop.contains(rect) for rect in choices):
+        choices = [board.body(self, i) for i in swaps]
+        if any(crop.contains(rect) for rect in choices):
+            return
+        part = self.placement_part(self.moving)
+        for slot in board.positions(part, self.page):
+            rect = board.block(slot)
+            if slot not in self.slots and self.available(self.moving, slot):
+                if crop.contains(rect):
+                    return
+                choices.append(rect)
+        if choices:
             center = pg.Vector2(crop.center)
             self.view.reveal_area(min(choices, key=lambda rect: center.distance_squared_to(rect.center)))
 
     def place_in_view(self, slot):
         """Move the component and update the pointer after adjusting the view."""
-        # The drop zone extends past the green label. Keep the actual result
-        # visible even when the player pans or zooms after picking a card.
+        # Include both the case and its pins even when dropping at the viewport edge.
         i = self.moving
         self.relocate(slot)
         if self.moving is None:
@@ -263,7 +286,7 @@ class BoardEditor:
     def start_flow(self, sample_time=0):
         """Build the current trace and begin following it across board pages."""
         self.flow = trace(self.circuit, self.live, time=sample_time)
-        if not self.flow.wires:
+        if not self.flow.active:
             self.resolve_check()
             return
         self.mode = "flow"
@@ -368,6 +391,19 @@ class BoardEditor:
         ):
             self.toggle(pin)
             return
+        i = board.part_at(self, pos)
+        if (
+            button == 1
+            and i is not None
+            and self.level.modules[i].label == "Closed switch"
+            and not self.start
+            and self.moving is None
+            and self.moving_tip is None
+            and not board.target_at(self, pos)[1]
+        ):
+            # Delay the action until release so moving the switch never changes its state.
+            self.switch_press, self.drag = i, pos
+            return
         if self.tips is not None:
             h = board.contact(pos, self.page)
             if button == 3:
@@ -375,7 +411,7 @@ class BoardEditor:
                     self.cancel_tip()
                 else:
                     self.clear_tips()
-            elif board.part_at(self, pos) is not None:
+            elif i is not None:
                 self.tip_warning = (
                     "Touch a round pin or an exposed hole in its strip. The body is insulated."
                 )
@@ -384,7 +420,6 @@ class BoardEditor:
             else:
                 self.tip_warning = "Click a hole or a round pin to place the probe."
             return
-        i = board.part_at(self, pos)
         if button == 3:
             if self.start or self.moving is not None:
                 self.cancel_move()
@@ -394,9 +429,12 @@ class BoardEditor:
                 self.remove(board.wire_at(self, pos))
             return
         if self.moving is not None:
-            slot = board.slot_at(pos, self.page, True)
+            slot = self.drop_at(pos)
             if slot is not None:
                 self.place_in_view(slot)
+            else:
+                self.alert = True
+                self.message = "Place parts in rows A–J. Use the rails for power wires."
             return
         h, wire = board.target_at(self, pos)
         if wire:
@@ -489,11 +527,11 @@ class BoardEditor:
                 here = next(h for h in self.selected if h[1] == self.page)
                 status = f"Selected at {board.address(here)}. Click its number to follow the wire. Esc deselects."
         if self.moving is not None:
-            status = "Choose a green slot. Wires stay put. Right-click the board or press Esc to cancel."
+            status = "Move over the holes. Green means it fits. Click to place or Esc to cancel."
         if self.alert and self.message:
             status = self.message
         if self.installing and not (self.message or self.start or self.selected or self.moving is not None):
-            status = "Choose a card in the Parts library. A green slot shows where a part fits."
+            status = "Pick a part from the library and place it on any free spot."
             if self.dock:
                 status = "Hover over a part to see its pins. Open Controls for an illustrated guide."
         if not self.alert and not self.start and not self.selected and self.moving is None:
@@ -545,6 +583,12 @@ class BoardEditor:
             status = f"Button {pin} is {state}. Shift-click to {action} it."
             if self.tips is None:
                 status += " Drag to move the part."
+        elif not self.start and self.moving is None and self.moving_tip is None and not hover_target[1]:
+            i = board.part_at(self, self.pointer)
+            if i is not None and self.level.modules[i].label == "Closed switch":
+                status = "Switch open. Click to close." if self.switch_open else "Switch closed. Click to open."
+                if self.tips is None:
+                    status += " Drag to move it."
         c.box((18, 675, 905, 40), SEA, EDGE)
         width = 704
         if wire := self.wire_marker or self.selected:
@@ -577,12 +621,25 @@ class BoardEditor:
             self.check()
 
     def drop_part(self):
-        """Finish a drag once the pointer has moved beyond the click threshold."""
-        if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(self.pointer) > 5**2:
-            slot = board.slot_at(self.pointer, self.page, True)
+        """Toggle a clicked switch or finish a drag beyond the click threshold."""
+        if self.switch_press is not None:
+            i = self.switch_press
+            self.drag = self.switch_press = None
+            if board.part_at(self, self.pointer) == i:
+                self.flip_switch()
+            return
+        if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(self.pointer) > self.drag_threshold_sq:
+            slot = self.drop_at(self.pointer)
             if slot is None:
                 self.cancel_move()
-                self.message = "Move canceled. Drop a part on a green slot or right-click it to remove it."
+                self.message = "Move canceled. Drop over the terminal holes or right-click a part to remove it."
             else:
                 self.place_in_view(slot)
+        elif (
+            self.moving is not None
+            and board.part_at(self, self.pointer) == self.moving
+            and self.level.modules[self.moving].label == "Closed switch"
+        ):
+            # Returning a dragged switch to its origin should also end the gesture.
+            self.cancel_move()
         self.drag = None

@@ -18,11 +18,18 @@ class Flow:
     output: set = field(default_factory=set)  # op-amp output, feedback and load
     leds: dict = field(default_factory=dict)  # anode name -> stage reached
     low: set = field(default_factory=set)  # logic-zero signals, distinct from load current
+    strips: dict = field(default_factory=dict)  # (from hole, to hole) -> stage along one metal clip
+
+    @property
+    def active(self):
+        """Include signals that travel between parts without any visible jumper."""
+        return bool(self.wires or self.parts or self.strips)
 
     @property
     def stages(self):
-        """Count the playback intervals needed to reach the last scheduled wire."""
-        return 1 + max((stage for _, stage in self.wires.values()), default=0)
+        """Allow one interval for each successive jumper or direct strip connection."""
+        last_wire = max((stage for _, stage in self.wires.values()), default=0)
+        return 1 + max(last_wire, max(self.strips.values(), default=0))
 
     def wire_progress(self, phase, stage):
         """Scale jumper travel to leave time for the following component animation."""
@@ -129,13 +136,30 @@ def trace(circuit, live=None, *, time=0.0):
         links[right].append((left, None, (b, a)))
 
     def carry(a, b, stage, low=False, output=False):
-        """Schedule the jumper segments between two pins and return their arrival stage."""
+        """Schedule travel between two pins, including a shared strip with no jumper."""
+
+        def cross_strip(first, last, arrival):
+            """Show adjacent pins passing a signal through the breadboard's metal clip."""
+            if first is None or first == last:
+                return arrival
+            segment = circuit.pins[first], circuit.pins[last]
+            flow.strips[segment] = min(flow.strips.get(segment, arrival), arrival)
+            if low:
+                flow.low.add(segment)
+            if output:
+                flow.output.add(segment)
+            return arrival + 1
+
         start, end = strip(circuit.pins[a]), strip(circuit.pins[b])
+        direct_from = a
         for wire, hole in _route(links, start, end):
             if wire is None:
                 # An internal contact crosses a part, consuming no extra jumper.
+                stage = cross_strip(direct_from, hole[0], stage)
                 flow.parts[hole] = min(flow.parts.get(hole, stage), stage)
+                direct_from = hole[1]
                 continue
+            direct_from = None
             if wire not in flow.wires or stage < flow.wires[wire][1]:
                 flow.wires[wire] = hole, stage
             if low:
@@ -143,7 +167,7 @@ def trace(circuit, live=None, *, time=0.0):
             if output:
                 flow.output.add(wire)
             stage += 1
-        return stage
+        return cross_strip(direct_from, b, stage)
 
     reading = live or (circuit.rows[0] if circuit.rows else circuit)
     lit = reading.lit - reading.unprotected

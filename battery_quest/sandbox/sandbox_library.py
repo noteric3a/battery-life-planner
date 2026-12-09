@@ -21,7 +21,6 @@ ROWS = (
     ("nand", "nor"),
 )
 DATASHEETS = pg.Rect(1124, 22, 124, 32)
-SWITCH = pg.Rect(954, 649, 294, 35)
 TRUTH = pg.Rect(1101, 561, 147, 31)
 RUN = pg.Rect(940, 714, 322, 54)
 PROBE_LED = pg.Rect(954, 649, 294, 35)
@@ -34,7 +33,7 @@ NOTES = {
     "r330": "Try this in series with an LED. It can go before or after the LED.",
     "r680": "Two 680 Ω resistors in parallel have a combined resistance of 340 Ω.",
     "r1000": "1 kΩ means 1,000 ohms. Resistors in series add together.",
-    "switch": "A closed switch joins its two pins. Open it below to break the path.",
+    "switch": "A closed switch joins its two pins. Click it on the board to open the path.",
     "button": "Shift-click a button on the board to hold it at 1. Shift-click again to release it to 0.",
     "not": "NOT flips one input. A 0 becomes 1 and a 1 becomes 0.",
     "and": "AND outputs 1 only when both of its inputs are 1.",
@@ -165,7 +164,7 @@ def draw_library(g):
         note = "Gates have built-in power. Wire the X and Y inputs (just X for NOT). O sends the result."
     elif "switch" in g.keys:
         title = "Try a switch"
-        note = "Put the switch in series with a light. Open it below to turn the light off."
+        note = "Put the switch in series with a light. Click the switch to turn the light off."
     else:
         title, note = (
             "Light an LED",
@@ -215,11 +214,12 @@ def draw_library(g):
         if not g.bits:
             c.text("Add a button to send 0 or 1.", 954, 609, 15, FOAM)
         if "switch" in g.keys:
+            state = "open" if g.switch_open else "closed"
+            page = g.pins["S1"][1] + 1
+            note = f"Switch {state} on B{page}."
             if playing:
-                caption = "Open    •    Close switch" if g.switch_open else "Closed    •    Open switch"
-                c.button(SWITCH, caption, g.flip_switch)
-            else:
-                center(c, "Switch open" if g.switch_open else "Switch closed", SWITCH.center, 16, MUTED)
+                note += " Click it to flip."
+            center(c, note, (1101, 667), 15, FOAM)
         elif warning:
             c.text("Check the highlighted pin first.", 954, 657, 15, GOLD)
         else:

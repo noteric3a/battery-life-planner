@@ -32,12 +32,21 @@ def part_name(part):
     return "switch" if part.label == "Closed switch" else part.label
 
 
-SLOTS = 12
+SLOTS = 12  # Original preset IDs per board, retained for saves and example layouts.
 
 
 def bay(slot):
-    """Six independent five-column bays in each bank."""
+    """Resolve either a free placement or an original preset to its pin-row anchor."""
+    if not isinstance(slot, int):
+        return tuple(slot)
     return slot // SLOTS, 2 + 5 * (slot % 6), 3 if slot % SLOTS < 6 else 6
+
+
+def placement(page, column, row):
+    """Keep old positions stable when a part returns to a preset's exact holes."""
+    if row in (3, 6) and column % 5 == 2:
+        return page * SLOTS + column // 5 + (6 if row == 6 else 0)
+    return page, column, row
 
 
 def module_holes(module, slot):
@@ -121,13 +130,37 @@ class Circuit:
             self.fault_hole = pins[min(self.bare_leds)]
             self.fault_wire = None
 
+    @property
+    def effective_par(self):
+        """Count only the jumpers needed to join distinct occupied strips in each valid net."""
+        if self.error or self.bare_leds:
+            return self.lesson.par
+        # A net spanning n strips needs n - 1 jumpers. Spare holes used to
+        # detour a wire do not increase the minimum for the player's layout.
+        strips = defaultdict(set)
+        for pin, node in self.nodes.items():
+            strips[node].add(strip(self.pins[pin]))
+        required = sum(len(group) - 1 for group in strips.values())
+        return min(self.lesson.par, required)
+
     def conflicting_lead(self, layouts):
         """Find the first jumper that makes every candidate pin grouping impossible.
 
         Replay the player's leads in order. One named terminal per joined strip
         suffices because the surviving layouts already agree on earlier joins.
         """
-        terminal = {strip(self.pins[p]): p for p in layouts[0]}
+        # Parts on one clip are joined before the first jumper is placed.
+        # Eliminate incompatible plans before choosing a representative pin.
+        terminal = {}
+        for pin in layouts[0]:
+            group = strip(self.pins[pin])
+            if group in terminal:
+                other = terminal[group]
+                layouts = [layout for layout in layouts if layout[pin] == layout[other]]
+                if not layouts:
+                    return self.pins[pin]
+            else:
+                terminal[group] = pin
         links = Connections()
         contacts = ((self.pins[x], self.pins[y]) for x, y in self.contacts)
         for index, (a, b) in enumerate(chain(self.wires, contacts)):
@@ -389,6 +422,8 @@ class Circuit:
         )
         if self.fault_hole is None:
             return "Check for pins that share a strip but need separate connections."
+        if self.fault_wire is None:
+            return "These pins share a strip. Move one part to a different column to separate them."
         return self.join_error(set(self.probe(self.fault_hole)))
 
     def join_error(self, joined):

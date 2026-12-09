@@ -3,7 +3,8 @@
 import json
 
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
-from battery_quest.island.island_circuit import SLOTS
+from battery_quest.island import island_board as board
+from battery_quest.island.island_circuit import placement
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from battery_quest.island.island_meter import PROBES
 from battery_quest.island.island_progress import write_progress
@@ -20,18 +21,19 @@ def valid_slots(level, slots, pages):
     """Check that a saved layout fits the lesson's parts and allowed board space."""
     if not isinstance(slots, list) or len(slots) != len(level.modules):
         return False
-    used = set()
-    for part, slot in zip(level.modules, slots):
+    for i, (part, slot) in enumerate(zip(level.modules, slots)):
         if slot is None:
             continue
-        if not index(slot, pages * SLOTS) or slot in used:
+        if not board.in_bounds(part, slot, pages):
             return False
-        used.add(slot)
-        if len(part.pins) == 8:
-            if slot % SLOTS >= 6 or slot + 6 in used:
-                return False
-            used.add(slot + 6)
+        if board.obstruction(part, slot, level.modules, slots[:i]) is not None:
+            return False
     return True
+
+
+def restore_slots(slots):
+    """Recover immutable coordinates from JSON while keeping legacy preset IDs intact."""
+    return [placement(*s) if isinstance(s, (list, tuple)) else s for s in slots]
 
 
 def valid_progress(i, data):
@@ -143,7 +145,7 @@ def restore_practice(g, data):
     if not valid_slots(g.level, slots, pages) or (None in slots if redo else g.installing):
         return
     history = g.future if redo else g.past
-    history.append(({}, slots.copy(), pages, page, None))
+    history.append(({}, restore_slots(slots), pages, page, None))
 
 
 class Drafts:
@@ -201,7 +203,7 @@ class Drafts:
         if not data:
             return False
         g.pages, g.page = data["pages"], data["page"]
-        g.slots = data["slots"].copy()
+        g.slots = restore_slots(data["slots"])
         g.wires = {normalized_wire(tuple(a), tuple(b)): color for a, b, color in data["wires"]}
         if data["repair"]:
             g.repair = REPAIRS[g.number - FIRST_LAB]

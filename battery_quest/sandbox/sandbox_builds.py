@@ -42,7 +42,7 @@ def preview(state):
         for pt in (path[0], path[-1]):
             pg.draw.circle(image, color, pt, 10)
     for slot, part in zip(state["slots"], level.modules):
-        if slot in board.slots(page):
+        if board.on_page(slot, page):
             if part.is_chip:
                 points = [board.point(pins[p]) for p in part.pins]
                 rect = board.chip_body(points).move(-dx, -dy)
@@ -50,7 +50,7 @@ def preview(state):
                 draw_chip(image, part, contacts, rect, bool(icon_state(view, part)[0]))
                 continue
             sprite = icon(view, part, scale=2)
-            rect = board.block(slot).move(-dx, -dy)
+            rect = board.part_body(part, slot).move(-dx, -dy)
             if part.led and view.is_lit(part.pins[0]):
                 pg.draw.circle(image, SUN, rect.center, 29)
             image.blit(sprite, sprite.get_rect(center=rect.center))

@@ -6,7 +6,7 @@ from math import cos, hypot, pi, sin
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, MUTED, WHITE, font
+from battery_quest.common.console import GOLD, MINT, MUTED, WHITE, font
 from battery_quest.island.island_pulse import YELLOW, pulse
 from battery_quest.island.island_route import ROUTES, display_number, is_lab
 from battery_quest.paths import ASSETS
@@ -322,7 +322,7 @@ def ferry(c, action, unlocked, t):
     c.targets.append((pg.Rect(rect.x, y - 40, rect.w, 89), action))
 
 
-def schematic(c, lesson, back, time=0):
+def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None):
     """Draw one valid topology from the passive lesson's actual junctions."""
     c.box((230, 140, 820, 510), SEA, FOAM)
     c.text("Circuit schematic", 263, 175, 20, SUN, True)
@@ -341,7 +341,12 @@ def schematic(c, lesson, back, time=0):
     stages = 2 if twin else len(groups) - 1
     phase = (time / 1.45) % (stages + 0.35)
     legend = "Yellow follows current from + to − through each part."
-    if twin or any(len(group) > 2 and "M" not in group for group in groups):
+    if "S1" in nodes and toggle_switch:
+        legend = (
+            "The gap stops current. Click the switch to close it."
+            if switch_open else "Click the switch to break the path and turn off the LED."
+        )
+    elif twin or any(len(group) > 2 and "M" not in group for group in groups):
         legend = "Current splits at the fork, then rejoins on its way to −."
     elif "M" in nodes:
         legend = "The meter reads voltage at M without drawing current."
@@ -402,11 +407,17 @@ def schematic(c, lesson, back, time=0):
                 interior = tuple((mid - 30 + 10 * k, row + 12 * (-1) ** k) for k in range(7))
                 line(incoming[-1], *interior, outgoing[0])
             elif "switch" in m.label:
-                line((mid - 40, row), (mid + 40, row))
+                tip = (mid + 19, row - 24) if switch_open else (mid + 25, row)
+                line((mid - 40, row), (mid - 25, row), tip)
+                line((mid + 25, row), (mid + 40, row))
+                if toggle_switch:
+                    lever = pg.Rect(mid - 34, row - 34, 68, 52)
+                    pg.draw.rect(c.screen, MINT, lever, 2, border_radius=5)
+                    c.targets.append((lever, toggle_switch))
                 for dx in (-25, 25):
                     pg.draw.circle(c.screen, GOLD, (mid + dx, row), 6)
             else:
-                on = c.reduced_motion or progress >= 0.5
+                on = not switch_open and (c.reduced_motion or progress >= 0.5)
                 color = "#62f59c" if m.profile.art == "green_led" else "#ff796d"
                 if on:
                     glow = pg.Surface((72, 72), pg.SRCALPHA)
@@ -423,7 +434,8 @@ def schematic(c, lesson, back, time=0):
                 line((mid + 14, row), (mid + 40, row))
                 for dx in (-8, 5):
                     line((mid + dx, row - 16), (mid + dx + 10, row - 26), (mid + dx + 10, row - 21))
-            center(c, m.label, (mid, row + 42), 15, WHITE)
+            label = "Open switch" if switch_open and "switch" in m.label else m.label
+            center(c, label, (mid, row + 42), 15, WHITE)
             for dx, pin in zip((-45, 45), m.pins):
                 center(c, pin, (mid + dx, row - 25), 15, SUN)
             if a and not twin and len(groups[a]) == 2:
@@ -438,6 +450,7 @@ def schematic(c, lesson, back, time=0):
         pg.draw.circle(c.screen, DEEP, (x, y + 84), 20)
         center(c, "M", (x, y + 84), 17, GOLD)
         junction(x)
-    for path, progress, spans in traces:
-        pulse(c.screen, path, progress, steady=c.reduced_motion, resistors=spans)
+    if not switch_open:
+        for path, progress, spans in traces:
+            pulse(c.screen, path, progress, steady=c.reduced_motion, resistors=spans)
     wrap(c, lesson.hints[1], (265, 552, 745, 70), 17, WHITE)

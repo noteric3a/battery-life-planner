@@ -98,6 +98,15 @@ class CampaignChecks(unittest.TestCase):
                 self.click(point(h))
             self.assertIn(wire, self.g.wires)
 
+    def click_switch(self, game):
+        """Find the physical switch, changing boards through the page arrows if needed."""
+        page = game.pins["S1"][1]
+        for _ in range(abs(page - game.page)):
+            self.click((753 if page < game.page else 860, 642))
+        self.assertEqual(game.page, page)
+        i = next(j for j, part in enumerate(game.level.modules) if "S1" in part.pins)
+        self.click(game.view.screen(island_board.body(game, i).center))
+
     def demonstrate(self):
         """Perform the required switch patterns and clock edges in order."""
         g = self.g
@@ -105,7 +114,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.stage, stage)
             self.assertFalse(g.ready)
             if g.number == 3:
-                self.click((1100, 550))
+                self.click_switch(g)
             else:
                 for j, (k, value) in enumerate(g.bits.items()):
                     if k.startswith("Q") or pattern[j] == "-" or str(value) == pattern[j]:
@@ -756,18 +765,23 @@ class CampaignChecks(unittest.TestCase):
         self.click(sandbox_library.card("red").center)
         zoom_to_rail()
         self.assertFalse(s.view.crop.colliderect(block(1)))
-        self.click((575, 510))  # In the drop zone above the offscreen label.
-        self.assertEqual(s.slots, [1])
+        self.click((575, 510))  # Place on the visible upper rows, away from any preset.
+        self.assertEqual(s.slots, [(0, 6, 0)])
         self.assertTrue(s.view.crop.contains(island_board.body(s, 0)))
+        for pin in s.level.modules[0].pins:
+            self.assertTrue(s.view.crop.collidepoint(point(s.pins[pin])))
         before = s.view.crop.copy()
         self.click(sandbox_library.card("blue").center)
         self.assertEqual(s.view.crop, before)  # A visible swap target is enough.
-        self.click(s.view.screen(block(1).center))
+        self.click(s.view.screen(island_board.body(s, 0).center))
         self.assertEqual(s.keys, ["blue"])
         self.click((831, 694))
         zoom_to_rail()
         self.click(sandbox_library.card("r330").center)
-        self.assertTrue(any(s.view.crop.contains(block(j)) for j in range(12) if j != 1))
+        self.assertTrue(any(
+            s.view.crop.contains(block(slot)) and s.available(s.moving, slot)
+            for slot in island_board.positions(s.placement_part(s.moving), s.page)
+        ))
         self.assertEqual(s.view.zoom, 3.5)
 
     def test_placing_an_amplifier_at_max_zoom_keeps_both_pin_rows_readable(self):
@@ -1455,7 +1469,7 @@ class CampaignChecks(unittest.TestCase):
         s = self.open_sandbox()
         for key, controls in (
             ("button", (sandbox_library.button_rect(0), sandbox_library.TRUTH)),
-            ("switch", (sandbox_library.SWITCH,)),
+            ("switch", (block(2),)),
         ):
             self.click(sandbox_library.card(key).center)
             self.click(block(2).center)
@@ -1727,7 +1741,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.keys, ["r330", "r330"])
         self.click((610, 34))
         self.click((800, 258))
-        self.click(sandbox_library.SWITCH.center)
+        self.click_switch(s)
         self.click((53, 642))
         self.click((610, 34))
         self.click((800, 258))
@@ -1973,9 +1987,9 @@ class CampaignChecks(unittest.TestCase):
         self.click((565, 34))
         self.click((810, 258))
         self.assertTrue(s.is_lit("A1"))
-        self.click(sandbox_library.SWITCH.center)
+        self.click_switch(s)
         self.assertFalse(s.is_lit("A1"))
-        self.click(sandbox_library.SWITCH.center)
+        self.click_switch(s)
         self.click(sandbox_library.RUN.center)
         self.assertEqual(s.mode, "flow")
         self.assertFalse(s.is_lit("A1"))
@@ -2187,7 +2201,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.tips, [s.pins["A1"], s.pins["K2"]])
         self.assertIn("5.000 V", s.manual_reading)
         self.assertEqual(s.snapshot(), {**before, "page": s.pins["A1"][1]})
-        self.click(sandbox_library.SWITCH.center)
+        self.click_switch(s)
         self.assertTrue(s.switch_open)
         self.click(sandbox_library.button_rect(0).center)
         self.assertEqual(s.bits, {"A": 1})
@@ -2454,10 +2468,10 @@ class CampaignChecks(unittest.TestCase):
             self.click((810, 258))
             self.assertTrue(s.save_error)
             self.assertEqual(path.read_bytes(), damaged)
-        self.click(sandbox_library.SWITCH.center)
+        self.click_switch(s)
         self.assertFalse(s.save_error)
         self.assertEqual([p.read_bytes() for p in path.parent.glob("sandbox-*.bak")], [damaged])
-        self.click(sandbox_library.SWITCH.center)
+        self.click_switch(s)
         g = self.reopen_island()
         self.click((990, 34))
         self.assertTrue(g.sandbox.is_lit("A1"))
@@ -2483,7 +2497,7 @@ class CampaignChecks(unittest.TestCase):
                 for slot, key in enumerate(keys.split()):
                     self.click(sandbox_library.card(key).center)
                     self.click(block(slot).center)
-                self.click(sandbox_library.SWITCH.center)
+                self.click_switch(s)
                 if plan:
                     for pair in build(s.pins, plan):
                         for h in pair:
@@ -2871,7 +2885,7 @@ class CampaignChecks(unittest.TestCase):
             g.begin(i)
             self.click((1171, 44))
             if i == 3:
-                self.click((1100, 550))
+                self.click_switch(g)
             else:
                 self.click((985, 530))
                 if i == 8:
@@ -3073,7 +3087,7 @@ class CampaignChecks(unittest.TestCase):
                             self.click((651, 518))
                         self.assertEqual(g.example.step, step + 1)
                 else:
-                    self.click((679, 519))
+                    self.click({3: (758, 409), 4: (758, 381)}.get(n, (679, 519)))
                     self.assertTrue(g.example.alternate)
                 self.click((1002, 643))
                 self.assertEqual(g.mode, "play")
@@ -3147,11 +3161,11 @@ class CampaignChecks(unittest.TestCase):
             g.begin(n)
             g.teach()
             self.assertTrue(moving(409))
-            self.click((679, 519))  # Reverse the LED or open the switch.
+            self.click((679, 519) if n == 1 else (758, 409))  # Reverse the LED or open the switch.
             self.assertFalse(moving(409))
         g.begin(4)
         g.teach()
-        self.click((679, 519))
+        self.click((758, 381))
         self.assertFalse(moving(381))
         self.assertTrue(moving(450))
         g.c.reduced_motion = True
@@ -3350,16 +3364,90 @@ class CampaignChecks(unittest.TestCase):
                 self.dismiss_hint()
             self.click((1060, 485))
             self.assertEqual(g.mode, "schematic")
+            if i == 3:
+                self.click((436, 408))
+                self.assertTrue(g.schematic_open)
+                self.assertFalse(g.switch_open)
+                self.click((436, 395))
+                self.assertFalse(g.schematic_open)
             self.click((935, 179))
             self.assertEqual(g.mode, "play")
             self.assertEqual(g.rating, 1)
         g.begin(3)
         self.place_wires(3)
         self.assertTrue(g.is_lit("A"))
-        self.click((1100, 550))
-        self.assertFalse(g.is_lit("A"))
-        self.click((1100, 550))
+        self.click((1100, 550))  # The former switch control is now a status label.
         self.assertTrue(g.is_lit("A"))
+        self.click_switch(g)
+        self.assertFalse(g.is_lit("A"))
+        self.click_switch(g)
+        self.assertTrue(g.is_lit("A"))
+        self.assertTrue(g.ready)
+
+    def test_switch_release_preserves_zoom_wires_and_canceled_gestures(self):
+        """Distinguish a real flip from lost focus, a wire in progress or a drag."""
+        g = self.g
+        g.begin(3)
+        self.place_wires(3)
+        pos = island_board.body(g, 0).center
+        g.view.change(3, pos)
+        pos = g.view.screen(pos)
+        self.click(g.view.screen(point(g.pins["S1"])))
+        self.click(pos)
+        self.assertEqual(g.start, g.pins["S1"])
+        self.assertFalse(g.switch_open)
+        self.click(pos, 3)
+        self.app.draw()
+        down = pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=pos)
+        up = pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=pos)
+        self.app.event(down)
+        self.assertFalse(g.switch_open)
+        self.app.event(pg.event.Event(pg.WINDOWFOCUSLOST))
+        self.app.event(up)
+        self.assertFalse(g.switch_open)
+        self.app.event(down)
+        self.app.event(
+            pg.event.Event(pg.MOUSEMOTION, buttons=(1, 0, 0), rel=(32, 0), pos=(pos[0] + 32, pos[1]))
+        )
+        self.app.event(up)
+        self.assertIsNone(g.moving)
+        self.assertFalse(g.switch_open)
+        self.app.event(down)
+        self.assertFalse(g.switch_open)
+        self.app.event(up)
+        self.assertTrue(g.switch_open)
+        self.assertTrue(g.drafts.boards[3]["switch_open"])
+        self.assertEqual(g.stage, 1)
+
+    def test_sandbox_switch_drag_does_not_flip_and_click_preserves_probes(self):
+        """Move a switch by dragging and operate it in place with a voltmeter attached."""
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 258))
+        self.click((1101, 666))  # Retired sidebar button.
+        self.assertFalse(s.switch_open)
+        before = s.snapshot()
+        pos = island_board.body(s, 0).center
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=pos))
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=block(8).center))
+        self.assertNotEqual(s.slots, before["slots"])
+        self.assertFalse(s.switch_open)
+        self.assertEqual(s.wires, before["wires"])
+        self.click((53, 642))
+        self.assertEqual(s.snapshot(), before)
+        self.click((495, 35))
+        for pin in ("S2", "-"):
+            self.click(point(s.pins[pin]))
+        tips = s.tips.copy()
+        self.assertEqual(s.manual_reading, "5.00 V")
+        self.click_switch(s)
+        self.assertTrue(s.switch_open)
+        self.assertEqual(s.tips, tips)
+        self.assertNotEqual(s.manual_reading, "5.00 V")
+        self.click((53, 642))
+        self.assertFalse(s.switch_open)
+        self.assertEqual(s.tips, tips)
+        self.assertEqual(s.manual_reading, "5.00 V")
 
     def test_trying_a_truth_table_row_is_one_input_change_and_keeps_the_board(self):
         """Apply a truth-table row as one action without disturbing the wiring."""

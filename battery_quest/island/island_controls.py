@@ -18,8 +18,8 @@ def example(c, resistor):
     c.text(resistor.label, 229, 181, 16, FOAM)
     pg.draw.line(c.screen, GOLD, (383, 178), (414, 178), 5)
     pg.draw.polygon(c.screen, GOLD, [(411, 168), (423, 178), (411, 188)])
-    pg.draw.rect(c.screen, "#277567", (438, 159, 142, 38), border_radius=4)
-    center(c, "Place here", (509, 178))
+    pg.draw.rect(c.screen, GOLD, (438, 159, 142, 38), 2, border_radius=4)
+    center(c, "Free holes", (509, 178))
 
     corner = (110, 232)
     c.screen.blit(plastic(), corner, (0, 0, 470, 390))
@@ -71,11 +71,11 @@ def draw_controls(g, *, sandbox_resistor=None):
     c.text("F1 opens this guide on the board.", 619, 83, 16, FOAM)
     c.button((967, 70, 202, 46), "Back to board   >", g.back, MINT, INK)
     example(c, sandbox_resistor or next(m for m in g.level.modules if m.ohms))
-    placement = "Click a card, then a green slot. Drag a part to move it or right-click to return it."
+    placement = "Drag parts to free holes. Right-click to return a part."
+    if sandbox_resistor or any(m.label == "Closed switch" for m in g.level.modules):
+        placement += " Click a switch to flip it. Drag to move it."
     if sandbox_resistor or any(m.label.startswith("Button") for m in g.level.modules):
-        placement += " Shift-click a button to hold or release it. A gold lock means held."
-    else:
-        placement += " Wires stay in their holes."
+        placement += " Shift-click a button to hold or release it."
     sections = (
         ("Place and move parts", placement),
         (
@@ -112,7 +112,7 @@ def draw_controls(g, *, sandbox_resistor=None):
         return
     if sandbox_resistor or not g.number:
         note = (
-            "Press D over a part for its datasheet and demo. Use Live inputs to toggle a switch or button. "
+            "Press D over a part for its datasheet and demo. A gold lock marks a held button. "
             "Run circuit traces your wiring. Sandbox saves your build automatically."
             if sandbox_resistor
             else "The tutorial is for practice. Follow the gold rings to connect the resistor and LED. "

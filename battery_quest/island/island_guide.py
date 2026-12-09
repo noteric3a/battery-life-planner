@@ -37,12 +37,12 @@ TOPICS = (
     (
         "Switches in series",
         "A switch makes or breaks a path. A closed switch lets current flow. An open switch leaves a gap. In a series circuit, that one gap stops current everywhere.",
-        "Open the switch. Then close it to complete the loop.",
+        "Click the switch in the loop to open it. Click again to close it.",
     ),
     (
         "Parallel branches",
         "Parallel branches connect across the same two points, so each gets the full supply voltage. If one path opens, current can still flow through the other.",
-        "Disconnect one branch. Watch the other lamp.",
+        "Click the top switch. What happens to the other lamp?",
     ),
     (
         "Voltage dividers",
@@ -629,15 +629,21 @@ def passive_demo(c, demo, n, phase):
         strip_demo(c, demo, phase)
         return
     alt = int(demo.alternate)
-    changes = (
-        ("Reverse LED", "Flip back"),
-        ("Add 220 Ω", "Remove 220 Ω"),
-        ("Open switch", "Close switch"),
-        ("Unplug lamp 1", "Restore lamp 1"),
-        ("Try 2,000 ohms", "Try 1,000 ohms"),
-        ("Add second path", "Use one path"),
-    )
-    c.button((592, 496, 183, 44), changes[n - 1][alt], demo.toggle, MINT, INK)
+    if n in (3, 4):
+        # Cover both lever positions, including the open tip above the wire.
+        lane = 409 if n == 3 else 381
+        lever = pg.Rect(704, lane - 42, 108, 56)
+        c.targets.append((lever, demo.toggle))
+        pg.draw.rect(c.screen, MINT, lever, 2, border_radius=6)
+        center(c, "Switch open" if alt else "Switch closed", (688, 517), 17, MINT)
+    else:
+        changes = {
+            1: ("Reverse LED", "Flip back"),
+            2: ("Add 220 Ω", "Remove 220 Ω"),
+            5: ("Try 2,000 ohms", "Try 1,000 ohms"),
+            6: ("Add second path", "Use one path"),
+        }
+        c.button((592, 496, 183, 44), changes[n][alt], demo.toggle, MINT, INK)
     if n == 5:
         # The meter senses the center tap without drawing current.
         points = [
