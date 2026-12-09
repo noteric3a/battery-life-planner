@@ -347,7 +347,7 @@ class Campaign(BoardEditor):
         if not src:
             self.message = "No more changes in that direction."
             return
-        if self.dock and not redo and not self.installing and not self.wires:
+        if self.dock and redo and (practice := self.dock.practice_edit()) and practice[0]:
             self.dock.practiced = True
         dst.append(self.snapshot())
         self.wires, self.slots, self.pages, self.page, self.repair = src.pop()

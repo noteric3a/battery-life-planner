@@ -57,16 +57,41 @@ class DockGuide:
         self.g.place_all()
         self.practiced = self.traced = True
 
-    def restoring(self):
+    def practice_edit(self):
+        """Keep the coaching tied to the actual next Undo or Redo, even after a move."""
         g = self.g
-        return g.installing and bool(g.future) and None not in g.future[-1][1]
+        if self.practiced or g.wires:
+            return None
+        if g.future and not g.future[-1][0] and None not in g.future[-1][1]:
+            return True, g.future[-1]
+        if not g.installing and g.past and not g.past[-1][0]:
+            return False, g.past[-1]
+        return None
 
-    def needs_undo(self):
-        g = self.g
-        return not self.practiced and bool(g.past) and None in g.past[-1][1]
+    def practice_step(self, redo, snapshot):
+        _, slots, pages, _, _ = snapshot
+        if pages != self.g.pages:
+            action = "bring back the empty board" if redo else "remove the new empty board"
+            why = "Adding a board is an edit too. The parts on your other boards stay in place."
+        elif self.g.installing or None in slots:
+            action = "put the part back where it was" if redo else "lift the last part"
+            why = "Undo lifts the last part you placed. Redo puts it back in the same slot."
+        else:
+            action = "repeat the move" if redo else "move the part back to its previous slot"
+            why = "You can try a new layout and undo the move if you prefer the old one."
+        button = "Redo" if redo else "Undo"
+        return Step(
+            3,
+            "Bring it back" if redo else "Try Undo",
+            f"Click {button} below the board to {action}." + ("" if redo else " We'll try Redo next."),
+            why,
+            "Use Ctrl or Cmd + Z to undo. Hold Shift with that shortcut to redo.",
+            pg.Rect(101 if redo else 18, 625, 76, 35),
+        )
 
     def skip_step(self):
-        if self.restoring():
+        practice = self.practice_edit()
+        if practice and practice[0]:
             self.g.history(True)
         elif self.next_step().number == 4:
             self.traced = True
@@ -75,7 +100,14 @@ class DockGuide:
     def inspect(self, pos) -> bool:
         """Report a newly completed trace so a hover-only step can be saved."""
         g = self.g
-        if self.traced or self.needs_undo() or g.installing or g.moving is not None or g.start or g.wires:
+        if (
+            self.traced
+            or self.practice_edit()
+            or g.installing
+            or g.moving is not None
+            or g.start
+            or g.wires
+        ):
             return False
         h = board.contact(pos, g.page)
         if h and board.part_at(g, pos) is None and strip(h) == strip(g.pins["R1"]):
@@ -121,15 +153,9 @@ class DockGuide:
         g = self.g
         if g.moving is not None:
             return self.placement(g.moving)
-        if self.restoring() and not g.wires:
-            return Step(
-                3,
-                "Bring it back",
-                "Click Redo below the board to put the part back where it was.",
-                "Undo took the last part off the board. Redo restores that exact change, including its position.",
-                "Use Ctrl or Cmd + Z to undo. Hold Shift with that shortcut to redo.",
-                pg.Rect(101, 625, 76, 35),
-            )
+        practice = self.practice_edit()
+        if practice and not g.start:
+            return self.practice_step(*practice)
         if g.installing:
             return self.placement(g.slots.index(None))
         if g.selected:
@@ -150,28 +176,18 @@ class DockGuide:
                 "Checking is free. If you used extra wires, you can finish or keep editing.",
                 pg.Rect(940, 649, 322, 48),
             )
-        if not g.wires and not g.start:
-            if self.needs_undo():
-                return Step(
-                    3,
-                    "Try Undo",
-                    "Both parts are in. Click Undo below the board to lift the last one. We'll put it right back.",
-                    "A misplaced part is easy to fix. You can also drag its body to move it or right-click to return it to the library.",
-                    "Undo also fixes wiring mistakes. Clear removes all jumpers but leaves your parts in place.",
-                    pg.Rect(18, 625, 76, 35),
-                )
-            if not self.traced:
-                pin = g.pins["R1"]
-                if pin[1] != g.page:
-                    return self.change_board("R1", 4)
-                return Step(
-                    4,
-                    "Find a strip",
-                    "Hover over R1 or a gold ring in its column. Watch the connected holes turn green.",
-                    "One metal clip joins five holes. The center gap separates the top and bottom clips, even at the same number.",
-                    "Move the part by its body. Wire to a round pin or an exposed hole on the same strip.",
-                    pin="R1",
-                )
+        if not g.wires and not g.start and not self.traced:
+            pin = g.pins["R1"]
+            if pin[1] != g.page:
+                return self.change_board("R1", 4)
+            return Step(
+                4,
+                "Find a strip",
+                "Hover over R1 or a gold ring in its column. Watch the connected holes turn green.",
+                "One metal clip joins five holes. The center gap separates the top and bottom clips, even at the same number.",
+                "Move the part by its body. Wire to a round pin or an exposed hole on the same strip.",
+                pin="R1",
+            )
         return self.wiring()
 
     def change_board(self, pin, number):

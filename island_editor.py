@@ -213,6 +213,8 @@ class BoardEditor:
         h, wire = board.target_at(self, pos)
         if wire:
             self.reset_tools()
+            if board.badge_at(wire, self.page, pos) and not pg.key.get_mods() & pg.KMOD_SHIFT:
+                self.set_page(next(end[1] for end in wire if end[1] != self.page))
             self.selected = wire
             return
         if i is not None and self.start:
@@ -253,6 +255,9 @@ class BoardEditor:
             status = f"From {board.address(self.start)}    •    Click the second hole. Esc cancels. Use < or > to cross boards."
         if self.selected:
             status = "Wire selected. Choose a color, press Delete to remove it or Esc to deselect."
+            if self.selected[0][1] != self.selected[1][1]:
+                here = next(h for h in self.selected if h[1] == self.page)
+                status = f"Selected at {board.address(here)}. Click its number to follow the wire. Esc deselects."
         if self.moving is not None:
             status = "Choose a green slot. Jumpers stay in their holes. Esc cancels."
         if self.alert and self.message:
@@ -275,6 +280,12 @@ class BoardEditor:
                 )
                 if names and (reading := self.pin_readout(names[0])):
                     status += f"    •    {reading}"
+                # Show why a jumper is redundant while the cursor is still on its endpoint.
+                jumper = wire or next((w for w in reversed(self.wires) if h in w), None)
+                if jumper and strip(jumper[0]) == strip(jumper[1]):
+                    status += "    •    Shared strip. This jumper is optional."
+                elif wire and board.badge_at(wire, self.page, self.pointer):
+                    status = f"Click to follow the jumper    •    {board.address(wire[0])}  to  {board.address(wire[1])}"
             elif idx is not None:
                 m = self.level.modules[idx]
                 status = f"{m.product or m.label}     •     {'   '.join(m.pins)}     •     Drag to move. Right-click to return."
@@ -304,7 +315,11 @@ class BoardEditor:
             self.check()
 
     def drop_part(self, event):
-        slot = board.slot_at(event.pos, self.page, True)
-        if slot is not None and self.moving is not None and self.drag != event.pos:
-            self.relocate(slot)
+        if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(event.pos) > 5**2:
+            slot = board.slot_at(event.pos, self.page, True)
+            if slot is None:
+                self.reset_tools()
+                self.message = "Move canceled. Drop a part on a green slot or right-click it to remove it."
+            else:
+                self.relocate(slot)
         self.drag = None

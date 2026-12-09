@@ -47,7 +47,7 @@ After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold 
 
 Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. For example, turn on each key separately, then both together, to see what AND does. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
 
-**Build and explore.** Drag pixel-art parts from the right-hand inventory, or click a part and then a green slot. **Place all** installs the parts and leaves the wiring to you. The LEDs and color-banded resistors are separate catalog parts. Wire two round contacts or exposed holes. Five holes in each numbered column connect on either side of the center gap. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards.
+**Build and explore.** Drag pixel-art parts from the right-hand inventory, or click a part and then a green slot. **Place all** installs the parts and leaves the wiring to you. The LEDs and color-banded resistors are separate catalog parts. Wire two round contacts or exposed holes. Five holes in each numbered column connect on either side of the center gap. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
 
 **Check your circuit.** Choose **Check circuit** or press Enter for a slow replay of your wiring. Gold follows current and high signals. Cyan shows logic zero. Each LED lights as the trace reaches it on a complete path with a series resistor. The trace follows jumpers across boards and uses the current switch settings. Reduced motion shows steady highlights. Press Space to skip playback or Esc to return to wiring. Checks are free. If the circuit has a fault, your guide points to the connection to inspect.
 
@@ -73,7 +73,7 @@ Drag parts onto the board, add another board with **+**, and click two contacts 
 
 **Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Use a green slot to add another part.
 
-**Run circuit** replays the current inputs and points out wiring faults. You can keep editing after every run. **Examples** loads one of four working circuits. **Undo** restores the previous build during the session.
+**Run circuit** replays the current inputs and points out wiring faults. With the switch open, it also checks whether closing it would short the rails or bypass an LED’s resistor. The switch stays open until you change it. **Examples** loads one of four working circuits. **Undo** restores the previous build during the session.
 
 - **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
 - **Two-button AND** lights the LED when both buttons under **Live inputs** are on. Try all four combinations.

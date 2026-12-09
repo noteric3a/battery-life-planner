@@ -61,14 +61,12 @@ def valid(i, data):
 
 
 def capture(g):
-    # The dock explicitly asks the player to undo and redo the last placement.
+    # The dock explicitly asks the player to undo and redo the last edit.
     # Retain that one exercise even though ordinary undo history is temporary.
     practice = None
-    if g.dock and not g.wires:
-        if g.dock.restoring():
-            practice = g.future[-1][1]
-        elif not g.installing and g.dock.needs_undo():
-            practice = g.past[-1][1]
+    if g.dock and (edit := g.dock.practice_edit()):
+        redo, (_, slots, pages, page, _) = edit
+        practice = {"redo": redo, "slots": slots.copy(), "pages": pages, "page": page}
     if not (
         practice or g.wires or g.hints or g.pages > 1 or g.repair or any(s is not None for s in g.slots)
     ):
@@ -87,8 +85,31 @@ def capture(g):
         "probe_index": g.probe_index,
         "measured": g.measured,
         "traced": bool(g.dock and g.dock.traced),
+        "practiced": bool(g.dock and g.dock.practiced),
         "practice": practice,
     }
+
+
+def restore_practice(g, data):
+    """Preserve one wire-free action. Ignore damaged history without losing the build."""
+    g.dock.traced = data.get("traced") is True
+    g.dock.practiced = data.get("practiced", g.dock.traced) is True
+    practice = data.get("practice")
+    if g.wires or g.dock.practiced or not practice:
+        return
+    if isinstance(practice, list):  # Original saves stored only the part positions.
+        redo, slots, pages, page = g.installing, practice, g.pages, g.page
+    elif isinstance(practice, dict):
+        redo, slots = practice.get("redo"), practice.get("slots")
+        pages, page = practice.get("pages"), practice.get("page")
+    else:
+        return
+    if type(redo) is not bool or type(pages) is not int or not index(page, pages):
+        return
+    if not valid_slots(g.level, slots, pages) or (None in slots if redo else g.installing):
+        return
+    history = g.future if redo else g.past
+    history.append(({}, slots.copy(), pages, page, None))
 
 
 class Drafts:
@@ -136,12 +157,7 @@ class Drafts:
         g.stage = data["stage"]
         g.probe_index, g.measured = data["probe_index"], data["measured"]
         if g.dock:
-            g.dock.traced = data.get("traced") is True
-            practice = data.get("practice")
-            if not g.wires and valid_slots(g.level, practice, g.pages):
-                history = g.future if g.installing else g.past
-                history.append(({}, practice.copy(), g.pages, g.page, None))
-                g.dock.practiced = g.installing
+            restore_practice(g, data)
         g.update(edited=False)
         g.message = "Build restored." if g.dock else "Build restored. Undo starts here."
         return True

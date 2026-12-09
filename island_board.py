@@ -112,7 +112,15 @@ def wire_path(wire, page):
         return arch(point(a), point(b))
     here = a if a[1] == page else b
     x, y = point(here)
-    return [(x, y), (x + 12, y - 12), (x + 12, y - 27)]
+    # Point away from the part body, keeping the destination inside the board.
+    direction = 1 if BOARD.centery < y < BOARD.bottom - 39 or y < BOARD.top + 39 else -1
+    return [(x, y), (x + 12, y + direction * 12), (x + 12, y + direction * 27)]
+
+
+def badge_at(wire, page, pos):
+    if wire[0][1] == wire[1][1]:
+        return False
+    return pg.Vector2(pos).distance_squared_to(wire_path(wire, page)[-1]) <= 9**2
 
 
 def paths(game):
@@ -128,7 +136,7 @@ def wire_at(game, pos):
         visible[marker] = visible.pop(marker)
     for w in reversed(visible):
         path = visible[w]
-        if any(near_segment(pos, a, b) for a, b in pairwise(path)):
+        if badge_at(w, game.page, pos) or any(near_segment(pos, a, b) for a, b in pairwise(path)):
             return w
     return None
 
@@ -356,6 +364,8 @@ def draw_wires(g, hovered, traced):
             draw_current(screen, trail, progress, col, charge)
         if w[0][1] != w[1][1]:
             other = next(e for e in w if e[1] != page)
+            if active:
+                pg.draw.circle(screen, GOLD, path[-1], 14)
             pg.draw.circle(screen, INK, path[-1], 12)
             center(c, str(other[1] + 1), path[-1], 14)
         for h in w:

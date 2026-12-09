@@ -891,6 +891,56 @@ class CampaignChecks(unittest.TestCase):
         self.g = self.app.campaign
         return self.g
 
+    def test_dock_practices_the_latest_edit_and_resumes_the_right_board(self):
+        for extra_board in (True, False):
+            with self.subTest(extra_board=extra_board):
+                g = self.g
+                g.begin(0)
+                for i, slot in enumerate((1, 9)):
+                    self.click(island_board.card(g, i).center)
+                    self.click(block(slot).center)
+                if extra_board:
+                    self.click((904, 642))
+                else:
+                    self.click(block(1).center)
+                    self.click(block(2).center)
+                expected = g.snapshot()
+                for redo in (False, True):
+                    g = self.reopen_island()
+                    self.click((1100, 645))
+                    self.assert_dock_step(3)
+                    step = g.dock.next_step()
+                    self.assertIn("Redo" if redo else "Undo", step.action)
+                    self.assertIn("board" if extra_board else "move", step.why)
+                    self.click((137 if redo else 55, 641))
+                    if not redo:
+                        self.assertEqual((g.slots, g.pages, g.page), ([1, 9], 1, 0))
+                        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=point(g.pins["R1"])))
+                        self.assertFalse(g.dock.traced)
+                self.assertEqual(g.snapshot(), expected)
+                if extra_board:
+                    self.assert_dock_step(4)
+                    self.click((752, 642))
+                self.assert_dock_step(4, "R1")
+                self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=point(g.pins["R1"])))
+                self.assert_dock_step(5, "+")
+
+    def test_dock_accepts_legacy_practice_and_ignores_bad_history(self):
+        self.g.begin(0)
+        self.g.slots = [1, 9]
+        self.g.drafts.save(self.g)
+        path = self.g.drafts.path
+        data = json.loads(path.read_text())
+        data["0"].pop("practiced")
+        for practice in ([1, None], {"page": 0, "pages": 1, "slots": [20, 9], "redo": False}):
+            data["0"]["practice"] = practice
+            path.write_text(json.dumps(data))
+            g = self.reopen_island()
+            self.click((1100, 645))
+            self.assertEqual(g.slots, [1, 9])
+            self.click((52, 641))
+            self.assertEqual(g.slots, [1, None] if isinstance(practice, list) else [1, 9])
+
     def test_dock_practice_survives_restart_and_discard_needs_confirmation(self):
         self.g.begin(0)
         for i, slot in enumerate((1, 9)):
@@ -1186,6 +1236,60 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.sandbox.is_lit("A1"))
         self.assertFalse(g.sandbox.save_error)
 
+    def test_sandbox_open_switch_advice_checks_the_closed_path_without_mutating_it(self):
+        s = self.open_sandbox()
+        for keys, plan, message, marker in (
+            ("switch", "", "No flow", None),
+            ("switch", "+ S1, S2 -", "short", "S1"),
+            ("switch button button", "A S1, S2 B", "two sources", "S1"),
+            ("switch red", "+ S1, S2 A1, K1 -", "unprotected", "A1"),
+            ("switch red r330", "+ S1, S2 R1, T1 K1, A1 -", "reversed", "A1"),
+            ("switch red r330", "+ S1 R1, T1 A1, K1 S2 -", "short", "S1"),
+            ("switch red r330", "+ S1, S2 R1, T1 A1, K1 -", "Close it", None),
+            ("switch button not", "A S1, S2 X1", "Close it", None),
+        ):
+            with self.subTest(plan=plan):
+                s.replace_board()
+                for slot, key in enumerate(keys.split()):
+                    self.click(sandbox_library.card(key).center)
+                    self.click(block(slot).center)
+                self.click(sandbox_library.SWITCH.center)
+                if plan:
+                    for pair in build(s.pins, plan):
+                        for h in pair:
+                            self.click(point(h))
+                before = s.snapshot(), len(s.past), s.path.read_bytes()
+                self.click(sandbox_library.RUN.center)
+                self.app.advance(10)
+                self.app.draw()
+                self.assertEqual(s.mode, "play")
+                self.assertIn(message, s.message)
+                self.assertEqual(bool(marker), s.alert)
+                if marker:
+                    self.assertEqual(s.indication[0], point(s.pins[marker]))
+                self.assertTrue(s.switch_open)
+                self.assertEqual((s.snapshot(), len(s.past), s.path.read_bytes()), before)
+
+    def test_drag_off_board_cancels_without_stealing_the_next_wire(self):
+        s = self.open_sandbox()
+        card = sandbox_library.card("green").center
+        slot = block(1).center
+        self.click(card)
+        self.click(slot)
+        for start, end in ((slot, card), (card, point(s.pins["+"]))):
+            before = s.snapshot(), len(s.past)
+            self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=start, button=1))
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=end))
+            self.app.draw()
+            self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=end, button=1))
+            self.assertIsNone(s.moving)
+            self.assertIsNone(s.pending)
+            self.assertEqual((s.snapshot(), len(s.past)), before)
+        for p in ("+", "A1"):
+            self.click(point(s.pins[p]))
+        self.assertEqual(len(s.wires), 1)
+        self.assertEqual(s.slots, [1])
+
     def test_sandbox_probe_temporarily_replaces_example_and_replay_messages(self):
         s = self.open_sandbox()
         self.click((565, 34))
@@ -1213,6 +1317,11 @@ class CampaignChecks(unittest.TestCase):
             self.click(sandbox_library.button_rect(j).center)
         self.assertIn("5.00 V to ground", status(point(s.pins["O1"])))
         self.assertIn("voltage unavailable", status(point(s.pins["A1"])))
+        for row in (0, 1):
+            endpoint = point(hole(0, s.pins["O1"][2], row))
+            self.click(endpoint)
+        self.assertIn("optional", status(endpoint))
+        self.assertIn("5.00 V", status(endpoint))
 
     def test_sandbox_hover_tracks_divider_changes_and_floating_contacts(self):
         s = self.open_sandbox()
@@ -1475,6 +1584,33 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "story")
         self.assertTrue(g.installing)
 
+    def test_sandbox_destination_numbers_follow_the_jumper_without_editing(self):
+        s = self.open_sandbox()
+        self.click(sandbox_library.card("r330").center)
+        self.click(block(1).center)
+        self.click((905, 642))
+        self.click(sandbox_library.card("red").center)
+        self.click(block(21).center)
+        self.click(point(s.pins["A1"]))
+        self.click((753, 642))
+        self.click(point(s.pins["T1"]))
+        wire = next(iter(s.wires))
+        before = s.wires.copy(), len(s.past)
+        for page in (0, 1):
+            badge = island_board.wire_path(wire, page)[-1]
+            self.assertIsNone(island_board.part_at(s, badge))
+            self.assertEqual(island_board.target_at(s, badge), (None, wire))
+            self.click(badge)
+            self.assertEqual((s.page, s.selected, s.start), (1 - page, wire, None))
+        mods = pg.key.get_mods()
+        try:
+            pg.key.set_mods(pg.KMOD_SHIFT)
+            self.click(island_board.wire_path(wire, 0)[-1])
+            self.assertEqual((s.page, s.selected), (0, wire))
+        finally:
+            pg.key.set_mods(mods)
+        self.assertEqual((s.wires, len(s.past)), before)
+
     def test_multiple_boards_wire_colors_and_undo(self):
         g = self.g
         g.begin(1)
@@ -1498,6 +1634,10 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(list(g.wires.values()), ["Orange"] * 3)
         w = next(iter(g.wires))
         end = island_board.wire_path(w, 1)[-1]
+        self.click(end)
+        self.assertEqual((g.page, g.selected), (0, w))
+        self.click(island_board.wire_path(w, 0)[-1])
+        self.assertEqual((g.page, g.selected), (1, w))
         self.click(end, 3)
         self.assertTrue(g.circuit.error)
         self.click((52, 641))

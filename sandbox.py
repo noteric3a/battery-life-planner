@@ -12,6 +12,7 @@ from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, point_out, shark, wra
 from island_circuit import pin_holes
 from island_controls import draw_controls
 from island_editor import BoardEditor
+from island_flow import trace
 from island_parts import icon, pixel_part
 from island_scenery import PIER, seascape
 from sandbox_circuit import CATALOG, SandboxCircuit, make_level, next_id
@@ -310,13 +311,16 @@ class Sandbox(BoardEditor):
 
     def resolve_check(self):
         self.stop_check()
-        if self.circuit.error or self.circuit.bare_leds:
+        if self.circuit.short or self.circuit.bare_leds:
+            self.show_fault()
+            return
+        if self.switch_open and self.switch_advice():
+            return
+        if self.circuit.error:
             self.show_fault()
         elif not self.flow.wires:
             if not self.keys:
                 self.message = "Choose parts on the right or open Examples to try a working circuit."
-            elif self.switch_open:
-                self.message = "No flow. Close the switch in Live inputs to reconnect the path."
             elif self.bits:
                 self.message = (
                     "No active path. Try another input or trace the route from a signal to ground."
@@ -327,6 +331,46 @@ class Sandbox(BoardEditor):
                 )
         else:
             self.message = "Replay finished. Change the wiring or inputs and run it again."
+
+    def switch_advice(self):
+        """Check the other switch position without changing the player's board."""
+        closed = SandboxCircuit(self.level, self.pins, self.wires, bits=self.bits)
+        if closed.short:
+            self.alert = True
+            if closed.nodes["+"] == closed.nodes["-"]:
+                self.message = (
+                    "Closing the switch would short + to −. Keep it open and add a load in series."
+                )
+            else:
+                self.message = "Closing the switch would join two sources. Keep them separate."
+            self.indicate(
+                self.pins["S1"],
+                "Follow the wires from S1 and S2. A closed switch connects these pins directly.",
+            )
+            return True
+        if closed.bare_leds:
+            pin = min(closed.bare_leds)
+            self.alert = True
+            self.message = f"Closing the switch would leave {pin} unprotected. Add a series resistor first."
+            self.indicate(
+                self.pins[pin],
+                "Place a resistor before or after this LED so current must pass through both.",
+            )
+            return True
+        if self.flow.wires and not self.circuit.error:
+            return False
+        if closed.error and not self.circuit.error:
+            self.alert = True
+            self.message = closed.error
+            self.indicate(closed.fault_hole, "Check this connection before closing the switch.")
+            return True
+        if not closed.error and any("S1" in pair for pair in trace(closed).parts):
+            self.message = "The open switch breaks the path. Close it in Live inputs and run again."
+            return True
+        if not self.circuit.error and not self.bits:
+            self.message = "No flow. Try a loop from + through the switch, a resistor and an LED to −."
+            return True
+        return False
 
     def open_panel(self, mode):
         self.reset_tools()
