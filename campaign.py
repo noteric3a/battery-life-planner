@@ -33,6 +33,7 @@ from island_levels import LESSONS
 from island_meter import FINDINGS, LIVE, PROBES, Probe, meter, readout
 from island_story import Story
 from island_trials import TRIALS, observe
+from island_victory import REVEAL, draw_victory, victory_button
 from wiring import normalized_wire, strip
 
 ROUTES = (
@@ -93,7 +94,6 @@ class Campaign:
         self.best = progress(self.path)
         self.save_error = ""
         self.time = 0
-        self.jump_until = 0
         self.pointer = (-1, -1)
         self.ink = "Auto"
         self.number = None
@@ -175,7 +175,6 @@ class Campaign:
         self.future = []
         self.reset_tools()
         self.update()
-        self.jump_until = self.time + 0.7
 
     def teach(self):
         if self.number >= FIRST_LAB:
@@ -556,7 +555,7 @@ class Campaign:
         self.reset_tools()
         self.won = True
         self.mode = "win"
-        self.jump_until = self.time + 2
+        self.win_started = self.time
         self.best[self.number] = max(self.rating, self.best.get(self.number, 0))
         self.c.targets.clear()
         try:
@@ -643,11 +642,17 @@ class Campaign:
             self.show_map()
         self.c.targets.clear()
 
+    def skip_victory(self):
+        self.win_started = min(self.win_started, self.time - REVEAL)
+
     def event(self, event):
         if event.type == pg.MOUSEMOTION:
             self.pointer = event.pos
             return
         if event.type == pg.KEYDOWN:
+            if self.mode == "win" and event.key in (pg.K_SPACE, pg.K_RETURN):
+                self.skip_victory()
+                return
             if self.mode == "story":
                 self.story.key(event.key)
                 return
@@ -694,15 +699,16 @@ class Campaign:
             self.story.draw()
         elif self.mode == "map":
             self.draw_map()
+        elif self.mode == "win":
+            self.draw_win()
         else:
             self.draw_level()
-        if self.mode in ("win", "table", "schematic", "lesson", "sheet", "lab"):
+        if self.mode in ("table", "schematic", "lesson", "sheet", "lab"):
             self.c.targets.clear()
             shade = pg.Surface(self.c.screen.get_size(), pg.SRCALPHA)
             shade.fill((3, 13, 28, 193))
             self.c.screen.blit(shade, (0, 0))
             overlays = {
-                "win": self.draw_win,
                 "lab": lambda: draw_lab(self),
                 "schematic": lambda: schematic(self.c, self.level, self.back),
                 "table": self.draw_table,
@@ -996,41 +1002,19 @@ class Campaign:
 
     def draw_win(self):
         c = self.c
-        c.box((327, 97, 626, 591), SEA, FOAM)
-        shark(c, 640, 260, 175, self.now, True)
         final = self.number == 20
-        title = "Lighthouse online!" if final else "Circuit complete!"
-        center(c, title, (640, 310), 22, SUN, True)
-        if self.number:
-            stars(c, 640, 378, 35, self.rating)
-            center(
-                c,
-                f"{self.rating:g} / 3 stars    •    {len(self.wires)} jumpers    •    {self.hints} hints",
-                (640, 452),
-                18,
-            )
-            note = (
-                "Perfect wiring!"
-                if self.rating == 3
-                else f"Try {self.level.par} wires and no hints for all three stars."
-            )
-            if final:
-                note = "Four states, one lighthouse. The boats are safe again!"
-            elif self.number in (6, 14, 17):
-                note = f"New area unlocked!  {chapter(self.number + 1).split('/')[-1].strip()}"
-            center(c, note, (640, 496), 17, FOAM)
-        else:
-            center(c, "You're ready for the pier!", (640, 406), 21, MINT)
-            center(c, "Level 1 unlocked. Let's light our first LED.", (640, 460), 17)
-        center(
-            c,
-            self.save_error or "Your best score is saved on the map.",
-            (640, 544),
-            16,
-            RED if self.save_error else MUTED,
-        )
-        c.button((356, 594, 136, 48), "Map", self.show_map)
-        c.button((509, 594, 136, 48), "Retry", partial(self.choose, self.number))
+        note = "Perfect wiring!"
+        if self.rating < 3:
+            note = f"Try {self.level.par} wires and no hints for all three stars."
+        if not self.number:
+            note = "You're ready for the pier. Let's light our first LED."
+        elif final:
+            note = "Four states, one lighthouse. The boats are safe again!"
+        elif self.number in (6, 14, 17):
+            note = f"New area unlocked!  {chapter(self.number + 1).split('/')[-1].strip()}"
+        draw_victory(self, f"{stop_name(self.number)}  /  {self.level.title}", note)
+        victory_button(c, 356, "Map", self.show_map)
+        victory_button(c, 509, "Retry", partial(self.choose, self.number))
         caption = f"Level {self.number + 1}    >"
         action = partial(self.choose, self.number + 1)
         if final:
@@ -1045,16 +1029,6 @@ class Campaign:
                 "Or stay at the pier for five bonus labs",
                 partial(self.choose, FIRST_LAB),
             )
-        c.button(
-            (662, 594, 258, 48),
-            caption,
-            action,
-            MINT,
-            INK,
-        )
-        if not c.reduced_motion:
-            for i in range(22):
-                c.box(
-                    (344 + (i * 139) % 582, 108 + int((i * 57 + self.time * 60) % 158), 5, 7),
-                    [GOLD, MINT, FOAM][i % 3],
-                )
+        victory_button(c, 662, caption, action, primary=True)
+        # Buttons stay live throughout the reveal. A click elsewhere skips the animation.
+        c.targets.append((c.screen.get_rect(), self.skip_victory))

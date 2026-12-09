@@ -41,6 +41,8 @@ After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold 
 
 **Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked stops are saved in `results/signal-island.json`, separately from your planner board.
 
+**Victory screen.** Your score saves before the stars land. Choose Map, Retry, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
+
 The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Trainer gates have internal power, and controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
 
 ## Try a circuit

@@ -23,6 +23,7 @@ from island_levels import LESSONS
 from island_meter import PROBES, readout
 from island_parts import pixel_part
 from island_trials import TRIALS
+from island_victory import STARS
 from test_island import BUILDS, build
 from wiring import Wiring, hole, normalized_wire, strip, valid_hole
 
@@ -121,6 +122,61 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(self.app.save_path.exists())
         self.click((1192, 35))
         self.assertEqual(self.app.view, "home")
+
+    def test_victory_animation_and_half_star(self):
+        g = self.g
+
+        def win():
+            g.begin(1)
+            self.place_wires(1)
+            # A redundant jumper on one strip earns a half-star deduction.
+            for row in (0, 1):
+                g.connect(hole(0, 0, row))
+            g.check()
+            self.assertEqual(g.mode, "win")
+            self.assertEqual(g.rating, 2.5)
+
+        def shown_stars(seconds):
+            self.app.advance(seconds)
+            self.app.draw()
+            # Sample both halves of each medal. Gold is warmer than its blue socket.
+            pixels = (self.surface.get_at((x + dx, y)) for x, y, _ in STARS for dx in (-16, 16))
+            return sum(pixel.r > pixel.b for pixel in pixels) / 2
+
+        win()
+        self.assertEqual([shown_stars(dt) for dt in (0, 0.7, 0.41, 0.41)], [0, 1, 2, 2.5])
+        win()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE, mod=0))
+        self.assertEqual(shown_stars(0), 2.5)
+        win()
+        self.click((45, 325))
+        self.assertEqual(g.mode, "win")
+        self.assertEqual(shown_stars(0), 2.5)
+        g.c.reduced_motion = True
+        win()
+        self.assertEqual(shown_stars(0), 2.5)
+        settled = hash(pg.image.tobytes(self.surface, "RGB"))
+        self.assertEqual(shown_stars(4), 2.5)
+        self.assertEqual(settled, hash(pg.image.tobytes(self.surface, "RGB")))
+        self.assertEqual(g.best[1], 2.5)
+
+    def test_victory_controls_during_reveal(self):
+        g = self.g
+        g.best = {i: 3 if i else 0 for i in range(6)}
+        actions = (
+            ((424, 618), "map", 6),
+            ((577, 618), "play", 6),
+            ((791, 618), "story", 7),
+            ((640, 665), "story", FIRST_LAB),
+        )
+        for button, mode, number in actions:
+            with self.subTest(button=button):
+                g.begin(6)
+                self.place_wires(6)
+                g.check()
+                self.assertEqual(g.mode, "win")
+                self.click(button)
+                self.assertEqual((g.mode, g.number), (mode, number))
 
     def test_five_labs_and_unlocks(self):
         g = self.g
