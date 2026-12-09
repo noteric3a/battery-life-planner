@@ -321,8 +321,9 @@ def sidebar(app, hover):
             INK if on else WHITE,
         )
     c.text("Part stats", 1014, 328, 12, GOLD, True)
-    if app.category == "Logic" and not app.board and app.board.wiring == Wiring():
-        c.button((1141, 321, 100, 28), "Try XOR", app.try_xor, MINT, INK)
+    examples = {"Logic": ("Try XOR", app.try_xor), "Boards": ("Try Pico", app.pico_example)}
+    if app.category in examples and not app.board and app.board.wiring == Wiring():
+        c.button((1141, 321, 100, 28), *examples[app.category], MINT, INK)
     ref = app.bench.selected
     if not hover and ref in app.board and app.board[ref].profile:
         hover = app.board[ref].label, app.board[ref].profile
@@ -370,43 +371,6 @@ def sidebar(app, hover):
     details = abilities.get(part.art, part.basis)
     for i, line in enumerate(textwrap.wrap(details, 28)[:6]):
         c.text(line, 1014, 499 + i * 19, 14, MUTED, width=235)
-
-
-LESSONS = [
-    (
-        "Follow the power",
-        "Trace the two leads at the right of the top rails. Hover over a wire to highlight its path.",
-        (869, 183, 103, 55),
-    ),
-    (
-        "Explore a part",
-        "Select the Pico body, then Pinout to inspect its GPIO. The red LED is wired to GP15.",
-        (338, 274, 415, 181),
-    ),
-    (
-        "Build a branch",
-        "Choose LEDs or Passives in the library. Drag a part onto open holes and click two contacts to wire it.",
-        (991, 176, 266, 137),
-    ),
-    (
-        "Run the board",
-        "Run test plots remaining energy. Use 2× to speed it up, then check the recommended battery.",
-        (806, 592, 155, 35),
-    ),
-]
-
-
-def tutorial(app):
-    c = app.canvas
-    title_text, text, rect = LESSONS[app.lesson]
-    pg.draw.rect(c.screen, GOLD, rect, 3, border_radius=4)
-    c.box((24, 646, 1232, 84), PANEL, GOLD)
-    c.text(f"Demo {app.lesson + 1}/4   {title_text}", 42, 660, 13, GOLD, True)
-    c.text(text, 42, 691, 15, WHITE, width=895)
-    c.button((962, 669, 111, 34), "Skip tutorial", lambda: setattr(app, "lesson", None))
-    c.button(
-        (1087, 669, 151, 34), "Finish" if app.lesson == 3 else "Next lesson", app.next_lesson, MINT, INK
-    )
 
 
 def rail_state(app, lower):

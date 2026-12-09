@@ -16,13 +16,13 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 ## Try a circuit
 
-1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** for a guided Pico and LED circuit. You can skip the tutorial at any step.
+1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** to build two circuits with triple t.
 2. Pick a category or click **Search parts** (Ctrl/Cmd+F). Try `74HC08`, `OLED`, `humidity` or `4.7k`. Scroll over the list to change pages. Hover to see part stats, then drag a part to the board or click its entry and a location. Two small parts can use the same connected strip through separate holes.
 3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
 4. **Power supplies** opens a diagram of the selected breadboard. Click its top or bottom rails to see the battery pack and regulated output for your circuit. **Power these rails** connects positive and ground. Choose **3.3 V**, **5 V**, or **Use setup defaults**. Outputs share the selected battery and return.
    **+ Rails** adds a separate 30-column breadboard to the same workbench. Each breadboard has independent strips and rail pairs. Wire between boards or assign another output. **− Rails** removes the selected board and asks first if it contains parts, jumpers or an output. Scroll to zoom at the pointer and hold the wheel while dragging to pan. **Fit boards** returns to the overview.
 5. Select a body to **Edit load** or inspect a controller's **Pinout**. Right-click for copy, cut, delete and replace. Replace detaches the old footprint's jumpers. Use **Rotate** to turn to the next orientation that fits. Resistors show their five-band value on the board and in the library. Hover or select one to read the colors in order. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.
-6. For the demo sensor, connect Pico **3V3 OUT** to **VDD**, **GND** to **GND**, **GP4** to **SDA** and **GP5** to **SCL**. Its power contributes to the estimate once its supply and return are connected. Its inspector reports whether the two data signals reach distinct GPIOs on a powered controller.
+6. To wire a BME280 yourself, connect Pico **3V3 OUT** to **VDD**, **GND** to **GND**, **GP4** to **SDA** and **GP5** to **SCL**. Its power contributes to the estimate once its supply and return are connected. Its inspector reports whether the two data signals reach distinct GPIOs on a powered controller.
 7. Use **Battery setup** to choose your pack, rail, efficiency and runtime target. The circled **i** explains how the recommended battery is selected. **Run test** checks the entire design and identifies a missing ground, open branch, short, conflicting supplies or insufficient LED drive voltage. The powered count on the workbench is local to the selected board. The graph includes all boards and lists each load's average milliwatts.
 8. Hover anywhere inside the graph to see each battery's remaining Wh and percentage of its starting usable energy. The guide snaps to the target and each depletion point. During playback, **Forecast** marks readings ahead of the animation.
 9. Use **2× speed** to finish the animation sooner. The results explain which battery meets your runtime and current requirements with the fewest watt-hours. Click **Use recommended battery** to apply it directly. **Battery fit** compares the full catalog and indicates when a larger pack or external supply is needed. **Battery overview** also opens the product diagrams and datasheets before a test. **Save board** stores the complete editable design in `results/breadboard.json`. **Export results** saves the report and plot.
@@ -30,6 +30,16 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 ![Component library, rail feeds and GPIO jumpers in the breadboard editor](assets/wired-breadboard.png)
 
 On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a nominal 5 V output to **5V + GND**. Use one power input at a time. A blank output voltage follows your configured rail. An explicit voltage under **Power supplies** overrides that default. Both battery estimates use the same regulated rails. Direct 3V3 power enables GPIOs while the board's 5 V indicator stays dark. The model accepts 3.0–3.6 V for direct module power and treats 5 V ±5% as a nominal 5 V header supply. The ESP32 preset currents are editable estimates. [Espressif power supply options](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html#power-supply-options)
+
+### Guided build and settings
+
+In **Demo**, triple t jumps between the part card and the spot where it belongs. Drag the part to the glowing outline, or click the card and then the outline. Each step waits for you to place the part. **Skip step** places and wires that part for you. **Skip tutorial** completes the remaining steps and opens the finished design in the editor.
+
+The eight steps cover every library category. On the first board, a Pico shares an I²C bus with a sensor, display and clock. On the second, a 74HC86 XOR gate drives an LED through a resistor, and a fan draws power from the rails. Choose **Run test** to see how much power each part uses or **Keep building** to experiment with the circuit.
+
+![triple t pointing to the placement of the 74HC86 on the second breadboard](assets/guided-build.png)
+
+The **gear** opens settings for part labels, pin hints, wire highlights, 2× playback and reduced motion. Reduced motion keeps triple t still and disables button animations. Settings save automatically in `results/settings.json` and apply across designs.
 
 ### Series and parallel branches
 

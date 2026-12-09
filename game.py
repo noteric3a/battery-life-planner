@@ -12,6 +12,7 @@ from pathlib import Path
 import pygame as pg
 import pygame_gui as gui
 
+import preferences
 import workbench_ui as ui
 from artwork import board_art, pin_positions
 from battery_packs import pack_name
@@ -49,6 +50,7 @@ from dialogs import Dialogs
 from editing import Edits
 from kicad_import import import_board
 from power_model import Supply
+from tutorial import Guide, xor_leads
 from wiring import (
     LOGIC,
     LOWER_MINUS,
@@ -70,6 +72,11 @@ PLOT_RECT = pg.Rect(31, 223, 626, 409)
 class Workbench:
     def __init__(self, screen, catalog, output_dir):
         self.canvas = Console(screen)
+        self.settings_path = output_dir / "settings.json"
+        self.settings = preferences.read_settings(self.settings_path)
+        self.settings_open = False
+        self.settings_error = ""
+        self.canvas.reduced_motion = self.settings["reduced_motion"]
         self.manager = gui.UIManager(SIZE, Path(__file__).with_name("theme.json"))
         self.dialogs = Dialogs(self.manager)
         self.catalog, self.output_dir = catalog, output_dir
@@ -123,6 +130,11 @@ class Workbench:
 
     def demo(self):
         self.defaults()
+        self.enter({}, "")
+        self.lesson = Guide(self)
+
+    def pico_example(self):
+        self.back()
         board = demo_board(self.catalog, ("Raspberry Pi Pico", "Kingbright WP7113ID"))
         board.wiring = Wiring({"P1": (0, 2, 2), "P2": (0, 25, 7)})
         for a, b in (
@@ -132,29 +144,18 @@ class Workbench:
             (hole(0, 26, TOP_MINUS), pin_end("P2", "K")),
         ):
             board.wiring.wires.add(normalized_wire(a, b))
-        self.enter(board, "GP15 drives the red LED branch.")
+        self.replace_design(board, "GP15 drives the red LED branch.")
         self.bench.select(["P1"])
-        self.lesson = 0
-
-    def next_lesson(self):
-        self.lesson = self.lesson + 1 if self.lesson < len(ui.LESSONS) - 1 else None
 
     def try_xor(self):
         """Start on an empty board, with all unused gate inputs tied low."""
         board = demo_board(self.catalog, ("74HC86 XOR", "1,000 Ω resistor", "Green LED · WP7113GD"))
         board.wiring = Wiring({"P1": (0, 9, 4), "P2": (0, 18, 7), "P3": (0, 21, 8)})
         connections = [
-            (pin_end("P1", "VCC"), hole(0, 9, TOP_PLUS)),
-            (pin_end("P1", "GND"), hole(0, 15, LOWER_MINUS)),
-            (hole(0, 27, TOP_MINUS), hole(0, 27, LOWER_MINUS)),
-            (pin_end("P1", "1A"), hole(0, 4, TOP_PLUS)),
+            *xor_leads(0, "P1"),
             (pin_end("P1", "1Y"), pin_end("P2", "1")),
             (pin_end("P3", "K"), hole(0, 22, LOWER_MINUS)),
         ]
-        for key, col in (("1B", 10), ("2A", 12), ("2B", 13)):
-            connections.append((pin_end("P1", key), hole(0, col, LOWER_MINUS)))
-        for key, col in (("4B", 10), ("4A", 12), ("3B", 13), ("3A", 14)):
-            connections.append((pin_end("P1", key), hole(0, col, TOP_MINUS)))
         board.wiring.wires.update(normalized_wire(a, b) for a, b in connections)
         self.replace_design(
             board, "XOR demo   ·   1A is HIGH and 1B is LOW. Move 1A to ground to turn the LED off."
@@ -296,7 +297,7 @@ class Workbench:
         self.error = ""
         self.lesson = None
         if not keep_progress:
-            self.speed = 1
+            self.speed = 2 if self.settings["double_speed"] else 1
             self.breakdown_page = 0
             self.elapsed = 0.0
             self.paused = False
@@ -313,6 +314,10 @@ class Workbench:
 
     def advance(self, seconds):
         self.canvas.advance(seconds)
+        if self.settings_open:
+            return
+        if self.lesson is not None:
+            self.lesson.advance(seconds)
         self.error_time += seconds
         if self.view != "graph" or self.chart is None or self.paused or self.elapsed >= TEST_SECONDS:
             return
@@ -506,6 +511,9 @@ class Workbench:
             c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
 
     def workbench(self):
+        if self.lesson is not None:
+            self.lesson.draw()
+            return
         c = self.canvas
         c.text("Workbench", 24, 127, 20, WHITE, True)
         c.button((445, 115, 99, 36), "Save board", self.save)
@@ -539,9 +547,6 @@ class Workbench:
         c.button((807, 595, 153, 27), "Run test   >", self.start_test, MINT, INK)
         info_button(c, (326, 609), self.dialogs.battery_help)
         ui.board_tools(self)
-        if self.lesson is not None:
-            ui.tutorial(self)
-            return
         ui.edit_toolbar(self)
         c.text(
             "Scroll to zoom  ·  Hold wheel and drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
@@ -722,7 +727,9 @@ class Workbench:
             "batteries": lambda: draw_batteries(self),
         }
         screens[self.view]()
-        show_search = self.view == "editor" and not (self.pin_ref or self.edits.menu or self.dialogs.open)
+        show_search = self.view == "editor" and not (
+            self.pin_ref or self.edits.menu or self.dialogs.open or self.settings_open or self.lesson
+        )
         if show_search != bool(self.search.visible):
             if self.search.is_focused:
                 self.manager.set_focus_set(None)
@@ -742,7 +749,19 @@ class Workbench:
             shade.fill((4, 12, 21, 155))
             c.screen.blit(shade, (0, 0))
         self.manager.draw_ui(c.screen)
+        if not self.dialogs.open and not self.edits.menu:
+            preferences.draw(self)
         c.draw_feedback()
+
+    def toggle_settings(self):
+        self.settings_open = not self.settings_open
+        self.graph_pointer = None
+        if self.lesson:
+            self.lesson.dragging = self.lesson.armed = False
+            self.lesson.hint = ""
+        self.bench.camera.pan_start = self.bench.camera.pan_button = None
+        self.bench.drag = self.bench.box_start = self.bench.click_contact = None
+        self.canvas.targets.clear()
 
     def menu_event(self, event):
         if event.type == pg.MOUSEBUTTONDOWN:
@@ -769,6 +788,12 @@ class Workbench:
             return
         if self.edits.menu:
             self.menu_event(event)
+            return
+        if self.settings_open:
+            preferences.event(self, event)
+            return
+        if self.lesson is not None:
+            self.lesson.event(event)
             return
         editing = self.view == "editor" and self.pin_ref is None
         if editing and self.editor_event(event):

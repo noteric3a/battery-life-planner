@@ -30,6 +30,7 @@ from breadboard import (
 )
 from console import SIZE, font
 from game import PLOT_RECT, TEST_SECONDS, Workbench
+from tutorial import CARD, HOME, PART, STEPS
 from wiring import TOP_MINUS, TOP_PLUS, Feed, Wiring, hole, normalized_wire, pin_end
 from workbench_ui import CATEGORIES, category, filtered_parts
 
@@ -144,20 +145,104 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertNotEqual(self.surface.get_at((18, 743)), first)
         self.click((1200, 132))
         self.click((300, 519))
-        self.assertEqual(app.lesson, 0)
-        self.click((1130, 685))
-        self.assertEqual(app.lesson, 1)
-        self.click((1010, 685))
+        self.assertEqual(app.lesson.index, 0)
+        self.click((1130, 604))
+        self.assertEqual(app.lesson.index, 1)
+        self.click((1130, 669))
         self.assertIsNone(app.lesson)
         self.click((495, 132))  # Explicit Save board
         self.click((1200, 132))
         self.click((300, 452))
-        self.assertEqual(app.bench.nets.powered, {"P1", "P2"})
+        self.assertEqual(app.bench.nets.powered, {f"P{i}" for i in range(1, 9)})
         self.assertIsNone(app.lesson)
+
+    def test_guided_build_requires_placement_and_skip_builds_the_same_circuit(self):
+        app = self.app
+        self.click((300, 519))
+        guide = app.lesson
+        self.assertFalse(app.board)
+        self.assertEqual({s.category for s in STEPS}, set(CATEGORIES) - {"All"})
+        self.click(guide.target.center)  # No selected part yet.
+        self.click((881, 607))  # Workbench Run is unavailable until the build is complete.
+        self.key(pg.K_DELETE)
+        self.assertEqual(guide.index, 0)
+        app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=CARD.center, button=1))
+        app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=(923, 498), button=1))
+        self.assertEqual(guide.index, 0)
+        self.assertFalse(app.board)
+        self.key(pg.K_ESCAPE)
+        for i, step in enumerate(STEPS):
+            self.assertEqual(app.category, step.category)
+            self.assertEqual(category(app.catalog[step.part]), step.category)
+            self.assertTrue(app.board.wiring.fits(app.board, guide.profile.art, step.spot))
+            target = guide.target.center
+            if i % 2 == 0:
+                self.click(CARD.center)
+                self.click(target)
+            else:
+                app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=CARD.center, button=1))
+                app.event(pg.event.Event(pg.MOUSEMOTION, pos=target))
+                app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=target, button=1))
+            self.assertEqual(guide.index, i + 1)
+            self.assertEqual(app.board[f"P{i+1}"].label, step.part)
+        self.assertTrue(guide.finished)
+        self.assertEqual(app.bench.nets.powered, set(app.board))
+        self.assertEqual(app.bench.nets.signal_ready, {"P2", "P3", "P4"})
+        self.assertTrue(app.bench.nets.power_led_on("P7"))
+        self.click((1120, 606))
+        self.assertEqual(app.view, "graph")
+        self.assertEqual(len(app.chart.results[0].components), 8)
+        manual = deepcopy(app.design())
+        app.demo()
+        self.click((1120, 606))
+        self.assertEqual(len(app.board), 1)
+        self.click((1120, 672))
+        self.assertEqual(app.design(), manual)
+        self.assertIsNone(app.lesson)
+        self.assertEqual(app.view, "editor")
+
+    def test_guide_jumps_points_and_settings_persist(self):
+        app = self.app
+        app.demo()
+        guide = app.lesson
+        self.assertEqual(guide.position, HOME)
+        for _ in range(15):
+            app.advance(.1)
+        self.assertEqual(guide.position, PART)
+        self.click(CARD.center)
+        app.advance(.26)
+        app.draw()
+        self.assertLess(guide.position[1], min(PART[1], guide.by_target[1]))
+        app.advance(.3)
+        self.assertEqual(guide.position, guide.by_target)
+        self.click((1237, 46))
+        self.assertTrue(app.settings_open)
+        self.click((1130, 607))  # No tutorial click-through.
+        self.assertFalse(app.board)
+        self.click((1180, 560))  # Reduced motion
+        self.click((1180, 469))  # Double speed
+        self.click((1180, 209))  # Component labels
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(app.settings_open)
+        app.advance(3)
+        self.assertEqual(guide.position, HOME)
+        self.assertTrue(app.canvas.reduced_motion)
+        again = Workbench(self.surface, self.catalog, app.output_dir)
+        self.assertEqual(again.settings, app.settings)
+        self.assertFalse(again.settings["labels"])
+        self.click((1134, 676))
+        app.start_test()
+        self.assertEqual(app.speed, 2)
+        self.click((1237, 46))
+        app.advance(1)
+        self.assertEqual(app.elapsed, 0)
+        self.click((1180, 140))
+        app.advance(1)
+        self.assertEqual(app.elapsed, 2)
 
     def test_lost_ground_and_actual_load_changes(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         base = self.results()[0]
         current = app.board["P1"].profile
         app.update_part("P1", "Pico test", replace(current, active_ma=current.active_ma + 10))
@@ -180,7 +265,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_parallel_leds_fit_adjacent_rows_and_sum(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         base = self.results()[0]
         self.add("D2", "Kingbright WP7113ID", (0, 25, 8))
         result = self.results()[0]
@@ -212,7 +297,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_sources_rails_rotation_and_legacy_save(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         layout = app.board.wiring
         old = layout.encoded()
         del old["feeds"]
@@ -239,8 +324,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_box_cut_undo_redo_and_replace(self):
         app = self.app
-        app.demo()
-        app.lesson = None
+        app.pico_example()
         self.click((92, 669))
         app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(260, 184), button=1))
         app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=(948, 518), button=1))
@@ -253,7 +337,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertFalse(app.board)
         self.key(pg.K_v, pg.KMOD_CTRL)
         self.assertEqual(len(app.board), 2)
-        app.demo()
+        app.pico_example()
         before = set(app.board.wiring.wires)
         self.click(app.bench.rect("P2").center, 3)
         self.assertTrue(app.edits.menu)
@@ -282,7 +366,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.click(anchor)
         self.assertEqual(app.board.wiring.positions["P1"][0], 1)
         self.assertEqual(bench.hit(bench.point(bench.end_hole(pin_end("P1", "K")))), pin_end("P1", "K"))
-        app.demo()
+        app.pico_example()
         app.draw()
         lead = normalized_wire(hole(0, 1, TOP_PLUS), pin_end("P1", "right0"))
         path = app.bench.routes[lead]
@@ -396,7 +480,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_recommendation_and_single_pack_graph_when_none_qualifies(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         app.target = 1
         app.supply = replace(app.supply, product="Adafruit #1578", capacity_mah=500)
         app.start_test()
@@ -421,7 +505,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_graph_hover_shows_each_packs_remaining_energy_without_seeking(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         app.start_test()
         app.advance(1)
         app.pause()
@@ -455,7 +539,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_apply_recommendation_from_finished_results(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         app.start_test()
         app.advance(TEST_SECONDS)
         first, pick = app.chart.results
@@ -479,7 +563,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_apply_while_paused_keeps_progress_and_can_be_undone(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         app.start_test()
         first, pick = app.chart.results
         self.click((620, 683))
@@ -497,7 +581,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_use_pack_from_library_updates_runtime_and_keeps_rail(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         app.start_test()
         initially = app.chart.results[0]
         app.show_batteries()
@@ -511,7 +595,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_older_design_uses_saved_baseline_schedule(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         app.save()
         raw = json.loads(app.save_path.read_text())
         chosen = raw.pop("battery")
@@ -558,8 +642,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_tooltips_and_multicell_batteries(self):
         app = self.app
-        app.demo()
-        app.lesson = None
+        app.pico_example()
         for x, y, label in (
             (42, 670, "Rotate"),
             (92, 670, "Box select"),
@@ -604,7 +687,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_battery_fit_info_and_double_speed(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         self.click((326, 609))
         self.assertTrue(app.dialogs.open)
         widget = next(w for w in app.dialogs.actions if w.text == "Got it")
@@ -629,8 +712,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_source_form_and_info_preserve_setup_fields(self):
         app = self.app
-        app.demo()
-        app.lesson = None
+        app.pico_example()
 
         def press(text):
             button = next(w for w in app.dialogs.actions if w.text == text)
@@ -659,7 +741,7 @@ class WorkbenchChecks(unittest.TestCase):
 
     def test_series_resistors_in_parallel_with_other_load(self):
         app = self.app
-        app.demo()
+        app.pico_example()
         expected = self.results()[0].load_w
         self.add("R1", "330 Ω resistor", (1, 1, 2))
         self.add("R2", "1,000 Ω resistor", (1, 7, 2))

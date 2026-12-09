@@ -234,8 +234,10 @@ class GameControls(unittest.TestCase):
                 widget = next(b for b in app.dialogs.actions if b.text == caption)
                 app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
 
-            click(306, 519)  # Demo on the home screen
-            click(1014, 686)  # Skip the tutorial
+            click(306, 387)  # Create a fresh design
+            click(1122, 224)  # Boards
+            click(1188, 333)  # Try Pico
+            click(1045, 224)  # All
             # Drag a sensor onto four separate upper-bank strips.
             target = body_rect("bme280", (0, 24, 2)).center
             drag((98, 378), target)

@@ -26,6 +26,7 @@ class Console:
         self.targets = []
         self.header = self.make_header()
         self.press_point = None
+        self.reduced_motion = False
         self.press_age = 0
 
     def box(self, rect, color, border=None):
@@ -43,6 +44,9 @@ class Console:
         self.screen.blit(face.render(text, True, color), (x, y))
 
     def press(self, pos):
+        if self.reduced_motion:
+            self.press_point = None
+            return
         self.press_point = pos
         self.press_age = 0
 

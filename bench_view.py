@@ -756,7 +756,8 @@ class BenchView:
             screen.blit(image, rect)
             if ref in self.refs():
                 pg.draw.rect(screen, "#328780", rect.inflate(4, 4), 2, border_radius=3)
-            write(screen, ref, (rect.left + 2, rect.top - 14), 10, INK)
+            if self.app.settings["labels"]:
+                write(screen, ref, (rect.left + 2, rect.top - 14), 10, INK)
         for h in self.pad_holes.values():
             pg.draw.circle(screen, "#d5b878", self.camera.local(self.point(h)), 5)
             pg.draw.circle(screen, "#323e40", self.camera.local(self.point(h)), 3)
@@ -776,7 +777,8 @@ class BenchView:
                 pg.draw.circle(screen, "#314146", pt, 4)
                 pg.draw.circle(screen, color, pt, 2)
 
-        for wire in (self.selected_wire, self.wire_at(self.mouse)):
+        hovered = self.wire_at(self.mouse) if self.app.settings["wire_hover"] else None
+        for wire in (self.selected_wire, hovered):
             if wire in self.routes:
                 pg.draw.lines(screen, GOLD, False, [self.camera.local(p) for p in self.routes[wire]], 6)
                 for pt in (self.routes[wire][0], self.routes[wire][-1]):
@@ -819,7 +821,12 @@ class BenchView:
                 screen, "#de982f", False, [self.camera.local(p) for p in route(start, self.mouse)], 3
             )
             pg.draw.circle(screen, GOLD, self.camera.local(start), 8, 2)
-        if end and end[0] in ("pin", "hole") and self.camera.crop.collidepoint(self.mouse):
+        if (
+            self.app.settings["pin_hints"]
+            and end
+            and end[0] in ("pin", "hole")
+            and self.camera.crop.collidepoint(self.mouse)
+        ):
             h = self.end_hole(end)
             self.highlight_strip(screen, h)
             pt = self.camera.local(self.point(h))
