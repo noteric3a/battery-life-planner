@@ -9,6 +9,7 @@ import island_dancer as dancer
 from console import INK, MINT, SIZE, WHITE
 from island_art import ASSETS, DEEP, GUIDE, SUN, center, sprite, wrap
 from island_labs import FIRST_LAB
+from island_scenery import pier
 
 SCENES = (
     (
@@ -90,33 +91,7 @@ def backdrop(region):
     island = pg.image.load(ASSETS / "island.png").convert()
     image = pg.transform.scale(island.subsurface(area), SIZE)
     image.fill((128, 150, 167), special_flags=pg.BLEND_RGB_MULT)
-    # A low-resolution wooden dock, with slack ropes between the posts.
-    pier = pg.Surface((320, 196), pg.SRCALPHA)
-    for x in range(-10, 320, 60):
-        pg.draw.lines(
-            pier, "#503941", False, [(x + 4, 139), (x + 25, 147), (x + 38, 147), (x + 65, 139)], 3
-        )
-        pg.draw.lines(
-            pier, "#dabe8a", False, [(x + 4, 138), (x + 25, 146), (x + 38, 146), (x + 65, 138)], 1
-        )
-        pier.fill("#342739", (x, 132, 10, 31))
-        pier.fill("#835040", (x + 1, 134, 7, 29))
-        pier.fill("#d88a54", (x + 2, 135, 2, 27))
-        pier.fill("#efc581", (x + 1, 133, 8, 2))
-        for y in (137, 140):
-            pier.fill("#dabc8f", (x - 1, y, 12, 2))
-    pier.fill("#392c3d", (0, 156, 320, 40))
-    for row in range(3):
-        y = 157 + row * 13
-        for i in range(-1, 6):
-            x = 65 * i + row * 26
-            pier.fill(("#92523b", "#ac6642", "#945536")[(i + row) % 3], (x, y, 64, 12))
-            pier.fill("#e4a063", (x, y, 64, 2))
-            pier.fill("#743e30", (x + 11, y + 7, 24, 1))
-            for d in (3, 58):
-                pier.fill("#472f32", (x + d, y + 5, 2, 2))
-                pier.fill("#cf996d", (x + d, y + 5, 1, 1))
-    image.blit(pg.transform.scale(pier, SIZE), (0, 0))
+    image.blit(pg.transform.scale(pier(), SIZE), (0, 0))
     return image
 
 
@@ -168,9 +143,7 @@ class Story:
         self.page = 0
         self.started = self.since = g.time
         n = g.number
-        self.region = g.region(n)
-        if 18 <= n < FIRST_LAB:
-            self.region = 3
+        self.region = g.story_region
         if kind == "hint":
             self.lines = (g.speech(),)
         elif kind == "finale":

@@ -9,6 +9,7 @@ from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from island_circuit import FUNCTIONS
 from island_parts import pixel_part
 from island_pulse import CYAN, YELLOW, pulse
+from island_scenery import dock_view, lesson_frame, pennant
 
 # The example uses the level's own specification, never the player's wires.
 # Each prompt describes an experiment, without prescribing a wiring route.
@@ -225,14 +226,16 @@ def skip_button(c, back):
 def draw_lesson(game):
     c, n, demo = game.c, game.number, game.example
     title, words, prompt = TOPICS[n]
-    c.box((104, 74, 1072, 636), SEA, FOAM)
-    c.box((105, 75, 1070, 6), MINT)
-    c.text(game.guide.upper(), 142, 111, 16, MINT, True)
+    coast = game.coast
+    lesson_frame(c, (104, 74, 1072, 636), coast)
+    c.text(game.guide.upper(), 142, 111, 16, coast.accent, True)
     label = f"Level {n}    /    {game.level.title}" if n else f"Tutorial    /    {game.level.title}"
     c.text(label, 487, 108, 17, FOAM)
     c.text("No star cost", 1017, 108, 16, SUN)
     c.text(title, 142, 161, 23, SUN, True)
-    game.portrait(326, 362)
+    pennant(c, coast, 1136, 171)
+    dock_view(c, coast, (142, 201, 385, 181), game.now)
+    game.portrait(334, 369)
     wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
     c.box((559, 222, 578, 355), DEEP, EDGE)
     c.text("TRY IT", 589, 248, 16, MINT, True)

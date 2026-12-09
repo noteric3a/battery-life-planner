@@ -26,6 +26,7 @@ from island_art import (
 )
 from island_board import BOARD, address, point
 from island_pulse import spark
+from island_scenery import BAY, dock_view, lesson_frame, pennant, seascape
 from island_victory import REVEAL, draw_victory, victory_button
 from wiring import strip
 
@@ -179,6 +180,13 @@ class MeterBay:
         if self.screen == "win":
             self.draw_win()
             return
+        if self.screen in ("guide", "question"):
+            self.c.screen.blit(seascape(BAY), (0, 0))
+            if self.screen == "guide":
+                self.draw_guide()
+            else:
+                self.draw_question()
+            return
         c, s = self.c, self.session
         c.button((18, 18, 99, 40), "< Map", self.leave)
         c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, FOAM, True)
@@ -218,15 +226,6 @@ class MeterBay:
         )
         self.draw_controls()
         self.coach(reading, legend)
-        if self.screen in ("guide", "question"):
-            c.targets.clear()
-            shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
-            shade.fill((3, 13, 28, 200))
-            c.screen.blit(shade, (0, 0))
-            if self.screen == "guide":
-                self.draw_guide()
-            else:
-                self.draw_question()
 
     def draw_controls(self):
         c, s = self.c, self.session
@@ -306,11 +305,13 @@ class MeterBay:
 
     def draw_guide(self):
         c, s = self.c, self.session
-        c.box((166, 73, 948, 635), SEA, EDGE)
+        lesson_frame(c, (166, 73, 948, 635), BAY)
         c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
+        pennant(c, BAY, 872, 118)
         c.button((907, 98, 171, 41), "Back to bench", self.guide, MINT, INK)
-        shark(c, 270, 261, 132, self.game.now)
-        wrap(c, s.lab.intro, (369, 167, 680, 101), 19)
+        dock_view(c, BAY, (200, 151, 207, 112), self.game.now)
+        shark(c, 303, 255, 126, self.game.now)
+        wrap(c, s.lab.intro, (433, 167, 644, 101), 19)
         rows = [
             (
                 "PROBES",
@@ -349,14 +350,16 @@ class MeterBay:
     def draw_question(self):
         c, s = self.c, self.session
         q = s.lab.question
-        c.box((150, 144, 980, 484), SEA, EDGE)
+        lesson_frame(c, (150, 144, 980, 484), BAY)
         c.text("LAB NOTES", 192, 180, 22, SUN, True)
+        pennant(c, BAY, 1087, 191)
         c.box((193, 239, 894, 56), DEEP, EDGE)
         self.draw_history(231, 257)
         center(c, q.prompt, (640, 346), 21, WHITE)
         for i, option in enumerate(q.options):
             c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
-        shark(c, 282, 591, 155, self.game.now)
+        dock_view(c, BAY, (193, 474, 194, 120), self.game.now)
+        shark(c, 290, 585, 136, self.game.now)
         wrap(
             c,
             s.message

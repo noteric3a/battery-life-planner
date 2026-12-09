@@ -3,10 +3,11 @@
 import pygame as pg
 
 from console import INK, MINT, WHITE
-from island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, wrap
+from island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
 from island_labs import FIRST_LAB
 from island_meter import volts
 from island_pulse import PURPLE, YELLOW, pulse, spark
+from island_scenery import PIER, dock_view, lesson_frame
 
 # Points are on a local grid so a dot always lands exactly on its branch.
 # Each edge is a resistor, an LED or a plain conductor.
@@ -247,7 +248,7 @@ def draw_lab(g):
         g.gain_demo = not g.gain_demo
         g.lab_started = g.now
 
-    c.box((68, 43, 1144, 700), SEA, FOAM)
+    lesson_frame(c, (68, 43, 1144, 700), PIER)
     c.text(f"PIER LAB {n + 1}", 102, 84, 19, MINT, True)
     c.text(g.level.title, 379, 80, 23, SUN)
     if g.can_repair:
@@ -255,28 +256,32 @@ def draw_lab(g):
         c.button((993, 71, 176, 42), "Start empty", g.back)
     else:
         c.button((993, 71, 176, 42), "Go to board   >", g.back, MINT, INK)
-    c.text(GUIDE.upper(), 102, 159, 16, SUN, True)
+    dock_view(c, PIER, (102, 147, 323, 131), g.now)
+    shark(c, 263, 266, 148, g.now)
+    c.text(GUIDE.upper(), 102, 296, 16, SUN, True)
     dialogue, note = g.level.dialogue, NOTES[n]
     if g.gain_demo:
         dialogue = "Gain tells us how much the voltage grows. Two resistors now feed part of the purple output back to pin 2. The yellow input stays at 2.50 V."
         note = "The gain is 1 + 1 kΩ / 2 kΩ, or 1.5. That makes the output 3.75 V. The power supplies provide the extra energy."
-    wrap(c, dialogue, (102, 202, 323, 180), 18, WHITE)
-    wrap(c, note, (102, 393, 323, 130), 17, FOAM)
+    y = wrap(c, dialogue, (102, 326, 323, 122), 17, WHITE, 3)
+    y = wrap(c, note, (102, y + 10, 323, 100), 16, FOAM, 3)
     if g.gain_demo:
         wrap(
             c,
             "This is a comparison only. The board still uses the 1× follower.",
-            (102, 532, 323, 85),
+            (102, y + 10, 323, 66),
             16,
             MINT,
+            2,
         )
     elif g.can_repair:
         wrap(
             c,
             "Try a repair to find mistakes in a wired board, or start with empty holes.",
-            (102, 532, 323, 85),
+            (102, y + 10, 323, 66),
             16,
             MINT,
+            2,
         )
     c.box((450, 147, 720, 474), DEEP, EDGE)
     elapsed = g.now - g.lab_started

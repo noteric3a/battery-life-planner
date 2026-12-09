@@ -12,6 +12,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame as pg
 
 import island_dancer
+import island_scenery as scenery
 from campaign import Campaign
 from console import SIZE, Console, font
 from wiring import hole
@@ -63,7 +64,7 @@ class CoveGuideChecks(unittest.TestCase):
         self.assertEqual(dancer.called, expected == BALLERINA, self.game.mode)
         if self.game.mode == "play" and self.game.indication and expected == BALLERINA:
             self.assertIn(island_dancer.POINT, [call.args[0] for call in dancer.call_args_list])
-        # Lessons overlay the board, so both nameplates should agree.
+        # The nameplate must follow the level even if the player browsed another island.
         self.assertEqual(set(" ".join(labels).split()), set(expected.casefold().split()), self.game.mode)
 
     def test_map_guide_tracks_the_selected_island(self):
@@ -72,6 +73,27 @@ class CoveGuideChecks(unittest.TestCase):
             with self.subTest(island=island):
                 g.visit(island)
                 self.assert_guide(name)
+
+    def test_lesson_scenery_follows_the_stop_and_respects_reduced_motion(self):
+        g = self.game
+        g.visit(3)
+        for level, coast in (
+            (0, scenery.PIER),
+            (8, scenery.LAGOON),
+            (15, scenery.COVE),
+            (18, scenery.POINT),
+            (25, scenery.PIER),
+        ):
+            with self.subTest(level=level):
+                g.begin(level)
+                g.teach()
+                g.draw()
+                self.assertEqual(g.coast, coast)
+                self.assertEqual(self.screen.get_at((30, 30)), scenery.seascape(coast).get_at((30, 30)))
+                before = hash(pg.image.tobytes(self.screen, "RGB"))
+                g.advance(1.2)
+                g.draw()
+                self.assertEqual(hash(pg.image.tobytes(self.screen, "RGB")), before)
 
     def test_guide_follows_level_even_when_entered_from_another_map(self):
         g = self.game

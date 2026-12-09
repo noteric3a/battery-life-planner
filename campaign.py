@@ -8,6 +8,7 @@ import pygame as pg
 
 import island_board as board
 import island_dancer as dancer
+import island_scenery as scenery
 from console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE, palette
 from island_art import (
     DEEP,
@@ -119,6 +120,15 @@ class Campaign:
         if i >= FIRST_LAB or i <= 6:
             return 0
         return 1 if i <= 14 else 2
+
+    @property
+    def story_region(self):
+        # Chip Cove and Memory Point share a map but have separate scenery.
+        return 3 if 18 <= self.number < FIRST_LAB else self.region(self.number)
+
+    @property
+    def coast(self):
+        return (scenery.PIER, scenery.LAGOON, scenery.COVE, scenery.POINT)[self.story_region]
 
     @property
     def guide(self):
@@ -781,25 +791,29 @@ class Campaign:
             self.draw_win()
         elif self.mode == "flow":
             draw_flow(self)
+        elif self.mode in ("lesson", "lab", "sheet", "schematic", "controls"):
+            self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
+            if self.mode == "lesson":
+                draw_lesson(self)
+            elif self.mode == "lab":
+                draw_lab(self)
+            elif self.mode == "sheet":
+                draw_datasheet(self)
+            elif self.mode == "schematic":
+                schematic(self.c, self.level, self.back, self.now - self.schematic_started)
+            else:
+                draw_controls(self)
         else:
             self.draw_level()
-        if self.mode in ("table", "schematic", "lesson", "sheet", "lab", "controls", "confirm"):
+        if self.mode in ("table", "confirm"):
             self.c.targets.clear()
             shade = pg.Surface(self.c.screen.get_size(), pg.SRCALPHA)
             shade.fill((3, 13, 28, 193))
             self.c.screen.blit(shade, (0, 0))
-            overlays = {
-                "confirm": lambda: draw_confirmation(self),
-                "controls": lambda: draw_controls(self),
-                "lab": lambda: draw_lab(self),
-                "schematic": lambda: schematic(
-                    self.c, self.level, self.back, self.now - self.schematic_started
-                ),
-                "table": self.draw_table,
-                "lesson": lambda: draw_lesson(self),
-                "sheet": lambda: draw_datasheet(self),
-            }
-            overlays[self.mode]()
+            if self.mode == "confirm":
+                draw_confirmation(self)
+            else:
+                self.draw_table()
         self.c.draw_feedback()
 
     def draw_map(self):
