@@ -1,8 +1,47 @@
 {
   "batteries": {
-    "Adafruit #1578": {"capacity_mah": 500, "battery_v": 3.7, "source": "https://www.adafruit.com/product/1578"},
-    "Adafruit #328": {"capacity_mah": 2500, "battery_v": 3.7, "source": "https://www.adafruit.com/product/328"},
-    "Adafruit #2011": {"capacity_mah": 2000, "battery_v": 3.7, "source": "https://www.adafruit.com/product/2011"}
+    "Adafruit #1578": {
+      "capacity_mah": 500,
+      "battery_v": 3.7,
+      "source": "https://www.adafruit.com/product/1578",
+      "continuous_ma": 500,
+      "cutoff_v": 3.0,
+      "size_mm": [
+        29,
+        36,
+        4.75
+      ],
+      "mass_g": 10.5,
+      "datasheet": "https://cdn-shop.adafruit.com/product-files/1578/Datasheet.pdf"
+    },
+    "Adafruit #328": {
+      "capacity_mah": 2500,
+      "battery_v": 3.7,
+      "source": "https://www.adafruit.com/product/328",
+      "continuous_ma": 1500,
+      "cutoff_v": 3.0,
+      "size_mm": [
+        50,
+        60,
+        7.3
+      ],
+      "mass_g": 50,
+      "datasheet": "https://cdn-shop.adafruit.com/product-files/328/LP785060+2500mAh+3.7V+20190510.pdf"
+    },
+    "Adafruit #2011": {
+      "capacity_mah": 2000,
+      "battery_v": 3.7,
+      "source": "https://www.adafruit.com/product/2011",
+      "continuous_ma": 2000,
+      "cutoff_v": 3.0,
+      "size_mm": [
+        36,
+        60,
+        7
+      ],
+      "mass_g": 34,
+      "datasheet": "https://cdn-shop.adafruit.com/datasheets/LiIon2000mAh37V.pdf"
+    }
   },
   "boards": {
     "pico": {

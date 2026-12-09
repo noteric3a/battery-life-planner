@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pygame as pg
 
-SIZE = (1000, 660)
+SIZE = (1280, 784)
 BG, PANEL, TILE, LINE = "#101c2b", "#192c40", "#233c51", "#375467"
 WHITE, MUTED, MINT, GOLD, RED = "#edf3e9", "#b0c4cd", "#75e3bd", "#ffc572", "#ff9990"
 INK, BOARD = "#142639", "#e8dfc9"
@@ -84,7 +84,7 @@ class Console:
         pg.draw.rect(sky, "#243d4a", (222, 9, 9, 10))
         for y in (10, 13, 16):
             pg.draw.rect(sky, MINT, (223, y, 7, 2))
-        return pg.transform.scale(sky, (1000, 100))
+        return pg.transform.scale(sky, (SIZE[0], 100))
 
     def start_frame(self):
         self.targets.clear()
@@ -101,3 +101,13 @@ def pager(canvas, x, y, count, per_page, page, select):
         canvas.button((x, y, 29, 27), "<", lambda: select(page-1))
     if page+1 < pages:
         canvas.button((x+83, y, 29, 27), ">", lambda: select(page+1))
+
+
+def info_button(c, pos, action):
+    rect = pg.Rect(0, 0, 32, 32)
+    rect.center = pos
+    pg.draw.circle(c.screen, TILE, pos, 15)
+    pg.draw.circle(c.screen, MINT, pos, 14, 2)
+    image = font(19).render("i", True, WHITE)
+    c.screen.blit(image, image.get_rect(center=pos))
+    c.targets.append((rect, action))
