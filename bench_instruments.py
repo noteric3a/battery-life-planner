@@ -123,13 +123,16 @@ def dial(c, mode, select_mode):
         selected = mode == key
         color = GOLD if selected else "#506e87"
         x = 1005 + 95 * i
-        action = partial(select_mode, key)
-        c.button((x - 43, 258, 86, 42), key, action, color, INK if selected else WHITE)
+        if select_mode:
+            action = partial(select_mode, key)
+            c.button((x - 43, 258, 86, 42), key, action, color, INK if selected else WHITE)
+            c.targets.append((pg.Rect(1040 + 40 * i, 312, 40, 126), action))
+        else:
+            center(c, key, (x, 279), 20, GOLD if selected else FOAM, True)
         dx, dy = (i - 1) * 52, -39 if i != 1 else -65
         tip = (1100 + dx, 385 + dy)
         pg.draw.lines(c.screen, color, False, [(x, 305), (x, tip[1]), tip], 3)
         pg.draw.circle(c.screen, color, tip, 5)
-        c.targets.append((pg.Rect(1040 + 40 * i, 312, 40, 126), action))
         if selected:
             end = (1100 + dx // 2, 385 + dy // 2)
             pg.draw.line(c.screen, DARK, origin, end, 19)
@@ -172,7 +175,14 @@ def multimeter(c, mode, reading, select_mode, powered):
     socket(c, 1195, 506, "V Ω", None if mode == "mA" else "red")
 
 
-def plot(c, reading, t, scale, frozen):
+def scope_sample(reading, scale, x):
+    """Read the trace at a horizontal distance in pixels from the left grid edge."""
+    ms = x * scale / DIV
+    voltage = reading.value + reading.amplitude * sin(tau * reading.frequency * ms / 1000 + reading.phase)
+    return ms, voltage
+
+
+def plot(c, reading, t, scale, frozen, pointer):
     """Keep a fixed trigger. Animate the scan, never the signal's frequency."""
     grid = GRID
     c.box((960, 139, 280, 200), DARK)
@@ -180,18 +190,31 @@ def plot(c, reading, t, scale, frozen):
     # All the bay's signals fit between 0 and 5 V. Keep the same vertical
     # scale at both tips so a divider really does halve the trace height.
     zero = grid.bottom - DIV
-    c.text("CH1", 969, 146, 15, MINT, True)
-    center(c, "1 V/div", (1082, 155), 15, WHITE)
-    center(c, f"{scale:g} ms/div", (1183, 155), 15, WHITE)
+    cursor = (
+        valid
+        and pointer
+        and grid.left <= pointer[0] <= grid.right
+        and grid.top <= pointer[1] <= grid.bottom
+    )
+    if cursor:
+        ms, volts = scope_sample(reading, scale, pointer[0] - grid.left)
+        c.text("Cursor", 969, 146, 15, GOLD, True)
+        center(c, f"{ms:.3f} ms", (1085, 155), 15, WHITE)
+        center(c, f"{volts:.2f} V", (1191, 155), 15, MINT, True)
+    else:
+        c.text("CH1", 969, 146, 15, MINT, True)
+        center(c, "1 V/div", (1082, 155), 15, WHITE)
+        center(c, f"{scale:g} ms/div", (1183, 155), 15, WHITE)
     for x in range(grid.left, grid.right + 1, DIV):
         pg.draw.line(c.screen, "#214455", (x, grid.top), (x, grid.bottom))
     for y in range(grid.top, grid.bottom + 1, DIV):
         color = "#608da0" if y == zero else "#214455"
         pg.draw.line(c.screen, color, (grid.left, y), (grid.right, y))
     pg.draw.polygon(c.screen, GOLD, [(963, zero - 5), (973, zero), (963, zero + 5)])
+    c.text("0 V", grid.left + 4, zero + 4, 14, GOLD)
     if not valid:
         c.box((989, 232, 222, 38), DARK)
-        center(c, "Connect both probes" if reading is None else "Check the probes", (1100, 251), 17, FOAM)
+        center(c, "Connect both probes" if reading is None else "No trace", (1100, 251), 17, FOAM)
         return
     # Sample densely enough to keep the peaks visible at the widest time setting.
     cycles_per_pixel = reading.frequency * scale / (1000 * DIV)
@@ -199,19 +222,23 @@ def plot(c, reading, t, scale, frozen):
     points = []
     for i in range(grid.width * samples + 1):
         x = i / samples
-        seconds = x * scale / (1000 * DIV)
-        voltage = reading.value + reading.amplitude * sin(tau * reading.frequency * seconds + reading.phase)
+        _, voltage = scope_sample(reading, scale, x)
         points.append((grid.x + round(x), zero - round(DIV * voltage)))
     pg.draw.lines(c.screen, MINT, False, points, 2)
-    if not frozen and not c.reduced_motion:
+    if cursor:
+        x, y = pointer[0], zero - round(DIV * volts)
+        pg.draw.line(c.screen, GOLD, (x, grid.top), (x, grid.bottom))
+        pg.draw.circle(c.screen, DARK, (x, y), 6)
+        pg.draw.circle(c.screen, GOLD, (x, y), 4)
+    elif not frozen and not c.reduced_motion:
         pg.draw.circle(c.screen, WHITE, points[round((t / 2 % 1) * (len(points) - 1))], 4)
-    if cycles_per_pixel > 0.18 and reading.amplitude:
+    if not cursor and cycles_per_pixel > 0.18 and reading.amplitude:
         c.box((1007, 237, 186, 28), DARK)
         center(c, "Try fewer ms/div", grid.center, 15, GOLD, True)
 
 
-def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze):
-    plot(c, reading, t, scale, frozen)
+def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logged, pointer):
+    plot(c, reading, t, scale, frozen or logged, pointer)
     valid = reading is not None and not reading.error and reading.value is not None
     c.box((960, 348, 280, 82), DARK)
     for i, label in enumerate(("Peak to peak", "Frequency", "Period")):
@@ -226,22 +253,48 @@ def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze):
             values[1] = "DC"
     for i, value in enumerate(values):
         center(c, value, (1179, 362 + 25 * i), 15, WHITE, True)
-    c.button((960, 443, 38, 40), "<", partial(cycle_scale, -1), FOAM, INK)
-    c.button((1002, 443, 100, 40), f"{scale:g} ms/div >", cycle_scale, FOAM, INK)
-    c.button(
-        (1110, 443, 130, 40), "Resume" if frozen else "Freeze", toggle_freeze, GOLD if frozen else MINT, INK
-    )
-    socket(c, 1030, 540, "Ground", "black")
-    socket(c, 1170, 540, "Signal", "red")
+    if logged:
+        center(c, "Recorded trace", (1100, 455), 16, MINT, True)
+    else:
+        c.button((960, 436, 38, 39), "<", partial(cycle_scale, -1), FOAM, INK)
+        c.button((1002, 436, 100, 39), f"{scale:g} ms/div >", cycle_scale, FOAM, INK)
+        c.button(
+            (1110, 436, 130, 39),
+            "Resume" if frozen else "Freeze",
+            toggle_freeze,
+            GOLD if frozen else MINT,
+            INK,
+        )
+    duration_ms = GRID.width / DIV * scale
+    span = f"{duration_ms:g} ms across"
+    if valid and reading.amplitude:
+        cycles = reading.frequency * duration_ms / 1000
+        span += f"   ·   {cycles:g} {'cycle' if cycles == 1 else 'cycles'}"
+    center(c, span, (1100, 492), 15, FOAM)
+    socket(c, 1030, 549, "Ground", "black")
+    socket(c, 1170, 549, "Signal", "red")
 
 
 def draw_instrument(
-    c, mode, reading, t, *, powered, scope_unlocked, scale, frozen, select_mode, cycle_scale, toggle_freeze
+    c,
+    mode,
+    reading,
+    t,
+    *,
+    powered,
+    scope_unlocked,
+    scale,
+    frozen,
+    select_mode,
+    cycle_scale,
+    toggle_freeze,
+    logged,
+    pointer,
 ):
     """Render one tool. The bench owns probe positions, power and the measured value."""
     scope = mode == "Scope"
-    shell(c, scope, scope_unlocked, select_mode)
+    shell(c, scope, scope_unlocked and not logged, select_mode)
     if scope:
-        oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze)
+        oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logged, pointer)
     else:
-        multimeter(c, mode, reading, select_mode, powered)
+        multimeter(c, mode, reading, None if logged else select_mode, powered)

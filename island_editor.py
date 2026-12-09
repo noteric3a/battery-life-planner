@@ -5,7 +5,7 @@ from functools import partial
 import pygame as pg
 
 import island_board as board
-from console import RED, WHITE, palette
+from console import INK, MINT, RED, WHITE, palette
 from island_art import EDGE, FOAM, SEA, center
 from island_check import follow_page
 from island_circuit import SLOTS
@@ -188,6 +188,18 @@ class BoardEditor:
         if not active:
             self.tips = []
 
+    def clear_tips(self):
+        self.tips = []
+        self.manual_reading = None
+
+    def swap_tips(self):
+        if self.tips and len(self.tips) == 2:
+            red, black = self.tips
+            self.clear_tips()
+            # Run the same measurement and lab checks as two manual clicks.
+            self.touch_meter(black)
+            self.touch_meter(red)
+
     def handle_board(self, pos, button):
         if self.tips is not None:
             h = board.contact(pos, self.page)
@@ -241,9 +253,21 @@ class BoardEditor:
         c = self.c
         c.button((18, 625, 76, 35), "Undo", self.history)
         c.button((101, 625, 76, 35), "Redo", partial(self.history, True))
-        c.button((185, 625, 87, 35), "Clear", self.clear)
-        c.text("Wire color" if not self.selected else "Recolor", 294, 633, 15, FOAM)
-        palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
+        if self.tips is not None:
+            c.box((185, 624, 536, 38), SEA, EDGE)
+            if self.tips:
+                c.button((185, 625, 117, 35), "Clear tips", self.clear_tips)
+            else:
+                center(c, "Red first", (243, 643), 16, RED)
+            if len(self.tips) == 2:
+                c.button((314, 625, 117, 35), "Swap tips", self.swap_tips, MINT, INK)
+            else:
+                center(c, "Black next", (372, 643), 16, FOAM)
+            c.text("Voltage  =  red minus black", 456, 633, 16, WHITE)
+        else:
+            c.button((185, 625, 87, 35), "Clear", self.clear)
+            c.text("Wire color" if not self.selected else "Recolor", 294, 633, 15, FOAM)
+            palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
         c.button((736, 625, 35, 35), "<", partial(self.set_page, max(0, self.page - 1)))
         center(c, f"B{self.page + 1}/{self.pages}", (808, 643), 16)
         c.button((844, 625, 35, 35), ">", partial(self.set_page, min(self.pages - 1, self.page + 1)))

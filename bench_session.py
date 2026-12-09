@@ -103,6 +103,10 @@ class Experiment:
                 self.current_error() or "The meter bridges the gap. Turn power on to read the current.",
             )
         if self.mode == "Scope" and self.net(self.black) != minus:
+            if self.net(self.red) == minus:
+                return Reading(
+                    None, "V", "The scope tips are reversed. Choose Swap tips to put black on ground."
+                )
             return Reading(None, "V", "Clip the scope ground to the − rail or a strip wired to it.")
         capacitor = None
         if rig.capacitor:
@@ -123,7 +127,7 @@ class Experiment:
         if self.logged:
             return False
         if self.frozen:
-            self.message = "Press Resume before changing the circuit or moving a probe."
+            self.message = "The trace is frozen. Press Resume before changing settings or moving a probe."
             return False
         self.message = ""
         return True
@@ -199,16 +203,24 @@ class Experiment:
             self.frequency = 2000 if self.frequency == 100 else 100
 
     def freeze(self):
-        if self.logged:
+        if self.logged or self.mode != "Scope":
             return
         self.message = ""
         reading = self.read()
         if not reading or reading.error:
-            self.message = "Connect signal and ground on a powered board before freezing a trace."
+            self.message = (
+                reading.error if reading else "Place red on the signal and black on ground before freezing."
+            )
             return
         self.frozen = not self.frozen
 
     def guidance(self):
+        reason = self._correction()
+        if reason and self.frozen:
+            return "Press Resume first. " + reason
+        return reason
+
+    def _correction(self):
         task = self.task
         if self.mode != task.mode:
             if self.powered and self.mode == "mA":
@@ -240,7 +252,7 @@ class Experiment:
         if task.hz and self.frequency != task.hz:
             return f"Set the generator to {task.hz:,} Hz. The generator changes the signal itself."
         if task.scale and self.scale != task.scale:
-            return "Adjust ms/div. Multiply it by ten to find the time across the full screen."
+            return f"The screen spans {10 * self.scale:g} ms. Adjust ms/div to fit the requested cycles, then Freeze."
         if task.freeze and not self.frozen:
             return "Press Freeze to hold the waveform, then log it."
         return ""
@@ -270,12 +282,18 @@ class Experiment:
         if self.task.mode != self.mode and "mA" in (self.task.mode, self.mode):
             self.red = self.black = None
 
-    def hint(self):
-        if self.logged:
-            return
+    def count_hint(self):
         if not self.tried_hint:
             self.hints = min(2, self.hints + 1)
         self.tried_hint = True
+
+    def hint(self):
+        if self.logged:
+            return
+        if not self.guidance():
+            self.message = "You're ready! Choose Log reading to record this measurement. No star spent."
+            return
+        self.count_hint()
         task = self.task
         a, b = task.pair.replace("-", "−")
         self.message = f"Choose {MODE_NAMES[task.mode]}. Put red on {a} and black on {b}."
@@ -284,5 +302,23 @@ class Experiment:
             self.message = f"Power off. {link}, select mA, bridge red {a} to black {b}, then power on."
         if task.mode == "Ω":
             self.message = f"Power off. Choose Ω and touch the two strips at {a} and {b}."
-        if task.scale:
-            self.message += f" At {task.hz or self.rig.hz} Hz, use {task.scale:g} ms/div and Freeze."
+        if task.mode == "V" and self.mode == "Scope":
+            self.message = ("Press Resume. " if self.frozen else "") + (
+                f"Choose Meter for DC voltage. With power on, put red on {a} and black on {b}."
+            )
+        if task.mode == "Scope":
+            steps = []
+            if self.frozen:
+                steps.append("Press Resume.")
+            if self.mode != "Scope":
+                steps.append("Choose Scope.")
+            if not self.powered:
+                steps.append("Turn power on.")
+            steps.append(f"Red on {a}, black on {b}.")
+            if task.hz:
+                steps.append(f"Set the generator to {task.hz:,} Hz.")
+            if task.scale:
+                steps.append(f"Use {task.scale:g} ms/div.")
+            if task.freeze:
+                steps.append("Press Freeze.")
+            self.message = " ".join(steps)

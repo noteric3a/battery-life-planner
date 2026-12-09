@@ -139,6 +139,35 @@ class ExperimentTests(unittest.TestCase):
         s.hint()
         self.assertEqual(s.hints, 2)
 
+    def test_scope_hint_accounts_for_frozen_trace_and_the_required_tool(self):
+        s = Experiment(18)
+        s.select("Scope")
+        probe_pair(s, "A-")
+        s.freeze()
+        s.hint()
+        self.assertIn("Resume", s.message)
+        self.assertIn("Meter", s.message)
+        s.freeze()
+        s.select("V")
+        s.log()
+        self.assertTrue(s.logged)
+        s = Experiment(20)
+        s.select("Scope")
+        probe_pair(s, "B-")
+        s.scale = 1
+        s.freeze()
+        s.log()
+        s.advance()
+        s.freeze()
+        s.log()
+        self.assertIn("Resume", s.message)
+        self.assertIn("2,000", s.message)
+        s.hint()
+        self.assertIn("Resume", s.message)
+        self.assertIn("0.1 ms/div", s.message)
+        self.assertIn("2,000 Hz", s.message)
+        self.assertEqual(s.hints, 1)
+
     def test_unlocks_require_valid_contiguous_scores(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "scores.json"

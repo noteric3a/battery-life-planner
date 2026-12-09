@@ -69,7 +69,9 @@ The trainer uses ideal sources, a high-impedance meter and a simplified voltage 
 
 Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
 
-Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. Use **Probe V** to compare two points. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
+Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
+
+Choose **Probe V** to compare two points. Click red first, then black. **Swap tips** reverses the measurement, and **Clear tips** removes both probes without touching your wires. Press **Esc** to return to wiring.
 
 **Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Use a green slot to add another part.
 
@@ -102,6 +104,8 @@ Yellow pulses show current in a complete circuit. With the supply off, a resista
 | 16–20 · Oscilloscope | Switch to **Scope**. Compare the DC average with a live trace, adjust **ms/div** and freeze a cycle. Test a filter at 100 Hz and 2,000 Hz. |
 
 Click a hole for red, then another for black. Electrically equivalent holes work too. Right-click to clear both tips. **Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Best scores are stored separately in `results/meter-bay.json`.
+
+On the scope, hover over the wave to see time and voltage. The line below the controls shows how much time and how many cycles fit across the grid. **Freeze** holds the trace. Choose **Resume** before adjusting the time scale or moving the probes. You can inspect a recorded trace again from **Lab notes → Review reading**.
 
 These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 

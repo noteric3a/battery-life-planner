@@ -1210,6 +1210,40 @@ class CampaignChecks(unittest.TestCase):
         self.assertIsNone(s.tips)
         self.assertEqual(s.snapshot(), before)
 
+    def test_probe_toolbar_clears_only_the_tips_and_reverses_the_measurement(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 519))
+        before = s.snapshot(), s.path.read_bytes(), len(s.past)
+        self.click((495, 35))
+        self.click(point(s.pins["T1"]))
+        self.click((220, 642))
+        self.assertEqual(s.tips, [])
+        for pin in ("T1", "-"):
+            self.click(point(s.pins[pin]))
+        for value in ("-2.50 V", "2.50 V"):
+            self.click((372, 642))
+            self.assertEqual(s.manual_reading, value)
+        self.click((220, 642))
+        self.assertIsNone(s.manual_reading)
+        self.assertEqual(s.tips, [])
+        self.assertEqual((s.snapshot(), s.path.read_bytes(), len(s.past)), before)
+
+    def test_lab_tip_swap_registers_the_required_polarity(self):
+        g = self.g
+        g.begin(22)
+        self.place_wires(22)
+        self.click((837, 35))
+        self.click(point(hole(0, 2, -2)))
+        self.click(point(g.pins["M"]))
+        self.assertFalse(g.ready)
+        self.click((372, 642))
+        self.assertAlmostEqual(g.manual_reading[0], -4)
+        self.assertTrue(g.ready)
+        self.click((220, 642))
+        self.assertEqual(g.tips, [])
+        self.assertTrue(g.ready)
+
     def test_sandbox_unreadable_build_is_kept_until_a_real_edit(self):
         path = self.g.path.with_name("sandbox.json")
         damaged = b'{"keys": ["red"],"slots": [\xff'

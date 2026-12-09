@@ -14,6 +14,7 @@ import pygame as pg
 
 from bench_board import pad
 from bench_drafts import LabDrafts
+from bench_instruments import GRID, scope_sample
 from bench_map import STOPS
 from breadboard import load_catalog
 from console import SIZE, font
@@ -225,9 +226,83 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.screen, "question")
             self.assertEqual(bay.session.history, history)
             self.assertEqual(bay.rating, 1)
+            self.click((336, 420))
+            self.assertTrue(bay.session.message)
+            self.click((812, 191))
+            self.assertEqual(bay.screen, "bench")
+            self.assertTrue(bay.session.logged)
+            self.assertFalse(bay.session.message)
+            self.assertEqual(bay.session.history, history)
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.screen, "question")
             self.click((944, 420))
             self.assertEqual(bay.best[20], 1)
             self.assertFalse(self.open_bay(directory).drafts.entries)
+
+    def test_scope_explains_reversed_tips_and_preserves_hint_after_correction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 16), 3)))
+            bay = self.open_bay(directory)
+            self.click(STOPS[16])
+            s = bay.session
+            self.click(BUTTONS["scope"])
+            self.click(point(pad("-")))
+            self.click(point(pad("A")))
+            self.click(LOG_OR_NEXT)
+            self.assertIn("Swap tips", s.message)
+            self.assertEqual(bay.indication[0], point(s.black))
+            self.click(BUTTONS["freeze"])
+            self.assertFalse(s.frozen)
+            self.assertIn("Swap tips", s.message)
+            self.click(BUTTONS["swap"])
+            self.click(BUTTONS["power"])
+            self.click(BUTTONS["freeze"])
+            self.assertIn("power on", s.message)
+            self.click(BUTTONS["power"])
+            self.click((1095, 657))
+            self.assertIn("Freeze", s.message)
+            self.click(BUTTONS["freeze"])
+            bay = self.open_bay(directory)
+            self.click(STOPS[16])
+            self.assertEqual(bay.rating, 2)
+            self.assertTrue(bay.session.frozen)
+            self.click(LOG_OR_NEXT)
+            self.assertTrue(bay.session.logged)
+            self.app.draw()
+            for key in ("scope", "power", "scale", "freeze"):
+                self.assertFalse(any(rect.collidepoint(BUTTONS[key]) for rect, _ in bay.c.targets))
+
+    def test_inspect_a_wave_while_frozen_and_after_logging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 17), 3)
+            bay.choose(17)
+            s = bay.session
+            for pos in (BUTTONS["scope"], point(pad("A")), point(pad("-")), BUTTONS["freeze"], LOG_OR_NEXT):
+                self.click(pos)
+            self.assertIn("Resume", s.message)
+            self.assertIn("ms/div", s.message)
+            for action in ("freeze", "scale", "freeze"):
+                self.click(BUTTONS[action])
+            self.click((1095, 657))
+            self.assertEqual(s.hints, 0)
+            self.assertIn("Log reading", s.message)
+            for logged in (False, True):
+                if logged:
+                    self.click(LOG_OR_NEXT)
+                self.assertEqual(s.logged, logged)
+                saved = s.settings()
+                for i, value in enumerate((2.5, 4.5, 2.5, 0.5, 2.5)):
+                    dx = i * GRID.width // 4
+                    ms, volts = scope_sample(s.read(), s.scale, dx)
+                    self.assertAlmostEqual(ms, i / 2)
+                    self.assertAlmostEqual(volts, value)
+                    pos = (GRID.left + dx, GRID.centery)
+                    self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+                    self.app.draw()
+                    self.assertEqual(s.settings(), saved)
+                    self.assertEqual(self.surface.get_at(pos)[:3], pg.Color("#ffc572")[:3])
 
     def test_damaged_or_unsafe_entries_do_not_affect_other_labs_or_unlocks(self):
         with tempfile.TemporaryDirectory() as directory:

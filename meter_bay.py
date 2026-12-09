@@ -132,10 +132,16 @@ class MeterBay:
         reversible = s.mode == "Ω" or (s.mode == "mA" and not s.powered)
         valid_red = s.task.pair if reversible else s.task.pair[:1]
         suspect = s.black if s.net(s.red) in map(s.net, valid_red) else s.red
+        if s.mode == "Scope" and s.net(s.black) != s.net("-"):
+            suspect = s.black
         self.indication = (point(suspect), self.time, s.message)
 
     def ask(self):
         self.screen = "question"
+        self.session.message = ""
+
+    def review(self):
+        self.screen = "bench"
         self.session.message = ""
 
     def answer(self, i):
@@ -164,7 +170,7 @@ class MeterBay:
                 if self.screen == "guide":
                     self.guide()
                 elif self.screen == "question":
-                    self.screen = "bench"
+                    self.review()
                 else:
                     self.leave()
             elif self.screen == "win" and event.key in (pg.K_SPACE, pg.K_RETURN):
@@ -200,13 +206,17 @@ class MeterBay:
         c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, FOAM, True)
         c.text(s.lab.title, 440, 24, 22, SUN, True)
         c.button((779, 18, 144, 40), "Field guide", self.guide)
-        c.button(
-            (938, 18, 324, 40),
-            "Power ON   ·   Switch off" if s.powered else "Power OFF   ·   Switch on",
-            s.power,
-            MINT if s.powered else TILE,
-            INK if s.powered else WHITE,
-        )
+        if s.logged:
+            c.box((938, 18, 324, 40), SEA, EDGE)
+            center(c, f"Power {'ON' if s.powered else 'OFF'}   ·   Reading locked", (1100, 38), 16, FOAM)
+        else:
+            c.button(
+                (938, 18, 324, 40),
+                "Power ON   ·   Switch off" if s.powered else "Power OFF   ·   Switch on",
+                s.power,
+                MINT if s.powered else TILE,
+                INK if s.powered else WHITE,
+            )
         c.box((18, 78, 905, 70), SEA, EDGE)
         center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
         c.box((137, 93, 2, 40), EDGE)
@@ -228,6 +238,8 @@ class MeterBay:
             scope_unlocked=self.number >= 16,
             scale=s.scale,
             frozen=s.frozen,
+            logged=s.logged,
+            pointer=self.game.pointer,
             select_mode=s.select,
             cycle_scale=s.cycle_scale,
             toggle_freeze=s.freeze,
@@ -298,9 +310,7 @@ class MeterBay:
             if s.mode == "mA":
                 text = "Log the reading or power down to move the current probes."
             if s.mode == "Scope":
-                text = (
-                    "Each square is 1 V high. Use ms/div to change how much time you see across the screen."
-                )
+                text = "Hover over the trace to read time and voltage. Each square is 1 V high. Change ms/div to see more or less time."
             if s.frozen:
                 text = "The trace is held. Log your measurement or press Resume to make adjustments."
         if reading and reading.error:
@@ -346,11 +356,11 @@ class MeterBay:
             rows[-2:] = [
                 (
                     "SCOPE",
-                    "Connect black to the return and red to the signal. The trace shows voltage over time. Vpp is the voltage from the lowest point to the highest.",
+                    "Put red on the signal and black on ground. Hover over the trace for time and voltage. Vpp is the difference between the highest and lowest voltages.",
                 ),
                 (
                     "ms/div",
-                    "One division is one grid square. Ten squares span the screen. A 1,000 Hz signal repeats every 1 ms. Use Freeze to hold the trace and Resume to adjust it.",
+                    "Ten grid squares span the screen. At 0.1 ms per square, you see 1 ms in total. Freeze holds the trace. Choose Resume to change the settings.",
                 ),
             ]
         for i, (mode, text) in enumerate(rows):
@@ -364,6 +374,7 @@ class MeterBay:
         q = s.lab.question
         lesson_frame(c, (150, 144, 980, 484), BAY)
         c.text("LAB NOTES", 192, 180, 22, SUN, True)
+        c.button((706, 171, 213, 40), "< Review reading", self.review)
         pennant(c, BAY, 1087, 191)
         c.box((193, 239, 894, 56), DEEP, EDGE)
         self.draw_history(231, 257)

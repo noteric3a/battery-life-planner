@@ -44,8 +44,8 @@ def _apply(s, row):
         if not s.frozen:
             raise ValueError("No trace to hold")
     if row["tried_hint"]:
-        s.hint()
-        s.message = ""
+        # The hint was used before this snapshot, even if the probes are now correct.
+        s.count_hint()
 
 
 def restore(number, data):

@@ -514,6 +514,15 @@ class Sandbox(BoardEditor):
             note = self.circuit.short
         elif self.circuit.bare_leds:
             note = "Add a series resistor to protect the LED."
+        elif self.tips is not None:
+            note = "Try two different strips. Measuring leaves the wires in place."
+            if self.manual_reading and self.manual_reading.endswith(" V"):
+                if self.manual_reading.startswith("-"):
+                    note = "Negative reading. Black is at a higher voltage than red."
+                elif self.manual_reading == "0.00 V":
+                    note = "Both points are at the same voltage to meter precision."
+                else:
+                    note = "Positive reading. Red is at a higher voltage than black."
         elif self.circuit.blocks:
             values = self.live.levels if self.live else {}
             pins = [
