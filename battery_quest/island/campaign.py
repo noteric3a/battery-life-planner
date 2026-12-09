@@ -39,6 +39,7 @@ from battery_quest.island.island_guide import Example, draw_datasheet, draw_less
 from battery_quest.island.island_hint import HintVisit
 from battery_quest.island.island_lab_view import draw_lab, draw_scope
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
+from battery_quest.island.island_levels import BOOT_CAMP
 from battery_quest.island.island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
 from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_route import (
@@ -735,6 +736,13 @@ class Campaign(BoardEditor):
                 return
             if self.mode == "story":
                 self.story.key(event.key)
+                return
+            if (
+                self.mode == "lesson" and self.number == BOOT_CAMP
+                and not self.example.powered and event.key == pg.K_RETURN
+            ):
+                self.example.connect_nano()
+                self.c.targets.clear()
                 return
             if event.key == pg.K_ESCAPE or (
                 self.mode in ("lesson", "sheet", "controls") and event.key == pg.K_RETURN
