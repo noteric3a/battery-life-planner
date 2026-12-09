@@ -7,6 +7,7 @@ import pygame as pg
 from console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from island_parts import icon
+from island_pulse import clock_wave
 from island_trials import TRIALS, input_action
 
 
@@ -34,6 +35,9 @@ def draw_live_inputs(g, x, y):
             center(c, "Tick", clock.center, 15, MUTED)
             return
         c.button(clock, "Tick", g.tick, GOLD, INK)
+        age = None if c.reduced_motion or g.tick_at is None else g.time - g.tick_at
+        width = 29 if g.mode == "table" else 44
+        clock_wave(c.screen, (clock.right + 10, clock.y + 10, width, 16), age)
     if g.trial and not g.circuit.error and not g.circuit.bare_leds:
         action = input_action(g.bits, g.trial[0])
         if action is None:
@@ -50,7 +54,7 @@ def memory_strip(g, top):
     draw_live_inputs(g, 491, top + 18)
     leds = sorted((m for m in g.level.modules if m.led), key=lambda m: m.pins[0], reverse=True)
     for j, led in enumerate(leds):
-        x = 753 + 61 * j
+        x = 779 + 50 * j
         center(c, led.pins[0], (x, top + 36), 15, WHITE)
         sprite = icon(g, led)
         c.screen.blit(sprite, sprite.get_rect(center=(x + 23, top + 36)))

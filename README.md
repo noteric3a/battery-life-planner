@@ -54,6 +54,8 @@ When current passes through a resistor, an orange zigzag follows it and a few pi
 
 In the later Logic Lagoon lessons, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
 
+**Watch the clock.** In Memory Point, press **Tick** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Each flip-flop copies D into Q at that instant. Try changing D and watch Q hold its value until the next tick. Both flip-flops in a two-bit circuit sample together.
+
 **Follow a signal on your own board.** In levels 7–40, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
 
 **Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.

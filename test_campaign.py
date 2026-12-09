@@ -3019,6 +3019,62 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.circuit.error)
         self.assertEqual(g.rating, 3)
 
+    def test_clock_wave_runs_once_per_tick_and_holds_through_the_falling_edge(self):
+        g = self.g
+        g.begin(40)
+        g.teach()
+
+        def wave():
+            self.app.draw()
+            return pg.image.tobytes(self.surface.subsurface((741, 492, 127, 49)), "RGB")
+
+        idle = wave()
+        self.click((651, 409))
+        self.assertEqual(wave(), idle)
+        self.assertEqual((g.example.result["D0"], g.example.bits["Q0"]), (1, 0))
+        self.click((651, 518))
+        rise = wave()
+        self.assertNotEqual(rise, idle)
+        self.assertEqual(g.example.bits["Q0"], 1)
+        self.app.advance(0.68)
+        self.assertNotIn(wave(), (rise, idle))
+        self.assertEqual(g.example.bits["Q0"], 1)
+        self.app.advance(2.0)  # The free-running data markers have looped.
+        self.assertEqual(wave(), idle)
+        self.click((651, 518))  # Re-sampling the same bit is still a clock event.
+        self.assertEqual(wave(), rise)
+        self.assertEqual(g.example.bits["Q0"], 1)
+        g.c.reduced_motion = True
+        self.assertEqual(wave(), idle)
+        self.click((651, 409))
+        self.click((651, 518))
+        self.assertEqual(wave(), idle)
+        self.assertEqual(g.example.bits["Q0"], 0)
+
+    def test_clock_highlights_both_chips_only_on_a_valid_sample(self):
+        g = self.g
+        g.begin(20)
+        g.place_all()
+        g.tick()
+        self.assertIsNone(g.tick_at)
+        self.place_wires(20)
+        g.toggle("A")
+        self.assertIsNone(g.tick_at)
+        g.tick()
+        self.app.advance(0.15)
+        g.tick()
+        self.assertEqual(g.memory_value(g.bits), 2)
+        self.assertEqual(g.memory_value(g.next_memory), 3)
+        with patch("island_board.pulse", wraps=island_board.pulse) as marker:
+            self.app.draw()
+            self.assertEqual(marker.call_count, 2)
+            self.assertEqual({call.args[3] for call in marker.call_args_list}, {CYAN, YELLOW})
+            marker.reset_mock()
+            self.app.advance(0.7)
+            self.app.draw()
+            marker.assert_not_called()
+        self.assertEqual(g.memory_value(g.bits), 2)
+
     def test_demo_clock_uses_both_old_bits(self):
         demo = Example(LESSONS[20])
         demo.toggle("A")

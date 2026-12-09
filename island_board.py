@@ -12,6 +12,8 @@ from island_circuit import SLOTS, bay, module_holes
 from island_flow import PART_TIME
 from island_parts import button_offset, draw_chip, icon, icon_state
 from island_pulse import (
+    CLOCK_CAPTURE,
+    CLOCK_RISE,
     CYAN,
     OUTLINE,
     PURPLE,
@@ -339,6 +341,24 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         contacts = [point(g.pins[p]) for p in m.pins]
         if m.is_chip:
             draw_chip(screen, m, contacts, rect, bool(icon_state(g, m)[0]))
+            if (
+                m.label == "D flip-flop"
+                and g.mode == "play"
+                and not c.reduced_motion
+                and g.tick_at is not None
+                and 0 <= g.time - g.tick_at < CLOCK_CAPTURE
+            ):
+                # Every register samples the same edge, including bits that held.
+                pg.draw.rect(screen, CLOCK_RISE, rect.inflate(4, 4), 3, border_radius=5)
+                progress = (g.time - g.tick_at) / CLOCK_CAPTURE
+                color = YELLOW if g.bits[m.pins[-1]] else CYAN
+                pulse(
+                    screen,
+                    [(contacts[0][0], rect.bottom), (contacts[1][0], rect.bottom)],
+                    progress,
+                    color,
+                    radius=5,
+                )
             continue
         for pt in contacts:
             link = [pt, (pt[0], y), (x, y)]

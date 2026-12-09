@@ -163,7 +163,7 @@ TOPICS = {
     ),
     40: (
         "Saving one bit",
-        "A bit is a 0 or a 1. A D flip-flop remembers one bit. D shows the input now. Q shows what D was at the last clock tick. Only a new tick can change Q.",
+        "A flip-flop remembers one bit, 0 or 1. Press Tick to raise the clock from 0 to 1. On this rising edge, Q copies D. When the clock falls, Q stays put.",
         "Turn A on. Compare D0 and Q0 before and after Tick.",
     ),
     41: (

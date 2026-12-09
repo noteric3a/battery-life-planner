@@ -7,7 +7,7 @@ import pygame as pg
 from console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from island_parts import pixel_part
-from island_pulse import CYAN, YELLOW, pulse, resistor_body
+from island_pulse import CLOCK_CAPTURE, CYAN, YELLOW, clock_wave, pulse, resistor_body
 from logic import OPERATIONS
 
 
@@ -124,7 +124,7 @@ def combined_gates(c, demo, phase):
     center(c, note, (848, 519), 16, FOAM)
 
 
-def digital_demo(c, demo, n, phase, *, capture=False):
+def digital_demo(c, demo, n, phase, *, tick_age=None):
     buttons = demo.buttons
     for j, pin in enumerate(buttons):
         value = demo.bits[pin]
@@ -137,7 +137,7 @@ def digital_demo(c, demo, n, phase, *, capture=False):
             INK if value else WHITE,
         )
     if "Q0" in demo.bits:
-        memory_demo(c, demo, phase, capture)
+        memory_demo(c, demo, phase, tick_age)
     elif "V" in demo.level.pins:
         micro_demo(c, demo, phase)
     elif n in (12, 13, 14, 35, 36):
@@ -347,9 +347,31 @@ def micro_demo(c, demo, phase):
     center(c, note, (848, 518), 16, FOAM)
 
 
-def memory_demo(c, demo, phase, capture):
+def memory_demo(c, demo, phase, tick_age):
     """The next bit can change freely. The stored bit alone drives the lamp."""
     c.button((593, 497, 116, 42), "Tick", demo.tick, GOLD, INK)
+    clock_wave(c.screen, (750, 506, 106, 24), tick_age)
+    center(c, "1", (733, 505), 15, YELLOW)
+    center(c, "0", (733, 531), 15, CYAN)
+    center(c, "Clock  ·  rising edge", (793, 555), 15, MINT)
+    capture = tick_age is not None and 0 <= tick_age < CLOCK_CAPTURE
+
+    # Q already holds the sampled D. Feedback may have changed D again.
+    def display(values, prefix):
+        low = values[prefix + "0"]
+        if prefix + "1" not in values:
+            return str(low)
+        high = values[prefix + "1"]
+        return f"{high}{low} ({2 * high + low})"
+
+    stored = display(demo.bits, "Q")
+    pending = display(demo.result, "D")
+    saved = f"Q stored {stored}" if demo.clocked else f"Q holds {stored}"
+    next_step = "keeps" if pending == stored else "saves"
+    center(c, saved, (999, 508), 16, MINT if demo.clocked else WHITE)
+    center(c, f"Next Tick {next_step} {pending}", (999, 534), 16, FOAM)
+    center(c, "1   High", (951, 557), 15, YELLOW)
+    center(c, "0   Low", (1044, 557), 15, CYAN)
     if "Q1" in demo.bits:
         counter_demo(c, demo, phase, capture)
         return
@@ -403,8 +425,6 @@ def memory_demo(c, demo, phase, capture):
         pg.draw.circle(c.screen, bit_color(q), (branch, 409), 5)
     lamp(c, 1064, 409, q, 0.42 <= phase <= 0.55)
     center(c, f"L = {q}", (1064, 455), 16, bit_color(q))
-    note = f"Tick will change Q0 from {q} to {d}." if d != q else f"Tick will keep Q0 at {q}."
-    center(c, note, (918, 518), 16, FOAM)
 
 
 def counter_demo(c, demo, phase, capture):
@@ -412,8 +432,6 @@ def counter_demo(c, demo, phase, capture):
     lead = partial(signal_path, c, phase)
     enabled = demo.bits["A"] and not demo.bits.get("B", 0)
     result = demo.result
-    now = 2 * demo.bits["Q1"] + demo.bits["Q0"]
-    after = 2 * result["D1"] + result["D0"]
     if demo.index == 43:
         # B is the twos bit. Where the traces cross, a gap indicates no joint.
         lead(demo.bits["A"], 0, 0.66, (709, 383), (750, 383), (750, 439), (848, 439))
@@ -461,4 +479,3 @@ def counter_demo(c, demo, phase, capture):
             pg.draw.circle(c.screen, bit_color(q), (1019, y), 5)
         lamp(c, 1054, y, q, 0.56 <= phase <= 0.69)
         center(c, "L" + k, (1099, y), 15, bit_color(q))
-    center(c, f"Now  {now:02b} = {now}     After Tick  {after:02b} = {after}", (919, 518), 16, FOAM)

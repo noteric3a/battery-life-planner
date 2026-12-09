@@ -9,6 +9,41 @@ import pygame as pg
 
 YELLOW, CYAN, PURPLE = "#ffce29", "#40e9ff", "#ce8aff"
 OUTLINE = {YELLOW: "#924808", CYAN: "#075383", PURPLE: "#59238c"}
+CLOCK_RISE = "#75efc3"
+CLOCK_CAPTURE = 0.45
+
+
+def clock_wave(screen, box, age=None):
+    """Show one clock cycle per Tick. Only the rising edge samples the inputs."""
+    left, top, width, height = box
+    rise, fall = left + width // 4, left + 3 * width // 4
+    bottom = top + height
+    points = [
+        (left, bottom),
+        (rise, bottom),
+        (rise, top),
+        (fall, top),
+        (fall, bottom),
+        (left + width, bottom),
+    ]
+    active = age is not None and 0 <= age < 1
+    # The arrow stays visible between ticks and with reduced motion enabled.
+    pg.draw.lines(screen, "#548198", False, points, 3)
+    pg.draw.line(screen, CLOCK_RISE, points[1], points[2], 3)
+    pg.draw.polygon(screen, CLOCK_RISE, [(rise, top - 4), (rise - 6, top + 4), (rise + 6, top + 4)])
+    if not active:
+        return
+    # Start on the sampling edge. The trip back to low is only a visual reset.
+    for i, (start, end, color) in enumerate(
+        ((0, 0.17, YELLOW), (0.17, 0.60, YELLOW), (0.60, 0.76, CYAN), (0.76, 1, CYAN)), 1
+    ):
+        a, b = points[i : i + 2]
+        head = pg.Vector2(a).lerp(b, min(1, (age - start) / (end - start)))
+        pg.draw.line(screen, CLOCK_RISE if i == 1 else color, a, head, 3)
+        if age < end:
+            image = spark(color, 5 if width > 60 else 4)
+            screen.blit(image, image.get_rect(center=head))
+            break
 
 
 @lru_cache(maxsize=512)

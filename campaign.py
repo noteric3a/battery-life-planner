@@ -278,6 +278,7 @@ class Campaign(BoardEditor):
         self.sheet_module = module
         self.pin_setting = self.pin_stored = 0
         self.pin_started = self.now
+        self.pin_tick_at = None
 
     @property
     def can_repair(self):
@@ -349,6 +350,7 @@ class Campaign(BoardEditor):
 
     def update(self, edited=True):
         self.indication = None
+        self.tick_at = None
         # Trials belong to the tested connections. Undoing a stray lead should
         # restore the observations without rewinding switches, memory or hints.
         if edited and self.experiment is not None:
@@ -524,6 +526,7 @@ class Campaign(BoardEditor):
             return
         old = self.memory_value(self.bits)
         self.bits.update(pending)
+        self.tick_at = self.time
         self.alert = False
         new = self.memory_value(self.bits)
         label = "Count" if len(pending) == 2 else "Bit"

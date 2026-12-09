@@ -10,7 +10,7 @@ from console import GOLD, INK, MINT, MUTED, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from island_circuit import FUNCTIONS
 from island_parts import pixel_part
-from island_pulse import CYAN, YELLOW, pulse, resistor_body
+from island_pulse import CYAN, YELLOW, clock_wave, pulse, resistor_body
 from island_route import display_number
 from island_scenery import dock_view, lesson_frame, pennant
 from island_signals import digital_demo, lamp
@@ -457,9 +457,11 @@ def draw_lesson(game):
     elapsed = game.now - demo.started
     phase = (elapsed / 2.6) % 1
     if demo.bits:
-        digital_demo(c, demo, n, phase, capture=demo.clocked and elapsed < 0.45 and not c.reduced_motion)
-        center(c, "1   High", (785, 555), 15, YELLOW)
-        center(c, "0   Low", (911, 555), 15, CYAN)
+        age = elapsed if demo.clocked and not c.reduced_motion else None
+        digital_demo(c, demo, n, phase, tick_age=age)
+        if "Q0" not in demo.bits:
+            center(c, "1   High", (785, 555), 15, YELLOW)
+            center(c, "0   Low", (911, 555), 15, CYAN)
     else:
         passive_demo(c, demo, n, phase)
     skip_button(c, game.back)
@@ -711,6 +713,7 @@ def pin_diagram(game, top):
         # Toggle D and Tick can arrive together before the next redraw.
         game.pin_stored = game.pin_setting
         game.pin_started = game.now
+        game.pin_tick_at = game.time
 
     label = "Next input"
     if passive:
@@ -718,6 +721,10 @@ def pin_diagram(game, top):
     if memory:
         label = "Toggle D"
         c.button((463, top - 51, 81, 33), "Tick", tick, GOLD, INK)
+        age = None if c.reduced_motion or game.pin_tick_at is None else game.time - game.pin_tick_at
+        c.box((467, top + 82, 242, 42), DEEP)
+        clock_wave(c.screen, (479, top + 94, 76, 18), age)
+        center(c, "Rising edge", (635, top + 103), 16, MINT)
     c.button((558, top - 51, 151, 33), label, change, SEA, WHITE)
     c.box((202, top, 158, 116), TINT, PRINT)
     center(c, name, (281, top + 24), 15, PRINT, True)
@@ -779,7 +786,7 @@ def module_notes(module):
         }[module.op]
     if module.pins[0].startswith("D"):
         d, q = module.pins
-        return f"{q} holds the stored bit. Tick copies {d} into {q}. The clock and power are built in."
+        return f"Tick raises the clock from 0 to 1. At that instant, {q} copies {d} and holds it."
     if module.led:
         a, k = module.pins
         return f"{a} is the anode. {k} is the cathode. Run from a signal through the LED and a separate resistor to minus."
