@@ -146,8 +146,8 @@ LED_PATHS = series_plans(r, ("A", "K"))
 
 LESSONS = (
     passive(
-        "First jumper",
-        "Place the red LED and resistor. Follow the gold rings to wire the dock light.",
+        "Your first circuit",
+        "Pick parts, practice editing, then wire and test the dock light.",
         "An LED needs a path from plus to minus through a resistor. I'll show you one pair of holes at a time.",
         "Look for the gold rings.",
         "Try + to R1, R2 to A, then K to minus.",

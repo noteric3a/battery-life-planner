@@ -13,7 +13,7 @@ SCENES = (
     (
         f"Hey! I'm {GUIDE}. Three shoes, two fins, and one very dark lighthouse.",
         "Last night's storm knocked out every light from here to the reef. Our ferry needs a way home.",
-        "Let's start small. You bring the wires. I'll show you where the first light goes.",
+        "Let's build a dock light. I'll show you how to pick parts from the library, place them and fix mistakes as we go.",
     ),
     (
         "I can see my sneakers again! Now the crew at the far end of the pier needs a green light.",

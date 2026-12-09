@@ -316,6 +316,11 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
         self.assertEqual(g.hints, 0)
 
+    def assert_dock_step(self, number, target=None):
+        g = self.g
+        self.assertEqual(g.dock.next_step().number, number)
+        self.assertEqual(g.tutorial_targets(), {strip(g.pins[target])} if target else set())
+
     def test_manual_parts_and_story(self):
         g = self.g
         self.click(STOPS[0])
@@ -326,9 +331,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.story.page, 0)
         g.c.reduced_motion = True
         self.skip_intro()
+        self.assert_dock_step(1)
         self.click(island_board.card(g, 0).center)
+        self.assert_dock_step(1)
         self.click(block(1).center)
         self.assertEqual(g.slots, [1, None])
+        self.assert_dock_step(2)
         start = island_board.card(g, 1).center
         end = block(9).center
         self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=start))
@@ -336,8 +344,16 @@ class CampaignChecks(unittest.TestCase):
         self.app.draw()
         self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=end))
         self.assertEqual(g.slots, [1, 9])
+        self.assert_dock_step(3)
+        self.click((52, 641))  # Undo the drag, then redo it.
+        self.assertEqual(g.slots, [1, None])
+        self.assert_dock_step(3)
+        self.click((132, 641))
+        self.assertEqual(g.slots, [1, 9])
+        self.assert_dock_step(4, "R1")
         self.click(block(9).center, 3)
         self.assertTrue(g.installing)
+        self.assert_dock_step(2)
         self.click((49, 641))
         self.assertFalse(g.installing)
         self.click((530, 36))
@@ -345,6 +361,107 @@ class CampaignChecks(unittest.TestCase):
         self.click((1156, 50))
         self.assertEqual(g.slots, [1, 9])
         self.assertEqual(g.mode, "play")
+        self.assert_dock_step(4, "R1")
+
+        # Only an exposed hole on R1's side of the center gap should advance the coach.
+        col = g.pins["R1"][2]
+        for row, step, pin in ((9, 4, "R1"), (0, 5, "+")):
+            pos = point(hole(0, col, row))
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+            self.assert_dock_step(step, pin)
+        self.click((57, 37))
+        self.assertEqual(g.mode, "map")
+        self.click((1100, 645))  # Resume without losing the hover exercise.
+        self.assertEqual(g.mode, "play")
+        self.assert_dock_step(5, "+")
+        for pin in ("+", "R1", "R2", "A", "K", "-"):
+            self.assert_dock_step(5, pin)
+            self.click(point(g.pins[pin]))
+        self.assert_dock_step(6)
+        self.assertTrue(g.is_lit("A"))
+        self.click((1100, 740))  # Checking for shorts is optional.
+        self.assertEqual(g.mode, "win")
+        self.assertEqual(progress(g.path), {0: 0})
+
+    def test_dock_led_first_and_optional_practice(self):
+        g = self.g
+        g.begin(0)
+        for i, slot in ((1, 9), (0, 1)):
+            self.click(island_board.card(g, i).center)
+            self.assert_dock_step(2 - i)
+            self.click(block(slot).center)
+        self.assert_dock_step(3)
+        self.click((52, 641))
+        self.assertEqual(g.slots, [None, 9])
+        self.click((1100, 740))  # Skipping Redo still puts the resistor back.
+        self.assertEqual(g.slots, [1, 9])
+        self.assert_dock_step(4, "R1")
+        self.click((1100, 740))
+        self.assert_dock_step(5, "+")
+        self.assertFalse(g.wires)
+        self.assertFalse(g.best)
+
+    def test_dock_skip_setup_recover_and_finish_alternate_path(self):
+        g = self.g
+        g.begin(0)
+        self.click(island_board.card(g, 1).center)
+        self.click(block(9).center)
+        self.click((1171, 44))
+        self.assertEqual(g.slots[1], 9)
+        self.assertFalse(g.installing)
+        self.assertFalse(g.wires)
+        self.assert_dock_step(5, "+")
+        for pin in ("+", "K"):  # The LED is backwards.
+            self.click(point(g.pins[pin]))
+        self.assert_dock_step(5)
+        self.click((1100, 676))
+        self.assertIsNotNone(g.indication)
+        self.assertFalse(g.ready)
+        self.click((52, 641))
+        self.assertIsNone(g.indication)
+        self.assert_dock_step(5, "+")
+        # Put the resistor after the LED and use it in the opposite direction.
+        for pin in ("+", "A", "K", "R2"):
+            self.click(point(g.pins[pin]))
+        self.assert_dock_step(5, "R1")
+        self.click(point(g.pins["R1"]))
+        self.assert_dock_step(5, "-")
+        self.click(point(g.pins["-"]))
+        self.assert_dock_step(6)
+        self.assertTrue(g.dock.next_step().focus.collidepoint(1100, 676))
+        self.click((1100, 676))
+        self.assertTrue(g.dock.next_step().focus.collidepoint(1100, 740))
+        self.click((52, 641))
+        self.assertFalse(g.ready)
+        self.click((132, 641))
+        self.assertTrue(g.dock.next_step().focus.collidepoint(1100, 676))
+        self.click((1100, 740))
+        self.assertEqual(g.mode, "win")
+
+    def test_pier_controls_are_free_and_leave_meter_accessible(self):
+        g = self.g
+        for i in range(7):
+            with self.subTest(level=i):
+                g.begin(i)
+                self.click((837, 35))
+                if "M" in g.level.pins:
+                    self.assertEqual(g.mode, "play")
+                    self.assertEqual(g.tips, [])
+                    continue
+                self.assertEqual(g.mode, "controls")
+                self.click(island_board.card(g, 0).center)
+                self.assertIsNone(g.moving)
+                self.click((1068, 93))
+                self.assertEqual(g.mode, "play")
+                self.click(island_board.card(g, 0).center)
+                self.click((837, 35))
+                self.assertEqual(g.mode, "controls")
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+                self.assertEqual(g.mode, "play")
+                self.assertEqual(g.moving, 0)
+                self.assertEqual(g.hints, 0)
+                self.assertFalse(g.past)
+                self.assertFalse(g.best)
 
     def test_live_led_and_manual_short_test(self):
         g = self.g
@@ -511,6 +628,7 @@ class CampaignChecks(unittest.TestCase):
         for pin in ("R2", "+", "R1", "K", "-"):
             self.click(point(g.pins[pin]))
         self.assertFalse(g.circuit.error)
+        self.assert_dock_step(6)  # Wiring directly can bypass the practice steps.
         wire = next(iter(g.wires))
         previous = pg.key.get_mods()
         try:
@@ -524,6 +642,8 @@ class CampaignChecks(unittest.TestCase):
         self.click((52, 641))
         self.assertEqual(g.wires[wire], "Auto")
         self.assertFalse(g.circuit.error)
+        self.click((1100, 740))
+        self.assertEqual(g.mode, "win")
 
     def test_every_lesson_and_reference_is_free(self):
         self.assertEqual(len(TOPICS), len(LESSONS))

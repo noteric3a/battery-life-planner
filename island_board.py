@@ -139,7 +139,7 @@ def wire_color(game, wire):
     return WIRE_COLORS["Green"]
 
 
-def draw_board(g):
+def draw_board(g, targets):
     c = g.c
     screen = c.screen
     screen.blit(plastic(), BOARD)
@@ -151,7 +151,6 @@ def draw_board(g):
             pg.draw.circle(screen, col, (34, y), 10)
             center(c, name, (34, y), 15)
     hover = contact(g.pointer, page)
-    targets = g.tutorial_targets()
     traced = {g.circuit.net(h) for h in (hover, g.start) if h}
     for pt, col, row in dots():
         h = hole(page, col, row)
@@ -269,8 +268,10 @@ def icon_position(g, i):
 def inventory(g):
     c = g.c
     c.box((940, 16, 322, 384), SEA, EDGE)
-    c.text("PARTS", 956, 34, 17, MINT, True)
-    if g.installing:
+    c.text("Parts library", 956, 32, 15, MINT, True)
+    if g.installing and g.dock:
+        c.button((1120, 26, 126, 34), "Skip setup", g.dock.skip_setup)
+    elif g.installing:
         c.button((1120, 26, 126, 34), "Place all", g.place_all, MINT, INK)
     else:
         c.text("All placed", 1156, 34, 15, MINT)
@@ -293,6 +294,8 @@ def inventory(g):
             .replace("Wave source", "Wave")
         )
         left = rect.x + (57 if small else 111)
+        if m.ohms and not small:
+            label += " resistor"
         c.text(label, left, rect.y + 5, 14 if small else 17, WHITE, width=rect.right - left - 3)
         c.text(
             "Pins 1–8" if len(m.pins) == 8 else " ".join(m.pins),

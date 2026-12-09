@@ -1,0 +1,291 @@
+"""Hands-on coaching for the dock. The player's board drives the next instruction."""
+
+from dataclasses import dataclass
+from math import sin
+
+import pygame as pg
+
+import island_board as board
+from console import GOLD, MINT, MUTED, WHITE
+from island_art import DEEP, EDGE, GUIDE, SEA, SUN, shark, wrap
+from island_circuit import SLOTS
+from wiring import strip
+
+
+@dataclass(frozen=True)
+class Step:
+    number: int
+    title: str
+    action: str
+    why: str
+    tip: str
+    focus: pg.Rect | None = None
+    pin: str = ""
+
+
+def missing_pairs(game):
+    """Choose a path still compatible with the player's joins, including reversed resistors."""
+    if game.installing or game.ready or game.circuit.short:
+        return ()
+    nodes = game.circuit.nodes
+    candidates = []
+    for plan in game.level.networks:
+        groups = [{nodes[p] for p in pair} for pair in plan]
+        if len(set.union(*groups)) != sum(map(len, groups)):
+            continue
+        missing = [pair for pair in plan if nodes[pair[0]] != nodes[pair[1]]]
+        candidates.append(missing)
+    return min(candidates, key=len, default=())
+
+
+def next_pair(game, missing):
+    if game.start:
+        source = game.circuit.net(game.start)
+        for a, b in missing:
+            if source in (game.circuit.nodes[a], game.circuit.nodes[b]):
+                return (a, b) if game.circuit.nodes[a] == source else (b, a)
+    return missing[0]
+
+
+class DockGuide:
+    def __init__(self, game):
+        self.g = game
+        self.practiced = False
+        self.traced = False
+        self.checked = False
+
+    def skip_setup(self):
+        self.g.place_all()
+        self.practiced = self.traced = True
+
+    def restoring(self):
+        g = self.g
+        return g.installing and bool(g.future) and None not in g.future[-1][1]
+
+    def needs_undo(self):
+        g = self.g
+        return not self.practiced and bool(g.past) and None in g.past[-1][1]
+
+    def skip_step(self):
+        if self.restoring():
+            self.g.history(True)
+        elif self.next_step().number == 4:
+            self.traced = True
+        self.practiced = True
+
+    def inspect(self, pos):
+        g = self.g
+        if self.traced or self.needs_undo() or g.installing or g.moving is not None or g.start or g.wires:
+            return
+        h = board.contact(pos, g.page)
+        if h and board.part_at(g, pos) is None and strip(h) == strip(g.pins["R1"]):
+            self.traced = True
+
+    def placement(self, i):
+        g = self.g
+        part = g.level.modules[i]
+        name = "red LED" if part.led else "330 Ω resistor"
+        why = (
+            "An LED makes light. Current enters at A (anode) and leaves at K (cathode). Direction matters!"
+            if part.led
+            else "The colored bands tell us this resistor is 330 ohms. It limits current to protect the LED. Either end can go first."
+        )
+        number = 2 - g.slots.count(None) + int(g.slots[i] is None)
+        if g.moving is None:
+            return Step(
+                number,
+                "Pick a part",
+                f"Choose the {name} in the Parts library on the right. Click its card or drag it onto the board.",
+                why,
+                "Each level gives you a set of parts. A check mark means the part is on a board. Skip setup places the remaining parts for you.",
+                board.card(g, i),
+            )
+        placed = g.slots[i] is not None
+        candidates = (g.page * SLOTS + local for local in (1, 4, 7, 10))
+        choice = next(slot for slot in candidates if g.available(i, slot) and slot != g.slots[i])
+        hover = board.slot_at(g.pointer, g.page, True)
+        if g.available(i, hover):
+            choice = hover
+        return Step(
+            number,
+            "Move a part" if placed else "Place a part",
+            f"Drop the {name} on any green slot, or click a slot to place it. Press Esc to cancel.",
+            why,
+            "Pick up a part by its body. Right-click to return it to the library. Wires stay in their original holes.",
+            board.block(choice),
+        )
+
+    def next_step(self):
+        g = self.g
+        if g.moving is not None:
+            return self.placement(g.moving)
+        if self.restoring() and not g.wires:
+            return Step(
+                3,
+                "Bring it back",
+                "Click Redo below the board to put the part back where it was.",
+                "Undo took the last part off the board. Redo restores that exact change, including its position.",
+                "Use Ctrl or Cmd + Z to undo. Hold Shift with that shortcut to redo.",
+                pg.Rect(101, 625, 76, 35),
+            )
+        if g.installing:
+            return self.placement(g.slots.index(None))
+        if g.selected:
+            return Step(
+                5,
+                "Edit a wire",
+                "Choose a color below the board to recolor this wire. Press Esc to deselect it.",
+                "Color helps you follow the path. It never changes which holes connect.",
+                "Right-click a wire to remove it. If it overlaps a hole, Shift-click the wire and press Delete.",
+                pg.Rect(384, 627, 339, 30),
+            )
+        if g.ready:
+            if not self.checked:
+                return Step(
+                    6,
+                    "Light on!",
+                    "The LED is glowing! Try Check for shorts, or choose Finish tutorial to unlock level 1.",
+                    "A short is a shortcut between the power rails. Check for shorts can point out a bad connection.",
+                    "A glowing LED tells you current is flowing. Checking for shorts is free on every level.",
+                    pg.Rect(940, 649, 322, 48),
+                )
+            return Step(
+                6,
+                "All clear!",
+                "No shorts found. Choose Finish tutorial to unlock level 1.",
+                "You made a complete loop. Current flows through the LED and its resistor, then back to the blue rail.",
+                "On the pier, hints cost stars. Checking for shorts and opening Controls are always free.",
+                pg.Rect(940, 712, 322, 51),
+            )
+        if not g.wires and not g.start:
+            if self.needs_undo():
+                return Step(
+                    3,
+                    "Try Undo",
+                    "Both parts are in. Click Undo below the board to lift the last one. We'll put it right back.",
+                    "A misplaced part is easy to fix. You can also drag its body to move it or right-click to return it to the library.",
+                    "Undo also fixes wiring mistakes. Clear removes all jumpers but leaves your parts in place.",
+                    pg.Rect(18, 625, 76, 35),
+                )
+            if not self.traced:
+                pin = g.pins["R1"]
+                if pin[1] != g.page:
+                    return self.change_board("R1", 4)
+                return Step(
+                    4,
+                    "Find a strip",
+                    "Hover over R1 or a gold ring in its column. Watch the connected holes turn green.",
+                    "One metal clip joins five holes. The center gap separates the top and bottom clips, even at the same number.",
+                    "Move the part by its body. Wire to a round pin or an exposed hole on the same strip.",
+                    pin="R1",
+                )
+        return self.wiring()
+
+    def change_board(self, pin, number):
+        g = self.g
+        page = g.pins[pin][1]
+        return Step(
+            number,
+            "Switch boards",
+            f"Use the arrows below the board to find {pin} on B{page + 1}.",
+            "Each board has its own rails. Only the top rails on B1 supply power.",
+            "You can start a wire on one board, switch boards with the arrows and click the other end.",
+            pg.Rect(736 if page < g.page else 844, 625, 35, 35),
+        )
+
+    def wiring(self):
+        g = self.g
+        missing = missing_pairs(g)
+        if not missing:
+            return Step(
+                5,
+                "Trace a fault",
+                "Choose Check for shorts to find the problem. Undo the last change or right-click a bad jumper.",
+                "A direct path from + to − bypasses the parts. The LED also needs its resistor in the same path.",
+                "Hover over a hole to trace its connections. Undo removes your last change without clearing the whole board.",
+                pg.Rect(940, 649, 322, 48),
+            )
+        pair = next_pair(g, missing)
+        a, b = pair
+        if g.start and g.circuit.net(g.start) != g.circuit.nodes[a]:
+            return Step(
+                5,
+                "Let go",
+                "Press Esc to cancel the loose wire. Start again at a gold ring.",
+                "The first click starts a jumper. Your second click sets its other end.",
+                "You can start at either end. An unfinished wire won't change the circuit.",
+            )
+        target = b if g.start else a
+        if g.pins[target][1] != g.page:
+            return self.change_board(target, 5)
+        names = {"+": "the red + rail at the top", "-": "the blue − rail at the top"}
+        dest = names.get(b, b)
+        action = (
+            f"Now click {dest} to finish this jumper."
+            if g.start
+            else f"Click {names.get(a, a)}, then {dest}. Follow the gold rings."
+        )
+        why = (
+            "Use the round pins or the holes on their strips. A is the LED's positive leg. K is its return."
+        )
+        if "+" in pair:
+            why = "The top red rail on B1 supplies power. Its holes are connected, so any gold ring on that rail works."
+        if "-" in pair:
+            why = "The blue rail at the top is the return. Power needs a way back for current to flow."
+        return Step(
+            5,
+            f"Wire {4 - len(missing)} of 3",
+            action,
+            why,
+            f"Click {a} and then {b}. Choose a wire color below the board or leave Auto on. Esc cancels the first click.",
+            pin=target,
+        )
+
+
+def draw_objective(g, step):
+    c = g.c
+    c.box((18, 75, 905, 73), SEA, EDGE)
+    c.text(f"STEP {step.number}/6", 35, 91, 16, MINT, True)
+    for i in range(6):
+        c.box((35 + 22 * i, 122, 18, 6), MINT if i < step.number else EDGE)
+    action = step.action
+    if g.indication:
+        action = "Follow my fin and read the tip below the board. Press Esc to return to the walkthrough."
+    wrap(c, action, (187, 88, 714, 51), 18)
+
+
+def draw_coach(g, step):
+    c = g.c
+    c.box((940, 411, 322, 226), SEA, EDGE)
+    shark(c, 1007, 514, 100, g.now, g.ready)
+    c.text(GUIDE, 1074, 439, 15, SUN)
+    c.text(step.title, 1074, 472, 15, MINT, True)
+    wrap(c, step.why, (957, 531, 290, 94), 16, WHITE, 3)
+    if g.mode != "play" or g.indication or g.alert or not step.focus:
+        return
+    border = step.focus.inflate(7, 7)
+    width = 3 if c.reduced_motion else 3 + round(sin(g.now * 5))
+    pg.draw.rect(c.screen, GOLD, border, width, border_radius=5)
+
+
+def draw_library_info(g):
+    c = g.c
+    hover = board.card_at(g, g.pointer)
+    i = g.moving if g.moving is not None else hover
+    if i is None:
+        i = g.slots.index(None) if g.installing else None
+    rect = pg.Rect(954, 233, 294, 119)
+    c.box(rect, DEEP, EDGE)
+    if i is None:
+        c.text("Both parts placed", 968, 246, 16, MINT, True)
+        text = "Drag the body to move a part. Use its round pins to wire it. Hover over a card for pin details."
+    else:
+        m = g.level.modules[i]
+        c.text(m.product, 968, 245, 16, SUN, width=267)
+        text = (
+            "A   Anode, current enters\nK   Cathode, current leaves"
+            if m.led
+            else "R1 and R2 are the two ends.\nEither end can face the supply."
+        )
+    for line, words in enumerate(text.splitlines()):
+        wrap(c, words, (968, 276 + line * 26, 265, 71), 15, MUTED, 3)

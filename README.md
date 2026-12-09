@@ -16,7 +16,9 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 ## Signal Island
 
-Choose **Play breadboard game** on the home screen. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the dock he shows you how five breadboard holes share a metal strip. Place a red LED and a resistor, follow the gold rings to connect the jumpers, and watch the LED light up. **Finish tutorial** opens the first challenge.
+Choose **Play breadboard game** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. In six short steps, build a dock light with him. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part onto a green slot, or click its card and then a slot. Try **Undo** and **Redo**, hover over a pin to trace its strip of five connected holes, then follow the gold rings to wire the light.
+
+The LED lights up as soon as the circuit works. **Check for shorts** can help you find mistakes. **Finish tutorial** unlocks the first challenge. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Choose **Replay tutorial** on the map to try it again.
 
 ![The pier map with a main route and five optional labs](assets/signal-island.png)
 

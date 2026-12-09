@@ -222,7 +222,7 @@ def draw_lesson(game):
     c.box((104, 74, 1072, 636), SEA, FOAM)
     c.box((105, 75, 1070, 6), MINT)
     c.text(GUIDE.upper(), 142, 111, 16, MINT, True)
-    label = f"Level {n}    /    {game.level.title}" if n else "Tutorial    /    First jumper"
+    label = f"Level {n}    /    {game.level.title}" if n else f"Tutorial    /    {game.level.title}"
     c.text(label, 453, 108, 17, FOAM)
     c.text("No star cost", 1017, 108, 16, SUN)
     c.text(title, 142, 161, 23, SUN, True)
