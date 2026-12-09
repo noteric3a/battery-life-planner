@@ -283,6 +283,16 @@ class Campaign(BoardEditor):
         self.mode = "lesson"
         self.c.targets.clear()
 
+    def advance_counting(self):
+        """Advance the binary primer without touching the player's circuit."""
+        self.example.counting.advance()
+        self.c.targets.clear()
+
+    def review_counting(self):
+        """Reopen the previous count or return from the gate diagram."""
+        self.example.counting.back()
+        self.c.targets.clear()
+
     def controls(self):
         """Show the control reference without editing the circuit."""
         self.mode = "controls"
@@ -733,6 +743,9 @@ class Campaign(BoardEditor):
                 return
             if self.mode == "story":
                 self.story.key(event.key)
+                return
+            if self.mode == "lesson" and self.example.counting_active and event.key == pg.K_RETURN:
+                self.advance_counting()
                 return
             if event.key == pg.K_ESCAPE or (
                 self.mode in ("lesson", "sheet", "controls") and event.key == pg.K_RETURN
