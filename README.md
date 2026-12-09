@@ -78,7 +78,15 @@ A single effective conversion efficiency covers all modeled rails. The breadboar
 
 ## Code and checks
 
-`power_model.py` contains the calculation. `breadboard.py` uses the powered references from `wiring.py` to calculate one shared load schedule. `battery_packs.py` picks the catalog pack with the lowest nominal energy that meets the target runtime and rated continuous current. A tie favors the user’s pack. Older saves use their Baseline battery and duty cycles. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
+[`calculations.py`](calculations.py) contains the ECE 20001 circuit equations and battery formulas. Each function takes numerical inputs and returns one value. For example, use `P = I × V` to find the power drawn by a 400 mA load on a 5 V rail.
+
+```python
+from calculations import power
+
+watts = power(0.4, 5.0)  # 2.0 W
+```
+
+`branches.py` uses these equations to find series currents and voltage drops. `power_model.py` uses them to estimate load power and battery runtime. `breadboard.py` uses the powered references from `wiring.py` to calculate one shared load schedule. `battery_packs.py` picks the catalog pack with the lowest nominal energy that meets the target runtime and rated continuous current. A tie favors the user’s pack. Older saves use their Baseline battery and duty cycles. `components.json` is the component dictionary. `hardware.json` holds the physical pin rows, LEDs, and battery products. UI actions call named handlers in `game.py` and `dialogs.py`. The GUI and headless demo share the graph and reporting code in `charts.py`.
 
 ```sh
 .venv/bin/python -m unittest -v

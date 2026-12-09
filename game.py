@@ -26,6 +26,7 @@ from breadboard import (
     save_board,
     simulate,
 )
+from calculations import watts_to_milliwatts
 from charts import COLORS, EnergyChart, export_results, runtime_text
 from console import (
     GOLD,
@@ -518,7 +519,8 @@ class Workbench:
         if index and self.chart.results[0].supply == case.supply:
             status = "Your choice is also the best fit"
         c.text(status, x + 18, y + 132, 14, color, width=265)
-        c.text(f"Average load   {case.load_w * 1000:,.2f} mW", x + 18, y + 157, 15, MUTED, width=262)
+        load_mw = watts_to_milliwatts(case.load_w)
+        c.text(f"Average load   {load_mw:,.2f} mW", x + 18, y + 157, 15, MUTED, width=262)
         c.text(
             f"Energy left     {case.remaining_wh(self.hours):,.3f} Wh",
             x + 18,
@@ -576,7 +578,7 @@ class Workbench:
             y = 265 + i * 50
             c.text(name, 1007, y, 14, WHITE, width=234)
             c.text(
-                f"{first.power_w[name] * 1000:.4g} mW",
+                f"{watts_to_milliwatts(first.power_w[name]):.4g} mW",
                 1007,
                 y + 18,
                 13,

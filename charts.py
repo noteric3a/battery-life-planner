@@ -12,6 +12,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from battery_packs import pack_name
+from calculations import watts_to_milliwatts
 
 INK = "#142639"
 TEXT = "#e5ede8"
@@ -75,7 +76,8 @@ def save_comparison(results, path):
     energy.legend(facecolor=INK, labelcolor=TEXT)
     loads = fig.add_axes((.69, .15, .28, .75), facecolor=INK)
     names = sorted(results[0].power_w, key=lambda n: max(r.power_w[n] for r in results), reverse=True)[:10]
-    loads.barh(range(len(names)), [results[0].power_w[n]*1000 for n in names], color=COLORS[0])
+    powers_mw = [watts_to_milliwatts(results[0].power_w[name]) for name in names]
+    loads.barh(range(len(names)), powers_mw, color=COLORS[0])
     loads.set_yticks(range(len(names)), [n[:26] for n in names])
     loads.invert_yaxis()
     loads.tick_params(colors=MUTED, labelsize=8)
