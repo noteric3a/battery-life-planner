@@ -12,7 +12,7 @@ from console import GOLD, INK, MINT, MUTED, WHITE, font
 from island_art import DEEP, center
 from island_board import BOARD, CONTACTS, address, arch, plastic, point
 from island_parts import resistor
-from island_pulse import CYAN, YELLOW, pulse
+from island_pulse import CYAN, YELLOW, pulse, resistor_body
 from wiring import TOP_MINUS, TOP_PLUS, hole, strip
 
 PADS = {
@@ -81,9 +81,11 @@ def _component(c, a, b, value, capacitor=False, hidden=False):
         # Charge reaches one plate and leaves the other. It never crosses the insulator.
         return ((start, (x - span, y)), ((x + span, y), end))
     # Keep still arrows on a metal lead, clear of the color bands.
+    path = (start, *resistor_body(x, y, span), end)
     if c.reduced_motion:
-        end = x - span, y
-    path = (start, end) if PADS[a][0] == left else (end, start)
+        path = path[:2]
+    if PADS[a][0] != left:
+        path = path[::-1]
     return (path,)
 
 
@@ -209,13 +211,22 @@ def _flow(c, s, reading, paths, probes, t):
     active = current_edges(paths, start, end)
     if not active:
         return None
+    resistors = {(a, b) for a, b, _ in s.rig.resistors}
     for (a, b), pieces in paths.items():
         if (a, b) not in active and (b, a) not in active:
             continue
         for path in pieces:
             if (b, a) in active:
                 path = path[::-1]
-            pulse(c.screen, path, t / 2 % 1, color, steady=c.reduced_motion, radius=6)
+            pulse(
+                c.screen,
+                path,
+                t / 2 % 1,
+                color,
+                steady=c.reduced_motion,
+                radius=6,
+                resistors=((1, 2),) if (a, b) in resistors else (),
+            )
     return color, label.removesuffix("  ·  slow motion") if c.reduced_motion else label
 
 

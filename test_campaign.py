@@ -150,6 +150,34 @@ class CampaignChecks(unittest.TestCase):
         self.click((1192, 35))
         self.assertEqual(self.app.view, "home")
 
+    def test_heat_follows_the_resistor_and_leaves_the_led_alone(self):
+        g = self.g
+        g.begin(1)
+        self.place_wires(1)
+        self.click((1100, 676))
+        with patch("island_pulse._heat") as heat:
+            for pair in (("A", "K"), ("R1", "R2")):
+                stage = g.flow.parts[pair]
+                g.time = (
+                    g.flow_started + (stage - island_board.PART_TIME / 2) * g.flow_duration / g.flow.stages
+                )
+                self.app.draw()
+                if pair[0] == "A":
+                    heat.assert_not_called()
+            heat.assert_called_once()
+            _, trace, fraction, fade, color = heat.call_args.args
+            self.assertEqual(trace[0][1], island_board.body(g, 1).centery)
+            self.assertAlmostEqual(fraction, 0.5)
+            self.assertEqual((fade, color), (0, YELLOW))
+            self.assertTrue(g.is_lit("A"))
+            self.app.advance(0.3)
+            self.app.draw()
+            self.assertGreater(heat.call_args.args[3], 0)
+            heat.reset_mock()
+            self.app.advance(0.5)
+            self.app.draw()
+            heat.assert_not_called()
+
     def test_check_replays_led_arrival_and_can_be_canceled(self):
         g = self.g
         g.begin(1)
@@ -1406,6 +1434,21 @@ class CampaignChecks(unittest.TestCase):
                 self.assertIs(demo.row, demo.rows[-1])
         self.assertTrue(s.empty)
         self.assertFalse(s.path.exists())
+
+    def test_sandbox_divider_heats_each_resistor_in_order(self):
+        s = self.open_sandbox()
+        s.try_divider()
+        before = s.snapshot()
+        self.click(sandbox_library.RUN.center)
+        for i in range(2):
+            stage = s.flow.parts[f"R{i + 1}", f"T{i + 1}"]
+            s.time = s.flow_started + (stage - island_board.PART_TIME / 2) * s.flow_duration / s.flow.stages
+            with patch("island_pulse._heat") as heat:
+                self.app.draw()
+                heat.assert_called_once()
+                start, end = heat.call_args.args[1]
+                self.assertEqual((start[0] + end[0]) / 2, island_board.body(s, i).centerx)
+        self.assertEqual(s.snapshot(), before)
 
     def test_sandbox_flow_demo_tracks_current_and_stops_at_an_open_switch(self):
         s = self.open_sandbox()

@@ -412,18 +412,21 @@ def schematic(c, lesson, back, time=0):
                 line((mid + 14, row), (mid + 40, row))
                 for dx in (-8, 5):
                     line((mid + dx, row - 16), (mid + dx + 10, row - 26), (mid + dx + 10, row - 21))
-            center(c, m.label, (mid, row + 35), 15, WHITE)
+            center(c, m.label, (mid, row + 42), 15, WHITE)
             for dx, pin in zip((-45, 45), m.pins):
                 center(c, pin, (mid + dx, row - 25), 15, SUN)
             if a and not twin and len(groups[a]) == 2:
                 junction(left)
-            traces.append((outgoing[:2] if c.reduced_motion else incoming + interior + outgoing, progress))
+            spans = ((len(incoming) - 1, len(incoming) + len(interior)),) if m.ohms else ()
+            traces.append(
+                (outgoing[:2] if c.reduced_motion else incoming + interior + outgoing, progress, spans)
+            )
     if "M" in nodes:
         x = 335 + step * nodes["M"]
         line((x, y), (x, y + 65))
         pg.draw.circle(c.screen, DEEP, (x, y + 84), 20)
         center(c, "M", (x, y + 84), 17, GOLD)
         junction(x)
-    for path, progress in traces:
-        pulse(c.screen, path, progress, steady=c.reduced_motion)
+    for path, progress, spans in traces:
+        pulse(c.screen, path, progress, steady=c.reduced_motion, resistors=spans)
     wrap(c, lesson.hints[1], (265, 552, 745, 70), 17, WHITE)

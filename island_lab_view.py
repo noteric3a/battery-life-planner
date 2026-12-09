@@ -142,15 +142,16 @@ def diagram(c, n, elapsed, preview=LIVE):
             still = (route[-2], b) if len(route) > 2 else (a, b)
             if led:
                 still = ((mid[0] + 18, mid[1]), b)
-            traces.append((still if c.reduced_motion else path, phase - stage))
+            spans = ((2, len(path) - 3),) if part and not led else ()
+            traces.append((still if c.reduced_motion else path, phase - stage, spans))
     for name, (x, y) in points.items():
         pg.draw.circle(c.screen, SUN, (x, y), 5)
         if not name.islower():
             # Keep the labels clear of the vertical forks at the parallel resistors.
             offset = {(1, "M"): -19, (1, "0 V"): 28, (3, "M"): -20}.get((n, name), 0)
             center(c, name, (x + offset, y - 24 if y < 540 else y + 23), 16, SUN)
-    for path, progress in traces:
-        pulse(c.screen, path, progress, steady=c.reduced_motion)
+    for path, progress, spans in traces:
+        pulse(c.screen, path, progress, steady=c.reduced_motion, resistors=spans)
     instant = elapsed if preview.phase is None else preview.phase
     if n == 1:
         divider_preview(c, points, preview)
@@ -178,14 +179,16 @@ def amplifier(c, elapsed, gain_demo):
     center(c, "Input 2.50 V", (572, 181), 16, YELLOW, True)
     center(c, f"Output {2.5 * gain:.2f} V", (808, 181), 16, PURPLE, True)
 
-    def draw(path, color, t, *, arrow=None):
+    def draw(path, color, t, *, arrow=None, resistive=False):
         pg.draw.lines(screen, color, False, path, 3)
-        pulse(screen, arrow if steady and arrow else path, t, color, steady=steady)
+        # A resistor_path ends in a nine-point symbol and a straight lead.
+        spans = ((len(path) - 10, len(path) - 2),) if resistive else ()
+        pulse(screen, arrow if steady and arrow else path, t, color, steady=steady, resistors=spans)
 
     # Input divider, sense lead and load return.
     tap = (520, 411)
-    draw(resistor_path((520, 285), tap), YELLOW, phase, arrow=((520, 285), (520, 318)))
-    draw(resistor_path(tap, (520, 540)), YELLOW, phase - 1, arrow=((520, 504), (520, 540)))
+    draw(resistor_path((520, 285), tap), YELLOW, phase, arrow=((520, 285), (520, 318)), resistive=True)
+    draw(resistor_path(tap, (520, 540)), YELLOW, phase - 1, arrow=((520, 504), (520, 540)), resistive=True)
     draw([tap, (734, 411)], YELLOW, phase - 1)
     for y in (348, 476):
         c.text("1 kΩ", 538, y - 10, 16)
@@ -202,7 +205,7 @@ def amplifier(c, elapsed, gain_demo):
     # Let the input reach the triangle and the gain respond before the
     # output branches toward the load and the feedback network.
     branch = phase - 3.2
-    draw([output, *path], PURPLE, branch / 1.8, arrow=(output, top))
+    draw([output, *path], PURPLE, branch / 1.8, arrow=(output, top), resistive=gain_demo)
     draw([feedback, (673, 343), (734, 343)], PURPLE, (branch - 1.8) / 0.9, arrow=(feedback, (673, 343)))
     if gain_demo:
         draw(
@@ -210,6 +213,7 @@ def amplifier(c, elapsed, gain_demo):
             PURPLE,
             (branch - 1.8) / 0.9,
             arrow=((589, 255), (562, 255)),
+            resistive=True,
         )
         pg.draw.line(screen, FOAM, (562, 255), (562, 271), 3)
         for j, w in enumerate((12, 8, 4)):
@@ -221,7 +225,13 @@ def amplifier(c, elapsed, gain_demo):
         center(c, "Feedback", (808, 232), 16, PURPLE)
     draw([(905, 377), output], PURPLE, (phase - 2.8) / 0.4)
     draw([output, (1094, 377)], PURPLE, branch)
-    draw(resistor_path((1094, 377), (1094, 540)), PURPLE, branch - 1, arrow=((1094, 488), (1094, 540)))
+    draw(
+        resistor_path((1094, 377), (1094, 540)),
+        PURPLE,
+        branch - 1,
+        arrow=((1094, 488), (1094, 540)),
+        resistive=True,
+    )
     center(c, "10 kΩ", (1046, 459), 16)
     center(c, "Load", (1046, 483), 15, FOAM)
 

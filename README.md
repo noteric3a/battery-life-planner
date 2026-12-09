@@ -50,6 +50,8 @@ In **Radio mixer**, the drawing lets you compare the input and output at their h
 
 **Follow a signal.** Open **Lesson** or **Lab drawing** to watch a circuit in slow motion. Yellow follows current or a high signal. Cyan shows logic zero. In **Mini datasheet**, select a part and try its inputs. For a flip-flop, change D and press **Tick** to see when Q changes. Practice leaves your board and score alone.
 
+When current passes through a resistor, an orange zigzag follows it and a few pixels of heat rise from the part. The resistor converts electrical energy to heat. The same current enters and leaves it. The glow illustrates this process without measuring temperature.
+
 In the later Logic Lagoon lessons, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
 
 **Follow a signal on your own board.** In levels 7–40, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.

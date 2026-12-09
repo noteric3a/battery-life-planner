@@ -40,6 +40,17 @@ class BenchFlowTests(unittest.TestCase):
             paths.append(tuple(call.args[1]))
         return paths
 
+    def test_reversing_ac_heats_only_the_resistor_in_each_direction(self):
+        self.c.reduced_motion = False
+        s = Experiment(20)
+        traces = []
+        for t in (1, 3):
+            with patch("island_pulse._heat") as heat:
+                draw_bench(self.c, s, s.read(), None, None, t)
+                heat.assert_called_once()
+                traces.append(heat.call_args.args[1])
+        self.assertEqual(traces[0], traces[1][::-1])
+
     def test_voltage_probes_do_not_conduct_or_reverse_current(self):
         s = Experiment(2)
         active = self.paths(s)

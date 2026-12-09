@@ -732,7 +732,13 @@ class Sandbox(BoardEditor):
             self.draw_toolbar(hover_target)
         else:
             c.box((18, 625, 905, 90), SEA, EDGE)
-            center(c, "Gold shows current or a high signal. Cyan shows a low signal.", (470, 656), 17, SUN)
+            center(
+                c,
+                "Gold shows current or a high signal. Cyan shows low. Orange shows resistor heat.",
+                (470, 656),
+                17,
+                SUN,
+            )
             center(c, "Press Esc to stop the replay and edit the board.", (470, 685), 16, FOAM)
         c.box((18, 723, 905, 51), SEA, EDGE)
         lamps = [m.pins[0] for m in self.level.modules if m.led]

@@ -37,15 +37,71 @@ def spark(color, radius=10):
     return image
 
 
-def pulse(screen, path, phase, color=YELLOW, *, steady=False, radius=7):
+def resistor_body(x, y, half_width=38):
+    """Insert the two edges of a resistor sprite into a horizontal trace."""
+    return (x - half_width, y), (x + half_width, y)
+
+
+def _heat(screen, trace, fraction, fade, color):
+    """Sweep a copper zigzag along the part, leaving a few rising pixels of heat."""
+    a, b = trace[0], trace[-1]
+    sprite = len(trace) == 2
+    if sprite:
+        # A physical resistor has a straight body. Schematics already have a zigzag.
+        trace = (a, *((a[0] + (b[0] - a[0]) * k / 8, a[1] + (-1) ** k * 6) for k in range(1, 8)), b)
+    lengths = arc_lengths(trace)
+    i, head = along(trace, lengths, lengths[-1] * fraction)
+    left, top = min(a[0], b[0]) - 18, min(a[1], b[1]) - 30
+    layer = pg.Surface((abs(b[0] - a[0]) + 36, abs(b[1] - a[1]) + 60), pg.SRCALPHA)
+    line = [(round(x - left), round(y - top)) for x, y in (*trace[:i], head)]
+    if len(line) > 1:
+        for width, ink in ((11, (255, 122, 25, 66)), (5, "#bd4214"), (3, "#ff9629"), (1, "#fff3a0")):
+            pg.draw.lines(layer, ink, False, line, width)
+    if fraction < 1:
+        pg.draw.circle(layer, color, line[-1], 6)
+        pg.draw.circle(layer, "white", line[-1], 3)
+    # Stagger the wisps as the wave reaches each section. Keep diagram labels clear.
+    for k in range(3):
+        age = fraction - (k + 1) / 4 + fade
+        if age <= 0:
+            continue
+        x, y = pg.Vector2(a).lerp(b, (k + 1) / 4)
+        x = round(x - left)
+        y = round(y - top - age * 7)
+        if a[0] == b[0]:
+            x -= 16
+        else:
+            # Sprites have space above. Horizontal symbols have value labels there.
+            y += -11 if sprite else 28
+        for j in range(3):
+            dx = 2 if (j + k + int(age * 5)) % 2 else 0
+            layer.fill("#ffab32" if j else "#ff671c", (x + dx, y - 3 * j, 3, 3))
+    layer.set_alpha(round(255 * (1 - fade * fade)))
+    screen.blit(layer, (left, top))
+
+
+def pulse(screen, path, phase, color=YELLOW, *, steady=False, radius=7, resistors=(), cooldown=0.18):
     """Trace a path once, or use a still direction marker for reduced motion."""
-    if not steady and not 0 <= phase <= 1:
+    if not steady and not 0 <= phase <= 1 + (cooldown if resistors else 0):
         return
     path = tuple(path)
     lengths = arc_lengths(path)
     if not lengths[-1]:
         return
     distance = lengths[-1] * (0.5 if steady else phase)
+    # Spans are inclusive vertex indices in travel order. Only the graphic changes,
+    # so a spark still reaches the next wire or LED at the circuit's original time.
+    if not steady and resistors:
+        inside = False
+        for start, end in resistors:
+            entry, departure = lengths[start] / lengths[-1], lengths[end] / lengths[-1]
+            if entry <= phase < departure + cooldown and departure > entry:
+                fraction = min(1, (phase - entry) / (departure - entry))
+                fade = (phase - departure) / cooldown if phase > departure else 0
+                _heat(screen, path[start : end + 1], fraction, fade, color)
+                inside |= phase < departure
+        if inside or phase > 1:
+            return
     i, head = along(path, lengths, distance)
     if steady:
         forward = (pg.Vector2(path[i]) - path[i - 1]).normalize()

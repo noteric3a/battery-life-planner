@@ -44,6 +44,10 @@ def draw_flow(g):
         c.screen.blit(spark(PURPLE), (294, 642))
         c.text("Op-amp output and feedback", 344, 649, 18, PURPLE)
     explanation = "The trace slows things down so you can follow each connection."
+    if any(m.ohms for m in g.level.modules):
+        explanation = (
+            "Orange shows energy turning into heat. The same current enters and leaves the resistor."
+        )
     if amp:
         explanation = (
             "The colors show signal paths. The input pins sense voltage and draw no current in this model."

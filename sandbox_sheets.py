@@ -9,7 +9,7 @@ from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
 from island_circuit import pin_holes
 from island_guide import PAPER, PRINT, RUBY, RULE, TINT
 from island_parts import pixel_part
-from island_pulse import YELLOW, pulse
+from island_pulse import YELLOW, pulse, resistor_body
 from island_scenery import LAGOON, PIER, seascape
 from island_signals import bit_color, signal_path
 from sandbox_circuit import CATALOG, SandboxCircuit, make_level
@@ -268,7 +268,7 @@ def _demo(c, demo, now):
             for a, b in ((start, 806), (910, 986), (1048, 1138)):
                 pulse(c.screen, ((a, y), (b, y)), 1, steady=True)
         else:
-            pulse(c.screen, ((source, y), (1138, y)), progress)
+            pulse(c.screen, ((source, y), *resistor_body(858, y), (1138, y)), progress, resistors=((1, 2),))
             if abs(source + (1138 - source) * progress - 1017) < 32:
                 pg.draw.circle(c.screen, SUN, (1017, y), 31, 2)
     if m.led:

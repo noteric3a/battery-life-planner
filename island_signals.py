@@ -7,7 +7,7 @@ import pygame as pg
 from console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from island_parts import pixel_part
-from island_pulse import CYAN, YELLOW, pulse
+from island_pulse import CYAN, YELLOW, pulse, resistor_body
 from logic import OPERATIONS
 
 
@@ -209,7 +209,13 @@ def gate_demo(c, demo, n, phase):
         for row, width in enumerate((40, 26, 12)):
             c.box((1044 + 5 * row, y - width // 2, 3, width), FOAM)
         if on:
-            pulse(c.screen, ((710, y), (1042, y)), phase, steady=c.reduced_motion)
+            pulse(
+                c.screen,
+                ((710, y), *resistor_body(807, y), (1042, y)),
+                phase,
+                steady=c.reduced_motion,
+                resistors=((1, 2),),
+            )
         note = (
             "A supplies 5 V. Current flows to ground."
             if on

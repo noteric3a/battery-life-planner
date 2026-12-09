@@ -11,7 +11,16 @@ from island_art import DEEP, EDGE, FOAM, SEA, center
 from island_circuit import SLOTS, bay, module_holes
 from island_flow import PART_TIME
 from island_parts import button_offset, draw_chip, icon, icon_state
-from island_pulse import CYAN, OUTLINE, PURPLE, YELLOW, along, arc_lengths, pulse
+from island_pulse import (
+    CYAN,
+    OUTLINE,
+    PURPLE,
+    YELLOW,
+    along,
+    arc_lengths,
+    pulse,
+    resistor_body,
+)
 from wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
 
 BOARD = pg.Rect(18, 162, 905, 446)
@@ -322,7 +331,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         rect = body(g, i)
         x, y = rect.center
         if g.mode == "flow":
-            flow_rows.update(dict.fromkeys(m.pins, y))
+            flow_rows.update(dict.fromkeys(m.pins, (x, y, bool(m.ohms))))
         if g.mode == "play" and (
             g.moving == i or hovered_part == i or (inventory_hover and card(g, i).collidepoint(g.pointer))
         ):
@@ -396,15 +405,20 @@ def draw_current(screen, path, progress, color, charge):
 
 def draw_part_flow(g, flow_rows):
     """Connect a jumper's arrival to the next departure through the actual part."""
+    # Keep the shimmer visible for half a second even on fast, many-stage circuits.
+    cooldown = 0.5 * g.flow.stages / (g.flow_duration * PART_TIME)
     for (entry, exit_pin), stage in g.flow.parts.items():
         if g.pins[entry][1] != g.page:
             continue
         phase = (g.flow_phase - stage + PART_TIME) / PART_TIME
-        if not g.c.reduced_motion and not 0 <= phase <= 1:
+        x, row, resistor = flow_rows[entry]
+        if not g.c.reduced_motion and not 0 <= phase <= 1 + (cooldown if resistor else 0):
             continue
         a, b = point(g.pins[entry]), point(g.pins[exit_pin])
-        row = flow_rows[entry]
         path = [a, (a[0], row), (b[0], row), b]
+        if resistor:
+            edges = resistor_body(x, row)
+            path[2:2] = edges if a[0] < b[0] else edges[::-1]
         # A resistor returning to ground still carries current. Only a logic
         # output propagating a low signal uses the cyan pulse.
         low = g.live and g.live.levels.get(exit_pin) == 0 and exit_pin in g.level.drivers
@@ -414,7 +428,16 @@ def draw_part_flow(g, flow_rows):
         # Keep still arrows clear of the chip lettering and resistor bands.
         if g.c.reduced_motion:
             path = path[:2]
-        pulse(g.c.screen, path, phase, color, steady=g.c.reduced_motion, radius=6)
+        pulse(
+            g.c.screen,
+            path,
+            phase,
+            color,
+            steady=g.c.reduced_motion,
+            radius=6,
+            resistors=((2, 3),) if resistor else (),
+            cooldown=cooldown,
+        )
 
 
 def draw_wires(g, hovered, traced):

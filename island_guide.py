@@ -10,7 +10,7 @@ from console import GOLD, INK, MINT, MUTED, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from island_circuit import FUNCTIONS
 from island_parts import pixel_part
-from island_pulse import CYAN, YELLOW, pulse
+from island_pulse import CYAN, YELLOW, pulse, resistor_body
 from island_route import display_number
 from island_scenery import dock_view, lesson_frame, pennant
 from island_signals import digital_demo, lamp
@@ -478,13 +478,13 @@ def resistor(x, y, vertical=False):
     return [(x + dx, y + dy) for dx, dy in zig]
 
 
-def current_path(c, points, phase, active=True, *, arrow=None):
+def current_path(c, points, phase, active=True, *, arrow=None, resistors=()):
     pg.draw.lines(c.screen, FOAM if active else EDGE, False, points, 3)
     if active:
         # Pick a straight run for the still arrow so it doesn't point along a resistor zigzag.
         if c.reduced_motion and arrow:
             points = arrow
-        pulse(c.screen, points, phase, steady=c.reduced_motion)
+        pulse(c.screen, points, phase, steady=c.reduced_motion, resistors=resistors)
 
 
 def draw_loop(c, n, alt, phase):
@@ -506,25 +506,32 @@ def draw_branch(c, n, alt, lane, phase):
     switched = n == 3 or (n == 4 and lane == 381)
     on = not (alt and (n == 1 or switched))
     points = [(689, 409)]
+    spans = []
+
+    def add_resistor(x):
+        start = len(points)
+        points.extend(resistor(x, lane))
+        spans.append((start, len(points) - 1))
+
     if lane != 409:
         points.append((689, lane))
     if switched:
         points.extend([(717, lane), (799, lane)])
     if n == 2:
-        points.extend(resistor(751, lane))
+        add_resistor(751)
         center(c, "100 Ω", (751, lane - 32), 16)
         if alt:
-            points.extend(resistor(853, lane))
+            add_resistor(853)
             center(c, "220 Ω", (853, lane - 32), 16)
     else:
         x = {1: 744, 3: 854, 4: 854, 6: 850}[n]
-        points.extend(resistor(x, lane))
+        add_resistor(x)
         if n == 6:
             center(c, "680 Ω", (x, lane - 25), 16)
     if lane != 409:
         points.append((1011, lane))
     points.append((1011, 409))
-    current_path(c, points, (phase - 0.10) / 0.80, on, arrow=((968, lane), (1008, lane)))
+    current_path(c, points, (phase - 0.10) / 0.80, on, arrow=((968, lane), (1008, lane)), resistors=spans)
     if switched:
         if not on:
             c.box((717, lane - 3, 82, 7), DEEP)
@@ -619,7 +626,7 @@ def passive_demo(c, demo, n, phase):
             (733, 473),
             (682, 473),
         ]
-        current_path(c, points, phase, arrow=points[:2])
+        current_path(c, points, phase, arrow=points[:2], resistors=((2, 10), (12, 20)))
         center(c, "5 V", (656, 345), 16, SUN)
         center(c, "0 V", (656, 473), 16, FOAM)
         center(c, "1 kΩ", (666, 377), 17)
@@ -745,7 +752,17 @@ def pin_diagram(game, top):
         y = top + 58
         # Draw after both leads so the moving dot stays visible on its way out.
         start = 360 if c.reduced_motion else 157
-        pulse(c.screen, [(start, y), (405, y)], phase, steady=c.reduced_motion, radius=6)
+        path = [(start, y), (405, y)]
+        if module.ohms and not c.reduced_motion:
+            path[1:1] = resistor_body(281, y)
+        pulse(
+            c.screen,
+            path,
+            phase,
+            steady=c.reduced_motion,
+            radius=6,
+            resistors=((1, 2),) if module.ohms else (),
+        )
 
 
 def module_notes(module):
