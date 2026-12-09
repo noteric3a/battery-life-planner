@@ -251,7 +251,7 @@ def celebration(c, t, count):
         pg.draw.line(c.screen, (MINT, SUN, "#ff7966", FOAM)[i % 4], (x, y), (x + w, y + 7), 4)
 
 
-def plaque(c, title, rating, wires, hints, note):
+def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
     for rect, color in [
         ((327, 409, 626, 163), INK),
         ((330, 412, 620, 153), "#497ba0"),
@@ -270,7 +270,7 @@ def plaque(c, title, rating, wires, hints, note):
             c.box((x, 468, 2, 48), "#315775")
         for x, label, n in (
             (450, "STARS", f"{rating:g} / 3"),
-            (640, "WIRES", wires),
+            (640, count_label, count),
             (830, "HINTS", hints),
         ):
             center(c, label, (x, 475), 14, FOAM)
@@ -293,7 +293,7 @@ def victory_button(c, x, label, action, primary=False):
     c.targets.append((rect, action))
 
 
-def draw_victory(g, name, note):
+def draw_victory(g, name, note, *, readings=None):
     c = g.c
     t = REVEAL if c.reduced_motion else g.time - g.win_started
     backdrop(c, t)
@@ -317,7 +317,16 @@ def draw_victory(g, name, note):
         p = clamp(t / 0.43)
         banner = pg.transform.scale_by(banner, 1 - 0.68 * (1 - p) ** 3 + 0.1 * sin(pi * p))
     c.screen.blit(banner, banner.get_rect(center=(640, 317)))
-    plaque(c, name, g.rating if g.number else None, len(g.wires), g.hints, note)
+    count = len(g.wires) if readings is None else readings
+    plaque(
+        c,
+        name,
+        g.rating if g.number else None,
+        count,
+        g.hints,
+        note,
+        "WIRES" if readings is None else "READINGS",
+    )
     if g.save_error:
         c.box((368, 698, 544, 38), INK)
         center(c, g.save_error, (640, 717), 17, RED)

@@ -26,6 +26,7 @@ Choose **Play breadboard game** on the home screen. Tralalero Tralala, a shark i
 | The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
 | Logic Lagoon · levels 7–14 | A night light using NOT, a two-key AND lock, three-input gates, a half adder and a selector |
 | Chip Cove · levels 15–20 | A powered controller, a stored bit and a four-state lighthouse that can count or hold on a clock tick |
+| Meter Bay · 20 measurement labs | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
 
 After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold trail to the five pier labs. You can return to either route.
 
@@ -44,6 +45,21 @@ After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold 
 **Victory screen.** Your score saves before the stars land. Choose Map, Retry, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
 
 The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Trainer gates have internal power, and controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
+
+### Meter Bay
+
+Choose **Play breadboard game → Meter Bay**. The first lab is open from the start. Tralalero Tralala introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
+
+| Labs | What to try |
+| --- | --- |
+| 1–5 · Voltage | Read the supply, reverse the tips, then measure how a divider splits the voltage. |
+| 6–10 · Resistance | Disconnect power, select **Ω** and compare individual resistors with series and parallel paths. Identify an unlabeled resistor. |
+| 11–15 · Current | With power off, open the indicated link. Select **mA**, put the tips across the gap and restore power. Compare branch and total currents. |
+| 16–20 · Oscilloscope | Switch to **Scope**. Compare the DC average with a live trace, adjust **ms/div** and freeze a cycle. Test a filter at 100 Hz and 2,000 Hz. |
+
+Click a hole for red, then another for black. Electrically equivalent holes work too. Right-click to clear both tips. **Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Best scores are stored separately in `results/meter-bay.json`.
+
+These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 
 ## Try a circuit
 

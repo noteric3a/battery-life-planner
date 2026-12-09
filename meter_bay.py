@@ -1,0 +1,382 @@
+"""A measurement campaign with its own progress, inside the Signal Island event loop."""
+
+import json
+from functools import partial
+
+import pygame as pg
+
+from bench_board import contact, draw_bench, pad
+from bench_instruments import draw_instrument
+from bench_lessons import LABS
+from bench_map import draw_bay_map
+from bench_session import Experiment
+from console import GOLD, INK, MINT, TILE, WHITE
+from island_art import (
+    DEEP,
+    EDGE,
+    FOAM,
+    GUIDE,
+    SEA,
+    SUN,
+    center,
+    point_out,
+    shark,
+    stars,
+    wrap,
+)
+from island_board import BOARD, address, point
+from island_victory import REVEAL, draw_victory, victory_button
+from wiring import strip
+
+
+def scores(path):
+    try:
+        saved = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    result = {}
+    for n in range(1, len(LABS) + 1):
+        value = saved.get(str(n)) if isinstance(saved, dict) else None
+        if type(value) is not int or value not in (1, 2, 3):
+            break
+        result[n] = value
+    return result
+
+
+class MeterBay:
+    def __init__(self, game):
+        self.game = game
+        self.c = game.c
+        self.path = game.path.with_name("meter-bay.json")
+        self.best = scores(self.path)
+        self.focus = self.current
+        self.number = None
+        self.screen = "bench"
+        self.save_error = ""
+
+    @property
+    def current(self):
+        return min(len(self.best) + 1, len(LABS))
+
+    @property
+    def time(self):
+        return self.game.time
+
+    @property
+    def hints(self):
+        return self.session.hints
+
+    @property
+    def rating(self):
+        return max(1, 3 - self.hints)
+
+    def draw_map(self):
+        self.c.text(f"{sum(self.best.values())} / {3 * len(LABS)} stars", 942, 23, 17, WHITE)
+        resume = self.number if self.screen != "win" else None
+        draw_bay_map(self.c, LABS, self.best, self.focus, self.current, resume, self.choose, self.game.now)
+
+    def leave(self):
+        self.game.mode = "map"
+        self.game.visit(3)
+
+    def choose(self, n):
+        self.focus = n
+        if n > self.current:
+            return
+        self.game.mode = "bay"
+        self.c.targets.clear()
+        if n == self.number and self.screen != "win":
+            return
+        self.number = n
+        self.session = Experiment(n)
+        self.indication = None
+        self.screen = "bench"
+
+    def win(self):
+        self.screen = "win"
+        self.win_started = self.time
+        self.focus = self.number
+        self.best[self.number] = max(self.rating, self.best.get(self.number, 0))
+        if self.number < len(LABS):
+            self.focus += 1
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self.path.with_suffix(".tmp")
+            temp.write_text(json.dumps(self.best))
+            temp.replace(self.path)
+            self.save_error = ""
+        except OSError:
+            self.save_error = "Progress is in memory. Could not write the save file."
+
+    def next_action(self):
+        s = self.session
+        if not s.logged:
+            return "Log reading", self.log
+        if s.index + 1 < len(s.lab.tasks):
+            return "Next reading  >", s.advance
+        if s.lab.question:
+            return "Compare readings  >", self.ask
+        return "Finish lab  >", self.win
+
+    def log(self):
+        s = self.session
+        s.log()
+        self.indication = None
+        if s.logged or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
+            return
+        # Point out the suspect probe without giving away the target hole.
+        valid_red = s.task.pair if s.mode == "Ω" else s.task.pair[:1]
+        suspect = s.black if s.net(s.red) in map(s.net, valid_red) else s.red
+        self.indication = (point(suspect), self.time, s.message)
+
+    def ask(self):
+        self.screen = "question"
+        self.session.message = ""
+
+    def answer(self, i):
+        question = self.session.lab.question
+        if question.answer == i:
+            self.win()
+            return
+        self.session.message = question.clue
+
+    def guide(self):
+        self.screen = "guide" if self.screen == "bench" else "bench"
+
+    def skip(self):
+        self.win_started = self.time - REVEAL
+
+    def event(self, event):
+        if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
+            self.game.pointer = event.pos
+        if event.type == pg.KEYDOWN:
+            if event.key == pg.K_ESCAPE:
+                if self.screen == "guide":
+                    self.guide()
+                elif self.screen == "question":
+                    self.screen = "bench"
+                else:
+                    self.leave()
+            elif self.screen == "win" and event.key in (pg.K_SPACE, pg.K_RETURN):
+                self.skip()
+            elif self.screen == "bench" and event.key == pg.K_RETURN:
+                self.next_action()[1]()
+            self.c.targets.clear()
+            return
+        if event.type != pg.MOUSEBUTTONDOWN:
+            return
+        if self.screen == "bench" and BOARD.collidepoint(event.pos):
+            if event.button == 3:
+                self.session.clear()
+            elif event.button == 1 and (h := contact(event.pos)):
+                self.session.probe(h)
+        elif event.button == 1:
+            self.c.hit(event.pos)
+            self.c.targets.clear()
+
+    def draw(self):
+        if self.screen == "win":
+            self.draw_win()
+            return
+        c, s = self.c, self.session
+        c.button((18, 18, 99, 40), "< Map", self.leave)
+        c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, FOAM, True)
+        c.text(s.lab.title, 440, 24, 22, SUN, True)
+        c.button((779, 18, 144, 40), "Field guide", self.guide)
+        c.button(
+            (938, 18, 324, 40),
+            "Power ON   ·   Switch off" if s.powered else "Power OFF   ·   Switch on",
+            s.power,
+            MINT if s.powered else TILE,
+            INK if s.powered else WHITE,
+        )
+        c.box((18, 78, 905, 70), SEA, EDGE)
+        center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
+        c.box((137, 93, 2, 40), EDGE)
+        wrap(c, s.task.goal, (158, 91, 747, 49), 18)
+        reading = s.read()
+        highlight = None
+        if not s.black and (self.number in (1, 2, 6, 11, 16) or s.tried_hint):
+            highlight = s.task.pair[int(s.red is not None)]
+        draw_bench(c, s.rig, s.red, s.black, s.powered, s.linked, highlight, self.game.pointer, s.frequency)
+        if self.indication and self.indication[2] == s.message:
+            target, start, _ = self.indication
+            point_out(c, target, self.time - start, self.game.pointer)
+        draw_instrument(
+            c,
+            s.mode,
+            reading,
+            self.game.now,
+            powered=s.powered,
+            scope_unlocked=self.number >= 16,
+            scale=s.scale,
+            frozen=s.frozen,
+            select_mode=s.select,
+            cycle_scale=s.cycle_scale,
+            toggle_freeze=s.freeze,
+        )
+        self.draw_controls()
+        self.coach(reading)
+        if self.screen in ("guide", "question"):
+            c.targets.clear()
+            shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
+            shade.fill((3, 13, 28, 200))
+            c.screen.blit(shade, (0, 0))
+            if self.screen == "guide":
+                self.draw_guide()
+            else:
+                self.draw_question()
+
+    def draw_controls(self):
+        c, s = self.c, self.session
+        if s.logged:
+            c.box((18, 620, 905, 42), SEA, EDGE)
+            c.text("RECORDED", 35, 632, 15, MINT, True)
+            self.draw_history(196, 631)
+        else:
+            c.button((18, 620, 128, 40), "Clear tips", s.clear)
+            c.button((156, 620, 128, 40), "Swap tips", s.swap)
+            if s.rig.gap:
+                link = "Open link" if s.linked else "Close link"
+                pair = " to ".join(s.rig.gap.replace("-", "−"))
+                c.button((294, 620, 216, 40), f"{link}   {pair}", s.link, GOLD, INK)
+            if s.task.hz:
+                c.button((294, 620, 216, 40), f"Generator   {s.frequency:,} Hz  >", s.generator, GOLD, INK)
+
+            def name(h):
+                return next(
+                    (p.replace("-", "−") for p in "+-" + s.rig.points if strip(pad(p)) == strip(h)),
+                    address(h).split(" / ")[-1],
+                )
+
+            c.text("Red", 544, 631, 16, "#ff9284")
+            c.text(name(s.red) if s.red else "Place first", 587, 631, 16, WHITE)
+            c.text("Black", 720, 631, 16, FOAM)
+            c.text(name(s.black) if s.black else "Place next", 777, 631, 16, WHITE)
+        c.box((938, 591, 324, 105), SEA, EDGE)
+        stars(c, 1000, 615, 14, self.rating)
+        c.text("1 hint used" if self.hints == 1 else f"{self.hints} hints used", 1089, 606, 16, WHITE)
+        caption = "Show hint again" if s.tried_hint else "Ask for a hint   ·   −1 star"
+        if not s.logged:
+            c.button((951, 639, 298, 41), caption, s.hint, GOLD, INK)
+        else:
+            center(c, "Reading logged", (1100, 658), 18, MINT, True)
+        caption, action = self.next_action()
+        c.button((938, 710, 324, 57), caption, action, MINT, INK)
+
+    def draw_history(self, x, y):
+        for i, value in enumerate(self.session.history, 1):
+            self.c.text(f"{i}.   {value}", x, y, 17, WHITE)
+            x += 318
+
+    def coach(self, reading):
+        c, s = self.c, self.session
+        c.box((18, 676, 905, 92), SEA, EDGE)
+        shark(c, 79, 757, 97, self.game.now)
+        c.text(GUIDE.upper(), 145, 688, 14, SUN, True)
+        text, color = s.lab.intro, WHITE
+        if s.index and not s.logged:
+            text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
+        if s.red and not s.black:
+            text = "Click for the black tip. Right-click the board to start over."
+        if reading and not reading.error:
+            text = "Log the reading to check it. To try another spot, click a new red point or swap tips."
+            if s.mode == "mA":
+                text = "Log the reading or power down to move the current probes."
+            if s.mode == "Scope":
+                text = (
+                    "Each square is 1 V high. Use ms/div to change how much time you see across the screen."
+                )
+            if s.frozen:
+                text = "The trace is held. Log your measurement or press Resume to make adjustments."
+        if reading and reading.error:
+            text, color = reading.error, GOLD
+        if s.message:
+            text, color = s.message, SUN
+        if s.logged:
+            text, color = s.task.takeaway, MINT
+        wrap(c, text, (145, 711, 757, 51), 17, color)
+
+    def draw_guide(self):
+        c, s = self.c, self.session
+        c.box((166, 73, 948, 635), SEA, EDGE)
+        c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
+        c.button((907, 98, 171, 41), "Back to bench", self.guide, MINT, INK)
+        shark(c, 270, 261, 132, self.game.now)
+        wrap(c, s.lab.intro, (369, 167, 680, 101), 19)
+        rows = [
+            (
+                "PROBES",
+                "Click red first, then black. The five holes in each marked strip share a connection. Click again to start over or right-click to clear both tips.",
+            ),
+            (
+                "V",
+                "Measure a voltage difference with power on. Red reads relative to black. Leave the circuit intact and touch opposite ends of a part.",
+            ),
+            (
+                "Ω",
+                "Turn power off. The meter sends a small test current through every connected path. A display of OL means there's no path. 1 kΩ is 1,000 Ω.",
+            ),
+            (
+                "mA",
+                "Power off, open the link and choose mA. Replace the link with the two tips, then switch on. Never use mA across the supply. 1 mA is 0.001 A.",
+            ),
+        ]
+        if self.number >= 16:
+            rows[-2:] = [
+                (
+                    "SCOPE",
+                    "Connect black to the return and red to the signal. The trace shows voltage over time. Vpp is the voltage from the lowest point to the highest.",
+                ),
+                (
+                    "ms/div",
+                    "One division is one grid square. Ten squares span the screen. A 1,000 Hz signal repeats every 1 ms. Use Freeze to hold the trace and Resume to adjust it.",
+                ),
+            ]
+        for i, (mode, text) in enumerate(rows):
+            y = 280 + i * 100
+            c.box((200, y, 878, 89), DEEP, EDGE)
+            center(c, mode, (280, y + 44), 16, FOAM, True)
+            wrap(c, text, (365, y + 13, 688, 69), 17)
+
+    def draw_question(self):
+        c, s = self.c, self.session
+        q = s.lab.question
+        c.box((150, 144, 980, 484), SEA, EDGE)
+        c.text("LAB NOTES", 192, 180, 22, SUN, True)
+        c.box((193, 239, 894, 56), DEEP, EDGE)
+        self.draw_history(231, 257)
+        center(c, q.prompt, (640, 346), 21, WHITE)
+        for i, option in enumerate(q.options):
+            c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
+        shark(c, 282, 591, 155, self.game.now)
+        wrap(
+            c,
+            s.message
+            or "Use your measurements to decide. Try as many times as you like. A guess won't cost a star.",
+            (410, 500, 646, 91),
+            19,
+            SUN if s.message else WHITE,
+        )
+
+    def draw_win(self):
+        n, s = self.number, self.session
+        notes = {
+            5: "Next up, measure resistance with the supply off.",
+            10: "Time to put the meter in the current path!",
+            15: "You've unlocked the oscilloscope!",
+            20: "Meter Bay complete! You tested a working low-pass filter.",
+        }
+        draw_victory(
+            self,
+            f"Lab {n}  /  {s.lab.title}",
+            notes.get(n, "Measurements complete. Nice work!"),
+            readings=len(s.history),
+        )
+        victory_button(self.c, 356, "Map", self.leave)
+        victory_button(self.c, 509, "Retry", partial(self.choose, n))
+        if n == len(LABS):
+            victory_button(self.c, 662, "Finish Meter Bay", self.leave, primary=True)
+        else:
+            victory_button(self.c, 662, f"Lab {n + 1}   >", partial(self.choose, n + 1), primary=True)
+        self.c.targets.append((self.c.screen.get_rect(), self.skip))

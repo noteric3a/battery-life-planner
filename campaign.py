@@ -34,6 +34,7 @@ from island_meter import FINDINGS, LIVE, PROBES, Probe, meter, readout
 from island_story import Story
 from island_trials import TRIALS, observe
 from island_victory import REVEAL, draw_victory, victory_button
+from meter_bay import MeterBay
 from wiring import normalized_wire, strip
 
 ROUTES = (
@@ -41,7 +42,7 @@ ROUTES = (
     tuple(range(7, 15)),
     tuple(range(15, 21)),
 )
-WORLDS = ("The pier", "Logic Lagoon", "Chip Cove")
+WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
 
 
 def stop_name(i):
@@ -97,6 +98,7 @@ class Campaign:
         self.pointer = (-1, -1)
         self.ink = "Auto"
         self.number = None
+        self.bay = MeterBay(self)
         self.show_map()
 
     @property
@@ -115,9 +117,11 @@ class Campaign:
 
     def visit(self, region):
         self.world = region
+        self.c.targets.clear()
+        if region == 3:
+            return
         route = ROUTES[region]
         self.focus = next((i for i in route if i not in self.best), route[-1])
-        self.c.targets.clear()
 
     @property
     def now(self):
@@ -646,6 +650,9 @@ class Campaign:
         self.win_started = min(self.win_started, self.time - REVEAL)
 
     def event(self, event):
+        if self.mode == "bay":
+            self.bay.event(event)
+            return
         if event.type == pg.MOUSEMOTION:
             self.pointer = event.pos
             return
@@ -699,6 +706,8 @@ class Campaign:
             self.story.draw()
         elif self.mode == "map":
             self.draw_map()
+        elif self.mode == "bay":
+            self.bay.draw()
         elif self.mode == "win":
             self.draw_win()
         else:
@@ -723,14 +732,17 @@ class Campaign:
         c.text("SIGNAL ISLAND", 25, 23, 24, SUN, True)
         for j, name in enumerate(WORLDS):
             c.button(
-                (374 + 168 * j, 14, 158, 40),
+                (355 + 144 * j, 14, 138, 40),
                 name,
                 partial(self.visit, j),
                 MINT if j == self.world else TILE,
                 INK if j == self.world else WHITE,
             )
-        c.text(f"{sum(self.best.values()):g} / 75 stars", 942, 23, 17, WHITE)
         c.button((1147, 14, 110, 40), "Home", self.home)
+        if self.world == 3:
+            self.bay.draw_map()
+            return
+        c.text(f"{sum(self.best.values()):g} / 75 stars", 942, 23, 17, WHITE)
         route = ROUTES[self.world]
         trail(c, ALL_LEVELS, route, self.unlocked, self.best, self.focus, self.now, self.world)
         for i in route:

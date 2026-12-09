@@ -1,0 +1,183 @@
+"""Play Meter Bay through the same controls and breadboard contacts as a player."""
+
+import os
+import tempfile
+import unittest
+from math import hypot, tau
+from pathlib import Path
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame as pg
+
+from bench_board import pad
+from bench_map import STOPS
+from breadboard import load_catalog
+from console import SIZE, font
+from game import Workbench
+from island_board import point
+from wiring import hole
+
+BUTTONS = {
+    "power": (1100, 38),
+    "swap": (220, 640),
+    "link": (399, 640),
+    "generator": (399, 640),
+    "Ω": (1100, 279),
+    "mA": (1195, 279),
+    "scope": (1200, 110),
+    "scale": (1031, 463),
+    "freeze": (1175, 463),
+    "e16": point(hole(0, 15, 4)),  # A free hole in B's strip.
+}
+LOG_OR_NEXT = (1100, 738)
+ANSWERS = {5: 0, 10: 1, 15: 2, 17: 0, 18: 1, 20: 2}
+
+
+def filter_peak(hz):
+    return 2 / hypot(1, tau * hz * 1000 * 100e-9)
+
+
+# Click sequences and independent expectations: unit, DC value, optional peak and frequency.
+# Lab 3 uses the return pad C instead of the rail. Lab 8 probes the other parallel branch.
+LAB_RUNS = (
+    (("+ -", "V", 5),),
+    (("A B", "V", 5), ("swap", "V", -5)),
+    (("e16 C", "V", 2.5),),
+    (("A B", "V", 1.25), ("B C", "V", 3.75)),
+    (("A -", "V", 5), ("B -", "V", 1.25)),
+    (("power Ω B A", "Ω", 1000),),
+    (("power Ω B C", "Ω", 2200), ("A C", "Ω", 3200)),
+    (("power Ω D E", "Ω", 500),),
+    (("power Ω B C", "Ω", 1000), ("A C", "Ω", 2000)),
+    (("power Ω A C", "Ω", 5700), ("B C", "Ω", 4700)),
+    (("mA + A power", "mA", 5),),
+    (("power link mA + A power", "mA", 2.5),),
+    (("A C", "V", 5), ("power link mA C - power", "mA", 2.5)),
+    (("power link mA A D power", "mA", 2.5),),
+    (("power Ω A B", "Ω", 2000 / 3), ("link mA + A power", "mA", 7.5)),
+    (("scope A - freeze", "V", 2.5, 2, 1000),),
+    (("scope A - scale freeze", "V", 2.5, 2, 500),),
+    (("A -", "V", 2.5), ("scope", "V", 2.5, 2, 1000)),
+    (("scope A -", "V", 2.5, 2, 1000), ("B -", "V", 1.25, 1, 1000)),
+    (
+        ("scope B - scale scale freeze", "V", 2.5, filter_peak(100), 100),
+        ("generator scale scale scale freeze", "V", 2.5, filter_peak(2000), 2000),
+    ),
+)
+
+
+class MeterBayPlay(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pg.init()
+        font.cache_clear()
+        cls.surface = pg.display.set_mode(SIZE)
+        cls.catalog = load_catalog()
+
+    @classmethod
+    def tearDownClass(cls):
+        font.cache_clear()
+        pg.quit()
+
+    def click(self, pos):
+        self.app.advance(0.032)
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+        self.app.draw()
+        for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.app.event(pg.event.Event(event, pos=pos, button=1))
+
+    def open_bay(self, directory):
+        self.app = Workbench(self.surface, self.catalog, Path(directory))
+        self.click((310, 584))
+        self.click((850, 35))
+        self.game = self.app.campaign
+        self.assertEqual((self.game.mode, self.game.world), ("map", 3))
+        return self.game.bay
+
+    def test_guide_resume_faults_and_best_score(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            self.click((845, 40))
+            self.assertEqual(bay.screen, "guide")
+            self.click(point(pad("+")))
+            self.assertIsNone(bay.session.red)
+            self.click((999, 119))
+            self.click(point(pad("-")))
+            self.click(point(pad("+")))
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.indication[0], point(pad("-")))
+            self.assertEqual(bay.rating, 3)
+            self.click((1095, 657))
+            self.click((1095, 657))
+            self.assertEqual(bay.rating, 2)
+            self.click((64, 38))
+            self.assertEqual(self.game.mode, "map")
+            self.click((1113, 622))
+            self.assertEqual(bay.session.red, pad("-"))
+            self.click(BUTTONS["swap"])
+            self.click(LOG_OR_NEXT)
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.best, {1: 2})
+            for use_hint in (False, True):
+                self.click((576, 617))  # Retry
+                if use_hint:
+                    self.click((1095, 657))
+                self.click(point(pad("+")))
+                self.click(point(pad("-")))
+                self.click(LOG_OR_NEXT)
+                self.click(LOG_OR_NEXT)
+                self.assertEqual(bay.best, {1: 3})
+            self.assertEqual(self.open_bay(directory).best, {1: 3})
+
+    def test_all_labs_and_reload(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        bay = self.open_bay(temp.name)
+        self.click(STOPS[20])
+        self.assertEqual((self.game.mode, bay.current), ("map", 1))
+        self.click(STOPS[1])
+        total = 0
+        for number, runs in enumerate(LAB_RUNS, 1):
+            with self.subTest(lab=number):
+                self.assertEqual((bay.number, bay.screen, bay.current), (number, "bench", number))
+                session = bay.session
+                for index, (steps, unit, value, *wave) in enumerate(runs):
+                    self.assertEqual(session.index, index)
+                    for token in steps.split():
+                        self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
+                    reading = session.read()
+                    self.assertIsNotNone(reading)
+                    self.assertFalse(reading.error, reading.error)
+                    self.assertEqual(reading.unit, unit)
+                    self.assertAlmostEqual(reading.value, value)
+                    if wave:
+                        self.assertEqual(session.mode, "Scope")
+                        self.assertAlmostEqual(reading.amplitude, wave[0])
+                        self.assertEqual(reading.frequency, wave[1])
+                    self.click(LOG_OR_NEXT)
+                    self.assertTrue(session.logged, session.message)
+                    self.assertEqual(len(session.history), index + 1)
+                    total += 1
+                    self.click(LOG_OR_NEXT)
+                if number in ANSWERS:
+                    self.assertEqual(bay.screen, "question")
+                    answer = ANSWERS[number]
+                    self.click((336 + 304 * ((answer + 1) % 3), 420))
+                    self.assertEqual(bay.screen, "question")
+                    self.assertTrue(session.message)
+                    self.assertNotIn(number, bay.best)
+                    self.click((336 + 304 * answer, 420))
+                self.assertEqual((bay.screen, bay.best.get(number)), ("win", 3))
+                self.assertFalse(bay.save_error)
+                self.click((790, 618))
+
+        self.assertEqual(total, 31)
+        self.assertEqual((self.game.mode, self.game.world), ("map", 3))
+        self.assertFalse(self.game.path.exists())
+        self.assertFalse(self.app.save_path.exists())
+        restored = self.open_bay(temp.name)
+        self.assertEqual(restored.best, dict.fromkeys(range(1, 21), 3))
+        self.assertEqual(restored.current, 20)
