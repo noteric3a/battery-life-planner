@@ -11,6 +11,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHIT
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_dancer as dancer
+from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.island_art import (
     DEEP,
@@ -60,18 +61,20 @@ from battery_quest.island.island_table import draw_live_inputs, draw_table
 from battery_quest.island.island_trials import TRIALS, experiment_key, observe, trial_matches
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
+from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.meter_bay import MeterBay
 from battery_quest.sandbox.sandbox import Sandbox
 
 WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
-WORLD_GUIDES = (GUIDE, GUIDE, dancer.NAME, GUIDE)
+WORLD_GUIDES = (GUIDE, elephant.NAME, dancer.NAME, triple_t.NAME)
 
 
 def guide_portrait(c, guide, x, floor, height, time, *, right=True):
     """Draw the same character on the map, in lessons, and in the gallery."""
-    if guide == dancer.NAME:
-        dancer.portrait(c, x, floor, height, time, right=right)
+    artist = {dancer.NAME: dancer, elephant.NAME: elephant, triple_t.NAME: triple_t}.get(guide)
+    if artist:
+        artist.portrait(c, x, floor, height, time, right=right)
     else:
         shark(c, x, floor, round(height * 1.27), time)
 
@@ -175,8 +178,10 @@ class Campaign(BoardEditor):
     @property
     def guide(self):
         """Use the map's guide while browsing and the level's guide while playing."""
+        if self.mode == "bay":
+            return triple_t.NAME
         # Browsing the map can take the player away from their active level.
-        area = self.world if self.mode in ("map", "bay") else region(self.number)
+        area = self.world if self.mode == "map" else region(self.number)
         return WORLD_GUIDES[area]
 
     def portrait(self, x, floor, *, on_map=False):
@@ -509,12 +514,12 @@ class Campaign(BoardEditor):
             if self.manual_reading is None and len(self.tips) == 2:
                 if self.circuit.short:
                     return "I can’t read a shorted circuit. Choose Check circuit and I’ll point to the problem."
-                return "One of these contacts has no voltage reference. Try the top blue rail on board 1 as your black reference."
+                return "I need a voltage reference. Try putting my black probe on the top blue rail of board 1."
             if len(self.tips) == 2 and self.circuit.net(self.tips[0]) == self.circuit.net(self.tips[1]):
-                return "Both tips touch the same connection. You’ll read zero there even if the rest of the circuit is working."
-            return "The meter subtracts black from red. Try Swap tips to see what happens to the sign."
+                return "I see both tips on the same connection. I’ll read zero there even with a working circuit."
+            return "I’m reading red minus black. Try Swap tips and watch which way the sign goes."
         if self.number in PROBES and self.ready:
-            return "Your readings are recorded. Try other measurements for free or choose Check circuit to finish."
+            return "I’ve logged our readings. Take another for free or choose Check circuit and I’ll wrap up the lab."
         if self.repair and self.circuit.error:
             return self.repair.symptom
         if self.number:
@@ -977,22 +982,22 @@ class Campaign(BoardEditor):
         if i == route[-1] and i in self.best and not resume and not self.confirm_restart:
             self.draw_destination(f"Replay {stop_name(i).lower()}", partial(self.choose, i))
             return
-        intro = f"I'm {GUIDE}. Let's bring the lighthouse back to life! Start at the dock and follow the trail up the island."
+        intro = f"I'm {GUIDE}. I need the lighthouse back in service. Come down to my dock and we’ll start there."
         if self.current or self.world:
             intro = (
-                "Take the ferry to Logic Lagoon after stop 6, or follow the gold trail for five extra labs. The lab drawings are free.",
-                "Welcome to Logic Lagoon! Try each gate with me before you wire it. Start with one button, then learn how to combine signals and steer two lights.",
-                "Welcome to Chip Cove! I'll show you how a chip follows your lead. Then we'll teach the lighthouse a four-step dance.",
+                "I can ferry you to Logic Lagoon after stop 6. Follow my gold trail for five more labs. I’ve put out drawings for free.",
+                "I’ve got a hunch one button can start us off. I’ll test it, then use gates to steer the lights along my trail.",
+                "I’ll start with a chip that copies our cue. By the end of rehearsal, I’ll have the lighthouse in a four-step dance.",
             )[self.world]
         if self.world == 1:
             if i in LAGOON[15:]:
-                intro = "Some signals need to reach two places. Try branching from a spare hole on the same strip. I'll show you the split in the lesson."
+                intro = "I want one signal to reach two places. I’ll branch from a spare hole on the same strip. Watch for the split in my lesson."
             elif i in LAGOON[7:]:
-                intro = "Let's link gates together. Follow one signal at a time. What does the first gate send to the next one?"
+                intro = "I’m linking gates now. I like to follow one signal at a time. What does my first gate send to the next?"
         elif self.world == 2 and is_memory(i):
-            intro = "Let's practice one beat at a time. D shows what's ready to be stored. Q keeps its old value until you press Tick."
+            intro = "I’ll rehearse one beat at a time. D holds my next cue. Q holds the last pose until I call Tick."
             if "Q1" in ALL_LEVELS[i].inputs:
-                intro = "Now we have two lights. Read Q1 on the left and Q0 on the right. Watch how both can change on the same beat."
+                intro = "I’ll cue both lights together. Read Q1 on the left and Q0 on the right. Watch them change on one beat."
         if STORY[-1] in self.best:
             intro = "The lighthouse is back! Pick a stop to replay it, or try your own circuits in Sandbox."
             if self.current not in self.best:
@@ -1109,7 +1114,7 @@ class Campaign(BoardEditor):
                 target,
                 self.time - since,
                 self.view.cursor,
-                gesture=dancer.point_at if self.guide == dancer.NAME else None,
+                gesture={dancer.NAME: dancer.point_at, elephant.NAME: elephant.point_at}.get(self.guide),
             )
 
     def draw_tools(self, step, hover_target):
@@ -1301,24 +1306,28 @@ class Campaign(BoardEditor):
             later = STORY[display_number(self.number) + 1 :]
             following = next((i for i in later if i not in self.best), following)
         final = self.number == STORY[-1]
-        note = "Perfect wiring!"
+        note = (
+            "I’d call that shipshape wiring!",
+            "I tested the whole pattern. You got it!",
+            "I’d call that a clean rehearsal. Take a bow.",
+        )[region(self.number)]
         if self.rating < 3:
             note = "Try fewer wires and no hints for three stars."
             if len(self.wires) <= self.circuit.effective_par:
                 note = "Try again without hints for three stars."
         if not self.number:
-            note = "You're ready for the pier. Let's light our first LED."
+            note = "I think you’re ready for the pier. I’ll meet you at our next lamp."
         elif self.number == 5:
-            note = "Sandbox unlocked! Build your own circuits from the map."
+            note = "I’d take that divider into Sandbox and try a few more routes."
         elif final:
-            note = "Four states, one lighthouse. The boats are safe again!"
+            note = "I see all four cues on the lighthouse. The boats can find their way home."
         elif self.first_win and self.number in (6, 14, 17):
             note = f"New area unlocked!  {chapter(following)}"
         draw_victory(
             self,
             f"{stop_name(self.number)}  /  {self.level.title}",
             note,
-            dancer_on_pier=self.guide == dancer.NAME,
+            guide=self.guide,
         )
         victory_button(c, 356, "Map", self.show_map)
         victory_button(c, 509, "Replay", partial(self.choose, self.number))

@@ -7,8 +7,10 @@ import pygame as pg
 
 from battery_quest.common.console import MINT, RED, SIZE, WHITE, font
 from battery_quest.island import island_dancer as dancer
-from battery_quest.island.island_art import DEEP, FOAM, SUN, center, sprite
+from battery_quest.island import island_elephant as elephant
+from battery_quest.island.island_art import DEEP, FOAM, GUIDE, SUN, center, sprite
 from battery_quest.island.island_progress import retry_save
+from battery_quest.meter_bay import triple_t
 
 REVEAL = 3.5
 FIRST_IMPACT, INTERVAL = 0.55, 0.41
@@ -241,15 +243,16 @@ def mascot(jumping):
     return pg.transform.flip(sprite(250, jumping), True, False)
 
 
-def celebration(c, t, count, dancer_on_pier):
+def celebration(c, t, count, guide):
     """Synchronize the guide's jumps and confetti with the star landings."""
     # The guide lands on each impact, including a partial star.
     phase = 1 + (t - FIRST_IMPACT) / INTERVAL
     lift = 0
     if 0 < phase < count:
         lift = round(49 * 4 * (phase % 1) * (1 - phase % 1))
-    if dancer_on_pier:
-        dancer.celebrate(c, lift)
+    artist = {dancer.NAME: dancer, elephant.NAME: elephant, triple_t.NAME: triple_t}.get(guide)
+    if artist:
+        artist.celebrate(c, lift)
     else:
         pg.draw.ellipse(c.screen, "#40243a", (63 + lift // 2, 631, 193 - lift, 14))
         image = mascot(lift > 8)
@@ -310,13 +313,13 @@ def victory_button(c, x, label, action, primary=False):
     c.targets.append((rect, action))
 
 
-def draw_victory(g, name, note, *, readings=None, dancer_on_pier=False):
+def draw_victory(g, name, note, *, readings=None, guide=GUIDE):
     """Stage the results reveal or show the final frame immediately in reduced motion."""
     c = g.c
     t = REVEAL if c.reduced_motion else g.time - g.win_started
     backdrop(c, t)
     count = ceil(g.rating) if g.number else 1
-    celebration(c, t, count, dancer_on_pier)
+    celebration(c, t, count, guide)
     if g.number:
         awards(c, g.rating, t)
     else:

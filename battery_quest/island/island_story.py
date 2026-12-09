@@ -8,6 +8,7 @@ import pygame as pg
 from battery_quest.common.console import INK, MINT, SIZE, WHITE
 from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island import island_dancer as dancer
+from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, GUIDE, SUN, center, sprite, wrap
 from battery_quest.island.island_route import is_lab
 from battery_quest.island.island_scenery import pier
@@ -15,76 +16,76 @@ from battery_quest.paths import ASSETS
 
 SCENES = (
     (
-        f"Hey! I'm {GUIDE}. Three shoes, two fins, and one very dark lighthouse.",
-        "Last night's storm knocked out every light from here to the reef. Our ferry needs a way home.",
-        "Let's build a dock light. I'll show you how to pick parts from the library, place them and fix mistakes as we go.",
+        f"Ahoy! I'm {GUIDE}. I've got three shoes, two fins, and a lighthouse that's gone dark.",
+        "I watched the storm knock out every light clear to the reef. I need to give our ferry a way home.",
+        "I’ll start with a dock light. We’ll pick our parts, lay them out, and fix any crossed wires as we go.",
     ),
     (
-        "I can see my sneakers again! Now the crew at the far end of the pier needs a green light.",
-        "This time you choose the route. Keep the resistor in the same path as the LED.",
+        "I can see all three sneakers again! I owe the crew at the far end of the pier a green light, too.",
+        "I’ll let you chart this one. Keep the resistor and the LED in the same loop.",
     ),
     (
-        "The new lamp needs a little more protection. I've got two small resistors in my pocket. Can we use both?",
+        "I want to keep this lamp shipshape. I've got two small resistors in my pocket. Let’s put both to work.",
     ),
     (
-        "The bridge keeper needs a way to stop boats. A switch lets us break the path without pulling out wires.",
+        "I promised the bridge keeper a way to stop the boats. I’d put a switch in the loop, so we can open it with a click.",
     ),
-    ("See those rocks? We need a light on each side. If a gull knocks out one, the other has to stay on.",),
+    ("I want a light on either side of those rocks. If a gull knocks out one of mine, I’ll still have the other to steer by.",),
     (
-        "The tide gauge expects half the voltage on our rail. Too high and it'll tell me I'm underwater. Again.",
-    ),
-    (
-        "Last job on the pier! The spare resistors are too big on their own. Let's give current two ways through.",
-        "After this, take the ferry to Logic Lagoon or stay here for five extra lab challenges.",
+        "I need half the rail voltage at my tide gauge. Any higher and it’ll tell me my sneakers are underwater. Again.",
     ),
     (
-        "Your button can send a message. But the night crew needs a light that turns on when that message is low.",
-        "Let's turn the daylight sensor’s answer upside down with a NOT gate.",
+        "One last job on my pier. Each spare resistor is too big on its own. I’ll give the current two paths.",
+        "I’ve got five more labs here if you’d like to stay. I can also put you on the next ferry.",
     ),
     (
-        "The lock opens only when both keepers turn their keys. I've got three shoes, but they won't let me have both keys.",
-        "A gate called AND checks whether two signals are on at the same time. Let's try the controls.",
+        "I’ve got a puzzle for the night crew. I want the light on when the daylight signal is low.",
+        "My first guess is a NOT gate. I’ll flip the sensor’s answer and see if the light follows.",
     ),
     (
-        "Three boats, one distress light. Even one call must get through. Our OR gates each hear just two boats.",
+        "I tried one key. Nothing! I need both keepers to turn their keys together.",
+        "I’ll put that hunch in a truth table. We can predict which pair lights L before I hand you the wires.",
     ),
     (
-        "The flag crew sends messages with odd numbers of flags. How can a pair of gates spot one flag or all three?",
-    ),
-    ("Fog is rolling in. Keep the warning light on until both lookouts report clear skies.",),
-    ("Two captains want to sail. Either can ask, but the storm sensor always gets the final say.",),
-    (
-        "Crates keep washing up on the beach. Count them with two lights. The second light is worth two crates!",
+        "I have three picking teams and one call light. I want any team to be heard. Two calls? I still want that light on.",
     ),
     (
-        "We found two radio channels and one speaker. Use the third switch to choose which captain we hear.",
-        f"Once the radio works, call ahead to Chip Cove. My friend {dancer.NAME} has the next watch.",
+        "I’m looking for a pattern in the crew’s flags. One up works. All three work, too. Can I spot both with two gates?",
+    ),
+    ("I can barely see my basket in this fog. I’ll keep the warning lit until both lookouts report clear skies.",),
+    ("I have two departure calls. Either one counts. I’m checking the storm signal before I let the boat out.",),
+    (
+        "I’m up to two berry crates already. I want to count them with two lamps. What happens when I pair the ones?",
     ),
     (
-        f"Welcome to Chip Cove! I'm {dancer.NAME}. I can do a full turn without spilling a drop.",
-        "Meet my tiny dance partner, the microcontroller. Give it power and it'll copy every move you make with A.",
+        "I can hear two captains on one radio. I’d use a third switch to pick whose signal reaches the speaker.",
+        f"Once I’ve got a clear channel, I’ll call my friend {dancer.NAME}. She’s taking the next watch.",
     ),
     (
-        "A means go. B means freeze. Even halfway through a twirl, B wins! Can you teach the launch light that rule?",
+        f"I’m {dancer.NAME}. I can finish a full turn without spilling a drop. Shall we rehearse?",
+        "I’ll introduce my dance partner, the microcontroller. Once it has power, I expect it to copy each move you make with A.",
     ),
     (
-        "A rescue call! Even when the harbor is closed, the crew needs a light. Can you give C a way around the stop signal?",
+        "I call A to begin and B to freeze. Even midway through a turn, I stop on cue B. I need the launch light to follow that rule.",
     ),
     (
-        "You can store a pose. Now can you store its opposite? Give the flip-flop an upside-down signal before the tick.",
+        "I hear the rescue crew calling. I’ll give their cue, C, its own entrance. They need a light even when the harbor is closed.",
     ),
     (
-        "The buoy needs to blink. With A on, make it switch between light and dark on each tick. A off? Hold that pose!",
+        "I’ve seen you hold a pose. Now I’d like its opposite. I’ll set the flip-flop’s input before I call the tick.",
     ),
     (
-        "I know the lighthouse dance by heart. Zero, one, two, three, then back to zero. That's how the ferry finds us!",
-        "Our two lights count together. With A on and B off, each tick takes us one step forward. Turn B on to pause.",
+        "I need a steady rehearsal beat for the buoy. With A on, I want one change on each tick. When A is off, I hold the pose.",
+    ),
+    (
+        "I know the lighthouse steps by heart. Zero, one, two, three, back to zero. The ferry will recognize the pattern.",
+        "I’ll call the count. With A on and B off, both lights take their next step together. B is my cue to hold.",
     ),
 )
 STORIES = {**dict(enumerate(SCENES)), **lagoon_levels.STORIES, **cove_levels.STORIES}
 FINALE = (
-    "There! One, two, three, dark. The ferry's flashing the same pattern back at us!",
-    "The ferry made it home! Take a bow, partner. We earned this one.",
+    "I can see the ferry answering. One, two, three, dark. They caught our cue.",
+    "I think that earns us a bow. We brought the ferry home, partner.",
 )
 
 
@@ -161,7 +162,7 @@ class Story:
             self.lines = FINALE
         elif is_lab(n):
             self.lines = (
-                "The storm scrambled the wiring! You can fix the crew's board or build your own. Use the drawing to trace each path.",
+                "I’ve got storm-tangled wiring. I’ll show you the drawing so you can trace the crew’s board or build your own.",
                 g.level.dialogue,
             )
         else:
@@ -211,7 +212,7 @@ class Story:
             if c.reduced_motion
             else min(stop, round(-118 + age * 320), stop - 33 + round(elapsed * 225) if self.page else stop)
         )
-        enter = dancer.entrance if g.guide == dancer.NAME else walker
+        enter = {dancer.NAME: dancer.entrance, elephant.NAME: elephant.entrance}.get(g.guide, walker)
         enter(
             c,
             dist if right else 1280 - dist,
@@ -235,7 +236,7 @@ class Story:
             b = x - 59 + inset * 2 if right else x + 751 - inset * 2
             pg.draw.polygon(c.screen, col, [(a, 379 + inset), (a, 437 - inset), (b, 457 - inset)])
         c.box((x + 42, 199, 351, 53), DEEP)
-        center(c, g.guide.upper(), (x + 217, 227), 16 if g.guide == dancer.NAME else 18, SUN, True)
+        center(c, g.guide.upper(), (x + 217, 227), 18 if g.guide == GUIDE else 16, SUN, True)
         wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)
         for j in range(len(self.lines)):
             pg.draw.circle(c.screen, "#147566" if j == self.page else "#bfb698", (x + 55 + j * 24, 449), 6)

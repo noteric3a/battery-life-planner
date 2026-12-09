@@ -6,8 +6,10 @@ import pygame as pg
 
 from battery_quest.common.console import INK, MINT, WHITE, font
 from battery_quest.island import island_dancer as dancer
+from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, wrap
 from battery_quest.island.island_story import shark_pose
+from battery_quest.meter_bay import triple_t
 
 ENTER, LEAVE = 0.68, 0.56
 # Leave the entire board visible, with a separate lane for the widest guide pose.
@@ -126,7 +128,10 @@ class HintVisit:
         talking = (
             not walking and not c.reduced_motion and not self.paused and self.read < self.duration * 0.83
         )
-        if self.guide == dancer.NAME:
+        artist = {elephant.NAME: elephant, triple_t.NAME: triple_t}.get(self.guide)
+        if artist:
+            image, lift = artist.hint_pose(t, distance, walking, not exiting, talking)
+        elif self.guide == dancer.NAME:
             beat = distance / 95
             pose = dancer.POINT if talking else dancer.IDLE
             if walking:

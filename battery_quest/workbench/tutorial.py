@@ -52,14 +52,14 @@ STEPS = (
         "Boards",
         "Raspberry Pi Pico",
         (0, 1, 2),
-        "The Pico controls our circuit. Once it's in place, we'll connect power and ground.",
+        "I start with the Pico. Once it’s seated, I hook up power and ground.",
         ((pin_end("P1", "right0"), hole(0, 1, TOP_PLUS)), (pin_end("P1", "right2"), hole(0, 3, TOP_MINUS))),
     ),
     Step(
         "Sensors",
         "Bosch BME280",
         (0, 24, 1),
-        "This sensor measures humidity, pressure and temperature. The Pico supplies 3.3 V.",
+        "I use this sensor for humidity, pressure, and temperature. I feed it 3.3 V from the Pico.",
         (
             (pin_end("P1", "right4"), pin_end("P2", "VDD")),
             (pin_end("P2", "GND"), hole(0, 25, TOP_MINUS)),
@@ -71,42 +71,42 @@ STEPS = (
         "Displays",
         "SSD1306 OLED",
         (0, 24, 4),
-        "The screen shares all four sensor strips. The breadboard connects their pins for us.",
+        "I can seat the screen on the same four strips as the sensor. The breadboard makes those connections for me.",
         (),
     ),
     Step(
         "Modules",
         "DS3231 RTC",
         (0, 24, 8),
-        "This clock keeps time. Bridge the center gap to share the display's I²C bus.",
+        "I’ll add the clock to keep time. I bridge the center gap so it shares the display’s I²C bus.",
         tuple((pin_end("P3", key), pin_end("P4", key)) for key in ("VDD", "GND", "SDA", "SCL")),
     ),
     Step(
         "Logic",
         "74HC86 XOR",
         (1, 9, 4),
-        "On board 2, the XOR chip straddles the gap. Its first output goes HIGH when the inputs differ.",
+        "I seat XOR over the gap on board 2. I get a high at its first output when the inputs differ.",
         xor_leads(1, "P5"),
     ),
     Step(
         "Passives",
         "1,000 Ω resistor",
         (1, 18, 7),
-        "This resistor limits the LED current. We'll close its open end in the next step.",
+        "I put this resistor in to limit LED current. I’ll close the open end in the next step.",
         ((pin_end("P5", "1Y"), pin_end("P6", "1")),),
     ),
     Step(
         "LEDs",
         "Green LED · WP7113GD",
         (1, 21, 8),
-        "The LED shares a strip with the resistor. Watch it light when you connect the return.",
+        "I’ve got the LED and resistor on a shared strip. Connect the return and I can see the lamp light.",
         ((pin_end("P7", "K"), hole(1, 22, LOWER_MINUS)),),
     ),
     Step(
         "Outputs",
         "5 V cooling fan",
         (1, 21, 2),
-        "The fan runs from the 5 V rails. Look for its share of the load in the runtime test.",
+        "I run the fan from the 5 V rails. I’ll look for its share of the load when we test the battery.",
         ((pin_end("P8", "V+"), hole(1, 21, TOP_PLUS)), (pin_end("P8", "GND"), hole(1, 22, TOP_MINUS))),
     ),
 )
@@ -319,7 +319,7 @@ class Guide:
         pointer = pg.Vector2(bench.pointer)
         end = next((e for e in self.lead if pointer.distance_to(self.point(e)) <= 14), None)
         if end is None:
-            self.hint = "Try the gold ring. That spot isn't part of this wire."
+            self.hint = "I’ve marked my next contact with a gold ring. Try that one."
             return
         if bench.pending and end != bench.pending:
             self.connect()
@@ -382,7 +382,7 @@ class Guide:
             self.place()
             return
         self.armed = True
-        self.hint = "Click the glowing outline to place it."
+        self.hint = "I’d seat it in the glowing outline. Click there to place it."
 
     def draw(self):
         """Render the guided workbench and the instructions for the current step."""
@@ -407,7 +407,7 @@ class Guide:
             if i < self.index:
                 pg.draw.lines(c.screen, MINT, False, [(1209, y + 9), (1214, y + 14), (1224, y + 3)], 3)
         c.box((24, 557, 1232, 178), PANEL, LINE)
-        c.text("triple t", 171, 581, 16, GOLD, True)
+        c.text("Triple T", 171, 581, 16, GOLD, True)
         if self.finished:
             c.text("All wired!", 46, 221, 16, MINT, True)
             centered(c, "8 parts · 2 boards", (129, 288))

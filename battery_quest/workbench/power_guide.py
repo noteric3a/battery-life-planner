@@ -56,14 +56,14 @@ class PowerGuide:
             self.leave()
             return
         self.step = 2
-        app.notice = "Use Pause to study the graph. Changing playback speed has no effect on battery life."
+        app.notice = "I use Pause when I want a closer look. Playback speed changes how fast we see the same battery test."
 
     def results_ready(self):
         """Introduce the runtime calculation using the finished simulation."""
         self.step = 3
         case = self.app.chart.results[0]
         self.app.notice = (
-            f"Runtime = usable energy ÷ average power. Your battery provides {case.usable_wh:.3f} Wh "
+            f"I divide usable energy by average power to get runtime. Your battery provides {case.usable_wh:.3f} Wh "
             f"and the circuit draws {case.load_w:.4f} W on average."
         )
 
@@ -94,8 +94,8 @@ class PowerGuide:
         """Introduce watt-hours and peak current before battery selection."""
         return (
             "Choose a battery",
-            "Compare stored energy in watt-hours (Wh). Each pack must also handle peak current.",
-            f"Click any pack in the library. Can you find one that lasts {self.app.target:g} hours?",
+            "I check watt-hours for stored energy, then make sure the pack can handle peak current.",
+            f"I’m looking for {self.app.target:g} hours. Pick a pack from the library and we’ll check it.",
             (32, 176, 270, 512),
             "Skip step",
             self.pack_selected,
@@ -109,7 +109,7 @@ class PowerGuide:
         efficiency = app.supply.efficiency
         return (
             "Run the simulation",
-            f"{app.pack_key} stores {energy:g} Wh. At {efficiency:.0%} efficiency, the circuit gets {energy * efficiency:.2f} Wh.",
+            f"I see {energy:g} Wh in {app.pack_key}. At {efficiency:.0%} efficiency, I get {energy * efficiency:.2f} Wh at the circuit.",
             "Click Run test below the packs, or select a different battery first.",
             PACK_ACTION,
             "Skip step",
@@ -119,12 +119,12 @@ class PowerGuide:
     def watch(self):
         """Describe the changing energy trace during playback."""
         chart = self.app.chart
-        message = "The mint line shows your pack. It reaches zero when the battery runs out."
+        message = "I follow the mint line for your pack. When it reaches zero, the battery is spent."
         if len(chart.series) > 1:
-            message = "Mint tracks your pack. Gold tracks my pick. Each line ends when that pack runs out."
-        prompt = f"Time runs left to right. The vertical dashed line marks your {self.app.target:g} h goal."
+            message = "I’ve put your pack in mint and my pick in gold. I read each line until its energy runs out."
+        prompt = f"I read time from left to right. That dashed line marks your {self.app.target:g} h goal."
         if self.app.target > chart.axes.get_xlim()[1]:
-            prompt = f"The arrow points to your {self.app.target:g} h goal beyond the end of the graph."
+            prompt = f"I’ve marked your {self.app.target:g} h goal with an arrow beyond the graph."
         return (
             "Watch the energy drop",
             message,
@@ -147,7 +147,7 @@ class PowerGuide:
             label = "Next  >"
         return (
             "Read your runtime",
-            f"Your pack lasts {runtime_text(case.runtime_h)} against a {case.target_h:g} h goal. That's {outcome}.",
+            f"I get {runtime_text(case.runtime_h)} against a {case.target_h:g} h goal. That’s {outcome}.",
             prompt,
             (681, 169, 295, 157),
             label,
@@ -161,8 +161,8 @@ class PowerGuide:
         power = case.power_w[name]
         return (
             "Find the biggest load",
-            f"{name} draws {watts_to_milliwatts(power):.3g} mW, about {power / case.load_w:.0%} of the average load.",
-            "The biggest loads come first. Reducing their power draw can extend runtime.",
+            f"My biggest load is {name} at {watts_to_milliwatts(power):.3g} mW, about {power / case.load_w:.0%} of the average.",
+            "I start with the biggest load when I want the battery to last longer.",
             (992, 169, 264, 326),
             "Next  >",
             self.next_step,
@@ -171,14 +171,14 @@ class PowerGuide:
     def compare(self):
         """Explain the recommendation or why no listed pack qualifies."""
         chart = self.app.chart
-        summary = "No listed pack meets both the runtime goal and the peak current requirement."
-        action = "Try a larger pack or external power. Battery fit shows the limits for each pack."
+        summary = "I’d look beyond these packs to cover both the runtime and the peak current."
+        action = "I’d try a larger pack or external power. Battery fit shows what each pack can handle."
         if len(chart.results) > 1:
             choice = chart.results[1]
-            summary = f"{pack_name(choice.supply)} meets the {choice.target_h:g} h goal and peak current with the fewest Wh."
+            summary = f"I’d pick {pack_name(choice.supply)}. It covers {choice.target_h:g} h and peak current with the fewest Wh."
             action = "Click Use recommended battery to switch, or Finish to keep yours."
             if len(chart.series) == 1:
-                action = "You already picked it! Both estimates match, so you see one line."
+                action = "That’s the pack I’d pick, too. I show both estimates on one line."
         return "Compare batteries", summary, action, (681, 507, 575, 128), "Finish", self.leave
 
     def draw(self):
@@ -190,7 +190,7 @@ class PowerGuide:
         c.box((0, 0, 105, 159), "#1f3952")
         bob = 0 if c.reduced_motion else round(5 * abs(sin(tau * self.time / 2.4)))
         c.screen.blit(sprite("point", False), (15, 22 - bob))
-        c.text("triple t", 126, 15, 16, GOLD, True)
+        c.text("Triple T", 126, 15, 16, GOLD, True)
         c.text(title, 292, 15, 16, WHITE, True)
         for i in range(len(self.steps)):
             c.box((765 + 36 * i, 20, 30, 8), MINT if i <= self.step else LINE)

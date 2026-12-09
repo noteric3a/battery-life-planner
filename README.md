@@ -136,7 +136,7 @@ If the Logic board cannot open a saved build, it keeps the original file untouch
 
 ### Meter Bay
 
-Choose **Campaign → Meter Bay**. The first lab is open from the start. Tralalero Tralala introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
+Choose **Campaign → Meter Bay**. The first lab is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
 Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. Each lab keeps its own probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. Finishing a lab clears only that attempt.
 
