@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from itertools import product
+from itertools import chain, product
 
 from logic import OPERATIONS
 from wiring import TOP_MINUS, TOP_PLUS, Connections, hole, strip
@@ -58,14 +58,17 @@ class Reading:
 
 
 class Circuit:
-    def __init__(self, lesson, pins, wires, switch_open=False):
+    def __init__(self, lesson, pins, wires, switch_open=False, *, contacts=()):
         self.lesson = lesson
         self.pins = pins
         self.wires = tuple(wires)
+        self.contacts = contacts
         self.fault_hole = None
         self.links = Connections()
         for a, b in self.wires:
             self.links.join(strip(a), strip(b))
+        for a, b in contacts:
+            self.links.join(strip(pins[a]), strip(pins[b]))
         self.nodes = {p: self.net(h) for p, h in pins.items()}
         self.pin_counts = Counter(self.nodes.values())
         self.parts = [m for m in lesson.modules if m.pins[0] in pins]
@@ -89,7 +92,8 @@ class Circuit:
         """
         terminal = {strip(self.pins[p]): p for p in layouts[0]}
         links = Connections()
-        for a, b in self.wires:
+        contacts = ((self.pins[x], self.pins[y]) for x, y in self.contacts)
+        for a, b in chain(self.wires, contacts):
             left, right = links.root(strip(a)), links.root(strip(b))
             if left == right:
                 continue
@@ -145,9 +149,16 @@ class Circuit:
         for origin, high in values.items():
             if not high:
                 continue
-            pending = [(origin, {origin}, 5.0, set(), 0)]
+            # Parallel chains can have millions of electrically equivalent
+            # routes. For LED safety only the presence of resistance matters.
+            visited = set()
+            pending = [(origin, frozenset({origin}), 5.0, frozenset(), False)]
             while pending:
-                node, seen, headroom, lamps, ohms = pending.pop()
+                node, seen, headroom, lamps, protected = pending.pop()
+                state = (node, seen, lamps, protected)
+                if state in visited:
+                    continue
+                visited.add(state)
                 for m, dest in self.edges[node]:
                     if dest in seen:
                         continue
@@ -155,12 +166,12 @@ class Circuit:
                     if volts <= 0:
                         continue
                     branch = lamps | {m.pins[0]} if m.led else lamps
-                    resistance = ohms + m.ohms
+                    has_resistor = protected or bool(m.ohms)
                     if dest not in self.sources:
-                        pending.append((dest, seen | {dest}, volts, branch, resistance))
+                        pending.append((dest, seen | {dest}, volts, branch, has_resistor))
                     elif values.get(dest) == 0:
                         lit.update(branch)
-                        if not resistance:
+                        if not has_resistor:
                             bare.update(branch)
         return lit, bare
 

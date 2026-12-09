@@ -61,17 +61,17 @@ def example(c, resistor):
     c.screen.blit(sprite, sprite.get_rect(center=(x, y)))
 
 
-def draw_controls(g):
+def draw_controls(g, *, sandbox_resistor=None):
     c = g.c
     c.box((76, 46, 1128, 692), SEA, FOAM)
     c.box((77, 47, 1126, 6), MINT)
     c.text("Breadboard controls", 110, 83, 23, SUN, True)
     c.button((967, 70, 202, 46), "Back to board   >", g.back, MINT, INK)
-    example(c, next(m for m in g.level.modules if m.ohms))
+    example(c, sandbox_resistor or next(m for m in g.level.modules if m.ohms))
     sections = (
         (
             "Add a component",
-            "The Parts library on the right holds this level’s kit. Click a part, then a green slot, or drag the part straight into a slot.",
+            "The Parts library is on the right. Click a part, then a green slot, or drag the part straight into a slot.",
         ),
         (
             "Move or return a part",
@@ -83,7 +83,7 @@ def draw_controls(g):
         ),
         (
             "Edit and check",
-            "Pick a color before wiring, or click a wire to recolor it. Right-click a wire to remove it. Esc cancels a selection. Undo reverses an edit. Choose Check circuit to trace your wiring and find faults.",
+            "Pick a color before wiring, or click a wire to recolor it. Right-click a wire to remove it. Esc cancels a selection. Undo reverses an edit. Run your circuit to trace the wiring and find faults.",
         ),
     )
     for i, (title, text) in enumerate(sections):
@@ -91,6 +91,16 @@ def draw_controls(g):
         c.text(title, 619, y, 16, MINT, True)
         wrap(c, text, (619, y + 31, 549, 86), 17, WHITE, 4)
     c.box((110, 646, 1059, 67), DEEP, EDGE)
+    if sandbox_resistor:
+        wrap(
+            c,
+            "Sandbox saves your build automatically. Use Live inputs to open the switch or toggle a button. Run circuit shows how your signals travel. Try an example and edit it freely.",
+            (134, 656, 1010, 49),
+            17,
+            FOAM,
+            4,
+        )
+        return
     stars(c, 183, 678, 18, 3)
     wrap(
         c,

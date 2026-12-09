@@ -25,6 +25,7 @@ The LED lights up as soon as the circuit works. Choose **Check circuit** to watc
 | Destination | What you build |
 | --- | --- |
 | The pier · levels 1–6 | An LED loop, a switched lamp, independent parallel branches and a voltage divider |
+| Sandbox · after level 5 | Free building with LEDs, resistors, a switch, buttons and six logic gates |
 | The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
 | Logic Lagoon · levels 7–14 | A night light using NOT, a two-key AND lock, three-input gates, a half adder and a selector |
 | Chip Cove · levels 15–20 | A powered controller, a stored bit and a four-state lighthouse that can count or hold on a clock tick |
@@ -57,6 +58,18 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 **Victory screen.** Your score saves before the stars land. Choose Map, Retry, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
 
 The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Trainer gates have internal power, and controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
+
+### Sandbox
+
+Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
+
+Drag parts onto the board, add another board with **+**, and click two contacts to wire them. **Run circuit** replays the current inputs and points out wiring faults. You can keep editing after every run. **Examples** loads one of three working circuits. **Undo** restores the previous build during the session.
+
+- **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
+- **Two-button AND** lights the LED when both buttons under **Live inputs** are on. Try all four combinations.
+- **Voltage divider** uses two equal resistors. Choose **Probe V**, then click T1 and the top minus rail to read 2.50 V. Swap the probes to read −2.50 V.
+
+The probe measures resistor networks and driven pins in the 5 V trainer model. It flags unsupported readings inside LED branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 
 ### Meter Bay
 

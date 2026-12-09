@@ -141,7 +141,7 @@ def wire_color(game, wire):
     return WIRE_COLORS["Green"]
 
 
-def draw_board(g, targets):
+def draw_board(g, targets, *, inventory_hover=True):
     c = g.c
     screen = c.screen
     screen.blit(plastic(), BOARD)
@@ -180,7 +180,9 @@ def draw_board(g, targets):
         if len(m.pins) == 8:
             x -= 12
         if g.mode == "play" and (
-            g.moving == i or rect.collidepoint(g.pointer) or card(g, i).collidepoint(g.pointer)
+            g.moving == i
+            or rect.collidepoint(g.pointer)
+            or (inventory_hover and card(g, i).collidepoint(g.pointer))
         ):
             pg.draw.rect(screen, "#e99413", rect.inflate(1, 7), 2, border_radius=5)
         for p in m.pins:
@@ -192,7 +194,7 @@ def draw_board(g, targets):
             pg.draw.lines(screen, "#c4d3d8", False, link, 2)
         if m.led and g.is_lit(m.pins[0]):
             glow = pg.Surface((78, 78), pg.SRCALPHA)
-            rgb = (55, 255, 96) if m.profile.art == "green_led" else (255, 68, 22)
+            rgb = {"green_led": (55, 255, 96), "blue_led": (48, 154, 255)}.get(m.profile.art, (255, 68, 22))
             for r, alpha in ((37, 36), (30, 70), (23, 152)):
                 pg.draw.circle(glow, (*rgb, alpha), (39, 39), r)
             screen.blit(glow, (x - 39, y - 39))

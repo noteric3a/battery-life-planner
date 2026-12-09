@@ -52,8 +52,11 @@ def chip(s, label, tint, power, pins=14):
     s.fill("#79ffc5" if power else "#54677b", (42, 7, 3, 3))
 
 
-def lamp(s, green, lit):
-    edge, glass, high = ("#0a573d", "#209862", "#72ff99") if green else ("#792b36", "#bd4747", "#ff7558")
+def lamp(s, art, lit):
+    edge, glass, high = {
+        "green_led": ("#0a573d", "#209862", "#72ff99"),
+        "blue_led": ("#173b85", "#2879ce", "#82e9ff"),
+    }.get(art, ("#792b36", "#bd4747", "#ff7558"))
     for x in (14, 32):
         s.fill(STEEL, (x, 8, 8, 3))
         s.fill(SHINE, (x, 8, 8, 1))
@@ -104,7 +107,7 @@ def pixel_part(m, state=(), scale=1):
     s = pg.Surface((54, 18), pg.SRCALPHA)
     active = bool(state and state[0])
     if m.led:
-        lamp(s, m.profile.art == "green_led", active)
+        lamp(s, m.profile.art, active)
     elif m.ohms:
         resistor(s, m.ohms)
     elif m.label.startswith("Button"):
@@ -149,7 +152,15 @@ def pixel_part(m, state=(), scale=1):
     elif m.label == "D flip-flop":
         chip(s, "DFF", "#c997f5", active)
     else:
-        chip(s, m.op, {"NOT": "#ffa380", "AND": "#5be2cb", "OR": "#74bdff", "XOR": "#f9d669"}[m.op], active)
+        tint = {
+            "NOT": "#ffa380",
+            "AND": "#5be2cb",
+            "OR": "#74bdff",
+            "XOR": "#f9d669",
+            "NAND": "#ce9aff",
+            "NOR": "#ff92be",
+        }
+        chip(s, m.op, tint[m.op], active)
     return s
 
 

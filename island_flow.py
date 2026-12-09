@@ -60,7 +60,11 @@ def _paths(circuit, levels, lit, time, supplies):
             if reading is not None:
                 potential[node] = volts(reading, time)
 
-    def walk(node, seen, path):
+    # At a join, route each new branch to a sink once. Combining every
+    # upstream path with every downstream path makes parallel chains explode.
+    suffixes = {}
+
+    def walk(node, seen, path, headroom):
         if node in seen:
             return
         if seen and node in drivers:
@@ -68,6 +72,12 @@ def _paths(circuit, levels, lit, time, supplies):
             if analog or levels.get(sink) == 0:
                 yield path + (sink,)
             return
+        state = node, seen, headroom
+        if state in suffixes:
+            if suffixes[state]:
+                yield path + suffixes[state]
+            return
+        suffixes[state] = ()
         for part, dest in circuit.edges.get(node, ()):
             if part.led and part.pins[0] not in lit:
                 continue
@@ -76,11 +86,17 @@ def _paths(circuit, levels, lit, time, supplies):
             a, b = part.pins
             if nodes[a] != node:
                 a, b = b, a
-            yield from walk(dest, seen | {node}, path + (a, b))
+            remaining = headroom - (part.profile.forward_v if part.led else 0)
+            if remaining <= 0:
+                continue
+            for route in walk(dest, seen | {node}, path + (a, b), remaining):
+                if not suffixes[state]:
+                    suffixes[state] = route[len(path) :]
+                yield route
 
     for node, source in drivers.items():
         if node in potential or levels.get(source):
-            yield from walk(node, set(), (source,))
+            yield from walk(node, frozenset(), (source,), 5.0)
 
 
 def trace(circuit, live=None, *, time=0.0):
@@ -93,10 +109,18 @@ def trace(circuit, live=None, *, time=0.0):
         a, b = wire
         links[strip(a)].append((strip(b), wire, a))
         links[strip(b)].append((strip(a), wire, b))
+    for a, b in circuit.contacts:
+        left, right = strip(circuit.pins[a]), strip(circuit.pins[b])
+        links[left].append((right, None, (a, b)))
+        links[right].append((left, None, (b, a)))
 
     def carry(a, b, stage, low=False, output=False):
         start, end = strip(circuit.pins[a]), strip(circuit.pins[b])
         for wire, hole in _route(links, start, end):
+            if wire is None:
+                # An internal contact crosses a part, consuming no extra jumper.
+                flow.parts[hole] = min(flow.parts.get(hole, stage), stage)
+                continue
             if wire not in flow.wires or stage < flow.wires[wire][1]:
                 flow.wires[wire] = hole, stage
             if low:

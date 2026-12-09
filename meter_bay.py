@@ -46,6 +46,8 @@ def scores(path):
 
 
 class MeterBay:
+    total = 3 * len(LABS)
+
     def __init__(self, game):
         self.game = game
         self.c = game.c
@@ -73,7 +75,6 @@ class MeterBay:
         return max(1, 3 - self.hints)
 
     def draw_map(self):
-        self.c.text(f"{sum(self.best.values())} / {3 * len(LABS)} stars", 942, 23, 17, WHITE)
         resume = self.number if self.screen != "win" else None
         draw_bay_map(self.c, LABS, self.best, self.focus, self.current, resume, self.choose, self.game.now)
 

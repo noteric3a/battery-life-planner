@@ -1,0 +1,293 @@
+"""Shared breadboard editing, animation playback and toolbar for campaign and free play."""
+
+from functools import partial
+
+import pygame as pg
+
+import island_board as board
+from console import RED, WHITE, palette
+from island_art import EDGE, FOAM, SEA, center
+from island_check import follow_page
+from island_circuit import SLOTS
+from island_flow import trace
+from wiring import normalized_wire, strip
+
+
+class BoardEditor:
+    @property
+    def now(self):
+        return 0 if self.c.reduced_motion else self.time
+
+    def return_to_board(self):
+        self.mode = "play"
+        self.c.targets.clear()
+
+    def reset_tools(self):
+        self.start = self.selected = self.moving = None
+        self.tips = None
+        self.manual_reading = None
+        self.drag = None
+        self.message = ""
+        self.alert = False
+        self.indication = None
+
+    @property
+    def installing(self):
+        return None in self.slots
+
+    def record(self):
+        self.past.append(self.snapshot())
+        self.future.clear()
+
+    def set_page(self, page):
+        self.indication = None
+        self.alert = False
+        if page == self.pages:
+            self.record()
+            self.pages += 1
+        self.page = page
+        self.drag = self.selected = None
+        self.message = (
+            "The extra board has independent rails. Wire between boards using the arrows." if page else ""
+        )
+
+    def pick_color(self, color):
+        if not self.selected:
+            self.ink = color
+            return
+        if self.wires[self.selected] != color:
+            self.record()
+            self.wires[self.selected] = color
+
+    def remove(self, wire):
+        if wire in self.wires:
+            self.record()
+            del self.wires[wire]
+            self.reset_tools()
+            self.update()
+
+    def connect(self, h):
+        self.indication = None
+        self.selected = None
+        self.message = ""
+        self.alert = False
+        if self.start is None:
+            self.start = h
+            return
+        start, self.start = self.start, None
+        if start == h:
+            return
+        w = normalized_wire(start, h)
+        if w in self.wires:
+            self.selected = w
+            return
+        self.record()
+        self.wires[w] = self.ink
+        self.update()
+        if strip(start) == strip(h):
+            self.message = "These holes share a strip already. Undo to save a jumper."
+
+    def indicate(self, h, advice):
+        """Keep the marker on the diagnosed board, independent of paid hints."""
+        if h is not None:
+            self.page = h[1]
+            self.indication = (board.point(h), self.time, f"{board.address(h)}   •   {advice}")
+        elif self.installing:
+            target = board.icon_position(self, self.slots.index(None))
+            self.indication = (target, self.time, advice)
+
+    def show_fault(self):
+        self.reset_tools()
+        fault = self.circuit.short
+        bare = self.circuit.bare_leds
+        if bare and not fault:
+            fault = "LED path with no resistor at " + ", ".join(sorted(bare)) + "."
+        self.message = fault or self.circuit.error
+        self.alert = True
+        if self.circuit.short:
+            advice = "Trace the highlighted connection. Right-click a jumper to remove it."
+        elif bare:
+            advice = "Put a resistor in series on either side of the LED."
+        elif self.installing:
+            advice = "Pick the marked part, then click a green slot to place it."
+        else:
+            advice = "Hover over the marked pin to trace its connections. Check again after your edit."
+        self.indicate(self.circuit.fault_hole, advice)
+
+    def footprint(self, i, slot):
+        if len(self.level.modules[i].pins) == 8:
+            return {slot, slot + 6}
+        return {slot}
+
+    def occupying_part(self, i, slot):
+        footprint = self.footprint(i, slot)
+        for j, other in enumerate(self.slots):
+            if j != i and other is not None and footprint & self.footprint(j, other):
+                return j
+
+    def available(self, i, slot):
+        if slot is None or (len(self.level.modules[i].pins) == 8 and slot % SLOTS >= 6):
+            return False
+        return self.occupying_part(i, slot) is None
+
+    def pick_part(self, i):
+        self.reset_tools()
+        self.moving = i
+        self.drag = self.pointer
+
+    def is_lit(self, pin):
+        if self.mode == "flow":
+            return pin in self.flow.leds and self.flow_phase >= self.flow.leds[pin]
+        reading = self.live or self.circuit
+        return pin in reading.lit and pin not in reading.unprotected
+
+    def start_flow(self, sample_time=0):
+        self.flow = trace(self.circuit, self.live, time=sample_time)
+        if not self.flow.wires:
+            self.resolve_check()
+            return
+        self.mode = "flow"
+        self.origin_page = self.page
+        self.flow_started = self.time
+        self.flow_duration = min(6.0, max(2.4, 0.9 * self.flow.stages))
+        self.page = follow_page(self.flow, self.flow_phase, self.page)
+
+    @property
+    def flow_phase(self):
+        if self.c.reduced_motion:
+            return self.flow.stages
+        return (self.time - self.flow_started) * self.flow.stages / self.flow_duration
+
+    def advance(self, seconds):
+        self.time += seconds
+        if self.mode != "flow":
+            return
+        self.page = follow_page(self.flow, self.flow_phase, self.page)
+        duration = 0 if self.c.reduced_motion else self.flow_duration
+        if self.time - self.flow_started >= duration + 0.8:
+            self.resolve_check()
+
+    def stop_check(self):
+        if self.mode == "flow":
+            self.page = self.origin_page
+        self.return_to_board()
+
+    def toggle_meter(self):
+        active = self.tips is not None
+        self.reset_tools()
+        if not active:
+            self.tips = []
+
+    def handle_board(self, pos, button):
+        if self.tips is not None:
+            h = board.contact(pos, self.page)
+            if button == 3:
+                self.reset_tools()
+            elif h is not None and board.part_at(self, pos) is None:
+                self.touch_meter(h)
+            return
+        i = board.part_at(self, pos)
+        wire = board.wire_at(self, pos)
+        if button == 3:
+            if self.start or self.moving is not None:
+                self.reset_tools()
+            elif i is not None:
+                self.put_back(i)
+            else:
+                self.remove(wire)
+            return
+        if self.moving is not None:
+            slot = board.slot_at(pos, self.page, True)
+            if slot is not None:
+                self.relocate(slot)
+            return
+        h = board.contact(pos, self.page)
+        if wire and pg.key.get_mods() & pg.KMOD_SHIFT:
+            self.reset_tools()
+            self.selected = wire
+            return
+        if i is not None and self.start:
+            self.message = "That's the part body. Click a round pin or any exposed hole in its strip."
+            self.alert = True
+            pins = (self.pins[p] for p in self.level.modules[i].pins)
+            nearest = min(pins, key=lambda h: pg.Vector2(pos).distance_squared_to(board.point(h)))
+            self.indicate(nearest, "These round pins are the contacts. Pick the one you want to wire.")
+            return
+        if i is not None:
+            self.pick_part(i)
+            return
+        if h and (
+            self.start
+            or not wire
+            or h in self.pins.values()
+            or h in wire
+            or pg.Vector2(pos).distance_to(board.point(h)) <= 6
+        ):
+            self.connect(h)
+            return
+        self.reset_tools()
+        self.selected = wire
+
+    def draw_toolbar(self):
+        c = self.c
+        c.button((18, 625, 76, 35), "Undo", self.history)
+        c.button((101, 625, 76, 35), "Redo", partial(self.history, True))
+        c.button((185, 625, 87, 35), "Clear", self.clear)
+        c.text("Wire color" if not self.selected else "Recolor", 294, 633, 15, FOAM)
+        palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
+        c.button((736, 625, 35, 35), "<", partial(self.set_page, max(0, self.page - 1)))
+        center(c, f"B{self.page + 1}/{self.pages}", (808, 643), 16)
+        c.button((844, 625, 35, 35), ">", partial(self.set_page, min(self.pages - 1, self.page + 1)))
+        c.button((886, 625, 36, 35), "+", partial(self.set_page, self.pages))
+        status = "Click two holes to wire. Click a wire to recolor it. Right-click to remove it."
+        if self.message:
+            status = self.message
+        if self.start:
+            status = f"From {board.address(self.start)}    •    Click the second hole. Esc cancels. Use < or > to cross boards."
+        if self.selected:
+            status = "Wire selected. Choose a color, press Delete to remove it or Esc to deselect."
+        if self.moving is not None:
+            status = "Choose a green slot. Jumpers stay in their holes. Esc cancels."
+        if self.alert and self.message:
+            status = self.message
+        if self.installing and not (self.message or self.start or self.selected or self.moving is not None):
+            status = "Choose a card in the Parts library. A green slot shows where a part fits."
+            if self.dock:
+                status = "Hover over a part to see its pins. Open Controls for an illustrated guide."
+        if not self.alert and not self.start and self.moving is None:
+            h = board.contact(self.pointer, self.page)
+            idx = board.part_at(self, self.pointer)
+            if h and not self.message:
+                names = self.circuit.probe(h)
+                status = board.address(h) + "    •    " + ("   ·   ".join(names) or "Free strip")
+                if self.live and names:
+                    status += f"    •    Signal {self.live.levels.get(names[0], '?')}"
+            if idx is not None:
+                m = self.level.modules[idx]
+                status = f"{m.product or m.label}     •     {'   '.join(m.pins)}     •     Drag to move. Right-click to return."
+        if self.tips is not None:
+            prompt = (
+                "Click a hole for the red probe.",
+                "Now click a hole for the black probe.",
+                "Click another hole to start a new reading.",
+            )[len(self.tips)]
+            status = prompt + "    •    Esc returns to wiring."
+        c.box((18, 675, 905, 40), SEA, EDGE)
+        c.text(status, 32, 685, 16, RED if self.alert else WHITE, width=878)
+
+    def edit_key(self, event):
+        if event.key == pg.K_z and event.mod & (pg.KMOD_CTRL | pg.KMOD_GUI):
+            self.history(bool(event.mod & pg.KMOD_SHIFT))
+        elif event.key in (pg.K_DELETE, pg.K_BACKSPACE):
+            if self.moving is not None:
+                self.put_back(self.moving)
+            else:
+                self.remove(self.selected)
+        elif event.key == pg.K_RETURN:
+            self.check()
+
+    def drop_part(self, event):
+        slot = board.slot_at(event.pos, self.page, True)
+        if slot is not None and self.moving is not None and self.drag != event.pos:
+            self.relocate(slot)
+        self.drag = None
