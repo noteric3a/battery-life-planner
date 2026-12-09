@@ -27,6 +27,15 @@ from island_levels import LESSONS
 from island_meter import PROBES, measurement_goal, readout
 from island_parts import pixel_part
 from island_pulse import CYAN, PURPLE, YELLOW
+from island_route import (
+    LAGOON,
+    PIER_LABS,
+    ROUTES,
+    STORY,
+    TOTAL_STARS,
+    display_number,
+    region,
+)
 from island_trials import TRIALS
 from island_victory import STARS
 from test_island import BUILDS, build
@@ -114,7 +123,7 @@ class CampaignChecks(unittest.TestCase):
         for alternate in (False, True):
             self.click((458, 35))
             self.click(STOPS[0])
-            for i in range(21):
+            for i in STORY:
                 with self.subTest(i=i, alternate=alternate):
                     self.assertEqual(g.number, i)
                     if not alternate:
@@ -136,7 +145,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.mode, "story")
             self.click((1156, 50))
             self.assertEqual(g.mode, "map")
-            self.assertEqual(sum(progress(g.path).values()), 60)
+            self.assertEqual(sum(progress(g.path).values()), 120)
         self.assertFalse(self.app.save_path.exists())
         self.click((1192, 35))
         self.assertEqual(self.app.view, "home")
@@ -270,7 +279,7 @@ class CampaignChecks(unittest.TestCase):
         actions = (
             ((424, 618), "map", 6),
             ((577, 618), "play", 6),
-            ((791, 618), "story", 7),
+            ((791, 618), "story", LAGOON[0]),
             ((640, 665), "story", FIRST_LAB),
         )
         for button, mode, number in actions:
@@ -288,7 +297,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "map")
         g.best = {i: 3 if i else 0 for i in range(7)}
         self.click(STOPS[FIRST_LAB])
-        for i in range(FIRST_LAB, len(ALL_LEVELS)):
+        for i in PIER_LABS:
             self.skip_intro()
             self.place_wires(i)
             for index, probe in enumerate(PROBES.get(i, ())[1:], 1):
@@ -303,11 +312,11 @@ class CampaignChecks(unittest.TestCase):
             self.click((751, 619))
         self.assertEqual(g.mode, "map")
         self.assertEqual(progress(g.path), g.best)
-        self.assertEqual(g.current, 7)
+        self.assertEqual(g.current, LAGOON[0])
         self.click((138, 549))  # The ferry links the fork at the pier to the separate logic map.
         self.assertEqual(g.world, 1)
-        self.click(STOPS[7])
-        self.assertEqual(g.number, 7)
+        self.click(STOPS[LAGOON[0]])
+        self.assertEqual(g.number, LAGOON[0])
 
     def test_repair_every_lab_without_rebuilding(self):
         # Use the UI to snip only the faulty leads, leaving the good ones in place.
@@ -511,7 +520,7 @@ class CampaignChecks(unittest.TestCase):
 
         for reduced in (True, False):
             self.g.c.reduced_motion = reduced
-            for i in range(FIRST_LAB, len(ALL_LEVELS)):
+            for i in PIER_LABS:
                 with self.subTest(level=i, reduced=reduced):
                     self.g.begin(i)
                     self.g.teach()
@@ -1037,6 +1046,77 @@ class CampaignChecks(unittest.TestCase):
         self.g = self.app.campaign
         return self.g
 
+    def test_story_unlocks_one_step_at_a_time_and_keeps_lab_scores_separate(self):
+        g = self.g
+        self.assertEqual([display_number(i) for i in STORY], list(range(41)))
+        self.assertCountEqual((*STORY, *PIER_LABS), range(len(ALL_LEVELS)))
+        for n, i in enumerate(STORY):
+            with self.subTest(number=n):
+                self.assertEqual(g.current, i)
+                self.assertTrue(g.unlocked(i))
+                self.assertFalse(any(g.unlocked(j) for j in STORY[n + 1 :]))
+                self.assertEqual(g.sandbox_unlocked, n > 5)
+                self.assertEqual(g.unlocked(PIER_LABS[0]), n > 6)
+                g.best[i] = 3 if i else 0
+                g.path.write_text(json.dumps(g.best))
+                self.assertEqual(progress(g.path), g.best)
+        self.assertEqual(sum(g.best.values()) + 3 * len(PIER_LABS), TOTAL_STARS)
+
+    def test_every_trail_marker_opens_the_level_it_labels(self):
+        g = self.g
+        g.best = {i: 3 if i else 0 for i in range(len(ALL_LEVELS))}
+        for area, route in enumerate(ROUTES):
+            for i in route:
+                with self.subTest(level=i):
+                    g.visit(area)
+                    self.click(STOPS[i])
+                    self.assertEqual(g.number, i)
+                    self.assertIs(g.level, ALL_LEVELS[i])
+                    self.assertNotEqual(g.mode, "map")
+                    g.show_map()
+
+    def test_old_save_can_resume_an_interrupted_level_across_new_stops(self):
+        g = self.g
+        old = {i: 2.5 if i else 0 for i in range(9)}
+        g.path.write_text(json.dumps(old))
+        g.begin(9)
+        self.place_wires(9)
+        wires = dict(g.wires)
+        g.show_map()
+        g = self.reopen_island()
+        self.assertEqual(g.best, old)
+        self.assertEqual(g.focus, 9)
+        self.assertTrue(g.unlocked(9))
+        self.assertFalse(g.unlocked(10))
+        self.click((1120, 650))
+        self.assertEqual(g.number, 9)
+        self.assertEqual(g.wires, wires)
+        self.demonstrate()
+        self.check_circuit()
+        self.assertEqual(g.mode, "win")
+        g = self.reopen_island()
+        self.assertEqual(g.best, {**old, 9: 3})
+        self.assertTrue(g.unlocked(10))
+        self.assertTrue(all(g.unlocked(i) for i in STORY[: display_number(9)]))
+
+    def test_old_finale_unlocks_inserted_lessons_without_granting_stars(self):
+        old = {i: 1.5 if i else 0 for i in range(26)}
+        self.g.path.write_text(json.dumps(old))
+        g = self.reopen_island()
+        self.assertEqual(g.best, old)
+        self.assertEqual(g.current, LAGOON[0])
+        self.assertEqual(g.world, region(LAGOON[0]))
+        self.assertTrue(all(g.unlocked(i) for i in STORY))
+        self.click(STOPS[g.current])
+        self.skip_intro()
+        self.place_wires(g.number)
+        self.demonstrate()
+        self.check_circuit()
+        self.assertEqual(progress(g.path), {**old, LAGOON[0]: 3})
+        self.assertEqual(g.current, 27)
+        self.click((751, 619))
+        self.assertEqual((g.mode, g.number), ("story", 27))
+
     def test_dock_practices_the_latest_edit_and_resumes_the_right_board(self):
         for extra_board in (True, False):
             with self.subTest(extra_board=extra_board):
@@ -1113,22 +1193,22 @@ class CampaignChecks(unittest.TestCase):
 
     def test_completed_routes_offer_the_next_stop_but_keep_replays_and_drafts(self):
         g = self.g
-        g.best = {i: 3 if i else 0 for i in (*range(7), *range(FIRST_LAB, len(ALL_LEVELS)))}
+        g.best = {i: 3 if i else 0 for i in (*range(7), *PIER_LABS)}
         g.visit(0)
         self.click((1113, 645))
-        self.assertEqual((g.mode, g.number), ("story", 7))
+        self.assertEqual((g.mode, g.number), ("story", LAGOON[0]))
         self.skip_intro()
         self.click((1171, 44))
         self.click((60, 36))
         self.click((420, 35))
         self.click((1113, 645))
-        self.assertEqual((g.mode, g.number, g.installing), ("play", 7, False))
+        self.assertEqual((g.mode, g.number, g.installing), ("play", LAGOON[0], False))
         self.click((60, 36))
         self.click((420, 35))
         self.click((1113, 710))
-        self.assertEqual((g.mode, g.number), ("lab", len(ALL_LEVELS) - 1))
+        self.assertEqual((g.mode, g.number), ("lab", PIER_LABS[-1]))
 
-        g.best.update(dict.fromkeys(range(7, 15), 3))
+        g.best.update(dict.fromkeys(LAGOON, 3))
         g.show_map()
         g.visit(1)
         self.click((1113, 645))
@@ -1136,11 +1216,11 @@ class CampaignChecks(unittest.TestCase):
 
     def test_after_the_finale_continue_bonus_labs_then_meter_bay_then_free_play(self):
         g = self.g
-        g.best = {i: 3 if i else 0 for i in range(FIRST_LAB + 2)}
+        g.best = {i: 3 if i else 0 for i in (*STORY, *PIER_LABS[:2])}
         g.visit(2)
         self.click((1113, 645))
         self.assertEqual((g.mode, g.number), ("story", FIRST_LAB + 2))
-        g.best.update(dict.fromkeys(range(FIRST_LAB + 2, len(ALL_LEVELS)), 3))
+        g.best.update(dict.fromkeys(PIER_LABS[2:], 3))
         g.show_map()
         self.click((850, 35))
         self.click((107, 173))
@@ -2505,7 +2585,7 @@ class CampaignChecks(unittest.TestCase):
         g = self.g
         g.best = {i: 3 if i else 0 for i in range(len(ALL_LEVELS))}
         g.path.write_text(json.dumps(g.best))
-        for i in (3, 8, 20, 22, 23, 25):
+        for i in (3, 8, 20, 22, 23, 25, 26, 37, 41, 43, 45):
             with self.subTest(level=i):
                 g.begin(i)
                 self.place_wires(i)
@@ -2637,7 +2717,8 @@ class CampaignChecks(unittest.TestCase):
     def test_every_lesson_and_reference_is_free(self):
         self.assertEqual(len(TOPICS), len(LESSONS))
         g = self.g
-        for n, level in enumerate(LESSONS):
+        for n in STORY:
+            level = ALL_LEVELS[n]
             with self.subTest(level=n):
                 g.begin(n)
                 self.click((688, 36))

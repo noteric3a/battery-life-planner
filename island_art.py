@@ -2,48 +2,81 @@
 
 from functools import cache
 from itertools import pairwise
-from math import cos, pi, sin
+from math import cos, hypot, pi, sin
 from pathlib import Path
 
 import pygame as pg
 
 from console import GOLD, MUTED, WHITE, font
 from island_pulse import YELLOW, pulse
+from island_route import ROUTES, display_number, is_lab
 
 GUIDE = "Tralalero Tralala"
 ASSETS = Path(__file__).parent / "assets"
 SEA, DEEP, EDGE, FOAM = "#113349", "#0b2136", "#376481", "#98dce5"
 SUN = "#ffe094"
 MAP = pg.Rect(0, 70, 946, 714)
-# From the dock up to the lighthouse, in play order.
-STOPS = (
-    (100, 693),
-    (298, 618),
-    (482, 672),
-    (686, 609),
-    (837, 502),
-    (629, 442),
-    (446, 488),
-    (111, 651),
-    (322, 586),
-    (535, 680),
-    (794, 584),
-    (692, 415),
-    (447, 375),
-    (227, 282),
-    (481, 168),
-    (820, 653),
-    (628, 525),
-    (392, 562),
-    (196, 422),
-    (385, 280),
-    (177, 170),
-    (247, 405),
-    (105, 278),
-    (333, 195),
-    (575, 271),
-    (801, 170),
+# Stop positions follow each winding trail in play order. Index the resulting
+# map by permanent save key so clicks, labels and draft markers always agree.
+TRAILS = (
+    (
+        (100, 693),
+        (298, 618),
+        (482, 672),
+        (686, 609),
+        (837, 502),
+        (629, 442),
+        (446, 488),
+        (247, 405),
+        (105, 278),
+        (333, 195),
+        (575, 271),
+        (801, 170),
+    ),
+    (
+        (104, 683),
+        (291, 641),
+        (473, 688),
+        (654, 642),
+        (836, 673),
+        (804, 490),
+        (627, 461),
+        (441, 514),
+        (265, 464),
+        (105, 503),
+        (139, 327),
+        (310, 300),
+        (495, 341),
+        (682, 311),
+        (842, 346),
+        (797, 169),
+        (606, 145),
+        (448, 190),
+        (266, 151),
+        (92, 175),
+    ),
+    (
+        (836, 681),
+        (633, 622),
+        (465, 688),
+        (288, 630),
+        (101, 675),
+        (142, 467),
+        (313, 419),
+        (484, 486),
+        (688, 405),
+        (835, 470),
+        (779, 236),
+        (553, 179),
+        (359, 250),
+        (143, 169),
+    ),
 )
+STOPS = {
+    level: point
+    for route, positions in zip(ROUTES, TRAILS, strict=True)
+    for level, point in zip(route, positions, strict=True)
+}
 
 
 def center(c, label, pos, size=16, color=WHITE, bold=False):
@@ -209,16 +242,25 @@ def trail(c, lessons, route, unlocked, best, focus, t, world):
     for i, k in pairwise(route):
         x, y = STOPS[i]
         u, v = STOPS[k]
-        for j in range(1, 10):
-            f = j / 10
+        steps = max(2, round(hypot(u - x, v - y) / 20))
+        for j in range(1, steps):
+            f = j / steps
             dot = (round(x + (u - x) * f), round(y + (v - y) * f + sin(pi * f) * 12))
+            # Leave breathing room for badges, stars and the title plates
+            # where the route doubles back onto the next row.
+            if any(
+                (abs(dot[0] - cx) < 35 and -54 <= dot[1] - cy <= 29)
+                or (abs(dot[0] - cx) < 71 and 23 <= dot[1] - cy <= 58)
+                for cx, cy in ((x, y), (u, v))
+            ):
+                continue
             pg.draw.circle(c.screen, DEEP, dot, 5)
-            pg.draw.circle(c.screen, SUN if i in best or k >= 21 else WHITE, dot, 3)
+            pg.draw.circle(c.screen, SUN if i in best or is_lab(k) else WHITE, dot, 3)
     for i in route:
         x, y = STOPS[i]
         open_level = unlocked(i)
         fill = "#e2732e" if open_level else "#405773"
-        if i >= 21 and open_level:
+        if is_lab(i) and open_level:
             fill = "#80549e"
         if i in best:
             fill = "#168477"
@@ -232,9 +274,9 @@ def trail(c, lessons, route, unlocked, best, focus, t, world):
         ):
             pg.draw.circle(c.screen, col, (x, y + dy), rad)
         pg.draw.line(c.screen, WHITE, (x - 9, y - 14), (x + 5, y - 14), 2)
-        badge = str(i) if i else "GO"
-        if i >= 21:
-            badge = f"B{i - 20}"
+        badge = str(display_number(i)) if i else "GO"
+        if is_lab(i):
+            badge = f"B{display_number(i)}"
         center(c, badge, (x, y + 1), 15, WHITE, True)
         if i:
             stars(c, x, y - 37, 10, best.get(i, 0))

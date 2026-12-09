@@ -15,6 +15,7 @@ import island_dancer
 import island_scenery as scenery
 from campaign import Campaign
 from console import SIZE, Console, font
+from island_route import COVE, LAGOON, MEMORY, PIER_LABS
 from wiring import hole
 
 BALLERINA = "Ballerina Coppachina"
@@ -150,6 +151,9 @@ class CoveGuideChecks(unittest.TestCase):
             (15, scenery.COVE),
             (18, scenery.POINT),
             (25, scenery.PIER),
+            (37, scenery.LAGOON),
+            (38, scenery.COVE),
+            (45, scenery.POINT),
         ):
             with self.subTest(level=level):
                 g.begin(level)
@@ -164,9 +168,9 @@ class CoveGuideChecks(unittest.TestCase):
 
     def test_guide_follows_level_even_when_entered_from_another_map(self):
         g = self.game
-        for level in range(14, 22):
+        for level in (*LAGOON, *COVE, *MEMORY, PIER_LABS[0]):
             with self.subTest(level=level):
-                expected = BALLERINA if 15 <= level <= 20 else SHARK
+                expected = BALLERINA if level in COVE + MEMORY else SHARK
                 g.begin(level)
                 self.assert_guide(expected)
                 g.tell()
@@ -190,7 +194,7 @@ class CoveGuideChecks(unittest.TestCase):
         def portraits(level):
             g.begin(level)
             g.indicate(hole(0, 5, 3), "Here")
-            self.assert_guide(BALLERINA if level >= 15 else SHARK)
+            self.assert_guide(BALLERINA if level in COVE + MEMORY else SHARK)
             g.draw_win()
             return victory()
 
@@ -198,6 +202,8 @@ class CoveGuideChecks(unittest.TestCase):
         cove = portraits(15)
         self.assertNotEqual(lagoon, cove)
         self.assertEqual(cove, portraits(20))
+        self.assertEqual(lagoon, portraits(37))
+        self.assertEqual(cove, portraits(45))
         # Meter Bay also has a level 15 and shares the victory renderer.
         g.bay.best = dict.fromkeys(range(1, 15), 3)
         g.bay.choose(15)

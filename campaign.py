@@ -37,9 +37,22 @@ from island_editor import BoardEditor
 from island_guide import Example, draw_datasheet, draw_lesson
 from island_lab_view import draw_lab, draw_scope
 from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
-from island_levels import LESSONS
 from island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
 from island_progress import record_win, retry_save
+from island_route import (
+    LAGOON,
+    PIER_LABS,
+    ROUTES,
+    STORY,
+    TOTAL_STARS,
+    current_stop,
+    display_number,
+    is_lab,
+    is_memory,
+    next_stop,
+    previous_stop,
+    region,
+)
 from island_story import Story
 from island_table import draw_live_inputs, draw_table
 from island_trials import TRIALS, experiment_key, observe, trial_matches
@@ -49,32 +62,19 @@ from meter_bay import MeterBay
 from sandbox import Sandbox
 from wiring import strip
 
-ROUTES = (
-    tuple(range(7)) + tuple(range(FIRST_LAB, len(ALL_LEVELS))),
-    tuple(range(7, 15)),
-    tuple(range(15, 21)),
-)
 WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
 
 
 def stop_name(i):
-    if i >= FIRST_LAB:
+    if is_lab(i):
         return f"Pier lab {i - FIRST_LAB + 1}"
-    return f"Level {i}" if i else "Tutorial"
+    return f"Level {display_number(i)}" if i else "Tutorial"
 
 
 def chapter(i):
-    if not i:
-        return "Tutorial"
-    if i >= FIRST_LAB:
-        return f"Pier lab   /   {i - FIRST_LAB + 1}"
-    if i <= 6:
-        return "01   /   Pier basics"
-    if i <= 14:
-        return "02   /   Logic Lagoon"
-    if i <= 17:
-        return "03   /   Chip Cove"
-    return "03   /   Memory Point"
+    if is_memory(i):
+        return "Memory Point"
+    return WORLDS[region(i)]
 
 
 def progress(path):
@@ -85,17 +85,26 @@ def progress(path):
     if not isinstance(data, dict):
         return {}
     result = {}
-    for i in range(len(LESSONS)):
+
+    def valid(i):
         value = data.get(str(i))
-        if type(value) not in (float, int) or value not in ((0,) if i == 0 else (1, 1.5, 2, 2.5, 3)):
+        return type(value) in (float, int) and value in ((0,) if i == 0 else (1, 1.5, 2, 2.5, 3))
+
+    # Original saves have a contiguous run of IDs 0–20. Never award phantom
+    # stars for intervening new lessons or mistake a lab win for a story win.
+    for i in range(FIRST_LAB):
+        if not valid(i):
             break
-        result[i] = value
+        result[i] = data[str(i)]
+    reached = max((display_number(i) for i in result), default=-1)
+    for n, i in enumerate(STORY):
+        if i > PIER_LABS[-1] and valid(i) and (n <= reached or previous_stop(i) in result):
+            result[i] = data[str(i)]
     if 6 in result:
-        for i in range(FIRST_LAB, len(ALL_LEVELS)):
-            value = data.get(str(i))
-            if type(value) not in (float, int) or value not in (1, 1.5, 2, 2.5, 3):
+        for i in PIER_LABS:
+            if not valid(i):
                 break
-            result[i] = value
+            result[i] = data[str(i)]
     return result
 
 
@@ -118,22 +127,22 @@ class Campaign(BoardEditor):
 
     @property
     def current(self):
-        return next((i for i in range(len(LESSONS)) if i not in self.best), 20)
+        return current_stop(self.best)
 
     def unlocked(self, i):
-        if i >= FIRST_LAB:
-            return (6 if i == FIRST_LAB else i - 1) in self.best
-        return i <= self.current
-
-    def region(self, i):
-        if i >= FIRST_LAB or i <= 6:
-            return 0
-        return 1 if i <= 14 else 2
+        if not i or i in self.best or previous_stop(i) in self.best:
+            return True
+        if is_lab(i):
+            return False
+        # Existing players can revisit earlier additions and resume an old
+        # in-progress puzzle even if a new lesson now comes just before it.
+        if i < FIRST_LAB and i - 1 in self.best and i in self.drafts.boards:
+            return True
+        return any(later in self.best for later in STORY[display_number(i) + 1 :])
 
     @property
     def story_region(self):
-        # Chip Cove and Memory Point share a map but have separate scenery.
-        return 3 if 18 <= self.number < FIRST_LAB else self.region(self.number)
+        return 3 if is_memory(self.number) else region(self.number)
 
     @property
     def coast(self):
@@ -142,8 +151,8 @@ class Campaign(BoardEditor):
     @property
     def guide(self):
         # Browsing the map can take the player away from their active level.
-        region = self.world if self.mode in ("map", "bay") else self.region(self.number)
-        return dancer.NAME if region == 2 else GUIDE
+        area = self.world if self.mode in ("map", "bay") else region(self.number)
+        return dancer.NAME if area == 2 else GUIDE
 
     def portrait(self, x, floor, *, on_map=False):
         if self.guide == dancer.NAME:
@@ -158,7 +167,11 @@ class Campaign(BoardEditor):
         if region == 3:
             return
         route = ROUTES[region]
-        self.focus = next((i for i in route if i not in self.best), route[-1])
+        self.focus = (
+            self.current
+            if self.current in route
+            else next((i for i in route if i not in self.best), route[-1])
+        )
 
     def show_map(self):
         retry_save(self)
@@ -170,9 +183,9 @@ class Campaign(BoardEditor):
         self.focus = self.number if self.number is not None and not self.won else self.current
         if self.number is None:
             self.focus = next((i for i in reversed(self.drafts.boards) if self.unlocked(i)), self.current)
-        if self.number is not None and self.number >= FIRST_LAB:
-            self.focus = min(self.number + int(self.won), len(ALL_LEVELS) - 1)
-        self.world = self.region(self.focus)
+        if is_lab(self.number):
+            self.focus = (next_stop(self.number) or self.number) if self.won else self.number
+        self.world = region(self.focus)
         self.c.targets.clear()
 
     def restart(self):
@@ -199,7 +212,7 @@ class Campaign(BoardEditor):
             return
         if i not in self.best:
             self.tell(self.teach)
-        elif i >= FIRST_LAB:
+        elif is_lab(i):
             self.teach()
 
     def tell(self, after=None, kind="intro"):
@@ -215,6 +228,7 @@ class Campaign(BoardEditor):
         self.dock = DockGuide(self) if i == 0 else None
         self.mode = "play"
         self.won = False
+        self.first_win = i not in self.best
         self.switch_open = False
         count = len(self.level.modules)
         self.slots = [None] * count
@@ -234,7 +248,7 @@ class Campaign(BoardEditor):
         self.update()
 
     def teach(self):
-        if self.number >= FIRST_LAB:
+        if is_lab(self.number):
             self.lab_started = self.now
             self.gain_demo = False
             self.lesson_probe = LIVE
@@ -253,7 +267,7 @@ class Campaign(BoardEditor):
         modules = self.level.modules
         module = next(
             (m for m in modules if m.op in ("MASK", "COPY") or m.pins[0] == "D0"),
-            next(m for m in modules if m.op),
+            next((m for m in modules if m.op), modules[0]),
         )
         self.select_pin_demo(module)
         self.sheet_return = self.mode
@@ -268,7 +282,7 @@ class Campaign(BoardEditor):
     @property
     def can_repair(self):
         return (
-            self.number >= FIRST_LAB
+            is_lab(self.number)
             and not self.repair
             and not self.wires
             and self.pages == 1
@@ -513,6 +527,8 @@ class Campaign(BoardEditor):
         self.alert = False
         new = self.memory_value(self.bits)
         label = "Count" if len(pending) == 2 else "Bit"
+        if self.number in (43, 44):
+            label, old, new = "Stored pair", f"{old:02b}", f"{new:02b}"
         self.message = f"{label} held at {new}." if new == old else f"{label} changed from {old} to {new}."
         observe(self, tick=True)
 
@@ -727,7 +743,7 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def next_pier_lab(self):
-        return next((i for i in range(FIRST_LAB, len(ALL_LEVELS)) if i not in self.best), None)
+        return next((i for i in PIER_LABS if i not in self.best), None)
 
     def visit_current_lab(self):
         self.bay.focus = self.bay.current
@@ -737,8 +753,8 @@ class Campaign(BoardEditor):
         """Offer a route out of a completed island while keeping every stop replayable."""
         if self.current not in self.best:
             n = self.current
-            area = WORLDS[self.region(n)]
-            intro = f"The crew is waiting! Let's pick up the story at level {n}."
+            area = chapter(n)
+            intro = f"The crew is waiting! Let's pick up the story at level {display_number(n)}."
             if n == 0:
                 intro = "You mastered the instruments! Meet me at the dock to build your first circuit."
         elif (n := self.next_pier_lab()) is not None:
@@ -806,7 +822,7 @@ class Campaign(BoardEditor):
             c.box((933, 10, 114, 48), SEA, EDGE)
             center(c, "Sandbox", (990, 24), 15, WHITE)
             center(c, "Beat level 5", (990, 44), 14, SUN)
-        score, total = (self.bay.best, self.bay.total) if self.world == 3 else (self.best, 75)
+        score, total = (self.bay.best, self.bay.total) if self.world == 3 else (self.best, TOTAL_STARS)
         star(c.screen, 1067, 34, 11, 1)
         center(c, f"{sum(score.values()):g} / {total}", (1122, 34), 15)
         c.button((1172, 14, 85, 40), "Home", self.home)
@@ -820,9 +836,9 @@ class Campaign(BoardEditor):
             if i in self.drafts.boards and self.unlocked(i):
                 pg.draw.circle(c.screen, DEEP, (x + 19, y + 17), 10)
                 pg.draw.polygon(c.screen, MINT, ((x + 16, y + 12), (x + 16, y + 22), (x + 24, y + 17)))
-            c.targets.append((pg.Rect(x - 65, y - 32, 130, 87), partial(self.choose, i)))
+            c.targets.append((pg.Rect(x - 70, y - 50, 140, 105), partial(self.choose, i)))
         if self.world == 0:
-            ferry(c, partial(self.visit, 1), self.unlocked(7), self.now)
+            ferry(c, partial(self.visit, 1), self.unlocked(LAGOON[0]), self.now)
         c.box((946, 70, 334, 714), SEA, EDGE)
         self.portrait(1113, 263, on_map=True)
         center(c, self.guide.upper(), (1113, 293), 16, SUN, True)
@@ -835,16 +851,30 @@ class Campaign(BoardEditor):
         if self.current or self.world:
             intro = (
                 "Take the ferry to Logic Lagoon after stop 6, or follow the gold trail for five extra labs. The lab drawings are free.",
-                "Welcome to Logic Lagoon! Try each gate with me before you wire it. The lighthouse crew needs eight signal circuits.",
+                "Welcome to Logic Lagoon! Try each gate with me before you wire it. Start with one button, then learn how to combine signals and steer two lights.",
                 "Welcome to Chip Cove! I'll show you how a chip follows your lead. Then we'll teach the lighthouse a four-step dance.",
             )[self.world]
-        if 20 in self.best:
+        if self.world == 1:
+            if i in LAGOON[15:]:
+                intro = "Some signals need to reach two places. Try branching from a spare hole on the same strip. I'll show you the split in the lesson."
+            elif i in LAGOON[7:]:
+                intro = "Let's link gates together. Follow one signal at a time. What does the first gate send to the next one?"
+        elif self.world == 2 and is_memory(i):
+            intro = "Let's practice one beat at a time. D shows what's ready to be stored. Q keeps its old value until you press Tick."
+            if "Q1" in ALL_LEVELS[i].inputs:
+                intro = "Now we have two lights. Read Q1 on the left and Q0 on the right. Watch how both can change on the same beat."
+        if STORY[-1] in self.best:
             intro = "The lighthouse is back! Pick a stop to replay it, or try your own circuits in Sandbox."
-            if self.next_pier_lab() is not None:
+            if self.current not in self.best:
+                intro = "The lighthouse is back! The new stops are open. Your previous stars are safe, and each new circuit can earn three more."
+            elif self.next_pier_lab() is not None:
                 intro = "The lighthouse is back! Follow the gold trail on the pier to find the remaining bonus labs."
         wrap(c, intro, (972, 318, 285, 110), 17)
         c.box((968, 434, 291, 175), DEEP, EDGE)
-        c.text(chapter(i), 985, 447, 15, FOAM)
+        heading = stop_name(i)
+        if i and not is_lab(i):
+            heading += f"   /   {chapter(i)}"
+        c.text(heading, 985, 447, 15, FOAM)
         c.text(ALL_LEVELS[i].title, 985, 481, 15, WHITE, True)
         if self.confirm_restart:
             wrap(
@@ -858,9 +888,9 @@ class Campaign(BoardEditor):
         else:
             wrap(c, ALL_LEVELS[i].goal, (985, 510, 255, 92), 15, MUTED, 3)
         if not self.unlocked(i):
-            need = 6 if i == FIRST_LAB else i - 1
+            need = previous_stop(i)
             center(c, "Finish " + stop_name(need).lower() + " first", (1113, 650), 17, SUN)
-            route = 0 if i >= FIRST_LAB and 6 in self.best else self.region(self.current)
+            route = 0 if is_lab(i) and 6 in self.best else region(self.current)
             c.button((970, 691, 287, 44), "Go to current stop", partial(self.visit, route))
         elif self.confirm_restart:
             c.button((970, 624, 287, 49), "Discard and restart", self.restart, SUN, INK)
@@ -885,7 +915,7 @@ class Campaign(BoardEditor):
         c = self.c
         i = self.number
         c.button((18, 16, 98, 40), "< Map", self.show_map)
-        lab = i >= FIRST_LAB
+        lab = is_lab(i)
         c.text(stop_name(i), 135, 13, 15, FOAM)
         c.text(self.level.title, 135, 37, 17, SUN, True, width=358)
         c.button((503, 16, 103, 40), "Story", partial(self.tell, self.teach) if lab else self.tell)
@@ -994,7 +1024,7 @@ class Campaign(BoardEditor):
             c.text(f"{count} wire" + ("" if count == 1 else "s") + " placed", 1065, 429, 15)
             if self.hints < 2:
                 c.button((956, 465, 290, 36), "Ask for a hint   •   −1 star", self.hint, GOLD, INK)
-            elif self.level.networks and self.number < FIRST_LAB:
+            elif self.level.networks and not is_lab(self.number):
                 c.button((956, 465, 290, 36), "View schematic", self.open_reference)
             elif "\n" in self.level.hints[-1]:
                 c.button((956, 465, 290, 36), "Review wiring steps   •   Free", self.hint)
@@ -1008,7 +1038,7 @@ class Campaign(BoardEditor):
                     self.flip_switch,
                 )
                 center(c, "An open switch leaves a gap.", (1101, 607), 15, FOAM)
-            elif self.number == 5 or self.number >= FIRST_LAB:
+            elif self.number == 5 or is_lab(self.number):
                 if self.tips is not None:
                     text = ("Red probe first", "Black probe next", "Red minus black")[len(self.tips)]
                     center(c, text, (1101, 527), 16, FOAM)
@@ -1064,7 +1094,11 @@ class Campaign(BoardEditor):
                 text = f"L1 L0 = {row.actual}    •    {count} {'crate' if count == 1 else 'crates'}"
             elif "Q0" in self.bits:
                 label = "Count" if "Q1" in self.bits else "Bit"
-                text = f"{label} now {self.memory_value(self.bits)}   •   Next tick {self.memory_value(row.levels, 'D')}"
+                now, after = self.memory_value(self.bits), self.memory_value(row.levels, "D")
+                if self.number in (43, 44):
+                    text = f"Stored {now:02b}   •   Next tick {after:02b}"
+                else:
+                    text = f"{label} now {now}   •   Next tick {after}"
             else:
                 text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, row.actual))
             c.text(text, 955, 559, 15, color, width=296)
@@ -1089,7 +1123,7 @@ class Campaign(BoardEditor):
             return
         if self.installing:
             text = "Place all the parts"
-        elif self.number >= FIRST_LAB:
+        elif is_lab(self.number):
             text = "Lab drawing is free to open"
             if not self.circuit.error:
                 text = f"Meter task   {self.measured + 1} / {len(self.probes) - 1}"
@@ -1115,7 +1149,13 @@ class Campaign(BoardEditor):
 
     def draw_win(self):
         c = self.c
-        final = self.number == 20
+        following = next_stop(self.number)
+        # After filling a gap in a legacy save, offer the next unplayed
+        # lesson. Deliberate replays still advance one stop at a time.
+        if self.first_win and not is_lab(self.number) and following in self.best:
+            later = STORY[display_number(self.number) + 1 :]
+            following = next((i for i in later if i not in self.best), following)
+        final = self.number == STORY[-1]
         note = "Perfect wiring!"
         if self.rating < 3:
             note = "Try fewer wires and no hints for three stars."
@@ -1127,8 +1167,8 @@ class Campaign(BoardEditor):
             note = "Sandbox unlocked! Build your own circuits from the map."
         elif final:
             note = "Four states, one lighthouse. The boats are safe again!"
-        elif self.number in (6, 14, 17):
-            note = f"New area unlocked!  {chapter(self.number + 1).split('/')[-1].strip()}"
+        elif self.first_win and self.number in (6, 14, 17):
+            note = f"New area unlocked!  {chapter(following)}"
         draw_victory(
             self,
             f"{stop_name(self.number)}  /  {self.level.title}",
@@ -1137,14 +1177,13 @@ class Campaign(BoardEditor):
         )
         victory_button(c, 356, "Map", self.show_map)
         victory_button(c, 509, "Replay", partial(self.choose, self.number))
-        caption = f"Level {self.number + 1}    >"
-        action = partial(self.choose, self.number + 1)
         if final:
             caption, action = "Finish adventure", partial(self.tell, self.show_map, "finale")
-        if self.number >= FIRST_LAB:
-            caption = f"Lab {self.number - FIRST_LAB + 2}    >"
-        if self.number == len(ALL_LEVELS) - 1:
+        elif following is None:
             caption, action = "Back to the pier", self.show_map
+        else:
+            caption = f"{'Lab' if is_lab(following) else 'Level'} {display_number(following)}    >"
+            action = partial(self.choose, following)
         if self.number == 5:
             c.button((362, 650, 555, 30), "Try Sandbox   >", self.open_sandbox)
         elif self.number == 6:

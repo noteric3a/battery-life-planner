@@ -4,8 +4,10 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import permutations
 
+from cove_levels import LEVELS as COVE_LEVELS
 from island_circuit import pin_holes
 from island_levels import LESSONS, diode, part, passive, resistance, series_plans
+from lagoon_levels import LEVELS as LAGOON_LEVELS
 from wiring import hole, normalized_wire, valid_hole
 
 FIRST_LAB = len(LESSONS)
@@ -90,7 +92,7 @@ LABS = (
         "+ 7 R1, Z 4, R2 T1 3, 6 2 U1 M, T2 U2 -, 1, 5, 8",
     ),
 )
-ALL_LEVELS = LESSONS + LABS
+ALL_LEVELS = LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS
 
 
 @dataclass(frozen=True)

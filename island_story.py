@@ -5,10 +5,12 @@ from math import cos, pi, sin
 
 import pygame as pg
 
+import cove_levels
 import island_dancer as dancer
+import lagoon_levels
 from console import INK, MINT, SIZE, WHITE
 from island_art import ASSETS, DEEP, GUIDE, SUN, center, sprite, wrap
-from island_labs import FIRST_LAB
+from island_route import is_lab
 from island_scenery import pier
 
 SCENES = (
@@ -36,8 +38,8 @@ SCENES = (
         "After this, take the ferry to Logic Lagoon or stay here for five extra lab challenges.",
     ),
     (
-        "Welcome to Logic Lagoon. Around here, a wire can carry a message. A low signal means 0. A high signal means 1.",
-        "Our night light needs the opposite of the daylight sensor. Let's try a NOT gate together.",
+        "Your button can send a message. But the night crew needs a light that turns on when that message is low.",
+        "Let's turn the daylight sensor’s answer upside down with a NOT gate.",
     ),
     (
         "The lock opens only when both keepers turn their keys. I've got three shoes, but they won't let me have both keys.",
@@ -69,7 +71,7 @@ SCENES = (
         "A rescue call! Even when the harbor is closed, the crew needs a light. Can you give C a way around the stop signal?",
     ),
     (
-        "Strike a pose. Hold it... now change on the beat! A flip-flop holds a signal like that between ticks.",
+        "You can store a pose. Now can you store its opposite? Give the flip-flop an upside-down signal before the tick.",
     ),
     (
         "The buoy needs to blink. With A on, make it switch between light and dark on each tick. A off? Hold that pose!",
@@ -79,6 +81,7 @@ SCENES = (
         "Our two lights count together. With A on and B off, each tick takes us one step forward. Turn B on to pause.",
     ),
 )
+STORIES = {**dict(enumerate(SCENES)), **lagoon_levels.STORIES, **cove_levels.STORIES}
 FINALE = (
     "There! One, two, three, dark. The ferry's flashing the same pattern back at us!",
     "The ferry made it home! Take a bow, partner. We earned this one.",
@@ -148,13 +151,13 @@ class Story:
             self.lines = g.hint_pages
         elif kind == "finale":
             self.lines = FINALE
-        elif n >= FIRST_LAB:
+        elif is_lab(n):
             self.lines = (
                 "The storm scrambled the wiring! You can fix the crew's board or build your own. Use the drawing to trace each path.",
                 g.level.dialogue,
             )
         else:
-            self.lines = SCENES[n]
+            self.lines = STORIES[n]
 
     def finish(self):
         self.after()
@@ -206,7 +209,7 @@ class Story:
             right,
             not c.reduced_motion and elapsed < 3,
         )
-        lab = g.number >= FIRST_LAB
+        lab = is_lab(g.number)
         name = "The ferry returns" if self.kind == "finale" else g.level.title
         c.box((32, 28, 560, 56), DEEP)
         c.text(name, 54, 47, 18, SUN, True)

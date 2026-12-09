@@ -1,7 +1,12 @@
 """Small hands-on demonstrations after the circuit passes the full truth table."""
 
+from cove_levels import TRIALS as COVE_TRIALS
+from lagoon_levels import TRIALS as LAGOON_TRIALS
+
 # A dash allows either value. State puzzles also need a real clock edge.
 TRIALS = {
+    **LAGOON_TRIALS,
+    **COVE_TRIALS,
     3: (("1", "Open the switch to turn the light off."), ("0", "Close it to light the bridge again.")),
     7: (("1", "Turn A on. Does L go dark?"), ("0", "Turn A off to light L.")),
     8: (("11", "Turn both buttons on to light L."), ("10", "Set A on and B off. Does L go dark?")),

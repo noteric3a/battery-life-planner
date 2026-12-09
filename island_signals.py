@@ -6,7 +6,9 @@ import pygame as pg
 
 from console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from island_parts import pixel_part
 from island_pulse import CYAN, YELLOW, pulse
+from logic import OPERATIONS
 
 
 def lamp(c, x, y, on, flash, *, dim=False):
@@ -21,7 +23,7 @@ def lamp(c, x, y, on, flash, *, dim=False):
 def combined_gates(c, demo, phase):
     """Follow one example through the gates. Dots are branches, gaps are crossings."""
     bits, result = demo.bits, demo.result
-    a, b = bits["A"], bits["B"]
+    a, b = bits["A"], bits.get("B", 0)
 
     lead = partial(signal_path, c, phase)
 
@@ -41,7 +43,33 @@ def combined_gates(c, demo, phase):
         if role:
             center(c, role, (x + 69, y + 12), 15, FOAM)
 
-    if demo.index == 13:
+    if demo.index == 35:
+        lead(a, 0, 0.15, (709, 409), (761, 409))
+        lead(a, 0.15, 0.9, (761, 409), (761, 365), (963, 365))
+        lead(a, 0.15, 0.45, (761, 409), (761, 453), (819, 453))
+        gate("NOT", 819, 430, 76, 46)
+        lead(result["L0"], 0.5, 0.9, (895, 453), (963, 453))
+        branch(761, 409, a)
+        output("L1", 987, 365, "Direct")
+        output("L0", 987, 453, "Inverted")
+        note = "The dot splits A. Only the lower branch flips it."
+    elif demo.index == 36:
+        lead(a, 0, 0.1, (709, 383), (748, 383))
+        lead(a, 0.1, 0.57, (748, 383), (748, 354), (884, 354))
+        lead(a, 0.1, 0.57, (748, 383), (748, 432), (884, 432))
+        lead(b, 0, 0.16, (709, 435), (728, 435), (728, 464), (779, 464))
+        lead(b, 0.16, 0.57, (779, 464), (779, 386), (884, 386))
+        lead(b, 0.16, 0.28, (779, 464), (802, 464))
+        gate("NOT", 802, 447, 54, 34)
+        lead(1 - b, 0.32, 0.57, (856, 464), (884, 464))
+        branch(748, 383, a)
+        branch(779, 464, b)
+        for pin, row in (("L1", 370), ("L0", 448)):
+            gate("AND", 884, row - 29, 65, 58)
+            lead(result[pin], 0.62, 0.91, (949, row), (985, row))
+            output(pin, 1009, row)
+        note = f"B selects L{b}. " + ("The call gets through." if a else "There’s no call to send.")
+    elif demo.index == 13:
         # Each button fans out to both gates, with no join where B crosses A.
         lead(a, 0, 0.16, (709, 383), (750, 383))
         lead(a, 0.16, 0.46, (750, 383), (750, 352), (835, 352))
@@ -108,11 +136,11 @@ def digital_demo(c, demo, n, phase, *, capture=False):
             MINT if value else TILE,
             INK if value else WHITE,
         )
-    if n >= 18:
+    if "Q0" in demo.bits:
         memory_demo(c, demo, phase, capture)
-    elif n >= 15:
+    elif "V" in demo.level.pins:
         micro_demo(c, demo, phase)
-    elif n >= 12:
+    elif n in (12, 13, 14, 35, 36):
         combined_gates(c, demo, phase)
     else:
         gate_demo(c, demo, n, phase)
@@ -132,11 +160,12 @@ def gate_demo(c, demo, n, phase):
     data = demo.result
     inputs = demo.buttons
     y = 409
-    if n in (9, 10, 11):
-        # Show two real stages and the intermediate result for three-input gates.
-        a, b = demo.bits["A"], demo.bits["B"]
-        middle = {9: a | b, 10: a ^ b, 11: a & b}[n]
-        label = {9: "OR", 10: "XOR", 11: "AND"}[n]
+    gates = [m.op for m in demo.level.modules if m.op]
+    if n in (9, 10, 11, 31, 32, 34):
+        # The first gate's value is visible between the two stages. A third
+        # button, where present, goes directly to the second gate.
+        label, second = gates
+        middle = int(OPERATIONS[label]([demo.bits[p] for p in inputs[:2]]))
         for j, p in enumerate(inputs):
             y0 = y + (2 * j - len(inputs) + 1) * 26
             on = demo.bits[p]
@@ -144,14 +173,17 @@ def gate_demo(c, demo, n, phase):
                 signal(709, 836, y0, on, 0, 0.56)
             else:
                 signal(709, 742, y0, on, 0, 0.25)
-        top = 383 if n != 11 else y
+        top = 383 if len(inputs) == 3 else y
         c.box((742, top - 36, 66, 72), SEA, FOAM)
         center(c, label, (775, top), 17)
         signal(808, 836, top, middle, 0.30, 0.56)
         center(c, str(middle), (821, top - 17), 16, YELLOW if middle else CYAN)
-        c.box((836, top - 15, 76, 111 if n != 11 else 45), SEA, FOAM)
-        second = "NOT" if n == 11 else label
-        center(c, second, (874, top + 38 if n != 11 else top + 7), 17)
+        if len(inputs) == 3:
+            c.box((836, top - 15, 76, 111), SEA, FOAM)
+            center(c, second, (874, top + 38), 17)
+        else:
+            c.box((836, top - 25, 76, 50), SEA, FOAM)
+            center(c, second, (874, top), 17)
         signal(912, 959, y, data["L"], 0.61, 0.92)
         lamp(c, 983, y, data["L"], phase >= 0.92)
         c.text(f"L = {data['L']}", 1020, y - 11, 17, YELLOW if data["L"] else CYAN)
@@ -163,7 +195,61 @@ def gate_demo(c, demo, n, phase):
             FOAM,
         )
         return
-    if n == 8:
+    on = data["L"]
+    if n == 26:
+        # First signal lesson. Show the current-limiting component and return.
+        c.box((710, y - 1, 334, 3), bit_color(on))
+        resistor = next(m for m in demo.level.modules if m.ohms)
+        image = pixel_part(resistor, scale=2)
+        c.screen.blit(image, image.get_rect(center=(807, y)))
+        center(c, resistor.label, (807, y - 38), 16, WHITE)
+        lamp(c, 947, y, on, 0.68 < phase < 0.8)
+        center(c, f"L = {on}", (947, y - 40), 17, bit_color(on))
+        center(c, "Ground", (1054, y + 34), 16, FOAM)
+        for row, width in enumerate((40, 26, 12)):
+            c.box((1044 + 5 * row, y - width // 2, 3, width), FOAM)
+        if on:
+            pulse(c.screen, ((710, y), (1042, y)), phase, steady=c.reduced_motion)
+        note = (
+            "A supplies 5 V. Current flows to ground."
+            if on
+            else "A and ground are both at 0 V. No current flows."
+        )
+        center(c, note, (848, 520), 17, FOAM)
+        return
+    if n == 33:
+        signal(709, 882, 383, demo.bits["A"], 0, 0.58)
+        signal(709, 753, 435, demo.bits["B"], 0, 0.26)
+        c.box((753, 413, 67, 44), SEA, FOAM)
+        center(c, "NOT", (786, 435), 17)
+        safe = 1 - demo.bits["B"]
+        signal(820, 882, 435, safe, 0.31, 0.58)
+        center(c, str(safe), (851, 420), 16, bit_color(safe))
+        c.box((882, 362, 69, 94), SEA, FOAM)
+        center(c, "AND", (916, y), 17)
+        signal(951, 991, y, on, 0.62, 0.90)
+        lamp(c, 1015, y, on, phase >= 0.90)
+        center(c, f"L = {on}", (1080, y), 17, bit_color(on))
+        center(
+            c,
+            f"Request = {demo.bits['A']}    •    Safe = {safe}    •    Passage = {on}",
+            (848, 520),
+            16,
+            FOAM,
+        )
+        return
+    if n == 37:
+        # Let the player discover the majority rule without giving away
+        # the four-gate wiring solution.
+        count = sum(demo.bits.values())
+        for j, p in enumerate(inputs):
+            signal(709, 765, 357 + 52 * j, demo.bits[p], 0, 0.42)
+        c.box((765, 340, 156, 138), SEA, FOAM)
+        center(c, f"{count} of 3", (843, 369), 18)
+        for i in range(3):
+            c.box((793 + 36 * i, 394, 28, 30), YELLOW if i < count else TILE, EDGE)
+        center(c, "Need 2 votes", (843, 451), 16, FOAM)
+    elif n == 8:
         # The AND silhouette shows two distinct inputs and one output.
         pg.draw.circle(c.screen, FOAM, (850, y), 52)
         c.box((786, y - 52, 64, 105), FOAM)
@@ -171,15 +257,19 @@ def gate_demo(c, demo, n, phase):
         pg.draw.circle(c.screen, DEEP, (850, y), 48)
     else:
         c.box((786, 350, 119, 118), SEA, FOAM)
-    center(c, "AND" if n == 8 else "NOT", (844, y), 18, WHITE)
-    for i, p in enumerate(inputs):
-        row = y + (2 * i - len(inputs) + 1) * 26
-        signal(709, 786, row, demo.bits[p], 0, 0.42)
-    on = data["L"]
-    signal(900 if n == 8 else 905, 959, y, on, 0.50, 0.90)
+    if n != 37:
+        center(c, gates[0], (844, y), 18, WHITE)
+        for i, p in enumerate(inputs):
+            row = y + (2 * i - len(inputs) + 1) * 26
+            signal(709, 786, row, demo.bits[p], 0, 0.42)
+    signal({8: 900, 37: 921}.get(n, 905), 959, y, on, 0.50, 0.90)
     lamp(c, 983, y, on, phase >= 0.90)
     c.text(f"L = {on}", 1020, y - 11, 17, YELLOW if on else CYAN)
-    if n == 7:
+    if n == 37:
+        note = "The crew voted yes." if on else "The crew needs more votes."
+    elif n in (27, 28, 29, 30):
+        note = f"{demo.bits['A']} {gates[0]} {demo.bits['B']} gives {on}. The light is {'on' if on else 'off'}."
+    elif n == 7:
         note = f"A is {demo.bits['A']}. NOT flips it, so L is {data['L']}."
     else:
         note = (
@@ -203,14 +293,15 @@ def signal_path(c, phase, bit, start, end, *path):
 
 
 def micro_demo(c, demo, phase):
-    """A powered copy or mask program with an optional external override."""
+    """A copy or mask program followed by an optional external gate."""
     lead = partial(signal_path, c, phase)
     a, b = demo.bits["A"], demo.bits.get("B", 0)
-    mask, override = "B" in demo.bits, "C" in demo.bits
+    mask, extra_input = "B" in demo.bits, "C" in demo.bits
+    gate = next((m.op for m in demo.level.modules if m.op in OPERATIONS), None)
     enabled = a & (1 - b)
     light = demo.result["L"]
-    mid = 383 if override else 409
-    x = 750 if override else 786
+    mid = 383 if extra_input else 409
+    x = 750 if gate else 786
     right = x + 113
     c.box((x, mid - 49, 113, 98), SEA, FOAM)
     center(c, "MCU", (x + 56, mid), 18)
@@ -222,16 +313,21 @@ def micro_demo(c, demo, phase):
         lead(bit, 0, 0.25, (709, y), (x, y))
         center(c, name, (x + 12, y), 16, bit_color(bit))
     center(c, "E", (right - 13, mid), 16, bit_color(enabled))
-    if override:
+    if gate:
         lead(enabled, 0.3, 0.55, (right, mid), (915, mid))
         center(c, enabled, (888, mid - 16), 16, bit_color(enabled))
-        lead(demo.bits["C"], 0, 0.55, (709, 461), (915, 461))
-        c.box((915, 366, 63, 112), SEA, FOAM)
-        center(c, "OR", (946, 422), 17)
-        lead(light, 0.60, 0.91, (978, 422), (1007, 422))
-        lamp(c, 1031, 422, light, phase >= 0.91)
-        center(c, f"L = {light}", (1084, 422), 16, bit_color(light))
-        note = f"MCU gives E = {enabled}.    E OR C gives L = {light}."
+        if extra_input:
+            lead(demo.bits["C"], 0, 0.55, (709, 461), (915, 461))
+            c.box((915, 366, 63, 112), SEA, FOAM)
+            row, operation = 422, f"E {gate} C"
+        else:
+            c.box((915, 377, 63, 64), SEA, FOAM)
+            row, operation = 409, "NOT E"
+        center(c, gate, (946, row), 17)
+        lead(light, 0.60, 0.91, (978, row), (1007, row))
+        lamp(c, 1031, row, light, phase >= 0.91)
+        center(c, f"L = {light}", (1084, row), 16, bit_color(light))
+        note = f"MCU gives E = {enabled}.    {operation} gives L = {light}."
     else:
         lead(enabled, 0.32, 0.90, (right, mid), (971, mid))
         lamp(c, 995, mid, light, phase >= 0.90)
@@ -252,24 +348,55 @@ def memory_demo(c, demo, phase, capture):
         counter_demo(c, demo, phase, capture)
         return
     lead = partial(signal_path, c, phase)
-    feedback = demo.index == 19
-    a, q, d = demo.bits["A"], demo.bits["Q0"], demo.result["D0"]
-    y = 422 if feedback else 409
-    lead(a, 0, 0.36, (709, 409), (744, 409))
+    q, d = demo.bits["Q0"], demo.result["D0"]
+    gate = next((m.op for m in demo.level.modules if m.op in OPERATIONS), None)
+    # Feedback starts at the current Q, before the clock captures the next D.
+    feedback = demo.index in (19, 41, 42)
+    store_x = 924 if demo.index == 42 else 862
+    start = 744
+    if demo.index == 42:
+        enabled = demo.bits["A"] & (1 - demo.bits["B"])
+        for pin, row in (("A", 383), ("B", 435)):
+            lead(demo.bits[pin], 0, 0.1, (709, row), (734, row))
+        c.box((734, 364, 66, 90), SEA, FOAM)
+        center(c, "MCU", (767, 392), 16)
+        center(c, f"E = {enabled}", (767, 424), 16, bit_color(enabled))
+        lead(enabled, 0.14, 0.35, (800, 409), (835, 409))
+        start = 835
+    elif demo.buttons:
+        lead(demo.bits["A"], 0, 0.36, (709, 409), (start, 409))
+    else:
+        center(c, "Clock only", (651, 409), 16, FOAM)
+    branch = store_x + 106
     if feedback:
-        lead(q, 0, 0.36, (975, 409), (975, 346), (726, 346), (726, 435), (744, 435))
-    c.box((744, y - 32, 66, 64), SEA, FOAM)
-    center(c, "XOR" if feedback else "NOT", (777, y), 17)
-    lead(d, 0.39, 0.85, (810, y), (836, y), (836, 409), (862, 409))
-    center(c, f"D0={d}", (836, 388), 15, bit_color(d))
-    c.box((862, 371, 86, 76), "#165e5b" if capture else SEA, MINT if capture else FOAM)
-    center(c, "Stored", (905, 392), 15, FOAM)
-    center(c, f"Q0 = {q}", (905, 424), 17, bit_color(q))
-    lead(q, 0, 0.42, (948, 409), (1004, 409))
+        other_y = 435 if demo.buttons else 409
+        lead(
+            q,
+            0,
+            0.36,
+            (branch, 409),
+            (branch, 346),
+            (start - 18, 346),
+            (start - 18, other_y),
+            (start, other_y),
+        )
+    if gate:
+        y = 422 if gate == "XOR" else 409
+        c.box((start, y - 32, 66, 64), SEA, FOAM)
+        center(c, gate, (start + 33, y), 17)
+        start += 66
+    else:
+        y = 409
+    lead(d, 0.39, 0.85, (start, y), (store_x - 10, y), (store_x - 10, 409), (store_x, 409))
+    center(c, f"D0={d}", (store_x - 26, 379), 15, bit_color(d))
+    c.box((store_x, 371, 86, 76), "#165e5b" if capture else SEA, MINT if capture else FOAM)
+    center(c, "Stored", (store_x + 43, 392), 15, FOAM)
+    center(c, f"Q0 = {q}", (store_x + 43, 424), 17, bit_color(q))
+    lead(q, 0, 0.42, (store_x + 86, 409), (1040, 409))
     if feedback:
-        pg.draw.circle(c.screen, bit_color(q), (975, 409), 5)
-    lamp(c, 1028, 409, q, 0.42 <= phase <= 0.55)
-    center(c, f"L = {q}", (1083, 409), 16, bit_color(q))
+        pg.draw.circle(c.screen, bit_color(q), (branch, 409), 5)
+    lamp(c, 1064, 409, q, 0.42 <= phase <= 0.55)
+    center(c, f"L = {q}", (1064, 455), 16, bit_color(q))
     note = f"Tick will change Q0 from {q} to {d}." if d != q else f"Tick will keep Q0 at {q}."
     center(c, note, (918, 518), 16, FOAM)
 
@@ -277,17 +404,41 @@ def memory_demo(c, demo, phase, capture):
 def counter_demo(c, demo, phase, capture):
     """Show both pending bits beside the corresponding stored bits and lights."""
     lead = partial(signal_path, c, phase)
-    enabled = demo.bits["A"] and not demo.bits["B"]
+    enabled = demo.bits["A"] and not demo.bits.get("B", 0)
     result = demo.result
     now = 2 * demo.bits["Q1"] + demo.bits["Q0"]
     after = 2 * result["D1"] + result["D0"]
-    for j, pin in enumerate(("A", "B")):
-        y = 383 + j * 52
-        lead(demo.bits[pin], 0, 0.3, (709, y), (742, y))
-    c.box((742, 357, 94, 104), SEA, FOAM)
-    center(c, "MCU", (789, 379), 16)
-    center(c, f"E = {int(enabled)}", (789, 407), 16, bit_color(enabled))
-    center(c, "Count" if enabled else "Hold", (789, 437), 15, FOAM)
+    if demo.index == 43:
+        # B is the twos bit. Where the traces cross, a gap indicates no joint.
+        lead(demo.bits["A"], 0, 0.66, (709, 383), (750, 383), (750, 439), (848, 439))
+        lead(
+            demo.bits["B"], 0, 0.66, (709, 435), (728, 435), (728, 408), (796, 408), (796, 380), (848, 380)
+        )
+        center(c, "From B", (798, 359), 15, FOAM)
+        center(c, "From A", (798, 459), 15, FOAM)
+    elif demo.index == 44:
+        for pin, row in (("A", 383), ("B", 435)):
+            lead(demo.bits[pin], 0, 0.27, (709, row), (740, row))
+        c.box((740, 366, 68, 90), SEA, FOAM)
+        center(c, "XOR", (774, 411), 16)
+        lead(result["D0"], 0.32, 0.67, (808, 439), (848, 439))
+        q = demo.bits["Q0"]
+        lead(q, 0, 0.67, (1019, 439), (1019, 478), (829, 478), (829, 380), (848, 380))
+        center(c, "Old Q0", (783, 478), 15, bit_color(q))
+    else:
+        for j, pin in enumerate(demo.buttons):
+            y = 409 + (2 * j - len(demo.buttons) + 1) * 26
+            lead(demo.bits[pin], 0, 0.3, (709, y), (742, y))
+        action = "Count" if enabled else "Hold"
+        carry = int(enabled and demo.bits["Q0"])
+        labels = (
+            (action, "Carry", str(carry)) if demo.index == 45 else ("MCU", f"E = {int(enabled)}", action)
+        )
+        c.box((742, 357, 87, 104), SEA, FOAM)
+        for row, text in zip((379, 407, 437), labels):
+            center(c, text, (785, row), 15, WHITE if row == 379 else FOAM)
+        for pin, y in (("D1", 380), ("D0", 439)):
+            lead(result[pin], 0.33, 0.67, (829, y), (848, y))
     center(c, "Next", (883, 342), 15, FOAM)
     center(c, "Stored", (973, 342), 15, FOAM)
     center(c, "Lights", (1065, 342), 15, FOAM)
@@ -300,6 +451,8 @@ def counter_demo(c, demo, phase, capture):
             c.box((x - 35, y - 20, 70, 40), "#165e5b" if active else SEA, MINT if active else EDGE)
             center(c, f"{letter}{k} = {value}", (x, y), 16, bit_color(value))
         lead(q, 0, 0.56, (1008, y), (1030, y))
+        if demo.index == 44 and k == "0":
+            pg.draw.circle(c.screen, bit_color(q), (1019, y), 5)
         lamp(c, 1054, y, q, 0.56 <= phase <= 0.69)
         center(c, "L" + k, (1099, y), 15, bit_color(q))
-    center(c, f"Count now  {now:02b} = {now}     After Tick  {after:02b} = {after}", (919, 518), 16, FOAM)
+    center(c, f"Now  {now:02b} = {now}     After Tick  {after:02b} = {after}", (919, 518), 16, FOAM)

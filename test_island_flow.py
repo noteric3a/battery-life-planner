@@ -26,6 +26,11 @@ class FlowTests(unittest.TestCase):
                         flow = trace(circuit, row)
                         self.assertEqual(set(flow.leds), (row or circuit).lit)
                         self.assertLessEqual(flow.low, flow.wires.keys())
+                        if index == 26 and row.inputs == "0":
+                            # A directly drives the lamp. With A low there is no
+                            # current path and no intermediate gate to animate.
+                            self.assertFalse(flow.wires or flow.parts or flow.leds)
+                            continue
                         self.assertEqual({s for _, s in flow.wires.values()}, set(range(flow.stages)))
                         for wire, (start, _) in flow.wires.items():
                             self.assertIn(wire, circuit.wires)

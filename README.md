@@ -24,13 +24,16 @@ The LED lights up as soon as the circuit works. Choose **Check circuit** to watc
 
 ![The pier map with a main route and five optional labs](assets/signal-island.png)
 
+The tutorial leads into **40 story levels**. Five optional pier labs and 20 Meter Bay labs bring the total to **65 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new stops for more stars.
+
 | Destination | What you build |
 | --- | --- |
 | The pier · levels 1–6 | An LED loop, a switched lamp, independent parallel branches and a voltage divider |
 | Sandbox · after level 5 | Free building with LEDs, resistors, a switch, buttons and six logic gates |
 | The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
-| Logic Lagoon · levels 7–14 | A night light using NOT, a two-key AND lock, three-input gates, a half adder and a selector |
-| Chip Cove · levels 15–20 | A powered controller, a stored bit and a four-state lighthouse that can count or hold on a clock tick |
+| Logic Lagoon · levels 7–26 | Start with a button and an LED. Try six gates individually, combine gates, then build a half adder, a voting circuit and a selector. |
+| Chip Cove · levels 27–31 | Power a controller, invert its output and decide which signals reach an LED. |
+| Memory Point · levels 32–40 | Store one bit, make a light toggle, pass a signal between two bits and build the lighthouse finite state machine. |
 | Meter Bay · 20 measurement labs | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
 
 After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold trail to the five pier labs. You can return to either route.
@@ -47,13 +50,13 @@ In **Radio mixer**, the drawing lets you compare the input and output at their h
 
 **Follow a signal.** Open **Lesson** or **Lab drawing** to watch a circuit in slow motion. Yellow follows current or a high signal. Cyan shows logic zero. In **Mini datasheet**, select a part and try its inputs. For a flip-flop, change D and press **Tick** to see when Q changes. Practice leaves your board and score alone.
 
-In Logic Lagoon levels 12–14, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
+In the later Logic Lagoon lessons, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
 
-**Follow a signal on your own board.** In levels 7–20, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
+**Follow a signal on your own board.** In levels 7–40, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
 
 **Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
-**Meet your guides.** Tralalero Tralala leads the pier and Logic Lagoon. In World 3, **Ballerina Coppachina** takes over for levels 15–20. Follow her from Chip Cove to Memory Point as she shows how a chip follows an input, how a flip-flop holds a pose between clock ticks, and how two bits guide the ferry home.
+**Meet your guides.** Tralalero Tralala leads the pier and Logic Lagoon. In World 3, **Ballerina Coppachina** takes over for levels 27–40. Follow her from Chip Cove to Memory Point as she shows how a chip follows an input, how a flip-flop holds a pose between clock ticks, and how two bits guide the ferry home.
 
 Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. For example, turn on each key separately, then both together, to see what AND does. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
 
@@ -65,7 +68,7 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works in Sandbox when two sources are shorted together.
 
-**Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 18–20, use the buttons above the table instead of selecting a row. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**. If the state holds, the same row stays lit. These controls operate your board and count toward the level.
+**Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 32–40, use the buttons above the table instead of selecting a row. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**. If the state holds, the same row stays lit. These controls operate your board and count toward the level.
 
 **Finish the challenge.** Some levels ask you to try switches, press **Tick** or take a meter reading. Logic puzzles check every input combination. Once the circuit and any required tasks pass, a check with the fewest wires takes you straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 

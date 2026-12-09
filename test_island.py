@@ -6,6 +6,8 @@ from collections import Counter
 from island_circuit import Circuit, pin_holes, score
 from island_labs import ALL_LEVELS as LESSONS
 from island_meter import meter, readout
+from test_cove_levels import BUILDS as COVE_BUILDS
+from test_lagoon_levels import BUILDS as LAGOON_BUILDS
 from wiring import hole, normalized_wire, strip
 
 BUILDS = (
@@ -35,6 +37,8 @@ BUILDS = (
     "+ R1, W T1, - U1, R2 T2 U2 M",
     "+ R1 U1, R2 T1 F1 M, U2 S1 F2, T2 S2 -",
     "+ R1 7, Z 4, 3 R2 T1, 6 M U1 2, - T2 U2",
+    *(LAGOON_BUILDS[i] for i in range(26, 38)),
+    *(COVE_BUILDS[i] for i in range(38, 46)),
 )
 
 
@@ -51,7 +55,7 @@ def build(pins, plan, alternate=False):
 
 class IslandChecks(unittest.TestCase):
     def test_levels(self):
-        self.assertEqual(len(LESSONS), 26)
+        self.assertEqual(len(LESSONS), 46)
         for i, (lesson, plan) in enumerate(zip(LESSONS, BUILDS, strict=True)):
             with self.subTest(level=i):
                 pins = pin_holes(lesson, range(len(lesson.modules)))
@@ -80,7 +84,7 @@ class IslandChecks(unittest.TestCase):
                 else:
                     self.assertEqual(len(lesson.table), 2 ** len(lesson.inputs.split()))
                     for m in lesson.modules:
-                        if m.op in ("AND", "XOR", "OR"):
+                        if m.op in ("AND", "XOR", "OR", "NAND", "NOR"):
                             a, b = m.pins[:2]
                             swap = plan.replace(a, "@").replace(b, a).replace("@", b)
                             self.assertFalse(Circuit(lesson, pins, build(pins, swap)).error)

@@ -4,11 +4,14 @@ from functools import partial
 
 import pygame as pg
 
+import cove_levels
+import lagoon_levels
 from console import GOLD, INK, MINT, MUTED, WHITE
 from island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from island_circuit import FUNCTIONS
 from island_parts import pixel_part
 from island_pulse import CYAN, YELLOW, pulse
+from island_route import display_number
 from island_scenery import dock_view, lesson_frame, pennant
 from island_signals import digital_demo, lamp
 from island_trials import input_action
@@ -63,17 +66,17 @@ TOPICS = (
         "Turn on A, then B. Turn either one off and watch L.",
     ),
     (
-        "The OR gate",
+        "Chaining OR gates",
         "OR turns on when at least one input is 1. Both inputs can be 1 at the same time. You can feed one gate's result into another to handle a third input.",
         "Try one call, then all three. When does the beacon go dark?",
     ),
     (
-        "Exclusive OR",
+        "Odd parity",
         "A two-input XOR gate turns on when its inputs differ. Unlike OR, it turns off when both are 1. Chaining XOR gates tells us whether an odd number of inputs are on.",
         "Turn on one, two, then three flags. Look for the pattern.",
     ),
     (
-        "The NAND gate",
+        "Building NAND",
         "NAND means NOT AND. First ask whether both inputs are on. Then flip that answer. Only one of the four input combinations makes the result 0.",
         "Set A and B to 1. What changes when you release just one?",
     ),
@@ -108,7 +111,7 @@ TOPICS = (
         "Set B to block A. Can you still light L with C?",
     ),
     (
-        "A D flip-flop",
+        "Storing the opposite",
         "A flip-flop stores one bit at Q. The input D holds the value to store next. A clock edge, called Tick here, copies D to Q. Between ticks, Q stays put even when D changes.",
         "Press Tick, change A and compare D0 with Q0. Tick again.",
     ),
@@ -125,8 +128,111 @@ TOPICS = (
 )
 
 
+def topic(number):
+    """Look up the lesson by its stable save ID, independent of the map order."""
+    if number in lagoon_levels.TOPICS:
+        return lagoon_levels.TOPICS[number]
+    if number in cove_levels.TOPICS:
+        return cove_levels.TOPICS[number]
+    return TOPICS[number]
+
+
 # A short series of observations for each new gate. Always free and skippable.
 GATE_STEPS = {
+    26: (
+        ("1", "Press A. A high signal can light the LED through a resistor."),
+        ("0", "Press A again. What happens when both ends are at 0 V?"),
+    ),
+    27: (
+        ("10", "Turn on A alone. Is one input enough?"),
+        ("11", "Turn on B too. Does OR stay on?"),
+        ("01", "Turn off A. B alone still gives a high output."),
+    ),
+    28: (
+        ("10", "Turn on A. Compare this result with OR."),
+        ("11", "Turn on B too. XOR treats matching inputs differently."),
+        ("01", "Release A. Do the two signals match now?"),
+    ),
+    29: (
+        ("10", "Switch A on. Is the output still high?"),
+        ("11", "Add B. Compare the result with AND."),
+        ("01", "Release A. NAND is high again."),
+    ),
+    30: (
+        ("01", "Turn B on. One high input is enough to turn NOR off."),
+        ("11", "Add A. Can two high inputs turn the light back on?"),
+        ("00", "Release both buttons. Look for the only setting that lights L."),
+    ),
+    31: (
+        ("1", "Turn on A. Read the value between the two inverters."),
+        ("0", "Turn A off. What does the second flip restore?"),
+    ),
+    32: (
+        ("10", "Put a boat in space A. Follow the busy signal through NOT."),
+        ("00", "Clear space A. Watch NOT turn a 0 into a 1."),
+    ),
+    33: (
+        ("10", "Request passage with A while the tide is low."),
+        ("11", "Raise the warning B. What happens to the safe signal?"),
+        ("01", "Release A. Can the warning open the lock on its own?"),
+    ),
+    34: (
+        ("10", "Raise only A. Which gate spots the difference?"),
+        ("11", "Raise B too. Watch the match light come on."),
+        ("00", "Lower both flags. Do they still match?"),
+    ),
+    35: (
+        ("1", "Press A. Follow both branches. Which light gets a 1?"),
+        ("0", "Release A. Watch the two lights trade places."),
+    ),
+    36: (
+        ("10", "Call with A. B is 0, so the call goes to L0."),
+        ("11", "Keep A on and press B. Which light gets the call now?"),
+        ("01", "Release A. Can B light a channel without a call?"),
+    ),
+    37: (
+        ("100", "Vote with A. Can a single voter light the lamp?"),
+        ("101", "Add C to reach two votes. Which light switches on?"),
+        ("111", "Add B too. Three votes still make a majority."),
+        ("110", "Release C. A and B can win without it."),
+    ),
+    38: (
+        ("1", "Turn on A and watch the MCU copy it. What does NOT do next?"),
+        ("0", "Switch A off. Follow the low signal into the inverter."),
+    ),
+    39: (
+        ("100", "Turn on A. Is the MCU output enough on its own?"),
+        ("101", "Turn on C too. Watch the AND gate pass the request."),
+        ("111", "Add B. Does the MCU still let the request through?"),
+    ),
+    40: (
+        ("1", "Turn A on. Compare D0 with Q0 before pressing Tick."),
+        ("0", "Turn A off. The lamp waits for Tick. Try it."),
+    ),
+    41: (
+        ("", "Compare Q0 and D0. Press Tick to store the opposite bit."),
+        ("", "The new Q0 feeds back to NOT. Tick again to flip it back."),
+    ),
+    42: (
+        ("10", "Set A on and B off. Press Tick to flip the bit."),
+        ("11", "Turn B on too. Press Tick. Does the bit still flip?"),
+        ("10", "Release B and press Tick to let the bit flip again."),
+    ),
+    43: (
+        ("10", "Turn A on and press Tick. Which bit stores A?"),
+        ("11", "Turn B on and tick again. Now both bits are set."),
+        ("01", "Release A and press Tick. Which bit holds its value?"),
+    ),
+    44: (
+        ("10", "Turn on A only. Press Tick to store a 1 at Q0."),
+        ("11", "Turn on B too. Press Tick. Where did the old Q0 go?"),
+        ("11", "Leave both on. Press Tick again. What reaches Q1?"),
+    ),
+    45: (
+        ("1", "Turn A on. Tick and compare the two bits."),
+        ("1", "Tick again. Does a 1 in Q0 make the twos bit flip?"),
+        ("0", "Turn A off and press Tick. Both bits should hold."),
+    ),
     7: (
         ("1", "A starts at 0, so L is on. Turn A on."),
         ("0", "See the opposite result? Turn A off again."),
@@ -321,11 +427,15 @@ def skip_button(c, back):
 
 def draw_lesson(game):
     c, n, demo = game.c, game.number, game.example
-    title, words, prompt = TOPICS[n]
+    title, words, prompt = topic(n)
     coast = game.coast
     lesson_frame(c, (104, 74, 1072, 636), coast)
     c.text(game.guide.upper(), 142, 111, 16, coast.accent, True)
-    label = f"Level {n}    /    {game.level.title}" if n else f"Tutorial    /    {game.level.title}"
+    label = (
+        f"Level {display_number(n)}    /    {game.level.title}"
+        if n
+        else f"Tutorial    /    {game.level.title}"
+    )
     c.text(label, 487, 108, 17, FOAM)
     c.text("No star cost", 1017, 108, 16, SUN)
     c.text(title, 142, 161, 23, SUN, True)
@@ -647,6 +757,8 @@ def module_notes(module):
             "AND": "Both inputs must be high for a high output. Either low input turns the output off. Power is built in.",
             "OR": "One or both inputs high gives a high output. Only two low inputs give a low output. Power is built in.",
             "XOR": "Different inputs give a high output. Matching inputs give a low output. Power is built in.",
+            "NAND": "Only two high inputs give a low output. Every other pair gives a high output. Power is built in.",
+            "NOR": "Only two low inputs give a high output. Either high input makes the output low. Power is built in.",
         }[module.op]
     if module.pins[0].startswith("D"):
         d, q = module.pins
@@ -667,9 +779,9 @@ def draw_datasheet(game):
     c.box((65, 22, 1150, 740), PAPER)
     c.box((65, 22, 1150, 8), RUBY)
     c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
-    c.text(f"SI-{game.number:02}     •     1 / 1", 871, 49, 16, PRINT)
+    c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back", game.back)
-    c.text(TOPICS[game.number][0], 97, 81, 28, PRINT)
+    c.text(topic(game.number)[0], 97, 81, 28, PRINT)
     wrap(c, level.goal, (478, 85, 704, 40), 16, PRINT, 2)
     c.box((98, 128, 1084, 2), RUBY)
     c.text("1    Pin functions", 98, 145, 15, RUBY, True)

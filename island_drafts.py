@@ -6,6 +6,7 @@ from island_circuit import SLOTS
 from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from island_meter import PROBES
 from island_progress import write_progress
+from island_route import is_lab
 from island_trials import TRIALS
 from wiring import WIRE_COLORS, normalized_wire, valid_hole
 
@@ -55,7 +56,7 @@ def valid(i, data):
             type(data["switch_open"]) is bool
             and (not data["switch_open"] or i == 3)
             and type(data["repair"]) is bool
-            and (not data["repair"] or i >= FIRST_LAB)
+            and (not data["repair"] or is_lab(i))
             and index(data["hints"], 3)
             and index(data["shown_hint"], data["hints"] + 1)
             and valid_progress(i, data)
