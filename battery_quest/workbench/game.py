@@ -121,7 +121,7 @@ class Workbench:
     def play_island(self):
         """Open the adventure map and reuse the campaign between visits."""
         if self.campaign is None:
-            self.campaign = Campaign(self.canvas, self.output_dir, self.home_screen)
+            self.campaign = Campaign(self.canvas, self.output_dir, self.home_screen, settings=self.settings)
         self.view = "island"
         self.campaign.show_map()
         pg.display.set_caption("Signal Island | Breadboard adventure")
@@ -364,10 +364,10 @@ class Workbench:
     def advance(self, seconds):
         """Tick interface animations and throttle runtime plot updates."""
         self.canvas.advance(seconds)
+        if self.settings_open:
+            return
         if self.view == "island":
             self.campaign.advance(seconds)
-            return
-        if self.settings_open:
             return
         if self.lesson is not None:
             self.lesson.advance(seconds)
@@ -839,6 +839,8 @@ class Workbench:
         c = self.canvas
         if self.view == "island":
             self.campaign.draw()
+            if self.campaign.mode == "map" and self.campaign.entry is None:
+                preferences.draw(self, preferences.MAP_GEAR)
             return
         charge = 1.0
         if self.view == "graph":
@@ -907,7 +909,10 @@ class Workbench:
     def event(self, event):
         """Dispatch window, dialog and application events to the active view."""
         if self.view == "island" and event.type != pg.QUIT:
-            self.campaign.event(event)
+            if self.settings_open:
+                preferences.event(self, event, preferences.MAP_GEAR)
+            else:
+                self.campaign.event(event)
             return
         modal = self.dialogs.open
         self.manager.process_events(event)

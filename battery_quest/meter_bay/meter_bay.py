@@ -7,29 +7,18 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
 from battery_quest.common.wiring import strip
-from battery_quest.island.island_art import (
-    DEEP,
-    EDGE,
-    FOAM,
-    GUIDE,
-    SEA,
-    SUN,
-    center,
-    point_out,
-    shark,
-    stars,
-    wrap,
-)
+from battery_quest.island.island_art import FOAM, SUN, center, point_out, stars, wrap
 from battery_quest.island.island_board import BOARD, address, point
 from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
-from battery_quest.island.island_scenery import BAY, dock_view, lesson_frame, pennant, seascape
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
+from battery_quest.meter_bay import rooftop, triple_t
 from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
 from battery_quest.meter_bay.bench_instruments import draw_instrument
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_map import draw_bay_map
+from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
 
 
 def scores(path):
@@ -95,7 +84,7 @@ class MeterBay:
             self.focus,
             self.current,
             resume,
-            self.choose,
+            self.request_entry,
             self.game.now,
             self.game.draw_destination,
         )
@@ -107,6 +96,10 @@ class MeterBay:
         self.game.mode = "map"
         self.game.visit(3)
 
+    def request_entry(self, n):
+        """Preview a lab using the same entry controls as the story levels."""
+        self.game.request_entry(n, bay=True)
+
     def choose(self, n):
         """Open an unlocked lab, retaining the active attempt when reselected."""
         retry_save(self)
@@ -114,6 +107,7 @@ class MeterBay:
         self.c.targets.clear()
         if n > self.current:
             return
+        self.game.world = 3
         self.game.mode = "bay"
         if n == self.number and self.screen != "win":
             return
@@ -184,6 +178,10 @@ class MeterBay:
     def hint(self):
         """Ask the experiment for the next step and present it through the guide."""
         self.session.hint()
+        if self.indication:
+            # The hint takes a snapshot. Remove the pointing pose before Triple T walks in.
+            self.indication = None
+            self.draw()
         self.game.show_hint("Meter Bay", (self.session.message,))
 
     def skip(self):
@@ -233,19 +231,22 @@ class MeterBay:
             self.draw_win()
             return
         if self.screen in ("guide", "question"):
-            self.c.screen.blit(seascape(BAY), (0, 0))
             if self.screen == "guide":
                 self.draw_guide()
             else:
                 self.draw_question()
             return
         c, s = self.c, self.session
+        c.screen.fill(NIGHT)
+        c.box((18, 66, 905, 2), EDGE)
+        c.box((18, 66, 99, 2), PINK)
+        c.box((779, 66, 144, 2), CYAN)
         c.button((18, 18, 99, 40), "< Map", self.leave)
-        c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, FOAM, True)
+        c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, CYAN, True)
         c.text(s.lab.title, 440, 24, 22, SUN, True)
         c.button((779, 18, 144, 40), "Field guide", self.guide)
         if s.logged:
-            c.box((938, 18, 324, 40), SEA, EDGE)
+            c.box((938, 18, 324, 40), PANEL, EDGE)
             center(c, f"Power {'ON' if s.powered else 'OFF'}   ·   Reading locked", (1100, 38), 16, FOAM)
         else:
             c.button(
@@ -255,7 +256,7 @@ class MeterBay:
                 MINT if s.powered else TILE,
                 INK if s.powered else WHITE,
             )
-        c.box((18, 78, 905, 70), SEA, EDGE)
+        c.box((18, 78, 905, 70), PANEL, EDGE)
         center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
         c.box((137, 93, 2, 40), EDGE)
         wrap(c, s.task.goal, (158, 91, 747, 49), 18)
@@ -263,7 +264,7 @@ class MeterBay:
         legend = draw_bench(c, s, reading, s.next_pad(), self.game.pointer, self.game.now)
         if self.indication and self.indication[2] == s.message:
             target, start, _ = self.indication
-            point_out(c, target, self.time - start, self.game.pointer)
+            point_out(c, target, self.time - start, self.game.pointer, gesture=triple_t.point_at)
         draw_instrument(
             c,
             s.mode,
@@ -286,7 +287,7 @@ class MeterBay:
         """Offer probe and supply controls or the logged reading, plus the next action."""
         c, s = self.c, self.session
         if s.logged:
-            c.box((18, 620, 905, 42), SEA, EDGE)
+            c.box((18, 620, 905, 42), PANEL, EDGE)
             c.text("RECORDED", 35, 632, 15, MINT, True)
             self.draw_history(196, 631)
         else:
@@ -322,7 +323,7 @@ class MeterBay:
                 c.text(name(s.red) if s.red else "Place first", 587, 631, 16, WHITE)
                 c.text("Black", 720, 631, 16, FOAM)
                 c.text(name(s.black) if s.black else "Place next", 777, 631, 16, WHITE)
-        c.box((938, 591, 324, 105), SEA, EDGE)
+        c.box((938, 591, 324, 105), PANEL, EDGE)
         stars(c, 1000, 615, 14, self.rating)
         c.text("1 hint used" if self.hints == 1 else f"{self.hints} hints used", 1089, 606, 16, WHITE)
         caption = "Show hint again" if s.tried_hint else "Ask for a hint   ·   −1 star"
@@ -342,9 +343,10 @@ class MeterBay:
     def coach(self, reading, legend):
         """Show the guide's feedback and explain the current animation."""
         c, s = self.c, self.session
-        c.box((18, 676, 905, 92), SEA, EDGE)
-        shark(c, 79, 757, 97, self.game.now)
-        c.text(GUIDE.upper(), 145, 688, 14, SUN, True)
+        c.box((18, 676, 905, 92), PANEL, EDGE)
+        rooftop.window(c, (24, 682, 106, 80), self.game.now)
+        triple_t.portrait(c, 77, 758, 72, self.game.now, pointing=bool(s.message))
+        c.text(triple_t.NAME.upper(), 145, 688, 14, SUN, True)
         if self.drafts.error:
             c.text("Autosave failed. Keep the game open to preserve this lab.", 345, 687, 16, GOLD)
         elif legend:
@@ -387,12 +389,11 @@ class MeterBay:
     def draw_guide(self):
         """Render the field guide for the lab instruments."""
         c, s = self.c, self.session
-        lesson_frame(c, (166, 73, 948, 635), BAY)
+        rooftop.frame(c, (166, 73, 948, 635), 872, 118)
         c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
-        pennant(c, BAY, 872, 118)
         c.button((907, 98, 171, 41), "Back to bench", self.guide, MINT, INK)
-        dock_view(c, BAY, (200, 151, 207, 112), self.game.now)
-        shark(c, 303, 255, 126, self.game.now)
+        rooftop.window(c, (200, 151, 207, 112), self.game.now)
+        triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
         wrap(c, s.lab.intro, (433, 167, 644, 101), 19)
         rows = [
             (
@@ -425,25 +426,24 @@ class MeterBay:
             ]
         for i, (mode, text) in enumerate(rows):
             y = 280 + i * 100
-            c.box((200, y, 878, 89), DEEP, EDGE)
-            center(c, mode, (280, y + 44), 16, FOAM, True)
+            c.box((200, y, 878, 89), NIGHT, EDGE)
+            center(c, mode, (280, y + 44), 16, CYAN, True)
             wrap(c, text, (365, y + 13, 688, 69), 17)
 
     def draw_question(self):
         """Present the comparison choices alongside the recorded measurements."""
         c, s = self.c, self.session
         q = s.lab.question
-        lesson_frame(c, (150, 144, 980, 484), BAY)
+        rooftop.frame(c, (150, 144, 980, 484), 1087, 191)
         c.text("LAB NOTES", 192, 180, 22, SUN, True)
         c.button((706, 171, 213, 40), "< Review reading", self.review)
-        pennant(c, BAY, 1087, 191)
-        c.box((193, 239, 894, 56), DEEP, EDGE)
+        c.box((193, 239, 894, 56), NIGHT, EDGE)
         self.draw_history(231, 257)
         center(c, q.prompt, (640, 346), 21, WHITE)
         for i, option in enumerate(q.options):
             c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
-        dock_view(c, BAY, (193, 474, 194, 120), self.game.now)
-        shark(c, 290, 585, 136, self.game.now)
+        rooftop.window(c, (193, 474, 194, 120), self.game.now)
+        triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
         wrap(
             c,
             s.message
@@ -467,11 +467,12 @@ class MeterBay:
             f"Lab {n}  /  {s.lab.title}",
             notes.get(n, "Measurements complete. Nice work!"),
             readings=len(s.history),
+            guide=triple_t.NAME,
         )
         victory_button(self.c, 356, "Map", self.leave)
-        victory_button(self.c, 509, "Replay", partial(self.choose, n))
+        victory_button(self.c, 509, "Replay", partial(self.request_entry, n))
         if n == len(LABS):
             victory_button(self.c, 662, "Finish Meter Bay", self.leave, primary=True)
         else:
-            victory_button(self.c, 662, f"Lab {n + 1}   >", partial(self.choose, n + 1), primary=True)
+            victory_button(self.c, 662, f"Lab {n + 1}   >", partial(self.request_entry, n + 1), primary=True)
         self.c.targets.append((self.c.screen.get_rect(), self.skip))

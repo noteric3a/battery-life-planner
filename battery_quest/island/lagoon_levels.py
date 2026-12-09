@@ -1,4 +1,4 @@
-"""Logic Lagoon practice stops. IDs are save keys, independent of map position."""
+"""Logic Grove practice stops. IDs are save keys, independent of map position."""
 
 from battery_quest.island.island_levels import (
     both,
@@ -248,11 +248,11 @@ TOPICS = {
 
 STORIES = {
     26: (
-        "Our ferry has a new call button. Give it a press. See how it sends a message down the wire?",
+        "I'm Strawberry Elephant. Welcome to Logic Grove! The ferry drops off berry pickers here. Let's test their call button.",
         "Before we try gates, let's make that message visible with a light.",
     ),
     27: (
-        "The ferry has two docks and just one call light. I'm on the far side with a suitcase full of sneakers.",
+        "The ferry has two docks and just one call light. I'm on the far side with a basket full of berries.",
         "Make sure either dock can get the captain’s attention, even when we both call.",
     ),
     28: (
@@ -276,7 +276,7 @@ STORIES = {
         "The crew used our last NOR chip. Let's build the same rule from two spare gates.",
     ),
     33: (
-        "The captain wants to pass under the bridge. At high tide even my dorsal fin would scrape the beams.",
+        "The captain wants to pass under the bridge. At high tide even the leaves on my head would scrape the beams.",
         "Let's give the tide warning the last word.",
     ),
     34: (

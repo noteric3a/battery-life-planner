@@ -18,6 +18,8 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 Choose **Play breadboard game** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
 
+Select an unlocked stop to preview its goal. Choose **Enter** to start or **Cancel** to stay on the map. You can click through the short transition. Use the gear on the map to switch **Confirm level entry** and **Level entry animation** on or off independently. **Reduced motion** also skips the transition.
+
 Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part to free holes or click its card and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Choose **Replay tutorial** on the map to try it again.
@@ -33,16 +35,18 @@ The tutorial leads into **40 story levels**. Five optional pier labs and 20 Mete
 | The pier · levels 1–6 | An LED loop, a switched lamp, independent parallel branches and a voltage divider |
 | Sandbox · after level 5 | Free building with LEDs, resistors, a switch, buttons and six logic gates |
 | The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
-| Logic Lagoon · levels 7–26 | Start with a button and an LED. Try six gates individually, combine gates, then build a half adder, a voting circuit and a selector. |
-| Chip Cove · levels 27–31 | Power a controller, invert its output and decide which signals reach an LED. |
-| Memory Point · levels 32–40 | Store one bit, make a light toggle, pass a signal between two bits and build the lighthouse finite state machine. |
+| Logic Grove · levels 7–26 | Start with a button and an LED. Try six gates individually, combine gates, then build a half adder, a voting circuit and a selector. |
+| Clockwork Hall · levels 27–31 | Power a controller, invert its output and decide which signals reach an LED. |
+| Memory Stage · levels 32–40 | Store one bit, make a light toggle, pass a signal between two bits and build the lighthouse finite state machine. |
 | Meter Bay · 20 measurement labs | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
 
-After level 6, take the **Ferry to Logic Lagoon** on the map or follow the gold trail to the five pier labs. You can return to either route.
+After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five pier labs. You can return to either route.
 
-When you finish an island, **Up next** points to your next unfinished story level. After the lighthouse, it offers any remaining pier labs, then Meter Bay and Sandbox. Choose a completed stop on the map to replay it.
+When you finish a world, **Up next** points to your next unfinished story level. After the lighthouse, it offers any remaining pier labs, then Meter Bay and Sandbox. Choose a completed stop on the map to replay it.
 
 **Repair or build.** Open a pier lab and choose **Repair a board** to troubleshoot a circuit the crew left behind. Choose **Start empty** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes.
+
+**Read the meter.** In level 5, tap the lower resistor in the lesson to change its value. Watch the meter move from half the supply to two thirds. On your board, the meter and the larger display beside it show the same voltage. **OPEN** means the probes lack a reference, **SHORT** flags a short circuit, and **0.00 V** is a measured zero.
 
 **Take a measurement.** Choose **Probe holes**, click a hole for the red lead, then one for the black lead. The meter shows red minus black. Once the circuit works, gold rings mark a strip you can use. Choose **Move red** or **Move black** to change one contact while keeping the other fixed. Press **Esc** to cancel a move or, when no move is pending, resume wiring.
 
@@ -54,17 +58,17 @@ In **Radio mixer**, the drawing lets you compare the input and output at their h
 
 When current passes through a resistor, an orange zigzag follows it and a few pixels of heat rise from the part. The resistor converts electrical energy to heat. The same current enters and leaves it. The glow illustrates this process without measuring temperature.
 
-In the later Logic Lagoon lessons, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
+In the later Logic Grove lessons, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
 
-**Watch the clock.** In Memory Point, press **Tick** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Each flip-flop copies D into Q at that instant. Try changing D and watch Q hold its value until the next tick. Both flip-flops in a two-bit circuit sample together.
+**Watch the clock.** In Memory Stage, press **Tick** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Each flip-flop copies D into Q at that instant. Try changing D and watch Q hold its value until the next tick. Both flip-flops in a two-bit circuit sample together.
 
 **Follow a signal on your own board.** In levels 7–40, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
 
 **Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
-**Meet your guides.** Tralalero Tralala leads the pier and Logic Lagoon. In World 3, **Ballerina Coppachina** takes over for levels 27–40. Follow her from Chip Cove to Memory Point as she shows how a chip follows an input, how a flip-flop holds a pose between clock ticks, and how two bits guide the ferry home.
+**Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop lab.
 
-Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. For example, turn on each key separately, then both together, to see what AND does. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
+Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. In a gate lesson, click a truth table row to set the inputs and watch the output lamp. For AND, try each key separately, then both together. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
 
 **Build and explore.** Drag a part from the library or click its card and then the board. The preview shows exactly where its pins will land in rows A–J. Green means it fits. Red crosses mean another part is in the way. Two-row chips span the center gap. **Place all** arranges the remaining parts for you.
 
@@ -130,7 +134,7 @@ If Sandbox cannot open a saved build, it keeps the original file untouched until
 
 ### Meter Bay
 
-Choose **Play breadboard game → Meter Bay**. The first lab is open from the start. Tralalero Tralala introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
+Choose **Play breadboard game → Meter Bay**. The first lab is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
 Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. Each lab keeps its own probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. Finishing a lab clears only that attempt.
 

@@ -8,9 +8,10 @@ import pygame as pg
 from battery_quest.common.console import INK, MINT, SIZE, WHITE
 from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island import island_dancer as dancer
-from battery_quest.island.island_art import DEEP, GUIDE, SUN, center, sprite, wrap
+from battery_quest.island import island_elephant as elephant
+from battery_quest.island.island_art import DEEP, GUIDE, SUN, center, pixel_scenery, sprite, wrap
 from battery_quest.island.island_route import is_lab
-from battery_quest.island.island_scenery import pier
+from battery_quest.island.island_scenery import COVE, LAGOON, PIER, POINT, foreground, landscape
 from battery_quest.paths import ASSETS
 
 SCENES = (
@@ -35,18 +36,18 @@ SCENES = (
     ),
     (
         "Last job on the pier! The spare resistors are too big on their own. Let's give current two ways through.",
-        "After this, take the ferry to Logic Lagoon or stay here for five extra lab challenges.",
+        "After this, take the ferry to Logic Grove or stay here for five extra lab challenges.",
     ),
     (
         "Your button can send a message. But the night crew needs a light that turns on when that message is low.",
         "Let's turn the daylight sensor’s answer upside down with a NOT gate.",
     ),
     (
-        "The lock opens only when both keepers turn their keys. I've got three shoes, but they won't let me have both keys.",
+        "The lock opens only when both keepers turn their keys. Even with my trunk, I can't turn them both alone.",
         "A gate called AND checks whether two signals are on at the same time. Let's try the controls.",
     ),
     (
-        "Three boats, one distress light. Even one call must get through. Our OR gates each hear just two boats.",
+        "Three picking teams share one call light. Even one call must get through. Each OR gate can hear just two teams.",
     ),
     (
         "The flag crew sends messages with odd numbers of flags. How can a pair of gates spot one flag or all three?",
@@ -54,14 +55,14 @@ SCENES = (
     ("Fog is rolling in. Keep the warning light on until both lookouts report clear skies.",),
     ("Two captains want to sail. Either can ask, but the storm sensor always gets the final say.",),
     (
-        "Crates keep washing up on the beach. Count them with two lights. The second light is worth two crates!",
+        "Berry crates keep arriving at the shed. Count them with two lights. The second light is worth two crates!",
     ),
     (
         "We found two radio channels and one speaker. Use the third switch to choose which captain we hear.",
-        f"Once the radio works, call ahead to Chip Cove. My friend {dancer.NAME} has the next watch.",
+        f"Once the radio works, call ahead to Clockwork Hall. My friend {dancer.NAME} has the next watch.",
     ),
     (
-        f"Welcome to Chip Cove! I'm {dancer.NAME}. I can do a full turn without spilling a drop.",
+        f"Welcome to Clockwork Hall! I'm {dancer.NAME}. I can do a full turn without spilling a drop.",
         "Meet my tiny dance partner, the microcontroller. Give it power and it'll copy every move you make with A.",
     ),
     (
@@ -90,12 +91,15 @@ FINALE = (
 
 @cache
 def backdrop(region):
-    """Frame the relevant island region behind the story dialogue."""
-    area = pg.Rect(((0, 481), (640, 420), (620, 30), (0, 0))[region], (840, 515))
-    island = pg.image.load(ASSETS / "island.png").convert()
-    image = pg.transform.scale(island.subsurface(area), SIZE)
+    """Set each scene in the guide's world, with room to walk in front."""
+    coast = (PIER, LAGOON, COVE, POINT)[region]
+    if coast == PIER:
+        island = pg.image.load(ASSETS / "island.png").convert()
+        image = pixel_scenery(island.subsurface((0, 481, 840, 515)), SIZE)
+    else:
+        image = pg.transform.scale(landscape(coast), SIZE)
     image.fill((128, 150, 167), special_flags=pg.BLEND_RGB_MULT)
-    image.blit(pg.transform.scale(pier(), SIZE), (0, 0))
+    image.blit(pg.transform.scale(foreground(coast), SIZE), (0, 0))
     return image
 
 
@@ -211,7 +215,7 @@ class Story:
             if c.reduced_motion
             else min(stop, round(-118 + age * 320), stop - 33 + round(elapsed * 225) if self.page else stop)
         )
-        enter = dancer.entrance if g.guide == dancer.NAME else walker
+        enter = {dancer.NAME: dancer.entrance, elephant.NAME: elephant.entrance}.get(g.guide, walker)
         enter(
             c,
             dist if right else 1280 - dist,
@@ -235,7 +239,7 @@ class Story:
             b = x - 59 + inset * 2 if right else x + 751 - inset * 2
             pg.draw.polygon(c.screen, col, [(a, 379 + inset), (a, 437 - inset), (b, 457 - inset)])
         c.box((x + 42, 199, 351, 53), DEEP)
-        center(c, g.guide.upper(), (x + 217, 227), 16 if g.guide == dancer.NAME else 18, SUN, True)
+        center(c, g.guide.upper(), (x + 217, 227), 18 if g.guide == GUIDE else 16, SUN, True)
         wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)
         for j in range(len(self.lines)):
             pg.draw.circle(c.screen, "#147566" if j == self.page else "#bfb698", (x + 55 + j * 24, 449), 6)

@@ -63,6 +63,7 @@ class CampaignChecks(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.app = Workbench(self.surface, self.catalog, Path(temp.name))
+        self.app.settings.update(confirm_entry=False, entry_animation=False)
         self.click((310, 584))
         self.g = self.app.campaign
 
@@ -1198,6 +1199,7 @@ class CampaignChecks(unittest.TestCase):
     def reopen_island(self):
         """Reload the campaign from the same temporary save directory."""
         self.app = Workbench(self.surface, self.catalog, self.g.path.parent)
+        self.app.settings.update(confirm_entry=False, entry_animation=False)
         self.app.play_island()
         self.g = self.app.campaign
         return self.g

@@ -101,9 +101,10 @@ class MeterBayPlay(unittest.TestCase):
             self.app.event(pg.event.Event(event, pos=pos, button=1))
 
     def ask_hint(self):
-        """Read the bench hint in place and wait for the shark to walk away."""
+        """Read the bench hint in place and wait for Triple T to walk away."""
         self.click((1095, 657))
         self.assertEqual((self.game.mode, self.game.bay.screen), ("bay", "bench"))
+        self.assertEqual(self.game.hint_visit.guide, "Triple T")
         self.assertEqual(self.game.hint_visit.lines[0], self.game.bay.session.message)
         self.app.advance(0.8)
         self.click((1118, 719))
@@ -113,10 +114,12 @@ class MeterBayPlay(unittest.TestCase):
     def open_bay(self, directory):
         """Start the workbench with isolated saves and navigate to the Meter Bay map."""
         self.app = Workbench(self.surface, self.catalog, Path(directory))
+        self.app.settings.update(confirm_entry=False, entry_animation=False)
         self.click((310, 584))
         self.click((850, 35))
         self.game = self.app.campaign
         self.assertEqual((self.game.mode, self.game.world), ("map", 3))
+        self.assertEqual(self.game.guide, "Triple T")
         return self.game.bay
 
     def test_one_probe_move_preserves_reference_and_reopens_at_last_real_contact(self):
@@ -267,6 +270,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.indication[0], point(pad("-")))
             self.assertEqual(bay.rating, 3)
             self.ask_hint()
+            self.assertIsNone(bay.indication)
             self.ask_hint()
             self.assertEqual(bay.rating, 2)
             self.click((64, 38))

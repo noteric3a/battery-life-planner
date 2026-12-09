@@ -19,14 +19,14 @@ def poses():
     cells = [atlas.subsurface(i % 2 * w, i // 2 * h, w, h) for i in range(4)]
     frames = [cell.subsurface(cell.get_bounding_rect(128)) for cell in cells]
     # Use the same scale for all poses so the cup stays the same size during a leap.
-    unit = 100 / frames[IDLE].get_height()
+    unit = 64 / frames[IDLE].get_height()
     return [pg.transform.smoothscale_by(image, unit) for image in frames]
 
 
 @cache
 def sprite(pose, height, right=True):
     """Scale the selected dance pose and turn it toward the active scene."""
-    image = pg.transform.scale_by(poses()[pose], height / 100)
+    image = pg.transform.scale_by(poses()[pose], height / 64)
     return image if right else pg.transform.flip(image, True, False)
 
 
@@ -44,7 +44,7 @@ def portrait(c, x, floor, height, t, right):
 
 
 def entrance(c, x, t, distance, walking, right, talking):
-    """Step onto the dock, leap into place, then face the dialogue bubble."""
+    """Step onto the stage, leap into place, then face the dialogue bubble."""
     pose, lift = IDLE, 0
     if walking:
         beat = (distance / 180) % 1

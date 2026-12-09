@@ -203,13 +203,17 @@ def volts(reading, time):
     return offset + amplitude * sin(tau * time / 4)
 
 
+def sample(reading, time, probe=LIVE):
+    """Sample the active or held voltage to LCD precision, avoiding negative zero."""
+    instant = time if probe.phase is None else probe.phase
+    return round(volts(reading, instant), 2) or 0.0
+
+
 def readout(reading, time, probe=LIVE, *, reduced_motion=False):
     """Format the measured voltage or show a placeholder for an unavailable reading."""
     if reading is None:
         return "— V"
-    instant = time if probe.phase is None else probe.phase
-    voltage = round(volts(reading, instant), 2)
-    value = f"{voltage or 0:.2f} V"
+    value = f"{sample(reading, time, probe):.2f} V"
     if reading[1] and probe.phase is None:
         value += "   •   midpoint" if reduced_motion else "   •   slow sweep"
     return value

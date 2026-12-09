@@ -1,6 +1,7 @@
 """Animated signal paths for the isolated practice circuits in the island guide."""
 
 from functools import partial
+from math import cos, pi, sin
 
 import pygame as pg
 
@@ -155,6 +156,79 @@ def digital_demo(c, demo, n, phase, *, tick_age=None):
         pg.draw.rect(c.screen, MINT, (589, row - 24, 124, 48), 2)
 
 
+def single_gate(c, name, y):
+    """Draw the gate's standard silhouette and return the ends of its signal leads."""
+    left, tip = 786, 902
+    text_x = 843
+    if name == "NOT":
+        outline = [(left, y - 55), (tip, y), (left, y + 55)]
+        text_x = 826
+    elif name in ("AND", "NAND"):
+        # The right semicircle meets straight walls at its top and bottom.
+        angles = (pi * i / 40 for i in range(-20, 21))
+        arc = [(850 + round(52 * cos(a)), y + round(52 * sin(a))) for a in angles]
+        outline = [(left, y - 52), *arc, (left, y + 52)]
+    else:
+        # OR's concave back meets both input wires. XOR has a second arc.
+        back = [(792 - round(24 * (dy / 52) ** 2), y + dy) for dy in range(-52, 53, 2)]
+        top = [(768 + round(134 * i / 32), y - 52 + round(52 * (i / 32) ** 3)) for i in range(33)]
+        outline = [*top, *((x, 2 * y - row) for x, row in reversed(top[:-1])), *reversed(back)]
+        if name == "XOR":
+            pg.draw.lines(c.screen, FOAM, False, [(x - 11, row) for x, row in back], 3)
+    pg.draw.polygon(c.screen, SEA, outline)
+    pg.draw.lines(c.screen, FOAM, True, outline, 4)
+    center(c, name, (text_x, y), 18)
+    if name in ("NOT", "NAND", "NOR"):
+        pg.draw.circle(c.screen, FOAM, (tip + 8, y), 9)
+        pg.draw.circle(c.screen, DEEP, (tip + 8, y), 6)
+        tip += 16
+    return left, tip
+
+
+def try_gate_row(demo, values):
+    """Apply both inputs together so an intermediate combination cannot count as a step."""
+    demo.bits.update(zip(demo.buttons, values, strict=True))
+    demo.changed = True
+    demo.started = None
+    demo.advance()
+
+
+def gate_rows(c, demo):
+    """Offer each input pattern as a button with its own miniature output lamp."""
+    def arrow(x, y):
+        """Draw the input-to-lamp direction even when the UI font lacks an arrow."""
+        pg.draw.line(c.screen, FOAM, (x - 6, y), (x + 3, y), 2)
+        pg.draw.polygon(c.screen, FOAM, [(x + 2, y - 4), (x + 7, y), (x + 2, y + 4)])
+
+    inputs = demo.buttons
+    pattern = tuple(demo.bits[pin] for pin in inputs)
+    count = len(demo.level.table)
+    left = 848 - (100 + count * 105) // 2
+    center(c, "Try a row", (left + 44, 494), 16, WHITE)
+    center(c, "  ".join(inputs), (left + 26, 519), 15, FOAM)
+    arrow(left + 50, 519)
+    center(c, "L", (left + 69, 519), 15, FOAM)
+    for i, result in enumerate(demo.level.table):
+        values = tuple(map(int, format(i, f"0{len(inputs)}b")))
+        selected = values == pattern
+        rect = pg.Rect(left + 100 + 105 * i, 485, 97, 45)
+        c.button(rect, "", partial(try_gate_row, demo, values), "#205663" if selected else TILE)
+        face = c.button_face(rect)
+        if selected:
+            pg.draw.rect(c.screen, MINT, face, 2)
+        x, y = face.center
+        for j, bit in enumerate(values):
+            cx = x - 20 + (2 * j + 1 - len(values)) * 12
+            c.box((cx - 10, y - 11, 20, 22), YELLOW if bit else DEEP, bit_color(bit))
+            center(c, bit, (cx, y), 16, INK if bit else CYAN)
+        arrow(x + 10, y)
+        output = int(result)
+        pg.draw.circle(c.screen, bit_color(output), (x + 31, y), 12)
+        if not output:
+            pg.draw.circle(c.screen, DEEP, (x + 31, y), 10)
+        center(c, output, (x + 31, y), 16, INK if output else CYAN)
+
+
 def gate_demo(c, demo, n, phase):
     """Animate a gate example from input signals through to the resulting output."""
     def signal(x1, x2, row, bit, start, end):
@@ -262,35 +336,18 @@ def gate_demo(c, demo, n, phase):
         for i in range(3):
             c.box((793 + 36 * i, 394, 28, 30), YELLOW if i < count else TILE, EDGE)
         center(c, "Need 2 votes", (843, 451), 16, FOAM)
-    elif n == 8:
-        # The AND silhouette shows two distinct inputs and one output.
-        pg.draw.circle(c.screen, FOAM, (850, y), 52)
-        c.box((786, y - 52, 64, 105), FOAM)
-        c.box((790, y - 48, 60, 97), DEEP)
-        pg.draw.circle(c.screen, DEEP, (850, y), 48)
+        output_x = 921
+        note = "The crew voted yes." if on else "The crew needs more votes."
+        center(c, note, (848, 520), 17, FOAM)
     else:
-        c.box((786, 350, 119, 118), SEA, FOAM)
-    if n != 37:
-        center(c, gates[0], (844, y), 18, WHITE)
+        input_x, output_x = single_gate(c, gates[0], y)
         for i, p in enumerate(inputs):
             row = y + (2 * i - len(inputs) + 1) * 26
-            signal(709, 786, row, demo.bits[p], 0, 0.42)
-    signal({8: 900, 37: 921}.get(n, 905), 959, y, on, 0.50, 0.90)
+            signal(709, input_x, row, demo.bits[p], 0, 0.42)
+        gate_rows(c, demo)
+    signal(output_x, 959, y, on, 0.50, 0.90)
     lamp(c, 983, y, on, phase >= 0.90)
     c.text(f"L = {on}", 1020, y - 11, 17, YELLOW if on else CYAN)
-    if n == 37:
-        note = "The crew voted yes." if on else "The crew needs more votes."
-    elif n in (27, 28, 29, 30):
-        note = f"{demo.bits['A']} {gates[0]} {demo.bits['B']} gives {on}. The light is {'on' if on else 'off'}."
-    elif n == 7:
-        note = f"A is {demo.bits['A']}. NOT flips it, so L is {data['L']}."
-    else:
-        note = (
-            "Both inputs are 1. The output is on."
-            if data["L"]
-            else "At least one input is 0. The output stays off."
-        )
-    center(c, note, (848, 520), 17, FOAM)
 
 
 def bit_color(bit):

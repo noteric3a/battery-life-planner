@@ -237,7 +237,7 @@ LESSONS = (
     digital(
         "Night watch",
         "Light L when button A is off. Turn L off when A is on.",
-        "Welcome to Logic Lagoon! A 1 means on. A NOT gate flips its input. Try the A switch and watch the live test.",
+        "Welcome to Logic Grove! A 1 means on. A NOT gate flips its input. Try the A switch and watch the live test.",
         "The NOT gate flips A. Send its output to the LED.",
         "Wire A to N1 and N to L. Connect K to R1 and R2 to top −.",
         (button, inv, *light),

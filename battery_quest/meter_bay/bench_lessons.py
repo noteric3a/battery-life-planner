@@ -71,7 +71,7 @@ def parallel(r1, r2, gap=""):
 LABS = (
     Lab(
         "First volts",
-        "Voltage is the difference between two points. Let's check the pier supply. In V mode, put red on + and black on −.",
+        "Welcome to my rooftop lab! Voltage is the difference between two points. Try V mode with red on + and black on −.",
         loop(),
         (
             Task(
@@ -134,7 +134,7 @@ LABS = (
         ),
     ),
     Lab(
-        "Dock inspector",
+        "Sensor check",
         "A new divider powers a sensor. Check the input and the tap at B. Which resistor takes the bigger share?",
         divider(3000, 1000, hidden=True),
         (
@@ -306,7 +306,7 @@ LABS = (
         ),
     ),
     Lab(
-        "Dock audit",
+        "Power audit",
         "Find how much current the supply delivers to both paths together. Use resistance to predict it, then check the feed.",
         parallel(1000, 2000, gap="+A"),
         (

@@ -3,7 +3,7 @@
 from battery_quest.common.console import INK, MINT, MUTED, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import draw_board
-from battery_quest.island.island_meter import volts
+from battery_quest.island.island_gauges import instrument, measurement
 from battery_quest.island.island_parts import icon
 from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, spark
 
@@ -79,10 +79,8 @@ def draw_flow(g):
         tip = "A voltmeter reads the difference between its probes. The reading stays fixed while we trace this instant."
         if amp:
             tip = "Pin 3 senses the input. Pin 6 drives the load and feeds back to pin 2. This follower keeps the same voltage."
-        probe = g.probes[g.probe_index]
-        center(c, probe.label, (1101, 441), 17, FOAM)
-        value = round(volts(g.reading, g.sample_time), 2) if g.reading is not None else None
-        center(c, "— V" if value is None else f"{value or 0:.2f} V", (1101, 488), 22, MINT)
+        # The trace freezes both displays at the instant the player pressed Check.
+        instrument(c, (956, 417, 290, 108 if g.number == 5 else 64), *measurement(g))
     wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), "Skip animation", g.resolve_check, MINT, INK)
     c.button((940, 712, 322, 51), "Back to wiring", g.stop_check, TILE, WHITE)

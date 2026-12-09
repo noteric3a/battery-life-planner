@@ -102,10 +102,12 @@ def wrap(c, text, box, size=17, color=WHITE, gap=5):
     return y
 
 
-@cache
-def map_image():
-    """Load the first island's background at the campaign map size."""
-    return pg.transform.smoothscale(pg.image.load(ASSETS / "island.png").convert(), MAP.size)
+def pixel_scenery(source, size):
+    """Limit scenery detail to a three-pixel grid without softening the UI over it."""
+    grid = tuple(round(n / 3) for n in size)
+    # Light filtering before pixel sampling preserves highlights on small details.
+    half = pg.transform.smoothscale(source, tuple(2 * n for n in grid))
+    return pg.transform.scale(pg.transform.scale(half, grid), size)
 
 
 @cache
@@ -235,13 +237,11 @@ def stars(c, x, y, r, amount):
 @cache
 def region_image(world):
     """Prepare the map background for a particular world."""
-    if not world:
-        return map_image()
-    original = pg.image.load(ASSETS / "island.png").convert()
-    area = pg.Rect((670, 270, 855, 645) if world == 1 else (0, 0, 880, 664))
-    image = pg.transform.scale(original.subsurface(area), MAP.size)
-    if world == 1:
-        image.fill("#adc9fc", special_flags=pg.BLEND_RGB_MULT)
+    asset = ("island.png", "berry-forest.png", "clockwork-theatre.png")[world]
+    image = pixel_scenery(pg.image.load(ASSETS / asset).convert(), MAP.size)
+    if world:
+        # Keep the trail and unearned stars readable on the brighter new maps.
+        image.fill("#abc3be" if world == 1 else "#c8bdd8", special_flags=pg.BLEND_RGB_MULT)
     return image
 
 
@@ -318,7 +318,7 @@ def ferry(c, action, unlocked, t):
     pg.draw.polygon(c.screen, "#eb9352", [(x + 3, deck - 34), (x + 22, deck - 9), (x + 3, deck - 9)])
     rect = pg.Rect(x - 89, y + 17, 178, 30)
     c.box(rect, DEEP, FOAM)
-    center(c, "Ferry to Logic Lagoon", rect.center, 15, WHITE)
+    center(c, "Ferry to Logic Grove", rect.center, 15, WHITE)
     c.targets.append((pg.Rect(rect.x, y - 40, rect.w, 89), action))
 
 

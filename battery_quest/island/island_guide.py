@@ -1,6 +1,6 @@
 """Free lessons and one-page references for the Signal Island trainer."""
 
-from functools import partial
+from functools import cache, partial
 
 import pygame as pg
 
@@ -9,7 +9,9 @@ from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_circuit import FUNCTIONS
+from battery_quest.island.island_gauges import instrument, scale_bar
 from battery_quest.island.island_parts import pixel_part
+from battery_quest.island.island_parts import resistor as draw_resistor
 from battery_quest.island.island_pulse import CYAN, YELLOW, clock_wave, pulse, resistor_body
 from battery_quest.island.island_route import display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
@@ -47,7 +49,7 @@ TOPICS = (
     (
         "Voltage dividers",
         "Two resistors in series share the voltage. The bottom one gets its fraction of the total resistance. If the resistors are equal, a meter across the bottom one reads half the supply.",
-        "1 kΩ means 1,000 ohms. Try 2 kΩ on the bottom.",
+        "Tap the lower resistor. Watch the voltage at M.",
     ),
     (
         "Parallel resistance",
@@ -623,6 +625,56 @@ def strip_demo(c, demo, phase):
     pg.draw.circle(c.screen, GOLD, point(col, row), 9, 2)
 
 
+@cache
+def vertical_resistor(ohms):
+    """Turn the inventory part so its band colors can be compared with the board."""
+    part = pg.Surface((54, 18), pg.SRCALPHA)
+    draw_resistor(part, ohms)
+    return pg.transform.scale(pg.transform.rotate(part, -90), (25, 66))
+
+
+def divider_demo(c, demo, phase):
+    """Connect the meter across the lower resistor and show its share of the supply."""
+    bottom = 2000 if demo.alternate else 1000
+    voltage = 5 * bottom / (1000 + bottom)
+    tap, ground = (721, 409), (721, 475)
+    # Only the resistor chain carries current. Neither sensing lead gets a pulse.
+    path = [
+        (663, 343),
+        (721, 343),
+        *resistor(721, 376, True),
+        tap,
+        *resistor(721, 442, True),
+        ground,
+        (663, 475),
+    ]
+    pg.draw.lines(c.screen, FOAM, False, path, 3)
+    for y, ohms in ((376, 1000), (442, bottom)):
+        c.screen.blit(vertical_resistor(ohms), (709, y - 33))
+        center(c, f"{ohms // 1000} kΩ", (651, y), 17)
+    hot = pg.Rect(698, 413, 46, 59)
+    pg.draw.rect(c.screen, MINT, hot, 2, border_radius=5)
+    c.targets.append((hot, demo.toggle))
+    center(c, "5 V", (632, 343), 16, SUN)
+    center(c, "0 V", (632, 475), 16, FOAM)
+    center(c, "M", (766, 389), 18, SUN)
+    instrument(c, (834, 351, 265, 116), "M to ground", voltage, f"{voltage:.2f} V", leads_left=True)
+    for start, bends, ink in (
+        (tap, [(779, 409), (797, 391), (853, 391)], "#ff7064"),
+        (ground, [(779, 475), (827, 427), (853, 427)], "#8595b6"),
+    ):
+        pg.draw.lines(c.screen, "#060f1e", False, [start, *bends], 7)
+        pg.draw.lines(c.screen, ink, False, [start, *bends], 4)
+        pg.draw.circle(c.screen, SUN if start == tap else FOAM, start, 5)
+        pg.draw.circle(c.screen, ink, bends[-1], 4)
+    if c.reduced_motion:
+        pulse(c.screen, path[:2], 0, steady=True)
+    else:
+        pulse(c.screen, path, phase, resistors=((2, 10), (12, 20)))
+    share = "2/3" if demo.alternate else "1/2"
+    center(c, f"{share} of the supply voltage", (960, 518), 17, FOAM)
+
+
 def passive_demo(c, demo, n, phase):
     """Choose the strip, loop or measurement example for the current lesson."""
     if n == 0:
@@ -645,42 +697,30 @@ def passive_demo(c, demo, n, phase):
         }
         c.button((592, 496, 183, 44), changes[n][alt], demo.toggle, MINT, INK)
     if n == 5:
-        # The meter senses the center tap without drawing current.
-        points = [
-            (682, 345),
-            (733, 345),
-            *resistor(733, 377, True),
-            (733, 409),
-            *resistor(733, 441, True),
-            (733, 473),
-            (682, 473),
-        ]
-        current_path(c, points, phase, arrow=points[:2], resistors=((2, 10), (12, 20)))
-        center(c, "5 V", (656, 345), 16, SUN)
-        center(c, "0 V", (656, 473), 16, FOAM)
-        center(c, "1 kΩ", (666, 377), 17)
-        center(c, ("1 kΩ", "2 kΩ")[alt], (666, 441), 17)
-        pg.draw.circle(c.screen, SUN, (733, 409), 5)
-        pg.draw.line(c.screen, FOAM, (733, 409), (819, 409), 3)
-        center(c, "M", (838, 409), 17, SUN)
-        center(c, ("5 V × 1,000 / 2,000", "5 V × 2,000 / 3,000")[alt], (963, 408), 17)
-        note = ("Meter reads 2.50 V", "Meter reads 3.33 V")[alt]
-    else:
-        draw_loop(c, n, alt, phase)
-        if n == 1:
-            for x, pin in zip((853, 957), ("AK", "KA")[alt]):
-                center(c, pin, (x, 382), 18, SUN)
-            center(c, ("Forward", "Reversed")[alt], (905, 455), 16, MUTED)
-        elif n == 2:
-            center(c, ("3.2 V / 100 Ω", "3.2 V / (100 + 220) Ω")[alt], (848, 462), 17, SUN)
-        note = {
-            1: ("Lamp on", "Lamp off"),
-            2: ("32 mA", "10 mA"),
-            3: ("Lamp on", "Lamp off"),
-            4: ("Both lamps on", "Only lamp 2 is on"),
-            6: ("680 Ω", "680 Ω / 2 = 340 Ω"),
-        }[n][alt]
-    center(c, note, (945, 517), 17, FOAM)
+        divider_demo(c, demo, phase)
+        return
+    draw_loop(c, n, alt, phase)
+    if n == 1:
+        # The bar marks the cathode. Flip it along with the terminals on the lamp.
+        c.targets.append((pg.Rect(835, 357, 140, 103), demo.toggle))
+        for x, pin in zip((853, 957), ("AK", "KA")[alt]):
+            center(c, pin, (x, 382), 18, SUN)
+        cathode = 905 + (-32 if alt else 32)
+        c.box((cathode - 2, 392, 5, 35), SUN)
+        center(c, ("Forward", "Reversed")[alt], (905, 455), 16, MUTED)
+    if n in (2, 6):
+        if n == 2:
+            total = 100 + 220 * alt
+            value, limit, unit = 3200 // total, 32, "mA"
+            center(c, f"3.2 V / {total} Ω", (848, 462), 17, SUN)
+        else:
+            value, limit, unit = 680 // (1 + alt), 680, "Ω"
+        c.box((799, 490, 303, 56), "#092a31", EDGE)
+        center(c, f"{value} {unit}", (851, 518), 20, MINT)
+        scale_bar(c, (906, 512, 176, 12), value / limit)
+        return
+    states = ("Both lamps on", "Only lamp 2 is on") if n == 4 else ("Lamp on", "Lamp off")
+    center(c, states[alt], (945, 517), 17, FOAM)
 
 
 # These are trainer pin names. No physical package numbering or part ratings apply.

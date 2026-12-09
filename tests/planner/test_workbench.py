@@ -401,9 +401,9 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertTrue(app.settings_open)
         self.click((1130, 607))  # No tutorial click-through.
         self.assertEqual(guide.wire_index, 0)
-        self.click((1180, 560))  # Reduced motion
-        self.click((1180, 469))  # Double speed
-        self.click((1180, 209))  # Component labels
+        self.click((1180, 504))  # Reduced motion
+        self.click((1180, 428))  # Double speed
+        self.click((1180, 200))  # Component labels
         self.key(pg.K_ESCAPE)
         self.assertFalse(app.settings_open)
         app.advance(3)

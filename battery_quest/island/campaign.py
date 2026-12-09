@@ -11,6 +11,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHIT
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_dancer as dancer
+from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.island_art import (
     DEEP,
@@ -35,11 +36,13 @@ from battery_quest.island.island_circuit import SLOTS, Circuit, module_holes, pi
 from battery_quest.island.island_controls import draw_controls
 from battery_quest.island.island_drafts import Drafts
 from battery_quest.island.island_editor import BoardEditor
+from battery_quest.island.island_entry import LevelEntry
+from battery_quest.island.island_gauges import board_meter
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson
 from battery_quest.island.island_hint import HintVisit
 from battery_quest.island.island_lab_view import draw_lab, draw_scope
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
-from battery_quest.island.island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
+from battery_quest.island.island_meter import LIVE, PROBES, Probe, measurement_goal, meter
 from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_route import (
     LAGOON,
@@ -60,11 +63,12 @@ from battery_quest.island.island_table import draw_live_inputs, draw_table
 from battery_quest.island.island_trials import TRIALS, experiment_key, observe, trial_matches
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
+from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.meter_bay import MeterBay
 from battery_quest.sandbox.sandbox import Sandbox
 
-WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
+WORLDS = ("The pier", "Logic Grove", "Clockwork Hall", "Meter Bay")
 
 
 def stop_name(i):
@@ -75,9 +79,9 @@ def stop_name(i):
 
 
 def chapter(i):
-    """Choose the chapter title, distinguishing Memory Point from the rest of Chip Cove."""
+    """Choose the chapter title, distinguishing Memory Stage from the rest of Clockwork Hall."""
     if is_memory(i):
-        return "Memory Point"
+        return "Memory Stage"
     return WORLDS[region(i)]
 
 
@@ -117,10 +121,12 @@ def progress(path):
 class Campaign(BoardEditor):
     """Coordinate progression, circuit editing, guide visits and victory screens."""
 
-    def __init__(self, canvas, output_dir, home):
+    def __init__(self, canvas, output_dir, home, *, settings=None):
         """Load campaign records and open the island map with the shared drawing canvas."""
         super().__init__()
         self.c = canvas
+        self.settings = settings if settings is not None else {}
+        self.entry = None
         self.path = Path(output_dir) / "signal-island.json"
         self.home = home
         self.best = progress(self.path)
@@ -166,17 +172,18 @@ class Campaign(BoardEditor):
         """Use the map's guide while browsing and the level's guide while playing."""
         # Browsing the map can take the player away from their active level.
         area = self.world if self.mode in ("map", "bay") else region(self.number)
-        return dancer.NAME if area == 2 else GUIDE
+        return (GUIDE, elephant.NAME, dancer.NAME, triple_t.NAME)[area]
 
     def portrait(self, x, floor, *, on_map=False):
         """Draw the guide at floor height with the appropriate map or lesson scale."""
-        if self.guide == dancer.NAME:
-            dancer.portrait(self.c, x, floor, 162 if on_map else 150, self.now, right=not on_map)
+        artist = {dancer.NAME: dancer, elephant.NAME: elephant, triple_t.NAME: triple_t}.get(self.guide)
+        if artist:
+            artist.portrait(self.c, x, floor, 162 if on_map else 150, self.now, right=not on_map)
         else:
             shark(self.c, x, floor, 206 if on_map else 190, self.now)
 
     def visit(self, region):
-        """Focus an island and choose a stop on its route."""
+        """Focus a world and choose a stop on its route."""
         self.confirm_restart = False
         self.world = region
         self.c.targets.clear()
@@ -212,7 +219,35 @@ class Campaign(BoardEditor):
             self.confirm_restart = True
             self.c.targets.clear()
             return
-        self.choose(self.focus, restart=True)
+        self.request_entry(self.focus, restart=True)
+
+    def request_entry(self, i, *, restart=False, bay=False):
+        """Preview unlocked destinations without disturbing the current map or victory."""
+        if bay:
+            if i > self.bay.current:
+                self.bay.choose(i)
+                return
+            world, label = 3, f"Lab {i}"
+            level = LABS[i - 1]
+            resume = i in self.bay.drafts.entries or (i == self.bay.number and self.bay.screen != "win")
+            goal = "Continue with your saved readings and probes." if resume else level.tasks[0].goal
+            replay = i in self.bay.best
+            action = partial(self.bay.choose, i)
+        else:
+            if not self.unlocked(i):
+                self.choose(i)
+                return
+            world, label = region(i), stop_name(i)
+            level = ALL_LEVELS[i]
+            goal = level.goal
+            resume = i in self.drafts.boards or (i == self.number and not self.won)
+            replay = i in self.best
+            action = partial(self.choose, i, restart=restart)
+        verb = "Resume" if resume else "Replay" if replay else "Enter"
+        self.entry = LevelEntry(self, world, label, level.title, goal, action, verb)
+        # Restart already requires a separate, explicit discard confirmation.
+        if restart or not self.settings.get("confirm_entry", True):
+            self.entry.accept()
 
     def choose(self, i, *, restart=False):
         """Resume an unlocked stop or start its introduction and lesson."""
@@ -624,6 +659,9 @@ class Campaign(BoardEditor):
 
     def advance(self, seconds):
         """Route elapsed time to the active hint, free build or campaign animation."""
+        if self.entry:
+            self.entry.advance(seconds)
+            return
         if self.hint_visit:
             self.advance_hint(seconds)
             return
@@ -697,6 +735,9 @@ class Campaign(BoardEditor):
 
     def event(self, event):
         """Dispatch player input and autosave changes to unfinished levels."""
+        if self.entry:
+            self.entry.event(event)
+            return
         if self.hint_visit:
             self.hint_visit.event(event)
             self.advance_hint(0)
@@ -813,6 +854,8 @@ class Campaign(BoardEditor):
                 draw_confirmation(self)
             else:
                 draw_table(self)
+        if self.entry:
+            self.entry.draw()
         self.c.draw_feedback()
 
     @property
@@ -858,13 +901,13 @@ class Campaign(BoardEditor):
         self.visit(3)
 
     def next_destination(self):
-        """Offer a route out of a completed island while keeping every stop replayable."""
+        """Offer a route out of a completed world while keeping every stop replayable."""
         if self.current not in self.best:
             n = self.current
             area = chapter(n)
             intro = f"The crew is waiting! Let's pick up the story at level {display_number(n)}."
             if n == 0:
-                intro = "You mastered the instruments! Meet me at the dock to build your first circuit."
+                intro = "You mastered the instruments! Meet Tralalero at the dock to build your first circuit."
         elif (n := self.next_pier_lab()) is not None:
             area = "Bonus labs"
             intro = "The ferry made it home! Back at the pier, the crew has a few more circuits to repair."
@@ -894,7 +937,7 @@ class Campaign(BoardEditor):
             )
         verb = "Resume" if n in self.drafts.boards else "Play"
         label = f"{verb} {stop_name(n).lower()}   >"
-        return intro, area, ALL_LEVELS[n].title, ALL_LEVELS[n].goal, label, partial(self.choose, n)
+        return intro, area, ALL_LEVELS[n].title, ALL_LEVELS[n].goal, label, partial(self.request_entry, n)
 
     def draw_destination(self, replay, replay_action):
         """Show the recommended next destination and an option to replay."""
@@ -910,7 +953,7 @@ class Campaign(BoardEditor):
         center(c, "Choose any stop to play it again.", (1113, 760), 14, FOAM)
 
     def draw_map(self):
-        """Paint the selected island, progress markers and available travel actions."""
+        """Paint the selected world, progress markers and available travel actions."""
         c = self.c
         if self.sandbox and self.sandbox.unsaved_edits:
             c.button((18, 14, 316, 40), "Sandbox unsaved   ·   Retry save", self.retry_progress, SUN, INK)
@@ -935,7 +978,7 @@ class Campaign(BoardEditor):
         score, total = (self.bay.best, self.bay.total) if self.world == 3 else (self.best, TOTAL_STARS)
         star(c.screen, 1067, 34, 11, 1)
         center(c, f"{sum(score.values()):g} / {total}", (1122, 34), 15)
-        c.button((1172, 14, 85, 40), "Home", self.home)
+        c.button((1168, 14, 57, 40), "Home", self.home)
         if self.world == 3:
             self.bay.draw_map()
             return
@@ -946,7 +989,7 @@ class Campaign(BoardEditor):
             if i in self.drafts.boards and self.unlocked(i):
                 pg.draw.circle(c.screen, DEEP, (x + 19, y + 17), 10)
                 pg.draw.polygon(c.screen, MINT, ((x + 16, y + 12), (x + 16, y + 22), (x + 24, y + 17)))
-            c.targets.append((pg.Rect(x - 70, y - 50, 140, 105), partial(self.choose, i)))
+            c.targets.append((pg.Rect(x - 70, y - 50, 140, 105), partial(self.request_entry, i)))
         if self.world == 0:
             ferry(c, partial(self.visit, 1), self.unlocked(LAGOON[0]), self.now)
         c.box((946, 70, 334, 714), SEA, EDGE)
@@ -955,14 +998,14 @@ class Campaign(BoardEditor):
         i = self.focus
         resume = i in self.drafts.boards or (i == self.number and not self.won)
         if i == route[-1] and i in self.best and not resume and not self.confirm_restart:
-            self.draw_destination(f"Replay {stop_name(i).lower()}", partial(self.choose, i))
+            self.draw_destination(f"Replay {stop_name(i).lower()}", partial(self.request_entry, i))
             return
         intro = f"I'm {GUIDE}. Let's bring the lighthouse back to life! Start at the dock and follow the trail up the island."
         if self.current or self.world:
             intro = (
-                "Take the ferry to Logic Lagoon after stop 6, or follow the gold trail for five extra labs. The lab drawings are free.",
-                "Welcome to Logic Lagoon! Try each gate with me before you wire it. Start with one button, then learn how to combine signals and steer two lights.",
-                "Welcome to Chip Cove! I'll show you how a chip follows your lead. Then we'll teach the lighthouse a four-step dance.",
+                "Take the ferry to Logic Grove after stop 6, or follow the gold trail for five extra labs. The lab drawings are free.",
+                "Welcome to my strawberry grove! Start with one button. Then we’ll use logic gates to steer the lights along the trail.",
+                "Welcome to Clockwork Hall! Let’s make a chip follow your lead. Then we’ll teach the lighthouse a four-step dance.",
             )[self.world]
         if self.world == 1:
             if i in LAGOON[15:]:
@@ -1009,11 +1052,11 @@ class Campaign(BoardEditor):
             label = ("Replay " if i in self.best else "Play ") + stop_name(i).lower()
             if resume:
                 label = "Resume build"
-            c.button((970, 624, 287, 49), label, partial(self.choose, i), MINT, INK)
+            c.button((970, 624, 287, 49), label, partial(self.request_entry, i), MINT, INK)
             if i in self.drafts.boards:
                 c.button((970, 691, 287, 44), "Start over", self.restart)
             elif self.current:
-                c.button((970, 691, 287, 44), "Replay tutorial", partial(self.choose, 0))
+                c.button((970, 691, 287, 44), "Replay tutorial", partial(self.request_entry, 0))
         if self.drafts.error:
             center(c, "Autosave failed. Builds are in memory.", (1113, 760), 14, RED)
         elif self.drafts.boards:
@@ -1089,7 +1132,7 @@ class Campaign(BoardEditor):
                 target,
                 self.time - since,
                 self.view.cursor,
-                gesture=dancer.point_at if self.guide == dancer.NAME else None,
+                gesture={dancer.NAME: dancer.point_at, elephant.NAME: elephant.point_at}.get(self.guide),
             )
 
     def draw_tools(self, step, hover_target):
@@ -1097,12 +1140,12 @@ class Campaign(BoardEditor):
         self.draw_toolbar(hover_target)
         c = self.c
         c.box((18, 723, 905, 51), SEA, EDGE)
-        is_dancer = self.guide == dancer.NAME
+        artist = {dancer.NAME: dancer, elephant.NAME: elephant}.get(self.guide)
         if self.hints:
             c.button((25, 730, 31, 34), "<", lambda: self.review(-1))
             c.button((879, 730, 31, 34), ">", lambda: self.review(1))
-        elif is_dancer:
-            image = dancer.sprite(dancer.IDLE, 44)
+        elif artist:
+            image = artist.sprite(artist.IDLE, 36 if artist is elephant else 44)
             c.screen.blit(image, image.get_rect(center=(41, 748)))
         if self.shown_hint and not self.indication:
             label = f"Tip {self.shown_hint}"
@@ -1111,11 +1154,11 @@ class Campaign(BoardEditor):
             center(c, label, (115, 748), 15, SUN, True)
         else:
             for line, name in enumerate(self.guide.split()):
-                center(c, name, (118 if is_dancer else 108, 738 + 20 * line), 15, SUN, True)
+                center(c, name, (118 if artist else 108, 738 + 20 * line), 15, SUN, True)
         text = step.tip if step else self.speech()
         if self.indication:
             text = self.indication[2]
-        left = 184 if is_dancer else 164
+        left = 184 if artist else 164
         wrap(c, text, (left, 727, 871 - left, 43), 15, WHITE, 2)
 
     def clear(self):
@@ -1156,21 +1199,12 @@ class Campaign(BoardEditor):
                     center(c, "Place the switch on the board.", (1101, 563), 16, FOAM)
             elif self.number == 5 or is_lab(self.number):
                 if self.tips is not None:
-                    text = ("Red probe first", "Black probe next", "Red minus black")[len(self.tips)]
-                    center(c, text, (1101, 527), 16, FOAM)
-                    reading = readout(self.manual_reading, self.now, reduced_motion=c.reduced_motion)
-                    fault = len(self.tips) == 2 and self.manual_reading is None
-                    if fault:
-                        reading = "Short circuit" if self.circuit.short else "Floating contact"
-                    center(c, reading, (1101, 560), 18, RED if fault else MINT)
+                    board_meter(self)
                     needs_scope = "W" in self.level.pins and not self.circuit.error and not self.ready
                     colors = (MINT, INK) if needs_scope else (TILE, WHITE)
                     c.button((956, 585, 290, 36), "Return to lab meter", self.toggle_meter, *colors)
                 elif "M" in self.level.pins:
-                    view = self.probes[self.probe_index]
-                    center(c, view.label, (1101, 527), 16, FOAM)
-                    value = readout(self.reading, self.now, view, reduced_motion=c.reduced_motion)
-                    center(c, value, (1101, 560), 19, MINT)
+                    board_meter(self)
                     if len(self.probes) > 1:
                         next_view = self.probes[self.next_probe_index]
                         active = not self.circuit.error and not self.ready
@@ -1298,17 +1332,17 @@ class Campaign(BoardEditor):
             self,
             f"{stop_name(self.number)}  /  {self.level.title}",
             note,
-            dancer_on_pier=self.guide == dancer.NAME,
+            guide=self.guide,
         )
         victory_button(c, 356, "Map", self.show_map)
-        victory_button(c, 509, "Replay", partial(self.choose, self.number))
+        victory_button(c, 509, "Replay", partial(self.request_entry, self.number))
         if final:
             caption, action = "Finish adventure", partial(self.tell, self.show_map, "finale")
         elif following is None:
             caption, action = "Back to the pier", self.show_map
         else:
             caption = f"{'Lab' if is_lab(following) else 'Level'} {display_number(following)}    >"
-            action = partial(self.choose, following)
+            action = partial(self.request_entry, following)
         if self.number == 5:
             c.button((362, 650, 555, 30), "Try Sandbox   >", self.open_sandbox)
         elif self.number == 6:
@@ -1321,7 +1355,7 @@ class Campaign(BoardEditor):
             c.button(
                 (362, 650, 555, 30),
                 bonus,
-                partial(self.choose, lab or FIRST_LAB),
+                partial(self.request_entry, lab or FIRST_LAB),
             )
         victory_button(c, 662, caption, action, primary=True)
         # Buttons stay live throughout the reveal. A click elsewhere skips the animation.

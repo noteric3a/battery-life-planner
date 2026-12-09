@@ -5,6 +5,7 @@ from functools import cache
 import pygame as pg
 
 from battery_quest.common.console import font
+from battery_quest.island.island_gauges import live_face
 from battery_quest.workbench.bench_view import BAND_COLORS, resistor_bands
 
 DARK, STEEL, SHINE, BRASS = "#101d30", "#8496aa", "#e1ebef", "#f7c36c"
@@ -240,4 +241,5 @@ def icon_state(g, m):
 
 def icon(g, m, scale=1):
     """Return the scaled component sprite for the current board state."""
-    return pixel_part(m, icon_state(g, m), scale)
+    image = pixel_part(m, icon_state(g, m), scale)
+    return live_face(g, image) if m.label == "Meter" and scale == 2 else image
