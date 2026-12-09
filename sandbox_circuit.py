@@ -9,6 +9,7 @@ from island_circuit import Circuit
 from island_levels import Lesson, Module, button, led, part, resistance, switch
 from island_meter import dc_sources, led_branches
 from sandbox_dc import solve_lamps
+from wiring import Connections, strip
 
 CATALOG = {
     "red": led("A K"),
@@ -160,6 +161,14 @@ class SandboxCircuit(Circuit):
             seen.add(node)
             if self.pin_counts[node] == 1:
                 return pin
+            if self.branch_pins(node) == 1:
+                # A closed switch merges its two contacts in the simulation.
+                # Follow just the jumpers to see which side has no connection.
+                jumpers = Connections()
+                for a, b in self.wires:
+                    jumpers.join(strip(a), strip(b))
+                wired = jumpers.root(strip(self.pins[pin]))
+                return next((p for p in switch.pins if jumpers.root(strip(self.pins[p])) != wired), pin)
             if node in self.sources or self.branch_pins(node) != 2:
                 break
             # Cross the next resistor, never the one we arrived through.

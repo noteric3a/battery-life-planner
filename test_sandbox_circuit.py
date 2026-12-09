@@ -39,6 +39,19 @@ class SandboxChecks(unittest.TestCase):
                     self.assertIn(advice, note)
                     self.assertIsNone(c.fault_hole)
 
+    def test_closed_switch_marks_the_free_contact_even_when_its_other_side_is_wired(self):
+        for first, last in (("S1", "S2"), ("S2", "S1")):
+            for alt in (True, False):
+                for path, rail in (("+ A1, K1 R1, T1", "-"), ("K1 -, A1 R1, T1", "+")):
+                    plan = f"{path} {first}"
+                    circuit = board("r330 red switch", plan, alternate=alt)
+                    self.assertEqual(circuit.open_led_end()[0], last)
+                    opened = board("r330 red switch", plan, alternate=alt, switch_open=True)
+                    self.assertIsNone(opened.open_led_end())
+                    repaired = board("r330 red switch", f"{plan}, {last} {rail}", alternate=alt)
+                    self.assertEqual(repaired.lit, {"A1"})
+                    self.assertIsNone(repaired.open_led_end())
+
     def test_spare_lamps_open_switches_and_active_low_leds_need_no_repair(self):
         for keys, plan in (
             ("red blue r330", "+ R1, T1 A1, K1 -"),
