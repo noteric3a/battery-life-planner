@@ -115,6 +115,7 @@ class Sandbox(BoardEditor):
         """Restore the autosave or start blank while protecting an unreadable save."""
         super().__init__()
         self.c, self.path, self.leave = canvas, path, leave
+        self.back_label = "< Map"
         self.mode = "play"
         self.time = 0
         self.recent_path = path.with_name("sandbox-recent.json")
@@ -712,10 +713,10 @@ class Sandbox(BoardEditor):
         flowing = self.mode == "flow"
         c.button(
             (18, 16, 98, 40),
-            "< Map" if not flowing else "Stop",
+            self.back_label if not flowing else "Stop",
             self.exit if not flowing else self.stop_check,
         )
-        c.text("SANDBOX", 136, 13, 21, SUN, True)
+        c.text("LOGIC BOARD" if self.back_label == "< Sandbox" else "SANDBOX", 136, 13, 16, SUN, True)
         status, color = ("Free play", FOAM) if self.empty else ("Autosaved", MINT)
         if self.save_error:
             status, color = "Unsaved", RED
