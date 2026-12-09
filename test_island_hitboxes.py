@@ -4,9 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from campaign import Campaign
-from island_board import block, part_at, point, wire_at
+from island_board import block, part_at, point, target_at, wire_at, wire_path
 from sandbox import Sandbox
 from wiring import hole
 
@@ -60,3 +61,42 @@ class BoardHitTests(unittest.TestCase):
             game.handle_board(point(game.pins[pin]), 1)
             self.assertEqual(game.start, game.pins[pin])
             game.reset_tools()
+
+    @patch("pygame.key.get_mods", return_value=0)
+    def test_stacked_badges_follow_and_remove_the_visible_wire(self, _mods):
+        game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
+        common = hole(0, 3, 0)
+        for page in (1, 2):
+            game.set_page(page)
+            game.connect(common)
+            game.connect(hole(page, 20, 1))
+        first, second = game.wires
+        badge = wire_path(first, 0)[-1]
+        self.assertEqual(badge, wire_path(second, 0)[-1])
+        game.set_page(1)
+        other_end = wire_path(first, 1)[-1]
+        game.handle_board(other_end, 1)
+        self.assertEqual((game.page, game.selected), (0, first))
+        self.assertEqual(target_at(game, badge), (None, first))
+        game.handle_board(badge, 1)
+        self.assertEqual((game.page, game.selected), (1, first))
+        game.handle_board(other_end, 1)
+        game.handle_board(badge, 3)
+        self.assertEqual(list(game.wires), [second])
+
+    def test_marked_jumper_takes_precedence_over_a_selected_badge(self):
+        game = Campaign(self.canvas, self.folder, None)
+        game.begin(1)
+        common = hole(0, 3, 0)
+        for page in (1, 2):
+            game.set_page(page)
+            game.connect(common)
+            game.connect(hole(page, 20, 1))
+        first, second = game.wires
+        game.selected = second
+        game.alert = True
+        game.indicate(common, "Remove this wire.", wire=first)
+        badge = wire_path(first, 0)[-1]
+        self.assertEqual(wire_at(game, badge), first)
+        game.handle_board(badge, 3)
+        self.assertEqual(list(game.wires), [second])

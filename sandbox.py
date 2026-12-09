@@ -76,10 +76,10 @@ EXAMPLES = {
 
 class Sandbox(BoardEditor):
     def __init__(self, canvas, path, leave):
+        super().__init__()
         self.c, self.path, self.leave = canvas, path, leave
         self.mode = "play"
         self.time = 0
-        self.pointer = (-1, -1)
         self.past, self.future = [], []
         self.ink = "Auto"
         self.reset_tools()
@@ -102,6 +102,7 @@ class Sandbox(BoardEditor):
         self.saved = self.snapshot()
 
     def blank(self):
+        self.view.reset()
         self.keys, self.ids, self.slots = [], [], []
         self.wires, self.bits = {}, {}
         self.pages, self.page = 1, 0
@@ -454,23 +455,23 @@ class Sandbox(BoardEditor):
         if not self.accept_event(event):
             return
         if event.type == pg.MOUSEMOTION:
-            self.pointer = event.pos
             return
         if event.type == pg.KEYDOWN:
             if event.key == pg.K_ESCAPE:
                 self.back()
             elif self.mode == "flow" and event.key in (pg.K_SPACE, pg.K_RETURN):
                 self.resolve_check()
+            elif self.mode == "play" and event.key == pg.K_F1:
+                self.open_panel("controls")
             elif self.mode == "play":
                 self.edit_key(event)
             elif self.mode == "controls" and event.key == pg.K_RETURN:
                 self.back()
         elif event.type == pg.MOUSEBUTTONUP and event.button == 1 and self.mode == "play" and self.drag:
-            self.drop_part(event)
+            self.drop_part()
         elif event.type == pg.MOUSEBUTTONDOWN:
-            self.pointer = event.pos
             if self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
-                self.handle_board(event.pos, event.button)
+                self.handle_board(self.pointer, event.button)
             elif event.button == 1:
                 self.c.hit(event.pos)
         else:
@@ -607,16 +608,19 @@ class Sandbox(BoardEditor):
             note, 327, 739, 16, RED if self.circuit.short or self.circuit.bare_leds else WHITE, width=578
         )
         draw_library(self)
+        if not flowing:
+            self.view.draw(c.screen)
         if playing and self.indication:
             target, since, _ = self.indication
-            point_out(c, target, self.time - since, self.pointer)
+            if self.view.crop.collidepoint(target):
+                point_out(c, self.view.screen(target), self.time - since, self.view.cursor)
         if playing and self.drag and self.moving is not None and self.pointer != self.drag:
             image = (
                 pixel_part(CATALOG[self.pending], scale=2)
                 if self.pending
                 else icon(self, self.level.modules[self.moving], 2)
             )
-            c.screen.blit(image, image.get_rect(center=self.pointer))
+            c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode in ("examples", "reset"):
             self.draw_panel()
         elif self.mode == "truth":

@@ -1,4 +1,4 @@
-"""Free, illustrated reference for the pier's breadboard controls."""
+"""Illustrated controls for the campaign and Sandbox breadboards."""
 
 import pygame as pg
 
@@ -66,35 +66,47 @@ def draw_controls(g, *, sandbox_resistor=None):
     c.box((76, 46, 1128, 692), SEA, FOAM)
     c.box((77, 47, 1126, 6), MINT)
     c.text("Breadboard controls", 110, 83, 23, SUN, True)
+    c.text("F1 opens this guide on the board.", 619, 83, 16, FOAM)
     c.button((967, 70, 202, 46), "Back to board   >", g.back, MINT, INK)
     example(c, sandbox_resistor or next(m for m in g.level.modules if m.ohms))
     sections = (
         (
-            "Add a component",
-            "The Parts library is on the right. Click a part, then a green slot, or drag the part straight into a slot.",
-        ),
-        (
-            "Move or return a part",
-            "Drag the part’s body to move it. Right-click the body to send it back to the library. Wires stay in their original holes.",
+            "Place and move parts",
+            "Click a part in the library, then a green slot. Drag the body to move it or right-click to return it. Wires stay in their holes.",
         ),
         (
             "Connect two points",
-            "Board 1’s top rails supply power. Click two pins or holes to wire them. The red wire reaches R1 through another hole in its strip. Hover to trace a connection.",
+            "Click two pins or holes to wire them. The red wire reaches R1 through a hole in the same strip. Hover to trace a connection.",
         ),
         (
-            "Edit and check",
-            "Pick a color before wiring, or click a wire to recolor it. Right-click a wire to remove it. Esc cancels a selection. Undo reverses an edit. Run your circuit to trace the wiring and find faults.",
+            "Edit a wire",
+            "Click a wire or click its two ends again. Pick a color or choose Remove wire. Esc brings back the zoom buttons. Undo reverses an edit.",
+        ),
+        (
+            "Look closer",
+            "Scroll to zoom. Drag with the middle mouse button or hold Space and drag to pan. Click Fit below the board to see it all.",
+        ),
+        (
+            "Connect boards",
+            "Only board 1’s top rails supply power. Add a board with + by the arrows. Start a wire, switch boards, then click the other end.",
         ),
     )
     for i, (title, text) in enumerate(sections):
-        y = 149 + 119 * i
+        y = 145 + 99 * i
         c.text(title, 619, y, 16, MINT, True)
-        wrap(c, text, (619, y + 31, 549, 86), 17, WHITE, 4)
+        wrap(c, text, (619, y + 25, 549, 67), 17, WHITE, 3)
     c.box((110, 646, 1059, 67), DEEP, EDGE)
-    if sandbox_resistor:
+    if sandbox_resistor or not g.number:
+        note = (
+            "Sandbox saves your build automatically. Use Live inputs to open the switch or toggle a button. "
+            "Run circuit shows how your signals travel. Try an example and edit it freely."
+            if sandbox_resistor
+            else "The tutorial is for practice. Follow the gold rings to connect the resistor and LED. "
+            "Choose Check circuit to trace the current and see what to fix. No stars are at stake."
+        )
         wrap(
             c,
-            "Sandbox saves your build automatically. Use Live inputs to open the switch or toggle a button. Run circuit shows how your signals travel. Try an example and edit it freely.",
+            note,
             (134, 656, 1010, 49),
             17,
             FOAM,
@@ -104,7 +116,7 @@ def draw_controls(g, *, sandbox_resistor=None):
     stars(c, 183, 678, 18, 3)
     wrap(
         c,
-        "Circuit checks are free. The shortest solution finishes automatically. Extra wires cost half a star in total. Each hint costs one star. You always earn at least one star for finishing.",
+        "Check circuit is free. A solution with the fewest wires finishes automatically. Extra wires cost half a star in total. Each hint costs one star. You earn at least one star for finishing.",
         (266, 656, 880, 49),
         17,
         FOAM,

@@ -140,17 +140,17 @@ def badge_at(wire, page, pos):
     return pg.Vector2(pos).distance_squared_to(wire_path(wire, page)[-1]) <= 9**2
 
 
-def paths(game):
-    return {w: wire_path(w, game.page) for w in game.wires if game.page in (w[0][1], w[1][1])}
+def paths(game, hovered=None):
+    """Keep drawing and picking in the same order, including shared badges."""
+    visible = {w: wire_path(w, game.page) for w in game.wires if game.page in (w[0][1], w[1][1])}
+    for wire in (hovered, game.selected, game.wire_marker):
+        if wire in visible:
+            visible[wire] = visible.pop(wire)
+    return visible
 
 
 def wire_at(game, pos):
     visible = paths(game)
-    # A diagnosed jumper is drawn on top, even if the player added other
-    # wires later. Right-clicking the outline must lift that same jumper.
-    marker = game.wire_marker
-    if marker in visible:
-        visible[marker] = visible.pop(marker)
     for w in reversed(visible):
         path = visible[w]
         if badge_at(w, game.page, pos) or any(near_segment(pos, a, b) for a, b in pairwise(path)):
@@ -343,14 +343,17 @@ def draw_wires(g, hovered, traced):
     flow = g.flow if g.mode == "flow" else None
     marked = g.wire_marker
 
-    def priority(item):
+    def flow_stage(item):
         wire = item[0]
-        if flow and wire in flow.wires:
+        if wire in flow.wires:
             stage = flow.wires[wire][1]
             return stage + 1 if g.flow_phase >= stage else 0
-        return 2 if wire == marked else int(wire in (hovered, g.selected))
+        return 0
 
-    for w, path in sorted(paths(g).items(), key=priority):
+    visible = paths(g, hovered).items()
+    if flow:
+        visible = sorted(visible, key=flow_stage)
+    for w, path in visible:
         col = wire_color(g, w)
         active = w in (g.selected, hovered)
         connected = g.circuit.net(w[0]) in traced
@@ -453,6 +456,3 @@ def inventory(g):
                 c.text(f"B{slot // SLOTS + 1}", rect.right - 34, rect.y + 30, 14, MINT)
     if not small:
         c.text("Right-click a part to put it back.", 955, 367, 15, FOAM)
-    if g.drag and g.moving is not None and g.pointer != g.drag:
-        image = icon(g, g.level.modules[g.moving], 2)
-        c.screen.blit(image, image.get_rect(center=g.pointer))

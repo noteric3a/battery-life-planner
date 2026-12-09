@@ -99,6 +99,7 @@ def progress(path):
 
 class Campaign(BoardEditor):
     def __init__(self, canvas, output_dir, home):
+        super().__init__()
         self.c = canvas
         self.path = Path(output_dir) / "signal-island.json"
         self.home = home
@@ -106,7 +107,6 @@ class Campaign(BoardEditor):
         self.drafts = Drafts(self.path.with_name("signal-drafts.json"))
         self.save_error = ""
         self.time = 0
-        self.pointer = (-1, -1)
         self.ink = "Auto"
         self.number = None
         self.bay = MeterBay(self)
@@ -203,6 +203,7 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def begin(self, i):
+        self.view.reset()
         self.c.targets.clear()
         self.number = i
         self.level = ALL_LEVELS[i]
@@ -619,8 +620,7 @@ class Campaign(BoardEditor):
             self.bay.event(event)
             return
         if event.type == pg.MOUSEMOTION:
-            self.pointer = event.pos
-            if self.mode == "play" and self.dock and self.dock.inspect(event.pos):
+            if self.mode == "play" and self.dock and self.dock.inspect(self.pointer):
                 self.drafts.save(self)
             return
         if event.type == pg.KEYDOWN:
@@ -637,15 +637,16 @@ class Campaign(BoardEditor):
                 self.mode in ("lesson", "sheet", "controls") and event.key == pg.K_RETURN
             ):
                 self.back()
+            elif self.mode == "play" and event.key == pg.K_F1:
+                self.controls()
             elif self.mode == "play":
                 self.edit_key(event)
             return
         if event.type == pg.MOUSEBUTTONUP and event.button == 1 and self.mode == "play" and self.drag:
-            self.drop_part(event)
+            self.drop_part()
             return
         if event.type != pg.MOUSEBUTTONDOWN:
             return
-        self.pointer = event.pos
         if (
             self.mode == "play"
             and event.button in (1, 3)
@@ -656,7 +657,7 @@ class Campaign(BoardEditor):
             else:
                 self.pick_part(i)
         elif self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
-            self.handle_board(event.pos, event.button)
+            self.handle_board(self.pointer, event.button)
         elif event.button == 1:
             self.c.hit(event.pos)
 
@@ -817,6 +818,8 @@ class Campaign(BoardEditor):
         c.button((618, 16, 148, 40), "Lab drawing" if lab else "Lesson", self.teach)
         if i <= 6 and "M" not in self.level.pins:
             c.button((776, 16, 147, 40), "Controls", self.controls, FOAM, INK)
+        else:
+            c.button((448, 16, 42, 40), "?", self.controls, FOAM, INK)
         if self.level.inputs:
             c.button((776, 16, 147, 40), "Mini datasheet", self.datasheet, FOAM, INK)
         if "M" in self.level.pins:
@@ -856,13 +859,21 @@ class Campaign(BoardEditor):
             draw_coach(self, step)
         if "W" in self.level.pins:
             draw_scope(self)
+        self.view.draw(c.screen)
+        if self.drag and self.moving is not None and self.pointer != self.drag:
+            image = board.icon(self, self.level.modules[self.moving], 2)
+            c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode == "play" and self.indication:
             target, since, _ = self.indication
+            if board.BOARD.collidepoint(target):
+                if not self.view.crop.collidepoint(target):
+                    return
+                target = self.view.screen(target)
             point_out(
                 c,
                 target,
                 self.time - since,
-                self.pointer,
+                self.view.cursor,
                 gesture=dancer.point_at if self.guide == dancer.NAME else None,
             )
 

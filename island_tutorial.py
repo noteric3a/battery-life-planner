@@ -267,7 +267,15 @@ def draw_objective(g, step):
         action = (
             "Follow my fin and read the tip below the board. Click the empty board edge to dismiss the tip."
         )
-    wrap(c, action, (187, 88, 714, 51), 18)
+    width = 714
+    if step.pin and g.view.crop != board.BOARD:
+        target = board.point(g.pins[step.pin])
+        if not g.view.crop.inflate(-24, -24).collidepoint(target):
+            # Move the camera only on request. Keep an unfinished wire attached.
+            label = {"-": "− rail", "+": "+ rail"}.get(step.pin, step.pin)
+            c.button((777, 91, 130, 40), f"Find {label}", lambda: g.view.reveal(target), MINT, DEEP)
+            width = 579
+    wrap(c, action, (187, 88, width, 51), 18)
 
 
 def draw_coach(g, step):

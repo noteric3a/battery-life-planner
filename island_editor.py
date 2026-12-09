@@ -5,24 +5,36 @@ from functools import partial
 import pygame as pg
 
 import island_board as board
-from console import INK, MINT, RED, WHITE, palette
-from island_art import EDGE, FOAM, SEA, center
+from console import INK, MINT, RED, WHITE, font, palette
+from island_art import EDGE, FOAM, SEA, center, wrap
 from island_check import follow_page
 from island_circuit import SLOTS
 from island_flow import trace
+from island_view import BoardView
 from wiring import normalized_wire, strip
 
 
 class BoardEditor:
     drawn_mode = None
 
+    def __init__(self):
+        self.view = BoardView()
+        self.pointer = (-1, -1)
+
     def accept_event(self, event):
         """Ignore clicks through a closing dialog and abandon interrupted drags."""
         if event.type == pg.MOUSEBUTTONDOWN and self.mode != self.drawn_mode:
             return False
-        if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
-            self.pointer = (-1, -1)
-        if self.mode != "play" or self.drag is None:
+        if self.mode != "play":
+            self.view.release()
+            if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):
+                self.pointer = event.pos
+            return True
+        handled = self.view.event(event, self.drag is not None)
+        self.pointer = self.view.pointer()
+        if handled:
+            return False
+        if self.drag is None:
             return True
         # A release outside the window can be lost. A click-to-place
         # selection has no physical drag and survives moving the mouse.
@@ -69,6 +81,8 @@ class BoardEditor:
         if page == self.pages:
             self.record()
             self.pages += 1
+        if page != self.page:
+            self.view.reset()
         self.page = page
         self.drag = self.selected = None
         self.message = (
@@ -116,6 +130,7 @@ class BoardEditor:
         self.marked_wire = wire
         if h is not None:
             self.page = h[1]
+            self.view.reveal(board.point(h))
             self.indication = (board.point(h), self.time, f"{board.address(h)}   •   {advice}")
         elif self.installing:
             target = board.icon_position(self, self.slots.index(None))
@@ -288,6 +303,11 @@ class BoardEditor:
             return f"Signal {self.live.levels[pin]}"
         return ""
 
+    @staticmethod
+    def pin_names(names):
+        listed = " · ".join(names[:8])
+        return f"{listed} and {len(names) - 8} more" if len(names) > 8 else listed
+
     def draw_toolbar(self, hover_target):
         c = self.c
         c.button((18, 625, 76, 35), "Undo", self.history)
@@ -317,13 +337,15 @@ class BoardEditor:
             status = self.message
         if self.start:
             status = f"From {board.address(self.start)}    •    Click the second hole. Esc cancels. Use < or > to cross boards."
+            if self.view.crop != board.BOARD:
+                status = f"From {board.address(self.start)}    •    Middle-drag to pan or click Fit. Then pick the other end."
         if self.selected:
             status = "Wire selected. Choose a color, press Delete to remove it or Esc to deselect."
             if self.selected[0][1] != self.selected[1][1]:
                 here = next(h for h in self.selected if h[1] == self.page)
                 status = f"Selected at {board.address(here)}. Click its number to follow the wire. Esc deselects."
         if self.moving is not None:
-            status = "Choose a green slot. Jumpers stay in their holes. Right-click the board or press Esc to cancel."
+            status = "Choose a green slot. Wires stay put. Right-click the board or press Esc to cancel."
         if self.alert and self.message:
             status = self.message
         if self.installing and not (self.message or self.start or self.selected or self.moving is not None):
@@ -340,7 +362,7 @@ class BoardEditor:
                 else:
                     status = board.address(h)
                 status += "    •    " + (
-                    "   ·   ".join(names) or ("No pins connected" if wire else "Free strip")
+                    self.pin_names(names) or ("No pins connected" if wire else "Free strip")
                 )
                 if names and (reading := self.pin_readout(names[0])):
                     status += f"    •    {reading}"
@@ -357,11 +379,11 @@ class BoardEditor:
             prompt = (
                 "Click a hole for the red probe.",
                 "Now click a hole for the black probe.",
-                "Click another hole to start a new reading.",
+                "Click a hole to measure again.",
             )[len(self.tips)]
             if hover_target[0]:
                 h = hover_target[0]
-                names = " · ".join(self.circuit.probe(h)) or "Free strip"
+                names = self.pin_names(self.circuit.probe(h)) or "Free strip"
                 status = f"{prompt}    •    {board.address(h)}    •    {names}"
             elif self.tips:
                 positions = (f"{name}  {board.address(h)}" for name, h in zip(("Red", "Black"), self.tips))
@@ -369,11 +391,23 @@ class BoardEditor:
             else:
                 status = prompt + "    •    Esc returns to wiring."
         c.box((18, 675, 905, 40), SEA, EDGE)
-        width = 878
-        if self.wire_marker:
-            c.button((724, 679, 194, 30), "Remove marked wire", partial(self.remove, self.wire_marker))
+        width = 704
+        if self.wire_marker or self.selected:
+            label = "Remove marked wire" if self.wire_marker else "Remove wire"
+            c.button((724, 679, 194, 30), label, partial(self.remove, self.wire_marker or self.selected))
             width = 684
-        c.text(status, 32, 685, 16, RED if self.alert else WHITE, width=width)
+        else:
+            self.view.controls(c)
+            if not self.alert and pg.Rect(745, 680, 172, 29).collidepoint(self.pointer):
+                status = "Scroll to zoom. Drag with the middle button or Space to pan. Fit resets the view."
+        color = RED if self.alert else WHITE
+        if font(16).size(status)[0] > width:
+            status = status.replace("    •    ", "  •  ")
+        if font(14).size(status)[0] > width:
+            wrap(c, status, (32, 677, width, 36), 14, color, 0)
+        else:
+            size = 16 if font(16).size(status)[0] <= width else 14
+            c.text(status, 32, 685, size, color, width=width)
 
     def edit_key(self, event):
         if event.key == pg.K_z and event.mod & (pg.KMOD_CTRL | pg.KMOD_GUI):
@@ -386,10 +420,9 @@ class BoardEditor:
         elif event.key == pg.K_RETURN:
             self.check()
 
-    def drop_part(self, event):
-        self.pointer = event.pos
-        if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(event.pos) > 5**2:
-            slot = board.slot_at(event.pos, self.page, True)
+    def drop_part(self):
+        if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(self.pointer) > 5**2:
+            slot = board.slot_at(self.pointer, self.page, True)
             if slot is None:
                 self.cancel_move()
                 self.message = "Move canceled. Drop a part on a green slot or right-click it to remove it."
