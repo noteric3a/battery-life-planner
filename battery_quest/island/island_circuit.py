@@ -98,6 +98,14 @@ class Reading:
         )
 
 
+@dataclass(frozen=True)
+class ResistiveSignal:
+    """A single driver feeding a high-impedance input through resistors."""
+
+    driver: str
+    resistors: tuple[tuple[str, str], ...]
+
+
 class Circuit:
     """Evaluate the connected strips, devices and output indicators for a lesson."""
 
@@ -123,6 +131,9 @@ class Circuit:
         self.rows = []
         self.lit, self.unprotected = set(), set()
         self.short = self.connect_parts(switch_open)
+        self.resistive_inputs, self.resistive_issues = (
+            ({}, {}) if self.short else self.find_resistive_inputs()
+        )
         self.error = self.check()
         # Safety checks also cover LED paths that only conduct on another input row.
         self.bare_leds = self.unprotected.union(*(r.unprotected for r in self.rows))
@@ -141,7 +152,7 @@ class Circuit:
         for pin, node in self.nodes.items():
             strips[node].add(strip(self.pins[pin]))
         required = sum(len(group) - 1 for group in strips.values())
-        return min(self.lesson.par, required)
+        return min(self.lesson.par + sum(m.optional for m in self.parts), required)
 
     def conflicting_lead(self, layouts):
         """Find the first jumper that makes every candidate pin grouping impossible.
@@ -213,6 +224,63 @@ class Circuit:
                 self.edges[b].append((m, a))
         return ""
 
+    def find_resistive_inputs(self):
+        """Follow unloaded resistor paths without joining their electrical nets."""
+        inputs = {p for gate in self.blocks for p in gate.pins[:-1] if p not in ("V", "G")}
+        inputs.update(p for p in self.lesson.outputs if p.startswith("D"))
+        loads = {self.nodes[p] for lamp in self.parts if lamp.led for p in lamp.pins}
+        paths, issues = {}, {}
+        starts = {self.nodes[p] for p in inputs if p in self.nodes} - self.sources.keys()
+        for start in starts:
+            # Search from the input, stopping as soon as each branch reaches a driver.
+            previous = {start: None}
+            queue = [start]
+            drivers = []
+            loaded = False
+            for node in queue:
+                if node in self.sources:
+                    drivers.append(node)
+                    continue
+                loaded |= node in loads
+                for part, other in self.edges.get(node, ()):
+                    if part.ohms and other not in previous:
+                        previous[other] = node, part
+                        queue.append(other)
+            if not drivers:
+                continue
+            if len(drivers) > 1:
+                issues[start] = "reaches several sources through resistors. Give it one defined signal."
+                continue
+            if loaded:
+                issues[start] = "shares this resistor path with an LED load. Feed the input separately."
+                continue
+
+            driver = drivers[0]
+            node = driver
+            crossings = []
+            while node != start:
+                onward, resistor = previous[node]
+                a, b = resistor.pins
+                crossings.append((a, b) if self.nodes[a] == node else (b, a))
+                node = onward
+            paths[start] = ResistiveSignal(self.sources[driver], tuple(crossings))
+        return paths, issues
+
+    def signal_source(self, node):
+        """Name the driver seen by an input while keeping it separate from power nets."""
+        path = self.resistive_inputs.get(node)
+        return path.driver if path else self.sources.get(node)
+
+    def signal_node(self, node):
+        """Read a resistive input from its driver without creating a new voltage source."""
+        path = self.resistive_inputs.get(node)
+        return self.nodes[path.driver] if path else node
+
+    def input_error(self, pin, floating):
+        """Distinguish a floating input from a loaded or conflicting resistor network."""
+        issue = self.resistive_issues.get(self.nodes[pin])
+        return self.pin_error(pin, f"{pin} {issue}" if issue else floating)
+
     def illuminate(self, values, *, bare_only=False):
         """Trace forward paths independently of lesson goals, even during placement.
 
@@ -270,7 +338,7 @@ class Circuit:
             for idx, bits in enumerate(product((0, 1), repeat=len(names))):
                 self.rows.append(self.evaluate(dict(zip(names, bits)), self.lesson.table[idx]))
         for module in self.lesson.modules:
-            if module.pins[0] not in self.nodes:
+            if not module.optional and module.pins[0] not in self.nodes:
                 return f"Place the {part_name(module)} from the Parts library first."
         if self.lesson.networks:
             return self.check_passive()
@@ -537,14 +605,14 @@ class Circuit:
         suspects = self.suspect_inputs() if self.lesson.outputs else []
         if len(suspects) == 1:
             pin = suspects[0]
-            output = self.sources[self.nodes[pin]]
+            output = self.signal_source(self.nodes[pin])
         else:
             gates = {m.pins[-1]: m for m in self.blocks}
             seen = set()
             while output not in seen:
                 seen.add(output)
                 pin = next(p for p in gates[output].pins[:-1] if p not in levels)
-                output = self.sources[self.nodes[pin]]
+                output = self.signal_source(self.nodes[pin])
         return self.pin_error(
             pin, f"Logic loop. Disconnect {output} from {pin} and drive {pin} from a separate source."
         )
@@ -566,7 +634,7 @@ class Circuit:
                 levels = self.propagate(bits, nodes)
                 if any(node not in levels for node in self.sources):
                     return False
-                if any(levels[node] != int(bit) for node, bit in zip(targets, target, strict=True)):
+                if any(levels.get(self.signal_node(node)) != int(bit) for node, bit in zip(targets, target, strict=True)):
                     return False
             return True
 
@@ -614,7 +682,7 @@ class Circuit:
             return self.pin_error(a, f"{detail} {a} and {b} share a signal. Try separate inputs.")
         if suspects:
             contact = suspects[0]
-            driver = self.sources[self.nodes[contact]]
+            driver = self.signal_source(self.nodes[contact])
             return self.pin_error(contact, f"{detail} Check the signal from {driver} to {contact}.")
         for led in self.parts:
             if led.led and led.pins[0] == pin:
@@ -634,13 +702,16 @@ class Circuit:
                 return self.pin_error(p, f"MCU power missing. Check the {p} pin and the top {rail} rail.")
         logic_pins = [p for m in self.parts if not m.profile for p in m.pins]
         for p in logic_pins:
-            if self.nodes[p] not in self.sources:
-                return self.pin_error(p, f"{p} is floating. It needs a signal from a source.")
-        needed = {self.nodes[p] for p in self.lesson.outputs if p.startswith("D")}
+            if self.signal_source(self.nodes[p]) is None:
+                return self.input_error(p, f"{p} is floating. It needs a signal from a source.")
+        needed = {self.signal_node(self.nodes[p]) for p in self.lesson.outputs if p.startswith("D")}
         for led in (m for m in self.parts if m.led):
             feed = self.led_feed(led.pins)
             source = self.nodes.get(feed)
             if source not in self.sources:
+                anode = led.pins[0]
+                if any(anode in row.unprotected for row in self.rows):
+                    return self.pin_error(anode, f"LED {anode} needs its own series resistor.")
                 return self.lamp_fault(led)
             if self.sources[source] in ("+", "-"):
                 # All story indicators must change state. Follow the actual
@@ -661,7 +732,7 @@ class Circuit:
         for _ in self.blocks:
             for m in self.blocks:
                 if self.nodes[m.pins[-1]] in needed:
-                    needed.update(self.nodes[p] for p in m.pins[:-1])
+                    needed.update(self.signal_node(self.nodes[p]) for p in m.pins[:-1])
         unused = [m for m in self.blocks if self.nodes[m.pins[-1]] not in needed]
         if unused:
             # Point to the free end of a bypassed chain before its upstream gates.
@@ -689,15 +760,20 @@ class Circuit:
                     if nodes["V"] != nodes["+"] or nodes["G"] != nodes["-"]:
                         continue
                     args = args[2:]
-                if all(nodes[p] in values for p in args):
-                    bits = [values[nodes[p]] for p in args]
+                sources = [self.signal_node(nodes[p]) for p in args]
+                if all(node in values for node in sources):
+                    bits = [values[node] for node in sources]
                     values[nodes[m.pins[-1]]] = int(FUNCTIONS[m.op](bits))
         return values
 
     def evaluate(self, inputs, target):
         """Simulate one test case and collect signal levels and LED observations."""
         values = self.propagate(inputs, self.nodes)
-        levels = {p: values[n] for p, n in self.nodes.items() if n in values}
+        levels = {
+            pin: values[source]
+            for pin, node in self.nodes.items()
+            if (source := self.signal_node(node)) in values
+        }
         lit, unprotected, voltages = self.lamp_reading(values)
         # An unsafe path is suppressed on the board. A missing signal is
         # unknown, even on a row where the target happens to be zero.
