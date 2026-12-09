@@ -78,7 +78,7 @@ class Edits:
         parts = [
             (r, deepcopy(self.board[r]), layout.positions[r], layout.turns.get(r, 0)) for r in sorted(refs)
         ]
-        wires = [w for w in layout.wires if all(e[0] == "pin" and e[1] in refs for e in w)]
+        wires = {w: layout.colors.get(w) for w in layout.wires if all(e[0] == "pin" and e[1] in refs for e in w)}
         self.clipboard = parts, wires
         if cut:
             self.delete()
@@ -131,8 +131,10 @@ class Edits:
             refs[old] = ref
             layout.positions[ref] = pos
             layout.turns[ref] = turns
-        for a, b in wires:
-            layout.wires.add(normalized_wire(pin_end(refs[a[1]], a[2]), pin_end(refs[b[1]], b[2])))
+        for (a, b), color in wires.items():
+            wire = normalized_wire(pin_end(refs[a[1]], a[2]), pin_end(refs[b[1]], b[2]))
+            layout.wires.add(wire)
+            layout.paint(wire, color)
         self.bench.page_to(positions[0][0])
         self.bench.select(refs.values())
         self.bench.refresh()
@@ -162,7 +164,7 @@ class Edits:
         self.board.wiring.disconnect("pin", ref)
         # Jumpers terminated at the occupied contact also belong to this footprint.
         occupied = {h for end, h in self.bench.pad_holes.items() if end[1] == ref}
-        self.board.wiring.wires = {w for w in self.board.wiring.wires if occupied.isdisjoint(w)}
+        self.board.wiring.remove_wires(w for w in self.board.wiring.wires if not occupied.isdisjoint(w))
         self.app.change_footprint(ref, self.app.catalog[name].art)
         self.board[ref].label, self.board[ref].profile = name, self.app.catalog[name]
         self.bench.select([ref])
@@ -213,9 +215,12 @@ class Edits:
         if mode == "series":
             links = [(b, c)]
             # Transfer the upstream return leads to the tail of the chain.
-            old = [end for w in draft.wires if b in w for end in w if end != b]
-            draft.wires = {w for w in draft.wires if b not in w and c not in w}
-            draft.wires.update(normalized_wire(d, e) for e in old if e not in (b, c, d))
+            old = [(e, draft.colors.get(w)) for w in draft.wires if b in w for e in w if e not in (b, c, d)]
+            draft.remove_wires(w for w in draft.wires if b in w or c in w)
+            for e, color in old:
+                wire = normalized_wire(d, e)
+                draft.wires.add(wire)
+                draft.paint(wire, color)
         for first, second in links:
             if strip(self.bench.end_hole(first)) != strip(self.bench.end_hole(second)):
                 draft.wires.add(normalized_wire(first, second))
@@ -255,12 +260,18 @@ class Edits:
             actions.append(("Replace…", lambda: self.arm_replace(part)))
         if wire and part:
             actions.append(("Remove wire", lambda: self.bench.remove_wire(wire)))
+        if wire:
+            actions.append(("Change color", lambda: self.select_wire(wire)))
         if self.clipboard:
             actions.append(("Paste", self.paste))
         self.menu = (pos, actions)
         canvas = self.app.canvas
         canvas.targets.clear()
         self.draw_menu(canvas)
+
+    def select_wire(self, wire):
+        self.bench.selected_wire = wire
+        self.app.notice = "Choose a color in the wire palette below the board."
 
     def arm_replace(self, ref):
         self.replacing = ref

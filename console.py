@@ -139,6 +139,20 @@ class Console:
         self.text("Battery life & power budget planner", 28, 58, 16, "#d7e8e4")
 
 
+def palette(c, x, y, selected, choose):
+    from wiring import WIRE_COLORS
+
+    c.button((x, y, 56, 30), "Auto", lambda: choose("Auto"), MINT if selected == "Auto" else TILE, INK if selected == "Auto" else WHITE)
+    for i, (name, color) in enumerate(WIRE_COLORS.items()):
+        rect = pg.Rect(x + 64 + 35 * i, y, 30, 30)
+        c.button(rect, "", lambda n=name: choose(n), color)
+        if selected == name:
+            pg.draw.rect(c.screen, WHITE, rect, 3)
+        if rect.collidepoint(pg.mouse.get_pos()):
+            c.box((rect.x - 19, y - 27, 78, 24), INK, LINE)
+            c.text(name, rect.x - 13, y - 24)
+
+
 def pager(canvas, x, y, count, per_page, page, select):
     pages = max(1, (count+per_page-1)//per_page)
     label = font(14).render(f"{page+1}/{pages}", True, MUTED)
