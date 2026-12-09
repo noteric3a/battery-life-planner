@@ -74,11 +74,9 @@ def solve(circuit, probe, sources):
     return tuple(np.linalg.solve(matrix, rhs)[0])
 
 
-def meter(circuit, probe=LIVE):
+def voltage_sources(circuit):
+    """Driven analog nodes shared by the meter and the current animation."""
     pins = circuit.nodes
-    red, black = probe.terminals(circuit)
-    if red is None or black is None or circuit.short:
-        return None
     sources = {
         pins[p]: v for p, v in (("+", (5, 0)), ("-", (0, 0)), ("Z", (-5, 0)), ("W", (0, 2))) if p in pins
     }
@@ -87,6 +85,14 @@ def meter(circuit, probe=LIVE):
         signal = solve(circuit, pins["3"], sources)
         if signal is not None:
             sources[pins["6"]] = signal
+    return sources
+
+
+def meter(circuit, probe=LIVE):
+    red, black = probe.terminals(circuit)
+    if red is None or black is None or circuit.short:
+        return None
+    sources = voltage_sources(circuit)
     positive = solve(circuit, red, sources)
     negative = solve(circuit, black, sources)
     if positive is None or negative is None:

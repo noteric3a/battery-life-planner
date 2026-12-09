@@ -2,7 +2,7 @@
 
 from bench_board import pad
 from bench_lessons import LABS
-from bench_meter import Reading, measure
+from bench_meter import Reading, current_connection_error, measure
 from wiring import Connections, strip
 
 SCALES = (0.1, 0.2, 0.5, 1, 2, 5)
@@ -53,15 +53,24 @@ class Experiment:
         target = tuple(map(self.net, pair))
         return actual == target or (self.mode == "Ω" and actual == target[::-1])
 
+    def resistor_branches(self):
+        return [(self.net(a), self.net(b), r) for a, b, r in self.rig.resistors]
+
     def current_error(self):
         if not self.black:
             return "Place both tips in the open path before turning power on."
-        if not self.rig.gap:
-            return "This board has no current link. Use V or Ω to measure across parts."
-        if self.linked:
-            return "Open the link first. The meter needs to take the jumper's place."
-        if not (self.matches(self.rig.gap) or self.matches(self.rig.gap[::-1])):
-            return "Short risk! Never bridge both supply rails in mA. Connect across the open link. Power stays off."
+        red, black = self.net(self.red), self.net(self.black)
+        rails = {self.net("+"), self.net("-")}
+        if {red, black} != rails:
+            if not self.rig.gap:
+                return "This board has no current link. Use V or Ω to measure across parts."
+            if self.linked:
+                return "Open the link first. The meter needs to take the jumper's place."
+        problem = current_connection_error(red, black, self.resistor_branches(), rails)
+        if problem:
+            return problem
+        if {red, black} != set(map(self.net, self.rig.gap)):
+            return "These points do not bridge the gap. Put one tip at each end of the dashed link."
         return ""
 
     def read(self):
@@ -79,7 +88,6 @@ class Experiment:
             )
         if self.mode == "Scope" and self.net(self.black) != minus:
             return Reading(None, "V", "Clip the scope ground to the − rail or a strip wired to it.")
-        branches = [(self.net(a), self.net(b), r) for a, b, r in rig.resistors]
         capacitor = None
         if rig.capacitor:
             a, b, farads = rig.capacitor
@@ -88,7 +96,7 @@ class Experiment:
             self.mode,
             self.net(self.red),
             self.net(self.black),
-            branches,
+            self.resistor_branches(),
             {plus: rig.volts, minus: 0},
             powered=self.powered,
             wave=(plus, 2, self.frequency) if self.frequency else None,
@@ -194,7 +202,7 @@ class Experiment:
             if self.mode == "Scope":
                 return "Return to Meter for a DC reading."
             return "Select " + MODE_NAMES[task.mode] + " on the instrument."
-        if task.mode == "mA" and self.linked:
+        if task.mode == "mA" and self.linked and not self.black:
             return "Turn power off and open the link. The meter must replace the jumper."
         if task.mode == "V" and self.rig.gap and not self.linked:
             return "Switch off and close the link for a complete circuit before measuring voltage."

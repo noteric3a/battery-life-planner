@@ -9,6 +9,49 @@ from wiring import TOP_MINUS, TOP_PLUS, hole
 
 
 class FaultTargets(unittest.TestCase):
+    def test_reversed_led_is_identified_by_name_and_pin_across_all_islands(self):
+        for index, level in enumerate(ALL_LEVELS):
+            pins = pin_holes(level, range(len(level.modules)))
+            for led in (part for part in level.modules if part.led):
+                a, k = led.pins
+                reversed_pins = {**pins, a: pins[k], k: pins[a]}
+                for alternate in (False, True):
+                    with self.subTest(level=index, led=a, alternate=alternate):
+                        wires = build(reversed_pins, BUILDS[index], alternate)
+                        circuit = Circuit(level, pins, wires)
+                        self.assertIn(f"{led.label} is reversed", circuit.error)
+                        self.assertIn(f"enters {a} and leaves {k}", circuit.error)
+                        self.assertEqual(circuit.fault_hole, pins[a])
+                        self.assertFalse(circuit.lit.intersection({a}))
+                        self.assertFalse(any(a in row.lit for row in circuit.rows))
+
+    def test_resistor_on_output_side_and_incomplete_branches(self):
+        level = ALL_LEVELS[7]
+        pins = pin_holes(level, range(len(level.modules)))
+        for plan, expected in (
+            ("A N1, N R2, R1 K, L -", True),
+            ("A N1, N R2, R1 K", False),
+            ("A N1, N R2, R1 L, K -", False),
+        ):
+            circuit = Circuit(level, pins, build(pins, plan))
+            self.assertEqual("is reversed" in circuit.error, expected)
+        level = ALL_LEVELS[1]
+        pins = pin_holes(level, range(len(level.modules)))
+        for plan in ("+ K, A R1", "+ A R1 R2, K -"):
+            circuit = Circuit(level, pins, build(pins, plan))
+            self.assertTrue(circuit.error)
+            self.assertNotIn("is reversed", circuit.error)
+
+    def test_wrong_half_adder_output_names_the_failing_bit_and_inputs(self):
+        level = ALL_LEVELS[13]
+        pins = pin_holes(level, range(len(level.modules)))
+        swapped = "A X1 P1, B X2 P2, X L1, P L0, K0 R1, R2 -, K1 U1, U2 -"
+        circuit = Circuit(level, pins, build(pins, swapped))
+        self.assertIn("A=0, B=1", circuit.error)
+        self.assertIn("L0 reads 0", circuit.error)
+        self.assertIn("target is 1", circuit.error)
+        self.assertEqual(circuit.fault_hole, pins["L0"])
+
     def test_open_path_and_repairs(self):
         for index, level in enumerate(ALL_LEVELS):
             pins = pin_holes(level, range(len(level.modules)))

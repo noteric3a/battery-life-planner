@@ -132,6 +132,41 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertEqual(bay.best, {1: 3})
             self.assertEqual(self.open_bay(directory).best, {1: 3})
 
+    def test_ammeter_explains_the_actual_wiring_fault_before_power_on(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 12), 3)
+            bay.choose(12)
+            s = bay.session
+            for action in ("power", "link", "mA"):
+                self.click(BUTTONS[action])
+            for red, black, feedback in (
+                (pad("+"), pad("B"), "Short"),  # B is wired to the negative rail.
+                (pad("A"), pad("B"), "bypasses a resistor"),
+                (pad("A"), hole(0, 6, 4), "same strip"),
+                (hole(0, 5, 4), pad("A"), "red tip"),
+                (pad("A"), hole(0, 5, 4), "black tip"),
+            ):
+                with self.subTest(fault=feedback):
+                    self.click(point(red))
+                    self.click(point(black))
+                    warning = s.read().error
+                    self.assertIn(feedback, warning)
+                    self.click(BUTTONS["power"])
+                    self.assertFalse(s.powered)
+                    self.assertEqual(s.message, warning)
+                    self.click(LOG_OR_NEXT)
+                    self.assertFalse(s.logged)
+                    self.assertEqual(s.message, warning)
+                    if feedback in ("red tip", "black tip"):
+                        self.assertEqual(bay.indication[0], point(red if feedback == "red tip" else black))
+                    self.assertEqual(s.hints, 0)
+            self.click(point(pad("+")))
+            self.click(point(pad("A")))
+            self.click(BUTTONS["power"])
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(s.history, ["2.50 mA"])
+
     def test_all_labs_and_reload(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

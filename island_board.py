@@ -259,7 +259,7 @@ def draw_part_flow(g):
         else:
             path = [a, (a[0], BOARD.centery), (b[0], BOARD.centery), b]
         color = CYAN if g.live and g.live.levels.get(exit_pin) == 0 else YELLOW
-        if exit_pin == "6" or g.circuit.sources.get(g.circuit.nodes[entry]) == "6":
+        if exit_pin == "6" or (g.flow.output and g.circuit.sources.get(g.circuit.nodes[entry]) == "6"):
             color = PURPLE
         # Keep still arrows clear of the chip lettering and resistor bands.
         if g.c.reduced_motion:

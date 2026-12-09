@@ -3,7 +3,7 @@
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-from island_meter import Probe, meter, volts
+from island_meter import solve, voltage_sources, volts
 from wiring import strip
 
 PART_TIME = 0.30  # fraction of an arrival stage spent crossing the component
@@ -45,24 +45,26 @@ def _route(links, start, end):
     return reversed(steps)
 
 
-def _paths(circuit, levels, lit, time):
+def _paths(circuit, levels, lit, time, supplies):
     """Yield complete conducting paths as alternating jumper runs and components."""
     nodes = circuit.nodes
-    analog = "M" in circuit.lesson.pins
+    analog = supplies is not None
+    drivers = circuit.sources
     potential = {}
     if analog:
         # Ideal probes draw no current. Equal-voltage bridge taps don't either.
-        for pin, node in nodes.items():
-            if node not in potential:
-                reading = meter(circuit, Probe(red=pin))
-                if reading is not None:
-                    potential[node] = volts(reading, time)
+        # An unpowered follower is not a source even when current passes its output strip.
+        drivers = {node: pin for node, pin in drivers.items() if node in supplies}
+        for node in set(nodes.values()):
+            reading = solve(circuit, node, supplies)
+            if reading is not None:
+                potential[node] = volts(reading, time)
 
     def walk(node, seen, path):
         if node in seen:
             return
-        if seen and node in circuit.sources:
-            sink = circuit.sources[node]
+        if seen and node in drivers:
+            sink = drivers[node]
             if analog or levels.get(sink) == 0:
                 yield path + (sink,)
             return
@@ -76,7 +78,7 @@ def _paths(circuit, levels, lit, time):
                 a, b = b, a
             yield from walk(dest, seen | {node}, path + (a, b))
 
-    for node, source in circuit.sources.items():
+    for node, source in drivers.items():
         if node in potential or levels.get(source):
             yield from walk(node, set(), (source,))
 
@@ -135,8 +137,9 @@ def trace(circuit, live=None, *, time=0.0):
 
     # The ideal follower senses voltage at pin 3. Show this signal and its
     # feedback separately from the divider and the load's conducting paths.
-    follower = "6" in circuit.nodes and not circuit.error
-    for path in _paths(circuit, levels, lit, time):
+    supplies = voltage_sources(circuit) if "M" in circuit.lesson.pins else None
+    follower = supplies is not None and circuit.nodes.get("6") in supplies
+    for path in _paths(circuit, levels, lit, time, supplies):
         stage = ready.get(path[0], 0)
         for i in range(0, len(path), 2):
             a, b = path[i : i + 2]

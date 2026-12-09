@@ -186,19 +186,38 @@ class Circuit:
             return self.check_passive()
         return self.check_logic()
 
-    def check_passive(self):
+    def open_groups(self, nodes):
+        """Return [] for a match, unfinished groups for a partial match, or None for a conflict."""
         # Compare partitions, including isolation between junctions. Extra free
         # strips, branches, alternative lead order and different routes are fine.
         loose = []
         for groups in self.lesson.networks:
-            roots = [{self.nodes[p] for p in group} for group in groups]
+            roots = [{nodes[p] for p in group} for group in groups]
             if len(set.union(*roots)) != sum(map(len, roots)):
                 continue
-            missing = [group for group, nodes in zip(groups, roots) if len(nodes) > 1]
+            missing = [group for group, group_roots in zip(groups, roots) if len(group_roots) > 1]
             if not missing:
-                return ""
+                return []
             loose.extend(missing)
-        if not loose:
+        return loose or None
+
+    def polarity_error(self, led):
+        a, k = led.pins
+        return self.pin_error(
+            a, f"{led.label} is reversed. Swap the leads so current enters {a} and leaves {k}."
+        )
+
+    def check_passive(self):
+        loose = self.open_groups(self.nodes)
+        if loose == []:
+            return ""
+        if loose is None:
+            # Only call a reversal when swapping that LED alone fixes the circuit.
+            for led in (m for m in self.parts if m.led):
+                a, k = led.pins
+                flipped = {**self.nodes, a: self.nodes[k], k: self.nodes[a]}
+                if self.open_groups(flipped) == []:
+                    return self.polarity_error(led)
             self.fault_hole = self.conflicting_lead(
                 [{p: i for i, group in enumerate(plan) for p in group} for plan in self.lesson.networks]
             )
@@ -210,9 +229,9 @@ class Circuit:
         pin = min(terminals, key=lambda p: self.pin_counts[self.nodes[p]])
         return self.pin_error(pin, f"Open path. Check the strip at {pin} and follow the loop.")
 
-    def led_source(self, led):
+    def led_source(self, pins):
         """Accept either resistor orientation on either side of the LED."""
-        anode, cathode = (self.nodes[p] for p in led.pins)
+        anode, cathode = (self.nodes[p] for p in pins)
         ground = self.nodes["-"]
         for r in self.parts:
             if not r.ohms:
@@ -248,8 +267,10 @@ class Circuit:
                 return self.pin_error(p, f"{p} is floating. It needs a signal from a source.")
         needed = {self.nodes[p] for p in self.lesson.outputs if p.startswith("D")}
         for led in (m for m in self.parts if m.led):
-            source = self.led_source(led)
+            source = self.led_source(led.pins)
             if source not in self.sources:
+                if self.led_source(led.pins[::-1]) in self.sources:
+                    return self.polarity_error(led)
                 return self.pin_error(
                     self.loose_led_pin(led),
                     f"{led.pins[0]} needs an output, its own series resistor and a return to minus.",
@@ -271,14 +292,15 @@ class Circuit:
                         pin, "Logic loop. Route feedback through a flip-flop so it has a stored value."
                     )
             if not row.passed:
-                pin = next(
-                    p
+                pin, actual, target = next(
+                    (p, actual, target)
                     for p, actual, target in zip(self.lesson.outputs, row.actual, row.target)
                     if actual != target
                 )
+                inputs = ", ".join(f"{p}={bit}" for p, bit in zip(self.lesson.inputs.split(), row.inputs))
                 return self.pin_error(
                     pin,
-                    f"At {row.inputs} I read {row.actual}. The target is {row.target}. Check the signal order.",
+                    f"With {inputs}, {pin} reads {actual}. Its target is {target}. Check the signal order.",
                 )
         return ""
 

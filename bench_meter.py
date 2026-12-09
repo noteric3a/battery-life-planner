@@ -59,13 +59,27 @@ def _solve(branches, fixed, *, meter=None, inject=None):
     return volts, solution[-1].real if meter else None
 
 
-def _current(red, black, branches, fixed):
+def current_connection_error(red, black, branches, fixed):
+    """Identify wiring mistakes even while the supply is disconnected."""
     if red == black:
-        return Reading(None, "mA", "Both tips share a strip. Open the path and bridge the gap.")
+        return "Both tips are connected to the same strip or jumper. Bridge the open gap instead."
     if red in fixed and black in fixed:
-        return Reading(None, "mA", "Short! Keep mA off the supply rails. Bridge a gap in the loop.")
+        return "Short risk! In mA mode the meter acts like a wire between the supply rails. Keep power off."
     if any({a, b} == {red, black} for a, b, _ in branches):
-        return Reading(None, "mA", "That bypasses a resistor. Put the meter in series at the gap.")
+        return "That bypasses a resistor. Put the meter in series at the gap."
+    connected = set(fixed)
+    for a, b, _ in branches:
+        connected.update((a, b))
+    for tip, node in (("red", red), ("black", black)):
+        if node not in connected:
+            return f"Open loop. The {tip} tip is on an unconnected strip. Move it to one end of the gap."
+    return ""
+
+
+def _current(red, black, branches, fixed):
+    problem = current_connection_error(red, black, branches, fixed)
+    if problem:
+        return Reading(None, "mA", problem)
     _, amps = _solve(branches, fixed, meter=(red, black))
     if amps is None:
         return Reading(None, "mA", "Open loop. Put one tip on each side of the gap.")

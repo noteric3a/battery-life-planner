@@ -127,7 +127,9 @@ class MeterBay:
         if s.logged or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
             return
         # Point out the suspect probe without giving away the target hole.
-        valid_red = s.task.pair if s.mode == "Ω" else s.task.pair[:1]
+        # Either end can close the ammeter gap. Teach polarity once current flows.
+        reversible = s.mode == "Ω" or (s.mode == "mA" and not s.powered)
+        valid_red = s.task.pair if reversible else s.task.pair[:1]
         suspect = s.black if s.net(s.red) in map(s.net, valid_red) else s.red
         self.indication = (point(suspect), self.time, s.message)
 

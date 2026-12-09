@@ -107,6 +107,21 @@ class FlowTests(unittest.TestCase):
                 for h in wire:
                     self.assertEqual(circuit.net(h), circuit.nodes["6"])
 
+    def test_unpowered_output_on_divider_is_not_a_second_source(self):
+        circuit = board(25, "+ R1, R2 6 T1, T2 -")
+        flow = trace(circuit)
+        self.assertFalse(flow.output)
+        self.assertNotIn(("3", "6"), flow.parts)
+        self.assertNotIn(circuit.wires[1], flow.wires)  # dangling wire to pin 6
+        self.assertEqual(flow.parts, {("R1", "R2"): 1, ("T1", "T2"): 2})
+
+    def test_missing_meter_probe_does_not_disable_working_follower(self):
+        circuit = board(25, "+ R1 7, Z 4, 3 R2 T1, 6 U1 2, - T2 U2")
+        self.assertTrue(circuit.error)
+        flow = trace(circuit)
+        self.assertEqual(len(flow.output), 2)
+        self.assertGreater(flow.parts["U1", "U2"], flow.parts["3", "6"])
+
     def test_wave_can_sink_or_source_on_an_unfinished_mixer(self):
         circuit = board(23, "W T1, T2 U2, U1 -")
         lead = circuit.wires[0]
