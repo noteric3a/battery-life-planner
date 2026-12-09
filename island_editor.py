@@ -187,22 +187,21 @@ class BoardEditor:
                 self.touch_meter(h)
             return
         i = board.part_at(self, pos)
-        wire = board.wire_at(self, pos)
         if button == 3:
             if self.start or self.moving is not None:
                 self.reset_tools()
             elif i is not None:
                 self.put_back(i)
             else:
-                self.remove(wire)
+                self.remove(board.wire_at(self, pos))
             return
         if self.moving is not None:
             slot = board.slot_at(pos, self.page, True)
             if slot is not None:
                 self.relocate(slot)
             return
-        h = board.contact(pos, self.page)
-        if wire and pg.key.get_mods() & pg.KMOD_SHIFT:
+        h, wire = board.target_at(self, pos)
+        if wire:
             self.reset_tools()
             self.selected = wire
             return
@@ -216,19 +215,12 @@ class BoardEditor:
         if i is not None:
             self.pick_part(i)
             return
-        if h and (
-            self.start
-            or not wire
-            or h in self.pins.values()
-            or h in wire
-            or pg.Vector2(pos).distance_to(board.point(h)) <= 6
-        ):
+        if h:
             self.connect(h)
             return
         self.reset_tools()
-        self.selected = wire
 
-    def draw_toolbar(self):
+    def draw_toolbar(self, hover_target):
         c = self.c
         c.button((18, 625, 76, 35), "Undo", self.history)
         c.button((101, 625, 76, 35), "Redo", partial(self.history, True))
@@ -254,15 +246,23 @@ class BoardEditor:
             status = "Choose a card in the Parts library. A green slot shows where a part fits."
             if self.dock:
                 status = "Hover over a part to see its pins. Open Controls for an illustrated guide."
-        if not self.alert and not self.start and self.moving is None:
-            h = board.contact(self.pointer, self.page)
+        if not self.alert and not self.start and not self.selected and self.moving is None:
+            h, wire = hover_target
             idx = board.part_at(self, self.pointer)
-            if h and not self.message:
-                names = self.circuit.probe(h)
-                status = board.address(h) + "    •    " + ("   ·   ".join(names) or "Free strip")
+            if wire or (h and not self.message):
+                names = self.circuit.probe(wire[0] if wire else h)
+                if wire:
+                    status = f"Wire    {board.address(wire[0])}  to  {board.address(wire[1])}"
+                else:
+                    status = board.address(h)
+                status += "    •    " + (
+                    "   ·   ".join(names) or ("No pins connected" if wire else "Free strip")
+                )
                 if self.live and names:
-                    status += f"    •    Signal {self.live.levels.get(names[0], '?')}"
-            if idx is not None:
+                    value = next((self.live.levels[p] for p in names if p in self.live.levels), None)
+                    if value is not None:
+                        status += f"    •    Signal {value}"
+            elif idx is not None:
                 m = self.level.modules[idx]
                 status = f"{m.product or m.label}     •     {'   '.join(m.pins)}     •     Drag to move. Right-click to return."
         if self.tips is not None:

@@ -10,6 +10,7 @@ from island_circuit import FUNCTIONS
 from island_parts import pixel_part
 from island_pulse import CYAN, YELLOW, pulse
 from island_scenery import dock_view, lesson_frame, pennant
+from wiring import ROWS, hole, strip
 
 # The example uses the level's own specification, never the player's wires.
 # Each prompt describes an experiment, without prescribing a wiring route.
@@ -17,7 +18,7 @@ TOPICS = (
     (
         "Breadboard strips",
         "A breadboard hides metal clips under the holes. Five holes in a numbered column share a clip. The center gap separates the two sides. A jumper joins separate clips.",
-        "Bridge the gap and watch which holes share a connection.",
+        "Pick a hole, then bridge the gap. Which holes join it?",
     ),
     (
         "LED polarity",
@@ -162,6 +163,21 @@ class Example:
         self.alternate = False
         self.step = 0
         self.started = None
+        self.contact = hole(0, 5, 1)
+        self.bridge_column = None
+
+    def trace_hole(self, contact):
+        self.contact = contact
+        self.started = None
+
+    def bridge_gap(self):
+        self.toggle()
+        self.bridge_column = self.contact[2] if self.alternate else None
+
+    def connected(self, contact):
+        return strip(contact) == strip(self.contact) or (
+            contact[2] == self.contact[2] == self.bridge_column
+        )
 
     def coach(self, n):
         return (
@@ -455,10 +471,69 @@ def draw_branch(c, n, alt, lane, phase):
         center(c, "1" if lane == 381 else "2", (939, lane), 15, INK if on else WHITE)
 
 
+def strip_demo(c, demo, phase):
+    """Show the same column orientation and five-hole groups as the playable board."""
+    _, _, col, row = demo.contact
+    joined = demo.bridge_column == col
+    label = f"{ROWS[row]}{col + 1}"
+    center(c, f"Tracing {label}", (685, 344), 16, SUN, True)
+    center(c, "10 connected holes" if joined else "5 connected holes", (685, 381), 17, MINT)
+    if joined:
+        note = "The jumper joins A–E to F–J. Try a neighboring column."
+    elif demo.alternate:
+        note = f"The jumper only joins column {demo.bridge_column + 1}. This strip stays separate."
+    else:
+        note = "The center gap keeps A–E separate from F–J."
+    wrap(c, note, (592, 407, 204, 80), 16, WHITE, 4)
+    c.button(
+        (592, 496, 183, 44), "Remove bridge" if demo.alternate else "Bridge gap", demo.bridge_gap, MINT, INK
+    )
+
+    def point(column, r):
+        return 860 + (column - 2) * 35, 342 + r * 19 + (27 if r >= 5 else 0)
+
+    pg.draw.rect(c.screen, "#b7b4a9", (815, 314, 294, 244), border_radius=9)
+    pg.draw.rect(c.screen, "#eeeae0", (815, 310, 294, 244), border_radius=9)
+    c.box((819, 431, 286, 19), "#d1cdc2")
+    c.box((819, 430, 286, 2), "#bcb9ae")
+    c.box((819, 450, 286, 2), "#fffdf3")
+    first, last = (0, 9) if joined else (0, 4) if row < 5 else (5, 9)
+    start, end = point(col, first), point(col, last)
+    pg.draw.line(c.screen, "#78cfb6", start, end, 13)
+    for r in range(10):
+        center(c, ROWS[r].lower(), (832, point(col, r)[1]), 14, INK)
+    for column in range(2, 9):
+        x = point(column, 0)[0]
+        center(c, column + 1, (x, 323), 14, INK, column == col)
+        for r in range(10):
+            h = hole(0, column, r)
+            pos = point(column, r)
+            if demo.connected(h):
+                pg.draw.circle(c.screen, "#157660", pos, 8)
+            else:
+                c.box((pos[0] - 5, pos[1] - 5, 10, 10), "#b0aea3")
+            c.box((pos[0] - 3, pos[1] - 3, 6, 6), INK)
+            hit = pg.Rect(0, 0, 32, 19)
+            hit.center = pos
+            c.targets.append((hit, partial(demo.trace_hole, h)))
+    if demo.alternate:
+        a, b = point(demo.bridge_column, 4), point(demo.bridge_column, 5)
+        for width, color in ((8, INK), (4, "#b93923")):
+            pg.draw.line(c.screen, color, a, b, width)
+        for tip in (a, b):
+            pg.draw.circle(c.screen, INK, tip, 6)
+            pg.draw.circle(c.screen, "#e06138", tip, 4)
+    pulse(c.screen, [start, end], phase, CYAN, steady=c.reduced_motion, radius=6)
+    pg.draw.circle(c.screen, "#a5520e", point(col, row), 11, 3)
+    pg.draw.circle(c.screen, GOLD, point(col, row), 9, 2)
+
+
 def passive_demo(c, demo, n, phase):
+    if n == 0:
+        strip_demo(c, demo, phase)
+        return
     alt = int(demo.alternate)
     changes = (
-        ("Bridge gap", "Remove bridge"),
         ("Reverse LED", "Flip back"),
         ("Add 220 Ω", "Remove 220 Ω"),
         ("Open switch", "Close switch"),
@@ -466,22 +541,8 @@ def passive_demo(c, demo, n, phase):
         ("Try 2,000 ohms", "Try 1,000 ohms"),
         ("Add second path", "Use one path"),
     )
-    c.button((592, 496, 183, 44), changes[n][alt], demo.toggle, MINT, INK)
-    if n == 0:
-        # A continuity scan across connected strips, without a power source.
-        path = [(623, 412), (803, 412)]
-        if alt:
-            path.extend([(803, 372), (888, 372), (888, 412), (1068, 412)])
-        pg.draw.lines(c.screen, MINT, False, path, 3)
-        for i in range(10):
-            x = 623 + i * 45 + 40 * (i >= 5)
-            col = MINT if i < 5 or alt else EDGE
-            pg.draw.circle(c.screen, col, (x, 412), 15)
-            pg.draw.circle(c.screen, DEEP, (x, 412), 8)
-            center(c, "ABCDEFGHIJ"[i], (x, 452), 15, WHITE)
-        pulse(c.screen, path, phase, CYAN, steady=c.reduced_motion)
-        note = ("Two separate strips", "All ten holes connected")[alt]
-    elif n == 5:
+    c.button((592, 496, 183, 44), changes[n - 1][alt], demo.toggle, MINT, INK)
+    if n == 5:
         # The meter senses the center tap without drawing current.
         points = [
             (682, 345),

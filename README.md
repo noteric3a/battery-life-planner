@@ -16,7 +16,9 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 ## Signal Island
 
-Choose **Play breadboard game** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. In six short steps, build a dock light with him. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part onto a green slot, or click its card and then a slot. Try **Undo** and **Redo**, hover over a pin to trace its strip of five connected holes, then follow the gold rings to wire the light.
+Choose **Play breadboard game** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
+
+Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part onto a green slot, or click its card and then a slot. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Choose **Replay tutorial** on the map to try it again.
 
@@ -63,7 +65,9 @@ The trainer uses ideal sources, a high-impedance meter and a simplified voltage 
 
 Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
 
-Drag parts onto the board, add another board with **+**, and click two contacts to wire them. **Run circuit** replays the current inputs and points out wiring faults. You can keep editing after every run. **Examples** loads one of three working circuits. **Undo** restores the previous build during the session.
+Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a wire to see both endpoints and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
+
+**Run circuit** replays the current inputs and points out wiring faults. You can keep editing after every run. **Examples** loads one of three working circuits. **Undo** restores the previous build during the session.
 
 - **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
 - **Two-button AND** lights the LED when both buttons under **Live inputs** are on. Try all four combinations.

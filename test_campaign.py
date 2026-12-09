@@ -554,6 +554,56 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "win")
         self.assertEqual(progress(g.path), {0: 0})
 
+    def test_practice_board_traces_each_strip_and_only_bridges_one_column(self):
+        g = self.g
+        g.begin(0)
+        self.click((688, 36))
+        demo = g.example
+        contacts = [hole(0, col, row) for col in range(2, 9) for row in range(10)]
+        for h in contacts:
+            _, _, col, row = h
+            self.click((860 + 35 * (col - 2), 342 + 19 * row + 27 * (row >= 5)))
+            self.assertEqual(demo.contact, h)
+            self.assertEqual(
+                [p for p in contacts if demo.connected(p)], [p for p in contacts if strip(p) == strip(h)]
+            )
+        self.click((679, 519))
+        self.assertEqual([p for p in contacts if demo.connected(p)], contacts[-10:])
+        self.click((860, 342))
+        self.assertEqual([p for p in contacts if demo.connected(p)], contacts[:5])
+        self.click((1070, 342))
+        self.assertEqual(sum(map(demo.connected, contacts)), 10)
+        g.c.reduced_motion = True
+        self.click((679, 519))
+        self.assertEqual(sum(map(demo.connected, contacts)), 5)
+        self.click((1004, 644))
+        self.assertEqual((g.mode, g.wires, g.slots), ("play", {}, [None, None]))
+
+    def test_dock_only_marks_exposed_contacts_and_saves_hover_without_a_click(self):
+        g = self.g
+        g.begin(0)
+        for i, slot in enumerate((1, 9)):
+            self.click(island_board.card(g, i).center)
+            self.click(block(slot).center)
+        for mod in (pg.KMOD_GUI, pg.KMOD_GUI | pg.KMOD_SHIFT):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=mod))
+        self.assert_dock_step(4, "R1")
+        col = g.pins["R1"][2]
+        covered, exposed = (point(hole(0, col, row)) for row in (4, 0))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=covered))
+        self.app.draw()
+        self.assert_dock_step(4, "R1")
+        for (x, y), marked in ((covered, False), (exposed, True)):
+            self.assertEqual(self.surface.get_at((x + 8, y)) == pg.Color("#e39315"), marked)
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=exposed))
+        g = self.reopen_island()
+        self.click((1100, 645))
+        self.assert_dock_step(5, "+")
+        for pin in ("+", "R2", "R1", "A", "K", "-"):
+            _, page, col, row = g.pins[pin]
+            self.click(point(hole(page, col, row if row < 0 else 0 if row < 5 else 9)))
+        self.assertTrue(g.ready and g.is_lit("A"))
+
     def test_dock_led_first_and_optional_practice(self):
         g = self.g
         g.begin(0)
@@ -790,6 +840,21 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.slots, [None, None])
         self.assertFalse(self.reopen_island().drafts.boards)
 
+    def test_current_stop_skips_replays_and_follows_the_bonus_route(self):
+        self.g.path.write_text('{"0":0,"1":3,"2":3,"3":3}')
+        g = self.reopen_island()
+        self.click(STOPS[2])
+        self.click((1171, 44))
+        self.click((60, 36))
+        self.click(STOPS[6])
+        self.click((1070, 714))
+        self.assertEqual((g.current, g.focus), (4, 4))
+        self.assertIn(2, g.drafts.boards)
+        g.best.update({4: 3, 5: 3, 6: 3, FIRST_LAB: 3})
+        self.click(STOPS[FIRST_LAB + 3])
+        self.click((1070, 714))
+        self.assertEqual((g.world, g.focus), (0, FIRST_LAB + 1))
+
     def open_sandbox(self):
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(6)}))
         g = self.reopen_island()
@@ -923,6 +988,29 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.snapshot(), before)
         self.click((135, 641))
         self.assertNotIn("A1", s.pins)
+
+    def test_sandbox_hover_and_click_trace_the_same_wire_across_unrelated_holes(self):
+        s = self.open_sandbox()
+        for part, slot in (("blue", 4), ("r330", 1)):
+            self.click(sandbox_library.card(part).center)
+            self.click(block(slot).center)
+        for pin in ("+", "R1", "T1", "A1", "K1", "-"):
+            self.click(point(s.pins[pin]))
+        before = s.snapshot()
+        for pos, pins in (((405, 188), ("K1", "-")), ((480, 273), ("T1", "A1"))):
+            wire = normalized_wire(*(s.pins[p] for p in pins))
+            beneath = island_board.contact(pos, 0)
+            self.assertNotEqual(s.circuit.net(beneath), s.circuit.net(wire[0]))
+            self.assertEqual(island_board.target_at(s, pos), (None, wire))
+            self.click(pos)
+            self.assertEqual((s.selected, s.start), (wire, None))
+            self.click(point(beneath))
+            self.assertEqual(s.start, beneath)
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.assertEqual(s.snapshot(), before)
+        self.click((494, 34))
+        self.click((405, 188))
+        self.assertEqual(s.tips, [island_board.contact((405, 188), 0)])
 
     def test_sandbox_probe_divider_and_reverse_tips_without_editing(self):
         s = self.open_sandbox()

@@ -560,8 +560,8 @@ class Campaign(BoardEditor):
             return
         if event.type == pg.MOUSEMOTION:
             self.pointer = event.pos
-            if self.mode == "play" and self.dock:
-                self.dock.inspect(event.pos)
+            if self.mode == "play" and self.dock and self.dock.inspect(event.pos):
+                self.drafts.save(self)
             return
         if event.type == pg.KEYDOWN:
             if self.mode == "flow" and event.key in (pg.K_SPACE, pg.K_RETURN):
@@ -724,7 +724,8 @@ class Campaign(BoardEditor):
         if not self.unlocked(i):
             need = 6 if i == FIRST_LAB else i - 1
             center(c, "Finish " + stop_name(need).lower() + " first", (1113, 650), 17, SUN)
-            c.button((970, 691, 287, 44), "Go to current stop", self.show_map)
+            route = 0 if i >= FIRST_LAB and 6 in self.best else self.region(self.current)
+            c.button((970, 691, 287, 44), "Go to current stop", partial(self.visit, route))
         elif self.confirm_restart:
             c.button((970, 624, 287, 49), "Discard and restart", self.restart, SUN, INK)
             c.button((970, 691, 287, 44), "Cancel", self.back)
@@ -778,8 +779,9 @@ class Campaign(BoardEditor):
             if not self.circuit.error and self.measured < len(self.probes) - 1:
                 goal = "Try the meter. " + self.probes[self.measured + 1].action + " and watch the reading."
             wrap(c, goal, (126, 89, 776, 52), 18)
-        board.draw_board(self, self.tutorial_targets(step))
-        self.draw_tools(step)
+        hover_target = board.target_at(self, self.pointer)
+        board.draw_board(self, self.tutorial_targets(step), hover_target)
+        self.draw_tools(step, hover_target)
         self.draw_instruments(step)
         board.inventory(self)
         if step:
@@ -797,8 +799,8 @@ class Campaign(BoardEditor):
                 gesture=dancer.point_at if self.guide == dancer.NAME else None,
             )
 
-    def draw_tools(self, step):
-        self.draw_toolbar()
+    def draw_tools(self, step, hover_target):
+        self.draw_toolbar(hover_target)
         c = self.c
         c.box((18, 723, 905, 51), SEA, EDGE)
         is_dancer = self.guide == dancer.NAME

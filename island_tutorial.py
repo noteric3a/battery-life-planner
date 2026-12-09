@@ -72,13 +72,16 @@ class DockGuide:
             self.traced = True
         self.practiced = True
 
-    def inspect(self, pos):
+    def inspect(self, pos) -> bool:
+        """Report a newly completed trace so a hover-only step can be saved."""
         g = self.g
         if self.traced or self.needs_undo() or g.installing or g.moving is not None or g.start or g.wires:
-            return
+            return False
         h = board.contact(pos, g.page)
         if h and board.part_at(g, pos) is None and strip(h) == strip(g.pins["R1"]):
             self.traced = True
+            return True
+        return False
 
     def placement(self, i):
         g = self.g

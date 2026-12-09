@@ -126,6 +126,29 @@ def wire_at(game, pos):
     return None
 
 
+def target_at(g, pos):
+    """Pick the visible contact or jumper using the same rules for hover and left-click."""
+    if not BOARD.collidepoint(pos) or g.mode != "play" or g.moving is not None:
+        return None, None
+    h = contact(pos, g.page)
+    wire = wire_at(g, pos) if g.tips is None else None
+    if wire and pg.key.get_mods() & pg.KMOD_SHIFT:
+        return None, wire
+    if part_at(g, pos) is not None:
+        return None, None
+    # Keep the center of a crossed hole available for starting a new wire.
+    # A loose end or probe can use its entire hit area.
+    if (
+        wire
+        and not g.start
+        and h not in g.pins.values()
+        and h not in wire
+        and (not h or pg.Vector2(pos).distance_squared_to(point(h)) > 3**2)
+    ):
+        return None, wire
+    return h, None
+
+
 def wire_color(game, wire):
     color = game.wires[wire]
     if color in WIRE_COLORS:
@@ -141,7 +164,7 @@ def wire_color(game, wire):
     return WIRE_COLORS["Green"]
 
 
-def draw_board(g, targets, *, inventory_hover=True):
+def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
     c = g.c
     screen = c.screen
     screen.blit(plastic(), BOARD)
@@ -152,17 +175,25 @@ def draw_board(g, targets, *, inventory_hover=True):
             pg.draw.line(screen, col, (18, y), (72, y), 5)
             pg.draw.circle(screen, col, (34, y), 10)
             center(c, name, (34, y), 15)
-    hover = contact(g.pointer, page)
-    if g.mode == "flow":
-        hover, targets = None, ()
+    # The part body catches clicks on the middle row. Never direct a beginner
+    # to one of these holes when the same strip has exposed contacts.
+    hover, hovered_wire = hover_target
     traced = {g.circuit.net(h) for h in (hover, g.start) if h}
-    for pt, col, row in dots():
-        h = hole(page, col, row)
-        if g.circuit.net(h) in traced:
-            pg.draw.circle(screen, "#159a84", pt, 9, 3)
-        if strip(h) in targets:
-            pg.draw.circle(screen, "#e39315", pt, 10, 3)
-    draw_wires(g)
+    if hovered_wire:
+        traced.add(g.circuit.net(hovered_wire[0]))
+    if traced or targets:
+        covered = [body(g, i) for i, slot in enumerate(g.slots) if slot in slots(page)]
+        for pt, col, row in dots():
+            if row in (4, 5) and any(rect.collidepoint(pt) for rect in covered):
+                continue
+            h = hole(page, col, row)
+            if g.circuit.net(h) in traced:
+                pg.draw.circle(screen, "#159a84", pt, 9, 3)
+            if strip(h) in targets:
+                pg.draw.circle(screen, "#e39315", pt, 10, 3)
+    draw_wires(g, hovered_wire, traced)
+    if hover and hover not in g.pins.values():
+        pg.draw.circle(screen, "#159a84", point(hover), 9, 3)
     if g.moving is not None:
         for slot in slots(page):
             if g.available(g.moving, slot):
@@ -215,6 +246,8 @@ def draw_board(g, targets, *, inventory_hover=True):
             col = "#c0cdda"
         if strip(h) in targets or h == g.start or hover == h:
             col = "#ffe44f"
+        if g.circuit.net(h) in traced:
+            pg.draw.circle(screen, "#159a84", pt, 15)
         pg.draw.circle(screen, DEEP, pt, 12)
         pg.draw.circle(screen, col, pt, 11)
         center(c, pin, pt, 14, INK)
@@ -269,12 +302,11 @@ def draw_part_flow(g):
         pulse(g.c.screen, path, phase, color, steady=g.c.reduced_motion, radius=6)
 
 
-def draw_wires(g):
+def draw_wires(g, hovered, traced):
     c = g.c
     screen = c.screen
     page = g.page
     flow = g.flow if g.mode == "flow" else None
-    hovered = None if flow else wire_at(g, g.pointer)
 
     def priority(item):
         wire = item[0]
@@ -285,13 +317,10 @@ def draw_wires(g):
 
     for w, path in sorted(paths(g).items(), key=priority):
         col = wire_color(g, w)
-        pg.draw.lines(
-            screen,
-            GOLD if w in (g.selected, hovered) else "#6e797b",
-            False,
-            path,
-            9 if w in (g.selected, hovered) else 7,
-        )
+        active = w in (g.selected, hovered)
+        connected = g.circuit.net(w[0]) in traced
+        border = GOLD if active else MINT if connected else "#6e797b"
+        pg.draw.lines(screen, border, False, path, 11 if active else 9 if connected else 7)
         pg.draw.lines(screen, col, False, path, 5)
         if flow and w in flow.wires:
             source, stage = flow.wires[w]

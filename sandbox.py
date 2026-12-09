@@ -392,9 +392,10 @@ class Sandbox(BoardEditor):
             if self.indication:
                 tip = self.indication[2]
             wrap(c, self.save_error or tip, (142, 88, 762, 52), 17, RED if self.save_error else WHITE, 4)
-        board.draw_board(self, (), inventory_hover=False)
+        hover_target = board.target_at(self, self.pointer)
+        board.draw_board(self, (), hover_target, inventory_hover=False)
         if not flowing:
-            self.draw_toolbar()
+            self.draw_toolbar(hover_target)
         else:
             c.box((18, 625, 905, 90), SEA, EDGE)
             center(c, "Gold shows current or a high signal. Cyan shows a low signal.", (470, 656), 17, SUN)
