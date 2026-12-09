@@ -75,7 +75,7 @@ class PlannerChecks(unittest.TestCase):
         self.assertEqual(BOARDS["pico"]["right"][:3], ["VBUS", "VSYS", "GND"])
         self.assertEqual(BOARDS["nano"]["left"][9:11], ["A6 / ADC only", "A7 / ADC only"])
         self.assertEqual(BOARDS["esp32"]["right"][-1], "CLK / GPIO6")
-        self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2200, 2500})
+        self.assertEqual({b["capacity_mah"] for b in BATTERIES.values()}, {500, 2000, 2200, 2500, 6800})
 
     def test_catalog_errors(self):
         with self.assertRaises(FileNotFoundError):

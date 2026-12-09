@@ -596,7 +596,7 @@ class Workbench:
         if len(results) == 1:
             c.text(reason, 699, 524, 15, GOLD, True)
             c.text(runtime, 699, 563, 15, WHITE, width=540)
-            c.text(current, 699, 593, 15, MUTED)
+            c.text(current, 699, 593, 15, MUTED, width=540)
             return
         name = results[1].supply.product
         c.text(f"Why {name}?", 699, 518, 15, GOLD, True)
@@ -662,7 +662,11 @@ class Workbench:
         for index, case in enumerate(self.chart.series):
             x = 251 + index * 188
             c.text(case.name, x, 176, 15, COLORS[index])
-            c.text(f"{case.remaining_wh(self.hours):,.3f} Wh", x, 197, 14, WHITE, width=173)
+            left = case.remaining_wh(self.hours)
+            reading = f"{left:,.3f} Wh  ·  {left / case.usable_wh:.1%}"
+            if self.hours >= case.runtime_h:
+                reading = f"Empty at {runtime_text(case.runtime_h)}"
+            c.text(reading, x, 197, 14, WHITE, width=173)
             self.result_card(case, index)
         if len(self.chart.series) == 1:
             self.target_card(self.chart.results[0])
@@ -694,7 +698,7 @@ class Workbench:
         c.box((992, 169, 264, 326), PANEL, LINE)
         c.text("Load breakdown", 1007, 180, 15, MINT, True)
         c.text(f"{watts_to_milliwatts(first.load_w):,.2f} mW average", 1007, 207, 16, WHITE, width=234)
-        names = list(first.power_w)
+        names = sorted(first.power_w, key=first.power_w.get, reverse=True)
         start = self.breakdown_page * 4
         for i, name in enumerate(names[start : start + 4]):
             y = 243 + i * 53
@@ -713,7 +717,11 @@ class Workbench:
 
     def draw(self):
         c = self.canvas
-        c.start_frame()
+        charge = 1.0
+        if self.view == "graph":
+            selected = self.chart.results[0]
+            charge = selected.remaining_wh(self.hours) / selected.usable_wh
+        c.start_frame(charge)
         if (
             self.pin_ref not in self.board
             or getattr(self.board[self.pin_ref].profile, "art", "") not in PINOUTS

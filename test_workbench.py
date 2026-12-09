@@ -183,8 +183,19 @@ class WorkbenchChecks(unittest.TestCase):
                 app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=CARD.center, button=1))
                 app.event(pg.event.Event(pg.MOUSEMOTION, pos=target))
                 app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=target, button=1))
-            self.assertEqual(guide.index, i + 1)
             self.assertEqual(app.board[f"P{i+1}"].label, step.part)
+            for j, lead in enumerate(step.leads):
+                self.assertEqual((guide.index, guide.wire_index), (i, j))
+                self.assertNotIn(normalized_wire(*lead), app.bench.layout.wires)
+                start, end = lead if j % 2 == 0 else reversed(lead)
+                self.click(guide.point(start))
+                self.assertEqual(app.bench.pending, start)
+                self.assertEqual(guide.next_end, end)
+                self.assertNotIn(normalized_wire(*lead), app.bench.layout.wires)
+                self.click(guide.point(end))
+                self.assertIsNone(app.bench.pending)
+                self.assertIn(normalized_wire(*lead), app.bench.layout.wires)
+            self.assertEqual(guide.index, i + 1)
         self.assertTrue(guide.finished)
         self.assertEqual(app.bench.nets.powered, set(app.board))
         self.assertEqual(app.bench.nets.signal_ready, {"P2", "P3", "P4"})
@@ -201,6 +212,42 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertIsNone(app.lesson)
         self.assertEqual(app.view, "editor")
 
+    def test_guide_rejects_wrong_contacts_and_allows_skipping_during_a_wire(self):
+        app = self.app
+        app.demo()
+        guide = app.lesson
+        self.click(CARD.center)
+        self.click(guide.target.center)
+        self.assertEqual(app.bench.layout.wires, Feed().leads("S1"))
+        self.assertFalse(app.bench.nets.powered)
+        a, b = guide.lead
+        x, y = guide.point(a)
+        self.click((x + 12, y))  # The outer edge of the ring is clickable.
+        self.assertEqual(app.bench.pending, a)
+        self.click(guide.point(pin_end("P1", "right2")))
+        self.assertTrue(guide.hint)
+        self.assertEqual(app.bench.pending, a)
+        self.assertEqual(guide.wire_index, 0)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(app.bench.pending)
+        self.click(guide.point(b))
+        self.click((1120, 606))  # Skip this wire only.
+        self.assertIn(normalized_wire(a, b), app.bench.layout.wires)
+        self.assertEqual(guide.wire_index, 1)
+        self.assertFalse(app.bench.nets.powered)
+        self.assertIsNone(app.bench.pending)
+        self.click((119, 487))  # Skip remaining wiring for the Pico.
+        self.assertEqual(guide.index, 1)
+        self.assertEqual(app.bench.nets.powered, {"P1"})
+        self.click(CARD.center)
+        self.click(guide.target.center)
+        self.click(guide.point(guide.next_end))
+        self.click((1120, 672))  # Skip tutorial with a half-finished wire.
+        self.assertIsNone(app.lesson)
+        self.assertIsNone(app.bench.pending)
+        self.assertEqual(len(app.board), 8)
+        self.assertEqual(app.bench.nets.powered, set(app.board))
+
     def test_guide_jumps_points_and_settings_persist(self):
         app = self.app
         app.demo()
@@ -208,17 +255,31 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(guide.position, HOME)
         for _ in range(15):
             app.advance(.1)
+        self.assertEqual(guide.destination, PART)
+        self.assertNotEqual(guide.position, PART)
+        app.advance(.9)
         self.assertEqual(guide.position, PART)
         self.click(CARD.center)
         app.advance(.26)
         app.draw()
         self.assertLess(guide.position[1], min(PART[1], guide.by_target[1]))
         app.advance(.3)
-        self.assertEqual(guide.position, guide.by_target)
+        self.assertEqual(guide.destination, guide.by_target)
+        self.click(guide.target.center)
+        app.advance(.4)
+        self.assertTrue(guide.face_left)
+        self.assertGreater(guide.position[0], guide.point(guide.next_end)[0])
+        self.click((119, 487))
+        self.click(CARD.center)
+        self.click(guide.target.center)
+        self.click(guide.point(guide.next_end))
+        app.advance(.4)
+        self.assertFalse(guide.face_left)
+        self.assertLess(guide.position[0], guide.point(guide.next_end)[0])
         self.click((1237, 46))
         self.assertTrue(app.settings_open)
         self.click((1130, 607))  # No tutorial click-through.
-        self.assertFalse(app.board)
+        self.assertEqual(guide.wire_index, 0)
         self.click((1180, 560))  # Reduced motion
         self.click((1180, 469))  # Double speed
         self.click((1180, 209))  # Component labels
@@ -494,6 +555,9 @@ class WorkbenchChecks(unittest.TestCase):
         app.start_test()
         self.assertEqual(len(app.chart.results), 1)
         app.advance(TEST_SECONDS)
+        self.assertEqual(app.hours, app.chart.results[0].runtime_h)
+        self.assertLess(app.hours, app.target)
+        self.assertLess(app.chart.axes.get_xlim()[1], app.target)
         self.click((1100, 591))
         self.assertIsNone(app.canvas.press_point)
         app.export()
@@ -502,6 +566,34 @@ class WorkbenchChecks(unittest.TestCase):
         app.show_batteries()
         app.draw()
         self.assertEqual(app.pack_key, "Adafruit #1578")
+
+    def test_demo_battery_drains_while_recommended_pack_reaches_96_hours(self):
+        app = self.app
+        app.demo()
+        app.lesson.finish()
+        app.choose_pack("Spektrum 3S", BATTERIES["Spektrum 3S"])
+        app.start_test()
+        chosen, pick = app.chart.results
+        self.assertAlmostEqual(chosen.load_w, .60093188)
+        self.assertAlmostEqual(chosen.runtime_h, 36.57, places=2)
+        self.assertEqual(pick.supply.product, "Spektrum 3S Pro")
+        self.assertGreater(pick.runtime_h, 96)
+        self.assertEqual(pick.power_w, chosen.power_w)
+        self.assertIn("64.10 Wh", app.recommendation[0])
+        app.draw()
+        full = self.surface.get_at((1145, 65))
+        app.advance(TEST_SECONDS * .5)
+        self.assertEqual(chosen.remaining_wh(app.hours), 0)
+        self.assertGreater(pick.remaining_wh(app.hours), 0)
+        with patch.object(app.canvas, "text", wraps=app.canvas.text) as labels:
+            app.draw()
+        self.assertNotEqual(full, self.surface.get_at((1145, 65)))
+        texts = [call.args[0] for call in labels.call_args_list]
+        self.assertIn("Empty at 36.57 h", texts)
+        self.assertIn("P8 5 V cooling fan", texts)
+        self.click((1100, 591))
+        self.assertEqual(app.supply, pick.supply)
+        self.assertEqual(len(app.chart.series), 1)
 
     def test_graph_hover_shows_each_packs_remaining_energy_without_seeking(self):
         app = self.app

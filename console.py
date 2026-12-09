@@ -122,14 +122,17 @@ class Console:
         pg.draw.rect(sky, "#101c2b", (223, 4, 7, 2))
         pg.draw.rect(sky, "#f5cf89", (220, 7, 13, 14))
         pg.draw.rect(sky, "#243d4a", (222, 9, 9, 10))
-        for y in (10, 13, 16):
-            pg.draw.rect(sky, MINT, (223, y, 7, 2))
         return pg.transform.scale(sky, (SIZE[0], 100))
 
-    def start_frame(self):
+    def start_frame(self, charge=1.0):
         self.targets.clear()
         self.screen.fill(BG)
         self.screen.blit(self.header, (0, 0))
+        # The three cartridge segments drain from the top down.
+        for i, y in enumerate((64, 52, 40)):
+            fraction = max(0, min(1, charge * 3 - i))
+            if fraction:
+                self.box((1142, y, max(1, round(36 * fraction)), 8), RED if charge < 0.2 else MINT)
         self.text("BATTERY QUEST", 26, 22, 24, WHITE, True)
         self.text("Battery life & power budget planner", 28, 58, 16, "#d7e8e4")
 

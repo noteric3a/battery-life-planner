@@ -28,7 +28,9 @@ class EnergyChart:
         if (len(results) == 2 and results[0].supply == results[1].supply
                 and results[0].load_w == results[1].load_w):
             self.series = results[:1]
-        self.horizon = max([results[0].target_h] + [r.runtime_h for r in results if isfinite(r.runtime_h)])
+        # Stop playback when the last pack empties. A zero load has no depletion point.
+        target = results[0].target_h
+        self.horizon = max((r.runtime_h for r in self.series if isfinite(r.runtime_h)), default=target)
         self.figure = Figure(figsize=(size[0] / 100, size[1] / 100), dpi=100, facecolor=INK)
         self.canvas = FigureCanvasAgg(self.figure)
         self.figure.subplots_adjust(left=.15, bottom=.18, right=.96, top=.91)
@@ -36,15 +38,21 @@ class EnergyChart:
         ax.set_facecolor(INK)
         # Leave room around depletion points without extending the simulated time.
         energy = max(r.usable_wh for r in results)
-        ax.set(xlim=(0, self.horizon * 1.08), ylim=(-.04 * energy, 1.08 * energy))
+        show_target = target <= self.horizon * 1.5
+        span = max(self.horizon, target) if show_target else self.horizon
+        ax.set(xlim=(0, span * 1.08), ylim=(-.04 * energy, 1.08 * energy))
         ax.set_xlabel("Simulated time (h)", color=MUTED, fontsize=11)
         ax.set_ylabel("Usable energy (Wh)", color=MUTED, fontsize=11)
         ax.tick_params(colors=MUTED, labelsize=10, length=0, pad=6)
         ax.spines[:].set_color("#456072")
         ax.grid(color="#304858", linewidth=.7)
-        ax.axvline(results[0].target_h, color=MUTED, ls="--", linewidth=1)
-        ax.annotate("Target", (results[0].target_h, 1), xycoords=("data", "axes fraction"),
-                    xytext=(0, 4), textcoords="offset points", ha="center", color=TEXT, fontsize=10)
+        if show_target:
+            ax.axvline(target, color=MUTED, ls="--", linewidth=1)
+            ax.annotate("Target", (target, 1), xycoords=("data", "axes fraction"),
+                        xytext=(0, 4), textcoords="offset points", ha="center", color=TEXT, fontsize=10)
+        else:
+            ax.annotate(f"Target {target:g} h →", (1, 1), xycoords="axes fraction",
+                        xytext=(0, 4), textcoords="offset points", ha="right", color=TEXT, fontsize=10)
         self.lines = [
             ax.plot([], [], color=color, lw=2.8, ls=style, solid_capstyle="round", markevery=[1])[0]
             for _, color, style in zip(self.series, COLORS, ("-", "--"))

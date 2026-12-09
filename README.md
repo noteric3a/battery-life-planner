@@ -33,11 +33,13 @@ On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a 
 
 ### Guided build and settings
 
-In **Demo**, triple t jumps between the part card and the spot where it belongs. Drag the part to the glowing outline, or click the card and then the outline. Each step waits for you to place the part. **Skip step** places and wires that part for you. **Skip tutorial** completes the remaining steps and opens the finished design in the editor.
+In **Demo**, drag each part to the glowing outline, or click the card and then the outline. Triple t points to the next contact and bounces gently while waiting. Click the two marked contacts in either order to add a jumper. The gold ring shows the next click. The panel on the left lists both pin names and hole locations. Press **Esc** to cancel the first click. A wrong click gives a hint and leaves the circuit unchanged.
+
+The supply leads come preconnected. You add 25 jumpers across two boards. The OLED shares the sensor's breadboard strips, so it needs no jumpers. **Skip wire** finishes one jumper. **Skip wiring** finishes the current part's remaining connections. **Skip step** places and wires a part, and **Skip tutorial** finishes the whole design and opens it in the editor.
 
 The eight steps cover every library category. On the first board, a Pico shares an I²C bus with a sensor, display and clock. On the second, a 74HC86 XOR gate drives an LED through a resistor, and a fan draws power from the rails. Choose **Run test** to see how much power each part uses or **Keep building** to experiment with the circuit.
 
-![triple t pointing to the placement of the 74HC86 on the second breadboard](assets/guided-build.png)
+![triple t pointing to the sensor's VDD pin while wiring the first board](assets/guided-build.png)
 
 The **gear** opens settings for part labels, pin hints, wire highlights, 2× playback and reduced motion. Reduced motion keeps triple t still and disables button animations. Settings save automatically in `results/settings.json` and apply across designs.
 
@@ -91,6 +93,10 @@ The library includes three Adafruit 3.7 V lithium-polymer packs. The selectable 
 
 Two Spektrum 2200 mAh LiPo options are available in Battery setup and Battery overview. The 2S SmartFit (SPMX-3209) is 7.4 V nominal and stores 16.28 Wh. The 3S Smart G2 (SPMX223S30) is 11.1 V nominal and stores 24.42 Wh. Both list 30C discharge. The peak-current estimate uses a planning cutoff of 3.0 V per cell. Set the regulated output separately to match the circuit. [Spektrum 2S specifications](https://www.spektrumrc.com/product/spektrum-7.4v-2200mah-2s-30c-smart-g2-lipo-battery-ic2-smartfit-case/SPMX-3209.html) · [Spektrum 3S specifications](https://www.spektrumrc.com/product/spektrum-11.1v-2200mah-3s-30c-smart-g2-lipo-battery-ic3/SPMX223S30.html) · [LiPo cutoff guidance](https://www.spektrumrc.com/on/demandware.static/Sites-spektrum-us-Site/Sites-horizon-master/default/Manuals/EFL-LiPoSafetyWarnings.pdf)
 
+
+The [Spektrum 3S Pro SPMXB3S68](https://www.spektrumrc.com/product/spektrum-11.1v-6800mah-3s-120c-smart-g2-pro-basher-lipo-battery-ic5/SPMXB3S68.html) stores 75.48 Wh at 11.1 V and 6800 mAh. With the tutorial's 600.93 mW load and 90% efficiency, the 2200 mAh 3S pack lasts an estimated 36.57 hours and the 6800 mAh 3S pack lasts 113.04 hours. The fan alone uses 500 mW. The load breakdown shows the largest loads first.
+
+During playback, the header battery tracks your selected pack. The graph marks each depletion time and playback ends when the last pack runs out. If the target is far beyond both runtimes, an arrow marks the off-screen target. A zero-watt circuit runs to the target with no energy loss in this model.
 
 ## KiCad import
 

@@ -848,7 +848,7 @@ class BenchView:
         finally:
             self.camera.crop = full
 
-    def draw(self, canvas):
+    def draw(self, canvas, *, show_tooltip=True):
         self.contact_label = None
         crop = self.camera.crop
         if crop.w <= 2200 and crop.h <= 1200:
@@ -881,7 +881,7 @@ class BenchView:
                         True,
                     )
         # Render the tooltip after zooming so the text keeps its screen size.
-        if self.contact_label and SHELL.collidepoint(self.pointer):
+        if show_tooltip and self.contact_label and SHELL.collidepoint(self.pointer):
             label = font(15).render(self.contact_label, True, WHITE)
             rect = label.get_rect().inflate(16, 8)
             rect.midbottom = (self.pointer[0], self.pointer[1] - 14)
