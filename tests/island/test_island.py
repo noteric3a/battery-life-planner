@@ -97,7 +97,8 @@ class IslandChecks(unittest.TestCase):
         """Distinguish an incorrect logic function from two outputs shorted together."""
         pins = pin_holes(LESSONS[16], range(4))
         wrong = build(pins, "+ V, - G, B I, A J, E L, K R1, R2 -")
-        self.assertIn("target", Circuit(LESSONS[16], pins, wrong).error)
+        wrong_circuit = Circuit(LESSONS[16], pins, wrong)
+        self.assertEqual(wrong_circuit.logic_feedback.result, "Lamp L was on (1). It should have been off (0).")
         self.assertIn("outputs", Circuit(LESSONS[16], pins, wrong + [(pins["A"], pins["B"])]).error)
 
     def test_logic_loop_points_inside_feedback_instead_of_at_a_downstream_gate(self):
@@ -122,9 +123,9 @@ class IslandChecks(unittest.TestCase):
         lesson = LESSONS[8]
         pins = pin_holes(lesson, (13, 0, 7, 3))
         for plan, unused, row in (
-            ("A P1 P2", "B", "A=1, B=0"),
-            ("B P1 P2", "A", "A=0, B=1"),
-            ("A P1, + P2", "B", "A=1, B=0"),
+            ("A P1 P2", "B", "Tested A on (1), B off (0)."),
+            ("B P1 P2", "A", "Tested A off (0), B on (1)."),
+            ("A P1, + P2", "B", "Tested A on (1), B off (0)."),
         ):
             with self.subTest(plan=plan):
                 wires = build(pins, plan + ", P L, K R1, R2 -", alternate=True)
@@ -132,7 +133,7 @@ class IslandChecks(unittest.TestCase):
                 self.assertEqual(circuit.fault_hole, pins[unused])
                 self.assertIn(f"{unused} is unused", circuit.error)
                 self.assertIn(row, circuit.error)
-                self.assertIn("L=1 (target 0)", circuit.error)
+                self.assertIn("Lamp L was on (1). It should have been off (0).", circuit.error)
                 self.assertEqual("P1 and P2" in circuit.error, "+" not in plan)
 
     def test_equivalent_circuits_and_bypass(self):

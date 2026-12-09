@@ -199,6 +199,8 @@ class BoardEditor:
             advice = "The switch joins two power sources. Check the wires on both sides of it."
         elif bare:
             advice = "Put a resistor in series on either side of the LED."
+        elif self.circuit.logic_feedback:
+            advice = self.circuit.logic_feedback.advice
         elif self.installing:
             advice = "Pick the marked part, then click a free spot on the board."
         else:
@@ -599,6 +601,10 @@ class BoardEditor:
             self.view.controls(c)
             if not self.alert and pg.Rect(745, 680, 172, 29).collidepoint(self.pointer):
                 status = "Scroll to zoom. Drag with the middle button or Space to pan. Fit resets the view."
+        if self.alert and self.indication and (feedback := self.circuit.logic_feedback):
+            c.text(feedback.tested, 32, 677, 14, FOAM, width=width)
+            c.text(feedback.result, 32, 694, 16, RED, width=width)
+            return
         color = RED if self.alert else WHITE
         if font(16).size(status)[0] > width:
             status = status.replace("    •    ", "  •  ")
