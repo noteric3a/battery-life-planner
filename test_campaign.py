@@ -1087,6 +1087,59 @@ class CampaignChecks(unittest.TestCase):
         self.click((405, 188))
         self.assertEqual(s.tips, [island_board.contact((405, 188), 0)])
 
+    def test_sandbox_bridge_can_be_unbalanced_and_restored_without_rewiring(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 606))
+        self.assertEqual(s.keys, ["r330"] * 5)
+        before = s.snapshot()
+        for key, drop, direction in (
+            (None, "0.00 V", None),
+            ("r220", "0.26 V", ("R5", "T5")),
+            ("r680", "-0.40 V", ("T5", "R5")),
+        ):
+            if key:
+                self.click(sandbox_library.card(key).center)
+                self.click(block(0).center)
+            self.assertEqual(s.wires, before["wires"])
+            self.assertEqual(s.ids, before["ids"])
+            self.click((495, 35))
+            for pin in ("R5", "T5"):
+                self.click(point(s.pins[pin]))
+            self.assertEqual(s.manual_reading, drop)
+            self.click(sandbox_library.RUN.center)
+            paths = {pair for pair in s.flow.parts if "T5" in pair}
+            self.assertEqual(paths, {direction} if key else set())
+            self.app.advance(8)
+            if key:
+                self.click((50, 642))
+                self.assertEqual(s.snapshot(), before)
+
+    def test_sandbox_swap_needs_a_matching_footprint_and_a_body_drop(self):
+        s = self.open_sandbox()
+        self.click((565, 34))
+        self.click((810, 437))
+        self.click(sandbox_library.button_rect(0).center)
+        before = s.snapshot()
+        self.click(sandbox_library.card("or").center)
+        self.click(block(4).center)  # LED
+        self.assertEqual(s.snapshot(), before)
+        self.click(point(s.pins["X1"]))  # pin, not body
+        self.assertEqual(s.snapshot(), before)
+        self.click(block(1).center)
+        self.assertEqual(s.keys[2], "or")
+        self.assertTrue(s.is_lit("A1"))
+        self.click(sandbox_library.card("blue").center)
+        self.click(block(4).center)
+        self.assertEqual(s.keys[4], "blue")
+        self.assertTrue(s.is_lit("A1"))
+        self.assertEqual(s.wires, before["wires"])
+        self.assertEqual(s.bits, before["bits"])
+        saved = s.snapshot()
+        g = self.reopen_island()
+        self.click((990, 34))
+        self.assertEqual(g.sandbox.snapshot(), saved)
+
     def test_sandbox_probe_divider_and_reverse_tips_without_editing(self):
         s = self.open_sandbox()
         self.click((565, 34))
@@ -1530,6 +1583,43 @@ class CampaignChecks(unittest.TestCase):
         self.click((1100, 550))
         self.assertTrue(g.is_lit("A"))
 
+    def test_trying_a_truth_table_row_is_one_input_change_and_keeps_the_board(self):
+        g = self.g
+        g.begin(8)
+        self.place_wires(8)
+        original = g.snapshot()
+        for y, pattern, stage in ((412, "01", 0), (456, "10", 0), (500, "11", 1), (456, "10", 2)):
+            self.click((1094, 606))
+            self.assertEqual(g.mode, "table")
+            self.click((600, y))
+            self.assertEqual((g.mode, g.live.inputs, g.stage), ("play", pattern, stage))
+            self.assertEqual(g.is_lit("L"), pattern == "11")
+            self.assertEqual(g.hints, 0)
+            self.assertEqual(g.snapshot(), original)
+            self.assertEqual(g.drafts.boards[8]["bits"], g.bits)
+        self.assertFalse(g.best)
+        self.check_circuit()
+        self.assertEqual(g.best[8], 3)
+
+    def test_live_table_can_reproduce_a_failure_without_passing_the_trial(self):
+        g = self.g
+        g.begin(8)
+        self.click((1171, 44))
+        for wire in build(g.pins, "A P1 P2, P L, K R1, R2 -"):
+            for pin in wire:
+                self.click(point(pin))
+        self.assertIn("A=1, B=0", g.circuit.error)
+        self.click((1094, 606))
+        self.click((654, 456))
+        self.assertEqual((g.live.inputs, g.live.target, g.live.actual), ("10", "0", "1"))
+        self.assertTrue(g.is_lit("L"))
+        self.click((1094, 606))
+        self.click((654, 500))
+        self.assertEqual(g.stage, 0)
+        self.check_circuit()
+        self.assertFalse(g.best)
+        self.assertIn("A=1, B=0", g.message)
+
     def test_clock_and_live_table(self):
         g = self.g
         g.begin(20)
@@ -1543,6 +1633,10 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.live.actual, "0000")
         self.click((1094, 606))
         self.assertEqual(g.mode, "table")
+        before = g.bits.copy(), g.stage
+        self.click((653, 661))
+        self.assertEqual(g.mode, "table")
+        self.assertEqual((g.bits, g.stage), before)
         self.click((880, 78))
         self.assertEqual(g.mode, "play")
 

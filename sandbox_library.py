@@ -108,6 +108,9 @@ def draw_library(g):
     elif g.tips is not None:
         title = "Probe voltage"
         note = "Read red minus black. Swap the tips to reverse the sign. Press Esc to wire again."
+    elif len(g.keys) > 2 and all(CATALOG[key].ohms for key in g.keys):
+        title = "Compare voltages"
+        note = "Try Probe V across a resistor. When both ends are at the same voltage, no current flows through it."
     elif g.keys and all(CATALOG[key].ohms for key in g.keys):
         title = "Try a divider"
         note = "Join two resistors in series across the rails. Use Probe V to compare their midpoint with ground."

@@ -80,6 +80,20 @@ class FaultTargets(unittest.TestCase):
             self.assertTrue(circuit.error)
             self.assertNotIn("is reversed", circuit.error)
 
+    def test_missing_or_unsafe_leds_never_match_the_truth_table(self):
+        level = ALL_LEVELS[8]
+        pins = pin_holes(level, range(len(level.modules)))
+        for plan, expected, detail in (
+            ("A P1, P L, K R1, R2 -", "????", "P2 is floating"),
+            ("A P1, B P2, P L", "????", "Connect K through"),
+            ("A P1, B P2, P L, K R1", "????", "Connect R2"),
+            ("A P1, B P2, P L, K -", "???!", "series resistor"),
+        ):
+            circuit = Circuit(level, pins, build(pins, plan))
+            self.assertIn(detail, circuit.error)
+            self.assertEqual("".join(row.actual for row in circuit.rows), expected)
+            self.assertFalse(any(row.passed for row in circuit.rows))
+
     def test_wrong_half_adder_output_names_the_failing_bit_and_inputs(self):
         level = ALL_LEVELS[13]
         pins = pin_holes(level, range(len(level.modules)))

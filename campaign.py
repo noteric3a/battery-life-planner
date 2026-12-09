@@ -39,6 +39,7 @@ from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from island_levels import LESSONS
 from island_meter import FINDINGS, LIVE, PROBES, Probe, meter, readout
 from island_story import Story
+from island_table import draw_table
 from island_trials import TRIALS, observe
 from island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from island_victory import REVEAL, draw_victory, victory_button
@@ -434,11 +435,23 @@ class Campaign(BoardEditor):
         return self.circuit.rows[int("".join(map(str, self.bits.values())), 2)]
 
     def toggle(self, pin):
-        self.indication = None
         self.bits[pin] ^= 1
+        self.inputs_changed()
+
+    def inputs_changed(self):
+        self.indication = None
         self.alert = False
         self.message = ""
         observe(self)
+
+    def try_inputs(self, pattern):
+        # Apply the whole row at once. Intermediate combinations must not
+        # count toward the lesson, and only a clock edge can change Q.
+        if self.mode != "table" or "Q0" in self.bits:
+            return
+        self.bits.update(zip(self.bits, map(int, pattern), strict=True))
+        self.return_to_board()
+        self.inputs_changed()
 
     def tick(self):
         self.indication = None
@@ -637,7 +650,7 @@ class Campaign(BoardEditor):
             if self.mode == "confirm":
                 draw_confirmation(self)
             else:
-                self.draw_table()
+                draw_table(self)
         self.c.draw_feedback()
 
     @property
@@ -888,10 +901,23 @@ class Campaign(BoardEditor):
                 )
             if "Q0" in self.bits:
                 c.button((1110, 514, 77, 35), "Tick", self.tick, GOLD, INK)
-            text = "Each LED needs a series resistor."
-            if self.live and not self.circuit.error:
-                text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, self.live.actual))
-            c.text(text, 955, 559, 15, FOAM, width=296)
+            row = self.live
+            color = FOAM
+            if self.circuit.short:
+                text, color = "Separate the shorted outputs.", RED
+            elif self.circuit.bare_leds:
+                text, color = "Add a series resistor at " + min(self.circuit.bare_leds) + ".", RED
+            elif self.installing:
+                text = "Place the parts to test inputs."
+            elif "?" in row.actual:
+                text = "No signal yet. Check the wiring."
+            elif not row.passed:
+                pin, value, target = row.first_difference(self.level.outputs)
+                text = f"{pin}={value}   •   Target {target}"
+                color = GOLD
+            else:
+                text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, row.actual))
+            c.text(text, 955, 559, 15, color, width=296)
             c.button((956, 587, 290, 34), "Truth table  /  live test", self.open_reference)
         c.button((940, 649, 322, 48), "Check circuit   >", self.check, MINT, INK)
         if self.ready:
@@ -924,33 +950,6 @@ class Campaign(BoardEditor):
         self.schematic_started = self.now
         self.mode = "schematic" if self.level.networks else "table"
         self.c.targets.clear()
-
-    def draw_table(self):
-        c = self.c
-        c.box((285, 40, 710, 704), SEA, FOAM)
-        c.text("Live test", 317, 70, 20, SUN, True)
-        c.button((829, 60, 133, 37), "Back", self.back)
-        explanation = (
-            "Q is stored state. D is the next state."
-            if "Q0" in self.bits
-            else "Each row tests one switch combination."
-        )
-        c.text(explanation + "  ? means no signal.", 316, 114, 16, MUTED)
-        out = "  ".join(self.level.outputs)
-        for x, text in ((419, self.level.inputs), (633, "Target   " + out), (866, "Live   " + out)):
-            center(c, text, (x, 170), 15, FOAM)
-        if not self.circuit.rows:
-            wrap(c, self.circuit.error, (325, 218, 635, 140), 18, RED)
-        for i, row in enumerate(self.circuit.rows):
-            y = 204 + i * 31
-            if row is self.live:
-                c.box((310, y - 14, 660, 30), EDGE)
-            for x, value in ((419, row.inputs), (633, row.target), (866, row.actual)):
-                center(c, "    ".join(value), (x, y), 16, MINT if x == 866 and row.passed else WHITE)
-        if self.circuit.rows and self.circuit.error:
-            wrap(c, self.circuit.error, (315, 684, 648, 54), 15, GOLD)
-        elif self.circuit.rows:
-            center(c, "The highlighted row follows the switches and clock.", (640, 714), 15, MUTED)
 
     def draw_win(self):
         c = self.c

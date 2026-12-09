@@ -3,7 +3,7 @@
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-from island_meter import solve, voltage_sources, volts
+from island_meter import dc_sources, led_branches, solve, voltage_sources, volts
 from wiring import strip
 
 PART_TIME = 0.30  # fraction of an arrival stage spent crossing the component
@@ -55,7 +55,12 @@ def _paths(circuit, levels, lit, time, supplies):
         # Ideal probes draw no current. Equal-voltage bridge taps don't either.
         # An unpowered follower is not a source even when current passes its output strip.
         drivers = {node: pin for node, pin in drivers.items() if node in supplies}
-        for node in set(nodes.values()):
+    elif circuit.rows and any(part.ohms for part in circuit.parts):
+        supplies = dc_sources(circuit, levels)
+    if supplies is not None:
+        # Keep continuity tracing for LED branches. A separate resistor network
+        # on the same rails still has measurable voltage drops.
+        for node in set(nodes.values()) - led_branches(circuit, supplies):
             reading = solve(circuit, node, supplies)
             if reading is not None:
                 potential[node] = volts(reading, time)
@@ -81,7 +86,9 @@ def _paths(circuit, levels, lit, time, supplies):
         for part, dest in circuit.edges.get(node, ()):
             if part.led and part.pins[0] not in lit:
                 continue
-            if analog and (dest not in potential or potential[node] - potential[dest] < 1e-9):
+            if analog and dest not in potential:
+                continue
+            if node in potential and dest in potential and potential[node] - potential[dest] < 1e-9:
                 continue
             a, b = part.pins
             if nodes[a] != node:
@@ -95,7 +102,7 @@ def _paths(circuit, levels, lit, time, supplies):
                 yield route
 
     for node, source in drivers.items():
-        if node in potential or levels.get(source):
+        if (analog and node in potential) or levels.get(source):
             yield from walk(node, frozenset(), (source,), 5.0)
 
 

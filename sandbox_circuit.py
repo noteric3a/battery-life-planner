@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from island_circuit import Circuit
 from island_levels import Lesson, Module, button, led, part, resistance, switch
-from island_meter import solve
+from island_meter import dc_sources, led_branches, solve
 
 CATALOG = {
     "red": led("A K"),
@@ -86,21 +86,12 @@ class SandboxCircuit(Circuit):
         """Read red minus black on resistor networks and driven logic pins."""
         if self.short:
             return "Separate the shorted sources before measuring."
-        sources = {self.nodes[p]: (5 * value, 0) for p, value in self.rows[0].levels.items()}
+        sources = dc_sources(self, self.rows[0].levels)
         # The continuity model knows when LEDs light but cannot resolve voltage
         # inside a nonlinear branch. Stop at driven nodes, which are known.
-        led_nodes = {self.nodes[p] for part in self.parts if part.led for p in part.pins}
         a, b = self.net(red), self.net(black)
-        seen = set(sources)
-        queue = [a, b]
-        while queue:
-            node = queue.pop()
-            if node in seen:
-                continue
-            if node in led_nodes:
-                return "LED branch. Probe a driven pin or a resistor divider instead."
-            seen.add(node)
-            queue.extend(other for part, other in self.edges[node] if part.ohms)
+        if {a, b} & led_branches(self, sources):
+            return "LED branch. Probe a driven pin or a resistor divider instead."
         high, low = solve(self, a, sources), solve(self, b, sources)
         if high is None or low is None:
             return "Floating probe. Check that both strips connect to the circuit."

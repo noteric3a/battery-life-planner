@@ -53,6 +53,8 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works in Sandbox when two sources are shorted together.
 
+**Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In memory challenges the table is read-only. Press **Tick** on the board to copy D into Q.
+
 **Finish the challenge.** Some levels ask you to try switches, press **Tick** or take a meter reading. Logic puzzles check every input combination. Once the circuit and any required tasks pass, a check with the fewest wires takes you straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 
 **Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked stops are saved in `results/signal-island.json`, separately from your planner board.
@@ -69,11 +71,14 @@ Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the vic
 
 Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a wire to see both endpoints and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
 
-**Run circuit** replays the current inputs and points out wiring faults. You can keep editing after every run. **Examples** loads one of three working circuits. **Undo** restores the previous build during the session.
+**Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Use a green slot to add another part.
+
+**Run circuit** replays the current inputs and points out wiring faults. You can keep editing after every run. **Examples** loads one of four working circuits. **Undo** restores the previous build during the session.
 
 - **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
 - **Two-button AND** lights the LED when both buttons under **Live inputs** are on. Try all four combinations.
 - **Voltage divider** uses two equal resistors. Choose **Probe V**, then click T1 and the top minus rail to read 2.50 V. Swap the probes to read −2.50 V.
+- **Balanced bridge** connects two dividers through a fifth resistor. Probe R5 and T5 to see 0 V. Swap the resistor at R1 for 220 Ω and run again. Try 680 Ω to reverse the current through the bridge.
 
 Add a button to unlock **Truth table** under **Live inputs**. Each row shows what the gates and LEDs do for one button combination with the switch held in its current position. Choose a row to try it on the board. **Undo** reverses that change in one step.
 

@@ -74,6 +74,24 @@ def solve(circuit, probe, sources):
     return tuple(np.linalg.solve(matrix, rhs)[0])
 
 
+def dc_sources(circuit, levels):
+    """Rails, buttons and resolved gate outputs drive the trainer at 0 or 5 V."""
+    return {circuit.nodes[p]: (5 * value, 0) for p, value in levels.items()}
+
+
+def led_branches(circuit, sources):
+    """Unknown voltages reach through resistors but stop at ideal voltage sources."""
+    pending = [circuit.nodes[p] for part in circuit.parts if part.led for p in part.pins]
+    unknown = set()
+    while pending:
+        node = pending.pop()
+        if node in sources or node in unknown:
+            continue
+        unknown.add(node)
+        pending.extend(other for part, other in circuit.edges[node] if part.ohms)
+    return unknown
+
+
 def voltage_sources(circuit):
     """Driven analog nodes shared by the meter and the current animation."""
     pins = circuit.nodes

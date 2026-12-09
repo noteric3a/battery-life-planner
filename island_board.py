@@ -300,7 +300,10 @@ def draw_part_flow(g):
             path = [a, (a[0], row), (b[0], row), b]
         else:
             path = [a, (a[0], BOARD.centery), (b[0], BOARD.centery), b]
-        color = CYAN if g.live and g.live.levels.get(exit_pin) == 0 else YELLOW
+        # A resistor returning to ground still carries current. Only a logic
+        # output propagating a low signal uses the cyan pulse.
+        low = g.live and g.live.levels.get(exit_pin) == 0 and exit_pin in g.level.drivers
+        color = CYAN if low else YELLOW
         if exit_pin == "6" or (g.flow.output and g.circuit.sources.get(g.circuit.nodes[entry]) == "6"):
             color = PURPLE
         # Keep still arrows clear of the chip lettering and resistor bands.

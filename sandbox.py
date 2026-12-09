@@ -38,6 +38,21 @@ EXAMPLES = {
         (("+", "R1"), ("T1", "R2"), ("T2", "-")),
         "Choose Probe V. Click T1, then the top − rail. Two equal resistors split 5 V in half.",
     ),
+    "Balanced bridge": (
+        ["r330"] * 5,
+        [0, 5, 6, 11, 2],
+        (
+            ("+", "R1"),
+            ("R1", "R3"),
+            ("T1", "R2"),
+            ("T3", "R4"),
+            ("T2", "-"),
+            ("T2", "T4"),
+            ("T1", "R5"),
+            ("R4", "T5"),
+        ),
+        "Probe R5 to T5 for 0 V. Swap R1 for 220 Ω, then run again to see current cross the bridge.",
+    ),
 }
 
 
@@ -199,10 +214,35 @@ class Sandbox(BoardEditor):
     def available(self, i, slot):
         return slot is not None and (slot not in self.slots or self.slots.index(slot) == i)
 
+    def swap_targets(self):
+        # Identical pin names mean identical contacts and spacing in the tray.
+        # Only a new library part can replace a part already on the board.
+        if not self.pending:
+            return []
+        return [
+            i
+            for i, key in enumerate(self.keys)
+            if self.slots[i] in board.slots(self.page)
+            and key != self.pending
+            and CATALOG[key].pins == CATALOG[self.pending].pins
+        ]
+
     def relocate(self, slot):
         i = self.moving
+        target = board.part_at(self, self.pointer)
+        if target in self.swap_targets() and self.slots[target] == slot:
+            self.record()
+            self.keys[target] = self.pending
+            self.reset_tools()
+            self.update()
+            self.message = "Part replaced. The pins and wires stayed in place. Undo restores the old part."
+            return
         if not self.available(i, slot):
-            self.message = "That space is occupied. Pick a green slot or use + to add a board."
+            self.message = (
+                "Drop directly on a gold part to swap it, or use a green slot to add another."
+                if self.swap_targets()
+                else "That space is occupied. Pick a green slot or use + to add a board."
+            )
             self.alert = True
             return
         if self.pending:
@@ -389,11 +429,22 @@ class Sandbox(BoardEditor):
                 tip = "The top rails on board 1 supply 5 V and ground. Click two contacts to wire them. Run the circuit to trace the signals."
             if self.pending:
                 tip = "Choose a green space for the new part. Add more copies from the library or press Esc to cancel."
+                if self.swap_targets():
+                    tip = "Use a green slot to add a part, or drop it on a gold outline to swap parts and keep the wires."
             if self.indication:
                 tip = self.indication[2]
             wrap(c, self.save_error or tip, (142, 88, 762, 52), 17, RED if self.save_error else WHITE, 4)
         hover_target = board.target_at(self, self.pointer)
         board.draw_board(self, (), hover_target, inventory_hover=False)
+        for i in self.swap_targets():
+            rect = board.body(self, i)
+            pg.draw.rect(
+                c.screen,
+                GOLD,
+                rect.inflate(1, 7),
+                3 if rect.collidepoint(self.pointer) else 2,
+                border_radius=5,
+            )
         if not flowing:
             self.draw_toolbar(hover_target)
         else:
@@ -463,7 +514,7 @@ class Sandbox(BoardEditor):
         shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
         shade.fill((3, 13, 28, 190))
         c.screen.blit(shade, (0, 0))
-        height = 376 if self.mode == "reset" else 451
+        height = 376 if self.mode == "reset" else 202 + 83 * len(EXAMPLES)
         c.box((290, 208, 700, height), DEEP)
         c.box((290, 202, 700, height), SEA, FOAM)
         c.box((290, 202, 700, 5), MINT)

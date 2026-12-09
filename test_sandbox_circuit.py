@@ -105,6 +105,37 @@ class SandboxChecks(unittest.TestCase):
         self.assertIn("Logic loop", board("not not", "O1 X2, O2 X1").error)
         self.assertIn("X1", board("not").error)
 
+    def test_bridge_trace_follows_the_measured_drop_in_both_directions(self):
+        wiring = "+ R1 R3, T1 R2 R5, T3 R4 T5, - T2 T4"
+        for upper, direction in ((220, 1), (330, 0), (680, -1)):
+            with self.subTest(upper=upper):
+                c = board(f"r{upper} r330 r330 r330 r330", wiring)
+                drop = float(c.probe_dc(c.pins["R5"], c.pins["T5"]).split()[0])
+                self.assertEqual((drop > 0) - (drop < 0), direction)
+                flow = trace(c)
+                self.assertEqual(("R5", "T5") in flow.parts, direction > 0)
+                self.assertEqual(("T5", "R5") in flow.parts, direction < 0)
+                self.assertEqual(len(flow.wires), 8 if direction else 6)
+
+    def test_bridge_shares_rails_with_an_independent_logic_led(self):
+        c = board(
+            "r330 r330 r330 r330 r330 button not red r220",
+            "+ R1 R3, T1 R2 R5, T3 R4 T5, - T2 T4 K1, A X1, O1 R6, T6 A1",
+        )
+        self.assertEqual(c.probe_dc(c.pins["R5"], c.pins["T5"]), "0.00 V")
+        self.assertIn("LED branch", c.probe_dc(c.pins["A1"], c.pins["-"]))
+        flow = trace(c)
+        self.assertIn("A1", flow.leds)
+        self.assertIn(("X1", "O1"), flow.parts)
+        self.assertFalse({("R5", "T5"), ("T5", "R5")} & flow.parts.keys())
+
+    def test_logic_outputs_can_drive_a_resistor_in_either_direction(self):
+        for bit in (0, 1):
+            c = board("button not r330", "A X1 R1, O1 T1", A=bit)
+            flow = trace(c)
+            self.assertIn(("R1", "T1") if bit else ("T1", "R1"), flow.parts)
+            self.assertIn(("X1", "O1"), flow.parts)
+
     def test_parallel_chains_trace_every_component_once(self):
         # Eleven groups of three parallel branches imply 177147 full paths.
         level = make_level(["r330"] * 33 + ["red"])

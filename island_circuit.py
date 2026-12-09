@@ -62,6 +62,13 @@ class Reading:
     def passed(self):
         return self.target == self.actual
 
+    def first_difference(self, outputs):
+        return next(
+            (pin, actual, target)
+            for pin, actual, target in zip(outputs, self.actual, self.target, strict=True)
+            if actual != target
+        )
+
 
 class Circuit:
     def __init__(self, lesson, pins, wires, switch_open=False, *, contacts=()):
@@ -385,8 +392,22 @@ class Circuit:
             if source not in self.sources:
                 if self.led_source(led.pins[::-1]) in self.sources:
                     return self.polarity_error(led)
+                anode, cathode = led.pins
+                loose = self.loose_led_pin(led)
+                if self.nodes[anode] in self.sources and self.pin_counts[self.nodes[loose]] == 1:
+                    if loose == cathode:
+                        return self.pin_error(
+                            loose, f"Connect {cathode} through its own resistor to the top − rail."
+                        )
+                    if any(
+                        part.ohms and self.nodes[loose] == other
+                        for part, other in self.edges[self.nodes[cathode]]
+                    ):
+                        return self.pin_error(
+                            loose, f"Finish the return path. Connect {loose} to the top − rail."
+                        )
                 return self.pin_error(
-                    self.loose_led_pin(led),
+                    loose,
                     f"{led.pins[0]} needs an output, its own series resistor and a return to minus.",
                 )
             needed.add(source)
@@ -406,11 +427,7 @@ class Circuit:
                         pin, "Logic loop. Route feedback through a flip-flop so it has a stored value."
                     )
             if not row.passed:
-                pin, actual, target = next(
-                    (p, actual, target)
-                    for p, actual, target in zip(self.lesson.outputs, row.actual, row.target)
-                    if actual != target
-                )
+                pin, actual, target = row.first_difference(self.lesson.outputs)
                 inputs = ", ".join(f"{p}={bit}" for p, bit in zip(self.lesson.inputs.split(), row.inputs))
                 return self.pin_error(
                     pin,
@@ -433,8 +450,22 @@ class Circuit:
                     values[self.nodes[m.pins[-1]]] = int(FUNCTIONS[m.op](bits))
         levels = {p: values[n] for p, n in self.nodes.items() if n in values}
         lit, unprotected = self.illuminate(values)
+        # An unsafe path is suppressed on the board. A missing signal is
+        # unknown, even on a row where the target happens to be zero.
+        outputs = {}
+        if self.lesson.outputs:
+            for lamp in self.parts:
+                if not lamp.led:
+                    continue
+                pin = lamp.pins[0]
+                if pin in unprotected:
+                    outputs[pin] = "!"
+                elif pin in lit:
+                    outputs[pin] = "1"
+                elif self.led_source(lamp.pins) in values:
+                    outputs[pin] = "0"
         actual = "".join(
-            str(int(p in lit)) if p.startswith("L") else str(levels.get(p, "?"))
+            outputs.get(p, "?") if p.startswith("L") else str(levels.get(p, "?"))
             for p in self.lesson.outputs
         )
         return Reading("".join(map(str, inputs.values())), target, actual, levels, lit, unprotected)
