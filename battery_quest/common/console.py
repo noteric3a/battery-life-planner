@@ -33,6 +33,7 @@ class Console:
         self.press_point = None
         self.reduced_motion = False
         self.press_age = 0
+        self.animation_time = 0.0
 
     def box(self, rect, color, border=None):
         """Paint a filled panel with an optional one-pixel border."""
@@ -60,9 +61,15 @@ class Console:
 
     def advance(self, seconds):
         """Expire the button animation after its short playback window."""
+        self.animation_time += seconds
         self.press_age += seconds
         if self.press_age >= .24:
             self.press_point = None
+
+    @property
+    def motion_time(self):
+        """Supply a clock for ambient effects when animation is enabled."""
+        return None if self.reduced_motion else self.animation_time
 
     def button_face(self, rect):
         """Offset the pressed button's face without moving its hit area."""

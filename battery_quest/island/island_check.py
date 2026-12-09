@@ -4,7 +4,7 @@ from battery_quest.common.console import INK, MINT, MUTED, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import draw_board
 from battery_quest.island.island_meter import volts
-from battery_quest.island.island_parts import icon
+from battery_quest.island.island_parts import draw_live_part
 from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, spark
 
 
@@ -71,8 +71,7 @@ def draw_flow(g):
             y = 426 + 70 * i
             pin = m.pins[0]
             on = g.is_lit(pin)
-            image = icon(g, m, 2)
-            c.screen.blit(image, image.get_rect(center=(996, y)))
+            draw_live_part(c, m, (996, y), (on,))
             c.text(f"{m.label}  ·  {pin}", 1041, y - 11, 16)
             center(c, "ON" if on else "OFF", (1219, y), 15, MINT if on else MUTED, True)
     else:

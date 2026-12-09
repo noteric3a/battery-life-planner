@@ -10,6 +10,7 @@ import pygame as pg
 from battery_quest.common.board_camera import Camera
 from battery_quest.common.branches import LED_COLORS, LEDS
 from battery_quest.common.console import GOLD, INK, MINT, WHITE, font
+from battery_quest.common.led_flame import draw_led_flame
 from battery_quest.common.wiring import (
     BOARDS,
     COLUMNS,
@@ -837,13 +838,19 @@ class BenchView:
     def draw_parts(self, screen):
         """Render mounted parts and their accessible contacts."""
         for ref in self.layout.positions:
+            socket = self.board[ref]
+            art = art_of(socket)
+            lit = self.nets.power_led_on(ref) and ref not in self.incomplete
+            turns = self.layout.turns.get(ref, 0)
             image, _ = profile_image(
-                self.board[ref].profile,
-                self.nets.power_led_on(ref) and ref not in self.incomplete,
-                self.layout.turns.get(ref, 0),
-                art_hint=self.board[ref].art_hint,
+                socket.profile, lit, turns, art_hint=socket.art_hint,
             )
             rect = self.rect(ref).move(-self.camera.crop.x, -self.camera.crop.y)
+            if lit and art in LEDS:
+                dx, dy = ((0, -4), (4, 0), (0, 4), (-4, 0))[turns]
+                draw_led_flame(
+                    screen, (rect.centerx + dx, rect.centery + dy), art, self.app.canvas.motion_time, scale=1,
+                )
             screen.blit(image, rect)
             if ref in self.refs():
                 pg.draw.rect(screen, "#328780", rect.inflate(4, 4), 2, border_radius=3)
