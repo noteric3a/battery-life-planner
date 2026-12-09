@@ -1,6 +1,8 @@
 """Store the free-build board independently of campaign progress."""
 
 import json
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
@@ -10,6 +12,7 @@ from wiring import WIRE_COLORS, normalized_wire, valid_hole
 
 FIELDS = ("keys", "ids", "slots", "pages", "page", "bits", "switch_open", "ink")
 COLORS = ("Auto", *WIRE_COLORS)
+RECENT_LIMIT = 6
 
 
 def backup(path):
@@ -23,9 +26,16 @@ def backup(path):
 
 
 def save(path, game):
-    path = Path(path)
-    data = {key: getattr(game, key) for key in FIELDS}
-    data["wires"] = [(a, b, color) for (a, b), color in game.wires.items()]
+    _write(Path(path), _encode(vars(game)))
+
+
+def _encode(state):
+    data = {key: state[key] for key in FIELDS}
+    data["wires"] = [(a, b, color) for (a, b), color in state["wires"].items()]
+    return data
+
+
+def _write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     # A failed write or replacement must leave the previous build available.
     with TemporaryDirectory(dir=path.parent) as staging:
@@ -51,12 +61,23 @@ def _wires(records, pages):
 
 def load(path):
     """Return a complete editable build, or None on the first visit."""
+    data = _read(path)
+    return None if data is None else _decode(data)
+
+
+def _read(path):
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
     except RecursionError as exc:
         raise ValueError("Invalid sandbox file.") from exc
+    if data is None:
+        raise ValueError("Invalid sandbox file.")
+    return data
+
+
+def _decode(data):
     if not isinstance(data, dict) or data.keys() != {*FIELDS, "wires"}:
         raise ValueError("Unexpected sandbox save format.")
     pages = data["pages"]
@@ -81,3 +102,52 @@ def load(path):
         raise ValueError("Unknown sandbox wire color.")
     data["wires"] = _wires(data["wires"], pages)
     return data
+
+
+@dataclass
+class SavedBuild:
+    when: datetime
+    label: str
+    state: dict
+
+
+def recent(path):
+    """Read independent recovery copies without changing the active autosave."""
+    rows = _read(path)
+    if rows is None:
+        return []
+    if not isinstance(rows, list) or len(rows) > RECENT_LIMIT:
+        raise ValueError("Invalid recent builds.")
+    builds = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 3:
+            raise ValueError("Invalid recent build.")
+        stamp, label, data = row
+        if not isinstance(stamp, str) or not isinstance(label, str) or not label.isprintable():
+            raise ValueError("Invalid build details.")
+        builds.append(SavedBuild(datetime.fromisoformat(stamp), label, _decode(data)))
+    return builds
+
+
+def same_build(a, b):
+    """Moving between boards and selecting an ink color do not change the circuit."""
+    return all(a[k] == b[k] for k in a if k not in ("page", "ink"))
+
+
+def remember(path, state, label, opening=None):
+    """Commit the previous circuit before allowing a replacement to autosave."""
+    try:
+        builds = recent(path)
+    except ValueError:
+        backup(path)
+        builds = []
+    builds = [item for item in builds if not same_build(item.state, state)]
+    if opening:
+        # Reopening the oldest item must not evict it before the next autosave succeeds.
+        builds.sort(key=lambda item: not same_build(item.state, opening))
+    builds.insert(0, SavedBuild(datetime.now(), label, state))
+    rows = [
+        (item.when.isoformat(timespec="seconds"), item.label, _encode(item.state))
+        for item in builds[:RECENT_LIMIT]
+    ]
+    _write(path, rows)

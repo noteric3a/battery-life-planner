@@ -79,13 +79,15 @@ The trainer uses ideal sources, a high-impedance meter and a simplified voltage 
 
 Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
 
+**Keep a circuit to try again.** Choose **Recent** and **Save a copy** before experimenting. Sandbox also saves a copy before opening an example, starting a new build or switching to a different circuit. To pick up where you left off, choose **Recent** and open the matching preview. Copies keep every board, wire color, switch and button state. They survive a restart. The six most recent distinct circuits live in `results/sandbox-recent.json`. Older copies roll off as new ones take their place. **Undo** and **Redo** work within the current session.
+
 On a blank board, **Try Level 5 divider** opens a working circuit with the probes already reading 2.50 V. Drop a 680 Ω resistor on R1 to see the midpoint fall to 1.63 V. Try 220 Ω to raise it to 3.00 V. The probes stay put when you swap parts and undo or redo the change.
 
 **Can the divider light an LED?** With both 330 Ω resistors in place, add a blue LED. Wire A1 to T1 and K1 to the top minus rail. Run the circuit. Current still flows through both resistors, but the 2.50 V midpoint is below the blue LED’s 3.20 V threshold. Probe A1 and K1, then drop a red LED onto the blue one. It lights and draws current, pulling the midpoint down to about 1.90 V.
 
 **Try two LEDs in series.** Start with the same two resistors. Add a red LED and a green one. Wire T1 to A1, K1 to A2, and K2 to the top minus rail. Choose **Run circuit**, then **Probe A1 to K2** to compare the available 2.50 V with the 3.90 V the LEDs need together. The middle junction has no fixed voltage while both LEDs are off. Swap R1 for 220 Ω and R2 for 1 kΩ to light both LEDs without moving a wire.
 
-Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
+Drag parts onto the board, add another board with **+**, and click two contacts to wire them. On board 1 you can click the round red and blue supply terminals directly. Other boards have independent rails. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
 
 Choose **Probe V** to compare two points. Click red first, then black. Try keeping black on the top minus rail and choosing **Move red** to compare voltages across the board. **Move black** changes the reference. **Swap tips** reverses the measurement. Right-click the board to cancel a move or clear the pair. Press **Esc** to cancel a move or return to wiring.
 

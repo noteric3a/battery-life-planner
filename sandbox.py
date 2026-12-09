@@ -15,6 +15,7 @@ from island_editor import BoardEditor
 from island_flow import trace
 from island_parts import icon, pixel_part
 from island_scenery import PIER, seascape
+from sandbox_builds import draw_builds, preview
 from sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
 from sandbox_library import draw_library, draw_truth_table
 from wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
@@ -74,16 +75,48 @@ EXAMPLES = {
 }
 
 
+def new_build(example, ink):
+    state = {
+        "keys": [],
+        "slots": [],
+        "ids": [],
+        "wires": {},
+        "pages": 1,
+        "page": 0,
+        "bits": {},
+        "switch_open": False,
+        "ink": ink,
+    }
+    if not example:
+        return state
+    keys, slots, pairs, _ = EXAMPLES[example]
+    ids = state["ids"]
+    for i, key in enumerate(keys):
+        ids.append(next_id(keys[:i], ids, key))
+    level = make_level(keys, ids)
+    pins = pin_holes(level, slots)
+    # Keep supply jumpers local so they don't cross the other wires.
+    pins["+"] = hole(0, 6, TOP_PLUS)
+    pins["-"] = hole(0, 24, TOP_MINUS)
+    state.update(
+        keys=keys.copy(),
+        slots=slots.copy(),
+        bits=dict.fromkeys(level.inputs.split(), 0),
+        wires={normalized_wire(pins[a], pins[b]): "Auto" for a, b in pairs},
+    )
+    return state
+
+
 class Sandbox(BoardEditor):
     def __init__(self, canvas, path, leave):
         super().__init__()
         self.c, self.path, self.leave = canvas, path, leave
         self.mode = "play"
         self.time = 0
+        self.recent_path = path.with_name("sandbox-recent.json")
+        self.panel_error = ""
         self.past, self.future = [], []
-        self.ink = "Auto"
         self.reset_tools()
-        self.blank()
         self.save_error = ""
         self.needs_backup = False
         # Preserve an unreadable original instead of overwriting it with an empty board.
@@ -95,18 +128,12 @@ class Sandbox(BoardEditor):
             )
             self.needs_backup = True
             saved = None
-        if saved:
-            self.restore(saved)
-        else:
-            self.update()
+        self.restore(saved or new_build(None, "Auto"))
         self.saved = self.snapshot()
 
-    def blank(self):
-        self.view.reset()
-        self.keys, self.ids, self.slots = [], [], []
-        self.wires, self.bits = {}, {}
-        self.pages, self.page = 1, 0
-        self.switch_open = False
+    @property
+    def empty(self):
+        return not self.keys and not self.wires and self.pages == 1
 
     def snapshot(self):
         return {
@@ -144,17 +171,26 @@ class Sandbox(BoardEditor):
         except OSError:
             self.save_error = "Autosave failed. Keep this window open to preserve your edits."
 
+    def record(self, *, replacement=False):
+        self.past.append((self.snapshot(), replacement))
+        self.future.clear()
+
     def history(self, redo=False):
         src, dst = (self.future, self.past) if redo else (self.past, self.future)
         if not src:
             self.message = "Nothing to redo." if redo else "Nothing to undo."
             return
-        state = src.pop()
+        state, replacement = src.pop()
         probes = self.tips
         self.reset_tools()
-        dst.append(self.snapshot())
+        dst.append((self.snapshot(), replacement))
         self.restore(state)
-        self.restore_tips(probes)
+        if replacement:
+            self.view.reset()
+            self.c.targets.clear()
+            self.message = "Build restored." if not self.empty else "Blank board restored."
+        else:
+            self.restore_tips(probes)
 
     def reset_tools(self):
         super().reset_tools()
@@ -331,22 +367,67 @@ class Sandbox(BoardEditor):
             self.message = "Wires cleared. Undo restores them."
 
     def replace_board(self, example=None):
-        self.record()
+        message = EXAMPLES[example][-1] if example else "New board. Find your previous circuit in Recent."
+        self.switch_build(new_build(example, self.ink), message)
+
+    def build_title(self):
+        # A pair of loose resistors isn't necessarily a voltage divider.
+        title = None
+        for name, (keys, slots, _, _) in EXAMPLES.items():
+            if self.keys == keys and self.slots == slots:
+                example = new_build(name, self.ink)
+                if self.wires.keys() == example["wires"].keys() and self.ids == example["ids"]:
+                    title = name
+                    break
+        if not title:
+            parts = dict.fromkeys("Switch" if k == "switch" else CATALOG[k].label for k in self.keys)
+            title = " + ".join(list(parts)[:3]) or "Breadboard"
+        if self.bits:
+            title += "   ·   " + "  ".join(f"{p}={v}" for p, v in self.bits.items())
+        if "switch" in self.keys:
+            title += "   ·   " + ("Open" if self.switch_open else "Closed")
+        return title
+
+    def remember(self, opening=None):
+        try:
+            sandbox_save.remember(self.recent_path, self.snapshot(), self.build_title(), opening)
+        except OSError:
+            self.panel_error = (
+                "Couldn’t save a copy. Your board is unchanged. Check folder access and try again."
+            )
+            return False
+        return True
+
+    def switch_build(self, state, message):
+        if self.snapshot() == state:
+            self.return_to_board()
+            return
+        if not self.empty and not self.remember(state):
+            return
+        self.record(replacement=True)
         self.reset_tools()
-        self.blank()
-        if example:
-            keys, slots, pairs, tip = EXAMPLES[example]
-            self.keys, self.slots = keys.copy(), slots.copy()
-            for i, key in enumerate(keys):
-                self.ids.append(next_id(keys[:i], self.ids, key))
-            pins = pin_holes(make_level(self.keys, self.ids), self.slots)
-            # Keep the example's supply leads local so they don't cross other wires.
-            pins["+"] = hole(0, 6, TOP_PLUS)
-            pins["-"] = hole(0, 24, TOP_MINUS)
-            self.wires = {normalized_wire(pins[a], pins[b]): "Auto" for a, b in pairs}
-            self.message = tip
-        self.update()
+        self.view.reset()
+        self.restore(state)
+        self.message = message
         self.return_to_board()
+
+    def open_recent(self):
+        self.open_panel("recent")
+        self.recent_page = 0
+        try:
+            self.copies = sandbox_save.recent(self.recent_path)
+        except (ValueError, OSError):
+            self.copies = []
+            self.panel_error = "Couldn’t read Recent. Your current build is safe."
+        self.previews = [preview(item.state) for item in self.copies]
+
+    def save_copy(self):
+        if not self.empty and self.remember():
+            self.open_recent()
+
+    def turn_recent(self, page):
+        self.recent_page = page
+        self.c.targets.clear()
 
     def try_divider(self):
         """Carry the level 5 experiment into a blank Sandbox without a score or goal."""
@@ -452,6 +533,7 @@ class Sandbox(BoardEditor):
     def open_panel(self, mode):
         # Browsing help or canceling a replacement should leave both probes
         # and any unfinished wire in place. replace_board resets them on commit.
+        self.panel_error = ""
         self.mode = mode
         self.c.targets.clear()
 
@@ -512,18 +594,17 @@ class Sandbox(BoardEditor):
             "< Map" if not flowing else "Stop",
             self.exit if not flowing else self.stop_check,
         )
-        c.text("SANDBOX", 136, 24, 23, SUN, True)
+        c.text("SANDBOX", 136, 13, 21, SUN, True)
+        status, color = ("Free play", FOAM) if self.empty else ("Autosaved", MINT)
         if self.save_error:
-            c.text("Unsaved", 329, 26, 16, RED)
-        elif self.path and (self.keys or self.wires or self.pages > 1):
-            pg.draw.circle(c.screen, MINT, (336, 36), 5)
-            c.text("Autosaved", 351, 26, 16, MINT)
-        else:
-            c.text("Free play", 329, 26, 16, FOAM)
+            status, color = "Unsaved", RED
+        pg.draw.circle(c.screen, color, (143, 50), 4)
+        c.text(status, 156, 41, 15, color)
         if flowing:
             center(c, "Space skips playback   •   Esc stops", (721, 35), 17, FOAM)
         else:
             measuring = self.tips is not None
+            c.button((313, 16, 124, 40), "Recent", self.open_recent, TILE, MINT)
             c.button(
                 (446, 16, 99, 40),
                 "Wire" if measuring else "Probe V",
@@ -649,6 +730,8 @@ class Sandbox(BoardEditor):
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode in ("examples", "reset"):
             self.draw_panel()
+        elif self.mode == "recent":
+            draw_builds(self)
         elif self.mode == "truth":
             draw_truth_table(self)
 
@@ -684,19 +767,30 @@ class Sandbox(BoardEditor):
             center(c, "Start a new build?", (640, 270), 20, SUN, True)
             wrap(
                 c,
-                "This clears all Sandbox boards, parts and wires. You can undo it here. Campaign progress stays safe.",
+                self.panel_error
+                or (
+                    "Your board is already empty. Choose Examples to try a working circuit."
+                    if self.empty
+                    else "Start with an empty board. You can reopen this build from Recent, even after closing the game."
+                ),
                 (359, 320, 560, 82),
                 18,
+                RED if self.panel_error else WHITE,
             )
             c.button((430, 424, 420, 48), "Clear Sandbox", self.replace_board, GOLD, INK)
         else:
             center(c, "Try a circuit", (640, top + 48), 21, SUN, True)
-            center(
+            wrap(
                 c,
-                "Load a working example in place of your build. Undo brings it back.",
-                (640, top + 88),
+                self.panel_error
+                or (
+                    "Pick an example. You can change the parts and wires, then run the circuit."
+                    if self.empty
+                    else "Your current build will be saved in Recent before the example opens."
+                ),
+                (325, top + 76, 630, 49),
                 16,
-                WHITE,
+                RED if self.panel_error else WHITE,
             )
             for i, (name, (keys, _, _, _)) in enumerate(EXAMPLES.items()):
                 y = top + 148 + 73 * i

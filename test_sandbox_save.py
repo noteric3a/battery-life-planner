@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sandbox_save import load, save
+from sandbox_save import RECENT_LIMIT, load, recent, remember, save
 from wiring import hole, normalized_wire
 
 
@@ -43,6 +43,42 @@ class SandboxSaveTests(unittest.TestCase):
             save(self.path, self.game)
         self.assertEqual(load(self.path)["ink"], "Blue")
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_recent_builds_keep_distinct_circuits_and_protect_the_one_being_opened(self):
+        path = self.path.with_name("sandbox-recent.json")
+        for i in range(RECENT_LIMIT):
+            state = dict(vars(self.game), pages=101 + i)
+            remember(path, state, f"Build {i}")
+            remember(path, dict(state, page=1, ink="Pink"), f"Build {i}")
+        copies = recent(path)
+        self.assertEqual(len(copies), RECENT_LIMIT)
+        self.assertEqual(copies[-1].label, "Build 0")
+        remember(path, dict(state, switch_open=True), "Switch open", copies[-1].state)
+        saved = recent(path)
+        self.assertEqual(len(saved), RECENT_LIMIT)
+        self.assertEqual(saved[1], copies[-1])
+        self.assertTrue(saved[0].state["switch_open"])
+        self.assertEqual(saved[0].state["wires"], self.game.wires)
+        with patch.object(Path, "replace", side_effect=PermissionError), self.assertRaises(PermissionError):
+            remember(path, vars(self.game), "Unwritable")
+        self.assertEqual(recent(path), saved)
+        self.assertFalse(self.path.exists())
+
+    def test_invalid_history_is_backed_up_before_saving_a_new_copy(self):
+        path = self.path.with_name("sandbox-recent.json")
+        remember(path, vars(self.game), "Working")
+        rows = json.loads(path.read_bytes())
+        rows[0][2]["keys"] = ["invalid"]
+        path.write_text(json.dumps(rows))
+        before = path.read_bytes()
+        with self.assertRaises(ValueError):
+            recent(path)
+        with patch("sandbox_save.backup", side_effect=PermissionError), self.assertRaises(PermissionError):
+            remember(path, vars(self.game), "Retry")
+        self.assertEqual(path.read_bytes(), before)
+        remember(path, vars(self.game), "New copy")
+        self.assertEqual(recent(path)[0].state, vars(self.game))
+        self.assertEqual([p.read_bytes() for p in path.parent.glob("*.bak")], [before])
 
     def test_invalid_builds_cannot_restore_partial_data(self):
         save(self.path, self.game)
