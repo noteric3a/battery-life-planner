@@ -163,6 +163,10 @@ class MeterBay:
         self.session.cancel_move()
         self.screen = "guide" if self.screen == "bench" else "bench"
 
+    def hint(self):
+        self.session.hint()
+        self.game.show_hint("Meter Bay", (self.session.message,))
+
     def skip(self):
         self.win_started = self.time - REVEAL
 
@@ -298,7 +302,7 @@ class MeterBay:
         c.text("1 hint used" if self.hints == 1 else f"{self.hints} hints used", 1089, 606, 16, WHITE)
         caption = "Show hint again" if s.tried_hint else "Ask for a hint   ·   −1 star"
         if not s.logged:
-            c.button((951, 639, 298, 41), caption, s.hint, GOLD, INK)
+            c.button((951, 639, 298, 41), caption, self.hint, GOLD, INK)
         else:
             center(c, "Reading logged", (1100, 658), 18, MINT, True)
         caption, action = self.next_action()

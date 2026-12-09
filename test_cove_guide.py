@@ -111,14 +111,14 @@ class CoveGuideChecks(unittest.TestCase):
             g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(x, y), button=1))
 
         click(1080, 484)
-        self.assertEqual(len(g.story.lines), 1)
+        self.assertEqual(len(g.hint_visit.lines), 1)
         click(1140, 50)
         click(1080, 484)
-        pages = g.story.lines
+        pages = g.hint_visit.lines
         self.assertEqual(len(pages), 4)
         for i in range(len(pages)):
-            self.assertEqual(g.story.page, i)
-            click(601, 539)
+            self.assertEqual(g.hint_visit.page, i)
+            click(1118, 720)
         self.assertEqual(g.mode, "play")
         self.assertEqual(g.speech(), pages[0])
         self.assertEqual((g.hints, g.rating), (2, 1))
@@ -137,8 +137,8 @@ class CoveGuideChecks(unittest.TestCase):
         self.assertTrue(g.drafts.restore(g))
         self.assertEqual(g.speech(), pages[-1])
         click(1080, 484)
-        self.assertEqual(g.mode, "story")
-        self.assertEqual(g.story.lines, pages)
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.hint_visit.lines, pages)
         click(1140, 50)
         self.assertEqual((g.hints, g.rating), (2, 1))
 
@@ -180,6 +180,7 @@ class CoveGuideChecks(unittest.TestCase):
                 g.back()
                 g.hint()
                 self.assert_guide(expected)
+                g.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
                 if level == 20:
                     g.tell(kind="finale")
                     self.assert_guide(BALLERINA)

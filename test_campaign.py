@@ -1017,6 +1017,65 @@ class CampaignChecks(unittest.TestCase):
             side = 1 if x < 470 else -1
             self.assertEqual(frame(target, 0, (x + 125 * side, y)), frame(target, 5))
 
+    def dismiss_hint(self):
+        """Wait for the guide to finish walking before using the board again."""
+        self.app.advance(0.8)
+        self.app.draw()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+        self.app.advance(0.7)
+        self.assertIsNone(self.g.hint_visit)
+
+    def test_hint_visit_keeps_the_zoomed_board_and_blocks_edits_until_exit(self):
+        """A visit only changes the hint charge and keeps the same view throughout."""
+        g = self.g
+        g.begin(1)
+        self.place_wires(1)
+        g.view.change(1)
+        self.app.draw()
+        before = g.snapshot(), g.view.crop.copy(), g.bits.copy()
+        background = self.surface.get_at((401, 282))
+        self.click((1080, 485))
+        self.assertEqual(g.mode, "play")
+        visit = g.hint_visit
+        self.assertTrue(visit.entering)
+        self.app.advance(0.8)
+        self.app.draw()
+        self.assertLess(self.surface.get_at((401, 282)).r, background.r)
+        self.assertEqual(tuple(visit.lines), tuple(g.hint_pages))
+        self.click((366, 718))
+        self.assertTrue(visit.paused)
+        self.app.advance(40)
+        self.assertIs(g.hint_visit, visit)
+        self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=-1))
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=pg.KMOD_CTRL))
+        self.click((1118, 719))
+        self.assertIsNotNone(visit.leaving)
+        self.click((1100, 485))
+        self.app.advance(0.7)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual(g.hints, 1)
+        self.assertEqual((g.snapshot(), g.view.crop, g.bits), before)
+        self.app.draw()
+        self.assertEqual(self.surface.get_at((401, 282)), background)
+
+    def test_multi_page_hints_auto_advance_then_walk_off(self):
+        """All four lighthouse pages belong to one visit and one paid hint."""
+        g = self.g
+        g.begin(20)
+        self.click((1080, 485))
+        self.app.advance(30)
+        self.assertIsNone(g.hint_visit)
+        self.click((1080, 485))
+        visit = g.hint_visit
+        self.app.advance(0.8 + visit.duration)
+        self.assertEqual(visit.page, 1)
+        self.click((939, 721))
+        self.assertEqual(visit.page, 0)
+        self.app.advance(100)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual(g.hints, 2)
+        self.assertEqual(g.speech(), visit.lines[0])
+
     def test_hints_progress_and_lock(self):
         g = self.g
         self.click(STOPS[1])
@@ -1036,14 +1095,14 @@ class CampaignChecks(unittest.TestCase):
         self.click(point(hole(0, 27, 8)))
         self.assertEqual(g.rating, 2.5)
         self.click((1080, 485))
-        self.click((1140, 50))
+        self.dismiss_hint()
         self.assertEqual(g.rating, 1.5)
         self.assertEqual(g.speech(), LESSONS[1].hints[0])
         self.click((57, 37))
         self.click(STOPS[1])
         self.assertEqual(g.rating, 1.5)
         self.click((1080, 485))
-        self.click((1140, 50))
+        self.dismiss_hint()
         self.assertEqual(g.rating, 1)
         self.click((40, 747))
         self.assertEqual(g.speech(), LESSONS[1].hints[0])
@@ -1058,7 +1117,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(progress(g.path), {0: 0, 1: 3})
         self.click((582, 618))
         self.click((1080, 485))
-        self.click((1140, 50))
+        self.dismiss_hint()
         self.place_wires(1)
         self.check_circuit()
         self.assertEqual(g.mode, "win")
@@ -1695,7 +1754,7 @@ class CampaignChecks(unittest.TestCase):
         self.place_wires(5, alternate=True)
         for _ in range(2):
             self.click((1080, 485))
-            self.click((1140, 50))
+            self.dismiss_hint()
         for row in (0, 1):
             self.click(point(hole(0, 0, row)))
         self.check_circuit()
@@ -1766,7 +1825,7 @@ class CampaignChecks(unittest.TestCase):
             self.click(STOPS[1])
             self.click((1080, 485))
             self.assertEqual(g.hints, 1)
-            self.click((1140, 50))
+            self.dismiss_hint()
             self.click((57, 37))
             self.assertEqual(set(g.drafts.boards), {1, 2})
         self.click(STOPS[3])
@@ -2602,7 +2661,7 @@ class CampaignChecks(unittest.TestCase):
         self.click(STOPS[1])
         self.place_wires(1)
         self.click((1080, 485))
-        self.click((1140, 50))
+        self.dismiss_hint()
         first = g.snapshot()
         self.click((57, 37))
         self.click(STOPS[2])
@@ -3141,7 +3200,7 @@ class CampaignChecks(unittest.TestCase):
             g.begin(i)
             for _ in range(2):
                 self.click((1060, 485))
-                self.click((1150, 48))
+                self.dismiss_hint()
             self.click((1060, 485))
             self.assertEqual(g.mode, "schematic")
             self.click((935, 179))

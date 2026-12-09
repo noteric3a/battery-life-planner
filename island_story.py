@@ -98,7 +98,7 @@ def backdrop(region):
     return image
 
 
-def walker(c, x, t, distance, walking, right, talking):
+def shark_pose(t, distance, walking, right, talking):
     """Animate planted feet, knee bend and swing using the shark's three original shoes."""
     source = sprite(100, False)
     pose = pg.Surface((112, 80), pg.SRCALPHA)
@@ -136,6 +136,11 @@ def walker(c, x, t, distance, walking, right, talking):
     pose.blit(body, (6, 4 + bob))
     if right:
         pose = pg.transform.flip(pose, True, False)
+    return pose
+
+
+def walker(c, x, t, distance, walking, right, talking):
+    pose = shark_pose(t, distance, walking, right, talking)
     pg.draw.ellipse(c.screen, "#48313a", (x - 161, 639, 322, 24))
     c.screen.blit(pg.transform.scale_by(pose, 4), (x - 224, 350))
 
@@ -147,9 +152,7 @@ class Story:
         self.started = self.since = g.time
         n = g.number
         self.region = g.story_region
-        if kind == "hint":
-            self.lines = g.hint_pages
-        elif kind == "finale":
+        if kind == "finale":
             self.lines = FINALE
         elif is_lab(n):
             self.lines = (
@@ -224,10 +227,6 @@ class Story:
             pg.draw.polygon(c.screen, col, [(a, 379 + inset), (a, 437 - inset), (b, 457 - inset)])
         c.box((x + 42, 199, 351, 53), DEEP)
         center(c, g.guide.upper(), (x + 217, 227), 16 if g.guide == dancer.NAME else 18, SUN, True)
-        if self.kind == "hint":
-            if len(self.lines) > 1:
-                c.text("Use < and > below the board to review each step.", x + 45, 258, 16, INK)
-            c.text(f"Hint {g.hints}", x + 508, 255, 18, INK)
         wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)
         for j in range(len(self.lines)):
             pg.draw.circle(c.screen, "#147566" if j == self.page else "#bfb698", (x + 55 + j * 24, 449), 6)
@@ -238,9 +237,7 @@ class Story:
         last = self.page == len(self.lines) - 1
         label = "Next   >"
         if last:
-            label = {"hint": "Back to board", "finale": "Island map"}.get(
-                self.kind, "Lab drawing" if lab else "Continue   >"
-            )
+            label = "Island map" if self.kind == "finale" else "Lab drawing" if lab else "Continue   >"
         c.button((x + 445, 517, 247, 51), label, self.step, MINT, INK)
         c.box((392, 707, 496, 42), DEEP)
         center(c, "Space to continue     •     Esc to skip", (640, 728), 17, WHITE)

@@ -94,6 +94,16 @@ class MeterBayPlay(unittest.TestCase):
         for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.event(pg.event.Event(event, pos=pos, button=1))
 
+    def ask_hint(self):
+        """Read the bench hint in place and wait for the shark to walk away."""
+        self.click((1095, 657))
+        self.assertEqual((self.game.mode, self.game.bay.screen), ("bay", "bench"))
+        self.assertEqual(self.game.hint_visit.lines[0], self.game.bay.session.message)
+        self.app.advance(0.8)
+        self.click((1118, 719))
+        self.app.advance(0.7)
+        self.assertIsNone(self.game.hint_visit)
+
     def open_bay(self, directory):
         self.app = Workbench(self.surface, self.catalog, Path(directory))
         self.click((310, 584))
@@ -243,8 +253,8 @@ class MeterBayPlay(unittest.TestCase):
             self.click(LOG_OR_NEXT)
             self.assertEqual(bay.indication[0], point(pad("-")))
             self.assertEqual(bay.rating, 3)
-            self.click((1095, 657))
-            self.click((1095, 657))
+            self.ask_hint()
+            self.ask_hint()
             self.assertEqual(bay.rating, 2)
             self.click((64, 38))
             self.assertEqual(self.game.mode, "map")
@@ -257,7 +267,7 @@ class MeterBayPlay(unittest.TestCase):
             for use_hint in (False, True):
                 self.click((576, 617))  # Retry
                 if use_hint:
-                    self.click((1095, 657))
+                    self.ask_hint()
                 self.click(point(pad("+")))
                 self.click(point(pad("-")))
                 self.click(LOG_OR_NEXT)
@@ -307,8 +317,9 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(bay.drafts.path.exists())
             for pos in (point(pad("+")), point(pad("-")), LOG_OR_NEXT, LOG_OR_NEXT, (790, 618)):
                 self.click(pos)
-            for pos in (point(pad("A")), point(pad("B")), LOG_OR_NEXT, LOG_OR_NEXT, (1095, 657)):
+            for pos in (point(pad("A")), point(pad("B")), LOG_OR_NEXT, LOG_OR_NEXT):
                 self.click(pos)
+            self.ask_hint()
             self.click((64, 38))
             self.click(STOPS[1])
             self.click(point(pad("-")))
@@ -321,7 +332,7 @@ class MeterBayPlay(unittest.TestCase):
             s = bay.session
             self.assertEqual((s.number, s.index, s.red, s.black), (2, 1, pad("A"), pad("B")))
             self.assertTrue(s.tried_hint)
-            self.click((1095, 657))
+            self.ask_hint()
             self.assertEqual(bay.rating, 2)
             self.click(BUTTONS["swap"])
             self.click(LOG_OR_NEXT)
@@ -338,7 +349,7 @@ class MeterBayPlay(unittest.TestCase):
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 5), 3)))
             bay = self.open_bay(directory)
             self.click(STOPS[5])
-            self.click((1095, 657))
+            self.ask_hint()
             for steps, *_ in LAB_RUNS[4]:
                 for token in steps.split():
                     self.click(point(pad(token)))
@@ -385,7 +396,7 @@ class MeterBayPlay(unittest.TestCase):
             with patch.object(Path, "replace", fail_score):
                 for n in (1, 2, 3):
                     if n == 3:
-                        self.click((1095, 657))
+                        self.ask_hint()
                     for i, (steps, *_) in enumerate(LAB_RUNS[n - 1]):
                         if i:
                             self.click(LOG_OR_NEXT)
@@ -445,7 +456,7 @@ class MeterBayPlay(unittest.TestCase):
             bay = self.open_bay(directory)
             self.click(STOPS[20])
             for steps, *_ in LAB_RUNS[19]:
-                self.click((1095, 657))
+                self.ask_hint()
                 for token in steps.split():
                     self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
                 original = bay.session.settings()
@@ -496,7 +507,7 @@ class MeterBayPlay(unittest.TestCase):
             self.click(BUTTONS["freeze"])
             self.assertIn("power on", s.message)
             self.click(BUTTONS["power"])
-            self.click((1095, 657))
+            self.ask_hint()
             self.assertIn("Freeze", s.message)
             self.click(BUTTONS["freeze"])
             bay = self.open_bay(directory)
@@ -521,7 +532,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertIn("ms/div", s.message)
             for action in ("freeze", "scale", "freeze"):
                 self.click(BUTTONS[action])
-            self.click((1095, 657))
+            self.ask_hint()
             self.assertEqual(s.hints, 0)
             self.assertIn("Log reading", s.message)
             for logged in (False, True):

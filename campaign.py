@@ -35,6 +35,7 @@ from island_controls import draw_controls
 from island_drafts import Drafts
 from island_editor import BoardEditor
 from island_guide import Example, draw_datasheet, draw_lesson
+from island_hint import HintVisit
 from island_lab_view import draw_lab, draw_scope
 from island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
@@ -174,6 +175,7 @@ class Campaign(BoardEditor):
         )
 
     def show_map(self):
+        self.hint_visit = None
         retry_save(self)
         self.confirm_restart = False
         if self.number is not None and not self.won:
@@ -221,6 +223,7 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
 
     def begin(self, i):
+        self.hint_visit = None
         self.view.reset()
         self.c.targets.clear()
         self.number = i
@@ -475,9 +478,19 @@ class Campaign(BoardEditor):
         self.hints = min(2, self.hints + 1)
         self.shown_hint = self.hints
         self.hint_page = 0
-        self.tell(kind="hint")
+        self.show_hint(f"Hint {self.hints}", self.hint_pages)
         self.message = ""
         self.alert = False
+
+    def show_hint(self, title, lines):
+        self.view.release()
+        self.hint_visit = HintVisit(self.c, self.guide, title, lines)
+
+    def advance_hint(self, seconds):
+        if self.hint_visit.advance(seconds):
+            self.hint_visit = None
+            self.c.targets.clear()
+            self.drawn_mode = None  # Wait for the exposed board to redraw before accepting clicks.
 
     @property
     def rating(self):
@@ -550,6 +563,9 @@ class Campaign(BoardEditor):
         self.start_flow(self.sample_time)
 
     def advance(self, seconds):
+        if self.hint_visit:
+            self.advance_hint(seconds)
+            return
         if self.mode == "sandbox":
             self.sandbox.advance(seconds)
         super().advance(seconds)
@@ -615,6 +631,10 @@ class Campaign(BoardEditor):
         self.win_started = min(self.win_started, self.time - REVEAL)
 
     def event(self, event):
+        if self.hint_visit:
+            self.hint_visit.event(event)
+            self.advance_hint(0)
+            return
         if not self.accept_event(event):
             return
         if self.mode == "sandbox":
@@ -677,6 +697,10 @@ class Campaign(BoardEditor):
 
     def draw(self):
         self.drawn_mode = self.mode
+        if self.hint_visit:
+            self.hint_visit.draw()
+            self.c.draw_feedback()
+            return
         self.c.targets.clear()
         self.c.screen.fill(DEEP)
         if self.mode == "story":
