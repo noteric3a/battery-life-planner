@@ -77,6 +77,8 @@ The trainer uses ideal sources, a high-impedance meter and a simplified voltage 
 
 Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
 
+On a blank board, **Try Level 5 divider** opens a working circuit with the probes already reading 2.50 V. Drop a 680 Ω resistor on R1 to see the midpoint fall to 1.63 V. Try 220 Ω to raise it to 3.00 V. The probes stay put when you swap parts and undo or redo the change.
+
 Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
 
 Choose **Probe V** to compare two points. Click red first, then black. **Swap tips** reverses the measurement, and **Clear tips** removes both probes without touching your wires. Press **Esc** to return to wiring.
@@ -104,6 +106,8 @@ Choose **Play breadboard game → Meter Bay**. The first lab is open from the st
 Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. Each lab keeps its own probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. Finishing a lab clears only that attempt.
 
 Yellow pulses show current in a complete circuit. With the supply off, a resistance measurement sends a small test current from the meter, shown in cyan. The animation is slowed down for clarity. Read the oscilloscope for actual timing.
+
+In introductory experiments and after a hint, a gold ring suggests a probe position. For resistance you can start at either end, even on a different strip connected by a jumper. For voltage and current, the order of the tips determines the sign.
 
 | Labs | What to try |
 | --- | --- |

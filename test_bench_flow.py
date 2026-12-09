@@ -88,3 +88,19 @@ class BenchFlowTests(unittest.TestCase):
         self.assertLess(charge[-2][-1][0], charge[-1][0][0])
         self.assertEqual(self.paths(s, 2.5), [p[::-1] for p in charge])
         self.assertEqual(len(self.paths(s, 0, steady=True)), 5)
+
+    def test_filter_ohmmeter_keeps_test_current_direction_with_generator_off(self):
+        s = Experiment(20)
+        s.power()
+        s.select("Ω")
+        s.probe(pad("A"))
+        s.probe(pad("B"))
+        self.assertAlmostEqual(s.read().value, 1000)
+        paths = self.paths(s, color=CYAN)
+        self.assertEqual(len(paths), 3)  # The two probes and the resistor only.
+        self.assertEqual(self.paths(s, 2.5, color=CYAN), paths)
+        for t in (0.5, 2.5):
+            legend = draw_bench(self.c, s, s.read(), None, None, t)
+            self.assertEqual(legend, (CYAN, "Meter test current  ·  supply off"))
+        s.swap()
+        self.assertEqual(self.paths(s, color=CYAN)[0], paths[0][::-1])

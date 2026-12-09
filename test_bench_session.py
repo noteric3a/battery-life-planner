@@ -17,6 +17,58 @@ def probe_pair(session, pair):
 
 
 class ExperimentTests(unittest.TestCase):
+    def test_guided_resistance_follows_the_red_net_even_across_a_jumper(self):
+        for number, red, black in ((6, "A", "B"), (6, "B", "A"), (8, "E", "A"), (9, "F", "B")):
+            with self.subTest(lab=number, start=red):
+                s = Experiment(number)
+                s.power()
+                s.select("Ω")
+                s.probe(pad(red))
+                if number != 6:
+                    self.assertIsNone(s.next_pad())
+                    s.hint()
+                    self.assertIn(f"black to {black}", s.message)
+                self.assertEqual(s.next_pad(), black)
+                s.probe(pad(black))
+                self.assertIsNone(s.next_pad())
+                s.log()
+                self.assertTrue(s.logged)
+
+    def test_guide_never_highlights_red_again_on_signed_or_incomplete_setups(self):
+        for n, mode, first in ((1, "V", "-"), (11, "mA", "A"), (16, "Scope", "-")):
+            s = Experiment(n)
+            s.select(mode)
+            s.probe(pad(first))
+            self.assertIsNone(s.next_pad())
+            self.assertIn("Clear tips", s.probe_prompt())
+        s = Experiment(11)
+        s.select("mA")
+        s.link()
+        s.probe(pad("+"))
+        self.assertIsNone(s.next_pad())
+        self.assertIn("open the link", s.probe_prompt())
+        s.link()
+        self.assertEqual(s.next_pad(), "A")
+
+    def test_voltage_hint_recovers_from_a_powered_ammeter_at_the_return_link(self):
+        s = Experiment(13)
+        s.power()
+        s.link()
+        s.select("mA")
+        probe_pair(s, "C-")
+        s.power()
+        self.assertTrue(s.powered)
+        s.hint()
+        self.assertIn("Turn power off. Choose V. Close the link. Turn power on.", s.message)
+        s.power()
+        s.select("V")
+        s.link()
+        s.power()
+        probe_pair(s, "AC")
+        s.log()
+        self.assertEqual(s.history, ["5.00 V"])
+        self.assertEqual(s.hints, 1)
+
     def test_equivalent_holes_but_not_equal_values(self):
         s = Experiment(3)
         # The upper resistor drops 2.5 V too, but is not the midpoint-to-ground pair.

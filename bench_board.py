@@ -197,7 +197,7 @@ def _flow(c, s, reading, paths, probes, t):
         else:
             label = "Current through the meter  ·  slow motion"
             paths[red, black] = (probes[0], probes[1][::-1])
-    if s.rig.capacitor:
+    if s.rig.capacitor and s.powered and s.frequency:
         # This AC-only series path alternates. The scope gives the actual time scale.
         if int(t / 2) % 2:
             start, end = end, start

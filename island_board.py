@@ -68,14 +68,31 @@ def body(g, i):
     rect = block(g.slots[i])
     if len(g.level.modules[i].pins) == 8:
         rect.height = 98
+    else:
+        # The 2× sprite extends past its placement slot toward the center gap.
+        sprite = pg.Rect(0, 0, 108, 36)
+        sprite.center = rect.center
+        sprite.y += 6 if rect.centery < BOARD.centery else -6
+        rect.union_ip(sprite)
     return rect
 
 
 def part_at(g, pos):
-    return next(
-        (i for i, slot in enumerate(g.slots) if slot in slots(g.page) and body(g, i).collidepoint(pos)),
-        None,
-    )
+    for i, slot in enumerate(g.slots):
+        if slot not in slots(g.page):
+            continue
+        rect = body(g, i)
+        if not rect.collidepoint(pos):
+            continue
+        m = g.level.modules[i]
+        if len(m.pins) == 8 or block(slot).collidepoint(pos):
+            return i
+        # Keep jumpers clickable in the transparent space beside the sprite.
+        image = icon(g, m, 2)
+        art = image.get_rect(center=rect.center)
+        if art.collidepoint(pos) and image.get_at((pos[0] - art.x, pos[1] - art.y)).a:
+            return i
+    return None
 
 
 def address(h):
@@ -216,19 +233,18 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True):
                 color = "#0c9a78" if slot_at(g.pointer, page, True) == slot else "#277567"
                 pg.draw.rect(screen, color, rect, border_radius=4)
                 center(c, "Place here", rect.center, 14)
+    hovered_part = part_at(g, g.pointer) if g.mode == "play" else None
     for i, slot in enumerate(g.slots):
         if slot not in slots(page):
             continue
         m = g.level.modules[i]
         rect = body(g, i)
         x, y = rect.center
-        y += 6 if y < 390 else -6
         if len(m.pins) == 8:
             x -= 12
+            y -= 6
         if g.mode == "play" and (
-            g.moving == i
-            or rect.collidepoint(g.pointer)
-            or (inventory_hover and card(g, i).collidepoint(g.pointer))
+            g.moving == i or hovered_part == i or (inventory_hover and card(g, i).collidepoint(g.pointer))
         ):
             pg.draw.rect(screen, "#e99413", rect.inflate(1, 7), 2, border_radius=5)
         for p in m.pins:

@@ -108,6 +108,17 @@ def draw_library(g):
     elif g.tips is not None:
         title = "Probe voltage"
         note = "Read red minus black. Swap the tips to reverse the sign. Press Esc to wire again."
+        if divider := g.circuit.measured_divider(g.tips):
+            upper, lower = divider
+            if upper.ohms == lower.ohms:
+                title = "Change the split"
+                replacement = 680 if upper.ohms != 680 else 220
+                note = f"Drop a {replacement} Ω resistor on {upper.pins[0]}. The probes stay in place. Will the voltage rise or fall?"
+            else:
+                title = "Voltage divider"
+                larger = upper if upper.ohms > lower.ohms else lower
+                side = "below" if larger is upper else "above"
+                note = f"{larger.pins[0]} has more resistance, so it takes more of the 5 V. The midpoint sits {side} half."
     elif len(g.keys) > 2 and all(CATALOG[key].ohms for key in g.keys):
         title = "Compare voltages"
         note = "Try Probe V across a resistor. When both ends are at the same voltage, no current flows through it."

@@ -1086,6 +1086,36 @@ class CampaignChecks(unittest.TestCase):
             self.click((60, 34))
             self.assertEqual((g.mode, g.world), ("map", world))
 
+    def test_sandbox_level_five_starter_measures_swaps_and_leaves_other_builds_alone(self):
+        s = self.open_sandbox()
+        progress_before = self.g.path.read_bytes()
+        starter = (800, 109)
+        self.click(starter)
+        self.assertEqual(s.manual_reading, "2.50 V")
+        self.assertEqual(s.keys, ["r330", "r330"])
+        tips, wires = list(s.tips), dict(s.wires)
+        self.assertNotIn(tips[0], s.pins.values())
+        self.click(sandbox_library.card("r680").center)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.assertEqual((s.tips, s.manual_reading), (tips, "2.50 V"))
+        self.click(sandbox_library.card("r220").center)
+        self.click(block(2).center, 3)
+        self.assertEqual((s.tips, s.manual_reading), (tips, "2.50 V"))
+        for key, voltage in (("r680", "1.63 V"), ("r220", "3.00 V")):
+            self.click(sandbox_library.card(key).center)
+            self.click(block(2).center)
+            self.assertEqual((s.tips, s.wires, s.manual_reading), (tips, wires, voltage))
+        self.click((53, 643))
+        self.assertEqual(s.manual_reading, "1.63 V")
+        self.click((139, 643))
+        self.assertEqual(s.manual_reading, "3.00 V")
+        state = s.snapshot()
+        g = self.reopen_island()
+        self.click((990, 34))
+        self.click(starter)
+        self.assertEqual(g.sandbox.snapshot(), state)
+        self.assertEqual(g.path.read_bytes(), progress_before)
+
     def test_sandbox_edits_and_replays_keep_the_campaign_untouched(self):
         s = self.open_sandbox()
         g = self.g

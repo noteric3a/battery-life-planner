@@ -69,6 +69,40 @@ class Experiment:
         target = tuple(map(self.net, pair))
         return actual == target or (self.mode == "Ω" and actual == target[::-1])
 
+    @property
+    def guided(self):
+        return self.number in (1, 2, 6, 11, 16) or self.tried_hint
+
+    def next_pad(self):
+        """Suggest a contact only when it can complete the requested measurement."""
+        if not self.guided or self.black or self.setup_correction():
+            return None
+        a, b = self.task.pair
+        if not self.red:
+            return a
+        red = self.net(self.red)
+        if red == self.net(a):
+            return b
+        if self.mode == "Ω" and red == self.net(b):
+            return a
+        return None
+
+    def probe_prompt(self):
+        if correction := self.setup_correction():
+            return correction
+        if not self.guided:
+            return "Click for the black tip. Right-click the board to start over."
+        target = self.next_pad()
+        if target:
+            name = target.replace("-", "−")
+            if self.mode == "Ω":
+                return f"Touch black to {name} or a connected strip. A resistor reads the same in either direction."
+            return f"Place black on {name} or a connected strip. The gold ring marks one option."
+        a, b = self.task.pair.replace("-", "−")
+        if self.mode == "Ω":
+            return f"Red is outside the requested pair. Choose Clear tips and start at {a} or {b}."
+        return f"Choose Clear tips and start with red on {a}. The direction matters for this reading."
+
     def resistor_branches(self):
         return [(self.net(a), self.net(b), r) for a, b, r in self.rig.resistors]
 
@@ -220,7 +254,7 @@ class Experiment:
             return "Press Resume first. " + reason
         return reason
 
-    def _correction(self):
+    def setup_correction(self):
         task = self.task
         if self.mode != task.mode:
             if self.powered and self.mode == "mA":
@@ -234,12 +268,14 @@ class Experiment:
             return "Turn power off and open the link. The meter must replace the jumper."
         if task.mode == "V" and self.rig.gap and not self.linked:
             return "Switch off and close the link for a complete circuit before measuring voltage."
+        return ""
+
+    def _correction(self):
+        task = self.task
+        if correction := self.setup_correction():
+            return correction
         if self.black is None:
-            return (
-                "Click a red test point, then a black reference."
-                if not self.red
-                else "Click a hole to place the black probe."
-            )
+            return self.probe_prompt() if self.red else "Click a red test point, then a black reference."
         reading = self.read()
         if reading.error:
             return reading.error
@@ -296,17 +332,31 @@ class Experiment:
         self.count_hint()
         task = self.task
         a, b = task.pair.replace("-", "−")
-        self.message = f"Choose {MODE_NAMES[task.mode]}. Put red on {a} and black on {b}."
         if task.mode == "mA":
             link = "Open the link" if self.linked else "Leave the link open"
             self.message = f"Power off. {link}, select mA, bridge red {a} to black {b}, then power on."
-        if task.mode == "Ω":
-            self.message = f"Power off. Choose Ω and touch the two strips at {a} and {b}."
-        if task.mode == "V" and self.mode == "Scope":
-            self.message = ("Press Resume. " if self.frozen else "") + (
-                f"Choose Meter for DC voltage. With power on, put red on {a} and black on {b}."
+        elif task.mode == "Ω":
+            self.message = (
+                f"Power off. Choose Ω and touch the two strips at {a} and {b}. Either direction works."
             )
-        if task.mode == "Scope":
+            if self.mode == "Ω" and self.red and not self.black:
+                self.message = self.probe_prompt()
+        elif task.mode == "V":
+            steps = []
+            if self.frozen:
+                steps.append("Press Resume.")
+            open_link = self.rig.gap and not self.linked
+            power_down = self.powered and (self.mode == "mA" or open_link)
+            if power_down:
+                steps.append("Turn power off.")
+            steps.append("Choose Meter for DC voltage." if self.mode == "Scope" else "Choose V.")
+            if open_link:
+                steps.append("Close the link.")
+            if not self.powered or power_down:
+                steps.append("Turn power on.")
+            steps.append(f"Red on {a}, black on {b}.")
+            self.message = " ".join(steps)
+        else:
             steps = []
             if self.frozen:
                 steps.append("Press Resume.")

@@ -145,16 +145,21 @@ class Sandbox(BoardEditor):
 
     def history(self, redo=False):
         src, dst = (self.future, self.past) if redo else (self.past, self.future)
-        self.reset_tools()
         if not src:
             self.message = "Nothing to redo." if redo else "Nothing to undo."
             return
+        state = src.pop()
+        probes = self.tips
+        self.reset_tools()
+        if probes and state["keys"] and all(h[1] < state["pages"] for h in probes):
+            self.tips = probes
         dst.append(self.snapshot())
-        self.restore(src.pop())
+        self.restore(state)
 
     def reset_tools(self):
         super().reset_tools()
         self.pending = None
+        self.parked_probes = None
 
     def update(self):
         self.indication = None
@@ -225,18 +230,32 @@ class Sandbox(BoardEditor):
         self.update()
 
     def add_part(self, key):
-        self.reset_tools()
+        # Temporarily free the mouse for placement. A compatible swap leaves
+        # the probe contacts and jumpers exactly where the player put them.
         if next_id(self.keys, self.ids, key) is None:
+            if self.pending:
+                self.cancel_move()
             self.message = (
                 "Use the switch in Live inputs."
                 if key == "switch"
                 else "All available parts of that type are in use."
             )
             return
+        probes = self.parked_probes if self.pending else self.tips
+        self.reset_tools()
+        self.parked_probes = probes
         # The preview is never a real component until the player commits the drop.
         self.moving = len(self.keys)
         self.pending = key
         self.drag = self.pointer
+
+    def cancel_move(self):
+        # A canceled drop is a no-op for an attached voltmeter.
+        probes = self.parked_probes
+        self.reset_tools()
+        self.tips = probes
+        if probes and len(probes) == 2:
+            self.manual_reading = self.circuit.probe_dc(*probes)
 
     def available(self, i, slot):
         return slot is not None and (slot not in self.slots or self.slots.index(slot) == i)
@@ -260,7 +279,9 @@ class Sandbox(BoardEditor):
         if target in self.swap_targets() and self.slots[target] == slot:
             self.record()
             self.keys[target] = self.pending
+            probes = self.parked_probes
             self.reset_tools()
+            self.tips = probes
             self.update()
             self.message = "Part replaced. The pins and wires stayed in place. Undo restores the old part."
             return
@@ -284,9 +305,10 @@ class Sandbox(BoardEditor):
         self.update()
 
     def put_back(self, i):
-        self.reset_tools()
         if i >= len(self.keys):
+            self.cancel_move()
             return
+        self.reset_tools()
         self.record()
         for items in (self.slots, self.keys, self.ids):
             items.pop(i)
@@ -318,6 +340,16 @@ class Sandbox(BoardEditor):
             self.message = tip
         self.update()
         self.return_to_board()
+
+    def try_divider(self):
+        """Carry the level 5 experiment into a blank Sandbox without a score or goal."""
+        if self.keys or self.wires or self.pages != 1 or self.save_error:
+            return
+        self.replace_board("Voltage divider")
+        self.toggle_meter()
+        # Use a free hole on T1's strip so the tip doesn't hide the color bands.
+        self.touch_meter(hole(0, self.pins["T1"][2], 0))
+        self.touch_meter(self.pins["-"])
 
     def check(self):
         if self.mode != "play":
@@ -399,13 +431,9 @@ class Sandbox(BoardEditor):
             self.stop_check()
         elif self.mode != "play":
             self.return_to_board()
-        elif (
-            self.moving is not None
-            or self.start
-            or self.selected
-            or self.indication
-            or self.tips is not None
-        ):
+        elif self.moving is not None:
+            self.cancel_move()
+        elif self.start or self.selected or self.indication or self.tips is not None:
             self.reset_tools()
         else:
             self.exit()
@@ -494,7 +522,7 @@ class Sandbox(BoardEditor):
         elif self.tips is not None:
             self.draw_meter()
         else:
-            tip = "Build anything from the parts library. Try an example, or drag a part to a green slot to get started."
+            tip = "Drag a part from the library to start a new circuit."
             if self.keys or self.wires:
                 tip = "Board 1 supplies 5 V and ground on its top rails. Click two contacts to wire them. Hover over a pin to see its voltage."
             if self.pending:
@@ -503,7 +531,17 @@ class Sandbox(BoardEditor):
                     tip = "Use a green slot to add a part, or drop it on a gold outline to swap parts and keep the wires."
             if self.indication:
                 tip = self.indication[2]
-            wrap(c, self.save_error or tip, (142, 88, 762, 52), 17, RED if self.save_error else WHITE, 4)
+            if (
+                not (self.keys or self.wires or self.pending or self.start or self.save_error)
+                and self.pages == 1
+            ):
+                tip += " Or change the resistors from Level 5 and watch the voltage."
+                c.button((694, 90, 212, 41), "Try Level 5 divider", self.try_divider, MINT, INK)
+                wrap(c, tip, (142, 88, 541, 52), 17, WHITE, 4)
+            else:
+                wrap(
+                    c, self.save_error or tip, (142, 88, 762, 52), 17, RED if self.save_error else WHITE, 4
+                )
         hover_target = board.target_at(self, self.pointer)
         board.draw_board(self, (), hover_target, inventory_hover=False)
         for i in self.swap_targets():

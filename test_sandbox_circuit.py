@@ -17,6 +17,18 @@ def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
 
 
 class SandboxChecks(unittest.TestCase):
+    def test_divider_advice_depends_on_the_measured_nodes(self):
+        for alternate in (True, False):
+            c = board("r680 r220", "+ T2, R2 T1, R1 -", alternate=alternate)
+            for tap in ("R2", "T1"):
+                pair = (c.pins[tap], c.pins["-"])
+                self.assertEqual([p.ohms for p in c.measured_divider(pair)], [220, 680])
+                self.assertIsNone(c.measured_divider(pair[::-1]))
+            self.assertIsNone(c.measured_divider((c.pins["+"], c.pins["-"])))
+        for wiring in ("+ T2, R2 T1", "+ T2 T1, R1 R2 -", "+ T2, R2 T1, R1 -, + -"):
+            c = board("r330 r330", wiring)
+            self.assertIsNone(c.measured_divider((c.pins["R2"], c.pins["-"])))
+
     def test_labels_stay_unique_across_families_and_deletions(self):
         level = make_level(list(CATALOG))
         self.assertEqual(len(level.pins), len(set(level.pins)))

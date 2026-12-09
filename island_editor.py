@@ -145,6 +145,9 @@ class BoardEditor:
         self.moving = i
         self.drag = self.pointer
 
+    def cancel_move(self):
+        self.reset_tools()
+
     def is_lit(self, pin):
         if self.mode == "flow":
             return pin in self.flow.leds and self.flow_phase >= self.flow.leds[pin]
@@ -211,7 +214,7 @@ class BoardEditor:
         i = board.part_at(self, pos)
         if button == 3:
             if self.start or self.moving is not None:
-                self.reset_tools()
+                self.cancel_move()
             elif i is not None:
                 self.put_back(i)
             else:
@@ -350,7 +353,7 @@ class BoardEditor:
         if self.moving is not None and pg.Vector2(self.drag).distance_squared_to(event.pos) > 5**2:
             slot = board.slot_at(event.pos, self.page, True)
             if slot is None:
-                self.reset_tools()
+                self.cancel_move()
                 self.message = "Move canceled. Drop a part on a green slot or right-click it to remove it."
             else:
                 self.relocate(slot)

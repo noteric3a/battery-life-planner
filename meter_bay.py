@@ -222,10 +222,7 @@ class MeterBay:
         c.box((137, 93, 2, 40), EDGE)
         wrap(c, s.task.goal, (158, 91, 747, 49), 18)
         reading = s.read()
-        highlight = None
-        if not s.black and (self.number in (1, 2, 6, 11, 16) or s.tried_hint):
-            highlight = s.task.pair[int(s.red is not None)]
-        legend = draw_bench(c, s, reading, highlight, self.game.pointer, self.game.now)
+        legend = draw_bench(c, s, reading, s.next_pad(), self.game.pointer, self.game.now)
         if self.indication and self.indication[2] == s.message:
             target, start, _ = self.indication
             point_out(c, target, self.time - start, self.game.pointer)
@@ -304,7 +301,7 @@ class MeterBay:
             c.screen.blit(image, rect)
         text, color = s.lab.intro, WHITE
         if s.red and not s.black:
-            text = "Click for the black tip. Right-click the board to start over."
+            text = s.probe_prompt()
         if reading and not reading.error:
             text = "Log the reading to check it. To try another spot, click a new red point or swap tips."
             if s.mode == "mA":

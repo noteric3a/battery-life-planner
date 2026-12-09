@@ -82,6 +82,25 @@ class SandboxCircuit(Circuit):
         contacts = (switch.pins,) if not switch_open and "S1" in pins else ()
         super().__init__(level, pins, wires, switch_open=True, contacts=contacts)
 
+    def measured_divider(self, tips):
+        """Identify a simple divider by connectivity, regardless of placement or pin order."""
+        if len(tips) != 2 or len(self.parts) != 2 or self.short:
+            return None
+        tap, reference = map(self.net, tips)
+        high, low = self.nodes["+"], self.nodes["-"]
+        if reference != low or tap in (high, low):
+            return None
+        branches = {
+            frozenset(self.nodes[p] for p in resistor.pins): resistor
+            for resistor in self.parts
+            if resistor.ohms
+        }
+        upper = branches.get(frozenset((high, tap)))
+        lower = branches.get(frozenset((tap, low)))
+        if upper and lower:
+            return upper, lower
+        return None
+
     def probe_dc(self, red, black=None):
         """Read red minus black, using the ground rail for a quick hover reading."""
         hover = black is None
