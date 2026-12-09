@@ -15,7 +15,7 @@ from island_editor import BoardEditor
 from island_flow import trace
 from island_parts import icon, pixel_part
 from island_scenery import PIER, seascape
-from sandbox_circuit import CATALOG, SandboxCircuit, make_level, next_id
+from sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
 from sandbox_library import draw_library, draw_truth_table
 from wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 
@@ -324,6 +324,10 @@ class Sandbox(BoardEditor):
         self.message = "Part removed. Its wires stay in their holes. Undo brings the part back."
 
     def clear(self):
+        # Restoring parked probes after a swap or cancel can leave the old
+        # Clear wires button clickable until Clear tips is drawn in its place.
+        if self.tips is not None:
+            return
         self.reset_tools()
         if self.wires:
             self.record()
@@ -375,6 +379,10 @@ class Sandbox(BoardEditor):
             return
         if self.circuit.error:
             self.show_fault()
+        elif dim := self.circuit.dim_led():
+            pin, reason = dim
+            self.indicate(self.pins[pin], reason)
+            self.message = "Try another resistor or LED color. Probe V shows how the voltage changes."
         elif not self.flow.wires:
             if not self.keys:
                 self.message = "Choose parts on the right or open Examples to try a working circuit."
@@ -584,7 +592,9 @@ class Sandbox(BoardEditor):
         elif self.tips is not None:
             note = "Try two different strips. Measuring leaves the wires in place."
             if self.manual_reading and self.manual_reading.endswith(" V"):
-                if self.manual_reading.startswith("-"):
+                if self.manual_reading.startswith(LED_ESTIMATE):
+                    note = "LED branch estimate. Swap the LED color to compare."
+                elif self.manual_reading.startswith("-"):
                     note = "Negative reading. Black is at a higher voltage than red."
                 elif self.manual_reading == "0.00 V":
                     note = "Both points are at the same voltage to meter precision."
@@ -629,6 +639,8 @@ class Sandbox(BoardEditor):
     def draw_meter(self):
         c = self.c
         reading = self.manual_reading
+        if reading and reading.startswith(LED_ESTIMATE):
+            reading = "≈ " + reading.removeprefix(LED_ESTIMATE)
         if reading and not reading.endswith(" V"):
             wrap(c, reading, (140, 88, 533, 50), 17, SUN)
             reading = None
@@ -638,7 +650,8 @@ class Sandbox(BoardEditor):
                 c.text(name, 140, 87 + 26 * i, 16, color, True)
                 c.text(target, 249, 85 + 26 * i, 17)
         c.box((690, 84, 220, 54), "#071f2a", EDGE)
-        center(c, reading or "— V", (800, 111), 23, MINT if reading else FOAM, True)
+        size = 19 if reading and reading.startswith("≈") else 23
+        center(c, reading or "— V", (800, 111), size, MINT if reading else FOAM, True)
 
     def draw_panel(self):
         c = self.c

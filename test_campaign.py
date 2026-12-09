@@ -1153,6 +1153,38 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(s.tips is not None, measuring)
             self.assertEqual(s.snapshot(), before)
 
+    def test_quick_fit_after_deselect_cannot_remove_the_old_wire(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        self.click((495, 35))
+        wire = next(iter(s.wires))
+        for h in wire:
+            self.click(point(h))
+        self.assertEqual(s.selected, wire)
+        self.app.draw()
+        saved = s.path.read_bytes()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.assertIsNone(s.selected)
+        self.press_before_redraw((823, 693))
+        self.assertIn(wire, s.wires)
+        self.assertEqual(s.path.read_bytes(), saved)
+
+    def test_restoring_parked_probes_cannot_leave_clear_wires_active(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        wires = s.wires.copy()
+        for button, expected in ((3, "2.50 V"), (1, "1.63 V")):
+            self.click(sandbox_library.card("r680").center)
+            self.click(block(2).center, button)
+            saved = s.path.read_bytes()
+            self.press_before_redraw((220, 642))
+            self.assertEqual(s.wires, wires)
+            self.assertEqual(s.manual_reading, expected)
+            self.assertEqual(s.path.read_bytes(), saved)
+        self.click((220, 642))
+        self.assertEqual(s.tips, [])
+        self.assertEqual(s.wires, wires)
+
     def test_sandbox_unlocks_on_level_five_victory_not_entry(self):
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()
@@ -1412,6 +1444,39 @@ class CampaignChecks(unittest.TestCase):
         self.click((990, 34))
         self.assertEqual(g.sandbox.snapshot(), saved)
 
+    def test_sandbox_level_five_led_experiment_and_estimated_voltage(self):
+        s = self.open_sandbox()
+        self.click((800, 109))
+        self.assertIn("blue LED", s.circuit.divider_experiment())
+        self.click(sandbox_library.card("blue").center)
+        self.click(block(9).center)
+        for pair in (("A1", "T1"), ("K1", "-")):
+            self.assertIn(pair[0], s.circuit.divider_experiment())
+            for pin in pair:
+                self.click(point(s.pins[pin]))
+        self.assertFalse(s.is_lit("A1"))
+        self.click(sandbox_library.RUN.center)
+        self.assertFalse(s.flow.leds)
+        self.assertTrue(s.flow.wires)
+        self.app.advance(8)
+        self.assertIn("2.50 V", s.indication[2])
+        self.assertIn("3.20 V", s.indication[2])
+        self.click((495, 35))
+        for pin in ("A1", "K1"):
+            self.click(point(s.pins[pin]))
+        self.assertEqual(s.manual_reading, "LED branch ≈ 2.500 V")
+        before = s.wires.copy()
+        self.click(sandbox_library.card("red").center)
+        self.click(block(9).center)
+        self.assertEqual(s.wires, before)
+        self.assertTrue(s.is_lit("A1"))
+        self.assertEqual(s.manual_reading, "LED branch ≈ 1.904 V")
+        self.click((372, 642))
+        self.assertEqual(s.manual_reading, "LED branch ≈ -1.904 V")
+        self.click((52, 642))
+        self.assertFalse(s.is_lit("A1"))
+        self.assertEqual(s.manual_reading, "LED branch ≈ -2.500 V")
+
     def test_sandbox_probe_divider_and_reverse_tips_without_editing(self):
         s = self.open_sandbox()
         self.click((565, 34))
@@ -1574,7 +1639,7 @@ class CampaignChecks(unittest.TestCase):
         for j in (0, 1):
             self.click(sandbox_library.button_rect(j).center)
         self.assertIn("5.00 V to ground", status(point(s.pins["O1"])))
-        self.assertIn("voltage unavailable", status(point(s.pins["A1"])))
+        self.assertIn("LED branch ≈ 2.009 V to ground", status(point(s.pins["A1"])))
         for row in (0, 1):
             endpoint = point(hole(0, s.pins["O1"][2], row))
             self.click(endpoint)

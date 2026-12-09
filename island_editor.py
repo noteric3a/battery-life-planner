@@ -104,6 +104,12 @@ class BoardEditor:
             self.reset_tools()
             self.update()
 
+    def remove_displayed_wire(self, wire):
+        # Fit replaces this button when a selection or fault is dismissed.
+        # Don't let an old click target lift a wire after the player moves on.
+        if wire == (self.wire_marker or self.selected):
+            self.remove(wire)
+
     def connect(self, h):
         self.indication = None
         self.selected = None
@@ -392,9 +398,9 @@ class BoardEditor:
                 status = prompt + "    •    Esc returns to wiring."
         c.box((18, 675, 905, 40), SEA, EDGE)
         width = 704
-        if self.wire_marker or self.selected:
+        if wire := self.wire_marker or self.selected:
             label = "Remove marked wire" if self.wire_marker else "Remove wire"
-            c.button((724, 679, 194, 30), label, partial(self.remove, self.wire_marker or self.selected))
+            c.button((724, 679, 194, 30), label, partial(self.remove_displayed_wire, wire))
             width = 684
         else:
             self.view.controls(c)

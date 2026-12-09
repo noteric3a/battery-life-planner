@@ -67,6 +67,7 @@ class Reading:
     levels: dict
     lit: set
     unprotected: set
+    voltages: dict | None = None  # DC potentials for this Sandbox input combination.
 
     @property
     def passed(self):
@@ -174,6 +175,8 @@ class Circuit:
         and the catalog forward drops. This is a continuity model, not SPICE.
         """
         lit, bare = set(), set()
+        if not any(m.led for m in self.parts):
+            return lit, bare
         for origin, high in values.items():
             if not high:
                 continue

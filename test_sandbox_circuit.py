@@ -17,6 +17,56 @@ def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
 
 
 class SandboxChecks(unittest.TestCase):
+    def test_leds_share_the_actual_tap_voltage(self):
+        # A lower-drop red LED pulls the common tap below green's threshold.
+        c = board("r220 red green", "+ R1, T1 A1 A2, K1 K2 -")
+        self.assertEqual(c.lit, {"A1"})
+        self.assertEqual(c.dim_led()[0], "A2")
+        self.assertEqual(set(trace(c).leds), {"A1"})
+        # In series, the tap must support both drops together.
+        for lower, expected in ((330, set()), (1000, {"A1", "A2"})):
+            c = board(f"r220 r{lower} red green", "+ R1, T1 R2 A1, K1 A2, T2 K2 -")
+            self.assertEqual(c.lit, expected)
+            self.assertEqual(set(trace(c).leds), expected)
+
+    def test_sampling_a_different_driver_does_not_change_live_voltage(self):
+        c = board("button r330 r330 red", "A R1, T1 R2 A1, T2 K1 -", A=0)
+        row = c.evaluate({"A": 1}, "")
+        self.assertEqual(set(trace(c, row).leds), {"A1"})
+        self.assertFalse(trace(c).leds)
+        self.assertIn("0.000 V", c.probe_dc(c.pins["A1"]))
+        self.assertIsNone(c.dim_led())
+
+    def test_divider_can_carry_current_without_lighting_its_led(self):
+        # The tap has 5 * lower / (upper + lower) volts before the LED conducts.
+        # Exactly the forward drop leaves no voltage to drive LED current.
+        for upper, lower, color, lights in (
+            (1000, 220, "red", False),
+            (680, 330, "red", False),
+            (330, 220, "red", True),
+            (330, 220, "green", False),
+            (330, 330, "green", True),
+            (330, 330, "blue", False),
+            (330, 680, "blue", True),
+        ):
+            for alternate in (False, True):
+                with self.subTest(upper=upper, lower=lower, color=color, alternate=alternate):
+                    c = board(f"r{upper} r{lower} {color}", "+ R1, T1 R2 A1, T2 K1 -", alternate=alternate)
+                    expected = {"A1"} if lights else set()
+                    self.assertEqual(c.lit, expected)
+                    flow = trace(c)
+                    self.assertEqual(set(flow.leds), expected)
+                    self.assertEqual(("A1", "K1") in flow.parts, lights)
+                    self.assertTrue({("R1", "T1"), ("R2", "T2")} <= flow.parts.keys())
+
+    def test_divider_voltage_is_relative_to_the_led_cathode(self):
+        # Place the LED across the upper resistor and reverse both resistors.
+        # The anode stays at 5 V while the cathode moves from 4.1 V to 2.5 V.
+        for upper, lights in ((220, False), (1000, True)):
+            c = board(f"r{upper} r1000 red", "+ T1 A1, R1 T2 K1, R2 -")
+            self.assertEqual("A1" in c.lit, lights)
+            self.assertEqual("A1" in trace(c).leds, lights)
+
     def test_divider_advice_depends_on_the_measured_nodes(self):
         for alternate in (True, False):
             c = board("r680 r220", "+ T2, R2 T1, R1 -", alternate=alternate)

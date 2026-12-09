@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import replace
 
+from bench_meter import solve_network
 from island_circuit import Circuit
 from island_levels import Lesson, Module, button, led, part, resistance, switch
 from island_meter import dc_sources, led_branches, solve
@@ -21,6 +22,7 @@ CATALOG = {
 # Pin prefixes identify the family. A green and red LED must never both be A1.
 SUFFIXES = "123456789abcdefghijklmnopqrstuvwxyz"
 BUTTONS = "ABCD"
+LED_ESTIMATE = "LED branch ≈ "
 
 
 def _family(key):
@@ -82,23 +84,115 @@ class SandboxCircuit(Circuit):
         contacts = (switch.pins,) if not switch_open and "S1" in pins else ()
         super().__init__(level, pins, wires, switch_open=True, contacts=contacts)
 
+    def evaluate(self, inputs, target):
+        """Use continuity for safety, then check which LEDs have enough voltage."""
+        row = super().evaluate(inputs, target)
+        if row.unprotected:
+            return row
+        fixed = {self.nodes[pin]: 5 * value for pin, value in row.levels.items()}
+        resistors = []
+        candidates = {}
+        for module in self.parts:
+            if module.ohms:
+                a, b = (self.nodes[p] for p in module.pins)
+                resistors.append((a, b, 1 / module.ohms))
+            elif module.led and module.pins[0] in row.lit:
+                a, k = module.pins
+                candidates[a] = self.nodes[a], self.nodes[k], module.profile.forward_v
+
+        # Start with every forward path connected so series LEDs share current.
+        # A conducting LED drops Vf plus a small slope resistance (1 ohm).
+        # Its branch current is (Va - Vk - Vf) / 1 ohm. Recheck adjacent
+        # branches after each change, since one LED can pull a shared tap down.
+        active = frozenset(candidates)
+        tried = set()
+        while active not in tried and len(tried) <= 2 * len(candidates):
+            tried.add(active)
+            branches = resistors.copy()
+            injections = Counter()
+            for pin in active:
+                a, k, drop = candidates[pin]
+                branches.append((a, k, 1.0))
+                injections[a] += drop
+                injections[k] -= drop
+            solution, _ = solve_network(branches, fixed, injections=injections)
+            volts = {node: float(v.real) for node, v in solution.items()}
+            forward = frozenset(
+                pin
+                for pin, (a, k, drop) in candidates.items()
+                if a in volts and k in volts and volts[a] - volts[k] > drop + 1e-9
+            )
+            if forward == active:
+                row.voltages = volts
+                row.lit = set(forward)
+                break
+            active = forward
+        return row
+
+    def dim_led(self):
+        """Explain a low positive voltage without calling a logic zero a fault."""
+        if self.short or not self.rows[0].voltages:
+            return None
+        volts = self.rows[0].voltages
+        for module in self.parts:
+            if not module.led or module.pins[0] in self.lit:
+                continue
+            a, k = module.pins
+            high, low = self.nodes[a], self.nodes[k]
+            if high in volts and low in volts:
+                available = volts[high] - volts[low]
+                if 0.005 <= available <= module.profile.forward_v + 1e-9:
+                    return a, (
+                        f"{module.label} off. {a} to {k} has {available:.2f} V. "
+                        f"It needs more than {module.profile.forward_v:.2f} V to light."
+                    )
+        return None
+
     def measured_divider(self, tips):
         """Identify a simple divider by connectivity, regardless of placement or pin order."""
         if len(tips) != 2 or len(self.parts) != 2 or self.short:
             return None
         tap, reference = map(self.net, tips)
+        divider = self.divider()
+        if divider and reference == self.nodes["-"] and tap == divider[0]:
+            return divider[1:]
+
+    def divider(self):
+        """Find two resistors with a common tap between the supply rails."""
         high, low = self.nodes["+"], self.nodes["-"]
-        if reference != low or tap in (high, low):
+        resistors = [m for m in self.parts if m.ohms]
+        if self.short or len(resistors) != 2:
             return None
-        branches = {
-            frozenset(self.nodes[p] for p in resistor.pins): resistor
-            for resistor in self.parts
-            if resistor.ohms
-        }
-        upper = branches.get(frozenset((high, tap)))
-        lower = branches.get(frozenset((tap, low)))
-        if upper and lower:
-            return upper, lower
+        for upper, lower in (resistors, resistors[::-1]):
+            top = {self.nodes[p] for p in upper.pins}
+            bottom = {self.nodes[p] for p in lower.pins}
+            taps = (top & bottom) - {high, low}
+            if high in top and low in bottom and taps:
+                return taps.pop(), upper, lower
+
+    def divider_experiment(self):
+        """Carry the level 5 lesson into an optional hands-on LED experiment."""
+        if len(self.parts) not in (2, 3) or not (split := self.divider()):
+            return None
+        tap, upper, lower = split
+        pin = next(p for p in upper.pins if self.nodes[p] == tap)
+        if len(self.parts) == 2:
+            return f"Place a blue LED. Connect its A pin to {pin} and K to top −. Will it light?"
+        lamp = next((m for m in self.parts if m.led), None)
+        if not lamp or self.error:
+            return None
+        a, k = lamp.pins
+        for end, dest, label in ((a, tap, pin), (k, self.nodes["-"], "top −")):
+            if self.nodes[end] != dest:
+                if self.pin_counts[self.nodes[end]] == 1:
+                    return f"Connect {end} to {label}. The top resistor limits the current through the LED."
+                return None
+        unloaded = 5 * lower.ohms / (upper.ohms + lower.ohms)
+        if a in self.lit:
+            return f"The LED draws current and lowers the tap from {unloaded:.2f} V. Probe {pin} and top − to see how far."
+        if unloaded > CATALOG["red"].profile.forward_v:
+            return "Drop a red LED onto this LED. It needs less voltage. The wires stay in place."
+        return f"Try a smaller resistor at {upper.pins[0]} or a larger one at {lower.pins[0]} to raise the tap voltage."
         return None
 
     def probe_dc(self, red, black=None):
@@ -107,19 +201,24 @@ class SandboxCircuit(Circuit):
         if self.short:
             return "Short circuit" if hover else "Separate the shorted sources before measuring."
         sources = dc_sources(self, self.rows[0].levels)
-        # The continuity model knows when LEDs light but cannot resolve voltage
-        # inside a nonlinear branch. Stop at driven nodes, which are known.
         a, b = self.net(red), self.nodes["-"] if hover else self.net(black)
-        if {a, b} & led_branches(self, sources):
-            if hover:
+        nonlinear = bool({a, b} & led_branches(self, sources))
+        volts = self.rows[0].voltages
+        if volts is not None:
+            if a not in volts or b not in volts:
+                return "Floating • no reference" if hover else "Floating probe. Check both connections."
+            delta = volts[a] - volts[b]
+        else:
+            # Never show guessed LED voltages on an unsafe or unresolved board.
+            if nonlinear:
                 return "LED branch • voltage unavailable"
-            return "LED branch. Probe a driven pin or a resistor divider instead."
-        high, low = solve(self, a, sources), solve(self, b, sources)
-        if high is None or low is None:
-            if hover:
-                return "Floating • no reference"
-            return "Floating probe. Check that both strips connect to the circuit."
-        reading = f"{round(high[0] - low[0], 2) or 0:.2f} V"
+            high, low = solve(self, a, sources), solve(self, b, sources)
+            if high is None or low is None:
+                return "Floating • no reference" if hover else "Floating probe. Check both connections."
+            delta = high[0] - low[0]
+        reading = (
+            f"{LED_ESTIMATE}{round(delta, 3) or 0:.3f} V" if nonlinear else f"{round(delta, 2) or 0:.2f} V"
+        )
         return reading + " to ground" if hover else reading
 
     def check(self):

@@ -105,6 +105,11 @@ def draw_library(g):
         if next_id(g.keys, g.ids, focus) is None:
             title = "Already placed" if focus == "switch" else "Part limit reached"
         note = NOTES[focus]
+    elif g.indication and g.circuit.dim_led():
+        title = "Check the voltage"
+        note = "Choose Probe V. Touch the red probe to A and the black probe to K on the marked LED."
+    elif dim := g.circuit.dim_led():
+        title, note = "Why is it dark?", dim[1]
     elif g.tips is not None:
         title = "Probe voltage"
         note = "Read red minus black. Swap the tips to reverse the sign. Press Esc to wire again."
@@ -140,13 +145,14 @@ def draw_library(g):
     wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
     c.box((940, 554, 322, 145), SEA, EDGE)
-    c.text("Live inputs", 954, 568, 15, MINT, True)
+    experiment = g.circuit.divider_experiment() if playing else None
+    c.text("Try an LED" if experiment else "Live inputs", 954, 568, 15, MINT, True)
     if playing and g.bits:
         c.button(TRUTH, "Truth table", g.show_truth_table)
     if not g.bits and "switch" not in g.keys:
         wrap(
             c,
-            "Place a switch to open a path or add buttons to send signals to logic gates.",
+            experiment or "Place a switch to open a path or add buttons to send signals to logic gates.",
             (954, 601, 294, 86),
             16,
             MUTED,

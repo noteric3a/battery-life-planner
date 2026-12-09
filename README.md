@@ -81,6 +81,8 @@ Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the vic
 
 On a blank board, **Try Level 5 divider** opens a working circuit with the probes already reading 2.50 V. Drop a 680 Ω resistor on R1 to see the midpoint fall to 1.63 V. Try 220 Ω to raise it to 3.00 V. The probes stay put when you swap parts and undo or redo the change.
 
+**Can the divider light an LED?** With both 330 Ω resistors in place, add a blue LED. Wire A1 to T1 and K1 to the top minus rail. Run the circuit. Current still flows through both resistors, but the 2.50 V midpoint is below the blue LED’s 3.20 V threshold. Probe A1 and K1, then drop a red LED onto the blue one. It lights and draws current, pulling the midpoint down to about 1.90 V.
+
 Drag parts onto the board, add another board with **+**, and click two contacts to wire them. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
 
 Choose **Probe V** to compare two points. Click red first, then black. **Swap tips** reverses the measurement, and **Clear tips** removes both probes without touching your wires. Press **Esc** to return to wiring.
@@ -97,7 +99,7 @@ Choose **Probe V** to compare two points. Click red first, then black. **Swap ti
 
 Add a button to unlock **Truth table** under **Live inputs**. Each row shows what the gates and LEDs do for one button combination with the switch held in its current position. Choose a row to try it on the board. **Undo** reverses that change in one step.
 
-The probe measures resistor networks and driven pins in the 5 V trainer model. It flags unsupported readings inside LED branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
+The 5 V trainer marks LED branch estimates with ≈. It models each conducting LED with its catalog forward drop and 1 Ω of internal resistance. It leaves readings unavailable on floating or unresolved branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 
 If Sandbox cannot open a saved build, it keeps the original file untouched until your first edit. It then copies the original to a separate `sandbox-*.bak` file before saving the new build. If the backup fails, the original stays in place and Sandbox shows **Unsaved**.
 

@@ -17,7 +17,7 @@ class Reading:
     phase: float = 0.0
 
 
-def _solve(branches, fixed, *, meter=None, inject=None):
+def solve_network(branches, fixed, *, meter=None, injections=None):
     """Balance currents on nets with a voltage reference. Ignore isolated islands."""
     adjacent = defaultdict(list)
     for a, b, admittance in branches:
@@ -44,8 +44,9 @@ def _solve(branches, fixed, *, meter=None, inject=None):
                 rhs[i] += fixed[other] * admittance
             else:
                 matrix[i, index[other]] -= admittance
-    if inject in index:
-        rhs[index[inject]] = 1
+    for node, amps in (injections or {}).items():
+        if node in index:
+            rhs[index[node]] += amps
     if meter:
         # The last unknown is current through an ideal 0 V source, red to black.
         # The extra equation forces the two ends of the gap to the same voltage.
@@ -80,7 +81,7 @@ def _current(red, black, branches, fixed):
     problem = current_connection_error(red, black, branches, fixed)
     if problem:
         return Reading(None, "mA", problem)
-    _, amps = _solve(branches, fixed, meter=(red, black))
+    _, amps = solve_network(branches, fixed, meter=(red, black))
     if amps is None:
         return Reading(None, "mA", "Open loop. Put one tip on each side of the gap.")
     return Reading(float(amps) * 1000, "mA")
@@ -106,7 +107,7 @@ def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, ca
     branches = [(a, b, 1 / ohms) for a, b, ohms in resistors]
     if mode == "Ω":
         # With black at 0 V, a 1 A test current makes the red voltage equal R.
-        potentials, _ = _solve(branches, {black: 0}, inject=red)
+        potentials, _ = solve_network(branches, {black: 0}, injections={red: 1})
         if red not in potentials:
             return Reading(None, unit, "OL. There is no path between the probes.")
         return Reading(float(potentials[red].real), unit)
@@ -116,7 +117,7 @@ def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, ca
         fixed.setdefault(wave[0], 0)
     if mode == "mA":
         return _current(red, black, branches, fixed)
-    dc, _ = _solve(branches, fixed)
+    dc, _ = solve_network(branches, fixed)
     if red not in dc or black not in dc:
         return Reading(None, unit, "Floating contact. Try a strip connected to the circuit.")
     offset = float((dc[red] - dc[black]).real)
@@ -129,7 +130,7 @@ def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, ca
     if capacitor:
         a, b, farads = capacitor
         branches.append((a, b, 1j * tau * frequency * farads))
-    ac, _ = _solve(branches, ac_sources)
+    ac, _ = solve_network(branches, ac_sources)
     signal = ac[red] - ac[black]
     return Reading(
         offset, unit, amplitude=float(abs(signal)), frequency=frequency, phase=float(np.angle(signal))

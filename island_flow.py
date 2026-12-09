@@ -45,17 +45,17 @@ def _route(links, start, end):
     return reversed(steps)
 
 
-def _paths(circuit, levels, lit, time, supplies):
+def _paths(circuit, levels, lit, time, supplies, dc):
     """Yield complete conducting paths as alternating jumper runs and components."""
     nodes = circuit.nodes
     analog = supplies is not None
     drivers = circuit.sources
-    potential = {}
+    potential = dc or {}
     if analog:
         # Ideal probes draw no current. Equal-voltage bridge taps don't either.
         # An unpowered follower is not a source even when current passes its output strip.
         drivers = {node: pin for node, pin in drivers.items() if node in supplies}
-    elif circuit.rows and any(part.ohms for part in circuit.parts):
+    elif dc is None and circuit.rows and any(part.ohms for part in circuit.parts):
         supplies = dc_sources(circuit, levels)
     if supplies is not None:
         # Keep continuity tracing for LED branches. A separate resistor network
@@ -77,7 +77,9 @@ def _paths(circuit, levels, lit, time, supplies):
             if analog or levels.get(sink) == 0:
                 yield path + (sink,)
             return
-        state = node, seen, headroom
+        # Solved DC paths only go downhill, so no suffix can revisit an
+        # upstream node. A mesh of resistors needs one visit per junction.
+        state = node if dc is not None else (node, seen, headroom)
         if state in suffixes:
             if suffixes[state]:
                 yield path + suffixes[state]
@@ -86,7 +88,7 @@ def _paths(circuit, levels, lit, time, supplies):
         for part, dest in circuit.edges.get(node, ()):
             if part.led and part.pins[0] not in lit:
                 continue
-            if analog and dest not in potential:
+            if (analog or dc is not None) and dest not in potential:
                 continue
             if node in potential and dest in potential and potential[node] - potential[dest] < 1e-9:
                 continue
@@ -170,7 +172,7 @@ def trace(circuit, live=None, *, time=0.0):
     # feedback separately from the divider and the load's conducting paths.
     supplies = voltage_sources(circuit) if "M" in circuit.lesson.pins else None
     follower = supplies is not None and circuit.nodes.get("6") in supplies
-    for path in _paths(circuit, levels, lit, time, supplies):
+    for path in _paths(circuit, levels, lit, time, supplies, reading.voltages if circuit.rows else None):
         stage = ready.get(path[0], 0)
         for i in range(0, len(path), 2):
             a, b = path[i : i + 2]
