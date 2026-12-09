@@ -247,22 +247,28 @@ def dip_image(art, powered):
     return surface, (10, 9)
 
 
-def chip_face(surface, art, powered):
-    """Draw an imported IC's package separately from its virtual power contacts."""
+def imported_chip(art, powered):
+    """Draw a package below its virtual power contacts, clear of its supply leads."""
+    surface = pg.Surface((44, 41), pg.SRCALPHA)
+    package = surface.subsurface((0, 18, 44, 23))
     metal = "#aab8c2"
     body = (4, 8, 36, 13)
     if art == "ic_grid":
         body = (12, 2, 20, 20)
-        pg.draw.rect(surface, metal, (11, 3, 22, 20), border_radius=3)
+        pg.draw.rect(package, metal, (11, 3, 22, 20), border_radius=3)
     else:
         step = 7 if art in ("ic", "ic_dip") else 5
         for x in range(7, 38, step):
-            pg.draw.rect(surface, metal, (x, 4, step - 3, 19))
-    pg.draw.rect(surface, "#242c35", body, border_radius=3)
+            pg.draw.rect(package, metal, (x, 4, step - 3, 19))
+    pg.draw.rect(package, "#242c35", body, border_radius=3)
     if art == "ic_dip":
-        pg.draw.circle(surface, "#101923", (4, 14), 4)
-    pg.draw.circle(surface, GOLD, (body[0] + 4, body[1] + 3), 1)
-    write(surface, "IC", (24, 14), 10, MINT if powered else WHITE, True)
+        pg.draw.circle(package, "#101923", (4, 14), 4)
+    pg.draw.circle(package, GOLD, (body[0] + 4, body[1] + 3), 1)
+    write(package, "IC", (24, 14), 10, MINT if powered else WHITE, True)
+    for x, pin in zip((12, 32), pins(art), strict=True):
+        pg.draw.circle(surface, "#dbc489", (x, 8), 5)
+        write(surface, pin.name, (x, 17), 8, INK, True)
+    return surface, (12, 8)
 
 
 @cache
@@ -274,6 +280,8 @@ def component_image(art, powered, turns=0, ohms=0, capacitance_nf=100):
         return pg.transform.rotate(image, -90 * turns), (round(-left * STEP), round(-top * STEP))
     if art in LOGIC:
         return dip_image(art, powered)
+    if art in IC_ART:
+        return imported_chip(art, powered)
     if art == "capacitor":
         surface = pg.Surface((36, 28), pg.SRCALPHA)
         for x in (8, 28):
@@ -306,10 +314,7 @@ def component_image(art, powered, turns=0, ohms=0, capacitance_nf=100):
         pg.draw.circle(surface, lens, (18, 8), 8)
         pg.draw.circle(surface, "#dbd8bc", (15, 5), 2)
         return surface, (8, 16)
-    if art in IC_ART:
-        chip_face(surface, art, powered)
-    else:
-        module_face(surface, art, powered)
+    module_face(surface, art, powered)
     for i, pin in enumerate(pins(art)):
         x = 12 + i * STEP
         write(surface, pin.name, (x, 22), 8, WHITE, True)

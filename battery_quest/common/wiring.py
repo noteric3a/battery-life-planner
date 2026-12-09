@@ -190,6 +190,8 @@ def outline(art, turns=0):
         return -0.4, -1.05, 1.4, 0.35
     if art == "resistor":
         return -0.4, -0.7, width - 0.6, 0.7
+    if art in IC_ART:
+        return -0.6, -0.4, width - 0.4, 1.65
     return -0.6, -1.65, width - 0.4, 0.4
 
 
