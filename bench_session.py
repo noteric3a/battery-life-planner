@@ -16,6 +16,7 @@ class Experiment:
         self.rig = self.lab.rig
         self.index = self.hints = 0
         self.history = []
+        self.previous = []
         self.mode = "V"
         self.powered = number != 11
         self.linked = bool(self.rig.gap) and number != 11
@@ -26,6 +27,21 @@ class Experiment:
         self.message = ""
         self.tried_hint = False
         self.reconnect()
+        self.initial = self.settings()
+
+    def settings(self):
+        # Keep the actual contacts, including equivalent holes on a shared strip.
+        return {
+            "mode": self.mode,
+            "powered": self.powered,
+            "linked": self.linked,
+            "red": list(self.red) if self.red else None,
+            "black": list(self.black) if self.black else None,
+            "scale": self.scale,
+            "frequency": self.frequency,
+            "frozen": self.frozen,
+            "tried_hint": self.tried_hint,
+        }
 
     @property
     def task(self):
@@ -246,6 +262,7 @@ class Experiment:
     def advance(self):
         if not self.logged or self.index + 1 == len(self.lab.tasks):
             return
+        self.previous.append(self.settings())
         self.index += 1
         self.message = ""
         self.frozen = False

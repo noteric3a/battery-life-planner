@@ -98,6 +98,11 @@ def _sign(c, chapter, start):
     center(c, title, (sign.centerx + 16, sign.centery), 15, color, True)
 
 
+def _resume_badge(screen, x, y):
+    pg.draw.circle(screen, DEEP, (x, y), 10)
+    pg.draw.polygon(screen, MINT, ((x - 3, y - 5), (x - 3, y + 5), (x + 5, y)))
+
+
 def _stop(c, index, title, best, current, focus, choose, t):
     x, y = STOPS[index]
     unlocked = index <= current or index in best
@@ -133,6 +138,9 @@ def draw_bay_map(c, lessons, best, focus, current, resume, choose, t):
         _sign(c, chapter, row * 5 + 1)
     for index, lesson in enumerate(lessons, 1):
         _stop(c, index, lesson.title, best, current, focus, choose, t)
+        if index in resume and (index <= current or index in best):
+            x, y = STOPS[index]
+            _resume_badge(c.screen, x + 19, y + 17)
 
     c.box((946, 70, 334, 714), SEA, EDGE)
     shark(c, 1113, 247, 206, t)
@@ -148,17 +156,24 @@ def draw_bay_map(c, lessons, best, focus, current, resume, choose, t):
         center(c, f"Finish lab {focus - 1} to unlock this one.", (1113, 616), 16, SUN)
     else:
         action = "Replay" if focus in best else "Start"
-        if resume == focus:
+        if focus in resume:
             action = "Resume"
         c.button((969, 599, 288, 47), f"{action} lab {focus}  >", partial(choose, focus), MINT, INK)
+    other = max((n for n in resume if n != focus and n <= current), default=None)
     if focus != current:
-        c.button((969, 661, 288, 41), f"Go to current lab  ·  {current}", partial(choose, current))
-    elif resume and resume != focus:
-        c.button((969, 661, 288, 41), f"Resume lab {resume}", partial(choose, resume))
+        label = f"Resume lab {current}" if current in resume else f"Go to current lab  ·  {current}"
+        c.button((969, 661, 288, 41), label, partial(choose, current))
+    elif other:
+        c.button((969, 661, 288, 41), f"Resume lab {other}", partial(choose, other))
     elif current < len(lessons):
         center(c, "Select a gray lab to preview it.", (1113, 681), 15, MUTED)
 
-    center(c, f"{len(best)} of {len(lessons)} labs complete", (1113, 732), 15, FOAM)
+    if resume:
+        center(c, f"{len(best)} / {len(lessons)} complete", (1043, 732), 15, FOAM)
+        _resume_badge(c.screen, 1146, 732)
+        c.text("Saved lab", 1163, 722, 15, FOAM)
+    else:
+        center(c, f"{len(best)} of {len(lessons)} labs complete", (1113, 732), 15, FOAM)
     for index in STOPS:
         x = 970 + (index - 1) * 14 + (index - 1) // 5 * 3
         color = CHAPTERS[(index - 1) // 5][2] if index in best else EDGE

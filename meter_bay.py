@@ -6,10 +6,10 @@ from functools import partial
 import pygame as pg
 
 from bench_board import contact, draw_bench, pad
+from bench_drafts import LabDrafts
 from bench_instruments import draw_instrument
 from bench_lessons import LABS
 from bench_map import draw_bay_map
-from bench_session import Experiment
 from console import GOLD, INK, MINT, TILE, WHITE, font
 from island_art import (
     DEEP,
@@ -53,6 +53,7 @@ class MeterBay:
         self.c = game.c
         self.path = game.path.with_name("meter-bay.json")
         self.best = scores(self.path)
+        self.drafts = LabDrafts(self.path.with_name("meter-drafts.json"), self.current)
         self.focus = self.current
         self.number = None
         self.screen = "bench"
@@ -75,7 +76,7 @@ class MeterBay:
         return max(1, 3 - self.hints)
 
     def draw_map(self):
-        resume = self.number if self.screen != "win" else None
+        resume = self.drafts.entries.keys()
         draw_bay_map(self.c, LABS, self.best, self.focus, self.current, resume, self.choose, self.game.now)
 
     def leave(self):
@@ -91,9 +92,8 @@ class MeterBay:
         if n == self.number and self.screen != "win":
             return
         self.number = n
-        self.session = Experiment(n)
+        self.session, self.screen = self.drafts.open(n)
         self.indication = None
-        self.screen = "bench"
 
     def win(self):
         self.screen = "win"
@@ -152,6 +152,11 @@ class MeterBay:
         self.win_started = self.time - REVEAL
 
     def event(self, event):
+        self._handle_event(event)
+        if event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
+            self.drafts.save(self.session, self.screen)
+
+    def _handle_event(self, event):
         if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
             self.game.pointer = event.pos
         if event.type == pg.KEYDOWN:
@@ -277,15 +282,15 @@ class MeterBay:
         c.box((18, 676, 905, 92), SEA, EDGE)
         shark(c, 79, 757, 97, self.game.now)
         c.text(GUIDE.upper(), 145, 688, 14, SUN, True)
-        if legend:
+        if self.drafts.error:
+            c.text("Autosave failed. Keep the game open to preserve this lab.", 345, 687, 16, GOLD)
+        elif legend:
             color, label = legend
             image = font(15).render(label, True, color)
             rect = image.get_rect(midright=(897, 697))
             c.screen.blit(spark(color, 6), (rect.left - 36, 678))
             c.screen.blit(image, rect)
         text, color = s.lab.intro, WHITE
-        if s.index and not s.logged:
-            text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
         if s.red and not s.black:
             text = "Click for the black tip. Right-click the board to start over."
         if reading and not reading.error:
@@ -300,6 +305,10 @@ class MeterBay:
                 text = "The trace is held. Log your measurement or press Resume to make adjustments."
         if reading and reading.error:
             text, color = reading.error, GOLD
+        elif s.previous and (
+            not s.red or s.settings() == {**s.previous[-1], "frozen": False, "tried_hint": False}
+        ):
+            text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
         if s.message:
             text, color = s.message, SUN
         if s.logged:

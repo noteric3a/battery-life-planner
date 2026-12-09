@@ -1,5 +1,6 @@
 """Play Meter Bay through the same controls and breadboard contacts as a player."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame as pg
 
 from bench_board import pad
+from bench_drafts import LabDrafts
 from bench_map import STOPS
 from breadboard import load_catalog
 from console import SIZE, font
@@ -167,6 +169,91 @@ class MeterBayPlay(unittest.TestCase):
             self.click(LOG_OR_NEXT)
             self.assertEqual(s.history, ["2.50 mA"])
 
+    def test_resume_two_labs_after_switching_and_reopening(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            self.assertFalse(bay.drafts.path.exists())
+            for pos in (point(pad("+")), point(pad("-")), LOG_OR_NEXT, LOG_OR_NEXT, (790, 618)):
+                self.click(pos)
+            for pos in (point(pad("A")), point(pad("B")), LOG_OR_NEXT, LOG_OR_NEXT, (1095, 657)):
+                self.click(pos)
+            self.click((64, 38))
+            self.click(STOPS[1])
+            self.click(point(pad("-")))
+            self.click((64, 38))
+            self.click(STOPS[2])
+            self.assertEqual(bay.session.history, ["5.00 V"])
+            bay = self.open_bay(directory)
+            self.assertEqual(set(bay.drafts.entries), {1, 2})
+            self.click((1113, 622))
+            s = bay.session
+            self.assertEqual((s.number, s.index, s.red, s.black), (2, 1, pad("A"), pad("B")))
+            self.assertTrue(s.tried_hint)
+            self.click((1095, 657))
+            self.assertEqual(bay.rating, 2)
+            self.click(BUTTONS["swap"])
+            self.click(LOG_OR_NEXT)
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.best, {1: 3, 2: 2})
+            bay = self.open_bay(directory)
+            self.assertEqual(set(bay.drafts.entries), {1})
+            self.click((1113, 680))
+            self.assertEqual((bay.number, bay.session.red, bay.session.black), (1, pad("-"), None))
+
+    def test_filter_lab_freeze_question_and_hint_cost_survive_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 20), 3)))
+            bay = self.open_bay(directory)
+            self.click(STOPS[20])
+            for steps, *_ in LAB_RUNS[19]:
+                self.click((1095, 657))
+                for token in steps.split():
+                    self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
+                original = bay.session.settings()
+                bay = self.open_bay(directory)
+                self.click(STOPS[20])
+                self.assertEqual(bay.session.settings(), original)
+                self.assertTrue(bay.session.frozen)
+                self.click(LOG_OR_NEXT)
+                self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.screen, "question")
+            history = bay.session.history
+            bay = self.open_bay(directory)
+            self.click(STOPS[20])
+            self.assertEqual(bay.screen, "question")
+            self.assertEqual(bay.session.history, history)
+            self.assertEqual(bay.rating, 1)
+            self.click((944, 420))
+            self.assertEqual(bay.best[20], 1)
+            self.assertFalse(self.open_bay(directory).drafts.entries)
+
+    def test_damaged_or_unsafe_entries_do_not_affect_other_labs_or_unlocks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 12), 3)))
+            bay = self.open_bay(directory)
+            self.click(STOPS[12])
+            for token in ("power", "link", "mA"):
+                self.click(BUTTONS[token])
+            self.click(point(pad("+")))
+            self.click(point(pad("-")))
+            records = json.loads(bay.drafts.path.read_text())
+            records["12"]["steps"][0]["powered"] = True
+            self.click((64, 38))
+            self.click(STOPS[1])
+            self.click(point(pad("+")))
+            first = json.loads(bay.drafts.path.read_text())["1"]
+            records.update({"1": first, "2": {**first, "phase": "logged"}, "3": None, "13": first})
+            bay.drafts.path.write_text(json.dumps(records))
+            bay = self.open_bay(directory)
+            self.assertEqual(set(bay.drafts.entries), {1})
+            self.assertEqual(bay.current, 12)
+            self.click(STOPS[12])
+            self.assertEqual(bay.session.mode, "V")
+            self.assertIsNone(bay.session.red)
+
     def test_all_labs_and_reload(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -195,6 +282,10 @@ class MeterBayPlay(unittest.TestCase):
                     self.click(LOG_OR_NEXT)
                     self.assertTrue(session.logged, session.message)
                     self.assertEqual(len(session.history), index + 1)
+                    resumed, phase = LabDrafts(bay.drafts.path, number).open(number)
+                    self.assertEqual(phase, "bench")
+                    self.assertEqual(resumed.settings(), session.settings())
+                    self.assertEqual(resumed.history, session.history)
                     total += 1
                     self.click(LOG_OR_NEXT)
                 if number in ANSWERS:
