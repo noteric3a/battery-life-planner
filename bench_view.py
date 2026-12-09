@@ -22,6 +22,7 @@ from wiring import (
     ROWS,
     TOP_MINUS,
     TOP_PLUS,
+    WIRE_COLORS,
     Nets,
     allowed_rows,
     art_of,
@@ -331,6 +332,7 @@ def route(a, b):
 class BenchView:
     def __init__(self, app):
         self.app = app
+        self.ink = "Auto"
         self.page = 0
         self.camera = Camera(SHELL)
         self.pointer = (-100, -100)
@@ -620,6 +622,7 @@ class BenchView:
             return
         self.app.edits.checkpoint()
         self.layout.wires.add(wire)
+        self.layout.paint(wire, self.ink)
         self.refresh()
         self.app.notice = f"Connected {self.name(start)} to {self.name(end)}."
         a, b = self.end_hole(start), self.end_hole(end)
@@ -632,7 +635,7 @@ class BenchView:
 
     def remove_wire(self, wire):
         self.app.edits.checkpoint()
-        self.layout.wires.discard(wire)
+        self.layout.remove_wires([wire])
         self.selected_wire = self.pending = None
         self.refresh()
         self.app.notice = "Jumper removed."
@@ -737,7 +740,20 @@ class BenchView:
             return ("jack", feed.page, self.layout.columns(feed.page) + 2, first + int(end[2] == "-"))
         return self.pad_holes.get(end, end)
 
+    def pick_color(self, color):
+        wire = self.selected_wire
+        if wire is None:
+            self.ink = color
+            self.app.notice = f"New jumpers · {color}. Select a wire to recolor it."
+            return
+        if self.layout.colors.get(wire, "Auto") != color:
+            self.app.edits.checkpoint()
+            self.layout.paint(wire, color)
+        self.app.notice = f"Jumper · {color}. Press Esc to deselect."
+
     def wire_color(self, wire):
+        if wire in self.layout.colors:
+            return WIRE_COLORS[self.layout.colors[wire]]
         endpoints = [self.nets.root(self.nets.endpoint(e)) for e in wire]
         if self.nets.ground in endpoints:
             return BLUE
@@ -780,7 +796,10 @@ class BenchView:
         hovered = self.wire_at(self.mouse) if self.app.settings["wire_hover"] else None
         for wire in (self.selected_wire, hovered):
             if wire in self.routes:
-                pg.draw.lines(screen, GOLD, False, [self.camera.local(p) for p in self.routes[wire]], 6)
+                path = [self.camera.local(p) for p in self.routes[wire]]
+                pg.draw.lines(screen, GOLD, False, path, 8)
+                if wire != hovered:
+                    pg.draw.lines(screen, self.wire_color(wire), False, path, 4)
                 for pt in (self.routes[wire][0], self.routes[wire][-1]):
                     pg.draw.circle(screen, "#fff6c7", self.camera.local(pt), 5)
 
@@ -818,7 +837,7 @@ class BenchView:
         if self.pending and SHELL.collidepoint(self.pointer):
             start = self.point(self.end_hole(self.pending))
             pg.draw.lines(
-                screen, "#de982f", False, [self.camera.local(p) for p in route(start, self.mouse)], 3
+                screen, WIRE_COLORS.get(self.ink, "#de982f"), False, [self.camera.local(p) for p in route(start, self.mouse)], 3
             )
             pg.draw.circle(screen, GOLD, self.camera.local(start), 8, 2)
         if (

@@ -14,11 +14,30 @@ python3 -m venv .venv
 
 On this Mac, double-click **Run Planner.command** after setup. On Windows, use `.venv\Scripts\python.exe` for the install and launch commands. The Pygame dependency is the community edition, imported as `pygame`.
 
+## Signal Island
+
+Choose **Play breadboard game** on the home screen. Finn, the shark in blue sneakers, needs help relighting a lighthouse. Click **Play tutorial**, place the lamp in a green slot, and follow the highlighted holes. Completing the tutorial opens level 1. The game saves unlocked stops and best scores in `results/signal-island.json` separately from your planner board.
+
+![Signal Island map with a dotted route from the dock to the lighthouse](assets/signal-island.png)
+
+| Stops | What you build |
+| --- | --- |
+| 1–6 · Pier basics | LED loops, a switched path, parallel branches and a voltage divider |
+| 7–14 · Logic Lagoon | Inversion, AND, OR, parity, a veto, a half adder and a selector |
+| 15–17 · Chip Cove | Powered MCU input and output circuits using the indicated program |
+| 18–20 · Memory Point | A stored bit, a gated toggle and a four-state lighthouse counter |
+
+Click two exposed holes or round contacts to add a jumper. Hover over a hole to trace the connected strips. Click a wire to recolor it, or Shift-click it near a hole. Right-click to remove a wire. Drag a module title to an empty slot to move it. Jumpers stay in their holes. Use **+** to add a board, then use the arrows between endpoint clicks to connect boards. Only the top rails of board 1 start powered.
+
+**Check circuit** accepts equivalent connections. On the first six levels, Finn's second hint unlocks a schematic. Digital levels use simplified training modules with built-in power for gates, buttons and beacon indicators. The MCU needs both power leads and runs the fixed behavior shown in the lesson. Try the switches, **Tick** the clock on memory levels, and open **Truth table** to compare every input and stored state. The game checks connectivity and logic. It does not model analog transients or execute uploaded firmware.
+
+Earn three stars for a minimum-wire solution without hints. Each new hint costs one star. Using more than the minimum costs half a star once, regardless of wire length or board count. Every completion earns at least one star. Replaying can improve your best score.
+
 ## Try a circuit
 
 1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** to build two circuits with triple t.
 2. Pick a category or click **Search parts** (Ctrl/Cmd+F). Try `74HC08`, `OLED`, `humidity` or `4.7k`. Scroll over the list to change pages. Hover to see part stats, then drag a part to the board or click its entry and a location. Two small parts can use the same connected strip through separate holes.
-3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
+3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Choose a swatch for new jumpers or right-click a lead and choose **Change color** to recolor it. **Auto** restores electrical coloring. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
 4. **Power supplies** opens a diagram of the selected breadboard. Click its top or bottom rails to see the battery pack and regulated output for your circuit. **Power these rails** connects positive and ground. Choose **3.3 V**, **5 V**, or **Use setup defaults**. Outputs share the selected battery and return.
    **+ Rails** adds a separate 30-column breadboard to the same workbench. Each breadboard has independent strips and rail pairs. Wire between boards or assign another output. **− Rails** removes the selected board and asks first if it contains parts, jumpers or an output. Scroll to zoom at the pointer and hold the wheel while dragging to pan. **Fit boards** returns to the overview.
 5. Select a body to **Edit load** or inspect a controller's **Pinout**. Right-click for copy, cut, delete and replace. Replace detaches the old footprint's jumpers. Use **Rotate** to turn to the next orientation that fits. Resistors show their five-band value on the board and in the library. Hover or select one to read the colors in order. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.

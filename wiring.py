@@ -14,6 +14,8 @@ BOARDS, BATTERIES = HARDWARE["boards"], HARDWARE["batteries"]
 MODULES = HARDWARE["modules"]
 LOGIC = HARDWARE["logic"]
 COLUMNS = 30
+WIRE_COLORS = {"Red": "#dd473d", "Orange": "#ec8418", "Yellow": "#f5ca26", "Green": "#129569",
+               "Blue": "#257fc9", "Violet": "#9550c7", "Pink": "#e45497", "Black": "#202936"}
 ROWS = "ABCDEFGHIJ"
 TOP_PLUS, TOP_MINUS, LOWER_PLUS, LOWER_MINUS = -2, -1, 10, 11
 # Physical row pitch numbers include the two unused pitches in the center channel.
@@ -229,6 +231,18 @@ class Wiring:
     widths: dict = field(default_factory=dict)
 
     panels: set = field(default_factory=lambda: {0})
+    colors: dict = field(default_factory=dict)
+
+    def paint(self, wire, color):
+        if color in WIRE_COLORS and wire in self.wires:
+            self.colors[wire] = color
+        else:
+            self.colors.pop(wire, None)
+
+    def remove_wires(self, wires):
+        for wire in list(wires):
+            self.wires.discard(wire)
+            self.colors.pop(wire, None)
 
     def page_ids(self):
         return sorted(
@@ -260,7 +274,7 @@ class Wiring:
     def remove_board(self, page, board):
         refs, wires, feeds = self.board_contents(page)
         self.panels = set(self.page_ids()) - {page}
-        self.wires.difference_update(wires)
+        self.remove_wires(wires)
         for ref in refs:
             del board[ref]
             del self.positions[ref]
@@ -290,7 +304,7 @@ class Wiring:
         self.disconnect("source", key)
 
     def disconnect(self, kind, ref):
-        self.wires = {w for w in self.wires if not any(e[:2] == (kind, ref) for e in w)}
+        self.remove_wires(w for w in self.wires if any(e[:2] == (kind, ref) for e in w))
 
     def fits(self, board, art, position, excluding=None, turns=None):
         if turns is None:
@@ -339,6 +353,7 @@ class Wiring:
             "widths": self.widths,
             "positions": self.positions,
             "jumpers": sorted(self.wires),
+            "colors": [(a, b, self.colors[a, b]) for a, b in sorted(self.wires & self.colors.keys())],
             "turns": self.turns,
             "feeds": {k: vars(f) for k, f in self.feeds.items()},
         }
@@ -386,6 +401,8 @@ class Wiring:
             ):
                 raise ValueError("Saved jumper has an invalid endpoint.")
             layout.wires.add(normalized_wire(a, b))
+        for a, b, color in data.get("colors", []):
+            layout.paint(normalized_wire(tuple(a), tuple(b)), color)
         return layout
 
     def legacy_feeds(self, pages):
@@ -435,11 +452,28 @@ class Wiring:
         return layout
 
 
-class Nets:
+class Connections:
+    """Merge electrically common points without relying on jumper direction."""
+
+    def __init__(self):
+        self.parents = {}
+
+    def root(self, net):
+        while net in self.parents:
+            net = self.parents[net]
+        return net
+
+    def join(self, a, b):
+        a, b = self.root(a), self.root(b)
+        if a != b:
+            self.parents[a] = b
+
+
+class Nets(Connections):
     """Join occupied strips, jumpers and common controller ground pins into nets."""
 
     def __init__(self, board, wiring, default_rail_v=5.0):
-        self.parents = {}
+        super().__init__()
         self.terminals = {}
         for ref, position in wiring.positions.items():
             art = art_of(board[ref])
@@ -500,16 +534,6 @@ class Nets:
 
     def endpoint(self, end):
         return strip(end) if end[0] == "hole" else end
-
-    def root(self, net):
-        while net in self.parents:
-            net = self.parents[net]
-        return net
-
-    def join(self, a, b):
-        a, b = self.root(a), self.root(b)
-        if a != b:
-            self.parents[a] = b
 
     def nets(self, ref, role):
         return {net for pin, net in self.terminals[ref] if pin.role == role}

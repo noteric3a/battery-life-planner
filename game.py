@@ -29,6 +29,7 @@ from breadboard import (
     simulate,
 )
 from calculations import watts_to_milliwatts
+from campaign import Campaign
 from charts import COLORS, EnergyChart, export_results, runtime_text
 from console import (
     BG,
@@ -45,6 +46,7 @@ from console import (
     Console,
     info_button,
     pager,
+    palette,
 )
 from dialogs import Dialogs
 from editing import Edits
@@ -110,6 +112,14 @@ class Workbench:
         self.graph_pointer = None
         self.notice = ""
         self.clean_design = None
+        self.campaign = None
+
+    def play_island(self):
+        if self.campaign is None:
+            self.campaign = Campaign(self.canvas, self.output_dir, self.home_screen)
+        self.view = "island"
+        self.campaign.show_map()
+        pg.display.set_caption("Signal Island | Breadboard adventure")
 
     def enter(self, board, message):
         self.set_board(board, message)
@@ -177,6 +187,8 @@ class Workbench:
         return dict(self.board), self.board.wiring, self.supply, self.target
 
     def home_screen(self):
+        pg.display.set_caption("Battery Quest | Circuit Lab")
+        self.canvas.targets.clear()
         self.view = "home"
         self.error = self.notice = ""
         self.edits.menu = None
@@ -324,6 +336,9 @@ class Workbench:
 
     def advance(self, seconds):
         self.canvas.advance(seconds)
+        if self.view == "island":
+            self.campaign.time += seconds
+            return
         if self.settings_open:
             return
         if self.lesson is not None:
@@ -574,6 +589,11 @@ class Workbench:
         info_button(c, (326, 609), self.dialogs.battery_help)
         ui.board_tools(self)
         ui.edit_toolbar(self)
+        wire = self.bench.selected_wire
+        color = self.bench.layout.colors.get(wire, "Auto") if wire else self.bench.ink
+        c.text("Selected wire" if wire else "New wire", 129, 700, 15, MINT)
+        palette(c, 255, 694, color, self.bench.pick_color)
+        c.text(color, 606, 700)
         c.text(
             "Scroll to zoom  ·  Hold wheel and drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
             355,
@@ -755,6 +775,9 @@ class Workbench:
 
     def draw(self):
         c = self.canvas
+        if self.view == "island":
+            self.campaign.draw()
+            return
         charge = 1.0
         if self.view == "graph":
             selected = self.chart.results[0]
@@ -818,6 +841,9 @@ class Workbench:
             self.edits.menu = None
 
     def event(self, event):
+        if self.view == "island" and event.type != pg.QUIT:
+            self.campaign.event(event)
+            return
         modal = self.dialogs.open
         self.manager.process_events(event)
         if self.view == "graph" and event.type == pg.MOUSEMOTION:

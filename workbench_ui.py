@@ -47,6 +47,7 @@ def home(app):
             INK if not i else WHITE,
         )
     draw_pack(c, (730, 207, 320, 372), BATTERIES["Adafruit #328"], "Adafruit #328")
+    c.button((156, 562, 350, 45), "Play breadboard game    >", app.play_island, GOLD, INK)
 
 
 def category(part):
