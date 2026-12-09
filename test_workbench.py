@@ -308,3 +308,56 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertAlmostEqual(watts - expected, 3.3**2 / 1330)
         app.save_feed("S2", Feed("Resistors", 1, False, 5))
         self.assertAlmostEqual(self.results()[0].load_w - expected, 5**2 / 1330)
+
+    def esp32_led(self):
+        app = self.app
+        app.create_board()
+        self.add("P1", "ESP32-DevKitC V4", (0, 0, 0))
+        self.add("P2", "Kingbright WP7113ID", (0, 21, 7))
+        for a, b in (
+            (hole(0, 6, TOP_PLUS), pin_end("P1", "left0")),
+            (hole(0, 6, TOP_MINUS), pin_end("P1", "right6")),
+            (pin_end("P1", "left14"), pin_end("P2", "A")),
+            (pin_end("P2", "K"), hole(0, 24, TOP_MINUS)),
+        ):
+            self.jump(a, b)
+        app.supplies = [replace(s, rail_v=3.3) for s in app.supplies]
+        app.bench.refresh()
+        return app
+
+    def test_esp32_direct_header_and_gpio13_on_both_scenarios(self):
+        app = self.esp32_led()
+        self.assertEqual(app.bench.nets.powered, {"P1", "P2"})
+        self.assertIn("powered via 3V3", app.bench.describe("P1"))
+        self.assertFalse(app.bench.nets.power_led_on("P1"))
+        self.assertTrue(app.bench.nets.power_led_on("P2"))
+        for case in self.results():
+            esp, led = case.components
+            self.assertEqual((esp.rail_v, led.rail_v), (3.3, 3.3))
+            self.assertAlmostEqual(case.load_w, (esp.average_ma() + led.average_ma()) * 3.3 / 1000)
+        app.supplies[1] = replace(app.supplies[1], rail_v=5)
+        app.start_test()
+        self.assertIn("Alternative", app.error)
+        self.assertIn("3V3 pin sees 5 V", app.error)
+        self.assertIsNone(app.chart)
+        app.save_feed("S1", Feed(voltage=3.3))
+        app.start_test()
+        self.assertEqual(app.view, "graph")
+
+    def test_esp32_wrong_header_dual_feed_and_ground(self):
+        app = self.esp32_led()
+        app.board.wiring.wires.remove(normalized_wire(hole(0, 6, TOP_PLUS), pin_end("P1", "left0")))
+        self.jump(hole(0, 6, TOP_PLUS), pin_end("P1", "left18"))
+        with self.assertRaisesRegex(ValueError, "5V pin sees 3.3 V"):
+            self.results()
+        app.save_feed("S1", Feed(voltage=5))
+        self.assertTrue(app.bench.nets.power_led_on("P1"))
+        self.assertEqual(self.results()[0].components[0].rail_v, 5)
+        app.save_feed("S2", Feed("Second", 0, True, 3.3))
+        self.jump(("source", "S2", "+"), pin_end("P1", "left0"))
+        with self.assertRaisesRegex(ValueError, "Both power headers"):
+            self.results()
+        app.remove_feed("S2")
+        app.board.wiring.wires.remove(normalized_wire(hole(0, 6, TOP_MINUS), pin_end("P1", "right6")))
+        with self.assertRaisesRegex(ValueError, "GND"):
+            self.results()

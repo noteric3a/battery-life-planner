@@ -67,10 +67,10 @@ class Workbench:
         self.running = True
         self.board = Board()
         self.board.wiring = Wiring()
-        self.bench = BenchView(self)
         pack = BATTERIES["Adafruit #328"]
         self.supplies = [Supply(pack["capacity_mah"], pack["battery_v"])] * 2
         self.target = 96
+        self.bench = BenchView(self)
         self.pin_ref = None
         self.library_page = 0
         self.chart = None
@@ -351,7 +351,7 @@ class Workbench:
         c.button((818, 115, 158, 36), "<  Workbench", self.back)
         c.box((24, 166, 620, 458), PANEL, LINE)
         c.text("TOP VIEW", 40, 182, 10, MINT, True)
-        pic = board_art(key, self.pin_ref in self.bench.nets.powered)
+        pic = board_art(key, self.bench.nets.power_led_on(self.pin_ref))
         rect = pic.get_rect(midtop=(334, 216))
         c.screen.blit(pic, rect)
         for row, y in enumerate(pin_positions(key)):

@@ -102,9 +102,9 @@ def molded_board(index=0):
 
 
 @cache
-def component_image(art, powered, turns=0):
+def component_image(art, powered, turns=0, ohms=0):
     if turns:
-        image, _ = component_image(art, powered)
+        image, _ = component_image(art, powered, ohms=ohms)
         left, top, _, _ = outline(art, turns)
         return pg.transform.rotate(image, -90 * turns), (round(-left * STEP), round(-top * STEP))
     if art == "capacitor":
@@ -118,6 +118,10 @@ def component_image(art, powered, turns=0):
         surface = pg.Surface((76, 28), pg.SRCALPHA)
         pg.draw.line(surface, "#677172", (8, 15), (68, 15), 4)
         pg.draw.rect(surface, "#96b9c6", (18, 6, 40, 16), border_radius=6)
+        bands = {220: (2, 2, 0, 0), 330: (3, 3, 0, 0), 1000: (1, 0, 0, 1), 10000: (1, 0, 0, 2)}
+        colors = ("#24282d", "#75412d", "#be453a", "#eb963e")
+        for x, digit in zip((23, 29, 35, 41, 50), (*bands.get(ohms, ()), 1) if ohms in bands else ()):
+            pg.draw.rect(surface, colors[digit], (x, 7, 3, 14))
         return surface, (8, 14)
     if art in BOARDS:
         left, top, right, bottom = outline(art)
@@ -142,6 +146,10 @@ def component_image(art, powered, turns=0):
         return surface, (8, 16)
     pg.draw.rect(surface, "#135a60", surface.get_rect(), border_radius=5)
     pg.draw.rect(surface, "#68a6a0", surface.get_rect(), 1, border_radius=5)
+    if art in {"bme280", "tmp117"}:
+        metal = "#c7c1ad" if art == "bme280" else "#455057"
+        pg.draw.rect(surface, metal, (55, 4, 19, 12), border_radius=2)
+        pg.draw.circle(surface, INK, (60, 8), 2)
     write(surface, {"bme280": "BME280", "tmp117": "TMP117"}.get(art, "LOAD"), (7, 2), 11, WHITE)
     for i, pin in enumerate(pins(art)):
         x = 12 + i * STEP
@@ -248,7 +256,7 @@ class BenchView:
 
     def refresh(self):
         self.routes.clear()
-        self.nets = Nets(self.board, self.layout)
+        self.nets = Nets(self.board, self.layout, self.app.supplies[0].rail_v)
         self.pad_holes = {
             pin_end(ref, key): h
             for ref, pos in self.layout.positions.items()
@@ -261,7 +269,6 @@ class BenchView:
         }
         for branch in self.nets.branches:
             voltage = self.nets.drives[branch.source]
-            voltage = voltage or getattr(self.app, "supplies", [None])[0].rail_v
             if branch.forward_v >= voltage:
                 refs = ", ".join(branch.leds)
                 self.incomplete[branch.leds[0]] = (
@@ -293,6 +300,8 @@ class BenchView:
         state = "unpowered"
         if ref in self.nets.powered:
             state = "powered"
+        if ref in self.nets.direct_3v3:
+            state = "powered via 3V3"
         if art_of(socket) in ("tmp117", "bme280"):
             state += " · I²C open"
         if ref in self.incomplete:
@@ -496,7 +505,10 @@ class BenchView:
                 continue
             art = art_of(self.board[ref])
             image, _ = component_image(
-                art, ref in self.nets.powered and ref not in self.incomplete, self.layout.turns.get(ref, 0)
+                art,
+                self.nets.power_led_on(ref) and ref not in self.incomplete,
+                self.layout.turns.get(ref, 0),
+                getattr(self.board[ref].profile, "ohms", 0),
             )
             rect = self.rect(ref).move(-self.camera.crop.x, -self.camera.crop.y)
             screen.blit(image, rect)
@@ -595,7 +607,10 @@ class BenchView:
         if self.drag and not SHELL.collidepoint(self.pointer):
             name, ref, _, _ = self.drag
             art = art_of(self.board[ref]) if ref else self.app.catalog[name].art
-            ghost = pg.transform.scale_by(component_image(art, False)[0], .45)
+            profile = self.board[ref].profile if ref else self.app.catalog[name]
+            ghost = pg.transform.scale_by(
+                component_image(art, False, ohms=getattr(profile, "ohms", 0))[0], 0.45
+            )
             ghost.set_alpha(170)
             canvas.screen.blit(ghost, ghost.get_rect(center=self.pointer))
 
@@ -621,7 +636,8 @@ class BenchView:
         art = art_of(self.board[ref]) if ref else self.app.catalog[name].art
         pos = (self.mouse[0] - offset[0], self.mouse[1] - offset[1])
         turns = self.layout.turns.get(ref, 0)
-        image, _ = component_image(art, False, turns)
+        profile = self.board[ref].profile if ref else self.app.catalog[name]
+        image, _ = component_image(art, False, turns, getattr(profile, "ohms", 0))
         ghost = image.copy()
         ghost.set_alpha(150)
         if not SHELL.collidepoint(self.pointer):

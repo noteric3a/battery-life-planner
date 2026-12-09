@@ -1,11 +1,13 @@
 """Home, component library, tutorial and rail supply controls."""
 
 import textwrap
+from functools import lru_cache
 from math import log10
 
 import pygame as pg
 
 from battery_view import draw_pack
+from bench_view import component_image
 from console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, pager
 from wiring import BATTERIES, BOARDS, Feed, pins
 
@@ -38,6 +40,19 @@ def title(name, part):
     return {"led": "Red LED · WP7113ID"}.get(part.art, name)
 
 
+@lru_cache(maxsize=128)
+def part_icon(art, ohms, size):
+    image, _ = component_image(art, True, ohms=ohms)
+    sprite = image.subsurface(image.get_bounding_rect())
+    bounds = sprite.get_rect().fit(pg.Rect((0, 0), size))
+    return pg.transform.smoothscale(sprite, bounds.size)
+
+
+def draw_part_icon(c, part, rect):
+    image = part_icon(part.art, part.ohms, rect.size)
+    c.screen.blit(image, image.get_rect(center=rect.center))
+
+
 def catalog(app):
     c = app.canvas
     items = [(n, p) for n, p in app.catalog.items() if app.category == "All" or category(p) == app.category]
@@ -49,11 +64,12 @@ def catalog(app):
         rect = pg.Rect(34, 247 + i * 39, 191, 35)
         active = rect.collidepoint(app.bench.pointer)
         c.box(rect, TILE, MINT if active else None)
-        c.text(title(name, part), rect.x + 8, rect.y + 1, 13, WHITE, width=176)
+        draw_part_icon(c, part, pg.Rect(rect.x + 4, rect.y + 5, 32, 25))
+        c.text(title(name, part), rect.x + 42, rect.y + 1, 13, WHITE, width=145)
         detail = {"resistor": "Axial metal film", "capacitor": "Ceramic bypass"}.get(
             part.art, f"{part.active_ma:g} mA active"
         )
-        c.text(detail, rect.x + 8, rect.y + 18, 12, MUTED)
+        c.text(detail, rect.x + 42, rect.y + 18, 12, MUTED, width=145)
         c.targets.append((rect, lambda n=name: app.pick_part(n)))
         if active:
             hover = name, part
@@ -92,7 +108,8 @@ def sidebar(app, hover):
         c.text("to inspect its capabilities.", 1014, 393, 16)
         return
     name, part = hover
-    c.text(title(name, part), 1014, 362, 16, WHITE, width=224)
+    draw_part_icon(c, part, pg.Rect(1013, 351, 56, 40))
+    c.text(title(name, part), 1078, 362, 15, WHITE, width=168)
     contacts = pins(part.art)
     value = f"{part.active_ma:g} mA"
     fraction = min(1, log10(1 + part.active_ma) / 2)

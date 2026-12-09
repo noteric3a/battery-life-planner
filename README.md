@@ -17,7 +17,7 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 ## Try a circuit
 
 1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** for a guided Pico and LED circuit. You can skip the tutorial at any step.
-2. Choose **Boards**, **Sensors**, **LEDs** or **Passives** in the component library. Hover to see capabilities and electrical ratings. Drag a part to place it, or click its catalog entry and then a location. Two small parts can use the same connected strip through separate holes.
+2. Choose **Boards**, **Sensors**, **LEDs** or **Passives** in the component library. The catalog and **Part stats** use the same miniature artwork as the board. Hover to see capabilities and electrical ratings. Drag a part to place it, or click its catalog entry and then a location. Two small parts can use the same connected strip through separate holes.
 3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
 4. The two visible supply leads power the top rails. **Power supplies** lets you add named, regulated outputs to either rail pair on any page, change their voltage or remove them. Each comparison scenario uses one upstream battery and a shared return. Supply outputs add powered rails without adding battery capacity. Pages have independent rails. **+ Rails** adds another 30 columns to the same four buses. Scroll over a contact to zoom there, and hold Space while dragging to pan.
 5. Select a body to **Edit load** or inspect a controller's **Pinout**. Right-click for copy, cut, delete and replace. Replace detaches the old footprint's jumpers. Use **Rotate** to turn to the next orientation that fits. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.
@@ -26,6 +26,8 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 8. Use **2× speed** to finish the animation sooner. **Next · Battery fit** compares each catalog pack against the target duration and peak current, and indicates when a larger pack or external supply is needed. **Battery overview** also opens the product diagrams and datasheets before a test. **Save board** stores the complete editable design in `results/breadboard.json`. **Export results** saves the report and plot.
 
 ![Component library, rail feeds and GPIO jumpers in the breadboard editor](assets/wired-breadboard.png)
+
+On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a nominal 5 V output to **5V + GND**. Use one power input at a time. A blank output voltage follows each scenario's default rail. An explicit voltage under **Power supplies** overrides that default. The editor previews Baseline and the test checks both scenarios. Direct 3V3 power enables GPIOs while the board's 5 V indicator stays dark. The model accepts 3.0–3.6 V for direct module power and treats 5 V ±5% as a nominal 5 V header supply. The ESP32 preset currents are editable estimates. [Espressif power supply options](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html#power-supply-options)
 
 ### Series and parallel branches
 

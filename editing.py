@@ -206,7 +206,7 @@ class Edits:
             draft.wires.add(normalized_wire(b, c))
         if mode == "parallel":
             draft.wires.update((normalized_wire(a, c), normalized_wire(b, d)))
-        nets = Nets(self.board, draft)
+        nets = Nets(self.board, draft, self.app.supplies[0].rail_v)
         if nets.shorted or nets.parallel_sources:
             self.app.notice = "These contacts would short a supply. Move the leads to separate strips first."
             return
