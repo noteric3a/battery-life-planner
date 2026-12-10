@@ -311,9 +311,9 @@ class Experiment:
             return
         self.frozen = not self.frozen
 
-    def guidance(self):
+    def guidance(self, reading=None):
         """Explain the next correction, including when to resume a frozen trace."""
-        reason = self._correction()
+        reason = self._correction(reading)
         if reason and self.frozen:
             return "Press Resume first. " + reason
         return reason
@@ -340,7 +340,7 @@ class Experiment:
             return "Switch off and close the link for a complete circuit before measuring voltage."
         return ""
 
-    def _correction(self):
+    def _correction(self, reading):
         """Return the first unmet condition for logging the requested reading."""
         task = self.task
         if correction := self.setup_correction():
@@ -351,7 +351,8 @@ class Experiment:
             )
         if self.black is None:
             return self.probe_prompt() if self.red else "Click a red test point, then a black reference."
-        reading = self.read()
+        if reading is None:
+            reading = self.read()
         if reading.error:
             return reading.error
         if not self.matches(task.pair):

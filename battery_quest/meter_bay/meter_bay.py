@@ -399,6 +399,8 @@ class MeterBay:
             not s.red or s.settings() == {**s.previous[-1], "frozen": False, "tried_hint": False}
         ):
             text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
+        if s.frozen and not s.logged and (correction := s.guidance(reading)):
+            text, color = correction, GOLD
         if s.moving:
             fixed = "black" if s.moving == "red" else "red"
             text, color = (

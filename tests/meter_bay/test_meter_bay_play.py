@@ -648,18 +648,29 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertFalse(any(rect.collidepoint(BUTTONS[key]) for rect, _ in bay.c.targets))
 
     def test_inspect_a_wave_while_frozen_and_after_logging(self):
-        """Show the waveform cursor without changing the recorded instrument state."""
+        """Explain a frozen trace that needs adjustment and preserve state when inspecting it."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.best = dict.fromkeys(range(1, 17), 3)
             bay.choose(17)
             s = bay.session
-            for pos in (BUTTONS["scope"], point(pad("A")), point(pad("-")), BUTTONS["freeze"], LOG_OR_NEXT):
+            for pos in (BUTTONS["scope"], point(pad("A")), point(pad("-")), BUTTONS["freeze"]):
                 self.click(pos)
+            self.assertTrue(s.frozen)
+            self.assertFalse(s.message)
+            with patch("battery_quest.meter_bay.meter_bay.wrap") as lines:
+                self.app.draw()
+            note = lines.call_args.args[1]
+            self.assertIn("Resume", note)
+            self.assertIn("ms/div", note)
+            self.click(LOG_OR_NEXT)
             self.assertIn("Resume", s.message)
             self.assertIn("ms/div", s.message)
             for action in ("freeze", "scale", "freeze"):
                 self.click(BUTTONS[action])
+            with patch("battery_quest.meter_bay.meter_bay.wrap") as lines:
+                self.app.draw()
+            self.assertIn("I can log it right here", lines.call_args.args[1])
             self.ask_hint()
             self.assertEqual(s.hints, 0)
             self.assertIn("Log reading", s.message)
