@@ -1030,16 +1030,13 @@ class Workbench:
         """Dispatch window, dialog and application events to the active view."""
         if not self.running:
             return
-        if event.type == pg.QUIT:
-            self.request_quit()
-            return
         if self.quit_open:
             if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
                 self.cancel_quit()
             elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
                 self.canvas.hit(event.pos)
             return
-        if self.view == "island":
+        if self.view == "island" and event.type != pg.QUIT:
             self.campaign.event(event)
             return
         modal = self.dialogs.open
@@ -1051,6 +1048,9 @@ class Workbench:
         if event.type == gui.UI_BUTTON_PRESSED:
             self.canvas.press(event.ui_element.get_abs_rect().center)
         self.dialogs.event(event)
+        if event.type == pg.QUIT:
+            self.request_quit()
+            return
         if modal or self.dialogs.open:
             return
         if self.edits.menu:
