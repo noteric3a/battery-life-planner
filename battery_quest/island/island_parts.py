@@ -170,8 +170,10 @@ def switches(s, bits):
 
 
 @cache
-def pixel_part(m, state=(), scale=1):
-    """Render a component in the specified state and scale its pixel artwork."""
+def pixel_part(m, state=(), scale=1, *, vertical=False):
+    """Render a component in the specified state, scale and orientation."""
+    if vertical:
+        return pg.transform.rotate(pixel_part(m, state, scale), -90)
     if scale != 1:
         return pg.transform.scale_by(pixel_part(m, state), scale)
     s = pg.Surface((54, 18), pg.SRCALPHA)
@@ -238,6 +240,6 @@ def icon_state(g, m):
     return state
 
 
-def icon(g, m, scale=1):
-    """Return the scaled component sprite for the current board state."""
-    return pixel_part(m, icon_state(g, m), scale)
+def icon(g, m, scale=1, *, vertical=False):
+    """Return the oriented component sprite for the current board state."""
+    return pixel_part(m, icon_state(g, m), scale, vertical=vertical)

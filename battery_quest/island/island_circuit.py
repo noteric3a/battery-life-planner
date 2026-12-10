@@ -33,17 +33,25 @@ def part_name(part):
 
 
 SLOTS = 12  # Original preset IDs per board, retained for saves and example layouts.
+RESISTOR_SPAN = 4  # Hole intervals between the leads in either orientation.
 
 
 def bay(slot):
-    """Resolve either a free placement or an original preset to its pin-row anchor."""
+    """Expand a legacy preset to coordinates or keep the full free placement."""
     if not isinstance(slot, int):
         return tuple(slot)
     return slot // SLOTS, 2 + 5 * (slot % 6), 3 if slot % SLOTS < 6 else 6
 
 
-def placement(page, column, row):
-    """Keep old positions stable when a part returns to a preset's exact holes."""
+def is_vertical(slot):
+    """Read the optional orientation on a free-placement anchor."""
+    return isinstance(slot, (tuple, list)) and len(slot) == 4 and slot[3] == 1
+
+
+def placement(page, column, row, vertical=False):
+    """Keep horizontal presets stable and store vertical placements explicitly."""
+    if vertical:
+        return page, column, row, 1
     if row in (3, 6) and column % 5 == 2:
         return page * SLOTS + column // 5 + (6 if row == 6 else 0)
     return page, column, row
@@ -51,14 +59,16 @@ def placement(page, column, row):
 
 def module_holes(module, slot):
     """Return the physical contacts in pin order for a proposed or installed part."""
-    page, center, row = bay(slot)
+    page, center, row = bay(slot)[:3]
+    if is_vertical(slot):
+        return hole(page, center, row), hole(page, center, row + RESISTOR_SPAN)
     count = len(module.pins)
     if count == 8:
         # A DIP straddles the center trench. Number counterclockwise from the notch.
         return tuple(hole(page, center - 2 + min(i, 7 - i), 6 if i < 4 else 3) for i in range(8))
     pitch = 2 if count <= 3 else 1
     if module.ohms:
-        pitch = 4
+        pitch = RESISTOR_SPAN
     left = center - (count - 1) * pitch // 2
     return tuple(hole(page, left + i * pitch, row) for i in range(count))
 

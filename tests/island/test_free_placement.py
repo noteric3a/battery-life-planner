@@ -2,10 +2,13 @@
 
 import unittest
 
+import pygame as pg
+
 from battery_quest.common.wiring import hole, strip, valid_hole
 from battery_quest.island import island_board as board
 from battery_quest.island.island_circuit import bay, module_holes
 from battery_quest.island.island_drafts import Drafts, valid_slots
+from battery_quest.island.island_editor import ROTATE_RESISTOR
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.sandbox import sandbox_library, sandbox_save
 from battery_quest.sandbox.sandbox_circuit import CATALOG, make_level
@@ -42,6 +45,28 @@ class PlacementGeometry(unittest.TestCase):
                     self.assertEqual(len(set(pins)), len(part.pins))
                     if len(pins) == 8:
                         self.assertEqual({h[3] for h in pins}, {3, 6})
+
+    def test_vertical_resistors_use_one_column_with_real_strip_connections(self):
+        """Match each rotated preview to valid pins, including both sides of the gap."""
+        level = make_level(["r330", "red"])
+        resistor, led = level.modules
+        slots = tuple(board.positions(resistor, 1, vertical=True))
+        self.assertEqual(len(slots), 180)
+        for slot in slots:
+            self.assertTrue(board.in_bounds(resistor, slot, 2))
+            self.assertEqual(board.slot_at(board.block(slot).center, 1, resistor, vertical=True), slot)
+            first, last = module_holes(resistor, slot)
+            self.assertEqual(first[2], last[2])
+            self.assertEqual(last[3] - first[3], 4)
+        shared = module_holes(resistor, (0, 8, 0, 1))
+        separated = module_holes(resistor, (0, 8, 2, 1))
+        self.assertEqual(strip(shared[0]), strip(shared[1]))
+        self.assertNotEqual(strip(separated[0]), strip(separated[1]))
+        self.assertFalse(board.in_bounds(led, (0, 8, 2, 1), 1))
+        self.assertFalse(board.in_bounds(resistor, (0, 8, 6, 1), 1))
+        self.assertFalse(valid_slots(level, [[0, 8, 2, 1], [0, 8, 2]], 1))
+        pair = make_level(["r330", "r330"])
+        self.assertTrue(valid_slots(pair, [[0, 8, 2, 1], [0, 9, 2, 1]], 1))
 
     def test_save_validation_accepts_shared_strips_and_rejects_overlap(self):
         """Allow shared columns on independent rows and pages, preserving legacy positions."""
@@ -112,6 +137,69 @@ class FreePlacementChecks(unittest.TestCase):
         self.assertTrue(g.switch_open)
         t.click_switch(g)
         self.assertTrue(g.is_lit("A"))
+
+    def test_rotated_resistor_is_wirable_undoable_and_saved(self):
+        """Rotate a resistor with either control and check a circuit across the gap."""
+        t = self.player
+        g = t.g
+        g.begin(1)
+        horizontal, vertical = (0, 8, 0), (0, 8, 2, 1)
+        t.click(board.card(g, 0).center)
+        t.click(board.block((0, 19, 2)).center)
+        t.click(board.card(g, 1).center)
+        before = g.snapshot()
+        t.click(ROTATE_RESISTOR.center)
+        self.assertEqual(g.snapshot(), before)
+        t.click(board.block(vertical).center)
+        self.assertEqual(g.slots[1], vertical)
+        self.assertEqual(g.pins["R1"], hole(0, 8, 2))
+        self.assertEqual(g.pins["R2"], hole(0, 8, 6))
+
+        t.click(board.body(g, 1).center)
+        t.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_r, mod=0))
+        t.click(board.block(horizontal).center)
+        self.assertEqual(g.slots[1], horizontal)
+        t.click((52, 641))
+        self.assertEqual(g.slots[1], vertical)
+        t.click((130, 641))
+        self.assertEqual(g.slots[1], horizontal)
+        t.click((52, 641))
+
+        for pair in (("+", "A"), ("K", "R1"), ("R2", "-")):
+            for pin in pair:
+                t.click(board.point(g.pins[pin]))
+        self.assertTrue(g.is_lit("A"), g.circuit.error)
+        before = g.snapshot()
+        g.drafts.save(g)
+        g.begin(1)
+        self.assertTrue(Drafts(g.drafts.path).restore(g))
+        self.assertEqual(g.snapshot(), before)
+        self.assertEqual(g.slots[1], vertical)
+        t.check_circuit()
+        self.assertEqual(g.mode, "win", g.message)
+
+    def test_sandbox_rotates_during_drag_and_swaps_on_the_same_pins(self):
+        """Use the keyboard with the mouse held, then replace the rotated resistor."""
+        t = self.player
+        s = t.open_sandbox()
+        slot = (0, 9, 3, 1)
+        start = sandbox_library.card("r330").center
+        end = board.block(slot).center
+        t.app.event(pg.event.Event(pg.MOUSEMOTION, pos=start, rel=(0, 0), buttons=(0, 0, 0)))
+        t.app.draw()
+        t.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=start, button=1))
+        t.app.event(pg.event.Event(pg.MOUSEMOTION, pos=end, rel=(0, 0), buttons=(1, 0, 0)))
+        t.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_r, mod=0))
+        self.assertEqual(s.drop_at(s.pointer), slot)
+        t.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=end, button=1))
+        self.assertEqual(s.slots, [slot])
+
+        pins = s.pins.copy()
+        t.click(sandbox_library.card("r680").center)
+        t.click(board.body(s, 0).center)
+        self.assertEqual(s.keys, ["r680"])
+        self.assertEqual(s.pins, pins)
+        self.assertEqual(sandbox_save.load(s.path)["slots"], [slot])
 
     def test_more_than_twelve_parts_on_one_board(self):
         """Pack LEDs into each bank, then undo, redo and recover a saved free build."""
