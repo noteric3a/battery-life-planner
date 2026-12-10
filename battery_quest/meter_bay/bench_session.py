@@ -3,7 +3,7 @@
 from battery_quest.common.wiring import Connections, strip
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_lessons import LABS
-from battery_quest.meter_bay.bench_meter import Reading, current_connection_error, measure
+from battery_quest.meter_bay.bench_meter import Reading, current_connection_fault, measure
 
 SCALES = (0.1, 0.2, 0.5, 1, 2, 5)
 MODE_NAMES = {"V": "DC volts (V)", "Ω": "resistance (Ω)", "mA": "current (mA)", "Scope": "Scope"}
@@ -126,21 +126,25 @@ class Experiment:
 
     def current_error(self):
         """Explain why the ammeter cannot safely replace the missing link."""
+        fault = self.current_fault()
+        return fault.error if fault else ""
+
+    def current_fault(self):
+        """Carry the current setup diagnostic and its probe, when one is at fault."""
         if not self.black:
-            return "Place both tips in the open path before turning power on."
+            return Reading(None, "mA", "Place both tips in the open path before turning power on.")
         red, black = self.net(self.red), self.net(self.black)
         rails = {self.net("+"), self.net("-")}
         if {red, black} != rails:
             if not self.rig.gap:
-                return "This board has no current link. Use V or Ω to measure across parts."
+                return Reading(None, "mA", "This board has no current link. Use V or Ω to measure across parts.")
             if self.linked:
-                return "Open the link first. The meter needs to take the jumper's place."
-        problem = current_connection_error(red, black, self.resistor_branches(), rails)
-        if problem:
-            return problem
+                return Reading(None, "mA", "Open the link first. The meter needs to take the jumper's place.")
+        if fault := current_connection_fault(red, black, self.resistor_branches(), rails):
+            return fault
         if {red, black} != set(map(self.net, self.rig.gap)):
-            return "These points do not bridge the gap. Put one tip at each end of the dashed link."
-        return ""
+            return Reading(None, "mA", "These points do not bridge the gap. Put one tip at each end of the dashed link.")
+        return None
 
     def read(self):
         """Measure the connected tips, returning no reading until both are placed."""
@@ -151,12 +155,12 @@ class Experiment:
         if plus == minus and self.powered:
             return Reading(None, self.mode, "Supply short. Turn off power and check the wiring.")
         if self.mode == "mA" and not self.powered:
-            message = self.current_error()
-            if not message and self.matches(rig.gap[::-1]):
+            if fault := self.current_fault():
+                return fault
+            if self.matches(rig.gap[::-1]):
                 message = "Current will enter black first, so the reading will be negative. Choose Swap tips for positive current."
-            return Reading(
-                None, "mA", message or "The meter bridges the gap. Turn power on to read the current."
-            )
+                return Reading(None, "mA", message)
+            return Reading(None, "mA", "The meter bridges the gap. Turn power on to read the current.")
         if self.mode == "Scope" and self.net(self.black) != minus:
             if self.net(self.black) not in {self.net(p) for p in "+" + rig.points}:
                 return Reading(

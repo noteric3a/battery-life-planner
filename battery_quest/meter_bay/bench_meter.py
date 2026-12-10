@@ -17,6 +17,7 @@ class Reading:
     amplitude: float = 0.0
     frequency: float = 0.0
     phase: float = 0.0
+    fault_tip: str | None = None
 
 
 def solve_network(branches, fixed, *, meter=None, injections=None):
@@ -62,28 +63,43 @@ def solve_network(branches, fixed, *, meter=None, injections=None):
     return volts, solution[-1].real if meter else None
 
 
-def current_connection_error(red, black, branches, fixed):
-    """Identify wiring mistakes even while the supply is disconnected."""
-    if red == black:
-        return "Both tips are connected to the same strip or jumper. Bridge the open gap instead."
-    if red in fixed and black in fixed:
-        return "Short risk! In mA mode the meter acts like a wire between the supply rails. Keep power off."
-    if any({a, b} == {red, black} for a, b, _ in branches):
-        return "That bypasses a resistor. Put the meter in series at the gap."
-    connected = set(fixed)
+def _unconnected_tip(red, black, branches, rails):
+    """Name a lead that has no connection to a component or supply rail."""
+    connected = set(rails)
     for a, b, _ in branches:
         connected.update((a, b))
-    for tip, node in (("red", red), ("black", black)):
-        if node not in connected:
-            return f"Open loop. The {tip} tip is on an unconnected strip. Move it to one end of the gap."
-    return ""
+    for tip, net in (("red", red), ("black", black)):
+        if net not in connected:
+            return tip
+    return None
+
+
+def current_connection_fault(red, black, branches, fixed):
+    """Identify wiring mistakes even while the supply is disconnected."""
+    if red == black:
+        return Reading(
+            None, "mA", "Both tips are connected to the same strip or jumper. Bridge the open gap instead."
+        )
+    if red in fixed and black in fixed:
+        return Reading(
+            None, "mA", "Short risk! In mA mode the meter acts like a wire between the supply rails. Keep power off."
+        )
+    if any({a, b} == {red, black} for a, b, _ in branches):
+        return Reading(None, "mA", "That bypasses a resistor. Put the meter in series at the gap.")
+    if tip := _unconnected_tip(red, black, branches, fixed):
+        return Reading(
+            None,
+            "mA",
+            f"Open loop. The {tip} tip is on an unconnected strip. Move it to one end of the gap.",
+            fault_tip=tip,
+        )
+    return None
 
 
 def _current(red, black, branches, fixed):
     """Return signed red-to-black milliamps or explain why the meter cannot read."""
-    problem = current_connection_error(red, black, branches, fixed)
-    if problem:
-        return Reading(None, "mA", problem)
+    if fault := current_connection_fault(red, black, branches, fixed):
+        return fault
     _, amps = solve_network(branches, fixed, meter=(red, black))
     if amps is None:
         return Reading(None, "mA", "Open loop. Put one tip on each side of the gap.")
@@ -112,7 +128,11 @@ def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, ca
         # With black at 0 V, a 1 A test current makes the red voltage equal R.
         potentials, _ = solve_network(branches, {black: 0}, injections={red: 1})
         if red not in potentials:
-            return Reading(None, unit, "OL. There is no path between the probes.")
+            tip = _unconnected_tip(red, black, branches, sources)
+            message = "OL. There is no path between the probes."
+            if tip:
+                message += f" Move the {tip} tip to a strip connected to the circuit."
+            return Reading(None, unit, message, fault_tip=tip)
         return Reading(float(potentials[red].real), unit)
 
     fixed = dict(sources)
@@ -122,7 +142,13 @@ def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, ca
         return _current(red, black, branches, fixed)
     dc, _ = solve_network(branches, fixed)
     if red not in dc or black not in dc:
-        return Reading(None, unit, "Floating contact. Try a strip connected to the circuit.")
+        tip = "red" if red not in dc else "black"
+        return Reading(
+            None,
+            unit,
+            f"Floating contact. Move the {tip} tip to a strip connected to the circuit.",
+            fault_tip=tip,
+        )
     offset = float((dc[red] - dc[black]).real)
     if mode == "V" or not wave:
         return Reading(offset, unit)
