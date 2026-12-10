@@ -330,8 +330,9 @@ class Workbench:
         """Update the label and load data, accounting for footprint changes."""
         self.edits.checkpoint()
         socket = self.board[ref]
-        if art_of(socket) != profile.art:
-            self.change_footprint(ref, profile.art)
+        art = profile.art or socket.art_hint
+        if art_of(socket) != art:
+            self.change_footprint(ref, art)
         socket.label, socket.profile = name, profile
         self.bench.refresh()
 

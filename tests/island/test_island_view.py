@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import BOARD, block, body, point, target_at, wire_path
-from battery_quest.island.island_parts import SHINE
+from battery_quest.island.island_parts import SHINE, nano_pad
 from battery_quest.island.island_view import BoardView
 from battery_quest.sandbox.sandbox_library import card
 from tests.island import test_campaign as play
@@ -71,6 +71,10 @@ class CloseUpTests(unittest.TestCase):
                     x, y = point(h)
                     self.assertEqual(target_at(g, (x, y)), (h, None))
                     self.assertTrue(rect.left < x < rect.right)
+                    if part.is_controller:
+                        self.assertLessEqual(pg.Vector2((x, y)).distance_to(nano_pad(rect, pin)), 2)
+                        self.assertTrue(rect.collidepoint(x, y))
+                        continue
                     # Sample the exposed metal between the pin badge and package.
                     lead = y + (15 if y < rect.top else -15)
                     self.assertEqual(self.t.surface.get_at((x, lead)), pg.Color(SHINE), (level, pin))

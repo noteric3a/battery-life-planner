@@ -2,13 +2,14 @@
 
 import tempfile
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from battery_quest.common.wiring import hole
+from battery_quest.common.wiring import TOP_MINUS, hole
 from battery_quest.island.campaign import Campaign
-from battery_quest.island.island_board import block, part_at, point, target_at, wire_at, wire_path
+from battery_quest.island.island_board import block, footprint, part_at, paths, point, target_at, wire_at, wire_path
 from battery_quest.sandbox.sandbox import Sandbox
 
 
@@ -44,13 +45,70 @@ class BoardHitTests(unittest.TestCase):
         game.relocate(0)
         game.connect(hole(0, 0, 3))
         game.connect(hole(0, 0, 6))
-        x, y = block(0).center
-        exposed = x - 30, y + 17
+        wire = next(iter(game.wires))
+        path = paths(game)[wire]
+        a, b = path[len(path) // 2 - 1 : len(path) // 2 + 1]
+        exposed = ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2)
         self.assertIsNone(part_at(game, exposed))
         self.assertIn(wire_at(game, exposed), game.wires)
         game.handle_board(exposed, 3)
         self.assertFalse(game.wires)
         self.assertEqual(game.keys, ["red"])
+
+    @patch("pygame.key.get_mods", return_value=0)
+    def test_jumper_detours_around_chip_and_follows_part_moves(self, _mods):
+        """Keep both ends and the click target when the drawing changes around a part."""
+        game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
+        gate_slot = (0, 23, 3)
+        for kind, slot in (("or", gate_slot), ("red", (0, 21, 6))):
+            game.add_part(kind)
+            game.relocate(slot)
+        game.connect(hole(0, 22, 7))
+        game.connect(hole(0, 28, TOP_MINUS))
+        wire = next(iter(game.wires))
+        stock = game.wires.copy()
+        clearances = footprint(game.level.modules[0], gate_slot)
+
+        def hits_chip(route):
+            return any(rect.clipline(a, b) for rect in clearances for a, b in pairwise(route))
+
+        self.assertTrue(hits_chip(wire_path(wire, 0)))
+        route = paths(game)[wire]
+        self.assertFalse(hits_chip(route))
+        self.assertEqual((route[0], route[-1]), tuple(map(point, wire)))
+        a, b = route[-2:]
+        exposed = ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2)
+        game.handle_board(exposed, 1)
+        self.assertEqual(game.selected, wire)
+
+        game.pick_part(0)
+        game.relocate((0, 12, 3))
+        self.assertNotEqual(paths(game)[wire], route)
+        self.assertEqual(game.wires, stock)
+        game.history()
+        self.assertEqual(paths(game)[wire], route)
+        game.handle_board(exposed, 3)
+        self.assertFalse(game.wires)
+        self.assertEqual(game.keys, ["or", "red"])
+
+    @patch("pygame.key.get_mods", return_value=0)
+    def test_cross_board_badge_moves_away_from_a_pin(self, _mods):
+        """Keep the number visible and navigation on the same wire after routing."""
+        game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
+        game.add_part("or")
+        game.relocate((0, 23, 3))
+        game.connect(hole(0, 20, 4))
+        game.set_page(1)
+        game.connect(hole(1, 8, 2))
+        wire = next(iter(game.wires))
+        game.set_page(0)
+
+        badge = paths(game)[wire][-1]
+        self.assertNotEqual(badge, wire_path(wire, 0)[-1])
+        self.assertEqual(target_at(game, badge), (None, wire))
+        game.handle_board(badge, 1)
+        self.assertEqual((game.page, game.selected), (1, wire))
+        self.assertEqual(list(game.wires), [wire])
 
     def test_campaign_drags_from_the_edge_and_keeps_pins_available(self):
         """Drag a campaign part by its outline while keeping its terminals clickable."""
