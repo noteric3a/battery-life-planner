@@ -19,6 +19,7 @@ from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import STOPS, point_out
 from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
 from battery_quest.island.island_board import block, point
+from battery_quest.island.island_check import task_list
 from battery_quest.island.island_drafts import add_spare_slot
 from battery_quest.island.island_guide import GATE_STEPS, LESSON_BACK, LESSON_NEXT, TOPICS, Example, pin_row
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
@@ -112,22 +113,24 @@ class CampaignChecks(unittest.TestCase):
         self.click(game.view.screen(island_board.body(game, i).center))
 
     def demonstrate(self):
-        """Perform the required switch patterns and clock edges in order."""
+        """Check the required input setups or perform their clock edges in order."""
         g = self.g
         for stage, (pattern, _) in enumerate(TRIALS.get(g.number, ())):
             self.assertEqual(g.stage, stage)
             self.assertFalse(g.ready)
             if g.number == 3:
-                self.click_switch(g)
+                if int(pattern) != g.switch_open:
+                    self.click_switch(g)
             else:
                 for j, (k, value) in enumerate(g.bits.items()):
                     if k.startswith("Q") or pattern[j] == "-" or str(value) == pattern[j]:
                         continue
                     self.click((983 + j * 76, 532))
-                    if g.stage > stage:
-                        break
-                if "Q0" in g.bits:
-                    self.click((1141, 532))
+            self.assertEqual(g.stage, stage)
+            if "Q0" in g.bits:
+                self.click((1141, 532))
+            else:
+                self.check_circuit()
             self.assertEqual(g.stage, stage + 1)
         self.assertTrue(g.ready)
 
@@ -2764,9 +2767,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.is_lit("L"))
         self.shift_click(right)
         self.assertTrue(g.is_lit("L"))
+        self.assertEqual(g.stage, 0)
+        self.check_circuit()
         self.assertEqual(g.stage, 1)
         self.shift_click(right)
         self.assertEqual(g.bits, {"A": 1, "B": 0})
+        self.check_circuit()
         self.assertTrue(g.ready)
         self.assertFalse(g.is_lit("L"))
         self.assertEqual(g.snapshot(), before)
@@ -3033,12 +3039,38 @@ class CampaignChecks(unittest.TestCase):
             self.place_wires(i)
             self.assertEqual(g.stage, 0)
             self.assertEqual(g.can_record, i != 20)
-            self.click((1100, 739))
+            self.check_circuit()
             if i == 20:
                 self.assertEqual(g.stage, 0)
                 self.click((1140, 530))
                 self.assertEqual(g.bits["Q0"], 1)
             self.assertEqual(g.stage, 1)
+
+    def test_task_checklist_requires_a_completed_check_and_offers_finish(self):
+        """Record each setup after its check and show when the level can finish."""
+        g = self.g
+        g.begin(8)
+        tasks = ("Build circuit", "A on  ·  B on", "A on  ·  B off")
+        self.assertEqual(task_list(g), (tasks, 0))
+        self.place_wires(8)
+        for x in (983, 1061, 1061, 983, 983, 1061):
+            self.click((x, 532))
+        self.assertEqual(task_list(g), (tasks, 1))
+        self.click((1100, 676))
+        self.assertEqual(g.mode, "flow")
+        self.click((1100, 738))
+        self.assertEqual(task_list(g), (tasks, 1))
+        self.check_circuit()
+        self.assertEqual(task_list(g), (tasks, 2))
+        self.assertEqual(g.drafts.boards[8]["stage"], 1)
+        self.click((1061, 532))
+        self.check_circuit()
+        self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 3)))
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
+            self.app.draw()
+        self.assertIn("Finish level   >", [call.args[1] for call in buttons.call_args_list])
+        self.check_circuit()
+        self.assertEqual((g.mode, g.best[8]), ("win", 3))
 
     def test_tick_reports_missing_upstream_signal_without_overwriting_memory(self):
         """Explain an undriven input without corrupting the previous stored bit."""
@@ -3326,6 +3358,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.mode, "table")
                     top = (784 - (224 + 43 * len(g.circuit.rows))) // 2
                     self.click((600, top + 175 + 43 * int(pattern, 2)))
+                    self.assertEqual(g.stage, stage)
+                    self.check_circuit()
                     self.assertEqual(g.stage, stage + 1)
                     if stage:
                         continue
@@ -3600,8 +3634,10 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.is_lit("A"))
         self.click_switch(g)
         self.assertFalse(g.is_lit("A"))
+        self.check_circuit()
         self.click_switch(g)
         self.assertTrue(g.is_lit("A"))
+        self.check_circuit()
         self.assertTrue(g.ready)
 
     def test_switch_release_preserves_zoom_wires_and_canceled_gestures(self):
@@ -3637,6 +3673,8 @@ class CampaignChecks(unittest.TestCase):
         self.app.event(up)
         self.assertTrue(g.switch_open)
         self.assertTrue(g.drafts.boards[3]["switch_open"])
+        self.assertEqual(g.stage, 0)
+        self.check_circuit()
         self.assertEqual(g.stage, 1)
 
     def test_sandbox_switch_drag_does_not_flip_and_click_preserves_probes(self):
@@ -3675,7 +3713,7 @@ class CampaignChecks(unittest.TestCase):
         g.begin(8)
         self.place_wires(8)
         original = g.snapshot()
-        for y, pattern, stage in ((412, "01", 0), (456, "10", 0), (500, "11", 1), (456, "10", 2)):
+        for y, pattern, stage in ((412, "01", 0), (456, "10", 0), (500, "11", 0), (456, "10", 1)):
             self.click((1094, 606))
             self.assertEqual(g.mode, "table")
             self.click((600, y))
@@ -3684,6 +3722,9 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.hints, 0)
             self.assertEqual(g.snapshot(), original)
             self.assertEqual(g.drafts.boards[8]["bits"], g.bits)
+            if g.can_record:
+                self.check_circuit()
+        self.assertEqual(g.stage, 2)
         self.assertFalse(g.best)
         self.check_circuit()
         self.assertEqual(g.best[8], 3)
