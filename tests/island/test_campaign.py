@@ -137,6 +137,32 @@ class CampaignChecks(unittest.TestCase):
             self.click((1048, 95))
         self.assertEqual(self.g.mode, "play")
 
+    def test_tide_lock_explains_the_failed_case_at_the_gate_output(self):
+        """Show actual and expected lamp states while preserving the live buttons."""
+        g = self.g
+        g.begin(STORY[19])
+        self.click((1171, 44))
+        swapped = "A N1, N P1, B P2, P R1, R2 L, K -"
+        for wire in build(g.pins, swapped):
+            for h in wire:
+                self.click(point(h))
+        before = g.snapshot(), g.bits.copy()
+        self.assertFalse(g.live.lit)
+        self.check_circuit()
+
+        self.assertEqual((g.snapshot(), g.bits), before)
+        feedback = g.circuit.logic_feedback
+        self.assertEqual(feedback.tested, "Tested A off (0), B on (1).")
+        self.assertEqual(feedback.result, "Lamp L was on (1). It should have been off (0).")
+        self.assertEqual(g.indication[0], point(g.pins["P"]))
+        self.assertIn("The AND output P drives lamp L.", g.indication[2])
+        self.assertIn("check what feeds P1 and P2", g.indication[2])
+        with patch.object(g.c, "text", wraps=g.c.text) as labels:
+            self.app.draw()
+        status = [call.args[0] for call in labels.call_args_list if 675 <= call.args[2] < 715]
+        self.assertIn(feedback.tested, status)
+        self.assertIn(feedback.result, status)
+
     def test_play_through_both_routes(self):
         """Play the campaign along both wiring routes to catch progression dead ends."""
         g = self.g
@@ -3528,7 +3554,7 @@ class CampaignChecks(unittest.TestCase):
         for wire in build(g.pins, "A P1 P2, P L, K R1, R2 -"):
             for pin in wire:
                 self.click(point(pin))
-        self.assertIn("A=1, B=0", g.circuit.error)
+        self.assertEqual(g.circuit.logic_feedback.tested, "Tested A on (1), B off (0).")
         self.click((1094, 606))
         self.click((654, 456))
         self.assertEqual((g.live.inputs, g.live.target, g.live.actual), ("10", "0", "1"))
@@ -3538,7 +3564,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.stage, 0)
         self.check_circuit()
         self.assertFalse(g.best)
-        self.assertIn("A=1, B=0", g.message)
+        self.assertIn(g.circuit.logic_feedback.tested, g.message)
 
     def test_memory_table_ticks_the_live_board_and_preserves_trials_after_restart(self):
         """Clock the actual circuit from the table and restore earned trial credit."""
