@@ -31,7 +31,7 @@ from battery_quest.island.island_art import (
     trail,
     wrap,
 )
-from battery_quest.island.island_check import draw_confirmation, draw_flow
+from battery_quest.island.island_check import CHECKLIST, draw_checklist, draw_confirmation, draw_flow, task_list
 from battery_quest.island.island_circuit import SLOTS, Circuit, module_holes, pin_holes, score
 from battery_quest.island.island_controls import draw_controls
 from battery_quest.island.island_drafts import Drafts
@@ -59,7 +59,7 @@ from battery_quest.island.island_route import (
 )
 from battery_quest.island.island_story import Story
 from battery_quest.island.island_table import draw_live_inputs, draw_table
-from battery_quest.island.island_trials import TRIALS, experiment_key, observe, trial_matches
+from battery_quest.island.island_trials import TRIALS, experiment_key, record_trial, trial_matches
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
 from battery_quest.meter_bay import triple_t
@@ -355,10 +355,14 @@ class Campaign(BoardEditor):
         self.return_to_board()
 
     @property
+    def trials(self):
+        """Return the list of demonstrations required for this level."""
+        return TRIALS.get(self.number, ())
+
+    @property
     def trial(self):
         """Get the next input demonstration, or None once all have been observed."""
-        steps = TRIALS.get(self.number, ())
-        return steps[self.stage] if self.stage < len(steps) else None
+        return self.trials[self.stage] if self.stage < len(self.trials) else None
 
     @property
     def can_record(self):
@@ -597,21 +601,19 @@ class Campaign(BoardEditor):
         return self.circuit.rows[int("".join(map(str, self.bits.values())), 2)]
 
     def toggle(self, pin):
-        """Flip one button and check whether the new state demonstrates a trial."""
+        """Flip a live input without recording a task."""
         self.bits[pin] ^= 1
         self.inputs_changed()
 
     def inputs_changed(self):
-        """Clear stale warnings and evaluate the new combination of inputs."""
+        """Clear stale warnings so the player can try another setup."""
         self.indication = None
         self.alert = False
         self.message = ""
-        observe(self)
 
     def try_inputs(self, pattern):
         """Apply a truth-table pattern without changing clocked memory."""
-        # Apply the whole row at once. Intermediate combinations must not
-        # count toward the lesson, and only a clock edge can change Q.
+        # Apply the whole row at once. The player can check this setup from the board.
         if self.mode != "table" or "Q0" in self.bits:
             return
         self.bits.update(zip(self.bits, map(int, pattern), strict=True))
@@ -644,7 +646,7 @@ class Campaign(BoardEditor):
         if self.number in (43, 44):
             label, old, new = "Stored pair", f"{old:02b}", f"{new:02b}"
         self.message = f"{label} held at {new}." if new == old else f"{label} changed from {old} to {new}."
-        observe(self, tick=True)
+        record_trial(self, tick=True)
 
     @staticmethod
     def memory_value(values, prefix="Q"):
@@ -678,10 +680,16 @@ class Campaign(BoardEditor):
                 return
             self.show_fault()
             return
-        if self.trial:
-            self.message = "The wiring works! " + (
-                "Choose Record setting below Check circuit." if self.can_record else self.trial[1]
+        if record_trial(self):
+            self.drafts.save(self)
+            self.message = (
+                "Task checked. The checklist shows what to try next."
+                if self.trial
+                else "All tasks checked. Choose Finish level."
             )
+            return
+        if self.trial:
+            self.message = "The wiring works. " + self.trial[1]
             return
         if not self.ready:
             self.message = "The wiring works! " + self.probes[self.measured + 1].action + " to continue."
@@ -1116,19 +1124,24 @@ class Campaign(BoardEditor):
         if step:
             draw_objective(self, step)
         else:
-            c.box((18, 75, 905, 73), SEA, EDGE)
-            c.text("DATA" if self.ready and i in PROBES else "GOAL", 35, 103, 16, MINT, True)
             goal, pin = measurement_goal(self)
             if pin is not None:
                 targets.add(strip(self.pins[pin]))
-            if self.trial and not self.circuit.error and not self.circuit.bare_leds:
-                action = (
-                    "Already set. Choose Record setting below Check circuit."
-                    if self.can_record
-                    else self.trial[1]
-                )
-                goal = f"Try it   {self.stage + 1}/{len(TRIALS[i])}     {action}"
-            wrap(c, goal, (126, 89, 776, 52), 18)
+            labels, done = task_list(self)
+            label = "DATA" if self.ready and i in PROBES else "GOAL"
+            if labels:
+                if done and not self.ready:
+                    label = "NEXT TASK"
+                    if self.trial:
+                        goal = "Choose Check task to record this setup." if self.can_record else self.trial[1]
+                c.box((18, 75, CHECKLIST.left - 26, 73), SEA, EDGE)
+                c.text(label, 33, 83, 14, MINT, True)
+                wrap(c, goal, (33, 102, CHECKLIST.left - 59, 43), 16, WHITE, 2)
+                draw_checklist(self, labels, done)
+            else:
+                c.box((18, 75, 905, 73), SEA, EDGE)
+                c.text(label, 35, 103, 16, MINT, True)
+                wrap(c, goal, (126, 89, 776, 52), 18)
         hover_target = board.target_at(self, self.pointer)
         snapped = board.draw_board(self, targets, hover_target)
         self.draw_tools(step, hover_target)
@@ -1284,14 +1297,16 @@ class Campaign(BoardEditor):
                 text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, row.actual))
             c.text(text, 955, 559, 15, color, width=296)
             c.button((956, 587, 290, 34), "Truth table  /  live test", self.open_reference)
-        c.button((940, 649, 322, 48), "Check circuit   >", self.check, MINT, INK)
+        caption = "Check circuit"
         if self.can_record:
-            c.button((940, 712, 322, 51), "Record setting", self.inputs_changed, GOLD, INK)
-            return
+            caption = "Check task"
+        elif self.ready and (self.trials or self.number in PROBES):
+            caption = "Finish level"
+        c.button((940, 649, 322, 48), caption + "   >", self.check, MINT, INK)
         if self.ready:
             tip = (
-                "Trials complete  •  Enter to check"
-                if self.number in TRIALS
+                "Tasks complete"
+                if self.trials or self.number in PROBES
                 else "Press Enter to test your circuit"
             )
             center(c, tip, (1101, 738), 16, FOAM)
@@ -1308,6 +1323,8 @@ class Campaign(BoardEditor):
             text = "Lab drawing is free to open"
             if not self.circuit.error:
                 text = f"Meter task   {self.measured + 1} / {len(self.probes) - 1}"
+        elif self.can_record:
+            text = "Check task records this setup"
         elif next_step:
             text = "Next step    •    " + next_step
         elif self.trial and not self.circuit.error:
@@ -1317,12 +1334,11 @@ class Campaign(BoardEditor):
         center(c, text, (1101, 738), 16, FOAM)
 
     def flip_switch(self):
-        """Change the current path and check the resulting switch demonstration."""
+        """Change the live current path for the next circuit check."""
         self.switch_open = not self.switch_open
         self.alert = False
         self.message = ""
         self.update(edited=False)
-        observe(self)
 
     def open_reference(self):
         """Show a schematic for passive circuits or the live truth table for logic."""

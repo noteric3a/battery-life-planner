@@ -20,7 +20,7 @@ class RepairDrafts(unittest.TestCase):
 
     def open_board(self, number, resume=False):
         """Start a campaign at the requested stop using the test save directory."""
-        game = Campaign(SimpleNamespace(targets=[]), self.folder, None)
+        game = Campaign(SimpleNamespace(targets=[], reduced_motion=True), self.folder, None)
         game.begin(number)
         if resume:
             self.assertTrue(game.drafts.restore(game))
@@ -100,6 +100,8 @@ class RepairDrafts(unittest.TestCase):
         game = self.open_board(8)
         game.toggle("A")
         game.toggle("B")
+        game.check()
+        game.resolve_check()
         self.interrupt(game)
         path = game.drafts.path
         data = json.loads(path.read_text())

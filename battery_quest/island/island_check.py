@@ -1,4 +1,6 @@
-"""Playback and finish choices for a Signal Island circuit check."""
+"""Task progress, playback and finish choices for a Signal Island circuit check."""
+
+import pygame as pg
 
 from battery_quest.common.console import INK, MINT, MUTED, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
@@ -6,6 +8,54 @@ from battery_quest.island.island_board import draw_board
 from battery_quest.island.island_meter import volts
 from battery_quest.island.island_parts import draw_live_part
 from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, spark
+
+CHECKLIST = pg.Rect(473, 75, 450, 73)
+
+
+def trial_label(g, pattern):
+    """Name the switch or input settings the player controls for this task."""
+    if g.number == 3:
+        return "Open switch" if pattern == "1" else "Close switch"
+    parts = [
+        f"{pin} {'on' if bit == '1' else 'off'}"
+        for pin, bit in zip(g.bits, pattern, strict=True)
+        if not pin.startswith("Q") and bit != "-"
+    ]
+    if "Q0" in g.bits:
+        parts.append("Tick")
+    return "  ·  ".join(parts)
+
+
+def task_list(g):
+    """Show construction, tests and readings in the order needed to win."""
+    checks = tuple(trial_label(g, pattern) for pattern, _ in g.trials)
+    readings = tuple(probe.label for probe in g.probes[1:])
+    if not (checks or readings):
+        return (), 0
+    safe = not g.circuit.error and not g.circuit.bare_leds
+    done = 1 + min(g.stage, len(checks)) + g.measured if safe else 0
+    return ("Build circuit", *checks, *readings), done
+
+
+def draw_checklist(g, labels, done):
+    """Draw the whole list with completed boxes and a highlighted next task."""
+    c, box = g.c, CHECKLIST
+    c.box(box, SEA, EDGE)
+    c.text("TASK CHECKLIST", box.x + 12, box.y + 7, 14, MINT, True)
+    center(c, f"{done} / {len(labels)} done", (box.right - 64, box.y + 15), 14, FOAM)
+    columns = (len(labels) + 1) // 2
+    width = (box.width - 20) // columns
+    for i, label in enumerate(labels):
+        x = box.x + 9 + i % columns * width
+        y = box.y + 25 + i // columns * 22
+        complete, current = i < done, i == done
+        color = MINT if complete else SUN if current else MUTED
+        if current:
+            c.box((x, y, width - 5, 20), DEEP, EDGE)
+        c.box((x + 6, y + 5, 11, 11), SEA, color)
+        if complete:
+            pg.draw.lines(c.screen, MINT, False, ((x + 8, y + 10), (x + 10, y + 12), (x + 15, y + 7)), 2)
+        c.text(label, x + 24, y + 2, 14, color, width=width - 31)
 
 
 def follow_page(flow, phase, current):
@@ -25,13 +75,17 @@ def draw_flow(g):
     c.text("Circuit check", 23, 29, 22, SUN, True)
     c.text(g.level.title, 350, 27, 20, WHITE, width=395)
     center(c, f"Board {g.page + 1} / {g.pages}", (851, 40), 17, FOAM)
-    c.box((18, 75, 905, 73), SEA, EDGE)
+    labels, done = task_list(g)
+    width = CHECKLIST.left - 26 if labels else 905
+    c.box((18, 75, width, 73), SEA, EDGE)
     amp = bool(g.flow.output)
     label = "Following signals" if g.bits or amp else "Tracing current"
     c.text(label, 38, 85, 17, WHITE)
-    center(c, f"{int(progress * 100)}%", (868, 96), 17, SUN)
-    c.box((38, 119, 865, 10), DEEP)
-    c.box((38, 119, int(865 * progress), 10), MINT)
+    center(c, f"{int(progress * 100)}%", (width - 37, 96), 17, SUN)
+    c.box((38, 119, width - 40, 10), DEEP)
+    c.box((38, 119, int((width - 40) * progress), 10), MINT)
+    if labels:
+        draw_checklist(g, labels, done)
     draw_board(g, ())
 
     c.box((18, 624, 905, 139), SEA, EDGE)
