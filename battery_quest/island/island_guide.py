@@ -16,6 +16,7 @@ from battery_quest.island.island_binary import (
     draw_counting,
 )
 from battery_quest.island.island_circuit import FUNCTIONS
+from battery_quest.island.island_levels import BOOT_CAMP
 from battery_quest.island.island_nano import NANO_NAMES
 from battery_quest.island.island_parts import pixel_part, nano_image, nano_pad
 from battery_quest.island.island_pulse import CYAN, YELLOW, clock_wave, pulse, resistor_body
@@ -106,8 +107,8 @@ TOPICS = (
         "Make A and B different. Toggle C to switch channels.",
     ),
     (
-        "Microcontroller pins",
-        "An Arduino Nano runs a program. The 5V and GND pins supply power. In this lesson, D2 reads the button as input I, and D4 sends the same bit out at E.",
+        "Power and input",
+        "The 5V and GND pins keep the Nano running. Button A sends a separate signal to D2 (I). The Nano reads the voltage at D2 relative to GND and copies the bit to D4 (E).",
         "Try the powered example. Change A and watch the copy.",
     ),
     (
@@ -284,9 +285,9 @@ GATE_STEPS = {
         ("111", "Turn on B. Follow the lower path through the gates."),
         ("011", "Switch A off. Does it matter while B is selected?"),
     ),
-    15: (
-        ("1", "Turn A on. Follow the high signal from pin I to E."),
-        ("0", "Turn A off. The chip still has power. What changed at E?"),
+    BOOT_CAMP: (
+        ("1", "Press A to send 5 V to D2. The Nano copies that high signal to D4."),
+        ("0", "Release A. D2 reads 0 V and the lamp goes dark. The Nano still has power."),
     ),
     16: (
         ("10", "Turn on A to send a request to I."),
@@ -334,6 +335,7 @@ class Example:
         self.step = 0
         self.started = None
         self.clocked = False
+        self.powered = index != BOOT_CAMP
         self.contact = hole(0, 5, 1)
         self.bridge_column = None
 
@@ -360,6 +362,8 @@ class Example:
 
     def coach(self, n):
         """Explain the current gate experiment and prompt for the next input pattern."""
+        if n == BOOT_CAMP and not self.powered:
+            return "Connect 5V (V) to + and GND (G) to −. These two leads power the Nano."
         steps = GATE_STEPS[n]
         if self.step >= len(steps):
             return "Try any combination, or take it to the board."
@@ -378,7 +382,7 @@ class Example:
     def next_input(self):
         """Find the next input action needed to reach the guided example."""
         steps = GATE_STEPS.get(self.index, ())
-        if self.step < len(steps):
+        if self.powered and self.step < len(steps):
             return input_action(self.bits, steps[self.step][0])
 
     @property
@@ -390,6 +394,8 @@ class Example:
     def next_setting(self):
         """Describe the remaining input adjustment, or return an empty prompt."""
         steps = GATE_STEPS.get(self.index, ())
+        if self.index == BOOT_CAMP and not self.powered:
+            return "Power the Nano"
         if self.step >= len(steps):
             return ""
         if action := self.next_input:
@@ -410,9 +416,16 @@ class Example:
         if bits == GATE_STEPS[n][self.step][0]:
             self.step += 1
 
+    def connect_nano(self):
+        """Connect the two supply leads without changing the practice button."""
+        self.powered = True
+        self.started = None
+
     @property
     def result(self):
         """Look up the output bits for the current inputs and stored state."""
+        if self.index == BOOT_CAMP and not self.powered:
+            return {"L": None}
         index = int("".join(map(str, self.bits.values())), 2)
         return dict(zip(self.level.outputs, map(int, self.level.table[index]), strict=True))
 
@@ -881,7 +894,7 @@ def module_notes(module):
     if module.op:
         return {
             "MASK": "Power the Nano at 5V and GND. D4 (E) copies D2 (I) while D3 (J) is low.",
-            "COPY": "Power the Nano at 5V and GND. D4 (E) copies input D2 (I).",
+            "COPY": "5V and GND run the Nano. D2 (I) reads A as a voltage relative to GND.",
             "NOT": "The output is high when the input is low, and low when the input is high. Power is built in.",
             "AND": "Both inputs must be high for a high output. Either low input turns the output off. Power is built in.",
             "OR": "One or both inputs high gives a high output. Only two low inputs give a low output. Power is built in.",

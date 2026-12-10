@@ -22,7 +22,7 @@ from battery_quest.island.island_board import block, point
 from battery_quest.island.island_drafts import add_spare_slot
 from battery_quest.island.island_guide import GATE_STEPS, LESSON_BACK, LESSON_NEXT, TOPICS, Example, pin_row
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
-from battery_quest.island.island_levels import LESSONS
+from battery_quest.island.island_levels import BOOT_CAMP, LESSONS
 from battery_quest.island.island_meter import PROBES, measurement_goal, readout
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, along, arc_lengths
@@ -35,6 +35,7 @@ from battery_quest.island.island_route import (
     display_number,
     region,
 )
+from battery_quest.island.island_signals import NANO_SUPPLY
 from battery_quest.island.island_trials import TRIALS
 from battery_quest.island.island_victory import STARS
 from battery_quest.planner.breadboard import load_catalog, read_board
@@ -3239,6 +3240,31 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(counting.solved)
         self.assertEqual(before, (g.snapshot(), g.bits, g.best, g.rating))
 
+    def test_boot_camp_keeps_nano_power_on_when_a_changes(self):
+        """Separate the board supply from the button voltage in the guide."""
+        g = self.g
+        g.begin(BOOT_CAMP)
+        before = g.snapshot(), g.bits.copy()
+        self.click((688, 36))
+        self.assertEqual(g.mode, "lesson")
+        demo = g.example
+
+        self.assertFalse(demo.powered)
+        self.assertIsNone(demo.result["L"])
+        self.click((651, 409))
+        self.assertEqual(demo.bits["A"], 0)
+        self.click(NANO_SUPPLY.center)
+        self.assertTrue(demo.powered)
+        self.assertEqual((demo.bits["A"], demo.result["L"]), (0, 0))
+
+        self.click((651, 409))
+        self.assertTrue(demo.powered)
+        self.assertEqual((demo.bits["A"], demo.result["L"]), (1, 1))
+        self.click((651, 409))
+        self.assertTrue(demo.powered)
+        self.assertEqual((demo.bits["A"], demo.result["L"]), (0, 0))
+        self.assertEqual(before, (g.snapshot(), g.bits))
+
     def test_every_lesson_and_reference_is_free(self):
         """Keep lessons and reference material available without spending stars."""
         self.assertEqual(len(TOPICS), len(LESSONS))
@@ -3265,6 +3291,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.mode, "lesson")
                     if n == CARGO_COUNT:
                         self.finish_counting_primer()
+                    if n == BOOT_CAMP:
+                        self.click(NANO_SUPPLY.center)
                     inputs = [k for k in g.bits if not k.startswith("Q")]
                     for step, (target, _) in enumerate(GATE_STEPS[n]):
                         for k, bit in enumerate(target):

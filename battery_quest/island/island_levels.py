@@ -8,6 +8,7 @@ from itertools import pairwise, permutations, product
 from battery_quest.planner.breadboard import load_catalog
 
 CATALOG = load_catalog()
+BOOT_CAMP = 15
 
 
 @dataclass(frozen=True)
@@ -335,8 +336,8 @@ LESSONS = (
     digital(
         "Boot camp",
         "Power the Arduino Nano and make its output E mirror A on the beacon.",
-        "Give the Nano power at 5V (V) and a return at GND (G). Its program copies D2 (I) to D4 (E).",
-        "Start with 5V (V) and GND (G). The Nano copies D2 (I) to D4 (E).",
+        "5V and GND keep the Nano running. Button A sends a separate signal to D2 (I). The Nano copies it to D4 (E).",
+        "5V (V) and GND (G) power the Nano. Use button A to send a separate signal to D2 (I).",
         "Wire + to V, − to G and A to I. Connect E to L, K to R1 and R2 to −.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
         "A",
