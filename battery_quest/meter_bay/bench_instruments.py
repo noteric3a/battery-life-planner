@@ -8,7 +8,8 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.island.island_art import FOAM, center
 
-PANEL = pg.Rect(938, 78, 324, 501)
+PANEL = pg.Rect(938, 18, 324, 561)
+POWER_SWITCH = pg.Rect(959, 94, 186, 34)
 DARK, FACE, GRIP = "#08182b", "#1b334a", "#34526b"
 LCD, LCD_INK = "#c6e5b5", "#18392f"
 MODES = {"V": "DC voltage", "Ω": "Resistance", "mA": "DC current"}
@@ -26,11 +27,12 @@ def shell(c, scope, unlocked, select_mode):
         c.box(r.inflate(0, -2 * edge), color)
         c.box(r.inflate(-edge, -edge), color)
     for x in (941, 1249):
-        for y in (102, 508):
+        for y in (42, 508):
             c.box((x, y, 10, 48), shadow)
             for i in range(5):
                 c.box((x, y + 4 + i * 9, 10, 4), trim)
-    c.text("OSCILLOSCOPE" if scope else "MULTIMETER", 959, 104, 16, WHITE, True)
+    c.text("OSCILLOSCOPE" if scope else "MULTIMETER", 959, 49, 16, WHITE, True)
+    c.box((959, 77, 281, 2), GRIP)
     if unlocked:
         c.button(
             (1160, 95, 80, 32),
@@ -289,6 +291,7 @@ def draw_instrument(
     scale,
     frozen,
     select_mode,
+    toggle_power,
     cycle_scale,
     toggle_freeze,
     logged,
@@ -297,6 +300,15 @@ def draw_instrument(
     """Render one tool. The bench owns probe positions, power and the measured value."""
     scope = mode == "Scope"
     shell(c, scope, scope_unlocked and not logged, select_mode)
+    state = "ON" if powered else "OFF"
+    if logged:
+        c.box(POWER_SWITCH, DARK, GRIP)
+        center(c, f"Circuit {state}   ·   Locked", POWER_SWITCH.center, 15, FOAM)
+    else:
+        c.button(
+            POWER_SWITCH, f"Circuit power   ·   {state}", toggle_power,
+            MINT if powered else GRIP, INK if powered else WHITE,
+        )
     if scope:
         oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logged, pointer)
     else:
