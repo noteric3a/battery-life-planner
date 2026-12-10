@@ -288,6 +288,41 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertEqual(bay.best, {1: 3})
             self.assertEqual(self.open_bay(directory).best, {1: 3})
 
+    def test_voltage_and_resistance_mark_the_unconnected_lead(self):
+        """Point to the floating lead even when the other lead is on a wrong net."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 7), 3)
+            floating = hole(0, 5, 4)
+            for lab, mode, start, target, label in (
+                (1, "V", "-", "+-", "5.00 V"),
+                (7, "Ω", "A", "BC", "2.20 kΩ"),
+            ):
+                with self.subTest(mode=mode):
+                    bay.choose(lab)
+                    s = bay.session
+                    if mode == "Ω":
+                        self.click(BUTTONS["power"])
+                        self.click(BUTTONS[mode])
+                    self.click(point(pad(start)))
+                    self.click(point(floating))
+                    self.click(LOG_OR_NEXT)
+                    self.assertIn("black tip", s.message)
+                    self.assertEqual(bay.indication[0], point(floating))
+                    self.assertFalse(s.logged)
+
+                    self.click(BUTTONS["swap"])
+                    self.click(LOG_OR_NEXT)
+                    self.assertIn("red tip", s.message)
+                    self.assertEqual(bay.indication[0], point(floating))
+                    for color, name in zip(("red", "black"), target, strict=True):
+                        if getattr(s, color) != pad(name):
+                            self.click(BUTTONS[f"move_{color}"])
+                            self.click(point(pad(name)))
+                    self.click(LOG_OR_NEXT)
+                    self.assertEqual(s.history, [label])
+                    self.assertEqual(s.hints, 0)
+
     def test_ammeter_explains_the_actual_wiring_fault_before_power_on(self):
         """Diagnose the specific probe error before allowing current to flow."""
         with tempfile.TemporaryDirectory() as directory:
@@ -303,6 +338,7 @@ class MeterBayPlay(unittest.TestCase):
                 (pad("A"), hole(0, 6, 4), "same strip"),
                 (hole(0, 5, 4), pad("A"), "red tip"),
                 (pad("A"), hole(0, 5, 4), "black tip"),
+                (pad("B"), hole(0, 5, 4), "black tip"),
             ):
                 with self.subTest(fault=feedback):
                     self.click(point(red))
