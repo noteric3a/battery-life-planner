@@ -4,7 +4,7 @@ import unittest
 
 import pygame as pg
 
-from battery_quest.common.wiring import hole, strip, valid_hole
+from battery_quest.common.wiring import allowed_rows, hole, strip, valid_hole
 from battery_quest.island import island_board as board
 from battery_quest.island.island_circuit import bay, module_holes
 from battery_quest.island.island_drafts import Drafts, valid_slots
@@ -27,7 +27,10 @@ class PlacementGeometry(unittest.TestCase):
             with self.subTest(part=part):
                 slots = list(board.positions(part, 1))
                 rows = {bay(slot)[2] for slot in slots}
-                self.assertEqual(rows, {3} if len(part.pins) == 8 else set(range(10)))
+                expected = {3} if len(part.pins) == 8 else set(range(10))
+                if part.is_controller:
+                    expected = set(allowed_rows("nano"))
+                self.assertEqual(rows, expected)
                 self.assertEqual(len(slots), len(set(slots)))
                 for slot in slots:
                     self.assertTrue(board.in_bounds(part, slot, 2))

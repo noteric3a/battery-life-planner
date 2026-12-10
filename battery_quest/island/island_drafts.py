@@ -2,11 +2,12 @@
 
 import json
 
-from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
+from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, strip, valid_hole
 from battery_quest.island import island_board as board
-from battery_quest.island.island_circuit import placement
+from battery_quest.island.island_circuit import bay, module_holes, pin_holes, placement
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from battery_quest.island.island_meter import PROBES
+from battery_quest.island.island_nano import nano_slot
 from battery_quest.island.island_progress import write_progress
 from battery_quest.island.island_route import is_lab
 from battery_quest.island.island_trials import TRIALS
@@ -33,7 +34,12 @@ def valid_slots(level, slots, pages):
 
 def restore_slots(slots):
     """Recover immutable coordinates from JSON while keeping legacy preset IDs intact."""
-    return [placement(*s) if isinstance(s, (list, tuple)) else s for s in slots]
+    restored = []
+    for slot in slots:
+        if isinstance(slot, (list, tuple)):
+            slot = tuple(slot) if nano_slot(slot) else placement(*slot)
+        restored.append(slot)
+    return restored
 
 
 def valid_progress(i, data):
@@ -52,6 +58,66 @@ def add_spare_slot(i, data):
         if isinstance(slots, list) and isinstance(gates, list) and len(slots) == spare + len(gates):
             return {**data, "slots": slots[:spare] + [None] + slots[spare:]}
     return data
+
+
+def upgrade_nano(level, data):
+    """Move the old miniature controller's connections to the Nano header."""
+    try:
+        slots = restore_slots(data["slots"])
+        if len(slots) != len(level.modules) or type(data["pages"]) is not int:
+            return data
+        controller = next(
+            (i for i, m in enumerate(level.modules) if m.is_controller and slots[i] is not None), None
+        )
+        if controller is None or nano_slot(slots[controller]):
+            return data
+        part = level.modules[controller]
+        old = module_holes(part, slots[controller])
+        page, column, _ = bay(slots[controller])
+        pages = data["pages"]
+        wires = [(tuple(a), tuple(b), color) for a, b, color in data["wires"]]
+        if not 0 <= page < pages or any(not valid_hole(h) for h in old):
+            return data
+        if any(not valid_hole(h) or h[1] >= pages for a, b, _ in wires for h in (a, b)):
+            return data
+
+        old_strips = set(map(strip, old))
+        other = {strip(h) for pin, h in pin_holes(level, slots).items() if pin not in part.pins}
+        shared = other & old_strips
+        moving = old_strips - shared
+        occupied = {h for a, b, _ in wires for h in (a, b) if strip(h) not in moving}
+        occupied.update(h for h in old if strip(h) in shared)
+        used = other | set(map(strip, occupied))
+        visible = [board.point(h) for h in occupied if h[1] == page]
+        for candidate in sorted(board.positions(part, page), key=lambda slot: abs(slot[1] - column)):
+            if used.intersection(map(strip, module_holes(part, candidate))):
+                continue
+            if board.obstruction(part, candidate, level.modules, slots, ignore=controller) is not None:
+                continue
+            body = board.block(candidate)
+            if all(not body.collidepoint(point) for point in visible):
+                break
+        else:
+            candidate = next(board.positions(part, pages))
+            pages += 1
+
+        new = module_holes(part, candidate)
+        moved = {strip(a): b for a, b in zip(old, new, strict=True) if strip(a) in moving}
+        rerouted = {}
+        for a, b, color in wires:
+            a, b = moved.get(strip(a), a), moved.get(strip(b), b)
+            if a != b:
+                rerouted.setdefault(normalized_wire(a, b), color)
+        for a, b in zip(old, new, strict=True):
+            if strip(a) in shared:
+                rerouted.setdefault(normalized_wire(a, b), "Auto")
+        slots[controller] = candidate
+        return {
+            **data, "slots": [list(slot) if isinstance(slot, tuple) else slot for slot in slots],
+            "pages": pages, "wires": [[list(a), list(b), color] for (a, b), color in rerouted.items()],
+        }
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return data
 
 
 def valid(i, data):
@@ -185,7 +251,7 @@ class Drafts:
                 if key not in ids:
                     continue
                 i = ids[key]
-                data = add_spare_slot(i, data)
+                data = upgrade_nano(ALL_LEVELS[i], add_spare_slot(i, data))
                 if valid(i, data):
                     self.boards[i] = data
 

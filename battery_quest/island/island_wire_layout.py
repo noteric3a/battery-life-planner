@@ -14,7 +14,8 @@ BADGE_CLEARANCE = 15
 class WireLayout:
     """Keep wire strokes and off-board badges clear of cases and labeled pins."""
 
-    def __init__(self, board, footprints):
+    def __init__(self, board, footprints, header_pins=()):
+        self.header_pins = header_pins
         self.bounds = board.inflate(-20, -20)
         self.badge_bounds = board.inflate(-2 * BADGE_CLEARANCE, -2 * BADGE_CLEARANCE)
         self.blocks = tuple(rect.inflate(2 * WIRE_CLEARANCE, 2 * WIRE_CLEARANCE) for rect in footprints)
@@ -49,6 +50,25 @@ class WireLayout:
         return self.badge_bounds.collidepoint(pos) and not any(
             rect.collidepoint(pos) for rect in self.badge_blocks
         )
+
+    @cached_property
+    def header_exits(self):
+        """Let a wire leave from the exposed side of the mounted board's header."""
+        exits = {}
+        for pin, direction in self.header_pins:
+            x, y = pin
+            options = (
+                (x + offset, y + direction * length)
+                for length in (23, 31, 40)
+                for offset in (0, -9, 9, -17, 17)
+            )
+            exits[pin] = next((
+                end for end in options
+                if self.bounds.collidepoint(end)
+                and not any(rect.collidepoint(end) for rect in self.blocks)
+                and self.straight_clear(pin, end)
+            ), pin)
+        return exits
 
     @cached_property
     def corners(self):

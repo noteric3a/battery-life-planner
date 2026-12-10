@@ -16,7 +16,8 @@ from battery_quest.island.island_binary import (
     draw_counting,
 )
 from battery_quest.island.island_circuit import FUNCTIONS
-from battery_quest.island.island_parts import pixel_part
+from battery_quest.island.island_nano import NANO_NAMES
+from battery_quest.island.island_parts import pixel_part, nano_image, nano_pad
 from battery_quest.island.island_pulse import CYAN, YELLOW, clock_wave, pulse, resistor_body
 from battery_quest.island.island_route import display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
@@ -106,7 +107,7 @@ TOPICS = (
     ),
     (
         "Microcontroller pins",
-        "A microcontroller (MCU) runs a program. Power goes to V and ground to G. Input I reads a signal. Output E sends a result. This program simply copies I to E.",
+        "An Arduino Nano runs a program. The 5V and GND pins supply power. In this lesson, D2 reads the button as input I, and D4 sends the same bit out at E.",
         "Try the powered example. Change A and watch the copy.",
     ),
     (
@@ -755,6 +756,30 @@ def pin_row(module):
     return module.label, "–", "  ".join(pins), "Switch sets 0 or 1"
 
 
+def nano_reference(c, module, values, top):
+    """Show the powered Nano and the real header pins used in this practice circuit."""
+    names = {"V": "Regulated 5 V", "G": "Ground", "I": "Input", "J": "Inhibit", "E": "Output"}
+    board = pg.Rect(98, top + 22, 346, 139)
+    c.screen.blit(nano_image(board.size, True), board)
+    center(c, "Arduino Nano Classic", (board.centerx, top + 7), 16, PRINT, True)
+    c.box((467, top, 244, 23), PRINT)
+    for x, word in ((476, "Nano pin"), (550, "Lesson"), (615, "Reading")):
+        c.text(word, x, top + 3, 14, WHITE)
+    for j, pin in enumerate(module.pins):
+        y = top + 23 + j * 22
+        bit = values.get(pin)
+        color = RUBY if pin == "V" else "#76e9b6" if bit else PRINT
+        location = nano_pad(board, pin)
+        pg.draw.circle(c.screen, PAPER, location, 8)
+        pg.draw.circle(c.screen, color, location, 6)
+        c.box((467, y, 244, 22), TINT)
+        c.text(NANO_NAMES[pin], 476, y + 3, 14, RUBY if pin == "V" else PRINT)
+        c.text(pin, 558, y + 3, 14, PRINT)
+        reading = names[pin] if bit is None else f"{bit}  {'High' if bit else 'Low'}"
+        c.text(reading, 615, y + 3, 14, PRINT)
+    c.text(module_notes(module), 98, board.bottom + 8, 14, PRINT, width=610)
+
+
 def pin_diagram(game, top):
     """Try one part in isolation without changing the lesson, board or target table."""
     c, module = game.c, game.sheet_module
@@ -802,6 +827,9 @@ def pin_diagram(game, top):
         clock_wave(c.screen, (479, top + 94, 76, 18), age)
         center(c, "Rising edge", (635, top + 103), 16, MINT)
     c.button((558, top - 51, 151, 33), label, change, SEA, WHITE)
+    if module.is_controller:
+        nano_reference(c, module, values, top)
+        return
     c.box((202, top, 158, 116), TINT, PRINT)
     center(c, name, (281, top + 24), 15, PRINT, True)
     state = bits if buttons else (live if passive else values[module.pins[-1]],)
@@ -852,8 +880,8 @@ def module_notes(module):
     """Explain the displayed component's pins and behavior in beginner terms."""
     if module.op:
         return {
-            "MASK": "V takes power from +. G returns to the minus rail. E copies I while J is 0. A high J forces E to 0.",
-            "COPY": "V takes power from +. G returns to the minus rail. E copies input I whenever the MCU has power.",
+            "MASK": "Power the Nano at 5V and GND. D4 (E) copies D2 (I) while D3 (J) is low.",
+            "COPY": "Power the Nano at 5V and GND. D4 (E) copies input D2 (I).",
             "NOT": "The output is high when the input is low, and low when the input is high. Power is built in.",
             "AND": "Both inputs must be high for a high output. Either low input turns the output off. Power is built in.",
             "OR": "One or both inputs high gives a high output. Only two low inputs give a low output. Power is built in.",

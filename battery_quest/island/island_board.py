@@ -6,10 +6,13 @@ from itertools import pairwise
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip, valid_hole
+from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, outline, strip, valid_hole
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
 from battery_quest.island.island_circuit import RESISTOR_SPAN, SLOTS, bay, is_vertical, module_holes, placement
 from battery_quest.island.island_flow import PART_TIME
+from battery_quest.island.island_nano import (
+    NANO, NANO_FIRST, NANO_LAST, NANO_NAMES, NANO_ROWS, NANO_SLOT, nano_anchor, nano_slot,
+)
 from battery_quest.island.island_parts import button_offset, draw_chip, icon, icon_state, pixel_part
 from battery_quest.island.island_pulse import (
     CLOCK_CAPTURE,
@@ -76,7 +79,15 @@ def contact(pos, page):
 
 
 def block(slot):
-    """Center a horizontal part beside its pins or a vertical resistor between them."""
+    """Center a part at its header or beside its leads."""
+    if nano_slot(slot):
+        page, column, row = nano_anchor(slot)
+        x, y = point(hole(page, column, row))
+        left, top, right, bottom = outline(NANO)
+        return pg.Rect(
+            x + round(left * 25), y + round(top * 25),
+            round((right - left) * 25), round((bottom - top) * 25),
+        )
     page, col, row = bay(slot)[:3]
     x, y = point(hole(page, col, row))
     if is_vertical(slot):
@@ -106,6 +117,11 @@ def column_range(module):
 
 def positions(module, page, *, vertical=False):
     """Visit every legal pin anchor for the chosen orientation."""
+    if module.is_controller:
+        for row in NANO_ROWS:
+            for column in range(NANO_FIRST, NANO_LAST + 1):
+                yield page, column, row, NANO_SLOT
+        return
     if vertical and module.ohms:
         for row in range(10 - RESISTOR_SPAN):
             for column in range(30):
@@ -129,6 +145,12 @@ def slot_at(pos, page, module, *, vertical=False):
         column = min(29, max(0, round((x - left) / 25)))
         anchors = (placement(page, column, row, True) for row in range(10 - RESISTOR_SPAN))
         return min(anchors, key=lambda anchor: abs(block(anchor).centery - y))
+    if module.is_controller:
+        column = min(NANO_LAST, max(NANO_FIRST, round((x - left) / 25)))
+        return min(
+            ((page, column, row, NANO_SLOT) for row in NANO_ROWS),
+            key=lambda anchor: abs(block(anchor).centery - y),
+        )
     first, last = column_range(module)
     # Even rows of chip pins have their center between two columns. Keep the
     # same anchor when the player picks up the chip by the middle of its case.
@@ -147,6 +169,11 @@ def slot_at(pos, page, module, *, vertical=False):
 
 def in_bounds(module, slot, pages):
     """Validate the anchor and pin span before drawing or restoring a placement."""
+    if module.is_controller:
+        if not nano_slot(slot) or not all(type(v) is int for v in slot):
+            return False
+        page, column, row, _ = slot
+        return 0 <= page < pages and NANO_FIRST <= column <= NANO_LAST and row in NANO_ROWS
     if type(slot) is not int and not (
         isinstance(slot, (list, tuple))
         and (len(slot) == 3 or is_vertical(slot))
@@ -181,7 +208,7 @@ def chip_body(contacts):
 
 def part_body(module, slot):
     """Measure the actual case or artwork, excluding the sprite's transparent margins."""
-    if is_vertical(slot):
+    if is_vertical(slot) or (module.is_controller and nano_slot(slot)):
         return block(slot)
     if module.is_chip:
         return chip_body([point(h) for h in module_holes(module, slot)])
@@ -234,6 +261,10 @@ def part_at(g, pos):
         if not rect.collidepoint(pos):
             continue
         m = g.level.modules[i]
+        if nano_slot(slot) and any(
+            pg.Vector2(pos).distance_squared_to(point(h)) <= 12**2 for h in module_holes(m, slot)
+        ):
+            continue
         if m.is_chip or block(slot).collidepoint(pos):
             return i
         # Keep jumpers clickable in the transparent space beside the sprite.
@@ -319,7 +350,12 @@ def wire_layout(modules, placements, page):
 def _wire_layout(parts):
     """Reuse the part boundaries until a component is moved, rotated or removed."""
     rectangles = [rect for module, slot in parts for rect in footprint(module, slot)]
-    return WireLayout(BOARD, rectangles)
+    header_pins = tuple(
+        (point(h), -1 if h[3] < 5 else 1)
+        for module, slot in parts if nano_slot(slot)
+        for h in module_holes(module, slot)
+    )
+    return WireLayout(BOARD, rectangles, header_pins)
 
 
 def wire_stub(start, layout):
@@ -345,16 +381,21 @@ def wire_stub(start, layout):
 def wire_path(wire, page, layout=None):
     """Keep the usual arc or detour around a part when the arc is covered."""
     a, b = wire
+    exits = layout.header_exits if layout else {}
     if a[1] != b[1]:
-        return wire_stub(point(a if a[1] == page else b), layout)
+        here = point(a if a[1] == page else b)
+        exposed = exits.get(here, here)
+        stub = wire_stub(exposed, layout)
+        return (here, *stub) if exposed != here else stub
     start, end = point(a), point(b)
-    original = arch(start, end)
-    if layout is None or layout.clear(original):
-        return original
-    flipped = arch(start, end, mirrored=True)
-    if layout.clear(flipped):
-        return flipped
-    return layout.detour(start, end) or original
+    exposed_start, exposed_end = exits.get(start, start), exits.get(end, end)
+    path = arch(exposed_start, exposed_end)
+    if layout and not layout.clear(path):
+        flipped = arch(exposed_start, exposed_end, mirrored=True)
+        path = flipped if layout.clear(flipped) else layout.detour(exposed_start, exposed_end) or path
+    before = (start,) if start != exposed_start else ()
+    after = (end,) if end != exposed_end else ()
+    return before + path + after
 
 
 def badge_at(game, wire, pos, path=None):
@@ -456,7 +497,8 @@ def draw_placement(g, pending):
         if fits:
             pg.draw.circle(screen, DEEP, pt, 12)
             pg.draw.circle(screen, GOLD if swap else MINT, pt, 10)
-            center(g.c, pin, pt, 14 if len(pin) < 3 else 11, INK)
+            label = NANO_NAMES[pin] if part.is_controller else pin
+            center(g.c, label, pt, 14 if len(label) < 3 else 11, INK)
         else:
             pg.draw.circle(screen, ink, pt, 12, 3)
             x, y = pt
@@ -558,6 +600,10 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         draw_button_locks(g, i)
     if g.mode == "flow":
         draw_part_flow(g, flow_rows)
+    # The Nano header uses the board names alongside the lesson signal names.
+    controller_pins = {
+        pin for module in g.level.modules if module.is_controller for pin in module.pins
+    }
     # Keep all pin names above the wires, even on the most densely wired levels.
     for pin, h in g.pins.items():
         if h[1] != page or pin in ("+", "-"):
@@ -573,7 +619,11 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             pg.draw.circle(screen, "#159a84", pt, 15)
         pg.draw.circle(screen, DEEP, pt, 12)
         pg.draw.circle(screen, col, pt, 11)
-        center(c, pin, pt, 14, INK)
+        label = NANO_NAMES[pin] if pin in controller_pins else pin
+        center(c, label, pt, 14 if len(label) < 3 else 11, INK)
+        if pin in controller_pins:
+            inward = 1 if h[3] < 5 else -1
+            center(c, pin, (pt[0], pt[1] + inward * 22), 13, WHITE)
     if g.start and g.start[1] == page:
         pg.draw.circle(screen, "#e79012", point(g.start), 15, 3)
     for tip, color, direction, sign in zip(g.tips or (), ("#c33731", "#202536"), (-1, 1), ("+", "−")):
@@ -781,7 +831,7 @@ def inventory(g):
         c.screen.blit(image, image.get_rect(center=icon_position(g, i)))
         label = (
             m.label.replace("Closed switch", "Switch")
-            .replace("MCU • ", "MCU ")
+            .replace("MCU • ", "Nano ")
             .replace("Wave source", "Wave")
         )
         left = rect.x + (57 if small else 111)

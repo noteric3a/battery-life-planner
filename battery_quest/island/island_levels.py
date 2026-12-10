@@ -21,6 +21,11 @@ class Module:
     optional: bool = False
 
     @property
+    def is_controller(self):
+        """Select the controller board for either built-in program."""
+        return self.op in ("COPY", "MASK")
+
+    @property
     def is_chip(self):
         """Identify modules requiring a chip package, including non-logic devices."""
         return bool(self.op) or self.label in ("D flip-flop", "Op-amp")
@@ -329,9 +334,9 @@ LESSONS = (
     ),
     digital(
         "Boot camp",
-        "Power the microcontroller and make its output E mirror A on the beacon.",
-        "Give the chip power at V and a return at G. Its program copies input I to output E. Try turning A on and off.",
-        "Power V and G first. The chip copies the signal at I to E.",
+        "Power the Arduino Nano and make its output E mirror A on the beacon.",
+        "Give the Nano power at 5V (V) and a return at GND (G). Its program copies D2 (I) to D4 (E).",
+        "Start with 5V (V) and GND (G). The Nano copies D2 (I) to D4 (E).",
         "Wire + to V, − to G and A to I. Connect E to L, K to R1 and R2 to −.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
         "A",
