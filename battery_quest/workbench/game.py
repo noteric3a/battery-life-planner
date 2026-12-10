@@ -5,6 +5,7 @@ import textwrap
 import webbrowser
 from copy import deepcopy
 from dataclasses import replace
+from functools import partial
 from html import escape
 from math import isfinite
 from pathlib import Path
@@ -281,14 +282,24 @@ class Workbench:
             "Discard edits",
         )
 
+    def pending_sandbox_saves(self):
+        """Find changed battery projects and failed Logic board autosaves."""
+        in_sandbox = self.view in ("editor", "graph", "batteries", "feeds") or (
+            self.view == "island" and self.campaign.sandbox_return is not None
+        )
+        saves = []
+        if in_sandbox and self.design() != self.clean_design:
+            saves.append(("battery board", self.save))
+        logic = self.campaign.sandbox if self.campaign else None
+        if logic and logic.unsaved_edits:
+            saves.append(("Logic board", partial(logic.autosave, force=True)))
+        return saves
+
     def request_quit(self):
         """Protect active Sandbox edits when the window is closed."""
         if self.quit_open:
             return
-        in_sandbox = self.view in ("editor", "graph", "batteries", "feeds") or (
-            self.view == "island" and self.campaign.sandbox_return is not None
-        )
-        if in_sandbox and self.design() != self.clean_design:
+        if self.pending_sandbox_saves():
             self.quit_open = True
             self.canvas.targets.clear()
         else:
@@ -301,14 +312,16 @@ class Workbench:
         self.canvas.targets.clear()
 
     def save_and_quit(self):
-        """Close only after the Sandbox board reaches disk."""
-        if self.save():
-            self.quit()
+        """Close once every pending Sandbox board reaches disk."""
+        failed = [board for board, save in self.pending_sandbox_saves() if not save()]
+        if failed:
+            self.quit_error = f"Could not save the {' and '.join(failed)}. Your edits are still here."
         else:
-            self.quit_error = "Could not save the board. Your edits are still here."
+            self.quit()
 
     def quit(self):
         """End the application loop."""
+        self.quit_open = False
         self.running = False
 
     def restore(self):
@@ -941,8 +954,9 @@ class Workbench:
         c.targets.clear()
         c.box((349, 301, 582, 182), PANEL, LINE)
         c.text("Save before quitting?", 375, 328, 19, WHITE, True)
+        boards = " and ".join(board for board, _ in self.pending_sandbox_saves())
         c.text(
-            self.quit_error or "Your Sandbox board has unsaved changes.",
+            self.quit_error or f"Unsaved changes on your {boards}.",
             375, 365, 16, RED if self.quit_error else MUTED, width=530,
         )
         c.button((375, 413, 145, 42), "Keep editing", self.cancel_quit)

@@ -105,6 +105,66 @@ class LauncherChecks(unittest.TestCase):
         self.assertFalse(self.app.running)
         self.assertEqual(self.app.save_path.read_bytes(), saved)
 
+    def test_quit_retries_failed_logic_autosave_even_during_playback(self):
+        """Keep a Logic board after a save error, then write it on retry."""
+        self.click(640, 584)
+        self.click(202, 134)
+        logic = self.app.campaign.sandbox
+        quit_event = pg.event.Event(pg.QUIT)
+        with patch("battery_quest.sandbox.sandbox_save.save", side_effect=PermissionError):
+            self.click(800, 109)
+            self.assertTrue(logic.unsaved_edits)
+            expected, history = logic.snapshot(), len(logic.past)
+            self.app.event(quit_event)
+            self.assertTrue(self.app.running and self.app.quit_open)
+            self.click(450, 434)
+            self.assertFalse(self.app.quit_open)
+            self.assertEqual((logic.snapshot(), len(logic.past)), (expected, history))
+
+            self.click(1100, 740)
+            self.assertEqual(logic.mode, "flow")
+            self.app.event(quit_event)
+            self.click(819, 434)
+            self.assertTrue(self.app.running and self.app.quit_open)
+            self.assertIn("Logic board", self.app.quit_error)
+            self.assertEqual(logic.mode, "flow")
+            self.assertEqual(logic.snapshot(), expected)
+            self.assertFalse(logic.path.exists())
+        self.click(819, 434)
+        self.assertFalse(self.app.running)
+        self.assertFalse(self.app.save_path.exists())
+        self.app = self.workbench()
+        self.click(640, 584)
+        self.click(202, 134)
+        self.assertEqual(self.app.campaign.sandbox.snapshot(), expected)
+
+    def test_quit_saves_both_sandbox_boards_and_retries_only_the_failed_one(self):
+        """Preserve a successful write while the other board still needs saving."""
+        self.click(640, 584)
+        self.app.try_xor()
+        battery = self.app.design()
+        self.click(202, 134)
+        logic = self.app.campaign.sandbox
+        with patch("battery_quest.sandbox.sandbox_save.save", side_effect=PermissionError):
+            self.click(800, 109)
+        expected = logic.snapshot()
+        self.app.event(pg.event.Event(pg.QUIT))
+        with patch("battery_quest.workbench.game.save_board", side_effect=PermissionError):
+            self.click(819, 434)
+        self.assertTrue(self.app.running and self.app.quit_open)
+        self.assertIn("battery board", self.app.quit_error)
+        self.assertFalse(logic.unsaved_edits)
+        with patch("battery_quest.sandbox.sandbox_save.save") as save_logic:
+            self.click(819, 434)
+            save_logic.assert_not_called()
+        self.assertFalse(self.app.running)
+
+        self.app = self.workbench()
+        self.click(640, 584)
+        self.assertEqual(self.app.design(), battery)
+        self.click(202, 134)
+        self.assertEqual(self.app.campaign.sandbox.snapshot(), expected)
+
     def test_existing_progress_also_resumes(self):
         """Recognize an existing save when installing the menu update."""
         self.path.mkdir()

@@ -169,13 +169,13 @@ class Sandbox(BoardEditor):
         self.switch_open = state["switch_open"]
         self.update()
 
-    def autosave(self):
-        """Save changed builds outside playback, backing up unreadable originals first."""
-        if self.mode == "flow":
-            return
+    def autosave(self, *, force=False):
+        """Save changed builds, with playback writes reserved for an explicit quit save."""
+        if self.mode == "flow" and not force:
+            return False
         state = self.snapshot()
         if self.saved == state and (self.needs_backup or not self.save_error):
-            return
+            return True
         try:
             if self.needs_backup:
                 sandbox_save.backup(self.path)
@@ -185,6 +185,8 @@ class Sandbox(BoardEditor):
             self.save_error = ""
         except OSError:
             self.save_error = "Your changes aren't saved. Retry before closing the game."
+            return False
+        return True
 
     def record(self, *, replacement=False):
         """Save the pre-edit state for undo and invalidate the redo stack."""
