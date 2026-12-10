@@ -414,16 +414,16 @@ class Experiment:
         if self.logged:
             return
         if not self.guidance():
-            self.message = "Ready! Press Log reading. No star spent."
+            self.message = "I can use that reading. Press Log reading. No star spent."
             return
         self.count_hint()
         task = self.task
         a, b = task.pair.replace("-", "−")
         if task.mode == "mA":
             link = "Open the link" if self.linked else "Leave the link open"
-            self.message = f"Turn power off. {link}. Choose mA. Red on {a}, black on {b}. Turn power on."
+            self.message = f"Turn power off. {link}. Choose mA. I put red on {a}, black on {b}. Turn power on."
         elif task.mode == "Ω":
-            self.message = f"Turn power off. Choose Ω. Put one tip on {a} and one on {b}. Either color works."
+            self.message = f"Turn power off. Choose Ω. I put a tip on {a} and a tip on {b}. Either color works."
             if self.mode == "Ω" and self.red and not self.black:
                 self.message = self.probe_prompt()
         elif task.mode == "V":
@@ -440,7 +440,7 @@ class Experiment:
                 steps.append("Close the link.")
             if not self.powered or power_down:
                 steps.append("Turn power on.")
-            steps.append(f"Put the red tip on {a} and the black tip on {b}.")
+            steps.append(f"I put red on {a}, black on {b}. Black is my reference.")
             self.message = " ".join(steps)
         else:
             steps = []
@@ -450,7 +450,7 @@ class Experiment:
                 steps.append("Choose Scope.")
             if not self.powered:
                 steps.append("Turn power on.")
-            steps.append(f"Red on {a}, black on {b}.")
+            steps.append(f"I use red on {a}, black on {b}.")
             if task.hz:
                 steps.append(f"Set Generator to {task.hz:,} Hz.")
             if task.scale:

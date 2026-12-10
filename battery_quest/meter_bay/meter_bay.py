@@ -356,13 +356,13 @@ class MeterBay:
         if s.red and not s.black:
             text = s.probe_prompt()
         if reading and not reading.error:
-            text = "I’ll check it when you choose Log reading. Move one tip to compare, or click the board for a new pair."
+            text = "I’ll check the number when you press Log reading. Move one tip to compare, or click for a new pair."
             if s.mode == "mA":
-                text = "I’d log that reading before moving on. Turn power off first if you want to move the current probes."
+                text = "I’d log the mA reading while it’s steady. Power off first if you need to move a tip."
             if s.mode == "Scope":
-                text = "I read time and voltage right off the trace. Each square is 1 V tall. Use ms/div to change the time shown."
+                text = "One volt per square up the screen. I use ms/div to set the time across it."
             if s.frozen:
-                text = "I’m holding the trace still. Log the measurement, or press Resume to adjust the scope."
+                text = "Trace is frozen. I can log it right here. Press Resume if you need to adjust the scope."
         if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
             text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
         elif reading and reading.error:
@@ -374,7 +374,7 @@ class MeterBay:
         if s.moving:
             fixed = "black" if s.moving == "red" else "red"
             text, color = (
-                f"I’ll leave {fixed} where it is. Pick a new hole for {s.moving}, or press Esc to cancel.",
+                f"I’m keeping {fixed} parked. Move {s.moving} to a new hole, or press Esc to cancel.",
                 WHITE,
             )
         if s.message:
@@ -396,30 +396,30 @@ class MeterBay:
         rows = [
             (
                 "PROBES",
-                "I put red down first, then black. Hover to check a strip. Use Move red or Move black to shift one tip, or right-click to clear both.",
+                "Red first, then black. I hover to check a strip. Use Move red or Move black for one tip, or right-click to clear both.",
             ),
             (
                 "V",
-                "I leave power on for voltage. I touch each end of the part with the circuit intact. My reading is red relative to black.",
+                "V mode. Power stays on. I put a tip at each end of the part with the circuit intact. The meter reads red relative to black.",
             ),
             (
                 "Ω",
-                "I turn power off for resistance. My meter sends a small test current down every connected path. I see OL across an open path. 1 kΩ is 1,000 Ω.",
+                "Power off for Ω. I let the meter send its own test current through the connected paths. OL means the path is open. 1 kΩ is 1,000 Ω.",
             ),
             (
                 "mA",
-                "I turn power off, open the link, and put the mA meter in series before switching back on. I use V across the supply. 1 mA is 0.001 A.",
+                "Power off. Open the link. I put the mA meter in the gap, then switch on. Across the supply I use V. 1 mA is 0.001 A.",
             ),
         ]
         if self.number >= 16:
             rows[-2:] = [
                 (
                     "SCOPE",
-                    "I put red on signal and black on ground. I can hover for time and voltage. I get Vpp by taking the lowest voltage away from the highest.",
+                    "Red on signal, black on ground. I hover to read time and volts. For Vpp I take the lowest voltage away from the highest.",
                 ),
                 (
                     "ms/div",
-                    "I count ten squares across the screen. At 0.1 ms per square I see 1 ms. I use Freeze to hold the trace and Resume to change settings.",
+                    "Ten squares across. At 0.1 ms per square I get 1 ms on the screen. Freeze holds the trace. Resume lets me change settings.",
                 ),
             ]
         for i, (mode, text) in enumerate(rows):
@@ -446,7 +446,7 @@ class MeterBay:
         wrap(
             c,
             s.message
-            or "I’d go back to the readings. Take as many tries as you need. I keep your stars while you work it out.",
+            or "I start with the measurements on the bench. Take another look if you need to. I keep your stars while you work.",
             (410, 500, 646, 91),
             19,
             SUN if s.message else WHITE,
