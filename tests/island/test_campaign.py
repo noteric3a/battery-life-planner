@@ -3723,9 +3723,19 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.snapshot(), original)
             self.assertEqual(g.drafts.boards[8]["bits"], g.bits)
             if g.can_record:
+                self.click((1094, 606))
+                with patch("battery_quest.island.island_table.wrap") as text:
+                    self.app.draw()
+                self.assertIn("choose Check task", text.call_args.args[1])
+                self.click((953, 231))
                 self.check_circuit()
         self.assertEqual(g.stage, 2)
         self.assertFalse(g.best)
+        self.click((1094, 606))
+        with patch("battery_quest.island.island_table.wrap") as text:
+            self.app.draw()
+        self.assertIn("choose Finish level", text.call_args.args[1])
+        self.click((953, 231))
         self.check_circuit()
         self.assertEqual(g.best[8], 3)
 
