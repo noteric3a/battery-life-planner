@@ -17,9 +17,10 @@ from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, va
 from battery_quest.island import island_board
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import STOPS, point_out
+from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
 from battery_quest.island.island_board import block, point
 from battery_quest.island.island_drafts import add_spare_slot
-from battery_quest.island.island_guide import GATE_STEPS, TOPICS, Example, pin_row
+from battery_quest.island.island_guide import GATE_STEPS, LESSON_BACK, LESSON_NEXT, TOPICS, Example, pin_row
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
 from battery_quest.island.island_levels import LESSONS
 from battery_quest.island.island_meter import PROBES, measurement_goal, readout
@@ -3187,6 +3188,55 @@ class CampaignChecks(unittest.TestCase):
         self.check_circuit()
         self.assertEqual(g.mode, "win")
 
+    def finish_counting_primer(self):
+        """Count to three, then show two crates by switching on the twos lamp."""
+        for _ in range(4):
+            self.click(LESSON_NEXT.center)
+        self.click(TWOS_BIT.center)
+        self.click(LESSON_NEXT.center)
+        self.click(LESSON_NEXT.center)
+
+    def test_cargo_guide_teaches_binary_before_showing_the_half_adder(self):
+        """Require a checked place-value answer before moving from the primer to the gates."""
+        g = self.g
+        g.best.update(dict.fromkeys(STORY[:STORY.index(CARGO_COUNT)], 3))
+        g.choose(CARGO_COUNT)
+        self.assertEqual(g.mode, "story")
+        self.click((1156, 50))
+        self.assertEqual(g.mode, "lesson")
+        demo = g.example
+        before = g.snapshot(), g.bits.copy(), g.best.copy(), g.rating
+        counting = demo.counting
+
+        self.assertTrue(demo.counting_active)
+        for count in range(4):
+            self.assertEqual(counting.page, count)
+            self.click(LESSON_NEXT.center)
+        self.assertTrue(counting.practicing)
+        self.click(LESSON_BACK.center)
+        self.assertEqual(counting.page, 3)
+        self.click(LESSON_NEXT.center)
+
+        self.click(ONES_BIT.center)
+        self.click(LESSON_NEXT.center)
+        self.assertIn("01 shows 1 crate", counting.prompt)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
+        self.assertTrue(demo.counting_active)
+        self.click(ONES_BIT.center)
+        self.click(TWOS_BIT.center)
+        self.assertFalse(counting.checked)
+        self.click(LESSON_NEXT.center)
+        self.assertTrue(counting.solved)
+        self.assertTrue(demo.counting_active)
+
+        self.click(LESSON_NEXT.center)
+        self.assertFalse(demo.counting_active)
+        self.assertEqual(demo.step, 0)
+        self.click(LESSON_BACK.center)
+        self.assertTrue(demo.counting_active)
+        self.assertTrue(counting.solved)
+        self.assertEqual(before, (g.snapshot(), g.bits, g.best, g.rating))
+
     def test_every_lesson_and_reference_is_free(self):
         """Keep lessons and reference material available without spending stars."""
         self.assertEqual(len(TOPICS), len(LESSONS))
@@ -3211,6 +3261,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.mode, "sheet")
                     self.click((1100, 64))
                     self.assertEqual(g.mode, "lesson")
+                    if n == CARGO_COUNT:
+                        self.finish_counting_primer()
                     inputs = [k for k in g.bits if not k.startswith("Q")]
                     for step, (target, _) in enumerate(GATE_STEPS[n]):
                         for k, bit in enumerate(target):
@@ -3251,6 +3303,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.stage, 1)
                     before = g.snapshot(), g.bits.copy(), g.past.copy(), g.stage, g.rating
                     self.click((686, 36))
+                    if n == CARGO_COUNT:
+                        self.finish_counting_primer()
                     demo = g.example
                     for target, _ in GATE_STEPS[n]:
                         for j, (pin, bit) in enumerate(zip(demo.bits, target, strict=True)):
