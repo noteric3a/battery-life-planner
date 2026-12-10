@@ -16,7 +16,7 @@ from battery_quest.island.island_dancer import NAME
 from battery_quest.island.island_hint import GUIDE_SLOT, TEXT_BOX, TIP_X, HintVisit
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.meter_bay import triple_t
-from battery_quest.meter_bay.bench_lessons import LABS
+from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS
 from battery_quest.meter_bay.bench_session import Experiment
 
 
@@ -55,6 +55,7 @@ class HintLayoutTests(unittest.TestCase):
     def test_each_hint_fits_between_the_name_and_controls(self):
         """Check every hint and meter dialogue line at its rendered font size."""
         pages = [page for level in ALL_LEVELS[1:] for hint in level.hints for page in hint.splitlines()]
+        pages.extend(line for lesson in DMM_LESSONS.values() for line in lesson)
         for number, lab in enumerate(LABS, 1):
             pages.append(lab.intro)
             if lab.question:

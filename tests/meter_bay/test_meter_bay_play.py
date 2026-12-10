@@ -20,6 +20,7 @@ from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
 from battery_quest.meter_bay.bench_instruments import GRID, PANEL, POWER_SWITCH, scope_sample
+from battery_quest.meter_bay.bench_lessons import DMM_LESSONS
 from battery_quest.meter_bay.bench_map import STOPS
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
@@ -138,7 +139,7 @@ class MeterBayPlay(unittest.TestCase):
             self.click(STOPS[1])
             self.app.draw()
             visit = self.game.hint_visit
-            self.assertEqual((visit.guide, visit.lines), (triple_t.NAME, (bay.session.lab.intro,)))
+            self.assertEqual((visit.guide, visit.lines), (triple_t.NAME, DMM_LESSONS["V"]))
             self.assertTrue(visit.entering)
             self.dismiss_dialogue()
             for name in "+-":
@@ -163,6 +164,26 @@ class MeterBayPlay(unittest.TestCase):
             self.assertIsNone(self.game.hint_visit)
             self.click(LOG_OR_NEXT)
             self.assertEqual((bay.screen, bay.best), ("win", {1: 3}))
+
+    def test_dmm_walkthroughs_replay_from_the_field_guide(self):
+        """Open each mode's teaching dialogue without changing the bench setup or hint cost."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            self.click(point(pad("+")))
+            settings = bay.session.settings()
+            self.click((845, 40))
+            for i, mode in enumerate(("V", "Ω", "mA")):
+                with self.subTest(mode=mode):
+                    self.click((533 + i * 215, 242))
+                    self.app.draw()
+                    self.assertEqual(self.game.hint_visit.lines, DMM_LESSONS[mode])
+                    self.dismiss_dialogue()
+                    self.assertEqual(bay.screen, "guide")
+            self.click((999, 119))
+            self.assertEqual(bay.screen, "bench")
+            self.assertEqual(bay.session.settings(), settings)
+            self.assertEqual(bay.session.hints, 0)
 
     def test_one_probe_move_preserves_reference_and_reopens_at_last_real_contact(self):
         """Keep the reference probe fixed and restore only committed tip positions."""
