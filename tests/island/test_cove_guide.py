@@ -20,7 +20,11 @@ from battery_quest.island.island_route import COVE, LAGOON, MEMORY, PIER_LABS
 
 BALLERINA = "Ballerina Coppachina"
 SHARK = "Tralalero Tralala"
-NAMES = {word.casefold() for name in (BALLERINA, SHARK) for word in (name, *name.split())}
+ELEPHANT = "Strawberry Elephant"
+TRIPLE_T = "Triple T"
+NAMES = {
+    word.casefold() for name in (BALLERINA, SHARK, ELEPHANT, TRIPLE_T) for word in (name, *name.split()) if len(word) > 1
+}
 
 
 class CoveGuideChecks(unittest.TestCase):
@@ -79,7 +83,7 @@ class CoveGuideChecks(unittest.TestCase):
     def test_map_guide_tracks_the_selected_island(self):
         """Switch islands repeatedly to catch a stale guide on the map."""
         g = self.game
-        for island, name in ((0, SHARK), (2, BALLERINA), (1, SHARK), (2, BALLERINA), (3, SHARK)):
+        for island, name in ((0, SHARK), (2, BALLERINA), (1, ELEPHANT), (2, BALLERINA), (3, TRIPLE_T)):
             with self.subTest(island=island):
                 g.visit(island)
                 self.assert_guide(name)
@@ -185,7 +189,7 @@ class CoveGuideChecks(unittest.TestCase):
         g = self.game
         for level in (*LAGOON, *COVE, *MEMORY, PIER_LABS[0]):
             with self.subTest(level=level):
-                expected = BALLERINA if level in COVE + MEMORY else SHARK
+                expected = BALLERINA if level in COVE + MEMORY else ELEPHANT if level in LAGOON else SHARK
                 g.begin(level)
                 self.assert_guide(expected)
                 g.tell()
@@ -213,7 +217,7 @@ class CoveGuideChecks(unittest.TestCase):
             """Exercise both the fault pointer and the victory portrait for a given stop."""
             g.begin(level)
             g.indicate(hole(0, 5, 3), "Here")
-            self.assert_guide(BALLERINA if level in COVE + MEMORY else SHARK)
+            self.assert_guide(BALLERINA if level in COVE + MEMORY else ELEPHANT)
             g.draw_win()
             return victory()
 
@@ -226,9 +230,9 @@ class CoveGuideChecks(unittest.TestCase):
         # Meter Bay also has a level 15 and shares the victory renderer.
         g.bay.best = dict.fromkeys(range(1, 15), 3)
         g.bay.choose(15)
-        self.assert_guide(SHARK)
+        self.assert_guide(TRIPLE_T)
         g.bay.draw_win()
-        self.assertEqual(lagoon, victory())
+        self.assertNotIn(victory(), (lagoon, cove))
 
     def test_pointer_reverses_direction_and_leaves_the_contact_clear(self):
         """Keep the highlighted socket unobstructed when the guide switches sides."""

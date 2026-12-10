@@ -33,107 +33,126 @@ LESSON_NEXT = pg.Rect(975, 621, 162, 49)
 TOPICS = (
     (
         "Breadboard strips",
-        "A breadboard hides metal clips under the holes. Five holes in a numbered column share a clip. The center gap separates the two sides. A jumper joins separate clips.",
+        "I’ll show you the metal clips under my board. Each group of five holes in a numbered column shares one "
+        "clip. I use a jumper when I want to join separate clips, like the ones across the center gap.",
         "Pick a hole, then bridge the gap. Which holes join it?",
     ),
     (
         "LED polarity",
-        "An LED is a light-emitting diode. It lights when current flows from its anode (A) to its cathode (K). Put a resistor anywhere in that path to limit the current.",
+        "I check which way my LED faces before I set sail. Current enters at the anode (A) and leaves at the "
+        "cathode (K). I put a resistor anywhere along that same path to limit the current.",
         "Reverse the LED in this protected circuit. Does it still light?",
     ),
     (
         "Limiting current",
-        "A resistor limits current. Divide the voltage across it by its resistance in ohms to get current in amps. In series, the same current flows through the resistor and the LED.",
+        "I keep my lamp’s current in check with a resistor. To find the current in amps, I divide the voltage "
+        "across that resistor by its resistance in ohms. In series I get that same current through the LED.",
         "The resistors share 3.2 V. Start with 100 Ω and add 220 Ω in series. What happens to the current?",
     ),
     (
         "Switches in series",
-        "A switch makes or breaks a path. A closed switch lets current flow. An open switch leaves a gap. In a series circuit, that one gap stops current everywhere.",
+        "I can stop the whole loop with one switch. When I close it, current has a route through. When I open "
+        "it, I leave a gap that stops the current everywhere in the loop.",
         "Click the switch in the loop to open it. Click again to close it.",
     ),
     (
         "Parallel branches",
-        "Parallel branches connect across the same two points, so each gets the full supply voltage. If one path opens, current can still flow through the other.",
+        "I give each buoy its own route across the supply. Each parallel branch gets the full voltage. If I open "
+        "one branch, I can still steer by the light on the other.",
         "Click the top switch. What happens to the other lamp?",
     ),
     (
         "Voltage dividers",
-        "Two resistors in series share the voltage. The bottom one gets its fraction of the total resistance. If the resistors are equal, a meter across the bottom one reads half the supply.",
+        "I need half the supply for my tide gauge. With two resistors in series, each takes a share of the "
+        "voltage. When their resistances are equal, I read half the supply across the bottom one.",
         "1 kΩ means 1,000 ohms. Try 2 kΩ on the bottom.",
     ),
     (
         "Parallel resistance",
-        "Parallel resistors give current more than one path. Their combined resistance is smaller than either resistor alone. Two equal resistors in parallel give half the resistance of one.",
+        "I like a second route through the reef. Adding a parallel path lowers the total resistance. With two "
+        "equal resistors, I get half the resistance of either one alone.",
         "Add a second path. Watch the combined resistance change.",
     ),
     (
         "The NOT gate",
-        "A logic gate takes signals in and sends a result out. Here, 0 means off and 1 means on. A NOT gate has one input. It turns 0 into 1 and 1 into 0.",
+        "I trace one bit into NOT and watch it flip. At A = 0 I get 1 at the output. At A = 1 I get 0.",
         "Toggle A. Watch the beacon show the opposite value.",
     ),
     (
         "The two-input AND gate",
-        "Think of a door with two locks. An AND gate has two inputs and one output. Both inputs must be 1 for the output to be 1. A single 0 keeps the output off.",
+        "I’m checking for two keys at once. AND gives me a 1 when both inputs are 1. Try leaving one at 0 and "
+        "see if I get anything out.",
         "Turn on A, then B. Turn either one off and watch L.",
     ),
     (
         "Chaining OR gates",
-        "OR turns on when at least one input is 1. Both inputs can be 1 at the same time. You can feed one gate's result into another to handle a third input.",
+        "I hear a call as soon as either input to OR is 1. Two calls still count. I’ll pass that answer to "
+        "another OR so I can listen for a third caller.",
         "Try one call, then all three. When does the beacon go dark?",
     ),
     (
         "Odd parity",
-        "A two-input XOR gate turns on when its inputs differ. Unlike OR, it turns off when both are 1. Chaining XOR gates tells us whether an odd number of inputs are on.",
+        "I ask XOR if two inputs differ. Different gives me 1. Two raised flags give me 0. A second XOR lets me "
+        "count which of the three-flag patterns has an odd number raised.",
         "Turn on one, two, then three flags. Look for the pattern.",
     ),
     (
         "Building NAND",
-        "NAND means NOT AND. First ask whether both inputs are on. Then flip that answer. Only one of the four input combinations makes the result 0.",
+        "I say NAND as two moves. Find AND, then flip it. I can get a 0 only when both inputs were on to begin with.",
         "Set A and B to 1. What changes when you release just one?",
     ),
     (
         "A veto signal",
-        "A veto overrides a request. OR detects a request from either source. NOT turns a danger signal into a safe signal. AND requires both a request and safe conditions.",
+        "I’ll test for either launch request with OR. NOT gives me a safe signal when the storm warning is low. "
+        "Now I want AND to check that I have a request and safe water.",
         "Leave A on and toggle the storm sensor C.",
     ),
     (
         "A half adder",
-        "A half adder adds two bits. Each button adds one crate. XOR lights L0 for one crate. AND lights L1 when both buttons are on, carrying the pair into the twos place. Read L1 then L0.",
+        "I count each button as one crate. XOR lights L0 for one crate. AND lights L1 when both buttons are on, "
+        "so I carry the pair into the twos place. I read L1 before L0.",
         "Compare one button with two. Read the number as L1 then L0.",
     ),
     (
         "A multiplexer",
-        "A multiplexer is a selector. It passes one of several inputs to a single output. The select bit C picks A at 0 and B at 1. Changing an unselected input has no effect.",
+        "I use a multiplexer to choose a channel. C at 0 sends me A. C at 1 sends me B. I can change the other "
+        "input while the selected channel stays the same.",
         "Make A and B different. Toggle C to switch channels.",
     ),
     (
         "Power and input",
-        "The 5V and GND pins keep the Nano running. Button A sends a separate signal to D2 (I). The Nano reads the voltage at D2 relative to GND and copies the bit to D4 (E).",
+        "I connect 5V and GND to keep my Nano running. Then I send A to D2 (I) as its own cue. The Nano reads D2 "
+        "relative to GND and copies the bit to D4 (E).",
         "Try the powered example. Change A and watch the copy.",
     ),
     (
         "An input mask",
-        "A program can block an input. Here the MCU passes I to E only while J is low. If J is high, it forces E low. Swapping the input pins changes the behavior.",
+        "I let I through to E while J is low. When J goes high, I hold E low. My programming stays the same, so "
+        "swapping the input pins changes which cue does what.",
         "Turn on A, then use B to block and release the signal.",
     ),
     (
         "Emergency override",
-        "A signal can take a path outside a microcontroller. An OR gate lets either the MCU result or an emergency signal activate the same beacon. Each source gets its own input.",
+        "I’ve set a separate entrance for the rescue cue. I’ll use OR to let either the controller’s result or C "
+        "light my beacon. Each signal gets its own input.",
         "Set B to block A. Can you still light L with C?",
     ),
     (
         "Storing the opposite",
-        "A flip-flop stores one bit at Q. The input D holds the value to store next. A clock edge, called Tick here, copies D to Q. Between ticks, Q stays put even when D changes.",
+        "I keep one bit in each flip-flop. I set the next value at D. On a rising clock edge, Q copies D. "
+        "Between ticks I can change D and Q holds its pose.",
         "Press Tick, change A and compare D0 with Q0. Tick again.",
     ),
     (
         "Feedback and toggling",
-        "Feedback sends a stored value back through logic to calculate its next value. XOR with 0 keeps a bit. XOR with 1 flips it. The flip-flop waits for Tick to store that result.",
+        "I feed the stored bit back through XOR to prepare its next move. XOR with 0 holds the bit, and XOR with "
+        "1 flips it. I’ll call Tick when it’s time to store the result.",
         "Turn A on and tick twice. Turn A off and tick again.",
     ),
     (
         "Finite state machines",
-        "A finite state machine remembers one of a fixed set of states. Two bits give four states. Q1 is worth two and Q0 is worth one. Both flip-flops copy their D inputs on the same tick.",
+        "I choreograph four poses with two bits. Q1 is worth two and Q0 is worth one. Both flip-flops take their "
+        "cues on the same tick, so I get one coordinated move.",
         "Turn A on and tick through 00, 01, 10, 11. Turn B on to hold.",
     ),
 )

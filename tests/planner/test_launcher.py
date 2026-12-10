@@ -83,6 +83,9 @@ class LauncherChecks(unittest.TestCase):
         with patch.object(c, "text", wraps=c.text) as texts:
             self.app.draw()
         rendered = [call.args[0] for call in texts.call_args_list]
+        self.assertEqual(
+            WORLD_GUIDES, ("Tralalero Tralala", "Strawberry Elephant", "Ballerina Coppachina", "Triple T")
+        )
         for name in (*WORLDS, *WORLD_GUIDES):
             self.assertIn(name, rendered)
         self.click(135, 90)

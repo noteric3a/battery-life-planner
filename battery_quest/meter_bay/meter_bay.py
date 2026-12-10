@@ -11,12 +11,10 @@ from battery_quest.island.island_art import (
     DEEP,
     EDGE,
     FOAM,
-    GUIDE,
     SEA,
     SUN,
     center,
     point_out,
-    shark,
     stars,
     wrap,
 )
@@ -25,6 +23,7 @@ from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_scenery import BAY, dock_view, lesson_frame, pennant, seascape
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
+from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
 from battery_quest.meter_bay.bench_instruments import draw_instrument
@@ -263,7 +262,7 @@ class MeterBay:
         legend = draw_bench(c, s, reading, s.next_pad(), self.game.pointer, self.game.now)
         if self.indication and self.indication[2] == s.message:
             target, start, _ = self.indication
-            point_out(c, target, self.time - start, self.game.pointer)
+            point_out(c, target, self.time - start, self.game.pointer, gesture=triple_t.point_at)
         draw_instrument(
             c,
             s.mode,
@@ -343,8 +342,8 @@ class MeterBay:
         """Show the guide's feedback and explain the current animation."""
         c, s = self.c, self.session
         c.box((18, 676, 905, 92), SEA, EDGE)
-        shark(c, 79, 757, 97, self.game.now)
-        c.text(GUIDE.upper(), 145, 688, 14, SUN, True)
+        triple_t.portrait(c, 79, 757, 72, self.game.now, pointing=bool(s.message))
+        c.text(triple_t.NAME.upper(), 145, 688, 14, SUN, True)
         if self.drafts.error:
             c.text("Autosave failed. Keep the game open to preserve this lab.", 345, 687, 16, GOLD)
         elif legend:
@@ -357,13 +356,13 @@ class MeterBay:
         if s.red and not s.black:
             text = s.probe_prompt()
         if reading and not reading.error:
-            text = "Choose Log reading to check it. Move one tip to compare points, or click the board to start a new pair."
+            text = "I’ll check it when you choose Log reading. Move one tip to compare, or click the board for a new pair."
             if s.mode == "mA":
-                text = "Log the reading or power down to move the current probes."
+                text = "I’d log that reading before moving on. Turn power off first if you want to move the current probes."
             if s.mode == "Scope":
-                text = "Hover over the trace to read time and voltage. Each square is 1 V high. Change ms/div to see more or less time."
+                text = "I read time and voltage right off the trace. Each square is 1 V tall. Use ms/div to change the time shown."
             if s.frozen:
-                text = "The trace is held. Log your measurement or press Resume to make adjustments."
+                text = "I’m holding the trace still. Log the measurement, or press Resume to adjust the scope."
         if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
             text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
         elif reading and reading.error:
@@ -375,7 +374,7 @@ class MeterBay:
         if s.moving:
             fixed = "black" if s.moving == "red" else "red"
             text, color = (
-                f"Click a new hole for {s.moving}. The {fixed} tip stays in place. Press Esc to cancel.",
+                f"I’ll leave {fixed} where it is. Pick a new hole for {s.moving}, or press Esc to cancel.",
                 WHITE,
             )
         if s.message:
@@ -392,35 +391,35 @@ class MeterBay:
         pennant(c, BAY, 872, 118)
         c.button((907, 98, 171, 41), "Back to bench", self.guide, MINT, INK)
         dock_view(c, BAY, (200, 151, 207, 112), self.game.now)
-        shark(c, 303, 255, 126, self.game.now)
+        triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
         wrap(c, s.lab.intro, (433, 167, 644, 101), 19)
         rows = [
             (
                 "PROBES",
-                "Click red first, then black. Hover to see which holes share a connection. Use Move red or Move black to change one tip. Right-click to clear both.",
+                "I put red down first, then black. Hover to check a strip. Use Move red or Move black to shift one tip, or right-click to clear both.",
             ),
             (
                 "V",
-                "Measure a voltage difference with power on. Red reads relative to black. Leave the circuit intact and touch opposite ends of a part.",
+                "I leave power on for voltage. I touch each end of the part with the circuit intact. My reading is red relative to black.",
             ),
             (
                 "Ω",
-                "Turn power off. The meter sends a small test current through every connected path. A display of OL means there's no path. 1 kΩ is 1,000 Ω.",
+                "I turn power off for resistance. My meter sends a small test current down every connected path. I see OL across an open path. 1 kΩ is 1,000 Ω.",
             ),
             (
                 "mA",
-                "Power off, open the link and choose mA. Replace the link with the two tips, then switch on. Never use mA across the supply. 1 mA is 0.001 A.",
+                "I turn power off, open the link, and put the mA meter in series before switching back on. I use V across the supply. 1 mA is 0.001 A.",
             ),
         ]
         if self.number >= 16:
             rows[-2:] = [
                 (
                     "SCOPE",
-                    "Put red on the signal and black on ground. Hover over the trace for time and voltage. Vpp is the difference between the highest and lowest voltages.",
+                    "I put red on signal and black on ground. I can hover for time and voltage. I get Vpp by taking the lowest voltage away from the highest.",
                 ),
                 (
                     "ms/div",
-                    "Ten grid squares span the screen. At 0.1 ms per square, you see 1 ms in total. Freeze holds the trace. Choose Resume to change the settings.",
+                    "I count ten squares across the screen. At 0.1 ms per square I see 1 ms. I use Freeze to hold the trace and Resume to change settings.",
                 ),
             ]
         for i, (mode, text) in enumerate(rows):
@@ -443,11 +442,11 @@ class MeterBay:
         for i, option in enumerate(q.options):
             c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
         dock_view(c, BAY, (193, 474, 194, 120), self.game.now)
-        shark(c, 290, 585, 136, self.game.now)
+        triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
         wrap(
             c,
             s.message
-            or "Use your measurements to decide. Try as many times as you like. A guess won't cost a star.",
+            or "I’d go back to the readings. Take as many tries as you need. I keep your stars while you work it out.",
             (410, 500, 646, 91),
             19,
             SUN if s.message else WHITE,
@@ -457,16 +456,17 @@ class MeterBay:
         """Animate the earned stars and offer the next unlocked destination."""
         n, s = self.number, self.session
         notes = {
-            5: "Next up, measure resistance with the supply off.",
-            10: "Time to put the meter in the current path!",
-            15: "You've unlocked the oscilloscope!",
-            20: "Meter Bay complete! You tested a working low-pass filter.",
+            5: "I’ll switch the supply off for our next job, measuring resistance.",
+            10: "I’m ready to put the meter in the current path. We’ll power down first.",
+            15: "I’ve got the scope ready for you. Let’s see what the signal does over time.",
+            20: "I’d sign off on that filter. That’s every lab in Meter Bay.",
         }
         draw_victory(
             self,
             f"Lab {n}  /  {s.lab.title}",
-            notes.get(n, "Measurements complete. Nice work!"),
+            notes.get(n, "I’ve got the readings I needed. Good work."),
             readings=len(s.history),
+            guide=triple_t.NAME,
         )
         victory_button(self.c, 356, "Map", self.leave)
         victory_button(self.c, 509, "Replay", partial(self.choose, n))

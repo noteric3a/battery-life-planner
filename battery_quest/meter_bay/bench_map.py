@@ -12,15 +12,14 @@ from battery_quest.island.island_art import (
     DEEP,
     EDGE,
     FOAM,
-    GUIDE,
     MAP,
     SEA,
     SUN,
     center,
-    shark,
     stars,
     wrap,
 )
+from battery_quest.meter_bay import triple_t
 
 # Start at the dock. The three outside turns bend away from the stop names.
 STOPS = {
@@ -149,8 +148,8 @@ def draw_bay_map(c, lessons, best, focus, current, resume, choose, t, draw_desti
             _resume_badge(c.screen, x + 19, y + 17)
 
     c.box((946, 70, 334, 714), SEA, EDGE)
-    shark(c, 1113, 247, 206, t)
-    center(c, GUIDE.upper(), (1113, 277), 16, SUN, True)
+    triple_t.portrait(c, 1113, 247, 154, t, right=False)
+    center(c, triple_t.NAME.upper(), (1113, 277), 16, SUN, True)
     if focus == len(lessons) and focus in best and focus not in resume:
         draw_destination(f"Replay lab {focus}", partial(choose, focus))
         return
