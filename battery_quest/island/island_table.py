@@ -83,10 +83,11 @@ def draw_table(g):
     c.box((209, top, 862, height), SEA, EDGE)
     c.box((209, top, 862, 5), MINT)
     c.text("TRUTH TABLE", 235, top + 26, 21, SUN, True)
-    c.button((872, top + 18, 173, 38), "Back to board", g.back)
+    issue = g.circuit.error or g.circuit.bare_leds
+    c.button((872, top + 18, 173, 38), "Show issue on board" if issue else "Back to board", g.back)
     if not rows:
         wrap(c, g.circuit.error, (237, top + 89, 805, 68), 18, RED)
-        c.text("Separate the marked connections to test your inputs.", 237, top + 168, 16, FOAM)
+        c.text("After the repair, reopen the truth table to test the inputs.", 237, top + 168, 16, FOAM)
         return
 
     upcoming = None

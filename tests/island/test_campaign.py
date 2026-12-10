@@ -1095,6 +1095,34 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.hints, 0)
         self.assertFalse(g.best)
 
+    def test_truth_table_short_points_to_the_wire_and_recovers_after_removal(self):
+        """Make the repair reachable from a blocked test without removing other wires."""
+        g = self.g
+        g.begin(8)
+        self.place_wires(8)
+        working = g.wires.copy()
+        for pin in ("+", "-"):
+            self.click(point(g.pins[pin]))
+        short = normalized_wire(g.pins["+"], g.pins["-"])
+        self.assertTrue(g.circuit.short)
+
+        self.click((1094, 606))
+        self.assertEqual(g.mode, "table")
+        self.assertFalse(g.circuit.rows)
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
+            self.app.draw()
+        self.assertIn("Show issue on board", [call.args[1] for call in buttons.call_args_list])
+        self.click((957, 317))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.wire_marker, short)
+        self.assertIn("Remove marked wire", g.indication[2])
+        self.click((820, 695))
+        self.assertEqual(g.wires, working)
+        self.assertFalse(g.circuit.error)
+        self.assertEqual((g.hints, g.stage), (0, 0))
+        self.click((1094, 606))
+        self.assertTrue(all(row.passed for row in g.circuit.rows))
+
     def test_check_marks_only_the_conflicting_jumper_and_removal_is_undoable(self):
         """Highlight just the faulty jumper and allow its removal to be undone."""
         g = self.g
