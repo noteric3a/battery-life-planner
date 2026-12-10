@@ -42,7 +42,7 @@ from battery_quest.island.island_lab_view import draw_lab, draw_scope
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from battery_quest.island.island_levels import BOOT_CAMP
 from battery_quest.island.island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
-from battery_quest.island.island_progress import record_win, retry_save
+from battery_quest.island.island_progress import record_win, retry_progress_save, retry_save
 from battery_quest.island.island_route import (
     LAGOON,
     PIER_LABS,
@@ -902,13 +902,18 @@ class Campaign(BoardEditor):
         if action:
             action()
 
+    def pending_progress_saves(self):
+        """List failed draft and score saves with the actions to retry them."""
+        return [
+            (name, partial(retry_progress_save, game))
+            for name, game in (("Campaign", self), ("Meter Bay", self.bay))
+            if game.save_error or game.drafts.error
+        ]
+
     def retry_progress(self):
-        """Retry failed score writes for both the story campaign and Meter Bay."""
-        for game in (self, self.bay):
-            if game.save_error:
-                retry_save(game)
-            elif game.drafts.error:
-                game.drafts.flush()
+        """Retry failed saves across the campaign, Meter Bay and Sandbox."""
+        for _, save in self.pending_progress_saves():
+            save()
         if self.sandbox and self.sandbox.unsaved_edits:
             self.sandbox.autosave()
         self.c.targets.clear()
@@ -979,7 +984,7 @@ class Campaign(BoardEditor):
         c = self.c
         if self.sandbox and self.sandbox.unsaved_edits:
             c.button((18, 14, 316, 40), "Sandbox unsaved   ·   Retry save", self.retry_progress, SUN, INK)
-        elif any(game.save_error or game.drafts.error for game in (self, self.bay)):
+        elif self.pending_progress_saves():
             c.button((18, 14, 316, 40), "Save incomplete   ·   Retry save", self.retry_progress, SUN, INK)
         else:
             c.text("SIGNAL ISLAND", 25, 23, 24, SUN, True)
