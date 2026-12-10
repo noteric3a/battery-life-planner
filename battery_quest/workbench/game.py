@@ -408,16 +408,32 @@ class Workbench:
             self.notice = f"Import failed: {error}"
             return
         unknown = sum(s.profile is None for s in board.values())
-        message = (
-            f"{len(board)} parts from {escape(path.name)}. {unknown} need current values. "
-            "Replace this breadboard with these parallel loads? Review the rails and duty cycles."
+        preview = (
+            f"Replace this board with {len(board)} parts from {escape(path.name)}? "
+            "Parts start with power jumpers. Use your schematic to wire signals."
         )
+        notice = f"Imported {len(board)} parts with starter power jumpers."
+        if unknown:
+            parts = "part needs" if unknown == 1 else "parts need"
+            preview += f" {unknown} {parts} current values."
+            notice += " Use Set current to fill in missing values."
         self.dialogs.confirm(
-            "Import circuit",
-            message,
-            lambda: self.replace_design(board, f"{path.name} loaded. {unknown} loads need review."),
-            "Use circuit",
+            "Import KiCad parts",
+            preview,
+            lambda: self.replace_design(board, notice),
+            "Import parts",
         )
+
+    def review_current(self):
+        """Open the next unresolved load's editor without changing the circuit."""
+        ref = next((ref for ref, socket in self.board.items() if socket.profile is None), None)
+        if ref is None:
+            return
+        self.bench.cancel()
+        if (position := self.board.wiring.positions.get(ref)) is not None:
+            self.bench.page_to(position[0])
+        self.bench.select([ref])
+        self.dialogs.edit(self, ref)
 
     def clear(self):
         """Ask before removing all loads from the workbench."""
@@ -683,9 +699,12 @@ class Workbench:
         c, bench = self.canvas, self.bench
         c.box((24, 546, 952, 36), PANEL, LINE)
         ui.board_selector(self, 29, 550)
+        missing = sum(socket.profile is None for socket in self.board.values())
+        if missing:
+            c.button((554, 550, 187, 25), f"Set current  ·  {missing} left", self.review_current, MINT, INK)
         if bench.selected_wire:
             a, b = bench.selected_wire
-            c.text(f"{bench.name(a)}  →  {bench.name(b)}", 182, 555, 13, GOLD, width=590)
+            c.text(f"{bench.name(a)}  →  {bench.name(b)}", 182, 555, 13, GOLD, width=362 if missing else 590)
             c.button((832, 550, 132, 25), "Remove jumper", lambda: bench.remove_wire(bench.selected_wire))
             return
         if len(bench.refs()) > 1:
@@ -695,7 +714,7 @@ class Workbench:
             c.text("Select a component body to edit its load.", 182, 555, 14, MUTED)
             return
         ref = bench.selected
-        c.text(bench.describe(ref), 182, 555, 14, MINT, width=555)
+        c.text(bench.describe(ref), 182, 555, 14, MINT, width=362 if missing else 555)
         c.button((857, 550, 107, 25), "Edit load", lambda: self.dialogs.edit(self, ref))
         if art_of(self.board[ref]) in PINOUTS:
             c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
