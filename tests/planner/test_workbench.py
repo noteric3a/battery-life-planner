@@ -114,6 +114,41 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertIsNone(app.pin_ref)
         self.assertEqual(app.bench.pending, pin_end("P1", "VCC"))
 
+    def test_imported_load_review_opens_each_unresolved_part(self):
+        """Find each missing current profile from the board and save it with the existing editor."""
+        app = self.app
+        self.click((640, 581))
+        path = app.output_dir / "parts.xml"
+        path.write_text(
+            '<export><components><comp ref="U1"><value>Custom driver</value></comp>'
+            '<comp ref="U2"><value>Custom timer</value></comp></components></export>', encoding="utf-8",
+        )
+        app.event(pg.event.Event(pg.DROPFILE, file=str(path)))
+        confirm = app.dialogs.window
+        confirm.kill()
+        app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=confirm))
+        self.assertIn("Use Set current", app.notice)
+        wiring = deepcopy(app.board.wiring)
+
+        for ref, current in (("U1", 3.5), ("U2", 7.0)):
+            with self.subTest(part=ref):
+                self.click((650, 563))
+                self.assertEqual(app.bench.selected, ref)
+                fields = app.dialogs.fields
+                fields["Active current (mA)"].set_text(str(current))
+                fields["Sleep current (mA)"].set_text("0")
+                fields["Time active (%)"].set_text("100")
+                save = next(button for button in app.dialogs.actions if button.text == "Save load")
+                app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=save))
+                self.assertFalse(app.dialogs.open)
+                self.assertEqual(app.board[ref].profile.active_ma, current)
+
+        app.draw()
+        self.assertTrue(all(action != app.review_current for _, action in app.canvas.targets))
+        self.assertEqual(app.board.wiring, wiring)
+        self.click((881, 605))
+        self.assertEqual(app.view, "graph")
+
     def test_library_categories_values_and_artwork(self):
         """Check category coverage, component values and rendered catalog sprites."""
         app = self.app
