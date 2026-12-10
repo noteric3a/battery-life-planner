@@ -285,7 +285,7 @@ class Campaign(BoardEditor):
         self.update()
 
     def teach(self):
-        """Open an isolated practice circuit or the lab's annotated drawing."""
+        """Open the level's practice circuit or the lab's annotated drawing."""
         if is_lab(self.number):
             self.lab_started = self.now
             self.gain_demo = False
@@ -293,7 +293,7 @@ class Campaign(BoardEditor):
             self.mode = "lab"
             self.c.targets.clear()
             return
-        self.example = Example(self.level, self.number)
+        self.example = Example(ALL_LEVELS[self.number], self.number)
         self.mode = "lesson"
         self.c.targets.clear()
 
