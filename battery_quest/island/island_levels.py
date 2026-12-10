@@ -18,6 +18,7 @@ class Module:
     pins: tuple
     op: str = ""  # For a logic block, the last contact is the output.
     product: str = ""
+    optional: bool = False
 
     @property
     def is_controller(self):
@@ -83,7 +84,8 @@ class Lesson:
         if self.networks:
             return min(sum(len(group) - 1 for group in nets) for nets in self.networks)
         # Each LED/resistor pair has one undriven intermediate junction.
-        return len(self.pins) - len(self.drivers) - sum(m.led for m in self.modules)
+        spare_pins = sum(len(m.pins) for m in self.modules if m.optional)
+        return len(self.pins) - spare_pins - len(self.drivers) - sum(m.led for m in self.modules)
 
 
 def passive(title, goal, dialogue, hint1, hint2, modules, plans, reversible=()):
@@ -119,9 +121,9 @@ def led(pins, green=False):
     return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product)
 
 
-def resistance(pins, ohms=330):
+def resistance(pins, ohms=330, *, optional=False):
     """Create a two-terminal resistor with the requested catalog value in ohms."""
-    return Module(f"{ohms} Ω", tuple(pins.split()), product=f"{ohms:,} Ω resistor")
+    return Module(f"{ohms} Ω", tuple(pins.split()), product=f"{ohms:,} Ω resistor", optional=optional)
 
 
 diode = led("A K")

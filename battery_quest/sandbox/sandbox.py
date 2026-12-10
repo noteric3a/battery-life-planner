@@ -353,6 +353,7 @@ class Sandbox(BoardEditor):
             if board.on_page(self.slots[i], self.page)
             and key != self.pending
             and CATALOG[key].pins == CATALOG[self.pending].pins
+            and (self.vertical_placement is None or board.is_vertical(self.slots[i]) == self.vertical_placement)
         ]
 
     def relocate(self, slot):
@@ -858,9 +859,9 @@ class Sandbox(BoardEditor):
                 point_out(c, location, self.time - since, self.view.cursor, face_right=face_right)
         if playing and self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
             image = (
-                pixel_part(CATALOG[self.pending], scale=2)
+                pixel_part(CATALOG[self.pending], scale=2, vertical=self.vertical_placement)
                 if self.pending
-                else icon(self, self.level.modules[self.moving], 2)
+                else icon(self, self.level.modules[self.moving], 2, vertical=self.vertical_placement)
             )
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode in ("examples", "reset"):

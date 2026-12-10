@@ -20,6 +20,8 @@ class Flow:
     low: set = field(default_factory=set)  # logic-zero signals, distinct from load current
     strips: dict = field(default_factory=dict)  # (from hole, to hole) -> stage along one metal clip
 
+    signal_parts: set = field(default_factory=set)  # unloaded resistor crossings
+
     @property
     def active(self):
         """Include signals that travel between parts without any visible jumper."""
@@ -175,9 +177,22 @@ def trace(circuit, live=None, *, time=0.0):
     ready = dict.fromkeys(("+", "-", *circuit.lesson.inputs.split()), 0)
 
     def signal(pin):
-        """Trace a logic input from its driver once the driver has a known value."""
-        driver = circuit.sources[circuit.nodes[pin]]
-        return carry(driver, pin, ready[driver], low=not levels[driver])
+        """Trace the known level from its driver through any series resistors."""
+        node = circuit.nodes[pin]
+        source = circuit.signal_source(node)
+        stage = ready[source]
+        high = levels[source] == 1
+        path = circuit.resistive_inputs.get(node)
+        if path:
+            if not high:
+                return stage
+            for entry, exit_pin in path.resistors:
+                stage = carry(source, entry, stage)
+                ends = entry, exit_pin
+                flow.parts[ends] = min(flow.parts.get(ends, stage), stage)
+                flow.signal_parts.add(ends)
+                source = exit_pin
+        return carry(source, pin, stage, low=not high)
 
     # A gate's output starts only after all of its input signals have arrived.
     for _ in circuit.blocks:
@@ -185,7 +200,7 @@ def trace(circuit, live=None, *, time=0.0):
             *inputs, output = part.pins
             if output in ready or output not in levels:
                 continue
-            if any(circuit.sources.get(circuit.nodes[p]) not in ready for p in inputs):
+            if any(circuit.signal_source(circuit.nodes[p]) not in ready for p in inputs):
                 continue
             power = 0
             if part.op in ("COPY", "MASK"):

@@ -54,7 +54,7 @@ SCENES = (
     ("Fog is rolling in. Keep the warning light on until both lookouts report clear skies.",),
     ("Two captains want to sail. Either can ask, but the storm sensor always gets the final say.",),
     (
-        "Crates keep washing up on the beach. Count them with two lights. The second light is worth two crates!",
+        "Crates keep washing up on the beach. Let's learn how to count them with just two lamps.",
     ),
     (
         "We found two radio channels and one speaker. Use the third switch to choose which captain we hear.",
