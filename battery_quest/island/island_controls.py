@@ -71,6 +71,7 @@ def draw_controls(g, *, sandbox_resistor=None):
     c.text("F1 opens this guide on the board.", 619, 83, 16, FOAM)
     c.button((967, 70, 202, 46), "Back to board   >", g.back, MINT, INK)
     example(c, sandbox_resistor or next(m for m in g.level.modules if m.ohms))
+    c.text("Select a resistor and press R or click Rotate.", 110, 622, 16, FOAM)
     placement = "Drag parts to free holes. Right-click to return a part."
     if sandbox_resistor or any(m.label == "Closed switch" for m in g.level.modules):
         placement += " Click a switch to flip it. Drag to move it."

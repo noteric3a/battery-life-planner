@@ -50,6 +50,16 @@ def valid_progress(i, data):
     )
 
 
+def add_spare_slot(i, data):
+    """Append Flag Match's optional resistor slot to an existing saved layout."""
+    if i == 34 and isinstance(data, dict):
+        slots, gates = data.get("slots"), data.get("gates", [])
+        spare = len(ALL_LEVELS[i].modules) - 1
+        if isinstance(slots, list) and isinstance(gates, list) and len(slots) == spare + len(gates):
+            return {**data, "slots": slots[:spare] + [None] + slots[spare:]}
+    return data
+
+
 def upgrade_nano(level, data):
     """Move the old miniature controller's connections to the Nano header."""
     try:
@@ -238,11 +248,12 @@ class Drafts:
         if isinstance(saved, dict):
             ids = {str(i): i for i in range(len(ALL_LEVELS))}
             for key, data in saved.items():
-                if key in ids:
-                    index = ids[key]
-                    data = upgrade_nano(ALL_LEVELS[index], data)
-                    if valid(index, data):
-                        self.boards[index] = data
+                if key not in ids:
+                    continue
+                i = ids[key]
+                data = upgrade_nano(ALL_LEVELS[i], add_spare_slot(i, data))
+                if valid(i, data):
+                    self.boards[i] = data
 
     def save(self, game):
         """Persist unfinished work or clear the draft for a completed level."""

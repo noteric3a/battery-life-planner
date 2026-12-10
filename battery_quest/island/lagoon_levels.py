@@ -10,12 +10,14 @@ from battery_quest.island.island_levels import (
     light,
     lights,
     part,
+    resistance,
     three,
     xor,
 )
 
 second_and = part("AND", "T1 T2 T", "AND")
 second_or = part("OR", "H1 H2 H", "OR")
+flag_spare = resistance("U1 U2", 1000, optional=True)
 
 LEVELS = (
     digital(
@@ -112,7 +114,7 @@ LEVELS = (
         "XOR spots a difference. If you turn that result around, the light tells us the flags agree. This is called XNOR.",
         "XOR spots a mismatch. Flip its answer with NOT.",
         "Wire A to X1 and B to X2. Wire X to N1 and N to L. Connect K to R1 and R2 to the top − rail.",
-        (buttons, xor, inv, *light),
+        (buttons, xor, inv, *light, flag_spare),
         "A B",
         "L",
         "1 0 0 1",
