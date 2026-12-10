@@ -1035,7 +1035,7 @@ class Workbench:
             self.manager.update(0)
         c.text(self.notice, 25, 748, 15, MUTED, width=1232)
         if self.error and self.view == "editor":
-            flash = self.error_time < 3 and int(self.error_time * 2) % 2 == 0
+            flash = not c.reduced_motion and self.error_time < 3 and int(self.error_time * 2) % 2 == 0
             c.box((16, 737, 1248, 39), "#753d40" if flash else "#49313a", "#e87f72")
             c.text("!  RUN BLOCKED", 31, 750, 11, GOLD, True)
             c.text(self.error, 201, 747, 15, WHITE, width=1042)
