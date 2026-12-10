@@ -453,6 +453,14 @@ class Campaign(BoardEditor):
         self.update()
         self.message = "Part returned to the library. Jumpers stay in their holes."
 
+    def place_in_view(self, slot):
+        """Select the next unused copy once a new part lands on the board."""
+        i = self.moving
+        from_library = self.slots[i] is None
+        super().place_in_view(slot)
+        if from_library and self.moving is None:
+            self.moving = next((j for j in board.card_members(self, i) if self.slots[j] is None), None)
+
     def relocate(self, slot):
         """Check the entire footprint before placing or moving the selected part."""
         i = self.moving
@@ -753,10 +761,14 @@ class Campaign(BoardEditor):
             and event.button in (1, 3)
             and (i := board.card_at(self, event.pos)) is not None
         ):
-            if event.button == 3:
-                self.put_back(i)
-            else:
-                self.pick_part(i)
+            copies = board.card_members(self, i)
+            if len(copies) == 1:
+                if event.button == 3:
+                    self.put_back(i)
+                else:
+                    self.pick_part(i)
+            elif event.button == 1 and (part := next((j for j in copies if self.slots[j] is None), None)) is not None:
+                self.pick_part(part)
         elif self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
             self.handle_board(self.pointer, event.button, getattr(event, "mod", None))
         elif event.button == 1:
