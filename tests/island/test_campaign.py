@@ -68,6 +68,7 @@ class CampaignChecks(unittest.TestCase):
         self.app = Workbench(self.surface, self.catalog, Path(temp.name))
         self.click((310, 584))
         self.g = self.app.campaign
+        self.g.sandbox_entry = None
 
     def click(self, pos, button=1):
         """Refresh hover targets and send a complete press and release at the given point."""
@@ -1338,6 +1339,7 @@ class CampaignChecks(unittest.TestCase):
         self.app = Workbench(self.surface, self.catalog, self.g.path.parent)
         self.app.play_island()
         self.g = self.app.campaign
+        self.g.sandbox_entry = None
         return self.g
 
     def test_story_unlocks_one_step_at_a_time_and_keeps_lab_scores_separate(self):
@@ -3801,7 +3803,7 @@ class CampaignChecks(unittest.TestCase):
     def test_editor_recolor_roundtrip_and_auto(self):
         """Restore automatic wire coloring after choosing a manual color."""
         self.click((1199, 34))
-        self.click((307, 392))
+        self.click((640, 581))
         self.click((371, 711))
         b = self.app.bench
         a, d = hole(0, 2, 0), hole(0, 12, 4)

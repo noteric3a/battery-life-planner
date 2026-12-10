@@ -146,11 +146,11 @@ class WorkbenchChecks(unittest.TestCase):
         self.key(pg.K_z, pg.KMOD_CTRL)
         self.assertFalse(app.board)
 
-    def test_empty_board_flash_tutorial_and_open_previous(self):
-        """Exercise the home screen's new board, tutorial and reopen actions."""
+    def test_empty_sandbox_flash_wiring_guide_and_reopen(self):
+        """Exercise the Sandbox battery tools, guide and saved board on its normal route."""
         app = self.app
         self.assertEqual(app.view, "home")
-        self.click((300, 387))
+        self.click((640, 581))
         self.click((880, 607))
         self.assertIn("empty", app.error)
         self.assertIsNone(app.chart)
@@ -160,7 +160,8 @@ class WorkbenchChecks(unittest.TestCase):
         app.draw()
         self.assertNotEqual(self.surface.get_at((18, 743)), first)
         self.click((1200, 132))
-        self.click((300, 519))
+        self.click((640, 581))
+        self.click((1040, 73))
         self.assertEqual(app.lesson.index, 0)
         self.click((1130, 604))
         self.assertEqual(app.lesson.index, 1)
@@ -168,14 +169,15 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertIsNone(app.lesson)
         self.click((495, 132))  # Explicit Save board
         self.click((1200, 132))
-        self.click((300, 452))
+        self.click((640, 581))
         self.assertEqual(app.bench.nets.powered, {f"P{i}" for i in range(1, 9)})
         self.assertIsNone(app.lesson)
 
     def test_guided_build_requires_placement_and_skip_builds_the_same_circuit(self):
         """Require manual placement or an explicit skip that completes the same build."""
         app = self.app
-        self.click((300, 519))
+        self.click((640, 581))
+        self.click((1040, 73))
         guide = app.lesson
         self.assertFalse(app.board)
         self.assertEqual({s.category for s in STEPS}, set(CATEGORIES) - {"All"})

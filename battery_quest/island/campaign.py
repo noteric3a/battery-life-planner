@@ -66,6 +66,15 @@ from battery_quest.meter_bay.meter_bay import MeterBay
 from battery_quest.sandbox.sandbox import Sandbox
 
 WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
+WORLD_GUIDES = (GUIDE, GUIDE, dancer.NAME, GUIDE)
+
+
+def guide_portrait(c, guide, x, floor, height, time, *, right=True):
+    """Draw the same character on the map, in lessons, and in the gallery."""
+    if guide == dancer.NAME:
+        dancer.portrait(c, x, floor, height, time, right=right)
+    else:
+        shark(c, x, floor, round(height * 1.27), time)
 
 
 def stop_name(i):
@@ -118,7 +127,7 @@ def progress(path):
 class Campaign(BoardEditor):
     """Coordinate progression, circuit editing, guide visits and victory screens."""
 
-    def __init__(self, canvas, output_dir, home):
+    def __init__(self, canvas, output_dir, home, *, sandbox_entry=None):
         """Load campaign records and open the island map with the shared drawing canvas."""
         super().__init__()
         self.c = canvas
@@ -133,6 +142,8 @@ class Campaign(BoardEditor):
         self.number = None
         self.bay = MeterBay(self)
         self.sandbox = None
+        self.sandbox_entry = sandbox_entry
+        self.sandbox_return = None
         self.show_map()
 
     @property
@@ -167,14 +178,11 @@ class Campaign(BoardEditor):
         """Use the map's guide while browsing and the level's guide while playing."""
         # Browsing the map can take the player away from their active level.
         area = self.world if self.mode in ("map", "bay") else region(self.number)
-        return dancer.NAME if area == 2 else GUIDE
+        return WORLD_GUIDES[area]
 
     def portrait(self, x, floor, *, on_map=False):
         """Draw the guide at floor height with the appropriate map or lesson scale."""
-        if self.guide == dancer.NAME:
-            dancer.portrait(self.c, x, floor, 162 if on_map else 150, self.now, right=not on_map)
-        else:
-            shark(self.c, x, floor, 206 if on_map else 190, self.now)
+        guide_portrait(self.c, self.guide, x, floor, 162 if on_map else 150, self.now, right=not on_map)
 
     def visit(self, region):
         """Focus an island and choose a stop on its route."""
@@ -861,21 +869,33 @@ class Campaign(BoardEditor):
         return 5 in self.best
 
     def open_sandbox(self):
-        """Open the persistent free-build board once it is unlocked."""
-        if not self.sandbox_unlocked:
+        """Open the application's Sandbox from the campaign."""
+        if not self.sandbox_entry and not self.sandbox_unlocked:
             return
         if self.mode == "win":
             self.show_map()
+        if self.sandbox_entry:
+            self.sandbox_entry()
+        else:
+            self.open_logic_board()
+
+    def open_logic_board(self, on_return=None):
+        """Open the persistent logic board with the appropriate back action."""
         if self.sandbox is None:
             self.sandbox = Sandbox(self.c, self.path.with_name("sandbox.json"), self.leave_sandbox)
+        self.sandbox_return = on_return
+        self.sandbox.back_label = "< Sandbox" if on_return else "< Map"
         self.confirm_restart = False
         self.mode = "sandbox"
         self.c.targets.clear()
 
     def leave_sandbox(self):
-        """Return to the island map without discarding the free build."""
+        """Leave the autosaved logic board for its previous screen."""
         self.mode = "map"
         self.c.targets.clear()
+        action, self.sandbox_return = self.sandbox_return, None
+        if action:
+            action()
 
     def retry_progress(self):
         """Retry failed score writes for both the story campaign and Meter Bay."""
@@ -966,7 +986,7 @@ class Campaign(BoardEditor):
                 MINT if j == self.world else TILE,
                 INK if j == self.world else WHITE,
             )
-        if self.sandbox_unlocked:
+        if self.sandbox_entry or self.sandbox_unlocked:
             c.button((933, 14, 114, 40), "Sandbox", self.open_sandbox, SUN, INK)
         else:
             c.box((933, 10, 114, 48), SEA, EDGE)
