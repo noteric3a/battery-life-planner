@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from battery_quest.common.wiring import BATTERIES as BATTERIES
 from battery_quest.common.wiring import BOARDS as BOARDS
-from battery_quest.common.wiring import Nets, Wiring
+from battery_quest.common.wiring import IC_ART, Nets, Wiring
 from battery_quest.paths import DATA
 from battery_quest.planner.battery_packs import compare_batteries
 from battery_quest.planner.power_model import Component, Supply, positive
@@ -91,6 +91,7 @@ class Socket:
     profile: Profile | None
     positive: bool = True
     ground: bool = True
+    art_hint: str = ""
 
     @property
     def connected(self):
@@ -217,6 +218,8 @@ def read_board(path):
                 raise ValueError("Each socket needs a reference and load name.")
             if not all(isinstance(pin, bool) for pin in (socket.positive, socket.ground)):
                 raise ValueError("Jumper states must be true or false.")
+            if not isinstance(socket.art_hint, str) or socket.art_hint and socket.art_hint not in IC_ART:
+                raise ValueError("Unrecognized saved component icon.")
             if socket.profile is not None:
                 socket.profile = Profile.from_fields(socket.profile)
                 socket.profile.validate()
