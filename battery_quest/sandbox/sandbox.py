@@ -115,6 +115,7 @@ class Sandbox(BoardEditor):
         """Restore the autosave or start blank while protecting an unreadable save."""
         super().__init__()
         self.c, self.path, self.leave = canvas, path, leave
+        self.back_label = "< Map"
         self.mode = "play"
         self.time = 0
         self.recent_path = path.with_name("sandbox-recent.json")
@@ -353,6 +354,7 @@ class Sandbox(BoardEditor):
             if board.on_page(self.slots[i], self.page)
             and key != self.pending
             and CATALOG[key].pins == CATALOG[self.pending].pins
+            and (self.vertical_placement is None or board.is_vertical(self.slots[i]) == self.vertical_placement)
         ]
 
     def relocate(self, slot):
@@ -712,10 +714,10 @@ class Sandbox(BoardEditor):
         flowing = self.mode == "flow"
         c.button(
             (18, 16, 98, 40),
-            "< Map" if not flowing else "Stop",
+            self.back_label if not flowing else "Stop",
             self.exit if not flowing else self.stop_check,
         )
-        c.text("SANDBOX", 136, 13, 21, SUN, True)
+        c.text("LOGIC BOARD" if self.back_label == "< Sandbox" else "SANDBOX", 136, 13, 16, SUN, True)
         status, color = ("Free play", FOAM) if self.empty else ("Autosaved", MINT)
         if self.save_error:
             status, color = "Unsaved", RED
@@ -858,9 +860,9 @@ class Sandbox(BoardEditor):
                 point_out(c, location, self.time - since, self.view.cursor, face_right=face_right)
         if playing and self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
             image = (
-                pixel_part(CATALOG[self.pending], scale=2)
+                pixel_part(CATALOG[self.pending], scale=2, vertical=self.vertical_placement)
                 if self.pending
-                else icon(self, self.level.modules[self.moving], 2)
+                else icon(self, self.level.modules[self.moving], 2, vertical=self.vertical_placement)
             )
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode in ("examples", "reset"):

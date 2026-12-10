@@ -1,4 +1,4 @@
-"""Home, component library, tutorial and rail supply controls."""
+"""Component library, tutorial and rail supply controls."""
 
 import textwrap
 import webbrowser
@@ -25,32 +25,11 @@ from battery_quest.common.wiring import (
     pins,
 )
 from battery_quest.planner.battery_packs import pack_name
-from battery_quest.workbench.battery_view import draw_pack
 from battery_quest.workbench.bench_view import BAND_COLORS, component_image, molded_board, resistor_bands
 
 CATALOG_RECT = pg.Rect(24, 178, 211, 357)
 PAGE_SIZE = 6
 CATEGORIES = ("All", "Boards", "Sensors", "LEDs", "Passives", "Modules", "Displays", "Outputs", "Logic")
-
-
-def home(app):
-    """Present the planner, saved project, tutorials and adventure launch options."""
-    c = app.canvas
-    c.box((96, 172, 1088, 464), PANEL, LINE)
-    c.text("Breadboard lab", 154, 236, 31, WHITE, True)
-    c.text("Build a circuit and see how long its battery will last.", 156, 298, 20, MUTED)
-    for i, (caption, callback) in enumerate(
-        (("Create", app.create_board), ("Open previous", app.restore), ("Demo", app.demo))
-    ):
-        c.button(
-            (156, 367 + i * 65, 350, 45),
-            caption,
-            callback,
-            MINT if not i else TILE,
-            INK if not i else WHITE,
-        )
-    draw_pack(c, (730, 207, 320, 372), BATTERIES["Adafruit #328"], "Adafruit #328")
-    c.button((156, 562, 350, 45), "Play breadboard game    >", app.play_island, GOLD, INK)
 
 
 def category(part):
@@ -138,7 +117,7 @@ def logic_pinout(app):
     operation = LOGIC[art]["gate"]
     contacts = pins(art)
     c.text(f"{art.upper()}  /  {operation}", 24, 126, 20, WHITE, True)
-    c.button((1097, 115, 158, 36), "<  Workbench", app.back)
+    c.button((1097, 115, 158, 36), "<  Sandbox", app.back)
     c.box((24, 171, 758, 510), PANEL, LINE)
     c.text("DIP-14   ·   Top view", 47, 191, 16, MINT, True)
     c.text("Click a pin to start a jumper.", 48, 225, 16, MUTED)
@@ -424,7 +403,7 @@ def supplies_screen(app):
     """Show rail connections and controls for the active board's outputs."""
     c, bench = app.canvas, app.bench
     c.text("Power supplies", 24, 125, 20, WHITE, True)
-    c.button((1084, 115, 172, 36), "<  Workbench", app.back)
+    c.button((1084, 115, 172, 36), "<  Sandbox", app.back)
     c.text("Select the rail pair you want to power.", 25, 164, 17, MUTED)
     c.box((24, 209, 710, 482), PANEL, LINE)
     board_selector(app, 51, 232)

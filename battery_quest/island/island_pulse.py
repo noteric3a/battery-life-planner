@@ -92,8 +92,10 @@ def spark(color, radius=10):
     return image
 
 
-def resistor_body(x, y, half_width=38):
-    """Insert the two edges of a resistor sprite into a horizontal trace."""
+def resistor_body(x, y, half_width=38, *, vertical=False):
+    """Locate the resistor body along its current path."""
+    if vertical:
+        return (x, y - half_width), (x, y + half_width)
     return (x - half_width, y), (x + half_width, y)
 
 
@@ -103,7 +105,9 @@ def _heat(screen, trace, fraction, fade, color):
     sprite = len(trace) == 2
     if sprite:
         # A physical resistor has a straight body. Schematics already have a zigzag.
-        trace = (a, *((a[0] + (b[0] - a[0]) * k / 8, a[1] + (-1) ** k * 6) for k in range(1, 8)), b)
+        side = pg.Vector2(6, 0) if a[0] == b[0] else pg.Vector2(0, 6)
+        zigzag = [tuple(pg.Vector2(a).lerp(b, k / 8) + (-1) ** k * side) for k in range(1, 8)]
+        trace = (a, *zigzag, b)
     lengths = arc_lengths(trace)
     i, head = along(trace, lengths, lengths[-1] * fraction)
     left, top = min(a[0], b[0]) - 18, min(a[1], b[1]) - 30

@@ -14,9 +14,11 @@ python3 -m venv .venv
 
 On this Mac, double-click **Run Planner.command** after setup. On Windows, use `.venv\Scripts\python.exe` for the install and launch commands. The Pygame dependency is the community edition, imported as `pygame`.
 
+On a first launch, choose **Campaign**, **Sandbox**, or **Characters**. Campaign opens to the island map automatically on later launches. Select **Home** on the map to switch modes. **Characters** introduces each world's guide and what they teach.
+
 ## Signal Island
 
-Choose **Play breadboard game** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
+Choose **Campaign** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
 
 Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part to free holes or click its card and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
 
@@ -31,7 +33,7 @@ The tutorial leads into **40 story levels**. Five optional pier labs and 20 Mete
 | Destination | What you build |
 | --- | --- |
 | The pier · levels 1–6 | An LED loop, a switched lamp, independent parallel branches and a voltage divider |
-| Sandbox · after level 5 | Free building with LEDs, resistors, a switch, buttons and six logic gates |
+| Sandbox · available from the start | Freeform breadboards, the full component library, battery testing and a separate logic board |
 | The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
 | Logic Lagoon · levels 7–26 | Start with a button and an LED. Try six gates individually, combine gates, then build a half adder, a voting circuit and a selector. |
 | Chip Cove · levels 27–31 | Power a controller, invert its output and decide which signals reach an LED. |
@@ -66,19 +68,19 @@ In the later Logic Lagoon lessons, follow a signal through several gates. A dot 
 
 Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. For example, turn on each key separately, then both together, to see what AND does. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
 
-**Build and explore.** Drag a part from the library or click its card and then the board. The preview shows exactly where its pins will land in rows A–J. Green means it fits. Red crosses mean another part is in the way. Two-row chips span the center gap. **Place all** arranges the remaining parts for you.
+**Build and explore.** Drag a part from the library or click its card and then the board. Matching parts share a card with the number left. Each placement selects the next copy. Click another card whenever you want to switch parts. The preview shows exactly where the pins will land in rows A–J. Green means it fits. Red crosses mean another part is in the way. Two-row chips span the center gap. **Place all** arranges the remaining parts for you.
 
 **Flip a switch.** Click the switch itself to open or close it. Drag its body to move it without changing its state. Click the round pins to wire it.
 
 **Wire the board.** Click two round contacts or exposed holes. Each numbered column connects A–E together and F–J together. The center gap separates those groups. Two pins on the same strip already share a connection, so you can save a jumper by placing them there. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
 
-**Look closer.** Scroll over a contact to zoom, or use the magnifying glasses below the board. Hold the middle mouse button or Space and drag to pan. Choose **Fit** to see the whole board again. You can keep a wire attached at one end while you move the view. If wires overlap, click both ends of the one you want, then choose **Remove wire**. Press **F1** for the illustrated guide in any level or Sandbox.
+**Look closer.** Scroll over a contact to zoom, or use the magnifying glasses below the board. Hold the middle mouse button or Space and drag to pan. Choose **Fit** to see the whole board again. You can keep a wire attached at one end while you move the view. If wires overlap, click both ends of the one you want, then choose **Remove wire**. Press **F1** for the illustrated guide in any level or on the Logic board.
 
 **Check your circuit.** Choose **Check circuit** or press Enter for a slow replay of your wiring. Gold follows current and high signals. Cyan shows logic zero. Each LED lights as the trace reaches it on a complete path with a series resistor. The trace follows jumpers across boards and uses the current switch settings. Reduced motion shows steady highlights. Press Space to skip playback or Esc to return to wiring. Checks are free. If the circuit has a fault, your guide points to the connection to inspect.
 
-**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works in Sandbox when two sources are shorted together.
+**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works on the Logic board when two sources are shorted together.
 
-**Hold a button.** In a level or Sandbox, **Shift-click** a button on the breadboard to hold it down. A gold lock marks each held button. Try holding A and B together on an AND gate, then Shift-click either one again to release it. You can also change those same inputs from the side panel.
+**Hold a button.** In a level or on the Logic board, **Shift-click** a button on the breadboard to hold it down. A gold lock marks each held button. Try holding A and B together on an AND gate, then Shift-click either one again to release it. You can also change those same inputs from the side panel.
 
 **Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 32–40, use the buttons above the table instead of selecting a row. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**. If the state holds, the same row stays lit. These controls operate your board and count toward the level.
 
@@ -90,13 +92,17 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
 
-**If a save fails**, keep the game open and choose **Retry save** on the victory screen, in Sandbox or at the top left of any map. A new unlock works immediately in this session. The game keeps your completed circuit or logged readings until it saves your score. If you close the game before saving, reopen the last saved draft and finish it again.
+**If a save fails**, keep the game open and choose **Retry save** on the victory screen, on the Logic board or at the top left of any map. A new unlock works immediately in this session. The game keeps your completed circuit or logged readings until it saves your score. If you close the game before saving, reopen the last saved draft and finish it again.
 
 The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Trainer gates have internal power, and controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
 
 ### Sandbox
 
-Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
+Choose **Sandbox** from Home or the Campaign map. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit.
+
+#### Logic board
+
+Choose **Logic board** in Sandbox to try logic examples, explore truth tables, or continue an earlier free build. This board autosaves in `results/sandbox.json`. Use **< Sandbox** to return to the battery-testing breadboard.
 
 **Explore a part.** Open **Datasheets** in the Parts library, right-click a library card, or point at a placed part and press **D** to see its exact pin labels. Each page has a separate working example. Toggle the switch to break the current path, compare LED colors and resistor values, or choose a truth table row to try a gate. Gold marks current or a high signal. Cyan marks a low signal. Sandbox powers logic gates automatically. Press **Esc** to return to your build with your wires and probes in place.
 
@@ -126,11 +132,11 @@ Add a button to unlock **Truth table** under **Live inputs**. Each row shows wha
 
 The 5 V trainer marks LED branch estimates with ≈. It models each conducting LED with its catalog forward drop and 1 Ω of internal resistance. It leaves readings unavailable on floating or unresolved branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 
-If Sandbox cannot open a saved build, it keeps the original file untouched until your first edit. It then copies the original to a separate `sandbox-*.bak` file before saving the new build. If the backup fails, the original stays in place and Sandbox shows **Unsaved**.
+If the Logic board cannot open a saved build, it keeps the original file untouched until your first edit. It then copies the original to a separate `sandbox-*.bak` file before saving the new build. If the backup fails, the original stays in place and the Logic board shows **Unsaved**.
 
 ### Meter Bay
 
-Choose **Play breadboard game → Meter Bay**. The first lab is open from the start. Tralalero Tralala introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
+Choose **Campaign → Meter Bay**. The first lab is open from the start. Tralalero Tralala introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
 Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. Each lab keeps its own probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. Finishing a lab clears only that attempt.
 
@@ -157,7 +163,7 @@ These instruments use ideal components. Switching off disconnects the source. Th
 
 ## Try a circuit
 
-1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** to build two circuits with triple t.
+1. Open **Sandbox**. Use **Clear board** to start a new circuit or **Wiring guide** to follow Triple T through a guided build.
 2. Pick a category or click **Search parts** (Ctrl/Cmd+F). Try `74HC08`, `OLED`, `humidity` or `4.7k`. Scroll over the list to change pages. Hover to see part stats, then drag a part to the board or click its entry and a location. Two small parts can use the same connected strip through separate holes.
 3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Choose a swatch for new jumpers or right-click a lead and choose **Change color** to recolor it. **Auto** restores electrical coloring. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
 4. **Power supplies** opens a diagram of the selected breadboard. Click its top or bottom rails to see the battery pack and regulated output for your circuit. **Power these rails** connects positive and ground. Choose **3.3 V**, **5 V**, or **Use setup defaults**. Outputs share the selected battery and return.
@@ -174,7 +180,7 @@ On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a 
 
 ### Guided build and settings
 
-In **Demo**, drag each part to the glowing outline, or click the card and then the outline. Triple t points to the next contact and bounces gently while waiting. Click the two marked contacts in either order to add a jumper. The gold ring shows the next click. The panel on the left lists both pin names and hole locations. Press **Esc** to cancel the first click. A wrong click gives a hint and leaves the circuit unchanged.
+In the **Wiring guide**, drag each part to the glowing outline, or click the card and then the outline. Triple t points to the next contact and bounces gently while waiting. Click the two marked contacts in either order to add a jumper. The gold ring shows the next click. The panel on the left lists both pin names and hole locations. Press **Esc** to cancel the first click. A wrong click gives a hint and leaves the circuit unchanged.
 
 The supply leads come preconnected. You add 25 jumpers across two boards. The OLED shares the sensor's breadboard strips, so it needs no jumpers. **Skip wire** finishes one jumper. **Skip wiring** finishes the current part's remaining connections. **Skip step** places and wires a part, and **Skip tutorial** finishes the whole design and opens it in the editor.
 
@@ -202,7 +208,7 @@ The steady-state model handles independent parallel branches and chains of resis
 
 ### Try a 74HC logic circuit
 
-Choose **Create → Logic → Try XOR** on a fresh board. The 74HC86 drives a green LED through 1 kΩ. Select the chip and open **Pinout** to see each gate's inputs and output. The first gate starts with 1A HIGH and 1B LOW. Remove the jumper from 1A to the positive rail and connect 1A to ground. The two inputs now match, so 1Y goes LOW and the LED stops drawing current. [TI SN74HC86 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc86.pdf)
+Choose **Sandbox → Logic → Try XOR** on a fresh board. The 74HC86 drives a green LED through 1 kΩ. Select the chip and open **Pinout** to see each gate's inputs and output. The first gate starts with 1A HIGH and 1B LOW. Remove the jumper from 1A to the positive rail and connect 1A to ground. The two inputs now match, so 1Y goes LOW and the LED stops drawing current. [TI SN74HC86 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc86.pdf)
 
 ![The 74HC86 pinout with all four XOR gate states](assets/logic-pinout.png)
 

@@ -402,6 +402,27 @@ class SandboxChecks(unittest.TestCase):
         self.assertIn(("X1", "O1"), flow.parts)
         self.assertFalse({("R5", "T5"), ("T5", "R5")} & flow.parts.keys())
 
+    def test_resistors_carry_a_defined_gate_input_without_acting_as_drivers(self):
+        """Propagate through a series path in both states and flag ambiguous paths."""
+        parts = "button not r330 r680"
+        for bit in (0, 1):
+            circuit = board(parts, "A R1, T1 T2, R2 X1", A=bit)
+            self.assertFalse(circuit.error, circuit.error)
+            row = circuit.rows[0]
+            self.assertEqual((row.levels["X1"], row.levels["O1"]), (bit, 1 - bit))
+            self.assertNotIn(circuit.nodes["X1"], circuit.sources)
+            flow = trace(circuit, row)
+            expected = {("R1", "T1"), ("T2", "R2")} if bit else set()
+            self.assertEqual(flow.signal_parts, expected)
+        for layout, diagnostic in (
+            ("T1 T2, R2 X1", "Connect NOT input X1"),
+            ("+ R1, T1 T2 X1, R2 -", "reaches several sources"),
+        ):
+            circuit = board(parts, layout)
+            self.assertNotIn("X1", circuit.rows[0].levels)
+            self.assertNotIn("O1", circuit.rows[0].levels)
+            self.assertIn(diagnostic, circuit.error)
+
     def test_logic_outputs_can_drive_a_resistor_in_either_direction(self):
         """Reverse the resistor trace when the signal and its inverse trade levels."""
         for bit in (0, 1):

@@ -8,8 +8,13 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.led_flame import draw_led_flame
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_parts import pixel_part
+from battery_quest.island.island_levels import BOOT_CAMP
+from battery_quest.island.island_nano import NANO_NAMES
+from battery_quest.island.island_parts import pixel_part, nano_image, nano_pad
 from battery_quest.island.island_pulse import CLOCK_CAPTURE, CYAN, YELLOW, clock_wave, pulse, resistor_body
+
+
+NANO_SUPPLY = pg.Rect(590, 466, 178, 35)
 
 
 def lamp(c, x, y, on, flash, *, dim=False):
@@ -133,6 +138,9 @@ def combined_gates(c, demo, phase):
 
 def digital_demo(c, demo, n, phase, *, tick_age=None):
     """Present input toggles and the interactive signal diagram for a digital lesson."""
+    if n == BOOT_CAMP:
+        boot_camp_demo(c, demo, phase)
+        return
     buttons = demo.buttons
     for j, pin in enumerate(buttons):
         value = demo.bits[pin]
@@ -309,6 +317,57 @@ def signal_path(c, phase, bit, start, end, *path):
     pulse(c.screen, path, (phase - start) / (end - start), color, steady=c.reduced_motion, radius=5)
 
 
+def boot_camp_demo(c, demo, phase):
+    """Follow separate power and signal paths to the real Nano header."""
+    a = demo.bits["A"]
+    output = demo.result["L"]
+    button = pg.Rect(593, 389, 116, 40)
+    label = f"A     {a}"
+    feed_label = "5 V feeds PWR" if "PWR" in demo.level.pins else "Button signal"
+    center(c, feed_label, (651, 367), 15, FOAM)
+    if demo.powered:
+        c.button(button, label, partial(demo.toggle, "A"), MINT if a else TILE, INK if a else WHITE)
+        if demo.next_input:
+            pg.draw.rect(c.screen, MINT, button.inflate(8, 8), 2)
+        c.box(NANO_SUPPLY, SEA, EDGE)
+        center(c, "Nano supply on", NANO_SUPPLY.center, 16, MINT)
+    else:
+        c.box(button, TILE, EDGE)
+        center(c, label, button.center, 16, MUTED)
+        c.button(NANO_SUPPLY, "Connect Nano power", demo.connect_nano, GOLD, INK)
+    center(c, "Pressed · 5 V" if a else "Released · 0 V", (651, 444), 15, bit_color(a))
+
+    board = pg.Rect(768, 375, 164, 65)
+    data_in, data_out = (nano_pad(board, pin) for pin in ("I", "E"))
+    outgoing = (data_out, (data_out[0], 334), (975, 334), (975, 409), (994, 409))
+    incoming = ((709, 409), (736, 409), (736, 351), (data_in[0], 351), data_in)
+    if output is None:
+        for path in (outgoing, incoming):
+            pg.draw.lines(c.screen, EDGE, False, path, 2)
+    else:
+        signal_path(c, phase, output, 0.44, 0.92, *outgoing)
+        signal_path(c, phase, a, 0, 0.40, *incoming)
+    center(c, "D2 (I)", (810, 338), 14, bit_color(a) if demo.powered else MUTED)
+    center(c, "D4 (E)", (941, 321), 14, bit_color(output) if demo.powered else MUTED)
+
+    c.screen.blit(nano_image(board.size, demo.powered), board)
+    for pin, row, color in (("V", 472, "#ff8375"), ("G", 494, "#83beff")):
+        pad = nano_pad(board, pin)
+        lead = ((NANO_SUPPLY.right, row), (pad[0], row), pad)
+        ink = color if demo.powered else EDGE
+        pg.draw.lines(c.screen, ink, False, lead, 2)
+        pg.draw.circle(c.screen, ink, pad, 4)
+        center(c, f"{NANO_NAMES[pin]} ({pin})", (805, row - 7), 13, color if demo.powered else FOAM)
+
+    lamp(c, 1019, 409, output, phase >= 0.92)
+    center(c, "E inactive" if output is None else f"E = {output}", (1082, 409), 15, FOAM)
+    if output is None:
+        note = "The program starts when both Nano supply leads are connected."
+    else:
+        note = f"Nano stays on. D2 reads {a * 5} V relative to GND, and D4 copies {output}."
+    center(c, note, (848, 523), 15, FOAM)
+
+
 def micro_demo(c, demo, phase):
     """A copy or mask program followed by an optional external gate."""
     lead = partial(signal_path, c, phase)
@@ -318,21 +377,22 @@ def micro_demo(c, demo, phase):
     enabled = a & (1 - b)
     light = demo.result["L"]
     mid = 383 if extra_input else 409
-    x = 750 if gate else 786
-    right = x + 113
-    c.box((x, mid - 49, 113, 98), SEA, FOAM)
-    center(c, "MCU", (x + 56, mid), 18)
-    center(c, "V   +5 V", (x + 56, mid - 32), 15, SUN)
-    center(c, "G    0 V", (x + 56, mid + 32), 15, FOAM)
+    x, width = (746, 152) if gate else (756, 176)
+    right, center_x = x + width, x + width // 2
+    c.box((x, mid - 56, width, 112), SEA, FOAM)
+    center(c, "Arduino Nano", (center_x, mid - 43), 15)
+    art = nano_image((width - 10, round((width - 10) * 0.4)), True)
+    c.screen.blit(art, art.get_rect(center=(center_x, mid)))
+    center(c, "5V   ·   GND", (center_x, mid + 44), 14, FOAM)
     for j, name in enumerate(("I", "J") if mask else ("I",)):
         y = mid + (2 * j - 1) * 26 if mask else mid
         bit = (a, b)[j]
         lead(bit, 0, 0.25, (709, y), (x, y))
-        center(c, name, (x + 12, y), 16, bit_color(bit))
-    center(c, "E", (right - 13, mid), 16, bit_color(enabled))
+        center(c, NANO_NAMES[name], (x - 17, y - 12), 13, bit_color(bit))
+    center(c, NANO_NAMES["E"], (right - 15, mid + 44), 13, bit_color(enabled))
     if gate:
         lead(enabled, 0.3, 0.55, (right, mid), (915, mid))
-        center(c, enabled, (888, mid - 16), 16, bit_color(enabled))
+        center(c, enabled, (907, mid - 13), 14, bit_color(enabled))
         if extra_input:
             lead(demo.bits["C"], 0, 0.55, (709, 461), (915, 461))
             c.box((915, 366, 63, 112), SEA, FOAM)
@@ -344,7 +404,7 @@ def micro_demo(c, demo, phase):
         lead(light, 0.60, 0.91, (978, row), (1007, row))
         lamp(c, 1031, row, light, phase >= 0.91)
         center(c, f"L = {light}", (1084, row), 16, bit_color(light))
-        note = f"MCU gives E = {enabled}.    {operation} gives L = {light}."
+        note = f"Nano gives E = {enabled}.    {operation} gives L = {light}."
     else:
         lead(enabled, 0.32, 0.90, (right, mid), (971, mid))
         lamp(c, 995, mid, light, phase >= 0.90)
@@ -399,7 +459,8 @@ def memory_demo(c, demo, phase, tick_age):
         for pin, row in (("A", 383), ("B", 435)):
             lead(demo.bits[pin], 0, 0.1, (709, row), (734, row))
         c.box((734, 364, 66, 90), SEA, FOAM)
-        center(c, "MCU", (767, 392), 16)
+        center(c, "Nano", (767, 375), 13)
+        c.screen.blit(nano_image((60, 24), True), (737, 385))
         center(c, f"E = {enabled}", (767, 424), 16, bit_color(enabled))
         lead(enabled, 0.14, 0.35, (800, 409), (835, 409))
         start = 835
@@ -467,12 +528,15 @@ def counter_demo(c, demo, phase, capture):
             lead(demo.bits[pin], 0, 0.3, (709, y), (742, y))
         action = "Count" if enabled else "Hold"
         carry = int(enabled and demo.bits["Q0"])
-        labels = (
-            (action, "Carry", str(carry)) if demo.index == 45 else ("MCU", f"E = {int(enabled)}", action)
-        )
         c.box((742, 357, 87, 104), SEA, FOAM)
-        for row, text in zip((379, 407, 437), labels):
-            center(c, text, (785, row), 15, WHITE if row == 379 else FOAM)
+        if demo.index == 45:
+            center(c, action, (785, 379), 15)
+            center(c, f"Carry  {carry}", (785, 420), 15, FOAM)
+        else:
+            center(c, "Nano", (785, 373), 14)
+            c.screen.blit(nano_image((78, 31), True), (746, 385))
+            center(c, f"E = {int(enabled)}", (785, 429), 14, bit_color(enabled))
+            center(c, action, (785, 448), 14, FOAM)
         for pin, y in (("D1", 380), ("D0", 439)):
             lead(result[pin], 0.33, 0.67, (829, y), (848, y))
     center(c, "Next", (883, 342), 15, FOAM)

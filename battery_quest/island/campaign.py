@@ -39,6 +39,7 @@ from battery_quest.island.island_guide import Example, draw_datasheet, draw_less
 from battery_quest.island.island_hint import HintVisit
 from battery_quest.island.island_lab_view import draw_lab, draw_scope
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
+from battery_quest.island.island_levels import BOOT_CAMP
 from battery_quest.island.island_meter import LIVE, PROBES, Probe, measurement_goal, meter, readout
 from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_route import (
@@ -65,6 +66,15 @@ from battery_quest.meter_bay.meter_bay import MeterBay
 from battery_quest.sandbox.sandbox import Sandbox
 
 WORLDS = ("The pier", "Logic Lagoon", "Chip Cove", "Meter Bay")
+WORLD_GUIDES = (GUIDE, GUIDE, dancer.NAME, GUIDE)
+
+
+def guide_portrait(c, guide, x, floor, height, time, *, right=True):
+    """Draw the same character on the map, in lessons, and in the gallery."""
+    if guide == dancer.NAME:
+        dancer.portrait(c, x, floor, height, time, right=right)
+    else:
+        shark(c, x, floor, round(height * 1.27), time)
 
 
 def stop_name(i):
@@ -117,7 +127,7 @@ def progress(path):
 class Campaign(BoardEditor):
     """Coordinate progression, circuit editing, guide visits and victory screens."""
 
-    def __init__(self, canvas, output_dir, home):
+    def __init__(self, canvas, output_dir, home, *, sandbox_entry=None):
         """Load campaign records and open the island map with the shared drawing canvas."""
         super().__init__()
         self.c = canvas
@@ -132,6 +142,8 @@ class Campaign(BoardEditor):
         self.number = None
         self.bay = MeterBay(self)
         self.sandbox = None
+        self.sandbox_entry = sandbox_entry
+        self.sandbox_return = None
         self.show_map()
 
     @property
@@ -166,14 +178,11 @@ class Campaign(BoardEditor):
         """Use the map's guide while browsing and the level's guide while playing."""
         # Browsing the map can take the player away from their active level.
         area = self.world if self.mode in ("map", "bay") else region(self.number)
-        return dancer.NAME if area == 2 else GUIDE
+        return WORLD_GUIDES[area]
 
     def portrait(self, x, floor, *, on_map=False):
         """Draw the guide at floor height with the appropriate map or lesson scale."""
-        if self.guide == dancer.NAME:
-            dancer.portrait(self.c, x, floor, 162 if on_map else 150, self.now, right=not on_map)
-        else:
-            shark(self.c, x, floor, 206 if on_map else 190, self.now)
+        guide_portrait(self.c, self.guide, x, floor, 162 if on_map else 150, self.now, right=not on_map)
 
     def visit(self, region):
         """Focus an island and choose a stop on its route."""
@@ -281,6 +290,16 @@ class Campaign(BoardEditor):
             return
         self.example = Example(self.level, self.number)
         self.mode = "lesson"
+        self.c.targets.clear()
+
+    def advance_counting(self):
+        """Advance the binary primer without touching the player's circuit."""
+        self.example.counting.advance()
+        self.c.targets.clear()
+
+    def review_counting(self):
+        """Reopen the previous count or return from the gate diagram."""
+        self.example.counting.back()
         self.c.targets.clear()
 
     def controls(self):
@@ -419,6 +438,11 @@ class Campaign(BoardEditor):
         self.update()
         self.restore_tips(probes)
 
+    @property
+    def installing(self):
+        """Leave the optional spare in the library until it is selected."""
+        return any(slot is None and not m.optional for m, slot in zip(self.level.modules, self.slots))
+
     def place_all(self):
         """Fill open space without silently joining the player's existing terminals."""
         if not self.installing:
@@ -428,11 +452,13 @@ class Campaign(BoardEditor):
         used = {strip(h) for h in self.pins.values()}
         used.update(strip(h) for wire in self.wires for h in wire)
         presets = [self.page * SLOTS + j for j in (1, 4, 7, 10, 2, 9, 0, 5, 6, 11, 3, 8)]
-        for i, slot in enumerate(self.slots):
-            if slot is not None:
+        order = sorted(enumerate(self.level.modules), key=lambda item: not item[1].is_controller)
+        for i, part in order:
+            if self.slots[i] is not None or part.optional:
                 continue
-            part = self.level.modules[i]
-            for candidate in chain(presets, board.positions(part, self.page)):
+            positions = board.positions(part, self.page)
+            candidates = positions if part.is_controller else chain(presets, positions)
+            for candidate in candidates:
                 contacts = {strip(h) for h in module_holes(part, candidate)}
                 if used.isdisjoint(contacts) and self.available(i, candidate):
                     self.slots[i] = candidate
@@ -452,6 +478,14 @@ class Campaign(BoardEditor):
         self.slots[i] = None
         self.update()
         self.message = "Part returned to the library. Jumpers stay in their holes."
+
+    def place_in_view(self, slot):
+        """Select the next unused copy once a new part lands on the board."""
+        i = self.moving
+        from_library = self.slots[i] is None
+        super().place_in_view(slot)
+        if from_library and self.moving is None:
+            self.moving = next((j for j in board.card_members(self, i) if self.slots[j] is None), None)
 
     def relocate(self, slot):
         """Check the entire footprint before placing or moving the selected part."""
@@ -734,6 +768,16 @@ class Campaign(BoardEditor):
             if self.mode == "story":
                 self.story.key(event.key)
                 return
+            if self.mode == "lesson" and self.example.counting_active and event.key == pg.K_RETURN:
+                self.advance_counting()
+                return
+            if (
+                self.mode == "lesson" and self.number == BOOT_CAMP
+                and not self.example.powered and event.key == pg.K_RETURN
+            ):
+                self.example.connect_nano()
+                self.c.targets.clear()
+                return
             if event.key == pg.K_ESCAPE or (
                 self.mode in ("lesson", "sheet", "controls") and event.key == pg.K_RETURN
             ):
@@ -753,10 +797,14 @@ class Campaign(BoardEditor):
             and event.button in (1, 3)
             and (i := board.card_at(self, event.pos)) is not None
         ):
-            if event.button == 3:
-                self.put_back(i)
-            else:
-                self.pick_part(i)
+            copies = board.card_members(self, i)
+            if len(copies) == 1:
+                if event.button == 3:
+                    self.put_back(i)
+                else:
+                    self.pick_part(i)
+            elif event.button == 1 and (part := next((j for j in copies if self.slots[j] is None), None)) is not None:
+                self.pick_part(part)
         elif self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
             self.handle_board(self.pointer, event.button, getattr(event, "mod", None))
         elif event.button == 1:
@@ -821,21 +869,33 @@ class Campaign(BoardEditor):
         return 5 in self.best
 
     def open_sandbox(self):
-        """Open the persistent free-build board once it is unlocked."""
-        if not self.sandbox_unlocked:
+        """Open the application's Sandbox from the campaign."""
+        if not self.sandbox_entry and not self.sandbox_unlocked:
             return
         if self.mode == "win":
             self.show_map()
+        if self.sandbox_entry:
+            self.sandbox_entry()
+        else:
+            self.open_logic_board()
+
+    def open_logic_board(self, on_return=None):
+        """Open the persistent logic board with the appropriate back action."""
         if self.sandbox is None:
             self.sandbox = Sandbox(self.c, self.path.with_name("sandbox.json"), self.leave_sandbox)
+        self.sandbox_return = on_return
+        self.sandbox.back_label = "< Sandbox" if on_return else "< Map"
         self.confirm_restart = False
         self.mode = "sandbox"
         self.c.targets.clear()
 
     def leave_sandbox(self):
-        """Return to the island map without discarding the free build."""
+        """Leave the autosaved logic board for its previous screen."""
         self.mode = "map"
         self.c.targets.clear()
+        action, self.sandbox_return = self.sandbox_return, None
+        if action:
+            action()
 
     def retry_progress(self):
         """Retry failed score writes for both the story campaign and Meter Bay."""
@@ -926,7 +986,7 @@ class Campaign(BoardEditor):
                 MINT if j == self.world else TILE,
                 INK if j == self.world else WHITE,
             )
-        if self.sandbox_unlocked:
+        if self.sandbox_entry or self.sandbox_unlocked:
             c.button((933, 14, 114, 40), "Sandbox", self.open_sandbox, SUN, INK)
         else:
             c.box((933, 10, 114, 48), SEA, EDGE)
@@ -1076,7 +1136,7 @@ class Campaign(BoardEditor):
             draw_scope(self)
         self.view.draw(c.screen)
         if self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
-            image = board.icon(self, self.level.modules[self.moving], 2)
+            image = board.icon(self, self.level.modules[self.moving], 2, vertical=self.vertical_placement)
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode == "play" and self.indication:
             target, since, _ = self.indication

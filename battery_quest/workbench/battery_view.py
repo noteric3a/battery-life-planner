@@ -116,7 +116,7 @@ def draw_batteries(app):
     if not app.lesson:
         c.text("Battery overview", 32, 124, 21, WHITE, True)
         c.button(
-            (1060, 114, 185, 36), "<  Runtime graph" if app.chart else "<  Workbench", app.leave_batteries
+            (1060, 114, 185, 36), "<  Runtime graph" if app.chart else "<  Sandbox", app.leave_batteries
         )
     c.box((32, 176, 270, 512), PANEL, LINE)
     c.text("Pack library", 48, 198, 13, MINT, True)

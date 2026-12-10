@@ -32,12 +32,13 @@ def preview(state):
         live=circuit.rows[0] if circuit.rows else None,
         is_lit=circuit.lit.__contains__,
     )
+    layout = board.wire_layout(level.modules, state["slots"], page)
     dx, dy = board.BOARD.topleft
     for wire in state["wires"]:
         if page not in (wire[0][1], wire[1][1]):
             continue
         color = board.wire_color(view, wire)
-        path = [(x - dx, y - dy) for x, y in board.wire_path(wire, page)]
+        path = [(x - dx, y - dy) for x, y in board.wire_path(wire, page, layout)]
         pg.draw.lines(image, color, False, path, 9)
         for pt in (path[0], path[-1]):
             pg.draw.circle(image, color, pt, 10)
