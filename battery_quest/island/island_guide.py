@@ -18,7 +18,7 @@ from battery_quest.island.island_binary import (
 from battery_quest.island.island_circuit import FUNCTIONS
 from battery_quest.island.island_levels import BOOT_CAMP
 from battery_quest.island.island_nano import NANO_NAMES
-from battery_quest.island.island_parts import pixel_part, nano_image, nano_pad
+from battery_quest.island.island_parts import draw_live_part, nano_image, nano_pad
 from battery_quest.island.island_pulse import CYAN, YELLOW, clock_wave, pulse, resistor_body
 from battery_quest.island.island_route import display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
@@ -846,8 +846,7 @@ def pin_diagram(game, top):
     c.box((202, top, 158, 116), TINT, PRINT)
     center(c, name, (281, top + 24), 15, PRINT, True)
     state = bits if buttons else (live if passive else values[module.pins[-1]],)
-    image = pixel_part(module, state, 2)
-    c.screen.blit(image, image.get_rect(center=(281, top + 58)))
+    draw_live_part(c, module, (281, top + 58), state)
     if passive:
         caption = "Current flows" if live else "Open circuit"
     else:

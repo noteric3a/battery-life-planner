@@ -5,6 +5,7 @@ from functools import cache
 import pygame as pg
 
 from battery_quest.common.console import font
+from battery_quest.common.led_flame import draw_led_flame
 from battery_quest.island.island_nano import NANO, NANO_HEADER
 from battery_quest.workbench.artwork import HEIGHT, board_art, pin_positions
 from battery_quest.workbench.bench_view import BAND_COLORS, resistor_bands
@@ -241,3 +242,12 @@ def icon_state(g, m):
 def icon(g, m, scale=1, *, vertical=False):
     """Return the oriented component sprite for the current board state."""
     return pixel_part(m, icon_state(g, m), scale, vertical=vertical)
+
+
+def draw_live_part(c, module, center, state=()):
+    """Draw a live demonstration sprite with a small flame for a lit LED."""
+    if module.led and state and state[0]:
+        x, y = center
+        draw_led_flame(c.screen, (x, y - 9), module.profile.art, c.motion_time, scale=1)
+    image = pixel_part(module, state, 2)
+    c.screen.blit(image, image.get_rect(center=center))

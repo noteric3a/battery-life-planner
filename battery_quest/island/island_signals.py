@@ -5,6 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
+from battery_quest.common.led_flame import draw_led_flame
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_levels import BOOT_CAMP
@@ -18,6 +19,8 @@ NANO_SUPPLY = pg.Rect(590, 466, 178, 35)
 
 def lamp(c, x, y, on, flash, *, dim=False):
     """Show an output lamp's state and flash its rim when a high signal arrives."""
+    if on:
+        draw_led_flame(c.screen, (x, y - 4), "led", c.motion_time)
     if on and flash and not c.reduced_motion:
         pg.draw.circle(c.screen, YELLOW, (x, y), 26, 3)
     glow = "#bf8e40" if dim else SUN
