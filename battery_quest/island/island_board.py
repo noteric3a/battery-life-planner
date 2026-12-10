@@ -626,23 +626,48 @@ def draw_wires(g, hovered, traced):
                 pg.draw.circle(screen, col, point(h), 4)
 
 
+@lru_cache(maxsize=64)
+def group_inventory(modules):
+    """Group parts of the same type and footprint while retaining their individual pins."""
+    groups = {}
+    for i, part in enumerate(modules):
+        key = part.label, part.product, part.op, len(part.pins)
+        groups.setdefault(key, []).append(i)
+    return tuple(tuple(copies) for copies in groups.values())
+
+
+def card_index(g, i):
+    """Find the card position for an individual component."""
+    return next(j for j, copies in enumerate(group_inventory(g.level.modules)) if i in copies)
+
+
+def card_members(g, i):
+    """Identify all the pieces represented by this component's card."""
+    return group_inventory(g.level.modules)[card_index(g, i)]
+
+
+def visible_cards(g):
+    """Use the first piece in each group as the card's stable hit target."""
+    return tuple(copies[0] for copies in group_inventory(g.level.modules))
+
+
 def card(g, i):
-    """Size and position one inventory item according to the number of parts."""
-    n = len(g.slots)
-    if n <= 4:
-        return pg.Rect(954, 93 + i * 66, 294, 59)
-    return pg.Rect(952 + 151 * (i % 2), 88 + 50 * (i // 2), 146, 46)
+    """Size and position a card shared by every copy it represents."""
+    position = card_index(g, i)
+    if len(group_inventory(g.level.modules)) <= 4:
+        return pg.Rect(954, 93 + position * 66, 294, 59)
+    return pg.Rect(952 + 151 * (position % 2), 88 + 50 * (position // 2), 146, 46)
 
 
 def card_at(g, pos):
     """Identify an inventory item at the given screen position."""
-    return next((i for i in range(len(g.slots)) if card(g, i).collidepoint(pos)), None)
+    return next((i for i in visible_cards(g) if card(g, i).collidepoint(pos)), None)
 
 
 def icon_position(g, i):
     """Find the center of the part illustration within its inventory card."""
     rect = card(g, i)
-    return rect.x + (29 if len(g.slots) > 4 else 57), rect.centery
+    return rect.x + (29 if rect.width < 200 else 57), rect.centery
 
 
 def inventory(g):
@@ -657,12 +682,15 @@ def inventory(g):
     elif all(slot is not None for slot in g.slots):
         c.text("All placed", 1156, 34, 15, MINT)
     c.text("Drag a part or click it, then the board.", 955, 64, 15, FOAM)
-    small = len(g.slots) > 4
-    for i, m in enumerate(g.level.modules):
+    cards = visible_cards(g)
+    small = len(cards) > 4
+    for i in cards:
+        m = g.level.modules[i]
         rect = card(g, i)
-        slot = g.slots[i]
-        active = g.moving == i or rect.collidepoint(g.pointer)
-        placed = slot is not None
+        copies = card_members(g, i)
+        remaining = sum(g.slots[j] is None for j in copies)
+        active = g.moving in copies or rect.collidepoint(g.pointer)
+        placed = remaining == 0
         fill, border = ("#194c50", MINT) if placed else (TILE, EDGE)
         c.box(rect, fill, GOLD if active else border)
         if active:
@@ -681,8 +709,12 @@ def inventory(g):
         elif m.ohms and not small:
             label += " resistor"
         c.text(label, left, rect.y + 5, 14 if small else 17, WHITE, width=rect.right - left - 3)
+        if len(copies) > 1:
+            detail = f"{remaining}/{len(copies)} left"
+        else:
+            detail = "Pins 1–8" if len(m.pins) == 8 else " ".join(m.pins)
         c.text(
-            "Pins 1–8" if len(m.pins) == 8 else " ".join(m.pins),
+            detail,
             left,
             rect.y + (24 if small else 31),
             14,
@@ -692,7 +724,6 @@ def inventory(g):
         if placed:
             x, y = rect.x + 5, rect.y + 5
             pg.draw.lines(c.screen, MINT, False, [(x, y + 2), (x + 3, y + 5), (x + 9, y - 1)], 2)
-            if not small:
-                c.text(f"B{bay(slot)[0] + 1}", rect.right - 34, rect.y + 30, 14, MINT)
-    if not small:
-        c.text("Right-click a part to put it back.", 955, 367, 15, FOAM)
+            if not small and len(copies) == 1:
+                c.text(f"B{bay(g.slots[i])[0] + 1}", rect.right - 34, rect.y + 30, 14, MINT)
+    c.text("Right-click a placed part to return it.", 955, 367, 15, FOAM)

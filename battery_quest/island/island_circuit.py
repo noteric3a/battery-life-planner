@@ -99,6 +99,15 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class LogicFeedback:
+    """Keep the tested input combination, result and next action readable."""
+
+    tested: str
+    result: str
+    advice: str
+
+
+@dataclass(frozen=True)
 class ResistiveSignal:
     """A single driver feeding a high-impedance input through resistors."""
 
@@ -117,6 +126,7 @@ class Circuit:
         self.contacts = contacts
         self.fault_hole = None
         self.fault_wire = None
+        self.logic_feedback = None
         self.links = Connections()
         for a, b in self.wires:
             self.links.join(strip(a), strip(b))
@@ -140,6 +150,7 @@ class Circuit:
         if self.bare_leds:
             self.fault_hole = pins[min(self.bare_leds)]
             self.fault_wire = None
+            self.logic_feedback = None
 
     @property
     def effective_par(self):
@@ -652,44 +663,56 @@ class Circuit:
         return candidates
 
     def wrong_row(self, row, needed):
-        """Explain the first incorrect signal for the failing combination of inputs."""
+        """Describe the failing test independently of the player's current inputs."""
         pin, actual, target = row.first_difference(self.lesson.outputs)
-        names = self.lesson.inputs.split()
-        inputs = ", ".join(f"{p}={bit}" for p, bit in zip(names, row.inputs))
+        inputs = ", ".join(
+            f"{p} stored {bit}" if p.startswith("Q") else f"{p} {'on' if bit == '1' else 'off'} ({bit})"
+            for p, bit in zip(self.lesson.inputs.split(), row.inputs, strict=True)
+        )
+        lamp = next((part for part in self.parts if part.led and part.pins[0] == pin), None)
+        subject = f"Lamp {pin}" if lamp else pin
+        states = {"0": "off (0)", "1": "on (1)"} if lamp else {"0": "low (0)", "1": "high (1)"}
+        observed = states.get(actual, "unsafe" if actual == "!" else "undefined")
+        result = f"{subject} was {observed}. It should have been {states[target]}."
+        marker, advice = self.trace_mismatch(pin, lamp, needed)
+        tested = f"Tested {inputs}."
+        self.logic_feedback = LogicFeedback(tested, result, advice)
+        return self.pin_error(marker, f"{tested} {result} {advice}")
+
+    def trace_mismatch(self, pin, lamp, needed):
+        """Point to a suspect input or to the source of the mismatched result."""
         if "J" in self.nodes and self.nodes["I"] == self.nodes["B"] and self.nodes["J"] == self.nodes["A"]:
-            return self.pin_error(
-                "I",
-                f"{inputs} gives {pin}={actual} (target {target}). MCU inputs swapped. Wire A to I and B to J.",
-            )
-        for button in names:
+            return "I", "MCU inputs swapped. Wire A to I and B to J."
+        for button in self.lesson.inputs.split():
             if button.startswith("Q") or self.nodes[button] in needed:
                 continue
-            advice = "Connect it to an input."
             for gate in self.blocks:
-                if len(gate.pins) != 3:
-                    continue
-                a, b, _ = gate.pins
-                if self.nodes[a] == self.nodes[b]:
-                    advice = f"Give {a} and {b} separate signals."
-                    break
-            return self.pin_error(
-                button, f"{inputs} gives {pin}={actual} (target {target}). {button} is unused. {advice}"
-            )
-        detail = f"With {inputs}, {pin} reads {actual}. Its target is {target}."
+                if len(gate.pins) == 3:
+                    a, b, _ = gate.pins
+                    if self.nodes[a] == self.nodes[b]:
+                        return button, f"Button {button} is unused. Give {a} and {b} separate signals."
+            return button, f"Button {button} is unused. Connect it to a gate input."
+
         suspects = self.suspect_inputs()
         if len(suspects) == 2:
             a, b = suspects
-            return self.pin_error(a, f"{detail} {a} and {b} share a signal. Try separate inputs.")
+            return a, f"{a} and {b} share a signal. Give each input its own signal."
         if suspects:
             contact = suspects[0]
             driver = self.signal_source(self.nodes[contact])
-            return self.pin_error(contact, f"{detail} Check the signal from {driver} to {contact}.")
-        for led in self.parts:
-            if led.led and led.pins[0] == pin:
-                feed = self.led_feed(led.pins)
-                driver = self.sources[self.nodes[feed]]
-                return self.pin_error(feed, f"{detail} Trace the signal from {driver} to {feed}.")
-        return self.pin_error(pin, f"{detail} Check the signal order.")
+            source = {"+": "+5 V", "-": "ground"}.get(driver, driver)
+            return contact, f"Check input {contact}. It currently gets its signal from {source}."
+        if not lamp:
+            return pin, f"Check the signal feeding {pin} against the level goal."
+
+        feed = self.led_feed(lamp.pins)
+        driver = self.sources[self.nodes[feed]]
+        gate = next((block for block in self.blocks if block.pins[-1] == driver), None)
+        if gate:
+            label = gate.label.split(" • ", 1)[0]
+            inputs = " and ".join(p for p in gate.pins[:-1] if p not in ("V", "G"))
+            return driver, f"The {label} output {driver} drives lamp {pin}. Start there and check what feeds {inputs}."
+        return driver, f"{driver} drives lamp {pin}. Check which signal should control the lamp."
 
     def check_logic(self):
         """Diagnose supply, input and output mistakes before accepting a logic design."""
