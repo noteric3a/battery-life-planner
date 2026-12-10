@@ -376,6 +376,15 @@ class Campaign(BoardEditor):
         return "Q0" not in self.bits and trial_matches(self)
 
     @property
+    def check_caption(self):
+        """Name the board action consistently wherever the player is guided to it."""
+        if self.can_record:
+            return "Check task"
+        if self.ready and (self.trials or self.number in PROBES):
+            return "Finish level"
+        return "Check circuit"
+
+    @property
     def ready(self):
         """Check that the wiring, demonstrations and required measurements are complete."""
         return (
@@ -555,7 +564,7 @@ class Campaign(BoardEditor):
                 return "I see both tips on the same connection. I’ll read zero there even with a working circuit."
             return "I’m reading red minus black. Try Swap tips and watch which way the sign goes."
         if self.number in PROBES and self.ready:
-            return "I’ve logged our readings. Take another for free or choose Check circuit and I’ll wrap up the lab."
+            return f"I’ve logged our readings. Take another for free or choose {self.check_caption}."
         if self.repair and self.circuit.error:
             return self.repair.symptom
         if self.number:
@@ -1303,12 +1312,7 @@ class Campaign(BoardEditor):
                 text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, row.actual))
             c.text(text, 955, 559, 15, color, width=296)
             c.button((956, 587, 290, 34), "Truth table  /  live test", self.open_reference)
-        caption = "Check circuit"
-        if self.can_record:
-            caption = "Check task"
-        elif self.ready and (self.trials or self.number in PROBES):
-            caption = "Finish level"
-        c.button((940, 649, 322, 48), caption + "   >", self.check, MINT, INK)
+        c.button((940, 649, 322, 48), self.check_caption + "   >", self.check, MINT, INK)
         if self.ready:
             tip = (
                 "Tasks complete"

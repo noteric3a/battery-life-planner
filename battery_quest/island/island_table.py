@@ -91,11 +91,11 @@ def draw_table(g):
 
     upcoming = None
     if g.number == 13:
-        note = "Choose a row to try it. Read L1 then L0. Binary 01 is one crate and 10 is two."
+        note = "Pick a row. Read L1 then L0. Binary 01 is one crate and 10 is two."
     elif memory:
         upcoming, note = memory_strip(g, top)
     else:
-        note = "Choose a row to try those buttons on your board. 0 means off and 1 means on."
+        note = "Pick a row to try its inputs. 0 means off and 1 means on."
     c.text(note, 236, top + 66, 17)
     c.box((235, top + 101, 810, 52), DEEP)
     groups = (
@@ -143,8 +143,8 @@ def draw_table(g):
     elif note and all(row.passed for row in rows):
         note = "Outputs match. " + note
     elif not note:
-        if g.trial:
+        if g.can_record or g.ready:
+            note = f"Return to the board and choose {g.check_caption}."
+        elif g.trial:
             note = f"Try it   {g.stage + 1}/{len(TRIALS[g.number])}    {g.trial[1]}"
-        else:
-            note = "All trials complete. Return to the board and choose Check circuit."
     wrap(c, note, (236, top + height - 53, 807, 48), 16, GOLD if g.circuit.error else FOAM, 3)
