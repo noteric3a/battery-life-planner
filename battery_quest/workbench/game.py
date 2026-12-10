@@ -139,6 +139,7 @@ class Workbench:
             self.notice = "Launch preference could not be saved."
         if returning:
             self.play_island()
+            self.campaign.resume_saved_lab()
 
     def island(self):
         """Get the shared campaign for the map and the logic board."""
@@ -152,7 +153,11 @@ class Workbench:
     def play_island(self):
         """Open the adventure map and reuse the campaign between visits."""
         self.view = "island"
-        self.island().show_map()
+        campaign = self.island()
+        if campaign.mode == "map":
+            self.canvas.targets.clear()
+        else:
+            campaign.show_map()
         pg.display.set_caption("Signal Island | Breadboard adventure")
 
     def show_characters(self):
