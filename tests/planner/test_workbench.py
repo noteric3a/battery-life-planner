@@ -24,6 +24,7 @@ from battery_quest.planner.breadboard import (
     read_board,
     simulate,
 )
+from battery_quest.workbench import preferences
 from battery_quest.workbench.battery_view import assess
 from battery_quest.workbench.bench_view import (
     BAND_COLORS,
@@ -423,6 +424,33 @@ class WorkbenchChecks(unittest.TestCase):
         self.click((1180, 140))
         app.advance(1)
         self.assertEqual(app.elapsed, 2)
+
+    def test_blocked_run_keeps_the_error_panel_steady_with_reduced_motion(self):
+        """Keep the warning readable through the same playback ticks and inputs."""
+        app = self.app
+
+        def panel_color():
+            """Sample the feedback panel away from the text and border."""
+            app.draw()
+            return self.surface.get_at((1245, 750))
+
+        self.click((640, 584))
+        self.click((883, 607))
+        error = app.error
+        self.assertIn("The board is empty", error)
+        first = panel_color()
+        app.advance(0.6)
+        self.assertNotEqual(panel_color(), first)
+
+        preferences.toggle(app, "reduced_motion")
+        self.assertTrue(app.settings["reduced_motion"])
+        self.click((883, 607))
+        first = panel_color()
+        app.advance(0.6)
+        self.assertEqual(panel_color(), first)
+        app.advance(3)
+        self.assertEqual(panel_color(), first)
+        self.assertEqual(app.error, error)
 
     def test_lost_ground_and_actual_load_changes(self):
         """Recompute the connected load and block simulation when ground is missing."""
