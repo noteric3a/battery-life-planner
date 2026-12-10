@@ -538,7 +538,8 @@ def draw_part_flow(g, flow_rows):
             continue
         phase = (g.flow_phase - stage + PART_TIME) / PART_TIME
         x, row, resistor = flow_rows[entry]
-        if not g.c.reduced_motion and not 0 <= phase <= 1 + (cooldown if resistor else 0):
+        heats = resistor and (entry, exit_pin) not in g.flow.signal_parts
+        if not g.c.reduced_motion and not 0 <= phase <= 1 + (cooldown if heats else 0):
             continue
         a, b = point(g.pins[entry]), point(g.pins[exit_pin])
         path = [a, (a[0], row), (b[0], row), b]
@@ -561,7 +562,7 @@ def draw_part_flow(g, flow_rows):
             color,
             steady=g.c.reduced_motion,
             radius=6,
-            resistors=((2, 3),) if resistor else (),
+            resistors=((2, 3),) if heats else (),
             cooldown=cooldown,
         )
 
@@ -678,7 +679,7 @@ def inventory(g):
         c.button((1120, 26, 126, 34), "Skip setup", g.dock.skip_setup)
     elif g.installing:
         c.button((1120, 26, 126, 34), "Place all", g.place_all, MINT, INK)
-    else:
+    elif all(slot is not None for slot in g.slots):
         c.text("All placed", 1156, 34, 15, MINT)
     c.text("Drag a part or click it, then the board.", 955, 64, 15, FOAM)
     cards = visible_cards(g)
@@ -702,7 +703,10 @@ def inventory(g):
             .replace("Wave source", "Wave")
         )
         left = rect.x + (57 if small else 111)
-        if m.ohms and not small:
+        if m.optional:
+            value = f"{m.ohms / 1000:g} kΩ" if m.ohms >= 1000 else label
+            label = f"{value} spare"
+        elif m.ohms and not small:
             label += " resistor"
         c.text(label, left, rect.y + 5, 14 if small else 17, WHITE, width=rect.right - left - 3)
         if len(copies) > 1:

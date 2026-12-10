@@ -419,6 +419,11 @@ class Campaign(BoardEditor):
         self.update()
         self.restore_tips(probes)
 
+    @property
+    def installing(self):
+        """Leave the optional spare in the library until it is selected."""
+        return any(slot is None and not m.optional for m, slot in zip(self.level.modules, self.slots))
+
     def place_all(self):
         """Fill open space without silently joining the player's existing terminals."""
         if not self.installing:
@@ -428,10 +433,9 @@ class Campaign(BoardEditor):
         used = {strip(h) for h in self.pins.values()}
         used.update(strip(h) for wire in self.wires for h in wire)
         presets = [self.page * SLOTS + j for j in (1, 4, 7, 10, 2, 9, 0, 5, 6, 11, 3, 8)]
-        for i, slot in enumerate(self.slots):
-            if slot is not None:
+        for i, part in enumerate(self.level.modules):
+            if self.slots[i] is not None or part.optional:
                 continue
-            part = self.level.modules[i]
             for candidate in chain(presets, board.positions(part, self.page)):
                 contacts = {strip(h) for h in module_holes(part, candidate)}
                 if used.isdisjoint(contacts) and self.available(i, candidate):

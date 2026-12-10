@@ -18,6 +18,7 @@ from battery_quest.island import island_board
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import STOPS, point_out
 from battery_quest.island.island_board import block, point
+from battery_quest.island.island_drafts import add_spare_slot
 from battery_quest.island.island_guide import GATE_STEPS, TOPICS, Example, pin_row
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
 from battery_quest.island.island_levels import LESSONS
@@ -162,6 +163,61 @@ class CampaignChecks(unittest.TestCase):
         status = [call.args[0] for call in labels.call_args_list if 675 <= call.args[2] < 715]
         self.assertIn(feedback.tested, status)
         self.assertIn(feedback.result, status)
+
+    def test_flag_match_accepts_resistive_signal_with_protected_led(self):
+        """Drive NOT through the stock resistor and give the lamp its own spare."""
+        g = self.g
+        g.begin(34)
+        self.click((1171, 44))
+        spare = len(g.slots) - 1
+        self.assertFalse(g.installing)
+        self.assertIsNone(g.slots[spare])
+        wiring = BUILDS[34].replace("X N1", "X R2, R1 N1").replace("K R1, R2 -", "K -")
+        for wire in build(g.pins, wiring):
+            for contact in wire:
+                self.click(point(contact))
+
+        self.assertEqual(g.circuit.signal_source(g.circuit.nodes["N1"]), "X")
+        self.assertTrue(all(row.levels["N1"] == row.levels["X"] for row in g.circuit.rows))
+        self.assertEqual(g.circuit.bare_leds, {"L"})
+        self.check_circuit()
+        self.assertIn("no resistor", g.message)
+        self.assertEqual(g.indication[0], point(g.pins["L"]))
+
+        # Earlier saves have the same parts and wires, minus the unplaced spare.
+        g.drafts.save(g)
+        before = g.snapshot()
+        old_draft = {**g.drafts.boards[34], "slots": g.drafts.boards[34]["slots"][:-1]}
+        with_gate = {**old_draft, "gates": ["OR"], "slots": old_draft["slots"] + [11]}
+        self.assertEqual(add_spare_slot(34, with_gate)["slots"], old_draft["slots"] + [None, 11])
+        g.drafts.path.write_text(json.dumps({"34": old_draft}))
+        g.drafts = type(g.drafts)(g.drafts.path)
+        g.begin(34)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual(g.snapshot(), before)
+
+        part = g.level.modules[spare]
+        used = {strip(h) for h in g.pins.values()}
+        slot = next(
+            i for i in range(island_board.SLOTS) if g.available(spare, i)
+            and used.isdisjoint(strip(h) for h in island_board.module_holes(part, i))
+        )
+        self.click(island_board.card(g, spare).center)
+        self.click(block(slot).center)
+        self.assertIsNotNone(g.slots[spare])
+        g.remove(normalized_wire(g.pins["K"], g.pins["-"]))
+        for a, b in (("K", "U1"), ("U2", "-")):
+            self.click(point(g.pins[a]))
+            self.click(point(g.pins[b]))
+
+        self.assertFalse(g.circuit.error, g.circuit.error)
+        self.assertFalse(g.circuit.bare_leds)
+        self.assertTrue(all(row.passed for row in g.circuit.rows))
+        self.assertEqual(len(g.wires), g.circuit.effective_par)
+        self.demonstrate()
+        if g.mode == "play":
+            self.check_circuit()
+        self.assertEqual(g.mode, "win", g.message)
 
     def test_play_through_both_routes(self):
         """Play the campaign along both wiring routes to catch progression dead ends."""

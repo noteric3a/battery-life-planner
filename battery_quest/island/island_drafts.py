@@ -44,6 +44,16 @@ def valid_progress(i, data):
     )
 
 
+def add_spare_slot(i, data):
+    """Append Flag Match's optional resistor slot to an existing saved layout."""
+    if i == 34 and isinstance(data, dict):
+        slots, gates = data.get("slots"), data.get("gates", [])
+        spare = len(ALL_LEVELS[i].modules) - 1
+        if isinstance(slots, list) and isinstance(gates, list) and len(slots) == spare + len(gates):
+            return {**data, "slots": slots[:spare] + [None] + slots[spare:]}
+    return data
+
+
 def valid(i, data):
     """Reject malformed drafts before rebuilding a playable circuit from them."""
     level = ALL_LEVELS[i]
@@ -171,7 +181,13 @@ class Drafts:
             return
         if isinstance(saved, dict):
             ids = {str(i): i for i in range(len(ALL_LEVELS))}
-            self.boards = {ids[k]: v for k, v in saved.items() if k in ids and valid(ids[k], v)}
+            for key, data in saved.items():
+                if key not in ids:
+                    continue
+                i = ids[key]
+                data = add_spare_slot(i, data)
+                if valid(i, data):
+                    self.boards[i] = data
 
     def save(self, game):
         """Persist unfinished work or clear the draft for a completed level."""
