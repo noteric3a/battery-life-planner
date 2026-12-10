@@ -220,6 +220,12 @@ class Campaign(BoardEditor):
         self.world = region(self.focus)
         self.c.targets.clear()
 
+    def resume_saved_lab(self):
+        """Focus an unfinished lab at startup when there is no circuit build to resume."""
+        if self.focus not in self.drafts.boards and self.bay.drafts.entries:
+            self.bay.focus = max(self.bay.drafts.entries)
+            self.visit(3)
+
     def restart(self):
         """Require a second press before replacing an unfinished build."""
         if not self.confirm_restart:

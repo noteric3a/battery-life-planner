@@ -138,7 +138,7 @@ If the Logic board cannot open a saved build, it keeps the original file untouch
 
 Choose **Campaign → Meter Bay**. The first lab is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
-Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. Each lab keeps its own probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. Finishing a lab clears only that attempt.
+Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. On launch, Campaign can focus an unfinished Meter Bay lab. A saved circuit build takes priority. Each lab keeps its own probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. Finishing a lab clears only that attempt.
 
 Yellow pulses show current in a complete circuit. With the supply off, a resistance measurement sends a small test current from the meter, shown in cyan. The animation is slowed down for clarity. Read the oscilloscope for actual timing.
 

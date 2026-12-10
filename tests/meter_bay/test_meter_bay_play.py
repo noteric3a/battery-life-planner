@@ -324,6 +324,35 @@ class MeterBayPlay(unittest.TestCase):
             self.click(LOG_OR_NEXT)
             self.assertEqual(s.history, ["2.50 mA"])
 
+    def test_campaign_returns_to_an_unfinished_lab_after_home_or_relaunch(self):
+        """Keep the chosen lab in view and restore its probe when the player resumes."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            self.click(point(pad("+")))
+            self.assertIn(1, bay.drafts.entries)
+            self.click((64, 38))
+            self.click((1195, 34))
+            self.assertEqual(self.app.view, "home")
+            self.click((310, 584))
+            self.assertEqual((self.game.mode, self.game.world, bay.focus), ("map", 3, 1))
+
+            self.app = Workbench(self.surface, self.catalog, Path(directory))
+            self.app.launch()
+            self.game = self.app.campaign
+            bay = self.game.bay
+            self.assertEqual((self.app.view, self.game.mode, self.game.world, bay.focus), ("island", "map", 3, 1))
+            self.click(STOPS[1])
+            self.assertEqual((bay.session.red, bay.session.black), (pad("+"), None))
+
+            self.game.begin(0)
+            self.game.place_all()
+            self.game.drafts.save(self.game)
+            self.app = Workbench(self.surface, self.catalog, Path(directory))
+            self.app.launch()
+            self.assertEqual((self.app.campaign.world, self.app.campaign.focus), (0, 0))
+            self.assertIn(1, self.app.campaign.bay.drafts.entries)
+
     def test_resume_two_labs_after_switching_and_reopening(self):
         """Restore each lab's independent probe setup across navigation and relaunch."""
         with tempfile.TemporaryDirectory() as directory:
