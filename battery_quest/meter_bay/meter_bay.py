@@ -148,6 +148,8 @@ class MeterBay:
         self.indication = None
         if s.logged or s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
             return
+        if s.setup_correction():
+            return
         reading = s.read()
         if reading.fault_tip:
             suspect = s.red if reading.fault_tip == "red" else s.black
@@ -368,6 +370,8 @@ class MeterBay:
                 text = "Trace is frozen. I can log it right here. Press Resume if you need to adjust the scope."
         if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
             text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
+        elif correction := s.setup_correction():
+            text, color = correction, GOLD
         elif reading and reading.error:
             text, color = reading.error, GOLD
         elif s.previous and (
