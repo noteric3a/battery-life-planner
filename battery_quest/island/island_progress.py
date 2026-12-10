@@ -40,3 +40,12 @@ def retry_save(game):
         game.pending_wins.clear()
     drafts.flush()
     game.save_error = "Score saved. Could not clear the old draft." if drafts.error else ""
+
+
+def retry_progress_save(game):
+    """Retry failed progress writes and report whether the work is saved."""
+    if game.save_error:
+        retry_save(game)
+    elif game.drafts.error:
+        game.drafts.flush()
+    return not (game.save_error or game.drafts.error)
