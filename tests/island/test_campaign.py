@@ -1295,6 +1295,29 @@ class CampaignChecks(unittest.TestCase):
         self.app.draw()
         self.assertEqual(self.surface.get_at((401, 282)), background)
 
+    def test_working_circuit_offers_task_help_without_spending_stars(self):
+        """Give the current task its own guide visit once the wiring passes."""
+        g = self.g
+        g.begin(8)
+        self.click((1100, 483))
+        self.assertEqual(g.hints, 1)
+        self.dismiss_hint()
+
+        self.place_wires(8)
+        self.check_circuit()
+        self.assertIsNotNone(g.trial)
+        self.assertFalse(g.circuit.error)
+        before = g.snapshot(), g.bits.copy(), g.hints, g.stage
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
+            self.app.draw()
+        self.assertIn("Task help   •   Free", [call.args[1] for call in buttons.call_args_list])
+        self.click((1100, 483))
+        self.assertEqual(g.hint_visit.lines, (g.trial[1],))
+        self.dismiss_hint()
+        self.assertEqual((g.snapshot(), g.bits, g.hints, g.stage), before)
+        self.demonstrate()
+        self.assertTrue(g.ready)
+
     def test_multi_page_hints_auto_advance_then_walk_off(self):
         """All four lighthouse pages belong to one visit and one paid hint."""
         g = self.g

@@ -1229,7 +1229,11 @@ class Campaign(BoardEditor):
             stars(c, 1008, 439, 13, self.rating if self.ready else 3 - self.hints)
             count = len(self.wires)
             c.text(f"{count} wire" + ("" if count == 1 else "s") + " placed", 1065, 429, 15)
-            if self.hints < 2:
+            task = self.trial
+            if task and not self.circuit.error and not self.circuit.bare_leds:
+                task_help = partial(self.show_hint, "Next task", (task[1],))
+                c.button((956, 465, 290, 36), "Task help   •   Free", task_help)
+            elif self.hints < 2:
                 c.button((956, 465, 290, 36), "Ask for a hint   •   −1 star", self.hint, GOLD, INK)
             elif self.level.networks and not is_lab(self.number):
                 c.button((956, 465, 290, 36), "View schematic", self.open_reference)
