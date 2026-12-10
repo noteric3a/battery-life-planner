@@ -3758,6 +3758,36 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.tips, tips)
         self.assertEqual(s.manual_reading, "5.00 V")
 
+    def test_unplaced_inputs_wait_for_their_buttons_before_accepting_clicks(self):
+        """Preview the table without setting signals on buttons still in the tray."""
+        g = self.g
+        g.begin(8)
+        self.assertFalse(g.inputs_placed)
+        self.click((983, 532))
+        self.assertEqual(g.bits, {"A": 0, "B": 0})
+
+        self.click((1094, 606))
+        self.click((600, 500))
+        self.assertEqual(g.mode, "table")
+        self.assertEqual(g.bits, {"A": 0, "B": 0})
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+
+        self.click((1171, 44))
+        self.assertTrue(g.inputs_placed)
+        self.click((983, 532))
+        self.assertEqual(g.bits, {"A": 1, "B": 0})
+        self.click((1094, 606))
+        self.click((600, 500))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.bits, {"A": 1, "B": 1})
+        self.assertFalse(g.wires)
+        self.assertEqual(g.stage, 0)
+
+        self.click(island_board.body(g, 0).center, 3)
+        self.assertFalse(g.inputs_placed)
+        self.press_before_redraw((983, 532))
+        self.assertEqual(g.bits, {"A": 1, "B": 1})
+
     def test_trying_a_truth_table_row_is_one_input_change_and_keeps_the_board(self):
         """Apply a truth-table row as one action without disturbing the wiring."""
         g = self.g

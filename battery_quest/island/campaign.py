@@ -615,8 +615,15 @@ class Campaign(BoardEditor):
             return None
         return self.circuit.rows[int("".join(map(str, self.bits.values())), 2)]
 
+    @property
+    def inputs_placed(self):
+        """A truth-table row can drive the board once its input parts are present."""
+        return all(pin in self.pins for pin in self.bits if not pin.startswith("Q"))
+
     def toggle(self, pin):
         """Flip a live input without recording a task."""
+        if pin not in self.pins:
+            return
         self.bits[pin] ^= 1
         self.inputs_changed()
 
@@ -629,7 +636,7 @@ class Campaign(BoardEditor):
     def try_inputs(self, pattern):
         """Apply a truth-table pattern without changing clocked memory."""
         # Apply the whole row at once. The player can check this setup from the board.
-        if self.mode != "table" or "Q0" in self.bits:
+        if self.mode != "table" or "Q0" in self.bits or not self.inputs_placed:
             return
         self.bits.update(zip(self.bits, map(int, pattern), strict=True))
         self.return_to_board()
@@ -1293,7 +1300,10 @@ class Campaign(BoardEditor):
             elif self.circuit.bare_leds:
                 text, color = "Add a series resistor at " + min(self.circuit.bare_leds) + ".", RED
             elif self.installing:
-                text = "Place the parts to test inputs."
+                text = (
+                    "Place remaining parts to see outputs." if self.inputs_placed
+                    else "Place the buttons to use these inputs."
+                )
             elif "?" in row.actual:
                 text = "No signal yet. Check the wiring."
             elif self.circuit.error and all(r.passed for r in self.circuit.rows):
