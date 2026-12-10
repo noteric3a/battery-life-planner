@@ -6,7 +6,7 @@ from itertools import pairwise
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, strip, valid_hole
+from battery_quest.common.wiring import ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip, valid_hole
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
 from battery_quest.island.island_circuit import RESISTOR_SPAN, SLOTS, bay, is_vertical, module_holes, placement
 from battery_quest.island.island_flow import PART_TIME
@@ -24,6 +24,7 @@ from battery_quest.island.island_pulse import (
     pulse,
     resistor_body,
 )
+from battery_quest.island.island_wire_layout import WireLayout
 from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, route, xy
 
 BOARD = pg.Rect(18, 162, 905, 446)
@@ -283,7 +284,7 @@ def address(h):
 
 
 @lru_cache(maxsize=512)
-def arch(a, b):
+def arch(a, b, *, mirrored=False):
     """Vary the loop height with span so branches stay visible."""
     x, y = a
     dx, dy = b[0] - x, b[1] - y
@@ -293,6 +294,8 @@ def arch(a, b):
         bend_x = 22 if x < 470 else -22
     else:
         bend_y = rise if y + b[1] > 770 else -rise
+    if mirrored:
+        bend_x, bend_y = -bend_x, -bend_y
     pts = []
     for i in range(25):
         t = i / 24
@@ -300,31 +303,78 @@ def arch(a, b):
         px = x + t * dx + f * bend_x
         py = y + t * dy + f * bend_y
         pts.append((round(px), round(max(173, min(598, py)))))
-    return pts
+    return tuple(pts)
 
 
-def wire_path(wire, page):
-    """Route a local jumper or draw a short lead to an off-page destination."""
-    a, b = wire
-    if a[1] == b[1]:
-        return arch(point(a), point(b))
-    here = a if a[1] == page else b
-    x, y = point(here)
-    # Point away from the part body, keeping the destination inside the board.
+def wire_layout(modules, placements, page):
+    """Select this board's footprint cache using the current installed parts."""
+    return _wire_layout(tuple(
+        (module, bay(slot))
+        for module, slot in zip(modules, placements, strict=True)
+        if on_page(slot, page)
+    ))
+
+
+@lru_cache(maxsize=96)
+def _wire_layout(parts):
+    """Reuse the part boundaries until a component is moved, rotated or removed."""
+    rectangles = [rect for module, slot in parts for rect in footprint(module, slot)]
+    return WireLayout(BOARD, rectangles)
+
+
+def wire_stub(start, layout):
+    """Find an exposed spot for the badge of a jumper to another board."""
+    x, y = start
     direction = 1 if BOARD.centery < y < BOARD.bottom - 39 or y < BOARD.top + 39 else -1
-    return [(x, y), (x + 12, y + direction * 12), (x + 12, y + direction * 27)]
+    default = (start, (x + 12, y + direction * 12), (x + 12, y + direction * 27))
+    if layout is None or (layout.badge_fits(default[-1]) and layout.clear(default)):
+        return default
+    for length in (27, 39, 53):
+        for dx, dy in (
+            (12, direction * length), (-12, direction * length),
+            (12, -direction * length), (-12, -direction * length),
+            (length, direction * 12), (-length, direction * 12),
+        ):
+            end = (x + dx, y + dy)
+            if layout.badge_fits(end) and layout.straight_clear(start, end):
+                return start, end
+    return default
 
 
-def badge_at(wire, page, pos):
-    """Check whether the pointer touches a jumper's off-page link marker."""
+@lru_cache(maxsize=4096)
+def wire_path(wire, page, layout=None):
+    """Keep the usual arc or detour around a part when the arc is covered."""
+    a, b = wire
+    if a[1] != b[1]:
+        return wire_stub(point(a if a[1] == page else b), layout)
+    start, end = point(a), point(b)
+    original = arch(start, end)
+    if layout is None or layout.clear(original):
+        return original
+    flipped = arch(start, end, mirrored=True)
+    if layout.clear(flipped):
+        return flipped
+    return layout.detour(start, end) or original
+
+
+def badge_at(game, wire, pos, path=None):
+    """Check the same on-screen badge location used to draw the off-page link."""
     if wire[0][1] == wire[1][1]:
         return False
-    return pg.Vector2(pos).distance_squared_to(wire_path(wire, page)[-1]) <= 9**2
+    if path is None:
+        layout = wire_layout(game.level.modules, game.slots, game.page)
+        path = wire_path(wire, game.page, layout)
+    return pg.Vector2(pos).distance_squared_to(path[-1]) <= 9**2
 
 
 def paths(game, hovered=None):
     """Keep drawing and picking in the same order, including shared badges."""
-    visible = {w: wire_path(w, game.page) for w in game.wires if game.page in (w[0][1], w[1][1])}
+    layout = wire_layout(game.level.modules, game.slots, game.page)
+    visible = {
+        wire: wire_path(wire, game.page, layout)
+        for wire in game.wires
+        if game.page in (wire[0][1], wire[1][1])
+    }
     for wire in (hovered, game.selected, game.wire_marker):
         if wire in visible:
             visible[wire] = visible.pop(wire)
@@ -336,7 +386,7 @@ def wire_at(game, pos):
     visible = paths(game)
     for w in reversed(visible):
         path = visible[w]
-        if badge_at(w, game.page, pos) or any(near_segment(pos, a, b) for a, b in pairwise(path)):
+        if badge_at(game, w, pos, path) or any(near_segment(pos, a, b) for a, b in pairwise(path)):
             return w
     return None
 
@@ -448,6 +498,12 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     if g.mode == "flow":
         draw_strip_flow(g, point)
     draw_wires(g, hovered_wire, traced)
+    if g.start and g.start[1] == page and BOARD.collidepoint(g.pointer) and hover != g.start:
+        preview = route(point(g.start), g.pointer)
+        if hover:
+            layout = wire_layout(g.level.modules, g.slots, page)
+            preview = wire_path(normalized_wire(g.start, hover), page, layout)
+        pg.draw.lines(screen, WIRE_COLORS.get(g.ink, INK), False, preview, 3)
     if hover and hover not in g.pins.values():
         pg.draw.circle(screen, "#159a84", point(hover), 9, 3)
     hovered_part = part_at(g, g.pointer) if g.mode == "play" else None
@@ -520,8 +576,6 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         center(c, pin, pt, 14, INK)
     if g.start and g.start[1] == page:
         pg.draw.circle(screen, "#e79012", point(g.start), 15, 3)
-        if BOARD.collidepoint(g.pointer) and hover != g.start:
-            pg.draw.lines(screen, WIRE_COLORS.get(g.ink, INK), False, route(point(g.start), g.pointer), 3)
     for tip, color, direction, sign in zip(g.tips or (), ("#c33731", "#202536"), (-1, 1), ("+", "−")):
         if tip[1] != page:
             continue
