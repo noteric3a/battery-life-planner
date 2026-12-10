@@ -429,6 +429,11 @@ class Campaign(BoardEditor):
         self.update()
         self.restore_tips(probes)
 
+    @property
+    def installing(self):
+        """Leave the optional spare in the library until it is selected."""
+        return any(slot is None and not m.optional for m, slot in zip(self.level.modules, self.slots))
+
     def place_all(self):
         """Fill open space without silently joining the player's existing terminals."""
         if not self.installing:
@@ -438,10 +443,9 @@ class Campaign(BoardEditor):
         used = {strip(h) for h in self.pins.values()}
         used.update(strip(h) for wire in self.wires for h in wire)
         presets = [self.page * SLOTS + j for j in (1, 4, 7, 10, 2, 9, 0, 5, 6, 11, 3, 8)]
-        for i, slot in enumerate(self.slots):
-            if slot is not None:
+        for i, part in enumerate(self.level.modules):
+            if self.slots[i] is not None or part.optional:
                 continue
-            part = self.level.modules[i]
             for candidate in chain(presets, board.positions(part, self.page)):
                 contacts = {strip(h) for h in module_holes(part, candidate)}
                 if used.isdisjoint(contacts) and self.available(i, candidate):
@@ -462,6 +466,14 @@ class Campaign(BoardEditor):
         self.slots[i] = None
         self.update()
         self.message = "Part returned to the library. Jumpers stay in their holes."
+
+    def place_in_view(self, slot):
+        """Select the next unused copy once a new part lands on the board."""
+        i = self.moving
+        from_library = self.slots[i] is None
+        super().place_in_view(slot)
+        if from_library and self.moving is None:
+            self.moving = next((j for j in board.card_members(self, i) if self.slots[j] is None), None)
 
     def relocate(self, slot):
         """Check the entire footprint before placing or moving the selected part."""
@@ -766,10 +778,14 @@ class Campaign(BoardEditor):
             and event.button in (1, 3)
             and (i := board.card_at(self, event.pos)) is not None
         ):
-            if event.button == 3:
-                self.put_back(i)
-            else:
-                self.pick_part(i)
+            copies = board.card_members(self, i)
+            if len(copies) == 1:
+                if event.button == 3:
+                    self.put_back(i)
+                else:
+                    self.pick_part(i)
+            elif event.button == 1 and (part := next((j for j in copies if self.slots[j] is None), None)) is not None:
+                self.pick_part(part)
         elif self.mode == "play" and board.BOARD.collidepoint(event.pos) and event.button in (1, 3):
             self.handle_board(self.pointer, event.button, getattr(event, "mod", None))
         elif event.button == 1:
@@ -1089,7 +1105,7 @@ class Campaign(BoardEditor):
             draw_scope(self)
         self.view.draw(c.screen)
         if self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
-            image = board.icon(self, self.level.modules[self.moving], 2)
+            image = board.icon(self, self.level.modules[self.moving], 2, vertical=self.vertical_placement)
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode == "play" and self.indication:
             target, since, _ = self.indication

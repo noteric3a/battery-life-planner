@@ -154,7 +154,7 @@ def solve(circuit, probe, sources):
 
 def dc_sources(circuit, levels):
     """Rails, buttons and resolved gate outputs drive the trainer at 0 or 5 V."""
-    return {circuit.nodes[p]: (5 * value, 0) for p, value in levels.items()}
+    return {node: (5 * levels[pin], 0) for node, pin in circuit.sources.items() if pin in levels}
 
 
 def led_branches(circuit, sources):
