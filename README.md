@@ -16,6 +16,8 @@ On this Mac, double-click **Run Planner.command** after setup. On Windows, use `
 
 On a first launch, choose **Campaign**, **Sandbox**, or **Characters**. Campaign opens to the island map automatically on later launches. Select **Home** on the map to switch modes. **Characters** introduces each world's guide and what they teach.
 
+Use the gear next to **Home** on the campaign map to turn on **Reduced motion** before starting a level.
+
 ## Signal Island
 
 Choose **Campaign** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.

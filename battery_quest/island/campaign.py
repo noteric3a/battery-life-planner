@@ -1000,7 +1000,7 @@ class Campaign(BoardEditor):
         score, total = (self.bay.best, self.bay.total) if self.world == 3 else (self.best, TOTAL_STARS)
         star(c.screen, 1067, 34, 11, 1)
         center(c, f"{sum(score.values()):g} / {total}", (1122, 34), 15)
-        c.button((1172, 14, 85, 40), "Home", self.home)
+        c.button((1168, 14, 57, 40), "Home", self.home)
         if self.world == 3:
             self.bay.draw_map()
             return
