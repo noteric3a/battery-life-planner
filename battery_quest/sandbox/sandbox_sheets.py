@@ -8,7 +8,7 @@ from battery_quest.common.console import INK, MINT, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_guide import PAPER, PRINT, RUBY, RULE, TINT
-from battery_quest.island.island_parts import pixel_part
+from battery_quest.island.island_parts import draw_live_part, pixel_part
 from battery_quest.island.island_pulse import YELLOW, pulse, resistor_body
 from battery_quest.island.island_scenery import LAGOON, PIER, seascape
 from battery_quest.island.island_signals import bit_color, signal_path
@@ -192,8 +192,7 @@ def _navigation(g, demo):
 
 def _device(c, key, x, y, on, caption):
     """Draw a labeled component in its current demonstration state."""
-    sprite = pixel_part(CATALOG[key], (on,), 2)
-    c.screen.blit(sprite, sprite.get_rect(center=(x, y)))
+    draw_live_part(c, CATALOG[key], (x, y), (on,))
     center(c, caption, (x, y - 40), 16, WHITE)
 
 

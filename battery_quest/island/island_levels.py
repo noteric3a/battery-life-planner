@@ -8,6 +8,7 @@ from itertools import pairwise, permutations, product
 from battery_quest.planner.breadboard import load_catalog
 
 CATALOG = load_catalog()
+BOOT_CAMP = 15
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,12 @@ class Module:
     pins: tuple
     op: str = ""  # For a logic block, the last contact is the output.
     product: str = ""
+    optional: bool = False
+
+    @property
+    def is_controller(self):
+        """Select the controller board for either built-in program."""
+        return self.op in ("COPY", "MASK")
 
     @property
     def is_chip(self):
@@ -78,7 +85,8 @@ class Lesson:
         if self.networks:
             return min(sum(len(group) - 1 for group in nets) for nets in self.networks)
         # Each LED/resistor pair has one undriven intermediate junction.
-        return len(self.pins) - len(self.drivers) - sum(m.led for m in self.modules)
+        spare_pins = sum(len(m.pins) for m in self.modules if m.optional)
+        return len(self.pins) - spare_pins - len(self.drivers) - sum(m.led for m in self.modules)
 
 
 def passive(title, goal, dialogue, hint1, hint2, modules, plans, reversible=()):
@@ -114,9 +122,9 @@ def led(pins, green=False):
     return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product)
 
 
-def resistance(pins, ohms=330):
+def resistance(pins, ohms=330, *, optional=False):
     """Create a two-terminal resistor with the requested catalog value in ohms."""
-    return Module(f"{ohms} Ω", tuple(pins.split()), product=f"{ohms:,} Ω resistor")
+    return Module(f"{ohms} Ω", tuple(pins.split()), product=f"{ohms:,} Ω resistor", optional=optional)
 
 
 diode = led("A K")
@@ -337,9 +345,10 @@ LESSONS = (
     ),
     digital(
         "Boot camp",
-        "Power the microcontroller and make its output E mirror A on the beacon.",
-        "I connect V and G to run the controller. Then A has a separate entrance at I, and I take its copy from E.",
-        "I’d like the supply pair at V and G before the cue. Bring A to I, then observe what E sends.",
+        "Power the Arduino Nano and make its output E mirror A on the beacon.",
+        "I connect 5V (V) and GND (G) to run the Nano. Then A has a separate entrance at D2 (I), and "
+        "I take its copy from D4 (E).",
+        "I’d like the supply pair at 5V and GND before the cue. Bring A to D2 (I), then observe what D4 (E) sends.",
         "Wire + to V, − to G and A to I. Connect E to L, K to R1 and R2 to −.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
         "A",

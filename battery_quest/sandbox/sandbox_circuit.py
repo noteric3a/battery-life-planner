@@ -307,8 +307,8 @@ class SandboxCircuit(Circuit):
             return "Could not resolve this circuit. Try one LED branch at a time."
         for gate in self.blocks:
             for pin in gate.pins[:-1]:
-                if self.nodes[pin] not in self.sources:
-                    return self.pin_error(
+                if self.signal_source(self.nodes[pin]) is None:
+                    return self.input_error(
                         pin, f"Connect {gate.label} input {pin} to a button, rail or output."
                     )
         for gate in self.blocks:
