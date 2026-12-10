@@ -258,25 +258,37 @@ class BoardEditor:
             self.alert = False
             self.message = ""
             self.indication = None
+            if self.drag is None and self.view.pan_button is None:
+                self.show_landing_slot(include_pins=True)
+                self.pointer = self.view.pointer()
 
-    def show_landing_slot(self, swaps=()):
-        """At rail-level zoom a library card can otherwise have no visible target."""
+    def show_landing_slot(self, swaps=(), *, include_pins=False):
+        """Reveal a possible drop when the zoom hides every available spot."""
         crop = self.view.crop
         if crop == board.BOARD:
             return
         choices = [board.body(self, i) for i in swaps]
         if any(crop.contains(rect) for rect in choices):
             return
+        across_trench = []
         part = self.placement_part(self.moving)
         for slot in board.positions(part, self.page, vertical=self.vertical_placement):
+            if slot in self.slots or not self.available(self.moving, slot):
+                continue
             rect = board.block(slot)
-            if slot not in self.slots and self.available(self.moving, slot):
-                if crop.contains(rect):
-                    return
-                choices.append(rect)
+            if include_pins:
+                rect.unionall_ip(board.footprint(part, board.bay(slot)))
+            if crop.contains(rect):
+                return
+            choices.append(rect)
+            if include_pins and self.vertical_placement:
+                a, b = board.module_holes(part, slot)
+                if strip(a) != strip(b):
+                    across_trench.append(rect)
         if choices:
             center = pg.Vector2(crop.center)
-            self.view.reveal_area(min(choices, key=lambda rect: center.distance_squared_to(rect.center)))
+            closest = min(across_trench or choices, key=lambda rect: center.distance_squared_to(rect.center))
+            self.view.reveal_area(closest)
 
     def place_in_view(self, slot):
         """Move the component and update the pointer after adjusting the view."""
