@@ -714,7 +714,7 @@ class Campaign(BoardEditor):
             self.mode = self.sheet_return
         elif self.mode == "table":
             self.mode = "play"
-            if self.circuit.error:
+            if self.circuit.error or self.circuit.bare_leds:
                 self.show_fault()
         elif self.mode in ("schematic", "lesson", "lab", "controls"):
             self.mode = "play"
@@ -1257,7 +1257,7 @@ class Campaign(BoardEditor):
             row = self.live
             color = FOAM
             if self.circuit.short:
-                text, color = "Separate the shorted outputs.", RED
+                text, color = "Short detected. Use Check circuit.", RED
             elif self.circuit.bare_leds:
                 text, color = "Add a series resistor at " + min(self.circuit.bare_leds) + ".", RED
             elif self.installing:

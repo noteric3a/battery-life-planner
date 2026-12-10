@@ -196,7 +196,7 @@ class BoardEditor:
         self.alert = True
         wire = self.circuit.fault_wire
         if wire:
-            advice = "Follow the outlined wire. You can remove it and use Undo to put it back."
+            advice = "Choose Remove marked wire below the board. Undo puts it back."
         elif self.circuit.short and "switch" not in self.circuit.short.lower():
             advice = "These outputs share a strip. Move one part to a different column."
         elif self.circuit.short:
