@@ -8,7 +8,8 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.island.island_art import FOAM, center
 
-PANEL = pg.Rect(938, 78, 324, 501)
+PANEL = pg.Rect(938, 18, 324, 561)
+POWER_SWITCH = pg.Rect(959, 94, 46, 34)
 DARK, FACE, GRIP = "#08182b", "#1b334a", "#34526b"
 LCD, LCD_INK = "#c6e5b5", "#18392f"
 MODES = {"V": "DC voltage", "Ω": "Resistance", "mA": "DC current"}
@@ -26,11 +27,12 @@ def shell(c, scope, unlocked, select_mode):
         c.box(r.inflate(0, -2 * edge), color)
         c.box(r.inflate(-edge, -edge), color)
     for x in (941, 1249):
-        for y in (102, 508):
+        for y in (42, 508):
             c.box((x, y, 10, 48), shadow)
             for i in range(5):
                 c.box((x, y + 4 + i * 9, 10, 4), trim)
-    c.text("OSCILLOSCOPE" if scope else "MULTIMETER", 959, 104, 16, WHITE, True)
+    c.text("OSCILLOSCOPE" if scope else "MULTIMETER", 959, 49, 16, WHITE, True)
+    c.box((959, 77, 281, 2), GRIP)
     if unlocked:
         c.button(
             (1160, 95, 80, 32),
@@ -42,6 +44,27 @@ def shell(c, scope, unlocked, select_mode):
     else:
         for i in range(5):
             c.box((1168 + 14 * i, 106, 8, 12), DARK)
+
+
+def power_switch(c, powered, action, pointer):
+    """Draw an icon-only supply switch with a readable hover state."""
+    face = POWER_SWITCH
+    fill, ink = (MINT, INK) if powered else (GRIP, WHITE)
+    if action is None:
+        fill, ink = DARK, MINT if powered else FOAM
+        c.box(face, fill, GRIP)
+    else:
+        c.button(face, "", action, fill)
+        face = c.button_face(face)
+    x, y = face.center
+    pg.draw.circle(c.screen, ink, (x, y + 2), 9, 2)
+    c.box((x - 4, y - 10, 9, 7), fill)
+    c.box((x - 1, y - 11, 3, 12), ink)
+    if POWER_SWITCH.collidepoint(pointer):
+        state = "on" if powered else "off"
+        label = f"Supply {state}" + (" · locked" if action is None else "")
+        c.box((1011, 95, 143, 32), DARK)
+        center(c, label, (1082, 111), 15, FOAM)
 
 
 # Seven segment LCD. Segment letters start at the top edge and go clockwise, then across.
@@ -289,6 +312,7 @@ def draw_instrument(
     scale,
     frozen,
     select_mode,
+    toggle_power,
     cycle_scale,
     toggle_freeze,
     logged,
@@ -297,6 +321,7 @@ def draw_instrument(
     """Render one tool. The bench owns probe positions, power and the measured value."""
     scope = mode == "Scope"
     shell(c, scope, scope_unlocked and not logged, select_mode)
+    power_switch(c, powered, None if logged else toggle_power, pointer)
     if scope:
         oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logged, pointer)
     else:
