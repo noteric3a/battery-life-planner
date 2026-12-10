@@ -109,6 +109,8 @@ class Workbench:
         self.preview_error = ""
         self.save_path = output_dir / "breadboard.json"
         self.running = True
+        self.quit_open = False
+        self.quit_error = ""
         self.board = Board()
         self.board.wiring = Wiring()
         pack = BATTERIES["Adafruit #328"]
@@ -279,6 +281,36 @@ class Workbench:
             "Discard edits",
         )
 
+    def request_quit(self):
+        """Protect active Sandbox edits when the window is closed."""
+        if self.quit_open:
+            return
+        in_sandbox = self.view in ("editor", "graph", "batteries", "feeds") or (
+            self.view == "island" and self.campaign.sandbox_return is not None
+        )
+        if in_sandbox and self.design() != self.clean_design:
+            self.quit_open = True
+            self.canvas.targets.clear()
+        else:
+            self.quit()
+
+    def cancel_quit(self):
+        """Return to the current view without changing its board or tools."""
+        self.quit_open = False
+        self.quit_error = ""
+        self.canvas.targets.clear()
+
+    def save_and_quit(self):
+        """Close only after the Sandbox board reaches disk."""
+        if self.save():
+            self.quit()
+        else:
+            self.quit_error = "Could not save the board. Your edits are still here."
+
+    def quit(self):
+        """End the application loop."""
+        self.running = False
+
     def restore(self):
         """Load a saved board and restore its battery and target."""
         try:
@@ -293,13 +325,15 @@ class Workbench:
             self.notice = f"Could not open saved board: {error}"
 
     def save(self):
-        """Write the design and record the clean state on success."""
+        """Write the design, record the clean state and report success."""
         try:
             save_board(self.save_path, self.board, self.supply, self.target)
             self.clean_design = deepcopy(self.design())
             self.notice = f"Saved {self.save_path.parent.name}/breadboard.json."
         except (ValueError, OSError) as error:
             self.notice = f"Could not save board: {error}"
+            return False
+        return True
 
     def place_part(self, name):
         """Create a socket using the catalog profile when available."""
@@ -898,7 +932,30 @@ class Workbench:
                 lambda n: setattr(self, "breakdown_page", n),
             )
 
+    def draw_quit_prompt(self):
+        """Show an explicit save or discard choice over the active view."""
+        c = self.canvas
+        shade = pg.Surface(SIZE, pg.SRCALPHA)
+        shade.fill((4, 12, 21, 175))
+        c.screen.blit(shade, (0, 0))
+        c.targets.clear()
+        c.box((349, 301, 582, 182), PANEL, LINE)
+        c.text("Save before quitting?", 375, 328, 19, WHITE, True)
+        c.text(
+            self.quit_error or "Your Sandbox board has unsaved changes.",
+            375, 365, 16, RED if self.quit_error else MUTED, width=530,
+        )
+        c.button((375, 413, 145, 42), "Keep editing", self.cancel_quit)
+        c.button((534, 413, 184, 42), "Quit without saving", self.quit)
+        c.button((732, 413, 173, 42), "Save and quit", self.save_and_quit, MINT, INK)
+
     def draw(self):
+        """Render the active view and keep the quit prompt above it."""
+        self.draw_view()
+        if self.quit_open:
+            self.draw_quit_prompt()
+
+    def draw_view(self):
         """Render the active application view and its overlays."""
         c = self.canvas
         if self.view == "island":
@@ -971,7 +1028,18 @@ class Workbench:
 
     def event(self, event):
         """Dispatch window, dialog and application events to the active view."""
-        if self.view == "island" and event.type != pg.QUIT:
+        if not self.running:
+            return
+        if event.type == pg.QUIT:
+            self.request_quit()
+            return
+        if self.quit_open:
+            if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                self.cancel_quit()
+            elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                self.canvas.hit(event.pos)
+            return
+        if self.view == "island":
             self.campaign.event(event)
             return
         modal = self.dialogs.open
@@ -983,9 +1051,6 @@ class Workbench:
         if event.type == gui.UI_BUTTON_PRESSED:
             self.canvas.press(event.ui_element.get_abs_rect().center)
         self.dialogs.event(event)
-        if event.type == pg.QUIT:
-            self.running = False
-            return
         if modal or self.dialogs.open:
             return
         if self.edits.menu:

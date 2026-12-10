@@ -107,3 +107,49 @@ class LauncherChecks(unittest.TestCase):
         self.assertEqual(self.app.design(), original)
         self.click(883, 607)
         self.assertEqual(self.app.view, "graph")
+
+    def test_quitting_from_runtime_results_protects_an_unsaved_board(self):
+        """Keep the circuit after canceling or a failed save, then reopen the saved copy."""
+        self.click(640, 584)
+        self.app.try_xor()
+        expected = self.app.design()
+        quit_event = pg.event.Event(pg.QUIT)
+        self.app.event(quit_event)
+        self.click(1200, 130)  # The Home button behind the prompt must not fire.
+        self.assertTrue(self.app.quit_open)
+        self.assertEqual(self.app.view, "editor")
+        self.click(450, 434)
+        self.assertFalse(self.app.quit_open)
+
+        self.click(883, 607)
+        self.assertEqual(self.app.view, "graph")
+        self.app.event(quit_event)
+        self.app.event(quit_event)
+        with patch("battery_quest.workbench.game.save_board", side_effect=OSError):
+            self.click(819, 434)
+        self.assertTrue(self.app.running and self.app.quit_open)
+        self.assertIn("Could not save", self.app.quit_error)
+        self.assertEqual(self.app.design(), expected)
+        self.click(819, 434)
+        self.assertFalse(self.app.running)
+        self.app = self.workbench()
+        self.click(640, 584)
+        self.assertEqual(self.app.design(), expected)
+
+    def test_quitting_through_logic_board_protects_the_open_sandbox_project(self):
+        """Let players explicitly discard edits to the active manual board."""
+        self.click(640, 584)
+        self.click(494, 133)
+        saved = self.app.save_path.read_bytes()
+        self.app.try_xor()
+        self.click(202, 134)
+        self.assertEqual((self.app.view, self.app.campaign.mode), ("island", "sandbox"))
+        self.app.event(pg.event.Event(pg.QUIT))
+        self.assertTrue(self.app.running and self.app.quit_open)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+        self.assertFalse(self.app.quit_open)
+        self.assertTrue(self.app.board)
+        self.app.event(pg.event.Event(pg.QUIT))
+        self.click(622, 434)
+        self.assertFalse(self.app.running)
+        self.assertEqual(self.app.save_path.read_bytes(), saved)

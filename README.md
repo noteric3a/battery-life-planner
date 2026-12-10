@@ -98,7 +98,7 @@ The trainer uses ideal sources, a high-impedance meter and a simplified voltage 
 
 ### Sandbox
 
-Choose **Sandbox** from Home or the Campaign map. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit.
+Choose **Sandbox** from Home or the Campaign map. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit. If you close the game with edits pending, choose **Save and quit**, **Keep editing** or **Quit without saving**.
 
 #### Logic board
 
