@@ -33,126 +33,128 @@ LESSON_NEXT = pg.Rect(975, 621, 162, 49)
 TOPICS = (
     (
         "Breadboard strips",
-        "I’ll show you the metal clips under my board. Each group of five holes in a numbered column shares one "
-        "clip. I use a jumper when I want to join separate clips, like the ones across the center gap.",
+        "Come look under my deck, crew. Each group of five holes in a column shares a metal clip. I run a jumper "
+        "across the center gap when I need those two clips to share a signal.",
         "Pick a hole, then bridge the gap. Which holes join it?",
     ),
     (
         "LED polarity",
-        "I check which way my LED faces before I set sail. Current enters at the anode (A) and leaves at the "
-        "cathode (K). I put a resistor anywhere along that same path to limit the current.",
+        "Cast off at the anode (A), through the LED, and out at the cathode (K). I keep a resistor anywhere "
+        "along that same route so my lamp gets a manageable current.",
         "Reverse the LED in this protected circuit. Does it still light?",
     ),
     (
         "Limiting current",
-        "I keep my lamp’s current in check with a resistor. To find the current in amps, I divide the voltage "
-        "across that resistor by its resistance in ohms. In series I get that same current through the LED.",
+        "I keep the lamp shipshape with a resistor in the loop. Take the volts across that resistor, divide by "
+        "its ohms, and there’s my current in amps. The same current sails through the LED.",
         "The resistors share 3.2 V. Start with 100 Ω and add 220 Ω in series. What happens to the current?",
     ),
     (
         "Switches in series",
-        "I can stop the whole loop with one switch. When I close it, current has a route through. When I open "
-        "it, I leave a gap that stops the current everywhere in the loop.",
+        "I can stop the whole loop with one click. Close the switch and we have a way through. Open it and the "
+        "current comes to a halt all the way around.",
         "Click the switch in the loop to open it. Click again to close it.",
     ),
     (
         "Parallel branches",
-        "I give each buoy its own route across the supply. Each parallel branch gets the full voltage. If I open "
-        "one branch, I can still steer by the light on the other.",
+        "I run one line to each buoy, and each branch gets the full supply voltage. Open one branch, give the "
+        "other a look, and I’ll still have a light to steer by.",
         "Click the top switch. What happens to the other lamp?",
     ),
     (
         "Voltage dividers",
-        "I need half the supply for my tide gauge. With two resistors in series, each takes a share of the "
-        "voltage. When their resistances are equal, I read half the supply across the bottom one.",
+        "Half tide, crew. I share the supply voltage between two resistors in series. Give me equal resistors "
+        "and I’ll read half the supply across the lower one.",
         "1 kΩ means 1,000 ohms. Try 2 kΩ on the bottom.",
     ),
     (
         "Parallel resistance",
-        "I like a second route through the reef. Adding a parallel path lowers the total resistance. With two "
-        "equal resistors, I get half the resistance of either one alone.",
+        "I can give current another way through the reef. Run two equal resistors in parallel and I get half the "
+        "resistance of either one alone.",
         "Add a second path. Watch the combined resistance change.",
     ),
     (
         "The NOT gate",
-        "I trace one bit into NOT and watch it flip. At A = 0 I get 1 at the output. At A = 1 I get 0.",
+        "I’ll watch L. A at 0? NOT gives me 1. A at 1? NOT gives me 0. I’ll check that the lamp does the "
+        "opposite both ways.",
         "Toggle A. Watch the beacon show the opposite value.",
     ),
     (
         "The two-input AND gate",
-        "I’m checking for two keys at once. AND gives me a 1 when both inputs are 1. Try leaving one at 0 and "
-        "see if I get anything out.",
+        "I tried one key. Dark. Then I tried the other. Still dark. AND gives me a 1 with both inputs at 1. "
+        "Let’s try that pair.",
         "Turn on A, then B. Turn either one off and watch L.",
     ),
     (
         "Chaining OR gates",
-        "I hear a call as soon as either input to OR is 1. Two calls still count. I’ll pass that answer to "
-        "another OR so I can listen for a third caller.",
+        "One caller? I hear it. Two? Still hear it. That’s OR. I can send that answer into a second OR and check "
+        "for a third caller too.",
         "Try one call, then all three. When does the beacon go dark?",
     ),
     (
         "Odd parity",
-        "I ask XOR if two inputs differ. Different gives me 1. Two raised flags give me 0. A second XOR lets me "
-        "count which of the three-flag patterns has an odd number raised.",
+        "I ask XOR one thing. Different inputs? 1. Matching inputs? 0. Two XORs let me test three flags. I get 1 "
+        "for one or three flags up.",
         "Turn on one, two, then three flags. Look for the pattern.",
     ),
     (
         "Building NAND",
-        "I say NAND as two moves. Find AND, then flip it. I can get a 0 only when both inputs were on to begin with.",
+        "Two checks. I use AND to find the pair 11. Then I flip its answer with NOT. That’s NAND. I get a 0 just "
+        "for 11.",
         "Set A and B to 1. What changes when you release just one?",
     ),
     (
         "A veto signal",
-        "I’ll test for either launch request with OR. NOT gives me a safe signal when the storm warning is low. "
-        "Now I want AND to check that I have a request and safe water.",
+        "I have a launch request. Maybe two. OR can tell me there’s at least one. I flip the storm warning with "
+        "NOT, then ask AND if I have a request and safe water.",
         "Leave A on and toggle the storm sensor C.",
     ),
     (
         "A half adder",
-        "I count each button as one crate. XOR lights L0 for one crate. AND lights L1 when both buttons are on, "
-        "so I carry the pair into the twos place. I read L1 before L0.",
+        "Each button adds a crate. I count one? XOR lights L0. I count two? AND lights L1 and L0 goes dark. "
+        "That’s one pair and zero singles. I read L1 first, then L0.",
         "Compare one button with two. Read the number as L1 then L0.",
     ),
     (
         "A multiplexer",
-        "I use a multiplexer to choose a channel. C at 0 sends me A. C at 1 sends me B. I can change the other "
-        "input while the selected channel stays the same.",
+        "Two channels. I want one at a time. C at 0 picks A. C at 1 picks B. What if I turn the other channel "
+        "up? The one I picked should stay the same.",
         "Make A and B different. Toggle C to switch channels.",
     ),
     (
         "Power and input",
-        "I connect 5V and GND to keep my Nano running. Then I send A to D2 (I) as its own cue. The Nano reads D2 "
-        "relative to GND and copies the bit to D4 (E).",
+        "First I connect 5V and GND to run my Nano. Then I bring A’s cue to D2 (I). The Nano reads that input "
+        "relative to GND and repeats its bit at D4 (E).",
         "Try the powered example. Change A and watch the copy.",
     ),
     (
         "An input mask",
-        "I let I through to E while J is low. When J goes high, I hold E low. My programming stays the same, so "
-        "swapping the input pins changes which cue does what.",
+        "While J is low, I let I pass to E. When J is high, I hold E low. I can exchange the two leads, and each "
+        "pin still plays the same part in the program.",
         "Turn on A, then use B to block and release the signal.",
     ),
     (
         "Emergency override",
-        "I’ve set a separate entrance for the rescue cue. I’ll use OR to let either the controller’s result or C "
-        "light my beacon. Each signal gets its own input.",
+        "I have made room for a second entrance. I give the controller’s result one OR input, and the rescue cue "
+        "C the other. Either can bring up my beacon.",
         "Set B to block A. Can you still light L with C?",
     ),
     (
         "Storing the opposite",
-        "I keep one bit in each flip-flop. I set the next value at D. On a rising clock edge, Q copies D. "
-        "Between ticks I can change D and Q holds its pose.",
+        "I prepare the next pose at D, and Q holds the pose I have stored. On the rising clock edge, Q takes D’s "
+        "value. Between cues I may change D while Q holds.",
         "Press Tick, change A and compare D0 with Q0. Tick again.",
     ),
     (
         "Feedback and toggling",
-        "I feed the stored bit back through XOR to prepare its next move. XOR with 0 holds the bit, and XOR with "
-        "1 flips it. I’ll call Tick when it’s time to store the result.",
+        "I send the stored bit through XOR to prepare the next pose. With A at 0 I keep the pose. With A at 1 I "
+        "reverse it. I call Tick to store the result.",
         "Turn A on and tick twice. Turn A off and tick again.",
     ),
     (
         "Finite state machines",
-        "I choreograph four poses with two bits. Q1 is worth two and Q0 is worth one. Both flip-flops take their "
-        "cues on the same tick, so I get one coordinated move.",
+        "I give the two bits a shared count. Q1 on my left is worth two, Q0 on my right is worth one. At each "
+        "tick both flip-flops take their cues together.",
         "Turn A on and tick through 00, 01, 10, 11. Turn B on to hold.",
     ),
 )
@@ -170,172 +172,172 @@ def topic(number):
 # A short series of observations for each new gate. Always free and skippable.
 GATE_STEPS = {
     26: (
-        ("1", "Press A. A high signal can light the LED through a resistor."),
-        ("0", "Press A again. What happens when both ends are at 0 V?"),
+        ("1", "Press A. I’ll check whether a high signal lights the LED through the resistor."),
+        ("0", "Press A again. I read 0 V at both ends of the path. Has the lamp gone dark?"),
     ),
     27: (
-        ("10", "Turn on A alone. Is one input enough?"),
-        ("11", "Turn on B too. Does OR stay on?"),
-        ("01", "Turn off A. B alone still gives a high output."),
+        ("10", "Call from A. One dock. I think that’s enough. Check OR."),
+        ("11", "Add B. Two calls. Do I still get a bell?"),
+        ("01", "Turn A off. I’m down to B alone. Does OR still give me a 1?"),
     ),
     28: (
-        ("10", "Turn on A. Compare this result with OR."),
-        ("11", "Turn on B too. XOR treats matching inputs differently."),
-        ("01", "Release A. Do the two signals match now?"),
+        ("10", "Turn A on. One rider. I can check that against OR."),
+        ("11", "Add B. Two riders. I’ll see what XOR does with a tie."),
+        ("01", "Release A. Back to one rider. Do I get a light?"),
     ),
     29: (
-        ("10", "Switch A on. Is the output still high?"),
-        ("11", "Add B. Compare the result with AND."),
-        ("01", "Release A. NAND is high again."),
+        ("10", "Turn A on. I still have a loose rope. Is the warning on?"),
+        ("11", "Add B. Both ropes tied. I’ll compare NAND with AND."),
+        ("01", "Release A. One loose rope again. I expect NAND high."),
     ),
     30: (
-        ("01", "Turn B on. One high input is enough to turn NOR off."),
-        ("11", "Add A. Can two high inputs turn the light back on?"),
-        ("00", "Release both buttons. Look for the only setting that lights L."),
+        ("01", "Start motor B. One motor. I’ll check NOR for a 0."),
+        ("11", "Start A too. Two motors. Is the lamp still dark?"),
+        ("00", "Stop both. I have quiet water. Now what does NOR send?"),
     ),
     31: (
-        ("1", "Turn on A. Read the value between the two inverters."),
-        ("0", "Turn A off. What does the second flip restore?"),
+        ("1", "Turn A on. I want the bit between the two NOTs. What is it?"),
+        ("0", "Turn A off. Two flips again. Do I get my original bit back?"),
     ),
     32: (
-        ("10", "Put a boat in space A. Follow the busy signal through NOT."),
-        ("00", "Clear space A. Watch NOT turn a 0 into a 1."),
+        ("10", "Put a boat in A. I’ll read OR first, then see what NOT does with it."),
+        ("00", "Clear A. Both spaces free. Do I get a 1 out of NOT?"),
     ),
     33: (
-        ("10", "Request passage with A while the tide is low."),
-        ("11", "Raise the warning B. What happens to the safe signal?"),
-        ("01", "Release A. Can the warning open the lock on its own?"),
+        ("10", "Request passage with A. My tide warning is low. Can I get through?"),
+        ("11", "Turn B on. There’s my warning. What happens to the safe signal?"),
+        ("01", "Release A. I’m leaving the warning on. Does the lock open?"),
     ),
     34: (
-        ("10", "Raise only A. Which gate spots the difference?"),
-        ("11", "Raise B too. Watch the match light come on."),
-        ("00", "Lower both flags. Do they still match?"),
+        ("10", "Raise A only. My flags differ. Which gate spots it?"),
+        ("11", "Raise B. Now I’ve got a match. Check the light."),
+        ("00", "Lower both flags. I think those match too. Does the lamp agree?"),
     ),
     35: (
-        ("1", "Press A. Follow both branches. Which light gets a 1?"),
-        ("0", "Release A. Watch the two lights trade places."),
+        ("1", "Press A. I’ll follow both paths. Which lamp gets a 1?"),
+        ("0", "Release A. Wait. Did my two lights trade places?"),
     ),
     36: (
-        ("10", "Call with A. B is 0, so the call goes to L0."),
-        ("11", "Keep A on and press B. Which light gets the call now?"),
-        ("01", "Release A. Can B light a channel without a call?"),
+        ("10", "Call with A. B’s at 0. I expect the call at L0."),
+        ("11", "Keep A on and turn B on. Which dock gets my call this time?"),
+        ("01", "Release A. B still picks a dock. Can I light it with no call?"),
     ),
     37: (
-        ("100", "Vote with A. Can a single voter light the lamp?"),
-        ("101", "Add C to reach two votes. Which light switches on?"),
-        ("111", "Add B too. Three votes still make a majority."),
-        ("110", "Release C. A and B can win without it."),
+        ("100", "Vote with A. That’s my one vote. Does it light the lamp?"),
+        ("101", "Add C. Now I count two. Check the lamp."),
+        ("111", "Add B. All three. I still have a majority."),
+        ("110", "Release C. I’ve still got A and B. Do two votes work this way too?"),
     ),
     38: (
-        ("1", "Turn on A and watch the MCU copy it. What does NOT do next?"),
-        ("0", "Switch A off. Follow the low signal into the inverter."),
+        ("1", "Please turn A on. I shall follow the cue from the controller into NOT."),
+        ("0", "Please switch A off. I let the low cue reach NOT and give the sign its entrance."),
     ),
     39: (
-        ("100", "Turn on A. Is the MCU output enough on its own?"),
-        ("101", "Turn on C too. Watch the AND gate pass the request."),
-        ("111", "Add B. Does the MCU still let the request through?"),
+        ("100", "Please bring in A first. I shall wait to see whether E alone can raise the curtain."),
+        ("101", "Now add C. With both cues in place, I expect AND to raise the curtain."),
+        ("111", "Please give me B as well. Is E still high when I call Stop?"),
     ),
     40: (
-        ("1", "Turn A on. Compare D0 with Q0 before pressing Tick."),
-        ("0", "Turn A off. The lamp waits for Tick. Try it."),
+        ("1", "Please turn A on. I prepare D0 first. Compare it with Q0, then press Tick."),
+        ("0", "Now turn A off. I hold the lamp until the next beat. Please press Tick."),
     ),
     41: (
-        ("", "Compare Q0 and D0. Press Tick to store the opposite bit."),
-        ("", "The new Q0 feeds back to NOT. Tick again to flip it back."),
+        ("", "I prepare the opposite bit at D0. Please press Tick to give Q0 its cue."),
+        ("", "The new Q0 prepares the next D0. One more Tick, and I return to my first pose."),
     ),
     42: (
-        ("10", "Set A on and B off. Press Tick to flip the bit."),
-        ("11", "Turn B on too. Press Tick. Does the bit still flip?"),
-        ("10", "Release B and press Tick to let the bit flip again."),
+        ("10", "Please set A on and B off. On Tick, I shall reverse the stored bit."),
+        ("11", "Add B and press Tick. I have called a pause. Watch the stored bit hold."),
+        ("10", "Release B and press Tick. I shall take the next step from the pose I held."),
     ),
     43: (
-        ("10", "Turn A on and press Tick. Which bit stores A?"),
-        ("11", "Turn B on and tick again. Now both bits are set."),
-        ("01", "Release A and press Tick. Which bit holds its value?"),
+        ("10", "Please turn A on and press Tick. I shall store that cue in one of my two bits."),
+        ("11", "Now turn B on and press Tick. I have a 1 in each place on the same beat."),
+        ("01", "Release A and press Tick. I would like you to see which bit holds its pose."),
     ),
     44: (
-        ("10", "Turn on A only. Press Tick to store a 1 at Q0."),
-        ("11", "Turn on B too. Press Tick. Where did the old Q0 go?"),
-        ("11", "Leave both on. Press Tick again. What reaches Q1?"),
+        ("10", "Please turn on A alone and press Tick. I shall store a 1 at Q0."),
+        ("11", "Add B and press Tick. Watch where I send the previous value of Q0."),
+        ("11", "Leave both on and press Tick again. What do I pass to Q1 on this beat?"),
     ),
     45: (
-        ("1", "Turn A on. Tick and compare the two bits."),
-        ("1", "Tick again. Does a 1 in Q0 make the twos bit flip?"),
-        ("0", "Turn A off and press Tick. Both bits should hold."),
+        ("1", "Please turn A on and press Tick. I shall begin with the ones bit."),
+        ("1", "Press Tick again. I carry into Q1 as Q0 returns to 0."),
+        ("0", "Turn A off and press Tick. I hold both bits on the pause."),
     ),
     7: (
-        ("1", "A starts at 0, so L is on. Turn A on."),
-        ("0", "See the opposite result? Turn A off again."),
+        ("1", "I’ve got L on at A = 0. Turn A on. What happens to L?"),
+        ("0", "Turn A off again. I’ll check that the lamp comes back."),
     ),
     8: (
-        ("10", "Turn on just A. Will one key open the door?"),
-        ("11", "One key was not enough. Now turn on B too."),
-        ("01", "Both keys worked! Leave B on and switch A off."),
+        ("10", "Just A. I want to know if one key opens the door."),
+        ("11", "Still dark? Add B. I’ll check the pair."),
+        ("01", "That did it. Leave B on and switch A off. I want to test the other key alone."),
     ),
     9: (
-        ("100", "Turn on A alone. One call is enough."),
-        ("110", "Add B. OR stays on with two callers."),
-        ("111", "Now add C. The second OR hears that call too."),
+        ("100", "Turn A on. One caller. I think that’s enough."),
+        ("110", "Now B. Two calls. Do I still get a 1 from OR?"),
+        ("111", "Add C. I want to catch that call at the second OR."),
     ),
     10: (
-        ("100", "Turn on just A. One flag gives 1."),
-        ("110", "Add B. Two flags cancel. Compare that with OR."),
-        ("111", "Now add C. Three is odd, so the light returns."),
+        ("100", "Raise A. One flag. I get a 1."),
+        ("110", "Add B. Two flags. I see a 0. Would OR do that too?"),
+        ("111", "Add C. Three is odd. I should get my light back."),
     ),
     11: (
-        ("10", "Turn on A alone. NAND stays on."),
-        ("11", "Turn on B too. AND is now 1. What does NOT do?"),
-        ("01", "Turn A off. Watch the inverted result."),
+        ("10", "A on by itself. I expect NAND to stay high."),
+        ("11", "Add B. AND gives me 1. What does NOT do with it?"),
+        ("01", "Turn A off. I’ll check that the flipped result goes high again."),
     ),
     12: (
-        ("100", "Turn on A to request a launch in clear weather."),
-        ("101", "Keep A on. Turn on storm sensor C. Can the boat leave?"),
-        ("111", "Add a request from B. Can two captains override the storm?"),
-        ("110", "Clear the storm by turning off C. Watch the final AND gate."),
+        ("100", "Turn A on. I have a call. The weather’s clear."),
+        ("101", "Turn C on. Storm warning. Can I still send the boat?"),
+        ("111", "Add B. Two requests now. Does the storm still stop me?"),
+        ("110", "Turn C off. Clear again. I’ll check the final AND."),
     ),
     13: (
-        ("10", "Load one crate with A. Which light shows one?"),
-        ("11", "Add a second crate with B. Watch the carry light L1."),
-        ("01", "Unload A. Which gate detects the one remaining crate?"),
+        ("10", "Load one crate with A. I’m looking for the ones lamp."),
+        ("11", "Add B. Now I have a pair. Watch L1."),
+        ("01", "Unload A. Back to one. Which gate shows me that single crate?"),
     ),
     14: (
-        ("100", "Turn A on. With C off, the selector listens to A."),
-        ("101", "Turn C on to select B. Does A still reach the lamp?"),
-        ("111", "Turn on B. Follow the lower path through the gates."),
-        ("011", "Switch A off. Does it matter while B is selected?"),
+        ("100", "Turn A on. C is at 0, so I’m listening to A."),
+        ("101", "Turn C on. Now I’m listening to B. What happens to A’s signal?"),
+        ("111", "Turn B on. I’ll follow that lower path to the lamp."),
+        ("011", "Switch A off. I’m still listening to B. Does the lamp change?"),
     ),
     BOOT_CAMP: (
-        ("1", "Press A to send 5 V to D2. The Nano copies that high signal to D4."),
-        ("0", "Release A. D2 reads 0 V and the lamp goes dark. The Nano still has power."),
+        ("1", "Please press A. I send D2 a 5 V cue and follow its copy to D4."),
+        ("0", "Please release A. D2 returns to 0 V. My Nano’s supply stays on while the lamp goes dark."),
     ),
     16: (
-        ("10", "Turn on A to send a request to I."),
-        ("11", "Turn on B too. Watch the stop signal at J block the request."),
-        ("10", "Release B. Does the request get through again?"),
+        ("10", "Please turn on A. I shall send the request to pin I."),
+        ("11", "Now add B. I hold the launch when its stop cue reaches J."),
+        ("10", "Release B. I can let the request reach E again."),
     ),
     17: (
-        ("100", "Turn on A. Follow the request through the MCU and OR."),
-        ("110", "Use B to block the request. Check the chip output E."),
-        ("111", "Turn C on. Which path lights L while E stays low?"),
-        ("011", "Turn A off. Can the emergency signal work on its own?"),
+        ("100", "Please bring in A. I shall trace the request from the controller through OR."),
+        ("110", "Now turn on B. I hold the usual entrance. Watch E."),
+        ("111", "Turn on C. I give rescue its own entrance while E stays low."),
+        ("011", "Release A. I would like to see the rescue cue bring up the light on its own."),
     ),
     # On memory levels these are the button settings at a clock edge.
     # Changing an input alone never counts as observing a stored value.
     18: (
-        ("0", "Set A to 0 so NOT sends 1 to D0. Press Tick to store it."),
-        ("1", "Set A to 1. Q0 waits while D0 changes. Tick to store 0."),
+        ("0", "Set A to 0. I prepare a 1 at D0. Please press Tick to store it."),
+        ("1", "Set A to 1. I prepare a 0 at D0 while Q0 holds. Please press Tick."),
     ),
     19: (
-        ("1", "Turn on A. Press Tick to flip the stored bit."),
-        ("1", "Keep A on. Press Tick again. Watch Q0 feed back into XOR."),
-        ("0", "Turn A off and press Tick. Why does Q0 stay the same?"),
+        ("1", "Please turn A on and press Tick. I shall reverse the stored bit."),
+        ("1", "Leave A on and press Tick. I take my next pose from Q0 through XOR."),
+        ("0", "Turn A off and press Tick. I hold my pose. Which input to XOR calls the pause?"),
     ),
     20: (
-        ("10", "Start the counter. Watch the ones bit change from 0 to 1."),
-        ("10", "Tick from 01 to 10. The ones bit resets and carries into the twos bit."),
-        ("10", "Tick to reach 11. Only the ones bit flips this time."),
-        ("10", "One more Tick. With just two bits, 11 wraps back to 00."),
-        ("11", "Block the count with B. Tick to see both bits hold."),
+        ("10", "Please start with A on and B off, then press Tick. I shall change Q0 from 0 to 1."),
+        ("10", "Press Tick. I move from 01 to 10, carrying into Q1 as Q0 resets."),
+        ("10", "Press Tick to reach 11. I move Q0 alone on this beat."),
+        ("10", "One more Tick. I return from 11 to my opening pose, 00."),
+        ("11", "Please turn B on and press Tick. I shall hold both bits on the pause."),
     ),
 }
 

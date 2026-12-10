@@ -16,76 +16,78 @@ from battery_quest.paths import ASSETS
 
 SCENES = (
     (
-        f"Ahoy! I'm {GUIDE}. I've got three shoes, two fins, and a lighthouse that's gone dark.",
-        "I watched the storm knock out every light clear to the reef. I need to give our ferry a way home.",
-        "I’ll start with a dock light. We’ll pick our parts, lay them out, and fix any crossed wires as we go.",
+        f"Ahoy, crew! I’m {GUIDE}. Three shoes on the dock and a great fat zero for lighthouse beams.",
+        "Wind knocked us dark clear to the reef, light by light. I’ve got a ferry out there that needs a way back to my pier.",
+        "Come tie up here with me. We’ll pick our parts, run our first line, and untangle any crossed wires together.",
     ),
     (
-        "I can see all three sneakers again! I owe the crew at the far end of the pier a green light, too.",
-        "I’ll let you chart this one. Keep the resistor and the LED in the same loop.",
+        "There go my sneakers, bright as paint again! Now we owe the crew down the pier a green lamp.",
+        "Take the helm on this one. I need the resistor and the LED along the same route, out and back.",
     ),
     (
-        "I want to keep this lamp shipshape. I've got two small resistors in my pocket. Let’s put both to work.",
+        "I’ve got two little resistors rattling around in my pocket. Let’s string them end to end and keep that lamp shipshape.",
     ),
     (
-        "I promised the bridge keeper a way to stop the boats. I’d put a switch in the loop, so we can open it with a click.",
-    ),
-    ("I want a light on either side of those rocks. If a gull knocks out one of mine, I’ll still have the other to steer by.",),
-    (
-        "I need half the rail voltage at my tide gauge. Any higher and it’ll tell me my sneakers are underwater. Again.",
+        "Hold that boat! I promised the keeper a way to stop the light. Give me a switch in the loop and we’ll open it with a click.",
     ),
     (
-        "One last job on my pier. Each spare resistor is too big on its own. I’ll give the current two paths.",
-        "I’ve got five more labs here if you’d like to stay. I can also put you on the next ferry.",
+        "Two rocks, two lights to steer by. Give each of my buoys a path of its own and I’ll have one left when a gull takes the other.",
     ),
     (
-        "I’ve got a puzzle for the night crew. I want the light on when the daylight signal is low.",
-        "My first guess is a NOT gate. I’ll flip the sensor’s answer and see if the light follows.",
+        "Half the rail voltage on my tide gauge, crew. Give it the full lot and I’ll be sailing in water up to my shoelaces. Again.",
     ),
     (
-        "I tried one key. Nothing! I need both keepers to turn their keys together.",
-        "I’ll put that hunch in a truth table. We can predict which pair lights L before I hand you the wires.",
+        "One last run up my pier! Each spare resistor’s too big alone, so we’ll give the current two ways through.",
+        "Ferry’s ready when you are. I can see you aboard or take you round five more labs along my dock.",
     ),
     (
-        "I have three picking teams and one call light. I want any team to be heard. Two calls? I still want that light on.",
+        "Wait. Daylight low, lamp on? That’s the pattern the night crew wants me to make.",
+        "My bet’s on NOT. I’ll flip the sensor’s answer. Then I’ll try it both ways.",
     ),
     (
-        "I’m looking for a pattern in the crew’s flags. One up works. All three work, too. Can I spot both with two gates?",
-    ),
-    ("I can barely see my basket in this fog. I’ll keep the warning lit until both lookouts report clear skies.",),
-    ("I have two departure calls. Either one counts. I’m checking the storm signal before I let the boat out.",),
-    (
-        "I’m up to two berry crates already. I want to count them with two lamps. What happens when I pair the ones?",
+        "One key. Nothing. The other? Still nothing. My bet is both keepers together.",
+        "I want to know before I wire it. I’ll put all four guesses in a truth table. See which one gets a 1.",
     ),
     (
-        "I can hear two captains on one radio. I’d use a third switch to pick whose signal reaches the speaker.",
-        f"Once I’ve got a clear channel, I’ll call my friend {dancer.NAME}. She’s taking the next watch.",
+        "Three picking teams. One lamp. My test is easy. One caller should light it. Two callers? I still want it lit.",
     ),
     (
-        f"I’m {dancer.NAME}. I can finish a full turn without spilling a drop. Shall we rehearse?",
-        "I’ll introduce my dance partner, the microcontroller. Once it has power, I expect it to copy each move you make with A.",
+        "One up. Yes. Two up? No. Three? Yes again. I think I can spot that pattern with two gates.",
+    ),
+    ("Where’d my basket go? This fog’s thick. I want the warning on until both lookouts say clear.",),
+    ("Either captain can call. Got it. Now I want to try something. Will a storm signal block both calls?",),
+    (
+        "One crate. Two crates. I’ve only got two little lamps. What if I count pairs and singles separately?",
     ),
     (
-        "I call A to begin and B to freeze. Even midway through a turn, I stop on cue B. I need the launch light to follow that rule.",
+        "I hear both captains. On one speaker. What if C picks one voice at a time?",
+        f"I’ve got a test for our clear channel. I’ll call {dancer.NAME}. She’s taking the next watch.",
     ),
     (
-        "I hear the rescue crew calling. I’ll give their cue, C, its own entrance. They need a light even when the harbor is closed.",
+        f"I am {dancer.NAME}. I can take a full turn and leave the coffee undisturbed. Shall we begin at the top?",
+        "First the supply, then the entrance. Once my microcontroller has power, I expect it to follow each cue from A.",
     ),
     (
-        "I’ve seen you hold a pose. Now I’d like its opposite. I’ll set the flip-flop’s input before I call the tick.",
+        "I begin on cue A. On cue B, I hold, even halfway through a turn. Please rehearse both cues together and watch the launch light.",
     ),
     (
-        "I need a steady rehearsal beat for the buoy. With A on, I want one change on each tick. When A is off, I hold the pose.",
+        "I have held the harbor at a stop. The rescue crew still has an entrance on cue C. I would like their beacon to light when they call.",
     ),
     (
-        "I know the lighthouse steps by heart. Zero, one, two, three, back to zero. The ferry will recognize the pattern.",
-        "I’ll call the count. With A on and B off, both lights take their next step together. B is my cue to hold.",
+        "Please prepare the opposite pose at the flip-flop’s input. I would like the light to hold its last pose until I call the beat.",
+    ),
+    (
+        "While A is on, I call one change per tick. When A goes low, I hold. Keep the buoy light on precisely that count, please.",
+    ),
+    (
+        "I shall take the lighthouse through four positions. Zero, one, two, three, then back to the opening pose. The ferry knows the count.",
+        "When A gives the go cue and B is off, I take one step with both lights on the same beat. At B, the ensemble holds.",
     ),
 )
 STORIES = {**dict(enumerate(SCENES)), **lagoon_levels.STORIES, **cove_levels.STORIES}
 FINALE = (
-    "I can see the ferry answering. One, two, three, dark. They caught our cue.",
-    "I think that earns us a bow. We brought the ferry home, partner.",
+    "I see our count returning from the ferry. One, two, three, dark. Right on cue.",
+    "The ferry is home. We may take our bow now, partner.",
 )
 
 
@@ -162,7 +164,7 @@ class Story:
             self.lines = FINALE
         elif is_lab(n):
             self.lines = (
-                "I’ve got storm-tangled wiring. I’ll show you the drawing so you can trace the crew’s board or build your own.",
+                "The storm tangled our lines. I’ll lay the drawing on the dock so we can trace what the crew left or rig a board of our own.",
                 g.level.dialogue,
             )
         else:

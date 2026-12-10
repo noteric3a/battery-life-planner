@@ -56,15 +56,15 @@ class PowerGuide:
             self.leave()
             return
         self.step = 2
-        app.notice = "I use Pause when I want a closer look. Playback speed changes how fast we see the same battery test."
+        app.notice = "I use Pause to read a point. Playback speed changes how fast I see the test run."
 
     def results_ready(self):
         """Introduce the runtime calculation using the finished simulation."""
         self.step = 3
         case = self.app.chart.results[0]
         self.app.notice = (
-            f"I divide usable energy by average power to get runtime. Your battery provides {case.usable_wh:.3f} Wh "
-            f"and the circuit draws {case.load_w:.4f} W on average."
+            f"I’ve got {case.usable_wh:.3f} usable Wh and an average draw of {case.load_w:.4f} W. "
+            f"I divide the watt-hours by the watts to get hours."
         )
 
     def next_step(self):
@@ -94,8 +94,8 @@ class PowerGuide:
         """Introduce watt-hours and peak current before battery selection."""
         return (
             "Choose a battery",
-            "I check watt-hours for stored energy, then make sure the pack can handle peak current.",
-            f"I’m looking for {self.app.target:g} hours. Pick a pack from the library and we’ll check it.",
+            "Watt-hours tell me what’s stored. Peak current tells me what the pack needs to deliver at once.",
+            f"I need {self.app.target:g} hours out of this setup. Pick a pack and I’ll run the numbers.",
             (32, 176, 270, 512),
             "Skip step",
             self.pack_selected,
@@ -109,7 +109,7 @@ class PowerGuide:
         efficiency = app.supply.efficiency
         return (
             "Run the simulation",
-            f"I see {energy:g} Wh in {app.pack_key}. At {efficiency:.0%} efficiency, I get {energy * efficiency:.2f} Wh at the circuit.",
+            f"{app.pack_key} holds {energy:g} Wh. At {efficiency:.0%} efficiency I get {energy * efficiency:.2f} Wh at the circuit.",
             "Click Run test below the packs, or select a different battery first.",
             PACK_ACTION,
             "Skip step",
@@ -119,12 +119,12 @@ class PowerGuide:
     def watch(self):
         """Describe the changing energy trace during playback."""
         chart = self.app.chart
-        message = "I follow the mint line for your pack. When it reaches zero, the battery is spent."
+        message = "Mint is your pack. I follow that line to zero. That’s when the usable energy runs out."
         if len(chart.series) > 1:
-            message = "I’ve put your pack in mint and my pick in gold. I read each line until its energy runs out."
-        prompt = f"I read time from left to right. That dashed line marks your {self.app.target:g} h goal."
+            message = "Your pack in mint. My pick in gold. I read each line until it hits zero."
+        prompt = f"Hours across the bottom. I put the dashed mark at your {self.app.target:g} h goal."
         if self.app.target > chart.axes.get_xlim()[1]:
-            prompt = f"I’ve marked your {self.app.target:g} h goal with an arrow beyond the graph."
+            prompt = f"I marked {self.app.target:g} h with the arrow off the end of the graph."
         return (
             "Watch the energy drop",
             message,
@@ -161,8 +161,8 @@ class PowerGuide:
         power = case.power_w[name]
         return (
             "Find the biggest load",
-            f"My biggest load is {name} at {watts_to_milliwatts(power):.3g} mW, about {power / case.load_w:.0%} of the average.",
-            "I start with the biggest load when I want the battery to last longer.",
+            f"{name} draws {watts_to_milliwatts(power):.3g} mW. I get about {power / case.load_w:.0%} of the average from that one part.",
+            "Need more runtime? That’s where I’d start trimming the draw.",
             (992, 169, 264, 326),
             "Next  >",
             self.next_step,
@@ -171,14 +171,14 @@ class PowerGuide:
     def compare(self):
         """Explain the recommendation or why no listed pack qualifies."""
         chart = self.app.chart
-        summary = "I’d look beyond these packs to cover both the runtime and the peak current."
-        action = "I’d try a larger pack or external power. Battery fit shows what each pack can handle."
+        summary = "These packs come up short on runtime or peak current. I’d check the Battery fit numbers."
+        action = "I’d try a larger pack or external power. Check the runtime and peak current again."
         if len(chart.results) > 1:
             choice = chart.results[1]
-            summary = f"I’d pick {pack_name(choice.supply)}. It covers {choice.target_h:g} h and peak current with the fewest Wh."
+            summary = f"I’d use {pack_name(choice.supply)}. It covers {choice.target_h:g} h and peak current with the fewest Wh."
             action = "Click Use recommended battery to switch, or Finish to keep yours."
             if len(chart.series) == 1:
-                action = "That’s the pack I’d pick, too. I show both estimates on one line."
+                action = "Same pack I’d pick. I put both estimates on one line."
         return "Compare batteries", summary, action, (681, 507, 575, 128), "Finish", self.leave
 
     def draw(self):

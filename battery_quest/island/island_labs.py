@@ -50,9 +50,9 @@ LABS = (
     lab(
         "Reef lights",
         "Light the LED through 100 Ω in series with a parallel pair of 470 Ω and 1 kΩ.",
-        "I’d give the current two ways through the reef. The branches meet again, so I can put the LED anywhere "
-        "along the shared part of the route.",
-        "I’d start with 100 Ω, split through the other two resistors, then rejoin at the LED.",
+        "We’ll split our run at the reef and bring it together on the far side. I can put the LED anywhere both "
+        "routes share the same line.",
+        "I’d start our run through 100 Ω, fork through the other two parts, and bring the branches home at the LED.",
         "Wire + to R1. Connect R2 to T1 and U1. Connect T2 and U2 to A, then K to −.",
         (*bank(100, 470, 1000), diode),
         *series_plans(("R1", "R2"), ("T1 U1", "T2 U2"), ("A", "K")),
@@ -60,9 +60,9 @@ LABS = (
     lab(
         "Tide sensor",
         "Make M read 1 V. Use two 1 kΩ resistors in series from +5 V to M and two in parallel from M to ground.",
-        "I read the voltage at the tap, M. I can double resistance with two equal parts in series or halve it "
-        "with two in parallel.",
-        "I’m looking for 2 kΩ from + to M and 500 Ω from M back to ground.",
+        "I’ll tap M for our tide reading. With two equal parts I get twice the resistance in a row and half "
+        "along two parallel routes.",
+        "I need 2 kΩ out from + to M, then 500 Ω from M back to ground.",
         "Wire + to R1 and R2 to T1. Connect T2 to M, U1 and S1. Wire U2 and S2 to −.",
         (*bank(1000, 1000, 1000, 1000), METER),
         "+ R1, R2 T1, T2 U1 S1 M, U2 S2 -",
@@ -70,9 +70,9 @@ LABS = (
     lab(
         "Radio mixer",
         "Mix a steady 5 V and a wave at M through equal resistors. Add a third path to ground.",
-        "I’ve got one steady signal and one that rises and falls. With three equal resistors, I’ll read the "
-        "average of those two voltages and ground at M.",
-        "I’d give +, W and ground a resistor each. Bring the other three ends together at M.",
+        "I’ve a steady signal on one line and a wave on the other. With equal resistors and a third line to "
+        "ground, I read the average at M.",
+        "Run +, W and ground through a resistor each. I’ll take my reading where the three free ends meet at M.",
         "Wire + to R1, W to T1 and − to U1. Connect R2, T2 and U2 to M.",
         (WAVE, *bank(10000, 10000, 10000), METER),
         "+ R1, W T1, - U1, R2 T2 U2 M",
@@ -80,9 +80,9 @@ LABS = (
     lab(
         "Balance bridge",
         "Build two dividers, 1 kΩ over 1 kΩ and 10 kΩ over 10 kΩ. Bridge the taps with 330 Ω and meter either tap.",
-        "I picture two tanks filled to the same height. Their connecting tube has no flow. I’m looking for the "
-        "same balance at these two taps.",
-        "I want 2.5 V at each midpoint. Join the taps through the 330 Ω resistor.",
+        "Picture my two tanks at the same height, crew. Their joining tube has no flow. I’m aiming for the same "
+        "level on both taps.",
+        "Both my midpoints should read 2.5 V. Run the 330 Ω resistor from one tap to the other.",
         "Wire + to R1 and U1. Wire R2 to T1 and U2 to S1. Connect T2 and S2 to −.\n"
         "Bridge the two sides with R2 to F1 and U2 to F2. Connect M to R2.",
         (*bank(1000, 1000, 10000, 10000, 330), METER),
@@ -92,9 +92,9 @@ LABS = (
     lab(
         "Echo station",
         "Power the eight-pin amplifier. Make its output follow a half-voltage input and drive a 10 kΩ load.",
-        "I’ll use the amplifier as a follower. Feed its output back to the minus input, and I can make the "
-        "output copy the voltage at the plus input.",
-        "I’d check my supply first. Pin 4 takes −5 V from Z, the blue rail is 0 V, and pins 1, 5 and 8 stay free.",
+        "I need the output to follow my half-voltage signal. Run a line back from output to the minus input and "
+        "we can copy what’s on plus.",
+        "Check our feeds first. I take −5 V from Z to pin 4 and 0 V from blue. Leave pins 1, 5 and 8 clear.",
         "Wire + to 7 and R1. Wire Z to 4. Connect R2 to T1 and pin 3. Wire T2 to −.\n"
         "Wire pin 6 back to pin 2 so the output follows the input. Connect 6 to U1 and M, then U2 to −.",
         (AMP, NEGATIVE, *bank(1000, 1000, 10000), METER),

@@ -1022,22 +1022,22 @@ class Campaign(BoardEditor):
         if i == route[-1] and i in self.best and not resume and not self.confirm_restart:
             self.draw_destination(f"Replay {stop_name(i).lower()}", partial(self.choose, i))
             return
-        intro = f"I'm {GUIDE}. I need the lighthouse back in service. Come down to my dock and we’ll start there."
+        intro = f"Ahoy, crew! I’m {GUIDE}. Meet me on the dock and we’ll get a beam back in that lighthouse."
         if self.current or self.world:
             intro = (
-                "I can ferry you to Logic Lagoon after stop 6. Follow my gold trail for five more labs. I’ve put out drawings for free.",
-                "I’ve got a hunch one button can start us off. I’ll test it, then use gates to steer the lights along my trail.",
-                "I’ll start with a chip that copies our cue. By the end of rehearsal, I’ll have the lighthouse in a four-step dance.",
+                "I cast off for Logic Lagoon after stop 6. Fancy five more labs? Follow my gold trail. The drawings are on me.",
+                "I’ve got a button. I’ve got a hunch. I’ll see what one press can do before I reach for a gate.",
+                "I begin with a chip that repeats my cue. By the end of rehearsal, I shall have the lighthouse in a four-step dance.",
             )[self.world]
         if self.world == 1:
             if i in LAGOON[15:]:
-                intro = "I want one signal to reach two places. I’ll branch from a spare hole on the same strip. Watch for the split in my lesson."
+                intro = "One signal. Two places. Can I split it? I’ll use a spare hole on the same strip and watch both paths."
             elif i in LAGOON[7:]:
-                intro = "I’m linking gates now. I like to follow one signal at a time. What does my first gate send to the next?"
+                intro = "I’ll link two gates. First I read one output. Then I follow it. What does the next gate do with my bit?"
         elif self.world == 2 and is_memory(i):
-            intro = "I’ll rehearse one beat at a time. D holds my next cue. Q holds the last pose until I call Tick."
+            intro = "I prepare the next pose at D. I hold the last at Q. Please give me one Tick when you are ready."
             if "Q1" in ALL_LEVELS[i].inputs:
-                intro = "I’ll cue both lights together. Read Q1 on the left and Q0 on the right. Watch them change on one beat."
+                intro = "I place Q1 on the left and Q0 on the right. Please watch both lights take their cues on the same beat."
         if STORY[-1] in self.best:
             intro = "The lighthouse is back! Pick a stop to replay it, or try your own circuits in Sandbox."
             if self.current not in self.best:
