@@ -16,6 +16,7 @@ import pygame as pg
 from battery_quest.common.console import SIZE, font
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import point
+from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
 from battery_quest.meter_bay.bench_instruments import GRID, scope_sample
@@ -92,21 +93,32 @@ class MeterBayPlay(unittest.TestCase):
         font.cache_clear()
         pg.quit()
 
-    def click(self, pos):
-        """Advance one frame, hover to refresh targets and send a left click."""
+    def click(self, pos, *, dismiss_dialogue=True):
+        """Reach the next control, dismissing any guide visit before a bench action."""
         self.app.advance(0.032)
         self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
         self.app.draw()
+        if dismiss_dialogue:
+            self.dismiss_dialogue()
         for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.event(pg.event.Event(event, pos=pos, button=1))
 
+    def dismiss_dialogue(self):
+        """Skip a visible guide visit and refresh the newly exposed controls."""
+        if self.app.campaign and self.app.campaign.hint_visit:
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+            self.app.advance(0.7)
+            self.app.draw()
+
     def ask_hint(self):
-        """Read the bench hint in place and wait for the shark to walk away."""
+        """Read the bench hint in place and wait for Triple T to walk away."""
         self.click((1095, 657))
+        self.app.draw()
         self.assertEqual((self.game.mode, self.game.bay.screen), ("bay", "bench"))
+        self.assertEqual(self.game.hint_visit.guide, triple_t.NAME)
         self.assertEqual(self.game.hint_visit.lines[0], self.game.bay.session.message)
         self.app.advance(0.8)
-        self.click((1118, 719))
+        self.click((1118, 719), dismiss_dialogue=False)
         self.app.advance(0.7)
         self.assertIsNone(self.game.hint_visit)
 
@@ -118,6 +130,39 @@ class MeterBayPlay(unittest.TestCase):
         self.game = self.app.campaign
         self.assertEqual((self.game.mode, self.game.world), ("map", 3))
         return self.game.bay
+
+    def test_triple_t_walks_in_and_explains_the_reading_before_lab_can_finish(self):
+        """Give the briefing and takeaway the same focused entrance as a hint."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            self.app.draw()
+            visit = self.game.hint_visit
+            self.assertEqual((visit.guide, visit.lines), (triple_t.NAME, (bay.session.lab.intro,)))
+            self.assertTrue(visit.entering)
+            self.dismiss_dialogue()
+            for name in "+-":
+                self.click(point(pad(name)))
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.session.history, ["5.00 V"])
+            # A second input in the same frame cannot skip the takeaway and finish.
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
+            self.assertEqual(bay.screen, "bench")
+            with patch.object(triple_t, "hint_pose", wraps=triple_t.hint_pose) as pose:
+                self.app.draw()
+                visit = self.game.hint_visit
+                self.assertEqual(visit.lines, (bay.session.task.takeaway,))
+                self.assertTrue(pose.call_args.args[2])  # Walking.
+                self.app.advance(0.8)
+                self.app.draw()
+                self.assertTrue(pose.call_args.args[4])  # Speaking.
+            board_point = (500, 210)
+            self.assertLess(sum(self.surface.get_at(board_point)[:3]), sum(visit.board.get_at(board_point)[:3]))
+            self.click((1118, 719), dismiss_dialogue=False)
+            self.app.advance(0.7)
+            self.assertIsNone(self.game.hint_visit)
+            self.click(LOG_OR_NEXT)
+            self.assertEqual((bay.screen, bay.best), ("win", {1: 3}))
 
     def test_one_probe_move_preserves_reference_and_reopens_at_last_real_contact(self):
         """Keep the reference probe fixed and restore only committed tip positions."""
@@ -497,6 +542,8 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.rating, 1)
             self.click((336, 420))
             self.assertTrue(bay.session.message)
+            self.app.draw()
+            self.assertEqual(self.game.hint_visit.lines, (bay.session.lab.question.clue,))
             self.click((812, 191))
             self.assertEqual(bay.screen, "bench")
             self.assertTrue(bay.session.logged)
@@ -515,6 +562,8 @@ class MeterBayPlay(unittest.TestCase):
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 16), 3)))
             bay = self.open_bay(directory)
             self.click(STOPS[16])
+            self.app.draw()
+            self.dismiss_dialogue()
             s = bay.session
             self.click(BUTTONS["scope"])
             self.click(point(pad("-")))
@@ -540,6 +589,7 @@ class MeterBayPlay(unittest.TestCase):
             self.click(LOG_OR_NEXT)
             self.assertTrue(bay.session.logged)
             self.app.draw()
+            self.dismiss_dialogue()
             for key in ("scope", "power", "scale", "freeze"):
                 self.assertFalse(any(rect.collidepoint(BUTTONS[key]) for rect, _ in bay.c.targets))
 
@@ -562,6 +612,8 @@ class MeterBayPlay(unittest.TestCase):
             for logged in (False, True):
                 if logged:
                     self.click(LOG_OR_NEXT)
+                    self.app.draw()
+                    self.dismiss_dialogue()
                 self.assertEqual(s.logged, logged)
                 saved = s.settings()
                 for i, value in enumerate((2.5, 4.5, 2.5, 0.5, 2.5)):

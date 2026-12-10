@@ -1,4 +1,4 @@
-"""Keep both guides and the controls clear of every campaign and instrument hint."""
+"""Keep guides and controls clear of campaign hints and meter dialogue."""
 
 import os
 import unittest
@@ -15,6 +15,7 @@ from battery_quest.island.island_board import BOARD
 from battery_quest.island.island_dancer import NAME
 from battery_quest.island.island_hint import GUIDE_SLOT, TEXT_BOX, TIP_X, HintVisit
 from battery_quest.island.island_labs import ALL_LEVELS
+from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_session import Experiment
 
@@ -37,7 +38,7 @@ class HintLayoutTests(unittest.TestCase):
 
     def test_dialogue_leaves_room_for_the_whole_guide_and_board(self):
         """Drawing the bubble must not overwrite either guide or any board contacts."""
-        for guide in (GUIDE, NAME):
+        for guide in (GUIDE, NAME, triple_t.NAME):
             with self.subTest(guide=guide):
                 visit = HintVisit(Console(self.screen), guide, "Hint 1", ["Look at the top rail."])
                 visit.advance(1)
@@ -52,14 +53,17 @@ class HintLayoutTests(unittest.TestCase):
                 self.assertTrue(all(rect.top > TEXT_BOX.bottom for rect, _ in visit.c.targets))
 
     def test_each_hint_fits_between_the_name_and_controls(self):
-        """Check every line at its rendered font size, including generated meter instructions."""
+        """Check every hint and meter dialogue line at its rendered font size."""
         pages = [page for level in ALL_LEVELS[1:] for hint in level.hints for page in hint.splitlines()]
         for number, lab in enumerate(LABS, 1):
+            pages.append(lab.intro)
+            if lab.question:
+                pages.append(lab.question.clue)
             for index in range(len(lab.tasks)):
                 session = Experiment(number)
                 session.index = index
                 session.hint()
-                pages.append(session.message)
+                pages.extend((session.message, session.task.takeaway))
 
         c = Console(self.screen)
         visit = HintVisit(c, GUIDE, "Hint", pages)

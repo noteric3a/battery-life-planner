@@ -61,6 +61,7 @@ class MeterBay:
         self.focus = self.current
         self.number = None
         self.screen = "bench"
+        self.pending_dialogue = None
         self.save_error = ""
         self.pending_wins = {}
 
@@ -119,6 +120,8 @@ class MeterBay:
         self.number = n
         self.session, self.screen = self.drafts.open(n)
         self.indication = None
+        if n not in self.drafts.entries:
+            self.speak("Lab briefing", self.session.lab.intro)
 
     def win(self):
         """Record the completion, start the star reveal and unlock the next draft."""
@@ -142,11 +145,16 @@ class MeterBay:
         return "Finish lab  >", self.win
 
     def log(self):
-        """Try to record the reading and flag a misplaced probe without revealing the answer."""
+        """Explain the recorded reading or flag a misplaced probe for another try."""
         s = self.session
+        if s.logged:
+            return
         s.log()
         self.indication = None
-        if s.logged or s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
+        if s.logged:
+            self.speak("Reading logged", s.task.takeaway)
+            return
+        if s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
             return
         # Point out the suspect probe without giving away the target hole.
         # Either end can close the ammeter gap. Teach polarity once current flows.
@@ -174,6 +182,7 @@ class MeterBay:
             self.win()
             return
         self.session.message = question.clue
+        self.speak("Try again", question.clue)
 
     def guide(self):
         """Toggle the field guide and cancel any pending probe move."""
@@ -183,7 +192,12 @@ class MeterBay:
     def hint(self):
         """Ask the experiment for the next step and present it through the guide."""
         self.session.hint()
-        self.game.show_hint("Meter Bay", (self.session.message,))
+        self.indication = None
+        self.speak("Hint", self.session.message)
+
+    def speak(self, title, line):
+        """Queue dialogue so the guide appears over the freshly drawn bench or notes."""
+        self.pending_dialogue = title, (line,)
 
     def skip(self):
         """Advance the victory animation to its final frame."""
@@ -191,6 +205,8 @@ class MeterBay:
 
     def event(self, event):
         """Dispatch input and save unfinished work after key presses or clicks."""
+        if self.pending_dialogue:
+            return  # Wait for the visit to capture the updated screen.
         self._handle_event(event)
         if self.screen != "win" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
             self.drafts.save(self.session, self.screen)
@@ -237,7 +253,15 @@ class MeterBay:
                 self.draw_guide()
             else:
                 self.draw_question()
-            return
+        else:
+            self.draw_measurement()
+        if self.pending_dialogue:
+            self.game.show_hint(*self.pending_dialogue)
+            self.pending_dialogue = None
+            self.game.hint_visit.draw()
+
+    def draw_measurement(self):
+        """Draw the live board and instruments underneath any pending dialogue."""
         c, s = self.c, self.session
         c.button((18, 18, 99, 40), "< Map", self.leave)
         c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, FOAM, True)
@@ -339,11 +363,10 @@ class MeterBay:
             x += 318
 
     def coach(self, reading, legend):
-        """Show the guide's feedback and explain the current animation."""
+        """Keep bench instructions and measurement notes available during play."""
         c, s = self.c, self.session
         c.box((18, 676, 905, 92), SEA, EDGE)
-        triple_t.portrait(c, 79, 757, 72, self.game.now, pointing=bool(s.message))
-        c.text(triple_t.NAME.upper(), 145, 688, 14, SUN, True)
+        c.text("BENCH NOTES", 35, 688, 14, FOAM, True)
         if self.drafts.error:
             c.text("Autosave failed. Keep the game open to preserve this lab.", 345, 687, 16, GOLD)
         elif legend:
@@ -381,7 +404,7 @@ class MeterBay:
             text, color = s.message, SUN
         if s.logged:
             text, color = s.task.takeaway, MINT
-        wrap(c, text, (145, 711, 757, 51), 17, color)
+        wrap(c, text, (35, 711, 867, 51), 17, color)
 
     def draw_guide(self):
         """Render the field guide for the lab instruments."""
@@ -442,7 +465,8 @@ class MeterBay:
         for i, option in enumerate(q.options):
             c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
         dock_view(c, BAY, (193, 474, 194, 120), self.game.now)
-        triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
+        if not self.pending_dialogue:
+            triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
         wrap(
             c,
             s.message
