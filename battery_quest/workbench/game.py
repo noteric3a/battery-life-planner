@@ -64,6 +64,7 @@ from battery_quest.workbench.bench_view import SHELL, BenchView
 from battery_quest.workbench.dialogs import Dialogs
 from battery_quest.workbench.editing import Edits
 from battery_quest.workbench.power_guide import PowerGuide
+from battery_quest.workbench.scene_transition import SceneTransition
 from battery_quest.workbench.tutorial import Guide, xor_leads
 from calculations import watts_to_milliwatts
 
@@ -1089,14 +1090,16 @@ def play(catalog, output_dir):
         screen = open_display()
         app = Workbench(screen, catalog, output_dir)
         app.launch()
+        transition = SceneTransition()
         clock = pg.time.Clock()
         while app.running:
             seconds = clock.tick(30) / 1000
             for event in pg.event.get():
+                transition.handle_input(event)
                 app.event(event)
             app.advance(seconds)
             app.manager.update(seconds)
-            app.draw()
+            transition.draw(app, seconds)
             pg.display.flip()
     finally:
         pg.quit()

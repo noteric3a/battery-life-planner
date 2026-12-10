@@ -12,7 +12,7 @@ OPTIONS = {
     "pin_hints": ("Pin hints", "Show pin names and shared contact strips.", True),
     "wire_hover": ("Wire highlights", "Trace a jumper when you point at it.", True),
     "double_speed": ("Start tests at 2×", "Speed up playback without changing estimates.", False),
-    "reduced_motion": ("Reduced motion", "Keep triple t still and turn off button effects.", False),
+    "reduced_motion": ("Reduced motion", "Limit animation and switch scenes instantly.", False),
 }
 GEAR = pg.Rect(1212, 22, 48, 48)
 BAR = pg.Rect(762, 103, 498, 572)

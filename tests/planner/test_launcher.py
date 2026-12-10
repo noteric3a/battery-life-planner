@@ -15,6 +15,7 @@ from battery_quest.common.console import SIZE, font
 from battery_quest.island.campaign import WORLD_GUIDES, WORLDS
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
+from battery_quest.workbench.scene_transition import DURATION, SceneTransition
 
 
 class LauncherChecks(unittest.TestCase):
@@ -107,3 +108,48 @@ class LauncherChecks(unittest.TestCase):
         self.assertEqual(self.app.design(), original)
         self.click(883, 607)
         self.assertEqual(self.app.view, "graph")
+
+    def test_scene_transition_reveals_the_destination_and_honors_reduced_motion(self):
+        """Keep the outgoing pixels ahead of the wave and finish on the actual new screen."""
+        app = self.app
+        wipe = SceneTransition()
+        wipe.draw(app, 0)
+        self.assertIsNone(wipe.outgoing)
+        old = self.screen.copy()
+
+        app.show_characters()
+        wipe.draw(app, DURATION / 2)
+        self.assertIsNotNone(wipe.outgoing)
+        self.assertEqual(self.screen.get_at((1000, 400)), old.get_at((1000, 400)))
+        region = pg.Rect(128, 104, 385, 240)
+        self.assertNotEqual(
+            pg.image.tobytes(self.screen.subsurface(region), "RGB"),
+            pg.image.tobytes(old.subsurface(region), "RGB"),
+        )
+        wipe.draw(app, DURATION)
+        self.assertIsNone(wipe.outgoing)
+        arrived = pg.image.tobytes(self.screen, "RGB")
+        app.draw()
+        self.assertEqual(pg.image.tobytes(self.screen, "RGB"), arrived)
+
+        app.canvas.reduced_motion = True
+        app.home_screen()
+        wipe.draw(app, 0)
+        self.assertIsNone(wipe.outgoing)
+        self.assertEqual(pg.image.tobytes(self.screen, "RGB"), pg.image.tobytes(old, "RGB"))
+
+    def test_new_input_finishes_a_scene_transition(self):
+        """While the wipe is visible, the destination still handles a new click."""
+        wipe = SceneTransition()
+        app = self.app
+        wipe.draw(app, 0)
+        app.show_characters()
+        wipe.draw(app, DURATION / 2)
+        self.assertIsNotNone(wipe.outgoing)
+
+        click = pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(135, 90), button=1)
+        wipe.handle_input(click)
+        app.event(click)
+        wipe.draw(app, 0)
+        self.assertEqual(app.view, "home")
+        self.assertIsNone(wipe.outgoing)
