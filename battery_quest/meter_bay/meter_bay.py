@@ -243,17 +243,6 @@ class MeterBay:
         c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, FOAM, True)
         c.text(s.lab.title, 440, 24, 22, SUN, True)
         c.button((779, 18, 144, 40), "Field guide", self.guide)
-        if s.logged:
-            c.box((938, 18, 324, 40), SEA, EDGE)
-            center(c, f"Power {'ON' if s.powered else 'OFF'}   ·   Reading locked", (1100, 38), 16, FOAM)
-        else:
-            c.button(
-                (938, 18, 324, 40),
-                "Power ON   ·   Switch off" if s.powered else "Power OFF   ·   Switch on",
-                s.power,
-                MINT if s.powered else TILE,
-                INK if s.powered else WHITE,
-            )
         c.box((18, 78, 905, 70), SEA, EDGE)
         center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
         c.box((137, 93, 2, 40), EDGE)
@@ -275,6 +264,7 @@ class MeterBay:
             logged=s.logged,
             pointer=self.game.pointer,
             select_mode=s.select,
+            toggle_power=s.power,
             cycle_scale=s.cycle_scale,
             toggle_freeze=s.freeze,
         )

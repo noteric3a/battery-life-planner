@@ -18,7 +18,7 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import point
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
-from battery_quest.meter_bay.bench_instruments import GRID, scope_sample
+from battery_quest.meter_bay.bench_instruments import GRID, PANEL, POWER_SWITCH, scope_sample
 from battery_quest.meter_bay.bench_map import STOPS
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
@@ -26,7 +26,7 @@ from battery_quest.workbench.game import Workbench
 BUTTONS = {
     "move_red": (620, 640),
     "move_black": (820, 640),
-    "power": (1100, 38),
+    "power": POWER_SWITCH.center,
     "swap": (220, 640),
     "link": (399, 640),
     "generator": (399, 640),
@@ -516,6 +516,10 @@ class MeterBayPlay(unittest.TestCase):
             bay = self.open_bay(directory)
             self.click(STOPS[16])
             s = bay.session
+            self.app.draw()
+            power_controls = [rect for rect, action in bay.c.targets if action == s.power]
+            self.assertEqual(power_controls, [POWER_SWITCH])
+            self.assertTrue(PANEL.contains(power_controls[0]))
             self.click(BUTTONS["scope"])
             self.click(point(pad("-")))
             self.click(point(pad("A")))
