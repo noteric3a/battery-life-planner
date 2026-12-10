@@ -221,6 +221,47 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(s.history, ["5.00 V"])
             self.assertEqual(s.hints, 0)
 
+    def test_voltage_feedback_fixes_setup_before_pointing_to_probes(self):
+        """Ask for the link and supply before marking a misplaced lead."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 13), 3)), encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click(STOPS[13])
+            s = bay.session
+            self.click(BUTTONS["power"])
+            self.click(BUTTONS["link"])
+            self.click(point(pad("+")))
+            self.click(point(pad("B")))
+            self.assertFalse(s.linked or s.powered)
+
+            with patch("battery_quest.meter_bay.meter_bay.wrap") as notes:
+                self.app.draw()
+            self.assertIn("Close the link", notes.call_args.args[1])
+            self.click(LOG_OR_NEXT)
+            self.assertTrue(s.message.startswith("Close the link"))
+            self.assertIsNone(bay.indication)
+            self.click(BUTTONS["power"])
+            self.click(LOG_OR_NEXT)
+            self.assertIn("switch the circuit supply off", s.message.lower())
+            self.assertIsNone(bay.indication)
+
+            self.click(BUTTONS["power"])
+            self.click(BUTTONS["link"])
+            self.click(LOG_OR_NEXT)
+            self.assertIn("power switch", s.message)
+            self.assertIsNone(bay.indication)
+
+            self.click(BUTTONS["power"])
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.indication[0], point(pad("B")))
+            self.assertFalse(s.logged)
+            self.click(point(pad("A")))
+            self.click(point(pad("C")))
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(s.history, ["5.00 V"])
+            self.assertEqual(s.hints, 0)
+
     def test_follow_up_current_coach_tracks_open_links_and_mode_after_a_restart(self):
         """Match the resumed coach prompt to the link position and meter mode."""
         def coach():

@@ -159,6 +159,8 @@ class MeterBay:
             return
         if s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
             return
+        if s.setup_correction():
+            return
         reading = s.read()
         if reading.fault_tip:
             suspect = s.red if reading.fault_tip == "red" else s.black
@@ -396,6 +398,8 @@ class MeterBay:
                 text = "One volt per square up the screen. I use ms/div to set the time across it."
         if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
             text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
+        elif correction := s.setup_correction():
+            text, color = correction, GOLD
         elif reading and reading.error:
             text, color = reading.error, GOLD
         elif s.previous and (
