@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,7 +24,7 @@ from battery_quest.island.island_check import task_list
 from battery_quest.island.island_drafts import add_spare_slot
 from battery_quest.island.island_guide import GATE_STEPS, LESSON_BACK, LESSON_NEXT, TOPICS, Example, pin_row
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
-from battery_quest.island.island_levels import BOOT_CAMP, LESSONS
+from battery_quest.island.island_levels import BOOT_CAMP, LESSONS, part
 from battery_quest.island.island_meter import PROBES, measurement_goal, readout
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, along, arc_lengths
@@ -3932,6 +3933,27 @@ class CampaignChecks(unittest.TestCase):
         self.click((680, 75))
         self.assertEqual((g.live.inputs, g.stage), ("0001", 0))
         self.assertFalse(g.ready)
+
+    def test_gate_lesson_uses_its_own_parts_after_the_board_gains_a_gate(self):
+        """Reopen the two-gate lesson with an extra gate on the player's board."""
+        g = self.g
+        g.begin(9)
+        original = g.level
+        extra = part("NAND", "G1a G1b G1", "NAND")
+        g.level = replace(g.level, modules=(*g.level.modules, extra))
+        g.slots.append(1)
+        g.update()
+        board_before = g.snapshot(), g.bits.copy()
+        self.click((690, 35))
+        self.assertEqual(g.mode, "lesson")
+        self.app.draw()
+        self.assertIs(g.example.level, original)
+        self.click((650, 357))
+        self.assertEqual(g.example.bits["A"], 1)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual((g.snapshot(), g.bits), board_before)
+        self.assertIs(g.level.modules[-1], extra)
 
     def test_gate_lesson_recovers_when_the_player_tries_another_switch_first(self):
         """Let players try inputs out of order and still finish the guided example."""
