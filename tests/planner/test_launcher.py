@@ -14,8 +14,8 @@ import pygame as pg
 from battery_quest.common.console import SIZE, font
 from battery_quest.island.campaign import WORLD_GUIDES, WORLDS
 from battery_quest.planner.breadboard import load_catalog
+from battery_quest.workbench import preferences
 from battery_quest.workbench.game import Workbench
-from battery_quest.workbench.preferences import MAP_GEAR
 
 
 class LauncherChecks(unittest.TestCase):
@@ -96,7 +96,7 @@ class LauncherChecks(unittest.TestCase):
         """Expose motion preferences on the map and keep the first stop untouched."""
         self.app.launch()
         self.click(310, 584)
-        self.click(*MAP_GEAR.center)
+        self.click(*preferences.MAP_GEAR.center)
         self.assertTrue(self.app.settings_open)
         with patch.object(self.app.canvas, "text", wraps=self.app.canvas.text) as texts:
             self.app.draw()

@@ -12,7 +12,7 @@ OPTIONS = {
     "pin_hints": ("Pin hints", "Show pin names and shared contact strips.", True),
     "wire_hover": ("Wire highlights", "Trace a jumper when you point at it.", True),
     "double_speed": ("Start tests at 2×", "Speed up playback without changing estimates.", False),
-    "reduced_motion": ("Reduced motion", "Limit guide motion and button effects.", False),
+    "reduced_motion": ("Reduced motion", "Keep triple t still and turn off button effects.", False),
 }
 GEAR = pg.Rect(1212, 22, 48, 48)
 MAP_GEAR = pg.Rect(1231, 14, 40, 40)
@@ -69,6 +69,8 @@ def draw(app, gear=GEAR):
         c.button((1143, 121, 89, 38), "Done", app.toggle_settings, MINT, INK)
         for i, key in enumerate(("reduced_motion",) if campaign else OPTIONS):
             name, hint, _ = OPTIONS[key]
+            if campaign:
+                hint = "Limit guide motion and button effects."
             y = 184 + i * 88
             on = app.settings[key]
             c.box((783, y, 455, 77), TILE)
