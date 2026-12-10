@@ -904,6 +904,8 @@ class Workbench:
         c = self.canvas
         if self.view == "island":
             self.campaign.draw()
+            if self.campaign.mode == "map":
+                preferences.draw(self, preferences.MAP_GEAR)
             return
         charge = 1.0
         if self.view == "graph":
@@ -973,7 +975,10 @@ class Workbench:
     def event(self, event):
         """Dispatch window, dialog and application events to the active view."""
         if self.view == "island" and event.type != pg.QUIT:
-            self.campaign.event(event)
+            if self.settings_open:
+                preferences.event(self, event, preferences.MAP_GEAR)
+            else:
+                self.campaign.event(event)
             return
         modal = self.dialogs.open
         self.manager.process_events(event)

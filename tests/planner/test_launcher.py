@@ -14,6 +14,7 @@ import pygame as pg
 from battery_quest.common.console import SIZE, font
 from battery_quest.island.campaign import WORLD_GUIDES, WORLDS
 from battery_quest.planner.breadboard import load_catalog
+from battery_quest.workbench import preferences
 from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.scene_transition import DURATION, SceneTransition
 
@@ -91,6 +92,28 @@ class LauncherChecks(unittest.TestCase):
             self.assertIn(name, rendered)
         self.click(135, 90)
         self.assertEqual(self.app.view, "home")
+
+    def test_campaign_settings_can_be_changed_before_the_first_level(self):
+        """Expose motion preferences on the map and keep the first stop untouched."""
+        self.app.launch()
+        self.click(310, 584)
+        self.click(*preferences.MAP_GEAR.center)
+        self.assertTrue(self.app.settings_open)
+        with patch.object(self.app.canvas, "text", wraps=self.app.canvas.text) as texts:
+            self.app.draw()
+        rendered = [call.args[0] for call in texts.call_args_list]
+        self.assertIn("Reduced motion", rendered)
+        self.assertNotIn("Start tests at 2×", rendered)
+        self.click(1180, 206)
+        self.assertTrue(self.app.canvas.reduced_motion)
+        self.click(850, 34)  # The map keeps its current world on dismissal.
+        self.assertFalse(self.app.settings_open)
+        game = self.app.campaign
+        self.assertEqual((game.mode, game.world, game.number), ("map", 0, None))
+        self.app = self.workbench()
+        self.app.launch()
+        self.assertEqual(self.app.view, "island")
+        self.assertTrue(self.app.canvas.reduced_motion)
 
     def test_sandbox_from_map_before_level_five_and_logic_board_round_trip(self):
         """Open free placement before earning stars and keep the active Sandbox build."""
