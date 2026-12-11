@@ -97,20 +97,20 @@ class LevelEntry:
         c.text(f"{self.verb} {destination}?", 380, 301, 21, WHITE, True)
         c.text(self.title, 380, 348, 20, SUN)
         wrap(c, self.goal, (380, 382, 520, 72), 17, MUTED, 3)
+        c.button_accent = self.accent
         c.button(CANCEL, "Cancel", self.close)
         self.draw_play(c)
 
     def draw_play(self, c):
-        """Draw the triangular Play button with a forgiving hit area."""
-        x, y = c.button_face(ENTER).center
-        y -= 8
-        triangle = ((x - 24, y - 24), (x - 24, y + 24), (x + 25, y))
+        """Set the Play symbol and label into a framed button."""
+        face = c.button(ENTER, "", self.accept, SEA)
+        x, y = face.centerx, face.centery - 12
+        triangle = ((x - 19, y - 19), (x - 19, y + 19), (x + 20, y))
         pg.draw.polygon(c.screen, "#061320", [(px, py + 4) for px, py in triangle])
         pg.draw.polygon(c.screen, self.accent, triangle)
         if ENTER.collidepoint(pg.mouse.get_pos()):
             pg.draw.polygon(c.screen, WHITE, triangle, 2)
-        center(c, "Restart" if self.verb == "Restart" else "Play", (x, y + 36), 15, WHITE)
-        c.targets.append((ENTER, self.accept))
+        center(c, "Restart" if self.verb == "Restart" else "Play", (x, y + 35), 15, WHITE)
 
     def draw_wipe(self, c, phase):
         """Present the world's animation and keep the destination title visible."""

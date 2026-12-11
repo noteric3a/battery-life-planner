@@ -318,17 +318,9 @@ def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
 def victory_button(c, x, label, action, primary=False):
     """Draw a raised result control and register its clickable area."""
     rect = pg.Rect(x, 594, 258 if primary else 136, 48)
-    raised, fill, shade = ("#b7ffcd", MINT, "#1d8b74") if primary else ("#91c4e2", "#365b82", "#1f3458")
-    face = c.button_face(rect)
-    c.box(rect.inflate(6, 6).move(0, 3), INK)
-    c.box(face, shade)
-    c.box((face.x, face.y, face.w, face.h - 5), fill)
-    c.box((face.x, face.y, face.w, 4), raised)
-    if rect.collidepoint(pg.mouse.get_pos()):
-        pg.draw.rect(c.screen, WHITE, face, 3)
     text_color = INK if primary else WHITE
+    face = c.button(rect, "", action, MINT if primary else "#365b82", text_color)
     center(c, label, face.center, 15, text_color, True)
-    c.targets.append((rect, action))
 
 
 def draw_victory(g, name, note, *, readings=None, guide=GUIDE):

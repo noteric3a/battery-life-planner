@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
+from battery_quest.common.console import BUTTON_ACCENT, GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
@@ -1100,10 +1100,17 @@ class Campaign(BoardEditor):
         """Paint the current screen and register only its active controls."""
         self.drawn_mode = self.mode
         if self.travel:
+            self.c.button_accent = self.travel.coast.accent
             self.c.targets.clear()
             self.travel.draw()
             self.c.draw_feedback()
             return
+        if self.mode == "sandbox":
+            self.c.button_accent = BUTTON_ACCENT
+        elif self.mode in ("map", "bay"):
+            self.c.button_accent = scenery.WORLD_COASTS[self.world].accent
+        else:
+            self.c.button_accent = self.coast.accent
         if self.hint_visit:
             self.hint_visit.draw()
             self.c.draw_feedback()

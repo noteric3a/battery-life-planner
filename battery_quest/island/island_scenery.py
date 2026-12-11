@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import SIZE, font
+from battery_quest.common.console import SIZE, brass_corners, font
 from battery_quest.island.island_art import DEEP, SEA, SUN, region_image
 
 
@@ -83,12 +83,7 @@ def lesson_frame(c, bounds, coast):
     c.box(r.inflate(10, 10), DEEP)
     c.box(r, SEA, coast.accent)
     c.box((r.left + 1, r.top + 1, r.width - 2, 4), coast.accent)
-    for x, dx in ((r.left, 1), (r.right - 1, -1)):
-        for y, dy in ((r.top, 1), (r.bottom - 1, -1)):
-            for w, h in ((21, 6), (6, 21), (12, 12)):
-                c.box((min(x, x + dx * (w - 1)), min(y, y + dy * (h - 1)), w, h), "#c88a4f")
-            c.box((x + 5 * dx - 3, y + 5 * dy - 3, 7, 7), SUN)
-            c.box((x + 5 * dx - 1, y + 5 * dy - 1, 3, 3), "#754a35")
+    brass_corners(c.screen, r, 21)
 
 
 def pennant(c, coast, right, y):
