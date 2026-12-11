@@ -21,7 +21,7 @@ from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
 from battery_quest.meter_bay.bench_instruments import GRID, PANEL, POWER_SWITCH, scope_sample
-from battery_quest.meter_bay.bench_lessons import DMM_LESSONS
+from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, SCOPE_LESSON
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
 
@@ -194,6 +194,44 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.screen, "bench")
             self.assertEqual(bay.session.settings(), settings)
             self.assertEqual(bay.session.hints, 0)
+
+    def test_first_scope_tutorial_guides_real_controls_and_explains_the_logged_wave(self):
+        """Walk through the first trace on the live bench and replay the tutorial."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best.update(dict.fromkeys(range(1, 16), 3))
+            self.click_stop(16)
+            self.app.draw()
+            visit = self.game.hint_visit
+            self.assertEqual((visit.guide, visit.lines), (triple_t.NAME, SCOPE_LESSON))
+            self.assertTrue(visit.entering)
+            self.dismiss_dialogue()
+            self.assertIn("choosing Scope", bay.first_scope_step()[0])
+
+            self.click((845, 40))
+            self.click((990, 240))
+            self.app.draw()
+            self.assertEqual(self.game.hint_visit.lines, SCOPE_LESSON)
+            self.dismiss_dialogue()
+            self.click((999, 119))
+            self.click(BUTTONS["scope"])
+            self.assertIn("red tip on A", bay.first_scope_step()[0])
+            self.click(point(pad("A")))
+            self.assertIn("black tip", bay.first_scope_step()[0])
+            self.click(point(pad("-")))
+            self.assertIn("Freeze", bay.first_scope_step()[0])
+            self.click(BUTTONS["freeze"])
+            self.assertIn("Log reading", bay.first_scope_step()[0])
+            self.click(LOG_OR_NEXT)
+            self.app.draw()
+            self.assertEqual(bay.session.history, ["4.00 Vpp  ·  1000 Hz"])
+            details = self.game.hint_visit.lines
+            self.assertIn("0.50 V at the bottom and 4.50 V at the top", details[0])
+            self.assertIn("One full repeat takes 1 ms", details[1])
+            self.assertIn("sine wave", details[2])
+            self.dismiss_dialogue()
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.screen, "win")
 
     def test_one_probe_move_preserves_reference_and_reopens_at_last_real_contact(self):
         """Keep the reference probe fixed and restore only committed tip positions."""
