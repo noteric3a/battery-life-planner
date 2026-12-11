@@ -137,7 +137,7 @@ def draw_bay_map(c, view, lessons, best, focus, current, resume, choose, reveal,
     c.box((967, 309, 292, 270), NIGHT, EDGE)
     c.text(f"Lab {focus:02}   /   {chapter}", 983, 325, 16, color)
     c.text(lesson.title, 983, 361, 16, WHITE, True)
-    wrap(c, lesson.intro, (983, 400, 259, 163), 17, MUTED)
+    wrap(c, lesson.tasks[0].goal, (983, 400, 259, 163), 17, MUTED)
 
     if focus > current and focus not in best:
         center(c, f"Finish lab {focus - 1} to unlock this one.", (1113, 616), 16, SUN)

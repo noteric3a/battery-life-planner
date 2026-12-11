@@ -71,6 +71,7 @@ class MeterBay:
         self.screen = "bench"
         self.field_guide = FieldGuide(self)
         self.pending_dialogue = None
+        self.hint_dialogue = ""
         self.save_error = ""
         self.pending_wins = {}
 
@@ -145,6 +146,7 @@ class MeterBay:
                 self.session.message = ""
             return
         self.number = n
+        self.hint_dialogue = ""
         if restart:
             self.session, self.screen = Experiment(n), "bench"
             self.drafts.save(self.session, self.screen)
@@ -234,8 +236,9 @@ class MeterBay:
     def hint(self):
         """Ask the experiment for the next step and present it through the guide."""
         self.session.hint()
+        self.hint_dialogue = self.session.message
         self.indication = None
-        self.speak("Hint", self.session.message)
+        self.speak("Hint", self.hint_dialogue)
 
     def teach_meter(self, mode):
         """Let Triple T introduce or replay the selected instrument guide."""
@@ -422,25 +425,25 @@ class MeterBay:
             rect = image.get_rect(midright=(897, 697))
             c.screen.blit(spark(color, 6), (rect.left - 36, 678))
             c.screen.blit(image, rect)
-        text, color = s.lab.intro, WHITE
+        text, color = "", WHITE
         if s.red and not s.black:
             text = s.probe_prompt()
         if reading and not reading.error:
             if s.frozen:
-                text = "Trace is frozen. I can log it right here. Press Resume if you need to adjust the scope."
+                text = "Trace frozen. Log the reading or press Resume to adjust the scope."
             elif s.mode == "V":
                 volts = round(reading.value, 2)
                 if volts:
                     direction = "higher" if volts > 0 else "lower"
-                    text = f"I read red {abs(volts):.2f} V {direction} than black. Press Log reading to check the pair."
+                    text = f"Red is {abs(volts):.2f} V {direction} than black."
                 else:
-                    text = "I read 0.00 V. My tips show no voltage difference. Press Log reading to check the pair."
+                    text = "0.00 V. The tips are at the same voltage."
             elif s.mode == "Ω":
-                text = "I read the resistance of all paths between my tips. kΩ means thousands of ohms."
+                text = "Resistance between the tips. 1 kΩ = 1,000 Ω."
             elif s.mode == "mA":
-                text = "I read current through my meter in thousandths of an amp. Power off before moving a tip."
+                text = "Power off before moving a tip. 1 mA = 0.001 A."
             else:
-                text = "One volt per square up the screen. I use ms/div to set the time across it."
+                text = "1 V per vertical square. Use ms/div to set the horizontal time scale."
         if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
             text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
         elif correction := s.setup_correction():
@@ -450,22 +453,23 @@ class MeterBay:
         elif s.previous and (
             not s.red or s.settings() == {**s.previous[-1], "frozen": False, "tried_hint": False}
         ):
-            text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
+            text = "Last reading   " + s.history[-1]
         if s.frozen and not s.logged and (correction := s.guidance(reading)):
             text, color = correction, GOLD
         if s.moving:
             fixed = "black" if s.moving == "red" else "red"
             text, color = (
-                f"I’m keeping {fixed} parked. Move {s.moving} to a new hole, or press Esc to cancel.",
+                f"{fixed.title()} stays in place. Move {s.moving} to a new hole, or press Esc to cancel.",
                 WHITE,
             )
-        if s.message:
-            text, color = s.message, SUN
+        message = "" if s.message == self.hint_dialogue else s.message
+        if message:
+            text, color = message, SUN
         if s.logged:
-            text, color = s.task.takeaway, MINT
+            text, color = "Recorded   " + s.history[-1], MINT
         elif self.number == 16:
             instruction, focus = self.first_scope_step()
-            if not s.message:
+            if not message:
                 text, color = instruction, WHITE
             if focus:
                 pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
@@ -475,18 +479,18 @@ class MeterBay:
         """Coach the next real control or probe placement during the first trace."""
         s = self.session
         if s.mode != "Scope":
-            return "I start by choosing Scope on the instrument.", SCOPE_SELECT
+            return "Start by choosing Scope on the instrument.", SCOPE_SELECT
         if not s.powered:
-            return "I switch on the circuit supply so there's a signal to see.", POWER_SWITCH
+            return "Switch on the circuit supply to get a signal.", POWER_SWITCH
         if not s.red:
-            return "I place the red tip on A to pick up the signal.", None
+            return "Place the red tip on A to pick up the signal.", None
         if not s.black:
-            return "I place the black tip on the blue − rail for the 0 V reference.", None
+            return "Place the black tip on the blue − rail for the 0 V reference.", None
         if not s.matches(s.task.pair):
-            return "I need red on signal A and black on the blue − rail. I can move one tip at a time.", None
+            return "Move red to A and black to the blue − rail, one tip at a time.", None
         if not s.frozen:
-            return "I can hover along the trace to read time and volts. I press Freeze when I'm ready to log it.", SCOPE_FREEZE
-        return "I have a frozen trace. I choose Log reading to record the swing and frequency.", LOG_READING
+            return "Hover to read time and volts. Press Freeze to hold the trace.", SCOPE_FREEZE
+        return "Choose Log reading to record the swing and frequency.", LOG_READING
 
     def draw_question(self):
         """Present the comparison choices alongside the recorded measurements."""
@@ -500,31 +504,22 @@ class MeterBay:
         center(c, q.prompt, (640, 346), 21, WHITE)
         for i, option in enumerate(q.options):
             c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
-        rooftop.window(c, (193, 474, 194, 120), self.game.now)
-        if not self.pending_dialogue:
-            triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
-        wrap(
-            c,
-            s.message
-            or "I start with the measurements on the bench. Take another look if you need to. I keep your stars while you work.",
-            (410, 500, 646, 91),
-            19,
-            SUN if s.message else WHITE,
-        )
+        if s.message:
+            c.text("Review the recorded readings and try again.", 193, 507, 19, SUN)
 
     def draw_win(self):
         """Animate the earned stars and offer the next unlocked destination."""
         n, s = self.number, self.session
         notes = {
-            5: "I’ll switch the supply off for our next job, measuring resistance.",
-            10: "I’m ready to put the meter in the current path. We’ll power down first.",
-            15: "I’ve got the scope ready for you. Let’s see what the signal does over time.",
-            20: "I’d sign off on that filter. That’s every lab in Meter Bay.",
+            5: "Resistance labs unlocked",
+            10: "Current labs unlocked",
+            15: "Oscilloscope labs unlocked",
+            20: "All Meter Bay labs complete",
         }
         draw_victory(
             self,
             f"Lab {n}  /  {s.lab.title}",
-            notes.get(n, "I’ve got the readings I needed. Good work."),
+            notes.get(n, "All readings recorded"),
             readings=len(s.history),
             guide=triple_t.NAME,
         )

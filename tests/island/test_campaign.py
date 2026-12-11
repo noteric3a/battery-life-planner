@@ -196,6 +196,11 @@ class CampaignChecks(unittest.TestCase):
         self.click((1156, 50))
         self.assertEqual(self.g.mode, "lesson")
 
+    def reveal_lesson_cue(self):
+        """Dismiss the typewriter effect without changing the exercise's animation clock."""
+        self.app.draw()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_TAB))
+
     def test_tide_lock_explains_the_failed_case_at_the_gate_output(self):
         """Show actual and expected lamp states while preserving the live buttons."""
         g = self.g
@@ -902,6 +907,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.gain_demo)
         for expected in (True, False):
             self.click((1050, 182))
+            self.reveal_lesson_cue()
             self.app.draw()
             self.assertEqual(g.gain_demo, expected)
             self.assertEqual(self.surface.get_at((610, 411)), pg.Color(YELLOW))
@@ -914,6 +920,7 @@ class CampaignChecks(unittest.TestCase):
         """Finish the last branch and light the lamp before restarting the pulse."""
         self.g.begin(21)
         self.g.teach()
+        self.reveal_lesson_cue()
         self.app.draw()
         lamp = (989, 403)
         off = self.surface.get_at(lamp)
@@ -3893,6 +3900,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(self.surface.get_at((940, 409)), pg.Color(LOW_TRACE))
 
         self.click((650, 435))
+        self.reveal_lesson_cue()
         _, _, output = frame(0.25)
         _, _, later_output = frame(0.40)
         self.assertEqual(self.surface.get_at((940, 409)), pg.Color(YELLOW))
@@ -3967,6 +3975,7 @@ class CampaignChecks(unittest.TestCase):
 
         def wave():
             """Inspect the rendered waveform at a chosen point in its cycle."""
+            self.reveal_lesson_cue()
             self.app.draw()
             return pg.image.tobytes(self.surface.subsurface((741, 492, 127, 49)), "RGB")
 

@@ -7,6 +7,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import INK, SIZE, WHITE
+from battery_quest.common.speech import dim_scene, visible_letters
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, SUN, wrap
@@ -136,6 +137,7 @@ class Voyage:
         """Meet the destination's guide without covering the character or scenery."""
         image = rooftop.skyline(SIZE) if self.world == 3 else backdrop(self.world)
         c.screen.blit(image, (0, 0))
+        dim_scene(c)
         age = self.elapsed - CROSSING_TIME
         progress = 1 if c.reduced_motion else min(1, age / 0.9)
         distance = round(484 * progress)
@@ -158,5 +160,5 @@ class Voyage:
         c.box(bounds, DEEP, self.coast.accent)
         c.box((bounds.x, bounds.y, bounds.w, 4), self.coast.accent)
         c.text(host.NAME.upper(), 78, 484, 16, self.coast.accent, True)
-        wrap(c, words, (78, 530, 665, 69), 22, WHITE)
+        wrap(c, words, (78, 530, 665, 69), 22, WHITE, visible=visible_letters(c, words, age - 0.9))
         c.button(CONTINUE, "Continue   >", self.finish, self.coast.accent, INK)

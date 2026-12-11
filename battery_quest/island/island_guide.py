@@ -5,6 +5,7 @@ from functools import cache, partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, WHITE
+from battery_quest.common.speech import SpeechCue
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -383,6 +384,7 @@ class Example:
         self.can_skip = True
         self.started = None
         self.entered = None
+        self.speech = SpeechCue()
         self.clocked = False
         self.powered = index not in (7, BOOT_CAMP)
         self.contact = hole(0, 5, 1)
@@ -588,7 +590,6 @@ def draw_lesson(game):
     elapsed = game.now - demo.started
     cue = demo.counting.prompt if demo.counting_active else demo.coach(prompt)
     pleased = demo.counting.solved if demo.counting_active else demo.table_practice and demo.result["L"] == 1
-    practice_coach(c, game.guide, cue, pg.Rect(142, 260, 367, 312), game.time - demo.entered, elapsed, pleased=pleased)
     if demo.bits:
         c.button((559, 621, 198, 49), "Mini datasheet", game.datasheet, FOAM, INK)
     if demo.counting_active:
@@ -599,31 +600,35 @@ def draw_lesson(game):
         if counting.page:
             c.button(LESSON_BACK, "<   Back", game.review_counting)
         c.button(LESSON_NEXT, counting.next_label, game.advance_counting, MINT, INK)
-        return
-    c.box((559, 308, 578, 307 if n == 7 else 269), DEEP, EDGE)
-    phase = (elapsed / 2.6) % 1
-    if demo.bits:
-        age = elapsed if demo.clocked and not c.reduced_motion else None
-        if demo.table_practice:
-            draw_and_practice(game, phase)
-        else:
-            digital_demo(c, demo, n, phase, tick_age=age)
-        if "Q0" not in demo.bits:
-            legend_y = 603 if n == 7 else 555
-            center(c, "1  High · 5 V", (665, legend_y), 15, YELLOW)
-            center(c, "0  Low · 0 V", (848, legend_y), 15, MUTED)
-            center(c, "?  Floating", (1031, legend_y), 15, MUTED)
     else:
-        passive_demo(c, demo, n, phase)
-    if demo.can_skip and demo.counting is None:
-        skip_button(c, game.back)
-    if demo.step:
-        c.button(LESSON_BACK, "<   Back", partial(game.lesson_step, demo.step - 1))
-    elif demo.counting:
-        c.button(LESSON_BACK, "<   Back", game.review_counting)
-    label = "Go to board   >" if demo.step == demo.last_step else "Next   >"
-    if n != BOOT_CAMP or demo.powered:
-        c.button(LESSON_NEXT, label, game.lesson_next, MINT, INK)
+        c.box((559, 308, 578, 307 if n == 7 else 269), DEEP, EDGE)
+        phase = (elapsed / 2.6) % 1
+        if demo.bits:
+            age = elapsed if demo.clocked and not c.reduced_motion else None
+            if demo.table_practice:
+                draw_and_practice(game, phase)
+            else:
+                digital_demo(c, demo, n, phase, tick_age=age)
+            if "Q0" not in demo.bits:
+                legend_y = 603 if n == 7 else 555
+                center(c, "1  High · 5 V", (665, legend_y), 15, YELLOW)
+                center(c, "0  Low · 0 V", (848, legend_y), 15, MUTED)
+                center(c, "?  Floating", (1031, legend_y), 15, MUTED)
+        else:
+            passive_demo(c, demo, n, phase)
+        if demo.can_skip and demo.counting is None:
+            skip_button(c, game.back)
+        if demo.step:
+            c.button(LESSON_BACK, "<   Back", partial(game.lesson_step, demo.step - 1))
+        elif demo.counting:
+            c.button(LESSON_BACK, "<   Back", game.review_counting)
+        label = "Go to board   >" if demo.step == demo.last_step else "Next   >"
+        if n != BOOT_CAMP or demo.powered:
+            c.button(LESSON_NEXT, label, game.lesson_next, MINT, INK)
+    practice_coach(
+        c, game.guide, cue, pg.Rect(142, 260, 367, 312), game.time, demo.entered, demo.speech,
+        reaction=elapsed if pleased else None,
+    )
 
 
 def resistor(x, y, vertical=False):

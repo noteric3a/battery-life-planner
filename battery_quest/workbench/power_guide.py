@@ -5,6 +5,7 @@ from math import sin, tau
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, WHITE
+from battery_quest.common.speech import SpeechCue, dim_scene
 from battery_quest.planner.battery_packs import pack_name, packs_for
 from battery_quest.planner.charts import runtime_text
 from battery_quest.workbench.battery_view import PACK_ACTION
@@ -19,6 +20,7 @@ class PowerGuide:
         """Set up the lesson sequence from choosing a pack to comparing results."""
         self.app = app
         self.time = 0
+        self.speech = SpeechCue()
         self.read_at = None
         self.steps = (self.pick, self.run, self.watch, self.runtime, self.loads, self.compare)
         self.step = 0
@@ -56,15 +58,14 @@ class PowerGuide:
             self.leave()
             return
         self.step = 2
-        app.notice = "I use Pause to read a point. Playback speed changes how fast I see the test run."
+        app.notice = "Pause to inspect the chart or change the playback speed."
 
     def results_ready(self):
         """Introduce the runtime calculation using the finished simulation."""
         self.step = 3
         case = self.app.chart.results[0]
         self.app.notice = (
-            f"I’ve got {case.usable_wh:.3f} usable Wh and an average draw of {case.load_w:.4f} W. "
-            f"I divide the watt-hours by the watts to get hours."
+            f"{case.usable_wh:.3f} usable Wh ÷ {case.load_w:.4f} W average draw gives the runtime in hours."
         )
 
     def next_step(self):
@@ -185,6 +186,10 @@ class PowerGuide:
         """Show the current lesson beside the highlighted application control."""
         c = self.app.canvas
         title, message, prompt, focus, action, callback = self.steps[self.step]()
+        words = message + "\n" + prompt
+        count = self.speech.letters(c, words, self.time, key=self.step)
+        if count < len(words):
+            dim_scene(c)
         # Leave the live battery gauge and gear visible above the real controls.
         c.box((0, 0, 1110, 88), "#1f3952")
         c.box((0, 0, 105, 159), "#1f3952")
@@ -194,8 +199,8 @@ class PowerGuide:
         c.text(title, 292, 15, 16, WHITE, True)
         for i in range(len(self.steps)):
             c.box((765 + 36 * i, 20, 30, 8), MINT if i <= self.step else LINE)
-        c.text(message, 126, 51, 17, WHITE, width=865)
-        c.text(prompt, 126, 122, 16, MINT, width=796)
+        c.text(message[:count], 126, 51, 17, WHITE, width=865)
+        c.text(prompt[:max(0, count - len(message) - 1)], 126, 122, 16, MINT, width=796)
         pg.draw.rect(c.screen, GOLD, pg.Rect(focus).inflate(8, 8), 3, border_radius=5)
         primary = action in ("Next  >", "Finish")
         x = 1109 if self.comparing else 934

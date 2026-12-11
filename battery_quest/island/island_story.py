@@ -6,6 +6,7 @@ from math import cos, pi, sin
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, SIZE, WHITE
+from battery_quest.common.speech import dim_scene, visible_letters
 from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
@@ -243,6 +244,7 @@ class Story:
                 if sin(t * 2 + j) > 0:
                     c.box((x - 4, y, 10, 2), SUN)
                     c.box((x, y - 4, 2, 10), SUN)
+        dim_scene(c)
         # Stay beside the bubble when a story hands off to its lesson.
         page = self.page - int(bool(concept) and self.kind != "lesson")
         stop = STAGE_STOP + 33 * page
@@ -285,7 +287,10 @@ class Story:
             pg.draw.polygon(c.screen, col, [(a, 379 + inset), (a, 437 - inset), (b, 457 - inset)])
         c.box((x + 42, 199, 351, 53), DEEP)
         center(c, g.guide.upper(), (x + 217, 227), 18 if g.guide == GUIDE else 16, SUN, True)
-        wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)
+        words = self.lines[self.page]
+        speech_age = elapsed if self.page else elapsed - WALK_IN
+        count = visible_letters(c, words, speech_age)
+        wrap(c, words, (x + 45, 287, 603, 143), 24, INK, 8, visible=count)
         if len(self.lines) > 1:
             for j in range(len(self.lines)):
                 pg.draw.circle(c.screen, "#147566" if j == self.page else "#bfb698", (x + 55 + j * 24, 449), 6)
