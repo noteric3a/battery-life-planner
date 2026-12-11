@@ -142,7 +142,7 @@ Choose **Probe V** to compare two points. Click red first, then black. Try keepi
 - **Balanced bridge** connects two dividers through a fifth resistor. Probe R5 and T5 to see 0 V. Swap the resistor at R1 for 220 Ω and run again. Try 680 Ω to reverse the current through the bridge.
 - **Half adder** counts how many buttons are on. XOR lights the red LED for one. AND lights the green LED for two. Read green then red as two binary digits, just like the lights in **Cargo count**.
 
-Add a button to unlock **Truth table** under **Live inputs**. Each row shows what the gates and LEDs do for one button combination with the switch held in its current position. Choose a row to try it on the board. **Undo** reverses that change in one step.
+Place a button or switch, then choose **Generate truth table** under **Live inputs**. Each row shows the gates and LEDs for one combination of your placed inputs. For **SW**, 0 is open and 1 is closed. Choose a row to try it on the board. **Undo** reverses that change in one step.
 
 The 5 V trainer marks LED branch estimates with ≈. It models each conducting LED with its catalog forward drop and 1 Ω of internal resistance. It leaves readings unavailable on floating or unresolved branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 

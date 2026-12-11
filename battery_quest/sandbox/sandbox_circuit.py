@@ -91,6 +91,16 @@ class LedHint(NamedTuple):
     count: int
 
 
+class TruthSample(NamedTuple):
+    """Record the displayed outputs for one sandbox input combination."""
+
+    inputs: str
+    levels: dict
+    lit: set
+    unprotected: set
+    short: bool = False
+
+
 class SandboxCircuit(Circuit):
     """Simulate just the chosen inputs, without a target layout or a score."""
 
@@ -116,6 +126,24 @@ class SandboxCircuit(Circuit):
         for values in product((0, 1), repeat=len(self.inputs)):
             bits = dict(zip(self.inputs, values, strict=True))
             yield self.rows[0] if bits == self.inputs else self.evaluate(bits, "")
+
+    def truth_samples(self, switch_open):
+        """Sweep every placed input, rebuilding nets once for the other switch position."""
+        if "S1" not in self.pins:
+            for row in self.input_rows():
+                yield TruthSample(row.inputs, row.levels, row.lit, row.unprotected)
+            return
+        for closed in (0, 1):
+            opened = not closed
+            circuit = self if opened == switch_open else SandboxCircuit(
+                self.lesson, self.pins, self.wires, opened, self.inputs
+            )
+            if circuit.short:
+                for bits in product("01", repeat=len(self.inputs)):
+                    yield TruthSample("".join((*bits, str(closed))), {}, set(), set(), True)
+            else:
+                for row in circuit.input_rows():
+                    yield TruthSample(row.inputs + str(closed), row.levels, row.lit, row.unprotected)
 
     def unsafe_setting(self):
         """Look for a missing resistor masked by the current inputs, only on Run."""

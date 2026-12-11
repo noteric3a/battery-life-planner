@@ -3323,6 +3323,34 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.mode, "play")
         self.assertIn("Short", s.message)
 
+    def test_sandbox_truth_table_sweeps_the_placed_switch(self):
+        """Show both switch positions and apply one as an undoable board action."""
+        s = self.open_sandbox()
+        s.replace_board("Lamp and switch")
+        before = s.snapshot()
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual((s.mode, s.truth_inputs), ("truth", ("SW",)))
+        self.assertEqual([(row.inputs, row.lit) for row in s.samples], [("0", set()), ("1", {"A1"})])
+        self.assertEqual(s.snapshot(), before)
+
+        self.click((635, 405))
+        self.assertTrue(s.switch_open)
+        self.assertFalse(s.is_lit("A1"))
+        self.click((50, 642))
+        self.assertEqual(s.snapshot(), before)
+
+        for slot in (0, 6, 8, 11):
+            self.click(sandbox_library.card("button").center)
+            self.click(block(slot).center)
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual(s.truth_inputs, ("A", "B", "C", "D", "SW"))
+        self.assertEqual(len(s.samples), 32)
+        self.click((774, 713))
+        self.assertEqual(s.row_page, 1)
+        self.click((635, 653))
+        self.assertEqual(s.bits, dict.fromkeys("ABCD", 1))
+        self.assertFalse(s.switch_open)
+
     def test_sandbox_every_library_card_and_reduced_motion(self):
         """Draw each library item with motion effects disabled."""
         s = self.open_sandbox()
