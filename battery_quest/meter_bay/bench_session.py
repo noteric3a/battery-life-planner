@@ -341,7 +341,11 @@ class Experiment:
                 return "Return to Meter for a DC reading."
             return "Select " + MODE_NAMES[task.mode] + " on the instrument."
         if task.mode == "V" and self.rig.gap and not self.linked:
-            return "Switch off and close the link for a complete circuit before measuring voltage."
+            if self.powered:
+                return "Switch the circuit supply off. Then close the link."
+            return "Close the link to complete the circuit. Then switch the supply on."
+        if self.black is not None and task.mode in ("V", "Scope") and not self.powered:
+            return "Use the power switch to turn the circuit supply on. Then choose Log reading."
         return ""
 
     def _correction(self):
