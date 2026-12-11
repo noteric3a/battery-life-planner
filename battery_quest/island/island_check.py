@@ -1,15 +1,19 @@
 """Task progress, playback and finish choices for Signal Island circuit checks."""
 
+from functools import partial
+
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, MUTED, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import draw_board
 from battery_quest.island.island_gauges import instrument, measurement
+from battery_quest.island.island_meter import measurement_goal
 from battery_quest.island.island_parts import draw_live_part
 from battery_quest.island.island_pulse import PURPLE, YELLOW, spark
+from battery_quest.island.island_trials import input_action
 
-CHECKLIST = pg.Rect(473, 75, 450, 73)
+CHECKLIST = pg.Rect(18, 75, 905, 73)
 
 
 def trial_label(g, pattern):
@@ -31,32 +35,75 @@ def task_list(g):
     trials = g.trials
     checks = tuple(trial_label(g, bits) for bits, _ in trials)
     readings = tuple(probe.label for probe in g.probes[1:])
-    if not (checks or readings):
-        return (), 0
     safe = not g.circuit.error and not g.circuit.bare_leds
     done = 1 + min(g.stage, len(trials)) + g.measured if safe else 0
-    return ("Build circuit", *checks, *readings), done
+    return (g.level.goal, *checks, *readings), done
 
 
-def draw_checklist(g, labels, done):
-    """Draw the whole task list with completed boxes and a distinct next task."""
+def check_item(g, index):
+    """Run the current task's usual check, or show what still needs setting up."""
+    _, done = task_list(g)
+    if g.mode != "play" or index != done:
+        return  # Ignore a second click on a checkbox that was just completed.
+    if not index or g.can_record:
+        g.check()
+    elif g.trial:
+        if "Q0" in g.bits and input_action(g.bits, g.trial[0])[0] == "Tick":
+            g.tick()
+        else:
+            g.show_hint("Next task", (g.trial[1],))
+    elif g.tips is None:
+        g.move_probes()
+    else:
+        g.show_hint("Next reading", (measurement_goal(g)[0],))
+
+
+def draw_checkbox(c, rect, complete, current):
+    """Mark a verified task, with a brighter outline on the actionable box."""
+    color = MINT if complete else SUN if current else MUTED
+    pg.draw.rect(c.screen, MINT if complete else DEEP, rect, border_radius=3)
+    pg.draw.rect(c.screen, color, rect, 2, border_radius=3)
+    if complete:
+        x, y = rect.topleft
+        pg.draw.lines(c.screen, INK, False, ((x + 4, y + 8), (x + 7, y + 12), (x + 13, y + 5)), 2)
+
+
+def draw_checklist(g, *, status=None):
+    """Show the goal as the first task and let players run the highlighted check."""
     c, box = g.c, CHECKLIST
+    labels, done = task_list(g)
+    interactive = g.mode == "play"
     c.box(box, SEA, EDGE)
-    c.text("TASK CHECKLIST", box.x + 12, box.y + 7, 14, MINT, True)
-    center(c, f"{done} / {len(labels)} done", (box.right - 64, box.y + 15), 14, FOAM)
-    columns = (len(labels) + 1) // 2
-    width = (box.width - 20) // columns
-    for i, label in enumerate(labels):
-        x = box.x + 9 + i % columns * width
-        y = box.y + 25 + i // columns * 22
+    c.text("TASK CHECKLIST", 31, 81, 14, MINT, True)
+    c.text(f"{done} / {len(labels)} done", 208, 82, 14, FOAM)
+    if status is None and interactive:
+        if done < len(labels):
+            status = "Click the highlighted box to check it"
+        elif len(labels) > 1:
+            status = "All checked · Choose Finish level"
+        else:
+            status = "Goal met · Choose Check circuit"
+    if status:
+        c.text(status, 525, 82, 14, FOAM, width=383)
+
+    def row(rect, i):
         complete, current = i < done, i == done
-        color = MINT if complete else SUN if current else MUTED
-        if current:
-            c.box((x, y, width - 5, 20), DEEP, EDGE)
-        c.box((x + 6, y + 5, 11, 11), SEA, color)
-        if complete:
-            pg.draw.lines(c.screen, MINT, False, ((x + 8, y + 10), (x + 10, y + 12), (x + 15, y + 7)), 2)
-        c.text(label, x + 24, y + 2, 14, color, width=width - 31)
+        if current and interactive:
+            c.box(rect, DEEP, SUN if rect.collidepoint(g.pointer) else EDGE)
+            c.targets.append((rect, partial(check_item, g, i)))
+        draw_checkbox(c, pg.Rect(rect.x + 5, rect.y + 2, 17, 17), complete, current)
+        text = labels[i]
+        if not i:
+            wrap(c, "Goal · " + text, (rect.x + 29, rect.y + 2, rect.width - 35, rect.height - 3), 16, WHITE, 2)
+        else:
+            color = MINT if complete else SUN if current else MUTED
+            c.text(text, rect.x + 29, rect.y + 2, 14, color, width=rect.width - 34)
+
+    row(pg.Rect(29, 100, 491 if len(labels) > 1 else 884, 44), 0)
+    for i in range(1, len(labels)):
+        x = 525 + 193 * ((i - 1) % 2)
+        y = 100 + 22 * ((i - 1) // 2)
+        row(pg.Rect(x, y, 190, 21), i)
 
 
 def follow_page(flow, phase, current):
@@ -76,17 +123,11 @@ def draw_flow(g):
     c.text("Circuit check", 23, 29, 22, SUN, True)
     c.text(g.level.title, 350, 27, 20, WHITE, width=395)
     center(c, f"Board {g.page + 1} / {g.pages}", (851, 40), 17, FOAM)
-    labels, done = task_list(g)
-    width = CHECKLIST.left - 26 if labels else 905
-    c.box((18, 75, width, 73), SEA, EDGE)
     amp = bool(g.flow.output)
     label = "Following signals" if g.bits or amp else "Tracing current"
-    c.text(label, 38, 85, 17, WHITE)
-    center(c, f"{int(progress * 100)}%", (width - 37, 96), 17, SUN)
-    c.box((38, 119, width - 40, 10), DEEP)
-    c.box((38, 119, int((width - 40) * progress), 10), MINT)
-    if labels:
-        draw_checklist(g, labels, done)
+    draw_checklist(g, status=f"{label}   {int(progress * 100)}%")
+    c.box((760, 88, 147, 5), DEEP)
+    c.box((760, 88, int(147 * progress), 5), MINT)
     draw_board(g, ())
 
     c.box((18, 624, 905, 139), SEA, EDGE)

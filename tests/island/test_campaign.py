@@ -330,7 +330,7 @@ class CampaignChecks(unittest.TestCase):
 
         self.click_stop(STORY[9])
         self.skip_intro()
-        tasks = ("Build circuit", "A on  ·  B on", "A on  ·  B off")
+        tasks = (g.level.goal, "A on  ·  B on", "A on  ·  B off")
         self.assertEqual(task_list(g), (tasks, 0))
         self.place_wires(STORY[9])
         self.assertEqual(task_list(g), (tasks, 1))
@@ -343,16 +343,20 @@ class CampaignChecks(unittest.TestCase):
 
         self.click((983, 532))
         self.click((1060, 532))
-        self.click((1100, 676))
+        self.click((538, 110))  # The first demonstration's checkbox.
         self.assertEqual(g.mode, "flow")
         self.click((1100, 738))  # Cancel the check while it is still running.
         self.assertEqual((g.mode, g.stage), ("play", 0))
-        self.check_circuit()
+        self.click((538, 110))
+        self.wait_for_check()
         self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 2)))
         self.assertEqual(g.drafts.boards[STORY[9]]["stage"], 1)
         self.click((1060, 532))
         self.assertEqual(task_list(g), (tasks, 2))
-        self.check_circuit()
+        self.click((538, 110))  # A completed box cannot credit the next task.
+        self.assertEqual(task_list(g), (tasks, 2))
+        self.click((732, 110))
+        self.wait_for_check()
         self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 3)))
         with patch.object(g.c, "button", wraps=g.c.button) as buttons:
             self.app.draw()
