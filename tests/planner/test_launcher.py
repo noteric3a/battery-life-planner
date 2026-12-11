@@ -13,7 +13,7 @@ import pygame as pg
 
 from battery_quest.common.console import SIZE, font
 from battery_quest.island.campaign import WORLD_GUIDES, WORLDS
-from battery_quest.island.island_transitions import BAY, GROVE, HALL, PIER, draw_world_transition
+from battery_quest.island.island_transitions import BAY, GROVE, HALL, PIER, SCENE_SECONDS, draw_world_transition
 from battery_quest.island.island_travel import RETURN_TIME
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
@@ -318,7 +318,7 @@ class LauncherChecks(unittest.TestCase):
                 wipe.draw(app, 0.15)
                 self.assertEqual(wipe.world, world)
                 self.assertIsNotNone(wipe.outgoing)
-                wipe.draw(app, 1)
+                wipe.draw(app, SCENE_SECONDS[world])
                 self.assertIsNone(wipe.outgoing)
                 arrived = pg.image.tobytes(self.screen, "RGB")
                 app.draw()
@@ -362,3 +362,23 @@ class LauncherChecks(unittest.TestCase):
                 draw_world_transition(frame, old, 1, world)
                 self.assertEqual(pg.image.tobytes(frame, "RGB"), new_pixels)
         self.assertEqual(len(midpoints), 4)
+
+    def test_curtains_follow_a_parabolic_position(self):
+        """The panels reach three quarters of their travel at a quarter of the duration."""
+        outgoing = pg.Surface((128, 96))
+        incoming = outgoing.copy()
+        outgoing.fill("#13273d")
+        incoming.fill("#c3ada2")
+        for progress, edge in ((0.125, 28), (0.25, 48), (0.75, 48), (0.875, 28)):
+            with self.subTest(progress=progress):
+                frame = incoming.copy()
+                background = (outgoing if progress < 0.5 else incoming).get_at((64, 48))
+                draw_world_transition(frame, outgoing, progress, HALL)
+                self.assertNotEqual(frame.get_at((edge - 1, 48)), background)
+                self.assertEqual(frame.get_at((edge, 48)), background)
+                self.assertEqual(frame.get_at((127 - edge, 48)), background)
+                self.assertNotEqual(frame.get_at((128 - edge, 48)), background)
+
+        frame = incoming.copy()
+        draw_world_transition(frame, outgoing, 0.5, HALL)
+        self.assertNotIn(frame.get_at((64, 48)), (outgoing.get_at((64, 48)), incoming.get_at((64, 48))))

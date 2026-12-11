@@ -5,7 +5,7 @@ import pygame as pg
 from battery_quest.common.console import MUTED, SIZE, WHITE
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
-from battery_quest.island.island_transitions import draw_level_transition
+from battery_quest.island.island_transitions import CURTAIN_SECONDS, HALL, draw_level_transition
 
 DURATION = 0.86
 CANCEL = pg.Rect(380, 468, 184, 46)
@@ -19,6 +19,7 @@ class LevelEntry:
         """Capture the exact stop and callback, including resume and replay actions."""
         self.game = game
         self.world = world
+        self.duration = CURTAIN_SECONDS if world == HALL else DURATION
         self.coast = scenery.WORLD_COASTS[world]
         self.accent = self.coast.accent
         self.label = label
@@ -37,7 +38,7 @@ class LevelEntry:
             return
         self.elapsed = 0
         if self.game.c.reduced_motion or not self.game.settings.get("entry_animation", True):
-            self.advance(DURATION)
+            self.advance(self.duration)
 
     def close(self):
         """Release the overlay without leaving any clickable regions underneath it."""
@@ -49,9 +50,9 @@ class LevelEntry:
         if self.elapsed is None:
             return
         self.elapsed += seconds
-        if self.elapsed >= DURATION / 2:
+        if self.elapsed >= self.duration / 2:
             self.enter()
-        if self.elapsed >= DURATION:
+        if self.elapsed >= self.duration:
             self.close()
 
     def enter(self):
@@ -70,7 +71,7 @@ class LevelEntry:
         key = event.key if event.type == pg.KEYDOWN else None
         if self.elapsed is not None:
             if click or key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE, pg.K_ESCAPE):
-                self.advance(DURATION)
+                self.advance(self.duration)
         elif key == pg.K_ESCAPE:
             self.close()
         elif key in (pg.K_RETURN, pg.K_KP_ENTER):
@@ -83,7 +84,7 @@ class LevelEntry:
         c = self.game.c
         c.targets.clear()
         if self.elapsed is not None:
-            self.draw_wipe(c, self.elapsed / DURATION)
+            self.draw_wipe(c, self.elapsed / self.duration)
             return
         shade = pg.Surface(SIZE, pg.SRCALPHA)
         shade.fill((3, 12, 26, 183))

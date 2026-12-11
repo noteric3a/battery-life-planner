@@ -7,7 +7,8 @@ import pygame as pg
 
 
 PIER, GROVE, HALL, BAY = range(4)
-SCENE_SECONDS = (0.40, 0.50, 0.56, 0.48)
+CURTAIN_SECONDS = 1.60
+SCENE_SECONDS = (0.40, 0.50, CURTAIN_SECONDS, 0.48)
 WAVE_WIDTH = 116
 ROW_HEIGHT = 12
 CREST = (0, 8, 16, 28, 36, 36, 28, 20, 12, 4, 0, -8, -16, -24, -28, -28, -20, -12, -4)
@@ -97,7 +98,8 @@ def draw_curtains(screen, outgoing, progress):
     if progress < 0.5 and outgoing is not None:
         screen.blit(outgoing, (0, 0))
     half = (width + 1) // 2
-    span = round(half * smooth(1 - abs(2 * progress - 1)))
+    # The parabola peaks at full closure, where both curtains slow to a stop.
+    span = round(half * 4 * progress * (1 - progress))
     left, right = curtain_panels(half, height)
     screen.blit(left, (span - half, 0))
     screen.blit(right, (width - span, 0))
