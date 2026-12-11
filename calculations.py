@@ -25,7 +25,7 @@ def total_power(powers: Iterable[float]) -> float:
 
 
 def average_current_ma(active_ma: float, sleep_ma: float, duty: float) -> float:
-    """I_avg = D × I_active + (1 − D) × I_sleep, where D is the active fraction (0 to 1)."""
+    """I_avg = D x I_active + (1 - D) x I_sleep, where D is the active fraction (0 to 1)."""
     return active_ma * duty + sleep_ma * (1 - duty)
 
 
