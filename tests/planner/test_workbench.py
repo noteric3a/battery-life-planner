@@ -24,6 +24,7 @@ from battery_quest.planner.breadboard import (
     read_board,
     simulate,
 )
+from battery_quest.workbench import preferences
 from battery_quest.workbench.battery_view import assess
 from battery_quest.workbench.bench_view import (
     BAND_COLORS,
@@ -113,6 +114,41 @@ class WorkbenchChecks(unittest.TestCase):
         self.click((99, 282))
         self.assertIsNone(app.pin_ref)
         self.assertEqual(app.bench.pending, pin_end("P1", "VCC"))
+
+    def test_imported_load_review_opens_each_unresolved_part(self):
+        """Find each missing current profile from the board and save it with the existing editor."""
+        app = self.app
+        self.click((640, 581))
+        path = app.output_dir / "parts.xml"
+        path.write_text(
+            '<export><components><comp ref="U1"><value>Custom driver</value></comp>'
+            '<comp ref="U2"><value>Custom timer</value></comp></components></export>', encoding="utf-8",
+        )
+        app.event(pg.event.Event(pg.DROPFILE, file=str(path)))
+        confirm = app.dialogs.window
+        confirm.kill()
+        app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=confirm))
+        self.assertIn("Use Set current", app.notice)
+        wiring = deepcopy(app.board.wiring)
+
+        for ref, current in (("U1", 3.5), ("U2", 7.0)):
+            with self.subTest(part=ref):
+                self.click((650, 563))
+                self.assertEqual(app.bench.selected, ref)
+                fields = app.dialogs.fields
+                fields["Active current (mA)"].set_text(str(current))
+                fields["Sleep current (mA)"].set_text("0")
+                fields["Time active (%)"].set_text("100")
+                save = next(button for button in app.dialogs.actions if button.text == "Save load")
+                app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=save))
+                self.assertFalse(app.dialogs.open)
+                self.assertEqual(app.board[ref].profile.active_ma, current)
+
+        app.draw()
+        self.assertTrue(all(action != app.review_current for _, action in app.canvas.targets))
+        self.assertEqual(app.board.wiring, wiring)
+        self.click((881, 605))
+        self.assertEqual(app.view, "graph")
 
     def test_library_categories_values_and_artwork(self):
         """Check category coverage, component values and rendered catalog sprites."""
@@ -403,9 +439,9 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertTrue(app.settings_open)
         self.click((1130, 607))  # No tutorial click-through.
         self.assertEqual(guide.wire_index, 0)
-        self.click((1180, 560))  # Reduced motion
-        self.click((1180, 469))  # Double speed
-        self.click((1180, 209))  # Component labels
+        self.click((1180, 504))  # Reduced motion
+        self.click((1180, 428))  # Double speed
+        self.click((1180, 200))  # Component labels
         self.key(pg.K_ESCAPE)
         self.assertFalse(app.settings_open)
         app.advance(3)
@@ -423,6 +459,33 @@ class WorkbenchChecks(unittest.TestCase):
         self.click((1180, 140))
         app.advance(1)
         self.assertEqual(app.elapsed, 2)
+
+    def test_blocked_run_keeps_the_error_panel_steady_with_reduced_motion(self):
+        """Keep the warning readable through the same playback ticks and inputs."""
+        app = self.app
+
+        def panel_color():
+            """Sample the feedback panel away from the text and border."""
+            app.draw()
+            return self.surface.get_at((1245, 750))
+
+        self.click((640, 584))
+        self.click((883, 607))
+        error = app.error
+        self.assertIn("The board is empty", error)
+        first = panel_color()
+        app.advance(0.6)
+        self.assertNotEqual(panel_color(), first)
+
+        preferences.toggle(app, "reduced_motion")
+        self.assertTrue(app.settings["reduced_motion"])
+        self.click((883, 607))
+        first = panel_color()
+        app.advance(0.6)
+        self.assertEqual(panel_color(), first)
+        app.advance(3)
+        self.assertEqual(panel_color(), first)
+        self.assertEqual(app.error, error)
 
     def test_lost_ground_and_actual_load_changes(self):
         """Recompute the connected load and block simulation when ground is missing."""

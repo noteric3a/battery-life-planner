@@ -45,7 +45,7 @@ def hint_pose(t, distance, walking, right, talking):
     else:
         lift = round(3 * sin(4 * t))
         pose = "point" if talking else "wave"
-    return _sprite(pose, 140, right), lift
+    return _sprite(pose, 156, right), lift
 
 
 def celebrate(c, lift):

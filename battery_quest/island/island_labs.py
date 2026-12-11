@@ -1,13 +1,14 @@
 """Optional schematic-reading challenges on the pier. Values describe ideal sources."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import permutations
 
 from battery_quest.common.wiring import hole, normalized_wire, valid_hole
 from battery_quest.island.cove_levels import LEVELS as COVE_LEVELS
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_levels import LESSONS, diode, part, passive, resistance, series_plans
+from battery_quest.island.island_route import difficulty
 from battery_quest.island.lagoon_levels import LEVELS as LAGOON_LEVELS
 
 FIRST_LAB = len(LESSONS)
@@ -101,7 +102,10 @@ LABS = (
         "+ 7 R1, Z 4, R2 T1 3, 6 2 U1 M, T2 U2 -, 1, 5, 8",
     ),
 )
-ALL_LEVELS = LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS
+ALL_LEVELS = tuple(
+    replace(level, open_gates=True) if level.inputs and difficulty(i) else level
+    for i, level in enumerate(LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS)
+)
 
 
 @dataclass(frozen=True)
@@ -135,6 +139,14 @@ class Repair:
             a, b = pair.split()
             result[normalized_wire(contact(a, b), contact(b, a))] = "Auto"
         return result
+
+
+# Keep both lamps at the right so the broken control lead is easy to trace.
+MOORING_REPAIR = Repair(
+    "I’d try both rope buttons. I see the warning work, and the green lamp stays dark.",
+    ((0, 3, 3), (0, 10, 3), (0, 18, 3), (0, 24, 3), (0, 15, 6), 10, 11),
+    "+ PWR, + P+, - P-, + N+, - N-, A P1, B P2, P L, K R1, R2 -, N L1, K1 U1, U2 -",
+)
 
 
 # These are damaged starts, never used as answer keys. The same network checker

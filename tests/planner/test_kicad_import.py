@@ -78,3 +78,24 @@ class KiCadInventoryChecks(unittest.TestCase):
         )
         self.assertEqual(art_of(board["M1"]), "ic_smd")
         self.assertIsNone(board["M1"].profile)
+
+    def test_native_package_names_identify_chips_with_nonstandard_references(self):
+        """Use the actual KiCad package family even with a vendor-prefixed name."""
+        cases = (
+            ("M1", "DRV8833RTY", "Driver_Motor", "Package_DFN_QFN:Texas_RTY_WQFN-16-1EP", "ic_smd"),
+            ("M2", "DRV8833PWP", "Driver_Motor", "Custom:HTSSOP-16-1EP", "ic_smd"),
+            ("F1", "W25Q128JVE", "Memory_Flash", "Package_SON:WSON-8-1EP", "ic_smd"),
+            ("PM1", "AMS1117-3.3", "Regulator_Linear", "Package_TO_SOT_SMD:SOT-223-3_TabPin2", "ic_smd"),
+            ("PM2", "TPS62160DGK", "Regulator_Switching", "Package_SO:MSOP-8_3x3mm_P0.65mm", "ic_smd"),
+            ("A1", "XC7A35T-CPG236", "FPGA_Xilinx_Artix7", "Package_BGA:Xilinx_CPG236", "ic_grid"),
+            ("Q1", "MMBT3904", "Transistor_BJT", "Package_TO_SOT_SMD:SOT-23", ""),
+        )
+        xml = "".join(
+            f'<comp ref="{ref}"><value>{value}</value><libsource lib="{library}"/>'
+            f'<footprint>{footprint}</footprint></comp>'
+            for ref, value, library, footprint, _ in cases
+        )
+        board = self.import_part_file(".xml", f"<export><components>{xml}</components></export>")
+        self.assertEqual({ref: art_of(part) for ref, part in board.items()},
+                         {ref: art for ref, _, _, _, art in cases})
+        self.assertTrue(all(part.profile is None for part in board.values()))

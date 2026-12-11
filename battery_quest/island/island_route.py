@@ -10,6 +10,7 @@ MEMORY = (40, 18, 41, 19, 42, 43, 44, 45, 20)
 STORY = PIER + LAGOON + COVE + MEMORY
 ROUTES = (PIER + PIER_LABS, LAGOON, COVE + MEMORY)
 TOTAL_STARS = (len(STORY) - 1 + len(PIER_LABS)) * 3
+METER_DEPARTURE = 38  # The Exit sign checkpoint precedes the memory chapter.
 
 
 def is_lab(i):
@@ -25,6 +26,16 @@ def is_memory(i):
 def display_number(i):
     """Convert a stable stop ID to its number within the story or lab sequence."""
     return PIER_LABS.index(i) + 1 if is_lab(i) else STORY.index(i)
+
+
+def difficulty(i):
+    """Mark every fifth story stop and reserve the highest difficulty for every tenth."""
+    if i is None or i == 0 or is_lab(i):
+        return ""
+    number = display_number(i)
+    if number % 10 == 0:
+        return "Super hard"
+    return "Hard" if number % 5 == 0 else ""
 
 
 def region(i):

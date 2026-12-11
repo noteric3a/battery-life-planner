@@ -8,6 +8,7 @@ from math import dist
 import pygame as pg
 
 YELLOW, CYAN, PURPLE = "#ffce29", "#40e9ff", "#ce8aff"
+LOW_TRACE = "#697783"
 OUTLINE = {YELLOW: "#924808", CYAN: "#075383", PURPLE: "#59238c"}
 CLOCK_RISE = "#75efc3"
 CLOCK_CAPTURE = 0.45
@@ -23,7 +24,7 @@ def draw_strip_flow(game, point):
         phase = flow.wire_progress(game.flow_phase, stage)
         if phase < 0:
             continue
-        color = PURPLE if segment in flow.output else CYAN if segment in flow.low else YELLOW
+        color = PURPLE if segment in flow.output else YELLOW
         path = point(start), point(end)
         head = pg.Vector2(path[0]).lerp(path[1], min(1, phase))
         pg.draw.line(game.c.screen, OUTLINE[color], path[0], head, 6)
@@ -44,22 +45,19 @@ def clock_wave(screen, box, age=None):
         (fall, bottom),
         (left + width, bottom),
     ]
-    active = age is not None and 0 <= age < 1
     # The arrow stays visible between ticks and with reduced motion enabled.
-    pg.draw.lines(screen, "#548198", False, points, 3)
+    pg.draw.lines(screen, LOW_TRACE, False, points, 3)
     pg.draw.line(screen, CLOCK_RISE, points[1], points[2], 3)
     pg.draw.polygon(screen, CLOCK_RISE, [(rise, top - 4), (rise - 6, top + 4), (rise + 6, top + 4)])
-    if not active:
+    if age is None or not 0 <= age < 0.76:
         return
-    # Start on the sampling edge. The trip back to low is only a visual reset.
-    for i, (start, end, color) in enumerate(
-        ((0, 0.17, YELLOW), (0.17, 0.60, YELLOW), (0.60, 0.76, CYAN), (0.76, 1, CYAN)), 1
-    ):
+    # Mark the rising edge and high plateau. The falling edge returns to the still trace.
+    for i, (start, end) in enumerate(((0, 0.17), (0.17, 0.60)), 1):
         a, b = points[i : i + 2]
         head = pg.Vector2(a).lerp(b, min(1, (age - start) / (end - start)))
-        pg.draw.line(screen, CLOCK_RISE if i == 1 else color, a, head, 3)
+        pg.draw.line(screen, CLOCK_RISE if i == 1 else YELLOW, a, head, 3)
         if age < end:
-            image = spark(color, 5 if width > 60 else 4)
+            image = spark(YELLOW, 5 if width > 60 else 4)
             screen.blit(image, image.get_rect(center=head))
             break
 

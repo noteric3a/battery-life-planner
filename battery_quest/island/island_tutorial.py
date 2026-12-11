@@ -1,6 +1,7 @@
 """Hands-on coaching for the dock. The player's board drives the next instruction."""
 
 from dataclasses import dataclass
+from functools import partial
 from itertools import chain
 from math import sin
 
@@ -10,6 +11,7 @@ from battery_quest.common.console import GOLD, MINT, MUTED, WHITE
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, EDGE, GUIDE, SEA, SUN, shark, wrap
+from battery_quest.island.island_check import CHECKLIST, check_item, draw_checkbox
 
 
 @dataclass(frozen=True)
@@ -315,12 +317,19 @@ class DockGuide:
 
 
 def draw_objective(g, step):
-    """Show the current tutorial action above the board."""
+    """Show the tutorial goal alongside the current coaching step."""
     c = g.c
-    c.box((18, 75, 905, 73), SEA, EDGE)
-    c.text(f"STEP {step.number}/6", 35, 91, 16, MINT, True)
+    c.box(CHECKLIST, SEA, EDGE)
+    c.text("TASK CHECKLIST", 31, 81, 14, MINT, True)
+    goal = pg.Rect(29, 100, 277, 44)
+    draw_checkbox(c, pg.Rect(34, 102, 17, 17), g.ready, not g.ready)
+    wrap(c, "Goal · " + g.level.goal, (58, 102, 243, 41), 15, WHITE, 2)
+    if not g.ready:
+        c.targets.append((goal, partial(check_item, g, 0)))
+    c.box((310, 86, 1, 53), EDGE)
+    c.text(f"STEP {step.number}/6", 326, 81, 14, MINT, True)
     for i in range(6):
-        c.box((35 + 22 * i, 122, 18, 6), MINT if i < step.number else EDGE)
+        c.box((439 + 17 * i, 89, 14, 5), MINT if i < step.number else EDGE)
     action = step.action
     if g.indication and g.moving is not None:
         action = "That spot is taken. Try other holes or right-click the board to cancel."
@@ -331,15 +340,15 @@ def draw_objective(g, step):
         action = (
             "Follow my fin and read the tip below the board. Click the empty board edge to dismiss the tip."
         )
-    width = 714
+    width = 579
     if step.pin and g.view.crop != board.BOARD:
         target = board.point(g.pins[step.pin])
         if not g.view.crop.inflate(-24, -24).collidepoint(target):
             # Move the camera only on request. Keep an unfinished wire attached.
             label = {"-": "− rail", "+": "+ rail"}.get(step.pin, step.pin)
             c.button((777, 91, 130, 40), f"Find {label}", lambda: g.view.reveal(target), MINT, DEEP)
-            width = 579
-    wrap(c, action, (187, 88, width, 51), 18)
+            width = 440
+    wrap(c, action, (326, 102, width, 42), 16, WHITE, 2)
 
 
 def draw_coach(g, step):

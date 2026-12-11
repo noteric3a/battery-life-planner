@@ -1,11 +1,109 @@
-"""Playback and finish choices for a Signal Island circuit check."""
+"""Task progress, playback and finish choices for Signal Island circuit checks."""
+
+from functools import partial
+
+import pygame as pg
 
 from battery_quest.common.console import INK, MINT, MUTED, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import draw_board
-from battery_quest.island.island_meter import volts
+from battery_quest.island.island_gauges import instrument, measurement
+from battery_quest.island.island_meter import measurement_goal
 from battery_quest.island.island_parts import draw_live_part
-from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, spark
+from battery_quest.island.island_pulse import PURPLE, YELLOW, spark
+from battery_quest.island.island_trials import input_action
+
+CHECKLIST = pg.Rect(18, 75, 905, 73)
+
+
+def trial_label(g, pattern):
+    """Name a task by the switch or button settings the player controls."""
+    if g.number == 3:
+        return "Open switch" if pattern == "1" else "Close switch"
+    parts = [
+        f"{pin} {'on' if bit == '1' else 'off'}"
+        for pin, bit in zip(g.bits, pattern, strict=True)
+        if not pin.startswith("Q") and bit != "-"
+    ]
+    if "Q0" in g.bits:
+        parts.append("Tick")
+    return "  ·  ".join(parts)
+
+
+def task_list(g):
+    """Use the same ordered observations and readings as the completion check."""
+    trials = g.trials
+    checks = tuple(trial_label(g, bits) for bits, _ in trials)
+    readings = tuple(probe.label for probe in g.probes[1:])
+    safe = not g.circuit.error and not g.circuit.bare_leds
+    done = 1 + min(g.stage, len(trials)) + g.measured if safe else 0
+    return (g.level.goal, *checks, *readings), done
+
+
+def check_item(g, index):
+    """Run the current task's usual check, or show what still needs setting up."""
+    _, done = task_list(g)
+    if g.mode != "play" or index != done:
+        return  # Ignore a second click on a checkbox that was just completed.
+    if not index or g.can_record:
+        g.check()
+    elif g.trial:
+        if "Q0" in g.bits and input_action(g.bits, g.trial[0])[0] == "Tick":
+            g.tick()
+        else:
+            g.show_hint("Next task", (g.trial[1],))
+    elif g.tips is None:
+        g.move_probes()
+    else:
+        g.show_hint("Next reading", (measurement_goal(g)[0],))
+
+
+def draw_checkbox(c, rect, complete, current):
+    """Mark a verified task, with a brighter outline on the actionable box."""
+    color = MINT if complete else SUN if current else MUTED
+    pg.draw.rect(c.screen, MINT if complete else DEEP, rect, border_radius=3)
+    pg.draw.rect(c.screen, color, rect, 2, border_radius=3)
+    if complete:
+        x, y = rect.topleft
+        pg.draw.lines(c.screen, INK, False, ((x + 4, y + 8), (x + 7, y + 12), (x + 13, y + 5)), 2)
+
+
+def draw_checklist(g, *, status=None):
+    """Show the goal as the first task and let players run the highlighted check."""
+    c, box = g.c, CHECKLIST
+    labels, done = task_list(g)
+    interactive = g.mode == "play"
+    c.box(box, SEA, EDGE)
+    c.text("TASK CHECKLIST", 31, 81, 14, MINT, True)
+    c.text(f"{done} / {len(labels)} done", 208, 82, 14, FOAM)
+    if status is None and interactive:
+        if done < len(labels):
+            status = "Click the highlighted box to check it"
+        elif len(labels) > 1:
+            status = "All checked · Choose Finish level"
+        else:
+            status = "Goal met · Choose Check circuit"
+    if status:
+        c.text(status, 525, 82, 14, FOAM, width=383)
+
+    def row(rect, i):
+        complete, current = i < done, i == done
+        if current and interactive:
+            c.box(rect, DEEP, SUN if rect.collidepoint(g.pointer) else EDGE)
+            c.targets.append((rect, partial(check_item, g, i)))
+        draw_checkbox(c, pg.Rect(rect.x + 5, rect.y + 2, 17, 17), complete, current)
+        text = labels[i]
+        if not i:
+            wrap(c, "Goal · " + text, (rect.x + 29, rect.y + 2, rect.width - 35, rect.height - 3), 16, WHITE, 2)
+        else:
+            color = MINT if complete else SUN if current else MUTED
+            c.text(text, rect.x + 29, rect.y + 2, 14, color, width=rect.width - 34)
+
+    row(pg.Rect(29, 100, 491 if len(labels) > 1 else 884, 44), 0)
+    for i in range(1, len(labels)):
+        x = 525 + 193 * ((i - 1) % 2)
+        y = 100 + 22 * ((i - 1) // 2)
+        row(pg.Rect(x, y, 190, 21), i)
 
 
 def follow_page(flow, phase, current):
@@ -25,21 +123,18 @@ def draw_flow(g):
     c.text("Circuit check", 23, 29, 22, SUN, True)
     c.text(g.level.title, 350, 27, 20, WHITE, width=395)
     center(c, f"Board {g.page + 1} / {g.pages}", (851, 40), 17, FOAM)
-    c.box((18, 75, 905, 73), SEA, EDGE)
     amp = bool(g.flow.output)
     label = "Following signals" if g.bits or amp else "Tracing current"
-    c.text(label, 38, 85, 17, WHITE)
-    center(c, f"{int(progress * 100)}%", (868, 96), 17, SUN)
-    c.box((38, 119, 865, 10), DEEP)
-    c.box((38, 119, int(865 * progress), 10), MINT)
+    draw_checklist(g, status=f"{label}   {int(progress * 100)}%")
+    c.box((760, 88, 147, 5), DEEP)
+    c.box((760, 88, int(147 * progress), 5), MINT)
     draw_board(g, ())
 
     c.box((18, 624, 905, 139), SEA, EDGE)
     c.screen.blit(spark(YELLOW), (30, 642))
     c.text("Current or logic 1" if g.bits else "Input divider" if amp else "Current", 80, 649, 18, SUN)
     if g.bits:
-        c.screen.blit(spark(CYAN), (294, 642))
-        c.text("Logic 0", 344, 649, 18, FOAM)
+        c.text("Logic 0 · Still at 0 V", 302, 649, 18, MUTED)
         c.text("     ".join(f"{pin} = {value}" for pin, value in g.bits.items()), 525, 649, 18)
     if amp:
         c.screen.blit(spark(PURPLE), (294, 642))
@@ -78,10 +173,8 @@ def draw_flow(g):
         tip = "A voltmeter reads the difference between its probes. The reading stays fixed while we trace this instant."
         if amp:
             tip = "Pin 3 senses the input. Pin 6 drives the load and feeds back to pin 2. This follower keeps the same voltage."
-        probe = g.probes[g.probe_index]
-        center(c, probe.label, (1101, 441), 17, FOAM)
-        value = round(volts(g.reading, g.sample_time), 2) if g.reading is not None else None
-        center(c, "— V" if value is None else f"{value or 0:.2f} V", (1101, 488), 22, MINT)
+        # The trace freezes both displays at the instant the player pressed Check.
+        instrument(c, (956, 417, 290, 108 if g.number == 5 else 64), *measurement(g))
     wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), "Skip animation", g.resolve_check, MINT, INK)
     c.button((940, 712, 322, 51), "Back to wiring", g.stop_check, TILE, WHITE)

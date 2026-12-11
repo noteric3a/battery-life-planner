@@ -196,13 +196,19 @@ class BoardEditor:
         self.alert = True
         wire = self.circuit.fault_wire
         if wire:
-            advice = "Follow the outlined wire. You can remove it and use Undo to put it back."
+            advice = "Choose Remove marked wire below the board. Undo puts it back."
         elif self.circuit.short and "switch" not in self.circuit.short.lower():
             advice = "These outputs share a strip. Move one part to a different column."
         elif self.circuit.short:
             advice = "The switch joins two power sources. Check the wires on both sides of it."
         elif bare:
             advice = "Put a resistor in series on either side of the LED."
+        elif self.circuit.unpowered_buttons and self.circuit.fault_hole == self.pins.get(
+            self.circuit.unpowered_buttons[0].power
+        ):
+            advice = "Run a jumper from the red + rail on Board 1 to the marked pin."
+        elif self.circuit.gate_supply_faults:
+            advice = "Power the gate from both rails. The marked pin needs its own connection."
         elif self.circuit.logic_feedback:
             advice = self.circuit.logic_feedback.advice
         elif self.installing:
@@ -258,25 +264,37 @@ class BoardEditor:
             self.alert = False
             self.message = ""
             self.indication = None
+            if self.drag is None and self.view.pan_button is None:
+                self.show_landing_slot(include_pins=True)
+                self.pointer = self.view.pointer()
 
-    def show_landing_slot(self, swaps=()):
-        """At rail-level zoom a library card can otherwise have no visible target."""
+    def show_landing_slot(self, swaps=(), *, include_pins=False):
+        """Reveal a possible drop when the zoom hides every available spot."""
         crop = self.view.crop
         if crop == board.BOARD:
             return
         choices = [board.body(self, i) for i in swaps]
         if any(crop.contains(rect) for rect in choices):
             return
+        across_trench = []
         part = self.placement_part(self.moving)
         for slot in board.positions(part, self.page, vertical=self.vertical_placement):
+            if slot in self.slots or not self.available(self.moving, slot):
+                continue
             rect = board.block(slot)
-            if slot not in self.slots and self.available(self.moving, slot):
-                if crop.contains(rect):
-                    return
-                choices.append(rect)
+            if include_pins:
+                rect.unionall_ip(board.footprint(part, board.bay(slot)))
+            if crop.contains(rect):
+                return
+            choices.append(rect)
+            if include_pins and self.vertical_placement:
+                a, b = board.module_holes(part, slot)
+                if strip(a) != strip(b):
+                    across_trench.append(rect)
         if choices:
             center = pg.Vector2(crop.center)
-            self.view.reveal_area(min(choices, key=lambda rect: center.distance_squared_to(rect.center)))
+            closest = min(across_trench or choices, key=lambda rect: center.distance_squared_to(rect.center))
+            self.view.reveal_area(closest)
 
     def place_in_view(self, slot):
         """Move the component and update the pointer after adjusting the view."""
@@ -491,7 +509,7 @@ class BoardEditor:
     def pin_readout(self, pin):
         """Describe the known live signal at a named terminal."""
         if self.live and pin in self.live.levels:
-            return f"Signal {self.live.levels[pin]}"
+            return "1 High" if self.live.levels[pin] else "0 Low"
         return ""
 
     @staticmethod
@@ -577,7 +595,7 @@ class BoardEditor:
                     status = f"Click to follow the jumper    •    {board.address(wire[0])}  to  {board.address(wire[1])}"
             elif idx is not None:
                 m = self.level.modules[idx]
-                status = f"{m.product or m.label}     •     {'   '.join(m.pins)}     •     Drag to move. Right-click to return."
+                status = f"{m.product or m.label}     •     {'   '.join(m.terminals)}     •     Drag to move. Right-click to return."
         if self.tips is not None:
             prompt = (
                 "Click a hole for the red probe.",
@@ -620,6 +638,10 @@ class BoardEditor:
             self.view.controls(c)
             if not self.alert and pg.Rect(745, 680, 172, 29).collidepoint(self.pointer):
                 status = "Scroll to zoom. Drag with the middle button or Space to pan. Fit resets the view."
+        if self.alert and self.indication and (feedback := self.circuit.logic_feedback):
+            c.text(feedback.tested, 32, 677, 14, FOAM, width=width)
+            c.text(feedback.result, 32, 694, 16, RED, width=width)
+            return
         if self.can_rotate_resistor:
             c.button(ROTATE_RESISTOR, "Rotate   R", self.rotate_resistor)
             width = min(width, ROTATE_RESISTOR.left - 42)
@@ -627,10 +649,6 @@ class BoardEditor:
                 a, b = board.module_holes(self.placement_part(self.moving), slot)
                 if strip(a) == strip(b):
                     status = "Both leads share one strip here. Cross the center gap to separate them."
-        if self.alert and self.indication and (feedback := self.circuit.logic_feedback):
-            c.text(feedback.tested, 32, 677, 14, FOAM, width=width)
-            c.text(feedback.result, 32, 694, 16, RED, width=width)
-            return
         color = RED if self.alert else WHITE
         if font(16).size(status)[0] > width:
             status = status.replace("    •    ", "  •  ")

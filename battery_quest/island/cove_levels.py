@@ -12,6 +12,7 @@ from battery_quest.island.island_levels import (
     cpu,
     digital,
     inv,
+    led,
     light,
     lights,
     memory,
@@ -26,15 +27,16 @@ two_lamps = "Wire Q0 to L0, K0 to R1 and R2 to −. Wire Q1 to L1, K1 to U1 and 
 LEVELS = (
     digital(
         "Exit sign",
-        "Use the copy controller and NOT gate. Light L while A is off and turn it off when A is on.",
-        "I let E copy the stage button. Then I invert E with NOT, so the exit sign takes its cue while the stage "
-        "is free.",
-        "I would give the sign the opposite cue from E. Send E through NOT and take the output to L.",
-        "Wire + to V, − to G and A to I. Join E to N1 and N to L. Wire K to R1 and R2 to −.",
-        (button, part("MCU • copy", "V G I E", "COPY"), inv, *light),
+        "Program the MCU so the exit sign lights while A is off and goes dark while A is on.",
+        "I would leave the wires in position and change the program. A cues I, and I want E to light the sign "
+        "while the stage is free.",
+        "I’d like the sign to take the opposite cue from I. Open Program MCU and choose the program that sends it to E.",
+        "Wire + to V, − to G and A to I. Connect E to L and K through a resistor to −. Load Invert.",
+        (button, part("MCU • program", "V G I E", "COPY"), led("L K", fixture="sign"), light[1]),
         "A",
         "L",
         "1 0",
+        programmable=True,
     ),
     digital(
         "Curtain call",
@@ -48,6 +50,10 @@ LEVELS = (
         "A B C",
         "L",
         "0 0 0 0 0 1 0 0",
+        requirements=(
+            "Raise the curtain (L) when A asks to begin and C confirms the stage is clear.",
+            "Keep the curtain down whenever B calls a stop.",
+        ),
     ),
     digital(
         "Freeze frame",
@@ -160,10 +166,10 @@ TRIALS = {
 
 TOPICS = {
     38: (
-        "Inverting an output",
-        "I have the controller copy I to E. Then I send E through NOT, so the sign takes its cue when the copied "
-        "signal is low.",
-        "Turn A on and off. Compare the controller’s answer with the lamp.",
+        "Programming an output",
+        "I keep the wiring in place while I change the program. The controller still reads I, and I choose "
+        "whether E repeats the cue or reverses it.",
+        "Change the program and test both button states.",
     ),
     39: (
         "Two checks in a row",
@@ -212,7 +218,7 @@ TOPICS = {
 STORIES = {
     38: (
         "During rehearsal I keep the stage busy. When we clear it, I would like the exit sign to have its entrance.",
-        "First I let E repeat the stage button’s cue. Then I let NOT reverse it and give the sign its entrance.",
+        "First I shall wire the button. Then I shall choose the program that brings the sign up on the right cue.",
     ),
     39: (
         "At rehearsal I caught my skirt in the curtain. This time I shall wait for the crew to clear the stage.",

@@ -10,6 +10,12 @@ from battery_quest.island.island_nano import nano_holes, nano_slot
 
 
 FUNCTIONS = {**OPERATIONS, "COPY": lambda bits: bits[0], "MASK": lambda bits: bits[0] and not bits[1]}
+MCU_PROGRAMS = ("Copy", "Invert", "Always on")
+
+
+def programmed_output(program, bit):
+    """Evaluate the programmable trainer's single digital output."""
+    return {"Copy": bit, "Invert": 1 - bit, "Always on": 1}[program]
 
 # Distinguish an open supply, signal or measurement lead from a broken load path.
 OPEN_PINS = {
@@ -59,7 +65,7 @@ def placement(page, column, row, vertical=False):
     return page, column, row
 
 
-def module_holes(module, slot):
+def module_holes(module, slot, *, include_power=True):
     """Return the physical contacts in pin order for a proposed or installed part."""
     if module.is_controller and nano_slot(slot):
         header = nano_holes(slot)
@@ -75,7 +81,17 @@ def module_holes(module, slot):
     if module.ohms:
         pitch = RESISTOR_SPAN
     left = center - (count - 1) * pitch // 2
-    return tuple(hole(page, left + i * pitch, row) for i in range(count))
+    contacts = tuple(hole(page, left + i * pitch, row) for i in range(count))
+    if module.ground and include_power:
+        # Use spare columns between signals. At the far right edge a NOT
+        # gate's return pad wraps to the free column just left of its input.
+        ground_column = left + 3 if left + 3 < 30 else left - 1
+        return (*contacts, hole(page, left + 1, row), hole(page, ground_column, row))
+    if module.power and include_power:
+        # Append the supply beside the signal row without shifting its original pins.
+        power_column = left + (1 if count > 1 or left == 0 else -1)
+        return (*contacts, hole(page, power_column, row))
+    return contacts
 
 
 def pin_holes(lesson, slots):
@@ -83,7 +99,7 @@ def pin_holes(lesson, slots):
     pins = {"+": hole(0, 1, TOP_PLUS), "-": hole(0, 1, TOP_MINUS)}
     for module, slot in zip(lesson.modules, slots, strict=True):
         if slot is not None:
-            pins.update(zip(module.pins, module_holes(module, slot), strict=True))
+            pins.update(zip(module.terminals, module_holes(module, slot), strict=True))
     return pins
 
 
@@ -133,10 +149,11 @@ class ResistiveSignal:
 class Circuit:
     """Evaluate the connected strips, devices and output indicators for a lesson."""
 
-    def __init__(self, lesson, pins, wires, switch_open=False, *, contacts=()):
+    def __init__(self, lesson, pins, wires, switch_open=False, *, contacts=(), program="Copy"):
         """Build connected nets from shared strips and jumpers and track wiring faults."""
         self.lesson = lesson
         self.pins = pins
+        self.program = program
         self.wires = tuple(wires)
         self.contacts = contacts
         self.fault_hole = None
@@ -151,6 +168,17 @@ class Circuit:
         self.pin_counts = Counter(self.nodes.values())
         self.parts = [m for m in lesson.modules if m.pins[0] in pins]
         self.blocks = [m for m in self.parts if m.op]
+        self.unpowered_buttons = tuple(
+            m for m in self.parts if m.power and not m.ground and self.nodes.get(m.power) != self.nodes["+"]
+        )
+        self.undriven_buttons = {p for m in self.unpowered_buttons for p in m.pins}
+        self.gate_supply_faults = {}
+        for module in self.blocks:
+            for pin, rail in module.supply:
+                if self.nodes.get(pin) != self.nodes[rail]:
+                    self.gate_supply_faults[module] = (pin, rail)
+                    break
+        self.undriven = self.undriven_buttons | {m.pins[-1] for m in self.gate_supply_faults}
         self.sources = {}
         self.edges = defaultdict(list)
         self.rows = []
@@ -223,10 +251,30 @@ class Circuit:
         self.fault_hole = self.pins[pin]
         return message
 
+    def check_button_power(self):
+        """Point to the supply terminal of the first unpowered button bank."""
+        if self.unpowered_buttons:
+            part = self.unpowered_buttons[0]
+            return self.pin_error(
+                part.power if part.power in self.pins else part.pins[0],
+                f"Connect {part.power} to the top + rail to power the button.",
+            )
+
+    def check_gate_power(self):
+        """Point to the first missing or reversed gate supply connection."""
+        if self.gate_supply_faults:
+            gate = next(iter(self.gate_supply_faults))
+            pin, rail = self.gate_supply_faults[gate]
+            color = "red +" if rail == "+" else "blue −"
+            return self.pin_error(
+                pin if pin in self.pins else gate.pins[0],
+                f"Power {gate.label}. Connect {pin} to the top {color} rail.",
+            )
+
     def connect_parts(self, switch_open):
         """Only jumpers and a closed switch are direct connections."""
         for p in self.lesson.drivers:
-            if p not in self.nodes:
+            if p not in self.nodes or p in self.undriven:
                 continue
             node = self.nodes[p]
             if node in self.sources:
@@ -364,7 +412,7 @@ class Circuit:
             for idx, bits in enumerate(product((0, 1), repeat=len(names))):
                 self.rows.append(self.evaluate(dict(zip(names, bits)), self.lesson.table[idx]))
         for module in self.lesson.modules:
-            if not module.optional and module.pins[0] not in self.nodes:
+            if self.lesson.required(module) and module.pins[0] not in self.nodes:
                 return f"Place the {part_name(module)} from the Parts library first."
         if self.lesson.networks:
             return self.check_passive()
@@ -731,6 +779,10 @@ class Circuit:
 
     def check_logic(self):
         """Diagnose supply, input and output mistakes before accepting a logic design."""
+        if error := self.check_button_power():
+            return error
+        if error := self.check_gate_power():
+            return error
         if self.nodes.get("V") == self.nodes["-"] and self.nodes.get("G") == self.nodes["+"]:
             return self.pin_error(
                 "V", "MCU power is reversed. Connect V to the top + rail and G to the top − rail."
@@ -790,9 +842,11 @@ class Circuit:
     def propagate(self, inputs, nodes):
         """Follow known input and supply values through gates until signals settle."""
         values = {nodes["+"]: 1, nodes["-"]: 0}
-        values.update({nodes[p]: v for p, v in inputs.items() if p in nodes})
+        values.update({nodes[p]: v for p, v in inputs.items() if p in nodes and p not in self.undriven_buttons})
         for _ in self.blocks:
             for m in self.blocks:
+                if m in self.gate_supply_faults:
+                    continue
                 args = m.pins[:-1]
                 if m.op in ("MASK", "COPY"):
                     if nodes["V"] != nodes["+"] or nodes["G"] != nodes["-"]:
@@ -801,7 +855,10 @@ class Circuit:
                 sources = [self.signal_node(nodes[p]) for p in args]
                 if all(node in values for node in sources):
                     bits = [values[node] for node in sources]
-                    values[nodes[m.pins[-1]]] = int(FUNCTIONS[m.op](bits))
+                    value = int(FUNCTIONS[m.op](bits))
+                    if self.lesson.programmable and m.op == "COPY":
+                        value = programmed_output(self.program, value)
+                    values[nodes[m.pins[-1]]] = value
         return values
 
     def evaluate(self, inputs, target):

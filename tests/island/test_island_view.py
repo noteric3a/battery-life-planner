@@ -4,8 +4,10 @@ import unittest
 
 import pygame as pg
 
-from battery_quest.common.wiring import hole
+from battery_quest.common.wiring import hole, strip
+from battery_quest.island import island_board as board
 from battery_quest.island.island_board import BOARD, block, body, point, target_at, wire_path
+from battery_quest.island.island_editor import ROTATE_RESISTOR
 from battery_quest.island.island_parts import SHINE, nano_pad
 from battery_quest.island.island_view import BoardView
 from battery_quest.sandbox.sandbox_library import card
@@ -107,6 +109,35 @@ class CloseUpTests(unittest.TestCase):
                 self.assertEqual(s.start, h)
                 self.click(s.view.screen(point(h)), 3)
             self.click((830, 695))
+
+    def test_rotation_reveals_both_resistor_leads_when_zoomed_into_the_rail(self):
+        """Keep the rotated preview usable without committing the part or changing undo."""
+        s = self.t.open_sandbox()
+        anchor = (BOARD.centerx, BOARD.top + 8)
+        self.zoom(anchor, 5)
+        self.zoom(anchor, 2)
+        self.click(card("r330").center)
+        part = s.placement_part(s.moving)
+        candidates = tuple(board.positions(part, s.page, vertical=True))
+        self.assertFalse(any(s.view.crop.collidepoint(block(slot).center) for slot in candidates))
+        before = s.snapshot(), len(s.past)
+
+        self.click(ROTATE_RESISTOR.center)
+        self.assertTrue(s.vertical_placement)
+        self.assertEqual((s.snapshot(), len(s.past)), before)
+        visible = []
+        for slot in candidates:
+            a, b = board.module_holes(part, slot)
+            if (
+                strip(a) != strip(b)
+                and s.view.crop.contains(block(slot))
+                and all(s.view.crop.collidepoint(point(h)) for h in (a, b))
+            ):
+                visible.append(slot)
+        self.assertTrue(visible)
+        drop = visible[0]
+        self.click(s.view.screen(block(drop).center))
+        self.assertEqual(s.slots, [drop])
 
     def test_pan_with_a_loose_wire_and_fit_to_finish(self):
         """Pan with a jumper in progress and complete it after fitting the board."""

@@ -26,25 +26,43 @@ class Part:
     @property
     def chip_art(self):
         """Choose artwork from a package, library or IC reference designator."""
-        package = IC_PACKAGE.match(self.footprint.rsplit(":", 1)[-1])
+        library, _, name = self.footprint.rpartition(":")
+        if art := IC_FOOTPRINT_ART.get(library.casefold()):
+            return art
+        package = IC_PACKAGE.search(name)
         if package:
             return f"ic_{package.lastgroup}"
         if (
             re.match(r"^(?:U|IC|MCU|CPU|FPGA|ASIC|DSP)\d", self.ref, re.I) is not None
             or self.library.casefold().startswith((
-                "4xxx", "74xx", "amplifier_", "analog_", "comparator", "dsp_", "fpga_",
-                "interface_", "mcu_", "memory_", "power_management", "regulator_",
+                "4xxx", "74xx", "amplifier_", "analog_", "comparator", "driver_", "dsp_", "fpga_",
+                "interface_", "mcu_", "memory_", "power_management", "regulator_", "timer",
             ))
         ):
-            return "ic"
+            # SOT packages also house discrete parts. Identify a chip before using that icon.
+            return "ic_smd" if SOT_PACKAGE.search(name) else "ic"
         return ""
 
 
+IC_FOOTPRINT_ART = {
+    "package_dip": "ic_dip",
+    "package_dfn_qfn": "ic_smd",
+    "package_lcc": "ic_smd",
+    "package_qfp": "ic_smd",
+    "package_so": "ic_smd",
+    "package_so_j-lead": "ic_smd",
+    "package_son": "ic_smd",
+    "package_bga": "ic_grid",
+    "package_csp": "ic_grid",
+    "package_lga": "ic_grid",
+}
 IC_PACKAGE = re.compile(
-    r"^(?:(?P<dip>[CPW]?DIP|PGA)|(?P<smd>SOIC|[TSVWM]?SSOP|[TS]?SOP|[WTLU]?QFN|"
-    r"[TLP]?QFP|[VUW]?DFN|PLCC|LCC)|(?P<grid>[A-Z]{0,3}(?:BGA|LGA|CSP)))[-_]?\d",
+    r"(?:^|[_-])(?:(?P<dip>[CPW]?DIP|PGA)|"
+    r"(?P<smd>[A-Z]{0,2}(?:SOIC|SSOP|SOP|QFN|QFP|DFN|SON)|PLCC|LCC)|"
+    r"(?P<grid>[A-Z]{0,3}(?:BGA|LGA|CSP)))[-_]?\d",
     re.I,
 )
+SOT_PACKAGE = re.compile(r"(?:^|[_-])T?SOT[-_]?\d", re.I)
 HC_ORDER_CODE = re.compile(
     r"(?:SN|CD|MC|MM|TC|M)?(74HC\d{2,3})(?:[ADENMPQSTUVWXY][A-Z0-9]{0,7})?(?:[-,][A-Z0-9]+)?",
     re.I,

@@ -1,10 +1,10 @@
-"""Signal Island lessons. A module exposes labeled contacts on separate breadboard strips.
-Trainer gates have internal power. MCU power and LED current limiting are explicit.
+"""Signal Island lessons with explicit power connections and labeled breadboard contacts.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise, permutations, product
 
+from battery_quest.common.logic import OPERATIONS
 from battery_quest.planner.breadboard import load_catalog
 
 CATALOG = load_catalog()
@@ -19,7 +19,20 @@ class Module:
     pins: tuple
     op: str = ""  # For a logic block, the last contact is the output.
     product: str = ""
+    power: str = ""
+    ground: str = ""
+    fixture: str = ""
     optional: bool = False
+
+    @property
+    def supply(self):
+        """Pair each added supply terminal with the rail feeding it."""
+        return tuple((pin, rail) for pin, rail in ((self.power, "+"), (self.ground, "-")) if pin)
+
+    @property
+    def terminals(self):
+        """Include added supply pads alongside the original signal pins."""
+        return (*self.pins, *(pin for pin, _ in self.supply))
 
     @property
     def is_controller(self):
@@ -49,7 +62,11 @@ class Module:
 
 def part(label, pins, op=""):
     """Build a lesson module from its caption, terminal list and optional operation."""
-    return Module(label, tuple(pins.split()), op)
+    terminals = tuple(pins.split())
+    if op and op not in ("COPY", "MASK"):
+        out = terminals[-1]
+        return Module(label, terminals, op, power=out + "+", ground=out + "-")
+    return Module(label, terminals, op)
 
 
 @dataclass(frozen=True)
@@ -65,11 +82,19 @@ class Lesson:
     inputs: str = ""
     outputs: tuple = ()
     table: tuple = ()  # Bit strings ordered by binary input value, including state bits.
+    open_gates: bool = False
+    optimum: int = 0
+    programmable: bool = False
+    requirements: tuple = ()
+
+    def required(self, module):
+        """Keep a challenge's input, output and controller parts mandatory."""
+        return not (module.optional or (self.open_gates and module.op in OPERATIONS))
 
     @property
     def pins(self):
         """Enumerate both supply contacts and all component terminals for the lesson."""
-        return ("+", "-") + tuple(p for m in self.modules for p in m.pins)
+        return ("+", "-") + tuple(p for m in self.modules for p in m.terminals)
 
     @property
     def drivers(self):
@@ -80,12 +105,14 @@ class Lesson:
     @property
     def par(self):
         """Estimate the fewest jumpers required by the accepted networks or logic pins."""
+        if self.optimum:
+            return self.optimum
         # Each tree of n isolated strips needs n-1 links. In logic levels each
         # driven tree has exactly one source, so every sink adds one link.
         if self.networks:
             return min(sum(len(group) - 1 for group in nets) for nets in self.networks)
         # Each LED/resistor pair has one undriven intermediate junction.
-        spare_pins = sum(len(m.pins) for m in self.modules if m.optional)
+        spare_pins = sum(len(m.terminals) for m in self.modules if m.optional)
         return len(self.pins) - spare_pins - len(self.drivers) - sum(m.led for m in self.modules)
 
 
@@ -101,8 +128,17 @@ def passive(title, goal, dialogue, hint1, hint2, modules, plans, reversible=()):
     return Lesson(title, goal, dialogue, (hint1, hint2), modules, tuple(networks))
 
 
-def digital(title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table):
+def digital(
+    title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table, *, programmable=False, requirements=(),
+):
     """Assemble a logic challenge with its inputs, outputs and expected truth table."""
+    button_pins = ", ".join(m.power for m in modules if m.power and not m.ground)
+    has_gates = any(m.ground for m in modules)
+    if has_gates:
+        feed = f"Connect {button_pins} and each gate + to red." if button_pins else "Connect each gate + to red."
+        hint2 = f"{feed} Connect each gate − to blue.\n{hint2}"
+    elif button_pins:
+        hint2 = f"Connect {button_pins} to the top + rail.\n" + hint2
     return Lesson(
         title,
         goal,
@@ -113,13 +149,31 @@ def digital(title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table
         inputs,
         tuple(outputs.split()),
         tuple(table.split()),
+        programmable=programmable,
+        requirements=requirements,
     )
 
 
-def led(pins, green=False):
+def led(pins, green=False, *, fixture=""):
     """Link a red or green lesson LED to the corresponding catalog part."""
     product = "Green LED · WP7113GD" if green else "Kingbright WP7113ID"
-    return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product)
+    return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product, fixture=fixture)
+
+
+def with_gates(lesson, kinds):
+    """Append user-selected gates with stable contacts and preserve the reference wire budget."""
+    if not kinds:
+        return lesson
+    if not lesson.open_gates:
+        raise ValueError("This lesson has a fixed parts library.")
+    modules = []
+    for i, kind in enumerate(kinds, 1):
+        if not isinstance(kind, str) or kind not in OPERATIONS:
+            raise ValueError("Unknown logic gate.")
+        name = f"G{i}"
+        inputs = f"{name}a" if kind == "NOT" else f"{name}a {name}b"
+        modules.append(part(kind, f"{inputs} {name}", kind))
+    return replace(lesson, modules=(*lesson.modules, *modules), optimum=lesson.par)
 
 
 def resistance(pins, ohms=330, *, optional=False):
@@ -130,9 +184,9 @@ def resistance(pins, ohms=330, *, optional=False):
 diode = led("A K")
 resistor = resistance("R1 R2")
 switch = part("Closed switch", "S1 S2")
-button = part("Button", "A")
-buttons = part("Buttons", "A B")
-three = part("Buttons", "A B C")
+button = Module("Button", ("A",), power="PWR")
+buttons = Module("Buttons", ("A", "B"), power="PWR")
+three = Module("Buttons", ("A", "B", "C"), power="PWR")
 light = (led("L K"), resistor)
 lights = (led("L0 K0"), resistor, led("L1 K1", True), resistance("U1 U2"))
 inv = part("NOT", "N1 N", "NOT")
@@ -250,9 +304,9 @@ LESSONS = (
     ),
     digital(
         "Night watch",
-        "Light L when button A is off. Turn L off when A is on.",
-        "A low, L on. A high, L off. I need a flip. I’ll try both settings of A and see what NOT sends out.",
-        "I’d send A into NOT. What comes out at each setting? That’s the bit I want at the LED.",
+        "Power the NOT gate. Light L when A is off and turn L off when A is on.",
+        "A low, L on. A high, L off. I need a flip. First I power NOT at N+ and N−, then I try both states of A.",
+        "My first check is power at N+ and N−. Then I follow A in and the flipped bit out at N.",
         "Wire A to N1 and N to L. Connect K to R1 and R2 to top −.",
         (button, inv, *light),
         "A",
@@ -276,7 +330,7 @@ LESSONS = (
         "Three calls, two slots on each OR. Wait. I can group A and B, then feed their answer to a second OR with C.",
         "My two groups are A with B, then their result with C. Try C alone. I’d expect the lamp to light.",
         "Wire A to O1 and B to O2. Wire O to T1 and C to T2. Connect T to L, K to R1 and R2 to top −.",
-        (three, either, part("OR", "T1 T2 T", "OR"), *light),
+        (three, either, part("OR", "T1 T2 T", "OR"), led("L K", fixture="boat"), light[1]),
         "A B C",
         "L",
         "0 1 1 1 1 1 1 1",
@@ -348,7 +402,7 @@ LESSONS = (
         "Power the Arduino Nano and make its output E mirror A on the beacon.",
         "I connect 5V (V) and GND (G) to run the Nano. Then A has a separate entrance at D2 (I), and "
         "I take its copy from D4 (E).",
-        "I’d like the supply pair at 5V and GND before the cue. Bring A to D2 (I), then observe what D4 (E) sends.",
+        "I’d like the supply pair in place before the cue. Feed PWR from the rail and bring A to D2 (I).",
         "Wire + to V, − to G and A to I. Connect E to L, K to R1 and R2 to −.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
         "A",
@@ -426,5 +480,10 @@ LESSONS = (
         "A B Q1 Q0",
         "L1 L0 D1 D0",
         "0000 0101 1010 1111 0000 0101 1010 1111 0001 0110 1011 1100 0000 0101 1010 1111",
+        requirements=(
+            "Count 0, 1, 2, 3, then back to 0. Advance on each Tick while A is on and B is off.",
+            "Hold the current count with A off or B on.",
+            "Show the stored bits on the two lights. L1 shows Q1 and L0 shows Q0.",
+        ),
     ),
 )

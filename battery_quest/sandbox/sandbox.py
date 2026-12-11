@@ -31,7 +31,7 @@ EXAMPLES = {
     "Two-button AND": (
         ["button", "button", "and", "r330", "green"],
         [0, 6, 1, 3, 4],
-        (("A", "X1"), ("B", "Y1"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
+        (("+", "A+"), ("+", "B+"), ("A", "X1"), ("B", "Y1"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
         "Shift-click A and B to hold them down. AND lights the LED only when both are on.",
     ),
     "Voltage divider": (
@@ -59,6 +59,8 @@ EXAMPLES = {
         ["button", "button", "and", "xor", "r330", "r330", "green", "red"],
         [0, 6, 1, 7, 3, 9, 4, 10],
         (
+            ("+", "A+"),
+            ("+", "B+"),
             ("A", "X1"),
             ("B", "Y2"),
             ("X1", "X2"),
@@ -96,6 +98,7 @@ def new_build(example, ink):
         ids.append(next_id(keys[:i], ids, key))
     level = make_level(keys, ids)
     pins = pin_holes(level, slots)
+    pairs = (*pairs, *((rail, pin) for m in level.modules if m.ground for pin, rail in m.supply))
     # Keep supply jumpers local so they don't cross the other wires.
     pins["+"] = hole(0, 6, TOP_PLUS)
     pins["-"] = hole(0, 24, TOP_MINUS)
@@ -169,13 +172,13 @@ class Sandbox(BoardEditor):
         self.switch_open = state["switch_open"]
         self.update()
 
-    def autosave(self):
-        """Save changed builds outside playback, backing up unreadable originals first."""
-        if self.mode == "flow":
-            return
+    def autosave(self, *, force=False):
+        """Save changed builds, with playback writes reserved for an explicit quit save."""
+        if self.mode == "flow" and not force:
+            return False
         state = self.snapshot()
         if self.saved == state and (self.needs_backup or not self.save_error):
-            return
+            return True
         try:
             if self.needs_backup:
                 sandbox_save.backup(self.path)
@@ -185,6 +188,8 @@ class Sandbox(BoardEditor):
             self.save_error = ""
         except OSError:
             self.save_error = "Your changes aren't saved. Retry before closing the game."
+            return False
+        return True
 
     def record(self, *, replacement=False):
         """Save the pre-edit state for undo and invalidate the redo stack."""
@@ -245,6 +250,12 @@ class Sandbox(BoardEditor):
         """Return the simulated row for the current inputs, if available."""
         return self.circuit.rows[0] if self.circuit.rows else None
 
+    @property
+    def truth_inputs(self):
+        """Label the table with the actual buttons and switch on the board."""
+        switch = ("SW",) if "S1" in self.pins else ()
+        return (*self.circuit.inputs, *switch)
+
     def toggle(self, pin):
         """Flip an existing input and recompute the circuit as one undoable edit."""
         # A quick undo or right-click can remove a control before it redraws.
@@ -257,26 +268,31 @@ class Sandbox(BoardEditor):
         self.update()
 
     def show_truth_table(self):
-        """Sample input combinations once when opening the truth table."""
-        if not self.bits:
+        """Generate the table from placed inputs without editing the live circuit."""
+        if not self.truth_inputs:
             return
-        if self.circuit.short:
+        samples = sorted(self.circuit.truth_samples(self.switch_open), key=lambda row: row.inputs)
+        if not samples or all(row.short for row in samples):
             self.show_fault()
             return
         if self.tips is None:
             self.reset_tools()
         # Evaluate only once while opening the panel. Sampling never edits the board.
-        self.samples = list(self.circuit.input_rows())
-        self.output_page = 0
+        self.samples = samples
+        self.output_page = self.row_page = 0
         self.mode = "truth"
         self.c.targets.clear()
 
     def apply_sample(self, sample):
         """Copy a truth-table row's inputs to the live board and close the panel."""
-        values = dict(zip(self.bits, map(int, sample.inputs)))
-        if values != self.bits:
+        if sample.short:
+            return
+        values = dict(zip(self.bits, map(int, sample.inputs[:len(self.bits)]), strict=True))
+        switch_open = sample.inputs[-1] == "0" if "S1" in self.pins else self.switch_open
+        if values != self.bits or switch_open != self.switch_open:
             self.record()
             self.bits = values
+            self.switch_open = switch_open
             self.update()
         self.return_to_board()
 
@@ -603,7 +619,9 @@ class Sandbox(BoardEditor):
             self.message = closed.error
             self.indicate(closed.fault_hole, "Check this connection before closing the switch.")
             return True
-        if not closed.error and any("S1" in pair for pair in trace(closed).parts):
+        if not closed.error and (
+            self.circuit.error or any("S1" in pair for pair in trace(closed).parts)
+        ):
             self.message = "The open switch breaks the path. Close it on the board and run again."
             return True
         return False
@@ -629,7 +647,7 @@ class Sandbox(BoardEditor):
                 (
                     j
                     for j, part in enumerate(self.level.modules)
-                    if any(self.pins[p] == contact for p in part.pins)
+                    if any(self.pins[p] == contact for p in part.terminals)
                 ),
                 None,
             )
@@ -794,7 +812,7 @@ class Sandbox(BoardEditor):
             c.box((18, 625, 905, 90), SEA, EDGE)
             center(
                 c,
-                "Gold shows current or a high signal. Cyan shows low. Orange shows resistor heat.",
+                "Gold shows current or logic 1. Logic 0 stays still. Orange shows resistor heat.",
                 (470, 656),
                 17,
                 SUN,

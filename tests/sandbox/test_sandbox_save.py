@@ -7,7 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from battery_quest.common.wiring import hole, normalized_wire
+from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.island.island_circuit import pin_holes
+from battery_quest.island.island_drafts import valid_slots
+from battery_quest.sandbox.sandbox_circuit import make_level
 from battery_quest.sandbox.sandbox_save import RECENT_LIMIT, load, recent, remember, save
 
 
@@ -39,6 +42,48 @@ class SandboxSaveTests(unittest.TestCase):
         self.assertIsNone(load(self.path))
         save(self.path, self.game)
         self.assertEqual(load(self.path), vars(self.game))
+
+    def test_old_button_beside_a_resistor_preserves_the_wiring(self):
+        """Make room for a new power pin without resetting the saved build."""
+        self.game.keys = ["button", "r330"]
+        self.game.ids = [1, 1]
+        self.game.slots = [(0, 8, 3), (0, 5, 3)]
+        self.game.pages, self.game.page = 1, 0
+        self.game.bits = {"A": 1}
+        self.game.switch_open = False
+        old_output = hole(0, 8, 3)
+        self.game.wires = {normalized_wire(old_output, hole(0, 18, 3)): "Blue"}
+        level = make_level(self.game.keys, self.game.ids)
+        self.assertFalse(valid_slots(level, self.game.slots, 1))
+        save(self.path, self.game)
+        loaded = load(self.path)
+        self.assertTrue(valid_slots(level, loaded["slots"], loaded["pages"]))
+        pins = pin_holes(level, loaded["slots"])
+        self.assertEqual(strip(pins["A"]), strip(old_output))
+        self.assertEqual(loaded["slots"][1], self.game.slots[1])
+        self.assertEqual(loaded["wires"], self.game.wires)
+        self.assertEqual(loaded["bits"], {"A": 1})
+
+    def test_old_inverter_can_shift_rows_to_fit_its_ground_pin(self):
+        """Restore an old gate beside a resistor without losing the signal strips or jumpers."""
+        self.game.keys = ["not", "r330"]
+        self.game.ids = [1, 1]
+        self.game.slots = [(0, 8, 3), (0, 12, 3)]
+        self.game.pages, self.game.page = 1, 0
+        self.game.bits = {}
+        self.game.switch_open = False
+        old_input, old_output = hole(0, 7, 3), hole(0, 9, 3)
+        self.game.wires = {normalized_wire(old_input, hole(0, 1, -1)): "Blue"}
+        level = make_level(self.game.keys, self.game.ids)
+        self.assertFalse(valid_slots(level, self.game.slots, 1))
+        save(self.path, self.game)
+
+        loaded = load(self.path)
+        self.assertTrue(valid_slots(level, loaded["slots"], loaded["pages"]))
+        pins = pin_holes(level, loaded["slots"])
+        self.assertEqual(strip(pins["X1"]), strip(old_input))
+        self.assertEqual(strip(pins["O1"]), strip(old_output))
+        self.assertEqual(loaded["wires"], self.game.wires)
 
     def test_failed_replace_keeps_previous_build(self):
         """Preserve the previous save if the final file replacement fails."""

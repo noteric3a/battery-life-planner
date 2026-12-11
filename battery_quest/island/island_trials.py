@@ -9,7 +9,10 @@ TRIALS = {
     **COVE_TRIALS,
     3: (("1", "Open the switch to turn the light off."), ("0", "Close it to light the bridge again.")),
     7: (("1", "Turn A on. Does L go dark?"), ("0", "Turn A off to light L.")),
-    8: (("11", "Turn both buttons on to light L."), ("10", "Set A on and B off. Does L go dark?")),
+    8: (
+        ("11", "Hold both buttons to light L. Shift-click a button face to hold it down."),
+        ("10", "Keep A held. Shift-click B to release it and watch L turn off."),
+    ),
     9: (("001", "Call from C alone."), ("101", "Turn on only A and C. Two calls should still light L.")),
     10: (("110", "Raise A and B only. Is L off?"), ("111", "Turn all three on. Look for an odd count.")),
     11: (("11", "Find the one setting that turns L off."), ("01", "Release A. Leave B on.")),
@@ -66,7 +69,9 @@ def trial_matches(g):
     return all(p == "-" or int(p) == b for p, b in zip(pattern, state, strict=True))
 
 
-def observe(g, tick=False):
-    """Advance a matching demonstration only after any required clock tick."""
+def record_trial(g, *, tick=False):
+    """Credit one matching setup when a check or a clock tick is run."""
     if (tick or "Q0" not in g.bits) and trial_matches(g):
         g.stage += 1
+        return True
+    return False

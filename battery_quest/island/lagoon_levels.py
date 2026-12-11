@@ -1,12 +1,14 @@
-"""Logic Lagoon practice stops. IDs are save keys, independent of map position."""
+"""Logic Grove practice stops. IDs are save keys, independent of map position."""
 
 from battery_quest.island.island_levels import (
+    Module,
     both,
     button,
     buttons,
     digital,
     either,
     inv,
+    led,
     light,
     lights,
     part,
@@ -18,14 +20,19 @@ from battery_quest.island.island_levels import (
 second_and = part("AND", "T1 T2 T", "AND")
 second_or = part("OR", "H1 H2 H", "OR")
 flag_spare = resistance("U1 U2", 1000, optional=True)
+third_button = Module("Button", ("C",), power="C+")
+boat_light = (led("L K", fixture="boat"), light[1])
+post_light = (led("L K", fixture="post"), light[1])
+buoy_light = (led("L K", fixture="buoy"), light[1])
+safe_light = (led("L1 K1", green=True, fixture="post"), resistance("U1 U2"))
 
 LEVELS = (
     digital(
         "First signal",
-        "Make the red light L follow button A. Keep the 330 Ω resistor in the path.",
-        "Press? I get 1 at A and the lamp can light. Release? I get 0, with both ends of the path at ground.",
-        "I’d let A make the signal. Follow it from the button through the LED branch.",
-        "Wire A to L and K to R1. Connect R2 to the top − rail. Press A to test.",
+        "Power the button from the top + rail. Make the red light L follow A through the 330 Ω resistor.",
+        "Quick check at A. I feed PWR with 5 V. Press? I read 5 V at A. Release? Back to 0 V. Watch L follow it.",
+        "I’d start with PWR on the top + rail. Then I can use A to see whether the button makes the lamp follow.",
+        "Wire A to L and K to R1. Connect R2 to the top − rail. Shift-click A to test.",
         (button, *light),
         "A",
         "L",
@@ -33,58 +40,63 @@ LEVELS = (
     ),
     digital(
         "Ferry bell",
-        "Light L when either dock calls. Keep it lit if both A and B call together.",
-        "A calls. B calls. Both call? I want each of those to light the same lamp. I’ll try all three.",
-        "I’d give A and B a separate OR input each. Try one dock, then the other, then both.",
-        "Wire A to O1, B to O2 and O to L. Connect K to R1 and R2 to the top − rail.",
-        (buttons, either, *light),
-        "A B",
+        "Light the ferry signal only when at least one dock calls (A or B) and the captain enables departures (C).",
+        "A calls. B calls. Either counts. I still want C before I ring the bell. Try a call with the permit off.",
+        "I want two answers first. Has either dock called? Do I have permission? The bell needs both.",
+        "Wire A and B to O1 and O2. Feed O and C to P1 and P2. Connect P to L, K to R1 and R2 to −.",
+        (buttons, either, *boat_light, third_button, both),
+        "A B C",
         "L",
-        "0 1 1 1",
+        "0 0 0 1 0 1 0 1",
+        requirements=(
+            "Light the bell on the ferry when either dock calls (A or B) and the captain gives permission (C).",
+            "Keep the light off without a call or without permission.",
+        ),
     ),
     digital(
         "One ticket",
-        "Light L when exactly one rider, A or B, asks for the last seat.",
-        "One request? A rider. Two? A tie. I want XOR to spot one request and leave L dark for a tie.",
-        "I’d try A alone, B alone, then both. Which ones give XOR two different inputs?",
-        "Wire A to X1, B to X2 and X to L. Connect K to R1 and R2 to the top − rail.",
-        (buttons, xor, *light),
-        "A B",
+        "Light the boarding lamp for exactly one rider (A or B). The crew override C can open boarding in any case.",
+        "One request? I’ve got a rider. Two? That’s a tie. I want the crew to be able to settle it with C.",
+        "I’d run the same tie twice. Both riders on, C off. Then C on. Watch what changes.",
+        "Wire A and B to X1 and X2. Feed X and C to O1 and O2. Connect O to L, K to R1 and R2 to −.",
+        (buttons, xor, *post_light, third_button, either),
+        "A B C",
         "L",
-        "0 1 1 0",
+        "0 1 1 1 1 1 0 1",
     ),
     digital(
-        "Loose ropes",
-        "Keep warning light L on until both crews report their ropes tied.",
-        "One loose rope? I want a warning. Two tied? I want it dark. My guess is AND for both tied, then a flip.",
-        "I’d use NAND for the warning. It sends 0 when I’ve got both ropes tied.",
-        "Wire A to P1, B to P2 and P to L. Connect K to R1 and R2 to the top − rail.",
-        (buttons, part("NAND", "P1 P2 P", "NAND"), *light),
+        "Mooring repair",
+        "Repair the missing signal. The red warning L stays on until both ropes are tied. Then green L1 turns on.",
+        "Red works. Green doesn’t. Where does the signal stop? I’ll start at the warning output and follow it.",
+        "I’ve got one good clue, the red warning. I want green to show the reverse of that same signal.",
+        "Reconnect the warning output P to the inverter input N1. Green L1 follows N.",
+        (buttons, part("NAND", "P1 P2 P", "NAND"), *buoy_light, inv, *safe_light),
         "A B",
-        "L",
-        "1 1 1 0",
+        "L L1",
+        "10 10 10 01",
     ),
     digital(
         "Quiet water",
-        "Light L only when both motors A and B are off.",
-        "Motor A off. Motor B off. NOR gives me a 1. I’ll try one motor and see what happens to quiet water.",
-        "I’d leave one motor on for a test. Then I’d switch both off. When do I get a light?",
-        "Wire A to O1, B to O2 and O to L. Connect K to R1 and R2 to the top − rail.",
-        (buttons, part("NOR", "O1 O2 O", "NOR"), *light),
-        "A B",
+        "Light the lookout post when both motors A and B are off and the lookout confirms clear water with C.",
+        "Motor A? Off. Motor B? Off. NOR gives me quiet water. I still need C before I want the lookout’s light.",
+        "I’d leave C on and try one motor. Then the other. Which time does my lookout lose the light?",
+        "Wire A and B to O1 and O2. Feed O and C to P1 and P2. Connect P to L, K to R1 and R2 to −.",
+        (buttons, part("NOR", "O1 O2 O", "NOR"), *post_light, third_button, both),
+        "A B C",
         "L",
-        "1 0 0 0",
+        "0 1 0 0 0 0 0 0",
     ),
     digital(
-        "Double flip",
-        "Pass A through both NOT gates so L shows the original signal again.",
-        "First NOT flips it. Second NOT flips it again. Wait. I think the final lamp should copy A.",
-        "I’d send A through both NOT gates. Check the middle and the end with A at each setting.",
-        "Wire A to N1, N to F1 and F to L. Connect K to R1 and R2 to the top − rail.",
-        (button, inv, part("NOT", "F1 F", "NOT"), *light),
+        "Echo station",
+        "Use two NOT gates. The red relay lamp L shows the opposite of A. The green dock lamp L1 repeats A.",
+        "First keeper flips my signal. Second keeper flips it again. Hang on. I think I’ve got the original call "
+        "back at the dock.",
+        "I follow the first output to two places. The relay shows the flip. One more NOT should give me A back.",
+        "Feed A to N1. Send N to L and F1, and F to L1. Give each LED a resistor to ground.",
+        (button, inv, part("NOT", "F1 F", "NOT"), *boat_light, *safe_light),
         "A",
-        "L",
-        "0 1",
+        "L L1",
+        "10 01",
     ),
     digital(
         "Empty berth",
@@ -111,15 +123,18 @@ LEVELS = (
     ),
     digital(
         "Flag match",
-        "Light L when flags A and B match, including when both are down.",
-        "Up together? A match. Down together? Also a match. I’ll start by checking for a difference, then flip "
-        "that answer.",
-        "I’d find the mismatch with XOR. One flip turns it into a match signal.",
-        "Wire A to X1 and B to X2. Wire X to N1 and N to L. Connect K to R1 and R2 to the top − rail.",
-        (buttons, xor, inv, *light, flag_spare),
-        "A B",
+        "Light the matching flag signal only when A and B agree and the flag watcher enables it with C.",
+        "Up together? A match. Down together? Also a match. I want to show it only when C says the watcher is looking.",
+        "I’ll look for different flags with XOR first. Then I flip the answer and check C.",
+        "Wire A and B to X1 and X2, X to N1, and N and C to P1 and P2. Run P to L and K through a resistor to −.",
+        (buttons, xor, inv, *post_light, third_button, both, flag_spare),
+        "A B C",
         "L",
-        "1 0 0 1",
+        "0 1 0 0 0 0 0 1",
+        requirements=(
+            "Light the flag signal when A and B are both raised or both lowered, with C on.",
+            "Keep the signal dark while the flags differ or when C is off.",
+        ),
     ),
     digital(
         "Two beacons",
@@ -152,7 +167,7 @@ LEVELS = (
         "I’d test A and B first. Then leave just one of them on and see whether C can finish the pair.",
         "Wire A to P1 and O1. Wire B to P2 and O2. Connect C to T1 and O to T2.\n"
         "Wire P to H1 and T to H2. Run H to L, K to R1 and R2 to the top − rail.",
-        (three, both, either, second_and, second_or, *light),
+        (three, both, either, second_and, second_or, *buoy_light),
         "A B C",
         "L",
         "0 0 0 1 0 1 1 1",
@@ -161,19 +176,26 @@ LEVELS = (
 
 # Each trial asks for a contrast the player can observe on the finished board.
 TRIALS = {
-    26: (("1", "Turn A on to light L."), ("0", "Turn A off. Check that the light goes dark.")),
-    27: (
-        ("10", "Call from A alone."),
-        ("11", "Add B. Both calls should still light L."),
-        ("00", "Release both buttons. Watch L go dark."),
+    26: (
+        ("1", "Hold Shift and click the face of A. The gold lock shows A stays pressed."),
+        ("0", "Shift-click the face of A again to release it. Watch L turn off."),
     ),
-    28: (("01", "Ask for a seat with B alone."), ("11", "Turn both on. Watch L go dark.")),
-    29: (("11", "Tie both ropes to clear the warning."), ("10", "Release B to bring it back.")),
-    30: (("10", "Run motor A only."), ("00", "Stop both motors. Look for light.")),
-    31: (("1", "Set A high. Check the two flips."), ("0", "Set A low. L should follow.")),
+    27: (
+        ("100", "Call from A with departures disabled."),
+        ("101", "Give the captain’s permission with C."),
+        ("001", "Clear both calls while departures stay enabled."),
+    ),
+    28: (("110", "Make both riders request a seat. The boarding lamp stays off."),
+         ("111", "Use C to override the tie."), ("010", "Let B request a seat alone.")),
+    29: (("11", "Tie both ropes. The green lamp should replace the warning."),
+         ("10", "Release rope B. Watch the warning return.")),
+    30: (("001", "Confirm quiet water with C."),
+         ("101", "Start motor A while C stays on.")),
+    31: (("1", "Send a call. Compare the relay lamp and dock lamp."),
+         ("0", "End the call and watch both lamps trade places.")),
     32: (("01", "Fill space B only."), ("00", "Empty both spaces. Watch L turn on.")),
     33: (("10", "Ask for passage with only A on."), ("11", "Raise B as well. Can A get through?")),
-    34: (("10", "Raise only A."), ("11", "Raise both flags to make them match.")),
+    34: (("111", "Raise both flags and enable the watcher."), ("110", "Disable the watcher while the flags match.")),
     35: (("1", "Turn A on for green L1."), ("0", "Turn A off for red L0.")),
     36: (
         ("10", "Call with A on and B off. Look for L0."),
@@ -190,31 +212,33 @@ TRIALS = {
 TOPICS = {
     26: (
         "Reading a signal",
-        "Press. I get 1. Let go. I get 0. I want to see if I can read that change on the LED.",
+        "I start at PWR. 5 V. I press A and read 1 (5 V). I let go and read 0 (ground). Can I see both readings "
+        "on the lamp?",
         "Turn A on and off. Which signal lights L?",
     ),
     27: (
-        "Either input",
-        "Dock A calls? I want the bell. Dock B calls? Same thing. I use OR and test both callers together too. "
-        "Still a 1.",
-        "Try one caller, then both. Does the light stay on?",
+        "Calls and permission",
+        "I have a call. OR says yes. A permit? That’s a separate test. I hand both answers to AND and ring the "
+        "bell when both are high.",
+        "Try a call with the permit off, then turn the permit on.",
     ),
     28: (
-        "Exactly one",
-        "One rider? I expect XOR to light the lamp. Two? I expect it to go dark. Is the last seat spoken for by "
-        "exactly one rider? That’s my test.",
-        "Try two riders. Now let one step aside.",
+        "One ticket or an override",
+        "One rider? I expect XOR to light the lamp. Two? I expect it to go dark. Then I can add the crew’s "
+        "override through OR. Watch the wire between the gates.",
+        "Try both riders, then turn on the crew override.",
     ),
     29: (
-        "The NAND gate",
-        "Both ropes tied? I expect NAND to send 0 and put the warning out. I’ll untie just one rope to check "
-        "that it comes back.",
-        "Tie both ropes, then release just one. Watch the warning.",
+        "Trace a broken connection",
+        "Both ropes tied? I expect NAND to send 0. I flip that bit with NOT for the green lamp. If I lose green "
+        "alone, where do the two signals split?",
+        "Tie both ropes. Which light should come on?",
     ),
     30: (
-        "The NOR gate",
-        "I start one motor. NOR gives me 0. What if I start both? Still 0. I only get a light when both motors are off.",
-        "Start a motor, then stop both. Which setting lights L?",
+        "A quiet watch",
+        "I want both motors quiet. NOR checks that. I also want the lookout on duty. I give both answers to AND. "
+        "Then I look for L.",
+        "Turn on the lookout. Start one motor and watch the lights.",
     ),
     31: (
         "Two gates in a row",
@@ -235,10 +259,10 @@ TOPICS = {
         "Keep A on. Toggle B to test the tide lock.",
     ),
     34: (
-        "Matching signals",
+        "Match two flags",
         "Up and down? XOR sees a mismatch. I flip that answer with NOT. Now up together and down together both "
-        "match. I’ll try the two matches.",
-        "Change one flag, then the other. When do they match?",
+        "match. I still need the permit to show it.",
+        "Raise both flags, then toggle the permit.",
     ),
     35: (
         "Sharing a signal",
@@ -267,19 +291,19 @@ STORIES = {
     ),
     27: (
         "I called from this dock. Somebody called from the other. Who rings the bell?",
-        "I’ll try a call from A, a call from B, and then both. My bet is the bell rings every time.",
+        "Wait. One more check. I’ll have the bell wait for the captain’s permit, whichever dock called.",
     ),
     28: (
         "I raised my hand for the last seat. So did a pelican. One seat. Two hands. Oops.",
-        "I’ll test one rider first. Then two. If there’s a tie, I want the lamp dark.",
+        "I’ll test one rider first. Then two. If we tie, I want the crew to have a button of their own.",
     ),
     29: (
-        "I tied one rope. Look, the other’s still flapping around. I could use a warning light for that.",
-        "I’ll tie both to clear the warning, then pull one loose. Does the light come back?",
+        "I tied both ropes. No green light. Huh. Did a jumper come loose?",
+        "Red still works. That’s my clue. I’ll follow the signal from there and look for a gap.",
     ),
     30: (
         "I heard a splash. Turtles! Can I give them five quiet minutes?",
-        "I’ll run one motor, then both, then none. I only want the lookout’s lamp on for quiet water.",
+        "First I’ll stop both motors. Then I’ll turn on the lookout. I want the lamp to show when I’ve done both.",
     ),
     31: (
         "I passed a message to one keeper. They flipped it. Then the next keeper flipped it again.",
@@ -295,7 +319,8 @@ STORIES = {
     ),
     34: (
         "I tried both flags up. Match. Both down? Same thing. That’s two ways to agree.",
-        "I’ll look for the mismatch first. Then I can flip the result and try those two matches again.",
+        "I want one last check. I’ll switch off the captain’s permit and see if I can keep the lamp dark even "
+        "with a match.",
     ),
     35: (
         "I have one button. I have two lamps. Wait. Can I make them take turns?",

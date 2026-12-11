@@ -198,10 +198,11 @@ class FaultTargets(unittest.TestCase):
         for index, level in enumerate(ALL_LEVELS):
             pins = pin_holes(level, range(len(level.modules)))
             wires = build(pins, BUILDS[index], alternate=True)
-            self.assertIsNone(Circuit(level, pins, wires).fault_hole)
+            program = "Invert" if level.programmable else "Copy"
+            self.assertIsNone(Circuit(level, pins, wires, program=program).fault_hole)
             for a, b in wires:
                 with self.subTest(level=index, missing=(a, b)):
-                    circuit = Circuit(level, pins, [w for w in wires if w != (a, b)])
+                    circuit = Circuit(level, pins, [w for w in wires if w != (a, b)], program=program)
                     self.assertIn(circuit.fault_hole, pins.values())
                     self.assertIn(circuit.net(circuit.fault_hole), (circuit.net(a), circuit.net(b)))
 

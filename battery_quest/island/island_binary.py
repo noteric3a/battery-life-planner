@@ -12,15 +12,14 @@ CARGO_COUNT = 13
 
 COUNTING_TITLE = "Counting in binary"
 COUNTING_INTRO = (
-    "Binary has just two digits, 0 and 1. Each digit is a bit. A lit lamp means 1. "
-    "A dark lamp means 0. Read from left to right. The left lamp is worth two crates. "
-    "The right lamp is worth one crate."
+    "Two digits. That’s all I get in binary. 0 is dark, 1 is lit. Each digit is a bit. "
+    "I count pairs of crates on the left and singles on the right. Ready to try it?"
 )
 COUNT_STEPS = (
-    ("Start at zero", "Both bits are 0. Press Add a crate to begin counting."),
-    ("Count one", "One crate lights the ones lamp. Read twos first, then ones. One crate is written 01."),
-    ("Carry a pair", "Two ones make a pair. Turn on the twos lamp and clear the ones lamp. Two is written 10."),
-    ("Count three", "One pair and one single make 11. Four needs a new place on the left, so it is written 100."),
+    ("Start at zero", "Empty basket. Two dark lamps. I read 00. What if I add one crate?"),
+    ("Count one", "One crate. I light the ones lamp. I read twos first, then ones. That’s 01."),
+    ("Carry a pair", "Two crates. A pair! I light the twos lamp and clear the ones. I read 10."),
+    ("Count three", "One pair. One single. I get 11. For four I need one more place on the left. That gives me 100."),
 )
 TWOS_BIT = pg.Rect(602, 325, 237, 150)
 ONES_BIT = pg.Rect(857, 325, 237, 150)
@@ -68,10 +67,10 @@ class CountingGuide:
         if not self.practicing:
             return COUNT_STEPS[self.page][1]
         if self.solved:
-            return "Exactly. Binary 10 shows one pair and zero singles. Now see how two gates set these lamps."
+            return "Yes! I read 10. One pair. Zero singles. Can I get two gates to light those bits for me?"
         if self.checked:
-            return f"{self.answer:02b} shows {crate_count(self.answer)}. Try one pair in twos and leave ones empty."
-        return "Click the lamps to show two crates. Then check your answer."
+            return f"Wait. {self.answer:02b} shows {crate_count(self.answer)}. I need a pair and zero singles."
+        return "Two crates this time. What would I see on the lamps? Set both bits and I’ll check."
 
     @property
     def next_label(self):

@@ -3,7 +3,7 @@
 import json
 
 from battery_quest.common.wiring import valid_hole
-from battery_quest.island.island_progress import write_progress
+from battery_quest.island.island_progress import save_attempt, write_progress
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_session import MODE_NAMES, SCALES, Experiment
 
@@ -73,13 +73,19 @@ def restore(number, data):
     return s, "question" if phase == "question" else "bench"
 
 
+def snapshot(s, phase):
+    """Capture the previous measurements and the setup at the current bench."""
+    return {"steps": [*s.previous, s.settings()], "phase": phase}
+
+
 class LabDrafts:
-    """Store unfinished measurement sessions separately from earned scores."""
+    """Keep in-progress and completed measurement setups separately from scores."""
 
     def __init__(self, path, unlocked):
         """Load replayable drafts and keep unearned labs hidden until unlocked."""
         self.path = path
         self.entries = {}
+        self.completed = {}
         self._locked = {}
         self.error = False
         try:
@@ -98,7 +104,10 @@ class LabDrafts:
                 restore(number, record)
             except (KeyError, TypeError, ValueError):
                 continue
-            self._locked[number] = record
+            if record.get("completed") is True:
+                self.completed[number] = record
+            else:
+                self._locked[number] = record
         self.unlock_through(unlocked)
 
     def unlock_through(self, current):
@@ -108,26 +117,22 @@ class LabDrafts:
                 self.entries[number] = self._locked.pop(number)
 
     def open(self, number):
-        """Resume the saved phase or start a fresh experiment at the bench."""
-        if number in self.entries:
-            return restore(number, self.entries[number])
+        """Resume a draft or reopen the saved probes from a completed experiment."""
+        record = self.entries.get(number) or self.completed.get(number)
+        if record:
+            return restore(number, record)
         return Experiment(number), "bench"
 
     def save(self, s, screen):
-        """Keep changed attempts and discard drafts for finished or untouched labs."""
-        record = None
-        current = s.settings()
-        if screen != "win" and (s.previous or s.logged or current != s.initial):
-            phase = "question" if screen == "question" else "logged" if s.logged else "bench"
-            record = {"steps": [*s.previous, current], "phase": phase}
-        if self.entries.get(s.number) == record and not self.error:
+        """Keep changed attempts and omit untouched instrument settings."""
+        if screen == "win":
             return
-        if record:
-            self.entries[s.number] = record
-        else:
-            self.entries.pop(s.number, None)
-        self.flush()
+        phase = "question" if screen == "question" else "logged" if s.logged else "bench"
+        record = snapshot(s, phase)
+        if not (s.previous or s.logged or record["steps"][-1] != s.initial):
+            record = None
+        save_attempt(self, s.number, record)
 
     def flush(self):
-        """Write visible and locked drafts together and remember failed writes."""
-        self.error = not write_progress(self.path, {**self._locked, **self.entries})
+        """Write completed, visible and locked attempts in the same save."""
+        self.error = not write_progress(self.path, {**self.completed, **self._locked, **self.entries})

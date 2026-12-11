@@ -4,8 +4,10 @@ from functools import cache
 
 import pygame as pg
 
-from battery_quest.common.console import font
+from battery_quest.common.console import GOLD, font
 from battery_quest.common.led_flame import draw_led_flame
+from battery_quest.island.island_art import DEEP
+from battery_quest.island.island_gauges import live_face
 from battery_quest.island.island_nano import NANO, NANO_HEADER
 from battery_quest.workbench.artwork import HEIGHT, board_art, pin_positions
 from battery_quest.workbench.bench_view import BAND_COLORS, resistor_bands
@@ -25,6 +27,7 @@ MARKS = {
     "A": (2, 5, 7, 5, 5),
     "C": (7, 4, 4, 4, 7),
     "D": (6, 5, 5, 5, 6),
+    "E": (7, 4, 6, 4, 7),
     "F": (7, 4, 6, 4, 4),
     "I": (7, 2, 2, 2, 7),
     "K": (5, 5, 6, 5, 5),
@@ -157,9 +160,49 @@ def resistor(s, value):
     s.fill((255, 255, 255, 65), (10, 6, 34, 1), pg.BLEND_RGB_ADD)
 
 
+def fixture_lamp(s, fixture, lit):
+    """Draw a themed housing around the same two-terminal indicator."""
+    s.fill(STEEL, (13, 8, 29, 3))
+    s.fill(SHINE, (13, 8, 29, 1))
+    lens = "#ffe185" if lit else "#584651"
+    if fixture == "boat":
+        s.fill("#151f32", (11, 11, 33, 5))
+        s.fill("#b95c3d", (13, 11, 29, 3))
+        s.fill("#593448", (17, 14, 19, 2))
+        s.fill("#ce9b6f", (19, 5, 17, 6))
+        s.fill("#253c51", (21, 3, 13, 3))
+        s.fill(lens, (23, 6, 8, 4))
+    elif fixture == "post":
+        s.fill("#243347", (25, 3, 5, 14))
+        s.fill("#93a8b4", (26, 5, 2, 10))
+        s.fill("#243347", (21, 1, 13, 8))
+        s.fill(lens, (23, 3, 9, 4))
+        s.fill("#7f8997", (21, 16, 13, 2))
+    elif fixture == "buoy":
+        s.fill("#9c4038", (16, 11, 23, 5))
+        s.fill("#d86845", (19, 9, 17, 4))
+        s.fill("#38617a", (15, 16, 25, 2))
+        s.fill("#243247", (23, 2, 9, 9))
+        s.fill(lens, (25, 4, 5, 5))
+    else:
+        s.fill("#162f36", (14, 1, 27, 15))
+        s.fill("#255445" if lit else "#393f42", (16, 3, 23, 11))
+        stamp(s, "EXIT", 20, 6, "#91ffad" if lit else "#63736b")
+
+
 def button_offset(i, count):
     """Horizontal offset from the sprite center, in unscaled pixels."""
     return (2 * i - count + 1) * 9
+
+
+def draw_button_lock(screen, face):
+    """Mark the corner of a held button on the board or in a practice circuit."""
+    x, y = face.right - 12, face.top
+    pg.draw.rect(screen, DEEP, (x + 2, y, 8, 9), border_radius=3)
+    pg.draw.rect(screen, GOLD, (x + 4, y + 2, 4, 6), 1, border_radius=2)
+    screen.fill(DEEP, (x, y + 5, 12, 10))
+    screen.fill(GOLD, (x + 2, y + 7, 8, 6))
+    screen.fill(DEEP, (x + 5, y + 8, 2, 3))
 
 
 def switches(s, bits):
@@ -186,7 +229,10 @@ def pixel_part(m, state=(), scale=1, *, vertical=False):
     s = pg.Surface((54, 18), pg.SRCALPHA)
     active = bool(state and state[0])
     if m.led:
-        lamp(s, m.profile.art, active)
+        if m.fixture:
+            fixture_lamp(s, m.fixture, active)
+        else:
+            lamp(s, m.profile.art, active)
     elif m.ohms:
         resistor(s, m.ohms)
     elif m.label.startswith("Button"):
@@ -241,7 +287,8 @@ def icon_state(g, m):
 
 def icon(g, m, scale=1, *, vertical=False):
     """Return the oriented component sprite for the current board state."""
-    return pixel_part(m, icon_state(g, m), scale, vertical=vertical)
+    image = pixel_part(m, icon_state(g, m), scale, vertical=vertical)
+    return live_face(g, image) if m.label == "Meter" and scale == 2 else image
 
 
 def draw_live_part(c, module, center, state=()):

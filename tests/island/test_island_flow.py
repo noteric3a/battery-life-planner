@@ -14,7 +14,7 @@ def board(index, plan=None, *, alternate=False, switch_open=False):
     lesson = ALL_LEVELS[index]
     pins = pin_holes(lesson, range(len(lesson.modules)))
     wires = build(pins, plan or BUILDS[index], alternate)
-    return Circuit(lesson, pins, wires, switch_open)
+    return Circuit(lesson, pins, wires, switch_open, program="Invert" if lesson.programmable else "Copy")
 
 
 class FlowTests(unittest.TestCase):
@@ -29,13 +29,15 @@ class FlowTests(unittest.TestCase):
                     with self.subTest(level=index, alternate=alternate, inputs=row and row.inputs):
                         flow = trace(circuit, row)
                         self.assertEqual(set(flow.leds), (row or circuit).lit)
-                        self.assertLessEqual(flow.low, flow.wires.keys())
                         if index == 26 and row.inputs == "0":
                             # A directly drives the lamp. With A low there is no
                             # current path and no intermediate gate to animate.
                             self.assertFalse(flow.wires or flow.parts or flow.leds)
+                        if not flow.active:
+                            self.assertFalse(flow.leds)
                             continue
-                        self.assertEqual({s for _, s in flow.wires.values()}, set(range(flow.stages)))
+                        moving = {s for _, s in flow.wires.values()} | set(flow.strips.values())
+                        self.assertEqual(moving, set(range(flow.stages)))
                         for wire, (start, _) in flow.wires.items():
                             self.assertIn(wire, circuit.wires)
                             self.assertIn(start, wire)
@@ -68,6 +70,41 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(one.leds, {"A1": 2})
         self.assertEqual(len(one.wires), 3)
 
+    def test_coral_fork_joins_before_using_the_shared_lead(self):
+        """Wait for the branch with a longer jumper route in both accepted layouts."""
+        for plan, incoming, shared in (
+            (BUILDS[6], ("T2", "R2"), ("R2", "A")),
+            ("+ A, K R1 T1, R2 T2 -", ("T2", "R2"), ("R2", "-")),
+        ):
+            with self.subTest(plan=plan):
+                circuit = board(6, plan)
+                flow = trace(circuit)
+                pins = circuit.pins
+                tail = normalized_wire(*(pins[pin] for pin in shared))
+                splice = normalized_wire(*(pins[pin] for pin in incoming))
+                self.assertEqual(flow.wires[tail], (pins[shared[0]], flow.wires[splice][1] + 1))
+                self.assertEqual(set(flow.wires), set(circuit.wires))
+                if shared[-1] == "A":
+                    self.assertEqual(flow.leds["A"], flow.wires[tail][1] + 1)
+                else:
+                    self.assertEqual(flow.wires[tail][1], flow.stages - 1)
+
+    def test_coral_fork_shares_the_same_clip_after_merging(self):
+        """Animate the shared length between the second jumper and the LED once."""
+        circuit = board(6, "+ R1 T1, A R2 T2, K -")
+        pins = circuit.pins
+        _, page, column, _ = pins["A"]
+        first, second = hole(page, column, 0), hole(page, column, 1)
+        branches = [normalized_wire(pins[p], h) for p, h in (("R2", first), ("T2", second))]
+        wires = (*circuit.wires[:2], *branches, circuit.wires[-1])
+        circuit = Circuit(circuit.lesson, pins, wires)
+        self.assertFalse(circuit.error)
+        flow = trace(circuit)
+        merged = second, pins["A"]
+        self.assertEqual(set(flow.strips), {(first, second), merged})
+        self.assertGreater(flow.strips[merged], max(flow.wires[w][1] for w in branches))
+        self.assertEqual(flow.leds["A"], flow.strips[merged] + 1)
+
     def test_open_switch_short_reversed_or_bare_led_stay_dark(self):
         """Suppress LED animation for open, shorted, reversed and unprotected paths."""
         for circuit in (
@@ -83,16 +120,22 @@ class FlowTests(unittest.TestCase):
             self.assertGreaterEqual(flow.stages, 1)
 
     def test_inverter_waits_for_input_and_follows_selected_row(self):
-        """Delay inverter output until the input arrives and respect the selected state."""
+        """Trace the selected supply through the inverter after the input arrives."""
         circuit = board(7)
         lit = trace(circuit, circuit.rows[0])
-        self.assertEqual(lit.low, {circuit.wires[0]})
+        vcc = normalized_wire(circuit.pins["+"], circuit.pins["N+"])
+        self.assertNotIn(circuit.wires[0], lit.wires)
+        self.assertLess(lit.wires[vcc][1], lit.parts["N+", "N"])
+        self.assertNotIn(("N1", "N"), lit.parts)
         self.assertEqual(lit.wires[circuit.wires[1]], (circuit.pins["N"], 1))
         self.assertEqual(lit.leds, {"L": 2})
         dark = trace(circuit, circuit.rows[1])
         self.assertFalse(dark.leds)
-        self.assertFalse(dark.low)
-        self.assertEqual(set(dark.wires), {circuit.wires[0]})
+        supply = normalized_wire(circuit.pins["+"], circuit.pins["PWR"])
+        self.assertEqual(set(dark.wires), {supply, circuit.wires[0]})
+        self.assertLess(dark.wires[supply][1], dark.wires[circuit.wires[0]][1])
+        self.assertNotIn(("N-", "N"), dark.parts)
+        self.assertNotIn(("N+", "N"), dark.parts)
 
     def test_balanced_bridge_and_meter_do_not_draw_current(self):
         """Exclude voltage probes and a balanced bridge's zero-current branch."""

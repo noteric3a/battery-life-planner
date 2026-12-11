@@ -21,7 +21,8 @@ ROWS = (
     ("nand", "nor"),
 )
 DATASHEETS = pg.Rect(1124, 22, 124, 32)
-TRUTH = pg.Rect(1101, 561, 147, 31)
+TRUTH = pg.Rect(1072, 561, 176, 31)
+TRUTH_ROWS = 16
 RUN = pg.Rect(940, 714, 322, 54)
 PROBE_LED = pg.Rect(954, 649, 294, 35)
 PROBE_WITH_INPUTS = pg.Rect(954, 502, 294, 34)
@@ -34,7 +35,7 @@ NOTES = {
     "r680": "Two 680 Ω resistors in parallel have a combined resistance of 340 Ω.",
     "r1000": "1 kΩ means 1,000 ohms. Resistors in series add together.",
     "switch": "A closed switch joins its two pins. Click it on the board to open the path.",
-    "button": "Shift-click a button on the board to hold it at 1. Shift-click again to release it to 0.",
+    "button": "Wire the button’s + pin to the top red rail. Shift-click its face to hold or release it.",
     "not": "NOT flips one input. A 0 becomes 1 and a 1 becomes 0.",
     "and": "AND outputs 1 only when both of its inputs are 1.",
     "or": "OR outputs 1 when either or both inputs are 1.",
@@ -110,15 +111,22 @@ def draw_library(g):
     c.box((954, 448, 294, 1), EDGE)
     warning = playing and g.alert and g.indication
     hint = None if warning else g.circuit.led_hint
+    unpowered = g.circuit.unpowered_buttons
+    power_fault = unpowered and g.circuit.fault_hole == g.pins[unpowered[0].power]
+    gate_fault = any(g.circuit.fault_hole == g.pins[pin] for pin, _ in g.circuit.gate_supply_faults.values())
     has_inputs = bool(g.bits) or "switch" in g.keys
     assist = playing and hint and g.indication and g.tips is None
     if not playing:
-        title, note = "Following the wires", "Gold follows current and logic 1. Cyan marks logic 0."
+        title, note = "Following the wires", "Gold follows current and logic 1. Logic 0 stays still."
     elif focus:
         title = "Ready to place" if focus == g.pending else "How it works"
         if next_id(g.keys, g.ids, focus) is None:
             title = "Already placed" if focus == "switch" else "Part limit reached"
         note = NOTES[focus]
+    elif power_fault:
+        title, note = "Power the button", g.circuit.error
+    elif gate_fault:
+        title, note = "Power the gate", g.circuit.error
     elif warning:
         title = "Wiring check"
         note = "Trace the marked connection. Right-click a wire to remove it, then try the circuit again."
@@ -161,7 +169,7 @@ def draw_library(g):
         note = "Join two resistors in series across the rails. Use Probe V to compare their midpoint with ground."
     elif any(CATALOG[k].op for k in g.keys):
         title = "Gate pins"
-        note = "Gates have built-in power. Wire the X and Y inputs (just X for NOT). O sends the result."
+        note = "Power each gate from the red and blue rails. X and Y control the result at O."
     elif "switch" in g.keys:
         title = "Try a switch"
         note = "Put the switch in series with a light. Click the switch to turn the light off."
@@ -187,8 +195,8 @@ def draw_library(g):
         elif experiment:
             heading = "Try an LED"
     c.text(heading, 954, 568, 15, MINT, True)
-    if playing and g.bits:
-        c.button(TRUTH, "Truth table", g.show_truth_table)
+    if playing and g.truth_inputs:
+        c.button(TRUTH, "Generate truth table", g.show_truth_table, FOAM, INK)
     if assist and not has_inputs:
         c.text("Attach both probes in one click.", 954, 605, 16, MUTED)
         c.button(PROBE_LED, f"Probe {hint.anode} to {hint.cathode}", partial(g.probe_led, hint), FOAM, INK)
@@ -231,7 +239,7 @@ def draw_library(g):
 
 
 def draw_truth_table(g):
-    """Compare all button combinations while leaving the physical switch alone."""
+    """Compare placed inputs across every combination and try a row on the board."""
     c = g.c
     c.targets.clear()
     shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
@@ -241,40 +249,46 @@ def draw_truth_table(g):
     outputs += [(m.pins[0], "LED") for m in g.level.modules if m.led]
     page = g.output_page
     visible = outputs[6 * page : 6 * page + 6]
-    pitch = 30 if len(g.samples) == 16 else 43
-    height = 239 + len(g.samples) * pitch
+    rows = g.samples[TRUTH_ROWS * g.row_page : TRUTH_ROWS * (g.row_page + 1)]
+    pitch = 30 if len(rows) == TRUTH_ROWS else 43
+    height = 239 + len(rows) * pitch
     top = (784 - height) // 2
     c.box((166, top + 6, 948, height), DEEP)
     c.box((166, top, 948, height), SEA, EDGE)
     c.box((166, top, 948, 5), MINT)
     c.text("TRUTH TABLE", 195, top + 27, 21, SUN, True)
     c.button((915, top + 18, 170, 38), "Back to board", g.back)
-    c.text("Pick a row to try those inputs. The highlighted row is live.", 195, top + 65, 17, WHITE)
-    if "switch" in g.keys:
-        label = "Switch open" if g.switch_open else "Switch closed"
-        center(c, label, (798, top + 37), 16, FOAM)
+    c.text("Pick a row to try its inputs. The highlighted row matches the board.", 195, top + 65, 17, WHITE)
+    live = "".join(str(value) for value in g.bits.values())
+    if "SW" in g.truth_inputs:
+        live += str(int(not g.switch_open))
+        c.text("SW 0 = open    SW 1 = closed", 643, top + 30, 16, FOAM)
     c.box((194, top + 105, 892, 52), DEEP)
-    center(c, "BUTTONS", (319, top + 119), 14, FOAM)
-    buttons = [319 + (2 * i - len(g.bits) + 1) * 23 for i in range(len(g.bits))]
-    for x, pin in zip(buttons, g.bits):
+    center(c, "INPUTS", (319, top + 119), 14, FOAM)
+    buttons = [310 + (2 * i - len(g.truth_inputs) + 1) * 22 for i in range(len(g.truth_inputs))]
+    for x, pin in zip(buttons, g.truth_inputs, strict=True):
         center(c, pin, (x, top + 142), 15, WHITE, True)
     columns = [410 + (2 * i + 1) * 238 // len(visible) for i in range(len(visible))]
     for x, (pin, name) in zip(columns, visible):
         center(c, name, (x, top + 119), 14, FOAM)
         center(c, pin, (x, top + 142), 15, WHITE, True)
     center(c, "Total LEDs on", (986, top + 132), 16, FOAM)
-    for i, row in enumerate(g.samples):
+    for i, row in enumerate(rows):
         rect = pg.Rect(194, top + 159 + i * pitch, 892, pitch - 2)
         y = rect.centery
-        active = row.inputs == g.live.inputs
+        active = row.inputs == live
         c.box(rect, "#155756" if active else TILE if i % 2 else "#163c54")
         if active:
             c.text("Live", 201, y - 9, 14, MINT)
-        if rect.collidepoint(g.pointer):
+        if rect.collidepoint(g.pointer) and not row.short:
             pg.draw.rect(c.screen, WHITE, rect, 1)
-        c.targets.append((rect, partial(g.apply_sample, row)))
-        for x, value in zip(buttons, row.inputs):
+        if not row.short:
+            c.targets.append((rect, partial(g.apply_sample, row)))
+        for x, value in zip(buttons, row.inputs, strict=True):
             center(c, value, (x, y), 17, SUN if value == "1" else MUTED)
+        if row.short:
+            center(c, "Short circuit in this setting", (735, y), 16, RED)
+            continue
         for x, (pin, name) in zip(columns, visible):
             if pin in row.unprotected:
                 center(c, "Unsafe", (x, y), 15, RED)
@@ -291,11 +305,19 @@ def draw_truth_table(g):
     y = top + height - 38
     if not outputs:
         note = "Add a logic gate or LED to see what these buttons control."
-    elif any(pin not in row.levels for pin, name in visible if name != "LED" for row in g.samples):
+    elif any(pin not in row.levels for pin, name in visible if name != "LED" for row in rows if not row.short):
         note = "? means an unknown output. Check for loose inputs or loops."
     else:
-        note = "0 means low. 1 means high. The pin names match your board."
-    c.text(note, 195, y - 10, 16, FOAM)
+        note = "Logic outputs use 0 for low and 1 for high." if any(m.op for m in g.level.modules) else ""
+    row_pages = (len(g.samples) + TRUTH_ROWS - 1) // TRUTH_ROWS
+    c.text(note, 195, y - 10, 15, FOAM, width=397 if row_pages > 1 else 625)
+    if row_pages > 1:
+        center(c, f"Rows {g.row_page + 1} / {row_pages}", (703, y), 15, WHITE)
+        for x, step, label in ((604, -1, "<"), (755, 1, ">")):
+            c.button(
+                (x, y - 17, 40, 34), label,
+                partial(setattr, g, "row_page", (g.row_page + step) % row_pages),
+            )
     if len(outputs) > 6:
         pages = (len(outputs) + 5) // 6
         center(c, f"Pins {page + 1} / {pages}", (958, y), 16, WHITE)

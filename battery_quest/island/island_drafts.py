@@ -1,14 +1,16 @@
-"""Autosave unfinished Signal Island builds independently of stars and unlocks."""
+"""Save Signal Island builds independently of stars and unlocks."""
 
 import json
+from dataclasses import replace
 
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, strip, valid_hole
 from battery_quest.island import island_board as board
-from battery_quest.island.island_circuit import bay, module_holes, pin_holes, placement
+from battery_quest.island.island_circuit import MCU_PROGRAMS, bay, module_holes, pin_holes, placement
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
+from battery_quest.island.island_levels import with_gates
 from battery_quest.island.island_meter import PROBES
 from battery_quest.island.island_nano import nano_slot
-from battery_quest.island.island_progress import write_progress
+from battery_quest.island.island_progress import save_attempt, write_progress
 from battery_quest.island.island_route import is_lab
 from battery_quest.island.island_trials import TRIALS
 
@@ -42,12 +44,75 @@ def restore_slots(slots):
     return restored
 
 
+def fit_saved_slots(level, slots, pages):
+    """Fit added supply pads into legacy layouts, preserving all jumpers."""
+    if valid_slots(level, slots, pages):
+        return restore_slots(slots), pages
+    parts = [replace(m, power="", ground="") if m.power else m for m in level.modules]
+    if not valid_slots(replace(level, modules=parts), slots, pages):
+        raise ValueError("Invalid part placement.")
+    slots = restore_slots(slots)
+    for i, (part, slot) in enumerate(zip(level.modules, slots, strict=True)):
+        if not part.power or slot is None:
+            continue
+        if board.obstruction(part, slot, parts, slots, ignore=i) is not None:
+            page, column, row = bay(slot)[:3]
+
+            def distance(candidate):
+                """Prefer a hole on the original strips to preserve the signal wiring."""
+                _, col, letter = bay(candidate)[:3]
+                same_strips = col == column and (letter < 5) == (row < 5)
+                return not same_strips, abs(col - column) + abs(letter - row)
+
+            # Old bodies and pins still reserve space until each part is checked.
+            for candidate in sorted(board.positions(part, page), key=distance):
+                if board.obstruction(part, candidate, parts, slots, ignore=i) is None:
+                    slots[i] = candidate
+                    break
+            else:
+                slots[i] = next(board.positions(part, pages))
+                pages += 1
+        parts[i] = part
+    return slots, pages
+
+
+def save_slots(slots):
+    """Use the same form before and after JSON so a restored board compares equal."""
+    return [list(slot) if isinstance(slot, tuple) else slot for slot in slots]
+
+
 def valid_progress(i, data):
     """Bound the saved trial and meter steps by the exercises for this level."""
     limit = len(PROBES.get(i, (None,)))
     return index(data["stage"], len(TRIALS.get(i, ())) + 1) and all(
         index(data[k], limit) for k in ("probe_index", "measured")
     )
+
+
+def migrate(i, data):
+    """Retain old jumper locations when a redesigned stop adds or retires a part."""
+    if not isinstance(data, dict) or data.get("gates"):
+        return data
+    old_sizes = {27: 4, 28: 4, 29: 4, 30: 4, 31: 5, 34: 5, 38: 5}
+    slots = data.get("slots")
+    if i not in old_sizes or not isinstance(slots, list) or len(slots) != old_sizes[i]:
+        return data
+    level = ALL_LEVELS[i]
+    if i == 38:
+        slots = slots[:2] + slots[3:]
+    elif len(slots) == len(level.modules):
+        return data
+    bits = data.get("bits")
+    if not isinstance(bits, dict):
+        return data
+    revised = {
+        **data,
+        "slots": slots + [None] * (len(level.modules) - len(slots)),
+        "bits": {pin: bits.get(pin, 0) for pin in level.inputs.split()},
+        "stage": 0,
+    }
+    revised.pop("last_check", None)
+    return revised
 
 
 def add_spare_slot(i, data):
@@ -124,11 +189,19 @@ def valid(i, data):
     """Reject malformed drafts before rebuilding a playable circuit from them."""
     level = ALL_LEVELS[i]
     try:
+        gates = data.get("gates", [])
+        if not isinstance(gates, list):
+            return False
+        level = with_gates(level, gates)
+        program = data.get("program", "Copy")
+        if program not in MCU_PROGRAMS or (program != "Copy" and not level.programmable):
+            return False
         pages = data["pages"]
         if type(pages) is not int or not index(data["page"], pages):
             return False
-        if not valid_slots(level, data["slots"], pages) or not isinstance(data["wires"], list):
+        if not isinstance(data["wires"], list):
             return False
+        fit_saved_slots(level, data["slots"], pages)
         for a, b, color in data["wires"]:
             if a == b or color not in ("Auto", *WIRE_COLORS):
                 return False
@@ -146,7 +219,7 @@ def valid(i, data):
             and set(data["bits"]) == set(level.inputs.split())
             and all(index(v, 2) for v in data["bits"].values())
         )
-    except (KeyError, ValueError, TypeError):
+    except (AttributeError, KeyError, ValueError, TypeError):
         return False
 
 
@@ -157,15 +230,16 @@ def capture(g):
     practice = None
     if g.dock and (edit := g.dock.practice_edit()):
         redo, (_, slots, pages, page, _) = edit
-        practice = {"redo": redo, "slots": slots.copy(), "pages": pages, "page": page}
+        practice = {"redo": redo, "slots": save_slots(slots), "pages": pages, "page": page}
     if not (
-        practice or g.wires or g.hints or g.pages > 1 or g.repair or any(s is not None for s in g.slots)
+        practice or g.wires or g.hints or g.pages > 1 or g.repair
+        or g.program != "Copy" or any(s is not None for s in g.slots)
     ):
         return None
-    return {
+    data = {
         "pages": g.pages,
         "page": g.page,
-        "slots": g.slots.copy(),
+        "slots": save_slots(g.slots),
         "wires": [[list(a), list(b), color] for (a, b), color in g.wires.items()],
         "repair": bool(g.repair),
         "switch_open": g.switch_open,
@@ -180,6 +254,18 @@ def capture(g):
         "practiced": bool(g.dock and g.dock.practiced),
         "practice": practice,
     }
+    if g.extra_gates:
+        data["gates"] = list(g.extra_gates)
+    if g.level.programmable:
+        data["program"] = g.program
+    if g.experiment is not None and (g.stage or g.measured):
+        data["last_check"] = {
+            "groups": sorted(sorted(group) for group in g.experiment),
+            "stage": g.stage,
+            "measured": g.measured,
+            "probe_index": g.probe_index,
+        }
+    return data
 
 
 def restore_check(g, check):
@@ -225,7 +311,7 @@ def restore_practice(g, data):
 
 
 class Drafts:
-    """Save unfinished circuit challenges by permanent map identifier."""
+    """Save editable and finished circuits by permanent map identifier."""
 
     @property
     def entries(self):
@@ -233,14 +319,15 @@ class Drafts:
         return self.boards
 
     def flush(self):
-        """Write the draft collection and flag any failure for the game to report."""
-        self.error = not write_progress(self.path, self.boards)
+        """Write the most recent board per stop and flag any write failure."""
+        self.error = not write_progress(self.path, {**self.completed, **self.boards})
 
     def __init__(self, path):
         """Match stored level IDs to the current campaign and discard invalid drafts."""
         self.path = path
         self.error = False
         self.boards = {}
+        self.completed = {}
         try:
             saved = json.loads(path.read_text())
         except (OSError, ValueError):
@@ -250,42 +337,34 @@ class Drafts:
             for key, data in saved.items():
                 if key not in ids:
                     continue
-                i = ids[key]
-                data = upgrade_nano(ALL_LEVELS[i], add_spare_slot(i, data))
-                if valid(i, data):
-                    self.boards[i] = data
+                data = add_spare_slot(ids[key], migrate(ids[key], data))
+                data = upgrade_nano(ALL_LEVELS[ids[key]], data)
+                if valid(ids[key], data):
+                    builds = self.completed if data.get("completed") is True else self.boards
+                    builds[ids[key]] = data
 
     def save(self, game):
-        """Persist unfinished work or clear the draft for a completed level."""
-        i = game.number
-        data = None if game.won else capture(game)
-        previous = self.boards.get(i)
-        if data:
-            # Keep one tested circuit while a wiring edit temporarily breaks it.
-            # Current switch settings, memory bits and hint costs belong to the live board.
-            if game.experiment is not None and (game.stage or game.measured):
-                data["last_check"] = {
-                    "groups": sorted(sorted(group) for group in game.experiment),
-                    "stage": game.stage,
-                    "measured": game.measured,
-                    "probe_index": game.probe_index,
-                }
-            elif previous and "last_check" in previous:
-                data["last_check"] = previous["last_check"]
-        if previous == data and not self.error:
+        """Autosave edits, preserving earlier checks through temporary wiring changes."""
+        if game.won:
             return
-        self.boards.pop(i, None)
-        if data:
-            self.boards[i] = data
-        self.flush()
+        i = game.number
+        data = capture(game)
+        previous = self.boards.get(i) or self.completed.get(i)
+        if data and previous and "last_check" in previous:
+            data.setdefault("last_check", previous["last_check"])
+        save_attempt(self, i, data)
 
     def restore(self, g):
-        """Rebuild the saved level and its active tools, returning whether a draft existed."""
-        data = self.boards.get(g.number)
+        """Restore the player's latest circuit, including a finished build on replay."""
+        data = self.boards.get(g.number) or self.completed.get(g.number)
         if not data:
             return False
-        g.pages, g.page = data["pages"], data["page"]
-        g.slots = restore_slots(data["slots"])
+        g.extra_gates = tuple(data.get("gates", ()))
+        g.level = with_gates(ALL_LEVELS[g.number], g.extra_gates)
+        g.program = data.get("program", "Copy")
+        original = restore_slots(data["slots"])
+        g.slots, g.pages = fit_saved_slots(g.level, data["slots"], data["pages"])
+        g.page = data["page"]
         g.wires = {normalized_wire(tuple(a), tuple(b)): color for a, b, color in data["wires"]}
         if data["repair"]:
             g.repair = REPAIRS[g.number - FIRST_LAB]
@@ -300,5 +379,8 @@ class Drafts:
             restore_practice(g, data)
         restore_check(g, data.get("last_check"))
         g.update(edited=False)
-        g.message = "Build restored." if g.dock else "Build restored. Undo starts here."
+        if g.slots != original:
+            g.message = "Build restored. A part moved to make space for its new supply pins."
+        else:
+            g.message = "Build restored." if g.dock else "Build restored. Undo starts here."
         return True

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from battery_quest.common.wiring import TOP_MINUS, hole
 from battery_quest.island.campaign import Campaign
-from battery_quest.island.island_board import block, footprint, part_at, paths, point, target_at, wire_at, wire_path
+from battery_quest.island.island_board import block, footprint, part_at, paths, point, target_at, wire_at, wire_path, wire_paths
 from battery_quest.sandbox.sandbox import Sandbox
 
 
@@ -72,17 +72,17 @@ class BoardHitTests(unittest.TestCase):
         def hits_chip(route):
             return any(rect.clipline(a, b) for rect in clearances for a, b in pairwise(route))
 
-        self.assertTrue(hits_chip(wire_path(wire, 0)))
+        self.assertTrue(hits_chip(tuple(map(point, wire))))
         route = paths(game)[wire]
         self.assertFalse(hits_chip(route))
         self.assertEqual((route[0], route[-1]), tuple(map(point, wire)))
-        a, b = route[-2:]
+        a, b = max(pairwise(route), key=lambda edge: sum(abs(a - b) for a, b in zip(*edge)))
         exposed = ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2)
         game.handle_board(exposed, 1)
         self.assertEqual(game.selected, wire)
 
         game.pick_part(0)
-        game.relocate((0, 12, 3))
+        game.relocate((0, 26, 3))
         self.assertNotEqual(paths(game)[wire], route)
         self.assertEqual(game.wires, stock)
         game.history()
@@ -90,6 +90,18 @@ class BoardHitTests(unittest.TestCase):
         game.handle_board(exposed, 3)
         self.assertFalse(game.wires)
         self.assertEqual(game.keys, ["or", "red"])
+
+    def test_new_jumpers_leave_existing_routes_in_separate_lanes(self):
+        """Avoid overlapping leads, using right-angle bends between the holes."""
+        first = hole(0, 4, 1), hole(0, 14, 1)
+        second = hole(0, 5, 1), hole(0, 16, 1)
+        before = wire_paths((), (), 0, (first,))
+        after = wire_paths((), (), 0, (first, second))
+        self.assertEqual(after[first], before[first])
+        for wire, route in after.items():
+            self.assertEqual((route[0], route[-1]), tuple(map(point, wire)))
+            self.assertTrue(all(a[0] == b[0] or a[1] == b[1] for a, b in pairwise(route)))
+        self.assertGreaterEqual(abs(after[first][1][1] - after[second][1][1]), 10)
 
     @patch("pygame.key.get_mods", return_value=0)
     def test_cross_board_badge_moves_away_from_a_pin(self, _mods):
@@ -127,8 +139,8 @@ class BoardHitTests(unittest.TestCase):
             game.reset_tools()
 
     @patch("pygame.key.get_mods", return_value=0)
-    def test_stacked_badges_follow_and_remove_the_visible_wire(self, _mods):
-        """Navigate and delete the visible lead when destination badges overlap."""
+    def test_shared_socket_badges_follow_and_remove_the_selected_wire(self, _mods):
+        """Give two leads from one socket separate badges and remove the selected one."""
         game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
         common = hole(0, 3, 0)
         for page in (1, 2):
@@ -137,7 +149,8 @@ class BoardHitTests(unittest.TestCase):
             game.connect(hole(page, 20, 1))
         first, second = game.wires
         badge = wire_path(first, 0)[-1]
-        self.assertEqual(badge, wire_path(second, 0)[-1])
+        game.set_page(0)
+        self.assertNotEqual(paths(game)[first][-1], paths(game)[second][-1])
         game.set_page(1)
         other_end = wire_path(first, 1)[-1]
         game.handle_board(other_end, 1)

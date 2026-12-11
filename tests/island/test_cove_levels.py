@@ -8,7 +8,7 @@ from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_trials import input_action
 
 BUILDS = {
-    38: "+ V, - G, A I, E N1, N L, K R1, R2 -",
+    38: "+ V, - G, A I, E L, K R1, R2 -",
     39: "+ V, - G, A I, B J, E P1, C P2, P L, K R1, R2 -",
     40: "A D0, Q0 L, K R1, R2 -",
     41: "Q0 N1 L, N D0, K R1, R2 -",
@@ -19,7 +19,7 @@ BUILDS = {
 }
 
 
-def circuit_for(i, *, alternate=False):
+def circuit_for(i, *, alternate=False, program="Invert"):
     """Assemble a reference Chip Cove solution with the chosen resistor placement."""
     from tests.island.test_island import build
 
@@ -33,11 +33,19 @@ def circuit_for(i, *, alternate=False):
             if lamp in pins:
                 plan = plan.replace(f"{cathode} {r}1, {r}2 -", f"{r}2 {lamp}, {cathode} -")
                 plan = plan.replace(" " + lamp, " " + r + "1", 1)
-    return Circuit(level, pins, build(pins, plan, alternate))
+    return Circuit(level, pins, build(pins, plan, alternate), program=program)
 
 
 class CoveChecks(unittest.TestCase):
     """Check the Chip Cove puzzles with independent wiring plans."""
+
+    def test_exit_sign_uses_firmware_on_the_same_wires(self):
+        """Keep the output dependent on the loaded program and the live button state."""
+        for program, outputs in (("Copy", "01"), ("Invert", "10"), ("Always on", "11")):
+            with self.subTest(program=program):
+                circuit = circuit_for(38, program=program)
+                self.assertEqual([row.actual for row in circuit.rows], list(outputs))
+                self.assertEqual(not circuit.error, program == "Invert")
 
     def test_each_lesson_has_both_working_resistor_positions(self):
         """Check every output row with current limiting on either side of the LED."""

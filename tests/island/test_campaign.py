@@ -13,28 +13,43 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame as pg
 
 from battery_quest.common.console import SIZE, font
+from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import island_board
 from battery_quest.island.campaign import progress
-from battery_quest.island.island_art import STOPS, point_out
+from battery_quest.island.island_art import FERRY, point_out
 from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
 from battery_quest.island.island_board import block, point
 from battery_quest.island.island_drafts import add_spare_slot
-from battery_quest.island.island_guide import GATE_STEPS, LESSON_BACK, LESSON_NEXT, TOPICS, Example, pin_row
+from battery_quest.island.island_check import task_list
+from battery_quest.island.island_entry import ENTER
+from battery_quest.island.island_guide import (
+    GATE_STEPS,
+    LESSON_BACK,
+    LESSON_NEXT,
+    LESSON_SKIP,
+    TOPICS,
+    Example,
+    pin_row,
+)
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
 from battery_quest.island.island_levels import BOOT_CAMP, LESSONS
+from battery_quest.island.island_map import TRACK, VIEWPORT, WHEEL_STEP
 from battery_quest.island.island_meter import PROBES, measurement_goal, readout
 from battery_quest.island.island_parts import pixel_part
-from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, along, arc_lengths
+from battery_quest.island.island_pinout import trainer_pins
+from battery_quest.island.island_pulse import CLOCK_RISE, LOW_TRACE, PURPLE, YELLOW, along, arc_lengths
 from battery_quest.island.island_route import (
     LAGOON,
     PIER_LABS,
     ROUTES,
     STORY,
     TOTAL_STARS,
+    difficulty,
     display_number,
     region,
 )
+from battery_quest.island.island_table import TEST_CASE_TIME
 from battery_quest.island.island_signals import NANO_SUPPLY
 from battery_quest.island.island_trials import TRIALS
 from battery_quest.island.island_victory import STARS
@@ -66,6 +81,7 @@ class CampaignChecks(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.app = Workbench(self.surface, self.catalog, Path(temp.name))
+        self.app.settings.update(confirm_entry=False, entry_animation=False)
         self.click((310, 584))
         self.g = self.app.campaign
         self.g.sandbox_entry = None
@@ -77,6 +93,25 @@ class CampaignChecks(unittest.TestCase):
         self.app.draw()
         for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
             self.app.event(pg.event.Event(kind, pos=pos, button=button))
+
+    def select_stop(self, i):
+        """Bring a marker into view and open its preview by clicking it."""
+        view = self.g.map_view
+        view.reveal(i)
+        self.click(view.point(i))
+
+    def click_stop(self, i):
+        """Play an unlocked marker with its triangle or preview a locked one."""
+        self.select_stop(i)
+        if self.g.entry:
+            self.click(ENTER.center)
+
+    def click_ferry(self):
+        """Find the pier ferry beside the last story stop."""
+        view = self.g.map_view
+        view.reveal(6)
+        x, y = view.translate(FERRY)
+        self.click((x, y + 32))
 
     def wait_for_check(self):
         # Render a frame in the middle of the check, then let it resolve on its own.
@@ -98,9 +133,14 @@ class CampaignChecks(unittest.TestCase):
             self.click((1171, 44))
         self.assertFalse(self.g.installing)
         for wire in build(self.g.pins, BUILDS[i], alternate):
+            if wire in self.g.wires:
+                continue
             for h in wire:
                 self.click(point(h))
             self.assertIn(wire, self.g.wires)
+        if self.g.level.programmable:
+            self.click((1100, 376))
+            self.click((371, 376))
 
     def click_switch(self, game):
         """Find the physical switch, changing boards through the page arrows if needed."""
@@ -111,32 +151,41 @@ class CampaignChecks(unittest.TestCase):
         i = next(j for j, part in enumerate(game.level.modules) if "S1" in part.pins)
         self.click(game.view.screen(island_board.body(game, i).center))
 
-    def demonstrate(self):
-        """Perform the required switch patterns and clock edges in order."""
+    def demonstrate(self, *, through=None):
+        """Check the required input setups or perform their clock edges in order."""
         g = self.g
-        for stage, (pattern, _) in enumerate(TRIALS.get(g.number, ())):
+        end = len(g.trials) if through is None else through
+        for stage in range(g.stage, end):
+            pattern, _ = g.trials[stage]
             self.assertEqual(g.stage, stage)
             self.assertFalse(g.ready)
             if g.number == 3:
-                self.click_switch(g)
+                if int(pattern) != g.switch_open:
+                    self.click_switch(g)
             else:
                 for j, (k, value) in enumerate(g.bits.items()):
                     if k.startswith("Q") or pattern[j] == "-" or str(value) == pattern[j]:
                         continue
                     self.click((983 + j * 76, 532))
-                    if g.stage > stage:
-                        break
-                if "Q0" in g.bits:
-                    self.click((1141, 532))
+            if "Q0" in g.bits:
+                self.click((1141, 532))
+            else:
+                self.assertEqual(g.stage, stage)
+                self.check_circuit()
             self.assertEqual(g.stage, stage + 1)
-        self.assertTrue(g.ready)
+        if through is None:
+            self.assertTrue(g.ready)
 
     def skip_intro(self):
         """Dismiss the opening dialogue and any introductory lesson."""
+        if self.g.mode == "brief":
+            self.click((953, 592))
+            self.assertEqual(self.g.mode, "play")
+            return
         self.assertEqual(self.g.mode, "story")
         self.click((1156, 50))
         if self.g.mode == "lesson":
-            self.click((240, 644))
+            self.click(LESSON_SKIP.center)
         elif self.g.mode == "lab":
             self.click((1048, 95))
         self.assertEqual(self.g.mode, "play")
@@ -223,27 +272,34 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "win", g.message)
 
     def test_play_through_both_routes(self):
-        """Play the campaign along both wiring routes to catch progression dead ends."""
-        g = self.g
+        """Play both wiring routes from a fresh save to catch progression dead ends."""
         for alternate in (False, True):
+            if alternate:
+                self.setUp()
+            g = self.g
             self.click((458, 35))
-            self.click(STOPS[0])
+            self.click_stop(0)
             for i in STORY:
                 with self.subTest(i=i, alternate=alternate):
                     self.assertEqual(g.number, i)
-                    if not alternate:
-                        self.skip_intro()
+                    self.skip_intro()
                     self.assertEqual(g.mode, "play")
-                    self.assertTrue(g.installing)
+                    self.assertEqual(g.installing, i != 29)
                     self.check_circuit()
                     self.assertEqual(g.mode, "play")
                     self.assertIsNotNone(g.indication)
-                    if not alternate:
-                        self.assertNotIn(i, g.best)
-                    self.place_wires(i, alternate)
+                    self.assertNotIn(i, g.best)
+                    if i == 29:
+                        self.assertEqual([row.actual[0] for row in g.circuit.rows], ["1", "1", "1", "0"])
+                        self.assertTrue(all(row.actual[1] == "?" for row in g.circuit.rows))
+                        self.click(point(g.pins["P"]))
+                        self.click(point(g.pins["N1"]))
+                    else:
+                        self.place_wires(i, alternate)
                     self.assertFalse(g.circuit.error)
                     self.demonstrate()
-                    self.check_circuit()
+                    if g.mode == "play":
+                        self.check_circuit()
                     self.assertEqual(g.mode, "win", g.message)
                     self.assertEqual(g.rating, 3 if i else 0)
                     self.click((751, 619))
@@ -254,6 +310,199 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(self.app.save_path.exists())
         self.click((1192, 35))
         self.assertEqual(self.app.view, "home")
+
+    def test_replay_then_next_level_checks_each_input_task_before_victory(self):
+        """Leave a replay and verify that the next level checks off its own tasks."""
+        g = self.g
+        g.best.update(dict.fromkeys(STORY[:8], 3))
+        g.visit(1, stop=STORY[8])
+        self.click_stop(STORY[8])
+        self.skip_intro()
+        self.place_wires(STORY[8])
+        self.demonstrate()
+        self.check_circuit()
+        self.assertEqual(g.mode, "win")
+        saved = g.snapshot()
+        self.click((420, 619))
+        self.click_stop(STORY[8])
+        self.assertEqual((g.mode, g.snapshot(), g.stage), ("play", saved, 2))
+        self.click((60, 36))
+
+        self.click_stop(STORY[9])
+        self.skip_intro()
+        tasks = (g.level.goal, "A on  ·  B on", "A on  ·  B off")
+        self.assertEqual(task_list(g), (tasks, 0))
+        self.place_wires(STORY[9])
+        self.assertEqual(task_list(g), (tasks, 1))
+        for pos in ((983, 532), (1060, 532), (1060, 532), (983, 532)):
+            self.click(pos)
+        self.assertEqual(g.bits, {"A": 0, "B": 0})
+        self.assertEqual(g.stage, 0)
+        self.check_circuit()
+        self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 1)))
+
+        self.click((983, 532))
+        self.click((1060, 532))
+        self.click((538, 110))  # The first demonstration's checkbox.
+        self.assertEqual(g.mode, "flow")
+        self.click((1100, 738))  # Cancel the check while it is still running.
+        self.assertEqual((g.mode, g.stage), ("play", 0))
+        self.click((538, 110))
+        self.wait_for_check()
+        self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 2)))
+        self.assertEqual(g.drafts.boards[STORY[9]]["stage"], 1)
+        self.click((1060, 532))
+        self.assertEqual(task_list(g), (tasks, 2))
+        self.click((538, 110))  # A completed box cannot credit the next task.
+        self.assertEqual(task_list(g), (tasks, 2))
+        self.click((732, 110))
+        self.wait_for_check()
+        self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 3)))
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
+            self.app.draw()
+        self.assertIn("Finish level   >", [call.args[1] for call in buttons.call_args_list])
+        self.check_circuit()
+        self.assertEqual((g.mode, task_list(g)), ("win", (tasks, 3)))
+        self.assertEqual(g.best[STORY[9]], 3)
+
+    def test_milestones_and_testbench_run_all_cases_without_editing_the_board(self):
+        """Enter level 10 from its challenge brief and play all eight testbench rows."""
+        g = self.g
+        self.assertEqual(
+            [(display_number(i), difficulty(i)) for i in STORY if difficulty(i)],
+            [(n, "Super hard" if n % 10 == 0 else "Hard") for n in range(5, 41, 5)],
+        )
+        g.best.update(dict.fromkeys(STORY[:10], 3))
+        g.choose(STORY[10])
+        self.assertEqual(g.mode, "brief")
+        self.skip_intro()
+        self.place_wires(STORY[10])
+        self.assertFalse(g.circuit.error, g.circuit.error)
+        self.click((1101, 605))
+        self.assertEqual(g.mode, "table")
+        before = g.snapshot(), g.bits.copy(), g.stage
+        cases = len(g.circuit.rows)
+        top = (784 - (224 + 43 * cases)) // 2
+        self.click((966, top + 76))
+        self.assertEqual(g.tested_cases, 0)
+        for i in range(1, cases + 1):
+            self.app.advance(TEST_CASE_TIME + 0.001)
+            self.app.draw()
+            self.assertEqual(g.tested_cases, i)
+        self.assertEqual(cases, 8)
+        self.assertTrue(all(row.passed for row in g.circuit.rows))
+        self.assertEqual((g.snapshot(), g.bits, g.stage), before)
+
+    def test_exit_sign_ferry_skips_the_memory_levels(self):
+        """Wire the controller, load and restore firmware, then travel after its win."""
+        g = self.g
+        g.begin(STORY[28])
+        self.place_wires(g.number)
+        self.assertEqual(g.program, "Invert")
+        self.assertFalse(g.circuit.error, g.circuit.error)
+        g.history()
+        self.assertEqual(g.program, "Copy")
+        self.assertTrue(g.circuit.error)
+        g.history(redo=True)
+        self.assertEqual(g.program, "Invert")
+        self.demonstrate()
+        self.check_circuit()
+        self.assertEqual(g.mode, "win", g.message)
+        self.click((751, 663))
+        self.assertEqual(g.world, 3)
+        self.assertEqual(g.mode, "map")
+        self.assertTrue(all(i not in g.best for i in STORY[29:]))
+        g.begin(STORY[28])
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual(g.program, "Invert")
+        self.assertFalse(g.circuit.error)
+
+    def test_crew_vote_chip_picker_keeps_more_gates_than_one_inventory_page(self):
+        """Place custom gates from two pages and reopen the saved board."""
+        g = self.g
+        g.begin(STORY[25])
+        gate_button = (358, 267 + 53 * tuple(OPERATIONS).index("NOT"))
+        self.click((1007, 376))
+        self.assertEqual(g.mode, "gates")
+        self.click(gate_button)
+        self.assertEqual(g.mode, "play")
+        i = len(g.slots) - 1
+        self.assertEqual(g.moving, i)
+        self.assertEqual(g.extra_gates, ("NOT",))
+        self.click(point(hole(0, 12, 3)))
+        self.assertIsNotNone(g.slots[i])
+        extra = island_board.INVENTORY_PAGE + 1 - len(island_board.inventory_groups(g))
+        for n in range(extra):
+            self.click((1007, 376))
+            self.click(gate_button)
+            i = g.moving
+            slot = next(s for s in island_board.positions(g.level.modules[i], 0) if g.available(i, s))
+            self.click(block(slot).center)
+            self.assertIsNotNone(g.slots[i], n)
+        self.assertEqual(g.inventory_page, 1)
+        self.assertEqual(island_board.visible_cards(g), (i,))
+        self.click((1091, 373))
+        self.assertEqual(g.inventory_page, 0)
+        self.click((1231, 373))
+        self.assertEqual(g.inventory_page, 1)
+        saved = g.snapshot()
+        g.drafts.save(g)
+        g.begin(STORY[25])
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual(g.extra_gates, ("NOT",) * (1 + extra))
+        self.assertEqual(g.snapshot(), saved)
+
+    def test_duplicate_gate_card_counts_copies_and_selects_the_next_part(self):
+        """Place two inverters from one card and interrupt the selection to add a button."""
+        g = self.g
+        g.begin(STORY[14])
+        first, second = 1, 2
+        rect = island_board.card(g, first)
+        self.assertEqual(rect, island_board.card(g, second))
+        self.assertEqual(island_board.card_members(g, first), (first, second))
+        self.assertNotIn(second, island_board.visible_cards(g))
+
+        def assert_count(count):
+            """Read the quantity drawn inside the shared NOT card."""
+            with patch.object(g.c, "text", wraps=g.c.text) as labels:
+                self.app.draw()
+            text = [call.args[0] for call in labels.call_args_list if rect.collidepoint(call.args[1:3])]
+            self.assertIn(f"{count}/2 left", text)
+
+        assert_count(2)
+        start, end = rect.center, block(1).center
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=start))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=end, rel=(0, 0), buttons=(1, 0, 0)))
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=end))
+        self.assertEqual((g.slots[first], g.moving, g.drag), (1, second, None))
+        assert_count(1)
+
+        self.click(end)
+        self.assertEqual((g.slots[second], g.moving), (None, second))
+        self.click(island_board.card(g, 0).center)
+        self.assertEqual(g.moving, 0)
+        self.click(block(0).center)
+        self.assertIsNone(g.moving)
+        self.click(rect.center)
+        self.assertEqual(g.moving, second)
+        self.click(block(3).center)
+        self.assertIsNone(g.moving)
+        self.assertEqual((g.slots[first], g.slots[second]), (1, 3))
+        self.assertNotEqual(g.pins["N1"], g.pins["F1"])
+        assert_count(0)
+
+        self.click(island_board.body(g, second).center, 3)
+        assert_count(1)
+        self.click((52, 641))
+        assert_count(0)
+        self.click((132, 641))
+        assert_count(1)
+        saved = g.snapshot()
+        g.begin(STORY[14])
+        self.assertTrue(g.drafts.restore(g))
+        self.click(rect.center)
+        self.assertEqual(g.moving, second)
+        self.assertEqual(g.snapshot(), saved)
 
     def test_heat_follows_the_resistor_and_leaves_the_led_alone(self):
         """Keep the heat effect attached to the resistor even with a nearby LED."""
@@ -361,10 +610,12 @@ class CampaignChecks(unittest.TestCase):
     def test_skip_cannot_bypass_demonstrations_or_meter_readings(self):
         """Require experimental evidence even when the player skips the explanation."""
         g = self.g
-        for i in (3, 7, 20, 23):
+        for i in (3, 7, 45, 23):
             with self.subTest(level=i):
                 g.begin(i)
                 self.place_wires(i)
+                if i == 45:
+                    self.click((986, 531))
                 self.click((1100, 676))
                 self.assertEqual(g.mode, "flow")
                 self.click((1100, 676))  # Skip animation.
@@ -436,10 +687,10 @@ class CampaignChecks(unittest.TestCase):
     def test_five_labs_and_unlocks(self):
         """Exercise all five optional experiments and their unlock conditions."""
         g = self.g
-        self.click(STOPS[FIRST_LAB])
+        self.click_stop(FIRST_LAB)
         self.assertEqual(g.mode, "map")
         g.best = {i: 3 if i else 0 for i in range(7)}
-        self.click(STOPS[FIRST_LAB])
+        self.click_stop(FIRST_LAB)
         for i in PIER_LABS:
             self.skip_intro()
             self.place_wires(i)
@@ -456,9 +707,9 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "map")
         self.assertEqual(progress(g.path), g.best)
         self.assertEqual(g.current, LAGOON[0])
-        self.click((138, 549))  # The ferry links the fork at the pier to the separate logic map.
+        self.click_ferry()  # The ferry links the fork at the pier to the separate logic map.
         self.assertEqual(g.world, 1)
-        self.click(STOPS[LAGOON[0]])
+        self.click_stop(LAGOON[0])
         self.assertEqual(g.number, LAGOON[0])
 
     def test_repair_every_lab_without_rebuilding(self):
@@ -524,11 +775,13 @@ class CampaignChecks(unittest.TestCase):
                     self.click((1101, 603))
                 self.assertTrue(g.ready)
                 self.assertEqual(g.rating, 3)
+                repaired = g.snapshot()
                 self.check_circuit()
                 self.assertEqual(g.mode, "win")
                 self.click((577, 617))
-                self.assertTrue(g.can_repair)
-                self.assertEqual(g.mode, "lab")
+                self.assertEqual(g.mode, "play")
+                self.assertEqual(g.snapshot(), repaired)
+                self.assertTrue(g.ready)
 
     def test_hand_meter_uses_real_strips_without_editing_the_board(self):
         """Probe electrically shared strips without adding jumpers or undo entries."""
@@ -704,6 +957,34 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "play")
         self.assertEqual((g.bits, g.snapshot()), before)
 
+    def test_pin_demo_places_the_voltage_marker_on_the_active_level(self):
+        """Check the numbered button terminals and practice both output voltages."""
+        g = self.g
+        g.begin(26)
+        g.teach()
+        g.datasheet()
+        g.c.reduced_motion = True
+        before = g.snapshot(), g.bits.copy(), g.example.bits.copy()
+        rows = len(g.level.modules) + 1
+        top = 180 + rows * min(32, 288 // rows) + 65
+        high, low = (641, top + 86), (641, top + 104)
+        with patch.object(g.c, "text", wraps=g.c.text) as text:
+            self.app.draw()
+        labels = [str(call.args[0]) for call in text.call_args_list]
+        rows = {tuple(labels[i : i + 4]) for i in range(len(labels) - 3)}
+        self.assertIn(("1", "VIN", "PWR", "5 V supply"), rows)
+        self.assertIn(("2", "VOUT", "A", "Signal out"), rows)
+        self.assertEqual(self.surface.get_at(low), pg.Color(LOW_TRACE))
+        self.assertNotEqual(self.surface.get_at(high), pg.Color(YELLOW))
+        self.click((281, top + 58))
+        self.app.draw()
+        self.assertEqual(self.surface.get_at(high), pg.Color(YELLOW))
+        self.assertNotEqual(self.surface.get_at(low), pg.Color(LOW_TRACE))
+        self.click((633, top - 34))
+        self.app.draw()
+        self.assertEqual(self.surface.get_at(low), pg.Color(LOW_TRACE))
+        self.assertEqual((g.snapshot(), g.bits, g.example.bits), before)
+
     def test_scope_reads_the_source_separately_from_the_mixer(self):
         """Distinguish source readings from mixer output at the scope probe."""
         g = self.g
@@ -730,62 +1011,10 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.dock.next_step().number, number)
         self.assertEqual(g.tutorial_targets(), {strip(g.pins[target])} if target else set())
 
-    def test_duplicate_gate_card_counts_copies_and_selects_the_next_part(self):
-        """Place two inverters from one card and interrupt the selection to add a button."""
-        g = self.g
-        g.begin(31)
-        first, second = 1, 2
-        rect = island_board.card(g, first)
-        self.assertEqual(rect, island_board.card(g, second))
-        self.assertEqual(island_board.card_members(g, first), (first, second))
-        self.assertNotIn(second, island_board.visible_cards(g))
-
-        def assert_count(count):
-            """Read the quantity drawn inside the shared NOT card."""
-            with patch.object(g.c, "text", wraps=g.c.text) as labels:
-                self.app.draw()
-            text = [call.args[0] for call in labels.call_args_list if rect.collidepoint(call.args[1:3])]
-            self.assertIn(f"{count}/2 left", text)
-
-        assert_count(2)
-        start, end = rect.center, block(1).center
-        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=start))
-        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=end, rel=(0, 0), buttons=(1, 0, 0)))
-        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=end))
-        self.assertEqual((g.slots[first], g.moving, g.drag), (1, second, None))
-        assert_count(1)
-
-        self.click(end)
-        self.assertEqual((g.slots[second], g.moving), (None, second))
-        self.click(island_board.card(g, 0).center)
-        self.assertEqual(g.moving, 0)
-        self.click(block(0).center)
-        self.assertIsNone(g.moving)
-        self.click(rect.center)
-        self.assertEqual(g.moving, second)
-        self.click(block(3).center)
-        self.assertIsNone(g.moving)
-        self.assertEqual((g.slots[first], g.slots[second]), (1, 3))
-        self.assertNotEqual(g.pins["N1"], g.pins["F1"])
-        assert_count(0)
-
-        self.click(island_board.body(g, second).center, 3)
-        assert_count(1)
-        self.click((52, 641))
-        assert_count(0)
-        self.click((132, 641))
-        assert_count(1)
-        saved = g.snapshot()
-        g.begin(31)
-        self.assertTrue(g.drafts.restore(g))
-        self.click(rect.center)
-        self.assertEqual(g.moving, second)
-        self.assertEqual(g.snapshot(), saved)
-
     def test_manual_parts_and_story(self):
         """Follow the story into manual component placement."""
         g = self.g
-        self.click(STOPS[0])
+        self.click_stop(0)
         self.assertEqual(g.mode, "story")
         self.click((768, 380))
         self.assertEqual(g.story.page, 1)
@@ -833,7 +1062,7 @@ class CampaignChecks(unittest.TestCase):
             self.assert_dock_step(step, pin)
         self.click((57, 37))
         self.assertEqual(g.mode, "map")
-        self.click((1100, 645))  # Resume without losing the hover exercise.
+        self.click_stop(0)
         self.assertEqual(g.mode, "play")
         self.assert_dock_step(5, "+")
         for pin in ("+", "R1", "R2", "A", "K", "-"):
@@ -868,7 +1097,12 @@ class CampaignChecks(unittest.TestCase):
         g.c.reduced_motion = True
         self.click((679, 519))
         self.assertEqual(sum(map(demo.connected, contacts)), 5)
-        self.click((1004, 644))
+        self.click(LESSON_NEXT.center)
+        self.assertEqual(sum(map(demo.connected, contacts)), 10)
+        self.click(LESSON_BACK.center)
+        self.assertEqual(sum(map(demo.connected, contacts)), 5)
+        self.click(LESSON_NEXT.center)
+        self.click(LESSON_NEXT.center)
         self.assertEqual((g.mode, g.wires, g.slots), ("play", {}, [None, None]))
 
     def test_dock_picking_a_part_at_rail_zoom_reveals_the_gold_slot(self):
@@ -956,7 +1190,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(self.surface.get_at((x + 8, y)) == pg.Color("#e39315"), marked)
         self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=exposed))
         g = self.reopen_island()
-        self.click((1100, 645))
+        self.click_stop(0)
         self.assert_dock_step(5, "+")
         for pin in ("+", "R2", "R1", "A", "K", "-"):
             _, page, col, row = g.pins[pin]
@@ -1092,6 +1326,34 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.hints, 0)
         self.assertFalse(g.best)
 
+    def test_truth_table_short_points_to_the_wire_and_recovers_after_removal(self):
+        """Make the repair reachable from a blocked test without removing other wires."""
+        g = self.g
+        g.begin(8)
+        self.place_wires(8)
+        working = g.wires.copy()
+        for pin in ("+", "-"):
+            self.click(point(g.pins[pin]))
+        short = normalized_wire(g.pins["+"], g.pins["-"])
+        self.assertTrue(g.circuit.short)
+
+        self.click((1094, 606))
+        self.assertEqual(g.mode, "table")
+        self.assertFalse(g.circuit.rows)
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
+            self.app.draw()
+        self.assertIn("Show issue on board", [call.args[1] for call in buttons.call_args_list])
+        self.click((957, 317))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.wire_marker, short)
+        self.assertIn("Remove marked wire", g.indication[2])
+        self.click((820, 695))
+        self.assertEqual(g.wires, working)
+        self.assertFalse(g.circuit.error)
+        self.assertEqual((g.hints, g.stage), (0, 0))
+        self.click((1094, 606))
+        self.assertTrue(all(row.passed for row in g.circuit.rows))
+
     def test_check_marks_only_the_conflicting_jumper_and_removal_is_undoable(self):
         """Highlight just the faulty jumper and allow its removal to be undone."""
         g = self.g
@@ -1120,10 +1382,12 @@ class CampaignChecks(unittest.TestCase):
         """Remove the hovered wire when two routes cross at the pointer."""
         s = self.open_sandbox()
         short = (hole(0, 0, -2), hole(0, 28, -1))
-        other = (hole(0, 0, 0), hole(0, 19, 0))
+        other = (hole(0, 15, -2), hole(0, 15, 9))
         for h in (*short, *other):
             self.click(point(h))
-        crossing = (310, 173)
+        _, bridges = island_board.wire_crossings(tuple(island_board.paths(s).values()))
+        (_, x, y), = bridges
+        crossing = x, y
         self.assertEqual(island_board.wire_at(s, crossing), other)
         self.click(sandbox_library.RUN.center)
         self.assertEqual(s.wire_marker, short)
@@ -1153,17 +1417,23 @@ class CampaignChecks(unittest.TestCase):
         self.click((990, 34))
         self.assertEqual(self.g.sandbox.wires, before)
 
-    def test_ready_board_shows_the_same_half_star_as_the_finish_prompt(self):
-        """Show the same efficiency penalty before and after submitting a build."""
+    def test_hint_panel_hides_stars_until_the_finish_prompt(self):
+        """Keep the hint display independent of the score while the player wires."""
         g = self.g
         g.begin(2)
         self.place_wires(2)
         for row in (0, 1):
             self.click(point(hole(0, 2, row)))
         self.assertTrue(g.ready)
-        with patch("battery_quest.island.campaign.stars") as stars:
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
             self.app.draw()
-            self.assertEqual(stars.call_args.args[-1], 2.5)
+            self.assertIn("Ask for a hint", [call.args[1] for call in buttons.call_args_list])
+        panel = self.surface.subsurface((940, 411, 322, 97))
+        before = pg.image.tobytes(panel, "RGB")
+        g.hints = 1
+        self.app.draw()
+        self.assertEqual(pg.image.tobytes(panel, "RGB"), before)
+        g.hints = 0
         self.check_circuit()
         self.assertEqual((g.mode, g.rating), ("confirm", 2.5))
         self.click((470, 502))
@@ -1264,6 +1534,29 @@ class CampaignChecks(unittest.TestCase):
         self.app.draw()
         self.assertEqual(self.surface.get_at((401, 282)), background)
 
+    def test_working_circuit_offers_task_help_without_spending_stars(self):
+        """Give the current task its own guide visit once the wiring passes."""
+        g = self.g
+        g.begin(8)
+        self.click((1100, 483))
+        self.assertEqual(g.hints, 1)
+        self.dismiss_hint()
+
+        self.place_wires(8)
+        self.check_circuit()
+        self.assertIsNotNone(g.trial)
+        self.assertFalse(g.circuit.error)
+        before = g.snapshot(), g.bits.copy(), g.hints, g.stage
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
+            self.app.draw()
+        self.assertIn("Task help   •   Free", [call.args[1] for call in buttons.call_args_list])
+        self.click((1100, 483))
+        self.assertEqual(g.hint_visit.lines, (g.trial[1],))
+        self.dismiss_hint()
+        self.assertEqual((g.snapshot(), g.bits, g.hints, g.stage), before)
+        self.demonstrate()
+        self.assertTrue(g.ready)
+
     def test_multi_page_hints_auto_advance_then_walk_off(self):
         """All four lighthouse pages belong to one visit and one paid hint."""
         g = self.g
@@ -1285,9 +1578,9 @@ class CampaignChecks(unittest.TestCase):
     def test_hints_progress_and_lock(self):
         """Track hint costs and prevent access to locked challenges."""
         g = self.g
-        self.click(STOPS[1])
+        self.click_stop(1)
         self.assertEqual(g.mode, "map")
-        self.click(STOPS[0])
+        self.click_stop(0)
         self.assertTrue(g.installing)
         self.skip_intro()
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
@@ -1306,7 +1599,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.rating, 1.5)
         self.assertEqual(g.speech(), LESSONS[1].hints[0])
         self.click((57, 37))
-        self.click(STOPS[1])
+        self.click_stop(1)
         self.assertEqual(g.rating, 1.5)
         self.click((1080, 485))
         self.dismiss_hint()
@@ -1318,14 +1611,22 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(progress(g.path), {0: 0})
         self.click((800, 503))
         self.assertEqual(progress(g.path), {0: 0, 1: 1})
+        awarded = g.snapshot()
         self.click((582, 618))
+        self.assertEqual(g.snapshot(), awarded)
+        self.assertEqual(g.hints, 2)
+        self.click((57, 37))
+        self.click((1100, 711))
+        self.assertTrue(g.confirm_restart)
+        self.click((1100, 645))
+        self.assertTrue(g.installing)
+        self.assertEqual(g.hints, 0)
         self.place_wires(1)
         self.check_circuit()
         self.assertEqual(progress(g.path), {0: 0, 1: 3})
         self.click((582, 618))
         self.click((1080, 485))
         self.dismiss_hint()
-        self.place_wires(1)
         self.check_circuit()
         self.assertEqual(g.mode, "win")
         self.assertEqual(progress(g.path), {0: 0, 1: 3})
@@ -1337,6 +1638,7 @@ class CampaignChecks(unittest.TestCase):
     def reopen_island(self):
         """Reload the campaign from the same temporary save directory."""
         self.app = Workbench(self.surface, self.catalog, self.g.path.parent)
+        self.app.settings.update(confirm_entry=False, entry_animation=False)
         self.app.play_island()
         self.g = self.app.campaign
         self.g.sandbox_entry = None
@@ -1367,11 +1669,54 @@ class CampaignChecks(unittest.TestCase):
             for i in route:
                 with self.subTest(level=i):
                     g.visit(area)
-                    self.click(STOPS[i])
+                    self.click_stop(i)
                     self.assertEqual(g.number, i)
                     self.assertIs(g.level, ALL_LEVELS[i])
                     self.assertNotEqual(g.mode, "map")
                     g.show_map()
+                    self.assertTrue(VIEWPORT.collidepoint(g.map_view.point(i)))
+
+    def test_wheel_reaches_later_stops_on_all_four_maps(self):
+        """Scroll every trail, then preview the late level shown at its new position."""
+        g = self.g
+        for world in range(4):
+            with self.subTest(world=world):
+                g.visit(world)
+                view = g.map_view
+                first, last = next(iter(view.stops)), next(reversed(view.stops))
+                start = view.point(first)
+                self.assertTrue(VIEWPORT.collidepoint(start))
+                self.assertFalse(VIEWPORT.collidepoint(view.point(last)))
+                self.app.draw()
+                self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=-1, precise_y=-0.5))
+                self.assertEqual(view.offset, WHEEL_STEP / 2)
+                self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=start, button=1))
+                self.assertEqual(g.mode, "map")
+                self.assertIsNone(g.entry)
+                self.assertIsNone(g.number)
+                self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=-20))
+                self.assertEqual(view.offset, view.limit)
+                self.assertTrue(VIEWPORT.collidepoint(view.point(last)))
+                self.click(view.point(last))
+                self.assertEqual(g.bay.focus if world == 3 else g.focus, last)
+                self.assertEqual(g.mode, "map")
+                self.assertIsNone(g.entry)
+
+    def test_scrollbar_drag_and_keyboard_navigate_the_map(self):
+        """Drag the scrollbar through the trail and return to its start by keyboard."""
+        view = self.g.map_view
+        self.app.draw()
+        start = view.thumb.center
+        end = (start[0], TRACK.bottom - view.thumb.height // 2)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=start, button=1))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=end, buttons=(1, 0, 0), rel=(0, end[1] - start[1])))
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=end, button=1))
+        self.assertIsNone(view.grab)
+        self.assertGreater(view.offset, 0.98 * view.limit)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_HOME))
+        self.assertEqual(view.offset, 0)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_END))
+        self.assertEqual(view.offset, view.limit)
 
     def test_old_save_can_resume_an_interrupted_level_across_new_stops(self):
         """Restore legacy drafts even when new levels precede them on the route."""
@@ -1387,7 +1732,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.focus, 9)
         self.assertTrue(g.unlocked(9))
         self.assertFalse(g.unlocked(10))
-        self.click((1120, 650))
+        self.click_stop(9)
         self.assertEqual(g.number, 9)
         self.assertEqual(g.wires, wires)
         self.demonstrate()
@@ -1407,7 +1752,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.current, LAGOON[0])
         self.assertEqual(g.world, region(LAGOON[0]))
         self.assertTrue(all(g.unlocked(i) for i in STORY))
-        self.click(STOPS[g.current])
+        self.click_stop(g.current)
         self.skip_intro()
         self.place_wires(g.number)
         self.demonstrate()
@@ -1415,7 +1760,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(progress(g.path), {**old, LAGOON[0]: 3})
         self.assertEqual(g.current, 27)
         self.click((751, 619))
-        self.assertEqual((g.mode, g.number), ("story", 27))
+        self.assertEqual((g.mode, g.number), ("brief", 27))
 
     def test_dock_practices_the_latest_edit_and_resumes_the_right_board(self):
         """Resume the tutorial at the right board and most recent practice edit."""
@@ -1434,7 +1779,7 @@ class CampaignChecks(unittest.TestCase):
                 expected = g.snapshot()
                 for redo in (False, True):
                     g = self.reopen_island()
-                    self.click((1100, 645))
+                    self.click_stop(0)
                     self.assert_dock_step(3)
                     step = g.dock.next_step()
                     self.assertIn("Redo" if redo else "Undo", step.action)
@@ -1464,7 +1809,7 @@ class CampaignChecks(unittest.TestCase):
             data["0"]["practice"] = practice
             path.write_text(json.dumps(data))
             g = self.reopen_island()
-            self.click((1100, 645))
+            self.click_stop(0)
             self.assertEqual(g.slots, [1, 9])
             self.click((52, 641))
             self.assertEqual(g.slots, [1, None] if isinstance(practice, list) else [1, 9])
@@ -1477,7 +1822,7 @@ class CampaignChecks(unittest.TestCase):
             self.click(block(slot).center)
         for pos, expected in (((52, 641), [1, None]), ((132, 641), [1, 9])):
             g = self.reopen_island()
-            self.click((1100, 645))
+            self.click_stop(0)
             self.assert_dock_step(3)
             self.click(pos)
             self.assertEqual(g.slots, expected)
@@ -1500,22 +1845,28 @@ class CampaignChecks(unittest.TestCase):
         g.best = {i: 3 if i else 0 for i in (*range(7), *PIER_LABS)}
         g.visit(0)
         self.click((1113, 645))
+        self.assertEqual((g.mode, g.world, g.focus), ("map", 1, LAGOON[0]))
+        self.click_stop(LAGOON[0])
         self.assertEqual((g.mode, g.number), ("story", LAGOON[0]))
         self.skip_intro()
         self.click((1171, 44))
         self.click((60, 36))
         self.click((420, 35))
         self.click((1113, 645))
+        self.assertEqual((g.mode, g.world, g.focus), ("map", 1, LAGOON[0]))
+        self.click_stop(LAGOON[0])
         self.assertEqual((g.mode, g.number, g.installing), ("play", LAGOON[0], False))
         self.click((60, 36))
         self.click((420, 35))
-        self.click((1113, 710))
+        self.click_stop(PIER_LABS[-1])
         self.assertEqual((g.mode, g.number), ("lab", PIER_LABS[-1]))
 
         g.best.update(dict.fromkeys(LAGOON, 3))
         g.show_map()
         g.visit(1)
         self.click((1113, 645))
+        self.assertEqual((g.mode, g.world, g.focus), ("map", 2, 15))
+        self.click_stop(15)
         self.assertEqual((g.mode, g.number), ("story", 15))
 
     def test_after_the_finale_continue_bonus_labs_then_meter_bay_then_free_play(self):
@@ -1524,11 +1875,13 @@ class CampaignChecks(unittest.TestCase):
         g.best = {i: 3 if i else 0 for i in (*STORY, *PIER_LABS[:2])}
         g.visit(2)
         self.click((1113, 645))
+        self.assertEqual((g.mode, g.world, g.focus), ("map", 0, FIRST_LAB + 2))
+        self.click_stop(FIRST_LAB + 2)
         self.assertEqual((g.mode, g.number), ("story", FIRST_LAB + 2))
         g.best.update(dict.fromkeys(PIER_LABS[2:], 3))
         g.show_map()
         self.click((850, 35))
-        self.click((107, 173))
+        self.click_stop(20)
         self.assertEqual(g.bay.focus, 20)
         self.click((705, 35))
         self.click((1113, 645))
@@ -1541,11 +1894,13 @@ class CampaignChecks(unittest.TestCase):
     def test_locked_preview_cancels_previous_map_action_before_next_frame(self):
         """Retire the last map action immediately when previewing a locked stop."""
         g = self.g
-        self.click(STOPS[6])
+        self.click_stop(6)
+        self.assertFalse(g.c.targets)
         self.press_before_redraw((1113, 645))
         self.assertEqual((g.mode, g.focus), ("map", 6))
         self.click((850, 35))
-        self.click((107, 173))  # Preview the locked final lab.
+        self.click_stop(20)
+        self.assertFalse(g.c.targets)
         self.press_before_redraw((1113, 622))
         self.assertEqual((g.mode, g.bay.focus), ("map", 20))
 
@@ -1553,15 +1908,15 @@ class CampaignChecks(unittest.TestCase):
         """Prefer unfinished stops over replays when choosing the next destination."""
         self.g.path.write_text('{"0":0,"1":3,"2":3,"3":3}')
         g = self.reopen_island()
-        self.click(STOPS[2])
+        self.click_stop(2)
         self.click((1171, 44))
         self.click((60, 36))
-        self.click(STOPS[6])
+        self.click_stop(6)
         self.click((1070, 714))
         self.assertEqual((g.current, g.focus), (4, 4))
         self.assertIn(2, g.drafts.boards)
         g.best.update({4: 3, 5: 3, 6: 3, FIRST_LAB: 3})
-        self.click(STOPS[FIRST_LAB + 3])
+        self.click_stop(FIRST_LAB + 3)
         self.click((1070, 714))
         self.assertEqual((g.world, g.focus), (0, FIRST_LAB + 1))
 
@@ -1688,8 +2043,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(s.snapshot(), before)
         self.assertFalse(s.path.exists())
 
-    def test_sandbox_demo_truth_tables_drive_a_protected_led_without_supply_wiring(self):
-        """Drive the demo LED from each gate's truth table with implicit chip power."""
+    def test_sandbox_demo_truth_tables_drive_a_protected_led_with_prewired_supplies(self):
+        """Drive the demonstration LED with every gate powered by its own supply pins."""
         s = self.open_sandbox()
         self.click(sandbox_library.DATASHEETS.center)
         for key, expected in (
@@ -1705,6 +2060,9 @@ class CampaignChecks(unittest.TestCase):
                 self.click(sandbox_sheets.part_rect(key).center)
                 demo = s.sheet
                 self.assertFalse(demo.circuit.error)
+                part = next(m for m in demo.circuit.parts if m.op or m.label == "Button")
+                for pin, rail in part.supply:
+                    self.assertEqual(demo.circuit.nodes[pin], demo.circuit.nodes[rail])
                 self.assertTrue(demo.row.lit)
                 self.assertEqual(len(demo.rows), len(expected))
                 for i, bit in enumerate(expected):
@@ -1721,6 +2079,26 @@ class CampaignChecks(unittest.TestCase):
                 self.assertIs(demo.row, demo.rows[-1])
         self.assertTrue(s.empty)
         self.assertFalse(s.path.exists())
+
+    def test_sandbox_button_sheet_maps_the_selected_button_terminals(self):
+        """The power pin shortcut opens the selected button's VIN and VOUT mapping."""
+        s = self.open_sandbox()
+        s.replace_board("Two-button AND")
+        pos = point(s.pins["B+"])
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+        before = s.snapshot()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_d, mod=0))
+        self.assertEqual(s.mode, "sheet")
+        pins = trainer_pins(s.sheet.module)
+        self.assertEqual(
+            [(p.number, p.name, p.board) for p in pins], [(1, "VIN", "B+"), (2, "VOUT", "B")]
+        )
+        self.click((1050, 216))
+        self.assertFalse(s.sheet.row.lit)
+        self.click((1050, 248))
+        self.assertTrue(s.sheet.row.lit)
+        self.click(sandbox_sheets.BACK.center)
+        self.assertEqual(s.snapshot(), before)
 
     def test_sandbox_divider_heats_each_resistor_in_order(self):
         """Show heat at each divider resistor as the illustrated current reaches it."""
@@ -1966,7 +2344,7 @@ class CampaignChecks(unittest.TestCase):
         g.open_sandbox()
         self.assertEqual(g.mode, "map")
         self.assertIsNone(g.sandbox)
-        self.click(STOPS[5])
+        self.click_stop(5)
         self.skip_intro()
         self.place_wires(5)
         self.assertFalse(g.sandbox_unlocked)
@@ -1990,7 +2368,7 @@ class CampaignChecks(unittest.TestCase):
         """Wait for the one-star win to be accepted before opening a separate sandbox."""
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()
-        self.click(STOPS[5])
+        self.click_stop(5)
         self.skip_intro()
         self.place_wires(5, alternate=True)
         for _ in range(2):
@@ -2018,7 +2396,7 @@ class CampaignChecks(unittest.TestCase):
         """Preserve progress and the experiment while retrying a failed unlock save."""
         self.g.path.write_text(json.dumps({i: int(i > 0) for i in range(5)}))
         g = self.reopen_island()
-        self.click(STOPS[5])
+        self.click_stop(5)
         self.skip_intro()
         self.place_wires(5)
         saved_board = g.drafts.path.read_bytes()
@@ -2045,6 +2423,44 @@ class CampaignChecks(unittest.TestCase):
         self.click((990, 34))
         self.assertEqual(g.sandbox.keys, ["red"])
 
+    def test_quit_retries_failed_circuit_draft(self):
+        """Keep an unsaved jumper after a failed write and reload it after retrying."""
+        g = self.g
+        g.path.write_text('{"0": 0}', encoding="utf-8")
+        g.begin(1)
+        self.click((1171, 44))
+        previous = g.drafts.path.read_bytes()
+        replace = Path.replace
+
+        def deny_draft(path, target):
+            if target == g.drafts.path:
+                raise PermissionError
+            return replace(path, target)
+
+        quit_event = pg.event.Event(pg.QUIT)
+        with patch.object(Path, "replace", deny_draft):
+            self.click(point(hole(0, 0, 0)))
+            self.click(point(hole(0, 1, 1)))
+            wires = g.wires.copy()
+            self.assertTrue(wires and g.drafts.error)
+            self.app.event(quit_event)
+            self.assertTrue(self.app.running and self.app.quit_open)
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+            self.assertFalse(self.app.quit_open)
+            self.assertEqual(g.wires, wires)
+
+            self.app.event(quit_event)
+            self.click((819, 434))
+            self.assertTrue(self.app.running and self.app.quit_open)
+            self.assertIn("Campaign", self.app.quit_error)
+            self.assertEqual(g.drafts.path.read_bytes(), previous)
+
+        self.click((819, 434))
+        self.assertFalse(self.app.running)
+        g = self.reopen_island()
+        g.choose(1)
+        self.assertEqual(g.wires, wires)
+
     def test_next_win_retires_only_unchanged_drafts_after_a_failed_save(self):
         """Protect edited drafts when an earlier score write is retried on a later win."""
         g = self.g
@@ -2066,13 +2482,13 @@ class CampaignChecks(unittest.TestCase):
             self.place_wires(2)
             self.check_circuit()
             self.click((420, 618))
-            self.click(STOPS[1])
+            self.click_stop(1)
             self.click((1080, 485))
             self.assertEqual(g.hints, 1)
             self.dismiss_hint()
             self.click((57, 37))
             self.assertEqual(set(g.drafts.boards), {1, 2})
-        self.click(STOPS[3])
+        self.click_stop(3)
         self.skip_intro()
         self.place_wires(3)
         self.demonstrate()
@@ -2118,7 +2534,7 @@ class CampaignChecks(unittest.TestCase):
         s = self.open_sandbox()
         g = self.g
         self.click((60, 34))
-        self.click(STOPS[6])
+        self.click_stop(6)
         self.skip_intro()
         self.click((1171, 44))
         self.click((60, 34))
@@ -2162,7 +2578,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.path.read_bytes(), scores)
         self.assertEqual(g.drafts.path.read_bytes(), draft)
         self.assertFalse(self.app.save_path.exists())
-        self.click(STOPS[6])
+        self.click_stop(6)
         self.assertFalse(g.installing)
 
     def test_sandbox_build_with_mouse_then_reopen_and_correct_a_short(self):
@@ -2223,7 +2639,7 @@ class CampaignChecks(unittest.TestCase):
         for pin in ("+", "R1", "T1", "A1", "K1", "-"):
             self.click(point(s.pins[pin]))
         before = s.snapshot()
-        for pos, pins in (((405, 188), ("K1", "-")), ((480, 273), ("T1", "A1"))):
+        for pos, pins in (((662, 287), ("K1", "-")), ((482, 312), ("T1", "A1"))):
             wire = normalized_wire(*(s.pins[p] for p in pins))
             beneath = island_board.contact(pos, 0)
             self.assertNotEqual(s.circuit.net(beneath), s.circuit.net(wire[0]))
@@ -2235,8 +2651,8 @@ class CampaignChecks(unittest.TestCase):
             self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
         self.assertEqual(s.snapshot(), before)
         self.click((494, 34))
-        self.click((405, 188))
-        self.assertEqual(s.tips, [island_board.contact((405, 188), 0)])
+        self.click((662, 287))
+        self.assertEqual(s.tips, [island_board.contact((662, 287), 0)])
 
     def test_sandbox_half_adder_counts_buttons_and_reopens_after_replay(self):
         """Check half-adder inputs after replay and restoring the saved design."""
@@ -2719,7 +3135,7 @@ class CampaignChecks(unittest.TestCase):
             self.assertTrue(message)
             output = status(point(s.pins["O1"]))
             self.assertIn("O1", output)
-            self.assertIn("Signal 0", output)
+            self.assertIn("0 Low", output)
             self.assertIn("0.00 V to ground", output)
             self.assertEqual(status((0, 0)), message)
         for j in (0, 1):
@@ -2752,7 +3168,7 @@ class CampaignChecks(unittest.TestCase):
             self.click(pos)
 
     def test_shift_click_holds_individual_buttons_through_campaign_trials(self):
-        """Hold individual inputs independently while completing the trials."""
+        """Hold independent inputs and credit the trials through completed checks."""
         g = self.g
         g.begin(8)  # Two keys
         self.place_wires(8)
@@ -2764,15 +3180,19 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.is_lit("L"))
         self.shift_click(right)
         self.assertTrue(g.is_lit("L"))
+        self.assertEqual(g.stage, 0)
+        self.check_circuit()
         self.assertEqual(g.stage, 1)
         self.shift_click(right)
         self.assertEqual(g.bits, {"A": 1, "B": 0})
-        self.assertTrue(g.ready)
+        self.assertFalse(g.ready)
         self.assertFalse(g.is_lit("L"))
         self.assertEqual(g.snapshot(), before)
         self.assertIsNone(g.moving)
         self.click((983, 532))  # The sidebar controls the same held input.
         self.assertEqual(g.bits, {"A": 0, "B": 0})
+        self.shift_click(left)
+        self.check_circuit()
         self.check_circuit()
         self.assertEqual(g.mode, "win")
 
@@ -2903,6 +3323,34 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.mode, "play")
         self.assertIn("Short", s.message)
 
+    def test_sandbox_truth_table_sweeps_the_placed_switch(self):
+        """Show both switch positions and apply one as an undoable board action."""
+        s = self.open_sandbox()
+        s.replace_board("Lamp and switch")
+        before = s.snapshot()
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual((s.mode, s.truth_inputs), ("truth", ("SW",)))
+        self.assertEqual([(row.inputs, row.lit) for row in s.samples], [("0", set()), ("1", {"A1"})])
+        self.assertEqual(s.snapshot(), before)
+
+        self.click((635, 405))
+        self.assertTrue(s.switch_open)
+        self.assertFalse(s.is_lit("A1"))
+        self.click((50, 642))
+        self.assertEqual(s.snapshot(), before)
+
+        for slot in (0, 6, 8, 11):
+            self.click(sandbox_library.card("button").center)
+            self.click(block(slot).center)
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual(s.truth_inputs, ("A", "B", "C", "D", "SW"))
+        self.assertEqual(len(s.samples), 32)
+        self.click((774, 713))
+        self.assertEqual(s.row_page, 1)
+        self.click((635, 653))
+        self.assertEqual(s.bits, dict.fromkeys("ABCD", 1))
+        self.assertFalse(s.switch_open)
+
     def test_sandbox_every_library_card_and_reduced_motion(self):
         """Draw each library item with motion effects disabled."""
         s = self.open_sandbox()
@@ -2936,13 +3384,13 @@ class CampaignChecks(unittest.TestCase):
         g = self.g
         g.path.write_text('{"0":0,"1":3}')
         g = self.reopen_island()
-        self.click(STOPS[1])
+        self.click_stop(1)
         self.place_wires(1)
         self.click((1080, 485))
         self.dismiss_hint()
         first = g.snapshot()
         self.click((57, 37))
-        self.click(STOPS[2])
+        self.click_stop(2)
         self.skip_intro()
         self.click((1171, 44))
         self.click((906, 640))
@@ -2955,11 +3403,11 @@ class CampaignChecks(unittest.TestCase):
         # Close the window directly without first returning to the map.
         g = self.reopen_island()
         self.assertEqual(g.focus, 2)
-        self.click((1120, 650))
+        self.click_stop(2)
         self.assertEqual(g.snapshot(), second)
         self.assertEqual(g.past, [])
         self.click((57, 37))
-        self.click(STOPS[1])
+        self.click_stop(1)
         self.assertEqual(g.snapshot(), first)
         self.assertEqual(g.rating, 2)
         self.assertEqual(g.speech(), LESSONS[1].hints[0])
@@ -2968,9 +3416,10 @@ class CampaignChecks(unittest.TestCase):
         g = self.reopen_island()
         self.assertEqual(g.best, {0: 0, 1: 3})
         self.assertEqual(set(g.drafts.boards), {2})
-        self.click(STOPS[1])
-        self.assertTrue(g.installing)
-        self.assertEqual(g.hints, 0)
+        self.click_stop(1)
+        self.assertEqual(g.snapshot(), first)
+        self.assertEqual(g.hints, 1)
+        self.assertEqual(set(g.drafts.completed), {1})
 
     def test_undo_extra_wire_keeps_finished_experiments_and_live_inputs(self):
         """Keep valid trial credit and switch settings when undoing redundant wiring."""
@@ -2984,7 +3433,8 @@ class CampaignChecks(unittest.TestCase):
                 for _ in g.probes[1:]:
                     self.click((1101, 603))
                 self.demonstrate()
-                self.check_circuit()
+                if g.mode == "play":
+                    self.check_circuit()
                 self.assertEqual(g.mode, "confirm")
                 self.click((480, 503))
                 before = g.bits.copy(), g.switch_open, g.stage, g.measured, g.probe_index
@@ -3000,7 +3450,7 @@ class CampaignChecks(unittest.TestCase):
         g = self.g
         g.begin(8)
         self.place_wires(8)
-        self.demonstrate()
+        self.demonstrate(through=1)
         g.hints = 1
         for pin in ("+", "-"):
             self.click(point(g.pins[pin]))
@@ -3008,7 +3458,8 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.ready)
         self.assertEqual(g.stage, 0)
         self.click((52, 641))
-        self.assertTrue(g.ready)
+        self.assertEqual(g.stage, 1)
+        self.assertFalse(g.ready)
         self.assertEqual(g.hints, 1)
         g.wires = dict.fromkeys(build(g.pins, "A P2, B P1, P L, K R1, R2 -"), "Auto")
         g.update()
@@ -3021,7 +3472,7 @@ class CampaignChecks(unittest.TestCase):
     def test_preselected_input_needs_an_observation_and_tick_needs_a_clock_edge(self):
         """Require observation of a preset value and a real clock transition."""
         g = self.g
-        for i in (3, 8, 20):
+        for i in (3, 8, 45):
             g.begin(i)
             self.click((1171, 44))
             if i == 3:
@@ -3032,9 +3483,8 @@ class CampaignChecks(unittest.TestCase):
                     self.click((1061, 530))
             self.place_wires(i)
             self.assertEqual(g.stage, 0)
-            self.assertEqual(g.can_record, i != 20)
-            self.click((1100, 739))
-            if i == 20:
+            self.check_circuit()
+            if i == 45:
                 self.assertEqual(g.stage, 0)
                 self.click((1140, 530))
                 self.assertEqual(g.bits["Q0"], 1)
@@ -3066,14 +3516,17 @@ class CampaignChecks(unittest.TestCase):
                 self.place_wires(i)
                 for _ in g.probes[1:]:
                     self.click((1101, 603))
-                self.demonstrate()
+                pending = bool(g.trials and "Q0" not in g.bits)
+                self.demonstrate(through=len(g.trials) - 1 if pending else None)
                 g.show_map()
                 expected = g.bits, g.switch_open, g.stage, g.measured, g.probe_index
                 g = self.reopen_island()
                 self.assertEqual(g.focus, i)
-                self.click((1120, 650))
+                self.click_stop(i)
                 self.assertEqual((g.bits, g.switch_open, g.stage, g.measured, g.probe_index), expected)
-                self.assertTrue(g.ready)
+                self.assertEqual(g.ready, not pending)
+                if pending:
+                    self.demonstrate()
                 self.check_circuit()
                 self.assertEqual(g.mode, "win")
 
@@ -3087,15 +3540,15 @@ class CampaignChecks(unittest.TestCase):
         data["2"] = {"pages": 8}
         g.drafts.path.write_text(json.dumps(data))
         g = self.reopen_island()
-        self.click(STOPS[1])
+        self.click_stop(1)
         self.assertEqual(g.mode, "map")
-        self.click(STOPS[0])
+        self.click_stop(0)
         self.assertTrue(g.ready)
         self.assertFalse(g.path.exists())
         data["0"]["wires"][0][0][1] = 500
         g.drafts.path.write_text(json.dumps(data))
         g = self.reopen_island()
-        self.click(STOPS[0])
+        self.click_stop(0)
         self.assertEqual(g.mode, "story")
         self.assertTrue(g.installing)
 
@@ -3165,7 +3618,7 @@ class CampaignChecks(unittest.TestCase):
     def test_start_from_lamp_and_recolor_at_endpoint(self):
         """Begin at the lamp and target an existing endpoint for recoloring."""
         g = self.g
-        self.click(STOPS[0])
+        self.click_stop(0)
         self.skip_intro()
         g.place_all()
         lamp = point(g.pins["A"])
@@ -3259,9 +3712,11 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(demo.powered)
         self.assertEqual((demo.bits["A"], demo.result["L"]), (0, 0))
 
+        self.click(LESSON_NEXT.center)
         self.click((651, 409))
         self.assertTrue(demo.powered)
         self.assertEqual((demo.bits["A"], demo.result["L"]), (1, 1))
+        self.click(LESSON_NEXT.center)
         self.click((651, 409))
         self.assertTrue(demo.powered)
         self.assertEqual((demo.bits["A"], demo.result["L"]), (0, 0))
@@ -3276,12 +3731,20 @@ class CampaignChecks(unittest.TestCase):
             with self.subTest(level=n):
                 g.begin(n)
                 self.click((688, 36))
+                if difficulty(n) == "Super hard":
+                    self.assertEqual(g.mode, "brief")
+                    self.click((953, 592))
+                    self.assertEqual(g.mode, "play")
+                    g.teach()
                 self.assertEqual(g.mode, "lesson")
                 if level.inputs:
                     for m in level.modules:
                         _, incoming, outgoing, _ = pin_row(m)
                         names = (incoming + " " + outgoing).replace("–", "").split()
-                        self.assertCountEqual(names, m.pins)
+                        self.assertCountEqual(names, m.terminals)
+                        pins = trainer_pins(m)
+                        self.assertCountEqual([p.board for p in pins], m.terminals)
+                        self.assertEqual([p.number for p in pins], list(range(1, len(pins) + 1)))
                     self.click((665, 645))
                     self.assertEqual(g.mode, "sheet")
                     for i, module in enumerate(level.modules):
@@ -3291,23 +3754,22 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.mode, "sheet")
                     self.click((1100, 64))
                     self.assertEqual(g.mode, "lesson")
-                    if n == CARGO_COUNT:
-                        self.finish_counting_primer()
                     if n == BOOT_CAMP:
                         self.click(NANO_SUPPLY.center)
-                    inputs = [k for k in g.bits if not k.startswith("Q")]
-                    for step, (target, _) in enumerate(GATE_STEPS[n]):
-                        for k, bit in enumerate(target):
-                            if bit != str(g.example.bits[inputs[k]]):
-                                self.click((653, 409 + (2 * k - len(inputs) + 1) * 26))
-                        if "Q0" in g.example.bits:
-                            self.assertEqual(g.example.step, step)
-                            self.click((651, 518))
-                        self.assertEqual(g.example.step, step + 1)
+                    if n == CARGO_COUNT:
+                        self.finish_counting_primer()
+                    demo = g.example
+                    if demo.first_exercise:
+                        self.click(LESSON_NEXT.center)
+                        self.assertTrue(demo.powered)
+                    for step, (target, _) in enumerate(GATE_STEPS[n], 1 + demo.first_exercise):
+                        self.click(LESSON_NEXT.center)
+                        self.assertEqual(demo.step, step)
+                        self.assertEqual("".join(str(demo.bits[pin]) for pin in demo.buttons), target)
                 else:
-                    self.click({3: (758, 409), 4: (758, 381)}.get(n, (679, 519)))
+                    self.click(LESSON_NEXT.center)
                     self.assertTrue(g.example.alternate)
-                self.click((1002, 643))
+                self.click(LESSON_NEXT.center)
                 self.assertEqual(g.mode, "play")
                 self.assertEqual(g.hints, 0)
                 self.assertFalse(g.best or g.wires or any(g.bits.values()))
@@ -3326,6 +3788,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.mode, "table")
                     top = (784 - (224 + 43 * len(g.circuit.rows))) // 2
                     self.click((600, top + 175 + 43 * int(pattern, 2)))
+                    self.assertEqual(g.stage, stage)
+                    self.check_circuit()
                     self.assertEqual(g.stage, stage + 1)
                     if stage:
                         continue
@@ -3352,7 +3816,7 @@ class CampaignChecks(unittest.TestCase):
                     self.click((655, 645))
                     self.assertEqual(g.mode, "sheet")
                     self.click((1099, 65))
-                    self.click((1002, 643))
+                    self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
                     self.assertEqual(g.mode, "play")
                     self.assertEqual(before, (g.snapshot(), g.bits, g.past, g.stage, g.rating))
                 if n == 13:
@@ -3392,16 +3856,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(moving(450))
 
     def test_and_lesson_sends_inputs_before_the_output(self):
-        """Delay the AND output pulse until both input pulses have arrived."""
+        """Keep the low traces still and animate the high output after both inputs arrive."""
         g = self.g
         g.begin(8)
         g.teach()
+        self.click(LESSON_NEXT.center)
         self.click((650, 383))
-        self.app.draw()
-        self.assertEqual(self.surface.get_at((940, 409)), pg.Color(CYAN))
-        self.click((650, 435))
-        self.app.draw()
-        self.assertEqual(self.surface.get_at((940, 409)), pg.Color(YELLOW))
 
         def frame(delay):
             """Advance the lesson and sample the signal animation after a delay."""
@@ -3409,14 +3869,22 @@ class CampaignChecks(unittest.TestCase):
             self.app.draw()
             return tuple(
                 pg.image.tobytes(self.surface.subsurface(rect), "RGB")
-                for rect in ((710, 369, 74, 28), (905, 395, 54, 28))
+                for rect in ((710, 369, 74, 28), (710, 421, 74, 28), (905, 395, 54, 28))
             )
 
-        inputs, output = frame(0.25)
-        later_inputs, later_output = frame(0.40)
-        self.assertNotEqual(inputs, later_inputs)
+        a, b, output = frame(0.03)
+        later_a, later_b, later_output = frame(0.38)
+        self.assertNotEqual(a, later_a)
+        self.assertEqual(b, later_b)
         self.assertEqual(output, later_output)
-        self.assertNotEqual(output, frame(1.2)[1])
+        self.assertEqual(self.surface.get_at((940, 409)), pg.Color(LOW_TRACE))
+
+        self.click((650, 435))
+        _, _, output = frame(0.25)
+        _, _, later_output = frame(0.40)
+        self.assertEqual(self.surface.get_at((940, 409)), pg.Color(YELLOW))
+        self.assertEqual(output, later_output)
+        self.assertNotEqual(output, frame(1.2)[2])
 
     def test_and_lesson_and_sheet_preserve_a_partial_build(self):
         """Restore a half-finished jumper after practicing AND and reading its sheet."""
@@ -3427,17 +3895,18 @@ class CampaignChecks(unittest.TestCase):
         self.click(point(g.pins["P2"]))
         self.click(point(g.pins["A"]))
         self.click((687, 36))
+        self.click(LESSON_NEXT.center)
         for y, expected in ((383, 0), (435, 1), (383, 0), (435, 0)):
             self.click((650, y))
             self.assertEqual(g.example.result["L"], expected)
         self.click((650, 383))
         self.click((659, 645))
-        self.click((242, 643))  # No click-through.
+        self.click(LESSON_SKIP.center)  # No click-through.
         self.assertEqual(g.mode, "sheet")
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
         self.assertEqual(g.mode, "lesson")
         self.assertEqual(g.example.bits, {"A": 1, "B": 0})
-        self.click((1002, 643))
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
         self.click((819, 36))
         self.assertEqual(g.mode, "sheet")
         self.click((1100, 64))
@@ -3447,10 +3916,34 @@ class CampaignChecks(unittest.TestCase):
         self.click(point(g.pins["P1"]))
         self.click(point(g.pins["P"]))
         self.click(point(g.pins["L"]))
-        for pin in ("K", "R1", "R2", "-"):
+        for pin in ("K", "R1", "R2", "-", "+", "PWR", "+", "P+", "-", "P-"):
             self.click(point(g.pins[pin]))
         self.assertFalse(g.circuit.error)
         self.assertEqual(g.rating, 3)
+
+    def test_first_signal_button_requires_a_power_jumper(self):
+        """Wire the pictured button by mouse and see the held LED follow its supply."""
+        g = self.g
+        g.begin(26)
+        g.place_all()
+        for wire in build(g.pins, BUILDS[26], power_buttons=False):
+            for h in wire:
+                self.click(point(h))
+        face = island_board.body(g, 0).center
+        with patch.object(pg.key, "get_mods", return_value=pg.KMOD_SHIFT):
+            self.click(face)
+        self.assertEqual(g.bits["A"], 1)
+        self.assertFalse(g.is_lit("L"))
+        self.check_circuit()
+        self.assertIn("Connect PWR", g.message)
+        self.assertEqual(g.indication[0], point(g.pins["PWR"]))
+        for pin in ("+", "PWR"):
+            self.click(point(g.pins[pin]))
+        self.assertTrue(g.is_lit("L"))
+        self.assertFalse(g.circuit.error)
+        g.history()
+        self.assertEqual(g.bits["A"], 1)
+        self.assertFalse(g.is_lit("L"))
 
     def test_clock_wave_runs_once_per_tick_and_holds_through_the_falling_edge(self):
         """Run a single clock cycle and hold the captured bit on the falling edge."""
@@ -3501,10 +3994,14 @@ class CampaignChecks(unittest.TestCase):
         g.tick()
         self.assertEqual(g.memory_value(g.bits), 2)
         self.assertEqual(g.memory_value(g.next_memory), 3)
-        with patch("battery_quest.island.island_board.pulse", wraps=island_board.pulse) as marker:
+        with (
+            patch.object(island_board, "pulse", wraps=island_board.pulse) as marker,
+            patch.object(pg.draw, "rect", wraps=pg.draw.rect) as rect,
+        ):
             self.app.draw()
-            self.assertEqual(marker.call_count, 2)
-            self.assertEqual({call.args[3] for call in marker.call_args_list}, {CYAN, YELLOW})
+            self.assertEqual(sum(call.args[1] == CLOCK_RISE for call in rect.call_args_list), 2)
+            marker.assert_called_once()
+            self.assertEqual(marker.call_args.args[3], YELLOW)
             marker.reset_mock()
             self.app.advance(0.7)
             self.app.draw()
@@ -3522,17 +4019,17 @@ class CampaignChecks(unittest.TestCase):
         demo.tick()
         self.assertEqual(demo.result, dict.fromkeys(LESSONS[20].outputs, 0))
 
-    def test_memory_lesson_waits_for_tick_and_keeps_board_state_separate(self):
-        """Require an explicit lesson tick and leave the board registers alone."""
+    def test_memory_lesson_keeps_tick_and_page_navigation_separate(self):
+        """Advance the preview clock and pages without changing the board registers."""
         g = self.g
         g.begin(20)
         self.place_wires(20)
         self.click((988, 530))
         self.click((1142, 530))
         self.assertEqual(g.live.actual, "0110")
-        self.assertEqual(g.stage, 1)
+        self.assertEqual(g.stage, 0)
         before = g.snapshot(), g.bits.copy(), g.past.copy(), g.rating
-        self.click((686, 36))
+        g.teach()
         demo = g.example
         self.assertEqual(demo.clock_step, ("A", "Turn A on"))
         self.click((651, 518))  # Holding zero is valid, but this step asks for a count.
@@ -3544,18 +4041,25 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.memory_value(demo.result, "D"), state)
             self.click((651, 518))
             self.assertEqual(g.memory_value(demo.bits), state)
+            self.assertEqual(demo.step, step - 1)
+            self.click(LESSON_NEXT.center)
             self.assertEqual(demo.step, step)
         self.assertEqual(demo.clock_step, ("B", "Turn B on"))
         self.click((653, 435))
         self.assertEqual(demo.step, 4)
         self.click((651, 518))
+        self.assertEqual(demo.step, 4)
+        self.click(LESSON_NEXT.center)
         self.assertEqual(demo.step, 5)
         self.assertIsNone(demo.clock_step)
         self.assertEqual(g.memory_value(demo.bits), 0)
-        self.click((1002, 643))
+        self.click(LESSON_BACK.center)
+        self.assertEqual((demo.step, g.memory_value(demo.bits), demo.bits["B"]), (4, 0, 0))
+        self.click(LESSON_NEXT.center)
+        self.click(LESSON_NEXT.center)
         self.assertEqual(g.mode, "play")
         self.assertEqual(before, (g.snapshot(), g.bits, g.past, g.rating))
-        self.assertEqual(g.stage, 1)
+        self.assertEqual(g.stage, 0)
         self.assertEqual(g.hints, 0)
 
     def test_art_for_every_inventory_part(self):
@@ -3600,9 +4104,15 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.is_lit("A"))
         self.click_switch(g)
         self.assertFalse(g.is_lit("A"))
+        self.assertEqual(g.stage, 0)
+        self.check_circuit()
+        self.assertEqual(g.stage, 1)
         self.click_switch(g)
         self.assertTrue(g.is_lit("A"))
-        self.assertTrue(g.ready)
+        self.assertFalse(g.ready)
+        self.check_circuit()
+        self.check_circuit()
+        self.assertEqual(g.mode, "win")
 
     def test_switch_release_preserves_zoom_wires_and_canceled_gestures(self):
         """Distinguish a real flip from lost focus, a wire in progress or a drag."""
@@ -3637,6 +4147,8 @@ class CampaignChecks(unittest.TestCase):
         self.app.event(up)
         self.assertTrue(g.switch_open)
         self.assertTrue(g.drafts.boards[3]["switch_open"])
+        self.assertEqual(g.stage, 0)
+        self.check_circuit()
         self.assertEqual(g.stage, 1)
 
     def test_sandbox_switch_drag_does_not_flip_and_click_preserves_probes(self):
@@ -3669,13 +4181,44 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(s.tips, tips)
         self.assertEqual(s.manual_reading, "5.00 V")
 
+    def test_unplaced_inputs_wait_for_their_buttons_before_accepting_clicks(self):
+        """Preview the table without setting signals on buttons still in the tray."""
+        g = self.g
+        g.begin(8)
+        self.assertFalse(g.inputs_placed)
+        self.click((983, 532))
+        self.assertEqual(g.bits, {"A": 0, "B": 0})
+
+        self.click((1094, 606))
+        self.click((600, 500))
+        self.assertEqual(g.mode, "table")
+        self.assertEqual(g.bits, {"A": 0, "B": 0})
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+
+        self.click((1171, 44))
+        self.assertTrue(g.inputs_placed)
+        self.click((983, 532))
+        self.assertEqual(g.bits, {"A": 1, "B": 0})
+        self.click((1094, 606))
+        self.click((600, 500))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.bits, {"A": 1, "B": 1})
+        self.assertFalse(g.wires)
+        self.assertEqual(g.stage, 0)
+
+        self.click(island_board.body(g, 0).center, 3)
+        self.assertFalse(g.inputs_placed)
+        self.press_before_redraw((983, 532))
+        self.assertEqual(g.bits, {"A": 1, "B": 1})
+
     def test_trying_a_truth_table_row_is_one_input_change_and_keeps_the_board(self):
         """Apply a truth-table row as one action without disturbing the wiring."""
         g = self.g
         g.begin(8)
         self.place_wires(8)
         original = g.snapshot()
-        for y, pattern, stage in ((412, "01", 0), (456, "10", 0), (500, "11", 1), (456, "10", 2)):
+        for y, pattern in ((412, "01"), (456, "10"), (500, "11"), (456, "10")):
+            stage = g.stage
             self.click((1094, 606))
             self.assertEqual(g.mode, "table")
             self.click((600, y))
@@ -3684,7 +4227,23 @@ class CampaignChecks(unittest.TestCase):
             self.assertEqual(g.hints, 0)
             self.assertEqual(g.snapshot(), original)
             self.assertEqual(g.drafts.boards[8]["bits"], g.bits)
-        self.assertFalse(g.best)
+            self.assertNotIn(8, g.best)
+            if pattern == "11" or stage:
+                self.click((1094, 606))
+                with patch("battery_quest.island.island_table.wrap") as text:
+                    self.app.draw()
+                self.assertIn("choose Check task", text.call_args.args[1])
+                self.click((953, 231))
+                self.check_circuit()
+                self.assertEqual(g.stage, stage + 1)
+        self.click((1094, 606))
+        self.click((971, 270))  # Run all cases
+        self.app.advance(2)
+        self.assertEqual(g.tested_cases, 4)
+        with patch("battery_quest.island.island_table.wrap") as text:
+            self.app.draw()
+        self.assertIn("choose Finish level", text.call_args.args[1])
+        self.click((953, 231))
         self.check_circuit()
         self.assertEqual(g.best[8], 3)
 
@@ -3698,6 +4257,9 @@ class CampaignChecks(unittest.TestCase):
                 self.click(point(pin))
         self.assertEqual(g.circuit.logic_feedback.tested, "Tested A on (1), B off (0).")
         self.click((1094, 606))
+        self.app.draw()
+        self.assertEqual(self.surface.get_at((606, 455)), pg.Color("#792b36"))
+        self.assertEqual(self.surface.get_at((811, 455)), pg.Color("#ffffb4"))
         self.click((654, 456))
         self.assertEqual((g.live.inputs, g.live.target, g.live.actual), ("10", "0", "1"))
         self.assertTrue(g.is_lit("L"))
@@ -3708,8 +4270,8 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.best)
         self.assertIn(g.circuit.logic_feedback.tested, g.message)
 
-    def test_memory_table_ticks_the_live_board_and_preserves_trials_after_restart(self):
-        """Clock the actual circuit from the table and restore earned trial credit."""
+    def test_memory_table_ticks_the_live_board_and_preserves_state_after_restart(self):
+        """Clock the actual circuit and restore its state on the self-directed challenge."""
         g = self.g
         g.begin(20)
         self.place_wires(20, alternate=True)
@@ -3719,7 +4281,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.live.inputs, g.stage), ("1000", 0))
         self.assertEqual(g.next_memory, {"Q1": 0, "Q0": 1})
         self.click((680, 75))
-        self.assertEqual((g.live.inputs, g.stage, g.mode), ("1001", 1, "table"))
+        self.assertEqual((g.live.inputs, g.stage, g.mode), ("1001", 0, "table"))
         self.assertEqual(g.next_memory, {"Q1": 1, "Q0": 0})
         self.assertTrue(g.is_lit("L0"))
         self.assertFalse(g.is_lit("L1"))
@@ -3727,14 +4289,14 @@ class CampaignChecks(unittest.TestCase):
         g = self.reopen_island()
         g.begin(20)
         self.assertTrue(g.drafts.restore(g))
-        self.assertEqual((g.live.inputs, g.stage), ("1001", 1))
+        self.assertEqual((g.live.inputs, g.stage), ("1001", 0))
         self.click((1094, 606))
         self.click((680, 75))
-        self.assertEqual((g.live.inputs, g.stage), ("1010", 2))
+        self.assertEqual((g.live.inputs, g.stage), ("1010", 0))
         self.assertFalse(g.is_lit("L0"))
         self.assertTrue(g.is_lit("L1"))
         self.click((594, 75))  # B blocks the count, so the next edge holds 10.
-        self.assertFalse(g.ready)
+        self.assertTrue(g.ready)
         self.click((680, 75))
         self.assertTrue(g.ready)
         self.assertEqual((g.live.inputs, g.hints, g.snapshot()), ("1110", 0, original))
@@ -3763,19 +4325,46 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual((g.live.inputs, g.stage), ("0001", 0))
         self.assertFalse(g.ready)
 
+    def test_gate_lesson_uses_its_own_parts_after_the_board_gains_a_gate(self):
+        """Reopen the two-gate lesson with an extra gate on the player's board."""
+        g = self.g
+        g.begin(9)
+        original = g.level
+        self.click((1010, 373))
+        self.click((364, 268 + 53 * list(OPERATIONS).index("NAND")))
+        self.click(block(1).center)
+        self.assertIsNotNone(g.slots[-1])
+        extra = g.level.modules[-1]
+        self.assertEqual(extra.op, "NAND")
+        board_before = g.snapshot(), g.bits.copy()
+        self.click((690, 35))
+        self.assertEqual(g.mode, "lesson")
+        self.app.draw()
+        self.assertIs(g.example.level, original)
+        self.click((650, 357))
+        self.assertEqual(g.example.bits["A"], 1)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual((g.snapshot(), g.bits), board_before)
+        self.assertIs(g.level.modules[-1], extra)
+
     def test_gate_lesson_recovers_when_the_player_tries_another_switch_first(self):
         """Let players try inputs out of order and still finish the guided example."""
         g = self.g
         g.begin(8)
         g.teach()
         demo = g.example
+        self.click(LESSON_NEXT.center)
         self.click((650, 435))
-        self.assertIn("A=1, B=0", demo.coach(8))
+        self.assertIn("A=1, B=0", demo.coach(""))
         self.assertEqual(demo.next_input, ("A", "Turn A on"))
         self.click((650, 383))
         self.assertEqual(demo.next_input, ("B", "Turn B off"))
         self.click((650, 435))
         self.assertEqual(demo.step, 1)
+        self.assertIsNone(demo.next_input)
+        self.click(LESSON_NEXT.center)
+        self.assertEqual(demo.step, 2)
         self.assertEqual(demo.next_input, ("B", "Turn B on"))
         self.assertEqual((g.bits, g.stage, g.hints), ({"A": 0, "B": 0}, 0, 0))
 

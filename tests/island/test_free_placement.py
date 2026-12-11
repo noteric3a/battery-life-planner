@@ -45,7 +45,7 @@ class PlacementGeometry(unittest.TestCase):
                             valid_hole(h) and h[1] == 1 and 0 <= h[3] < 10 for h in pins
                         )
                     )
-                    self.assertEqual(len(set(pins)), len(part.pins))
+                    self.assertEqual(len(set(pins)), len(part.terminals))
                     if len(pins) == 8:
                         self.assertEqual({h[3] for h in pins}, {3, 6})
 

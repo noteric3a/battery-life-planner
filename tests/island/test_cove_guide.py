@@ -23,7 +23,7 @@ SHARK = "Tralalero Tralala"
 ELEPHANT = "Strawberry Elephant"
 TRIPLE_T = "Triple T"
 NAMES = {
-    word.casefold() for name in (BALLERINA, SHARK, ELEPHANT, TRIPLE_T) for word in (name, *name.split()) if len(word) > 1
+    word.casefold() for name in (BALLERINA, SHARK, ELEPHANT, TRIPLE_T) for word in (name, *name.split())
 }
 
 
@@ -132,7 +132,8 @@ class CoveGuideChecks(unittest.TestCase):
         click(1140, 50)
         click(1080, 484)
         pages = g.hint_visit.lines
-        self.assertEqual(len(pages), 4)
+        self.assertEqual(len(pages), 5)
+        self.assertEqual(pages[0], "Connect PWR and each gate + to red. Connect each gate − to blue.")
         for i in range(len(pages)):
             self.assertEqual(g.hint_visit.page, i)
             click(1118, 720)
@@ -217,7 +218,9 @@ class CoveGuideChecks(unittest.TestCase):
             """Exercise both the fault pointer and the victory portrait for a given stop."""
             g.begin(level)
             g.indicate(hole(0, 5, 3), "Here")
-            self.assert_guide(BALLERINA if level in COVE + MEMORY else ELEPHANT)
+            self.assert_guide(
+                BALLERINA if level in COVE + MEMORY else ELEPHANT if level in LAGOON else SHARK
+            )
             g.draw_win()
             return victory()
 
@@ -232,7 +235,7 @@ class CoveGuideChecks(unittest.TestCase):
         g.bay.choose(15)
         self.assert_guide(TRIPLE_T)
         g.bay.draw_win()
-        self.assertNotIn(victory(), (lagoon, cove))
+        self.assertNotIn(victory(), (lagoon, cove, portraits(1)))
 
     def test_pointer_reverses_direction_and_leaves_the_contact_clear(self):
         """Keep the highlighted socket unobstructed when the guide switches sides."""

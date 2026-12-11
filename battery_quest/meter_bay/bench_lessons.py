@@ -49,6 +49,7 @@ class Lab:
     rig: Rig
     tasks: tuple[Task, ...]
     question: Question | None = None
+    meter_intro: bool = False
 
 
 def loop(ohms=1000, *, gap="", **kwargs):
@@ -68,6 +69,41 @@ def parallel(r1, r2, gap=""):
     return Rig("ABDE", (("A", "B", r1), ("D", "E", r2)), links, gap)
 
 
+DMM_LESSONS = {
+    "V": (
+        "I’m using a digital multimeter, or DMM. Black stays in COM and red uses V Ω for volts. "
+        "The three dashes mean I still need both tips on the board.",
+        "The power icon at the top switches the circuit supply. Mint means on. "
+        "For V, I leave it on and touch one tip at each end of the part.",
+        "My meter reads red minus black. A reading of 5.00 V puts red 5 V higher. "
+        "−5.00 V puts red 5 V lower. At 0.00 V, the tips read the same voltage.",
+    ),
+    "Ω": (
+        "I switch the circuit supply off before I select Ω. My meter supplies its own test current. "
+        "Red stays in V Ω. I put one tip at each end of the resistor.",
+        "I read resistance in ohms. 1.00 kΩ is 1,000 Ω. OL means the path is open on this bench. "
+        "A real meter can also show OL when the resistance is above its range.",
+    ),
+    "mA": (
+        "I make sure circuit power is off before selecting mA. Black stays in COM. Red uses the mA jack. "
+        "I put one tip on each side of the gap so current flows through my meter.",
+        "I turn the supply on once the tips bridge the gap. 5.00 mA is 0.005 A flowing through that path. "
+        "I switch off again before moving either tip.",
+    ),
+}
+
+SCOPE_LESSON = (
+    "I use Scope to see how voltage changes over time. I keep the supply on, put red on signal A, "
+    "and put black on the blue − rail for my 0 V reference.",
+    "I read voltage up the screen and time to the right. One square up is 1 V. The ms/div control sets "
+    "how much time one square covers. Fewer ms/div spread the wave out.",
+    "I measure one repeat from a peak to the next peak. That time is the period. Frequency tells me "
+    "how many repeats fit in one second. Hover over the trace to read its time and voltage.",
+    "I subtract the bottom voltage from the top to get peak-to-peak voltage. Then I press Freeze "
+    "to hold the trace and Log reading to record the swing and frequency.",
+)
+
+
 LABS = (
     Lab(
         "First volts",
@@ -77,11 +113,12 @@ LABS = (
             Task(
                 "V",
                 "+-",
-                "Check the supply. Click a top + hole for red, then a top − hole for black. Log the reading.",
-                "5 V across the rails. I took that reading with the circuit still connected. That’s how I use a "
-                "voltmeter.",
+                "In V mode, click a top + hole for red and a top − hole for black. Read the display, then log it.",
+                "I read 5.00 V. The red tip is 5 V above the black tip. I measured across the rails with the "
+                "circuit still connected.",
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "Backwards",
@@ -138,7 +175,7 @@ LABS = (
         ),
     ),
     Lab(
-        "Dock inspector",
+        "Sensor check",
         "I need the voltage at B for a sensor. Full supply first. Keep black on the return and move red to B for "
         "the second reading.",
         divider(3000, 1000, hidden=True),
@@ -172,10 +209,11 @@ LABS = (
             Task(
                 "Ω",
                 "AB",
-                "Turn power off, select Ω and measure the resistor between A and B. Either tip can go first.",
+                "With the supply off, select Ω and put the tips at A and B in either order.",
                 "1.00 kΩ. That’s 1,000 Ω. I can swap the tips on this resistor and the number stays put.",
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "In a row",
@@ -265,10 +303,11 @@ LABS = (
             Task(
                 "mA",
                 "+A",
-                "With power off, select mA. Bridge the gap from + to A, then turn power on.",
+                "With the supply off, select mA. Red on +, black on A. Use the power icon to turn on the supply.",
                 "5 mA through the meter and the resistor. I write that as 0.005 A. Power off before moving the tips.",
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "Open the loop",
@@ -320,7 +359,7 @@ LABS = (
         ),
     ),
     Lab(
-        "Dock audit",
+        "Power audit",
         "I’ll work out what the supply feeds both branches. Resistance across the pair first. Then mA in the main feed.",
         parallel(1000, 2000, gap="+A"),
         (
@@ -353,10 +392,11 @@ LABS = (
                 "Scope",
                 "A-",
                 "Switch to Scope. Probe the signal at A relative to −, then freeze the trace.",
-                "0.5 V at the bottom, 4.5 V at the top. I subtract and get 4 V peak to peak.",
+                "I see a smooth sine wave swinging evenly around 2.50 V. That middle line is its DC offset.",
                 freeze=True,
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "Count cycles",
@@ -368,7 +408,7 @@ LABS = (
                 "Scope",
                 "A-",
                 "Show exactly one full cycle of the input across the ten grid squares. Freeze it.",
-                "500 cycles per second. I get 2 ms per cycle. Ten squares at 0.2 ms each. Same result.",
+                "I count one repeat across ten squares at 0.2 ms each. A lower frequency gives each cycle more time.",
                 scale=0.2,
                 freeze=True,
             ),
@@ -395,8 +435,8 @@ LABS = (
                 "Scope",
                 "A-",
                 "Use the scope at the same points to find how far the voltage swings.",
-                "2 V up from the average, 2 V down. I use the scope for that swing. The meter gave me the 2.50 V "
-                "to start from.",
+                "I read a 2.50 V average on the meter. The scope shows the ripple I missed there. "
+                "The wave swings 2 V above that average and 2 V below.",
             ),
         ),
         Question(
@@ -421,7 +461,8 @@ LABS = (
                 "Scope",
                 "B-",
                 "Measure the output at B with the same ground reference.",
-                "2 V peak to peak at the tap. Half the height. I still count 1,000 cycles per second.",
+                "I see half the input voltage swing at the tap. The resistors divide the voltage while the peaks "
+                "still arrive at the same rate.",
             ),
         ),
     ),
@@ -445,7 +486,8 @@ LABS = (
                 "Scope",
                 "B-",
                 "At 2,000 Hz, fit two cycles across the screen. Freeze and compare the peak-to-peak readings.",
-                "Less swing at 2,000 Hz. I see more of the faster signal shunted to ground through the capacitor.",
+                "I see less swing at 2,000 Hz with the same 4 V input. The capacitor gives the faster signal an "
+                "easier path to ground, so less of it reaches the output.",
                 hz=2000,
                 scale=0.1,
                 freeze=True,

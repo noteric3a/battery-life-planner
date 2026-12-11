@@ -1,4 +1,4 @@
-"""Small views of the campaign map for the guides' teaching screens."""
+"""World scenery for the campaign maps, stories, transitions and lessons."""
 
 from functools import cache
 from math import sin
@@ -7,7 +7,7 @@ from typing import NamedTuple
 import pygame as pg
 
 from battery_quest.common.console import SIZE, font
-from battery_quest.island.island_art import DEEP, SEA, SUN, map_image
+from battery_quest.island.island_art import DEEP, SEA, SUN, region_image
 
 
 class Coast(NamedTuple):
@@ -21,16 +21,57 @@ class Coast(NamedTuple):
 
 
 PIER = Coast("The Pier", "#78e7c3", (0, 336, 562, 345), (4, 475, 414, 194))
-LAGOON = Coast("Logic Lagoon", "#6de2ef", (412, 170, 534, 327), (522, 251, 416, 195))
-COVE = Coast("Chip Cove", "#ffc392", (340, 0, 606, 372), (353, 36, 400, 188))
-POINT = Coast("Memory Point", "#cfbaff", (0, 0, 564, 346), (41, 0, 460, 216))
-BAY = Coast("Meter Bay", "#87d4ff", (355, 352, 591, 362), (635, 402, 300, 141))
+LAGOON = Coast("Logic Grove", "#a0efa1", (0, 0, 946, 714), (0, 0, 725, 340))
+COVE = Coast("Clockwork Hall", "#ffb1bf", (0, 0, 946, 714), (112, 52, 720, 338))
+POINT = Coast("Memory Stage", "#cfbaff", (0, 0, 564, 346), (100, 0, 622, 292))
+BAY = Coast("Meter Bay", "#87d4ff", (0, 0, 946, 714), (635, 402, 300, 141))
+WORLD_COASTS = (PIER, LAGOON, COVE, BAY)
+
+
+def landscape(coast):
+    """Keep maps, lessons and stories in the same world, including both theater chapters."""
+    if coast == BAY:
+        from battery_quest.meter_bay.rooftop import skyline
+
+        return skyline((946, 714))
+    return region_image(0 if coast == PIER else 1 if coast == LAGOON else 2)
+
+
+@cache
+def foreground(coast):
+    """Give the guide a grassy ledge, a row of stage lights or the original dock."""
+    if coast == PIER:
+        return pier()
+    if coast == BAY:
+        # The rooftop image already has a floor.
+        return pg.Surface((320, 196), pg.SRCALPHA)
+    floor = pg.Surface((320, 196), pg.SRCALPHA)
+    if coast == LAGOON:
+        floor.fill("#382538", (0, 157, 320, 39))
+        for x in range(0, 320, 4):
+            edge = 155 + (x * 13 % 11) // 3
+            floor.fill("#4d803b", (x, edge, 4, 12 + x % 5))
+            floor.fill("#abce53", (x, edge, 4, 4))
+            floor.fill("#24553b", (x, edge + 7, 4, 3 + x % 7))
+            if x % 28 == 0:
+                floor.fill("#82bd54", (x, edge - 6, 2, 7))
+                floor.fill("#ff7984", (x - 2, edge - 8, 6, 4))
+                floor.fill("#ffec9c", (x, edge - 8, 2, 3))
+    else:
+        floor.fill("#451c42", (0, 158, 320, 38))
+        for y, ink in ((158, "#ffcb88"), (161, "#ab574c"), (169, "#d18864")):
+            floor.fill(ink, (0, y, 320, 3))
+        for x in range(0, 320, 20):
+            floor.fill("#85294b", (x, 172, 15, 24))
+            floor.fill("#ff9653", (x + 3, 165, 6, 4))
+            floor.fill("#fff6aa", (x + 4, 164, 4, 4))
+    return floor
 
 
 @cache
 def seascape(coast):
     """Keep the surrounding map dim so attention stays on the lesson."""
-    image = pg.transform.scale(map_image().subsurface(coast.shore), SIZE)
+    image = pg.transform.scale(landscape(coast).subsurface(coast.shore), SIZE)
     image.fill("#476181", special_flags=pg.BLEND_RGB_MULT)
     return image
 
@@ -97,7 +138,7 @@ def pier():
 def overlook(coast, size):
     """Enlarge a coastal landmark from the island map for a lesson backdrop."""
     w, h = size
-    view = pg.transform.scale(map_image().subsurface(coast.landmark), size)
+    view = pg.transform.scale(landscape(coast).subsurface(coast.landmark), size)
     view.fill("#93aaba", special_flags=pg.BLEND_RGB_MULT)
     # Leave the middle quiet behind the character, with the landmark off to one side.
     shade = pg.Surface(size, pg.SRCALPHA)
@@ -106,7 +147,7 @@ def overlook(coast, size):
         shade.fill((4, 24, 48, round(135 * strength)), (x, 0, 1, h))
     view.blit(shade, (0, 0))
     # Show the railing and just the first planks under the guide's feet.
-    deck = pier().subsurface((31, 132, 238, 41))
+    deck = foreground(coast).subsurface((31, 132, 238, 41))
     height = round(w * deck.get_height() / deck.get_width())
     view.blit(pg.transform.scale(deck, (w, height)), (0, h - height))
     return view

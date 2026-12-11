@@ -10,7 +10,8 @@ from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, FOAM, GUIDE, SUN, center, sprite
 from battery_quest.island.island_progress import retry_save
-from battery_quest.meter_bay import triple_t
+from battery_quest.island.island_scenery import COVE, LAGOON, foreground, landscape
+from battery_quest.meter_bay import rooftop, triple_t
 
 REVEAL = 3.5
 FIRST_IMPACT, INTERVAL = 0.55, 0.41
@@ -92,9 +93,23 @@ def harbor():
     return sky
 
 
-def backdrop(c, t):
-    """Add the victory lighting to the harbor and scale it to the canvas."""
-    scene = harbor().copy()
+@cache
+def stage(guide):
+    """Prepare a shaded landing for each guide behind the animated star reveal."""
+    if guide == GUIDE:
+        return harbor()
+    if guide == triple_t.NAME:
+        return pg.transform.scale(rooftop.skyline(SIZE), (320, 196))
+    place = LAGOON if guide == elephant.NAME else COVE
+    scene = pg.transform.scale(landscape(place), (320, 196))
+    scene.fill("#526387", special_flags=pg.BLEND_RGB_MULT)
+    scene.blit(foreground(place), (0, 0))
+    return scene
+
+
+def backdrop(c, t, guide):
+    """Light the stage behind the stars and sweep the lighthouse beam on the pier."""
+    scene = stage(guide).copy()
     glow = pg.Surface(scene.get_size(), pg.SRCALPHA)
     for r in range(139, 0, -4):
         pg.draw.circle(glow, (44, 154, 195, round(137 * (1 - r / 140) ** 2)), (160, 56), r)
@@ -110,12 +125,15 @@ def backdrop(c, t):
     # Fade the rays into the horizon and sweep a cone of light over the water.
     for y in range(76, 196):
         glow.fill((255, 255, 255, int(255 * clamp((134 - y) / 58))), (0, y, 320, 1), pg.BLEND_RGBA_MULT)
-    beam = 98 + int(13 * sin(t * 1.6))
-    pg.draw.polygon(glow, (255, 219, 126, 46), [(281, 113), (214, beam - 11), (214, beam + 11)])
     scene.blit(glow, (0, 0))
-    for r in range(20, 0, -1):
-        pg.draw.circle(glow, (255, 210, 81, round(158 * (1 - r / 20) ** 2)), (281, 113), r)
-    scene.blit(glow, (261, 93), (261, 93, 40, 40))
+    if guide == GUIDE:
+        glow.fill((0, 0, 0, 0))
+        beam = 98 + int(13 * sin(t * 1.6))
+        pg.draw.polygon(glow, (255, 219, 126, 46), [(281, 113), (214, beam - 11), (214, beam + 11)])
+        scene.blit(glow, (0, 0))
+        for r in range(20, 0, -1):
+            pg.draw.circle(glow, (255, 210, 81, round(158 * (1 - r / 20) ** 2)), (281, 113), r)
+        scene.blit(glow, (261, 93), (261, 93, 40, 40))
     pg.transform.scale(scene, SIZE, c.screen)
 
 
@@ -250,8 +268,8 @@ def celebration(c, t, count, guide):
     lift = 0
     if 0 < phase < count:
         lift = round(49 * 4 * (phase % 1) * (1 - phase % 1))
-    artist = {dancer.NAME: dancer, elephant.NAME: elephant, triple_t.NAME: triple_t}.get(guide)
-    if artist:
+    if guide != GUIDE:
+        artist = {dancer.NAME: dancer, elephant.NAME: elephant, triple_t.NAME: triple_t}[guide]
         artist.celebrate(c, lift)
     else:
         pg.draw.ellipse(c.screen, "#40243a", (63 + lift // 2, 631, 193 - lift, 14))
@@ -317,7 +335,7 @@ def draw_victory(g, name, note, *, readings=None, guide=GUIDE):
     """Stage the results reveal or show the final frame immediately in reduced motion."""
     c = g.c
     t = REVEAL if c.reduced_motion else g.time - g.win_started
-    backdrop(c, t)
+    backdrop(c, t, guide)
     count = ceil(g.rating) if g.number else 1
     celebration(c, t, count, guide)
     if g.number:

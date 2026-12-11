@@ -9,9 +9,9 @@ from battery_quest.common.console import INK, MINT, SIZE, WHITE
 from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
-from battery_quest.island.island_art import DEEP, GUIDE, SUN, center, sprite, wrap
+from battery_quest.island.island_art import DEEP, GUIDE, SUN, center, pixel_scenery, sprite, wrap
 from battery_quest.island.island_route import is_lab
-from battery_quest.island.island_scenery import pier
+from battery_quest.island.island_scenery import COVE, LAGOON, PIER, POINT, foreground, landscape
 from battery_quest.paths import ASSETS
 
 SCENES = (
@@ -93,12 +93,15 @@ FINALE = (
 
 @cache
 def backdrop(region):
-    """Frame the relevant island region behind the story dialogue."""
-    area = pg.Rect(((0, 481), (640, 420), (620, 30), (0, 0))[region], (840, 515))
-    island = pg.image.load(ASSETS / "island.png").convert()
-    image = pg.transform.scale(island.subsurface(area), SIZE)
+    """Set each scene in the guide's world, with room to walk in front."""
+    coast = (PIER, LAGOON, COVE, POINT)[region]
+    if coast == PIER:
+        island = pg.image.load(ASSETS / "island.png").convert()
+        image = pixel_scenery(island.subsurface((0, 481, 840, 515)), SIZE)
+    else:
+        image = pg.transform.scale(landscape(coast), SIZE)
     image.fill((128, 150, 167), special_flags=pg.BLEND_RGB_MULT)
-    image.blit(pg.transform.scale(pier(), SIZE), (0, 0))
+    image.blit(pg.transform.scale(foreground(coast), SIZE), (0, 0))
     return image
 
 
@@ -209,17 +212,18 @@ class Story:
                 c.box((x - 4, y, 10, 2), SUN)
                 c.box((x, y - 4, 2, 10), SUN)
         stop = 248 + 33 * self.page
+        start = -245
         dist = (
             stop
             if c.reduced_motion
-            else min(stop, round(-118 + age * 320), stop - 33 + round(elapsed * 225) if self.page else stop)
+            else min(stop, round(start + age * 420), stop - 33 + round(elapsed * 225) if self.page else stop)
         )
         enter = {dancer.NAME: dancer.entrance, elephant.NAME: elephant.entrance}.get(g.guide, walker)
         enter(
             c,
             dist if right else 1280 - dist,
             t,
-            dist + 118,
+            dist - start,
             dist < stop,
             right,
             not c.reduced_motion and elapsed < 3,
