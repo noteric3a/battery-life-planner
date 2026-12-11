@@ -2,13 +2,13 @@
 
 import pygame as pg
 
-from battery_quest.common.console import INK, MUTED, SIZE, WHITE
+from battery_quest.common.console import MUTED, SIZE, WHITE
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
 
 DURATION = 0.86
 CANCEL = pg.Rect(380, 468, 184, 46)
-ENTER = pg.Rect(580, 468, 320, 46)
+ENTER = pg.Rect(742, 452, 126, 82)
 
 
 class LevelEntry:
@@ -17,7 +17,8 @@ class LevelEntry:
     def __init__(self, game, world, label, title, goal, action, verb):
         """Capture the exact stop and callback, including resume and replay actions."""
         self.game = game
-        self.coast = (scenery.PIER, scenery.LAGOON, scenery.COVE, scenery.BAY)[world]
+        self.world = world
+        self.coast = scenery.WORLD_COASTS[world]
         self.accent = self.coast.accent
         self.label = label
         self.title = title
@@ -30,6 +31,9 @@ class LevelEntry:
     def accept(self):
         """Close the preview and start the wipe, respecting either motion preference."""
         self.game.c.targets.clear()
+        if self.game.start_voyage(self.world, self.enter):
+            self.close()
+            return
         self.elapsed = 0
         if self.game.c.reduced_motion or not self.game.settings.get("entry_animation", True):
             self.advance(DURATION)
@@ -44,14 +48,20 @@ class LevelEntry:
         if self.elapsed is None:
             return
         self.elapsed += seconds
-        if self.elapsed >= DURATION / 2 and self.action is not None:
-            self.action()
-            self.action = None
-            # Timer-driven entries bypass the normal event-based autosave.
-            if self.game.mode in ("play", "story"):
-                self.game.drafts.save(self.game)
+        if self.elapsed >= DURATION / 2:
+            self.enter()
         if self.elapsed >= DURATION:
             self.close()
+
+    def enter(self):
+        """Open the chosen stop once and save any build resumed by the transition."""
+        if self.action is None:
+            return
+        action, self.action = self.action, None
+        action()
+        # Timer-driven entries bypass the normal event-based autosave.
+        if self.game.mode in ("play", "story"):
+            self.game.drafts.save(self.game)
 
     def event(self, event):
         """Consume modal input, allowing Escape to cancel and a tap to skip the wipe."""
@@ -87,7 +97,19 @@ class LevelEntry:
         c.text(self.title, 380, 348, 20, SUN)
         wrap(c, self.goal, (380, 382, 520, 72), 17, MUTED, 3)
         c.button(CANCEL, "Cancel", self.close)
-        c.button(ENTER, f"{self.verb}   >", self.accept, self.accent, INK)
+        self.draw_play(c)
+
+    def draw_play(self, c):
+        """Draw the triangular Play button with a forgiving hit area."""
+        x, y = c.button_face(ENTER).center
+        y -= 8
+        triangle = ((x - 24, y - 24), (x - 24, y + 24), (x + 25, y))
+        pg.draw.polygon(c.screen, "#061320", [(px, py + 4) for px, py in triangle])
+        pg.draw.polygon(c.screen, self.accent, triangle)
+        if ENTER.collidepoint(pg.mouse.get_pos()):
+            pg.draw.polygon(c.screen, WHITE, triangle, 2)
+        center(c, "Restart" if self.verb == "Restart" else "Play", (x, y + 36), 15, WHITE)
+        c.targets.append((ENTER, self.accept))
 
     def draw_wipe(self, c, phase):
         """Send a spark along a trace as staggered pixel shutters close and reopen."""

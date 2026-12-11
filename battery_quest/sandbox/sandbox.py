@@ -31,7 +31,7 @@ EXAMPLES = {
     "Two-button AND": (
         ["button", "button", "and", "r330", "green"],
         [0, 6, 1, 3, 4],
-        (("A", "X1"), ("B", "Y1"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
+        (("+", "A+"), ("+", "B+"), ("A", "X1"), ("B", "Y1"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
         "Shift-click A and B to hold them down. AND lights the LED only when both are on.",
     ),
     "Voltage divider": (
@@ -59,6 +59,8 @@ EXAMPLES = {
         ["button", "button", "and", "xor", "r330", "r330", "green", "red"],
         [0, 6, 1, 7, 3, 9, 4, 10],
         (
+            ("+", "A+"),
+            ("+", "B+"),
             ("A", "X1"),
             ("B", "Y2"),
             ("X1", "X2"),
@@ -96,6 +98,7 @@ def new_build(example, ink):
         ids.append(next_id(keys[:i], ids, key))
     level = make_level(keys, ids)
     pins = pin_holes(level, slots)
+    pairs = (*pairs, *((rail, pin) for m in level.modules if m.ground for pin, rail in m.supply))
     # Keep supply jumpers local so they don't cross the other wires.
     pins["+"] = hole(0, 6, TOP_PLUS)
     pins["-"] = hole(0, 24, TOP_MINUS)
@@ -115,6 +118,7 @@ class Sandbox(BoardEditor):
         """Restore the autosave or start blank while protecting an unreadable save."""
         super().__init__()
         self.c, self.path, self.leave = canvas, path, leave
+        self.back_label = "< Map"
         self.mode = "play"
         self.time = 0
         self.recent_path = path.with_name("sandbox-recent.json")
@@ -168,13 +172,13 @@ class Sandbox(BoardEditor):
         self.switch_open = state["switch_open"]
         self.update()
 
-    def autosave(self):
-        """Save changed builds outside playback, backing up unreadable originals first."""
-        if self.mode == "flow":
-            return
+    def autosave(self, *, force=False):
+        """Save changed builds, with playback writes reserved for an explicit quit save."""
+        if self.mode == "flow" and not force:
+            return False
         state = self.snapshot()
         if self.saved == state and (self.needs_backup or not self.save_error):
-            return
+            return True
         try:
             if self.needs_backup:
                 sandbox_save.backup(self.path)
@@ -184,6 +188,8 @@ class Sandbox(BoardEditor):
             self.save_error = ""
         except OSError:
             self.save_error = "Your changes aren't saved. Retry before closing the game."
+            return False
+        return True
 
     def record(self, *, replacement=False):
         """Save the pre-edit state for undo and invalidate the redo stack."""
@@ -353,6 +359,7 @@ class Sandbox(BoardEditor):
             if board.on_page(self.slots[i], self.page)
             and key != self.pending
             and CATALOG[key].pins == CATALOG[self.pending].pins
+            and (self.vertical_placement is None or board.is_vertical(self.slots[i]) == self.vertical_placement)
         ]
 
     def relocate(self, slot):
@@ -601,7 +608,9 @@ class Sandbox(BoardEditor):
             self.message = closed.error
             self.indicate(closed.fault_hole, "Check this connection before closing the switch.")
             return True
-        if not closed.error and any("S1" in pair for pair in trace(closed).parts):
+        if not closed.error and (
+            self.circuit.error or any("S1" in pair for pair in trace(closed).parts)
+        ):
             self.message = "The open switch breaks the path. Close it on the board and run again."
             return True
         return False
@@ -627,7 +636,7 @@ class Sandbox(BoardEditor):
                 (
                     j
                     for j, part in enumerate(self.level.modules)
-                    if any(self.pins[p] == contact for p in part.pins)
+                    if any(self.pins[p] == contact for p in part.terminals)
                 ),
                 None,
             )
@@ -712,10 +721,10 @@ class Sandbox(BoardEditor):
         flowing = self.mode == "flow"
         c.button(
             (18, 16, 98, 40),
-            "< Map" if not flowing else "Stop",
+            self.back_label if not flowing else "Stop",
             self.exit if not flowing else self.stop_check,
         )
-        c.text("SANDBOX", 136, 13, 21, SUN, True)
+        c.text("LOGIC BOARD" if self.back_label == "< Sandbox" else "SANDBOX", 136, 13, 16, SUN, True)
         status, color = ("Free play", FOAM) if self.empty else ("Autosaved", MINT)
         if self.save_error:
             status, color = "Unsaved", RED
@@ -792,7 +801,7 @@ class Sandbox(BoardEditor):
             c.box((18, 625, 905, 90), SEA, EDGE)
             center(
                 c,
-                "Gold shows current or a high signal. Cyan shows low. Orange shows resistor heat.",
+                "Gold shows current or logic 1. Logic 0 stays still. Orange shows resistor heat.",
                 (470, 656),
                 17,
                 SUN,
@@ -858,9 +867,9 @@ class Sandbox(BoardEditor):
                 point_out(c, location, self.time - since, self.view.cursor, face_right=face_right)
         if playing and self.drag and self.moving is not None and self.pointer != self.drag and not snapped:
             image = (
-                pixel_part(CATALOG[self.pending], scale=2)
+                pixel_part(CATALOG[self.pending], scale=2, vertical=self.vertical_placement)
                 if self.pending
-                else icon(self, self.level.modules[self.moving], 2)
+                else icon(self, self.level.modules[self.moving], 2, vertical=self.vertical_placement)
             )
             c.screen.blit(image, image.get_rect(center=self.view.cursor))
         if self.mode in ("examples", "reset"):

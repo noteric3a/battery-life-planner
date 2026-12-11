@@ -7,6 +7,7 @@ from math import cos, hypot, pi, sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, MUTED, WHITE, font
+from battery_quest.island.island_map import MAP, SCENERY_SIZE, VIEWPORT, extend_trail, map_target
 from battery_quest.island.island_pulse import YELLOW, pulse
 from battery_quest.island.island_route import ROUTES, display_number, is_lab
 from battery_quest.paths import ASSETS
@@ -14,7 +15,6 @@ from battery_quest.paths import ASSETS
 GUIDE = "Tralalero Tralala"
 SEA, DEEP, EDGE, FOAM = "#113349", "#0b2136", "#376481", "#98dce5"
 SUN = "#ffe094"
-MAP = pg.Rect(0, 70, 946, 714)
 # Stop positions follow each winding trail in play order. Index the resulting
 # map by permanent save key so clicks, labels and draft markers always agree.
 TRAILS = (
@@ -74,8 +74,9 @@ TRAILS = (
 STOPS = {
     level: point
     for route, positions in zip(ROUTES, TRAILS, strict=True)
-    for level, point in zip(route, positions, strict=True)
+    for level, point in zip(route, extend_trail(positions), strict=True)
 }
+FERRY = (138, STOPS[6][1] + 24)
 
 
 def center(c, label, pos, size=16, color=WHITE, bold=False):
@@ -235,22 +236,31 @@ def stars(c, x, y, r, amount):
 
 
 @cache
-def region_image(world):
+def region_image(world, size=MAP.size):
     """Prepare the map background for a particular world."""
     asset = ("island.png", "berry-forest.png", "clockwork-theatre.png")[world]
-    image = pixel_scenery(pg.image.load(ASSETS / asset).convert(), MAP.size)
+    source = pg.image.load(ASSETS / asset).convert()
+    if size != MAP.size:
+        # Keep the shapes of landmarks when cropping the taller trail backdrop.
+        crop = source.get_rect()
+        crop.width = min(crop.width, round(crop.height * size[0] / size[1]))
+        crop.centerx = source.get_width() // 2
+        source = source.subsurface(crop)
+    image = pixel_scenery(source, size)
     if world:
         # Keep the trail and unearned stars readable on the brighter new maps.
         image.fill("#abc3be" if world == 1 else "#c8bdd8", special_flags=pg.BLEND_RGB_MULT)
     return image
 
 
-def trail(c, lessons, route, unlocked, best, focus, t, world):
+def trail(c, lessons, view, unlocked, best, focus, t, world):
     """Connect the route stops and draw their progress markers over the island."""
-    c.screen.blit(region_image(world), MAP)
-    for i, k in pairwise(route):
-        x, y = STOPS[i]
-        u, v = STOPS[k]
+    view.backdrop(c.screen, region_image(world, SCENERY_SIZE))
+    for i, k in pairwise(view.stops):
+        x, y = view.point(i)
+        u, v = view.point(k)
+        if min(y, v) > VIEWPORT.bottom or max(y, v) + 12 < VIEWPORT.top:
+            continue
         steps = max(2, round(hypot(u - x, v - y) / 20))
         for j in range(1, steps):
             f = j / steps
@@ -265,8 +275,10 @@ def trail(c, lessons, route, unlocked, best, focus, t, world):
                 continue
             pg.draw.circle(c.screen, DEEP, dot, 5)
             pg.draw.circle(c.screen, SUN if i in best or is_lab(k) else WHITE, dot, 3)
-    for i in route:
-        x, y = STOPS[i]
+    for i in view.stops:
+        x, y = view.point(i)
+        if not VIEWPORT.top - 55 <= y <= VIEWPORT.bottom + 55:
+            continue
         open_level = unlocked(i)
         fill = "#e2732e" if open_level else "#405773"
         if is_lab(i) and open_level:
@@ -296,12 +308,14 @@ def trail(c, lessons, route, unlocked, best, focus, t, world):
         c.screen.blit(img, rect)
 
 
-def ferry(c, action, unlocked, t):
+def ferry(c, view, action, unlocked, t):
     """Show the fork in the route even before the first logic stop is unlocked."""
-    x, y = 138, 521
+    x, y = view.translate(FERRY)
+    dock_x, dock_y = view.point(6)
+    dock_x -= 31
     for j in range(1, 12):
         f = j / 12
-        dot = (round(415 + (x - 415) * f), round(487 + (y - 487) * f + 12 * sin(pi * f)))
+        dot = (round(dock_x + (x - dock_x) * f), round(dock_y + (y - dock_y) * f + 12 * sin(pi * f)))
         pg.draw.circle(c.screen, DEEP, dot, 5)
         pg.draw.circle(c.screen, FOAM, dot, 3)
     deck = y + round(2 * sin(3 * t))
@@ -319,7 +333,7 @@ def ferry(c, action, unlocked, t):
     rect = pg.Rect(x - 89, y + 17, 178, 30)
     c.box(rect, DEEP, FOAM)
     center(c, "Ferry to Logic Grove", rect.center, 15, WHITE)
-    c.targets.append((pg.Rect(rect.x, y - 40, rect.w, 89), action))
+    map_target(c, pg.Rect(rect.x, y - 40, rect.w, 89), action)
 
 
 def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None):
@@ -379,6 +393,15 @@ def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None)
         mid = (left + right) // 2
         start = left + 23 if a == 0 else left
         end = right - 23 if b == len(groups) - 1 else right
+        diagram_phase = phase - (int(a != 0) if twin else a)
+        if len(parts) > 1:
+            # Both branches use the same entry and exit leads. Animate those leads once.
+            for shared, progress in (
+                (((start, y), (start + 26, y)), diagram_phase / 0.12),
+                (((end - 26, y), (end, y)), (diagram_phase - 0.88) / 0.12),
+            ):
+                line(*shared)
+                traces.append((shared, progress, ()))
         for j, m in enumerate(parts):
             row = y + int(132 * (j - (len(parts) - 1) / 2))
             if twin:
@@ -395,9 +418,12 @@ def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None)
                 (end - 26, row if twin and b != 3 else y),
                 (end, row if twin and b != 3 else y),
             )
+            progress = diagram_phase
+            if len(parts) > 1:
+                incoming, outgoing = incoming[1:], outgoing[:-1]
+                progress = (diagram_phase - 0.12) / 0.76
             line(*incoming)
             line(*outgoing)
-            progress = phase - (int(a != 0) if twin else a)
             interior = ()
             if len(parts) > 1 or (twin and not a):
                 junction(start + 26)

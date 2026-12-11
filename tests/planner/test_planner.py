@@ -274,7 +274,7 @@ class GameControls(unittest.TestCase):
                 widget = next(b for b in app.dialogs.actions if b.text == caption)
                 app.event(pg.event.Event(gui.UI_BUTTON_PRESSED, ui_element=widget))
 
-            click(306, 387)  # Create a fresh design
+            click(640, 581)  # Open a fresh Sandbox
             click(1122, 224)  # Boards
             click(1188, 333)  # Try Pico
             click(1045, 224)  # All

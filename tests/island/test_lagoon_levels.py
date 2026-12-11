@@ -3,18 +3,20 @@
 import unittest
 
 from battery_quest.island.island_circuit import Circuit, pin_holes
+from battery_quest.island.island_labs import ALL_LEVELS
+from battery_quest.island.island_levels import with_gates
 from battery_quest.island.lagoon_levels import LEVELS, STORIES, TOPICS, TRIALS
 
 BUILDS = {
     26: "A L, K R1, R2 -",
-    27: "A O1, B O2, O L, K R1, R2 -",
-    28: "A X1, B X2, X L, K R1, R2 -",
-    29: "A P1, B P2, P L, K R1, R2 -",
-    30: "A O1, B O2, O L, K R1, R2 -",
-    31: "A N1, N F1, F L, K R1, R2 -",
+    27: "A O1, B O2, O P1, C P2, P L, K R1, R2 -",
+    28: "A X1, B X2, X O1, C O2, O L, K R1, R2 -",
+    29: "A P1, B P2, P L N1, K R1, R2 -, N L1, K1 U1, U2 -",
+    30: "A O1, B O2, O P1, C P2, P L, K R1, R2 -",
+    31: "A N1, N L F1, F L1, K R1, R2 -, K1 U1, U2 -",
     32: "A O1, B O2, O N1, N L, K R1, R2 -",
     33: "B N1, A P1, N P2, P L, K R1, R2 -",
-    34: "A X1, B X2, X N1, N L, K R1, R2 -",
+    34: "A X1, B X2, X N1, N P1, C P2, P L, K R1, R2 -",
     35: "A L1 N1, N L0, K0 R1, R2 -, K1 U1, U2 -",
     36: "A P1 T1, B N1 T2, N P2, P L0, T L1, K0 R1, R2 -, K1 U1, U2 -",
     37: "A P1 O1, B P2 O2, C T1, O T2, P H1, T H2, H L, K R1, R2 -",
@@ -24,14 +26,14 @@ BUILDS = {
 # B and C form the first pair here, with A deciding a split vote.
 ALTERNATES = {
     26: "A R2, R1 L, K -",
-    27: "B O1, A O2, O R2, R1 L, K -",
-    28: "B X1, A X2, X R2, R1 L, K -",
-    29: "B P1, A P2, P R2, R1 L, K -",
-    30: "B O1, A O2, O R2, R1 L, K -",
-    31: "A F1, F N1, N R2, R1 L, K -",
+    27: "B O1, A O2, O P2, C P1, P R2, R1 L, K -",
+    28: "B X1, A X2, X O2, C O1, O R2, R1 L, K -",
+    29: "B P1, A P2, P R2 N1, R1 L, N U2, U1 L1, K K1 -",
+    30: "B O1, A O2, O P2, C P1, P R2, R1 L, K -",
+    31: "A F1, F R2 N1, R1 L, N U2, U1 L1, K K1 -",
     32: "B O1, A O2, O N1, N R2, R1 L, K -",
     33: "B N1, N P1, A P2, P R2, R1 L, K -",
-    34: "B X1, A X2, X N1, N R2, R1 L, K -",
+    34: "B X1, A X2, X N1, N P2, C P1, P R2, R1 L, K -",
     35: "A U2 N1, U1 L1, N R1, R2 L0, K0 K1 -",
     36: "A P2 T2, B N1 P1, N T1, T R1, R2 L0, P U1, U2 L1, K0 K1 -",
     37: "B P1 O1, C P2 O2, A T1, O T2, P H1, T H2, H R2, R1 L, K -",
@@ -87,3 +89,23 @@ class LagoonChecks(unittest.TestCase):
                     self.assertTrue(Circuit(level, pins, [w for w in trial if w != wire]).error)
                 bypassed = Circuit(level, pins, trial + [(pins["R1"], pins["R2"])])
                 self.assertTrue(bypassed.bare_leds)
+
+    def test_crew_vote_accepts_every_pair_wired_with_five_user_selected_gates(self):
+        """Compare a reference majority network and the expanded three-pair network."""
+        from tests.island.test_island import build
+
+        level = ALL_LEVELS[37]
+        pins = pin_holes(level, range(len(level.modules)))
+        reference = Circuit(level, pins, build(pins, BUILDS[37]))
+        expanded = with_gates(level, ("AND", "AND", "AND", "OR", "OR"))
+        slots = [None if m.op and i < len(level.modules) else i for i, m in enumerate(expanded.modules)]
+        pins = pin_holes(expanded, slots)
+        plan = (
+            "A G1a G2a, B G1b G3a, C G2b G3b, G1 G4a, G2 G4b, "
+            "G4 G5a, G3 G5b, G5 L, K R1, R2 -"
+        )
+        circuit = Circuit(expanded, pins, build(pins, plan))
+        self.assertFalse(reference.error, reference.error)
+        self.assertFalse(circuit.error, circuit.error)
+        self.assertEqual([row.actual for row in circuit.rows], [row.actual for row in reference.rows])
+        self.assertGreater(len(circuit.wires), len(reference.wires))

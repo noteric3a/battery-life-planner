@@ -20,7 +20,7 @@ TEXT_BOX = pg.Rect(351, 648, 810, 55)
 
 
 class HintVisit:
-    """Keep the exact view that was on screen when the player requested help."""
+    """Keep the board or bench visible while a guide speaks."""
 
     def __init__(self, c, guide, title, lines):
         """Keep camera position, probe readings and unfinished wires visible behind the guide."""
@@ -118,11 +118,14 @@ class HintVisit:
         progress = self.age / ENTER if self.entering else 1
         if exiting:
             progress = max(0, 1 - self.leaving / LEAVE)
-        self.shade.set_alpha(round(73 * min(1, progress * 1.7)))
+        triple = self.guide == triple_t.NAME
+        opacity = 145 if triple else 73
+        self.shade.set_alpha(round(opacity * min(1, progress * 1.7)))
         c.screen.blit(self.shade, (0, 0))
         self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
         c.screen.blit(self.floor, (0, 604))
-        distance = round(GUIDE_SLOT.right * progress)
+        # Bring Triple T's narrower silhouette closer to the end of the speech bubble.
+        distance = round((GUIDE_SLOT.right + 52 if triple else GUIDE_SLOT.right) * progress)
         x = distance - GUIDE_SLOT.width // 2
         t = 0 if c.reduced_motion else self.age
         talking = (

@@ -132,7 +132,8 @@ class CoveGuideChecks(unittest.TestCase):
         click(1140, 50)
         click(1080, 484)
         pages = g.hint_visit.lines
-        self.assertEqual(len(pages), 4)
+        self.assertEqual(len(pages), 5)
+        self.assertEqual(pages[0], "Connect PWR and each gate + to red. Connect each gate − to blue.")
         for i in range(len(pages)):
             self.assertEqual(g.hint_visit.page, i)
             click(1118, 720)

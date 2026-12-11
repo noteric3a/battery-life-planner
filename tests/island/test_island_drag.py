@@ -57,8 +57,9 @@ class IslandDragTests(unittest.TestCase):
 
     def divider(self):
         """Prepare a sandbox voltage divider with probes for checking drag recovery."""
-        self.game.best[5] = 1
         self.game.open_sandbox()
+        self.press((206, 132))
+        self.release((206, 132))
         self.press((800, 109))
         self.release((800, 109))
         sandbox = self.game.sandbox

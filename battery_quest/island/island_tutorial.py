@@ -83,7 +83,7 @@ class DockGuide:
             why = "Adding a board is an edit too. The parts on your other boards stay in place."
         elif self.g.installing or None in slots:
             action = "put the part back where it was" if redo else "lift the last part"
-            why = "Undo lifts the last part you placed. Redo returns it to the same holes."
+            why = "I use Undo to lift the last part. With Redo I can put it right back in the same holes."
         else:
             action = "repeat the move" if redo else "move the part back to its old holes"
             why = "You can try a new layout and undo the move if you prefer the old one."
@@ -140,9 +140,9 @@ class DockGuide:
         part = g.level.modules[i]
         name = "red LED" if part.led else "330 Ω resistor"
         why = (
-            "An LED makes light. Current enters at A (anode) and leaves at K (cathode). Direction matters!"
+            "I check the legs first. Current enters my LED at A (anode) and leaves at K (cathode)."
             if part.led
-            else "The colored bands tell us this resistor is 330 ohms. It limits current to protect the LED. Either end can go first."
+            else "I read 330 Ω from these bands. I use it to limit current and protect the LED. Either end can go first."
         )
         number = 2 - g.slots.count(None) + int(g.slots[i] is None)
         if g.moving is None:
@@ -193,7 +193,7 @@ class DockGuide:
                 5,
                 "Edit a wire",
                 "Choose a color below the board to recolor this wire. Click the empty board edge to deselect it.",
-                "Color helps you follow the path. It never changes which holes connect.",
+                "I color my wires to trace a route. Each wire still joins the same two holes.",
                 "Right-click a wire to remove it. If it overlaps a hole, Shift-click the wire and press Delete.",
                 pg.Rect(384, 627, 339, 30),
             )
@@ -202,7 +202,7 @@ class DockGuide:
                 6,
                 "Light on!",
                 "Choose Check circuit to watch current flow and unlock level 1.",
-                "You made a loop. Follow the glow through the resistor and LED, then back to the blue rail.",
+                "I can see a whole loop! Follow the glow past the resistor and LED, then back to the blue rail.",
                 "Checking is free. If you used extra wires, you can finish or keep editing.",
                 pg.Rect(940, 649, 322, 48),
             )
@@ -218,7 +218,7 @@ class DockGuide:
                 (
                     f"{pin} and {shared[1]} share a strip. The metal clip already joins them, so skip that wire."
                     if shared
-                    else "One clip joins five holes. The center gap separates the top and bottom clips."
+                    else "I count five holes on one clip. The center gap separates the clips on either side."
                 ),
                 "Wire to a round pin or an exposed hole on the same strip.",
                 pin=pin,

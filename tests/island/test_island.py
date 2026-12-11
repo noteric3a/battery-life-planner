@@ -42,8 +42,19 @@ BUILDS = (
 )
 
 
-def build(pins, plan, alternate=False):
+def build(pins, plan, alternate=False, *, power_buttons=True, power_gates=True):
     """Turn named connection groups into jumper pairs for a reference solution."""
+    named = plan.replace(",", " ").split()
+    gate_returns = {p for p in pins if p != "-" and p.endswith("-") and p[:-1] + "+" in pins}
+    gate_supplies = {p[:-1] + "+" for p in gate_returns}
+    extras = []
+    if power_buttons:
+        buttons = [p for p in pins if p == "PWR" or (len(p) == 2 and p.endswith("+"))]
+        extras.extend(f"+ {p}" for p in buttons if p not in named and p not in gate_supplies)
+    if power_gates:
+        gates = gate_supplies | gate_returns
+        extras.extend(f"{p[-1]} {p}" for p in pins if p not in named and p in gates)
+    plan = ", ".join([plan, *extras])
     wires = []
     for group in plan.split(","):
         ends = [pins[p] for p in group.split()]
@@ -63,6 +74,7 @@ class IslandChecks(unittest.TestCase):
         for i, (lesson, plan) in enumerate(zip(LESSONS, BUILDS, strict=True)):
             with self.subTest(level=i):
                 pins = pin_holes(lesson, range(len(lesson.modules)))
+                program = "Invert" if lesson.programmable else "Copy"
                 self.assertEqual(len(pins), len(lesson.pins))
                 self.assertEqual(len(set(map(strip, pins.values()))), len(pins))
                 self.assertTrue(Circuit(lesson, pins, []).error)
@@ -72,13 +84,13 @@ class IslandChecks(unittest.TestCase):
                 self.assertNotEqual(wires, build(pins, plan, True))
                 for alternate in (False, True):
                     trial = build(pins, plan, alternate)
-                    self.assertFalse(Circuit(lesson, pins, trial).error)
+                    self.assertFalse(Circuit(lesson, pins, trial, program=program).error)
                     for w in trial:
-                        self.assertTrue(Circuit(lesson, pins, [x for x in trial if x != w]).error)
+                        self.assertTrue(Circuit(lesson, pins, [x for x in trial if x != w], program=program).error)
                 self.assertTrue(Circuit(lesson, pins, wires + [(pins["+"], pins["-"])]).error)
                 a, b = wires.pop()
                 bridge = hole(4, 21, 7)
-                self.assertFalse(Circuit(lesson, pins, wires + [(a, bridge), (b, bridge)]).error)
+                self.assertFalse(Circuit(lesson, pins, wires + [(a, bridge), (b, bridge)], program=program).error)
                 if lesson.networks:
                     for groups in lesson.networks:
                         self.assertEqual(
@@ -90,15 +102,57 @@ class IslandChecks(unittest.TestCase):
                     for m in lesson.modules:
                         if m.op in ("AND", "XOR", "OR", "NAND", "NOR"):
                             a, b = m.pins[:2]
-                            swap = plan.replace(a, "@").replace(b, a).replace("@", b)
-                            self.assertFalse(Circuit(lesson, pins, build(pins, swap)).error)
+                            names = {a: b, b: a}
+                            swap = ", ".join(
+                                " ".join(names.get(pin, pin) for pin in group.split()) for group in plan.split(",")
+                            )
+                            self.assertFalse(Circuit(lesson, pins, build(pins, swap), program=program).error)
 
     def test_bad_function_and_short(self):
         """Distinguish an incorrect logic function from two outputs shorted together."""
         pins = pin_holes(LESSONS[16], range(4))
         wrong = build(pins, "+ V, - G, B I, A J, E L, K R1, R2 -")
-        self.assertIn("target", Circuit(LESSONS[16], pins, wrong).error)
+        wrong_circuit = Circuit(LESSONS[16], pins, wrong)
+        self.assertEqual(wrong_circuit.logic_feedback.result, "Lamp L was on (1). It should have been off (0).")
         self.assertIn("outputs", Circuit(LESSONS[16], pins, wrong + [(pins["A"], pins["B"])]).error)
+
+    def test_button_bank_needs_five_volts_on_its_shared_power_pin(self):
+        """Require an actual rail connection before either button can send a bit."""
+        level = LESSONS[8]
+        pins = pin_holes(level, range(len(level.modules)))
+        wires = build(pins, BUILDS[8], power_buttons=False)
+        for leads in (wires, [*wires, (pins["-"], pins["PWR"])]):
+            with self.subTest(leads=leads):
+                circuit = Circuit(level, pins, leads)
+                self.assertIn("Connect PWR", circuit.error)
+                self.assertEqual(circuit.fault_hole, pins["PWR"])
+                self.assertTrue(all(not ({"A", "B"} & row.levels.keys()) for row in circuit.rows))
+                self.assertFalse(any(row.lit for row in circuit.rows))
+        # Any socket on the supply pin's strip can feed the button bank.
+        _, page, column, _ = pins["PWR"]
+        circuit = Circuit(level, pins, [*wires, (pins["+"], hole(page, column, 0))])
+        self.assertFalse(circuit.error)
+        self.assertEqual([row.actual for row in circuit.rows], ["0", "0", "0", "1"])
+
+    def test_gate_has_no_output_until_both_supply_pins_use_the_correct_rails(self):
+        """Test the signal without supply, with either lead missing, and with reversed rails."""
+        lesson = LESSONS[7]
+        pins = pin_holes(lesson, range(len(lesson.modules)))
+        signal = build(pins, BUILDS[7], power_gates=False)
+        supply = (pins["+"], pins["N+"])
+        ground = (pins["-"], pins["N-"])
+        reversed_leads = [(pins["-"], pins["N+"]), (pins["+"], pins["N-"])]
+        for leads, missing in (([], "N+"), ([supply], "N-"), ([ground], "N+"), (reversed_leads, "N+")):
+            with self.subTest(leads=leads):
+                circuit = Circuit(lesson, pins, [*signal, *leads])
+                self.assertIn(f"Connect {missing}", circuit.error)
+                self.assertEqual(circuit.fault_hole, pins[missing])
+                self.assertEqual([row.actual for row in circuit.rows], ["?", "?"])
+                self.assertTrue(all("N" not in row.levels for row in circuit.rows))
+                self.assertFalse(any(row.lit for row in circuit.rows))
+        circuit = Circuit(lesson, pins, [*signal, supply, ground])
+        self.assertFalse(circuit.error)
+        self.assertEqual([row.actual for row in circuit.rows], ["1", "0"])
 
     def test_logic_loop_points_inside_feedback_instead_of_at_a_downstream_gate(self):
         """Trace a cycle back to its feedback pair even when another gate receives it."""
@@ -122,9 +176,9 @@ class IslandChecks(unittest.TestCase):
         lesson = LESSONS[8]
         pins = pin_holes(lesson, (13, 0, 7, 3))
         for plan, unused, row in (
-            ("A P1 P2", "B", "A=1, B=0"),
-            ("B P1 P2", "A", "A=0, B=1"),
-            ("A P1, + P2", "B", "A=1, B=0"),
+            ("A P1 P2", "B", "Tested A on (1), B off (0)."),
+            ("B P1 P2", "A", "Tested A off (0), B on (1)."),
+            ("A P1, + P2", "B", "Tested A on (1), B off (0)."),
         ):
             with self.subTest(plan=plan):
                 wires = build(pins, plan + ", P L, K R1, R2 -", alternate=True)
@@ -132,7 +186,7 @@ class IslandChecks(unittest.TestCase):
                 self.assertEqual(circuit.fault_hole, pins[unused])
                 self.assertIn(f"{unused} is unused", circuit.error)
                 self.assertIn(row, circuit.error)
-                self.assertIn("L=1 (target 0)", circuit.error)
+                self.assertIn("Lamp L was on (1). It should have been off (0).", circuit.error)
                 self.assertEqual("P1 and P2" in circuit.error, "+" not in plan)
 
     def test_equivalent_circuits_and_bypass(self):

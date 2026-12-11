@@ -40,32 +40,42 @@ class SharedStripTests(unittest.TestCase):
         """Changing how a valid input reaches a gate preserves the completed trials."""
         level = LESSONS[7]
         pins = pin_holes(level, [(0, 4, 0), (0, 5, 3), (0, 15, 3), (0, 22, 3)])
-        wires = [(pins["N"], pins["L"]), (pins["K"], pins["R1"]), (pins["R2"], pins["-"])]
+        supply = (pins["+"], pins["PWR"])
+        wires = [
+            supply, (pins["+"], pins["N+"]), (pins["-"], pins["N-"]),
+            (pins["N"], pins["L"]), (pins["K"], pins["R1"]), (pins["R2"], pins["-"]),
+        ]
         direct = Circuit(level, pins, wires)
         moved = {**pins, "A": hole(0, 1, 0)}
         wired = Circuit(level, moved, [*wires, (moved["A"], pins["N1"])])
         self.assertFalse(direct.error or wired.error)
         self.assertEqual(experiment_key(direct), experiment_key(wired))
-        self.assertEqual((direct.effective_par, wired.effective_par), (3, 4))
+        self.assertEqual((direct.effective_par, wired.effective_par), (6, 7))
         low = trace(direct, direct.rows[0])
-        self.assertIn((pins["A"], pins["N1"]), low.low)
-        self.assertEqual(low.parts["N1", "N"], 1)
+        self.assertNotIn((pins["A"], pins["N1"]), low.strips)
+        self.assertEqual(low.parts["N+", "N"], 1)
         self.assertEqual(low.leds, {"L": 2})
         high = trace(direct, direct.rows[1])
-        self.assertFalse(high.wires or high.leds)
+        self.assertEqual(set(high.wires), {supply})
+        self.assertIn((pins["A"], pins["N1"]), high.strips)
+        self.assertFalse(high.leds)
         self.assertTrue(high.active)
         self.assertEqual(follow_page(high, 0, 1), 0)
 
-    def test_sandbox_gate_without_jumpers(self):
-        """A strip alone can deliver a button signal to a powered trainer gate."""
+    def test_sandbox_gate_without_signal_jumpers(self):
+        """A strip carries the control signal between parts on the second board."""
         level = make_level(["button", "not"])
         pins = pin_holes(level, [(1, 4, 0), (1, 5, 3)])
-        circuit = SandboxCircuit(level, pins, [])
-        flow = trace(circuit)
+        gate_supply = (pins["+"], pins["O1+"])
+        wires = [gate_supply, (pins["-"], pins["O1-"]), (pins["+"], pins["A+"])]
+        circuit = SandboxCircuit(level, pins, wires)
+        self.assertFalse(trace(circuit).strips)
+        pressed = SandboxCircuit(level, pins, wires, bits={"A": 1})
+        flow = trace(pressed)
         self.assertTrue(flow.active)
-        self.assertFalse(flow.wires)
-        self.assertEqual(flow.strips, {(pins["A"], pins["X1"]): 0})
-        self.assertEqual(follow_page(flow, 0, 0), 1)
+        self.assertEqual(set(flow.wires), {(pins["+"], pins["A+"])})
+        self.assertEqual(flow.strips, {(pins["A"], pins["X1"]): 1})
+        self.assertEqual(follow_page(flow, 0.8, 0), 1)
 
     def test_conflicting_placement_before_jumper(self):
         """Point at co-located pins when no removable lead caused the conflict."""
@@ -79,9 +89,15 @@ class SharedStripTests(unittest.TestCase):
 
     def test_switch_between_two_shared_strips(self):
         """Cross the closed switch in sequence and stop the trace when it opens."""
-        level = make_level(["button", "switch", "not"])
-        pins = pin_holes(level, [(1, 4, 0), (1, 5, 3), (1, 7, 0)])
-        closed = trace(SandboxCircuit(level, pins, []))
-        self.assertEqual(closed.parts, {("S1", "S2"): 1, ("X1", "O1"): 2})
-        self.assertEqual(closed.stages, 2)
-        self.assertFalse(trace(SandboxCircuit(level, pins, [], switch_open=True)).active)
+        level = make_level(["button", "switch", "or"])
+        pins = pin_holes(level, [(1, 4, 0), (1, 5, 3), (1, 8, 0)])
+        wires = [
+            (pins["+"], pins["A+"]), (pins["+"], pins["O1+"]),
+            (pins["-"], pins["O1-"]), (pins["-"], pins["Y1"]),
+        ]
+        closed = trace(SandboxCircuit(level, pins, wires, bits={"A": 1}))
+        self.assertEqual(closed.parts, {("A+", "A"): 1, ("S1", "S2"): 2, ("O1+", "O1"): 3})
+        self.assertEqual(closed.stages, 3)
+        opened = trace(SandboxCircuit(level, pins, wires, switch_open=True, bits={"A": 1}))
+        self.assertEqual(opened.parts, {("A+", "A"): 1})
+        self.assertFalse(opened.strips)

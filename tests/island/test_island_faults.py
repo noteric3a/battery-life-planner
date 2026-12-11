@@ -97,7 +97,7 @@ class FaultTargets(unittest.TestCase):
             (9, "B O1, A O2, O T1, C T2, + L, K R1, R2 -", "L", "tied to +"),
             (9, "B O1, A O2, O T1, C T2, + R2, R1 L, K -", "R2", "tied to +"),
             (9, "B O1, A O2, O T1, C T2, A L, K R1, R2 -", "T", "bypassed"),
-            (18, "A N1, N D0, A R1, R2 L, K -", "R1", "from A to R1"),
+            (18, "A N1, N D0, A R1, R2 L, K -", "A", "A drives lamp L"),
         ):
             level = ALL_LEVELS[n]
             pins = pin_holes(level, [i * 13 for i in range(len(level.modules))])
@@ -110,9 +110,9 @@ class FaultTargets(unittest.TestCase):
     def test_follow_a_failing_row_to_an_input_without_rewriting_the_truth_table(self):
         """Trace a bad output to its input while retaining the observed failing case."""
         for n, plan, pin, note in (
-            (13, BUILDS[13].replace("A X1 P1", "A P1, + X1"), "X1", "from + to X1"),
+            (13, BUILDS[13].replace("A X1 P1", "A P1, + X1"), "X1", "Check input X1. It currently gets its signal from +5 V."),
             (13, BUILDS[13].replace("A X1 P1", "A P1, B X1"), "X1", "X1 and X2 share"),
-            (14, BUILDS[14].replace("C N1 T1", "C N1, - T1"), "T1", "from - to T1"),
+            (14, BUILDS[14].replace("C N1 T1", "C N1, - T1"), "T1", "Check input T1. It currently gets its signal from ground."),
             (20, BUILDS[20].replace("A I", "P I"), "I", "Disconnect P from I"),
             (20, BUILDS[20].replace("B J", "Y J"), "J", "Disconnect Y from J"),
         ):
@@ -176,9 +176,11 @@ class FaultTargets(unittest.TestCase):
                     self.assertEqual(circuit.fault_hole, pins["I"])
                     self.assertIn("MCU inputs swapped", circuit.error)
                     self.assertIn("A to I and B to J", circuit.error)
-                    self.assertIn("A=0, B=1", circuit.error)
-                    failed = "D0" if index == 20 else "L"
-                    self.assertIn(f"{failed}=1 (target 0)", circuit.error)
+                    self.assertIn("Tested A off (0), B on (1)", circuit.error)
+                    result = "D0 was high (1). It should have been low (0)." if index == 20 else (
+                        "Lamp L was on (1). It should have been off (0)."
+                    )
+                    self.assertEqual(circuit.logic_feedback.result, result)
 
     def test_wrong_half_adder_output_names_the_failing_bit_and_inputs(self):
         """Report the offending half-adder bit and the input combination that exposes it."""
@@ -186,20 +188,21 @@ class FaultTargets(unittest.TestCase):
         pins = pin_holes(level, range(len(level.modules)))
         swapped = "A X1 P1, B X2 P2, X L1, P L0, K0 R1, R2 -, K1 U1, U2 -"
         circuit = Circuit(level, pins, build(pins, swapped))
-        self.assertIn("A=0, B=1", circuit.error)
-        self.assertIn("L1 reads 1", circuit.error)
-        self.assertIn("target is 0", circuit.error)
-        self.assertEqual(circuit.fault_hole, pins["L1"])
+        self.assertIn("Tested A off (0), B on (1)", circuit.error)
+        self.assertEqual(circuit.logic_feedback.result, "Lamp L1 was on (1). It should have been off (0).")
+        self.assertIn("The XOR output X drives lamp L1.", circuit.error)
+        self.assertEqual(circuit.fault_hole, pins["X"])
 
     def test_open_path_and_repairs(self):
         """Locate the open net after removing a lead from a working build or repair."""
         for index, level in enumerate(ALL_LEVELS):
             pins = pin_holes(level, range(len(level.modules)))
             wires = build(pins, BUILDS[index], alternate=True)
-            self.assertIsNone(Circuit(level, pins, wires).fault_hole)
+            program = "Invert" if level.programmable else "Copy"
+            self.assertIsNone(Circuit(level, pins, wires, program=program).fault_hole)
             for a, b in wires:
                 with self.subTest(level=index, missing=(a, b)):
-                    circuit = Circuit(level, pins, [w for w in wires if w != (a, b)])
+                    circuit = Circuit(level, pins, [w for w in wires if w != (a, b)], program=program)
                     self.assertIn(circuit.fault_hole, pins.values())
                     self.assertIn(circuit.net(circuit.fault_hole), (circuit.net(a), circuit.net(b)))
 

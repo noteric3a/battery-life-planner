@@ -1,4 +1,4 @@
-"""Home, component library, tutorial and rail supply controls."""
+"""Component library, tutorial and rail supply controls."""
 
 import textwrap
 import webbrowser
@@ -13,42 +13,23 @@ from battery_quest.common.logic import OPERATIONS, channels
 from battery_quest.common.wiring import (
     BATTERIES,
     BOARDS,
+    IC_ART,
     LOGIC,
     LOWER_PLUS,
     MODULES,
     TOP_PLUS,
     Feed,
     Wiring,
+    art_of,
     pin_end,
     pins,
 )
 from battery_quest.planner.battery_packs import pack_name
-from battery_quest.workbench.battery_view import draw_pack
 from battery_quest.workbench.bench_view import BAND_COLORS, component_image, molded_board, resistor_bands
 
 CATALOG_RECT = pg.Rect(24, 178, 211, 357)
 PAGE_SIZE = 6
 CATEGORIES = ("All", "Boards", "Sensors", "LEDs", "Passives", "Modules", "Displays", "Outputs", "Logic")
-
-
-def home(app):
-    """Present the planner, saved project, tutorials and adventure launch options."""
-    c = app.canvas
-    c.box((96, 172, 1088, 464), PANEL, LINE)
-    c.text("Breadboard lab", 154, 236, 31, WHITE, True)
-    c.text("Build a circuit and see how long its battery will last.", 156, 298, 20, MUTED)
-    for i, (caption, callback) in enumerate(
-        (("Create", app.create_board), ("Open previous", app.restore), ("Demo", app.demo))
-    ):
-        c.button(
-            (156, 367 + i * 65, 350, 45),
-            caption,
-            callback,
-            MINT if not i else TILE,
-            INK if not i else WHITE,
-        )
-    draw_pack(c, (730, 207, 320, 372), BATTERIES["Adafruit #328"], "Adafruit #328")
-    c.button((156, 562, 350, 45), "Play breadboard game    >", app.play_island, GOLD, INK)
 
 
 def category(part):
@@ -78,9 +59,10 @@ def part_icon(art, ohms, capacitance_nf, size):
     return pg.transform.smoothscale(sprite, bounds.size)
 
 
-def draw_part_icon(c, part, rect):
+def draw_part_icon(c, part, rect, *, art_hint=""):
     """Center a value-specific part image in the library row."""
-    image = part_icon(part.art, part.ohms, part.capacitance_nf, rect.size)
+    art = getattr(part, "art", "") or art_hint
+    image = part_icon(art, getattr(part, "ohms", 0), getattr(part, "capacitance_nf", 0), rect.size)
     c.screen.blit(image, image.get_rect(center=rect.center))
 
 
@@ -135,7 +117,7 @@ def logic_pinout(app):
     operation = LOGIC[art]["gate"]
     contacts = pins(art)
     c.text(f"{art.upper()}  /  {operation}", 24, 126, 20, WHITE, True)
-    c.button((1097, 115, 158, 36), "<  Workbench", app.back)
+    c.button((1097, 115, 158, 36), "<  Sandbox", app.back)
     c.box((24, 171, 758, 510), PANEL, LINE)
     c.text("DIP-14   ·   Top view", 47, 191, 16, MINT, True)
     c.text("Click a pin to start a jumper.", 48, 225, 16, MUTED)
@@ -341,17 +323,23 @@ def sidebar(app, hover):
     examples = {"Logic": ("Try XOR", app.try_xor), "Boards": ("Try Pico", app.pico_example)}
     if app.category in examples and not app.board and app.board.wiring == Wiring():
         c.button((1141, 321, 100, 28), *examples[app.category], MINT, INK)
-    ref = app.bench.selected
-    if not hover and ref in app.board and app.board[ref].profile:
-        hover = app.board[ref].label, app.board[ref].profile
+    socket = app.board.get(app.bench.selected) if not hover else None
+    selected_art = art_of(socket) if socket else ""
+    if socket and (socket.profile or selected_art in IC_ART):
+        hover = socket.label, socket.profile
     if not hover:
         c.text("Hover over a library part", 1014, 369, 16)
         c.text("to inspect its capabilities.", 1014, 393, 16)
         return
     name, part = hover
-    draw_part_icon(c, part, pg.Rect(1013, 351, 56, 40))
-    c.text(title(name, part), 1078, 362, 15, WHITE, width=168)
-    contacts = pins(part.art)
+    draw_part_icon(c, part, pg.Rect(1013, 351, 56, 40), art_hint=selected_art)
+    c.text(title(name, part) if part else name, 1078, 362, 15, WHITE, width=168)
+    if part is None:
+        c.text("Enter current with Edit load.", 1014, 411, 14, MUTED)
+        c.text("Two virtual power contacts.", 1014, 433, 14, MUTED)
+        return
+    art = selected_art or part.art
+    contacts = pins(art)
     value = f"{part.active_ma:g} mA"
     fraction = min(1, log10(1 + part.active_ma) / 2)
     label = "Active draw"
@@ -364,7 +352,7 @@ def sidebar(app, hover):
             min(1, part.capacitance_nf / 100),
         )
     meter(c, 407, label, value, fraction)
-    meter(c, 452, "Pins", str(len(contacts)), min(1, len(contacts) / 40))
+    meter(c, 452, "Power contacts" if art in IC_ART else "Pins", str(len(contacts)), min(1, len(contacts) / 40))
     if part.art == "resistor":
         bands = resistor_bands(part.ohms)
         if not bands:
@@ -415,7 +403,7 @@ def supplies_screen(app):
     """Show rail connections and controls for the active board's outputs."""
     c, bench = app.canvas, app.bench
     c.text("Power supplies", 24, 125, 20, WHITE, True)
-    c.button((1084, 115, 172, 36), "<  Workbench", app.back)
+    c.button((1084, 115, 172, 36), "<  Sandbox", app.back)
     c.text("Select the rail pair you want to power.", 25, 164, 17, MUTED)
     c.box((24, 209, 710, 482), PANEL, LINE)
     board_selector(app, 51, 232)

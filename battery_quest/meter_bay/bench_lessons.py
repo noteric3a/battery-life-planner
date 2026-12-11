@@ -49,6 +49,7 @@ class Lab:
     rig: Rig
     tasks: tuple[Task, ...]
     question: Question | None = None
+    meter_intro: bool = False
 
 
 def loop(ohms=1000, *, gap="", **kwargs):
@@ -68,292 +69,334 @@ def parallel(r1, r2, gap=""):
     return Rig("ABDE", (("A", "B", r1), ("D", "E", r2)), links, gap)
 
 
+DMM_LESSONS = {
+    "V": (
+        "I’m using a digital multimeter, or DMM. Black stays in COM and red uses V Ω for volts. "
+        "The three dashes mean I still need both tips on the board.",
+        "The power icon at the top switches the circuit supply. Mint means on. "
+        "For V, I leave it on and touch one tip at each end of the part.",
+        "My meter reads red minus black. A reading of 5.00 V puts red 5 V higher. "
+        "−5.00 V puts red 5 V lower. At 0.00 V, the tips read the same voltage.",
+    ),
+    "Ω": (
+        "I switch the circuit supply off before I select Ω. My meter supplies its own test current. "
+        "Red stays in V Ω. I put one tip at each end of the resistor.",
+        "I read resistance in ohms. 1.00 kΩ is 1,000 Ω. OL means the path is open on this bench. "
+        "A real meter can also show OL when the resistance is above its range.",
+    ),
+    "mA": (
+        "I make sure circuit power is off before selecting mA. Black stays in COM. Red uses the mA jack. "
+        "I put one tip on each side of the gap so current flows through my meter.",
+        "I turn the supply on once the tips bridge the gap. 5.00 mA is 0.005 A flowing through that path. "
+        "I switch off again before moving either tip.",
+    ),
+}
+
+
 LABS = (
     Lab(
         "First volts",
-        "Welcome to my rooftop lab! Voltage is the difference between two points. Try V mode with red on + and black on −.",
+        "Meter in V. Red on +, black on −. I read the difference between the two tips. That’s my supply voltage.",
         loop(),
         (
             Task(
                 "V",
                 "+-",
-                "Check the supply. Click a top + hole for red, then a top − hole for black. Log the reading.",
-                "The supply is 5 V. The meter compares the red tip with the black one without breaking the circuit.",
+                "In V mode, click a top + hole for red and a top − hole for black. Read the display, then log it.",
+                "I read 5.00 V. The red tip is 5 V above the black tip. I measured across the rails with the "
+                "circuit still connected.",
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "Backwards",
-        "A minus sign can be useful! A voltmeter always shows red minus black. Flip the tips and see what changes.",
+        "Same two points, two readings. I’ll swap the tips after the first one. The meter takes black away from red.",
         loop(),
         (
             Task(
                 "V",
                 "AB",
                 "Measure A relative to B. Click A for red, then B for black.",
-                "A is 5 V above B. Now we'll keep the same circuit and change only the probes.",
+                "5 V from A to B. I’ll keep the circuit as it is and swap the two tips.",
             ),
             Task(
                 "V",
                 "BA",
                 "Use Swap tips to measure B relative to A.",
-                "The sign flipped to −5 V. The supply hasn't changed. You changed which point counts as zero.",
+                "−5 V this time. Same supply. I moved my reference to the other end, so the sign changed.",
             ),
         ),
     ),
     Lab(
         "Halfway",
-        "Two resistors in a row form a voltage divider. Equal resistors share the voltage equally. How high is the middle point?",
+        "Two equal resistors in series. I’ll keep black on the return and put red at the junction. Half the drop "
+        "should be there.",
         divider(1000, 1000),
         (
             Task(
                 "V",
                 "B-",
                 "Read the midpoint voltage. Put red at B and use the top − rail as your reference.",
-                "B sits 2.50 V above the return rail. Both resistors carry the same current and each drops half the supply.",
+                "2.50 V at B. Same current through both resistors, same drop across each. I get half the 5 V at "
+                "the junction.",
             ),
         ),
     ),
     Lab(
         "Split the drop",
-        "A voltage drop is the change across a part. Walk along the two resistors from + to − and compare their drops.",
+        "Start at +. Work toward −. I’ll put a tip on each end of the first resistor and read the voltage drop.",
         divider(1000, 3000),
         (
             Task(
                 "V",
                 "AB",
                 "Measure the drop across the smaller resistor, from A to B.",
-                "The 1 kΩ part drops 1.25 V. Keep going along the path to measure the other part.",
+                "1.25 V across 1 kΩ. I’ve got the first drop. Move on to the 3 kΩ part.",
             ),
             Task(
                 "V",
                 "BC",
                 "Measure the drop across the larger resistor, from B to C.",
-                "The 3 kΩ part drops 3.75 V. Three times the resistance gives three times the drop. Together the drops add to 5 V.",
+                "3.75 V across 3 kΩ. Three times the resistance, three times the drop at this current. I add "
+                "them and get 5 V.",
             ),
         ),
     ),
     Lab(
         "Sensor check",
-        "A new divider powers a sensor. Check the input and the tap at B. Which resistor takes the bigger share?",
+        "I need the voltage at B for a sensor. Full supply first. Keep black on the return and move red to B for "
+        "the second reading.",
         divider(3000, 1000, hidden=True),
         (
             Task(
                 "V",
                 "A-",
                 "Measure the input at A relative to the return rail.",
-                "You measured 5 V across the whole pair. B is the tap between them.",
+                "5 V across the pair. That’s my starting number. Move red to the tap and read again.",
             ),
             Task(
                 "V",
                 "B-",
                 "Now read the sensor tap at B relative to the same return.",
-                "The tap is 1.25 V above the return. Subtract this from the input to find the drop before the tap.",
+                "1.25 V from B to the return. I subtract that from 5 V to get the drop across the first resistor.",
             ),
         ),
         Question(
             "Which part drops more voltage?",
             ("A to B", "B to C", "Equal drops"),
             0,
-            "B to C drops 1.25 V. What is left of 5 V for A to B?",
+            "I have 1.25 V from B to C. Take it away from 5 V and you have the drop from A to B.",
         ),
     ),
     Lab(
         "Power down",
-        "Resistance limits current. An ohmmeter supplies its own test current, so switch the bench off first. Here OFF disconnects both supply leads.",
+        "Power off. Then Ω. I let the meter supply its own test current. OFF disconnects both supply leads on "
+        "this bench.",
         loop(),
         (
             Task(
                 "Ω",
                 "AB",
-                "Turn power off, select Ω and measure the resistor between A and B. Either tip can go first.",
-                "1.00 kΩ means 1,000 ohms. A plain resistor reads the same in either direction.",
+                "With the supply off, select Ω and put the tips at A and B in either order.",
+                "1.00 kΩ. That’s 1,000 Ω. I can swap the tips on this resistor and the number stays put.",
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "In a row",
-        "Current has just one path through these two parts. In series, their resistances add. Check one part and then the whole chain.",
+        "Two resistors in a line. I need two readings. Take the second resistor by itself, then measure the "
+        "whole chain.",
         divider(1000, 2200),
         (
             Task(
                 "Ω",
                 "BC",
                 "With power off, measure the resistance of the second part alone.",
-                "B to C measures 2.20 kΩ. The first resistor leads to a dead end with the supply disconnected.",
+                "2.20 kΩ from B to C. With power disconnected, I hit a dead end through the other resistor.",
             ),
             Task(
                 "Ω",
                 "AC",
                 "Now span both resistors in series and log their combined resistance.",
-                "The pair measures 3.20 kΩ. Current must pass through both, so the resistances add.",
+                "3.20 kΩ end to end. I add both resistances because the test current goes through both parts.",
             ),
         ),
     ),
     Lab(
         "Two paths",
-        "Both ends of these resistors are joined in pairs. Current has two parallel paths. Does that make it easier or harder to get through?",
+        "Both ends tied together. I have two paths for the meter’s test current. Put the tips across the top one "
+        "and read Ω.",
         parallel(1000, 1000),
         (
             Task(
                 "Ω",
                 "AB",
                 "Disconnect power. Measure the resistance across the two parallel branches.",
-                "The pair reads 500 Ω, half of 1 kΩ. Even with both probes on the top part, the meter sees both paths.",
+                "500 Ω. Half of 1 kΩ. I put my tips on the top part and the meter reached both paths.",
             ),
         ),
     ),
     Lab(
         "The fork",
-        "A single resistor leads into a fork. Measure the parallel section first, then include the resistor before it.",
+        "One resistor before the split. I’ll read across the parallel pair first, then move one tip to include "
+        "that first part.",
         Rig("ABCEF", (("A", "B", 1000), ("B", "C", 2000), ("E", "F", 2000)), ("+A", "C-", "BE", "CF")),
         (
             Task(
                 "Ω",
                 "BC",
                 "Measure just the parallel section of the unpowered network.",
-                "Two 2 kΩ branches in parallel act like one 1 kΩ resistor.",
+                "1 kΩ across the pair. I get that from two 2 kΩ paths in parallel.",
             ),
             Task(
                 "Ω",
                 "AC",
                 "Find the total resistance from the start of the path to its return.",
-                "The first 1 kΩ plus the fork's 1 kΩ gives 2 kΩ in all.",
+                "2 kΩ end to end. I add the first 1 kΩ to the pair’s combined 1 kΩ.",
             ),
         ),
     ),
     Lab(
         "Lost label",
-        "The last resistor lost its label. Check the entire series path, then use your meter to identify the missing part.",
+        "One label’s rubbed off. I know the first resistor. Read the full chain, and I can get the missing value "
+        "by subtraction.",
         divider(1000, 4700, hidden=True),
         (
             Task(
                 "Ω",
                 "AC",
                 "Power down and measure the whole chain.",
-                "You found 5.70 kΩ. The first part accounts for 1.00 kΩ.",
+                "5.70 kΩ for the chain. I can account for 1.00 kΩ right away. That’s the first part.",
             ),
             Task(
                 "Ω",
                 "BC",
                 "Now isolate the mystery value with the tips across that part.",
-                "The display uses kΩ. Multiply the number on the display by 1,000 to get ohms.",
+                "I write the units down with the number. The dial says kΩ. Multiply by 1,000 for ohms.",
             ),
         ),
         Question(
             "Which label belongs on the mystery part?",
             ("470 Ω", "4,700 Ω", "5,700 Ω"),
             1,
-            "The whole chain reads 5,700 Ω. Subtract the known 1,000 Ω.",
+            "5,700 Ω total. I can account for 1,000 Ω. Subtract that and you have the missing part.",
         ),
     ),
     Lab(
         "Bridge the gap",
-        "Current is moving charge. A current meter becomes part of the path. Never put it across a supply. I've opened a gap for you.",
+        "Current goes through the meter in mA. I fit it in the open link, then switch on. Across the supply I use V.",
         loop(gap="+A"),
         (
             Task(
                 "mA",
                 "+A",
-                "With power off, select mA. Bridge the gap from + to A, then turn power on.",
-                "5 mA flows through the meter and the resistor in series. That's 0.005 A. Power down before moving the tips.",
+                "With the supply off, select mA. Red on +, black on A. Use the power icon to turn on the supply.",
+                "5 mA through the meter and the resistor. I write that as 0.005 A. Power off before moving the tips.",
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "Open the loop",
-        "Replace a jumper with the ammeter. Cut power first, open the link, then let the current flow through the meter instead.",
+        "Power off before I lift a jumper. Put the meter in the gap. Once both tips are in, switch the supply back on.",
         loop(2000, gap="+A"),
         (
             Task(
                 "mA",
                 "+A",
                 "Measure the current entering A. Turn power off and open the link before fitting the meter.",
-                "5 V divided by 2,000 Ω gives 0.0025 A, or 2.50 mA. Twice the resistance halves the current.",
+                "5 V divided by 2,000 Ω gives me 0.0025 A. That’s 2.50 mA. Double the resistance, half the current.",
             ),
         ),
     ),
     Lab(
         "Return trip",
-        "Is current used up by a resistor? Measure the voltage across the pair, then check the current on the way back.",
+        "I’ll take volts across the pair, then mA in the return link. First number gives me a prediction. Second "
+        "number checks it.",
         divider(1000, 1000, gap="C-"),
         (
             Task(
                 "V",
                 "AC",
                 "Keep the return link closed. Measure the voltage across both parts from A to C.",
-                "5 V across 2 kΩ predicts 2.50 mA. Let's check at the other end.",
+                "5 V across 2 kΩ. I make that 2.50 mA. Now measure it at the return.",
             ),
             Task(
                 "mA",
                 "C-",
                 "Measure the current leaving C with the meter in place of the return link.",
-                "The return carries the full 2.50 mA. Each resistor drops voltage, but current is the same everywhere in a series loop.",
+                "2.50 mA at the return, too. I see a voltage drop at each resistor. The same current goes around "
+                "the full loop.",
             ),
         ),
     ),
     Lab(
         "Branch patrol",
-        "A fork splits current. Opening only one branch lets the meter sample that branch while the other keeps working.",
+        "I want the lower branch on its own. Open its link with power off, then put the meter in the gap. The "
+        "upper branch stays connected.",
         parallel(1000, 2000, gap="AD"),
         (
             Task(
                 "mA",
                 "AD",
                 "Measure the current flowing down from A into the 2 kΩ branch at D.",
-                "The lower path carries 2.50 mA. The upper path has half the resistance, so it carries twice that current.",
+                "2.50 mA in the lower branch. The upper branch has half the resistance. I expect twice the "
+                "current up there.",
             ),
         ),
     ),
     Lab(
         "Power audit",
-        "Find how much current the supply delivers to both paths together. Use resistance to predict it, then check the feed.",
+        "I’ll work out what the supply feeds both branches. Resistance across the pair first. Then mA in the main feed.",
         parallel(1000, 2000, gap="+A"),
         (
             Task(
                 "Ω",
                 "AB",
                 "Disconnect the supply. Measure the combined resistance of the two branches.",
-                "About 667 Ω. With 5 V across the pair, expect about 7.50 mA in the main feed.",
+                "About 667 Ω across both. With 5 V I expect about 7.50 mA in the feed.",
             ),
             Task(
                 "mA",
                 "+A",
                 "Measure the supply current before it splits between the two branches.",
-                "Total current is 7.50 mA. The 1 kΩ path takes 5 mA. The rest travels down the other branch.",
+                "7.50 mA in the feed. I know the 1 kΩ branch takes 5 mA. The rest goes through the other branch.",
             ),
         ),
         Question(
             "How much flows through the 2 kΩ branch?",
             ("7.50 mA", "5.00 mA", "2.50 mA"),
             2,
-            "Subtract the 5 mA in the upper branch from the total.",
+            "I got 7.50 mA in the feed. Take away the upper branch’s 5 mA to get the lower one.",
         ),
     ),
     Lab(
         "First wave",
-        "The oscilloscope draws voltage over time. The generator now makes a smooth repeating wave. Start with the signal tip at A and ground at −.",
+        "Scope for voltage over time. I put red on signal A and black on −. Then I read the top and bottom of the wave.",
         loop(volts=2.5, hz=1000),
         (
             Task(
                 "Scope",
                 "A-",
                 "Switch to Scope. Probe the signal at A relative to −, then freeze the trace.",
-                "Peak to peak measures the distance from the lowest voltage to the highest. Here the wave spans 0.5 V to 4.5 V, or 4 V peak to peak.",
+                "0.5 V at the bottom, 4.5 V at the top. I subtract and get 4 V peak to peak.",
                 freeze=True,
             ),
         ),
     ),
     Lab(
         "Count cycles",
-        "A period is the time for one repeat. Use the ms/div button to change the time per square. Ten squares should add up to one period.",
+        "I need one full repeat to measure the period. Set ms/div so it takes up all ten squares. Easy to count "
+        "that way.",
         loop(volts=2.5, hz=500),
         (
             Task(
                 "Scope",
                 "A-",
                 "Show exactly one full cycle of the input across the ten grid squares. Freeze it.",
-                "500 cycles per second means each cycle takes 2 ms. Ten squares at 0.2 ms each span one cycle.",
+                "500 cycles per second. I get 2 ms per cycle. Ten squares at 0.2 ms each. Same result.",
                 scale=0.2,
                 freeze=True,
             ),
@@ -362,63 +405,66 @@ LABS = (
             "At 1,000 Hz, how long would one cycle take?",
             ("1 ms", "2 ms", "10 ms"),
             0,
-            "Double the frequency and each cycle takes half as long.",
+            "I’d compare the time for one cycle. Twice as many cycles per second gives each cycle half the time.",
         ),
     ),
     Lab(
         "Hidden ripple",
-        "The DC meter shows the average. A steady number can hide a changing voltage. Compare the two instruments on the same signal.",
+        "I want two things from the same tips. Use the DC meter for the average and the scope for the swing.",
         loop(volts=2.5, hz=1000),
         (
             Task(
                 "V",
                 "A-",
                 "Use the DC voltmeter to read A relative to the return.",
-                "2.50 V is the average, called the DC offset. Keep the probes there and switch tools.",
+                "2.50 V on the meter. That’s my average, or DC offset. Leave the tips and switch to the scope.",
             ),
             Task(
                 "Scope",
                 "A-",
                 "Use the scope at the same points to find how far the voltage swings.",
-                "The signal swings 2 V above and below its 2.50 V average. The meter and scope tell different parts of the same story.",
+                "2 V up from the average, 2 V down. I use the scope for that swing. The meter gave me the 2.50 V "
+                "to start from.",
             ),
         ),
         Question(
             "What is the highest voltage in this wave?",
             ("2.50 V", "4.50 V", "6.50 V"),
             1,
-            "Add half the peak-to-peak swing to the average.",
+            "I start at the average. Add half the peak-to-peak swing and you’re at the top.",
         ),
     ),
     Lab(
         "Signal splitter",
-        "Measure a wave on both sides of a voltage divider. Watch what changes and what stays the same as the wave passes through.",
+        "I’ll measure the wave at the input, then at the tap. Record the height and frequency in both places.",
         divider(1000, 1000, volts=2.5, hz=1000),
         (
             Task(
                 "Scope",
                 "A-",
                 "Use the scope to record the input at A relative to ground.",
-                "The input spans 4 V peak to peak at 1,000 Hz. Now check the tap.",
+                "4 V peak to peak at 1,000 Hz going in. I’ll move red to the tap and keep my reference where it is.",
             ),
             Task(
                 "Scope",
                 "B-",
                 "Measure the output at B with the same ground reference.",
-                "The output is 2 V peak to peak. The divider halves the wave's height, but it still repeats 1,000 times per second.",
+                "2 V peak to peak at the tap. Half the height. I still count 1,000 cycles per second.",
             ),
         ),
     ),
     Lab(
         "Filter lab",
-        "A capacitor stores charge. Paired with a resistor, it can filter a signal. Test two frequencies with the same 4 V peak-to-peak input.",
+        "Resistor and capacitor in one filter. I’ll run the generator at two frequencies. Same 4 V peak to peak "
+        "going in.",
         Rig("ABC", (("A", "B", 1000),), ("+A", "C-"), capacitor=("B", "C", 100e-9), volts=2.5, hz=100),
         (
             Task(
                 "Scope",
                 "B-",
                 "Probe the filter output B at 100 Hz. Fit one cycle across the screen and freeze.",
-                "The slow wave is almost unchanged. Keep the output probes in place. Next, change the generator to 2,000 Hz.",
+                "The slow wave comes through close to full height. I’ll leave the tips here. Set the generator "
+                "to 2,000 Hz.",
                 hz=100,
                 scale=1,
                 freeze=True,
@@ -427,7 +473,7 @@ LABS = (
                 "Scope",
                 "B-",
                 "At 2,000 Hz, fit two cycles across the screen. Freeze and compare the peak-to-peak readings.",
-                "The faster wave shrinks more. The capacitor offers an easier path to ground as frequency rises.",
+                "Less swing at 2,000 Hz. I see more of the faster signal shunted to ground through the capacitor.",
                 hz=2000,
                 scale=0.1,
                 freeze=True,
@@ -437,7 +483,7 @@ LABS = (
             "Which signal does this low-pass filter preserve better?",
             ("2,000 Hz", "Both equally", "100 Hz"),
             2,
-            "Compare the two output swings. Which one stayed closer to the 4 V input?",
+            "I compare both output swings with the 4 V input. The closer one got through with less loss.",
         ),
     ),
 )

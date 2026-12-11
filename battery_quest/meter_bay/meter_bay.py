@@ -7,17 +7,19 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
 from battery_quest.common.wiring import strip
-from battery_quest.island.island_art import FOAM, SUN, center, point_out, stars, wrap
+from battery_quest.island.island_art import FOAM, SUN, center, point_out, wrap
 from battery_quest.island.island_board import BOARD, address, point
+from battery_quest.island.island_map import MapView
 from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
 from battery_quest.meter_bay import rooftop, triple_t
 from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
-from battery_quest.meter_bay.bench_drafts import LabDrafts
-from battery_quest.meter_bay.bench_instruments import draw_instrument
-from battery_quest.meter_bay.bench_lessons import LABS
-from battery_quest.meter_bay.bench_map import draw_bay_map
+from battery_quest.meter_bay.bench_drafts import LabDrafts, snapshot
+from battery_quest.meter_bay.bench_instruments import MODES, draw_instrument
+from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS
+from battery_quest.meter_bay.bench_map import STOPS, draw_bay_map
+from battery_quest.meter_bay.bench_session import Experiment
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
 
 
@@ -48,9 +50,11 @@ class MeterBay:
         self.path = game.path.with_name("meter-bay.json")
         self.best = scores(self.path)
         self.drafts = LabDrafts(self.path.with_name("meter-drafts.json"), self.current)
+        self.map_view = MapView(STOPS)
         self.focus = self.current
         self.number = None
         self.screen = "bench"
+        self.pending_dialogue = None
         self.save_error = ""
         self.pending_wins = {}
 
@@ -79,12 +83,14 @@ class MeterBay:
         resume = self.drafts.entries.keys()
         draw_bay_map(
             self.c,
+            self.map_view,
             LABS,
             self.best,
             self.focus,
             self.current,
             resume,
             self.request_entry,
+            self.focus_lab,
             self.game.now,
             self.game.draw_destination,
         )
@@ -96,11 +102,17 @@ class MeterBay:
         self.game.mode = "map"
         self.game.visit(3)
 
-    def request_entry(self, n):
+    def request_entry(self, n, *, restart=False):
         """Preview a lab using the same entry controls as the story levels."""
-        self.game.request_entry(n, bay=True)
+        self.game.request_entry(n, bay=True, restart=restart)
 
-    def choose(self, n):
+    def focus_lab(self, n):
+        """Reveal a lab on the map so the player can select its marker."""
+        self.focus = n
+        self.map_view.reveal(n)
+        self.c.targets.clear()
+
+    def choose(self, n, *, restart=False):
         """Open an unlocked lab, retaining the active attempt when reselected."""
         retry_save(self)
         self.focus = n
@@ -109,11 +121,25 @@ class MeterBay:
             return
         self.game.world = 3
         self.game.mode = "bay"
-        if n == self.number and self.screen != "win":
+        if n == self.number and not restart:
+            if self.screen == "win":
+                # Repeat the last reading with the same probes and instrument.
+                self.screen = "bench"
+                del self.session.history[self.session.index :]
+                self.session.message = ""
             return
         self.number = n
-        self.session, self.screen = self.drafts.open(n)
+        if restart:
+            self.session, self.screen = Experiment(n), "bench"
+            self.drafts.save(self.session, self.screen)
+        else:
+            self.session, self.screen = self.drafts.open(n)
         self.indication = None
+        if restart or n not in self.drafts.entries:
+            if self.session.lab.meter_intro:
+                self.teach_meter(self.session.task.mode)
+            else:
+                self.speak("Lab briefing", self.session.lab.intro)
 
     def win(self):
         """Record the completion, start the star reveal and unlock the next draft."""
@@ -122,7 +148,7 @@ class MeterBay:
         self.focus = self.number
         if self.number < len(LABS):
             self.focus += 1
-        record_win(self)
+        record_win(self, snapshot(self.session, "bench"))
         self.drafts.unlock_through(self.current)
 
     def next_action(self):
@@ -137,19 +163,29 @@ class MeterBay:
         return "Finish lab  >", self.win
 
     def log(self):
-        """Try to record the reading and flag a misplaced probe without revealing the answer."""
+        """Explain the recorded reading or flag a misplaced probe for another try."""
         s = self.session
+        if s.logged:
+            return
         s.log()
         self.indication = None
-        if s.logged or s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
+        if s.logged:
+            self.speak("Reading logged", s.task.takeaway)
             return
-        # Point out the suspect probe without giving away the target hole.
-        # Either end can close the ammeter gap. Teach polarity once current flows.
-        reversible = s.mode == "Ω" or (s.mode == "mA" and not s.powered)
-        valid_red = s.task.pair if reversible else s.task.pair[:1]
-        suspect = s.black if s.net(s.red) in map(s.net, valid_red) else s.red
-        if s.mode == "Scope" and s.net(s.black) != s.net("-"):
+        if s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
+            return
+        if s.setup_correction():
+            return
+        reading = s.read()
+        if reading.fault_tip:
+            suspect = s.red if reading.fault_tip == "red" else s.black
+        elif s.mode == "Scope" and s.net(s.black) != s.net("-"):
             suspect = s.black
+        else:
+            # Either end can close the ammeter gap. Teach polarity once current flows.
+            reversible = s.mode == "Ω" or (s.mode == "mA" and not s.powered)
+            valid_red = s.task.pair if reversible else s.task.pair[:1]
+            suspect = s.black if s.net(s.red) in map(s.net, valid_red) else s.red
         self.indication = (point(suspect), self.time, s.message)
 
     def ask(self):
@@ -169,6 +205,7 @@ class MeterBay:
             self.win()
             return
         self.session.message = question.clue
+        self.speak("Try again", question.clue)
 
     def guide(self):
         """Toggle the field guide and cancel any pending probe move."""
@@ -178,11 +215,16 @@ class MeterBay:
     def hint(self):
         """Ask the experiment for the next step and present it through the guide."""
         self.session.hint()
-        if self.indication:
-            # The hint takes a snapshot. Remove the pointing pose before Triple T walks in.
-            self.indication = None
-            self.draw()
-        self.game.show_hint("Meter Bay", (self.session.message,))
+        self.indication = None
+        self.speak("Hint", self.session.message)
+
+    def teach_meter(self, mode):
+        """Let Triple T introduce a DMM mode or replay its explanation."""
+        self.speak("DMM", *DMM_LESSONS[mode])
+
+    def speak(self, title, *lines):
+        """Queue dialogue so the guide appears over the freshly drawn bench or notes."""
+        self.pending_dialogue = title, lines
 
     def skip(self):
         """Advance the victory animation to its final frame."""
@@ -190,6 +232,8 @@ class MeterBay:
 
     def event(self, event):
         """Dispatch input and save unfinished work after key presses or clicks."""
+        if self.pending_dialogue:
+            return  # Wait for the visit to capture the updated screen.
         self._handle_event(event)
         if self.screen != "win" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
             self.drafts.save(self.session, self.screen)
@@ -235,7 +279,15 @@ class MeterBay:
                 self.draw_guide()
             else:
                 self.draw_question()
-            return
+        else:
+            self.draw_measurement()
+        if self.pending_dialogue:
+            self.game.show_hint(*self.pending_dialogue)
+            self.pending_dialogue = None
+            self.game.hint_visit.draw()
+
+    def draw_measurement(self):
+        """Draw the live board and instruments underneath any pending dialogue."""
         c, s = self.c, self.session
         c.screen.fill(NIGHT)
         c.box((18, 66, 905, 2), EDGE)
@@ -245,17 +297,6 @@ class MeterBay:
         c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, CYAN, True)
         c.text(s.lab.title, 440, 24, 22, SUN, True)
         c.button((779, 18, 144, 40), "Field guide", self.guide)
-        if s.logged:
-            c.box((938, 18, 324, 40), PANEL, EDGE)
-            center(c, f"Power {'ON' if s.powered else 'OFF'}   ·   Reading locked", (1100, 38), 16, FOAM)
-        else:
-            c.button(
-                (938, 18, 324, 40),
-                "Power ON   ·   Switch off" if s.powered else "Power OFF   ·   Switch on",
-                s.power,
-                MINT if s.powered else TILE,
-                INK if s.powered else WHITE,
-            )
         c.box((18, 78, 905, 70), PANEL, EDGE)
         center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
         c.box((137, 93, 2, 40), EDGE)
@@ -277,6 +318,7 @@ class MeterBay:
             logged=s.logged,
             pointer=self.game.pointer,
             select_mode=s.select,
+            toggle_power=s.power,
             cycle_scale=s.cycle_scale,
             toggle_freeze=s.freeze,
         )
@@ -324,9 +366,9 @@ class MeterBay:
                 c.text("Black", 720, 631, 16, FOAM)
                 c.text(name(s.black) if s.black else "Place next", 777, 631, 16, WHITE)
         c.box((938, 591, 324, 105), PANEL, EDGE)
-        stars(c, 1000, 615, 14, self.rating)
-        c.text("1 hint used" if self.hints == 1 else f"{self.hints} hints used", 1089, 606, 16, WHITE)
-        caption = "Show hint again" if s.tried_hint else "Ask for a hint   ·   −1 star"
+        count = "1 hint used" if self.hints == 1 else f"{self.hints} hints used"
+        center(c, count, (1100, 615), 16, WHITE)
+        caption = "Show hint again" if s.tried_hint else "Ask for a hint"
         if not s.logged:
             c.button((951, 639, 298, 41), caption, self.hint, GOLD, INK)
         else:
@@ -341,12 +383,10 @@ class MeterBay:
             x += 318
 
     def coach(self, reading, legend):
-        """Show the guide's feedback and explain the current animation."""
+        """Keep bench instructions and measurement notes available during play."""
         c, s = self.c, self.session
         c.box((18, 676, 905, 92), PANEL, EDGE)
-        rooftop.window(c, (24, 682, 106, 80), self.game.now)
-        triple_t.portrait(c, 77, 758, 72, self.game.now, pointing=bool(s.message))
-        c.text(triple_t.NAME.upper(), 145, 688, 14, SUN, True)
+        c.text("BENCH NOTES", 35, 688, 14, FOAM, True)
         if self.drafts.error:
             c.text("Autosave failed. Keep the game open to preserve this lab.", 345, 687, 16, GOLD)
         elif legend:
@@ -359,32 +399,44 @@ class MeterBay:
         if s.red and not s.black:
             text = s.probe_prompt()
         if reading and not reading.error:
-            text = "Choose Log reading to check it. Move one tip to compare points, or click the board to start a new pair."
-            if s.mode == "mA":
-                text = "Log the reading or power down to move the current probes."
-            if s.mode == "Scope":
-                text = "Hover over the trace to read time and voltage. Each square is 1 V high. Change ms/div to see more or less time."
             if s.frozen:
-                text = "The trace is held. Log your measurement or press Resume to make adjustments."
+                text = "Trace is frozen. I can log it right here. Press Resume if you need to adjust the scope."
+            elif s.mode == "V":
+                volts = round(reading.value, 2)
+                if volts:
+                    direction = "higher" if volts > 0 else "lower"
+                    text = f"I read red {abs(volts):.2f} V {direction} than black. Press Log reading to check the pair."
+                else:
+                    text = "I read 0.00 V. My tips show no voltage difference. Press Log reading to check the pair."
+            elif s.mode == "Ω":
+                text = "I read the resistance of all paths between my tips. kΩ means thousands of ohms."
+            elif s.mode == "mA":
+                text = "I read current through my meter in thousandths of an amp. Power off before moving a tip."
+            else:
+                text = "One volt per square up the screen. I use ms/div to set the time across it."
         if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
             text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
+        elif correction := s.setup_correction():
+            text, color = correction, GOLD
         elif reading and reading.error:
             text, color = reading.error, GOLD
         elif s.previous and (
             not s.red or s.settings() == {**s.previous[-1], "frozen": False, "tried_hint": False}
         ):
             text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
+        if s.frozen and not s.logged and (correction := s.guidance(reading)):
+            text, color = correction, GOLD
         if s.moving:
             fixed = "black" if s.moving == "red" else "red"
             text, color = (
-                f"Click a new hole for {s.moving}. The {fixed} tip stays in place. Press Esc to cancel.",
+                f"I’m keeping {fixed} parked. Move {s.moving} to a new hole, or press Esc to cancel.",
                 WHITE,
             )
         if s.message:
             text, color = s.message, SUN
         if s.logged:
             text, color = s.task.takeaway, MINT
-        wrap(c, text, (145, 711, 757, 51), 17, color)
+        wrap(c, text, (35, 711, 867, 51), 17, color)
 
     def draw_guide(self):
         """Render the field guide for the lab instruments."""
@@ -393,35 +445,38 @@ class MeterBay:
         c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
         c.button((907, 98, 171, 41), "Back to bench", self.guide, MINT, INK)
         rooftop.window(c, (200, 151, 207, 112), self.game.now)
-        triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
-        wrap(c, s.lab.intro, (433, 167, 644, 101), 19)
+        if not self.pending_dialogue:
+            triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
+        wrap(c, s.lab.intro, (433, 157, 644, 60), 19)
+        for i, (mode, name) in enumerate(MODES.items()):
+            c.button((433 + i * 215, 224, 200, 36), f"{name} ({mode})", partial(self.teach_meter, mode))
         rows = [
             (
                 "PROBES",
-                "Click red first, then black. Hover to see which holes share a connection. Use Move red or Move black to change one tip. Right-click to clear both.",
+                "Red first, then black. I hover to check a strip. Use Move red or Move black for one tip, or right-click to clear both.",
             ),
             (
                 "V",
-                "Measure a voltage difference with power on. Red reads relative to black. Leave the circuit intact and touch opposite ends of a part.",
+                "V mode. Power stays on. I put a tip at each end of the part with the circuit intact. The meter reads red relative to black.",
             ),
             (
                 "Ω",
-                "Turn power off. The meter sends a small test current through every connected path. A display of OL means there's no path. 1 kΩ is 1,000 Ω.",
+                "Power off for Ω. I let the meter send its own test current through the connected paths. OL means the path is open. 1 kΩ is 1,000 Ω.",
             ),
             (
                 "mA",
-                "Power off, open the link and choose mA. Replace the link with the two tips, then switch on. Never use mA across the supply. 1 mA is 0.001 A.",
+                "Power off. Open the link. I put the mA meter in the gap, then switch on. Across the supply I use V. 1 mA is 0.001 A.",
             ),
         ]
         if self.number >= 16:
             rows[-2:] = [
                 (
                     "SCOPE",
-                    "Put red on the signal and black on ground. Hover over the trace for time and voltage. Vpp is the difference between the highest and lowest voltages.",
+                    "Red on signal, black on ground. I hover to read time and volts. For Vpp I take the lowest voltage away from the highest.",
                 ),
                 (
                     "ms/div",
-                    "Ten grid squares span the screen. At 0.1 ms per square, you see 1 ms in total. Freeze holds the trace. Choose Resume to change the settings.",
+                    "Ten squares across. At 0.1 ms per square I get 1 ms on the screen. Freeze holds the trace. Resume lets me change settings.",
                 ),
             ]
         for i, (mode, text) in enumerate(rows):
@@ -443,11 +498,12 @@ class MeterBay:
         for i, option in enumerate(q.options):
             c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
         rooftop.window(c, (193, 474, 194, 120), self.game.now)
-        triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
+        if not self.pending_dialogue:
+            triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
         wrap(
             c,
             s.message
-            or "Use your measurements to decide. Try as many times as you like. A guess won't cost a star.",
+            or "I start with the measurements on the bench. Take another look if you need to. I keep your stars while you work.",
             (410, 500, 646, 91),
             19,
             SUN if s.message else WHITE,
@@ -457,20 +513,21 @@ class MeterBay:
         """Animate the earned stars and offer the next unlocked destination."""
         n, s = self.number, self.session
         notes = {
-            5: "Next up, measure resistance with the supply off.",
-            10: "Time to put the meter in the current path!",
-            15: "You've unlocked the oscilloscope!",
-            20: "Meter Bay complete! You tested a working low-pass filter.",
+            5: "I’ll switch the supply off for our next job, measuring resistance.",
+            10: "I’m ready to put the meter in the current path. We’ll power down first.",
+            15: "I’ve got the scope ready for you. Let’s see what the signal does over time.",
+            20: "I’d sign off on that filter. That’s every lab in Meter Bay.",
         }
         draw_victory(
             self,
             f"Lab {n}  /  {s.lab.title}",
-            notes.get(n, "Measurements complete. Nice work!"),
+            notes.get(n, "I’ve got the readings I needed. Good work."),
             readings=len(s.history),
             guide=triple_t.NAME,
         )
         victory_button(self.c, 356, "Map", self.leave)
         victory_button(self.c, 509, "Replay", partial(self.request_entry, n))
+        self.c.button((362, 650, 555, 30), "Start over", partial(self.request_entry, n, restart=True))
         if n == len(LABS):
             victory_button(self.c, 662, "Finish Meter Bay", self.leave, primary=True)
         else:

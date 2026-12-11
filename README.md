@@ -14,15 +14,19 @@ python3 -m venv .venv
 
 On this Mac, double-click **Run Planner.command** after setup. On Windows, use `.venv\Scripts\python.exe` for the install and launch commands. The Pygame dependency is the community edition, imported as `pygame`.
 
+On a first launch, choose **Campaign**, **Sandbox**, or **Characters**. Campaign opens to the island map automatically on later launches. Select **Home** on the map to switch modes. **Characters** introduces each world's guide and what they teach.
+
+Use the gear next to **Home** on the campaign map to set **Reduced motion**, **Confirm result shortcuts**, or **Entry animations** before starting a level.
+
 ## Signal Island
 
-Choose **Play breadboard game** on the home screen, then **Play tutorial** on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
+Choose **Campaign** on the home screen, then select the tutorial marker on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
 
-Select an unlocked stop to preview its goal. Choose **Enter** to start or **Cancel** to stay on the map. You can click through the short transition. Use the gear on the map to switch **Confirm level entry** and **Level entry animation** on or off independently. **Reduced motion** also skips the transition.
+Select an unlocked stop to preview its goal. Press the triangular **Play** button or use **Enter** to start. Choose **Cancel** to stay on the map. The gear lets you change **Entry animations** and use **Confirm result shortcuts** to control the popup for Next and Replay on result screens.
 
 Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part to free holes or click its card and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
 
-The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Choose **Replay tutorial** on the map to try it again.
+The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Select the tutorial marker again to replay it.
 
 **Ask for a hint** and your guide walks in beside the board. The first hint gives a clue. The second shows which pins to connect. Use **Pause** to keep a tip on screen, **Next** to read another step, or **Got it** to go back to building. Press **Esc** to dismiss a hint early. With reduced motion enabled, the guide stays still and waits for you to advance.
 
@@ -33,16 +37,18 @@ The tutorial leads into **40 story levels**. Five optional pier labs and 20 Mete
 | Destination | What you build |
 | --- | --- |
 | The pier · levels 1–6 | An LED loop, a switched lamp, independent parallel branches and a voltage divider |
-| Sandbox · after level 5 | Free building with LEDs, resistors, a switch, buttons and six logic gates |
+| Sandbox · available from the start | Freeform breadboards, the full component library, battery testing and a separate logic board |
 | The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
-| Logic Grove · levels 7–26 | Start with a button and an LED. Try six gates individually, combine gates, then build a half adder, a voting circuit and a selector. |
-| Clockwork Hall · levels 27–31 | Power a controller, invert its output and decide which signals reach an LED. |
+| Logic Grove · levels 7–26 | Start with a button and an LED. Combine gate answers, repair a mooring signal, route calls, and build a half adder and a voting circuit. |
+| Clockwork Hall · levels 27–31 | Power a microcontroller, load a program for the exit sign, and decide which stage signals can raise the curtain. |
 | Memory Stage · levels 32–40 | Store one bit, make a light toggle, pass a signal between two bits and build the lighthouse finite state machine. |
 | Meter Bay · 20 measurement labs | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
 
-After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five pier labs. You can return to either route.
+Scroll down or drag the scrollbar to explore later stops in each world. The map brings the active or next level into view when you return from a level.
 
-When you finish a world, **Up next** points to your next unfinished story level. After the lighthouse, it offers any remaining pier labs, then Meter Bay and Sandbox. Choose a completed stop on the map to replay it.
+After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five pier labs. The first crossing to Logic Grove, Clockwork Hall and Meter Bay includes a welcome from that world's guide. Choose **Continue** or **Skip** to land early. The game saves your welcomes so later trips use a brief ferry animation. **Reduced motion** shows a still welcome on the first visit and makes return trips immediate. Switch off **Entry animations** to travel instantly.
+
+After level 28, choose **Ferry to Meter Bay** on the victory screen to start measuring. Return to Clockwork Hall to continue with the memory levels. **Up next** points to the next unfinished story level and offers any remaining pier labs after the lighthouse. Choose a completed stop on the map to replay it.
 
 **Repair or build.** Open a pier lab and choose **Repair a board** to troubleshoot a circuit the crew left behind. Choose **Start empty** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes.
 
@@ -62,47 +68,53 @@ In the later Logic Grove lessons, follow a signal through several gates. A dot s
 
 **Watch the clock.** In Memory Stage, press **Tick** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Each flip-flop copies D into Q at that instant. Try changing D and watch Q hold its value until the next tick. Both flip-flops in a two-bit circuit sample together.
 
-**Follow a signal on your own board.** In levels 7–40, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`. The final wiring hint has four pages. Use the arrows below the board to review them for free.
+**Follow a signal on your own board.** In guided levels, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`.
+
+**Solve a milestone.** Every fifth story level is Hard, and every tenth is Super hard. Super hard levels open with one problem brief. Use **Add gate** on logic milestones to choose any of the six gates and add copies as needed. The circuit checker accepts a safe circuit when its outputs match every case.
 
 **Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
 **Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop lab.
 
-Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. In a gate lesson, click a truth table row to set the inputs and watch the output lamp. For AND, try each key separately, then both together. **I already know this 😒** skips the lesson. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
+Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. Use **Next** to advance one step, **Back** to replay a step, and **Go to board** to finish. **I already know this 😒** is available in the lower left until you press **Next**. In **First signal**, disconnect and reconnect the lead to compare a defined 0 V with a floating terminal marked **?**. In **Two keys**, Strawberry Elephant introduces the truth table with a practice gate. Click a row to set A and B and watch the lamp. On the board, the truth table lets you compare the target lamp with your circuit’s result. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
 
-**Build and explore.** Drag a part from the library or click its card and then the board. The preview shows exactly where its pins will land in rows A–J. Green means it fits. Red crosses mean another part is in the way. Two-row chips span the center gap. **Place all** arranges the remaining parts for you.
+**Build and explore.** Drag a part from the library or click its card and then the board. Matching parts share a card with the number left. Each placement selects the next copy. Click another card whenever you want to switch parts. The preview shows exactly where the pins will land in rows A–J. Green means it fits. Red crosses mean another part is in the way. Two-row chips span the center gap. **Place all** arranges the remaining parts for you.
 
 **Flip a switch.** Click the switch itself to open or close it. Drag its body to move it without changing its state. Click the round pins to wire it.
 
 **Wire the board.** Click two round contacts or exposed holes. Each numbered column connects A–E together and F–J together. The center gap separates those groups. Two pins on the same strip already share a connection, so you can save a jumper by placing them there. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
 
-**Look closer.** Scroll over a contact to zoom, or use the magnifying glasses below the board. Hold the middle mouse button or Space and drag to pan. Choose **Fit** to see the whole board again. You can keep a wire attached at one end while you move the view. If wires overlap, click both ends of the one you want, then choose **Remove wire**. Press **F1** for the illustrated guide in any level or Sandbox.
+**Look closer.** Scroll over a contact to zoom, or use the magnifying glasses below the board. Hold the middle mouse button or Space and drag to pan. Choose **Fit** to see the whole board again. You can keep a wire attached at one end while you move the view. If wires overlap, click both ends of the one you want, then choose **Remove wire**. Press **F1** for the illustrated guide in any level or on the Logic board.
 
 **Check your circuit.** Choose **Check circuit** or press Enter for a slow replay of your wiring. Gold follows current and high signals. Cyan shows logic zero. Each LED lights as the trace reaches it on a complete path with a series resistor. The trace follows jumpers across boards and uses the current switch settings. Reduced motion shows steady highlights. Press Space to skip playback or Esc to return to wiring. Checks are free. If the circuit has a fault, your guide points to the connection to inspect.
 
-**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works in Sandbox when two sources are shorted together.
+**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works on the Logic board when two sources are shorted together.
 
-**Hold a button.** In a level or Sandbox, **Shift-click** a button on the breadboard to hold it down. A gold lock marks each held button. Try holding A and B together on an AND gate, then Shift-click either one again to release it. You can also change those same inputs from the side panel.
+**Hold a button.** In a level or on the Logic board, **Shift-click** a button on the breadboard to hold it down. A gold lock marks each held button. Try holding A and B together on an AND gate, then Shift-click either one again to release it. You can also change those same inputs from the side panel.
 
-**Test a button combination.** Open **Truth table / live test** to compare the target with your board. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 32–40, use the buttons above the table instead of selecting a row. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**. If the state holds, the same row stays lit. These controls operate your board and count toward the level.
+**Test a button combination.** Open **Truth table / live test** or **Testbench** to compare the target with your board. Choose **Run all cases** to watch each combination and, for clocked puzzles, each stored state. The test leaves the live board settings intact. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 32–40, use the buttons above the table. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**.
 
-**Finish the challenge.** Some levels ask you to try switches, press **Tick** or take a meter reading. Logic puzzles check every input combination. Once the circuit and any required tasks pass, a check with the fewest wires takes you straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
+**Finish the challenge.** The task checklist is beside the goal in levels with multiple requirements. Set the highlighted button or switch positions, then choose **Check task** to record that setup. For clock and meter tasks, press **Tick** or take the requested reading. Once every task is checked off, choose **Finish level**. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 
 **Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked stops are saved in `results/signal-island.json`, separately from your planner board.
 
-**Resume a build.** The tutorial, main levels and optional pier labs each keep their unfinished circuit in `results/signal-drafts.json`. Look for the green play arrow on the map. Choose **Resume build** to return with your parts, jumpers, hints and completed checks intact. Undo history starts fresh when you reopen a saved build. Winning clears that stop’s draft. To reset an unfinished build, select **Start over** on the map and confirm. Your best score stays saved.
+**Resume or replay a build.** The tutorial, main levels and optional pier labs save circuits in `results/signal-drafts.json`. Green arrows mark unfinished builds. Select the saved stop and press **Play** to reopen its parts, jumpers, wire colors, hints and completed checks. Undo history starts fresh when you reopen a saved build. To begin with an empty board, choose **Start over** on the map and confirm. Your best score stays saved.
 
 **Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
 
-**If a save fails**, keep the game open and choose **Retry save** on the victory screen, in Sandbox or at the top left of any map. A new unlock works immediately in this session. The game keeps your completed circuit or logged readings until it saves your score. If you close the game before saving, reopen the last saved draft and finish it again.
+**If a save fails**, keep the game open and choose **Retry save** on the victory screen, on the Logic board or at the top left of any map. A new unlock works immediately in this session. The game keeps your completed circuit or logged readings until it saves your score. If you close the game before saving, reopen the last saved draft and finish it again.
 
-The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Trainer gates have internal power, and controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
+The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Wire **PWR** on the button bank to the top red **+** rail. Pressed buttons then send 5 V, and released buttons return to 0 V. For every logic gate, wire **VCC** to the top red rail and **GND** to the top blue rail. **Mini datasheet** shows the matching board labels, such as **N+** and **N−** for the NOT gate. In its lesson, connect the rails and toggle A to see it select the output voltage. Controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
 
 ### Sandbox
 
-Finish **level 5, Half tide**, with any score. Choose **Try Sandbox** on the victory screen or **Sandbox** on any map. Previous wins count. There are no objectives or stars. Your build saves automatically in `results/sandbox.json`, separately from your campaign and planner.
+Choose **Sandbox** from Home or the Campaign map. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit. If you close the game with edits pending, choose **Save and quit**, **Keep editing** or **Quit without saving**.
 
-**Explore a part.** Open **Datasheets** in the Parts library, right-click a library card, or point at a placed part and press **D** to see its exact pin labels. Each page has a separate working example. Toggle the switch to break the current path, compare LED colors and resistor values, or choose a truth table row to try a gate. Gold marks current or a high signal. Cyan marks a low signal. Sandbox powers logic gates automatically. Press **Esc** to return to your build with your wires and probes in place.
+#### Logic board
+
+Choose **Logic board** in Sandbox to try logic examples, explore truth tables, or continue an earlier free build. This board autosaves in `results/sandbox.json`. Use **< Sandbox** to return to the battery-testing breadboard.
+
+**Explore a part.** Open **Datasheets** in the Parts library, right-click a library card, or point at a placed part and press **D** to see its exact pin labels. Each page has a separate working example. Toggle the switch to break the current path, compare LED colors and resistor values, or choose a truth table row to try a gate. Gold marks current or a high signal. Low signals stay still at 0 V. Give each placed gate its own VCC and GND connections. Press **Esc** to return to your build with your wires and probes in place.
 
 **Keep a circuit to try again.** Choose **Recent** and **Save a copy** before experimenting. Sandbox also saves a copy before opening an example, starting a new build or switching to a different circuit. To pick up where you left off, choose **Recent** and open the matching preview. Copies keep every board, wire color, switch and button state. They survive a restart. The six most recent distinct circuits live in `results/sandbox-recent.json`. Older copies roll off as new ones take their place. **Undo** and **Redo** work within the current session.
 
@@ -114,6 +126,8 @@ On a blank board, **Try Level 5 divider** opens a working circuit with the probe
 
 Drag parts onto the board, add another board with **+**, and click two contacts to wire them. On board 1 you can click the round red and blue supply terminals directly. Other boards have independent rails. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
 
+Wire each button’s power terminal (**A+**, **B+**, and so on) to the top red rail on board 1. The corresponding letter is its signal output. Shift-click the button face to hold or release it.
+
 Choose **Probe V** to compare two points. Click red first, then black. Try keeping black on the top minus rail and choosing **Move red** to compare voltages across the board. **Move black** changes the reference. **Swap tips** reverses the measurement. Right-click the board to cancel a move or clear the pair. Press **Esc** to cancel a move or return to wiring.
 
 **Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Drop on free holes instead to add another part.
@@ -121,7 +135,7 @@ Choose **Probe V** to compare two points. Click red first, then black. Try keepi
 **Run circuit** replays the current inputs and points out wiring faults. If an LED branch is unfinished, the shark points to the loose leg or resistor pin, even when another LED already lights up. It also checks other button combinations for an LED path missing a resistor, even when the LED is off. With the switch open, it checks whether closing it would short the rails or bypass a resistor. Your inputs stay as you set them. **Examples** loads one of five working circuits. **Undo** restores the previous build during the session.
 
 - **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
-- **Two-button AND** lights the LED when both buttons under **Live inputs** are on. Try all four combinations.
+- **Two-button AND** shows both button supplies wired to the red rail at **A+** and **B+**. Turn on both buttons under **Live inputs** to light the LED.
 - **Voltage divider** uses two equal resistors. Choose **Probe V**, then click T1 and the top minus rail to read 2.50 V. Swap the probes to read −2.50 V.
 - **Balanced bridge** connects two dividers through a fifth resistor. Probe R5 and T5 to see 0 V. Swap the resistor at R1 for 220 Ω and run again. Try 680 Ω to reverse the current through the bridge.
 - **Half adder** counts how many buttons are on. XOR lights the red LED for one. AND lights the green LED for two. Read green then red as two binary digits, just like the lights in **Cargo count**.
@@ -130,13 +144,13 @@ Add a button to unlock **Truth table** under **Live inputs**. Each row shows wha
 
 The 5 V trainer marks LED branch estimates with ≈. It models each conducting LED with its catalog forward drop and 1 Ω of internal resistance. It leaves readings unavailable on floating or unresolved branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 
-If Sandbox cannot open a saved build, it keeps the original file untouched until your first edit. It then copies the original to a separate `sandbox-*.bak` file before saving the new build. If the backup fails, the original stays in place and Sandbox shows **Unsaved**.
+If the Logic board cannot open a saved build, it keeps the original file untouched until your first edit. It then copies the original to a separate `sandbox-*.bak` file before saving the new build. If the backup fails, the original stays in place and the Logic board shows **Unsaved**.
 
 ### Meter Bay
 
-Choose **Play breadboard game → Meter Bay**. The first lab is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
+Choose **Campaign → Meter Bay**. The first lab is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
-Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. Each lab keeps its own probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. Finishing a lab clears only that attempt.
+Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. On launch, Campaign can focus an unfinished Meter Bay lab. A saved circuit build takes priority. Each lab saves its probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. **Replay** reopens that setup so you can take the last reading again. To begin a fresh attempt, choose **Start over** on the lab’s victory screen.
 
 Yellow pulses show current in a complete circuit. With the supply off, a resistance measurement sends a small test current from the meter, shown in cyan. The animation is slowed down for clarity. Read the oscilloscope for actual timing.
 
@@ -161,7 +175,7 @@ These instruments use ideal components. Switching off disconnects the source. Th
 
 ## Try a circuit
 
-1. Choose **Create** for an empty board, **Open previous** for your saved design, or **Demo** to build two circuits with triple t.
+1. Open **Sandbox**. Use **Clear board** to start a new circuit or **Wiring guide** to follow Triple T through a guided build.
 2. Pick a category or click **Search parts** (Ctrl/Cmd+F). Try `74HC08`, `OLED`, `humidity` or `4.7k`. Scroll over the list to change pages. Hover to see part stats, then drag a part to the board or click its entry and a location. Two small parts can use the same connected strip through separate holes.
 3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Choose a swatch for new jumpers or right-click a lead and choose **Change color** to recolor it. **Auto** restores electrical coloring. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
 4. **Power supplies** opens a diagram of the selected breadboard. Click its top or bottom rails to see the battery pack and regulated output for your circuit. **Power these rails** connects positive and ground. Choose **3.3 V**, **5 V**, or **Use setup defaults**. Outputs share the selected battery and return.
@@ -178,7 +192,7 @@ On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a 
 
 ### Guided build and settings
 
-In **Demo**, drag each part to the glowing outline, or click the card and then the outline. Triple t points to the next contact and bounces gently while waiting. Click the two marked contacts in either order to add a jumper. The gold ring shows the next click. The panel on the left lists both pin names and hole locations. Press **Esc** to cancel the first click. A wrong click gives a hint and leaves the circuit unchanged.
+In the **Wiring guide**, drag each part to the glowing outline, or click the card and then the outline. Triple t points to the next contact and bounces gently while waiting. Click the two marked contacts in either order to add a jumper. The gold ring shows the next click. The panel on the left lists both pin names and hole locations. Press **Esc** to cancel the first click. A wrong click gives a hint and leaves the circuit unchanged.
 
 The supply leads come preconnected. You add 25 jumpers across two boards. The OLED shares the sensor's breadboard strips, so it needs no jumpers. **Skip wire** finishes one jumper. **Skip wiring** finishes the current part's remaining connections. **Skip step** places and wires a part, and **Skip tutorial** finishes the whole design and opens it in the editor.
 
@@ -206,7 +220,7 @@ The steady-state model handles independent parallel branches and chains of resis
 
 ### Try a 74HC logic circuit
 
-Choose **Create → Logic → Try XOR** on a fresh board. The 74HC86 drives a green LED through 1 kΩ. Select the chip and open **Pinout** to see each gate's inputs and output. The first gate starts with 1A HIGH and 1B LOW. Remove the jumper from 1A to the positive rail and connect 1A to ground. The two inputs now match, so 1Y goes LOW and the LED stops drawing current. [TI SN74HC86 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc86.pdf)
+Choose **Sandbox → Logic → Try XOR** on a fresh board. The 74HC86 drives a green LED through 1 kΩ. Select the chip and open **Pinout** to see each gate's inputs and output. The first gate starts with 1A HIGH and 1B LOW. Remove the jumper from 1A to the positive rail and connect 1A to ground. The two inputs now match, so 1Y goes LOW and the LED stops drawing current. [TI SN74HC86 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc86.pdf)
 
 ![The 74HC86 pinout with all four XOR gate states](assets/logic-pinout.png)
 
@@ -253,7 +267,7 @@ During playback, the header battery tracks your selected pack. The graph marks e
 
 Use **Import KiCad**, or drop a file on the workbench. `.kicad_pcb`, KiCad XML netlists (`.xml`), and KiCad netlists (`.net`, XML or S-expression) open directly. Native `.kicad_sch` import uses `kicad-cli sch export netlist` to resolve sheets and component instances. Put KiCad CLI on PATH or use the standard macOS KiCad installation. An exported netlist also works on a computer without KiCad. Try `examples/sensor-node.net` for a three-part example.
 
-The import preview shows the part count and how many need current data before replacing the breadboard. The app matches values and aliases to product profiles and retains reference designators. For an unknown part, choose **Edit load** to assign a preset or enter currents. Remove parts you intend to exclude from the GUI test. The import uses a component inventory. Review which loads are powered, their input voltages, and whether another preset already includes their consumption. Imported parts start with editable power jumpers on outputs grouped by their profile voltages. The workbench resolves connectivity through the placed pins, breadboard strips, and jumpers. Electrical draw still comes from each profile’s input voltage and current schedule. Firmware behavior, pin voltage limits, and I²C timing require separate hardware checks.
+The import preview shows the part count and how many need current data before replacing the breadboard. The app keeps each reference and matches supported chips to their catalog artwork and current profiles, including common 74HC order codes. Other ICs get a chip icon based on the schematic symbol, package or reference. Use **Set current** to open the next part that needs current values before a runtime test. To edit a specific part, select it and choose **Edit load**. These chips use two virtual power terminals for the battery test. Remove parts you intend to exclude from the GUI test. The import uses a component inventory. Review which loads are powered, their input voltages, and whether another preset already includes their consumption. Imported parts start with editable power jumpers on outputs grouped by their profile voltages. The workbench resolves connectivity through the placed pins, breadboard strips, and jumpers. Electrical draw still comes from each profile’s input voltage and current schedule. Firmware behavior, pin voltage limits, and I²C timing require separate hardware checks.
 
 ## How the calculation works
 

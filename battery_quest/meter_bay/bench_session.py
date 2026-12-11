@@ -3,7 +3,7 @@
 from battery_quest.common.wiring import Connections, strip
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_lessons import LABS
-from battery_quest.meter_bay.bench_meter import Reading, current_connection_error, measure
+from battery_quest.meter_bay.bench_meter import Reading, current_connection_fault, measure
 
 SCALES = (0.1, 0.2, 0.5, 1, 2, 5)
 MODE_NAMES = {"V": "DC volts (V)", "Ω": "resistance (Ω)", "mA": "current (mA)", "Scope": "Scope"}
@@ -126,21 +126,25 @@ class Experiment:
 
     def current_error(self):
         """Explain why the ammeter cannot safely replace the missing link."""
+        fault = self.current_fault()
+        return fault.error if fault else ""
+
+    def current_fault(self):
+        """Carry the current setup diagnostic and its probe, when one is at fault."""
         if not self.black:
-            return "Place both tips in the open path before turning power on."
+            return Reading(None, "mA", "Place both tips in the open path before turning power on.")
         red, black = self.net(self.red), self.net(self.black)
         rails = {self.net("+"), self.net("-")}
         if {red, black} != rails:
             if not self.rig.gap:
-                return "This board has no current link. Use V or Ω to measure across parts."
+                return Reading(None, "mA", "This board has no current link. Use V or Ω to measure across parts.")
             if self.linked:
-                return "Open the link first. The meter needs to take the jumper's place."
-        problem = current_connection_error(red, black, self.resistor_branches(), rails)
-        if problem:
-            return problem
+                return Reading(None, "mA", "Open the link first. The meter needs to take the jumper's place.")
+        if fault := current_connection_fault(red, black, self.resistor_branches(), rails):
+            return fault
         if {red, black} != set(map(self.net, self.rig.gap)):
-            return "These points do not bridge the gap. Put one tip at each end of the dashed link."
-        return ""
+            return Reading(None, "mA", "These points do not bridge the gap. Put one tip at each end of the dashed link.")
+        return None
 
     def read(self):
         """Measure the connected tips, returning no reading until both are placed."""
@@ -151,12 +155,12 @@ class Experiment:
         if plus == minus and self.powered:
             return Reading(None, self.mode, "Supply short. Turn off power and check the wiring.")
         if self.mode == "mA" and not self.powered:
-            message = self.current_error()
-            if not message and self.matches(rig.gap[::-1]):
+            if fault := self.current_fault():
+                return fault
+            if self.matches(rig.gap[::-1]):
                 message = "Current will enter black first, so the reading will be negative. Choose Swap tips for positive current."
-            return Reading(
-                None, "mA", message or "The meter bridges the gap. Turn power on to read the current."
-            )
+                return Reading(None, "mA", message)
+            return Reading(None, "mA", "The meter bridges the gap. Turn power on to read the current.")
         if self.mode == "Scope" and self.net(self.black) != minus:
             if self.net(self.black) not in {self.net(p) for p in "+" + rig.points}:
                 return Reading(
@@ -311,9 +315,9 @@ class Experiment:
             return
         self.frozen = not self.frozen
 
-    def guidance(self):
+    def guidance(self, reading=None):
         """Explain the next correction, including when to resume a frozen trace."""
-        reason = self._correction()
+        reason = self._correction(reading)
         if reason and self.frozen:
             return "Press Resume first. " + reason
         return reason
@@ -337,10 +341,14 @@ class Experiment:
                 return "Return to Meter for a DC reading."
             return "Select " + MODE_NAMES[task.mode] + " on the instrument."
         if task.mode == "V" and self.rig.gap and not self.linked:
-            return "Switch off and close the link for a complete circuit before measuring voltage."
+            if self.powered:
+                return "Switch the circuit supply off. Then close the link."
+            return "Close the link to complete the circuit. Then switch the supply on."
+        if self.black is not None and task.mode in ("V", "Scope") and not self.powered:
+            return "Use the power switch to turn the circuit supply on. Then choose Log reading."
         return ""
 
-    def _correction(self):
+    def _correction(self, reading):
         """Return the first unmet condition for logging the requested reading."""
         task = self.task
         if correction := self.setup_correction():
@@ -351,7 +359,8 @@ class Experiment:
             )
         if self.black is None:
             return self.probe_prompt() if self.red else "Click a red test point, then a black reference."
-        reading = self.read()
+        if reading is None:
+            reading = self.read()
         if reading.error:
             return reading.error
         if not self.matches(task.pair):
@@ -414,16 +423,16 @@ class Experiment:
         if self.logged:
             return
         if not self.guidance():
-            self.message = "Ready! Press Log reading. No star spent."
+            self.message = "I can use that reading. Press Log reading. No star spent."
             return
         self.count_hint()
         task = self.task
         a, b = task.pair.replace("-", "−")
         if task.mode == "mA":
             link = "Open the link" if self.linked else "Leave the link open"
-            self.message = f"Turn power off. {link}. Choose mA. Red on {a}, black on {b}. Turn power on."
+            self.message = f"Turn power off. {link}. Choose mA. I put red on {a}, black on {b}. Turn power on."
         elif task.mode == "Ω":
-            self.message = f"Turn power off. Choose Ω. Put one tip on {a} and one on {b}. Either color works."
+            self.message = f"Turn power off. Choose Ω. I put a tip on {a} and a tip on {b}. Either color works."
             if self.mode == "Ω" and self.red and not self.black:
                 self.message = self.probe_prompt()
         elif task.mode == "V":
@@ -440,7 +449,7 @@ class Experiment:
                 steps.append("Close the link.")
             if not self.powered or power_down:
                 steps.append("Turn power on.")
-            steps.append(f"Put the red tip on {a} and the black tip on {b}.")
+            steps.append(f"I put red on {a}, black on {b}. Black is my reference.")
             self.message = " ".join(steps)
         else:
             steps = []
@@ -450,7 +459,7 @@ class Experiment:
                 steps.append("Choose Scope.")
             if not self.powered:
                 steps.append("Turn power on.")
-            steps.append(f"Red on {a}, black on {b}.")
+            steps.append(f"I use red on {a}, black on {b}.")
             if task.hz:
                 steps.append(f"Set Generator to {task.hz:,} Hz.")
             if task.scale:

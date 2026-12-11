@@ -2,6 +2,8 @@
 
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from graphlib import CycleError, TopologicalSorter
+from itertools import pairwise
 
 from battery_quest.common.wiring import strip
 from battery_quest.island.island_meter import dc_sources, led_branches, solve, voltage_sources, volts
@@ -17,8 +19,9 @@ class Flow:
     parts: dict = field(default_factory=dict)  # (entry, exit) pins -> stage at exit
     output: set = field(default_factory=set)  # op-amp output, feedback and load
     leds: dict = field(default_factory=dict)  # anode name -> stage reached
-    low: set = field(default_factory=set)  # logic-zero signals, distinct from load current
     strips: dict = field(default_factory=dict)  # (from hole, to hole) -> stage along one metal clip
+
+    signal_parts: set = field(default_factory=set)  # unloaded resistor crossings
 
     @property
     def active(self):
@@ -38,22 +41,110 @@ class Flow:
 
 
 def _route(links, start, end):
-    """Find one shortest jumper path inside a net. Travel within a strip is free."""
-    queue = deque([start])
-    previous = {start: None}
+    """Find shortest routes toward the same destination, sharing their downstream leads."""
+    queue = deque([end])
+    previous = {end: None}
     while queue:
         node = queue.popleft()
-        if node == end:
+        if node == start:
             break
         for other, wire, hole in links[node]:
             if other not in previous:
                 previous[other] = node, wire, hole
                 queue.append(other)
-    steps = []
-    while end != start:
-        end, wire, hole = previous[end]
-        steps.append((wire, hole))
-    return reversed(steps)
+    while start != end:
+        start, wire, hole = previous[start]
+        yield wire, _other_end(wire, hole) if wire else hole[::-1]
+
+
+def _other_end(wire, here):
+    """Find the contact at the opposite end of a jumper."""
+    return wire[1] if here == wire[0] else wire[0]
+
+
+def _legs(links, pins, a, b, *, show_clips=False):
+    """Break a run into directed jumpers, metal clips and closed contacts."""
+    start, end = pins[a], pins[b]
+    previous = start
+    for wire, entry in _route(links, strip(start), strip(end)):
+        if wire:
+            if show_clips and previous not in (None, entry):
+                yield "strip", (previous, entry), None
+            yield "wire", wire, entry
+            previous = _other_end(wire, entry) if show_clips else None
+        else:
+            contact_in, contact_out = map(pins.__getitem__, entry)
+            if previous not in (None, contact_in):
+                yield "strip", (previous, contact_in), None
+            yield "part", entry, None
+            previous = contact_out
+    if previous not in (None, end):
+        yield "strip", (previous, end), None
+
+
+def _clip_edges(routes):
+    """Split overlapping strip runs at their junctions so they share a single trace."""
+    holes = defaultdict(set)
+    for route in routes:
+        for kind, ends, _ in route:
+            if kind == "strip":
+                holes[strip(ends[0])].update(ends)
+    ordered = {clip: sorted(contacts) for clip, contacts in holes.items()}
+    for route in routes:
+        legs = []
+        for leg in route:
+            kind, ends, _ = leg
+            if kind != "strip":
+                legs.append(leg)
+                continue
+            a, b = ends
+            lo, hi = sorted(ends)
+            points = [h for h in ordered[strip(a)] if lo <= h <= hi]
+            legs.extend(("strip", edge, None) for edge in pairwise(points if a < b else reversed(points)))
+        yield legs
+
+
+def _merged_schedule(circuit, links, paths, ready):
+    """Start a shared downstream leg after every incoming branch reaches it."""
+    origins = defaultdict(set)
+    for path in paths:
+        for a, b in zip(path[::2], path[1::2]):
+            origins[circuit.nodes[b]].add(a)
+    junctions = {node for node, pins in origins.items() if len(pins) > 1}
+    if not junctions:
+        return None
+
+    routes = []
+    for path in paths:
+        route = []
+        for i in range(0, len(path), 2):
+            a, b = path[i : i + 2]
+            route.extend(_legs(links, circuit.pins, a, b, show_clips=circuit.nodes[b] in junctions))
+            if i + 2 < len(path):
+                route.append(("part", (b, path[i + 2]), None))
+        routes.append(route)
+
+    predecessors = defaultdict(set)
+    starts = {}
+    for path, route in zip(paths, _clip_edges(routes), strict=True):
+        if route:
+            first = route[0]
+            starts[first] = max(starts.get(first, 0), ready.get(path[0], 0))
+            predecessors.setdefault(first, set())
+        for incoming, outgoing in pairwise(route):
+            predecessors[outgoing].add(incoming)
+
+    try:
+        order = tuple(TopologicalSorter(predecessors).static_order())
+    except CycleError:
+        # An unfinished mesh can conduct in opposing directions in the continuity model.
+        # Retain the independent route trace when there is no forward order.
+        return None
+    stages = {}
+    for leg in order:
+        arrivals = (stages[p] + (p[0] != "part") for p in predecessors[leg])
+        stages[leg] = max(starts.get(leg, 0), max(arrivals, default=0))
+    return stages
 
 
 def _paths(circuit, levels, lit, time, supplies, dc):
@@ -121,7 +212,7 @@ def _paths(circuit, levels, lit, time, supplies, dc):
 
 
 def trace(circuit, live=None, *, time=0.0):
-    """Follow the current input row. Shared leads and LEDs use their earliest arrival."""
+    """Follow the current input row from each driver through complete conducting paths."""
     flow = Flow()
     if circuit.short:
         return flow
@@ -135,66 +226,82 @@ def trace(circuit, live=None, *, time=0.0):
         links[left].append((right, None, (a, b)))
         links[right].append((left, None, (b, a)))
 
-    def carry(a, b, stage, low=False, output=False):
+    def record(leg, stage, output=False):
+        """Store the time and color for one physical segment or component crossing."""
+        kind, ends, source = leg
+        if kind == "part":
+            flow.parts[ends] = min(flow.parts.get(ends, stage), stage)
+            if ends[0] in lit:
+                flow.leds[ends[0]] = min(flow.leds.get(ends[0], stage), stage)
+            return stage
+        if kind == "strip":
+            flow.strips[ends] = min(flow.strips.get(ends, stage), stage)
+        elif ends not in flow.wires or stage < flow.wires[ends][1]:
+            flow.wires[ends] = source, stage
+        if output:
+            flow.output.add(ends)
+        return stage + 1
+
+    def carry(a, b, stage, output=False):
         """Schedule travel between two pins, including a shared strip with no jumper."""
-
-        def cross_strip(first, last, arrival):
-            """Show adjacent pins passing a signal through the breadboard's metal clip."""
-            if first is None or first == last:
-                return arrival
-            segment = circuit.pins[first], circuit.pins[last]
-            flow.strips[segment] = min(flow.strips.get(segment, arrival), arrival)
-            if low:
-                flow.low.add(segment)
-            if output:
-                flow.output.add(segment)
-            return arrival + 1
-
-        start, end = strip(circuit.pins[a]), strip(circuit.pins[b])
-        direct_from = a
-        for wire, hole in _route(links, start, end):
-            if wire is None:
-                # An internal contact crosses a part, consuming no extra jumper.
-                stage = cross_strip(direct_from, hole[0], stage)
-                flow.parts[hole] = min(flow.parts.get(hole, stage), stage)
-                direct_from = hole[1]
-                continue
-            direct_from = None
-            if wire not in flow.wires or stage < flow.wires[wire][1]:
-                flow.wires[wire] = hole, stage
-            if low:
-                flow.low.add(wire)
-            if output:
-                flow.output.add(wire)
-            stage += 1
-        return cross_strip(direct_from, b, stage)
+        for leg in _legs(links, circuit.pins, a, b):
+            stage = record(leg, stage, output)
+        return stage
 
     reading = live or (circuit.rows[0] if circuit.rows else circuit)
     lit = reading.lit - reading.unprotected
     levels = reading.levels if circuit.rows else {"+": 1, "-": 0}
-    ready = dict.fromkeys(("+", "-", *circuit.lesson.inputs.split()), 0)
+    ready = dict.fromkeys(("+", "-", *(p for p in circuit.lesson.inputs.split() if p in levels)), 0)
+    for part in circuit.parts:
+        if not part.power or part.ground or part in circuit.unpowered_buttons:
+            continue
+        # Only a pressed button passes the rail's high signal to its output.
+        high = [p for p in part.pins if levels.get(p) == 1]
+        if high:
+            power = carry("+", part.power, 0)
+            for output in high:
+                flow.parts[part.power, output] = power
+                ready[output] = power
 
     def signal(pin):
-        """Trace a logic input from its driver once the driver has a known value."""
-        driver = circuit.sources[circuit.nodes[pin]]
-        return carry(driver, pin, ready[driver], low=not levels[driver])
+        """Trace the known level from its driver through any series resistors."""
+        node = circuit.nodes[pin]
+        source = circuit.signal_source(node)
+        stage = ready[source]
+        high = levels[source] == 1
+        path = circuit.resistive_inputs.get(node)
+        if path:
+            if not high:
+                return stage
+            for entry, exit_pin in path.resistors:
+                stage = carry(source, entry, stage)
+                ends = entry, exit_pin
+                flow.parts[ends] = min(flow.parts.get(ends, stage), stage)
+                flow.signal_parts.add(ends)
+                source = exit_pin
+        return carry(source, pin, stage) if high else stage
 
     # A gate's output starts only after all of its input signals have arrived.
     for _ in circuit.blocks:
         for part in circuit.blocks:
             *inputs, output = part.pins
-            if output in ready or output not in levels:
+            if output in ready or output not in levels or part in circuit.gate_supply_faults:
                 continue
-            if any(circuit.sources.get(circuit.nodes[p]) not in ready for p in inputs):
+            if any(circuit.signal_source(circuit.nodes[p]) not in ready for p in inputs):
                 continue
+            high = levels[output] == 1
+            supply_pin = part.power
             power = 0
             if part.op in ("COPY", "MASK"):
-                power = carry("+", "V", 0)
+                supply_pin = "V"
+                power = carry("+", supply_pin, 0)
                 carry("G", "-", power)
                 inputs = inputs[2:]
+            elif supply_pin and high:
+                power = carry("+", supply_pin, 0)
             ready[output] = max(power, *(signal(p) for p in inputs))
-            for pin in inputs:
-                flow.parts[pin, output] = ready[output]
+            if high and supply_pin:
+                flow.parts[supply_pin, output] = ready[output]
     for pin in circuit.lesson.outputs:
         if pin.startswith("D") and pin in levels:
             signal(pin)
@@ -203,7 +310,18 @@ def trace(circuit, live=None, *, time=0.0):
     # feedback separately from the divider and the load's conducting paths.
     supplies = voltage_sources(circuit) if "M" in circuit.lesson.pins else None
     follower = supplies is not None and circuit.nodes.get("6") in supplies
+    returns = {m.pins[-1]: m.ground for m in circuit.blocks if m.ground and m.pins[-1] in ready}
+    paths = []
     for path in _paths(circuit, levels, lit, time, supplies, reading.voltages if circuit.rows else None):
+        if ground := returns.get(path[-1]):
+            # A low output can sink real current from an active-low LED.
+            path += (ground, "-")
+        paths.append(path)
+    if not follower and (schedule := _merged_schedule(circuit, links, paths, ready)) is not None:
+        for leg, stage in schedule.items():
+            record(leg, stage)
+        return flow
+    for path in paths:
         stage = ready.get(path[0], 0)
         for i in range(0, len(path), 2):
             a, b = path[i : i + 2]
@@ -213,8 +331,5 @@ def trace(circuit, live=None, *, time=0.0):
                 carry("6", "2", ready["6"], output=True)
             stage = carry(a, b, stage, output=a == "6")
             if i + 2 < len(path):
-                pair = b, path[i + 2]
-                flow.parts[pair] = min(flow.parts.get(pair, stage), stage)
-            if b in lit:
-                flow.leds[b] = min(flow.leds.get(b, stage), stage)
+                record(("part", (b, path[i + 2]), None), stage)
     return flow

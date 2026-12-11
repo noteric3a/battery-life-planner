@@ -72,7 +72,10 @@ def make_level(keys, ids=None):
         if family == "button":
             name = BUTTONS[i - 1]
             inputs.append(name)
-            module = replace(module, pins=(name,))
+            module = replace(module, pins=(name,), power=f"{name}+")
+        elif family == "gate":
+            pins = tuple(p + SUFFIXES[i - 1] for p in module.pins)
+            module = replace(module, pins=pins, power=pins[-1] + "+", ground=pins[-1] + "-")
         elif family != "switch":
             module = replace(module, pins=tuple(p + SUFFIXES[i - 1] for p in module.pins))
         parts.append(module)
@@ -303,13 +306,17 @@ class SandboxCircuit(Circuit):
         if self.unprotected:
             pin = min(self.unprotected)
             return self.pin_error(pin, f"Add a resistor in series with the LED at {pin}.")
+        if error := self.check_button_power():
+            return error
+        if error := self.check_gate_power():
+            return error
         if not reading.voltages:
             return "Could not resolve this circuit. Try one LED branch at a time."
         for gate in self.blocks:
             for pin in gate.pins[:-1]:
-                if self.nodes[pin] not in self.sources:
-                    return self.pin_error(
-                        pin, f"Connect {gate.label} input {pin} to a button, rail or output."
+                if self.signal_source(self.nodes[pin]) is None:
+                    return self.input_error(
+                        pin, f"Connect {gate.label} input {pin} to a powered button, rail or output."
                     )
         for gate in self.blocks:
             output = gate.pins[-1]

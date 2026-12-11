@@ -7,9 +7,18 @@ import pygame as pg
 from battery_quest.common.console import INK, MINT, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
-from battery_quest.island.island_guide import PAPER, PRINT, RUBY, RULE, TINT
-from battery_quest.island.island_parts import pixel_part
-from battery_quest.island.island_pulse import YELLOW, pulse, resistor_body
+from battery_quest.island.island_parts import draw_live_part, pixel_part
+from battery_quest.island.island_pinout import (
+    PAPER,
+    PRINT,
+    RUBY,
+    RULE,
+    TINT,
+    draw_pin_functions,
+    draw_pinout,
+    trainer_pins,
+)
+from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, pulse, resistor_body
 from battery_quest.island.island_scenery import LAGOON, PIER, seascape
 from battery_quest.island.island_signals import bit_color, signal_path
 from battery_quest.sandbox.sandbox_circuit import CATALOG, SandboxCircuit, make_level
@@ -78,6 +87,7 @@ class Datasheet:
             keys.append("switch")
             pairs += [("+", "S1"), ("S2", "R1")]
         level = make_level(keys)
+        pairs.extend((rail, pin) for m in level.modules for pin, rail in m.supply)
         pins = pin_holes(level, range(len(keys)))
         wires = [(pins[a], pins[b]) for a, b in pairs]
         self.circuit = SandboxCircuit(level, pins, wires, self.switch_open)
@@ -118,34 +128,30 @@ class Datasheet:
 def _reference(c, demo, now):
     """Draw the pin guide and electrical or logic details for the selected device."""
     m = demo.module
-    pins = m.pins
-    c.text("Pin guide", 332, 146, 15, RUBY, True)
-    if m.op:
-        guide = [(p, "Signal input") for p in pins[:-1]] + [(pins[-1], "Result output")]
-        tip = "Sandbox powers the gate. Connect each input to a button, a rail or another gate’s output."
+    pins = trainer_pins(m)
+    c.text("Pin configuration", 332, 146, 15, RUBY, True)
+    body = pg.Rect(414, 183, 79, 108)
+    draw_pinout(c, body, pins)
+    state = int(bool(demo.row.lit)) if demo.key != "switch" else demo.switch_open
+    sprite = pixel_part(m, (state,), 1 if m.is_chip or m.ohms else 2)
+    c.screen.blit(sprite, sprite.get_rect(center=body.center))
+    c.text("Trainer pin numbers", 332, 310, 14, PRINT)
+    c.text("Pin functions", 584, 146, 15, RUBY, True)
+    end = draw_pin_functions(c, (584, 178), 310, pins)
+    if m.power and not m.ground:
+        tip = "Wire VIN to the top red rail. VOUT reads 5 V when pressed and 0 V when released."
     elif m.led:
-        guide = [(pins[0], "Anode  (+)"), (pins[1], "Cathode  (−)")]
-        tip = "Connect the anode toward + and the cathode toward ground. Add a series resistor."
+        tip = "Connect A toward + and K toward ground. Add a resistor in series to limit current."
     elif m.ohms:
-        guide = [(p, "Either end") for p in pins]
-        tip = "Resistance limits current in both directions. Swap the two ends and the circuit works the same way."
-    elif demo.key == "button":
-        guide = [(pins[0], "Signal output")]
-        tip = "This button supplies its own signal. Connect it to one or more inputs. Keep separate outputs apart."
+        tip = f"{NOTES[demo.key]} Either end can face the supply."
+    elif m.op:
+        tip = f"{NOTES[demo.key]} Wire VCC to + and GND to −."
     else:
-        guide = [(p, "Switch contact") for p in pins]
-        tip = "Place the switch in series. Both contacts work in either direction. Never use it to join + directly to −."
-    for j, (pin, label) in enumerate(guide):
-        y = 183 + j * 41
-        c.box((332, y, 57, 32), TINT)
-        center(c, pin, (360, y + 16), 15, PRINT, True)
-        c.text(label, 402, y + 5, 17, PRINT)
-    c.text("How it works", 584, 146, 15, RUBY, True)
-    wrap(c, NOTES[demo.key], (584, 181, 310, 62), 17, PRINT, 3)
-    wrap(c, tip, (584, 247, 310, 83), 17, PRINT, 3)
+        tip = "Place the switch in series. Closing it joins SW1 and SW2 to complete the path."
+    wrap(c, tip, (584, end + 13, 310, 329 - end - 13), 16, PRINT, 3)
     if demo.row.inputs:
         c.text("Truth table", 937, 146, 15, RUBY, True)
-        labels = pins if m.op else ("Button", pins[0])
+        labels = tuple(p.name for p in pins if p.kind in ("Input", "Output")) if m.op else ("Button", "VOUT")
         xs = [937 + round((i + 0.5) * 277 / len(labels)) for i in range(len(labels))]
         for x, label in zip(xs, labels):
             center(c, label, (x, 187), 15, PRINT, True)
@@ -192,8 +198,7 @@ def _navigation(g, demo):
 
 def _device(c, key, x, y, on, caption):
     """Draw a labeled component in its current demonstration state."""
-    sprite = pixel_part(CATALOG[key], (on,), 2)
-    c.screen.blit(sprite, sprite.get_rect(center=(x, y)))
+    draw_live_part(c, CATALOG[key], (x, y), (on,))
     center(c, caption, (x, y - 40), 16, WHITE)
 
 
@@ -217,6 +222,8 @@ def _switch(c, demo, now):
 def _demo(c, demo, now):
     """Separate logic propagation from conventional current through the load."""
     m, row = demo.module, demo.row
+    pins = trainer_pins(m)
+    inputs = [p for p in pins if p.kind == "Input"]
     phase = 1 if c.reduced_motion else ((now - demo.started) % 4.2) / 3.5
     y = 496
     on = bool(row.lit)
@@ -225,7 +232,7 @@ def _demo(c, demo, now):
     c.box((328, 351, 888, 283), DEEP, EDGE)
     c.text("Flow demo", 351, 379, 16, MINT, True)
     c.text(
-        "Gold = high or current      Cyan = low" if digital else "Gold follows current from + to ground",
+        "Gold = high or current      Gray = low (0 V)" if digital else "Gold follows current from + to ground",
         559,
         376,
         16,
@@ -234,15 +241,24 @@ def _demo(c, demo, now):
     if not c.reduced_motion:
         c.button(REPLAY, "Replay", partial(demo.replay, now))
     start = 705 if gate else 576
+    button_supply = demo.key == "button"
+    if button_supply:
+        pg.draw.circle(c.screen, "#bf4e46", (365, y), 19)
+        center(c, "+", (365, y), 21, WHITE)
+        center(c, "5 V", (365, y - 37), 16, WHITE)
+        center(c, "VIN", (411, y + 19), 14, FOAM)
+        pg.draw.line(c.screen, YELLOW, (384, y), (428, y), 3)
+        if on:
+            signal_path(c, phase, 1, 0, 0.22, (384, y), (428, y))
     if digital:
         for i, bit in enumerate(row.inputs):
             iy = y + (2 * i - len(row.inputs) + 1) * 33
             value = int(bit)
             rect = pg.Rect(356 if gate else 428, iy - 22, 140 if gate else 148, 44)
-            pin = m.pins[i]
+            label = f"{inputs[i].name}     {bit}" if gate else ("Pressed" if value else "Released")
             c.button(
                 rect,
-                f"{pin}     {bit}",
+                label,
                 partial(demo.toggle, i, now),
                 MINT if value else TILE,
                 INK if value else WHITE,
@@ -251,9 +267,15 @@ def _demo(c, demo, now):
                 signal_path(c, phase, value, 0, 0.32, (rect.right, iy), (601, iy))
         if gate:
             c.box((601, y - 55, 104, 110), SEA, FOAM)
+            pg.draw.line(c.screen, YELLOW, (653, y - 76), (653, y - 55), 3)
+            pg.draw.line(c.screen, FOAM, (653, y + 55), (653, y + 68), 3)
+            c.text("VCC", 663, y - 78, 14, YELLOW)
+            c.text("GND", 663, y + 53, 14, FOAM)
             _device(c, demo.key, 653, y, on, "")
             center(c, m.label, (653, y + 32), 15, WHITE, True)
-            center(c, f"{m.pins[-1]} = {int(on)}", (754, y - 40), 16, bit_color(on))
+            center(c, f"Y = {int(on)}", (754, y - 40), 16, bit_color(on))
+        else:
+            center(c, f"VOUT  {5 if on else 0} V", (660, y - 26), 16, bit_color(on))
     else:
         pg.draw.circle(c.screen, "#bf4e46", (365, y), 19)
         center(c, "+", (365, y), 21, WHITE)
@@ -262,16 +284,14 @@ def _demo(c, demo, now):
 
     # This path always includes the series resistor and the return to ground.
     end = 1157
-    pg.draw.line(c.screen, YELLOW if on else EDGE, (start, y), (end, y), 3)
-    if digital and not on:
-        signal_path(c, phase, 0, 0.33 if gate else 0, 0.72, (start, y), (808, y))
+    pg.draw.line(c.screen, YELLOW if on else LOW_TRACE, (start, y), (end, y), 3)
     _device(c, demo.resistor, 858, y, False, name(demo.resistor))
     _device(c, demo.led, 1017, y, on, name(demo.led))
     pg.draw.circle(c.screen, "#2973b3", (end, y), 19)
     center(c, "−", (end, y), 21, WHITE)
     center(c, "Ground", (end, y - 40), 16, WHITE)
     if on:
-        begin = 0.33 if gate else 0
+        begin = 0.33 if gate else 0.22 if button_supply else 0
         progress = (phase - begin) / (1 - begin)
         source = start if digital else 384
         if c.reduced_motion:
@@ -284,14 +304,14 @@ def _demo(c, demo, now):
             if abs(source + (1138 - source) * progress - 1017) < 32:
                 pg.draw.circle(c.screen, SUN, (1017, y), 31, 2)
     if m.led:
-        for x, pin in zip((969, 1065), m.pins):
-            center(c, pin, (x, y + 29), 15, FOAM)
+        for x, pin in zip((969, 1065), pins, strict=True):
+            center(c, pin.name, (x, y + 29), 15, FOAM)
     elif m.ohms:
-        for x, pin in zip((806, 910), m.pins):
-            center(c, pin, (x, y + 29), 15, FOAM)
+        for x, pin in zip((806, 910), pins, strict=True):
+            center(c, pin.name, (x, y + 29), 15, FOAM)
     elif demo.key == "switch":
-        for x, pin in zip((SWITCH.left, SWITCH.right), m.pins):
-            center(c, pin, (x, y + 39), 15, FOAM)
+        for x, pin in zip((SWITCH.left, SWITCH.right), pins, strict=True):
+            center(c, pin.name, (x, y + 39), 15, FOAM)
     c.box((350, 571, 844, 1), EDGE)
     status = "LED on" if on else "LED off"
     c.text(f"{status}    •    {demo.current_ma:.2f} mA", 352, 593, 15, SUN, True)
@@ -325,17 +345,17 @@ def draw_sheet(g):
     c.box((328, 648, 888, 87), SEA)
     shark(c, 396, 728, 94, g.now)
     if demo.module.op:
-        *inputs, output = demo.module.pins
-        values = " and ".join(f"{p} is {v}" for p, v in zip(inputs, demo.row.inputs))
+        *inputs, output = (p for p in trainer_pins(demo.module) if p.kind in ("Input", "Output"))
+        values = " and ".join(f"{p.name} is {v}" for p, v in zip(inputs, demo.row.inputs, strict=True))
         result = demo.row.levels["O1"]
-        note = f"{values}, so {demo.module.label} sends {result} to {output}. "
+        note = f"{values}, so {demo.module.label} sends {result} to {output.name}. "
         note += (
             "At 5 V, the output drives current through the resistor and LED to ground."
             if result
             else "The output and ground are both at 0 V. No current flows through the LED."
         )
     elif demo.key == "button":
-        note = "Press the button to change its signal. At 1 it supplies 5 V. At 0 it matches ground and the LED goes dark."
+        note = "The red rail powers VIN. Click the button to change VOUT and watch the LED follow the signal."
     elif demo.module.ohms:
         note = "Choose another resistor on the left. A larger resistance lets less current through the same red LED. Watch the mA reading."
     elif demo.module.led:

@@ -12,6 +12,7 @@ from battery_quest.island.island_levels import (
     cpu,
     digital,
     inv,
+    led,
     light,
     lights,
     memory,
@@ -26,32 +27,40 @@ two_lamps = "Wire Q0 to L0, K0 to R1 and R2 to −. Wire Q1 to L1, K1 to U1 and 
 LEVELS = (
     digital(
         "Exit sign",
-        "Use the copy controller and NOT gate. Light L while A is off and turn it off when A is on.",
-        "A tells us the stage is busy. The controller copies A to E. We need the exit sign to do the opposite.",
-        "E copies button A. Use NOT to turn the light on when E is off.",
-        "Wire + to V, − to G and A to I. Join E to N1 and N to L. Wire K to R1 and R2 to −.",
-        (button, part("MCU • copy", "V G I E", "COPY"), inv, *light),
+        "Program the MCU so the exit sign lights while A is off and goes dark while A is on.",
+        "I would leave the wires in position and change the program. A cues I, and I want E to light the sign "
+        "while the stage is free.",
+        "I’d like the sign to take the opposite cue from I. Open Program MCU and choose the program that sends it to E.",
+        "Wire + to V, − to G and A to I. Connect E to L and K through a resistor to −. Load Invert.",
+        (button, part("MCU • program", "V G I E", "COPY"), led("L K", fixture="sign"), light[1]),
         "A",
         "L",
         "1 0",
+        programmable=True,
     ),
     digital(
         "Curtain call",
         "Raise the curtain (L) only when A requests it, B is off and C confirms the stage is clear.",
-        "The controller lets I through when J is low. Even with permission at E, we still need the crew’s signal C.",
-        "B blocks A. Use AND so both E and C must be on to light L.",
+        "I let I through while J is low. Even then I hold the curtain until the crew gives cue C. Please try the "
+        "request with and without that cue.",
+        "I would raise the curtain only on E and C together. Give both to AND so it can call the entrance.",
         "Wire + to V, − to G, A to I and B to J.\n"
         "Wire E to P1, C to P2 and P to L. Join K to R1 and R2 to −.",
         (three, cpu, both, *light),
         "A B C",
         "L",
         "0 0 0 0 0 1 0 0",
+        requirements=(
+            "Raise the curtain (L) when A asks to begin and C confirms the stage is clear.",
+            "Keep the curtain down whenever B calls a stop.",
+        ),
     ),
     digital(
         "Freeze frame",
         "Store A on each Tick. The lamp L should show the saved value Q0 until the next Tick.",
-        "D0 is waiting for the next beat. Q0 holds the last move. Change A and see which one changes right away.",
-        "D0 takes the button signal. Q0 remembers it after Tick. Which one should light L?",
+        "D0 holds the next pose, Q0 the last. I can change the next pose freely, then I call Tick and Q0 takes "
+        "it. Take it from the top, please.",
+        "I’d give the button to D0 and the lamp to Q0. Hold the button setting while you call Tick.",
         "Wire A to D0 and Q0 to L. Join K to R1 and R2 to −. Turn A on and press Tick.",
         (button, memory, *light),
         "A Q0",
@@ -61,8 +70,9 @@ LEVELS = (
     digital(
         "Backbeat",
         "Make L alternate on every Tick with no buttons. L shows Q0, and D0 must always be its opposite.",
-        "Feed a copy of the stored bit back through NOT. The flip-flop waits for Tick, so we get one change per beat.",
-        "Q0 runs the lamp. Send Q0 through NOT to get the opposite value for the next Tick.",
+        "I set the opposite pose at D through NOT and hold Q until the tick. Then I get precisely one change on "
+        "the beat.",
+        "I’d keep the lamp on Q0. From the same Q0, go through NOT to prepare what D0 will take next.",
         "Wire Q0 to L and Q0 to N1. Join N to D0. Wire K to R1 and R2 to −. Press Tick twice.",
         (memory, inv, *light),
         "Q0",
@@ -72,8 +82,8 @@ LEVELS = (
     digital(
         "Pause button",
         "Flip Q0 on Tick only when A is on and B is off. Otherwise hold Q0. Use L to show Q0.",
-        "The controller turns two buttons into one permission signal E. XOR can use that signal to flip a bit or leave it alone.",
-        "On Tick, XOR flips Q0 if E is on. If E is off, Q0 stays the same.",
+        "I check E before a step. With E high, XOR prepares a change. With E low, I keep the pose. Both wait for Tick.",
+        "I’d like one tick with E high and one with E low. Watch which one changes Q0.",
         "Wire + to V, − to G, A to I and B to J. Join E to X1 and Q0 to X2. Wire X to D0.\n"
         "Also wire Q0 to L. Join K to R1 and R2 to −. Try Tick with A on, then with B on too.",
         (buttons, cpu, xor, memory, *light),
@@ -84,8 +94,8 @@ LEVELS = (
     digital(
         "Duet",
         "Capture A in Q0 and B in Q1 on the same Tick. L0 and L1 show the two saved bits.",
-        "Two flip-flops share one beat. Read the lights from L1 to L0. A alone makes 01 and B alone makes 10 after Tick.",
-        "Give each button its own memory and light. Each light needs a separate resistor.",
+        "On my count, both dancers step together. Read L1 and then L0. I get 01 for A alone and 10 for B alone.",
+        "I’d give each button its own memory and each lamp its own resistor. Then I can cue the pair together.",
         "Wire A to D0 and B to D1.\n"
         + two_lamps,
         (buttons, memory, second_bit, *lights),
@@ -96,8 +106,9 @@ LEVELS = (
     digital(
         "Echo step",
         "On Tick, put A XOR B in Q0 and move the old Q0 to Q1. Show Q0 on L0 and Q1 on L1.",
-        "The green light repeats the red light one beat later. Both flip-flops read their inputs before either one changes.",
-        "XOR turns on when A and B differ. Let Q1 copy the old Q0 on each Tick.",
+        "I cue a step in red and its echo in green. Both registers read before either moves, so green repeats "
+        "the old red one beat later.",
+        "I let XOR choose the red step. I’d like Q1 to take the old Q0 on the same tick, please.",
         "Wire A to X1 and B to X2. Join X to D0. Wire Q0 to D1 for the one-tick delay.\n"
         + two_lamps,
         (buttons, xor, memory, second_bit, *lights),
@@ -108,8 +119,9 @@ LEVELS = (
     digital(
         "Carry the beat",
         "Count 00, 01, 10, 11, then 00 on Tick while A is on. Hold when A is off. L1 and L0 show Q1 and Q0.",
-        "To go from 01 to 10, both lights flip together. The twos bit flips only if we’re counting and the ones bit was already 1.",
-        "Use XOR to flip Q0 when A is on. Flip Q1 only when A and Q0 are both on.",
+        "I take 01 to 10 on one beat. Both lights change together. While I count, I turn the twos bit only when "
+        "the ones bit was already 1.",
+        "When A is on I cue Q0. I would cue Q1 only while both A and the old Q0 are on.",
         "Wire A to X1 and Q0 to X2. Join X to D0. That makes Q0 flip when A is on.\n"
         "Also wire A to P1 and Q0 to P2. Join P to Y1 and Q1 to Y2. Wire Y to D1.\n"
         + two_lamps,
@@ -154,78 +166,87 @@ TRIALS = {
 
 TOPICS = {
     38: (
-        "Inverting an output",
-        "The controller copies input I to output E. A NOT gate after E flips that value. The result can light a sign when the original signal is low.",
-        "Turn A on and off. Compare the controller’s answer with the lamp.",
+        "Programming an output",
+        "I keep the wiring in place while I change the program. The controller still reads I, and I choose "
+        "whether E repeats the cue or reverses it.",
+        "Change the program and test both button states.",
     ),
     39: (
         "Two checks in a row",
-        "A controller can check two conditions first. Its program sends I to E only while J is low. AND then checks E and one more signal. Both must be high.",
+        "I let I reach E while J is low. Then I give E and the crew’s cue to AND. Only when both arrive together "
+        "do I raise my curtain.",
         "Turn on A and C together. What happens when B comes on?",
     ),
     40: (
         "Saving one bit",
-        "A flip-flop remembers one bit, 0 or 1. Press Tick to raise the clock from 0 to 1. On this rising edge, Q copies D. When the clock falls, Q stays put.",
+        "I set the next pose at D and hold the current one at Q. When Tick raises the clock from 0 to 1, Q takes "
+        "D’s value. I hold it as the clock falls.",
         "Turn A on. Compare D0 and Q0 before and after Tick.",
     ),
     41: (
         "Clocked feedback",
-        "Feedback sends an output back to an input. NOT reverses the stored bit to prepare the next one. The clock keeps the loop from changing again until the next Tick.",
+        "I return Q through NOT to prepare the opposite pose at D. The flip-flop takes that pose on my next "
+        "tick, so each beat brings one change.",
         "Press Tick twice. What does D0 become each time Q0 changes?",
     ),
     42: (
         "Pause and resume",
-        "An enable signal decides whether to take a step. This controller enables a step only when A is on and B is off. XOR with 1 flips the stored bit. XOR with 0 preserves it.",
+        "I take a step while A is on and B is off. The controller signals that with E high. With that cue, XOR "
+        "reverses my bit. With E low, I hold the pose.",
         "Tick with A on. Add B and tick again to pause.",
     ),
     43: (
         "Two bits together",
-        "Two flip-flops can take a snapshot on the same tick. Read Q1 first and Q0 second. The pairs 00, 01, 10 and 11 stand for zero, one, two and three.",
+        "I call one beat for both flip-flops. Q1 on the left counts twos, and Q0 on the right counts ones. "
+        "Together I can show 00, 01, 10, or 11.",
         "Store A alone, then B alone. Which light is the twos bit?",
     ),
     44: (
         "One beat of delay",
-        "A shift register moves bits along a chain. The first cell takes a 1 when the buttons differ. On that same tick, the second cell takes the first cell’s old value.",
+        "I give the first register a 1 when the buttons differ. On the same beat I pass its previous bit to the "
+        "second register, one step behind.",
         "Tick with just A on, then tick with both on. Follow the 1 from Q0 to Q1.",
     ),
     45: (
         "Counting with carry",
-        "Each count flips Q0. When Q0 goes from 1 to 0, we carry into Q1 and flip it too. Both changes happen on the same Tick. With two bits, 11 wraps around to 00.",
+        "I reverse Q0 on each count. When it returns from 1 to 0, I carry and reverse Q1 on that same beat. I "
+        "use that count again when 11 returns to 00.",
         "Turn A on. Tick through 01 and 10, then pause with A off.",
     ),
 }
 
 STORIES = {
     38: (
-        "The dancers keep following our exit sign onto a busy stage! A lit sign should mean the coast is clear.",
-        "The controller tells us when the stage is busy. Can you turn that into an all-clear signal?",
+        "During rehearsal I keep the stage busy. When we clear it, I would like the exit sign to have its entrance.",
+        "First I shall wire the button. Then I shall choose the program that brings the sign up on the right cue.",
     ),
     39: (
-        "The curtain caught my tutu at rehearsal. This time I want a thumbs-up from the stage crew before it moves.",
-        "A asks to begin, B calls a stop and C says the stage is clear. Let’s check all three.",
+        "At rehearsal I caught my skirt in the curtain. This time I shall wait for the crew to clear the stage.",
+        "I begin on A, I stop on B, and I wait for the all-clear on C. Please give me each cue in turn.",
     ),
     40: (
-        "Welcome to Memory Point! Let’s play freeze dance. Pick a pose, then hold it until the next beat.",
-        "Your button picks the pose. The light remembers it. Press Tick to give us a beat.",
+        "I should like to rehearse a held pose. Choose the next position while I hold the last.",
+        "My button prepares the change. My light waits for the beat. When you are ready, please press Tick.",
     ),
     41: (
-        "Can the light lead the dance this time? I want a flash, a rest, then a flash again.",
-        "I’ve put the buttons away. Let the light’s last move decide its next one.",
+        "I shall let the light lead this phrase. A flash, a rest, and a flash in time.",
+        "I can prepare each new pose from the last one. Please call the beat twice and watch the light return to "
+        "its starting position.",
     ),
     42: (
-        "I need a pause button. Even a ballerina has to stop for a sip of coffee!",
-        "When B is on, keep my place in the dance. When I release it, let A start the beat again.",
+        "I shall pause for a sip. Kindly hold the count where it is.",
+        "When I release B, A may start the beat again. I would like to resume from precisely the pose I left.",
     ),
     43: (
-        "The ferry crew can see us now, but one light only gives us two signals. Let’s bring in a partner.",
-        "Red and green can hold four poses together. Make them take their cues on the very same beat.",
+        "I have four positions to show the ferry crew and only two poses in one lamp. I shall bring in a partner.",
+        "Red and green each have a place, but I give them a single cue. Please read the two lamps together.",
     ),
     44: (
-        "I love a good echo. I’ll do a step in red, and you copy it in green one beat later.",
-        "The buttons choose the red step. Watch carefully when the new step and the echo happen together.",
+        "I shall dance the first step in red. Green will repeat it one beat later.",
+        "On the next cue I take a new step while green takes my last. Please watch both partners on the same beat.",
     ),
     45: (
-        "The lighthouse is just ahead. Let’s practice its count with one button before we add the pause control.",
-        "Watch the lights go from 01 to 10. They trade places on a single beat. That’s the carry!",
+        "I shall rehearse the lighthouse count with one button before we bring in the pause cue.",
+        "From 01 to 10 I change both lights in one beat. I would like you to watch that exchange. That is the carry.",
     ),
 }

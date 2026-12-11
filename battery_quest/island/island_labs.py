@@ -1,13 +1,14 @@
 """Optional schematic-reading challenges on the pier. Values describe ideal sources."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import permutations
 
 from battery_quest.common.wiring import hole, normalized_wire, valid_hole
 from battery_quest.island.cove_levels import LEVELS as COVE_LEVELS
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_levels import LESSONS, diode, part, passive, resistance, series_plans
+from battery_quest.island.island_route import difficulty
 from battery_quest.island.lagoon_levels import LEVELS as LAGOON_LEVELS
 
 FIRST_LAB = len(LESSONS)
@@ -50,8 +51,9 @@ LABS = (
     lab(
         "Reef lights",
         "Light the LED through 100 Ω in series with a parallel pair of 470 Ω and 1 kΩ.",
-        "At a fork, current can take either branch. Those branches rejoin. Put the LED anywhere in the shared part of the path.",
-        "Start with 100 Ω. Split the path through the other two resistors, then rejoin at the LED.",
+        "We’ll split our run at the reef and bring it together on the far side. I can put the LED anywhere both "
+        "routes share the same line.",
+        "I’d start our run through 100 Ω, fork through the other two parts, and bring the branches home at the LED.",
         "Wire + to R1. Connect R2 to T1 and U1. Connect T2 and U2 to A, then K to −.",
         (*bank(100, 470, 1000), diode),
         *series_plans(("R1", "R2"), ("T1 U1", "T2 U2"), ("A", "K")),
@@ -59,8 +61,9 @@ LABS = (
     lab(
         "Tide sensor",
         "Make M read 1 V. Use two 1 kΩ resistors in series from +5 V to M and two in parallel from M to ground.",
-        "A tap is a point where you measure voltage. Two equal resistors in series double the resistance. Two in parallel halve it.",
-        "Aim for 2 kΩ between + and M, then 500 Ω between M and ground.",
+        "I’ll tap M for our tide reading. With two equal parts I get twice the resistance in a row and half "
+        "along two parallel routes.",
+        "I need 2 kΩ out from + to M, then 500 Ω from M back to ground.",
         "Wire + to R1 and R2 to T1. Connect T2 to M, U1 and S1. Wire U2 and S2 to −.",
         (*bank(1000, 1000, 1000, 1000), METER),
         "+ R1, R2 T1, T2 U1 S1 M, U2 S2 -",
@@ -68,8 +71,9 @@ LABS = (
     lab(
         "Radio mixer",
         "Mix a steady 5 V and a wave at M through equal resistors. Add a third path to ground.",
-        "A steady signal stays put. A wave goes up and down. With three equal resistors, M follows the average of the three voltages.",
-        "Give +, W and ground one resistor each. Join the other ends at M.",
+        "I’ve a steady signal on one line and a wave on the other. With equal resistors and a third line to "
+        "ground, I read the average at M.",
+        "Run +, W and ground through a resistor each. I’ll take my reading where the three free ends meet at M.",
         "Wire + to R1, W to T1 and − to U1. Connect R2, T2 and U2 to M.",
         (WAVE, *bank(10000, 10000, 10000), METER),
         "+ R1, W T1, - U1, R2 T2 U2 M",
@@ -77,8 +81,9 @@ LABS = (
     lab(
         "Balance bridge",
         "Build two dividers, 1 kΩ over 1 kΩ and 10 kΩ over 10 kΩ. Bridge the taps with 330 Ω and meter either tap.",
-        "Think of two tanks filled to the same height. No water flows through the tube between them. A balanced bridge works the same way.",
-        "Each middle point should read 2.5 V. Connect them through the 330 Ω resistor.",
+        "Picture my two tanks at the same height, crew. Their joining tube has no flow. I’m aiming for the same "
+        "level on both taps.",
+        "Both my midpoints should read 2.5 V. Run the 330 Ω resistor from one tap to the other.",
         "Wire + to R1 and U1. Wire R2 to T1 and U2 to S1. Connect T2 and S2 to −.\n"
         "Bridge the two sides with R2 to F1 and U2 to F2. Connect M to R2.",
         (*bank(1000, 1000, 10000, 10000, 330), METER),
@@ -88,15 +93,19 @@ LABS = (
     lab(
         "Echo station",
         "Power the eight-pin amplifier. Make its output follow a half-voltage input and drive a 10 kΩ load.",
-        "The triangle is an amplifier. Feeding its output back to its minus input makes a voltage follower. Its output copies the voltage at its plus input.",
-        "Pin 4 needs −5 V from Z. The blue rail is 0 V. Leave pins 1, 5 and 8 free.",
+        "I need the output to follow my half-voltage signal. Run a line back from output to the minus input and "
+        "we can copy what’s on plus.",
+        "Check our feeds first. I take −5 V from Z to pin 4 and 0 V from blue. Leave pins 1, 5 and 8 clear.",
         "Wire + to 7 and R1. Wire Z to 4. Connect R2 to T1 and pin 3. Wire T2 to −.\n"
         "Wire pin 6 back to pin 2 so the output follows the input. Connect 6 to U1 and M, then U2 to −.",
         (AMP, NEGATIVE, *bank(1000, 1000, 10000), METER),
         "+ 7 R1, Z 4, R2 T1 3, 6 2 U1 M, T2 U2 -, 1, 5, 8",
     ),
 )
-ALL_LEVELS = LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS
+ALL_LEVELS = tuple(
+    replace(level, open_gates=True) if level.inputs and difficulty(i) else level
+    for i, level in enumerate(LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS)
+)
 
 
 @dataclass(frozen=True)
@@ -130,6 +139,14 @@ class Repair:
             a, b = pair.split()
             result[normalized_wire(contact(a, b), contact(b, a))] = "Auto"
         return result
+
+
+# Keep both lamps at the right so the broken control lead is easy to trace.
+MOORING_REPAIR = Repair(
+    "I’d try both rope buttons. I see the warning work, and the green lamp stays dark.",
+    ((0, 3, 3), (0, 10, 3), (0, 18, 3), (0, 24, 3), (0, 15, 6), 10, 11),
+    "+ PWR, + P+, - P-, + N+, - N-, A P1, B P2, P L, K R1, R2 -, N L1, K1 U1, U2 -",
+)
 
 
 # These are damaged starts, never used as answer keys. The same network checker

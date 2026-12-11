@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
-from battery_quest.island.island_drafts import index, restore_slots, valid_slots
+from battery_quest.island.island_drafts import fit_saved_slots, index
 from battery_quest.sandbox.sandbox_circuit import make_level
 
 FIELDS = ("keys", "ids", "slots", "pages", "page", "bits", "switch_open", "ink")
@@ -93,9 +93,10 @@ def _decode(data):
     if not all(isinstance(data[k], list) for k in ("keys", "ids", "wires")):
         raise ValueError("Invalid sandbox parts or wires.")
     level = make_level(keys, ids)
-    if not valid_slots(level, data["slots"], pages) or None in data["slots"]:
+    slots, fitted_pages = fit_saved_slots(level, data["slots"], pages)
+    if None in slots:
         raise ValueError("Invalid sandbox part placement.")
-    data["slots"] = restore_slots(data["slots"])
+    data["slots"], data["pages"] = slots, fitted_pages
     bits = data["bits"]
     if (
         not isinstance(bits, dict)

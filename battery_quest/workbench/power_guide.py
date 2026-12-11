@@ -56,15 +56,15 @@ class PowerGuide:
             self.leave()
             return
         self.step = 2
-        app.notice = "Use Pause to study the graph. Changing playback speed has no effect on battery life."
+        app.notice = "I use Pause to read a point. Playback speed changes how fast I see the test run."
 
     def results_ready(self):
         """Introduce the runtime calculation using the finished simulation."""
         self.step = 3
         case = self.app.chart.results[0]
         self.app.notice = (
-            f"Runtime = usable energy ÷ average power. Your battery provides {case.usable_wh:.3f} Wh "
-            f"and the circuit draws {case.load_w:.4f} W on average."
+            f"I’ve got {case.usable_wh:.3f} usable Wh and an average draw of {case.load_w:.4f} W. "
+            f"I divide the watt-hours by the watts to get hours."
         )
 
     def next_step(self):
@@ -94,8 +94,8 @@ class PowerGuide:
         """Introduce watt-hours and peak current before battery selection."""
         return (
             "Choose a battery",
-            "Compare stored energy in watt-hours (Wh). Each pack must also handle peak current.",
-            f"Click any pack in the library. Can you find one that lasts {self.app.target:g} hours?",
+            "Watt-hours tell me what’s stored. Peak current tells me what the pack needs to deliver at once.",
+            f"I need {self.app.target:g} hours out of this setup. Pick a pack and I’ll run the numbers.",
             (32, 176, 270, 512),
             "Skip step",
             self.pack_selected,
@@ -109,7 +109,7 @@ class PowerGuide:
         efficiency = app.supply.efficiency
         return (
             "Run the simulation",
-            f"{app.pack_key} stores {energy:g} Wh. At {efficiency:.0%} efficiency, the circuit gets {energy * efficiency:.2f} Wh.",
+            f"{app.pack_key} holds {energy:g} Wh. At {efficiency:.0%} efficiency I get {energy * efficiency:.2f} Wh at the circuit.",
             "Click Run test below the packs, or select a different battery first.",
             PACK_ACTION,
             "Skip step",
@@ -119,12 +119,12 @@ class PowerGuide:
     def watch(self):
         """Describe the changing energy trace during playback."""
         chart = self.app.chart
-        message = "The mint line shows your pack. It reaches zero when the battery runs out."
+        message = "Mint is your pack. I follow that line to zero. That’s when the usable energy runs out."
         if len(chart.series) > 1:
-            message = "Mint tracks your pack. Gold tracks my pick. Each line ends when that pack runs out."
-        prompt = f"Time runs left to right. The vertical dashed line marks your {self.app.target:g} h goal."
+            message = "Your pack in mint. My pick in gold. I read each line until it hits zero."
+        prompt = f"Hours across the bottom. I put the dashed mark at your {self.app.target:g} h goal."
         if self.app.target > chart.axes.get_xlim()[1]:
-            prompt = f"The arrow points to your {self.app.target:g} h goal beyond the end of the graph."
+            prompt = f"I marked {self.app.target:g} h with the arrow off the end of the graph."
         return (
             "Watch the energy drop",
             message,
@@ -147,7 +147,7 @@ class PowerGuide:
             label = "Next  >"
         return (
             "Read your runtime",
-            f"Your pack lasts {runtime_text(case.runtime_h)} against a {case.target_h:g} h goal. That's {outcome}.",
+            f"I get {runtime_text(case.runtime_h)} against a {case.target_h:g} h goal. That’s {outcome}.",
             prompt,
             (681, 169, 295, 157),
             label,
@@ -161,8 +161,8 @@ class PowerGuide:
         power = case.power_w[name]
         return (
             "Find the biggest load",
-            f"{name} draws {watts_to_milliwatts(power):.3g} mW, about {power / case.load_w:.0%} of the average load.",
-            "The biggest loads come first. Reducing their power draw can extend runtime.",
+            f"{name} draws {watts_to_milliwatts(power):.3g} mW. I get about {power / case.load_w:.0%} of the average from that one part.",
+            "Need more runtime? That’s where I’d start trimming the draw.",
             (992, 169, 264, 326),
             "Next  >",
             self.next_step,
@@ -171,14 +171,14 @@ class PowerGuide:
     def compare(self):
         """Explain the recommendation or why no listed pack qualifies."""
         chart = self.app.chart
-        summary = "No listed pack meets both the runtime goal and the peak current requirement."
-        action = "Try a larger pack or external power. Battery fit shows the limits for each pack."
+        summary = "These packs come up short on runtime or peak current. I’d check the Battery fit numbers."
+        action = "I’d try a larger pack or external power. Check the runtime and peak current again."
         if len(chart.results) > 1:
             choice = chart.results[1]
-            summary = f"{pack_name(choice.supply)} meets the {choice.target_h:g} h goal and peak current with the fewest Wh."
+            summary = f"I’d use {pack_name(choice.supply)}. It covers {choice.target_h:g} h and peak current with the fewest Wh."
             action = "Click Use recommended battery to switch, or Finish to keep yours."
             if len(chart.series) == 1:
-                action = "You already picked it! Both estimates match, so you see one line."
+                action = "Same pack I’d pick. I put both estimates on one line."
         return "Compare batteries", summary, action, (681, 507, 575, 128), "Finish", self.leave
 
     def draw(self):
@@ -190,7 +190,7 @@ class PowerGuide:
         c.box((0, 0, 105, 159), "#1f3952")
         bob = 0 if c.reduced_motion else round(5 * abs(sin(tau * self.time / 2.4)))
         c.screen.blit(sprite("point", False), (15, 22 - bob))
-        c.text("triple t", 126, 15, 16, GOLD, True)
+        c.text("Triple T", 126, 15, 16, GOLD, True)
         c.text(title, 292, 15, 16, WHITE, True)
         for i in range(len(self.steps)):
             c.box((765 + 36 * i, 20, 30, 8), MINT if i <= self.step else LINE)

@@ -34,7 +34,7 @@ NOTES = {
     "r680": "Two 680 Ω resistors in parallel have a combined resistance of 340 Ω.",
     "r1000": "1 kΩ means 1,000 ohms. Resistors in series add together.",
     "switch": "A closed switch joins its two pins. Click it on the board to open the path.",
-    "button": "Shift-click a button on the board to hold it at 1. Shift-click again to release it to 0.",
+    "button": "Wire the button’s + pin to the top red rail. Shift-click its face to hold or release it.",
     "not": "NOT flips one input. A 0 becomes 1 and a 1 becomes 0.",
     "and": "AND outputs 1 only when both of its inputs are 1.",
     "or": "OR outputs 1 when either or both inputs are 1.",
@@ -110,15 +110,22 @@ def draw_library(g):
     c.box((954, 448, 294, 1), EDGE)
     warning = playing and g.alert and g.indication
     hint = None if warning else g.circuit.led_hint
+    unpowered = g.circuit.unpowered_buttons
+    power_fault = unpowered and g.circuit.fault_hole == g.pins[unpowered[0].power]
+    gate_fault = any(g.circuit.fault_hole == g.pins[pin] for pin, _ in g.circuit.gate_supply_faults.values())
     has_inputs = bool(g.bits) or "switch" in g.keys
     assist = playing and hint and g.indication and g.tips is None
     if not playing:
-        title, note = "Following the wires", "Gold follows current and logic 1. Cyan marks logic 0."
+        title, note = "Following the wires", "Gold follows current and logic 1. Logic 0 stays still."
     elif focus:
         title = "Ready to place" if focus == g.pending else "How it works"
         if next_id(g.keys, g.ids, focus) is None:
             title = "Already placed" if focus == "switch" else "Part limit reached"
         note = NOTES[focus]
+    elif power_fault:
+        title, note = "Power the button", g.circuit.error
+    elif gate_fault:
+        title, note = "Power the gate", g.circuit.error
     elif warning:
         title = "Wiring check"
         note = "Trace the marked connection. Right-click a wire to remove it, then try the circuit again."
@@ -161,7 +168,7 @@ def draw_library(g):
         note = "Join two resistors in series across the rails. Use Probe V to compare their midpoint with ground."
     elif any(CATALOG[k].op for k in g.keys):
         title = "Gate pins"
-        note = "Gates have built-in power. Wire the X and Y inputs (just X for NOT). O sends the result."
+        note = "Power each gate from the red and blue rails. X and Y control the result at O."
     elif "switch" in g.keys:
         title = "Try a switch"
         note = "Put the switch in series with a light. Click the switch to turn the light off."

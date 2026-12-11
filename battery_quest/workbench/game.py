@@ -5,6 +5,7 @@ import textwrap
 import webbrowser
 from copy import deepcopy
 from dataclasses import replace
+from functools import partial
 from html import escape
 from math import isfinite
 from pathlib import Path
@@ -56,7 +57,7 @@ from battery_quest.planner.breadboard import (
 from battery_quest.planner.charts import COLORS, EnergyChart, export_results, runtime_text
 from battery_quest.planner.kicad_import import import_board
 from battery_quest.planner.power_model import Supply
-from battery_quest.workbench import preferences
+from battery_quest.workbench import launcher, preferences
 from battery_quest.workbench import workbench_ui as ui
 from battery_quest.workbench.artwork import board_art, pin_positions
 from battery_quest.workbench.battery_view import draw_batteries, recommendation_text
@@ -64,6 +65,7 @@ from battery_quest.workbench.bench_view import SHELL, BenchView
 from battery_quest.workbench.dialogs import Dialogs
 from battery_quest.workbench.editing import Edits
 from battery_quest.workbench.power_guide import PowerGuide
+from battery_quest.workbench.scene_transition import SceneTransition
 from battery_quest.workbench.tutorial import Guide, xor_leads
 from calculations import watts_to_milliwatts
 
@@ -71,6 +73,11 @@ PINOUTS = BOARDS.keys() | LOGIC.keys()
 
 TEST_SECONDS = 12
 PLOT_RECT = pg.Rect(31, 223, 626, 409)
+PLAYER_FILES = (
+    "signal-island.json", "signal-drafts.json", "signal-arrivals.json",
+    "meter-bay.json", "meter-drafts.json", "sandbox.json", "sandbox-recent.json",
+    "breadboard.json", "settings.json",
+)
 
 
 class Workbench:
@@ -104,6 +111,8 @@ class Workbench:
         self.preview_error = ""
         self.save_path = output_dir / "breadboard.json"
         self.running = True
+        self.quit_open = False
+        self.quit_error = ""
         self.board = Board()
         self.board.wiring = Wiring()
         pack = BATTERIES["Adafruit #328"]
@@ -118,13 +127,62 @@ class Workbench:
         self.clean_design = None
         self.campaign = None
 
+    def launch(self):
+        """Show the menu once and open Campaign directly on later launches."""
+        marker = self.output_dir / ".launched"
+        returning = any((self.output_dir / name).is_file() for name in PLAYER_FILES)
+        try:
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            marker.touch(exist_ok=False)
+        except FileExistsError:
+            returning = True
+        except OSError:
+            self.notice = "Launch preference could not be saved."
+        if returning:
+            self.play_island()
+            self.campaign.resume_saved_lab()
+
+    def island(self):
+        """Get the shared campaign for the map and the logic board."""
+        if self.campaign is None:
+            self.campaign = Campaign(
+                self.canvas, self.output_dir, self.home_screen,
+                settings=self.settings, sandbox_entry=self.open_sandbox,
+            )
+        return self.campaign
+
     def play_island(self):
         """Open the adventure map and reuse the campaign between visits."""
-        if self.campaign is None:
-            self.campaign = Campaign(self.canvas, self.output_dir, self.home_screen, settings=self.settings)
         self.view = "island"
-        self.campaign.show_map()
+        campaign = self.island()
+        if campaign.mode == "map":
+            self.canvas.targets.clear()
+        else:
+            campaign.show_map()
         pg.display.set_caption("Signal Island | Breadboard adventure")
+
+    def show_characters(self):
+        """Visit the guide gallery from the main menu."""
+        self.canvas.targets.clear()
+        self.view = "characters"
+
+    def open_sandbox(self):
+        """Open the full-catalog board with its battery setup and runtime test."""
+        self.canvas.targets.clear()
+        self.create_board()
+        if self.save_path.exists():
+            self.restore()
+        pg.display.set_caption("Signal Island | Sandbox")
+
+    def open_logic_board(self):
+        """Visit the autosaved logic board while keeping the current battery circuit."""
+        self.bench.cancel()
+        self.island().open_logic_board(self.return_to_sandbox)
+        self.view = "island"
+
+    def return_to_sandbox(self):
+        """Resume the same Sandbox editing session."""
+        self.view = "editor"
 
     def enter(self, board, message):
         """Load a design as a fresh editing session with a clean undo history."""
@@ -152,6 +210,18 @@ class Workbench:
         self.defaults()
         self.enter({}, "")
         self.lesson = Guide(self)
+
+    def start_wiring_guide(self):
+        """Run the guided example after confirming a replacement when needed."""
+        if not self.board and self.design() == self.clean_design:
+            self.demo()
+            return
+        self.dialogs.confirm(
+            "Start wiring guide",
+            "Start the guide on a fresh breadboard? Save your current circuit first to reopen it later.",
+            self.demo,
+            "Start guide",
+        )
 
     def guide_battery(self):
         """Hand the wired project to the battery lesson after a valid preview."""
@@ -212,11 +282,55 @@ class Workbench:
             self.home_screen()
             return
         self.dialogs.confirm(
-            "Leave workbench",
+            "Leave Sandbox",
             "Return home and discard unsaved edits? Choose Cancel to stay and save this board.",
             self.home_screen,
             "Discard edits",
         )
+
+    def pending_quit_saves(self):
+        """Find edits and failed autosaves that need attention before closing."""
+        in_sandbox = self.view in ("editor", "graph", "batteries", "feeds") or (
+            self.view == "island" and self.campaign.sandbox_return is not None
+        )
+        saves = []
+        if in_sandbox and self.design() != self.clean_design:
+            saves.append(("battery board", self.save))
+        if self.campaign:
+            logic = self.campaign.sandbox
+            if logic and logic.unsaved_edits:
+                saves.append(("Logic board", partial(logic.autosave, force=True)))
+            saves.extend(self.campaign.pending_progress_saves())
+        return saves
+
+    def request_quit(self):
+        """Protect unsaved work when the window is closed."""
+        if self.quit_open:
+            return
+        if self.pending_quit_saves():
+            self.quit_open = True
+            self.canvas.targets.clear()
+        else:
+            self.quit()
+
+    def cancel_quit(self):
+        """Return to the current view without changing its board or tools."""
+        self.quit_open = False
+        self.quit_error = ""
+        self.canvas.targets.clear()
+
+    def save_and_quit(self):
+        """Close once every pending save reaches disk."""
+        failed = [name for name, save in self.pending_quit_saves() if not save()]
+        if failed:
+            self.quit_error = f"Could not save {', '.join(failed)}. Your work is still here."
+        else:
+            self.quit()
+
+    def quit(self):
+        """End the application loop."""
+        self.quit_open = False
+        self.running = False
 
     def restore(self):
         """Load a saved board and restore its battery and target."""
@@ -227,18 +341,20 @@ class Workbench:
             self.bench.refresh()
             self.clean_design = deepcopy(self.design())
         except FileNotFoundError:
-            self.notice = "No previous board saved yet. Choose Create or Demo."
+            self.notice = "No saved Sandbox board yet."
         except (ValueError, OSError) as error:
             self.notice = f"Could not open saved board: {error}"
 
     def save(self):
-        """Write the design and record the clean state on success."""
+        """Write the design, record the clean state and report success."""
         try:
             save_board(self.save_path, self.board, self.supply, self.target)
             self.clean_design = deepcopy(self.design())
             self.notice = f"Saved {self.save_path.parent.name}/breadboard.json."
         except (ValueError, OSError) as error:
             self.notice = f"Could not save board: {error}"
+            return False
+        return True
 
     def place_part(self, name):
         """Create a socket using the catalog profile when available."""
@@ -269,8 +385,9 @@ class Workbench:
         """Update the label and load data, accounting for footprint changes."""
         self.edits.checkpoint()
         socket = self.board[ref]
-        if art_of(socket) != profile.art:
-            self.change_footprint(ref, profile.art)
+        art = profile.art or socket.art_hint
+        if art_of(socket) != art:
+            self.change_footprint(ref, art)
         socket.label, socket.profile = name, profile
         self.bench.refresh()
 
@@ -311,16 +428,32 @@ class Workbench:
             self.notice = f"Import failed: {error}"
             return
         unknown = sum(s.profile is None for s in board.values())
-        message = (
-            f"{len(board)} parts from {escape(path.name)}. {unknown} need current values. "
-            "Replace this breadboard with these parallel loads? Review the rails and duty cycles."
+        preview = (
+            f"Replace this board with {len(board)} parts from {escape(path.name)}? "
+            "Parts start with power jumpers. Use your schematic to wire signals."
         )
+        notice = f"Imported {len(board)} parts with starter power jumpers."
+        if unknown:
+            parts = "part needs" if unknown == 1 else "parts need"
+            preview += f" {unknown} {parts} current values."
+            notice += " Use Set current to fill in missing values."
         self.dialogs.confirm(
-            "Import circuit",
-            message,
-            lambda: self.replace_design(board, f"{path.name} loaded. {unknown} loads need review."),
-            "Use circuit",
+            "Import KiCad parts",
+            preview,
+            lambda: self.replace_design(board, notice),
+            "Import parts",
         )
+
+    def review_current(self):
+        """Open the next unresolved load's editor without changing the circuit."""
+        ref = next((ref for ref, socket in self.board.items() if socket.profile is None), None)
+        if ref is None:
+            return
+        self.bench.cancel()
+        if (position := self.board.wiring.positions.get(ref)) is not None:
+            self.bench.page_to(position[0])
+        self.bench.select([ref])
+        self.dialogs.edit(self, ref)
 
     def clear(self):
         """Ask before removing all loads from the workbench."""
@@ -364,6 +497,8 @@ class Workbench:
     def advance(self, seconds):
         """Tick interface animations and throttle runtime plot updates."""
         self.canvas.advance(seconds)
+        if self.quit_open:
+            return
         if self.settings_open:
             return
         if self.view == "island":
@@ -548,7 +683,7 @@ class Workbench:
             return
         board = BOARDS[key]
         c.text(board["model"], 24, 128, 18, WHITE, True)
-        c.button((818, 115, 158, 36), "<  Workbench", self.back)
+        c.button((818, 115, 158, 36), "<  Sandbox", self.back)
         c.box((24, 166, 620, 458), PANEL, LINE)
         c.text("TOP VIEW", 40, 182, 10, MINT, True)
         pic = board_art(key, self.bench.nets.power_led_on(self.pin_ref))
@@ -586,9 +721,12 @@ class Workbench:
         c, bench = self.canvas, self.bench
         c.box((24, 546, 952, 36), PANEL, LINE)
         ui.board_selector(self, 29, 550)
+        missing = sum(socket.profile is None for socket in self.board.values())
+        if missing:
+            c.button((554, 550, 187, 25), f"Set current  ·  {missing} left", self.review_current, MINT, INK)
         if bench.selected_wire:
             a, b = bench.selected_wire
-            c.text(f"{bench.name(a)}  →  {bench.name(b)}", 182, 555, 13, GOLD, width=590)
+            c.text(f"{bench.name(a)}  →  {bench.name(b)}", 182, 555, 13, GOLD, width=362 if missing else 590)
             c.button((832, 550, 132, 25), "Remove jumper", lambda: bench.remove_wire(bench.selected_wire))
             return
         if len(bench.refs()) > 1:
@@ -598,7 +736,7 @@ class Workbench:
             c.text("Select a component body to edit its load.", 182, 555, 14, MUTED)
             return
         ref = bench.selected
-        c.text(bench.describe(ref), 182, 555, 14, MINT, width=555)
+        c.text(bench.describe(ref), 182, 555, 14, MINT, width=362 if missing else 555)
         c.button((857, 550, 107, 25), "Edit load", lambda: self.dialogs.edit(self, ref))
         if art_of(self.board[ref]) in PINOUTS:
             c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
@@ -609,7 +747,9 @@ class Workbench:
             self.lesson.draw()
             return
         c = self.canvas
-        c.text("Workbench", 24, 127, 20, WHITE, True)
+        c.text("Sandbox", 24, 127, 17, WHITE, True)
+        c.button((152, 115, 109, 36), "Logic board", self.open_logic_board)
+        c.button((973, 57, 135, 32), "Wiring guide", self.start_wiring_guide)
         c.button((445, 115, 99, 36), "Save board", self.save)
         c.button((554, 115, 111, 36), "Clear board", self.clear)
         c.button((677, 115, 140, 36), "Battery setup", lambda: self.dialogs.supply(self))
@@ -767,7 +907,7 @@ class Workbench:
         c = self.canvas
         if not self.lesson:
             c.text("Runtime test", 24, 127, 20, WHITE, True)
-            c.button((1097, 116, 159, 35), "<  Workbench", self.back)
+            c.button((1097, 116, 159, 35), "<  Sandbox", self.back)
         c.box((24, 169, 641, 466), PANEL, LINE)
         c.text("Energy remaining", 40, 176, 15, WHITE, True)
         c.text(f"At {runtime_text(self.hours)}", 40, 197, 14, MUTED, width=199)
@@ -834,12 +974,36 @@ class Workbench:
                 lambda n: setattr(self, "breakdown_page", n),
             )
 
+    def draw_quit_prompt(self):
+        """Show an explicit save or discard choice over the active view."""
+        c = self.canvas
+        shade = pg.Surface(SIZE, pg.SRCALPHA)
+        shade.fill((4, 12, 21, 175))
+        c.screen.blit(shade, (0, 0))
+        c.targets.clear()
+        c.box((349, 301, 582, 182), PANEL, LINE)
+        c.text("Save before quitting?", 375, 328, 19, WHITE, True)
+        names = ", ".join(name for name, _ in self.pending_quit_saves())
+        c.text(
+            self.quit_error or f"Unsaved work in {names}.",
+            375, 365, 16, RED if self.quit_error else MUTED, width=530,
+        )
+        c.button((375, 413, 145, 42), "Keep editing", self.cancel_quit)
+        c.button((534, 413, 184, 42), "Quit without saving", self.quit)
+        c.button((732, 413, 173, 42), "Save and quit", self.save_and_quit, MINT, INK)
+
     def draw(self):
+        """Render the active view and keep the quit prompt above it."""
+        self.draw_view()
+        if self.quit_open:
+            self.draw_quit_prompt()
+
+    def draw_view(self):
         """Render the active application view and its overlays."""
         c = self.canvas
         if self.view == "island":
             self.campaign.draw()
-            if self.campaign.mode == "map" and self.campaign.entry is None:
+            if self.campaign.mode == "map" and not (self.campaign.entry or self.campaign.travel):
                 preferences.draw(self, preferences.MAP_GEAR)
             return
         charge = 1.0
@@ -853,7 +1017,8 @@ class Workbench:
         ):
             self.pin_ref = None
         screens = {
-            "home": lambda: ui.home(self),
+            "home": lambda: launcher.home(self),
+            "characters": lambda: launcher.characters(self),
             "feeds": lambda: ui.supplies_screen(self),
             "editor": self.pinout if self.pin_ref else self.workbench,
             "graph": self.results_screen,
@@ -870,7 +1035,7 @@ class Workbench:
             self.manager.update(0)
         c.text(self.notice, 25, 748, 15, MUTED, width=1232)
         if self.error and self.view == "editor":
-            flash = self.error_time < 3 and int(self.error_time * 2) % 2 == 0
+            flash = not c.reduced_motion and self.error_time < 3 and int(self.error_time * 2) % 2 == 0
             c.box((16, 737, 1248, 39), "#753d40" if flash else "#49313a", "#e87f72")
             c.text("!  RUN BLOCKED", 31, 750, 11, GOLD, True)
             c.text(self.error, 201, 747, 15, WHITE, width=1042)
@@ -882,7 +1047,7 @@ class Workbench:
             shade.fill((4, 12, 21, 155))
             c.screen.blit(shade, (0, 0))
         self.manager.draw_ui(c.screen)
-        if not self.dialogs.open and not self.edits.menu:
+        if not self.dialogs.open and not self.edits.menu and self.view not in ("home", "characters"):
             preferences.draw(self)
         c.draw_feedback()
 
@@ -908,6 +1073,14 @@ class Workbench:
 
     def event(self, event):
         """Dispatch window, dialog and application events to the active view."""
+        if not self.running:
+            return
+        if self.quit_open:
+            if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                self.cancel_quit()
+            elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                self.canvas.hit(event.pos)
+            return
         if self.view == "island" and event.type != pg.QUIT:
             if self.settings_open:
                 preferences.event(self, event, preferences.MAP_GEAR)
@@ -924,7 +1097,7 @@ class Workbench:
             self.canvas.press(event.ui_element.get_abs_rect().center)
         self.dialogs.event(event)
         if event.type == pg.QUIT:
-            self.running = False
+            self.request_quit()
             return
         if modal or self.dialogs.open:
             return
@@ -945,7 +1118,7 @@ class Workbench:
         if event.type == pg.DROPFILE and editing:
             self.import_file(Path(event.file))
         if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and self.view not in ("editor", "home"):
-            action = self.leave_batteries if self.view == "batteries" else self.back
+            action = {"batteries": self.leave_batteries, "characters": self.home_screen}.get(self.view, self.back)
             action()
         if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and self.pin_ref:
             self.back()
@@ -1028,14 +1201,17 @@ def play(catalog, output_dir):
         pg.display.set_caption("Battery Quest | Circuit Lab")
         screen = open_display()
         app = Workbench(screen, catalog, output_dir)
+        app.launch()
+        transition = SceneTransition()
         clock = pg.time.Clock()
         while app.running:
             seconds = clock.tick(30) / 1000
             for event in pg.event.get():
+                transition.handle_input(event)
                 app.event(event)
             app.advance(seconds)
             app.manager.update(seconds)
-            app.draw()
+            transition.draw(app, seconds)
             pg.display.flip()
     finally:
         pg.quit()

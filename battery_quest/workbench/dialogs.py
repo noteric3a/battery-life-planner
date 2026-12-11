@@ -260,7 +260,7 @@ class Dialogs:
 
         self.profile = socket.profile
         info = UITextBox(
-            "Enter active and sleep current for this load.",
+            "Use typical current for your setup. For an always-on part, enter 100% time active and 0 mA sleep current.",
             pg.Rect(16, 315, 468, 67),
             self.manager,
             container=self.container,

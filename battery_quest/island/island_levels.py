@@ -1,13 +1,14 @@
-"""Signal Island lessons. A module exposes labeled contacts on separate breadboard strips.
-Trainer gates have internal power. MCU power and LED current limiting are explicit.
+"""Signal Island lessons with explicit power connections and labeled breadboard contacts.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise, permutations, product
 
+from battery_quest.common.logic import OPERATIONS
 from battery_quest.planner.breadboard import load_catalog
 
 CATALOG = load_catalog()
+BOOT_CAMP = 15
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,25 @@ class Module:
     pins: tuple
     op: str = ""  # For a logic block, the last contact is the output.
     product: str = ""
+    power: str = ""
+    ground: str = ""
+    fixture: str = ""
+    optional: bool = False
+
+    @property
+    def supply(self):
+        """Pair each added supply terminal with the rail feeding it."""
+        return tuple((pin, rail) for pin, rail in ((self.power, "+"), (self.ground, "-")) if pin)
+
+    @property
+    def terminals(self):
+        """Include added supply pads alongside the original signal pins."""
+        return (*self.pins, *(pin for pin, _ in self.supply))
+
+    @property
+    def is_controller(self):
+        """Select the controller board for either built-in program."""
+        return self.op in ("COPY", "MASK")
 
     @property
     def is_chip(self):
@@ -42,7 +62,11 @@ class Module:
 
 def part(label, pins, op=""):
     """Build a lesson module from its caption, terminal list and optional operation."""
-    return Module(label, tuple(pins.split()), op)
+    terminals = tuple(pins.split())
+    if op and op not in ("COPY", "MASK"):
+        out = terminals[-1]
+        return Module(label, terminals, op, power=out + "+", ground=out + "-")
+    return Module(label, terminals, op)
 
 
 @dataclass(frozen=True)
@@ -58,11 +82,19 @@ class Lesson:
     inputs: str = ""
     outputs: tuple = ()
     table: tuple = ()  # Bit strings ordered by binary input value, including state bits.
+    open_gates: bool = False
+    optimum: int = 0
+    programmable: bool = False
+    requirements: tuple = ()
+
+    def required(self, module):
+        """Keep a challenge's input, output and controller parts mandatory."""
+        return not (module.optional or (self.open_gates and module.op in OPERATIONS))
 
     @property
     def pins(self):
         """Enumerate both supply contacts and all component terminals for the lesson."""
-        return ("+", "-") + tuple(p for m in self.modules for p in m.pins)
+        return ("+", "-") + tuple(p for m in self.modules for p in m.terminals)
 
     @property
     def drivers(self):
@@ -73,12 +105,15 @@ class Lesson:
     @property
     def par(self):
         """Estimate the fewest jumpers required by the accepted networks or logic pins."""
+        if self.optimum:
+            return self.optimum
         # Each tree of n isolated strips needs n-1 links. In logic levels each
         # driven tree has exactly one source, so every sink adds one link.
         if self.networks:
             return min(sum(len(group) - 1 for group in nets) for nets in self.networks)
         # Each LED/resistor pair has one undriven intermediate junction.
-        return len(self.pins) - len(self.drivers) - sum(m.led for m in self.modules)
+        spare_pins = sum(len(m.terminals) for m in self.modules if m.optional)
+        return len(self.pins) - spare_pins - len(self.drivers) - sum(m.led for m in self.modules)
 
 
 def passive(title, goal, dialogue, hint1, hint2, modules, plans, reversible=()):
@@ -93,8 +128,17 @@ def passive(title, goal, dialogue, hint1, hint2, modules, plans, reversible=()):
     return Lesson(title, goal, dialogue, (hint1, hint2), modules, tuple(networks))
 
 
-def digital(title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table):
+def digital(
+    title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table, *, programmable=False, requirements=(),
+):
     """Assemble a logic challenge with its inputs, outputs and expected truth table."""
+    button_pins = ", ".join(m.power for m in modules if m.power and not m.ground)
+    has_gates = any(m.ground for m in modules)
+    if has_gates:
+        feed = f"Connect {button_pins} and each gate + to red." if button_pins else "Connect each gate + to red."
+        hint2 = f"{feed} Connect each gate − to blue.\n{hint2}"
+    elif button_pins:
+        hint2 = f"Connect {button_pins} to the top + rail.\n" + hint2
     return Lesson(
         title,
         goal,
@@ -105,26 +149,44 @@ def digital(title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table
         inputs,
         tuple(outputs.split()),
         tuple(table.split()),
+        programmable=programmable,
+        requirements=requirements,
     )
 
 
-def led(pins, green=False):
+def led(pins, green=False, *, fixture=""):
     """Link a red or green lesson LED to the corresponding catalog part."""
     product = "Green LED · WP7113GD" if green else "Kingbright WP7113ID"
-    return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product)
+    return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product, fixture=fixture)
 
 
-def resistance(pins, ohms=330):
+def with_gates(lesson, kinds):
+    """Append user-selected gates with stable contacts and preserve the reference wire budget."""
+    if not kinds:
+        return lesson
+    if not lesson.open_gates:
+        raise ValueError("This lesson has a fixed parts library.")
+    modules = []
+    for i, kind in enumerate(kinds, 1):
+        if not isinstance(kind, str) or kind not in OPERATIONS:
+            raise ValueError("Unknown logic gate.")
+        name = f"G{i}"
+        inputs = f"{name}a" if kind == "NOT" else f"{name}a {name}b"
+        modules.append(part(kind, f"{inputs} {name}", kind))
+    return replace(lesson, modules=(*lesson.modules, *modules), optimum=lesson.par)
+
+
+def resistance(pins, ohms=330, *, optional=False):
     """Create a two-terminal resistor with the requested catalog value in ohms."""
-    return Module(f"{ohms} Ω", tuple(pins.split()), product=f"{ohms:,} Ω resistor")
+    return Module(f"{ohms} Ω", tuple(pins.split()), product=f"{ohms:,} Ω resistor", optional=optional)
 
 
 diode = led("A K")
 resistor = resistance("R1 R2")
 switch = part("Closed switch", "S1 S2")
-button = part("Button", "A")
-buttons = part("Buttons", "A B")
-three = part("Buttons", "A B C")
+button = Module("Button", ("A",), power="PWR")
+buttons = Module("Buttons", ("A", "B"), power="PWR")
+three = Module("Buttons", ("A", "B", "C"), power="PWR")
 light = (led("L K"), resistor)
 lights = (led("L0 K0"), resistor, led("L1 K1", True), resistance("U1 U2"))
 inv = part("NOT", "N1 N", "NOT")
@@ -167,8 +229,8 @@ LESSONS = (
     passive(
         "Your first circuit",
         "Pick parts, practice editing, then wire and test the dock light.",
-        "An LED needs a path from plus to minus through a resistor. I'll show you one pair of holes at a time.",
-        "Click one gold ring, then the other.",
+        "Out from red, round the resistor and lamp, home to blue. That’s the loop I’m taking you round.",
+        "I’ve marked our next two holes in gold. Click one, click the other, and we’ve run the line.",
         "Wire + to R1, R2 to A, then K to −.",
         (resistor, diode),
         LED_PATHS,
@@ -177,8 +239,9 @@ LESSONS = (
     passive(
         "Light the pier",
         "Light the green LED with a 330 Ω resistor in series between the top rails.",
-        "The pier is dark! Current enters the LED at its anode (A) and leaves at its cathode (K). A separate resistor limits current.",
-        "Start at the top red rail. Go through the resistor and LED to the blue rail.",
+        "Let’s get my green lamp in service, crew. In at A, the anode. Out at K, the cathode. Give the current a "
+        "resistor along that route.",
+        "I’d cast off at the top red rail, run through resistor and lamp, and come home on blue.",
         "Wire top + to R1, then R2 to A. Connect K to top −.",
         (led("A K", True), resistor),
         LED_PATHS,
@@ -187,8 +250,9 @@ LESSONS = (
     passive(
         "Safe passage",
         "Give the red LED 320 Ω of series resistance using both resistors.",
-        "A single path carries the same current through every part. In series, resistance adds up.",
-        "Put the resistors end to end. Their values add up to 320 Ω.",
+        "Two resistors aboard the same loop! I get the same current through both, and their resistance adds up "
+        "to my 320 Ω.",
+        "I need the full 320 Ω along my route. Lay the 100 Ω and 220 Ω parts end to end.",
         "Wire + to R1 and R2 to S1. Connect S2 to A and K to −.",
         (resistance("R1 R2", 100), resistance("S1 S2", 220), diode),
         series,
@@ -197,8 +261,9 @@ LESSONS = (
     passive(
         "Drawbridge",
         "Put the switch, resistor and LED in one loop. The switch must break the loop when opened.",
-        "The bridge keeper needs an off switch. A series switch can stop the current anywhere along the path.",
-        "Every path to the LED must pass through the switch.",
+        "Steady, crew. I want one switch that can stop the whole loop. Put it in series and I can open the route "
+        "with a click.",
+        "Trace our run to the LED. I want every way there to pass through my switch.",
         "Wire + to S1 and S2 to R1. Connect R2 to A and K to −.",
         (switch, resistor, diode),
         series,
@@ -207,8 +272,9 @@ LESSONS = (
     passive(
         "Twin buoys",
         "Light two LEDs in parallel. Give each branch its own 330 Ω resistor.",
-        "Two buoys mark the reef. Each branch needs its own resistor so the LEDs can run independently.",
-        "Make two paths from + to −. Give each LED its own resistor.",
+        "I’ve two lights to steer by. Give each buoy its own run from red to blue and its own resistor, and "
+        "we’ll keep one lit if the other goes out.",
+        "I’d run a separate line from + to − for each buoy. One resistor per route keeps us shipshape.",
         "For red, wire + to R1, R2 to A1 and K1 to −. For green, wire + to T1, T2 to A2 and K2 to −.",
         (led("A1 K1"), resistor, led("A2 K2", True), resistance("T1 T2")),
         tuple(parallel_pairs()),
@@ -217,8 +283,9 @@ LESSONS = (
     passive(
         "Half tide",
         "Build a voltage divider. Send half the supply voltage to the meter at M.",
-        "Our tide gauge needs half the rail voltage. Two equal resistors in series split the voltage evenly.",
-        "Put the two resistors end to end. Measure where they meet.",
+        "My tide gauge wants half the rail voltage. I’ll give two equal resistors a share each, then tie my "
+        "meter into the junction.",
+        "String the two equal resistors end to end. I’ll read my half tide at M where they meet.",
         "Wire + to R1, R2 to T1 and T2 to −. Connect M to R2.",
         (resistance("R1 R2", 1000), part("Meter", "M"), resistance("T1 T2", 1000)),
         ("+ R1, R2 T1 M, T2 -", "+ T1, T2 R1 M, R2 -"),
@@ -227,8 +294,9 @@ LESSONS = (
     passive(
         "Coral fork",
         "Feed the LED through two parallel 680 Ω resistors for a combined 340 Ω.",
-        "Here's a shortcut! Two identical paths in parallel halve the resistance. Keep the LED in series with the pair.",
-        "Split the path through both resistors. Bring the two paths back together at the LED.",
+        "Here’s our way through the reef. I split the route through two equal resistors and get half the "
+        "resistance. The lamp goes along the shared run.",
+        "I’d split the run at the resistors and bring both lines together again at the LED.",
         "Wire + to both R1 and T1. Connect R2 and T2 to A. Wire K to −.",
         (resistance("R1 R2", 680), resistance("T1 T2", 680), diode),
         ("+ R1 T1, R2 T2 A, K -", "+ A, K R1 T1, R2 T2 -"),
@@ -236,9 +304,9 @@ LESSONS = (
     ),
     digital(
         "Night watch",
-        "Light L when button A is off. Turn L off when A is on.",
-        "Welcome to Logic Grove! A 1 means on. A NOT gate flips its input. Try the A switch and watch the live test.",
-        "The NOT gate flips A. Send its output to the LED.",
+        "Power the NOT gate. Light L when A is off and turn L off when A is on.",
+        "A low, L on. A high, L off. I need a flip. First I power NOT at N+ and N−, then I try both states of A.",
+        "My first check is power at N+ and N−. Then I follow A in and the flipped bit out at N.",
         "Wire A to N1 and N to L. Connect K to R1 and R2 to top −.",
         (button, inv, *light),
         "A",
@@ -248,8 +316,8 @@ LESSONS = (
     digital(
         "Two keys",
         "Turn L on only when both A and B are on.",
-        "Two keepers must agree to open the gate. AND produces a 1 only if both inputs are 1.",
-        "Give each AND input its own button. Both buttons must be on.",
+        "One key? Dark. Two keys? I bet that’s it. AND gives me a 1 only when both inputs say 1.",
+        "One button to each AND input. Then I try A by itself, B by itself, and both together. Which one lights L?",
         "Wire A to P1 and B to P2. Connect P to L, K to R1 and R2 to top −.",
         (buttons, both, *light),
         "A B",
@@ -259,10 +327,10 @@ LESSONS = (
     digital(
         "Distress call",
         "Light L if any of three boats calls for help, even if several call at once.",
-        "An OR gate gives 1 if at least one input is 1. Each gate has room for two boats, and we have three.",
-        "Use one OR gate for A and B. Use the next OR gate to include C.",
+        "Three calls, two slots on each OR. Wait. I can group A and B, then feed their answer to a second OR with C.",
+        "My two groups are A with B, then their result with C. Try C alone. I’d expect the lamp to light.",
         "Wire A to O1 and B to O2. Wire O to T1 and C to T2. Connect T to L, K to R1 and R2 to top −.",
-        (three, either, part("OR", "T1 T2 T", "OR"), *light),
+        (three, either, part("OR", "T1 T2 T", "OR"), led("L K", fixture="boat"), light[1]),
         "A B C",
         "L",
         "0 1 1 1 1 1 1 1",
@@ -270,8 +338,9 @@ LESSONS = (
     digital(
         "Odd one out",
         "Light L when an odd number of the three flags is raised.",
-        "XOR gives 1 when its two inputs differ. Use two XOR gates to detect one or three raised flags.",
-        "Use XOR on A and B. A second XOR flips that answer when C is on.",
+        "Different? XOR gives me 1. Same? I get 0. Two of those checks in a row tell me whether one flag or "
+        "three are up.",
+        "I compare A with B. Then I compare that answer with C. Think what one more raised flag does to the result.",
         "Wire A to X1 and B to X2. Wire X to Y1 and C to Y2. Connect Y to L, K to R1 and R2 to top −.",
         (three, xor, part("XOR", "Y1 Y2 Y", "XOR"), *light),
         "A B C",
@@ -281,8 +350,8 @@ LESSONS = (
     digital(
         "Fog warning",
         "Light L unless both buttons are on. Build a NAND from two gates.",
-        "Fog ahead! First detect agreement at 11. Then invert the answer to warn every other boat.",
-        "Use AND to spot two buttons on. Then use NOT to flip the result.",
+        "Three ways to warn. One way to clear it. I can find 11 with AND, then flip that answer with NOT.",
+        "Can I find the single dark case first? I use AND for 11, then turn that result over.",
         "Wire A to P1 and B to P2. Connect P to N1. Wire N to L, K to R1 and R2 to top −.",
         (buttons, both, inv, *light),
         "A B",
@@ -292,8 +361,9 @@ LESSONS = (
     digital(
         "Storm veto",
         "Light L when A or B requests a launch, unless the storm sensor C is on.",
-        "The storm sensor C takes priority, even when both captains request launch.",
-        "Use OR for the requests and NOT for the storm. AND checks both results.",
+        "Either request counts. Storm high? I stop the boat. I’m only looking for a light when I have a request "
+        "and C is low.",
+        "I try three checks. OR for a request. NOT for safe water. AND to see if both answers are high.",
         "Wire A to O1, B to O2 and C to N1. Connect O to P1 and N to P2.\n"
         "Wire P to L, K to R1 and R2 to top −.",
         (three, either, inv, both, *light),
@@ -304,8 +374,9 @@ LESSONS = (
     digital(
         "Cargo count",
         "Add A and B. Light L0 for one crate or L1 for two. With no crates, both lights stay off.",
-        "Count the crates in binary. One crate lights L0. Two light only L1. Each button can feed two gates.",
-        "XOR lights up for one crate. AND lights up for two. Send both buttons to both gates.",
+        "Count with me. One crate, L0. Two crates, L1 alone. I’ll give both gates A and B and see which bit each "
+        "one lights.",
+        "One crate? I want XOR. Two? I want AND. I’d send both buttons to both gates.",
         "Wire A to X1 and P1. Wire B to X2 and P2.\n"
         "Wire X to L0, K0 to R1 and R2 to −. Wire P to L1, K1 to U1 and U2 to −.",
         (buttons, xor, both, *lights),
@@ -316,8 +387,9 @@ LESSONS = (
     digital(
         "Choose a route",
         "Build a selector. L follows A when C is 0 and B when C is 1.",
-        "Two radio channels share one speaker. Use C to enable one path and its inverse to enable the other.",
-        "Pair A with NOT C and B with C. Use AND for each pair, then OR to join the results.",
+        "What does C pick? At 0 I get A. At 1 I get B. I want to try it with A and B different so I can see the change.",
+        "I’ll pair A with NOT C and B with C. AND checks each pair. OR gives me the one answer I can send to the "
+        "speaker.",
         "Wire C to N1. Connect A to P1, N to P2, B to T1 and C to T2.\n"
         "Wire P to O1 and T to O2. Connect O to L, K to R1 and R2 to −.",
         (three, inv, both, part("AND", "T1 T2 T", "AND"), either, *light),
@@ -327,9 +399,10 @@ LESSONS = (
     ),
     digital(
         "Boot camp",
-        "Power the microcontroller and make its output E mirror A on the beacon.",
-        "Give the chip power at V and a return at G. Its program copies input I to output E. Try turning A on and off.",
-        "Power V and G first. The chip copies the signal at I to E.",
+        "Power the Arduino Nano and make its output E mirror A on the beacon.",
+        "I connect 5V (V) and GND (G) to run the Nano. Then A has a separate entrance at D2 (I), and "
+        "I take its copy from D4 (E).",
+        "I’d like the supply pair in place before the cue. Feed PWR from the rail and bring A to D2 (I).",
         "Wire + to V, − to G and A to I. Connect E to L, K to R1 and R2 to −.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
         "A",
@@ -339,8 +412,9 @@ LESSONS = (
     digital(
         "Harbor master",
         "Use MCU firmware E = I AND NOT J. Light L for A on and B off only.",
-        "Try both buttons together. The launch request goes to I. A stop signal at J always turns the light off.",
-        "Power V and G. Use I to request a launch and J to stop it.",
+        "I give I the launch cue and J the stop cue. When both arrive together, I expect the light to hold dark. "
+        "Rehearse that combination, please.",
+        "I would set V and G first. Then give I the entrance and J the hold. Observe which cue takes precedence.",
         "Wire + to V and − to G. Wire A to I and B to J. Connect E to L, K to R1 and R2 to −.",
         (buttons, cpu, *light),
         "A B",
@@ -350,8 +424,9 @@ LESSONS = (
     digital(
         "Radio relay",
         "Use the MCU and a gate. L = (A AND NOT B) OR C. The MCU computes E = I AND NOT J.",
-        "Turn B on to close the harbor. Now try C. The rescue signal should light the beacon even with the chip's output off.",
-        "C must work even when the chip says stop. Use OR to combine C with the chip's output.",
+        "I have closed the harbor on cue B. Give the rescue crew its entrance on C, please. The beacon should "
+        "light while E is low.",
+        "I’d like C to have an entrance of its own. Place it beside E at the two inputs of OR.",
         "Wire + to V, − to G, A to I and B to J.\n"
         "Wire E to O1 and C to O2. Connect O to L, K to R1 and R2 to −.",
         (three, cpu, either, *light),
@@ -362,8 +437,9 @@ LESSONS = (
     digital(
         "Keep a bit",
         "Store the opposite of A on each clock tick. L must show the current stored bit Q0.",
-        "D0 is the next bit. Q0 is the bit we hold. Change A, then press Tick to copy D0 into Q0. Watch the light.",
-        "Flip A with NOT before it reaches D0. The light should show the stored bit at Q0.",
+        "I prepare the next pose at D0 while Q0 holds the last one. Change A, then wait for Tick before you "
+        "expect Q0 to take its cue.",
+        "I’d like the opposite of A waiting at D0. Place NOT before it, and let Q0 show what we have stored.",
         "Wire A to N1 and N to D0. Connect Q0 to L, K to R1 and R2 to −. Try Tick with A off.",
         (button, inv, memory, *light),
         "A Q0",
@@ -373,8 +449,9 @@ LESSONS = (
     digital(
         "Blink buoy",
         "L shows Q0. On Tick, flip Q0 if A is 1. Otherwise hold the current state.",
-        "Send the stored bit back through XOR. A at 1 flips the bit on the next tick. A at 0 keeps it in place.",
-        "Send Q0 to both the LED and XOR. A tells XOR when to flip the bit.",
+        "With A high, I change the pose once per tick. With A low, I hold it. XOR prepares the next pose and the "
+        "flip-flop waits for my count.",
+        "I would send Q0 to both the lamp and XOR. A decides whether I change, and Tick decides when.",
         "Wire Q0 to L and X1, A to X2 and X to D0. Wire K to R1 and R2 to −. Try Tick with A on.",
         (button, xor, memory, *light),
         "A Q0",
@@ -384,8 +461,8 @@ LESSONS = (
     digital(
         "Lighthouse FSM",
         "Count 0, 1, 2, 3, then 0 on Tick when A is on and B is off. Otherwise hold. Show Q1 on L1 and Q0 on L0.",
-        "Count with me! Q0 is worth one and Q1 is worth two. The chip gives the go signal E when I is on and J is off.",
-        "When E is on, flip Q0. Flip Q1 only when both E and Q0 are on.",
+        "I count Q0 as one and Q1 as two. I move on E, with I high and J low. The two lights take their cues together.",
+        "On my go cue, Q0 turns. I cue Q1 to turn only if E and the old Q0 were both high before the beat.",
         "Power the chip with + to V and − to G. Wire A to I and B to J.\n"
         "For the first bit, wire E to X1, Q0 to X2 and X to D0.\n"
         "For the second bit, wire E to P1 and Q0 to P2. Connect Q1 to Y1, P to Y2 and Y to D1.\n"
@@ -403,5 +480,10 @@ LESSONS = (
         "A B Q1 Q0",
         "L1 L0 D1 D0",
         "0000 0101 1010 1111 0000 0101 1010 1111 0001 0110 1011 1100 0000 0101 1010 1111",
+        requirements=(
+            "Count 0, 1, 2, 3, then back to 0. Advance on each Tick while A is on and B is off.",
+            "Hold the current count with A off or B on.",
+            "Show the stored bits on the two lights. L1 shows Q1 and L0 shows Q0.",
+        ),
     ),
 )
