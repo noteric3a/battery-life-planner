@@ -21,9 +21,14 @@ def draw_live_inputs(g, x, y):
     c = g.c
     buttons = [pin for pin in g.bits if not pin.startswith("Q")]
     for j, pin in enumerate(buttons):
+        rect = pg.Rect(x + j * 76, y, 68, 35)
+        if pin not in g.pins:
+            c.box(rect, DEEP, EDGE)
+            center(c, f"{pin}   —", rect.center, 15, MUTED)
+            continue
         value = g.bits[pin]
         c.button(
-            (x + j * 76, y, 68, 35),
+            rect,
             f"{pin}   {value}",
             partial(g.toggle, pin),
             MINT if value else TILE,
@@ -76,6 +81,7 @@ def draw_table(g):
     c = g.c
     rows = g.circuit.rows
     memory = "Q0" in g.bits
+    inputs_placed = g.inputs_placed
     pitch = 30 if len(rows) > 8 else 43
     height = 224 + pitch * len(rows)
     top = (784 - height) // 2
@@ -96,6 +102,8 @@ def draw_table(g):
         upcoming, note = memory_strip(g, top)
     else:
         note = "Pick a row to try its inputs. 0 means off and 1 means on."
+    if not memory and not inputs_placed:
+        note = "Place the input buttons to try the rows on your board."
     c.text(note, 236, top + 66, 17)
     c.box((235, top + 101, 810, 52), DEEP)
     groups = (
@@ -108,7 +116,7 @@ def draw_table(g):
         for col, pin in zip(_columns(x, pins), pins):
             center(c, pin, (col, top + 138), 15, WHITE, True)
 
-    live = g.live
+    live = g.live if inputs_placed else None
     for i, row in enumerate(rows):
         rect = pg.Rect(235, top + 155 + pitch * i, 810, pitch - 2)
         y = rect.centery
@@ -118,7 +126,7 @@ def draw_table(g):
         elif row is upcoming:
             pg.draw.rect(c.screen, GOLD, rect, 1)
             center(c, "Next", (266, y), 15, GOLD)
-        if not memory:
+        if not memory and inputs_placed:
             if rect.collidepoint(g.pointer):
                 pg.draw.rect(c.screen, WHITE, rect, 1)
             c.targets.append((rect, partial(g.try_inputs, row.inputs)))
