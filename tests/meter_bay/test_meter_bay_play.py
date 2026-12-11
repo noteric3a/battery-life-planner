@@ -358,6 +358,48 @@ class MeterBayPlay(unittest.TestCase):
             self.click((1113, 680))
             self.assertEqual((bay.number, bay.session.red, bay.session.black), (1, pad("-"), None))
 
+    def test_quit_saves_a_meter_bay_win_even_if_draft_cleanup_needs_another_retry(self):
+        """Keep the lab open on a failed write and retry only what is still pending."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click(STOPS[1])
+            for pos in (point(pad("+")), point(pad("-")), LOG_OR_NEXT):
+                self.click(pos)
+            replace = Path.replace
+            blocked = bay.path
+            writes = []
+
+            def deny_write(path, target):
+                writes.append(target)
+                if target == blocked:
+                    raise PermissionError
+                return replace(path, target)
+
+            with patch.object(Path, "replace", deny_write):
+                self.click(LOG_OR_NEXT)
+                self.assertEqual((bay.screen, bay.best[1]), ("win", 3))
+                self.assertFalse(bay.path.exists())
+                self.app.event(pg.event.Event(pg.QUIT))
+                self.assertTrue(self.app.running and self.app.quit_open)
+                self.click((819, 434))
+                self.assertTrue(self.app.running and self.app.quit_open)
+                self.assertIn("Meter Bay", self.app.quit_error)
+
+                blocked = bay.drafts.path
+                self.click((819, 434))
+                self.assertTrue(self.app.running and self.app.quit_open)
+                self.assertEqual(json.loads(bay.path.read_text()), {"1": 3})
+
+                blocked = None
+                writes.clear()
+                self.click((819, 434))
+                self.assertFalse(self.app.running)
+                self.assertEqual(writes, [bay.drafts.path])
+
+            bay = self.open_bay(directory)
+            self.assertEqual(bay.best, {1: 3})
+            self.assertFalse(bay.drafts.entries)
+
     def test_failed_score_save_preserves_the_quiz_until_retry(self):
         """Keep the quiz draft until the winning score reaches disk."""
         with tempfile.TemporaryDirectory() as directory:

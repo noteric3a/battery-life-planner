@@ -2045,6 +2045,44 @@ class CampaignChecks(unittest.TestCase):
         self.click((990, 34))
         self.assertEqual(g.sandbox.keys, ["red"])
 
+    def test_quit_retries_failed_circuit_draft(self):
+        """Keep an unsaved jumper after a failed write and reload it after retrying."""
+        g = self.g
+        g.path.write_text('{"0": 0}', encoding="utf-8")
+        g.begin(1)
+        self.click((1171, 44))
+        previous = g.drafts.path.read_bytes()
+        replace = Path.replace
+
+        def deny_draft(path, target):
+            if target == g.drafts.path:
+                raise PermissionError
+            return replace(path, target)
+
+        quit_event = pg.event.Event(pg.QUIT)
+        with patch.object(Path, "replace", deny_draft):
+            self.click(point(hole(0, 0, 0)))
+            self.click(point(hole(0, 1, 1)))
+            wires = g.wires.copy()
+            self.assertTrue(wires and g.drafts.error)
+            self.app.event(quit_event)
+            self.assertTrue(self.app.running and self.app.quit_open)
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+            self.assertFalse(self.app.quit_open)
+            self.assertEqual(g.wires, wires)
+
+            self.app.event(quit_event)
+            self.click((819, 434))
+            self.assertTrue(self.app.running and self.app.quit_open)
+            self.assertIn("Campaign", self.app.quit_error)
+            self.assertEqual(g.drafts.path.read_bytes(), previous)
+
+        self.click((819, 434))
+        self.assertFalse(self.app.running)
+        g = self.reopen_island()
+        g.choose(1)
+        self.assertEqual(g.wires, wires)
+
     def test_next_win_retires_only_unchanged_drafts_after_a_failed_save(self):
         """Protect edited drafts when an earlier score write is retried on a later win."""
         g = self.g
