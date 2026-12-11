@@ -19,13 +19,13 @@ def scene_key(app):
         return (app.view,)
 
     game = app.campaign
-    if game.hint_visit or getattr(game, "travel", None):
+    if game.hint_visit or game.travel or (game.entry and game.entry.elapsed is not None):
         return None
     mode = game.mode
     if mode == "map":
         return (mode, game.world)
     if mode == "bay":
-        if game.bay.screen in ("bench", "win"):
+        if not game.bay.pending_dialogue:
             return (mode, game.bay.number, game.bay.screen)
         return None
     if mode in ("flow", "confirm"):

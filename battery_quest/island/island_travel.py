@@ -137,9 +137,15 @@ class Voyage:
         image = rooftop.skyline(SIZE) if self.world == 3 else backdrop(self.world)
         c.screen.blit(image, (0, 0))
         age = self.elapsed - CROSSING_TIME
-        shift = round(112 * (1 - min(1, age / 0.65)) ** 2) if not c.reduced_motion else 0
+        progress = 1 if c.reduced_motion else min(1, age / 0.9)
+        distance = round(484 * progress)
         host, words = HOSTS[self.world]
-        host.portrait(c, 1020 + shift, 655, 254, age, right=False)
+        x = 1504 - distance
+        pose, lift = host.hint_pose(age, distance, progress < 1, False, not c.reduced_motion)
+        pose = pg.transform.scale_by(pose, 254 / pose.get_height())
+        width = pose.get_width() * 2 // 3
+        pg.draw.ellipse(c.screen, "#061420", (x - width // 2, 642, width, 18))
+        c.screen.blit(pose, pose.get_rect(midbottom=(x, 655 - lift)))
         c.box((43, 33, 666, 70), DEEP, self.coast.accent)
         c.text(self.coast.name.upper(), 71, 56, 25, SUN, True)
         bounds = pg.Rect(50, 456, 749, 202)

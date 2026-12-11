@@ -32,11 +32,9 @@ from battery_quest.island.island_art import (
     wrap,
 )
 from battery_quest.island.island_check import (
-    CHECKLIST,
     draw_checklist,
     draw_confirmation,
     draw_flow,
-    task_list,
 )
 from battery_quest.island.island_circuit import MCU_PROGRAMS, SLOTS, Circuit, module_holes, pin_holes, score
 from battery_quest.island.island_controls import draw_controls
@@ -1440,24 +1438,10 @@ class Campaign(BoardEditor):
         if step:
             draw_objective(self, step)
         else:
-            goal, pin = measurement_goal(self)
+            _, pin = measurement_goal(self)
             if pin is not None:
                 targets.add(strip(self.pins[pin]))
-            labels, done = task_list(self)
-            label = "DATA" if self.ready and i in PROBES else "GOAL"
-            if labels:
-                if done and not self.ready:
-                    label = "NEXT TASK"
-                    if self.trial:
-                        goal = "Choose Check task to record this setup." if self.can_record else self.trial[1]
-                c.box((18, 75, CHECKLIST.left - 26, 73), SEA, EDGE)
-                c.text(label, 33, 83, 14, MINT, True)
-                wrap(c, goal, (33, 102, CHECKLIST.left - 59, 43), 16, WHITE, 2)
-                draw_checklist(self, labels, done)
-            else:
-                c.box((18, 75, 905, 73), SEA, EDGE)
-                c.text(label, 35, 103, 16, MINT, True)
-                wrap(c, goal, (126, 89, 776, 52), 18)
+            draw_checklist(self)
         hover_target = board.target_at(self, self.pointer)
         snapped = board.draw_board(self, targets, hover_target)
         self.draw_tools(step, hover_target)
@@ -1507,6 +1491,8 @@ class Campaign(BoardEditor):
             for line, name in enumerate(self.guide.split()):
                 center(c, name, (118 if artist else 108, 738 + 20 * line), 15, SUN, True)
         text = step.tip if step else self.speech()
+        if self.number in PROBES and not self.shown_hint and not self.circuit.error:
+            text, _ = measurement_goal(self)
         if self.indication:
             text = self.indication[2]
         left = 184 if artist else 164
@@ -1645,7 +1631,7 @@ class Campaign(BoardEditor):
             if "Q0" in self.bits:
                 text = next_step or "Follow the highlighted task"
             elif self.can_record:
-                text = "Check task records this setup"
+                text = "Click its checkbox or Check task"
             else:
                 text = "Set up the task, then check"
         else:

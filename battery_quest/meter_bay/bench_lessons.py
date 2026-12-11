@@ -92,6 +92,17 @@ DMM_LESSONS = {
     ),
 }
 
+SCOPE_LESSON = (
+    "I use Scope to see how voltage changes over time. I keep the supply on, put red on signal A, "
+    "and put black on the blue − rail for my 0 V reference.",
+    "I read voltage up the screen and time to the right. One square up is 1 V. The ms/div control sets "
+    "how much time one square covers. Fewer ms/div spread the wave out.",
+    "I measure one repeat from a peak to the next peak. That time is the period. Frequency tells me "
+    "how many repeats fit in one second. Hover over the trace to read its time and voltage.",
+    "I subtract the bottom voltage from the top to get peak-to-peak voltage. Then I press Freeze "
+    "to hold the trace and Log reading to record the swing and frequency.",
+)
+
 
 LABS = (
     Lab(
@@ -381,10 +392,11 @@ LABS = (
                 "Scope",
                 "A-",
                 "Switch to Scope. Probe the signal at A relative to −, then freeze the trace.",
-                "0.5 V at the bottom, 4.5 V at the top. I subtract and get 4 V peak to peak.",
+                "I see a smooth sine wave swinging evenly around 2.50 V. That middle line is its DC offset.",
                 freeze=True,
             ),
         ),
+        meter_intro=True,
     ),
     Lab(
         "Count cycles",
@@ -396,7 +408,7 @@ LABS = (
                 "Scope",
                 "A-",
                 "Show exactly one full cycle of the input across the ten grid squares. Freeze it.",
-                "500 cycles per second. I get 2 ms per cycle. Ten squares at 0.2 ms each. Same result.",
+                "I count one repeat across ten squares at 0.2 ms each. A lower frequency gives each cycle more time.",
                 scale=0.2,
                 freeze=True,
             ),
@@ -423,8 +435,8 @@ LABS = (
                 "Scope",
                 "A-",
                 "Use the scope at the same points to find how far the voltage swings.",
-                "2 V up from the average, 2 V down. I use the scope for that swing. The meter gave me the 2.50 V "
-                "to start from.",
+                "I read a 2.50 V average on the meter. The scope shows the ripple I missed there. "
+                "The wave swings 2 V above that average and 2 V below.",
             ),
         ),
         Question(
@@ -449,7 +461,8 @@ LABS = (
                 "Scope",
                 "B-",
                 "Measure the output at B with the same ground reference.",
-                "2 V peak to peak at the tap. Half the height. I still count 1,000 cycles per second.",
+                "I see half the input voltage swing at the tap. The resistors divide the voltage while the peaks "
+                "still arrive at the same rate.",
             ),
         ),
     ),
@@ -473,7 +486,8 @@ LABS = (
                 "Scope",
                 "B-",
                 "At 2,000 Hz, fit two cycles across the screen. Freeze and compare the peak-to-peak readings.",
-                "Less swing at 2,000 Hz. I see more of the faster signal shunted to ground through the capacitor.",
+                "I see less swing at 2,000 Hz with the same 4 V input. The capacitor gives the faster signal an "
+                "easier path to ground, so less of it reaches the output.",
                 hz=2000,
                 scale=0.1,
                 freeze=True,

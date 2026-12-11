@@ -34,8 +34,8 @@ from battery_quest.island.island_pulse import (
     pulse,
     resistor_body,
 )
-from battery_quest.island.island_wire_layout import WireLayout
-from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, route, xy
+from battery_quest.island.island_wire_layout import WireLayout, WireTraffic, corners, segment
+from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, xy
 
 BOARD = pg.Rect(18, 162, 905, 446)
 TERMINAL_X = BOARD.left + 16
@@ -361,44 +361,62 @@ def _wire_layout(parts):
         for module, slot in parts if nano_slot(slot)
         for h in module_holes(module, slot)
     )
-    return WireLayout(BOARD, rectangles, header_pins)
+    return WireLayout(BOARD, rectangles, header_pins, tuple(p for p, _, _ in dots()))
 
 
-def wire_stub(start, layout):
+def wire_stub(start, layout, traffic):
     """Find an exposed spot for the badge of a jumper to another board."""
     x, y = start
     direction = 1 if BOARD.centery < y < BOARD.bottom - 39 or y < BOARD.top + 39 else -1
-    default = (start, (x + 12, y + direction * 12), (x + 12, y + direction * 27))
-    if layout is None or (layout.badge_fits(default[-1]) and layout.clear(default)):
-        return default
-    for length in (27, 39, 53):
-        for dx, dy in (
-            (12, direction * length), (-12, direction * length),
-            (12, -direction * length), (-12, -direction * length),
-            (length, direction * 12), (-length, direction * 12),
+    default = (start, (x + 13, y), (x + 13, y + direction * 28))
+    candidates = (default,)
+    candidates += tuple(
+        (start, (x + dx * length, y + dy * length))
+        for length in (28, 42, 56)
+        for dx, dy in ((0, direction), (1, 0), (-1, 0), (0, -direction))
+    )
+    candidates += tuple(
+        (start, (x + dx, y), (x + dx, y + dy))
+        for dx in (-13, 25, -25, 37, -37)
+        for dy in (direction * 28, -direction * 28)
+    )
+    best, score = None, float("inf")
+    for path in candidates:
+        pos = path[-1]
+        if (
+            not layout.badge_fits(pos)
+            or any(layout.covered(turn) for turn in path[1:-1])
+            or not all(layout.straight_clear(a, b) for a, b in pairwise(path))
         ):
-            end = (x + dx, y + dy)
-            if layout.badge_fits(end) and layout.straight_clear(start, end):
-                return start, end
-    return default
+            continue
+        cost = sum(traffic.cost(a, b) for a, b in pairwise(path))
+        cost += 500 * sum(box.inflate(24, 24).collidepoint(pos) for box in traffic.badges)
+        # Candidate order favors a short exit on the nearest side.
+        if cost < score:
+            best, score = path, cost
+        if not cost:
+            break
+    return best or default
 
 
 @lru_cache(maxsize=4096)
 def wire_path(wire, page, layout=None):
-    """Keep the usual arc or detour around a part when the arc is covered."""
+    """Route a single jumper on an otherwise unwired board."""
+    return _wire_path(wire, page, layout or _wire_layout(()), WireTraffic())
+
+
+def _wire_path(wire, page, layout, traffic):
+    """Leave both sockets in place while finding clear corners between them."""
     a, b = wire
-    exits = layout.header_exits if layout else {}
+    exits = layout.header_exits
     if a[1] != b[1]:
         here = point(a if a[1] == page else b)
         exposed = exits.get(here, here)
-        stub = wire_stub(exposed, layout)
+        stub = wire_stub(exposed, layout, traffic)
         return (here, *stub) if exposed != here else stub
     start, end = point(a), point(b)
     exposed_start, exposed_end = exits.get(start, start), exits.get(end, end)
-    path = arch(exposed_start, exposed_end)
-    if layout and not layout.clear(path):
-        flipped = arch(exposed_start, exposed_end, mirrored=True)
-        path = flipped if layout.clear(flipped) else layout.detour(exposed_start, exposed_end) or path
+    path = layout.route(exposed_start, exposed_end, traffic)
     before = (start,) if start != exposed_start else ()
     after = (end,) if end != exposed_end else ()
     return before + path + after
@@ -409,19 +427,39 @@ def badge_at(game, wire, pos, path=None):
     if wire[0][1] == wire[1][1]:
         return False
     if path is None:
-        layout = wire_layout(game.level.modules, game.slots, game.page)
-        path = wire_path(wire, game.page, layout)
+        path = wire_paths(game.level.modules, game.slots, game.page, game.wires)[wire]
     return pg.Vector2(pos).distance_squared_to(path[-1]) <= 9**2
+
+
+def wire_paths(modules, placements, page, wires):
+    """Reuse the geometry until the wire endpoints or occupied parts change."""
+    layout = wire_layout(modules, placements, page)
+    visible = tuple(wire for wire in wires if page in (wire[0][1], wire[1][1]))
+    return dict(_wire_paths(layout, page, visible))
+
+
+@lru_cache(maxsize=128)
+def _wire_paths(layout, page, wires):
+    """Keep earlier routes stable as additional wires move around them."""
+    routes = []
+    for wire in wires:
+        path = next_wire_path(wire, page, layout, tuple(routes))
+        routes.append((wire, path))
+    return tuple(routes)
+
+
+@lru_cache(maxsize=512)
+def next_wire_path(wire, page, layout, earlier):
+    """Reuse the previewed route when its second endpoint is placed."""
+    traffic = WireTraffic()
+    for previous, path in earlier:
+        traffic.add(path, badge=previous[0][1] != previous[1][1])
+    return _wire_path(wire, page, layout, traffic)
 
 
 def paths(game, hovered=None):
     """Keep drawing and picking in the same order, including shared badges."""
-    layout = wire_layout(game.level.modules, game.slots, game.page)
-    visible = {
-        wire: wire_path(wire, game.page, layout)
-        for wire in game.wires
-        if game.page in (wire[0][1], wire[1][1])
-    }
+    visible = wire_paths(game.level.modules, game.slots, game.page, game.wires)
     for wire in (hovered, game.selected, game.wire_marker):
         if wire in visible:
             visible[wire] = visible.pop(wire)
@@ -547,11 +585,13 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         draw_strip_flow(g, point)
     draw_wires(g, hovered_wire, traced)
     if g.start and g.start[1] == page and BOARD.collidepoint(g.pointer) and hover != g.start:
-        preview = route(point(g.start), g.pointer)
+        start = point(g.start)
+        preview = corners((start, (start[0], g.pointer[1]), g.pointer))
         if hover:
-            layout = wire_layout(g.level.modules, g.slots, page)
-            preview = wire_path(normalized_wire(g.start, hover), page, layout)
-        pg.draw.lines(screen, WIRE_COLORS.get(g.ink, INK), False, preview, 3)
+            wire = normalized_wire(g.start, hover)
+            preview = wire_paths(g.level.modules, g.slots, page, dict.fromkeys((*g.wires, wire)))[wire]
+        if len(preview) > 1:
+            pg.draw.lines(screen, WIRE_COLORS.get(g.ink, INK), False, preview, 3)
     if hover and hover not in g.pins.values():
         pg.draw.circle(screen, "#159a84", point(hover), 9, 3)
     hovered_part = part_at(g, g.pointer) if g.mode == "play" else None
@@ -722,14 +762,18 @@ def draw_wires(g, hovered, traced):
             return stage + 1 if g.flow_phase >= stage else 0
         return 0
 
-    visible = paths(g, hovered).items()
+    visible = tuple(paths(g, hovered).items())
     if flow:
-        visible = sorted(visible, key=flow_stage)
-    for w, path in visible:
+        visible = tuple(sorted(visible, key=flow_stage))
+    for (w, path), bridges in zip(visible, wire_crossings(tuple(path for _, path in visible)), strict=True):
         col = wire_color(g, w)
         active = w in (g.selected, hovered)
         connected = g.circuit.net(w[0]) in traced
         border = GOLD if active else MINT if connected else "#6e797b"
+        # Leave a visible gap in the lower jumper, even when colors match.
+        for axis, x, y in bridges:
+            dx, dy = (0, 8) if axis else (8, 0)
+            pg.draw.line(screen, "#e9e6dc", (x - dx, y - dy), (x + dx, y + dy), 15)
         if w == marked:
             # Keep the original wire color visible inside the dotted outline.
             for width, ink in ((13, "#77232a"), (9, "#ffec99"), (5, col)):
@@ -763,6 +807,24 @@ def draw_wires(g, hovered, traced):
             if h[1] == page:
                 pg.draw.circle(screen, DEEP, point(h), 6)
                 pg.draw.circle(screen, col, point(h), 4)
+
+
+@lru_cache(maxsize=128)
+def wire_crossings(routes):
+    """Find where a later stroke crosses a lower one away from shared tips."""
+    spans = ([], [])
+    crossings = []
+    for route in routes:
+        bridges = set()
+        edges = [segment(a, b) for a, b in pairwise(route)]
+        for axis, track, low, high in edges:
+            for across, start, end in spans[1 - axis]:
+                if low < across < high and start < track < end:
+                    bridges.add((axis, track, across) if axis else (axis, across, track))
+        for axis, track, low, high in edges:
+            spans[axis].append((track, low, high))
+        crossings.append(tuple(sorted(bridges)))
+    return tuple(crossings)
 
 
 INVENTORY_PAGE = 12

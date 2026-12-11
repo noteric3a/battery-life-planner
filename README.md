@@ -84,7 +84,7 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Flip a switch.** Click the switch itself to open or close it. Drag its body to move it without changing its state. Click the round pins to wire it.
 
-**Wire the board.** Click two round contacts or exposed holes. Each numbered column connects A–E together and F–J together. The center gap separates those groups. Two pins on the same strip already share a connection, so you can save a jumper by placing them there. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
+**Wire the board.** Click two round contacts or exposed holes. Jumpers turn at right angles and use clear lanes beside parts and other wires where space allows. A gap at a crossing shows that the wires pass over one another. Each numbered column connects A–E together and F–J together. The center gap separates those groups. Two pins on the same strip already share a connection, so you can save a jumper by placing them there. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
 
 **Look closer.** Scroll over a contact to zoom, or use the magnifying glasses below the board. Hold the middle mouse button or Space and drag to pan. Choose **Fit** to see the whole board again. You can keep a wire attached at one end while you move the view. If wires overlap, click both ends of the one you want, then choose **Remove wire**. Press **F1** for the illustrated guide in any level or on the Logic board.
 
@@ -96,7 +96,7 @@ Each new stop starts with a short scene. Advance the speech bubble or choose **S
 
 **Test a button combination.** Open **Truth table / live test** or **Testbench** to compare the target with your board. Choose **Run all cases** to watch each combination and, for clocked puzzles, each stored state. The test leaves the live board settings intact. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 32–40, use the buttons above the table. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**.
 
-**Finish the challenge.** The task checklist is beside the goal in levels with multiple requirements. Set the highlighted button or switch positions, then choose **Check task** to record that setup. For clock and meter tasks, press **Tick** or take the requested reading. Once every task is checked off, choose **Finish level**. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
+**Finish the challenge.** The level goal is the first row of the checklist and gets a check when the wiring meets it. For a demonstration, set the highlighted inputs and click its checkbox or **Check task** to run it. A clock or meter task is checked after the required tick or reading. Once all tasks are checked, use the finish button. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 
 **Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked stops are saved in `results/signal-island.json`, separately from your planner board.
 
@@ -142,7 +142,7 @@ Choose **Probe V** to compare two points. Click red first, then black. Try keepi
 - **Balanced bridge** connects two dividers through a fifth resistor. Probe R5 and T5 to see 0 V. Swap the resistor at R1 for 220 Ω and run again. Try 680 Ω to reverse the current through the bridge.
 - **Half adder** counts how many buttons are on. XOR lights the red LED for one. AND lights the green LED for two. Read green then red as two binary digits, just like the lights in **Cargo count**.
 
-Add a button to unlock **Truth table** under **Live inputs**. Each row shows what the gates and LEDs do for one button combination with the switch held in its current position. Choose a row to try it on the board. **Undo** reverses that change in one step.
+Place a button or switch, then choose **Generate truth table** under **Live inputs**. Each row shows the gates and LEDs for one combination of your placed inputs. For **SW**, 0 is open and 1 is closed. Choose a row to try it on the board. **Undo** reverses that change in one step.
 
 The 5 V trainer marks LED branch estimates with ≈. It models each conducting LED with its catalog forward drop and 1 Ω of internal resistance. It leaves readings unavailable on floating or unresolved branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 
@@ -171,7 +171,7 @@ Click a hole for red, then another for black. To keep the black reference in pla
 
 **Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Best scores are stored separately in `results/meter-bay.json`.
 
-On the scope, hover over the wave to see time and voltage. The line below the controls shows how much time and how many cycles fit across the grid. **Freeze** holds the trace. Choose **Resume** before adjusting the time scale or moving the probes. You can inspect a recorded trace again from **Lab notes → Review reading**.
+Triple T walks you through connecting the scope and recording your first waveform. Replay the **Scope tutorial** from the **Field guide**. Hover over the wave to see time and voltage. The line below the controls shows how much time and how many cycles fit across the grid. **Freeze** holds the trace. Choose **Resume** before adjusting the time scale or moving the probes. When you log a trace, Triple T reads back its voltage swing and period and explains what changed in the circuit.
 
 These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 

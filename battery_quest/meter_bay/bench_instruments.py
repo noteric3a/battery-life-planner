@@ -10,6 +10,8 @@ from battery_quest.island.island_art import FOAM, center
 
 PANEL = pg.Rect(938, 18, 324, 561)
 POWER_SWITCH = pg.Rect(959, 94, 46, 34)
+SCOPE_SELECT = pg.Rect(1160, 95, 80, 32)
+SCOPE_FREEZE = pg.Rect(1110, 436, 130, 39)
 DARK, FACE, GRIP = "#08182b", "#1b334a", "#34526b"
 LCD, LCD_INK = "#c6e5b5", "#18392f"
 MODES = {"V": "DC voltage", "Ω": "Resistance", "mA": "DC current"}
@@ -35,7 +37,7 @@ def shell(c, scope, unlocked, select_mode):
     c.box((959, 77, 281, 2), GRIP)
     if unlocked:
         c.button(
-            (1160, 95, 80, 32),
+            SCOPE_SELECT,
             "Meter" if scope else "Scope",
             partial(select_mode, "V" if scope else "Scope"),
             FOAM,
@@ -285,7 +287,7 @@ def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logge
         c.button((960, 436, 38, 39), "<", partial(cycle_scale, -1), FOAM, INK)
         c.button((1002, 436, 100, 39), f"{scale:g} ms/div >", cycle_scale, FOAM, INK)
         c.button(
-            (1110, 436, 130, 39),
+            SCOPE_FREEZE,
             "Resume" if frozen else "Freeze",
             toggle_freeze,
             GOLD if frozen else MINT,

@@ -330,7 +330,7 @@ class CampaignChecks(unittest.TestCase):
 
         self.click_stop(STORY[9])
         self.skip_intro()
-        tasks = ("Build circuit", "A on  ·  B on", "A on  ·  B off")
+        tasks = (g.level.goal, "A on  ·  B on", "A on  ·  B off")
         self.assertEqual(task_list(g), (tasks, 0))
         self.place_wires(STORY[9])
         self.assertEqual(task_list(g), (tasks, 1))
@@ -343,16 +343,20 @@ class CampaignChecks(unittest.TestCase):
 
         self.click((983, 532))
         self.click((1060, 532))
-        self.click((1100, 676))
+        self.click((538, 110))  # The first demonstration's checkbox.
         self.assertEqual(g.mode, "flow")
         self.click((1100, 738))  # Cancel the check while it is still running.
         self.assertEqual((g.mode, g.stage), ("play", 0))
-        self.check_circuit()
+        self.click((538, 110))
+        self.wait_for_check()
         self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 2)))
         self.assertEqual(g.drafts.boards[STORY[9]]["stage"], 1)
         self.click((1060, 532))
         self.assertEqual(task_list(g), (tasks, 2))
-        self.check_circuit()
+        self.click((538, 110))  # A completed box cannot credit the next task.
+        self.assertEqual(task_list(g), (tasks, 2))
+        self.click((732, 110))
+        self.wait_for_check()
         self.assertEqual((g.mode, task_list(g)), ("play", (tasks, 3)))
         with patch.object(g.c, "button", wraps=g.c.button) as buttons:
             self.app.draw()
@@ -1378,10 +1382,12 @@ class CampaignChecks(unittest.TestCase):
         """Remove the hovered wire when two routes cross at the pointer."""
         s = self.open_sandbox()
         short = (hole(0, 0, -2), hole(0, 28, -1))
-        other = (hole(0, 0, 0), hole(0, 19, 0))
+        other = (hole(0, 15, -2), hole(0, 15, 9))
         for h in (*short, *other):
             self.click(point(h))
-        crossing = (310, 173)
+        _, bridges = island_board.wire_crossings(tuple(island_board.paths(s).values()))
+        (_, x, y), = bridges
+        crossing = x, y
         self.assertEqual(island_board.wire_at(s, crossing), other)
         self.click(sandbox_library.RUN.center)
         self.assertEqual(s.wire_marker, short)
@@ -2633,7 +2639,7 @@ class CampaignChecks(unittest.TestCase):
         for pin in ("+", "R1", "T1", "A1", "K1", "-"):
             self.click(point(s.pins[pin]))
         before = s.snapshot()
-        for pos, pins in (((405, 188), ("K1", "-")), ((480, 273), ("T1", "A1"))):
+        for pos, pins in (((662, 287), ("K1", "-")), ((482, 312), ("T1", "A1"))):
             wire = normalized_wire(*(s.pins[p] for p in pins))
             beneath = island_board.contact(pos, 0)
             self.assertNotEqual(s.circuit.net(beneath), s.circuit.net(wire[0]))
@@ -2645,8 +2651,8 @@ class CampaignChecks(unittest.TestCase):
             self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
         self.assertEqual(s.snapshot(), before)
         self.click((494, 34))
-        self.click((405, 188))
-        self.assertEqual(s.tips, [island_board.contact((405, 188), 0)])
+        self.click((662, 287))
+        self.assertEqual(s.tips, [island_board.contact((662, 287), 0)])
 
     def test_sandbox_half_adder_counts_buttons_and_reopens_after_replay(self):
         """Check half-adder inputs after replay and restoring the saved design."""
@@ -3316,6 +3322,34 @@ class CampaignChecks(unittest.TestCase):
         self.click(sandbox_library.TRUTH.center)
         self.assertEqual(s.mode, "play")
         self.assertIn("Short", s.message)
+
+    def test_sandbox_truth_table_sweeps_the_placed_switch(self):
+        """Show both switch positions and apply one as an undoable board action."""
+        s = self.open_sandbox()
+        s.replace_board("Lamp and switch")
+        before = s.snapshot()
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual((s.mode, s.truth_inputs), ("truth", ("SW",)))
+        self.assertEqual([(row.inputs, row.lit) for row in s.samples], [("0", set()), ("1", {"A1"})])
+        self.assertEqual(s.snapshot(), before)
+
+        self.click((635, 405))
+        self.assertTrue(s.switch_open)
+        self.assertFalse(s.is_lit("A1"))
+        self.click((50, 642))
+        self.assertEqual(s.snapshot(), before)
+
+        for slot in (0, 6, 8, 11):
+            self.click(sandbox_library.card("button").center)
+            self.click(block(slot).center)
+        self.click(sandbox_library.TRUTH.center)
+        self.assertEqual(s.truth_inputs, ("A", "B", "C", "D", "SW"))
+        self.assertEqual(len(s.samples), 32)
+        self.click((774, 713))
+        self.assertEqual(s.row_page, 1)
+        self.click((635, 653))
+        self.assertEqual(s.bits, dict.fromkeys("ABCD", 1))
+        self.assertFalse(s.switch_open)
 
     def test_sandbox_every_library_card_and_reduced_motion(self):
         """Draw each library item with motion effects disabled."""

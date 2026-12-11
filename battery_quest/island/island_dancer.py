@@ -43,16 +43,21 @@ def portrait(c, x, floor, height, t, right):
         c.box((x + dx, rect.top - 3 * j - 2, 4, 3), "#afc2c9")
 
 
-def entrance(c, x, t, distance, walking, right, talking):
-    """Step onto the stage, leap into place, then face the dialogue bubble."""
+def hint_pose(t, distance, walking, right, talking, height=155):
+    """Choose a step, leap or pointing pose for a guide entrance."""
     pose, lift = IDLE, 0
     if walking:
         beat = (distance / 180) % 1
         pose = LEAP if 0.20 < beat < 0.79 else STEP
-        lift = round(44 * sin(pi * beat) ** 2)
+        lift = round(height * 0.126 * sin(pi * beat) ** 2)
     elif talking:
         pose = POINT
-    image = sprite(pose, 348, right)
+    return sprite(pose, height, right), lift
+
+
+def entrance(c, x, t, distance, walking, right, talking):
+    """Step onto the stage, leap into place, then face the dialogue bubble."""
+    image, lift = hint_pose(t, distance, walking, right, talking, 348)
     pg.draw.ellipse(c.screen, "#48313a", (x - 92 + lift // 2, 636, 184 - lift, 21))
     y = 300 - lift - round(3 * sin(t * 4))
     c.screen.blit(image, image.get_rect(midtop=(x, y)))

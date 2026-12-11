@@ -250,6 +250,12 @@ class Sandbox(BoardEditor):
         """Return the simulated row for the current inputs, if available."""
         return self.circuit.rows[0] if self.circuit.rows else None
 
+    @property
+    def truth_inputs(self):
+        """Label the table with the actual buttons and switch on the board."""
+        switch = ("SW",) if "S1" in self.pins else ()
+        return (*self.circuit.inputs, *switch)
+
     def toggle(self, pin):
         """Flip an existing input and recompute the circuit as one undoable edit."""
         # A quick undo or right-click can remove a control before it redraws.
@@ -262,26 +268,31 @@ class Sandbox(BoardEditor):
         self.update()
 
     def show_truth_table(self):
-        """Sample input combinations once when opening the truth table."""
-        if not self.bits:
+        """Generate the table from placed inputs without editing the live circuit."""
+        if not self.truth_inputs:
             return
-        if self.circuit.short:
+        samples = sorted(self.circuit.truth_samples(self.switch_open), key=lambda row: row.inputs)
+        if not samples or all(row.short for row in samples):
             self.show_fault()
             return
         if self.tips is None:
             self.reset_tools()
         # Evaluate only once while opening the panel. Sampling never edits the board.
-        self.samples = list(self.circuit.input_rows())
-        self.output_page = 0
+        self.samples = samples
+        self.output_page = self.row_page = 0
         self.mode = "truth"
         self.c.targets.clear()
 
     def apply_sample(self, sample):
         """Copy a truth-table row's inputs to the live board and close the panel."""
-        values = dict(zip(self.bits, map(int, sample.inputs)))
-        if values != self.bits:
+        if sample.short:
+            return
+        values = dict(zip(self.bits, map(int, sample.inputs[:len(self.bits)]), strict=True))
+        switch_open = sample.inputs[-1] == "0" if "S1" in self.pins else self.switch_open
+        if values != self.bits or switch_open != self.switch_open:
             self.record()
             self.bits = values
+            self.switch_open = switch_open
             self.update()
         self.return_to_board()
 

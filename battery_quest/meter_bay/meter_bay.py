@@ -16,11 +16,25 @@ from battery_quest.island.island_victory import REVEAL, draw_victory, victory_bu
 from battery_quest.meter_bay import rooftop, triple_t
 from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts, snapshot
-from battery_quest.meter_bay.bench_instruments import MODES, draw_instrument
-from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS
+from battery_quest.meter_bay.bench_instruments import MODES, POWER_SWITCH, SCOPE_FREEZE, SCOPE_SELECT, draw_instrument
+from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS, SCOPE_LESSON
 from battery_quest.meter_bay.bench_map import STOPS, draw_bay_map
 from battery_quest.meter_bay.bench_session import Experiment
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
+
+LOG_READING = pg.Rect(938, 710, 324, 57)
+
+
+def scope_explanation(reading):
+    """Read back the actual swing, time and average of a recorded trace."""
+    offset, amplitude, hz = reading.value, reading.amplitude, reading.frequency
+    if not amplitude or not hz:
+        return (f"I see a flat line at {offset:.2f} V. The voltage holds steady, so its swing is 0 V.",)
+    return (
+        f"I read {offset - amplitude:.2f} V at the bottom and {offset + amplitude:.2f} V at the top. "
+        f"That makes {2 * amplitude:.2f} V peak to peak around a {offset:.2f} V average.",
+        f"I count {hz:,g} repeats every second. One full repeat takes {1000 / hz:g} ms.",
+    )
 
 
 def scores(path):
@@ -170,7 +184,8 @@ class MeterBay:
         s.log()
         self.indication = None
         if s.logged:
-            self.speak("Reading logged", s.task.takeaway)
+            details = scope_explanation(s.read()) if s.mode == "Scope" else ()
+            self.speak("Reading logged", *details, s.task.takeaway)
             return
         if s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
             return
@@ -219,8 +234,11 @@ class MeterBay:
         self.speak("Hint", self.session.message)
 
     def teach_meter(self, mode):
-        """Let Triple T introduce a DMM mode or replay its explanation."""
-        self.speak("DMM", *DMM_LESSONS[mode])
+        """Let Triple T introduce or replay the selected instrument guide."""
+        if mode == "Scope":
+            self.speak("Oscilloscope", *SCOPE_LESSON)
+        else:
+            self.speak("DMM", *DMM_LESSONS[mode])
 
     def speak(self, title, *lines):
         """Queue dialogue so the guide appears over the freshly drawn bench or notes."""
@@ -374,7 +392,7 @@ class MeterBay:
         else:
             center(c, "Reading logged", (1100, 658), 18, MINT, True)
         caption, action = self.next_action()
-        c.button((938, 710, 324, 57), caption, action, MINT, INK)
+        c.button(LOG_READING, caption, action, MINT, INK)
 
     def draw_history(self, x, y):
         """Lay out the recorded measurements in task order."""
@@ -436,7 +454,30 @@ class MeterBay:
             text, color = s.message, SUN
         if s.logged:
             text, color = s.task.takeaway, MINT
+        elif self.number == 16:
+            instruction, focus = self.first_scope_step()
+            if not s.message:
+                text, color = instruction, WHITE
+            if focus:
+                pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
         wrap(c, text, (35, 711, 867, 51), 17, color)
+
+    def first_scope_step(self):
+        """Coach the next real control or probe placement during the first trace."""
+        s = self.session
+        if s.mode != "Scope":
+            return "I start by choosing Scope on the instrument.", SCOPE_SELECT
+        if not s.powered:
+            return "I switch on the circuit supply so there's a signal to see.", POWER_SWITCH
+        if not s.red:
+            return "I place the red tip on A to pick up the signal.", None
+        if not s.black:
+            return "I place the black tip on the blue − rail for the 0 V reference.", None
+        if not s.matches(s.task.pair):
+            return "I need red on signal A and black on the blue − rail. I can move one tip at a time.", None
+        if not s.frozen:
+            return "I can hover along the trace to read time and volts. I press Freeze when I'm ready to log it.", SCOPE_FREEZE
+        return "I have a frozen trace. I choose Log reading to record the swing and frequency.", LOG_READING
 
     def draw_guide(self):
         """Render the field guide for the lab instruments."""
@@ -448,8 +489,12 @@ class MeterBay:
         if not self.pending_dialogue:
             triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
         wrap(c, s.lab.intro, (433, 157, 644, 60), 19)
-        for i, (mode, name) in enumerate(MODES.items()):
-            c.button((433 + i * 215, 224, 200, 36), f"{name} ({mode})", partial(self.teach_meter, mode))
+        modes = [(mode, f"{name} ({mode})") for mode, name in MODES.items()]
+        if self.number >= 16:
+            modes.append(("Scope", "Scope tutorial"))
+        width = 645 // len(modes)
+        for i, (mode, name) in enumerate(modes):
+            c.button((433 + i * width, 224, width - 15, 36), name, partial(self.teach_meter, mode))
         rows = [
             (
                 "PROBES",
