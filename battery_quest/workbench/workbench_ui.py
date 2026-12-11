@@ -255,12 +255,11 @@ def tool_button(app, button, label, action, selected=False):
     """Draw an editing icon and show its action name on hover."""
     c = app.canvas
     hover = button.collidepoint(app.bench.pointer)
-    c.box(button.move(0, 2), INK)
-    face = c.button_face(button)
-    c.box(face, TILE, MINT if hover or selected else LINE)
+    face = c.button(button, "", action)
+    if hover or selected:
+        pg.draw.rect(c.screen, MINT, face.inflate(-4, -4), 1)
     icon = edit_icon(label)
     c.screen.blit(icon, icon.get_rect(center=face.center))
-    c.targets.append((button, action))
     if hover:
         tip = pg.Rect(0, 0, font(14).size(label)[0] + 18, 24)
         tip.midtop = (button.centerx, button.bottom + 5)
