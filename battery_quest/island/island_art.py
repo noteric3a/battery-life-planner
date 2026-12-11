@@ -85,8 +85,8 @@ def center(c, label, pos, size=16, color=WHITE, bold=False):
     c.screen.blit(image, image.get_rect(center=pos))
 
 
-def wrap(c, text, box, size=17, color=WHITE, gap=5):
-    """Wrap and shrink text to fit its box, returning the next vertical position."""
+def wrap(c, text, box, size=17, color=WHITE, gap=5, *, visible=None):
+    """Lay out the complete text before revealing individual letters."""
     x, y, w, h = box
     face = font(size)
     lines = []
@@ -96,9 +96,13 @@ def wrap(c, text, box, size=17, color=WHITE, gap=5):
         else:
             lines[-1] += " " + word
     if len(lines) * (face.get_height() + gap) - gap > h and size > 14:
-        return wrap(c, text, box, size - 1, color, gap - 1)
+        return wrap(c, text, box, size - 1, color, gap - 1, visible=visible)
     for line in lines:
-        c.text(line, x, y, size, color)
+        if visible is None:
+            c.text(line, x, y, size, color)
+        elif visible > 0:
+            c.text(line[:visible], x, y, size, color)
+            visible -= len(line) + 1
         y += face.get_height() + gap
     return y
 

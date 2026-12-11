@@ -878,7 +878,7 @@ class MeterBayPlay(unittest.TestCase):
                 self.click(BUTTONS[action])
             with patch("battery_quest.meter_bay.meter_bay.wrap") as lines:
                 self.app.draw()
-            self.assertIn("I can log it right here", lines.call_args.args[1])
+            self.assertIn("Trace frozen. Log the reading", lines.call_args.args[1])
             self.ask_hint()
             self.assertEqual(s.hints, 0)
             self.assertIn("Log reading", s.message)

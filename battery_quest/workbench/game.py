@@ -1003,7 +1003,9 @@ class Workbench:
         c = self.canvas
         if self.view == "island":
             self.campaign.draw()
-            if self.campaign.mode == "map" and not (self.campaign.entry or self.campaign.travel):
+            if self.campaign.mode == "map" and not (
+                self.campaign.entry or self.campaign.travel or self.campaign.hint_visit
+            ):
                 preferences.draw(self, preferences.MAP_GEAR)
             return
         charge = 1.0

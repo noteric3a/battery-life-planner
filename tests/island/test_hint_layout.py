@@ -14,7 +14,7 @@ from battery_quest.island.island_art import GUIDE
 from battery_quest.island.island_board import BOARD
 from battery_quest.island.island_dancer import NAME
 from battery_quest.island.island_elephant import NAME as ELEPHANT
-from battery_quest.island.island_hint import GUIDE_SLOT, TEXT_BOX, TIP_X, HintVisit, guide_pose
+from battery_quest.island.island_hint import ENTER, GUIDE_SLOT, TEXT_BOX, TIP_X, HintVisit, guide_pose
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS
@@ -64,6 +64,30 @@ class HintLayoutTests(unittest.TestCase):
                     ]
                     self.assertEqual(len({pg.image.tobytes(frame, "RGBA") for frame in frames}), 3)
 
+    def test_spoken_hint_types_over_a_dimmed_board(self):
+        """Check a partial line, the completed line, and the reduced-motion fallback."""
+        c = Console(self.screen)
+        self.screen.fill("#8acbd2")
+        words = "I follow the red jumper to the top rail."
+        visit = HintVisit(c, GUIDE, "Hint", (words,))
+        visit.advance(ENTER + 0.19)
+        with patch.object(c, "text", wraps=c.text) as draw:
+            visit.draw()
+            prefix = draw.call_args.args[0]
+            self.assertTrue(prefix and words.startswith(prefix))
+            self.assertNotEqual(prefix, words)
+        self.assertLess(self.screen.get_at((600, 200)).r, visit.board.get_at((600, 200)).r)
+
+        visit.advance(2)
+        with patch.object(c, "text", wraps=c.text) as draw:
+            visit.draw()
+            self.assertEqual(draw.call_args.args[0], words)
+        c.reduced_motion = True
+        visit = HintVisit(c, GUIDE, "Hint", (words,))
+        with patch.object(c, "text", wraps=c.text) as draw:
+            visit.draw()
+            self.assertEqual(draw.call_args.args[0], words)
+
     def test_each_hint_fits_between_the_name_and_controls(self):
         """Check every hint and meter dialogue line at its rendered font size."""
         pages = [page for level in ALL_LEVELS[1:] for hint in level.hints for page in hint.splitlines()]
@@ -79,6 +103,7 @@ class HintLayoutTests(unittest.TestCase):
                 pages.extend((session.message, session.task.takeaway))
 
         c = Console(self.screen)
+        c.reduced_motion = True
         visit = HintVisit(c, GUIDE, "Hint", pages)
         for visit.page, line in enumerate(pages):
             with self.subTest(line=line), patch.object(c, "text", wraps=c.text) as draw:

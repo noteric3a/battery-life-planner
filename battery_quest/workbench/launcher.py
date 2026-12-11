@@ -53,10 +53,10 @@ def characters(app):
     c.button((83, 72, 109, 41), "< Home", app.home_screen)
     c.text("Characters", 222, 78, 29, SUN, True)
     guides = (
-        ("#78e7c3", "Come aboard! I’ll run our line out from the battery, past the switch and lamp, and home again."),
-        ("#a0efa1", "A hunch. A gate. A quick test. I’ll count in binary and see which signal gets through my selector."),
-        ("#ffb1bf", "Places, please. I’ll power and program our controller. On my count, the clock stores a bit."),
-        ("#87d4ff", "I clip on my leads and take a reading. Volts, current, a trace on the scope. Then I track down the fault."),
+        ("#78e7c3", "A ferry skipper who teaches switches, LEDs, and how to complete a circuit."),
+        ("#a0efa1", "A curious experimenter who tests logic gates, counts in binary, and follows signals."),
+        ("#ffb1bf", "A stage director who teaches microcontrollers, timed cues, and storing bits."),
+        ("#87d4ff", "A lab guide who uses a multimeter and scope to measure circuits and track down faults."),
     )
     for i, (world, name, (accent, description)) in enumerate(
         zip(WORLDS, WORLD_GUIDES, guides, strict=True)

@@ -341,7 +341,6 @@ def draw_lab(g):
     if g.gain_demo:
         note = "I added feedback resistors. Watch my 2.50 V input grow to 3.75 V at the output."
     elapsed = g.now - g.lab_started
-    practice_coach(c, g.guide, note, pg.Rect(102, 188, 323, 331), g.time - g.lab_entered, elapsed)
     c.button((102, 553, 206, 40), "Review explanation", g.review_lesson)
     c.box((450, 147, 720, 474), DEEP, EDGE)
     if n == 4:
@@ -377,3 +376,4 @@ def draw_lab(g):
     if g.gain_demo:
         goal = "Compare the two voltages. Choose Show lab circuit to see the wiring for Echo Station."
     wrap(c, goal, (103, 649, 1050, 72), 19, WHITE)
+    practice_coach(c, g.guide, note, pg.Rect(102, 188, 323, 331), g.time, g.lab_entered, g.lab_speech)

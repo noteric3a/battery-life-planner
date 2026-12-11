@@ -9,6 +9,7 @@ import pygame as pg
 
 from battery_quest.common.console import BUTTON_ACCENT, GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
+from battery_quest.common.speech import SpeechCue
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_dancer as dancer
@@ -409,6 +410,7 @@ class Campaign(BoardEditor):
         """Open the level's practice circuit or the lab's annotated drawing."""
         if is_lab(self.number):
             self.lab_entered = self.time
+            self.lab_speech = SpeechCue()
             self.lab_started = self.now
             self.gain_demo = False
             self.lesson_probe = LIVE
@@ -816,7 +818,7 @@ class Campaign(BoardEditor):
         return self.level.hints[self.shown_hint - 1].splitlines() if self.shown_hint else ()
 
     def speech(self):
-        """Choose the current hint, instrument guidance or level dialogue for the footer."""
+        """Choose the current hint, instrument guidance or level dialogue."""
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
         if self.tips is not None:
@@ -862,6 +864,14 @@ class Campaign(BoardEditor):
         """Stop panning and let the guide speak over the current board."""
         self.view.release()
         self.hint_visit = HintVisit(self.c, self.guide, title, lines)
+
+    def read_guide_note(self):
+        """Let the guide say the selected instruction without charging for a hint."""
+        title = f"Tip {self.shown_hint}" if self.shown_hint else "Guide"
+        lines = (self.speech(),)
+        if self.dock and not self.shown_hint:
+            lines += (self.dock.next_step().why,)
+        self.show_hint(title, lines)
 
     def advance_hint(self, seconds):
         """Advance the visit and discard its click targets when the guide leaves."""
@@ -1065,6 +1075,11 @@ class Campaign(BoardEditor):
 
     def _handle_event(self, event):
         """Route keyboard and mouse actions according to the active screen and tool."""
+        if event.type == pg.KEYDOWN or (event.type == pg.MOUSEBUTTONDOWN and event.button == 1):
+            if self.mode == "lesson":
+                self.example.speech.finish()
+            elif self.mode == "lab":
+                self.lab_speech.finish()
         if self.mode == "bay":
             self.bay.event(event)
             return
@@ -1306,7 +1321,7 @@ class Campaign(BoardEditor):
         """Show where the route continues after this world is complete."""
         c = self.c
         intro, area, title, goal, label, action = self.next_destination()
-        wrap(c, intro, (972, 318, 285, 110), 17)
+        c.button((970, 323, 287, 43), "Talk to guide", partial(self.show_hint, WORLDS[self.world], (intro,)))
         c.box((968, 434, 291, 175), DEEP, EDGE)
         c.text(f"Up next   /   {area}", 985, 447, 15, MINT)
         c.text(title, 985, 481, 15, WHITE, True, width=255)
@@ -1405,7 +1420,7 @@ class Campaign(BoardEditor):
                 intro = "The lighthouse is back! The new stops are open. Your previous stars are safe, and each new circuit can earn three more."
             elif self.next_pier_lab() is not None:
                 intro = "The lighthouse is back! Follow the gold trail on the pier to find the remaining bonus labs."
-        wrap(c, intro, (972, 318, 285, 110), 17)
+        c.button((970, 323, 287, 43), "Talk to guide", partial(self.show_hint, WORLDS[self.world], (intro,)))
         c.box((968, 434, 291, 175), DEEP, EDGE)
         heading = stop_name(i)
         if i and not is_lab(i):
@@ -1509,7 +1524,7 @@ class Campaign(BoardEditor):
             )
 
     def draw_tools(self, step, hover_target):
-        """Draw the editing controls and reviewable guide dialogue beneath the board."""
+        """Draw the editing controls, status and a way to hear the current advice."""
         self.draw_toolbar(hover_target)
         c = self.c
         c.box((18, 723, 905, 51), SEA, EDGE)
@@ -1528,13 +1543,15 @@ class Campaign(BoardEditor):
         else:
             for line, name in enumerate(self.guide.split()):
                 center(c, name, (118 if artist else 108, 738 + 20 * line), 15, SUN, True)
-        text = step.tip if step else self.speech()
+        if not step:
+            c.button((180, 730, 122, 34), "Hear guide", self.read_guide_note)
+        text = ""
         if self.number in PROBES and not self.shown_hint and not self.circuit.error:
             text, _ = measurement_goal(self)
         if self.indication:
             text = self.indication[2]
-        left = 184 if artist else 164
-        wrap(c, text, (left, 727, 871 - left, 43), 15, WHITE, 2)
+        if text:
+            wrap(c, text, (318, 727, 546, 43), 15, WHITE, 2)
 
     def clear(self):
         """Remove all jumpers as one undoable edit while retaining parts and hint costs."""
@@ -1718,24 +1735,20 @@ class Campaign(BoardEditor):
             later = STORY[display_number(self.number) + 1 :]
             following = next((i for i in later if i not in self.best), following)
         final = self.number == STORY[-1]
-        note = (
-            "I’d call that shipshape wiring!",
-            "I tested the whole pattern. You got it!",
-            "I’d call that a clean rehearsal. Take a bow.",
-        )[region(self.number)]
+        note = ("Pier circuit complete", "All input tests passed", "Rehearsal complete")[region(self.number)]
         if self.rating < 3:
             if len(self.wires) > self.circuit.effective_par:
                 note = "Replay to trim extra wires."
             else:
                 note = "Choose Start over on the map for a fresh attempt."
         if not self.number:
-            note = "I think you’re ready for the pier. I’ll meet you at our next lamp."
+            note = "The Pier is open."
         elif self.number == 5:
-            note = "I’d take that divider into Sandbox and try a few more routes."
+            note = "Try the divider in Sandbox."
         elif self.number == METER_DEPARTURE:
-            note = "I’ll send you across to Meter Bay. Triple T has a meter ready."
+            note = "The ferry to Meter Bay is ready."
         elif final:
-            note = "I see all four cues on the lighthouse. The boats can find their way home."
+            note = "The lighthouse is restored."
         elif self.first_win and self.number in (6, 14, 17):
             note = f"New area unlocked!  {chapter(following)}"
         draw_victory(

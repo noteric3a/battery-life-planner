@@ -3,6 +3,7 @@
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, WHITE, font
+from battery_quest.common.speech import LETTERS_PER_SECOND, dim_scene, visible_letters
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, wrap
@@ -26,13 +27,20 @@ def guide_pose(guide, t, distance, walking, right, talking, *, expression=None):
     return pg.transform.scale_by(pose, 2.1), -6
 
 
-def practice_coach(c, guide, prompt, bounds, age, cue_age, *, pleased=False):
+def practice_coach(c, guide, prompt, bounds, now, entered, speech, *, reaction=None):
     """Walk into an open lane and say what to try in the current activity."""
+    age = now - entered
     progress = 1 if c.reduced_motion else min(1, age / ENTER)
+    count = speech.letters(c, prompt, now, not_before=entered + ENTER)
+    cue_age = 0 if c.reduced_motion else max(0, now - speech.started)
+    talking = progress == 1 and count < len(prompt)
+    if count < len(prompt):
+        dim_scene(c)
     distance = round((bounds.centerx + 145) * progress)
     x = distance - 145
-    talking = not c.reduced_motion and progress == 1 and cue_age < 3
-    expression = cue_expression(cue_age, pleased=pleased) if progress == 1 else None
+    expression = None
+    if progress == 1:
+        expression = cue_expression(cue_age) if reaction is None else cue_expression(reaction, pleased=True)
     image, lift = guide_pose(
         guide, 0 if c.reduced_motion else age, distance, progress < 1, True, talking, expression=expression,
     )
@@ -47,7 +55,7 @@ def practice_coach(c, guide, prompt, bounds, age, cue_age, *, pleased=False):
         pg.draw.rect(c.screen, ink, bubble.inflate(2 * extra, 2 * extra), border_radius=12)
         tail = ((x - 25, bubble.bottom - 4), (x + 18, bubble.bottom + 25 + extra), (x + 19, bubble.bottom - 4))
         pg.draw.polygon(c.screen, ink, tail)
-    wrap(c, prompt, (bubble.x + 18, bubble.y + 17, bubble.w - 36, bubble.h - 29), 18, INK)
+    wrap(c, prompt, (bubble.x + 18, bubble.y + 17, bubble.w - 36, bubble.h - 29), 18, INK, visible=count)
 
 
 class HintVisit:
@@ -97,6 +105,8 @@ class HintVisit:
     def pause(self):
         """Hold the current page until the player resumes or advances manually."""
         self.paused = not self.paused
+        if self.paused:
+            self.read = max(self.read, len(self.lines[self.page]) / LETTERS_PER_SECOND)
 
     def advance(self, dt):
         """Return True once the guide has walked clear of the board."""
@@ -185,10 +195,11 @@ class HintVisit:
         c.box((704, 610, width, 32), SEA)
         center(c, label, (704 + width // 2, 626), 16, WHITE)
         text = self.lines[self.page]
+        count = len(text) if self.paused else visible_letters(c, text, self.read)
         if font(22).size(text)[0] <= TEXT_BOX.width:
-            c.text(text, TEXT_BOX.left, TEXT_BOX.centery - font(22).get_height() // 2, 22, INK)
+            c.text(text[:count], TEXT_BOX.left, TEXT_BOX.centery - font(22).get_height() // 2, 22, INK)
         else:
-            wrap(c, text, TEXT_BOX, 22, INK, 2)
+            wrap(c, text, TEXT_BOX, 22, INK, 2, visible=count)
         c.button((351, 708, 105, 34), "Resume" if self.paused else "Pause", self.pause, SEA, WHITE)
         c.box((475, 723, 313, 5), "#e4d7b8")
         c.box((475, 723, round(313 * (1 - self.read / self.duration)), 5), "#1a8d7e")

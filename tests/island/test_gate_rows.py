@@ -100,6 +100,12 @@ class GateRows(unittest.TestCase):
         self.assertEqual(g.mode, "lesson")
         t.app.event(play.pg.event.Event(play.pg.KEYDOWN, key=play.pg.K_RETURN, repeat=True))
         self.assertTrue(g.example.table_practice)
+        t.app.draw()
+        panel = (569, 318)
+        dimmed = t.surface.get_at(panel).b
+        t.reveal_lesson_cue()
+        t.app.draw()
+        self.assertGreater(t.surface.get_at(panel).b, dimmed)
         t.click(PRACTICE_ROWS[-1].center)
         self.assertEqual(g.example.result["L"], 1)
 
@@ -149,6 +155,7 @@ class GateRows(unittest.TestCase):
         g = t.g
         g.begin(26)
         g.teach()
+        g.c.reduced_motion = True
         gap = (741, 409)
         t.app.draw()
         self.assertEqual(t.surface.get_at(gap), play.pg.Color(LOW_TRACE))

@@ -10,7 +10,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, MINT, MUTED, WHITE
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
-from battery_quest.island.island_art import DEEP, EDGE, GUIDE, SEA, SUN, shark, wrap
+from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, wrap
 from battery_quest.island.island_check import CHECKLIST, check_item, draw_checkbox
 
 
@@ -352,13 +352,10 @@ def draw_objective(g, step):
 
 
 def draw_coach(g, step):
-    """Display the guide's explanation and outline the relevant interface target."""
+    """Offer spoken guidance and outline the relevant interface target."""
     c = g.c
     c.box((940, 411, 322, 226), SEA, EDGE)
-    shark(c, 1007, 514, 100, g.now, g.ready)
-    c.text(GUIDE, 1074, 439, 15, SUN)
-    c.text(step.title, 1074, 472, 15, MINT, True)
-    wrap(c, step.why, (957, 531, 290, 94), 16, WHITE, 3)
+    c.button((956, 485, 290, 43), "Hear guide", g.read_guide_note)
     if g.mode != "play" or g.indication or g.alert or not step.focus:
         return
     border = step.focus.inflate(7, 7)

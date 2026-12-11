@@ -7,6 +7,7 @@ from math import sin, tau
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, PANEL, RED, TILE, WHITE, font
+from battery_quest.common.speech import SpeechCue, dim_scene
 from battery_quest.common.wiring import (
     LOWER_MINUS,
     ROWS,
@@ -180,6 +181,7 @@ class Guide:
         self.app = app
         self.index = 0
         self.time = 0
+        self.speech = SpeechCue()
         self.position = self.start = self.destination = HOME
         self.flight = 1.0
         self.dragging = self.armed = False
@@ -422,25 +424,22 @@ class Guide:
             c.text("All wired!", 46, 221, 16, MINT, True)
             centered(c, "8 parts · 2 boards", (129, 288))
             centered(c, "Ready to test", (129, 331), 17, GOLD)
-            c.text(f"Both boards are powered! Can one battery last {app.target:g} hours?", 171, 625, 20)
-            c.text(
-                "Choose a battery with me, run the simulation and see where the energy goes.",
-                171,
-                664,
-                16,
-                MUTED,
-            )
+            speaking = self.say(c, f"Both boards are powered! I’ll see whether one battery lasts {app.target:g} hours.", 625)
             c.text("Skip tutorial opens your completed circuit in the workbench.", 171, 699, 14, MINT)
             c.button((1040, 586, 185, 43), "Choose battery  >", app.guide_battery, MINT, INK)
             c.button((1040, 651, 185, 39), "Skip tutorial", self.finish)
-        self.draw_character(c)
-        if self.finished:
-            return
-        if self.wiring:
-            self.draw_wiring(c)
         else:
-            self.draw_task(c)
-        c.button((1040, 651, 185, 39), "Skip tutorial", self.finish)
+            speaking = self.draw_wiring(c) if self.wiring else self.draw_task(c)
+            c.button((1040, 651, 185, 39), "Skip tutorial", self.finish)
+        if speaking:
+            dim_scene(c, (24, 557, 1232, 178))
+        self.draw_character(c)
+
+    def say(self, c, words, y, color=WHITE):
+        """Show Triple T's current sentence in its own reading area."""
+        count = self.speech.letters(c, words, self.time)
+        c.text(words[:count], 171, y, 16, color, width=838)
+        return count < len(words)
 
     def endpoint_label(self, end):
         """Pair each rail or pin name with its physical breadboard position."""
@@ -481,9 +480,10 @@ class Guide:
         name, location = self.endpoint_label(self.next_end)
         action = "Finish the wire at" if pending else "Start the wire at"
         c.text(f"{action} {name}  ·  {location}", 171, 620, 19)
-        c.text(self.hint or wire_tip(self.lead), 171, 662, 15, RED if self.hint else MUTED, width=838)
+        speaking = self.say(c, self.hint or wire_tip(self.lead), 662, RED if self.hint else MUTED)
         c.text("Click the two rings in either order. Esc cancels the first click.", 171, 699, 14, MINT)
         c.button((1040, 586, 185, 43), "Skip wire", self.connect)
+        return speaking
 
     def draw_task(self, c):
         """Show the part to pick and its destination on the breadboard."""
@@ -509,11 +509,12 @@ class Guide:
         pg.draw.rect(c.screen, MINT, edge, 2 + pulse, border_radius=4)
         if self.dragging:
             c.screen.blit(image, image.get_rect(center=self.app.bench.pointer))
-        task = self.hint or f"Drag the {self.step.part} to the glowing outline."
+        task = f"Drag the {self.step.part} to the glowing outline."
         c.text(task, 171, 620, 19)
-        c.text(self.step.tip, 171, 662, 15, MUTED, width=838)
+        speaking = self.say(c, self.hint or self.step.tip, 662, RED if self.hint else MUTED)
         c.button((1040, 586, 185, 43), "Skip step", self.skip_step)
         c.text("Skip step places this part and connects its wires for you.", 171, 699, 14, MINT)
+        return speaking
 
     def draw_character(self, c):
         """Choose the guide's pose and facing direction for the current action."""

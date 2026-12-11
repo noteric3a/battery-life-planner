@@ -32,7 +32,7 @@ Build a dock light with the shark in six short steps. Pick a resistor and a red 
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Select the tutorial marker again to replay it.
 
-**Ask for a hint** and your guide walks in beside the board. The first hint gives a clue. The second shows which pins to connect. Use **Pause** to keep a tip on screen, **Next** to read another step, or **Got it** to go back to building. Press **Esc** to dismiss a hint early. With reduced motion enabled, the guide stays still and waits for you to advance.
+**Ask for a hint** and your guide walks in beside the board. Spoken lines type into the bubble while the rest of the scene dims. The first hint gives a clue. The second shows which pins to connect. Use **Pause** to keep a tip on screen, **Next** to read another step, or **Got it** to go back to building. **Hear guide** replays the current advice. Press **Esc** to dismiss a hint early. With reduced motion enabled, the guide stays still and shows the whole line immediately.
 
 ![The pier map with a main route and five optional labs](assets/signal-island.png)
 
