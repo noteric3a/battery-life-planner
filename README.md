@@ -26,6 +26,8 @@ Choose **Campaign** on the home screen, then select the tutorial marker on the p
 
 Select an unlocked stop to preview its goal. Press the triangular **Play** button or use **Enter** to start. Choose **Cancel** to stay on the map. The gear lets you change **Entry animations** and use **Confirm result shortcuts** to control the popup for Next and Replay on result screens.
 
+Each world has its own scene transition. A wave washes over the Pier, leaves sweep across Logic Grove, stage curtains close and open in Clockwork Hall, and an oscilloscope trace rises through Meter Bay. **Reduced motion** skips these wipes.
+
 Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part to free holes or click its card and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Select the tutorial marker again to replay it.

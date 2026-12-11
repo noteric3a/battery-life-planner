@@ -5,6 +5,7 @@ import pygame as pg
 from battery_quest.common.console import MUTED, SIZE, WHITE
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
+from battery_quest.island.island_transitions import draw_level_transition
 
 DURATION = 0.86
 CANCEL = pg.Rect(380, 468, 184, 46)
@@ -112,18 +113,8 @@ class LevelEntry:
         c.targets.append((ENTER, self.accept))
 
     def draw_wipe(self, c, phase):
-        """Send a spark along a trace as staggered pixel shutters close and reopen."""
-        width, height = SIZE
-        cover = min(1, min(phase, 1 - phase) / 0.36)
-        scenery_image = scenery.seascape(self.coast)
-        for i, y in enumerate(range(0, height, 28)):
-            length = round(cover * (width + 128)) - (32, 64, 32, 0, 64, 96)[i % 6]
-            if length <= 0:
-                continue
-            x = 0 if phase < 0.5 else width - length
-            band = pg.Rect(x, y, length, 28).clip(c.screen.get_rect())
-            c.screen.blit(scenery_image, band, band)
-            c.box((length - 8 if phase < 0.5 else x, y, 8, 28), self.accent)
+        """Present the world's animation and keep the destination title visible."""
+        draw_level_transition(c.screen, scenery.seascape(self.coast), phase, self.world)
         if not 0.14 < phase < 0.86:
             return
         c.box((296, 301, 688, 182), DEEP, EDGE)

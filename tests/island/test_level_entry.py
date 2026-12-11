@@ -4,9 +4,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from battery_quest.island.island_entry import CANCEL, DURATION, ENTER
 from battery_quest.island.island_route import ROUTES, STORY, display_number
+from battery_quest.island.island_transitions import draw_level_transition
 from battery_quest.island.island_travel import CONTINUE, CROSSING_TIME, RETURN_TIME, WELCOME_TIME
 from battery_quest.workbench.preferences import MAP_GEAR
 from tests.island import test_campaign as play
@@ -61,7 +63,11 @@ class EntryFlow(unittest.TestCase):
                 self.assertIsNone(g.entry.elapsed)
                 self.click(ENTER.center)
                 self.app.advance(DURATION * 0.25)
-                self.app.draw()
+                with patch(
+                    "battery_quest.island.island_entry.draw_level_transition", wraps=draw_level_transition
+                ) as wipe:
+                    self.app.draw()
+                self.assertEqual(wipe.call_args.args[-1], world)
                 self.assertEqual(g.mode, "map")
                 self.assertFalse(g.c.targets)
                 self.app.advance(DURATION * 0.5)
