@@ -145,14 +145,24 @@ def wire_tip(lead):
     }[b[2]]
 
 
-@lru_cache(maxsize=6)
+@lru_cache(maxsize=10)
 def sprite(pose, left):
     """Load the requested pose, orient it toward the target and double its size."""
-    suffix = {"wave": "", "point": "-point", "jump": "-jump"}[pose]
+    suffix = {"wave": "", "point": "-point", "jump": "-jump", "check": "-point", "grin": "-point"}[pose]
     path = ASSETS / f"triple-t{suffix}.png"
     image = pg.image.load(path).convert_alpha()
     # Render at 40 × 60 and double each pixel without smoothing the edges.
     image = pg.transform.smoothscale(image, (40, 60))
+    if pose == "check":
+        image.fill("#af6d2d", (13, 10, 6, 2))
+        pg.draw.line(image, "#3a1c0d", (13, 11), (18, 12), 2)
+        pg.draw.lines(image, "#5d2d14", False, [(20, 8), (22, 6), (25, 7)], 2)
+    elif pose == "grin":
+        for x in (13, 21):
+            image.fill("#d79047", (x, 10, 5, 6))
+            pg.draw.lines(image, "#47210e", False, [(x, 14), (x + 2, 12), (x + 4, 14)])
+        pg.draw.lines(image, "#40200f", False, [(15, 19), (17, 21), (22, 21), (24, 19)], 2)
+        pg.draw.line(image, "#f5d398", (17, 20), (22, 20))
     return pg.transform.scale_by(pg.transform.flip(image, left, False), 2)
 
 
@@ -512,6 +522,10 @@ class Guide:
             pose = "wave"
         if self.flight < 1 and not self.wiring and not self.app.settings["reduced_motion"]:
             pose = "jump"
+        elif self.finished:
+            pose = "grin"
+        elif self.hint:
+            pose = "check"
         facing_left = self.destination == PART or (self.destination == self.by_target and self.face_left)
         pic = sprite(pose, facing_left)
         c.screen.blit(pic, pic.get_rect(center=self.position))

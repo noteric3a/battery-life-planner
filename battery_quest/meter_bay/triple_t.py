@@ -37,11 +37,16 @@ def point_at(c, target, t, pointer):
         c.screen.blit(image, rect)
 
 
-def hint_pose(t, distance, walking, right, talking):
+def hint_pose(t, distance, walking, right, talking, *, expression=None):
     """Bound onto the bench and point toward the hint while speaking."""
     if walking:
         lift = round(16 * sin(pi * distance / 104) ** 2)
         pose = "jump" if lift > 3 else "wave"
+    elif expression == "pleased":
+        lift = -round(4 * sin(4 * t) ** 2)
+        pose = "grin"
+    elif expression == "ponder":
+        lift, pose = 0, "check"
     else:
         lift = round(3 * sin(4 * t))
         pose = "point" if talking else "wave"

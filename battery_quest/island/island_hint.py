@@ -6,7 +6,7 @@ from battery_quest.common.console import INK, MINT, WHITE, font
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, wrap
-from battery_quest.island.island_story import shark_pose
+from battery_quest.island.island_story import cue_expression, shark_pose
 from battery_quest.meter_bay import triple_t
 
 ENTER, LEAVE = 0.68, 0.56
@@ -17,22 +17,25 @@ TIP_X = BUBBLE.left - 22
 TEXT_BOX = pg.Rect(351, 648, 810, 55)
 
 
-def guide_pose(guide, t, distance, walking, right, talking):
+def guide_pose(guide, t, distance, walking, right, talking, *, expression=None):
     """Use the same footfalls and gestures when a guide visits a board or lesson."""
     artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t}.get(guide)
     if artist:
-        return artist.hint_pose(t, distance, walking, right, talking)
-    pose = shark_pose(t, distance * 1.6, walking, right, talking)
+        return artist.hint_pose(t, distance, walking, right, talking, expression=expression)
+    pose = shark_pose(t, distance * 1.6, walking, right, talking, expression=expression)
     return pg.transform.scale_by(pose, 2.1), -6
 
 
-def practice_coach(c, guide, prompt, bounds, age, cue_age):
+def practice_coach(c, guide, prompt, bounds, age, cue_age, *, pleased=False):
     """Walk into an open lane and say what to try in the current activity."""
     progress = 1 if c.reduced_motion else min(1, age / ENTER)
     distance = round((bounds.centerx + 145) * progress)
     x = distance - 145
     talking = not c.reduced_motion and progress == 1 and cue_age < 3
-    image, lift = guide_pose(guide, 0 if c.reduced_motion else age, distance, progress < 1, True, talking)
+    expression = cue_expression(cue_age, pleased=pleased) if progress == 1 else None
+    image, lift = guide_pose(
+        guide, 0 if c.reduced_motion else age, distance, progress < 1, True, talking, expression=expression,
+    )
     floor = bounds.bottom
     width = image.get_width() * 2 // 3
     pg.draw.ellipse(c.screen, DEEP, (x - width // 2, floor - 7, width, 11))
@@ -158,7 +161,8 @@ class HintVisit:
         talking = (
             not walking and not c.reduced_motion and not self.paused and self.read < self.duration * 0.83
         )
-        image, lift = guide_pose(self.guide, t, distance, walking, not exiting, talking)
+        expression = None if walking else cue_expression(self.read, pleased=self.title == "Reading logged")
+        image, lift = guide_pose(self.guide, t, distance, walking, not exiting, talking, expression=expression)
         width = image.get_width() * 2 // 3
         pg.draw.ellipse(c.screen, "#061420", (x - width // 2, 754, width, 13))
         c.screen.blit(image, image.get_rect(midbottom=(x, 761 - lift)))

@@ -108,12 +108,23 @@ def backdrop(region):
     return image
 
 
-def shark_pose(t, distance, walking, right, talking):
+def cue_expression(age, *, pleased=False):
+    """Give a guide a reaction at the start of a cue and room to settle afterward."""
+    if pleased and age < 1.35:
+        return "pleased"
+    if age < 0.95 or 1.7 < age < 2.3:
+        return "ponder"
+    return None
+
+
+def shark_pose(t, distance, walking, right, talking, *, expression=None):
     """Animate planted feet, knee bend and swing using the shark's three original shoes."""
     source = sprite(100, False)
     pose = pg.Surface((112, 80), pg.SRCALPHA)
     phase = distance / 96
     bob = round(1.4 * sin(6 * pi * phase)) if walking else round(1.2 * sin(4 * t))
+    if expression == "pleased" and not walking:
+        bob = -round(3 * sin(5 * t) ** 2)
     feet = (
         (24, 42, 21, 54, (4, 52, 24, 17)),
         (69, 40, 73, 54, (56, 52, 24, 17)),
@@ -135,23 +146,26 @@ def shark_pose(t, distance, walking, right, talking):
     body = source.subsurface((0, 0, 100, 47)).copy()
     body.fill((0, 0, 0, 0), (0, 44, 29, 3))
     body.fill((0, 0, 0, 0), (69, 41, 10, 6))
-    if talking and int(t * 7) % 3 == 1:
+    if expression == "ponder" or (talking and expression != "pleased" and int(t * 7) % 3 == 1):
         pg.draw.polygon(
             body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)]
         )
         pg.draw.lines(body, "#2e2439", False, [(10, 29), (21, 31), (29, 29), (33, 26)], 2)
-    if t % 3.3 > 3.16:
+    if expression == "ponder":
+        pg.draw.lines(body, "#293047", False, [(22, 19), (26, 17), (32, 18)], 2)
+        pg.draw.line(body, "#b4c0da", (24, 20), (29, 20), 2)
+    elif expression == "pleased" or t % 3.3 > 3.16:
         pg.draw.rect(body, "#4c5978", (24, 19, 9, 8))
-        pg.draw.lines(body, DEEP, False, [(24, 25), (28, 23), (32, 25)], 2)
+        pg.draw.lines(body, DEEP, False, [(24, 25), (28, 21 if expression else 23), (32, 25)], 2)
     pose.blit(body, (6, 4 + bob))
     if right:
         pose = pg.transform.flip(pose, True, False)
     return pose
 
 
-def walker(c, x, t, distance, walking, right, talking):
+def walker(c, x, t, distance, walking, right, talking, *, expression=None):
     """Draw the shark's current walking or talking pose above its shadow."""
-    pose = shark_pose(t, distance, walking, right, talking)
+    pose = shark_pose(t, distance, walking, right, talking, expression=expression)
     pg.draw.ellipse(c.screen, "#48313a", (x - 161, 639, 322, 24))
     c.screen.blit(pg.transform.scale_by(pose, 4), (x - 224, 350))
 
@@ -247,6 +261,9 @@ class Story:
             dist < stop,
             right,
             not c.reduced_motion and elapsed < 3,
+            expression=cue_expression(
+                0 if c.reduced_motion else elapsed, pleased=self.kind == "finale",
+            ) if dist == stop else None,
         )
         lab = is_lab(g.number)
         name = "The ferry returns" if self.kind == "finale" else g.level.title

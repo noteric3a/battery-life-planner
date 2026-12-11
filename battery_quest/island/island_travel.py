@@ -11,7 +11,7 @@ from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, SUN, wrap
 from battery_quest.island.island_scenery import WORLD_COASTS
-from battery_quest.island.island_story import backdrop
+from battery_quest.island.island_story import backdrop, cue_expression
 from battery_quest.island.island_victory import harbor
 from battery_quest.meter_bay import rooftop, triple_t
 
@@ -141,7 +141,11 @@ class Voyage:
         distance = round(484 * progress)
         host, words = HOSTS[self.world]
         x = 1504 - distance
-        pose, lift = host.hint_pose(age, distance, progress < 1, False, not c.reduced_motion)
+        expression = cue_expression(max(0, age - 0.9), pleased=True) if progress == 1 else None
+        pose, lift = host.hint_pose(
+            0 if c.reduced_motion else age, distance, progress < 1, False, not c.reduced_motion,
+            expression=expression,
+        )
         pose = pg.transform.scale_by(pose, 254 / pose.get_height())
         width = pose.get_width() * 2 // 3
         pg.draw.ellipse(c.screen, "#061420", (x - width // 2, 642, width, 18))
