@@ -22,6 +22,7 @@ from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts
 from battery_quest.meter_bay.bench_instruments import GRID, PANEL, POWER_SWITCH, scope_sample
 from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, SCOPE_LESSON
+from battery_quest.meter_bay.field_guide import ASK_TRIPLE_T, BACK_TO_BENCH, REPLAY_DEMO, STEP_SECONDS
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
 
@@ -183,17 +184,48 @@ class MeterBayPlay(unittest.TestCase):
             self.click(point(pad("+")))
             settings = bay.session.settings()
             self.click((845, 40))
-            for i, mode in enumerate(("V", "Ω", "mA")):
+            for i, mode in enumerate(("V", "Ω", "mA"), 1):
                 with self.subTest(mode=mode):
-                    self.click((533 + i * 215, 242))
+                    self.click((200 + i * 281, 145))
+                    self.click(ASK_TRIPLE_T.center)
                     self.app.draw()
                     self.assertEqual(self.game.hint_visit.lines, DMM_LESSONS[mode])
                     self.dismiss_dialogue()
                     self.assertEqual(bay.screen, "guide")
-            self.click((999, 119))
+            self.click(BACK_TO_BENCH.center)
             self.assertEqual(bay.screen, "bench")
             self.assertEqual(bay.session.settings(), settings)
             self.assertEqual(bay.session.hints, 0)
+
+    def test_field_guide_illustrates_connections_without_changing_the_lab(self):
+        """Animate the probes and verify the slide readings in reduced motion."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click_stop(1)
+            session = bay.session.settings()
+            self.click((845, 40))
+            guide = bay.field_guide
+            self.app.draw()
+            self.assertIsNone(guide.example.red)
+            self.app.advance(0.75)
+            self.app.draw()
+            self.assertEqual(guide.example.red, pad("+"))
+            self.assertIsNone(guide.example.black)
+            self.app.advance(STEP_SECONDS)
+            self.app.draw()
+            self.assertEqual(guide.example.black, pad("-"))
+            self.assertEqual(guide.example.read().value, 5)
+
+            self.game.c.reduced_motion = True
+            for i, expected in enumerate((5, 2.5, 1000, 5)):
+                self.click((200 + i * 281, 145))
+                for _ in guide.slides[i].steps[1:]:
+                    self.click(REPLAY_DEMO.center)
+                self.app.draw()
+                self.assertAlmostEqual(guide.example.read().value, expected)
+            self.click(BACK_TO_BENCH.center)
+            self.assertEqual(bay.session.settings(), session)
+            self.assertEqual((bay.session.history, bay.session.hints), ([], 0))
 
     def test_first_scope_tutorial_guides_real_controls_and_explains_the_logged_wave(self):
         """Walk through the first trace on the live bench and replay the tutorial."""
@@ -209,11 +241,12 @@ class MeterBayPlay(unittest.TestCase):
             self.assertIn("choosing Scope", bay.first_scope_step()[0])
 
             self.click((845, 40))
-            self.click((990, 240))
+            self.click((1076, 145))
+            self.click(ASK_TRIPLE_T.center)
             self.app.draw()
             self.assertEqual(self.game.hint_visit.lines, SCOPE_LESSON)
             self.dismiss_dialogue()
-            self.click((999, 119))
+            self.click(BACK_TO_BENCH.center)
             self.click(BUTTONS["scope"])
             self.assertIn("red tip on A", bay.first_scope_step()[0])
             self.click(point(pad("A")))
@@ -415,7 +448,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.screen, "guide")
             self.click(point(pad("+")))
             self.assertIsNone(bay.session.red)
-            self.click((999, 119))
+            self.click(BACK_TO_BENCH.center)
             self.click(point(pad("-")))
             self.click(point(pad("+")))
             self.click(LOG_OR_NEXT)

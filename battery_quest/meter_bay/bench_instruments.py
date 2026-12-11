@@ -283,7 +283,7 @@ def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logge
         center(c, value, (1179, 362 + 25 * i), 15, WHITE, True)
     if logged:
         center(c, "Recorded trace", (1100, 455), 16, MINT, True)
-    else:
+    elif cycle_scale:
         c.button((960, 436, 38, 39), "<", partial(cycle_scale, -1), FOAM, INK)
         c.button((1002, 436, 100, 39), f"{scale:g} ms/div >", cycle_scale, FOAM, INK)
         c.button(
@@ -293,6 +293,8 @@ def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logge
             GOLD if frozen else MINT,
             INK,
         )
+    else:
+        center(c, "Frozen trace" if frozen else "Live trace", (1100, 455), 16, MINT, True)
     duration_ms = GRID.width / DIV * scale
     span = f"{duration_ms:g} ms across"
     if valid and reading.amplitude:

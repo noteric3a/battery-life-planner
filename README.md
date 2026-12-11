@@ -175,7 +175,9 @@ Click a hole for red, then another for black. To keep the black reference in pla
 
 **Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Best scores are stored separately in `results/meter-bay.json`.
 
-Triple T walks you through connecting the scope and recording your first waveform. Replay the **Scope tutorial** from the **Field guide**. Hover over the wave to see time and voltage. The line below the controls shows how much time and how many cycles fit across the grid. **Freeze** holds the trace. Choose **Resume** before adjusting the time scale or moving the probes. When you log a trace, Triple T reads back its voltage swing and period and explains what changed in the circuit.
+The **Field guide** shows probes, voltage, resistance, and current on example circuits. Select a tab to watch the connections and readings change. Choose **Replay demo** to start the example again, or **Next action** to step through still images with reduced motion. **Ask Triple T** replays his explanation. The example leaves your real lab settings and readings alone.
+
+Triple T walks you through connecting the scope and recording your first waveform. The **Scope** tab in the **Field guide** shows where the probes go and marks period and peak-to-peak voltage on a large trace. On the bench, hover over the wave to see time and voltage. **Freeze** holds the trace. Choose **Resume** before adjusting the time scale or moving the probes. When you log a trace, Triple T explains the measured swing and period.
 
 These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 

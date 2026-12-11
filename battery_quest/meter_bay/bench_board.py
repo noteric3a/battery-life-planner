@@ -140,9 +140,9 @@ def _supply(c, rig, powered, frequency):
     c.screen.blit(label, label.get_rect(midleft=(116, 393)))
 
 
-def _probe(screen, tip, red, marked):
+def draw_probe(screen, tip, red, marked):
     """Draw one angled probe and return its lead endpoints for the flow animation."""
-    x, y = point(tip)
+    x, y = map(round, tip)
     dx = -1 if red else 1
     dy = 1 if y < 240 or 395 < y < 550 else -1
     body, shine = ("#e03534", "#ff9481") if red else ("#141b2a", "#657086")
@@ -288,7 +288,7 @@ def draw_bench(c, s, reading, highlight, pointer, t):
         path = _component(c, *rig.capacitor, capacitor=True)
         if s.powered and s.frequency:
             paths[rig.capacitor[:2]] = path
-    probes = [_probe(screen, tip, tip == s.red, tip in pads) for tip in (s.red, s.black) if tip]
+    probes = [draw_probe(screen, point(tip), tip == s.red, tip in pads) for tip in (s.red, s.black) if tip]
     if s.moving:
         target = s.red if s.moving == "red" else s.black
         pg.draw.circle(screen, DEEP, point(target), 19, 4)
