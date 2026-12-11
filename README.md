@@ -20,6 +20,8 @@ Use the gear next to **Home** on the campaign map to set **Reduced motion**, **C
 
 ## Signal Island
 
+The full runthrough shows a Sandbox battery test and every Campaign and lab stage. [Video chapters](docs/signal-island-walkthrough.md)
+
 Choose **Campaign** on the home screen, then select the tutorial marker on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
 
 Select an unlocked stop to preview its goal. Press the triangular **Play** button or use **Enter** to start. Choose **Cancel** to stay on the map. The gear lets you change **Entry animations** and use **Confirm result shortcuts** to control the popup for Next and Replay on result screens.
