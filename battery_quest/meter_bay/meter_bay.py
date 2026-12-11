@@ -16,10 +16,11 @@ from battery_quest.island.island_victory import REVEAL, draw_victory, victory_bu
 from battery_quest.meter_bay import rooftop, triple_t
 from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
 from battery_quest.meter_bay.bench_drafts import LabDrafts, snapshot
-from battery_quest.meter_bay.bench_instruments import MODES, POWER_SWITCH, SCOPE_FREEZE, SCOPE_SELECT, draw_instrument
+from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, SCOPE_FREEZE, SCOPE_SELECT, draw_instrument
 from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS, SCOPE_LESSON
 from battery_quest.meter_bay.bench_map import STOPS, draw_bay_map
 from battery_quest.meter_bay.bench_session import Experiment
+from battery_quest.meter_bay.field_guide import FieldGuide
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
 
 LOG_READING = pg.Rect(938, 710, 324, 57)
@@ -68,6 +69,7 @@ class MeterBay:
         self.focus = self.current
         self.number = None
         self.screen = "bench"
+        self.field_guide = FieldGuide(self)
         self.pending_dialogue = None
         self.save_error = ""
         self.pending_wins = {}
@@ -223,9 +225,11 @@ class MeterBay:
         self.speak("Try again", question.clue)
 
     def guide(self):
-        """Toggle the field guide and cancel any pending probe move."""
+        """Open the example slides or return to the same live lab."""
         self.session.cancel_move()
         self.screen = "guide" if self.screen == "bench" else "bench"
+        if self.screen == "guide":
+            self.field_guide.show(0)
 
     def hint(self):
         """Ask the experiment for the next step and present it through the guide."""
@@ -274,6 +278,11 @@ class MeterBay:
                 self.skip()
             elif self.screen == "bench" and event.key == pg.K_RETURN:
                 self.next_action()[1]()
+            elif self.screen == "guide" and not getattr(event, "repeat", False):
+                if event.key in (pg.K_LEFT, pg.K_RIGHT):
+                    self.field_guide.show(self.field_guide.index + (1 if event.key == pg.K_RIGHT else -1))
+                elif event.key == pg.K_SPACE:
+                    self.field_guide.replay()
             self.c.targets.clear()
             return
         if event.type != pg.MOUSEBUTTONDOWN:
@@ -294,7 +303,7 @@ class MeterBay:
             return
         if self.screen in ("guide", "question"):
             if self.screen == "guide":
-                self.draw_guide()
+                self.field_guide.draw()
             else:
                 self.draw_question()
         else:
@@ -478,57 +487,6 @@ class MeterBay:
         if not s.frozen:
             return "I can hover along the trace to read time and volts. I press Freeze when I'm ready to log it.", SCOPE_FREEZE
         return "I have a frozen trace. I choose Log reading to record the swing and frequency.", LOG_READING
-
-    def draw_guide(self):
-        """Render the field guide for the lab instruments."""
-        c, s = self.c, self.session
-        rooftop.frame(c, (166, 73, 948, 635), 872, 118)
-        c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
-        c.button((907, 98, 171, 41), "Back to bench", self.guide, MINT, INK)
-        rooftop.window(c, (200, 151, 207, 112), self.game.now)
-        if not self.pending_dialogue:
-            triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
-        wrap(c, s.lab.intro, (433, 157, 644, 60), 19)
-        modes = [(mode, f"{name} ({mode})") for mode, name in MODES.items()]
-        if self.number >= 16:
-            modes.append(("Scope", "Scope tutorial"))
-        width = 645 // len(modes)
-        for i, (mode, name) in enumerate(modes):
-            c.button((433 + i * width, 224, width - 15, 36), name, partial(self.teach_meter, mode))
-        rows = [
-            (
-                "PROBES",
-                "Red first, then black. I hover to check a strip. Use Move red or Move black for one tip, or right-click to clear both.",
-            ),
-            (
-                "V",
-                "V mode. Power stays on. I put a tip at each end of the part with the circuit intact. The meter reads red relative to black.",
-            ),
-            (
-                "Ω",
-                "Power off for Ω. I let the meter send its own test current through the connected paths. OL means the path is open. 1 kΩ is 1,000 Ω.",
-            ),
-            (
-                "mA",
-                "Power off. Open the link. I put the mA meter in the gap, then switch on. Across the supply I use V. 1 mA is 0.001 A.",
-            ),
-        ]
-        if self.number >= 16:
-            rows[-2:] = [
-                (
-                    "SCOPE",
-                    "Red on signal, black on ground. I hover to read time and volts. For Vpp I take the lowest voltage away from the highest.",
-                ),
-                (
-                    "ms/div",
-                    "Ten squares across. At 0.1 ms per square I get 1 ms on the screen. Freeze holds the trace. Resume lets me change settings.",
-                ),
-            ]
-        for i, (mode, text) in enumerate(rows):
-            y = 280 + i * 100
-            c.box((200, y, 878, 89), NIGHT, EDGE)
-            center(c, mode, (280, y + 44), 16, CYAN, True)
-            wrap(c, text, (365, y + 13, 688, 69), 17)
 
     def draw_question(self):
         """Present the comparison choices alongside the recorded measurements."""
