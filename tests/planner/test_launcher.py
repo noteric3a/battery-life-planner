@@ -13,6 +13,8 @@ import pygame as pg
 
 from battery_quest.common.console import SIZE, font
 from battery_quest.island.campaign import WORLD_GUIDES, WORLDS
+from battery_quest.island.island_transitions import BAY, GROVE, HALL, PIER, draw_world_transition
+from battery_quest.island.island_travel import RETURN_TIME
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.preferences import MAP_GEAR
@@ -302,3 +304,61 @@ class LauncherChecks(unittest.TestCase):
         game.show_map()
         wipe.draw(app, 0.1)
         self.assertIsNotNone(wipe.outgoing)
+
+    def test_campaign_transitions_follow_the_destination_world(self):
+        """Select the correct animation when the player previews a different map."""
+        app = self.app
+        app.play_island()
+        app.settings["entry_animation"] = False
+        wipe = SceneTransition()
+        wipe.draw(app, 0)
+        for world in (GROVE, HALL, BAY, PIER):
+            with self.subTest(world=world):
+                self.click(424 + world * 144, 34)
+                wipe.draw(app, 0.15)
+                self.assertEqual(wipe.world, world)
+                self.assertIsNotNone(wipe.outgoing)
+                wipe.draw(app, 1)
+                self.assertIsNone(wipe.outgoing)
+                arrived = pg.image.tobytes(self.screen, "RGB")
+                app.draw()
+                self.assertEqual(pg.image.tobytes(self.screen, "RGB"), arrived)
+
+    def test_ferry_arrival_wipes_into_the_new_world(self):
+        """Keep the ferry's own animation clear, then reveal the destination map."""
+        app = self.app
+        app.play_island()
+        game = app.campaign
+        game.arrivals.add(BAY)
+        wipe = SceneTransition()
+        wipe.draw(app, 0)
+        self.click(856, 34)
+        self.assertIsNotNone(game.travel)
+        wipe.draw(app, 0.1)
+        self.assertIsNone(wipe.outgoing)
+        app.advance(RETURN_TIME)
+        wipe.draw(app, 0.1)
+        self.assertEqual((game.world, wipe.world), (BAY, BAY))
+        self.assertIsNotNone(wipe.outgoing)
+
+    def test_world_wipes_show_distinct_frames_and_leave_clear_endpoints(self):
+        """All four effects reveal the entire new frame at their final position."""
+        old = pg.Surface(SIZE)
+        new = pg.Surface(SIZE)
+        old.fill("#13273d")
+        new.fill("#c3ada2")
+        old_pixels = pg.image.tobytes(old, "RGB")
+        new_pixels = pg.image.tobytes(new, "RGB")
+        midpoints = set()
+        for world in (PIER, GROVE, HALL, BAY):
+            with self.subTest(world=world):
+                frame = new.copy()
+                draw_world_transition(frame, old, 0, world)
+                self.assertEqual(pg.image.tobytes(frame, "RGB"), old_pixels)
+                frame.blit(new, (0, 0))
+                draw_world_transition(frame, old, 0.5, world)
+                midpoints.add(pg.image.tobytes(frame, "RGB"))
+                frame.blit(new, (0, 0))
+                draw_world_transition(frame, old, 1, world)
+                self.assertEqual(pg.image.tobytes(frame, "RGB"), new_pixels)
+        self.assertEqual(len(midpoints), 4)
