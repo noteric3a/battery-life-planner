@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from battery_quest.island.island_entry import CANCEL, DURATION, ENTER
 from battery_quest.island.island_route import ROUTES, STORY, display_number
-from battery_quest.island.island_transitions import draw_level_transition
+from battery_quest.island.island_transitions import CURTAIN_SECONDS, HALL, draw_level_transition
 from battery_quest.island.island_travel import CONTINUE, CROSSING_TIME, RETURN_TIME, WELCOME_TIME
 from battery_quest.workbench.preferences import MAP_GEAR
 from tests.island import test_campaign as play
@@ -62,7 +62,8 @@ class EntryFlow(unittest.TestCase):
                 self.assertEqual(g.mode, "map")
                 self.assertIsNone(g.entry.elapsed)
                 self.click(ENTER.center)
-                self.app.advance(DURATION * 0.25)
+                duration = CURTAIN_SECONDS if world == HALL else DURATION
+                self.app.advance(duration * 0.4)
                 with patch(
                     "battery_quest.island.island_entry.draw_level_transition", wraps=draw_level_transition
                 ) as wipe:
@@ -70,10 +71,11 @@ class EntryFlow(unittest.TestCase):
                 self.assertEqual(wipe.call_args.args[-1], world)
                 self.assertEqual(g.mode, "map")
                 self.assertFalse(g.c.targets)
-                self.app.advance(DURATION * 0.5)
+                self.app.advance(duration * 0.2)
                 self.app.draw()
                 self.assertFalse(g.c.targets)
-                self.app.advance(DURATION)
+                self.assertNotEqual(g.mode, "map")
+                self.app.advance(duration * 0.41)
                 self.assertIsNone(g.entry)
                 if world == 3:
                     self.assertEqual((g.mode, g.bay.number), ("bay", index))
