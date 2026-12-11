@@ -212,17 +212,18 @@ class Story:
                 c.box((x - 4, y, 10, 2), SUN)
                 c.box((x, y - 4, 2, 10), SUN)
         stop = 248 + 33 * self.page
+        start = -245
         dist = (
             stop
             if c.reduced_motion
-            else min(stop, round(-118 + age * 320), stop - 33 + round(elapsed * 225) if self.page else stop)
+            else min(stop, round(start + age * 420), stop - 33 + round(elapsed * 225) if self.page else stop)
         )
         enter = {dancer.NAME: dancer.entrance, elephant.NAME: elephant.entrance}.get(g.guide, walker)
         enter(
             c,
             dist if right else 1280 - dist,
             t,
-            dist + 118,
+            dist - start,
             dist < stop,
             right,
             not c.reduced_motion and elapsed < 3,

@@ -1,7 +1,5 @@
 """A visiting guide over the player's existing board or measurement bench."""
 
-from math import pi, sin
-
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, WHITE, font
@@ -119,8 +117,7 @@ class HintVisit:
         if exiting:
             progress = max(0, 1 - self.leaving / LEAVE)
         triple = self.guide == triple_t.NAME
-        opacity = 145 if triple else 73
-        self.shade.set_alpha(round(opacity * min(1, progress * 1.7)))
+        self.shade.set_alpha(round(145 * min(1, progress * 1.7)))
         c.screen.blit(self.shade, (0, 0))
         self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
         c.screen.blit(self.floor, (0, 604))
@@ -131,16 +128,9 @@ class HintVisit:
         talking = (
             not walking and not c.reduced_motion and not self.paused and self.read < self.duration * 0.83
         )
-        if self.guide in (elephant.NAME, triple_t.NAME):
-            artist = elephant if self.guide == elephant.NAME else triple_t
+        artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t}.get(self.guide)
+        if artist:
             image, lift = artist.hint_pose(t, distance, walking, not exiting, talking)
-        elif self.guide == dancer.NAME:
-            beat = distance / 95
-            pose = dancer.POINT if talking else dancer.IDLE
-            if walking:
-                pose = dancer.STEP if beat % 1 < 0.5 else dancer.LEAP
-            lift = round(15 * sin(pi * beat) ** 2) if walking else round(3 * sin(4 * t))
-            image = dancer.sprite(pose, 155, not exiting)
         else:
             pose = shark_pose(t, distance * 1.6, walking, not exiting, talking)
             image = pg.transform.scale_by(pose, 2.1)
@@ -162,9 +152,10 @@ class HintVisit:
         center(c, self.guide.upper(), (527, 626), 16, SUN, True)
         label = self.title
         if len(self.lines) > 1:
-            label += f"    ·    {self.page + 1} / {len(self.lines)}"
-        c.box((704, 610, 156, 32), SEA)
-        center(c, label, (782, 626), 16, WHITE)
+            label += f"  ·  {self.page + 1} / {len(self.lines)}"
+        width = max(156, font(16).size(label)[0] + 24)
+        c.box((704, 610, width, 32), SEA)
+        center(c, label, (704 + width // 2, 626), 16, WHITE)
         text = self.lines[self.page]
         if font(22).size(text)[0] <= TEXT_BOX.width:
             c.text(text, TEXT_BOX.left, TEXT_BOX.centery - font(22).get_height() // 2, 22, INK)

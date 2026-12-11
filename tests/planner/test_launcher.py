@@ -283,3 +283,22 @@ class LauncherChecks(unittest.TestCase):
         wipe.draw(app, 0)
         self.assertEqual(app.view, "home")
         self.assertIsNone(wipe.outgoing)
+
+    def test_level_entry_wipe_does_not_stack_with_the_scene_wave(self):
+        """Use the map's entry animation on the way in and the wave on the way back."""
+        app = self.app
+        app.play_island()
+        game = app.campaign
+        wipe = SceneTransition()
+        wipe.draw(app, 0)
+        game.request_entry(0)
+        game.entry.accept()
+        game.advance(0.5)
+        self.assertEqual(game.mode, "story")
+        wipe.draw(app, 0.05)
+        self.assertIsNone(wipe.outgoing)
+        game.advance(1)
+        wipe.draw(app, 0)
+        game.show_map()
+        wipe.draw(app, 0.1)
+        self.assertIsNotNone(wipe.outgoing)
