@@ -10,13 +10,13 @@ from battery_quest.island import cove_levels, lagoon_levels
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import (
     CARGO_COUNT,
-    COUNTING_INTRO,
     COUNTING_TITLE,
     CountingGuide,
     draw_counting,
 )
 from battery_quest.island.island_circuit import FUNCTIONS, programmed_output
 from battery_quest.island.island_gauges import instrument, scale_bar
+from battery_quest.island.island_hint import practice_coach
 from battery_quest.island.island_levels import BOOT_CAMP
 from battery_quest.island.island_nano import NANO_NAMES
 from battery_quest.island.island_parts import button_offset, draw_live_part, nano_image, nano_pad
@@ -33,12 +33,13 @@ from battery_quest.island.island_pinout import (
 )
 from battery_quest.island.island_pulse import CYAN, LOW_TRACE, YELLOW, clock_wave, pulse, resistor_body
 from battery_quest.island.island_route import display_number
-from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
+from battery_quest.island.island_scenery import lesson_frame
 from battery_quest.island.island_signals import digital_demo, lamp
 from battery_quest.island.island_table import draw_and_practice
 from battery_quest.island.island_trials import input_action
 
 LESSON_SKIP = pg.Rect(142, 653, 192, 34)
+LESSON_REVIEW = pg.Rect(142, 603, 192, 36)
 LESSON_BACK = pg.Rect(851, 621, 108, 49)
 LESSON_NEXT = pg.Rect(975, 621, 162, 49)
 
@@ -95,8 +96,7 @@ TOPICS = (
     ),
     (
         "The two-input AND gate",
-        "I tried one key. Dark. Then I tried the other. Still dark. AND gives me a 1 with both inputs at 1. "
-        "Let’s try that pair.",
+        "I tried A alone. Dark. B alone? Still dark. AND lights up when both are on.",
         "Turn on A, then B. Turn either one off and watch L.",
     ),
     (
@@ -382,6 +382,7 @@ class Example:
         self.step = 0
         self.can_skip = True
         self.started = None
+        self.entered = None
         self.clocked = False
         self.powered = index not in (7, BOOT_CAMP)
         self.contact = hole(0, 5, 1)
@@ -447,7 +448,7 @@ class Example:
         if not self.exercises:
             return PASSIVE_RESULTS[self.index] if self.step else opening
         if self.table_practice:
-            return "One pair per row. I pick one, check L, then try the next."
+            return "I pick a row and watch L. Try the row with both buttons on."
         if self.level.programmable and self.step == 0:
             return "Please leave A off while I change programs. I need the sign to take its cue at 0."
         if self.index == BOOT_CAMP and self.step == 0:
@@ -493,24 +494,6 @@ class Example:
         """Expose the next action only for examples that store a bit."""
         if "Q0" in self.bits:
             return self.next_input
-
-    def next_setting(self):
-        """Describe the remaining input adjustment, or return an empty prompt."""
-        if self.table_practice:
-            return "Read a truth table"
-        if self.level.programmable and self.step == 0:
-            return "Load a program"
-        if self.index == BOOT_CAMP and self.step == 0:
-            return "The Nano is powered" if self.powered else "Power the Nano"
-        if not self.powered:
-            return "Connect power"
-        if self.index == 26 and self.alternate:
-            return "Reconnect lead"
-        if action := self.next_input:
-            if self.index == 26:
-                return "Release button A" if self.bits["A"] else "Hold button A"
-            return action[1]
-        return ""
 
     @property
     def buttons(self):
@@ -588,48 +571,27 @@ def skip_button(c, back):
     c.box((x + 3, y + 5, 2, 2), INK)
 
 
-def lesson_dialogue(c, heading, prompt, progress):
-    """Float the guide's instruction above the diagram without covering its controls."""
-    bubble = pg.Rect(559, 204, 578, 96)
-    for extra, ink in ((4, DEEP), (2, "#d6934c"), (0, "#fff8df")):
-        pg.draw.rect(c.screen, ink, bubble.inflate(2 * extra, 2 * extra), border_radius=9)
-        tail = [(563, 242 - extra), (538 - extra, 261), (563, 267 + extra)]
-        pg.draw.polygon(c.screen, ink, tail)
-    c.box((579, 219, 25, 25), "#885328")
-    c.box((579, 217, 25, 25), GOLD)
-    c.box((590, 222, 4, 9), INK)
-    c.box((590, 233, 4, 4), INK)
-    c.text(heading, 618, 220, 18, INK, True)
-    center(c, progress, (1047, 229), 16, "#704624")
-    wrap(c, prompt, (579, 251, 537, 45), 17, INK, 3)
-
-
 def draw_lesson(game):
-    """Present the illustrated concept and controls for the current experiment."""
+    """Show the current task and its circuit after the guide's explanation."""
     c, n, demo = game.c, game.number, game.example
-    title, words, prompt = topic(n)
+    title, _, prompt = topic(n)
     if demo.counting_active:
-        title, words = COUNTING_TITLE, COUNTING_INTRO
-    coast = game.coast
-    lesson_frame(c, (104, 74, 1072, 636), coast)
-    c.text(game.guide.upper(), 142, 111, 16, coast.accent, True)
-    label = (
-        f"Level {display_number(n)}    /    {game.level.title}"
-        if n
-        else f"Tutorial    /    {game.level.title}"
-    )
-    c.text(label, 487, 108, 17, FOAM)
-    c.text("No star cost", 1017, 108, 16, SUN)
-    c.text(title, 142, 161, 23, SUN, True)
-    pennant(c, coast, 1136, 171)
-    dock_view(c, coast, (142, 201, 385, 181), game.now)
-    game.portrait(334, 369)
-    wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
+        title = COUNTING_TITLE
+    lesson_frame(c, (104, 74, 1072, 636), game.coast)
+    c.text(title, 142, 139, 23, SUN, True)
+    c.box((142, 198, 995, 1), EDGE)
+    c.button(LESSON_REVIEW, "Review explanation", game.review_lesson)
+    if demo.entered is None:
+        demo.entered = game.time
+    if demo.started is None:
+        demo.started = game.now
+    elapsed = game.now - demo.started
+    cue = demo.counting.prompt if demo.counting_active else demo.coach(prompt)
+    practice_coach(c, game.guide, cue, pg.Rect(142, 260, 367, 312), game.time - demo.entered, elapsed)
     if demo.bits:
         c.button((559, 621, 198, 49), "Mini datasheet", game.datasheet, FOAM, INK)
     if demo.counting_active:
         counting = demo.counting
-        lesson_dialogue(c, counting.heading, counting.prompt, counting.progress)
         draw_counting(c, counting)
         if counting.can_skip:
             skip_button(c, game.back)
@@ -638,13 +600,6 @@ def draw_lesson(game):
         c.button(LESSON_NEXT, counting.next_label, game.advance_counting, MINT, INK)
         return
     c.box((559, 308, 578, 307 if n == 7 else 269), DEEP, EDGE)
-    lesson_dialogue(
-        c, demo.next_setting() or "Try it", demo.coach(prompt),
-        f"Step {demo.step + 1} of {demo.last_step + 1}",
-    )
-    if demo.started is None:
-        demo.started = game.now
-    elapsed = game.now - demo.started
     phase = (elapsed / 2.6) % 1
     if demo.bits:
         age = elapsed if demo.clocked and not c.reduced_motion else None

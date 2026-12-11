@@ -190,6 +190,12 @@ class CampaignChecks(unittest.TestCase):
             self.click((1048, 95))
         self.assertEqual(self.g.mode, "play")
 
+    def skip_lesson_explanation(self):
+        """Go straight to the activity from the guide's walk-on."""
+        self.assertEqual((self.g.mode, self.g.story.kind), ("story", "lesson"))
+        self.click((1156, 50))
+        self.assertEqual(self.g.mode, "lesson")
+
     def test_tide_lock_explains_the_failed_case_at_the_gate_output(self):
         """Show actual and expected lamp states while preserving the live buttons."""
         g = self.g
@@ -1079,6 +1085,7 @@ class CampaignChecks(unittest.TestCase):
         g = self.g
         g.begin(0)
         self.click((688, 36))
+        self.skip_lesson_explanation()
         demo = g.example
         contacts = [hole(0, col, row) for col in range(2, 9) for row in range(10)]
         for h in contacts:
@@ -3653,6 +3660,7 @@ class CampaignChecks(unittest.TestCase):
         self.click(TWOS_BIT.center)
         self.click(LESSON_NEXT.center)
         self.click(LESSON_NEXT.center)
+        self.skip_lesson_explanation()
 
     def test_cargo_guide_teaches_binary_before_showing_the_half_adder(self):
         """Require a checked place-value answer before moving from the primer to the gates."""
@@ -3689,6 +3697,8 @@ class CampaignChecks(unittest.TestCase):
 
         self.click(LESSON_NEXT.center)
         self.assertFalse(demo.counting_active)
+        self.assertEqual(g.story.concept[0], "A half adder")
+        self.skip_lesson_explanation()
         self.assertEqual(demo.step, 0)
         self.click(LESSON_BACK.center)
         self.assertTrue(demo.counting_active)
@@ -3701,7 +3711,7 @@ class CampaignChecks(unittest.TestCase):
         g.begin(BOOT_CAMP)
         before = g.snapshot(), g.bits.copy()
         self.click((688, 36))
-        self.assertEqual(g.mode, "lesson")
+        self.skip_lesson_explanation()
         demo = g.example
 
         self.assertFalse(demo.powered)
@@ -3736,6 +3746,8 @@ class CampaignChecks(unittest.TestCase):
                     self.click((953, 592))
                     self.assertEqual(g.mode, "play")
                     g.teach()
+                else:
+                    self.skip_lesson_explanation()
                 self.assertEqual(g.mode, "lesson")
                 if level.inputs:
                     for m in level.modules:
@@ -3799,6 +3811,7 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.stage, 1)
                     before = g.snapshot(), g.bits.copy(), g.past.copy(), g.stage, g.rating
                     self.click((686, 36))
+                    self.skip_lesson_explanation()
                     if n == CARGO_COUNT:
                         self.finish_counting_primer()
                     demo = g.example
@@ -3895,6 +3908,7 @@ class CampaignChecks(unittest.TestCase):
         self.click(point(g.pins["P2"]))
         self.click(point(g.pins["A"]))
         self.click((687, 36))
+        self.skip_lesson_explanation()
         self.click(LESSON_NEXT.center)
         for y, expected in ((383, 0), (435, 1), (383, 0), (435, 0)):
             self.click((650, y))
@@ -4338,7 +4352,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(extra.op, "NAND")
         board_before = g.snapshot(), g.bits.copy()
         self.click((690, 35))
-        self.assertEqual(g.mode, "lesson")
+        self.skip_lesson_explanation()
         self.app.draw()
         self.assertIs(g.example.level, original)
         self.click((650, 357))

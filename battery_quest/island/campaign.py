@@ -31,6 +31,7 @@ from battery_quest.island.island_art import (
     trail,
     wrap,
 )
+from battery_quest.island.island_binary import CARGO_COUNT, COUNTING_INTRO, COUNTING_TITLE
 from battery_quest.island.island_check import (
     draw_checklist,
     draw_confirmation,
@@ -42,7 +43,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor
 from battery_quest.island.island_entry import LevelEntry
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson
+from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, topic
 from battery_quest.island.island_hint import HintVisit
 from battery_quest.island.island_lab_view import draw_lab, draw_scope
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, MOORING_REPAIR, REPAIRS
@@ -354,7 +355,7 @@ class Campaign(BoardEditor):
             if difficulty(i) == "Super hard":
                 self.problem()
             else:
-                self.tell(self.teach)
+                self.tell(self.teach, concept=self.lesson_concept(counting=i == CARGO_COUNT))
         elif is_lab(i):
             self.teach()
 
@@ -365,10 +366,10 @@ class Campaign(BoardEditor):
         self.update()
         self.message = MOORING_REPAIR.symptom
 
-    def tell(self, after=None, kind="intro"):
+    def tell(self, after=None, kind="intro", *, concept=None):
         """Play a story scene and continue with the supplied action when it ends."""
         self.mode = "story"
-        self.story = Story(self, after or self.return_to_board, kind)
+        self.story = Story(self, after or self.return_to_board, kind, concept=concept)
         self.c.targets.clear()
 
     def begin(self, i):
@@ -407,6 +408,7 @@ class Campaign(BoardEditor):
     def teach(self):
         """Open the level's practice circuit or the lab's annotated drawing."""
         if is_lab(self.number):
+            self.lab_entered = self.time
             self.lab_started = self.now
             self.gain_demo = False
             self.lesson_probe = LIVE
@@ -416,6 +418,27 @@ class Campaign(BoardEditor):
         self.example = Example(ALL_LEVELS[self.number], self.number)
         self.mode = "lesson"
         self.c.targets.clear()
+
+    def lesson_concept(self, *, counting=False):
+        """Select the explanation for the next activity."""
+        if is_lab(self.number):
+            return self.level.title, self.level.dialogue
+        if counting:
+            return COUNTING_TITLE, COUNTING_INTRO
+        title, words, _ = topic(self.number)
+        return title, words
+
+    def introduce_lesson(self):
+        """Let the guide speak before opening a new practice session."""
+        concept = self.lesson_concept(counting=self.number == CARGO_COUNT)
+        self.tell(self.teach, "lesson", concept=concept)
+
+    def review_lesson(self):
+        """Replay the explanation and return to the same practice state."""
+        mode = self.mode
+        counting = mode == "lesson" and self.example.counting_active
+        concept = self.lesson_concept(counting=counting)
+        self.tell(partial(setattr, self, "mode", mode), "lesson", concept=concept)
 
     def problem(self):
         """Present a challenge specification before the player builds a solution."""
@@ -541,12 +564,18 @@ class Campaign(BoardEditor):
 
     def advance_counting(self):
         """Advance the binary primer without touching the player's circuit."""
-        self.example.counting.advance()
+        counting = self.example.counting
+        counting.advance()
+        self.example.started = None
         self.c.targets.clear()
+        if counting.complete and not counting.explained_adder:
+            counting.explained_adder = True
+            self.review_lesson()
 
     def review_counting(self):
         """Reopen the previous count or return from the gate diagram."""
         self.example.counting.back()
+        self.example.started = None
         self.c.targets.clear()
 
     def controls(self):
@@ -1059,10 +1088,12 @@ class Campaign(BoardEditor):
                 self.skip_victory()
                 return
             if self.mode == "story":
-                self.story.key(event.key)
+                if not getattr(event, "repeat", False):
+                    self.story.key(event.key)
                 return
-            if self.mode == "lesson" and event.key == pg.K_RETURN:
-                self.lesson_next()
+            if self.mode == "lesson" and event.key in (pg.K_RETURN, pg.K_KP_ENTER):
+                if not getattr(event, "repeat", False):
+                    self.lesson_next()
                 return
             if event.key == pg.K_ESCAPE or (
                 self.mode in ("sheet", "controls") and event.key == pg.K_RETURN
@@ -1423,7 +1454,7 @@ class Campaign(BoardEditor):
         super_hard = tier == "Super hard"
         c.button(
             (618, 16, 148, 40), "Problem" if super_hard else "Lab drawing" if lab else "Lesson",
-            self.problem if super_hard else self.teach,
+            self.problem if super_hard else self.teach if lab else self.introduce_lesson,
         )
         if i <= 6 and "M" not in self.level.pins:
             c.button((776, 16, 147, 40), "Controls", self.controls, FOAM, INK)

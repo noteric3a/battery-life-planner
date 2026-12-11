@@ -3,11 +3,12 @@
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, TILE, WHITE
-from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from battery_quest.island.island_hint import practice_coach
 from battery_quest.island.island_labs import FIRST_LAB
 from battery_quest.island.island_meter import LIVE, volts
 from battery_quest.island.island_pulse import PURPLE, YELLOW, pulse, spark
-from battery_quest.island.island_scenery import PIER, dock_view, lesson_frame
+from battery_quest.island.island_scenery import PIER, lesson_frame
 
 # Points are on a local grid so a dot always lands exactly on its branch.
 # Each edge is a resistor, an LED or a plain conductor.
@@ -40,10 +41,10 @@ DRAWINGS = (
 )
 
 NOTES = (
-    "In this example the paths rejoin at A. The lower resistance lets more current through the 470 Ω branch.",
-    "The 500 Ω section gets one fifth of the 5 V. Keep red at M and move black. What changes when black is higher?",
-    "Hold the crest and trough. W swings by 4 V in all. Watch how M moves only a third as far and stays above 0 V.",
-    "Each matching pair splits 5 V evenly. A 330 Ω resistor links the center dots. A wire across that resistor would bypass it.",
+    "I follow the split and watch more current take the 470 Ω branch.",
+    "I’ll keep red at M. Move black and see how its voltage changes my reading.",
+    "I hold the crest, then the trough. Compare the swing at W with the swing at M.",
+    "I read half the supply at both center dots. The 330 Ω resistor joins them.",
     "Pin 7 takes +5 V. Pin 4 takes −5 V from Z. Pin 3 senses the divider. Feed 6 back to 2. Leave pins 1, 5 and 8 free.",
 )
 
@@ -330,42 +331,19 @@ def draw_lab(g):
         g.lab_started = g.now
 
     lesson_frame(c, (68, 43, 1144, 700), PIER)
-    c.text(f"PIER LAB {n + 1}", 102, 84, 19, MINT, True)
-    c.text(g.level.title, 379, 80, 23, SUN)
+    c.text(g.level.title, 102, 84, 22, SUN, True)
     if g.can_repair:
         c.button((787, 71, 183, 42), "Repair a board", g.start_repair, MINT, INK)
         c.button((993, 71, 176, 42), "Start empty", g.back)
     else:
         c.button((993, 71, 176, 42), "Go to board   >", g.back, MINT, INK)
-    dock_view(c, PIER, (102, 147, 323, 131), g.now)
-    shark(c, 263, 266, 148, g.now)
-    c.text(GUIDE.upper(), 102, 296, 16, SUN, True)
-    dialogue, note = g.level.dialogue, NOTES[n]
+    note = NOTES[n]
     if g.gain_demo:
-        dialogue = "Gain tells us how much the voltage grows. Two resistors now feed part of the purple output back to pin 2. The yellow input stays at 2.50 V."
-        note = "The gain is 1 + 1 kΩ / 2 kΩ, or 1.5. That makes the output 3.75 V. The power supplies provide the extra energy."
-    y = wrap(c, dialogue, (102, 326, 323, 122), 17, WHITE, 3)
-    y = wrap(c, note, (102, y + 10, 323, 100), 16, FOAM, 3)
-    if g.gain_demo:
-        wrap(
-            c,
-            "This is a comparison only. The board still uses the 1× follower.",
-            (102, y + 10, 323, 66),
-            16,
-            MINT,
-            2,
-        )
-    elif g.can_repair:
-        wrap(
-            c,
-            "Try a repair to find mistakes in a wired board, or start with empty holes.",
-            (102, y + 10, 323, 66),
-            16,
-            MINT,
-            2,
-        )
-    c.box((450, 147, 720, 474), DEEP, EDGE)
+        note = "I added feedback resistors. Watch my 2.50 V input grow to 3.75 V at the output."
     elapsed = g.now - g.lab_started
+    practice_coach(c, g.guide, note, pg.Rect(102, 188, 323, 331), g.time - g.lab_entered, elapsed)
+    c.button((102, 553, 206, 40), "Review explanation", g.review_lesson)
+    c.box((450, 147, 720, 474), DEEP, EDGE)
     if n == 4:
         amplifier(c, elapsed, g.gain_demo)
         c.button(

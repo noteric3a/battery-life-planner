@@ -14,6 +14,9 @@ from battery_quest.island.island_route import is_lab
 from battery_quest.island.island_scenery import COVE, LAGOON, PIER, POINT, foreground, landscape
 from battery_quest.paths import ASSETS
 
+STAGE_START, STAGE_STOP, WALK_SPEED = -245, 248, 420
+WALK_IN = (STAGE_STOP - STAGE_START) / WALK_SPEED
+
 SCENES = (
     (
         f"Ahoy, crew! I’m {GUIDE}. Three shoes on the dock and a great fat zero for lighthouse beams.",
@@ -156,14 +159,17 @@ def walker(c, x, t, distance, walking, right, talking):
 class Story:
     """Stage the guide and dialogue for one campaign scene."""
 
-    def __init__(self, g, after, kind):
+    def __init__(self, g, after, kind, *, concept=None):
         """Select the scene's dialogue and remember where play resumes afterward."""
         self.g, self.after, self.kind = g, after, kind
+        self.concept = concept
         self.page = 0
         self.started = self.since = g.time
         n = g.number
         self.region = g.story_region
-        if kind == "finale":
+        if kind == "lesson":
+            self.lines = (concept[1],)
+        elif kind == "finale":
             self.lines = FINALE
         elif is_lab(n):
             self.lines = (
@@ -172,6 +178,8 @@ class Story:
             )
         else:
             self.lines = STORIES[n]
+            if concept:
+                self.lines += (concept[1],)
 
     def finish(self):
         """Run the continuation and clear the story's clickable targets."""
@@ -193,8 +201,15 @@ class Story:
             self.finish()
         elif key == pg.K_LEFT:
             self.step(-1)
-        elif key in (pg.K_SPACE, pg.K_RETURN, pg.K_RIGHT):
-            self.step()
+        elif key in (pg.K_SPACE, pg.K_RETURN, pg.K_KP_ENTER, pg.K_RIGHT):
+            waiting_for_guide = (
+                self.kind == "lesson" and not self.g.c.reduced_motion and self.g.time - self.started < WALK_IN
+            )
+            if waiting_for_guide:
+                self.started = self.g.time - WALK_IN - 0.01
+                self.since = self.g.time
+            else:
+                self.step()
 
     def draw(self):
         """Present the current story frame, character and dialogue controls."""
@@ -205,34 +220,44 @@ class Story:
         right = self.region in (0, 2)
         age = g.time - self.started
         elapsed = g.time - self.since
-        for j in range(16):
-            x = (87 + j * 179) % 1254
-            y = round(95 + (j * 93) % 460 + 6 * sin(t * 1.2 + j))
-            if sin(t * 2 + j) > 0:
-                c.box((x - 4, y, 10, 2), SUN)
-                c.box((x, y - 4, 2, 10), SUN)
-        stop = 248 + 33 * self.page
-        start = -245
+        last = self.page == len(self.lines) - 1
+        concept = self.concept if last else None
+        if not concept:
+            for j in range(16):
+                x = (87 + j * 179) % 1254
+                y = round(95 + (j * 93) % 460 + 6 * sin(t * 1.2 + j))
+                if sin(t * 2 + j) > 0:
+                    c.box((x - 4, y, 10, 2), SUN)
+                    c.box((x, y - 4, 2, 10), SUN)
+        # Stay beside the bubble when a story hands off to its lesson.
+        page = self.page - int(bool(concept) and self.kind != "lesson")
+        stop = STAGE_STOP + 33 * page
+        page_walk = min(33, round(elapsed * 225)) if page and not concept else 33
         dist = (
             stop
             if c.reduced_motion
-            else min(stop, round(start + age * 420), stop - 33 + round(elapsed * 225) if self.page else stop)
+            else min(round(STAGE_START + age * WALK_SPEED), stop - 33 + page_walk)
         )
         enter = {dancer.NAME: dancer.entrance, elephant.NAME: elephant.entrance}.get(g.guide, walker)
         enter(
             c,
             dist if right else 1280 - dist,
             t,
-            dist - start,
+            dist - STAGE_START,
             dist < stop,
             right,
             not c.reduced_motion and elapsed < 3,
         )
         lab = is_lab(g.number)
         name = "The ferry returns" if self.kind == "finale" else g.level.title
+        if concept:
+            name = concept[0]
         c.box((32, 28, 560, 56), DEEP)
-        c.text(name, 54, 47, 18, SUN, True)
-        c.button((1085, 28, 160, 49), "Skip story" if self.kind == "intro" else "Close", self.finish)
+        c.text(name, 54, 47, 18, SUN, True, width=516)
+        skip = {"intro": "Skip story", "lesson": "Skip explanation", "finale": "Close"}[self.kind]
+        c.button((1054, 28, 191, 49), skip, self.finish)
+        if self.kind == "lesson" and dist < stop:
+            return
         x = 530 if right else 58
         bubble = pg.Rect(x, 226, 692, 258)
         for inset, col in ((-7, DEEP), (-3, "#da9150"), (0, "#fff8df")):
@@ -244,16 +269,22 @@ class Story:
         c.box((x + 42, 199, 351, 53), DEEP)
         center(c, g.guide.upper(), (x + 217, 227), 18 if g.guide == GUIDE else 16, SUN, True)
         wrap(c, self.lines[self.page], (x + 45, 287, 603, 143), 24, INK, 8)
-        for j in range(len(self.lines)):
-            pg.draw.circle(c.screen, "#147566" if j == self.page else "#bfb698", (x + 55 + j * 24, 449), 6)
-        c.text("Click to continue", x + 478, 433, 17, INK)
+        if len(self.lines) > 1:
+            for j in range(len(self.lines)):
+                pg.draw.circle(c.screen, "#147566" if j == self.page else "#bfb698", (x + 55 + j * 24, 449), 6)
+        if not concept:
+            c.text("Click to continue", x + 478, 433, 17, INK)
         c.targets.append((bubble, self.step))
         if self.page:
             c.button((x, 517, 147, 51), "<  Back", lambda: self.step(-1))
-        last = self.page == len(self.lines) - 1
         label = "Next   >"
         if last:
-            label = "Island map" if self.kind == "finale" else "Lab drawing" if lab else "Continue   >"
+            if self.kind == "finale":
+                label = "Island map"
+            elif lab:
+                label = "Lab drawing"
+            else:
+                label = "Try it   >" if concept else "Continue   >"
         c.button((x + 445, 517, 247, 51), label, self.step, MINT, INK)
         c.box((392, 707, 496, 42), DEEP)
         center(c, "Space to continue     •     Esc to skip", (640, 728), 17, WHITE)

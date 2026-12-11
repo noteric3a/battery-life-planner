@@ -16,10 +16,10 @@ COUNTING_INTRO = (
     "I count pairs of crates on the left and singles on the right. Ready to try it?"
 )
 COUNT_STEPS = (
-    ("Start at zero", "Empty basket. Two dark lamps. I read 00. What if I add one crate?"),
-    ("Count one", "One crate. I light the ones lamp. I read twos first, then ones. That’s 01."),
-    ("Carry a pair", "Two crates. A pair! I light the twos lamp and clear the ones. I read 10."),
-    ("Count three", "One pair. One single. I get 11. For four I need one more place on the left. That gives me 100."),
+    "Empty basket. Two dark lamps. I read 00. What if I add one crate?",
+    "One crate. I light the ones lamp. I read twos first, then ones. That’s 01.",
+    "Two crates. A pair! I light the twos lamp and clear the ones. I read 10.",
+    "One pair. One single. I get 11. For four I need another place on the left. That gives me 100.",
 )
 TWOS_BIT = pg.Rect(602, 325, 237, 150)
 ONES_BIT = pg.Rect(857, 325, 237, 150)
@@ -40,6 +40,7 @@ class CountingGuide:
         self.checked = False
         self.complete = False
         self.can_skip = True
+        self.explained_adder = False
 
     @property
     def practicing(self):
@@ -52,20 +53,10 @@ class CountingGuide:
         return self.checked and self.answer == 2
 
     @property
-    def progress(self):
-        """Include the practice page in the guide’s progress."""
-        return f"Step {self.page + 1} of {len(COUNT_STEPS) + 1}"
-
-    @property
-    def heading(self):
-        """Label the current action in the guide's dialogue."""
-        return "Show two crates" if self.practicing else COUNT_STEPS[self.page][0]
-
-    @property
     def prompt(self):
         """Explain carry or respond to the player's practice answer."""
         if not self.practicing:
-            return COUNT_STEPS[self.page][1]
+            return COUNT_STEPS[self.page]
         if self.solved:
             return "Yes! I read 10. One pair. Zero singles. Can I get two gates to light those bits for me?"
         if self.checked:

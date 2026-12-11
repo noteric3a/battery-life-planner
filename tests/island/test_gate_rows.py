@@ -4,7 +4,7 @@ import unittest
 
 from battery_quest.common.console import GOLD
 from battery_quest.island.island_art import DEEP, EDGE
-from battery_quest.island.island_guide import LESSON_BACK, LESSON_NEXT, LESSON_SKIP
+from battery_quest.island.island_guide import LESSON_BACK, LESSON_NEXT, LESSON_REVIEW, LESSON_SKIP, topic
 from battery_quest.island.island_pulse import LOW_TRACE, YELLOW
 from battery_quest.island.island_route import STORY
 from battery_quest.island.island_signals import NOT_POWER, SIGNAL_BUTTON, SIGNAL_LEAD
@@ -61,8 +61,10 @@ class GateRows(unittest.TestCase):
         g.choose(8)
         self.assertEqual(g.mode, "story")
         self.assertTrue(any("truth table" in line for line in g.story.lines))
+        self.assertEqual(g.story.lines[-1], topic(8)[1])
         board = g.snapshot()
-        t.click((1156, 50))
+        for _ in g.story.lines:
+            t.click((628, 542))
         self.assertEqual(g.mode, "lesson")
         self.assertTrue(g.example.table_practice)
         for i, row in enumerate(PRACTICE_ROWS):
@@ -78,6 +80,38 @@ class GateRows(unittest.TestCase):
         self.assertFalse(g.example.table_practice)
         t.click(LESSON_BACK.center)
         self.assertTrue(g.example.table_practice)
+
+    def test_walk_on_keeps_practice_out_of_view_and_review_preserves_the_row(self):
+        """Show only the guide during the introduction and restore the chosen row after review."""
+        t = self.player
+        g = t.g
+        g.begin(8)
+        before = g.snapshot()
+        t.click((688, 36))
+        self.assertEqual((g.mode, g.story.kind), ("story", "lesson"))
+        t.app.draw()
+        self.assertEqual(len(g.c.targets), 1)  # Skip explanation is the only target during the walk.
+        t.click(PRACTICE_ROWS[-1].center)
+        self.assertEqual(g.mode, "story")
+        t.app.event(play.pg.event.Event(play.pg.KEYDOWN, key=play.pg.K_SPACE))
+        t.app.draw()
+        self.assertGreater(len(g.c.targets), 1)
+        t.click((628, 542))
+        self.assertEqual(g.mode, "lesson")
+        t.app.event(play.pg.event.Event(play.pg.KEYDOWN, key=play.pg.K_RETURN, repeat=True))
+        self.assertTrue(g.example.table_practice)
+        t.click(PRACTICE_ROWS[-1].center)
+        self.assertEqual(g.example.result["L"], 1)
+
+        g.c.reduced_motion = True
+        t.click(LESSON_REVIEW.center)
+        self.assertEqual(g.mode, "story")
+        t.app.draw()
+        self.assertGreater(len(g.c.targets), 1)
+        t.click((628, 542))
+        self.assertEqual(g.mode, "lesson")
+        self.assertEqual(g.example.bits, {"A": 1, "B": 1})
+        self.assertEqual(g.snapshot(), before)
 
     def test_inverter_practice_switch_controls_the_led_after_power_is_connected(self):
         """Open the lesson, wire its supply and observe both output levels without altering the board."""
@@ -147,6 +181,7 @@ class GateRows(unittest.TestCase):
         g.toggle("A")
         before = g.snapshot(), g.bits.copy(), g.stage
         t.click((688, 36))
+        t.skip_lesson_explanation()
         demo = g.example
         self.assertIn("Hold Shift", demo.coach(""))
 

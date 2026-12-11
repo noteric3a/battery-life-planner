@@ -1,30 +1,27 @@
 """World scenery for the campaign maps, stories, transitions and lessons."""
 
 from functools import cache
-from math import sin
 from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import SIZE, brass_corners, font
-from battery_quest.island.island_art import DEEP, SEA, SUN, region_image
+from battery_quest.common.console import SIZE, brass_corners
+from battery_quest.island.island_art import DEEP, SEA, region_image
 
 
 class Coast(NamedTuple):
-    """Select a region's palette and map crops for the lesson backdrop."""
+    """Select a region's palette and map crop for the lesson backdrop."""
 
     name: str
     accent: str
-    # Framing on the map, then a closer view of the local landmark behind the guide.
     shore: tuple
-    landmark: tuple
 
 
-PIER = Coast("The Pier", "#78e7c3", (0, 336, 562, 345), (4, 475, 414, 194))
-LAGOON = Coast("Logic Grove", "#a0efa1", (0, 0, 946, 714), (0, 0, 725, 340))
-COVE = Coast("Clockwork Hall", "#ffb1bf", (0, 0, 946, 714), (112, 52, 720, 338))
-POINT = Coast("Memory Stage", "#cfbaff", (0, 0, 564, 346), (100, 0, 622, 292))
-BAY = Coast("Meter Bay", "#87d4ff", (0, 0, 946, 714), (635, 402, 300, 141))
+PIER = Coast("The Pier", "#78e7c3", (0, 336, 562, 345))
+LAGOON = Coast("Logic Grove", "#a0efa1", (0, 0, 946, 714))
+COVE = Coast("Clockwork Hall", "#ffb1bf", (0, 0, 946, 714))
+POINT = Coast("Memory Stage", "#cfbaff", (0, 0, 564, 346))
+BAY = Coast("Meter Bay", "#87d4ff", (0, 0, 946, 714))
 WORLD_COASTS = (PIER, LAGOON, COVE, BAY)
 
 
@@ -86,18 +83,6 @@ def lesson_frame(c, bounds, coast):
     brass_corners(c.screen, r, 21)
 
 
-def pennant(c, coast, right, y):
-    """A small swallowtail flag beside the name of this stop's island."""
-    label = font(15, True).render(coast.name, True, coast.accent)
-    rect = label.get_rect(midright=(right, y))
-    x = rect.left - 38
-    c.box((x, y - 12, 3, 26), "#bc8351")
-    c.box((x - 1, y - 14, 5, 5), SUN)
-    for j, width in enumerate((23, 20, 17, 20, 23)):
-        c.box((x + 3, y - 10 + 3 * j, width, 3), coast.accent)
-    c.screen.blit(label, rect)
-
-
 @cache
 def pier():
     """The wooden pier shared by the story and the smaller guide portraits."""
@@ -127,36 +112,3 @@ def pier():
                 pier.fill("#472f32", (x + d, y + 5, 2, 2))
                 pier.fill("#cf996d", (x + d, y + 5, 1, 1))
     return pier
-
-
-@cache
-def overlook(coast, size):
-    """Enlarge a coastal landmark from the island map for a lesson backdrop."""
-    w, h = size
-    view = pg.transform.scale(landscape(coast).subsurface(coast.landmark), size)
-    view.fill("#93aaba", special_flags=pg.BLEND_RGB_MULT)
-    # Leave the middle quiet behind the character, with the landmark off to one side.
-    shade = pg.Surface(size, pg.SRCALPHA)
-    for x in range(w):
-        strength = max(0, 1 - abs(x - w / 2) / (w * 0.43))
-        shade.fill((4, 24, 48, round(135 * strength)), (x, 0, 1, h))
-    view.blit(shade, (0, 0))
-    # Show the railing and just the first planks under the guide's feet.
-    deck = foreground(coast).subsurface((31, 132, 238, 41))
-    height = round(w * deck.get_height() / deck.get_width())
-    view.blit(pg.transform.scale(deck, (w, height)), (0, h - height))
-    return view
-
-
-def dock_view(c, coast, bounds, time):
-    """Frame the dock scene and add the details of the selected coast."""
-    rect = pg.Rect(bounds)
-    c.box(rect.inflate(6, 6), DEEP)
-    c.screen.blit(overlook(coast, rect.size), rect)
-    # Sparse glints on the scenery stay outside the tutor's silhouette.
-    for i, (u, v) in enumerate(((0.09, 0.29), (0.82, 0.43), (0.19, 0.57), (0.93, 0.14))):
-        x, y = rect.left + round(rect.w * u), rect.top + round(rect.h * v)
-        radius = round(2 + 3 * sin(time * 2 + i * 4))
-        if radius > 0:
-            c.box((x - radius, y - 1, radius * 2, 2), SUN)
-            c.box((x - 1, y - radius, 2, radius * 2), SUN)
