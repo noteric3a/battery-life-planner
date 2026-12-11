@@ -13,7 +13,8 @@ from battery_quest.common.console import SIZE, Console, font
 from battery_quest.island.island_art import GUIDE
 from battery_quest.island.island_board import BOARD
 from battery_quest.island.island_dancer import NAME
-from battery_quest.island.island_hint import GUIDE_SLOT, TEXT_BOX, TIP_X, HintVisit
+from battery_quest.island.island_elephant import NAME as ELEPHANT
+from battery_quest.island.island_hint import GUIDE_SLOT, TEXT_BOX, TIP_X, HintVisit, guide_pose
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS
@@ -51,6 +52,17 @@ class HintLayoutTests(unittest.TestCase):
                     self.assertEqual(pixels, pg.image.tobytes(self.screen.subsurface(rect), "RGB"))
                 self.assertLess(GUIDE_SLOT.right, TIP_X - 6)
                 self.assertTrue(all(rect.top > TEXT_BOX.bottom for rect, _ in visit.c.targets))
+
+    def test_each_guide_has_distinct_speaking_and_reaction_frames(self):
+        """Make sure the short reactions change the character art in both directions."""
+        for guide in (GUIDE, NAME, ELEPHANT, triple_t.NAME):
+            for right in (False, True):
+                with self.subTest(guide=guide, right=right):
+                    frames = [
+                        guide_pose(guide, 1.1, 0, False, right, True, expression=expression)[0]
+                        for expression in (None, "ponder", "pleased")
+                    ]
+                    self.assertEqual(len({pg.image.tobytes(frame, "RGBA") for frame in frames}), 3)
 
     def test_each_hint_fits_between_the_name_and_controls(self):
         """Check every hint and meter dialogue line at its rendered font size."""

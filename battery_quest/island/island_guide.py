@@ -587,7 +587,8 @@ def draw_lesson(game):
         demo.started = game.now
     elapsed = game.now - demo.started
     cue = demo.counting.prompt if demo.counting_active else demo.coach(prompt)
-    practice_coach(c, game.guide, cue, pg.Rect(142, 260, 367, 312), game.time - demo.entered, elapsed)
+    pleased = demo.counting.solved if demo.counting_active else demo.table_practice and demo.result["L"] == 1
+    practice_coach(c, game.guide, cue, pg.Rect(142, 260, 367, 312), game.time - demo.entered, elapsed, pleased=pleased)
     if demo.bits:
         c.button((559, 621, 198, 49), "Mini datasheet", game.datasheet, FOAM, INK)
     if demo.counting_active:

@@ -8,7 +8,7 @@ import pygame as pg
 from battery_quest.paths import ASSETS
 
 NAME = "Ballerina Coppachina"
-IDLE, POINT, LEAP, STEP = range(4)
+IDLE, POINT, LEAP, STEP, FOCUS, SMILE = range(6)
 
 
 @cache
@@ -20,7 +20,17 @@ def poses():
     frames = [cell.subsurface(cell.get_bounding_rect(128)) for cell in cells]
     # Use the same scale for all poses so the cup stays the same size during a leap.
     unit = 64 / frames[IDLE].get_height()
-    return [pg.transform.smoothscale_by(image, unit) for image in frames]
+    frames = [pg.transform.smoothscale_by(image, unit) for image in frames]
+    focus = frames[POINT].copy()
+    focus.fill("#f0bb90", (17, 15, 6, 3))
+    pg.draw.lines(focus, "#70412f", False, [(16, 15), (18, 14), (22, 16)], 2)
+    pg.draw.line(focus, "#70412f", (29, 13), (32, 14), 2)
+    smile = frames[POINT].copy()
+    for x, y, width in ((16, 15, 8), (28, 14, 5)):
+        smile.fill("#f0be93", (x, y, width, 6))
+        pg.draw.lines(smile, "#734633", False, [(x, y + 4), (x + 3, y + 2), (x + width - 1, y + 4)])
+    frames.extend((focus, smile))
+    return frames
 
 
 @cache
@@ -43,21 +53,25 @@ def portrait(c, x, floor, height, t, right):
         c.box((x + dx, rect.top - 3 * j - 2, 4, 3), "#afc2c9")
 
 
-def hint_pose(t, distance, walking, right, talking, height=155):
+def hint_pose(t, distance, walking, right, talking, height=155, *, expression=None):
     """Choose a step, leap or pointing pose for a guide entrance."""
     pose, lift = IDLE, 0
     if walking:
         beat = (distance / 180) % 1
         pose = LEAP if 0.20 < beat < 0.79 else STEP
         lift = round(height * 0.126 * sin(pi * beat) ** 2)
+    elif expression == "pleased":
+        pose, lift = SMILE, -round(5 * sin(4 * t) ** 2)
+    elif expression == "ponder":
+        pose = FOCUS
     elif talking:
         pose = POINT
     return sprite(pose, height, right), lift
 
 
-def entrance(c, x, t, distance, walking, right, talking):
+def entrance(c, x, t, distance, walking, right, talking, *, expression=None):
     """Step onto the stage, leap into place, then face the dialogue bubble."""
-    image, lift = hint_pose(t, distance, walking, right, talking, 348)
+    image, lift = hint_pose(t, distance, walking, right, talking, 348, expression=expression)
     pg.draw.ellipse(c.screen, "#48313a", (x - 92 + lift // 2, 636, 184 - lift, 21))
     y = 300 - lift - round(3 * sin(t * 4))
     c.screen.blit(image, image.get_rect(midtop=(x, y)))
