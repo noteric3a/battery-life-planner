@@ -17,6 +17,36 @@ TIP_X = BUBBLE.left - 22
 TEXT_BOX = pg.Rect(351, 648, 810, 55)
 
 
+def guide_pose(guide, t, distance, walking, right, talking):
+    """Use the same footfalls and gestures when a guide visits a board or lesson."""
+    artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t}.get(guide)
+    if artist:
+        return artist.hint_pose(t, distance, walking, right, talking)
+    pose = shark_pose(t, distance * 1.6, walking, right, talking)
+    return pg.transform.scale_by(pose, 2.1), -6
+
+
+def practice_coach(c, guide, prompt, bounds, age, cue_age):
+    """Walk into an open lane and say what to try in the current activity."""
+    progress = 1 if c.reduced_motion else min(1, age / ENTER)
+    distance = round((bounds.centerx + 145) * progress)
+    x = distance - 145
+    talking = not c.reduced_motion and progress == 1 and cue_age < 3
+    image, lift = guide_pose(guide, 0 if c.reduced_motion else age, distance, progress < 1, True, talking)
+    floor = bounds.bottom
+    width = image.get_width() * 2 // 3
+    pg.draw.ellipse(c.screen, DEEP, (x - width // 2, floor - 7, width, 11))
+    c.screen.blit(image, image.get_rect(midbottom=(x, floor - lift)))
+    if progress < 1:
+        return
+    bubble = pg.Rect(bounds.left, bounds.top, bounds.width, 120)
+    for extra, ink in ((4, DEEP), (2, "#d6934c"), (0, "#fff8df")):
+        pg.draw.rect(c.screen, ink, bubble.inflate(2 * extra, 2 * extra), border_radius=12)
+        tail = ((x - 25, bubble.bottom - 4), (x + 18, bubble.bottom + 25 + extra), (x + 19, bubble.bottom - 4))
+        pg.draw.polygon(c.screen, ink, tail)
+    wrap(c, prompt, (bubble.x + 18, bubble.y + 17, bubble.w - 36, bubble.h - 29), 18, INK)
+
+
 class HintVisit:
     """Keep the board or bench visible while a guide speaks."""
 
@@ -128,13 +158,7 @@ class HintVisit:
         talking = (
             not walking and not c.reduced_motion and not self.paused and self.read < self.duration * 0.83
         )
-        artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t}.get(self.guide)
-        if artist:
-            image, lift = artist.hint_pose(t, distance, walking, not exiting, talking)
-        else:
-            pose = shark_pose(t, distance * 1.6, walking, not exiting, talking)
-            image = pg.transform.scale_by(pose, 2.1)
-            lift = -6
+        image, lift = guide_pose(self.guide, t, distance, walking, not exiting, talking)
         width = image.get_width() * 2 // 3
         pg.draw.ellipse(c.screen, "#061420", (x - width // 2, 754, width, 13))
         c.screen.blit(image, image.get_rect(midbottom=(x, 761 - lift)))

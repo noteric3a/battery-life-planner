@@ -50,7 +50,7 @@ class CoveGuideChecks(unittest.TestCase):
         self.game = Campaign(Console(self.screen), temp.name, lambda: None)
         self.game.c.reduced_motion = True
 
-    def assert_guide(self, expected):
+    def assert_guide(self, expected, *, named=True):
         """Check that the visible name belongs only to the expected island guide."""
         # Capture the rendered strings, including centered labels and split names.
         labels = []
@@ -78,7 +78,8 @@ class CoveGuideChecks(unittest.TestCase):
         if self.game.mode == "play" and self.game.indication and expected == BALLERINA:
             self.assertIn(island_dancer.POINT, [call.args[0] for call in dancer.call_args_list])
         # The nameplate must follow the level even if the player browsed another island.
-        self.assertEqual(set(" ".join(labels).split()), set(expected.casefold().split()), self.game.mode)
+        words = set(expected.casefold().split()) if named else set()
+        self.assertEqual(set(" ".join(labels).split()), words, self.game.mode)
 
     def test_map_guide_tracks_the_selected_island(self):
         """Switch islands repeatedly to catch a stale guide on the map."""
@@ -196,7 +197,11 @@ class CoveGuideChecks(unittest.TestCase):
                 g.tell()
                 self.assert_guide(expected)
                 g.teach()
+                self.assert_guide(expected, named=False)
+                g.review_lesson()
                 self.assert_guide(expected)
+                g.story.finish()
+                self.assert_guide(expected, named=False)
                 g.back()
                 g.hint()
                 self.assert_guide(expected)
