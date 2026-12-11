@@ -1382,10 +1382,12 @@ class CampaignChecks(unittest.TestCase):
         """Remove the hovered wire when two routes cross at the pointer."""
         s = self.open_sandbox()
         short = (hole(0, 0, -2), hole(0, 28, -1))
-        other = (hole(0, 0, 0), hole(0, 19, 0))
+        other = (hole(0, 15, -2), hole(0, 15, 9))
         for h in (*short, *other):
             self.click(point(h))
-        crossing = (310, 173)
+        _, bridges = island_board.wire_crossings(tuple(island_board.paths(s).values()))
+        (_, x, y), = bridges
+        crossing = x, y
         self.assertEqual(island_board.wire_at(s, crossing), other)
         self.click(sandbox_library.RUN.center)
         self.assertEqual(s.wire_marker, short)
@@ -2637,7 +2639,7 @@ class CampaignChecks(unittest.TestCase):
         for pin in ("+", "R1", "T1", "A1", "K1", "-"):
             self.click(point(s.pins[pin]))
         before = s.snapshot()
-        for pos, pins in (((405, 188), ("K1", "-")), ((480, 273), ("T1", "A1"))):
+        for pos, pins in (((662, 287), ("K1", "-")), ((482, 312), ("T1", "A1"))):
             wire = normalized_wire(*(s.pins[p] for p in pins))
             beneath = island_board.contact(pos, 0)
             self.assertNotEqual(s.circuit.net(beneath), s.circuit.net(wire[0]))
@@ -2649,8 +2651,8 @@ class CampaignChecks(unittest.TestCase):
             self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
         self.assertEqual(s.snapshot(), before)
         self.click((494, 34))
-        self.click((405, 188))
-        self.assertEqual(s.tips, [island_board.contact((405, 188), 0)])
+        self.click((662, 287))
+        self.assertEqual(s.tips, [island_board.contact((662, 287), 0)])
 
     def test_sandbox_half_adder_counts_buttons_and_reopens_after_replay(self):
         """Check half-adder inputs after replay and restoring the saved design."""
