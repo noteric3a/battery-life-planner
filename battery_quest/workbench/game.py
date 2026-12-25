@@ -148,6 +148,7 @@ class Workbench:
         self.pin_ref = None
         self.pin_map = PinMap()
         self.board_reference_drawn = False
+        self.hint_drawn = False
         self.board_input_covers = ()
         self.library_page = 0
         self.chart = None
@@ -1188,11 +1189,13 @@ class Workbench:
     def draw_view(self):
         """Render the active application view and its overlays."""
         c = self.canvas
+        self.hint_drawn = False
         self.board_input_covers = ()
         if self.view == "editor" and self.logic_visit is not None:
             self.logic_return_notice()
         if self.view == "island":
             self.board_reference_drawn = False
+            self.hint_drawn = self.campaign.hint_visit is not None and not self.campaign.travel
             self.campaign.draw(self.workspace.under_panel if self.workspace else None)
             if self.campaign.mode == "map" and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
@@ -1419,15 +1422,19 @@ class Workbench:
             return "practice"
 
     def skip_hint_exit(self, event):
-        """Expose live hit areas before replaying a deliberate action during the exit walk."""
+        """Keep Escape with the visit until the board is drawn and restore live hit areas."""
         if self.view != "island" or self.quit_open or self.settings_open:
             return False
         visit = self.campaign.hint_visit
-        if visit is None or not visit.interrupts_exit(event):
+        if visit is None:
+            return self.hint_drawn and event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE
+        if not visit.interrupts_exit(event):
             return False
         consume = visit.consumes_exit_input(event)
         self.campaign.close_hint()
+        hint_drawn = self.hint_drawn
         self.draw()  # Restore the probe or wire cursor and the current window coordinates.
+        self.hint_drawn = hint_drawn  # This refresh updates hit areas before the next visible frame.
         if visit.close_click:
             pos, since = visit.close_click
             self.dismiss_press = pos, since, self.active_dialog()
