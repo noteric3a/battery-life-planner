@@ -929,6 +929,8 @@ class Sandbox(BoardEditor):
     def event(self, event):
         """Dispatch sandbox input and autosave changes after actionable events."""
         if event.type == pg.KEYDOWN:
+            if event.key == pg.K_ESCAPE and self.mode == "play" and self.drawn_mode == "flow":
+                return  # The last painted replay still owns Escape until the board draws.
             if self.switch_press is not None and (event.key in INPUT_KEYS or event.key == pg.K_t):
                 return
             # Let navigation set the first highlight. The choice must be drawn before it can change the build.

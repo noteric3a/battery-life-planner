@@ -67,6 +67,43 @@ class SandboxControls(unittest.TestCase):
             self.assertEqual(s.circuit.disabled, {"O1"})
             s.replace_board()
 
+    def test_stopped_replay_keeps_escape_until_the_board_draws(self):
+        s = self.s
+        for steady in (False, True):
+            s.c.reduced_motion = steady
+            for mouse in (False, True):
+                for probing in (False, True):
+                    with self.subTest(steady=steady, mouse=mouse, probing=probing):
+                        s.replace_board()
+                        self.key(pg.K_n)
+                        if not probing:
+                            self.key(pg.K_m)
+                        probes = s.tips, s.manual_reading
+                        self.assertEqual(bool(s.tips), probing)
+                        before = s.snapshot(), s.past.copy(), s.future.copy(), s.path.read_bytes()
+                        self.app.draw()
+                        self.key(pg.K_KP_ENTER)
+                        self.app.draw()
+                        self.assertEqual((s.mode, s.drawn_mode), ("flow", "flow"))
+                        if mouse:
+                            self.player.press_before_redraw((65, 34))
+                        else:
+                            self.key(pg.K_ESCAPE)
+                        self.assertEqual((s.mode, s.drawn_mode), ("play", "flow"))
+                        for _ in range(2):
+                            self.key(pg.K_ESCAPE)
+                        self.assertEqual(self.app.campaign.mode, "sandbox")
+                        self.assertEqual((s.tips, s.manual_reading), probes)
+                        self.assertEqual((s.snapshot(), s.past, s.future, s.path.read_bytes()), before)
+                        self.key(pg.K_KP_ENTER)
+                        self.assertEqual((s.mode, s.tips, s.manual_reading), ("flow", *probes))
+                        self.key(pg.K_ESCAPE)
+                        self.app.draw()
+                        self.assertEqual((s.mode, s.drawn_mode), ("play", "play"))
+                        if probing:
+                            self.key(pg.K_ESCAPE)
+                            self.assertEqual((s.tips, s.manual_reading), (None, None))
+
     def test_lifting_a_probe_labels_the_existing_voltage_as_the_last_reading(self):
         self.key(pg.K_n)
         with patch.object(sandbox_meter, "center", wraps=sandbox_meter.center) as settled:
