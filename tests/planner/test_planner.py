@@ -237,6 +237,7 @@ class GameControls(unittest.TestCase):
 
         from battery_quest.common.console import font
         from battery_quest.workbench.game import TEST_SECONDS, Workbench
+        from battery_quest.workbench.setup_art import action_rect
 
         pg.init()
         font.cache_clear()
@@ -322,9 +323,8 @@ class GameControls(unittest.TestCase):
             picker.kill()
             app.event(pg.event.Event(gui.UI_FILE_DIALOG_PATH_PICKED, ui_element=picker,
                                      text=str(ROOT / "examples/sensor-node.net")))
-            confirm = app.dialogs.window
-            confirm.kill()
-            app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=confirm))
+            self.assertEqual(app.dialogs.panel.kind, "import")
+            click(*action_rect("import", "danger").center)
             self.assertEqual(list(app.board), ["U1", "U2", "D1"])
             click(496, 131)
             self.assertTrue((output / "breadboard.json").is_file())
