@@ -287,6 +287,7 @@ class MeterBay:
         self.reviewing = self.scope_cursor = self.scope_anchor = None
         self.game.world = 3
         self.game.mode = "bay"
+        self.game.drawn_mode = None  # A ferry can land without rendering an intermediate screen.
         if n == self.number and not restart:
             if self.screen == "win":
                 # Repeat the last reading with the same probes and instrument.
@@ -617,7 +618,8 @@ class MeterBay:
                 s.message = ""
             return
         if key in ENTER_KEYS:
-            press(LOG_READING, self.next_action()[1])
+            if self.game.drawn_mode == "bay":
+                press(LOG_READING, self.next_action()[1])
             return
         shown = self.displayed
         if key == pg.K_r and comparison(shown, shown.read()):

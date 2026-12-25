@@ -321,6 +321,9 @@ class LevelEntry:
 
     def close(self):
         """Release the overlay without leaving any clickable regions underneath it."""
+        if self.world == 3 and self.elapsed is not None and self.game.mode == "bay":
+            # The last frame can still show the preview over the new bench.
+            self.game.drawn_mode = None
         self.game.entry = None
         self.game.c.targets.clear()
 
