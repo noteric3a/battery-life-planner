@@ -564,6 +564,53 @@ class LauncherChecks(unittest.TestCase):
         press(HOME_CARDS[0].center)
         self.assertEqual((app.view, app.campaign.mode), ("island", "map"))
 
+    def test_home_and_campaign_waves_show_the_playable_destination_on_the_first_frame(self):
+        tutorial = pg.Rect(970, 620, 287, 48)
+
+        def press(point):
+            for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                app.event(pg.event.Event(kind, pos=point, button=1))
+
+        def check_first_frame(area, reduced):
+            wipe.draw(app, .022)
+            actual = self.screen.subsurface(area).copy()
+            first_frame = self.screen.copy()
+            app.draw()
+            expected = self.screen.subsurface(area).copy()
+            if reduced:
+                self.assertIsNone(wipe.outgoing)
+            else:
+                self.assertEqual(wipe.outgoing.get_alpha(), 64)
+                tint = pg.Surface(area.size, depth=32)
+                tint.fill("#102a40")
+                tint.set_alpha(64)
+                expected.blit(tint, (0, 0))
+            self.assertEqual(pg.image.tobytes(actual, "RGB"), pg.image.tobytes(expected, "RGB"))
+            self.screen.blit(first_frame, (0, 0))
+
+        for reduced in (False, True):
+            with self.subTest(reduced=reduced):
+                app = self.workbench()
+                app.settings.update(confirm_entry=True, reduced_motion=reduced)
+                app.canvas.reduced_motion = reduced
+                wipe = app.transition = SceneTransition()
+                wipe.draw(app, 0)
+                press(HOME_CARDS[0].center)
+                check_first_frame(tutorial, reduced)
+                press(tutorial.center)
+                game = app.campaign
+                self.assertTrue(game.entry)
+                self.assertEqual(game.focus, 0)
+
+                app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+                wipe.draw(app, DURATION)
+                self.assertIsNone(game.entry)
+                press((1196, 34))
+                check_first_frame(HOME_CARDS[1], reduced)
+                press(HOME_CARDS[1].center)
+                self.assertEqual(app.view, "editor")
+                self.assertFalse(app.board or game.best or game.drafts.boards)
+
     def test_leaving_an_edited_sandbox_wipes_after_confirmation(self):
         """Keep the editor through a failed save or cancel, then reveal the destination."""
         for from_map in (False, True):
