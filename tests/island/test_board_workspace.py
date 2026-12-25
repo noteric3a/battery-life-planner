@@ -1535,6 +1535,48 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(g.mode, "win")
         self.assertEqual(g.best[4], 3)
 
+    def test_comet_trial_points_to_a_lit_remote_comet_only_for_the_current_observation(self):
+        g = self.g
+        g.begin(46)
+        self.frame()
+        button = next(i for i, part in enumerate(g.level.modules) if "A" in part.pins)
+        self.click(ui.PARTS.center)
+        self.use(board.card(g, button).center)
+        self.use(board.block(next(board.suggested_positions(g.level.modules[button], 0))).center)
+        self.use(board_pages.ADD.center)
+        self.click(ui.QUICK.center)
+        for wire in build(g.pins, "A D0 X2, Q0 X1, X L, K R2, - R1", alternate=True):
+            for h in wire:
+                if h[1] != g.page:
+                    self.use((board_pages.NEXT if h[1] > g.page else board_pages.PREVIOUS).center)
+                self.use(board.point(h))
+        if g.page:
+            self.use(board_pages.PREVIOUS.center)
+        self.assertEqual(g.pins["L"][1], 1)
+        self.assertFalse(g.circuit.error or g.is_lit("L"))
+        self.assertNotIn("lit on B", g.trial[1])
+        self.key(pg.K_1, delay=.016)
+        self.assertTrue(g.is_lit("L"))
+        self.assertEqual(g.trial[1], "Comet lit on B2. Use > [PgDn] to see it. Tick saves 1.")
+        trial = g.trial[0]
+        before = g.wires.copy(), g.bits.copy(), g.stage, g.past.copy(), g.hints
+        self.use(board_pages.NEXT.center, delay=.016)
+        self.assertEqual((g.page, g.trial[0]), (1, trial))
+        self.assertIn("The comet is lit. Tick to save 1", g.trial[1])
+        self.assertEqual((g.wires, g.bits, g.stage, g.past, g.hints), before)
+        self.use(board_pages.PREVIOUS.center)
+
+        data = next(wire for wire in g.wires if strip(g.pins["D0"]) in map(strip, wire))
+        g.remove(data)
+        self.assertTrue(g.circuit.error and g.is_lit("L"))
+        self.assertNotIn("lit on B", g.trial[1])
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+        self.key(pg.K_1)
+        self.assertTrue(g.is_lit("L"))
+        self.assertNotIn("lit on B", g.trial[1])
+
     def test_duet_wide_header_names_only_lit_lamps_on_other_boards(self):
         g = self.g
         g.begin(43)
