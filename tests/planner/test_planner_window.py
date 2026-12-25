@@ -1971,6 +1971,38 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.assertEqual((a.design(), b.camera.zoom, b.camera.crop, b.page), start)
         self.assertFalse(a.edits.past)
 
+    def test_cancel_refitted_branch_blocks_old_board_clicks_until_editor_draws(self):
+        a = self.app
+        b = self.branch_parts()
+        page = b.layout.add_board()
+        b.layout.positions["P3"] = (page, 8, 2)
+        b.refresh()
+        b.zoom(3, b.camera.screen(b.rect("P1").center))
+        self.draw()
+        before = deepcopy(a.design())
+        saved = b.camera.crop.copy()
+        ends = (hole(0, 5, 3), hole(0, 6, 3))
+        positions = [self.point(end) for end in ends]
+        pair = self.preview_series()
+        self.key(pg.K_TAB)
+        self.assertEqual(pair.target, "P3")
+        self.assertNotEqual(b.camera.crop, saved)
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        self.assertIsNone(a.edits.join_mode)
+        self.assertEqual(b.camera.crop, saved)
+        for pos in positions:
+            self.move(pos)
+            self.send(pg.MOUSEBUTTONDOWN, button=1, pos=pos)
+            self.send(pg.MOUSEBUTTONUP, button=1, pos=pos)
+            self.assertIsNone(b.pending)
+        self.assertEqual(a.design(), before)
+        self.draw()
+        self.click(positions[0])
+        self.assertEqual(b.pending, ends[0])
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(a.design(), before)
+        self.assertFalse(a.edits.past)
+
     def test_series_branch_mouse_click_transfers_the_return_and_undo_restores_it(self):
         a = self.app
         b = self.branch_parts()
