@@ -1135,6 +1135,39 @@ class PlannerWindowChecks(PlannerWindowFixture):
             self.draw()
             self.assertIsNone(app.canvas.press_point)
 
+    def test_delete_toolbar_explains_empty_selection_and_recovers_when_a_part_is_selected(self):
+        app = self.app
+        app.pico_example()
+        self.draw()
+        self.key(pg.K_F2)
+        b = app.bench
+        b.select([])
+        app.planner.library.index = None
+        delete = window.ui.edit_rect(2)
+        self.move(delete.center)
+        self.draw()
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        self.click(delete.center)
+        self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+        self.assertEqual(app.notice, "Select a part or wire to delete.")
+        with patch.object(app.canvas, "button", wraps=app.canvas.button) as buttons:
+            with patch.object(app.canvas, "text", wraps=app.canvas.text) as captions:
+                self.key(pg.K_DELETE, dt=.035)
+        control, = [call for call in buttons.call_args_list if call.args[0] == delete]
+        self.assertTrue(control.kwargs["muted"])
+        cue, = [call for call in captions.call_args_list if call.args[0] == "Select a part or wire"]
+        self.assertLess(cue.args[2], delete.top)
+        self.assertTrue(delete.collidepoint(app.canvas.press_point))
+        self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+        self.click(b.camera.screen(b.rect("P2").center))
+        with patch.object(app.canvas, "button", wraps=app.canvas.button) as buttons:
+            self.draw()
+        control, = [call for call in buttons.call_args_list if call.args[0] == delete]
+        self.assertFalse(control.kwargs["muted"])
+        self.key(pg.K_DELETE, dt=.035)
+        self.assertNotIn("P2", app.board)
+        self.assertEqual(len(app.edits.past), depth + 1)
+
     def test_search_and_retry_occupied_part_then_drag_to_second_board(self):
         app, b = self.app, self.app.bench
         self.key(pg.K_f, pg.KMOD_CTRL)
