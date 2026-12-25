@@ -1,6 +1,7 @@
 """Reversible breadboard edits, selection commands and local clipboard."""
 
 from copy import deepcopy
+from dataclasses import dataclass
 
 from battery_quest.common.branches import DISCRETE
 from battery_quest.common.wiring import (
@@ -17,6 +18,15 @@ from battery_quest.workbench.join_preview import JoinPreview
 from battery_quest.workbench.part_clipboard import PartClipboard
 from battery_quest.workbench.save_status import ProjectResult
 from battery_quest.workbench.swap_preview import SwapPreview
+
+
+@dataclass(frozen=True)
+class MoveViews:
+    """Keep both views of a cross-board part move through Undo and Redo."""
+
+    ref: str
+    view: tuple
+    reverse_view: tuple
 
 
 class Edits:
@@ -47,19 +57,32 @@ class Edits:
         """Get the current workbench view for selection and layout updates."""
         return self.app.bench
 
-    def snapshot(self, track_view=False):
+    def snapshot(self, track_view=False, *, move=None):
         """Copy the design, supply, target and view state for later restoration."""
         camera = self.bench.camera
-        view = (camera.crop, camera.zoom) if track_view else None
+        if move:
+            page, view = move.view
+            refs = {move.ref}
+        else:
+            page, refs = self.bench.page, self.bench.refs()
+            view = (camera.crop, camera.zoom) if track_view else None
         return deepcopy(
-            (self.board, self.app.supply, self.app.target, self.bench.page, self.bench.refs(), view)
+            (self.board, self.app.supply, self.app.target, page, refs, view, move)
         )
 
-    def checkpoint(self, *, track_view=False):
+    def checkpoint(self, *, track_view=False, move=None):
         """Save the pre-edit state and invalidate the previous redo path."""
-        self.past.append(self.snapshot(track_view))
+        self.past.append(self.snapshot(track_view, move=move))
         self.future.clear()
         self.app.error = ""
+
+    def checkpoint_move(self, destination):
+        """Save the pre-lift and just-placed views of the selected part."""
+        b = self.bench
+        placement = b.placement
+        origin = placement.original_page, placement.origin_view(b)
+        landing = destination, (b.camera.crop, b.camera.zoom)
+        self.checkpoint(move=MoveViews(placement.ref, origin, landing))
 
     @property
     def pending(self):
@@ -110,8 +133,9 @@ class Edits:
             if not warning:
                 app.notice = "No more edits to restore."
             return
-        board, supply, target, page, refs, view = src.pop()
-        dest.append(self.snapshot(track_view=view is not None))
+        board, supply, target, page, refs, view, move = src.pop()
+        reverse = MoveViews(move.ref, move.reverse_view, move.view) if move else None
+        dest.append(self.snapshot(track_view=view is not None, move=reverse))
         action = "Redo" if redo else "Undo"
         self.history_result = self.load_history_result(board, action)
         notice = self.history_result.message if self.history_result else f"{action} complete."
@@ -131,7 +155,7 @@ class Edits:
             self.bench.ink = previous.ink
             self.bench.move_pointer((-100, -100) if view else previous.pointer)
             self.bench.cursor = previous.cursor
-            self.bench.cursor.validate(self.bench)
+            self.bench.cursor.validate(self.bench, keep_in_view=move is not None)
         elif refs:
             area = self.bench.rect(next(iter(sorted(refs))))
             self.bench.camera.move(

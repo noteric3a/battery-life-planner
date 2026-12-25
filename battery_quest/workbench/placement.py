@@ -1,5 +1,6 @@
 """A reversible part preview. Keep the design and its jumper ends intact until Drop."""
 
+from copy import copy
 from functools import partial
 
 import pygame as pg
@@ -58,6 +59,7 @@ class Placement:
 
     def reset(self):
         self.ref = self.spot = self.before = self.original_page = None
+        self.original_panel = self.original_area = None
         self.turns = 0
         self.shown = None
         self.changed = -1
@@ -70,8 +72,11 @@ class Placement:
     def start(self, b, name, ref=None, *, keyboard=True):
         self.reset()
         self.ref = ref
-        self.before = b.camera.crop.copy()
+        self.before = b.camera.crop.copy(), b.camera.zoom
         self.original_page = b.page
+        panel = b.panels.get(b.page)
+        self.original_panel = panel.topleft if panel is not None else None
+        self.original_area = b.area
         self.turns = b.layout.turns.get(ref, 0)
         self.keyboard = keyboard
         b.cursor.clear()
@@ -87,6 +92,21 @@ class Placement:
     def move_part(self, b, ref):
         self.start(b, b.board[ref].label, ref)
         b.app.planner.dock(b.app, False)
+
+    def origin_view(self, b):
+        """Locate the pre-lift view after boards have changed their grid positions."""
+        crop, zoom = self.before
+        area = b.area
+        if area != self.original_area and crop.contains(self.original_area):
+            camera = copy(b.camera)
+            camera.crop = crop.copy()
+            camera.fit(area, area.center)
+            return camera.crop, camera.zoom
+        panel = b.panels.get(self.original_page)
+        if panel is not None and self.original_panel is not None:
+            x, y = self.original_panel
+            crop = crop.move(panel.x - x, panel.y - y)
+        return crop, zoom
 
     def art(self, b):
         return art_of(b.board[self.ref]) if self.ref else b.app.catalog[b.armed].art
