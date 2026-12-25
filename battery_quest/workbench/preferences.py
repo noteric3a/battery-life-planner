@@ -100,6 +100,7 @@ def draw(app, gear=GEAR):
         c.pointer_override = app.settings_pointer
         panel, keys = choices(app, gear)
         phase = c.menu.panel(c, "settings", panel, MINT, (5, 12, 21, 160))
+        app.settings_covers = (panel, *c.menu.visible["settings"].corner_covers(1 - phase))
         c.targets.clear()
         c.box(panel, PANEL, LINE)
         title = "Campaign settings" if campaign and app.settings_scene is None else "Settings"

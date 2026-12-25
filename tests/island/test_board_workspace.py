@@ -1939,6 +1939,71 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertFalse(self.ui.panels)
         self.assertEqual(before, (g.snapshot(), g.start, g.view.crop, g.drafts.path.read_bytes()))
 
+    def test_closed_settings_cover_keeps_aim_and_the_held_wire_until_redraw(self):
+        self.begin(3)
+        g, app, w = self.g, self.app, self.ui
+        start, aimed = hole(0, 18, 2), hole(0, 25, 3)
+        covered = tuple(w.project(board.point(h)) for h in (aimed, hole(0, 27, 4)))
+        exposed = hole(0, 20, 8)
+        for dismiss_with_mouse in (True, False):
+            with self.subTest(dismiss_with_mouse=dismiss_with_mouse):
+                target = aimed if dismiss_with_mouse else exposed
+                self.use(board.point(start))
+                self.move(w.project(board.point(target)))
+                self.key(pg.K_w)
+                self.assertEqual((g.start, w.contacts.target), (start, target))
+                before = g.snapshot(), len(g.past), g.view.crop.copy(), g.drafts.path.read_bytes()
+                self.key(pg.K_F10)
+                self.key(pg.K_SPACE)
+                self.assertEqual(g.c.reduced_motion, dismiss_with_mouse)
+                if dismiss_with_mouse:
+                    self.press((1187, 140))
+                    self.release((1187, 140))
+                else:
+                    self.player.meter_key(pg.K_ESCAPE)
+                self.assertFalse(app.settings_open)
+                for pos in covered:
+                    self.press(pos)
+                    self.release(pos)
+                if dismiss_with_mouse:
+                    self.player.meter_key(pg.K_KP_ENTER)
+                self.assertEqual((g.start, w.contacts.target), (start, target))
+                self.assertEqual((g.snapshot(), len(g.past), g.view.crop, g.drafts.path.read_bytes()), before)
+
+                if dismiss_with_mouse:
+                    self.frame(.018)
+                self.player.meter_key(pg.K_RETURN)
+                self.assertIn(normalized_wire(start, target), g.wires)
+                self.assertEqual((g.start, len(g.past)), (None, before[1] + 1))
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+
+    def test_settings_return_keeps_the_old_board_inert_after_a_queued_page_turn(self):
+        self.begin(3)
+        g, app, w = self.g, self.app, self.ui
+        self.use(board_pages.ADD.center)
+        self.use(board_pages.PREVIOUS.center)
+        source, visible, destination = hole(0, 18, 2), hole(0, 12, 8), hole(1, 12, 8)
+        self.use(board.point(source))
+        self.assertEqual((g.page, g.start), (0, source))
+        wires, depth = g.wires.copy(), len(g.past)
+        point, turn = w.project(board.point(visible)), w.project(board_pages.NEXT.center)
+        self.press(turn)
+        self.release(turn)
+        self.player.meter_key(pg.K_F10)
+        self.frame(.25)
+        self.assertTrue(app.settings_open)
+        self.assertEqual(g.page, 1)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.press(point)
+        self.release(point)
+        self.assertEqual((g.wires, g.start, len(g.past)), (wires, source, depth))
+
+        self.frame(.018)
+        self.press(point)
+        self.release(point)
+        self.assertIn(normalized_wire(source, destination), g.wires)
+        self.assertEqual(len(g.past), depth + 1)
+
     def test_cancel_new_build_cannot_connect_a_wire_under_the_button(self):
         self.g.open_logic_board()
         self.frame()
