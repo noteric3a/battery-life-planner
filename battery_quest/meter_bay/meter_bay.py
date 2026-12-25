@@ -372,7 +372,7 @@ class MeterBay:
             if step not in MOVE_TIP:
                 return
             suspect = s.red if step == "red" else s.black
-        elif s.mode == "Scope" and s.net(s.black) != s.net("-"):
+        elif s.scope_ground_misplaced:
             suspect = s.black
         else:
             suspect = s.black if s.net(s.red) == s.net(s.task.pair[0]) else s.red
@@ -1145,7 +1145,7 @@ class MeterBay:
             text, color = s.message, SUN
             focus = MOVE_TIP[s.moving] if s.moving else SCOPE_FREEZE
             self.motion.recover(c, focus)
-        elif focus == SWAP_TIPS and s.scope_reversed and s.checked_pair:
+        elif s.checked_pair and s.scope_ground_misplaced and focus in (SWAP_TIPS, MOVE_TIP["black"]):
             self.motion.recover(c, focus)
         elif (s.mode == "mA" and not s.powered and reading and reading.error
               and s.message.startswith(reading.error)
@@ -1197,6 +1197,8 @@ class MeterBay:
             return METER_CONTROLS[action]
         if s.scope_reversed:
             return SWAP_TIPS
+        if s.scope_ground_misplaced:
+            return MOVE_TIP["black"]
         if action := s.current_step():
             return METER_CONTROLS[action]
         if s.checked_pair and not s.matches(s.task.pair):
