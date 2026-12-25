@@ -25,6 +25,8 @@ from battery_quest.sandbox.sandbox_meter import draw_meter
 from battery_quest.sandbox.sandbox_sheets import Datasheet, draw_sheet, practice_key
 
 TRY_NOT = pg.Rect(505, 90, 174, 41)
+CHOOSERS = ("examples", "recent", "truth")
+CONFIRM_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
 
 # Editable examples use the same contacts and parts as a hand-built board.
 EXAMPLES = {
@@ -143,6 +145,7 @@ class Sandbox(BoardEditor):
         self.recent_path = path.with_name("sandbox-recent.json")
         self.example_index = 0
         self.panel_error = ""
+        self.chooser_drawn = False
         self.past, self.future = [], []
         self.last_pair = ()
         self.reset_tools()
@@ -387,8 +390,7 @@ class Sandbox(BoardEditor):
         if "S1" in self.pins:
             self.live_inputs += str(int(not self.switch_open))
         self.truth_index = next(i for i, row in enumerate(samples) if row.inputs == self.live_inputs)
-        self.mode = "truth"
-        self.c.targets.clear()
+        self.open_panel("truth")
 
     @property
     def row_page(self):
@@ -408,7 +410,7 @@ class Sandbox(BoardEditor):
 
     def table_key(self, key):
         """Move through the sweep. Only Enter commits a row to the real board."""
-        if key in (pg.K_RETURN, pg.K_KP_ENTER):
+        if key in CONFIRM_KEYS:
             self.apply_sample(self.samples[self.truth_index])
         elif key in (pg.K_LEFT, pg.K_RIGHT):
             self.turn_outputs(1 if key == pg.K_RIGHT else -1)
@@ -901,6 +903,7 @@ class Sandbox(BoardEditor):
             self.controls()
             return
         self.mode = mode
+        self.chooser_drawn = False
         if mode == "examples":
             self.example_index = 0
         self.c.targets.clear()
@@ -925,9 +928,15 @@ class Sandbox(BoardEditor):
 
     def event(self, event):
         """Dispatch sandbox input and autosave changes after actionable events."""
-        if (event.type == pg.KEYDOWN and self.switch_press is not None
-                and (event.key in INPUT_KEYS or event.key == pg.K_t)):
-            return
+        if event.type == pg.KEYDOWN:
+            if self.switch_press is not None and (event.key in INPUT_KEYS or event.key == pg.K_t):
+                return
+            # Let navigation set the first highlight. The choice must be drawn before it can change the build.
+            if not self.chooser_drawn and (
+                (self.mode in CHOOSERS and event.key in CONFIRM_KEYS)
+                or (self.mode == "recent" and event.key == pg.K_s)
+            ):
+                return
         if not self.accept_event(event):
             return
         if event.type == pg.MOUSEMOTION:
@@ -945,7 +954,7 @@ class Sandbox(BoardEditor):
                 if event.key in (pg.K_UP, pg.K_DOWN):
                     step = 1 if event.key == pg.K_DOWN else -1
                     self.example_index = (self.example_index + step) % len(EXAMPLES)
-                elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
+                elif event.key in CONFIRM_KEYS:
                     self.replace_board(tuple(EXAMPLES)[self.example_index])
             elif (self.mode == "play" and plain and self.meter_keys_available
                   and self.moving_tip is None and event.key in (pg.K_b, pg.K_e)):
@@ -993,6 +1002,7 @@ class Sandbox(BoardEditor):
     def draw(self, before_panel=None):
         """Render the sandbox and any active playback, reference or build panel."""
         self.drawn_mode = self.mode
+        self.chooser_drawn = self.mode in CHOOSERS
         c = self.c
         if self.mode == "sheet":
             draw_sheet(self)
