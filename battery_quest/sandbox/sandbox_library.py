@@ -5,6 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
+from battery_quest.common.menu_motion import ease
 from battery_quest.common.part_tiles import part_tile, pause_mark, placed_tick
 from battery_quest.island import island_board as board
 from battery_quest.island import switch_control
@@ -551,6 +552,7 @@ def draw_truth_table(g):
         center(c, "Red − Black", (1015, top + 142), 15, WHITE)
     for i, row in enumerate(rows):
         rect = pg.Rect(194, top + 159 + i * pitch, 892, pitch - 2)
+        index = g.row_page * TRUTH_ROWS + i
         y = rect.centery
         active = row.inputs == g.live_inputs
         c.box(rect, "#155756" if active else TILE if i % 2 else "#163c54")
@@ -558,14 +560,20 @@ def draw_truth_table(g):
             c.text("Live", 201, y - 9, 14, MINT)
         elif g.circuit.held_enable and row.inputs == g.circuit.held_enable.row:
             c.text("Enable", 201, y - 9, 14, MINT)
-        if g.truth_index == g.row_page * TRUTH_ROWS + i:
+        if g.truth_index == index:
             pg.draw.rect(c.screen, RED if row.short else GOLD, rect, 2)
             mark = round(c.menu.slide(c, "truth-row", y))
             c.box((181, mark - 10, 6, 20), RED if row.short else GOLD)
-        elif rect.collidepoint(g.pointer) and not row.short:
-            pg.draw.rect(c.screen, WHITE, rect, 1)
-        if not row.short:
-            c.targets.append((rect, partial(g.apply_sample, row)))
+            if row.short and g.short_attempt_at is not None and not c.reduced_motion:
+                remaining = 1 - ease(c.animation_time - g.short_attempt_at, .22)
+                if remaining:
+                    offset = 4 + round(22 * (1 - remaining))
+                    width = 2 + round(13 * remaining)
+                    c.box((rect.left + offset, y - 3, width, 6), RED)
+                    c.box((rect.right - offset - width, y - 3, width, 6), RED)
+        elif rect.collidepoint(g.pointer):
+            pg.draw.rect(c.screen, RED if row.short else WHITE, rect, 1)
+        c.targets.append((rect, partial(g.apply_sample, index)))
         for x, value in zip(buttons, row.inputs, strict=True):
             center(c, value, (x, y), 17, SUN if value == "1" else MUTED)
         if row.short:
@@ -599,8 +607,12 @@ def draw_truth_table(g):
         for pin, name in visible if name != "LED" for row in rows if not row.short
     )
     current = g.samples[g.truth_index]
+    note_color = FOAM
     if current.short:
         note = "This setting would join the supplies. It cannot be applied."
+        if g.short_attempt_at is not None:
+            note = "Short blocked. This setting would join the supplies."
+            note_color = RED
     elif current.unprotected:
         note = "Add a series resistor at " + min(current.unprotected) + " to protect the LED."
     elif g.circuit.held_enable and current.inputs == g.circuit.held_enable.row:
@@ -623,7 +635,7 @@ def draw_truth_table(g):
     else:
         note = "Logic outputs use 0 for low and 1 for high." if any(m.op for m in g.level.modules) else ""
     row_pages = (len(g.samples) + TRUTH_ROWS - 1) // TRUTH_ROWS
-    wrap(c, note, (195, y - 18, 397 if row_pages > 1 else 625, 43), 15, FOAM, 2)
+    wrap(c, note, (195, y - 18, 397 if row_pages > 1 else 625, 43), 15, note_color, 2)
     if row_pages > 1:
         center(c, f"Rows {g.row_page + 1} / {row_pages}", (703, y), 15, WHITE)
         for x, step, label in ((604, -1, "<"), (755, 1, ">")):
