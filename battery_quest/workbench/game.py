@@ -621,8 +621,16 @@ class Workbench:
             "Clear board",
         )
 
+    @property
+    def edit_in_progress(self):
+        """Tell the editor when testing would interrupt a build gesture."""
+        return self.edits.pending or self.edits.join_mode is not None or self.edits.box_mode
+
     def start_test(self, *, keep_progress=False):
         """Validate the wiring and prepare runtime playback for the chosen pack."""
+        if self.planner and self.view == "editor" and self.edit_in_progress:
+            self.notice = "Finish the current edit or press Esc first."
+            return
         self.bench.cancel()
         try:
             results = simulate(self.board, self.supply, self.target, strict=True)
@@ -937,7 +945,8 @@ class Workbench:
         if self.bench.panels:
             c.text(status, 587, 601, 14, GOLD)
             c.button((807, 595, 153, 27), "Run test [T]" if self.planner else "Run test   >",
-                     self.start_test, MINT, INK, picture="bolt")
+                     self.start_test, MINT, INK, picture="bolt",
+                     muted=bool(self.planner and self.edit_in_progress))
         info_button(c, (326, 609), self.dialogs.battery_help)
         ui.board_tools(self)
         ui.edit_toolbar(self)

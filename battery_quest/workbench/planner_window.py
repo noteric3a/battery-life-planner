@@ -201,7 +201,7 @@ class PlannerWindow:
                     and not mod & (pg.KMOD_CTRL | pg.KMOD_SHIFT | pg.KMOD_ALT | pg.KMOD_GUI)):
                 if getattr(event, "repeat", False) or self.busy(bench):
                     return True
-                if app.edits.pending or app.edits.join_mode or app.edits.box_mode:
+                if app.edit_in_progress:
                     app.notice = "Finish the current edit or press Esc first."
                     return True
                 command = {pg.K_g: app.start_wiring_guide, pg.K_t: app.start_test, pg.K_i: app.review_current}[event.key]
@@ -489,7 +489,7 @@ class PlannerWindow:
                 c.button(EDIT, "Edit", lambda: self.actions(app), picture="tools")
             if pinout:
                 c.button(PINOUT, "Pins", lambda: app.inspect(pinout), picture="aim")
-        c.button(TEST, "Run test", app.start_test, MINT, INK, picture="bolt")
+        c.button(TEST, "Run test", app.start_test, MINT, INK, picture="bolt", muted=app.edit_in_progress)
 
     def clipboard(self, app):
         """Keep Paste beside the copied sprites, below the playable board."""
