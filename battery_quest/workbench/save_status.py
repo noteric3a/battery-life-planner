@@ -13,19 +13,26 @@ from battery_quest.workbench.preferences import MODIFIERS
 
 @dataclass
 class ProjectResult:
-    """Give a file operation a turn in the footer, even with library focus."""
+    """Give a project action a turn in the footer, even with library focus."""
 
     label: str
     message: str
     picture: str
     failed: bool
     start: float
+    compact: str = ""
 
     def visible(self, app):
         return (app.view == "editor" and self.message == app.notice
                 and app.canvas.animation_time - self.start < (5 if self.failed else 3)
                 and not (app.pin_ref or app.edits.menu or app.lesson or app.dialogs.open
                          or app.edits.join_mode or app.edits.swap or app.planner and app.planner.drawer))
+
+    def message_for(self, width):
+        """Use setting names when the exact history values cannot fit."""
+        if self.compact and font(15).size(self.message)[0] > width:
+            return self.compact
+        return self.message
 
     def draw(self, c, width):
         color = RED if self.failed else MINT
@@ -35,7 +42,8 @@ class ProjectResult:
         badge = icon(self.picture)
         c.screen.blit(badge, badge.get_rect(center=(40, 756 - round(7 * (1 - phase)))))
         c.text(self.label, 60, 749, 14, color, True)
-        c.text(self.message[:256], 205, 747, 15, WHITE, width=area.right - 219)
+        message_width = area.right - 219
+        c.text(self.message_for(message_width)[:256], 205, 747, 15, WHITE, width=message_width)
         if phase < 1:
             c.box((area.x + round((area.w - 21) * phase), area.bottom - 4, 21, 3), WHITE)
 

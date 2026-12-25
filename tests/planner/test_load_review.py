@@ -1,6 +1,7 @@
 """Make a physical change only after reviewing the exact mounted circuit."""
 
 from copy import deepcopy
+from unittest.mock import patch
 
 from battery_quest.common.wiring import hole, pin_end, normalized_wire
 from tests.planner.test_planner_window import PlannerWindowFixture, pg
@@ -83,6 +84,45 @@ class LoadReviewChecks(PlannerWindowFixture):
         self.assertEqual((a.bench.camera.crop, a.bench.camera.zoom), (crop, 3.5))
         self.key(pg.K_y, pg.KMOD_CTRL)
         self.assertEqual(a.design(), applied)
+
+    def test_history_footer_names_which_current_returned_to_the_powered_load(self):
+        a = self.app
+        a.bench.fit_all()
+        a.bench.select(["P1"])
+        self.draw()
+        for current in (24, 36, 48):
+            form = self.edit()
+            field = form.fields["Active current (mA)"]
+            self.click(field.get_abs_rect().center)
+            self.key(pg.K_a, pg.KMOD_CTRL)
+            self.send(pg.TEXTINPUT, text=str(current))
+            self.key(pg.K_RETURN, pg.KMOD_CTRL)
+            self.assertEqual(a.board["P1"].profile.active_ma, current)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.key(pg.K_F2)
+        focused_card = a.planner.library.index
+        self.assertIsNotNone(focused_card)
+        for key, value, direction in ((pg.K_z, 24, "Undo"), (pg.K_y, 36, "Redo")):
+            with patch.object(a.canvas, "text", wraps=a.canvas.text) as labels:
+                self.key(key, pg.KMOD_CTRL)
+            drawn = {call.args[0] for call in labels.call_args_list}
+            self.assertTrue({direction, f"P1 · {value} mA active"} <= drawn)
+            self.assertEqual(a.planner.library.index, focused_card)
+            self.assertEqual(a.board["P1"].profile.active_ma, value)
+            self.assertTrue(a.bench.nets.power_led_on("P2"))
+            self.assertTrue(a.edits.past and a.edits.future)
+        with patch("battery_quest.workbench.game.save_board", side_effect=OSError("Storage unavailable")):
+            self.key(pg.K_s, pg.KMOD_CTRL)
+        warning = a.file_result
+        self.assertTrue(warning.failed and warning.visible(a))
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.assertEqual(a.board["P1"].profile.active_ma, 24)
+        self.assertIs(a.file_result, warning)
+        self.assertTrue(warning.visible(a) and a.battery_write_error)
+        self.key(pg.K_s, pg.KMOD_CTRL)
+        self.assertFalse(a.battery_write_error)
+        self.assertEqual(a.file_result.label, "Saved")
+        self.assertTrue(a.file_result.visible(a))
 
     def test_queued_accept_cannot_confirm_a_hidden_preview(self):
         a = self.app
