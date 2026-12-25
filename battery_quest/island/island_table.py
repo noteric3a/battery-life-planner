@@ -166,6 +166,8 @@ def memory_strip(g, top):
         else:
             sprite = icon(g, led)
             c.screen.blit(sprite, sprite.get_rect(center=(x + 25, top + 36)))
+    if g.editing_clock_board:
+        return None, f"Choose Back to board first. {g.clock_instruction}"
     pending = g.next_memory
     if pending is None:
         return None, f"No signal at {g.missing_data}. Tick is paused and Q holds its value."
@@ -409,7 +411,9 @@ def draw_table(g):
     elif note and all(row.passed for row in rows):
         note = "Outputs match. " + note
     elif not note:
-        if g.can_record or g.ready:
+        if memory and g.editing_clock_board:
+            note = "Run all cases checks the wiring without ticking."
+        elif g.can_record or g.ready:
             note = f"Return to the board and choose {g.check_caption}."
         elif g.trial:
             note = g.trial[1]
