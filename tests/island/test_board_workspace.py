@@ -763,6 +763,63 @@ class BoardWindowChecks(BoardWindowFixture):
         self.frame()
         self.assertEqual(g.slots, [1, None])
 
+    def test_logic_placement_keeps_its_aim_when_using_layout_buttons(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_n)
+        self.key(pg.K_m)
+        before = g.snapshot(), len(g.past)
+        for steady in (False, True):
+            with self.subTest(reduced_motion=steady):
+                g.c.reduced_motion = steady
+                for k in (pg.K_F3, pg.K_RIGHT, pg.K_RETURN, pg.K_RIGHT, pg.K_RIGHT, pg.K_RIGHT):
+                    self.key(k)
+                spot = g.drop_at(g.pointer)
+                self.assertIsNotNone(spot)
+                self.assertEqual(g.pending, "r220")
+                for handle in ("parts", "guide"):
+                    self.click(self.ui.controls[handle].center)
+                    self.assertTrue(self.ui.drawer == "parts" if handle == "parts" else self.ui.panels)
+                    point = self.ui.controls[handle].center
+                    self.move(point)
+                    self.frame(.035)
+                    self.press(point)
+                    self.release(point)
+                    self.assertIsNone(self.ui.drawer)
+                    self.assertFalse(self.ui.panels)
+                    self.assertEqual((g.snapshot(), len(g.past)), before)
+                    if handle == "parts":
+                        self.frame()
+                        self.assertEqual(g.drop_at(g.pointer), spot)
+                self.key(pg.K_RETURN)
+                self.assertIsNone(g.pending)
+                self.assertEqual(g.slots[-1], spot)
+                self.assertEqual(g.wires, before[0]["wires"])
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual((g.snapshot(), len(g.past)), before)
+
+    def test_logic_zoom_releases_a_keyboard_placement_until_the_player_aims_again(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        before = g.snapshot(), len(g.past)
+        for k in (pg.K_F3, pg.K_RIGHT, pg.K_RETURN, pg.K_RIGHT, pg.K_RIGHT, pg.K_RIGHT):
+            self.key(k)
+        self.assertEqual(g.pending, "r220")
+        self.assertIsNotNone(self.ui.landing_cursor)
+        zoom = g.view.zoom
+        self.use((899, 694))
+        self.assertGreater(g.view.zoom, zoom)
+        self.assertIsNone(self.ui.landing_cursor)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.pending, "r220")
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        spot = g.drop_at(g.pointer)
+        self.assertIsNotNone(spot)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.slots[-1], spot)
+
     def test_logic_keys_can_move_across_a_replacement_and_cancel_without_edits(self):
         self.g.open_logic_board()
         self.frame()
