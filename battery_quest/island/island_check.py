@@ -19,6 +19,25 @@ from battery_quest.island.island_trials import input_action
 CHECKLIST = pg.Rect(18, 75, 905, 73)
 
 
+def lit_lamp_summary(level, lit_pages):
+    """Keep a split result legible, including densely populated Sandbox boards."""
+    lamps = [(m.label, m.pins[0], lit_pages[m.pins[0]] + 1)
+             for m in ordered_lamps(level) if m.pins[0] in lit_pages]
+    status = "Lit · " + " · ".join(f"{label} {pin} (Board {page})" for label, pin, page in lamps)
+    size, lines, _, _ = board_text.layout(status, 861, 38, 24, 2)
+    if size >= 18 and all(line.endswith(")") for line in lines):
+        return status
+    compact = [f"{pin}/B{page}" for _, pin, page in lamps]
+    for count in range(len(compact), 0, -1):
+        more = len(compact) - count
+        status = "Lit · " + " · ".join(compact[:count])
+        if more:
+            status += f" · +{more} more"
+        if board_text.layout(status, 861, 38, 24, 2)[0] >= 18:
+            return status
+    return f"Lit · {len(lamps)} lamps on {len(set(lit_pages.values()))} boards"
+
+
 def trial_label(g, pattern):
     """Name a task by the switch or button settings the player controls."""
     if g.number == 3:

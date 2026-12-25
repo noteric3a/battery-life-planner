@@ -16,7 +16,7 @@ from battery_quest.island.gate_display import (
     PANEL, SWITCHES, gate_buttons, gate_values, inverter_status, inverter_view, memory_view, source_caption, switch_view,
 )
 from battery_quest.island.island_art import EDGE, FOAM, SEA, center, wrap
-from battery_quest.island.island_check import follow_page
+from battery_quest.island.island_check import follow_page, lit_lamp_summary
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_motion import EditMotion
@@ -1137,11 +1137,17 @@ class BoardEditor:
         self.origin_page = self.page
         self.flow_started = self.time
         self.flow_duration = min(6.0, max(2.4, 0.9 * self.flow.stages))
+        self.flow_hold = .8
+        self.flow_summary = ""
         if self.c.reduced_motion:
             # The static trace can show the whole lit result when it fits on one board.
-            lit_pages = {self.pins[pin][1] for pin in self.flow.leds}
-            if len(lit_pages) == 1:
-                self.page, = lit_pages
+            lit_pages = {pin: self.pins[pin][1] for pin in self.flow.leds}
+            pages = set(lit_pages.values())
+            if len(pages) == 1:
+                self.page, = pages
+            elif pages:
+                self.flow_hold = 2.4
+                self.flow_summary = lit_lamp_summary(self.level, lit_pages)
         else:
             self.page = follow_page(self.flow, self.flow_phase, self.page)
 
@@ -1158,8 +1164,8 @@ class BoardEditor:
         if self.mode != "flow":
             return
         self.page = follow_page(self.flow, self.flow_phase, self.page)
-        duration = 0 if self.c.reduced_motion else self.flow_duration
-        if self.time - self.flow_started >= duration + 0.8:
+        duration = self.flow_hold if self.c.reduced_motion else self.flow_duration + .8
+        if self.time - self.flow_started >= duration:
             self.resolve_check()
 
     def stop_check(self):

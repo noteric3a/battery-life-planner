@@ -1270,6 +1270,57 @@ class BoardWindowChecks(BoardWindowFixture):
                         self.assertEqual(g.mode, "play")
                         self.assertEqual(action, caption if docked else caption + "   [Space]")
 
+    def test_steady_wide_check_lists_split_lamps_below_the_board(self):
+        g = self.g
+        g.begin(4)
+        self.frame()
+        for i, spot in enumerate((1, 4, 2, 10)):
+            if i == 2:
+                self.use(board_pages.ADD.center)
+            if self.ui.drawer != "parts":
+                self.click(ui.PARTS.center)
+            self.use(board.card(g, i).center)
+            self.use(board.block(spot).center)
+            self.assertIsNotNone(g.slots[i])
+        for wire in build(g.pins, "+ A1 A2, K1 R2, K2 T2, - R1 T1", alternate=True):
+            for h in wire:
+                if g.page != h[1]:
+                    self.use((board_pages.NEXT if g.page < h[1] else board_pages.PREVIOUS).center)
+                self.use(board.point(h))
+            self.assertIn(wire, g.wires)
+        self.assertEqual(g.circuit.lit, {"A1", "A2"})
+        self.assertEqual(g.rating, 3)
+        if g.page:
+            self.use(board_pages.PREVIOUS.center)
+        before = g.snapshot(), g.hints, g.best.copy()
+        expected = "Lit · Red LED A1 (Board 1) · Green LED A2 (Board 2)"
+        for reduced, docked in ((True, False), (True, True), (False, False)):
+            self.app.settings["reduced_motion"] = g.c.reduced_motion = reduced
+            if self.ui.panels != docked:
+                self.key(pg.K_F2)
+            self.key(pg.K_RETURN, delay=.06)
+            self.assertEqual(g.mode, "flow")
+            with patch.object(board_text, "show", wraps=board_text.show) as text:
+                self.frame(.07)
+            notes = [call for call in text.call_args_list if call.args[2] == expected]
+            self.assertEqual(len(notes), int(reduced and not docked))
+            if notes:
+                rect = pg.Rect(notes[0].args[1])
+                self.assertGreaterEqual(rect.top, ui.LARGE.bottom)
+                self.assertLessEqual(rect.right, ui.PRIMARY.left)
+                self.assertEqual(g.page, 0)
+                self.frame(2.22)
+                self.assertEqual(g.mode, "flow")
+            self.key(pg.K_ESCAPE)
+            self.assertEqual(g.mode, "play")
+            self.assertEqual((g.snapshot(), g.hints, g.best), before)
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        self.key(pg.K_RETURN, delay=.06)
+        self.assertEqual(g.mode, "flow")
+        self.click(ui.PRIMARY.center, delay=.12)
+        self.assertEqual(g.mode, "win")
+        self.assertEqual(g.best[4], 3)
+
     def test_checklist_accepts_the_displayed_action_on_the_first_click(self):
         self.begin(7, True)
         toggle = self.ui.project((983, 532))
