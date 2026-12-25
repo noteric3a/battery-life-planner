@@ -1139,7 +1139,9 @@ class MeterBay:
             pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
         self.bench_note = text, color
         compact = text
-        if self.number == 16 and not s.message:
+        if text.startswith("Press Resume first. "):
+            compact = text.replace("Press Resume first. ", "Press Space or open Scope [F2] and choose Resume. ", 1)
+        elif self.number == 16 and not s.message:
             if focus == SCOPE_SELECT and s.mode != "Scope":
                 compact = "Open Meter [F2] and choose Scope, or press 4."
             elif focus == SCOPE_FREEZE and not s.frozen:

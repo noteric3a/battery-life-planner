@@ -1456,6 +1456,32 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(workspace.panels)
         self.assertEqual(bay.session.settings(), {**original, "tried_hint": True})
 
+    def test_wide_bench_names_the_visible_recovery_for_a_rejected_held_wave(self):
+        bay = self.window_lab(20)
+        workspace, s = self.app.workspace, bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RIGHT, pg.K_RIGHT, pg.K_SPACE, pg.K_F2):
+            self.key(key)
+        self.assertTrue(s.frozen)
+        self.assertFalse(workspace.panels)
+        self.assertIsNone(workspace.project(SCOPE_FREEZE.center))
+        self.click(BENCH_LOG.center)
+        self.app.draw()
+        reason = "A shows the input before the resistor. Keep black on ground. Choose Move red and touch B for the output."
+        self.assertEqual(bay.compact_bench_note[0], "Press Space or open Scope [F2] and choose Resume. " + reason)
+        self.assertEqual(bay.bench_note[0], "Press Resume first. " + reason)
+        self.assertEqual((s.history, s.hints), ([], 0))
+        self.click(workspace.controls["guide"].center)
+        self.app.advance(.25)
+        self.app.draw()
+        self.assertTrue(workspace.panels)
+        self.assertTrue(s.frozen)
+        self.assertEqual(workspace.project(SCOPE_FREEZE.center), SCOPE_FREEZE.center)
+        self.click(SCOPE_FREEZE.center)
+        self.app.draw()
+        self.assertFalse(s.frozen)
+        self.assertEqual((s.black, s.history, s.hints), (pad("-"), [], 0))
+        self.assertIn("Move red", bay.bench_note[0])
+
     def test_reading_help_and_logging_leave_the_board_and_probes_in_place(self):
         bay = self.window_lab(1)
         workspace = self.app.workspace

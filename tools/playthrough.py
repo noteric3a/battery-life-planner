@@ -2703,15 +2703,36 @@ class Run:
         """Compare the input with the filter output using a single grounded probe."""
         self.click(BUTTONS["freeze"], 1.2)
         assert s.filter_input and math.isclose(2 * s.read().amplitude, 4)
-        self.click(LOG_OR_NEXT, 2.65)
+        workspace = self.app.workspace
+        held = s.settings()
+        pause = 2.65
+        if workspace:
+            assert workspace.panels
+            first = self.video.frames
+            self.key(pg.K_F2)
+            self.wait(.4)
+            pause -= .4
+            assert not workspace.panels and workspace.extent == 1
+            print(f"Filter lab board expansion frames {first}-{self.video.frames - 1}", flush=True)
+        self.click(LOG_OR_NEXT, pause)
         assert s.frozen and not s.logged and "input before" in s.message
+        assert s.settings() == held and not s.hints
+        if workspace:
+            assert self.g.bay.compact_bench_note[0].startswith("Press Space or open Scope [F2]")
+            first = self.video.frames - round(pause * FPS)
+            print(f"Filter lab rejected reading frames {first}-{self.video.frames - 1}", flush=True)
+        first = self.video.frames
         self.key(pg.K_SPACE)
         self.wait(1.8)
+        assert not s.frozen and s.black == pad("-")
+        if workspace:
+            assert workspace.panels
+            print(f"Filter lab Space recovery frames {first}-{self.video.frames - 1}", flush=True)
         self.key(pg.K_TAB)
         self.wait(.85)
         assert s.moving == "red"
         self.click(board.point(pad("B")), 2.05)
-        assert s.matches("B-") and s.hints == 0
+        assert s.matches("B-") and s.black == pad("-") and s.hints == 0
 
     def correct_resistance(self, s, target, value):
         """Compare a direct jumper or a plausible wrong resistor with the requested path."""

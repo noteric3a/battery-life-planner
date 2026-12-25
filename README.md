@@ -659,7 +659,7 @@ Triple T walks you through connecting the scope and recording your first wavefor
 
 **Measure between two points.** In **First wave**, open **Meter [F2]** and choose **Scope**, or press **4**. If you are on the big board, open **Scope [F2]** to see the trace, then choose **Freeze** or press **Space** to freeze it directly. Choose **High**, **Mark time**, then **Low** in Bench notes or press **↑**, **M**, **↓**. The two rings are half a cycle apart, with a 4.00 V difference over 0.500 ms. You can also click a frozen or logged wave to place the white mark and move along the grid to measure a different gap. Both points stay in place while you read the notes or visit the field guide. **M** clears the mark. Changing readings, leaving the bench or resuming the wave clears it too.
 
-**Filter lab.** A is the input before the resistor. B is the output across the capacitor. With black on ground, use **Move red** or **Tab** to compare the two signals. The generator changes the signal frequency. The time scale changes how much of that signal you can see.
+**Filter lab.** A is the input before the resistor. B is the output across the capacitor. If you try to log the held input, press **Space** or open **Scope [F2]** and choose **Resume**. Keep black on ground and use **Move red** or **Tab** to move red to B. The generator changes the signal frequency. The time scale changes how much of that signal you can see.
 
 These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 
