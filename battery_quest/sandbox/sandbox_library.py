@@ -309,7 +309,9 @@ def draw_library(g, probe_issue=None):
         output, enable_focus = disabled
         title = "NOT is off"
         note = f"{enable_focus} sends 1 to EN. The gate goes dark and stops sending a signal at {output}."
-        if probe_issue:
+        if probe_issue and probe_issue.downstream:
+            note = f"{enable_focus} holds {output} off. {probe_issue.downstream} floats because it gets no input."
+        elif probe_issue:
             note = f"{enable_focus} sends 1 to EN. FLOAT means the gate has stopped sending a signal at {output}."
     elif enable_tip:
         output, button = enable_tip

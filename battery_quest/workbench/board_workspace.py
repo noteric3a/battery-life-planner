@@ -789,6 +789,10 @@ class BoardWorkspace:
             if g.moving_tip is not None:
                 lead = "red" if g.moving_tip == 0 else "black"
                 action = f"Choose a new {lead} contact. Esc cancels."
+            elif (issue := g.probe_issue) and issue.downstream and g.input_keys_available:
+                source, button = issue.enable
+                reading = f"FLOAT at {issue.downstream}. {button} holds {source} off."
+                action = f"Press {g.numbered_buttons.index(button) + 1} for {button}. Keep the probes here."
             else:
                 action = "M returns to wiring." if g.meter_keys_available else "Probing voltage"
             roles = g.circuit.inverter_controls()
