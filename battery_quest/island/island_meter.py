@@ -139,6 +139,8 @@ def move_goal(g, target):
         return MeterCue("Both probes are in place. Choose Cancel move, then Log reading.", control="Cancel move")
     actual = tuple(g.circuit.net(h) for h in g.tips)
     if not target.either_order and actual == target.terminals(g.circuit)[::-1]:
+        if g.moving_tip is not None:
+            return MeterCue("Opposite sign. Choose Cancel move, then Swap tips.", control="Cancel move")
         return MeterCue("Right contacts, opposite sign. Choose Swap tips to measure M relative to +5 V.", control="Swap tips")
     pair = (target.red, target.black)
     pairs = (pair, pair[::-1]) if target.either_order else (pair,)
