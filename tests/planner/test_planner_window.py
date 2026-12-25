@@ -75,6 +75,33 @@ class PlannerWindowFixture(unittest.TestCase):
 
 
 class PlannerWindowChecks(PlannerWindowFixture):
+    def test_run_test_button_keeps_the_held_jumper_until_the_player_cancels(self):
+        app = self.app
+        app.pico_example()
+        self.draw()
+        b = app.bench
+        self.click(self.point(hole(0, 0, 0)))
+        held = b.pending
+        self.assertIsNotNone(held)
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        self.key(pg.K_t)
+        self.assertEqual(app.notice, "Finish the current edit or press Esc first.")
+        self.assertEqual(b.pending, held)
+        self.click(window.TEST.center)
+        self.assertEqual(app.view, "editor")
+        self.assertEqual(b.pending, held)
+        self.assertIsNone(app.chart)
+        self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+        with patch.object(app.canvas, "button", wraps=app.canvas.button) as buttons:
+            self.draw()
+        control, = [call for call in buttons.call_args_list if call.args[0] == window.TEST]
+        self.assertTrue(control.kwargs["muted"])
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(b.pending)
+        self.click(window.TEST.center)
+        self.assertEqual(app.view, "graph")
+        self.assertIsNotNone(app.chart)
+
     def test_aim_across_rail_gaps_real_pin_clicks_and_both_supply_jacks(self):
         b = self.app.bench
         start = hole(0, 5, 0)
