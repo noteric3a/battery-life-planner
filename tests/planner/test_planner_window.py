@@ -23,6 +23,7 @@ from battery_quest.workbench.bench_view import SHELL
 from battery_quest.workbench.chip_view import signals
 from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.pin_map import BACK as PIN_BACK, SOCKETS, SPARE, keys as pin_boxes, shared_strip
+from battery_quest.workbench.preferences import BAR as SETTINGS_BAR
 from battery_quest.workbench.supply_controls import FIND, LABELS as RAIL_LABELS
 from battery_quest.workbench.runtime_controls import BACK as RUNTIME_BACK, PLOT_RECT, POINT, TEST_SECONDS, reading_label
 from battery_quest.workbench.setup_art import SHORT, action_rect
@@ -484,6 +485,92 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.key(pg.K_RIGHT)
         self.assertAlmostEqual(app.hover_hours(), mouse_hour + app.chart.horizon / 100)
         self.assertLess(app.elapsed, TEST_SECONDS)
+
+    def test_settings_return_waits_only_for_a_covered_aimed_socket(self):
+        app = self.app
+        start = hole(0, 5, 4)
+        for target, covered in ((hole(0, 27, 4), True), (hole(0, 8, 4), False)):
+            with self.subTest(covered=covered):
+                self.assertEqual(SETTINGS_BAR.collidepoint(self.point(target)), covered)
+                self.click(self.point(start))
+                self.move(self.point(target))
+                self.key(pg.K_w)
+                bench = app.bench
+                self.assertEqual((bench.pending, bench.cursor.target), (start, target))
+                before, depth = deepcopy(app.design()), len(app.edits.past)
+                self.key(pg.K_F10)
+                self.assertTrue(app.settings_open)
+                self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+                self.assertFalse(app.settings_open)
+                self.send(pg.KEYDOWN, key=pg.K_KP_ENTER, mod=0)
+                if covered:
+                    self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+                    self.assertEqual((bench.pending, bench.cursor.target), (start, target))
+                    self.draw(.018)
+                    self.send(pg.KEYDOWN, key=pg.K_RETURN, mod=0)
+                self.assertIn(normalized_wire(start, target), bench.layout.wires)
+                self.assertEqual(len(app.edits.past), depth + 1)
+                self.key(pg.K_z, pg.KMOD_CTRL)
+                self.assertEqual(app.design(), before)
+
+    def test_settings_return_does_not_delete_or_place_under_the_painted_card(self):
+        app = self.app
+        bench = app.bench
+        name = "330 Ω resistor"
+        self.assertTrue(bench.place_at(name, None, (0, 24, 2), 0))
+        ref = bench.selected
+        pose = bench.camera.screen(bench.rect(ref).center)
+        self.assertTrue(SETTINGS_BAR.collidepoint(pose))
+        self.key(pg.K_F10)
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        depth = len(app.edits.past)
+        self.send(pg.KEYDOWN, key=pg.K_BACKSPACE, mod=pg.KMOD_CTRL)
+        self.assertIn(ref, app.board)
+        self.assertEqual(len(app.edits.past), depth)
+        self.draw(.018)
+        self.key(pg.K_BACKSPACE, pg.KMOD_CTRL)
+        self.assertNotIn(ref, app.board)
+
+        bench.placement.start(bench, name)
+        target = bench.camera.screen(bench.part_rect("resistor", (0, 24, 7), 0).center)
+        self.move(target)
+        self.draw()
+        spot = bench.placement.target(bench)
+        pose = bench.camera.screen(bench.part_rect("resistor", spot, 0).center)
+        self.assertTrue(SETTINGS_BAR.collidepoint(pose))
+        self.key(pg.K_F10)
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        self.send(pg.KEYDOWN, key=pg.K_SPACE, mod=0)
+        self.assertEqual((bench.armed, len(app.edits.past)), (name, depth + 1))
+        self.draw(.018)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual((bench.armed, len(app.edits.past)), (None, depth + 2))
+        self.assertEqual(bench.layout.positions[bench.selected], spot)
+
+    def test_settings_return_wheel_uses_the_mouse_position_in_the_last_settings_frame(self):
+        app = self.app
+        bench = app.bench
+        inner, outer = self.point(hole(0, 27, 4)), self.point(hole(0, 8, 4))
+        self.assertTrue(SETTINGS_BAR.collidepoint(inner))
+        self.assertFalse(SETTINGS_BAR.collidepoint(outer))
+        for previous, actual in ((outer, inner), (inner, outer)):
+            for with_coordinates in (True, False):
+                with self.subTest(covered=actual == inner, with_coordinates=with_coordinates):
+                    self.click(window.FIT.center)
+                    self.move(previous)
+                    self.key(pg.K_F10)
+                    self.assertTrue(app.settings_open)
+                    self.move(previous if with_coordinates else actual)
+                    self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+                    zoom = bench.camera.zoom
+                    coordinates = {"pos": actual} if with_coordinates else {}
+                    self.send(pg.MOUSEWHEEL, x=0, y=1, precise_y=1.0, **coordinates)
+                    self.assertEqual(bench.camera.zoom > zoom, actual == outer)
+                    self.draw(.018)
+                    if actual == inner:
+                        self.move(actual)
+                        self.send(pg.MOUSEWHEEL, x=0, y=1, precise_y=1.0)
+                        self.assertGreater(bench.camera.zoom, zoom)
 
     def test_controls_do_not_escape_settings_dialogs_or_respond_to_held_commands(self):
         self.start_chart()

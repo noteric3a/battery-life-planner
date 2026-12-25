@@ -68,6 +68,7 @@ from battery_quest.workbench.exit_prompt import QuitPrompt
 from battery_quest.workbench.part_change import PartChange
 from battery_quest.workbench.part_clipboard import PartGroup
 from battery_quest.workbench.pin_map import PinMap
+from battery_quest.workbench.placement import ACCEPT as PLACE_KEYS
 from battery_quest.workbench.power_guide import PowerGuide
 from battery_quest.workbench.runtime_controls import (
     BACK, LOAD_ORIGIN, PLOT_RECT, TEST_SECONDS, draw_transport, reading_label, runtime_key,
@@ -97,6 +98,8 @@ class Workbench:
         self.settings = preferences.read_settings(self.settings_path)
         self.settings_open = False
         self.settings_scene = None
+        self.settings_covers = ()
+        self.drawn_board = None
         self.settings_pointer = None
         self.setting_index = 0
         self.settings_error = ""
@@ -1163,6 +1166,9 @@ class Workbench:
 
     def draw(self):
         """Render the active view and keep the quit prompt above it."""
+        self.settings_covers = ()
+        if not self.settings_open:
+            self.settings_pointer = None
         self.canvas.menu.begin()
         self.canvas.board_buttons = False
         if self.quit_open:
@@ -1182,6 +1188,7 @@ class Workbench:
         self.draw_view()
         if self.workspace:
             self.workspace.draw(self)
+        self.drawn_board = self.board_projection()
         g = self.campaign if self.view == "island" else None
         wipe = g and (g.travel or (g.entry and g.entry.elapsed is not None))
         self.canvas.menu.finish(self.canvas, skip=wipe or (self.transition and self.transition.outgoing is not None))
@@ -1342,7 +1349,8 @@ class Workbench:
         )
         self.settings_open = not self.settings_open
         self.settings_scene = self.canvas.screen.copy() if freeze else None
-        self.settings_pointer = None
+        if self.settings_open:
+            self.settings_pointer = None
         self.canvas.pointer_override = None
         self.setting_index = 0
         self.graph_pointer = None
@@ -1452,6 +1460,74 @@ class Workbench:
                 self.workspace.swallow_up = event.button
         return consume
 
+    def board_projection(self):
+        """Keep the board view that was actually painted before freezing Settings."""
+        if self.view == "editor" and not (self.pin_ref or self.lesson):
+            bench = self.bench
+            return bench, bench.page, bench.camera.crop.copy(), bench.viewport.copy()
+        if self.workspace:
+            return self.workspace.board_projection(self)
+
+    def settings_key_targets(self, event):
+        """Resolve the physical targets of actions that can edit the exposed board."""
+        key = event.key
+        if self.view != "editor":
+            if key in (pg.K_RETURN, pg.K_KP_ENTER) and self.workspace:
+                if (socket := self.workspace.aimed_socket(self)) is not None:
+                    yield socket
+            return
+        if self.active_dialog() not in (None, "placement") or self.search.is_focused or self.lesson:
+            return
+        bench = self.bench
+        if key in PLACE_KEYS:
+            if bench.armed and (spot := bench.placement.target(bench)):
+                placement = bench.placement
+                rect = bench.part_rect(placement.art(bench), spot, placement.turns)
+                yield bench.camera.screen(rect.center)
+            elif key != pg.K_SPACE and bench.cursor.target:
+                yield bench.camera.screen(bench.point(bench.end_hole(bench.cursor.target)))
+        elif key in (pg.K_DELETE, pg.K_BACKSPACE) or (
+            key == pg.K_x and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI)
+        ):
+            if bench.selected_wire:
+                for point in bench.wire_path(bench.selected_wire):
+                    yield bench.camera.screen(point)
+            else:
+                for ref in bench.refs():
+                    yield bench.camera.screen(bench.rect(ref).center)
+
+    def settings_cover_input(self, event):
+        """Answer only clicks and physical edits covered by the last Settings frame."""
+        if self.settings_open or not self.settings_covers:
+            return False
+        if event.type == pg.MOUSEBUTTONDOWN:
+            points = (event.pos,)
+        elif event.type == pg.MOUSEWHEEL:
+            point = self.settings_wheel_point(event)
+            points = () if point is None else (point,)
+        elif event.type == pg.KEYDOWN:
+            points = self.settings_key_targets(event)
+        else:
+            return False
+        covers = self.settings_covers
+        current = self.board_projection()
+        if self.drawn_board and current and self.drawn_board != current:
+            # A queued page or camera change can leave a different board visible behind Settings.
+            covers += (self.drawn_board[3], current[3])
+        return any(area.collidepoint(point) for point in points for area in covers)
+
+    def settings_wheel_point(self, event):
+        """Use the real modal pointer until the live board receives another frame."""
+        if (point := getattr(event, "pos", None)) is not None:
+            return point
+        if self.settings_pointer is not None:
+            return self.settings_pointer
+        if self.view == "editor":
+            point = self.bench.pointer
+            return pg.mouse.get_pos() if point == (-100, -100) else point
+        if self.workspace:
+            return self.workspace.cursor
+
     def event(self, event):
         """Dispatch window, dialog and application events to the active view."""
         if not self.running:
@@ -1462,6 +1538,15 @@ class Workbench:
         if event.type == pg.MOUSEBUTTONUP and event.button == 1 and self.dismiss_up:
             self.dismiss_up = False
             return
+        if self.settings_cover_input(event):
+            if event.type == pg.MOUSEBUTTONDOWN:
+                if event.button == 1:
+                    self.dismiss_up = True
+                elif self.workspace:
+                    self.workspace.swallow_up = event.button
+            return
+        if event.type == pg.MOUSEMOTION and not self.settings_open and self.settings_covers:
+            self.settings_pointer = event.pos
         if self.skip_hint_exit(event):
             return
         left_press = event.type == pg.MOUSEBUTTONDOWN and event.button == 1
@@ -1482,6 +1567,9 @@ class Workbench:
         # A duplicate press consumed by the previous panel leaves the wipe running.
         if self.transition:
             self.transition.handle_input(event)
+        if event.type == pg.MOUSEWHEEL and not self.settings_open and self.settings_covers:
+            if (point := self.settings_wheel_point(event)) is not None:
+                self.dispatch(pg.event.Event(pg.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 0, 0)))
         self.dispatch(event)
         if left_press:
             exposed = self.active_dialog()

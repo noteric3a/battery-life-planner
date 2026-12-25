@@ -242,6 +242,25 @@ class BoardWorkspace:
         owner = game.sandbox if game.mode == "sandbox" else game
         return self.practice_open(owner) and owner.drawn_mode == owner.mode
 
+    def aimed_socket(self, app):
+        """Resolve a keyboard contact on the current circuit or meter bench."""
+        g = editor(app)
+        if g is None or g is not self.active or self.drawer:
+            return
+        if g is app.campaign.bay:
+            if g.aim.target and g.session.next_tip:
+                return self.project(board.point(g.aim.target))
+            return
+        h = self.contacts.target
+        if g.mode == "play" and h and h[1] == g.page:
+            return self.project(g.view.screen(board.point(h)))
+
+    def board_projection(self, app):
+        """Capture which editable Campaign or Logic board the current frame can show."""
+        g = editor(app)
+        if g is not None and g is not app.campaign.bay and g.mode == "play":
+            return g, g.page, g.view.crop.copy(), self.board_frame()
+
     def toggle(self, name, c):
         """Keep every change interruptible. There is no wait before the next command."""
         self.pressed_handle = name, c.animation_time

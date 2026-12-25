@@ -5,6 +5,9 @@ from dataclasses import dataclass
 import pygame as pg
 
 
+CORNER_WIDTH = 6
+
+
 def ease(age, duration=.16):
     return 1 - (1 - min(1, max(0, age / duration))) ** 3
 
@@ -27,8 +30,8 @@ class Panel:
     color: str
     start: float
 
-    def corners(self, c, amount):
-        """Seat the corners around the panel, or lift them away on dismissal."""
+    def corner_arms(self, amount):
+        """Locate the two strokes at each corner of the moving outline."""
         if amount <= 0:
             return
         pad = 4 + round(11 * amount)
@@ -36,9 +39,21 @@ class Panel:
         bounds = self.bounds.inflate(2 * pad, 2 * pad)
         for x, dx in ((bounds.left, length), (bounds.right, -length)):
             for y, dy in ((bounds.top, length), (bounds.bottom, -length)):
-                points = ((x + dx, y), (x, y), (x, y + dy))
-                pg.draw.lines(c.screen, "#071e32", False, points, 6)
-                pg.draw.lines(c.screen, self.color, False, points, 3)
+                yield x, y, dx, dy
+
+    def corners(self, c, amount):
+        """Seat the corners around the panel, or lift them away on dismissal."""
+        for x, y, dx, dy in self.corner_arms(amount):
+            points = ((x + dx, y), (x, y), (x, y + dy))
+            pg.draw.lines(c.screen, "#071e32", False, points, CORNER_WIDTH)
+            pg.draw.lines(c.screen, self.color, False, points, 3)
+
+    def corner_covers(self, amount):
+        """Return the actual opaque strokes without including their open corners."""
+        low = (CORNER_WIDTH - 1) // 2
+        for x, y, dx, dy in self.corner_arms(amount):
+            yield pg.Rect(min(x, x + dx), y - low, abs(dx) + 1, CORNER_WIDTH)
+            yield pg.Rect(x - low, min(y, y + dy), CORNER_WIDTH, abs(dy) + 1)
 
 
 class MenuMotion:

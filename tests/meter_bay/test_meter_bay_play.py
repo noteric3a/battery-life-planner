@@ -38,6 +38,7 @@ from battery_quest.workbench.board_workspace import (
     BENCH_HELP, BENCH_HINT, BENCH_LENS, BENCH_LOG, BENCH_VALUE, BIG_BENCH, FIELD_GUIDE, INSTRUMENT, LARGE,
 )
 from battery_quest.workbench.lab_help import hint_rect
+from battery_quest.workbench.preferences import MAP_BAR
 from battery_quest.workbench.probe_lens import connection
 from battery_quest.workbench.scene_transition import SceneTransition
 
@@ -820,6 +821,32 @@ class MeterBayPlay(unittest.TestCase):
         self.dismiss_dialogue()
         self.assertIs(self.app.workspace.active, bay)
         return bay
+
+    def test_settings_return_waits_for_the_covered_meter_probe_aim(self):
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                bay = self.window_lab(3)
+                s, app = bay.session, self.app
+                app.settings["reduced_motion"] = bay.c.reduced_motion = steady
+                for key in (pg.K_b, pg.K_w, pg.K_TAB, pg.K_TAB):
+                    self.key(key)
+                self.assertEqual(bay.aim.target, pad("-"))
+                self.assertTrue(MAP_BAR.collidepoint(app.workspace.project(point(bay.aim.target))))
+                self.key(pg.K_F10)
+                self.assertTrue(app.settings_open)
+                saved = bay.drafts.path.read_bytes()
+
+                for key in (pg.K_ESCAPE, pg.K_KP_ENTER):
+                    for kind in (pg.KEYDOWN, pg.KEYUP):
+                        app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+                self.assertFalse(app.settings_open)
+                self.assertEqual((bay.aim.target, s.red, s.black, s.history), (pad("-"), pad("B"), None, []))
+                self.assertEqual(bay.drafts.path.read_bytes(), saved)
+
+                app.present(.018)
+                self.key(pg.K_RETURN)
+                self.assertEqual((bay.aim.target, s.red, s.black, s.read().value), (None, pad("B"), pad("-"), 2.5))
+                self.assertEqual((s.history, s.hints), ([], 0))
 
     def test_probe_cursor_can_log_an_equivalent_hole_with_a_rail_or_a_pad(self):
         bay = self.window_lab(3)
