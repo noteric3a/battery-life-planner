@@ -17,7 +17,7 @@ from battery_quest.planner.breadboard import load_catalog
 from battery_quest.sandbox import sandbox_link
 from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.launcher import GUIDE_CARDS, GUIDE_KEYS, HOME_CARDS, HOME_KEYS, destinations
-from battery_quest.workbench.preferences import MAP_GEAR
+from battery_quest.workbench.preferences import GEAR, MAP_GEAR
 from battery_quest.workbench.scene_transition import DURATION, SceneTransition
 
 
@@ -610,6 +610,45 @@ class LauncherChecks(unittest.TestCase):
                 press(HOME_CARDS[1].center)
                 self.assertEqual(app.view, "editor")
                 self.assertFalse(app.board or game.best or game.drafts.boards)
+
+    def test_repeated_map_home_click_keeps_settings_closed_and_the_wave_running(self):
+        overlap = (1218, 34)
+        for reduced in (False, True):
+            with self.subTest(reduced=reduced):
+                app = self.app = self.workbench()
+                app.settings["reduced_motion"] = app.canvas.reduced_motion = reduced
+                wipe = app.transition = SceneTransition()
+
+                def press(point):
+                    for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                        app.event(pg.event.Event(kind, pos=point, button=1))
+
+                def exit_map():
+                    press(HOME_CARDS[0].center)
+                    wipe.draw(app, DURATION)
+                    self.assertEqual((app.view, app.campaign.mode), ("island", "map"))
+                    press(overlap)
+                    self.assertEqual(app.view, "home")
+
+                wipe.draw(app, 0)
+                exit_map()
+                press(overlap)  # A repeat can arrive before the launcher has painted.
+                wipe.draw(app, .018)
+                outgoing = wipe.outgoing
+                self.assertEqual(outgoing is None, reduced)
+                press(overlap)
+                self.assertFalse(app.settings_open)
+                self.assertIs(wipe.outgoing, outgoing)
+                press(GEAR.center)
+                self.assertTrue(app.settings_open)
+                self.assertIsNone(wipe.outgoing)
+
+                self.menu_key(pg.K_ESCAPE)
+                exit_map()
+                wipe.draw(app, .018)
+                self.menu_key(pg.K_F10)
+                self.assertTrue(app.settings_open)
+                self.assertIsNone(wipe.outgoing)
 
     def test_leaving_an_edited_sandbox_wipes_after_confirmation(self):
         """Keep the editor through a failed save or cancel, then reveal the destination."""
