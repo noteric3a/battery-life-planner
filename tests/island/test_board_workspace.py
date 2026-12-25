@@ -1577,6 +1577,67 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.is_lit("L"))
         self.assertNotIn("lit on B", g.trial[1])
 
+    def test_first_light_trial_names_the_remote_sun_in_each_valid_phase(self):
+        g = self.g
+        g.begin(47)
+        self.frame()
+        button = next(i for i, part in enumerate(g.level.modules) if "A" in part.pins)
+        self.click(ui.PARTS.center)
+        self.use(board.card(g, button).center)
+        slot = next(board.suggested_positions(g.level.modules[button], 0))
+        self.use(board.block(slot).center)
+        self.use(board_pages.ADD.center)
+        self.click(ui.QUICK.center)
+        self.use(board_pages.ADD.center)
+        plan = "D0 P2 A, Q0 N1, N P1, L P, K R2, - R1"
+        for a, b in build(g.pins, plan, alternate=True):
+            for h in (a, b):
+                while h[1] != g.page:
+                    direction = board_pages.NEXT if h[1] > g.page else board_pages.PREVIOUS
+                    self.use(direction.center)
+                self.use(board.point(h))
+        while g.page:
+            self.use(board_pages.PREVIOUS.center)
+        self.assertEqual(g.pins["L"][1], 1)
+        self.assertFalse(g.circuit.error or g.is_lit("L"))
+        self.assertIn("Turn A on", g.trial[1])
+        self.key(pg.K_1, delay=.016)
+        dawn = "Sun lit on B2. Use > [PgDn] to see it. Tick saves 1."
+        self.assertEqual(g.trial[1], dawn)
+        self.use(board.point(g.pins["A"]))
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"], g.start), (0, 0, g.pins["A"]))
+        self.assertIn("Finish the wire", g.clock_instruction)
+        self.assertNotEqual(g.trial[1], dawn)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.trial[1], dawn)
+        self.use(board_pages.NEXT.center)
+        self.assertIn("The sun is up.", g.trial[1])
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+        self.use(board_pages.NEXT.center)
+        self.assertIn("Turn A off", g.trial[1])
+        self.key(pg.K_1, delay=.016)
+        self.assertFalse(g.is_lit("L"))
+        sunset = "Sun dark on B2. Use < [PgUp] to see it. Tick saves 0."
+        self.assertEqual(g.trial[1], sunset)
+
+        lamp = next(wire for wire in g.wires if strip(g.pins["L"]) in map(strip, wire))
+        g.remove(lamp)
+        self.assertTrue(g.circuit.error)
+        self.assertNotIn("Sun dark on B", g.trial[1])
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.stage, g.trial[1]), (1, sunset))
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (2, 0))
+        self.use(board_pages.PREVIOUS.center)
+        self.use(board_pages.PREVIOUS.center)
+        self.key(pg.K_1, delay=.016)
+        self.assertTrue(g.is_lit("L"))
+        self.assertEqual(g.trial[1], dawn)
+        self.key(pg.K_t)
+        self.assertTrue(g.ready)
+
     def test_duet_wide_header_names_only_lit_lamps_on_other_boards(self):
         g = self.g
         g.begin(43)
