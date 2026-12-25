@@ -51,6 +51,29 @@ class PierExperiments(BoardWindowFixture):
         self.assertFalse(d.alternate)
         self.assertEqual(d.contact, hole(0, 8, 9))
 
+    def test_lesson_pages_keep_the_opening_bridges_original_column(self):
+        for placed in (False, True):
+            with self.subTest(placed=placed):
+                demo = self.practice(0)
+                state = self.g.snapshot()
+                if placed:
+                    self.key(pg.K_SPACE)
+                self.key(pg.K_RIGHT)
+                neighbor = hole(0, 6, 1)
+                below = hole(0, 6, 6)
+                self.assertEqual(demo.contact, neighbor)
+                self.assertFalse(demo.connected(below))
+                self.key(pg.K_RETURN)
+                self.assertEqual((demo.step, demo.contact, demo.bridge_column), (1, neighbor, 5 if placed else 6))
+                self.assertEqual(demo.connected(below), not placed)
+                self.key(pg.K_BACKSPACE)
+                self.assertEqual((demo.step, demo.contact, demo.bridge_column), (0, neighbor, 5 if placed else None))
+                self.assertFalse(demo.connected(below))
+                self.click(LESSON_NEXT.center)
+                self.assertEqual((demo.step, demo.contact, demo.bridge_column), (1, neighbor, 5 if placed else 6))
+                self.assertEqual(demo.connected(below), not placed)
+                self.assertEqual(self.g.snapshot(), state)
+
     def test_lesson_shortcuts_work_in_a_burst_and_backspace_keeps_the_active_hole(self):
         for n in range(7):
             with self.subTest(n=n):

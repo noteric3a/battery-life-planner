@@ -407,6 +407,7 @@ class Example:
         self.powered = index not in (7, BOOT_CAMP)
         self.contact = hole(0, 5, 1)
         self.bridge_column = None
+        self.opening_bridge = None
         self.signal_tip = False
 
     @property
@@ -507,13 +508,19 @@ class Example:
             return
         if step > self.step:
             self.can_skip = False
+            if self.index == 0:
+                self.opening_bridge = self.bridge_column
         self.step = step
         self.started = None
         self.signal_tip = False
         if not self.exercises:
             self.alternate = step > 0
             self.second_open = False
-            self.bridge_column = self.contact[2] if self.index == 0 and self.alternate else None
+            if self.index == 0:
+                self.bridge_column = self.opening_bridge
+                if step and self.bridge_column is None:
+                    self.bridge_column = self.contact[2]
+                self.alternate = self.bridge_column is not None
             return
         self.powered = self.index not in (7, BOOT_CAMP) or step > 0
         if self.level.programmable:
