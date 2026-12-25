@@ -44,6 +44,7 @@ class SetupForm:
         self.profile = None
         self.original_profile = None
         self.import_preview = None
+        self.board_cover = None
         self.parent = None
         self.discard_prompt = False
         self.issue, self.invalid, self.changed = "", None, None

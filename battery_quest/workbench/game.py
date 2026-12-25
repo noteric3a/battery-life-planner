@@ -148,6 +148,7 @@ class Workbench:
         self.pin_ref = None
         self.pin_map = PinMap()
         self.board_reference_drawn = False
+        self.board_input_covers = ()
         self.library_page = 0
         self.chart = None
         self.graph_pointer = None
@@ -1187,6 +1188,7 @@ class Workbench:
     def draw_view(self):
         """Render the active application view and its overlays."""
         c = self.canvas
+        self.board_input_covers = ()
         if self.view == "editor" and self.logic_visit is not None:
             self.logic_return_notice()
         if self.view == "island":
@@ -1309,7 +1311,10 @@ class Workbench:
             shade.fill((4, 12, 21, 155))
             c.screen.blit(shade, (0, 0))
         if self.dialogs.panel:
-            self.dialogs.panel.draw(c)
+            panel = self.dialogs.panel
+            if panel.board_cover is not None:
+                self.board_input_covers = (panel.board_cover,)
+            panel.draw(c)
         else:
             self.manager.draw_ui(c.screen)
             if self.dialogs.open:
@@ -1566,11 +1571,18 @@ class Workbench:
                 self.canvas.hit(event.pos)
             return
         editing = self.view == "editor"
+        board_key = event.type == pg.KEYDOWN and event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER)
         if editing and self.board_reference_drawn and (
             event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEWHEEL)
-            or event.type == pg.KEYDOWN and event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER)
+            or board_key
         ):
             # The reference can still cover the board and its active jumper.
+            return
+        if editing and self.board_input_covers and (
+            board_key or event.type == pg.MOUSEBUTTONDOWN
+            and any(area.collidepoint(event.pos) for area in self.board_input_covers)
+        ):
+            # The last frame still shows the confirmation or the board before it was refitted.
             return
         if editing and self.editor_event(event):
             return
