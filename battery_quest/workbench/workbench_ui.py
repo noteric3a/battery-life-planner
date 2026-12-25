@@ -263,7 +263,8 @@ def tool_button(app, button, label, action, selected=False):
     hover = button.collidepoint(app.bench.pointer)
     face = c.button_face(button)
     edits = app.edits
-    muted = (label == "Undo" and not edits.past and not edits.pending
+    no_delete_target = label == "Delete" and not (app.bench.selected_wire or app.bench.refs())
+    muted = (no_delete_target or label == "Undo" and not edits.past and not edits.pending
              or label == "Redo" and not edits.future
              or label == "Paste" and (not edits.clipboard or edits.clipboard_busy))
     if c.board_buttons:
@@ -272,7 +273,10 @@ def tool_button(app, button, label, action, selected=False):
         c.box(button.move(0, 2), INK)
         c.box(face, TILE, MINT if hover or selected else LINE)
         c.targets.append((button, action))
-    if c.board_buttons and label in ("Undo", "Redo", "Paste"):
+    if no_delete_target:
+        icon = button_icon("trash", muted=True)
+        label = "Select a part or wire"
+    elif c.board_buttons and label in ("Undo", "Redo", "Paste"):
         icon = button_icon(label.lower(), muted)
         if label == "Undo" and edits.pending:
             label = "Cancel"
@@ -283,7 +287,10 @@ def tool_button(app, button, label, action, selected=False):
     c.screen.blit(icon, icon.get_rect(center=face.center))
     if hover:
         tip = pg.Rect(0, 0, font(14).size(label)[0] + 18, 24)
-        tip.midtop = (button.centerx, button.bottom + 5)
+        if no_delete_target:
+            tip.midbottom = (button.centerx, button.top - 5)
+        else:
+            tip.midtop = (button.centerx, button.bottom + 5)
         c.box(tip, INK, MINT)
         c.text(label, tip.x + 9, tip.y + 3, 13, WHITE)
 

@@ -185,6 +185,7 @@ class Edits:
             return
         refs = self.bench.refs()
         if not refs:
+            self.app.notice = "Select a part or wire to delete."
             return
         self.checkpoint()
         for ref in refs:

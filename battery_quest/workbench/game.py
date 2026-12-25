@@ -1650,6 +1650,10 @@ class Workbench:
             bench.cancel()
             self.edits.swap, self.edits.box_mode, self.edits.join_mode = None, False, None
         if event.type == pg.KEYDOWN and event.key in (pg.K_DELETE, pg.K_BACKSPACE):
+            for rect, action in self.canvas.targets:
+                if action == self.edits.delete:
+                    self.canvas.press(rect.center)
+                    break
             self.edits.delete()
         if event.type == pg.KEYDOWN and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI):
             if event.key in (pg.K_z, pg.K_y):
