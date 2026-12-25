@@ -1290,6 +1290,60 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual((s.settings(), bay.drafts.path.read_bytes()), before)
         self.assertEqual((s.moving, bay.screen), ("black", "bench"))
 
+    def test_field_guide_draws_its_choices_before_opening_a_lesson(self):
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                self.check_field_guide_opening(steady)
+
+    def check_field_guide_opening(self, steady):
+        bay = self.window_lab(13)
+        s, app = bay.session, self.app
+        app.settings["reduced_motion"] = bay.c.reduced_motion = steady
+        for key in (pg.K_a, pg.K_c, pg.K_RETURN, pg.K_RETURN, pg.K_p, pg.K_l, pg.K_3,
+                    pg.K_MINUS, pg.K_c, pg.K_p, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual((s.history, s.read().value), (["5.00 V"], -2.5))
+        self.assertIn("Power down", s.message)
+        app.present(.49)
+        before = s.settings(), s.history.copy(), s.previous.copy(), s.message, bay.drafts.path.read_bytes()
+
+        for key in (pg.K_F1, pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE, pg.K_LEFT):
+            for kind in (pg.KEYDOWN, pg.KEYUP):
+                app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+        self.assertEqual((bay.screen, bay.guide_mode, bay.pending_dialogue), ("guide", "Ω", None))
+        app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RIGHT, mod=0, repeat=False))
+        self.assertEqual(bay.guide_mode, "mA")
+
+        target = bay.guide_tabs()["mA"][1]
+        plate = []
+        draw = app.draw
+
+        def active_guide():
+            draw()
+            plate.append(bay.c.screen.subsurface(target).copy())
+
+        with patch.object(app, "draw", side_effect=active_guide):
+            app.present(.018)
+        expected, = plate
+        outgoing = app.transition.outgoing
+        if steady:
+            self.assertIsNone(outgoing)
+        else:
+            self.assertEqual(outgoing.get_alpha(), 64)
+            expected.blit(outgoing, (0, 0), target)
+        self.assertEqual(pg.image.tobytes(bay.c.screen.subsurface(target), "RGB"),
+                         pg.image.tobytes(expected, "RGB"))
+        app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_KP_ENTER, mod=0, repeat=False))
+        self.assertEqual(bay.pending_dialogue[0], "DMM")
+        app.draw()
+        self.assertEqual(self.game.hint_visit.illustration.mode, "mA")
+        self.dismiss_dialogue()
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((s.settings(), s.history, s.previous, s.message, bay.drafts.path.read_bytes()), before)
+        for key in (pg.K_p, pg.K_s, pg.K_p, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual((s.history, s.hints), (["5.00 V", "2.50 mA"], 0))
+
     def test_pending_tip_uses_the_real_contact_for_hover_and_press(self):
         bay = self.window_lab(1)
         w, s = self.app.workspace, bay.session

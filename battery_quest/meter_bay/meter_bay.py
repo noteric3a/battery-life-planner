@@ -454,7 +454,7 @@ class MeterBay:
             index = (tuple(tabs).index(self.guide_mode) + step) % len(tabs)
             self.guide_mode = tuple(tabs)[index]
             self.guide_keys.press(self.c, pg.K_LEFT if step < 0 else pg.K_RIGHT)
-        elif key in (*ENTER_KEYS, pg.K_SPACE):
+        elif key in (*ENTER_KEYS, pg.K_SPACE) and self.game.drawn_mode == "bay":
             self.c.press(tabs[self.guide_mode][1].center)
             self.teach_meter(self.guide_mode)
 
