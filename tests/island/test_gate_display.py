@@ -2313,6 +2313,35 @@ class GateDisplayTests(unittest.TestCase):
             self.assertEqual(icon_state(g, lamp), (True,))
             g.c.reduced_motion = False
 
+    def test_fixture_flash_tracks_the_lamp_state_and_the_signpost_direction(self):
+        g = self.g
+        g.begin(37)
+        self.player.place_wires(37)
+        vote = next(m for m in g.level.modules if m.led)
+        g.toggle("A")
+        g.toggle("B")
+        self.app.advance(.242)
+        self.assertEqual(clock_frame(g, vote), 3)
+        g.toggle("C")
+        self.assertEqual(clock_frame(g, vote), 3)
+        self.app.advance(.72)
+        g.toggle("C")
+        self.assertEqual(icon_state(g, vote), (True,))
+        g.toggle("B")
+        self.assertEqual(icon_state(g, vote), (False,))
+        g.toggle("C")
+        self.assertEqual(clock_frame(g, vote), 1)
+
+        g.begin(14)
+        self.player.place_wires(14)
+        signpost = next(m for m in g.level.modules if m.led)
+        g.toggle("A")
+        g.toggle("B")
+        self.app.advance(.76)
+        self.assertEqual(icon_state(g, signpost), (True, 0, 0))
+        g.toggle("C")
+        self.assertEqual(icon_state(g, signpost), (True, 1, 1))
+
     def test_nano_tracks_program_power_and_reduced_motion(self):
         _, module, rect = self.mounted(38, "MCU • program")
         g = self.g
