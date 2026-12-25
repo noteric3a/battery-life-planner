@@ -1,5 +1,7 @@
 """Use the window's presentation path so pixel turns run alongside live player input."""
 
+from unittest.mock import patch
+
 from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire
 from battery_quest.island import board_pages, contact_bar
 from battery_quest.island.island_entry import CANCEL, ENTER
@@ -7,6 +9,7 @@ from battery_quest.island.island_guide import practice_area
 from battery_quest.island.island_map import VIEWPORT
 from battery_quest.island.island_route import PIER_LABS, ROUTES, STORY, previous_stop
 from battery_quest.island.island_stars import CLOSE, COUNTER, NEXT, PREV, ROWS, ROWS_AREA, TABS
+from battery_quest.meter_bay.bench_board import pad
 from battery_quest.sandbox.sandbox_builds import COPY_LIST
 from battery_quest.sandbox.sandbox_library import truth_page
 from battery_quest.sandbox.sandbox_sheets import SHEET, part_rect
@@ -128,6 +131,57 @@ class PageTurnChecks(BoardWindowFixture):
                 self.assertEqual(bay.screen, "question")
                 self.assertIsNone(turn.outgoing)
                 self.assertEqual((session.settings(), session.history, bay.hints), original)
+
+    def test_final_meter_bay_win_shows_the_tutorial_destination_through_the_wave(self):
+        g, turn = self.g, self.app.transition
+        bay = g.bay
+        bay.best = dict.fromkeys(range(1, 20), 3)
+        bay.choose(20)
+        self.frame()
+        self.key(pg.K_ESCAPE, delay=.78)
+        s = bay.session
+        s.select("Scope")
+        for name in ("B", "C"):
+            s.probe(pad(name))
+        for _ in range(2):
+            s.cycle_scale()
+        s.freeze()
+        s.log()
+        s.advance()
+        s.generator()
+        for _ in range(3):
+            s.cycle_scale(-1)
+        s.freeze()
+        s.log()
+        self.assertEqual(s.history, ["3.99 Vpp  ·  100 Hz", "2.49 Vpp  ·  2000 Hz"])
+        bay.ask()
+        self.frame(.49)
+        self.click((944, 420), delay=2.3)
+        self.assertEqual((bay.screen, bay.best[20]), ("win", 3))
+        self.assertFalse(g.best)
+        saved = bay.path.read_bytes(), bay.drafts.path.read_bytes()
+        target = pg.Rect(970, 624, 287, 49)
+        plate = []
+        painted = self.app.draw
+
+        def active_map():
+            painted()
+            plate.append(g.c.screen.subsurface(target).copy())
+
+        self.press((790, 618))
+        self.release((790, 618))
+        with patch.object(self.app, "draw", side_effect=active_map):
+            self.frame(.04)
+        self.assertEqual((g.mode, g.world, bay.focus, turn.area), ("map", 3, 20, None))
+        self.assertEqual(turn.outgoing.get_alpha(), 64)
+        expected, = plate
+        expected.blit(turn.outgoing, (0, 0), target)
+        self.assertEqual(pg.image.tobytes(g.c.screen.subsurface(target), "RGB"),
+                         pg.image.tobytes(expected, "RGB"))
+        self.click(target.center, delay=.04)
+        self.assertEqual(turn.area, VIEWPORT)
+        self.assertEqual((g.mode, g.world, g.focus), ("map", 0, 0))
+        self.assertEqual((bay.path.read_bytes(), bay.drafts.path.read_bytes()), saved)
 
     def test_datasheet_return_shows_the_held_clock_jumper_target_before_clicking(self):
         self.begin(49, wired=True)

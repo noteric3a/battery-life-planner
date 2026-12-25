@@ -3,6 +3,7 @@
 import pygame as pg
 
 from battery_quest.common.menu_keys import MODIFIER_KEYS
+from battery_quest.meter_bay.bench_lessons import LABS
 
 
 DURATION = 0.40
@@ -249,7 +250,8 @@ class SceneTransition:
                 self.area = None
                 self.outgoing = c.screen.copy()
                 self.elapsed = 0.0
-                if screens in (
+                finished_bay = scene == ("map",) and self.scene == ("bay", len(LABS), "win")
+                if finished_bay or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("home", "characters"), ("characters", "home"),
                     ("home", "map"), ("map", "home"),
