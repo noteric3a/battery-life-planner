@@ -1277,6 +1277,28 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual((s.settings(), s.moving, bay.aim.target), before)
         self.assertEqual(s.hints, 0)
 
+    def test_first_wave_header_invites_logging_only_when_the_trace_is_held(self):
+        bay = self.window_lab(16)
+        s = bay.session
+
+        def wide_heading():
+            with patch("battery_quest.workbench.board_workspace.wrap") as draw:
+                self.app.draw()
+            return next(call.args[1] for call in draw.call_args_list if call.args[2] == (338, 10, 564, 48))
+
+        self.key(pg.K_F2)
+        self.assertEqual(wide_heading(), s.task.goal)
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE, pg.K_UP, pg.K_m, pg.K_DOWN, pg.K_F2):
+            self.key(key)
+        self.assertTrue(s.frozen and bay.scope_anchor)
+        self.assertFalse(s.guidance())
+        self.assertEqual(wide_heading(), "Trace held. Choose Log reading to save it.")
+        self.click(BENCH_LOG.center)
+        self.app.draw()
+        self.dismiss_dialogue()
+        self.assertEqual((s.history, s.hints), (["4.00 Vpp  ·  1000 Hz"], 0))
+        self.assertEqual(wide_heading(), "Recorded   ·   4.00 Vpp  ·  1000 Hz")
+
     def test_scope_help_preserves_the_marked_interval_and_scale(self):
         bay = self.window_lab(16)
         s = bay.session
