@@ -13,7 +13,7 @@ from battery_quest.island.island_parts import icon_state, ordered_lamps, pixel_p
 from battery_quest.island.island_progress import write_progress
 from battery_quest.island.island_route import PIER_LABS, ROUTES, STORY, display_number
 from battery_quest.island.island_stars import CLOSE, COUNTER, NEXT, PREV, ROWS, TABS
-from battery_quest.island.island_travel import CONTINUE, CROSSING_TIME, RETURN_TIME, WELCOME_TIME
+from battery_quest.island.island_travel import CONTINUE, CROSSING_TIME, RETURN_TIME, SKIP, WELCOME_TIME
 from battery_quest.island.pier_instruments import station, station_preview
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.workbench.preferences import MAP_GEAR
@@ -866,6 +866,30 @@ class EntryFlow(unittest.TestCase):
         self.app.advance(RETURN_TIME)
         self.assertEqual(self.g.world, 1)
         self.assertIsNone(self.g.travel)
+
+    def test_repeated_voyage_skip_preserves_the_map_and_a_distinct_home_click(self):
+        """The right side of Skip covers Home on the map that replaces the voyage."""
+        skip = (1196, 44)
+        repeat = (1197, 44)
+        home = (1180, 24)
+        self.assertTrue(SKIP.collidepoint(skip))
+        self.assertTrue(SKIP.collidepoint(repeat))
+        self.assertFalse(SKIP.collidepoint(home))
+        for world, steady, tab in ((1, False, (509, 37)), (4, True, (913, 37))):
+            with self.subTest(reduced_motion=steady):
+                self.launch()
+                g = self.g
+                g.c.reduced_motion = self.app.settings["reduced_motion"] = steady
+                first = ROUTES[world][0]
+                g.best = {i: 3 if i else 0 for i in STORY[:display_number(first)]}
+                self.click(tab)
+                self.assertTrue(g.travel.first)
+                self.click(skip)
+                self.click(repeat)
+                self.assertEqual((self.app.view, g.mode, g.world, g.focus), ("island", "map", world, first))
+                self.assertIn(world, g.arrivals)
+                self.click(home)
+                self.assertEqual(self.app.view, "home")
 
     def test_onward_boats_have_their_own_welcomes(self):
         """Continue from the grove to the theater and from there to the rooftop."""
