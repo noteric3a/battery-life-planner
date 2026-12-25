@@ -265,6 +265,7 @@ class SceneTransition:
                     ("home", "characters"), ("characters", "home"),
                     ("home", "map"), ("map", "home"),
                     ("bay", "map"),
+                    ("lesson", "story"), ("lab", "story"),
                 ):
                     # Keep the destination controls visible behind the wave.
                     self.outgoing.fill("#102a40")

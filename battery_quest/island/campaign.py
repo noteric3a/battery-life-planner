@@ -164,6 +164,7 @@ class Campaign(BoardEditor):
         self.c = canvas
         self.settings = settings if settings is not None else {}
         self.entry = None
+        self.map_preview_drawn = False
         self.star_book = None
         self.wire_review = None
         self.travel = None
@@ -1743,8 +1744,11 @@ class Campaign(BoardEditor):
         """Dispatch player input and autosave changes to unfinished levels."""
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
+        key = event.key if event.type == pg.KEYDOWN else None
+        if key == pg.K_ESCAPE and self.mode == "map" and self.map_preview_drawn and self.entry is None:
+            return  # Escape still belongs to the level preview until the map is visible.
         # Holding Enter to reveal the score must never choose or confirm a destination.
-        if (event.type == pg.KEYDOWN and event.key in (pg.K_RETURN, pg.K_KP_ENTER)
+        if (key in (pg.K_RETURN, pg.K_KP_ENTER)
                 and (self.mode == "win" or self.entry or self.travel)
                 and (getattr(event, "repeat", False) or getattr(event, "mod", 0) & MODIFIERS)):
             return
@@ -1761,6 +1765,8 @@ class Campaign(BoardEditor):
             self.hint_visit.event(event)
             self.advance_hint(0)
             return
+        if event.type == pg.KEYDOWN and self.drawn_mode == "story" and self.mode in ("lesson", "lab"):
+            return  # The practice controls have not been displayed yet.
         if not self.accept_event(event):
             return
         if self.mode == "sandbox":
@@ -1952,6 +1958,7 @@ class Campaign(BoardEditor):
     def draw(self, before_panel=None):
         """Paint the current screen and register only its active controls."""
         self.drawn_mode = self.mode
+        self.map_preview_drawn = False
         self.tick_key_target = None
         self.edit_clock_target = None
         self.paused_clock = None
@@ -2018,6 +2025,7 @@ class Campaign(BoardEditor):
             self.star_book.draw()
         if self.entry:
             self.entry.draw()
+            self.map_preview_drawn = self.mode == "map" and self.entry.elapsed is None
         self.c.draw_feedback()
 
     @property
