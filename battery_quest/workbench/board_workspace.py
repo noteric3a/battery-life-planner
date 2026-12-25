@@ -373,6 +373,10 @@ class BoardWorkspace:
             return True
         if self.drawer or g.moving is None:
             return False
+        if self.landing_cursor:
+            # Closing a drawer and pressing Enter can precede the next frame.
+            g.view.cursor = self.landing_cursor
+            g.pointer = g.view.pointer()
         if k in parts.STEPS:
             self.cursor = (-1, -1)
             self.landing_cursor = parts.aim(g, k)
@@ -427,6 +431,8 @@ class BoardWorkspace:
             if self.contacts.target and self.board_frame().collidepoint(self.cursor):
                 g.view.cursor = self.locate(self.cursor)
             self.contacts.clear(c)
+            if BOARD.collidepoint(g.view.cursor):
+                self.landing_cursor = None
         if (event.type in MOUSE and not self.drawer and self.board_frame().collidepoint(event.pos)
                 and not (self.cover and self.cover.collidepoint(event.pos))):
             # The path from a socket to the on-screen keys crosses the board.
@@ -435,6 +441,8 @@ class BoardWorkspace:
                 self.cursor = event.pos
                 return
             self.contacts.clear(c)
+            # The board pointer can take over placement. Tool buttons keep the aim.
+            self.landing_cursor = None
         if event.type == pg.KEYDOWN:
             if self.menu_keys.key(self, app, g, event):
                 return
@@ -501,7 +509,6 @@ class BoardWorkspace:
         self.cursor = event.pos
         self.card_keys = False
         self.menu_keys.focus = None
-        self.landing_cursor = None
         if self.drawer == "colors" and event.type == pg.MOUSEMOTION:
             self.picker.point((-1, -1) if hidden_hover else event.pos)
         if self.tray_press:
@@ -612,6 +619,9 @@ class BoardWorkspace:
             self.toggle(self.drawer, c)
         if target == (-1, -1) and event.type == pg.MOUSEBUTTONDOWN:
             return
+        if event.type == pg.MOUSEBUTTONDOWN:
+            # A forwarded board or editor action can change the camera or part.
+            self.landing_cursor = None
         return pg.event.Event(event.type, {**event.dict, "pos": target})
 
     def find_dock_pin(self, app, g):
