@@ -34,6 +34,7 @@ from battery_quest.workbench.bench_view import (
     resistor_bands,
 )
 from battery_quest.workbench.game import PLOT_RECT, TEST_SECONDS, Workbench
+from battery_quest.workbench.setup_art import action_rect
 from battery_quest.workbench.tutorial import CARD, HOME, PART, SKIP_WIRING, STEPS
 from battery_quest.workbench.workbench_ui import CATEGORIES, category, filtered_parts
 
@@ -125,9 +126,7 @@ class WorkbenchChecks(unittest.TestCase):
             '<comp ref="U2"><value>Custom timer</value></comp></components></export>', encoding="utf-8",
         )
         app.event(pg.event.Event(pg.DROPFILE, file=str(path)))
-        confirm = app.dialogs.window
-        confirm.kill()
-        app.event(pg.event.Event(gui.UI_CONFIRMATION_DIALOG_CONFIRMED, ui_element=confirm))
+        self.click(action_rect("import", "danger").center)
         self.assertIn("Use Set current", app.notice)
         wiring = deepcopy(app.board.wiring)
 
