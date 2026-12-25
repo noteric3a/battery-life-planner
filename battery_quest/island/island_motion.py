@@ -16,6 +16,7 @@ class View:
     """Remember only the visible edits. Never alter a circuit or its undo history."""
 
     page: int
+    pages: int
     parts: tuple
     wires: dict
     active: tuple
@@ -37,7 +38,7 @@ class View:
         warning = g.tip_warning if g.tips is not None else g.message if g.alert else ""
         loose = g.moving_end if g.moving_wire else None
         found = (h, g.indication[1]) if (h := g.marked_end) else None
-        return cls(g.page, parts, g.wires.copy(), g.start, g.selected, tuple(g.tips or ()),
+        return cls(g.page, g.pages, parts, g.wires.copy(), g.start, g.selected, tuple(g.tips or ()),
                    g.bits.copy(), g.switch_open, warning, g.moving, g.switch_press, g.moving_tip, loose, found)
 
 
@@ -211,6 +212,23 @@ class EditMotion:
             if h and h[1] == g.page:
                 self.frames.append((pg.Rect(board.point(h), (1, 1)).inflate(24, 24), ink, lift))
 
+        def wire_feedback(changed, removed):
+            if changed:
+                routes = board.wire_paths(g.level.modules, g.slots, g.page, new.wires)
+                for wire in changed:
+                    if wire in routes:
+                        self.paths.append(tuple(routes[wire]))
+                        for h in wire:
+                            if not old.loose_end or h != old.active:
+                                at(h, GOLD if new.selected == wire else MINT)
+            if removed:
+                if old.parts == new.parts:
+                    before = board.wire_paths(g.level.modules, g.slots, g.page, old.wires)
+                    self.retracting = [path for wire, path in before.items() if wire in removed]
+                for h in {h for wire in removed for h in wire}:
+                    if not old.loose_end or h != old.active:
+                        at(h, GOLD, True)
+
         self.started = g.time
         self.frames.clear()
         self.paths.clear()
@@ -231,14 +249,13 @@ class EditMotion:
                 route = board.paths(g).get(new.selected)
                 if route:
                     self.paths.append(tuple(route))
-            # Undo or Redo can restore both the ink and the board that shows it.
-            recolored = {w for w, ink in new.wires.items() if old.wires.get(w, ink) != ink} - {new.selected}
-            if recolored:
-                for wire, route in board.paths(g).items():
-                    if wire in recolored:
-                        self.paths.append(tuple(route))
-                        for h in wire:
-                            at(h, MINT)
+            # History can change a wire and turn to the board that shows it.
+            changed = {w for w, ink in new.wires.items() if old.wires.get(w, ink) != ink}
+            removed = set()
+            if old.parts == new.parts and old.pages == new.pages:
+                changed.update(new.wires.keys() - old.wires.keys())
+                removed = old.wires.keys() - new.wires.keys()
+            wire_feedback(changed - {new.selected}, removed)
             return
         if old.parts != new.parts:
             current = self.fit(g)
@@ -286,22 +303,8 @@ class EditMotion:
         elif old.selected and not new.selected and not new.loose_end and old.selected in new.wires and old.selected not in changed:
             for h in old.selected:
                 at(h, FOAM, True)
-        if changed:
-            routes = board.wire_paths(g.level.modules, g.slots, g.page, g.wires)
-            for wire in changed:
-                if wire in routes:
-                    self.paths.append(tuple(routes[wire]))
-                    for h in wire:
-                        if not old.loose_end or h != old.active:
-                            at(h, GOLD if new.selected == wire else MINT)
         removed = old.wires.keys() - new.wires.keys()
-        if removed:
-            if old.parts == new.parts:
-                before = board.wire_paths(g.level.modules, g.slots, g.page, old.wires)
-                self.retracting = [path for wire, path in before.items() if wire in removed]
-            for h in {h for wire in removed for h in wire}:
-                if not old.loose_end or h != old.active:
-                    at(h, GOLD, True)
+        wire_feedback(changed, removed)
         if old.active != new.active and not (new.loose_end or old.loose_end):
             if new.active:
                 at(new.active, GOLD)
