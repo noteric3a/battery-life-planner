@@ -5,6 +5,7 @@ from unittest.mock import patch
 from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire
 from battery_quest.island import board_pages, contact_bar
 from battery_quest.island.island_art import SWITCH_KEY
+from battery_quest.island.island_editor import MOVE_TIP
 from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import practice_area
 from battery_quest.island.island_lab_view import MIXER_CASES, MIXER_FLAT, MIXER_READY, TO_BOARD
@@ -409,6 +410,65 @@ class PageTurnChecks(BoardWindowFixture):
                         self.player.meter_key(pg.K_KP_ENTER)
                         self.assertEqual((g.mode, g.example.step), ("lesson", 1))
                     self.assertEqual((g.snapshot(), g.bits, g.past, g.hints), saved)
+
+    def test_pier_drawing_return_reveals_live_probe_controls_on_its_first_wave(self):
+        g, turn = self.g, self.app.transition
+        for reduced in (False, True):
+            with self.subTest(reduced=reduced):
+                self.app.canvas.reduced_motion = reduced
+                self.begin(25, wired=True)
+                self.key(pg.K_m)
+                red, black = g.pins["2"], g.pins["-"]
+                self.use(board.point(red))
+                self.use(board.point(black))
+                self.assertAlmostEqual(g.manual_reading[0], 2.5)
+                before = g.wires.copy(), g.past.copy(), g.hints, g.measured
+                old_hotspot = next(
+                    pos for h in board.CONTACTS
+                    if h not in (red, black)
+                    and (pos := self.ui.project(g.view.screen(board.point(h))))
+                    and TO_BOARD.inflate(-12, -8).collidepoint(pos)
+                )
+
+                self.key(pg.K_F5)
+                self.use((680, 36), delay=.46)
+                self.assertEqual(g.mode, "lab")
+                self.key(pg.K_g, delay=.42)
+                self.assertTrue(g.gain_demo)
+                old = pg.image.tobytes(g.c.screen.subsurface(TO_BOARD), "RGB")
+                self.player.meter_key(pg.K_RETURN)
+                self.assertEqual((g.mode, g.drawn_mode), ("play", "lab"))
+                self.press(old_hotspot)
+                self.release(old_hotspot)
+                self.assertEqual((g.tips, g.moving_tip), ([red, black], None))
+                self.assertAlmostEqual(g.manual_reading[0], 2.5)
+
+                fresh = []
+                draw = self.app.draw
+
+                def draw_board():
+                    draw()
+                    fresh.append(g.c.screen.subsurface(TO_BOARD).copy())
+
+                with patch.object(self.app, "draw", side_effect=draw_board):
+                    self.frame(.018)
+                expected, = fresh
+                if reduced:
+                    self.assertIsNone(turn.outgoing)
+                else:
+                    self.assertEqual(turn.outgoing.get_alpha(), 64)
+                    expected.blit(turn.outgoing, (0, 0), TO_BOARD)
+                painted = pg.image.tobytes(g.c.screen.subsurface(TO_BOARD), "RGB")
+                self.assertNotEqual(painted, old)
+                self.assertEqual(painted, pg.image.tobytes(expected, "RGB"))
+                target = self.ui.project(MOVE_TIP[1].center)
+                self.press(target)
+                self.release(target)
+                self.assertEqual((g.tips, g.moving_tip), ([red, black], 1))
+                self.assertEqual((g.wires, g.past, g.hints, g.measured), before)
+                self.use(board.point(g.pins["3"]))
+                self.assertEqual((g.tips, g.moving_tip, g.measured), ([red, g.pins["3"]], None, 1))
+                self.assertAlmostEqual(g.manual_reading[0], 0)
 
     def test_recent_paging_changes_cards_only_and_immediate_enter_uses_the_new_page(self):
         self.g.open_logic_board()
