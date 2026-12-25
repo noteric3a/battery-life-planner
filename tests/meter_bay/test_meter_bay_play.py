@@ -3094,6 +3094,28 @@ class MeterBayPlay(unittest.TestCase):
             for key in ("scope", "power", "scale", "freeze"):
                 self.assertFalse(any(rect.collidepoint(BUTTONS[key]) for rect, _ in bay.c.targets))
 
+    def test_scope_reversal_keeps_swap_as_the_recovery_after_lab_help(self):
+        bay = self.window_lab(19)
+        s = bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_s, pg.K_RETURN):
+            self.key(key)
+        self.assertTrue(s.matches("-A"))
+        self.assertEqual(s.history, ["4.00 Vpp  ·  1000 Hz"])
+        before = s.settings(), s.read(), s.history.copy(), s.hints
+        self.key(pg.K_F4)
+        self.assertEqual(self.app.workspace.drawer, "help")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((s.settings(), s.read(), s.history, s.hints), before)
+        self.assertIn("Choose Swap tips", bay.bench_note[0])
+        self.assertTrue(self.highlighted(SWAP_TIPS))
+        self.assertFalse(self.highlighted(CLEAR_TIPS))
+        self.assertIsNone(bay.indication)
+        self.click(SWAP_TIPS.center, dismiss_dialogue=False)
+        self.app.draw()
+        self.assertTrue(s.matches("A-"))
+        self.assertIn("Move red", bay.bench_note[0])
+        self.assertTrue(self.highlighted(MOVE_TIP["red"]))
+
     def test_scope_ruler_tracks_cycles_and_ignores_flat_or_missing_signals(self):
         """Fit half a cycle, a full period and two full periods with a partial tail."""
         with tempfile.TemporaryDirectory() as directory:

@@ -353,9 +353,10 @@ class MeterBay:
             return
         if s.setup_correction():
             return
-        # Keep the introductory pointing lesson. Later, highlight the swap control
-        # without suggesting that a single probe needs to move to a new hole.
-        if (s.saved_signal or not s.guided) and s.matches(s.task.pair[::-1]):
+        # Keep the introductory cue for the requested pair. A reversed scope can
+        # also use a different signal, and swapping is still the first correction.
+        reversed_pair = s.matches(s.task.pair[::-1])
+        if (s.scope_reversed and not reversed_pair) or (reversed_pair and (s.saved_signal or not s.guided)):
             return
         reading = s.read()
         if s.mode == "Ω" or (s.mode == "V" and not reading.error and not s.guided):
@@ -1141,6 +1142,8 @@ class MeterBay:
             text, color = s.message, SUN
             focus = MOVE_TIP[s.moving] if s.moving else SCOPE_FREEZE
             self.motion.recover(c, focus)
+        elif focus == SWAP_TIPS and s.scope_reversed and s.checked_pair:
+            self.motion.recover(c, focus)
         if focus:
             pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
         self.bench_note = text, color
@@ -1185,6 +1188,8 @@ class MeterBay:
             if action == "Scope" or (s.mode == "Scope" and action == "V"):
                 return SCOPE_SELECT
             return METER_CONTROLS[action]
+        if s.scope_reversed:
+            return SWAP_TIPS
         if action := s.current_step():
             return METER_CONTROLS[action]
         if s.checked_pair and not s.matches(s.task.pair):
