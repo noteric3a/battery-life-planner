@@ -1428,6 +1428,28 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual(compact_value(bay.displayed), ("Saved", "5.00 V"))
         self.assertEqual(s.history, ["5.00 V", "-5.00 V"])
 
+    def test_wide_ammeter_reports_the_gap_as_the_player_corrects_the_tips(self):
+        bay = self.window_lab(14)
+        w, s = self.app.workspace, bay.session
+        for code in (pg.K_p, pg.K_l, pg.K_3, pg.K_F2):
+            self.key(code)
+        self.assertFalse(w.panels)
+        self.assertEqual(compact_value(s), ("mA", "Supply off"))
+        for code in (pg.K_a, pg.K_b, pg.K_p):
+            self.key(code)
+        self.assertFalse(s.powered)
+        self.assertEqual(compact_value(s), ("mA", "Check tips"))
+        for code in (pg.K_BACKSPACE, pg.K_d, pg.K_a):
+            self.key(code)
+        self.assertEqual(compact_value(s), ("mA", "Reversed"))
+        self.click(w.project(SWAP_TIPS.center))
+        self.assertTrue(s.matches("AD"))
+        self.assertEqual(compact_value(s), ("mA", "Gap ready"))
+        self.click(w.project(POWER_SWITCH.center))
+        self.assertEqual(compact_value(s), ("Live", "2.50 mA"))
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.history, ["2.50 mA"])
+
     def test_docked_lab_help_replaces_the_old_hint_art_until_closed(self):
         bay = self.window_lab(3)
         w, s = self.app.workspace, bay.session
