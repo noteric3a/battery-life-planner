@@ -10,7 +10,7 @@ from battery_quest.island import board_pages, switch_control, wire_controls
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
-from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, WIRE_ENDS
+from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
 from battery_quest.island.island_entry import ENTER
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_meter import readout
@@ -1520,6 +1520,50 @@ class BoardWindowChecks(BoardWindowFixture):
                 self.key(pg.K_SPACE)
                 self.assertTrue(g.alert and g.indication)
                 self.assertIn(g.circuit.error, g.message)
+
+    def test_tide_sensor_guides_black_to_a_reachable_equivalent_supply(self):
+        self.begin(22)
+        g = self.g
+        for pin, slot in (("R1", (1, 8, 1)), ("S1", (1, 16, 1)), ("M", (1, 25, 8))):
+            part = next(i for i, m in enumerate(g.level.modules) if pin in m.pins)
+            g.slots[part] = slot
+        g.pages = 2
+        g.update()
+        g.wires = dict.fromkeys(build(g.pins, BUILDS[22]), "Auto")
+        g.update()
+        g.set_page(1)
+        self.frame()
+        self.assertFalse(g.circuit.error)
+        self.key(pg.K_m)
+        red = g.pins["M"]
+        self.use(board.point(red))
+        cue = g.meter_instruction()
+        self.assertIn("Touch the black probe to +5 V at B2 /", cue.text)
+        self.assertIsNone(cue.control)
+        self.assertEqual(cue.contact[1], 1)
+        self.assertEqual(g.circuit.net(cue.contact), g.circuit.nodes["+"])
+        contact = cue.contact
+        instruction = f"Place black at {board.address(contact)} (+5 V)."
+        with patch.object(board_text, "show", wraps=board_text.show) as captions:
+            self.frame(.05)
+        header = pg.Rect(128, 29, 532, 35)
+        visible = [call.args[2] for call in captions.call_args_list if pg.Rect(call.args[1]) == header]
+        self.assertEqual(visible, [instruction])
+
+        wrong = hole(1, 3, 6)
+        self.use(board.point(wrong))
+        self.assertEqual((g.tips, g.open_tips, g.measured), ([red, wrong], (1,), 0))
+        self.assertIn("OPEN", g.meter_instruction().text)
+        self.use(MOVE_TIP[1].center)
+        self.assertEqual(g.moving_tip, 1)
+        self.assertEqual(g.meter_instruction().contact, contact)
+        with patch.object(board_text, "show", wraps=board_text.show) as captions:
+            self.frame(.05)
+        visible = [call.args[2] for call in captions.call_args_list if pg.Rect(call.args[1]) == header]
+        self.assertEqual(visible, [f"Last reading   •   OPEN   •   Black to +5 V at {board.address(contact)}."])
+        self.use(board.point(contact))
+        self.assertEqual((g.tips, g.measured, g.hints, g.page), ([red, contact], 1, 0, 1))
+        self.assertAlmostEqual(g.manual_reading[0], -4)
 
     def test_flag_match_wide_header_distinguishes_flag_inputs_from_the_output(self):
         self.begin(34, wired=True)

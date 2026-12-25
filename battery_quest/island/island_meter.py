@@ -64,6 +64,7 @@ class MeterCue:
     text: str
     pin: str | None = None
     control: str | None = None
+    contact: tuple | None = None
 
 
 def measurement_goal(g):
@@ -72,7 +73,7 @@ def measurement_goal(g):
     return cue.text, cue.pin
 
 
-def meter_cue(g):
+def meter_cue(g, *, local_supply=None):
     """Guide the next step without covering a wire or moving either probe."""
     if g.circuit.error or g.number not in PROBES:
         return MeterCue(g.level.goal)
@@ -92,20 +93,28 @@ def meter_cue(g):
     if g.tips is None:
         return MeterCue(f"Press V or choose {target.action} above Check circuit. For hand probes, press M.")
 
-    cue = probe_cue(g, target)
+    cue = probe_cue(g, target, local_supply)
     if cue.pin and not cue.control:
-        page = g.pins[cue.pin][1]
+        page = (cue.contact or g.pins[cue.pin])[1]
         if page != g.page:
             arrow = "<" if page < g.page else ">"
             return MeterCue(f"Use {arrow} to reach board {page + 1}. Your probe positions will stay put.", cue.pin, arrow)
     return cue
 
 
-def probe_cue(g, target):
+def probe_destination(g, pin, local_supply):
+    """Describe the gold contact for a named measurement net."""
+    if pin == "+" and local_supply:
+        return local_supply
+    name = "the +5 V rail" if pin == "+" else pin
+    return None, f"{name} on board {g.pins[pin][1] + 1}"
+
+
+def probe_cue(g, target, local_supply=None):
     """Choose a reachable pad or the quickest correction for the current tips."""
     red, black = target.red, target.black
     if len(g.tips) == 2:
-        return move_goal(g, target)
+        return move_goal(g, target, local_supply)
     first = g.circuit.net(g.tips[0]) if g.tips else None
     if first == g.circuit.nodes[black]:
         if target.either_order:
@@ -117,9 +126,8 @@ def probe_cue(g, target):
                 red,
             )
     if len(g.tips) == 1 and first == g.circuit.nodes[red]:
-        name = "the +5 V rail" if black == "+" else black
-        page = g.pins[black][1] + 1
-        return MeterCue(f"Red is in place. Touch the black probe to {name} on board {page}.", black)
+        contact, place = probe_destination(g, black, local_supply)
+        return MeterCue(f"Red is in place. Touch the black probe to {place}.", black, contact=contact)
     if g.tips:
         why = open_tip_note(g) + " " if g.red_open else ""
         return MeterCue(f"{why}Choose Clear tips, then start with red on {red}.", control="Clear tips")
@@ -131,7 +139,7 @@ def probe_cue(g, target):
     )
 
 
-def move_goal(g, target):
+def move_goal(g, target, local_supply=None):
     """Keep a correctly placed tip and mark the other contact, even after Undo."""
     if g.can_log_reading:
         return MeterCue("Both probes are in place. Choose Log reading to record this measurement.", control="Log reading")
@@ -151,10 +159,9 @@ def move_goal(g, target):
     moves = ((i, pins[i]) for i in order for pins in pairs if actual[1 - i] == g.circuit.nodes[pins[1 - i]])
     index, pin = next(moves, (index, pair[index]))
     color = ("red", "black")[index]
-    name = "the +5 V rail" if pin == "+" else pin
-    page = g.pins[pin][1] + 1
+    contact, place = probe_destination(g, pin, local_supply)
     if g.moving_tip == index:
-        return MeterCue(f"Click {name} on board {page} to place the {color} probe. Esc cancels the move.", pin)
+        return MeterCue(f"Click {place} to place the {color} probe. Esc cancels the move.", pin, contact=contact)
     action = f"Move {color}"
     if g.moving_tip is not None:
         fixed = ("Red", "Black")[g.moving_tip]
@@ -164,7 +171,7 @@ def move_goal(g, target):
         why = open_tip_note(g) + " "
     elif actual[0] == actual[1]:
         why = "Both tips share a connection. Try two different points. "
-    return MeterCue(f"{why}Choose {action}, then click {name} on board {page}.", pin, action)
+    return MeterCue(f"{why}Choose {action}, then click {place}.", pin, action, contact)
 
 
 def open_tip_note(g):
