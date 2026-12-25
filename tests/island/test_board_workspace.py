@@ -3,12 +3,14 @@
 import unittest
 from unittest.mock import patch
 
+from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
 from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, WIRE_ENDS
+from battery_quest.island.island_entry import ENTER
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_meter import readout
 from battery_quest.island.island_monitor import FLIGHT
@@ -124,6 +126,36 @@ class BoardWindowChecks(BoardWindowFixture):
             self.assertIsNone(g.input_message)
         self.assertTrue(g.ready and g.is_lit("A"))
         self.assertEqual(len(g.wires), 3)
+
+    def test_radio_resume_names_the_action_that_recovers_the_lab_meter(self):
+        g = self.g
+        g.best = dict.fromkeys((*play.STORY[:7], 21, 22), 3)
+        self.begin(23, wired=True)
+        self.key(pg.K_UP)
+        self.key(pg.K_m)
+        for pin in ("W", "-"):
+            self.use(board.point(g.pins[pin]))
+        parked = g.tips.copy()
+        circuit = g.snapshot()
+        self.assertEqual((g.probe_index, g.measured), (1, 1))
+
+        self.click((62, 33))
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.entry.verb, "Resume")
+        self.assertIn("Return to the lab meter", g.entry.goal)
+        self.click(ENTER.center)
+        self.assertEqual((g.mode, g.tips, g.snapshot()), ("play", parked, circuit))
+        self.assertFalse(self.ui.panels)
+        with patch.object(board_buttons, "draw", wraps=board_buttons.draw) as buttons:
+            self.frame(0)
+        labels = [call.args[2] for call in buttons.call_args_list if call.args[1] == ui.QUICK]
+        self.assertEqual(labels, ["Return to lab meter   [M]"])
+
+        self.click(ui.QUICK.center)
+        self.assertIsNone(g.tips)
+        self.key(pg.K_DOWN)
+        self.assertEqual((g.probe_index, g.measured, g.snapshot()), (2, 2, circuit))
+        self.assertEqual(readout(g.reading, g.now, g.probes[g.probe_index]), "1.00 V")
 
     def test_radio_retry_stays_visible_over_transmitter_comparison(self):
         g = self.g

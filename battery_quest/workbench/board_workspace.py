@@ -1190,7 +1190,8 @@ class BoardWorkspace:
         elif g.bits:
             self.fragment(c, (940, g.input_y - 4, 322, 43), (940, 687))
         elif g.tips is not None:
-            self.button(c, QUICK, "Back to wiring" + shortcut, source=g.meter_button, muted=g.moving_tip is not None)
+            label = "Return to lab meter" if g.number == 23 else "Back to wiring"
+            self.button(c, QUICK, label + shortcut, source=g.meter_button, muted=g.moving_tip is not None)
         elif (g.moving_wire or g.wire_marker) and g.number in PROBES and "M" in g.pins:
             label, _, reading = measurement(g)
             center(c, f"{label}   •   {reading}", QUICK.center, 16, MINT)
