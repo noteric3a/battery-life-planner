@@ -237,8 +237,12 @@ class SceneTransition:
                 self.outgoing = self.area = None
             elif "reference" in screens:
                 self.turn(c.screen, c.screen.get_rect(), scene[0] == "reference")
-                if ("reference", "pin map") in (self.scene, scene):
-                    # Pins and Find pin overlap. Keep the current action visible.
+                returning_to_wire = (
+                    self.scene == ("reference", "sheet") and scene[0] == "play"
+                    and app.campaign.mode == "play" and app.campaign.start is not None
+                )
+                if returning_to_wire or ("reference", "pin map") in (self.scene, scene):
+                    # Keep the live contacts and controls visible through the turn.
                     self.outgoing.fill("#102a40")
                     self.outgoing.set_alpha(64)
             else:
