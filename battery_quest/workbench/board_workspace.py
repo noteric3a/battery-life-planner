@@ -1527,9 +1527,19 @@ class BoardWorkspace:
             back = pg.Rect(18, 16, 98, 40)
         else:
             self.fragment(c, (18, 635, 905, 48), (18, 688))
-            if c.reduced_motion and g.flow_summary:
+            result = g.flow_summary if c.reduced_motion else ""
+            if not result and fraction == 1 and not (g.circuit.error or g.circuit.bare_leds):
+                lamps = []
+                for part in ordered_lamps(g.level):
+                    pin = part.pins[0]
+                    if pin in g.pins:
+                        name = fixture_name(part) or part.label
+                        status = "ON" if g.is_lit(pin) else "OFF"
+                        lamps.append(f"{name} {pin} {status} (Board {g.pins[pin][1] + 1})")
+                result = " · ".join(lamps)
+            if result:
                 c.box((18, 736, 905, 39), SEA, EDGE)
-                board_text.show(c, (40, 737, 861, 38), g.flow_summary, MINT, 24, rows=2)
+                board_text.show(c, (40, 737, 861, 38), result, MINT, 24, rows=2)
             else:
                 self.fragment(c, (18, 699, 905, 39), (18, 736))
             back = pg.Rect(940, 712, 322, 51)
