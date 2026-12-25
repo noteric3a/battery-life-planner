@@ -988,6 +988,43 @@ class MeterBayPlay(unittest.TestCase):
             self.click(w.project(point(pad("A"))))
             self.assertEqual((s.moving, s.red, s.black), (None, pad("A"), pad("-")))
 
+    def test_return_from_field_guide_ignores_motion_from_the_old_frame(self):
+        bay = self.window_lab(16)
+        s = bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE, pg.K_UP, pg.K_m, pg.K_DOWN, pg.K_F2):
+            self.key(key)
+        held = s.settings(), s.read(), bay.scope_anchor, bay.scope_cursor
+        self.assertTrue(s.frozen and bay.scope_anchor and bay.scope_cursor)
+        self.key(pg.K_F1)
+        self.assertEqual(bay.screen, "guide")
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_F1, mod=0))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=(1022, 241), rel=(0, 0), buttons=(0, 0, 0)))
+        self.app.draw()
+        self.assertEqual((s.settings(), s.read(), bay.scope_anchor, bay.scope_cursor), held)
+        self.key(pg.K_F2)
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=GRID.midright, rel=(0, 0), buttons=(0, 0, 0)))
+        self.assertEqual(bay.scope_cursor, GRID.midright)
+
+    def test_aimed_tip_survives_guide_return_before_pointer_coordinates_are_ready(self):
+        bay = self.window_lab(3)
+        s = bay.session
+        for key in (pg.K_a, pg.K_c):
+            self.key(key)
+        # Move red from A and aim at the B terminal before consulting the guide.
+        self.click(MOVE_TIP["red"].center)
+        self.key(pg.K_w)
+        self.key(pg.K_TAB)
+        target = bay.aim.target
+        self.assertEqual((s.moving, target), ("red", pad("B")))
+        self.key(pg.K_F1)
+        self.assertEqual(bay.screen, "guide")
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_F1, mod=0))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=(550, 350), rel=(0, 0), buttons=(0, 0, 0)))
+        self.app.draw()
+        self.assertEqual(bay.aim.target, target)
+        self.key(pg.K_RETURN)
+        self.assertEqual((s.red, s.black, s.moving), (target, pad("C"), None))
+
     def test_free_and_paid_help_keep_the_probe_in_hand(self):
         for wide in (False, True):
             bay = self.window_lab(3)
