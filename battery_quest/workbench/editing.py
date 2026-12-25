@@ -11,9 +11,11 @@ from battery_quest.common.wiring import (
     pins,
     strip,
 )
+from battery_quest.workbench.dialogs import field_text
 from battery_quest.workbench.edit_menu import EditMenu
 from battery_quest.workbench.join_preview import JoinPreview
 from battery_quest.workbench.part_clipboard import PartClipboard
+from battery_quest.workbench.save_status import ProjectResult
 from battery_quest.workbench.swap_preview import SwapPreview
 
 
@@ -24,6 +26,7 @@ class Edits:
         """Set up the undo stacks, part clipboard and pending edit modes."""
         self.app = app
         self.past, self.future = [], []
+        self.history_result = None
         self.clipboard = None
         self.menu = self.swap = None
         self.actions = EditMenu()
@@ -71,17 +74,52 @@ class Edits:
         else:
             self.history()
 
+    def load_history_result(self, board, action):
+        """Name restored load settings for the editor's full or narrow footer."""
+        if self.board.keys() != board.keys() or self.board.wiring != board.wiring:
+            return None
+        edited = [ref for ref in board if self.board[ref] != board[ref]]
+        if len(edited) != 1:
+            return None
+        ref, = edited
+        previous, restored = self.board[ref], board[ref]
+        old, new = previous.profile, restored.profile
+        if not old or not new or old == new or art_of(previous) != art_of(restored):
+            return None
+        rail = "Wired rail voltage" if new.rail_v is None else f"{field_text(new.rail_v)} V rail"
+        changes = (
+            (old.active_ma, new.active_ma, f"{field_text(new.active_ma)} mA active", "Active current"),
+            (old.sleep_ma, new.sleep_ma, f"{field_text(new.sleep_ma)} mA sleep", "Sleep current"),
+            (old.duty, new.duty, f"{field_text(100 * new.duty)}% active time", "Duty"),
+            (old.rail_v, new.rail_v, rail, "Rail voltage"),
+        )
+        changed = [(value, name) for before, after, value, name in changes if before != after]
+        if not changed:
+            return None
+        detail = " · ".join([ref, *(value for value, _ in changed)])
+        compact = " · ".join([ref, *(name for _, name in changed)])
+        return ProjectResult(action, detail, action.lower(), False, self.app.canvas.animation_time, compact)
+
     def history(self, redo=False):
         """Move a design snapshot between the undo and redo stacks."""
+        app = self.app
+        file_result = app.file_result
+        warning = file_result and file_result.failed and file_result.visible(app)
         src, dest = (self.future, self.past) if redo else (self.past, self.future)
         if not src:
-            self.app.notice = "No more edits to restore."
+            if not warning:
+                app.notice = "No more edits to restore."
             return
         board, supply, target, page, refs, view = src.pop()
         dest.append(self.snapshot(track_view=view is not None))
-        self.app.supply, self.app.target = supply, target
+        action = "Redo" if redo else "Undo"
+        self.history_result = self.load_history_result(board, action)
+        notice = self.history_result.message if self.history_result else f"{action} complete."
+        if warning:
+            notice = file_result.message
+        app.supply, app.target = supply, target
         previous = self.bench
-        self.app.set_board(board, "Edit restored.")
+        app.set_board(board, notice)
         self.bench.motion = previous.motion
         self.bench.page_to(page)
         self.bench.select(refs)

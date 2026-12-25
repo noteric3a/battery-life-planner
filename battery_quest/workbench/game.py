@@ -1262,10 +1262,13 @@ class Workbench:
                          or self.edits.clipboard_busy or self.error or self.dialogs.open or self.settings_open)):
             self.planner.clipboard(self)
             notice_width = 750
-        result = self.file_result and self.file_result.visible(self)
+        history = self.edits.history_result
+        result = next((entry for entry in (self.file_result, history) if entry and entry.visible(self)), None)
         if result:
-            self.file_result.draw(c, notice_width)
+            result.draw(c, notice_width)
         else:
+            if history and notice == history.message:
+                notice = history.message_for(notice_width)
             c.text(notice, 25, 748, 15, MUTED, width=notice_width)
         wire_keys = (aiming and self.planner and not (
             self.planner.drawer or self.edits.menu or self.edits.swap or self.edits.join_mode or
