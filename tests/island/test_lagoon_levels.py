@@ -2,6 +2,7 @@
 
 import unittest
 
+from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_levels import with_gates
@@ -89,6 +90,62 @@ class LagoonChecks(unittest.TestCase):
                     self.assertTrue(Circuit(level, pins, [w for w in trial if w != wire]).error)
                 bypassed = Circuit(level, pins, trial + [(pins["R1"], pins["R2"])])
                 self.assertTrue(bypassed.bare_leds)
+
+    def test_crew_vote_moves_the_verified_source_end_of_an_already_driven_input(self):
+        from tests.island.test_island import build
+
+        level = with_gates(ALL_LEVELS[37], ("NAND",) * 3)
+        slots = [None if m.op and m.pins[-1] in ("P", "T", "H") else i for i, m in enumerate(level.modules)]
+        pins = pin_holes(level, slots)
+        plan = "A O1 G1a, B O2 G1b G2a, O G2b, G1 G3a, G2 G3b, G3 L, K R1, R2 -"
+        wires = set(build(pins, plan))
+        wrong = normalized_wire(pins["B"], pins["G2a"])
+        fixed = normalized_wire(pins["C"], pins["G2a"])
+        circuit = Circuit(level, pins, wires)
+        self.assertEqual(set(circuit.failed_cases), {"010", "101"})
+        feedback = circuit.failed_cases["101"]
+        self.assertEqual(feedback.advice, "Button C is unused. Keep G2a wired. Move its B end to C.")
+        lead = circuit.case_wire(feedback)
+        self.assertEqual((lead.pin, lead.wire, lead.fixed), ("G2a", wrong, pins["B"]))
+        empty = Circuit(level, pins, wires - {wrong})
+        self.assertIn("G2a is floating", empty.error)
+        repaired = Circuit(level, pins, wires - {wrong} | {fixed})
+        self.assertFalse(repaired.error)
+        self.assertTrue(all(row.passed for row in repaired.rows))
+
+        _, page, column, row = pins["G2a"]
+        shared_input = {**pins, "G1b": hole(page, column, row + 1)}
+        _, page, column, row = pins["B"]
+        shared_source = {**pins, "G1b": hole(page, column, row + 1)}
+        source_plan = plan.replace("B O2 G1b G2a", "B O2, G1b G2a")
+        junction = hole(1, 2, 0)
+        routed = wires - {wrong} | {
+            normalized_wire(pins["B"], junction), normalized_wire(junction, pins["G2a"]),
+        }
+        for candidate in (
+            Circuit(level, shared_input, build(shared_input, plan)),
+            Circuit(level, shared_source, build(shared_source, source_plan)),
+            Circuit(level, pins, routed),
+        ):
+            self.assertEqual(candidate.suspect_inputs, ["G2a"])
+            feedback = candidate.failed_cases["101"]
+            self.assertEqual(feedback.pin, "C")
+            self.assertIn("Reroute the input wiring to use C", feedback.advice)
+            self.assertIsNone(candidate.case_wire(feedback))
+
+        extended = with_gates(ALL_LEVELS[37], ("NAND", "NAND", "NAND", "AND", "OR"))
+        expanded = pin_holes(extended, [*slots, len(slots), len(slots) + 1])
+        driver = plan.replace("B O2 G1b G2a", "B O2 G1b G4a G5a, G5 G4b, G4 G2a, - G5b")
+        routed = set(build(expanded, driver))
+        circuit = Circuit(extended, expanded, routed)
+        self.assertEqual(circuit.suspect_inputs, ["G2a"])
+        self.assertEqual(circuit.failed_cases["101"].pin, "C")
+        self.assertIsNone(circuit.case_wire(circuit.failed_cases["101"]))
+        removed = normalized_wire(expanded["G4"], expanded["G2a"])
+        added = normalized_wire(expanded["C"], expanded["G2a"])
+        bypassed = Circuit(extended, expanded, routed - {removed} | {added})
+        self.assertTrue(all(row.passed for row in bypassed.rows))
+        self.assertIn("bypassed", bypassed.error)
 
     def test_crew_vote_accepts_every_pair_wired_with_five_user_selected_gates(self):
         """Compare a reference majority network and the expanded three-pair network."""

@@ -970,6 +970,10 @@ class Circuit:
         If more than one net could be at fault, leave the marker on the failing output.
         Two tied inputs of a symmetric gate can both be valid places to make the change.
         """
+        return self.input_repairs(self.sources)
+
+    def input_repairs(self, sources):
+        """Find which gate inputs can meet the whole truth table from the given sources."""
         outputs = {m.pins[0]: self.led_source(m.pins) for m in self.parts if m.led}
         names = self.lesson.inputs.split()
         cases = [(dict(zip(names, map(int, row.inputs))), row.target) for row in self.rows]
@@ -991,7 +995,7 @@ class Circuit:
                 if pin in ("V", "G"):
                     continue
                 if any(
-                    matches({**self.nodes, pin: node}) for node in self.sources if node != self.nodes[pin]
+                    matches({**self.nodes, pin: node}) for node in sources if node != self.nodes[pin]
                 ):
                     candidates.append(pin)
                     if self.nodes[pin] != self.nodes[candidates[0]] or len(candidates) > 2:
@@ -1059,6 +1063,22 @@ class Circuit:
                     a, b, _ = gate.pins
                     if self.nodes[a] == self.nodes[b]:
                         return button, f"Button {button} is unused. Give {a} and {b} separate signals."
+            if self.lesson.open_gates and all(
+                self.signal_source(self.nodes[p]) for gate in self.blocks for p in gate.pins[:-1]
+            ):
+                suspects = self.suspect_inputs
+                if len(suspects) == 1:
+                    contact = suspects[0]
+                    lead = self.strip_lead(contact)
+                    driver = self.signal_source(self.nodes[contact])
+                    # A single named button keeps the instruction aligned with the Move label.
+                    if (lead and driver in self.lesson.inputs.split() and not driver.startswith("Q")
+                            and [p for p, h in self.pins.items() if strip(h) == strip(lead.fixed)] == [driver]
+                            and self.input_repairs((self.nodes[button],)) == suspects):
+                        return contact, (
+                            f"Button {button} is unused. Keep {contact} wired. Move its {driver} end to {button}."
+                        )
+                return button, f"Button {button} is unused. Reroute the input wiring to use {button}. Keep outputs separate."
             return button, f"Button {button} is unused. Connect it to a gate input."
 
         suspects = self.suspect_inputs
