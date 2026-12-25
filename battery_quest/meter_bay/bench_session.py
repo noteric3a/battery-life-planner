@@ -527,8 +527,11 @@ class Experiment:
             target = 10 * self.task.scale
             if target == 2 * period_ms:
                 period += f" Two take {target:g} ms."
-            adjust = "> to increase" if self.scale < self.task.scale else "< to decrease"
-            return f"{period} The grid shows {10 * self.scale:g} ms. Press {adjust} ms/div."
+            arrow, button, direction = (
+                ("Right", ">", "increase") if self.scale < self.task.scale else ("Left", "<", "decrease")
+            )
+            return (f"{period} The grid shows {10 * self.scale:g} ms. "
+                    f"Use {arrow} arrow or click {button} on Scope to {direction} ms/div.")
         return f"{period} The trace fits. Press Freeze, then Log reading."
 
     def _correction(self, reading):

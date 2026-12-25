@@ -1360,6 +1360,30 @@ class MeterBayPlay(unittest.TestCase):
         self.assertFalse(self.app.workspace.panels)
         self.assertNotIn(gap, bay.compact_bench_note[0])
 
+    def test_wide_scope_names_the_arrow_and_instrument_control_to_adjust_scale(self):
+        bay = self.window_lab(17)
+        w, s = self.app.workspace, bay.session
+        for code in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_F2):
+            self.key(code)
+        self.assertFalse(w.panels)
+        self.assertIsNone(w.project(SCOPE_MORE.center))
+        self.assertIn("Right arrow or click > on Scope", bay.compact_bench_note[0])
+        self.key(pg.K_RIGHT)
+        self.assertTrue(w.panels)
+        self.assertEqual(s.scale, 0.2)
+        self.click(w.project(SCOPE_MORE.center))
+        self.click(w.project(SCOPE_FREEZE.center))
+        self.key(pg.K_F2)
+        self.assertIsNone(w.project(SCOPE_LESS.center))
+        self.assertTrue(s.frozen)
+        self.assertIn("open Scope [F2] and choose Resume", bay.compact_bench_note[0])
+        self.assertIn("Left arrow or click < on Scope", bay.compact_bench_note[0])
+        self.key(pg.K_SPACE)
+        self.click(w.project(SCOPE_LESS.center))
+        self.assertFalse(s.frozen)
+        self.assertEqual(s.scale, 0.2)
+        self.assertTrue(s.matches("A-"))
+
     def test_meter_lens_shows_real_strip_and_cannot_drop_a_tip_through_the_inset(self):
         bay = self.window_lab(3)
         w, s = self.app.workspace, bay.session
