@@ -2439,6 +2439,79 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.ready)
         self.assertEqual((g.wires, len(g.past), g.hints, g.rating), (*before, 3))
 
+    def test_launch_wide_header_keeps_the_next_task_with_lit_remote_fixtures(self):
+        self.begin(50)
+        g = self.g
+        lamps = [next(i for i, part in enumerate(g.level.modules) if pin in part.pins) for pin in ("L0", "L1")]
+        for lamp in lamps:
+            self.use(board.body(g, lamp).center, button=3)
+        for lamp in lamps:
+            self.use(board_pages.ADD.center)
+            self.click(ui.PARTS.center)
+            self.use(board.card(g, lamp).center)
+            slot = next(board.suggested_positions(g.level.modules[lamp], g.page))
+            self.use(board.block(slot).center)
+        self.assertEqual(tuple(g.pins[pin][1] for pin in ("L0", "L1")), (1, 2))
+
+        def page_to(target):
+            while target != g.page:
+                arrow = board_pages.PREVIOUS if target < g.page else board_pages.NEXT
+                self.use(arrow.center)
+
+        def header():
+            with patch.object(board_text, "show", wraps=board_text.show) as render:
+                self.frame(.02)
+            return " ".join(str(call.args[2]) for call in render.call_args_list if pg.Rect(call.args[1]).y == 29)
+
+        for a, b in build(g.pins, BUILDS[50], alternate=True):
+            for h in (a, b):
+                page_to(h[1])
+                self.use(board.point(h))
+        self.assertFalse(g.circuit.error)
+        page_to(0)
+        self.assertNotIn("Lit now", header())
+        for key in (pg.K_1, pg.K_2, pg.K_t, pg.K_2, pg.K_t):
+            self.key(key)
+        self.assertEqual((g.stage, g.live.actual[:2]), (2, "01"))
+        single = header()
+        self.assertIn("Rocket B2", single)
+        self.assertNotIn("Shuttle B3", single)
+        self.assertIn("Tick again to light both beacons", single)
+
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.live.actual[:2]), (3, "11"))
+        both = header()
+        self.assertIn("Rocket B2", both)
+        self.assertIn("Shuttle B3", both)
+        self.assertIn("Only L1 should stay lit", both)
+        page_to(1)
+        local = header()
+        self.assertNotIn("Rocket B2", local)
+        self.assertIn("Shuttle B3", local)
+
+        page_to(0)
+        self.key(pg.K_2)
+        storm = header()
+        self.assertIn("Rocket B2", storm)
+        self.assertIn("Shuttle B3", storm)
+        self.assertIn("Tick now resets to 00", storm)
+        self.use(board.point(g.pins["A"]))
+        self.key(pg.K_t)
+        paused = header()
+        self.assertIn("Clock paused", paused)
+        self.assertNotIn("Lit now", paused)
+        self.assertEqual((g.stage, g.live.actual[:2]), (3, "11"))
+        self.key(pg.K_ESCAPE)
+        interlock = next(wire for wire in g.wires if strip(g.pins["E"]) in map(strip, wire))
+        g.remove(interlock)
+        self.assertTrue(g.circuit.error and g.is_lit("L0") and g.is_lit("L1"))
+        self.assertNotIn("Lit now", header())
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(header(), storm)
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.live.actual[:2]), (3, "00"))
+        self.assertNotIn("Lit now", header())
+
     def test_a_storm_sample_survives_a_passing_live_row_and_a_canceled_repair(self):
         self.begin(50, True)
         g = self.g

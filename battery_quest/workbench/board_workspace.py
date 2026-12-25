@@ -930,6 +930,7 @@ class BoardWorkspace:
     def header(self, c, g, sandbox):
         self.fragment(c, (15, 11, 104, 52), (10, 6))
         local_probe = None
+        remote_lamps = ()
         if sandbox:
             title = "Logic board" if g.empty else "Logic board   •   Unsaved" if g.save_error else "Logic board   •   Autosaved"
             task = "Try a circuit" if g.can_try_example else "Readings"
@@ -952,14 +953,15 @@ class BoardWorkspace:
                         detail = f"Place black at {board.address(local_probe)} (+5 V)."
             elif g.has_task_help and g.trial:
                 detail = g.trial[1]
-            if (g.number == 43 and g.mode == "play" and g.has_task_help
+            if (g.number in (43, 50) and g.mode == "play" and g.has_task_help
                     and not (self.drawer or g.editing_clock_board)):
                 lamps = ((lamp, lamp.pins[0]) for lamp in ordered_lamps(g.level))
-                remote = " · ".join(
-                    f"{fixture_name(lamp)} ({pin}) lit on B{g.pins[pin][1] + 1}"
+                remote_lamps = tuple(
+                    (fixture_name(lamp), pin, g.pins[pin][1] + 1)
                     for lamp, pin in lamps if g.is_lit(pin) and g.pins[pin][1] != g.page
                 )
-                if remote:
+                if g.number == 43 and remote_lamps:
+                    remote = " · ".join(f"{name} ({pin}) lit on B{page}" for name, pin, page in remote_lamps)
                     detail += f" {remote}."
             reviewed = reviewed_row(g)
             if reviewed and not reviewed.first_difference(g.level.outputs)[0].startswith("D"):
@@ -1001,6 +1003,9 @@ class BoardWorkspace:
                     action = "Turn A on [1]"
                 effect = "resets to 00" if g.bits["Q0"] or g.bits["Q1"] else "holds 00"
                 detail = f"{action} to resume. Tick now {effect}."
+            if g.number == 50 and g.trial and remote_lamps:
+                remote = " · ".join(f"{name} B{page}" for name, _, page in remote_lamps)
+                detail = f"Lit now · {remote}. {detail}"
         if g.moving_tip is not None and not (sandbox and g.save_error):
             color = ("red", "black")[g.moving_tip]
             last = g.manual_reading if sandbox else measurement(g)[2]
