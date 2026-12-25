@@ -4,6 +4,7 @@ from functools import partial
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 from battery_quest.island import island_board as board
@@ -1090,9 +1091,12 @@ class Sandbox(BoardEditor):
                 17,
                 SUN,
             )
-            cue = ("Press Esc to return to editing." if c.reduced_motion else
-                   "Press Esc to stop the replay and edit the board.")
-            center(c, cue, (470, 685), 16, FOAM)
+            if c.reduced_motion and self.flow_summary:
+                board_text.show(c, (40, 670, 861, 38), self.flow_summary, MINT, 24, rows=2, centered=True)
+            else:
+                cue = ("Press Esc to return to editing." if c.reduced_motion else
+                       "Press Esc to stop the replay and edit the board.")
+                center(c, cue, (470, 685), 16, FOAM)
         c.box((18, 723, 905, 51), SEA, EDGE)
         lamps = [m.pins[0] for m in self.level.modules if m.led]
         lit = sum(self.is_lit(p) for p in lamps)

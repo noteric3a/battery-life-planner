@@ -1510,7 +1510,11 @@ class BoardWorkspace:
             back = pg.Rect(18, 16, 98, 40)
         else:
             self.fragment(c, (18, 635, 905, 48), (18, 688))
-            self.fragment(c, (18, 699, 905, 39), (18, 736))
+            if c.reduced_motion and g.flow_summary:
+                c.box((18, 736, 905, 39), SEA, EDGE)
+                board_text.show(c, (40, 737, 861, 38), g.flow_summary, MINT, 24, rows=2)
+            else:
+                self.fragment(c, (18, 699, 905, 39), (18, 736))
             back = pg.Rect(940, 712, 322, 51)
         self.button(c, QUICK, "Back to probes" if g.tips is not None else "Back to wiring", source=back)
         self.button(c, PRIMARY, f"{flow_action(c)}   [Space]", source=RUN if sandbox else CHECK, accent=True)
