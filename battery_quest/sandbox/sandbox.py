@@ -1004,7 +1004,10 @@ class Sandbox(BoardEditor):
         pg.draw.circle(c.screen, color, (143, 50), 4)
         c.text(status, 156, 41, 15, color)
         if flowing:
-            center(c, "Space skips playback   •   Esc stops", (721, 35), 17, FOAM)
+            legend = (
+                "Space shows the result   •   Esc returns" if c.reduced_motion else "Space skips playback   •   Esc stops"
+            )
+            center(c, legend, (721, 35), 17, FOAM)
         else:
             measuring = self.tips is not None
             c.button((313, 16, 124, 40), "Recent   [B]", self.open_recent, TILE, MINT)
@@ -1087,7 +1090,9 @@ class Sandbox(BoardEditor):
                 17,
                 SUN,
             )
-            center(c, "Press Esc to stop the replay and edit the board.", (470, 685), 16, FOAM)
+            cue = ("Press Esc to return to editing." if c.reduced_motion else
+                   "Press Esc to stop the replay and edit the board.")
+            center(c, cue, (470, 685), 16, FOAM)
         c.box((18, 723, 905, 51), SEA, EDGE)
         lamps = [m.pins[0] for m in self.level.modules if m.led]
         lit = sum(self.is_lit(p) for p in lamps)

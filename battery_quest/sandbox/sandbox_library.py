@@ -11,6 +11,7 @@ from battery_quest.island import switch_control
 from battery_quest.island.gate_display import TRACE, gate_values
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_branches import draw_lamp_links, series_links
+from battery_quest.island.island_check import flow_action
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_editor import local_pin
 from battery_quest.island.island_parts import ENABLED, button_control, pixel_part
@@ -487,7 +488,7 @@ def draw_library(g, probe_issue=None):
     if playing:
         g.draw_check_button(RUN, "Run circuit")
     else:
-        c.button(RUN, "Skip animation", g.resolve_check, SUN, INK)
+        c.button(RUN, flow_action(c), g.resolve_check, SUN, INK)
 
 
 def truth_layout(g):

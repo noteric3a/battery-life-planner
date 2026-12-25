@@ -16,7 +16,7 @@ from battery_quest.island.gate_display import PANEL, TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
-from battery_quest.island.island_check import task_list
+from battery_quest.island.island_check import flow_action, task_list
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY, contact_label
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.island.island_gauges import measurement
@@ -1513,7 +1513,7 @@ class BoardWorkspace:
             self.fragment(c, (18, 699, 905, 39), (18, 736))
             back = pg.Rect(940, 712, 322, 51)
         self.button(c, QUICK, "Back to probes" if g.tips is not None else "Back to wiring", source=back)
-        self.button(c, PRIMARY, "Skip animation   [Space]", source=RUN if sandbox else CHECK, accent=True)
+        self.button(c, PRIMARY, f"{flow_action(c)}   [Space]", source=RUN if sandbox else CHECK, accent=True)
         self.frame = None
 
     @staticmethod
