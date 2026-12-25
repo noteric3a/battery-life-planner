@@ -1163,9 +1163,9 @@ class BoardWorkspace:
             self.fragment(c, (732, 620, 194, 46), (732, 732))
             self.wire_tools(c, g, sandbox, shortcut)
         check = "Run circuit" if sandbox else g.check_caption
-        lifted = g.moving_tip is not None
+        paused = g.check_paused
         self.button(c, PRIMARY, check, source=RUN if sandbox else CHECK, accent=True,
-                    muted=lifted, picture="pause" if lifted else None)
+                    muted=paused, picture="pause" if paused else None)
         if sandbox:
             if g.can_try_example:
                 self.button(c, QUICK, "Try NOT   [N]", source=TRY_NOT)

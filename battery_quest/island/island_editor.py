@@ -159,7 +159,8 @@ def draw_jumper_preview(game, end):
     if c.keyboard_contact:
         contact_bar.preview(game, end, advice)
         return
-    accent = GOLD if advice else FOAM
+    notice = game.wire_preview_notice
+    accent = GOLD if advice or notice else FOAM
     for x, h in ((28, start), (215, end)):
         text = contact_label(circuit.pins, h)
         if c.small_window:
@@ -175,11 +176,14 @@ def draw_jumper_preview(game, end):
         c.box((x, 691, 8, 8), accent)
         c.box((x + 2, 693, 4, 4), INK)
     c.box((370, 682, 1, 26), EDGE)
-    action = advice or "Click to connect. Esc cancels."
-    if not advice and game.moving_wire:
+    if advice or notice:
+        action = advice or notice
+    elif game.moving_wire:
         action = "Click to move this end. Esc cancels."
-    elif not advice and start[1] != end[1]:
+    elif start[1] != end[1]:
         action = f"Click to link B{start[1]+1} to B{end[1]+1}. Esc cancels."
+    else:
+        action = "Click to connect. Esc cancels."
     if c.small_window:
         board_text.show(c, (383, 676, 348, 38), action, accent, maximum=22, rows=2)
     elif font(16).size(action)[0] <= 348:
@@ -277,6 +281,7 @@ class InputNotice:
     contact: tuple | None = None
     rail: tuple | None = None
     until_input: bool = False
+    wire_start: tuple | None = None
 
 
 class BoardEditor:
@@ -1226,9 +1231,14 @@ class BoardEditor:
         self.probe_pause = action, self.c.animation_time
         return True
 
+    @property
+    def check_paused(self):
+        """Show when an edit must finish before this circuit can run."""
+        return self.moving_tip is not None
+
     def draw_check_button(self, rect, label):
-        """Keep the pending action visible while a probe is off the board."""
-        if self.moving_tip is not None:
+        """Keep a paused check visible so the player can ask how to resume."""
+        if self.check_paused:
             self.c.game_button(rect, label, self.check, picture="pause", muted=True)
         else:
             self.c.button(rect, label + "   >", self.check, MINT, INK)
@@ -1538,10 +1548,16 @@ class BoardEditor:
     def input_message(self):
         """Keep a decision visible while the player is choosing their next action."""
         note = self.input_notice
-        if note and self.mode == "play":
+        if note and self.mode == "play" and (note.wire_start is None or note.wire_start == self.start):
             if (note.until_input or 0 <= self.time - note.since < 2.6
                     or note.rail and self.power_aim == note.contact):
                 return note.message
+
+    @property
+    def wire_preview_notice(self):
+        """Keep a paused Run notice while the player aims the same loose end."""
+        if self.input_notice and self.input_notice.wire_start is not None:
+            return self.input_message
 
     def input_response(self, pin, *, unavailable=False):
         """Give a rejected shortcut the same physical feedback as a click."""

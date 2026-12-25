@@ -1270,6 +1270,80 @@ class BoardWindowChecks(BoardWindowFixture):
                         self.assertEqual(g.mode, "play")
                         self.assertEqual(action, caption if docked else caption + "   [Space]")
 
+    def test_logic_run_keeps_a_cross_board_wire_in_hand_until_it_is_placed_or_canceled(self):
+        self.g.open_logic_board()
+        self.frame()
+        self.key(pg.K_e)
+        self.key(pg.K_RETURN)
+        g = self.g.sandbox
+        self.assertTrue(g.circuit.lit)
+        self.use(board_pages.ADD.center)
+        self.use(board_pages.PREVIOUS.center)
+        source = g.pins["+"]
+        target = hole(1, 25, source[3])
+        grounded = hole(1, 25, g.pins["-"][3])
+        self.use(board.point(g.pins["-"]))
+        self.use(board_pages.NEXT.center)
+        self.use(board.point(hole(1, 20, grounded[3])))
+        self.use(board_pages.PREVIOUS.center)
+
+        def hold_wire():
+            self.use(board.point(source))
+            self.use(board_pages.NEXT.center)
+            self.assertEqual((g.start, g.page), (source, 1))
+
+        hold_wire()
+        initial = g.snapshot(), g.past.copy(), g.future.copy(), g.path.read_bytes()
+        with patch.object(board_buttons, "draw", wraps=board_buttons.draw) as buttons:
+            self.frame(.04)
+        run, = [call for call in buttons.call_args_list if pg.Rect(call.args[1]) == ui.PRIMARY]
+        self.click(ui.PRIMARY.center)
+        self.assertEqual((g.mode, g.start), ("play", source))
+        self.assertTrue(run.kwargs["muted"])
+        self.assertEqual(run.kwargs["picture"], "pause")
+        self.assertIn("Finish the wire or press Esc", g.input_message)
+        self.assertEqual((g.snapshot(), g.past, g.future, g.path.read_bytes()), initial)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.mode, g.start, g.page), ("play", None, 1))
+        self.assertEqual((g.snapshot(), g.past, g.future, g.path.read_bytes()), initial)
+
+        self.use(board_pages.PREVIOUS.center)
+        hold_wire()
+        self.key(pg.K_F2)
+        self.move(self.ui.project(board.point(target)))
+        with patch.object(g.c, "text", wraps=g.c.text) as labels:
+            self.key(pg.K_RETURN, delay=.06)
+        self.assertEqual((g.mode, g.start), ("play", source))
+        self.assertIn("Finish the wire or press Esc", g.input_message)
+        self.assertIn(g.input_message, " ".join(str(call.args[0]) for call in labels.call_args_list))
+        self.assertEqual((g.snapshot(), g.past, g.future, g.path.read_bytes()), initial)
+
+        self.move(self.ui.project(board.point(grounded)))
+        with patch.object(g.c, "text", wraps=g.c.text) as labels:
+            self.frame(.04)
+        notice = " ".join(str(call.args[0]) for call in labels.call_args_list)
+        self.assertIn("Short circuit! This would join + directly to −.", notice)
+        self.assertNotIn("Run paused", notice)
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.key(pg.K_w)
+        self.assertEqual(self.app.workspace.contacts.target, grounded)
+        self.assertTrue(any("Short circuit!" in call.args[2] for call in labels.call_args_list))
+        self.assertFalse(any("Run paused" in call.args[2] for call in labels.call_args_list))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.key(pg.K_UP)
+        self.assertEqual(self.app.workspace.contacts.target, target)
+        self.assertTrue(any(g.input_message == call.args[2] for call in labels.call_args_list))
+        self.key(pg.K_RETURN)
+        wire = normalized_wire(source, target)
+        self.assertIn(wire, g.wires)
+        self.assertEqual(len(g.past), len(initial[1]) + 1)
+        before = g.snapshot()
+        self.key(pg.K_w)
+        self.key(pg.K_RETURN, delay=.06)
+        self.assertEqual(g.mode, "flow")
+        self.key(pg.K_SPACE)
+        self.assertEqual((g.mode, g.snapshot()), ("play", before))
+
     def test_steady_wide_check_lists_split_lamps_below_the_board(self):
         g = self.g
         g.begin(4)
