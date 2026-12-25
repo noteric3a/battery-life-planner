@@ -2,6 +2,7 @@
 
 import os
 from copy import deepcopy
+from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -320,6 +321,39 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.click((1120, 672))
         self.key(pg.K_t, dt=.5)
         self.assertEqual(self.app.view, "graph")
+
+    def test_runtime_wave_keeps_the_overcurrent_warning_and_battery_actions_visible(self):
+        app = self.app
+        app.pico_example()
+        socket = app.board["P1"]
+        app.update_part("P1", socket.label, replace(socket.profile, active_ma=360, sleep_ma=0, duty=.5))
+        app.supply = replace(app.supply, product="Adafruit #1578", capacity_mah=500)
+        app.target = 1.5
+        self.draw()
+
+        for shortcut, destination, area in (
+            (pg.K_t, "graph", pg.Rect(694, 290, 242, 24)),
+            (pg.K_b, "batteries", pg.Rect(742, 381, 326, 29)),
+            (pg.K_ESCAPE, "graph", pg.Rect(1002, 580, 231, 30)),
+            (pg.K_ESCAPE, "editor", pg.Rect(1002, 580, 231, 30)),
+        ):
+            self.key(shortcut, dt=.029)
+            self.assertEqual(app.view, destination)
+            if destination == "graph":
+                self.assertEqual(app.chart.results[0].fit_status, "Exceeds current rating")
+            for _ in range(2):
+                self.assertIsNone(app.transition.area)
+                self.assertEqual(app.transition.outgoing.get_alpha(), 64)
+                visible = pg.image.tobytes(self.screen.subsurface(area), "RGB")
+                app.draw()
+                expected = self.screen.subsurface(area).copy()
+                tint = pg.Surface(area.size, depth=32)
+                tint.fill("#102a40")
+                tint.set_alpha(64)
+                expected.blit(tint, (0, 0))
+                self.assertEqual(visible, pg.image.tobytes(expected, "RGB"), destination)
+                self.draw(.029)
+            self.draw(.43)
 
     def test_runtime_inspection_reaches_exact_goal_and_both_cutoffs_without_seeking(self):
         self.start_chart()

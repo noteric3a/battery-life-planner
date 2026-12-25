@@ -253,6 +253,8 @@ class SceneTransition:
                 finished_bay = scene == ("map",) and self.scene == ("bay", len(LABS), "win")
                 if finished_bay or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
+                    ("editor", "graph"), ("graph", "editor"),
+                    ("batteries", "graph"), ("graph", "batteries"),
                     ("home", "characters"), ("characters", "home"),
                     ("home", "map"), ("map", "home"),
                 ):
