@@ -8,7 +8,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.common.wiring import strip
+from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
@@ -618,6 +618,7 @@ class Campaign(BoardEditor):
         self.edit_tick_at = None
         self.checked_hole = None
         self.pier_checked = False
+        self.launch_repair_target = None
         super().reset_tools(keep_inspection=keep_inspection)
 
     def placement_part(self, i):
@@ -1059,8 +1060,29 @@ class Campaign(BoardEditor):
             if len(held) == 1:
                 return held[0], self.pier_fix.insert.pins[0]
 
+    def lift_end(self, end):
+        """Keep the interlock repair in reach after lifting the proven A-side lead."""
+        super().lift_end(end)
+        self.launch_repair_target = None
+        if self.number != 50 or self.swap_offer or not self.marked_case:
+            return
+        lead = self.circuit.case_wire(self.marked_case)
+        if not lead or (lead.wire, lead.hole) != (self.moving_wire, self.start):
+            return
+        if self.circuit.signal_source(self.circuit.net(end)) != "A":
+            return
+        target = self.pins["E"]
+        proposed = normalized_wire(self.start, target)
+        if proposed in self.wires:
+            return
+        repaired = self.evaluate_wiring(self.replaced_wires(proposed))
+        if not repaired.error and not repaired.bare_leds:
+            self.launch_repair_target = target
+
     @property
     def move_destination(self):
+        if self.moving_wire and self.launch_repair_target:
+            return self.launch_repair_target
         if self.moving_wire and (gap := self.guided_gap):
             return self.pins[gap[1]]
         return super().move_destination
