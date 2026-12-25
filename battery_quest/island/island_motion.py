@@ -231,6 +231,14 @@ class EditMotion:
                 route = board.paths(g).get(new.selected)
                 if route:
                     self.paths.append(tuple(route))
+            # Undo or Redo can restore both the ink and the board that shows it.
+            recolored = {w for w, ink in new.wires.items() if old.wires.get(w, ink) != ink} - {new.selected}
+            if recolored:
+                for wire, route in board.paths(g).items():
+                    if wire in recolored:
+                        self.paths.append(tuple(route))
+                        for h in wire:
+                            at(h, MINT)
             return
         if old.parts != new.parts:
             current = self.fit(g)
