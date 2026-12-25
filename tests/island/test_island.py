@@ -228,6 +228,58 @@ class IslandChecks(unittest.TestCase):
                 self.assertIn("Lamp L was on (1). It should have been off (0).", circuit.error)
                 self.assertEqual("P1 and P2" in circuit.error, "+" not in plan)
 
+    def test_quiet_water_identifies_only_the_direct_repair_for_the_unused_lookout(self):
+        lesson = LESSONS[30]
+        pins = pin_holes(lesson, (0, 1, 12, 13, 6, 14))
+        plan = "A O2, B O1, O P2, B P1, P R2, R1 L, K -"
+        wires = build(pins, plan, alternate=True)
+        wrong, = build(pins, "B P1", alternate=True, power_buttons=False, power_gates=False)
+        right, = build(pins, "C P1", alternate=True, power_buttons=False, power_gates=False)
+        gate_end = next(h for h in wrong if strip(h) == strip(pins["P1"]))
+        circuit = Circuit(lesson, pins, wires)
+        fault = circuit.failed_cases["001"]
+        self.assertEqual((fault.pin, circuit.case_wire(fault)), ("P1", ("P1", gate_end, wrong)))
+        self.assertEqual(fault.advice, "Button C is unused. Keep P1 wired. Move its B end to C.")
+        self.assertEqual((fault.input_move.lead, fault.input_move.source, fault.input_move.target),
+                         (circuit.case_wire(fault), "B", "C"))
+        self.assertEqual(circuit.input_repairs((circuit.nodes["C"],)), ["P1"])
+        remaining = [w for w in wires if w != wrong]
+        self.assertFalse(Circuit(lesson, pins, remaining + [right]).error)
+
+        # The same wrong signal can pass through an unnamed strip. Moving that
+        # end is no longer the direct, labeled repair the guide can promise.
+        bus = hole(0, 29, 1)
+        self.assertNotIn(strip(bus), map(strip, pins.values()))
+        indirect = Circuit(lesson, pins, remaining + [normalized_wire(h, bus) for h in wrong])
+        fault = indirect.failed_cases["001"]
+        self.assertEqual(indirect.input_repairs((indirect.nodes["C"],)), ["P1"])
+        reroute = "Button C is unused. Reroute the input wiring to use C. Keep outputs separate."
+        self.assertEqual((fault.pin, fault.advice), ("C", reroute))
+        self.assertIsNone(fault.input_move)
+        self.assertIsNone(indirect.case_wire(fault))
+
+        doubled = Circuit(lesson, pins, wires + [normalized_wire(pins["B"], pins["P1"])])
+        fault = doubled.failed_cases["001"]
+        self.assertEqual(doubled.input_repairs((doubled.nodes["C"],)), ["P1"])
+        self.assertEqual((fault.pin, fault.advice), ("C", reroute))
+        self.assertIsNone(fault.input_move)
+        self.assertIsNone(doubled.case_wire(fault))
+
+        spare = hole(0, 29, 6)
+        self.assertNotIn(strip(spare), map(strip, pins.values()))
+        c_spare = normalized_wire(pins["C"], spare)
+        ambiguous = Circuit(lesson, pins, [*indirect.wires, c_spare])
+        fault = ambiguous.failed_cases["001"]
+        self.assertEqual((fault.pin, fault.advice), ("C", reroute))
+        self.assertEqual(ambiguous.strip_lead("C").wire, c_spare)
+        self.assertIsNone(fault.input_move)
+        self.assertIsNone(ambiguous.case_wire(fault))
+
+        open_and = Circuit(lesson, pins, remaining)
+        self.assertEqual(open_and.fault_hole, pins["P1"])
+        self.assertIn("P1 is floating", open_and.error)
+        self.assertFalse(open_and.failed_cases)
+
     def test_equivalent_circuits_and_bypass(self):
         """Accept electrically equivalent paths while rejecting bypassed components."""
         for i, plan in (
