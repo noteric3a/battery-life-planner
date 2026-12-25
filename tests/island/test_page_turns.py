@@ -129,6 +129,43 @@ class PageTurnChecks(BoardWindowFixture):
                 self.assertIsNone(turn.outgoing)
                 self.assertEqual((session.settings(), session.history, bay.hints), original)
 
+    def test_datasheet_return_shows_the_held_clock_jumper_target_before_clicking(self):
+        self.begin(49, wired=True)
+        g, w, turn = self.g, self.ui, self.app.transition
+        self.key(pg.K_t)
+        self.assertEqual((g.memory_value(g.bits), g.stage), (1, 1))
+        lead = next(wire for wire in g.wires if g.pins["D1"] in wire)
+        for end in lead:
+            self.use(board.point(end))
+        self.key(pg.K_DELETE)
+        start, target = lead
+        self.use(board.point(start))
+        point = w.project(board.point(target))
+        self.move(point)
+        self.key(pg.K_w)
+        self.assertEqual((g.start, w.contacts.target), (start, target))
+        depth = len(g.past)
+
+        self.key(pg.K_F5)
+        self.use((849, 36), delay=.035)
+        self.assertEqual((g.mode, turn.direction), ("sheet", 1))
+        self.assertNotEqual(turn.outgoing.get_alpha(), 64)
+        self.frame(.33)
+        crop = pg.Rect(0, 0, 62, 54)
+        crop.center = point
+        letters = pg.image.tobytes(g.c.screen.subsurface(crop), "RGB")
+
+        self.key(pg.K_ESCAPE, delay=.035)
+        self.assertEqual((g.mode, turn.direction, w.contacts.target), ("play", -1, target))
+        self.assertEqual(turn.outgoing.get_alpha(), 64)
+        self.assertNotEqual(pg.image.tobytes(g.c.screen.subsurface(crop), "RGB"), letters)
+        self.move(point)
+        self.press(point)
+        self.release(point)
+        self.assertIn(lead, g.wires)
+        self.assertIsNone(g.start or turn.outgoing)
+        self.assertEqual((g.memory_value(g.bits), g.stage, len(g.past)), (1, 1, depth + 1))
+
     def test_story_changes_only_the_words_without_blending_two_sentences(self):
         g, turn = self.g, self.app.transition
         g.begin(7)
