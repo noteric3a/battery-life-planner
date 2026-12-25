@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import replace
+from functools import cached_property
 from itertools import combinations, product
 from typing import NamedTuple
 
@@ -98,6 +99,7 @@ class ProbeIssue(NamedTuple):
     move: str | None = None
     enable: tuple | None = None
     gate: Module | None = None
+    downstream: str | None = None
 
 
 class EnableHint(NamedTuple):
@@ -433,8 +435,36 @@ class SandboxCircuit(Circuit):
         for gate in self.blocks:
             output = gate.pins[-1]
             if self.nodes[output] == node and output not in self.rows[0].levels:
+                if recovery := self.upstream_probe_enable(gate, red, black):
+                    source, button = recovery
+                    return ProbeIssue(f"Floating output at {output}. {button} holds {source} off.",
+                                      enable=recovery, downstream=output)
                 return ProbeIssue(f"Floating output at {output}. Check the gate.", gate=gate)
         return ProbeIssue(f"Floating {color} probe. This strip has no reference.", move=f"Move {color}")
+
+    def upstream_probe_enable(self, gate, red, black):
+        """Check whether one button restores this NOT and the parked voltage reading."""
+        levels = self.rows[0].levels
+        if not gate.enable or gate in self.gate_supply_faults or levels.get(gate.enable) != 0:
+            return
+        source = self.sources.get(self.nodes[gate.pins[0]])
+        button = self.enable_buttons.get(source)
+        if source not in self.disabled or not button:
+            return
+        trial = self.probe_enable_trials.get(button)
+        if trial and gate.pins[-1] in trial.levels and self.row_voltage(trial, red, black) not in ("—", "FLOAT"):
+            return source, button
+
+    @cached_property
+    def probe_enable_trials(self):
+        """Share safe trial results across frames of the same circuit and input state."""
+        trials = {}
+        buttons = {self.enable_buttons[pin] for pin in self.disabled if pin in self.enable_buttons}
+        for button in buttons:
+            trial = self.evaluate(self.inputs | {button: 0}, "")
+            if not trial.unprotected:
+                trials[button] = trial
+        return trials
 
     def row_voltage(self, row, red, black=None):
         """Use this row's sources, LED protection and voltage solution, even during a preview."""
