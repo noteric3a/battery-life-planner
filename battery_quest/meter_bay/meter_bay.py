@@ -802,6 +802,10 @@ class MeterBay:
     def draw_measurement(self):
         """Draw the live board and instruments underneath any pending dialogue."""
         c, s = self.c, self.displayed
+        reading = s.read()
+        self.bench_goal = s.task.goal
+        if self.number == 16 and s.frozen and not s.logged and not s.guidance(reading):
+            self.bench_goal = "Trace held. Choose Log reading to save it."
         c.board_buttons = True
         c.screen.fill(NIGHT)
         c.box((18, 66, 905, 2), EDGE)
@@ -833,9 +837,8 @@ class MeterBay:
                 c.text(f"Red {red}", 751, 89, 15, "#ffaba0")
                 c.text(f"Black {black}", 828, 89, 15, FOAM)
                 c.text(s.history[-1], 690, 113, 18, WHITE)
-            height = 25 if font(18).size(s.task.goal)[0] <= width else 54
-            wrap(c, s.task.goal, (158, 113 - height // 2, width, height), 18)
-        reading = s.read()
+            height = 25 if font(18).size(self.bench_goal)[0] <= width else 54
+            wrap(c, self.bench_goal, (158, 113 - height // 2, width, height), 18)
         pair = comparison(s, reading)
         reference = pair if self.show_reference else None
         self.motion.watch(c, s, anchor=self.scope_anchor, cursor=self.scope_cursor)

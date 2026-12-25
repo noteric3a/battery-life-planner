@@ -1530,7 +1530,7 @@ class BoardWorkspace:
                     board_text.show(c, (130, 4, 198, 25), name, FOAM, 20)
                 else:
                     c.text(name, 130, 9, 15, FOAM)
-            task = s.task.goal if not s.logged else "Recorded   ·   " + s.history[s.index]
+            task = bay.bench_goal if not s.logged else "Recorded   ·   " + s.history[s.index]
             if c.small_window:
                 board_text.show(c, (130, 30, 198, 27), s.lab.title, SUN, 21)
                 board_text.show(c, (338, 6, 564, 53), task, maximum=24, rows=2)
