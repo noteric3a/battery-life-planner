@@ -181,6 +181,7 @@ class MeterBay:
         self.scope_cursor = self.scope_anchor = None
         self.reviewing = None
         self.screen = "bench"
+        self.awaiting_bench_draw = False
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.save_error = ""
@@ -288,6 +289,7 @@ class MeterBay:
         self.game.world = 3
         self.game.mode = "bay"
         self.game.drawn_mode = None  # A ferry can land without rendering an intermediate screen.
+        self.awaiting_bench_draw = True
         if n == self.number and not restart:
             if self.screen == "win":
                 # Repeat the last reading with the same probes and instrument.
@@ -687,10 +689,23 @@ class MeterBay:
             mode = tuple(MODES)[INPUT_KEYS[key]]
             press(MODE_KEYS[mode], s.select, mode)
 
+    def blocks_unseen_bench(self, event):
+        """Protect bench edits while the entry preview or shutter is still visible."""
+        if (not self.awaiting_bench_draw or self.screen != "bench"
+                or self.game.entry or self.game.travel or self.game.hint_visit):
+            return False
+        if event.type == pg.KEYDOWN:
+            if event.key in (pg.K_ESCAPE, pg.K_F1, pg.K_F2, pg.K_F4, pg.K_F10):
+                return False
+            return not (self.session.logged and event.key in (pg.K_LEFT, pg.K_RIGHT))
+        return event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEWHEEL)
+
     def event(self, event):
         """Dispatch input and save unfinished work after key presses or clicks."""
         if self.pending_dialogue:
             return  # Wait for the visit to capture the updated screen.
+        if self.blocks_unseen_bench(event):
+            return
         self._handle_event(event)
         if not self.session.next_tip:
             self.aim.clear()
@@ -793,6 +808,8 @@ class MeterBay:
                 self.draw_question()
         else:
             self.draw_measurement()
+            if self.game.entry is None:
+                self.awaiting_bench_draw = False
         if self.pending_dialogue:
             title, lines, illustration = self.pending_dialogue
             # Capture the freshly logged reading in the player's chosen layout.
