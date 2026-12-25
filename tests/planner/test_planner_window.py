@@ -21,7 +21,7 @@ from battery_quest.workbench.exit_prompt import CHOICES, PANEL_BOX
 from battery_quest.workbench.bench_view import SHELL
 from battery_quest.workbench.chip_view import signals
 from battery_quest.workbench.game import Workbench
-from battery_quest.workbench.pin_map import SOCKETS, SPARE, keys as pin_boxes, shared_strip
+from battery_quest.workbench.pin_map import BACK as PIN_BACK, SOCKETS, SPARE, keys as pin_boxes, shared_strip
 from battery_quest.workbench.supply_controls import FIND
 from battery_quest.workbench.runtime_controls import PLOT_RECT, POINT, TEST_SECONDS, reading_label
 from battery_quest.workbench.tutorial import CARD, CONTACTS, GUIDED, LIST, STEPS
@@ -509,6 +509,41 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.assertIn(normalized_wire(end, b.cursor.target), b.layout.wires)
         self.key(pg.K_z, pg.KMOD_CTRL)
         self.assertEqual(app.design(), initial)
+
+    def test_pin_map_turn_shows_the_action_which_the_overlapping_button_will_take(self):
+        app = self.app
+        app.pico_example()
+        self.draw()
+        b = app.bench
+        start = pin_end("P1", "right2")
+        self.click(self.point(b.end_hole(start)))
+        self.move(self.point(b.end_hole(pin_end("P1", "left5"))))
+        self.key(pg.K_w)
+        before = deepcopy(app.design()), b.pending
+        self.assertEqual(before[1], start)
+        area = window.PINOUT.inflate(-22, -12)
+        for button, pin_ref in ((window.PINOUT, "P1"), (PIN_BACK, None)):
+            self.move(button.center)
+            for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.send(kind, pos=button.center, button=1)
+            self.draw(.05)
+            self.assertEqual(app.pin_ref, pin_ref)
+            self.assertEqual(app.transition.area, self.screen.get_rect())
+            self.assertEqual(app.transition.outgoing.get_alpha(), 64)
+            visible = pg.image.tobytes(self.screen.subsurface(area), "RGB")
+            app.draw()
+            expected = self.screen.subsurface(area).copy()
+            tint = pg.Surface(area.size, depth=32)
+            tint.fill("#102a40")
+            tint.set_alpha(64)
+            expected.blit(tint, (0, 0))
+            self.assertEqual(visible, pg.image.tobytes(expected, "RGB"))
+            self.assertEqual((app.design(), b.pending), before)
+            if pin_ref:
+                self.draw(.25)
+        self.click(window.PINOUT.center)
+        self.assertEqual(app.pin_ref, "P1")
+        self.assertEqual((app.design(), b.pending), before)
 
     def open_strip(self, key="left5"):
         self.key(pg.K_g)

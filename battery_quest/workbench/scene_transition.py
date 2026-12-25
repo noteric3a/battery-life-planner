@@ -237,6 +237,10 @@ class SceneTransition:
                 self.outgoing = self.area = None
             elif "reference" in screens:
                 self.turn(c.screen, c.screen.get_rect(), scene[0] == "reference")
+                if ("reference", "pin map") in (self.scene, scene):
+                    # Pins and Find pin overlap. Keep the current action visible.
+                    self.outgoing.fill("#102a40")
+                    self.outgoing.set_alpha(64)
             else:
                 self.area = None
                 self.outgoing = c.screen.copy()
