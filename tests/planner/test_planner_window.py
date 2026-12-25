@@ -16,7 +16,7 @@ import pygame as pg
 from battery_quest.common.console import SIZE, font
 from battery_quest.common.wiring import LOWER_PLUS, TOP_MINUS, TOP_PLUS, Feed, hole, normalized_wire, pin_end
 from battery_quest.planner.breadboard import load_catalog
-from battery_quest.workbench import board_workspace, join_preview, planner_window as window
+from battery_quest.workbench import board_workspace, join_preview, planner_window as window, supply_controls
 from battery_quest.workbench.exit_prompt import CHOICES, PANEL_BOX
 from battery_quest.workbench.bench_view import SHELL
 from battery_quest.workbench.chip_view import signals
@@ -673,6 +673,80 @@ class PlannerWindowChecks(PlannerWindowFixture):
             self.key(pg.K_RETURN, dt=.05)
             self.assertEqual(b.routes[wire], expected)
             self.assertIn(tuple(expected), b.motion.paths)
+
+    def test_pin_map_return_waits_for_the_board_before_routing_a_click(self):
+        app = self.app
+        app.pico_example()
+        self.draw()
+        b = app.bench
+        start, finish = hole(0, 26, 1), hole(0, 0, 1)
+        self.click(self.point(start))
+        self.assertEqual(b.pending, start)
+        self.key(pg.K_p)
+        art = app.board[app.pin_ref].profile.art
+        pos = self.point(finish)
+        self.assertTrue(pin_boxes(art)["left0"].collidepoint(pos))
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        self.assertIsNone(app.pin_ref)
+        self.move(pos)
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.send(kind, pos=pos, button=1)
+        self.assertEqual((app.design(), len(app.edits.past), b.pending), (before, depth, start))
+        self.draw(.05)
+        self.click(pos)
+        self.assertIn(normalized_wire(start, finish), b.layout.wires)
+        self.assertEqual(len(app.edits.past), depth + 1)
+        self.assertIsNone(b.pending)
+
+    def test_pin_map_return_does_not_use_the_hidden_keyboard_aim(self):
+        app = self.app
+        app.pico_example()
+        self.draw()
+        b = app.bench
+        start, aim = hole(0, 26, 1), pin_end("P1", "left5")
+        self.click(self.point(start))
+        self.move(self.point(b.end_hole(aim)))
+        self.key(pg.K_w)
+        self.assertEqual(b.cursor.target, aim)
+        self.key(pg.K_p)
+        self.key(pg.K_TAB)
+        self.assertEqual(app.pin_map.key, "left6")
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        self.assertIsNone(app.pin_ref)
+        for key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
+            self.send(pg.KEYUP, key=key, mod=0)
+            self.send(pg.KEYDOWN, key=key, mod=0)
+        self.assertEqual((app.design(), len(app.edits.past), b.pending, b.cursor.target), (before, depth, start, aim))
+        self.draw(.05)
+        self.key(pg.K_KP_ENTER)
+        self.assertIn(normalized_wire(start, aim), b.layout.wires)
+        self.assertEqual(len(app.edits.past), depth + 1)
+
+    def test_power_supplies_return_waits_before_using_a_board_contact(self):
+        app = self.app
+        app.pico_example()
+        self.draw()
+        b = app.bench
+        start, finish = hole(0, 26, 1), hole(0, 0, 2)
+        self.click(self.point(start))
+        for key in (pg.K_b, pg.K_END, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(app.view, "feeds")
+        pos = self.point(finish)
+        self.assertTrue(supply_controls.LABELS[0].collidepoint(pos))
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        self.assertEqual(app.view, "editor")
+        self.move(pos)
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.send(kind, pos=pos, button=1)
+        self.assertEqual((app.design(), len(app.edits.past), b.pending), (before, depth, start))
+        self.draw(.05)
+        self.click(pos)
+        self.assertIn(normalized_wire(start, finish), b.layout.wires)
+        self.assertEqual(len(app.edits.past), depth + 1)
 
     def test_rotated_dip_pin_diagram_and_double_press_match_the_board(self):
         app = self.app
