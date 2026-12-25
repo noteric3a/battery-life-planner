@@ -1705,6 +1705,40 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIn(normalized_wire(start, g.pins["N1"]), g.wires)
         self.assertEqual((g.hints, len(g.past)), (1, before[1] + 1))
 
+    def test_next_task_keeps_escape_until_the_lifted_wire_is_drawn_again(self):
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                self.check_next_task_escape(steady)
+
+    def check_next_task_escape(self, steady):
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+        self.begin(42, True)
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+        lead = normalized_wire(g.pins["B"], g.pins["J"])
+        for end in lead:
+            self.use(board.point(end))
+        self.assertEqual(g.selected, lead)
+        self.use(WIRE_ENDS[lead.index(g.pins["B"])].center)
+        self.assertEqual((g.start, g.moving_wire), (g.pins["J"], lead))
+        self.click(ui.TASKS.center)
+        self.use(ui.HELP_BUTTON.center, delay=.83)
+        self.assertEqual(g.hint_visit.title, "Next task")
+        before = g.snapshot(), g.stage, g.bits.copy(), g.past.copy(), g.future.copy(), g.drafts.path.read_bytes()
+
+        self.player.click(g.hint_visit.controls[2].center)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.assertIsNone(g.hint_visit)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.assertEqual((g.start, g.moving_wire), (g.pins["J"], lead))
+        self.frame(0)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.start, g.moving_wire, g.hints), (None, None, 0))
+        self.assertIn(lead, g.wires)
+        self.assertEqual(before, (g.snapshot(), g.stage, g.bits, g.past, g.future, g.drafts.path.read_bytes()))
+
     def test_free_visit_keeps_the_current_task_and_absorbs_a_double_click_on_got_it(self):
         for steady in (False, True):
             with self.subTest(steady=steady):

@@ -1175,6 +1175,7 @@ class MeterBayPlay(unittest.TestCase):
         self.assertIsNone(self.game.hint_visit)
         self.assertEqual((s.history, s.logged, s.hints), ([], False, 0))
         self.assertEqual((s.red, s.black, s.read().value), (pad("B"), pad("C"), 2.5))
+        self.app.draw()
         self.key(pg.K_RETURN)
         self.assertEqual(s.history, ["2.50 V"])
 
@@ -1746,6 +1747,40 @@ class MeterBayPlay(unittest.TestCase):
         self.click(BENCH_HELP.center)
         self.app.draw()
         self.assertIsNone(workspace.project(BENCH_HINT.center))
+
+    def test_reading_help_keeps_queued_enter_aliases_until_the_bench_is_drawn(self):
+        for closing_key in (pg.K_RETURN, pg.K_ESCAPE):
+            with self.subTest(closing_key=closing_key):
+                bay = self.window_lab(4)
+                s = bay.session
+                for key in (pg.K_a, pg.K_b, pg.K_RETURN, pg.K_RETURN, pg.K_BACKSPACE, pg.K_b, pg.K_c):
+                    self.key(key)
+                self.assertEqual((s.index, s.history, s.read().value), (1, ["1.25 V"], 3.75))
+                workspace = self.app.workspace
+                self.key(pg.K_F2)
+                self.click(BENCH_HELP.center)
+                self.app.advance(.42)
+                self.app.draw()
+                self.assertIn("Reading help", bay.hint_caption())
+                self.click(workspace.project(BENCH_HINT.center))
+                self.app.draw()
+                self.app.advance(.84)
+                self.app.draw()
+                self.assertEqual((self.game.hint_visit.title, s.hints), ("Hint", 0))
+
+                before = s.settings(), s.previous.copy(), s.hints, bay.drafts.path.read_bytes()
+                keys = ((pg.K_RETURN, pg.K_KP_ENTER, pg.K_RETURN) if closing_key == pg.K_RETURN
+                        else (pg.K_ESCAPE, pg.K_RETURN))
+                for key in keys:
+                    for kind in (pg.KEYDOWN, pg.KEYUP):
+                        self.app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+                if closing_key == pg.K_RETURN:
+                    self.assertIsNone(self.game.hint_visit)
+                    self.assertEqual(s.history, ["1.25 V"])
+                    self.assertEqual(before, (s.settings(), s.previous, s.hints, bay.drafts.path.read_bytes()))
+                    self.app.draw()
+                    self.key(pg.K_RETURN)
+                self.assertEqual((s.history, s.previous, s.hints), (["1.25 V", "3.75 V"], before[1], 0))
 
     def test_save_retry_preserves_a_lifted_probe_and_a_live_reading(self):
         bay = self.window_lab(1)
