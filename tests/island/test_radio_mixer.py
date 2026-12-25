@@ -7,7 +7,9 @@ import pygame as pg
 
 from battery_quest.common.wiring import hole
 from battery_quest.island import island_board as board
+from battery_quest.island import island_lab_view
 from battery_quest.island.island_circuit import Circuit
+from battery_quest.island.island_editor import MOVE_TIP
 from battery_quest.island.island_lab_view import MIXER_CASES, SCOPE_LIVE, mixer_output
 from battery_quest.island.island_meter import meter, meter_cue, readout, wave_time
 from tests.island import test_campaign as play
@@ -160,3 +162,41 @@ class RadioMixer(unittest.TestCase):
         self.p.wait_for_check()
         self.assertEqual(wave_time(g), g.now % 4)
         self.assertEqual(g.measured, 1)
+
+    def test_open_scope_names_the_move_that_preserves_the_working_probe(self):
+        g = self.g
+        self.p.place_wires(23)
+        self.key(pg.K_m)
+        original = g.snapshot(), g.past.copy(), g.future.copy()
+        spare = hole(0, 1, 10)
+
+        def scope_labels():
+            with patch.object(island_lab_view, "center", wraps=island_lab_view.center) as labels:
+                self.p.app.draw()
+            return {call.args[2]: call.args[1] for call in labels.call_args_list}
+
+        for pair, bad, pin, name, destination in (
+            ((g.pins["M"], spare), 1, "-", "black", "the 0 V rail"),
+            ((spare, g.pins["-"]), 0, "W", "red", "W"),
+        ):
+            with self.subTest(name=name):
+                for h in pair:
+                    self.click(board.point(h))
+                self.assertEqual(g.open_tips, (bad,))
+                for working_selected in (False, True):
+                    if working_selected:
+                        self.click(MOVE_TIP[1 - bad].center)
+                        self.assertEqual(g.moving_tip, 1 - bad)
+                    labels = scope_labels()
+                    self.assertEqual(labels[(1101, 317)], f"{name.title()}   •   OPEN")
+                    self.assertEqual(labels[(1101, 346)], f"Move {name}, then {destination}.")
+                self.click(MOVE_TIP[bad].center)
+                self.assertEqual(g.moving_tip, bad)
+                self.assertEqual(scope_labels()[(1101, 346)], f"Put {name} on {destination}.")
+                self.click(board.point(g.pins[pin]))
+                self.assertEqual(g.tips[1 - bad], pair[1 - bad])
+                self.assertEqual(g.tips[bad], g.pins[pin])
+                self.assertIsNotNone(g.manual_reading)
+                self.assertFalse(g.measured)
+                self.assertEqual((g.snapshot(), g.past, g.future), original)
+                self.key(pg.K_BACKSPACE)

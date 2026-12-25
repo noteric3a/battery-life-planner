@@ -572,9 +572,17 @@ def waiting_scope(g):
         else:
             first = f"Red to ground   {sample(red, g.now):.2f} V"
             second = "Place black to see the trace."
+    elif len(g.open_tips) == 1:
+        index = g.open_tips[0]
+        name = ("red", "black")[index]
+        destination = source if g.hand_leads[1 - index] == (0, 0) else "the 0 V rail"
+        first = f"{name.title()}   •   OPEN"
+        if g.moving_tip == index:
+            second = f"Put {name} on {destination}."
+        else:
+            second = f"Move {name}, then {destination}."
     else:
-        name = ("Red", "Black")[g.open_tips[0]] if len(g.open_tips) == 1 else "Both"
-        first, second = f"{name}   •   OPEN", pair
+        first, second = "Both   •   OPEN", pair
     center(c, first, (1101, 317), 17, GOLD if g.circuit.short or "OPEN" in first else MINT)
     center(c, second, (1101, 346), 15, FOAM)
 
