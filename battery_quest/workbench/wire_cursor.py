@@ -92,7 +92,7 @@ class WireCursor:
         self.location = ""
         self.pressed = self.clicked = self.aim_pointer = None
 
-    def validate(self, b):
+    def validate(self, b, *, keep_in_view=False):
         """A project edit can remove a pin, move a supply or cover a free hole."""
         end = self.target
         if end is None:
@@ -101,8 +101,10 @@ class WireCursor:
                 or (end[0] == "source" and end[1] not in b.layout.feeds)):
             self.clear()
             return
-        _, page, col, row = b.end_hole(end)
-        if page != b.page or page not in b.panels or at(b, page, col, row) != end:
+        contact = b.end_hole(end)
+        _, page, col, row = contact
+        if (page != b.page or page not in b.panels or at(b, page, col, row) != end
+                or (keep_in_view and not self.visible_area(b).collidepoint(b.point(contact)))):
             self.clear()
 
     def aim(self, b, end, vertical=False):
@@ -116,11 +118,16 @@ class WireCursor:
             self.changed = b.app.canvas.animation_time
         self.keep_visible(b)
 
-    def keep_visible(self, b):
-        # Move only at the viewport edge. Leave room for the corners at low zoom.
+    def visible_area(self, b):
+        """Leave room for the Aim corners near the camera edge."""
         cam = b.camera
         pad = max(12, round(13 * cam.crop.w / cam.frame.w))
-        visible = cam.crop.inflate(-2 * pad, -2 * pad)
+        return cam.crop.inflate(-2 * pad, -2 * pad)
+
+    def keep_visible(self, b):
+        # Move only at the viewport edge.
+        cam = b.camera
+        visible = self.visible_area(b)
         x, y = b.point(b.end_hole(self.target))
         if visible.collidepoint(x, y):
             return

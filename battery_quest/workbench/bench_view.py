@@ -785,7 +785,10 @@ class BenchView:
         if ref and self.layout.positions[ref] == spot and self.layout.turns.get(ref, 0) == turns:
             self.app.notice = f"{ref} stayed in place."
             return True
-        self.app.edits.checkpoint()
+        if ref and ref == self.placement.ref and self.layout.positions[ref][0] != spot[0]:
+            self.app.edits.checkpoint_move(spot[0])
+        else:
+            self.app.edits.checkpoint()
         if ref is None:
             ref = self.app.place_part(name)
         self.page = spot[0]
@@ -942,9 +945,11 @@ class BenchView:
             self.app.planner.close_placement(self.app)
         if self.armed and self.placement.original_page in self.panels:
             self.page = self.placement.original_page
-        if self.armed and self.placement.before and self.camera.crop.size == self.placement.before.size:
-            self.camera.crop = self.placement.before.copy()
-            self.move_pointer(self.pointer)
+        if self.armed and self.placement.before:
+            crop, _ = self.placement.before
+            if self.camera.crop.size == crop.size:
+                self.camera.crop = crop.copy()
+                self.move_pointer(self.pointer)
         self.placement.reset()
         self.box_start = self.click_contact = None
         self.pending = self.drag = self.armed = self.selected_wire = None

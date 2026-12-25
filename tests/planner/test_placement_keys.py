@@ -146,6 +146,91 @@ class PlacementKeyChecks(PlannerWindowFixture):
         self.assertEqual(b.selected, "P2")
         self.assertEqual(a.design(), original)
 
+    def test_cross_board_move_history_revisits_the_wired_part_in_both_directions(self):
+        a = self.app
+        def move(direction):
+            self.key(pg.K_m)
+            self.key(direction)
+            self.key(pg.K_KP_ENTER)
+
+        for direction in (pg.K_PAGEDOWN, pg.K_PAGEUP):
+            with self.subTest(direction=direction):
+                a.pico_example()
+                b = a.bench
+                b.add_board()
+                b.page_to(0)
+                b.select(["P1"])
+                b.zoom(2.3)
+                self.draw()
+                if direction == pg.K_PAGEUP:
+                    move(pg.K_PAGEDOWN)
+                original = deepcopy(a.design())
+                leads = b.layout.wires.copy()
+                source = b.page, b.camera.crop.copy(), b.camera.zoom
+                move(direction)
+                moved = deepcopy(a.design())
+                destination = b.page, b.camera.crop.copy(), b.camera.zoom
+                self.assertNotEqual(destination[0], source[0])
+                self.assertEqual(b.layout.positions["P1"][0], destination[0])
+                self.key(pg.K_PAGEUP if direction == pg.K_PAGEDOWN else pg.K_PAGEDOWN)
+                self.assertEqual(b.page, source[0])
+                self.assertIsNone(b.selected)
+                b.zoom(.8)
+                self.draw()
+                self.key(pg.K_w)
+                self.assertIsNotNone(b.cursor.target)
+                steps = ((pg.K_z, original, source), (pg.K_y, moved, destination))
+                for key, expected, expected_view in steps:
+                    self.key(key, pg.KMOD_CTRL)
+                    b = a.bench
+                    self.assertEqual((b.page, b.camera.crop, b.camera.zoom), expected_view)
+                    self.assertEqual(b.selected, "P1")
+                    self.assertEqual(a.design(), expected)
+                    self.assertEqual(b.layout.wires, leads)
+                    self.assertTrue(b.nets.power_led_on("P2"))
+
+    def test_cross_board_move_undo_keeps_the_lift_in_view_after_the_grid_reflows(self):
+        a = self.app
+        a.pico_example()
+        self.draw()
+        for _ in range(3):
+            self.key(pg.K_EQUALS)
+        b = a.bench
+        b.page_to(0)
+        b.select(["P1"])
+        self.draw()
+        for key in (pg.K_m, pg.K_PAGEDOWN, pg.K_PAGEDOWN, pg.K_KP_ENTER):
+            self.key(key)
+        self.assertEqual(b.layout.positions["P1"][0], 2)
+        self.move(b.camera.screen(b.rect("P1").center))
+        self.send(pg.MOUSEWHEEL, x=0, y=7, precise_y=7)
+        self.draw()
+        old_panel, old_crop, old_zoom = b.panels[2].copy(), b.camera.crop.copy(), b.camera.zoom
+        wires = b.layout.wires.copy()
+        self.key(pg.K_m)
+        self.key(pg.K_EQUALS)
+        self.assertEqual(len(b.panels), 5)
+        source = b.panels[2]
+        restored = old_crop.move(source.x - old_panel.x, source.y - old_panel.y)
+        self.assertNotEqual(restored, old_crop)
+        before = deepcopy(a.design())
+        self.key(pg.K_PAGEUP)
+        self.key(pg.K_KP_ENTER)
+        after = deepcopy(a.design())
+        destination = b.page, b.camera.crop.copy(), b.camera.zoom
+        self.assertEqual(b.layout.positions["P1"][0], 3)
+        for key, design, camera in (
+            (pg.K_z, before, (2, restored, old_zoom)),
+            (pg.K_y, after, destination),
+        ):
+            self.key(key, pg.KMOD_CTRL)
+            b = a.bench
+            self.assertEqual((b.page, b.camera.crop, b.camera.zoom), camera)
+            self.assertTrue(b.camera.crop.collidepoint(b.rect("P1").center))
+            self.assertEqual(a.design(), design)
+            self.assertEqual(b.layout.wires, wires)
+            self.assertTrue(b.nets.power_led_on("P2"))
+
     def test_step_and_hold_buttons_move_only_when_motion_is_on(self):
         a = self.app
         self.pick()
