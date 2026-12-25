@@ -160,6 +160,15 @@ class Experiment:
             return Reading(None, "mA", "These points do not bridge the gap. Put one tip at each end of the dashed link.")
         return None
 
+    @property
+    def scope_reversed(self):
+        """Recognize when swapping will put the scope's black lead on ground."""
+        if self.mode != "Scope" or not self.red or not self.black:
+            return False
+        ground, black = self.net("-"), self.net(self.black)
+        return (self.net(self.red) == ground and black != ground
+                and black in {self.net(name) for name in "+" + self.rig.points})
+
     def read(self):
         """Measure the connected tips, returning no reading until both are placed."""
         if not self.red or not self.black:
@@ -180,7 +189,7 @@ class Experiment:
                 return Reading(
                     None, "V", "Black is on an unused strip. Move black to ground and red to the signal."
                 )
-            if self.net(self.red) == minus:
+            if self.scope_reversed:
                 return Reading(
                     None, "V", "The scope tips are reversed. Choose Swap tips to put black on ground."
                 )
