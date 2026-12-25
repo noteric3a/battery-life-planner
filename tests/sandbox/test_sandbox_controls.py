@@ -10,6 +10,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island.island_editor import WIRE_ENDS
 from battery_quest.island.island_parts import ENABLED
 from battery_quest.sandbox import sandbox_library as library
+from battery_quest.sandbox import sandbox_meter
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.sandbox.sandbox_meter import contact_role
 from tests.island import test_campaign as play
@@ -65,6 +66,20 @@ class SandboxControls(unittest.TestCase):
             self.assertIn("Floating output", s.manual_reading)
             self.assertEqual(s.circuit.disabled, {"O1"})
             s.replace_board()
+
+    def test_lifting_a_probe_labels_the_existing_voltage_as_the_last_reading(self):
+        self.key(pg.K_n)
+        with patch.object(sandbox_meter, "center", wraps=sandbox_meter.center) as settled:
+            self.app.draw()
+        self.key(pg.K_TAB)
+        self.assertEqual((self.s.moving_tip, self.s.manual_reading), (0, "5.00 V"))
+        with patch.object(sandbox_meter, "center", wraps=sandbox_meter.center) as held:
+            self.app.draw()
+        self.assertNotIn("LAST READING", [call.args[1] for call in settled.call_args_list])
+        self.assertIn("LAST READING", [call.args[1] for call in held.call_args_list])
+        original_size = next(call.args[3] for call in settled.call_args_list if call.args[1] == "5.00 V")
+        held_size = next(call.args[3] for call in held.call_args_list if call.args[1] == "5.00 V")
+        self.assertEqual(held_size, original_size)
 
     def test_blank_board_shortcut_never_steals_a_gesture_or_overwrites_a_bad_save(self):
         s = self.s

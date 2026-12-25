@@ -65,7 +65,11 @@ def draw_meter(g):
             c.text(value, x, y, 16, SUN if value == "FLOAT" else WHITE)
     c.box((690, 84, 220, 54), "#071f2a", EDGE)
     size = 19 if reading and reading.startswith("≈") else 23
+    position = (800, 111)
+    if reading and g.moving_tip is not None:
+        center(c, "LAST READING", (800, 96), 15, FOAM)
+        position = (800, 120)
     if floating:
-        center(c, "FLOAT", (800, 111), size, SUN, True)
+        center(c, "FLOAT", position, size, SUN, True)
     else:
-        center(c, reading or "— V", (800, 111), size, MINT if reading else FOAM, True)
+        center(c, reading or "— V", position, size, MINT if reading else FOAM, True)
