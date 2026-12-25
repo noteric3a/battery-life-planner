@@ -17,7 +17,7 @@ REFERENCES = {"sheet", "schematic", "controls", "gates", "firmware", "paths"}
 SKIP_EVENTS = {pg.KEYDOWN, pg.TEXTINPUT, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.DROPFILE}
 TINTED_PAGES = {
     "world", "recorded readings", "catalog", "saved builds", "table",
-    "circuit", "battery", "inventory", "supply", "loads",
+    "circuit", "battery", "inventory", "supply", "loads", "practice",
 }
 
 
