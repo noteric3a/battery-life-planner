@@ -1684,6 +1684,50 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.circuit.error and g.is_lit("L1"))
         self.assertNotIn("lit on B", visible())
 
+    def test_wide_lamp_path_heading_matches_the_checked_cathode(self):
+        self.begin(40)
+        g = self.g
+        cathode = g.pins["K"]
+        _, page, column, row = cathode
+        adjacent = hole(page, column - 1, row)
+        old = normalized_wire(adjacent, g.pins["R1"])
+        new = normalized_wire(cathode, g.pins["R1"])
+        for wire in build(g.pins, BUILDS[40]):
+            for h in (old if wire == new else wire):
+                self.use(board.point(h))
+        self.assertIn(old, g.wires)
+        self.assertFalse(g.is_lit("L"))
+
+        def visible():
+            with patch.object(board_text, "show", wraps=board_text.show) as scaled, \
+                    patch.object(g.c, "text", wraps=g.c.text) as ordinary:
+                self.frame()
+            return [call.args[2] for call in scaled.call_args_list] + [
+                call.args[0] for call in ordinary.call_args_list
+            ]
+
+        self.assertIsNone(g.indication)
+        self.assertIn("Check the lamp path at L.", visible())
+        self.key(pg.K_RETURN)
+        if g.mode == "flow":
+            self.key(pg.K_SPACE)
+        if self.ui.panels:
+            self.key(pg.K_F2)
+        self.assertEqual((g.mode, g.marked_hole, g.indication[0]), ("play", cathode, board.point(cathode)))
+        self.assertIn("Check the lamp path at K.", visible())
+        self.assertIn("Connect K through its own resistor to the top − rail.", visible())
+        self.assertEqual((g.bits, g.stage), ({"A": 0, "Q0": 0}, 0))
+
+        for h in old:
+            self.use(board.point(h))
+        self.assertEqual(g.selected, old)
+        self.use(WIRE_ENDS[old.index(adjacent)].center)
+        self.use(board.point(cathode))
+        self.assertIn(new, g.wires)
+        self.assertNotIn(old, g.wires)
+        self.assertFalse(g.circuit.error)
+        self.assertFalse(g.is_lit("L"))
+
     def test_wide_check_reports_the_actual_lamp_only_after_the_trace_finishes(self):
         area = pg.Rect(40, 737, 861, 38)
         g = self.g

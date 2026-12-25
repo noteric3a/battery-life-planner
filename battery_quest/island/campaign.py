@@ -2675,6 +2675,9 @@ class Campaign(BoardEditor):
                     text, color = f"{output} sends {row.levels[output]}. No signal at {feed}.", GOLD
                 else:
                     pins = " and ".join(p for p, bit in zip(self.level.outputs, row.actual) if bit == "?")
+                    marked = self.marked_hole if self.alert and self.indication else None
+                    if marked and self.indication[0] == board.point(marked):
+                        pins = next((p for p, h in self.pins.items() if h == marked), pins)
                     text = f"Check the lamp path at {pins}."
             elif self.circuit.error and all(r.passed for r in self.circuit.rows):
                 text, color = self.circuit.error.split(".")[0] + ". Check wiring.", GOLD
