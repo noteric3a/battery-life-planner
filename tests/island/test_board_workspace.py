@@ -1395,6 +1395,33 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(g.mode, "win")
         self.assertEqual(g.best[4], 3)
 
+    def test_flag_match_wide_header_distinguishes_flag_inputs_from_the_output(self):
+        self.begin(34, wired=True)
+        g = self.g
+        area = pg.Rect(474, 4, 300, 23)
+        states = (
+            ((0, 0, 1), "A/B down · C Watch · Flags on", True),
+            ((1, 1, 0), "A/B up · C Away · Flags off", False),
+            ((0, 1, 1), "A down B up · C Watch · Flags off", False),
+        )
+        for bits, expected, lit in states:
+            for name, bit, key in zip("ABC", bits, (pg.K_1, pg.K_2, pg.K_3), strict=True):
+                if g.bits[name] != bit:
+                    self.key(key)
+            with patch.object(board_text, "show", wraps=board_text.show) as draw:
+                self.frame(.05)
+            labels = [call.args[2] for call in draw.call_args_list if pg.Rect(call.args[1]) == area]
+            self.assertEqual(labels, [expected])
+            size, rows, _, _ = board_text.layout(expected, area.w, area.h, 20, 1)
+            self.assertGreaterEqual(size, 18)
+            self.assertEqual(rows, (expected,))
+            self.assertEqual(g.is_lit("L"), lit)
+        g.remove(next(wire for wire in g.wires if g.pins["L"] in wire))
+        with patch.object(board_text, "show", wraps=board_text.show) as draw:
+            self.frame(.05)
+        self.assertFalse(any(pg.Rect(call.args[1]) == area for call in draw.call_args_list))
+        self.assertEqual(g.live.actual, "?")
+
     def test_checklist_accepts_the_displayed_action_on_the_first_click(self):
         self.begin(7, True)
         toggle = self.ui.project((983, 532))

@@ -934,6 +934,14 @@ class BoardWorkspace:
                     and (reviewed or g.blocked_tick_at is not None or not g.circuit.error
                          or g.moving_wire and g.clock_instruction)):
                 self.memory_readout(c, g, reviewed)
+            elif g.number == 34 and not (g.circuit.error or g.circuit.bare_leds):
+                a, b, watcher = (g.live.levels[pin] for pin in "ABC")
+                direction = ("down", "up")
+                flags = f"A/B {direction[a]}" if a == b else f"A {direction[a]} B {direction[b]}"
+                watch = "Watch" if watcher else "Away"
+                lamp = "on" if g.is_lit("L") else "off"
+                c.box((472, 4, 304, 23), SEA)
+                board_text.show(c, (474, 4, 300, 23), f"{flags} · C {watch} · Flags {lamp}", FOAM, 20)
             elif g.bits and not g.installing:
                 # Preserve the live zero, next stored value or missing supply.
                 self.fragment(c, (950, 557, 304, 23), (472, 4))
