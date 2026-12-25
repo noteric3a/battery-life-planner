@@ -1,9 +1,10 @@
 """Play the Controls exercise in the actual window, with independent circuit checks."""
 
 from itertools import product
+from unittest.mock import patch
 from zlib import crc32
 
-from battery_quest.common.console import font
+from battery_quest.common.console import GOLD, font
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 from battery_quest.island import wire_practice as demo
 from battery_quest.island.island_circuit import Circuit
@@ -118,6 +119,68 @@ class WirePracticeChecks(BoardWindowFixture):
         self.assertFalse(g.practice.start or g.practice.end)
         self.key(pg.K_RETURN)
         self.assertEqual(g.mode, "play")
+
+    def test_mouse_aim_marks_a_usable_strip_without_overriding_keyboard_focus(self):
+        self.begin(0)
+        self.g.c.reduced_motion = True
+        self.key(pg.K_F1)
+        sample = self.g.practice
+
+        def gold_marks():
+            with patch.object(sample, "mark", wraps=sample.mark) as markers:
+                self.frame(0)
+            return [call.args[1] for call in markers.call_args_list if call.args[2] == GOLD]
+
+        for first, wrong, next_pin, spare in ((demo.R2, demo.PADS[0], demo.A, demo.PADS[9]),
+                                              (demo.A, demo.PADS[9], demo.R2, demo.PADS[0])):
+            with self.subTest(first=first):
+                self.key(pg.K_r)
+                self.click(demo.point(first))
+                self.move(demo.point(spare))
+                self.assertEqual(gold_marks(), [demo.point(spare)])
+                self.move(demo.point(wrong))
+                self.assertEqual(gold_marks(), [demo.point(next_pin)])
+                self.click(demo.point(wrong))
+                self.assertIn("Same strip", sample.instruction())
+                self.assertEqual((sample.start, sample.end), (first, None))
+                self.key(pg.K_w)
+                self.key(pg.K_TAB)
+                self.assertEqual((sample.aim, gold_marks()), (first, [demo.point(first)]))
+                self.key(pg.K_TAB)
+                self.key(pg.K_RETURN)
+                self.assertEqual((sample.start, sample.end), (first, next_pin))
+
+    def test_recovering_mouse_aim_tracks_the_dashed_wire_after_a_miss(self):
+        self.begin(0)
+        self.g.c.reduced_motion = True
+        self.key(pg.K_F1)
+        sample = self.g.practice
+
+        def shown_target(hole):
+            pos = demo.point(hole)
+            with patch.object(sample, "mark", wraps=sample.mark) as markers, \
+                    patch.object(board, "draw_dashes", wraps=board.draw_dashes) as dashes:
+                self.frame(0)
+            route = dashes.call_args.args[1]
+            self.assertIn(pos, (route[0], route[-1]))
+            self.assertEqual([call.args[1] for call in markers.call_args_list if call.args[2] == GOLD], [pos])
+
+        for first, wrong, pin, spare in ((demo.R2, demo.PADS[0], demo.A, demo.PADS[9]),
+                                         (demo.A, demo.PADS[9], demo.R2, demo.PADS[0])):
+            with self.subTest(first=first):
+                self.key(pg.K_r)
+                self.click(demo.point(first))
+                self.click(demo.point(wrong))
+                self.move(demo.point(spare))
+                self.assertIn("Same strip", sample.instruction())
+                self.assertEqual((sample.start, sample.end, sample.miss), (first, None, demo.point(wrong)))
+                shown_target(spare)
+                self.key(pg.K_w)
+                self.move(demo.point(spare))
+                self.assertEqual(sample.aim, pin)
+                shown_target(pin)
+                self.click(demo.point(spare))
+                self.assertEqual((sample.start, sample.end, sample.miss), (first, spare, None))
 
     def test_control_keys_do_not_move_a_held_resistor_or_spend_a_hint(self):
         g = self.g
