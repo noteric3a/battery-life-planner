@@ -2005,7 +2005,8 @@ class BoardEditor:
         elif (event.key == pg.K_r and not getattr(event, "repeat", False)
               and not getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_SHIFT | pg.KMOD_ALT | pg.KMOD_GUI)):
             self.rotate_resistor()
-        elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
+        elif event.key in (pg.K_RETURN, pg.K_KP_ENTER) and self.drawn_mode == "play":
+            # A second press can arrive while the reference is still visible.
             self.check()
         elif (event.key in INPUT_KEYS
               and not getattr(event, "repeat", False)
