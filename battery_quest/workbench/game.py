@@ -1609,6 +1609,10 @@ class Workbench:
                      or self.workspace and self.workspace.can_pause(self))):
             self.toggle_settings()
             return
+        if (self.view == "island" and self.campaign.mode == "bay"
+                and self.campaign.bay.blocks_unseen_bench(event)):
+            # A Scope shortcut must wait before it can also change the board layout.
+            return
         if self.workspace:
             event = self.workspace.event(self, event)
             if event is None:

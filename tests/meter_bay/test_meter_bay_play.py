@@ -715,6 +715,7 @@ class MeterBayPlay(unittest.TestCase):
         self.assertNotIn("Press Resume", data.action)
         self.assertIsNone(bay.scope_anchor)
         self.click_stop(17)
+        self.app.draw()
         self.assertTrue(bay.session.frozen)
         self.assertIsNone(bay.scope_anchor)
         for key in (pg.K_SPACE, pg.K_RIGHT, pg.K_SPACE, pg.K_RETURN):
@@ -2013,6 +2014,56 @@ class MeterBayPlay(unittest.TestCase):
                 self.key(pg.K_KP_ENTER)
                 self.assertEqual(s.history, ["1.25 V", "3.75 V"])
 
+    def test_scope_resume_keeps_the_saved_setup_until_the_bench_is_visible(self):
+        for arrival in ("steady", "shutter", "skip"):
+            with self.subTest(arrival=arrival):
+                self.check_scope_resume_handoff(arrival)
+
+    def check_scope_resume_handoff(self, arrival):
+        bay = self.window_lab(18)
+        app, s = self.app, bay.session
+        app.settings["entry_animation"] = True
+        steady = arrival == "steady"
+        app.settings["reduced_motion"] = bay.c.reduced_motion = steady
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_4, pg.K_s, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(s.history, ["2.50 V"])
+        self.assertTrue(s.scope_reversed)
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_RETURN)
+        self.assertEqual(self.game.entry.verb, "Resume")
+        self.assertIn("Swap tips", self.game.entry.goal)
+        app.present(.49)
+        before = s.settings(), s.history.copy(), s.previous.copy(), bay.drafts.path.read_bytes()
+
+        def tap(key):
+            for kind in (pg.KEYDOWN, pg.KEYUP):
+                app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+
+        tap(pg.K_RETURN)
+        if not steady:
+            if arrival == "shutter":
+                app.advance(.47)
+                app.present(0)
+            self.assertIsNotNone(self.game.entry)
+            tap(pg.K_KP_ENTER)
+        self.assertIsNone(self.game.entry)
+        for key in (pg.K_s, pg.K_p, pg.K_4, pg.K_TAB, pg.K_SPACE, pg.K_BACKSPACE, pg.K_a):
+            tap(key)
+        covered = app.workspace.project(point(pad("A")))
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            app.event(pg.event.Event(kind, pos=covered, button=3))
+        self.assertEqual((s.settings(), s.history, s.previous, bay.drafts.path.read_bytes()), before)
+        self.assertTrue(s.scope_reversed)
+        self.assertIsNone(s.moving)
+        app.present(.018)
+        if arrival == "skip":
+            self.assertEqual(app.transition.outgoing.get_alpha(), 64)
+        self.key(pg.K_s)
+        self.assertEqual((s.red, s.black), (pad("A"), pad("-")))
+        self.key(pg.K_RETURN)
+        self.assertEqual((s.history, s.hints), (["2.50 V", "4.00 Vpp  ·  1000 Hz"], 0))
+
     def test_probe_rejections_and_reduced_motion(self):
         bay = self.window_lab(6)
         self.key(pg.K_F2)
@@ -2571,6 +2622,7 @@ class MeterBayPlay(unittest.TestCase):
         self.click((58, 36))
         self.assertIn("Move red", bay.resume_info(3).action)
         self.click_stop(3)
+        self.app.draw()
         for key in (pg.K_TAB, pg.K_b, pg.K_a, pg.K_b):
             self.key(key)
         self.assertIsNone(bay.probe_recovery())
