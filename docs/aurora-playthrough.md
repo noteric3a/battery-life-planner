@@ -2,7 +2,7 @@
 
 The full run takes 66 minutes and 41 seconds. It starts with the gallery and a Sandbox battery test, then plays the tutorial, 45 story levels, five optional Pier Labs, and 20 Meter Bay labs. Open the MP4 chapter menu or use the times below. The [December 10 recording](signal-island-walkthrough.md) covers the earlier campaign.
 
-This silent recording uses the game's own controls with a temporary player profile. It demonstrates manual placement in the tutorial and uses **Place all** for later layouts. The driver wires each circuit through clicks, performs the required observations, logs the lab readings and checks the resulting scores. It shortens optional dialogue and practice and accelerates the current trace during checks.
+This silent recording uses the game's own controls with a temporary player profile. It demonstrates manual placement in the tutorial, Light the pier, Ferry bell and One ticket. The driver wires each circuit through clicks, performs the required observations, logs the lab readings and checks the resulting scores. It shortens optional dialogue and practice and accelerates the current trace during checks.
 
 ## Replay and verification
 
