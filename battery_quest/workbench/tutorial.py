@@ -6,7 +6,7 @@ from math import sin, tau
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, PANEL, RED, TILE, WHITE, font
+from battery_quest.common.console import BG, GOLD, INK, LINE, MINT, MUTED, PANEL, RED, TILE, WHITE, font
 from battery_quest.common.wiring import (
     LOWER_MINUS,
     ROWS,
@@ -18,6 +18,7 @@ from battery_quest.common.wiring import (
     pin_end,
 )
 from battery_quest.paths import ASSETS
+from battery_quest.workbench.bench_motion import crosshair
 from battery_quest.workbench.bench_view import SHELL, body_rect, profile_image
 
 
@@ -111,9 +112,15 @@ STEPS = (
     ),
 )
 
-CARD = pg.Rect(37, 241, 184, 183)
-HOME = (95, 650)
-PART = (264, 337)
+GUIDED = pg.Rect(112, 56, 1056, 521)
+CARD = pg.Rect(16, 591, 207, 146)
+LIST = pg.Rect(979, 8, 195, 37)
+SKIP_WIRING = pg.Rect(16, 699, 207, 38)
+CONTACTS = (pg.Rect(16, 591, 207, 48), pg.Rect(16, 643, 207, 48))
+OPEN_BENCH = pg.Rect(1040, 651, 205, 39)
+CHOOSE_PACK = pg.Rect(1040, 586, 205, 43)
+HOME = (267, 682)
+PART = (267, 642)
 RAILS = {TOP_PLUS: "Top + rail", TOP_MINUS: "Top − rail", LOWER_MINUS: "Bottom − rail"}
 
 
@@ -168,6 +175,9 @@ class Guide:
     def __init__(self, app):
         """Initialize the guide's motion and prepare the first placement task."""
         self.app = app
+        app.bench.camera.frame = GUIDED
+        self.show_list = False
+        self.list_time = self.miss_time = -1
         self.index = 0
         self.time = 0
         self.position = self.start = self.destination = HOME
@@ -184,11 +194,13 @@ class Guide:
     def prepare(self):
         """Focus the next library category, board page and placement outline."""
         app, bench = self.app, self.app.bench
+        bench.cursor.clear()
         self.wire_index = None
         self.dragging = self.armed = False
         self.time = 0
         self.hint = ""
         if self.finished:
+            bench.fit_all()
             return
         self.step = STEPS[self.index]
         app.filter_parts(self.step.category)
@@ -199,8 +211,10 @@ class Guide:
         bench.page_to(page)
         self.profile = app.catalog[self.step.part]
         self.target = body_rect(self.profile.art, self.step.spot).move(bench.offset(page))
-        self.target.topleft = bench.camera.screen(self.target.topleft)
-        self.face_left = self.target.centerx < SHELL.centerx
+        corner = bench.camera.screen(self.target.topleft)
+        far = bench.camera.screen(self.target.bottomright)
+        self.target = pg.Rect(corner, (far[0] - corner[0], far[1] - corner[1]))
+        self.face_left = self.target.centerx < GUIDED.centerx
         side = self.target.right + 49 if self.face_left else self.target.left - 49
         self.by_target = (side, self.target.centery + 10)
 
@@ -231,14 +245,37 @@ class Guide:
         x, y = self.point(self.next_end)
         other = next(end for end in self.lead if end != self.next_end)
         ox, oy = self.point(other)
-        self.face_left = x < SHELL.centerx
+        self.face_left = x < GUIDED.centerx
         if 0 < abs(ox - x) < 112 and abs(oy - y) < 85:
             self.face_left = ox < x
         side = x + (56 if self.face_left else -56)
         if 112 <= abs(ox - x) <= 180:
             side = (x + ox) // 2
             self.face_left = x < side
-        self.by_target = (side, y + 11)
+        # Give neighboring pins and the printed legend the same clearance as the two rings.
+        bench = self.app.bench
+        obstacles = []
+        for ref, spot in bench.layout.positions.items():
+            if spot[0] == bench.page:
+                body = bench.rect(ref)
+                a, b = bench.camera.screen(body.topleft), bench.camera.screen(body.bottomright)
+                obstacles.append(pg.Rect(a, (b[0] - a[0], b[1] - a[1])).inflate(6, 6))
+        for point in ((x, y), (ox, oy)):
+            obstacles.append(pg.Rect(point, (1, 1)).inflate(32, 32))
+        room = pg.Rect(8, 54, 1190, 524)
+        options = [(side, y + 11)]
+        for sign in (1 if self.face_left else -1, -1 if self.face_left else 1):
+            for dx in (60, 90, 123, 154, 196):
+                for dy in (11, -94, 104):
+                    options.append((x + sign * dx, max(122, min(510, y + dy))))
+        options += [(55, max(122, min(510, y))), (1154, max(122, min(510, y)))]
+        for pos in options:
+            sprite_area = pg.Rect(0, 0, 80, 130)
+            sprite_area.center = pos
+            if room.contains(sprite_area) and sprite_area.collidelist(obstacles) == -1:
+                self.by_target = pos
+                self.face_left = x < pos[0]
+                break
         self.move_to(self.by_target)
 
     def move_to(self, destination, *, celebrate=False):
@@ -270,7 +307,8 @@ class Guide:
         x = self.start[0] + (self.destination[0] - self.start[0]) * t
         y = self.start[1] + (self.destination[1] - self.start[1]) * t
         if not self.wiring:
-            y -= 4 * 76 * t * (1 - t)
+            lift = 76 + .45 * abs(self.start[1] - self.destination[1])
+            y = max(70, y - 4 * lift * t * (1 - t))
         if self.flight == 1:
             y -= 5 * abs(sin(tau * self.time / 2.4))
         self.position = (round(x), round(y))
@@ -302,6 +340,7 @@ class Guide:
         if not self.wiring:
             return
         bench = self.app.bench
+        bench.cursor.clear()
         bench.pending = None
         bench.layout.wires.add(normalized_wire(*self.lead))
         bench.refresh()
@@ -320,13 +359,65 @@ class Guide:
         end = next((e for e in self.lead if pointer.distance_to(self.point(e)) <= 14), None)
         if end is None:
             self.hint = "I marked the next contact in gold. Put the wire there."
+            self.miss_time = self.app.canvas.animation_time
             return
+        self.pick(end)
+
+    def pick(self, end):
+        """The numbered cards and the two rings operate the same jumper."""
+        bench = self.app.bench
         if bench.pending and end != bench.pending:
             self.connect()
             return
         self.hint = ""
         bench.pending = None if end == bench.pending else end
         self.mark_pin()
+
+    def key(self, event):
+        """Practice choosing both contacts before wiring in the open Sandbox."""
+        app, key = self.app, event.key
+        b, c = app.bench, app.canvas
+        mod = getattr(event, "mod", 0)
+        if (self.dragging or getattr(event, "repeat", False) or mod & (pg.KMOD_ALT | pg.KMOD_GUI | pg.KMOD_CTRL)
+                or mod & pg.KMOD_SHIFT and key != pg.K_TAB):
+            return
+        enter = key in (pg.K_RETURN, pg.K_KP_ENTER)
+        if key == pg.K_b:
+            c.press(LIST.center)
+            self.toggle_list()
+        elif self.show_list:
+            return
+        elif self.finished:
+            if enter:
+                c.press(OPEN_BENCH.center)
+                self.finish()
+            elif key == pg.K_t:
+                c.press(CHOOSE_PACK.center)
+                app.guide_battery()
+        elif not self.wiring:
+            if enter and self.armed:
+                c.press(self.target.center)
+                self.place()
+            elif enter:
+                c.press(CARD.center)
+                self.armed = True
+                self.move_to(self.by_target)
+                self.hint = "Press Enter to place the part on the glowing outline."
+        elif key == pg.K_w:
+            if b.cursor.target:
+                b.cursor.clear()
+            else:
+                b.cursor.aim(b, self.next_end)
+        elif key in (pg.K_TAB, pg.K_LEFT, pg.K_RIGHT, pg.K_UP, pg.K_DOWN):
+            end = self.next_end
+            if b.cursor.target:
+                end = self.lead[1 - self.lead.index(b.cursor.target)]
+            b.cursor.aim(b, end)
+        elif enter or key in (pg.K_1, pg.K_2, pg.K_KP1, pg.K_KP2):
+            end = (b.cursor.target or self.next_end) if enter else self.lead[int(key in (pg.K_2, pg.K_KP2))]
+            b.cursor.aim(b, end)
+            c.press(CONTACTS[self.lead.index(end)].center)
+            self.pick(end)
 
     def skip_step(self):
         """Complete the current placement and any outstanding leads for this part."""
@@ -340,6 +431,7 @@ class Guide:
             self.skip_step()
         app = self.app
         app.lesson = None
+        app.bench.camera.frame = SHELL
         app.reset_library()
         app.bench.fit_all()
         app.notice = "All eight parts are wired. Run test compares the batteries for both boards."
@@ -347,9 +439,22 @@ class Guide:
     def event(self, event):
         """Interpret tutorial input according to the active placement or wiring task."""
         app = self.app
+        if self.show_list and (event.type in (pg.MOUSEBUTTONDOWN, pg.WINDOWFOCUSLOST)
+                               or (event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE)):
+            self.show_list = False
+            app.canvas.targets.clear()
+            return
+        if event.type == pg.KEYDOWN and event.key != pg.K_ESCAPE:
+            self.key(event)
+            return
+        if self.show_list:
+            return
+        if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN) and GUIDED.collidepoint(event.pos):
+            app.bench.cursor.clear()
         if event.type == pg.MOUSEMOTION:
             app.bench.move_pointer(event.pos)
         if event.type == pg.WINDOWFOCUSLOST or (event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE):
+            app.bench.cursor.clear()
             self.dragging = self.armed = False
             self.hint = ""
             if self.wiring:
@@ -359,7 +464,14 @@ class Guide:
             return
         app.bench.move_pointer(event.pos)
         if event.type == pg.MOUSEBUTTONDOWN:
-            if self.wiring and SHELL.collidepoint(event.pos):
+            if self.wiring:
+                for i, card in enumerate(CONTACTS):
+                    if card.collidepoint(event.pos):
+                        app.bench.cursor.clear()
+                        app.canvas.press(event.pos)
+                        self.pick(self.lead[i])
+                        return
+            if self.wiring and GUIDED.collidepoint(event.pos):
                 self.select_contact()
                 return
             if self.finished or self.wiring:
@@ -373,6 +485,10 @@ class Guide:
             if self.armed and self.target.inflate(24, 24).collidepoint(event.pos):
                 self.place()
                 return
+            if GUIDED.collidepoint(event.pos):
+                self.hint = "Click the glowing outline." if self.armed else "Choose the part below the board first."
+                self.miss_time = app.canvas.animation_time
+                return
             app.canvas.hit(event.pos)
             return
         if not self.dragging:
@@ -382,55 +498,77 @@ class Guide:
             self.place()
             return
         self.armed = True
-        self.hint = "I’d seat it in that outline. Click the board there."
+        self.hint = "Click the glowing outline to seat the part."
 
-    def draw(self):
-        """Render the guided workbench and the instructions for the current step."""
-        app, c = self.app, self.app.canvas
-        c.text("Guided build", 24, 126, 20, WHITE, True)
-        c.text(f"{self.index} / {len(STEPS)} complete", 1044, 127, 17, MINT)
-        for i in range(len(STEPS)):
-            color = MINT if i < self.index else LINE
-            c.box((369 + 73 * i, 132, 64, 10), color)
-        app.bench.draw(c, show_tooltip=not self.wiring)
-        c.box((24, 178, 211, 357), PANEL, LINE)
-        c.box((992, 178, 264, 357), PANEL, LINE)
-        c.text("Build list", 1011, 196, 16, MINT, True)
+    def toggle_list(self):
+        """Keep the next step visible while the full build list is tucked away."""
+        self.show_list = not self.show_list
+        self.list_time = self.app.canvas.animation_time
+        self.app.canvas.targets.clear()
+
+    def draw_list(self, c):
+        panel = pg.Rect(LIST.right - 258, LIST.bottom + 6, 258, 302)
+        clip = c.screen.get_clip()
+        phase = 1 if c.reduced_motion else min(1, (c.animation_time - self.list_time) / .15)
+        height = round(panel.h * (1 - (1 - phase) ** 3))
+        c.screen.set_clip((panel.x, panel.y, panel.w, height))
+        c.box(panel, PANEL, MINT)
         for i, step in enumerate(STEPS):
-            y = 238 + 36 * i
+            y = panel.y + 15 + 36 * i
             color = MINT if i < self.index else MUTED
             if i == self.index:
-                c.box((1005, y - 6, 238, 30), TILE, GOLD)
+                c.box((panel.x + 6, y - 6, 246, 30), TILE, GOLD)
                 color = GOLD
-            c.text(f"{i + 1:02}", 1020, y, 15, color)
-            c.text(step.category, 1062, y, 16, color)
+            c.text(f"{i + 1:02}", panel.x + 16, y, 15, color)
+            c.text(step.category, panel.x + 52, y, 16, color)
             if i < self.index:
-                pg.draw.lines(c.screen, MINT, False, [(1209, y + 9), (1214, y + 14), (1224, y + 3)], 3)
-        c.box((24, 557, 1232, 178), PANEL, LINE)
-        c.text("Triple T", 171, 581, 16, GOLD, True)
-        if self.finished:
-            c.text("All wired!", 46, 221, 16, MINT, True)
-            centered(c, "8 parts · 2 boards", (129, 288))
-            centered(c, "Ready to test", (129, 331), 17, GOLD)
-            c.text(f"Both boards are powered! Can one battery last {app.target:g} hours?", 171, 625, 20)
-            c.text(
-                "Choose a battery with me, run the simulation and see where the energy goes.",
-                171,
-                664,
-                16,
-                MUTED,
-            )
-            c.text("Skip tutorial opens your completed circuit in the workbench.", 171, 699, 14, MINT)
-            c.button((1040, 586, 185, 43), "Choose battery  >", app.guide_battery, MINT, INK)
-            c.button((1040, 651, 185, 39), "Skip tutorial", self.finish)
+                x = panel.right - 41
+                pg.draw.lines(c.screen, MINT, False, [(x, y + 9), (x + 6, y + 14), (x + 15, y + 3)], 3)
+        c.screen.set_clip(clip)
+
+    def draw(self):
+        """Give the highlighted part and its sockets most of the window."""
+        app, c = self.app, self.app.canvas
+        c.screen.fill(BG)
+        c.box((0, 0, 1280, 50), "#1f3952")
+        c.text("Guided build", 20, 16, 18, WHITE, True)
+        c.text(f"{self.index} / {len(STEPS)}", 269, 14, 18, MINT)
+        for i in range(len(STEPS)):
+            c.box((346 + 40 * i, 18, 34, 12), MINT if i < self.index else LINE)
+        stage = "Ready to test" if self.finished else f"Board {self.step.spot[0]+1}   /   {self.step.category}"
+        c.text(stage, 699, 15, 16, GOLD)
+        c.button(LIST, "Build list [B]", self.toggle_list, picture="tasks",
+                 fold=-1 if self.show_list else 1, active=self.show_list)
+        app.bench.draw(c, show_tooltip=False)
+        c.box((8, 584, 1264, 162), PANEL, LINE)
+        c.text("Triple T", 322, 600, 16, GOLD, True)
         self.draw_character(c)
         if self.finished:
-            return
-        if self.wiring:
+            c.box(CARD, TILE, MINT)
+            centered(c, "All wired!", (120, 638), 19, MINT)
+            centered(c, "8 parts · 2 boards", (120, 676))
+            self.explain(c, f"Can one battery run both boards for {app.target:g} hours?",
+                         "Choose a battery, run the simulation and see which parts use the most energy.",
+                         "Open workbench keeps the whole circuit and the default battery.")
+            c.button(CHOOSE_PACK, "Choose battery [T]", app.guide_battery, MINT, INK, picture="battery")
+        elif self.wiring:
             self.draw_wiring(c)
         else:
             self.draw_task(c)
-        c.button((1040, 651, 185, 39), "Skip tutorial", self.finish)
+        label = "Workbench [Enter]" if self.finished else "Skip tutorial"
+        c.button(OPEN_BENCH, label, self.finish)
+        if self.show_list:
+            self.draw_list(c)
+
+    def explain(self, c, action, detail, help_text):
+        c.text(action, 322, 627, 18, WHITE, width=700)
+        words = detail.split()
+        for y in (657, 678):
+            line = ""
+            while words and font(15).size(line + words[0])[0] < 695:
+                line += words.pop(0) + " "
+            c.text(line, 322, y, 15, RED if self.wiring and self.hint else MUTED)
+        c.text(help_text, 322, 710, 14, MINT, width=700)
 
     def endpoint_label(self, end):
         """Pair each rail or pin name with its physical breadboard position."""
@@ -446,64 +584,70 @@ class Guide:
     def draw_wiring(self, c):
         """Highlight both ends of the active lead and explain their connection."""
         pending = self.app.bench.pending
-        centered(c, f"Wire {self.wire_index + 1} of {len(self.step.leads)}", (129, 210), 19, GOLD)
-        centered(c, self.step.part, (129, 237), 14, MUTED)
-        c.box((63, 303, 3, 99), LINE)
+        cursor = self.app.bench.cursor
+        count = f"Wire {self.wire_index + 1} of {len(self.step.leads)}"
+        c.text(f"{self.step.part}   /   {count}", 508, 597, 16, MINT)
         for i, end in enumerate(self.lead):
             name, location = self.endpoint_label(end)
             active = end == self.next_end
             color = GOLD if active else MINT
-            y = 265 + i * 96
-            c.box((37, y, 184, 74), TILE, color if active else LINE)
-            pg.draw.circle(c.screen, color, (64, y + 37), 14)
-            centered(c, str(i + 1), (64, y + 37), 16, INK)
-            c.text(name, 88, y + 14, 16, color, width=130)
-            c.text(location, 88, y + 40, 14, WHITE)
+            card = CONTACTS[i]
+            face = c.button_face(card)
+            y = face.y
+            c.box(card.move(0, 3), INK)
+            c.box(face, TILE, color if active or cursor.target == end or card.collidepoint(self.app.bench.pointer) else LINE)
+            pg.draw.circle(c.screen, color, (40, y + 24), 13)
+            centered(c, str(i + 1), (40, y + 24), 16, INK)
+            c.text(name, 62, y + 3, 15, color, width=154)
+            c.text(location, 62, y + 24, 14, WHITE)
             point = self.point(end)
-            radius = 10
-            if active and not self.app.settings["reduced_motion"]:
+            radius = 12
+            if active and not c.reduced_motion:
                 radius += round(1 + sin(self.time * 5))
+                radius += round(5 * max(0, 1 - (c.animation_time - self.miss_time) / .25))
             pg.draw.circle(c.screen, INK, point, radius + 2, 6)
             pg.draw.circle(c.screen, color, point, radius, 3)
             if end == pending:
                 pg.draw.circle(c.screen, MINT, point, 5)
-        c.button((44, 467, 171, 38), "Skip wiring", self.skip_step)
+            if end == cursor.target:
+                crosshair(c, point, 17, WHITE, cursor.changed)
+        c.button(SKIP_WIRING, "Skip rest of wiring", self.skip_step)
         name, location = self.endpoint_label(self.next_end)
         action = "Finish the wire at" if pending else "Start the wire at"
-        c.text(f"{action} {name}  ·  {location}", 171, 620, 19)
-        c.text(self.hint or wire_tip(self.lead), 171, 662, 15, RED if self.hint else MUTED, width=838)
-        c.text("Click the two rings in either order. Esc cancels the first click.", 171, 699, 14, MINT)
-        c.button((1040, 586, 185, 43), "Skip wire", self.connect)
+        help_text = "Click the rings or press 1 and 2 in either order. W aims at a ring. Esc cancels."
+        if pending and cursor.target == pending:
+            help_text = "Press Tab to aim at the other ring, then Enter to connect. Esc cancels."
+        elif cursor.target:
+            help_text = "Tab switches rings. Enter picks the ring with white corners. Esc cancels."
+        self.explain(c, f"{action} {name}  ·  {location}", self.hint or wire_tip(self.lead), help_text)
+        c.button((1040, 586, 205, 43), "Skip wire", self.connect)
 
     def draw_task(self, c):
         """Show the part to pick and its destination on the breadboard."""
         part = self.profile
-        centered(c, self.step.category, (129, 211), 19, GOLD)
-        c.box(CARD, TILE, GOLD)
+        c.box(CARD, TILE, MINT if self.armed or self.dragging else GOLD)
         image = profile_image(part, True)[0]
-        bounds = image.get_rect().fit(pg.Rect(0, 0, 160, 89))
+        bounds = image.get_rect().fit(pg.Rect(0, 0, 166, 62))
         scale = pg.transform.scale if bounds.w > image.get_width() else pg.transform.smoothscale
         icon = scale(image, bounds.size)
-        c.screen.blit(icon, icon.get_rect(center=(129, 305)))
-        centered(c, self.step.part, (129, 370), 14)
+        c.screen.blit(icon, icon.get_rect(center=(120, 634)))
+        centered(c, self.step.part, (120, 684), 14)
+        centered(c, "Enter to place" if self.armed else "Click, drag or Enter", (120, 713), 16, GOLD)
         rating = f"{part.active_ma:g} mA  /  {part.rail_v:g} V" if part.rail_v else f"{part.ohms:,.0f} Ω"
-        centered(c, rating, (129, 396), 14, MINT)
-        centered(c, "Drag this part", (129, 461), 17)
-        centered(c, f"Board {self.step.spot[0] + 1}", (129, 493), 15, MUTED)
-        ghost = image.copy()
+        c.text(rating, 508, 597, 16, MINT)
+        ghost = pg.transform.scale(image, self.target.size)
         ghost.set_alpha(110)
         c.screen.blit(ghost, self.target)
         edge = self.target.inflate(10, 10)
-        pulse = 0 if self.app.settings["reduced_motion"] else round(1 + sin(self.time * 5))
+        pulse = 0 if c.reduced_motion else round(1 + sin(self.time * 5))
         pg.draw.rect(c.screen, "#114f55", edge.inflate(4, 4), 4 + pulse, border_radius=5)
         pg.draw.rect(c.screen, MINT, edge, 2 + pulse, border_radius=4)
         if self.dragging:
-            c.screen.blit(image, image.get_rect(center=self.app.bench.pointer))
+            ghost.set_alpha(215)
+            c.screen.blit(ghost, ghost.get_rect(center=self.app.bench.pointer))
         task = self.hint or f"Drag the {self.step.part} to the glowing outline."
-        c.text(task, 171, 620, 19)
-        c.text(self.step.tip, 171, 662, 15, MUTED, width=838)
-        c.button((1040, 586, 185, 43), "Skip step", self.skip_step)
-        c.text("Skip step places this part and connects its wires for you.", 171, 699, 14, MINT)
+        self.explain(c, task, self.step.tip, "Click the part and its outline, or press Enter to pick up, then Enter to place.")
+        c.button((1040, 586, 205, 43), "Skip step", self.skip_step)
 
     def draw_character(self, c):
         """Choose the guide's pose and facing direction for the current action."""

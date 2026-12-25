@@ -69,11 +69,15 @@ class EnergyChart:
         transform = self.axes.transData
         hours, _ = transform.inverted().transform((x, y))
         # Snap within two pixels so exact target and depletion times are reachable.
-        milestones = [0, self.results[0].target_h]
-        milestones.extend(case.runtime_h for case in self.series if isfinite(case.runtime_h))
-        nearest = min(milestones, key=lambda t: abs(t - hours))
+        nearest = min(self.landmarks(), key=lambda t: abs(t - hours))
         snap_x, _ = transform.transform((nearest, 0))
         return nearest if abs(snap_x - x) <= 2 else hours
+
+    def landmarks(self):
+        """Return exact visible times, merging a goal and cutoff that coincide."""
+        marks = {0.0, self.results[0].target_h, self.horizon}
+        marks.update(case.runtime_h for case in self.series)
+        return sorted(t for t in marks if t <= self.axes.get_xlim()[1])
 
     def update(self, hours):
         """Advance the plotted traces up to each pack's depletion time."""

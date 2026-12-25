@@ -3,6 +3,8 @@
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, WHITE, font
+from battery_quest.common.menu_keys import MODIFIER_KEYS
+from battery_quest.island import six_seven
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, wrap
@@ -10,11 +12,17 @@ from battery_quest.island.island_story import shark_pose
 from battery_quest.meter_bay import triple_t
 
 ENTER, LEAVE = 0.68, 0.56
+PAID_HINT = "Get a hint   •   Costs 1 star"
+HELP_BUTTON = pg.Rect(956, 465, 290, 36)
+REVIEW = (pg.Rect(25, 730, 31, 34), pg.Rect(879, 730, 31, 34))
 # Leave the entire board visible, with a separate lane for the widest guide pose.
 GUIDE_SLOT = pg.Rect(36, 604, 260, 162)
 BUBBLE = pg.Rect(330, 625, 852, 130)
 TIP_X = BUBBLE.left - 22
 TEXT_BOX = pg.Rect(351, 648, 810, 55)
+WIDE_BUBBLE = pg.Rect(167, 692, 1092, 83)
+WIDE_TEXT = pg.Rect(181, 718, 808, 52)
+ENTER_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
 
 
 class HintVisit:
@@ -31,11 +39,32 @@ class HintVisit:
         for y in range(180):
             self.floor.fill((5, 23, 40, min(255, y * 4)), (0, y, self.floor.get_width(), 1))
         self.lines = lines
+        self.illustration = None
         self.page = 0
+        self.previous = None
+        self.turned = 0
+        self.wide = False
         self.age = self.read = 0
         self.leaving = None
+        self.exit_sprite = None
+        self.close_key = self.close_click = None
         self.paused = c.reduced_motion
+        c.press_point = None  # The launch button has folded away with its drawer.
         c.targets.clear()
+
+    @property
+    def bubble(self):
+        return WIDE_BUBBLE if self.wide else BUBBLE
+
+    @property
+    def controls(self):
+        if self.wide:
+            return pg.Rect(1002, 696, 129, 32), pg.Rect(1138, 696, 112, 32), pg.Rect(1002, 734, 248, 34)
+        return pg.Rect(351, 708, 105, 34), pg.Rect(873, 708, 115, 34), pg.Rect(1001, 708, 160, 34)
+
+    @property
+    def floor_top(self):
+        return WIDE_BUBBLE.top - 8 if self.wide else GUIDE_SLOT.top
 
     @property
     def duration(self):
@@ -53,6 +82,8 @@ class HintVisit:
         if self.page + offset >= len(self.lines):
             self.leave()
         else:
+            self.previous = self.page
+            self.turned = self.age
             self.page = max(0, self.page + offset)
             self.read = 0
 
@@ -80,28 +111,71 @@ class HintVisit:
                     self.leaving = extra
                     break
                 self.read = extra
+                self.turned -= extra
         return self.leaving is not None and (self.c.reduced_motion or self.leaving >= LEAVE)
 
+    def interrupts_exit(self, event):
+        """A new press can send the guide on its way. Hover and held keys cannot."""
+        if self.leaving is None:
+            return False
+        if event.type == pg.KEYDOWN:
+            return not getattr(event, "repeat", False) and event.key not in MODIFIER_KEYS
+        if event.type == pg.MOUSEBUTTONDOWN:
+            return event.button in (1, 2, 3)
+        return event.type == pg.MOUSEWHEEL and bool(getattr(event, "x", 0) or getattr(event, "y", 0))
+
+    def consumes_exit_input(self, event):
+        """A second dismissal or a press on covered controls only finishes the exit."""
+        if event.type == pg.KEYDOWN:
+            return (event.key in (pg.K_ESCAPE, self.close_key)
+                    or event.key in ENTER_KEYS and self.close_key in ENTER_KEYS)
+        if event.type == pg.MOUSEBUTTONDOWN:
+            if self.exit_sprite is None or event.pos[1] >= self.floor_top or self.exit_sprite.collidepoint(event.pos):
+                return True
+            # The docked help button can spend another star as soon as it reappears.
+            if not self.wide and HELP_BUTTON.collidepoint(event.pos):
+                return True
+            return bool(self.close_click and pg.Vector2(self.close_click[0]).distance_squared_to(event.pos) <= 25)
+        return False
+
     def event(self, event):
-        """Consume board input while the guide is on screen, including during the exit."""
+        """Remember the press that dismissed the guide so it cannot hit the board twice."""
         if self.leaving is not None:
             return
+        self.reading_event(event)
+        if self.leaving is not None:
+            if event.type == pg.KEYDOWN:
+                self.close_key = event.key
+            elif event.type == pg.MOUSEBUTTONDOWN:
+                self.close_click = event.pos, self.c.animation_time
+
+    def reading_event(self, event):
+        """Route the live dialogue, including its isolated practice circuit."""
+        if self.illustration and not self.entering and self.illustration.event(self.c, self.page, event):
+            self.read = 0  # Give the player time to study a change they just made.
+            return
         if event.type == pg.KEYDOWN:
-            if getattr(event, "repeat", False):
+            if getattr(event, "repeat", False) or getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI):
                 return
+            pause, back, forward = self.controls
             if event.key == pg.K_ESCAPE:
                 self.leave()
-            elif event.key == pg.K_LEFT:
+            elif event.key == pg.K_p and not self.illustration:
+                self.c.press(pause.center)
+                self.pause()
+            elif event.key == pg.K_LEFT and self.page:
+                self.c.press(back.center)
                 self.step(-1)
-            elif event.key in (pg.K_SPACE, pg.K_RETURN, pg.K_RIGHT):
+            elif event.key in (pg.K_SPACE, pg.K_RIGHT, *ENTER_KEYS):
                 if self.entering:
                     self.age = ENTER
                 else:
+                    self.c.press(forward.center)
                     self.step()
         elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             if self.entering:
                 self.age = ENTER
-            elif BUBBLE.collidepoint(event.pos):
+            elif self.bubble.collidepoint(event.pos):
                 self.c.hit(event.pos)
             else:
                 self.leave()
@@ -117,10 +191,18 @@ class HintVisit:
         if exiting:
             progress = max(0, 1 - self.leaving / LEAVE)
         triple = self.guide == triple_t.NAME
-        self.shade.set_alpha(round(145 * min(1, progress * 1.7)))
+        self.shade.set_alpha(round((84 if self.wide else 145) * min(1, progress * 1.7)))
         c.screen.blit(self.shade, (0, 0))
+        if not walking and self.illustration:
+            self.illustration.draw(c, self.page, 0 if c.reduced_motion else self.read)
+            c.targets.clear()  # Only the dialogue controls belong to the player.
         self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
-        c.screen.blit(self.floor, (0, 604))
+        # In the short channel use only the opaque part of the floor. Otherwise
+        # the old wiring instructions show through the guide's face.
+        if self.wide:
+            c.screen.blit(self.floor, (0, self.floor_top), (0, 64, self.floor.get_width(), 100))
+        else:
+            c.screen.blit(self.floor, (0, self.floor_top))
         # Bring Triple T's narrower silhouette closer to the end of the speech bubble.
         distance = round((GUIDE_SLOT.right + 52 if triple else GUIDE_SLOT.right) * progress)
         x = distance - GUIDE_SLOT.width // 2
@@ -128,43 +210,88 @@ class HintVisit:
         talking = (
             not walking and not c.reduced_motion and not self.paused and self.read < self.duration * 0.83
         )
-        artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t}.get(self.guide)
+        artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t, six_seven.NAME: six_seven}.get(self.guide)
         if artist:
             image, lift = artist.hint_pose(t, distance, walking, not exiting, talking)
         else:
             pose = shark_pose(t, distance * 1.6, walking, not exiting, talking)
             image = pg.transform.scale_by(pose, 2.1)
             lift = -6
+        floor = 761
+        if self.wide:
+            # Leave the lower power rails and every contact on the big board exposed.
+            bounds = image.get_rect().fit((0, 0, 136, 87))
+            image = pg.transform.scale(image, bounds.size)
+            x = round(157 * progress) - 77
+            lift = max(-3, min(2, round(lift / 2)))
+            floor = 775
         width = image.get_width() * 2 // 3
-        pg.draw.ellipse(c.screen, "#061420", (x - width // 2, 754, width, 13))
-        c.screen.blit(image, image.get_rect(midbottom=(x, 761 - lift)))
+        pg.draw.ellipse(c.screen, "#061420", (x - width // 2, floor - 7, width, 12))
+        sprite = image.get_rect(midbottom=(x, floor - lift))
+        self.exit_sprite = sprite if exiting else None
+        c.screen.blit(image, sprite)
         if not walking:
             self.dialogue()
+
+    def page_text(self, box, size):
+        """Slide just the words between pages. Buttons never move under the pointer."""
+        c = self.c
+        clip = c.screen.get_clip()
+        c.screen.set_clip(clip.clip(box))
+        phase = 1 if self.previous is None or c.reduced_motion else min(1, (self.age - self.turned) / .17)
+        distance = box.w + 24
+        shift = round(distance * (1 - phase) ** 2)
+        if self.previous is not None and self.previous > self.page:
+            shift = -shift
+
+        def draw(line, x):
+            if font(size).size(line)[0] <= box.width:
+                c.text(line, x, box.centery - font(size).get_height() // 2, size, INK)
+            else:
+                wrap(c, line, (x, box.y, box.w, box.h), size, INK, 2)
+
+        if shift:
+            draw(self.lines[self.previous], box.x + shift + (-distance if shift > 0 else distance))
+        draw(self.lines[self.page], box.x + shift)
+        c.screen.set_clip(clip)
 
     def dialogue(self):
         """Keep the hint and its reading controls below the breadboard contacts."""
         c = self.c
+        pause, back, forward = self.controls
+        box = self.bubble
+        y = box.centery - 16 if not self.wide else box.centery
         for extra, ink in ((6, DEEP), (3, "#d6934c"), (0, "#fff8df")):
-            box = BUBBLE.inflate(2 * extra, 2 * extra)
-            pg.draw.rect(c.screen, ink, box, border_radius=16)
-            pg.draw.polygon(c.screen, ink, [(334, 655 - extra), (TIP_X - extra, 671), (334, 687 + extra)])
-        c.box((350, 610, 354, 32), DEEP)
-        center(c, self.guide.upper(), (527, 626), 16, SUN, True)
+            pg.draw.rect(c.screen, ink, box.inflate(2 * extra, 2 * extra), border_radius=12 if self.wide else 16)
+            pg.draw.polygon(c.screen, ink, [(box.x + 4, y - 16 - extra), (box.x - 22 - extra, y),
+                                            (box.x + 4, y + 16 + extra)])
         label = self.title
         if len(self.lines) > 1:
             label += f"  ·  {self.page + 1} / {len(self.lines)}"
         width = max(156, font(16).size(label)[0] + 24)
-        c.box((704, 610, width, 32), SEA)
-        center(c, label, (704 + width // 2, 626), 16, WHITE)
-        text = self.lines[self.page]
-        if font(22).size(text)[0] <= TEXT_BOX.width:
-            c.text(text, TEXT_BOX.left, TEXT_BOX.centery - font(22).get_height() // 2, 22, INK)
+        if self.wide:
+            c.box((180, 692, 342, 25), DEEP)
+            center(c, self.guide.upper(), (351, 705), 15, SUN, True)
+            c.box((522, 692, width, 25), SEA)
+            center(c, label, (522 + width // 2, 705), 16, WHITE)
+            self.page_text(WIDE_TEXT, 20)
+            bar = pg.Rect(537 + width, 703, 446 - width, 5)
         else:
-            wrap(c, text, TEXT_BOX, 22, INK, 2)
-        c.button((351, 708, 105, 34), "Resume" if self.paused else "Pause", self.pause, SEA, WHITE)
-        c.box((475, 723, 313, 5), "#e4d7b8")
-        c.box((475, 723, round(313 * (1 - self.read / self.duration)), 5), "#1a8d7e")
+            c.box((350, 610, 354, 32), DEEP)
+            center(c, self.guide.upper(), (527, 626), 16, SUN, True)
+            c.box((704, 610, width, 32), SEA)
+            center(c, label, (704 + width // 2, 626), 16, WHITE)
+            self.page_text(TEXT_BOX, 22)
+            bar = pg.Rect(475, 723, 313, 5)
+        caption = "Resume" if self.paused else "Pause"
+        button = c.game_button if self.illustration else c.button
+        button(pause, caption if self.illustration else caption + " [P]", self.pause, SEA, WHITE,
+               picture=("play" if self.paused else "pause") if self.illustration else None)
+        c.box(bar, "#e4d7b8")
+        bar.w = round(bar.w * (1 - self.read / self.duration))
+        c.box(bar, "#1a8d7e")
         if self.page:
-            c.button((873, 708, 115, 34), "<  Back", lambda: self.step(-1), SEA, WHITE)
+            button(back, "Back" if self.illustration else "<  Back", lambda: self.step(-1), SEA, WHITE,
+                   picture="back" if self.illustration else None)
         last = self.page == len(self.lines) - 1
-        c.button((1001, 708, 160, 34), "Got it" if last else "Next  >", self.step, MINT, INK)
+        button(forward, "Got it" if last else "Next  >", self.step, MINT, INK)

@@ -175,6 +175,12 @@ class FlowTests(unittest.TestCase):
         self.assertNotIn(circuit.wires[1], flow.wires)  # dangling wire to pin 6
         self.assertEqual(flow.parts, {("R1", "R2"): 1, ("T1", "T2"): 2})
 
+    def test_output_joined_to_both_inputs_is_not_a_follower(self):
+        circuit = board(25, "+ R1 7, Z 4, 3 2 6 R2 T1, - T2")
+        flow = trace(circuit)
+        self.assertFalse(flow.output)
+        self.assertNotIn(("3", "6"), flow.parts)
+
     def test_missing_meter_probe_does_not_disable_working_follower(self):
         """Show a functioning follower even before its measurement probe is attached."""
         circuit = board(25, "+ R1 7, Z 4, 3 R2 T1, 6 U1 2, - T2 U2")

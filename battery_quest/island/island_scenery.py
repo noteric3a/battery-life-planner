@@ -25,7 +25,9 @@ LAGOON = Coast("Logic Grove", "#a0efa1", (0, 0, 946, 714), (0, 0, 725, 340))
 COVE = Coast("Clockwork Hall", "#ffb1bf", (0, 0, 946, 714), (112, 52, 720, 338))
 POINT = Coast("Memory Stage", "#cfbaff", (0, 0, 564, 346), (100, 0, 622, 292))
 BAY = Coast("Meter Bay", "#87d4ff", (0, 0, 946, 714), (635, 402, 300, 141))
-WORLD_COASTS = (PIER, LAGOON, COVE, BAY)
+AURORA = Coast("Aurora Atoll", "#7cffe0", (0, 0, 946, 714), (100, 35, 742, 348))
+WORLD_COASTS = (PIER, LAGOON, COVE, BAY, AURORA)
+STORY_COASTS = (PIER, LAGOON, COVE, POINT, AURORA)
 
 
 def landscape(coast):
@@ -34,12 +36,16 @@ def landscape(coast):
         from battery_quest.meter_bay.rooftop import skyline
 
         return skyline((946, 714))
-    return region_image(0 if coast == PIER else 1 if coast == LAGOON else 2)
+    return region_image(2 if coast == POINT else WORLD_COASTS.index(coast))
 
 
 @cache
 def foreground(coast):
     """Give the guide a grassy ledge, a row of stage lights or the original dock."""
+    if coast == AURORA:
+        from battery_quest.island.aurora import landing
+
+        return landing()
     if coast == PIER:
         return pier()
     if coast == BAY:

@@ -4,7 +4,8 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE, font
 from battery_quest.island.island_art import DEEP, FOAM, center
-from battery_quest.island.island_meter import LIVE, sample
+from battery_quest.island.island_meter import LIVE, W_SIGNAL, sample, volts, wave_time
+from battery_quest.island.pier_instruments import station_preview
 
 LCD = "#092a31"
 
@@ -13,9 +14,13 @@ def measurement(g):
     """Resolve the selected leads and distinguish a real zero from an open circuit."""
     if g.tips is not None:
         title = ("Place the red probe", "Place the black probe", "Red minus black")[len(g.tips)]
+        if len(g.tips) == 1 and g.red_open:
+            return "Red probe   •   OPEN", None, "—"
         if len(g.tips) < 2:
             return title, None, "—"
         signal, probe = g.manual_reading, LIVE
+        if g.open_tips:
+            title = "Both probes" if len(g.open_tips) == 2 else ("Red probe", "Black probe")[g.open_tips[0]]
     else:
         probe = g.probes[g.probe_index]
         title, signal = probe.label, g.reading
@@ -37,12 +42,63 @@ def live_face(g, sprite):
     image = sprite.copy()
     rect = pg.Rect(18, 6, 54, 24)
     image.fill(LCD, rect)
+    if "M" not in g.pins and g.tips is None:
+        image.blit(station_preview(g.number, small=True), (rect.x, rect.y - 1))
+        return image
     size = 15
     while size > 10 and font(size).size(text)[0] > rect.width - 2:
         size -= 1
     label = font(size).render(text, True, RED if text == "SHORT" else MINT)
     image.blit(label, label.get_rect(center=rect.center))
     return image
+
+
+def transmitter_face(g, sprite):
+    """Show W's signed voltage and phase on its case, even when the meter is reading M."""
+    image = sprite.copy()
+    image.fill("#0c243b", (16, 4, 56, 28))
+    if g.circuit.short:
+        text = font(14).render("SHORT", True, RED)
+        image.blit(text, text.get_rect(center=(44, 18)))
+        return image
+    t = wave_time(g)
+    value = sample(W_SIGNAL, t)
+    image.fill("#385370", (19, 11, 49, 1))
+    curve = [(19 + i, 11 - round(2.5 * volts(W_SIGNAL, i / 12))) for i in range(49)]
+    pg.draw.lines(image, GOLD, False, curve, 2)
+    x, y = curve[round(t * 12)]
+    image.fill(WHITE, (x - 2, y - 2, 5, 5))
+    text = font(13 if value < 0 else 14).render(f"{value:.2f} V", True, "#ffecac")
+    image.blit(text, text.get_rect(center=(44, 24)))
+    return image
+
+
+def draw_meter_case(g, rect, *, preview=False):
+    """Enlarge the installed meter while keeping its lead and contact outside the LCD."""
+    c = g.c
+    _, value, text = ("", None, "—") if preview else measurement(g)
+    x, y, w, h = rect
+    c.box(rect, "#152339")
+    c.box(rect.inflate(-4, -4), "#be6423")
+    c.box((x + 2, y + 2, w - 4, h - 7), GOLD)
+    c.box((x + 4, y + 2, w - 8, 2), "#ffe6a1")
+    display = pg.Rect(x + 5, y + 5, w - 23, h - 11)
+    c.box(display, LCD, "#183341")
+    for j, color in enumerate(("#ed4942", "#12223a")):
+        center_pt = x + w - 10, y + h // 2 - 8 + 15 * j
+        pg.draw.circle(c.screen, color, center_pt, 6)
+        pg.draw.circle(c.screen, DEEP, center_pt, 3)
+    if preview:
+        scene = station_preview(g.number, small=True)
+        c.screen.blit(scene, scene.get_rect(center=display.center))
+        return
+    tint = RED if text == "SHORT" else "#9affdc" if value is not None else WHITE
+    size = 22 if h >= 40 else 19
+    while size > 14 and font(size).size(text)[0] > display.w - 3:
+        size -= 1
+    center(c, text, (display.centerx, display.centery - (3 if h >= 40 else 0)), size, tint)
+    if h >= 40 and value is not None:
+        scale_bar(c, (display.x + 5, display.bottom - 7, display.w - 10, 3), abs(value) / 5, tint)
 
 
 def scale_bar(c, rect, fraction, color=MINT):
@@ -89,4 +145,7 @@ def instrument(c, rect, title, value, text, *, leads_left=False):
 def board_meter(g):
     """Leave space for the probe controls when a level uses multiple readings."""
     compact = g.tips is not None or len(g.probes) > 1
-    instrument(g.c, (956, 512, 290, 64 if compact else 108), *measurement(g))
+    title, value, text = measurement(g)
+    if g.bridge_bypass and g.tips is None:
+        title = "M to ground   •   Taps joined"
+    instrument(g.c, (956, 512, 290, 64 if compact else 108), title, value, text)

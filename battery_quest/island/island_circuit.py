@@ -2,15 +2,20 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from functools import cached_property
 from itertools import chain, product
+from typing import NamedTuple
 
 from battery_quest.common.logic import OPERATIONS
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, Connections, hole, strip
-from battery_quest.island.island_nano import nano_holes, nano_slot
+from battery_quest.common.wiring import (
+    LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, Connections, hole, normalized_wire, strip,
+)
+from battery_quest.island.island_nano import NANO_NAMES, nano_holes, nano_slot
 
 
 FUNCTIONS = {**OPERATIONS, "COPY": lambda bits: bits[0], "MASK": lambda bits: bits[0] and not bits[1]}
-MCU_PROGRAMS = ("Copy", "Invert", "Always on")
+PROGRAM_RULES = {"Copy": "E = I", "Invert": "E = NOT I", "Always on": "E = 1"}
+MCU_PROGRAMS = tuple(PROGRAM_RULES)
 
 
 def programmed_output(program, bit):
@@ -82,16 +87,22 @@ def module_holes(module, slot, *, include_power=True):
         pitch = RESISTOR_SPAN
     left = center - (count - 1) * pitch // 2
     contacts = tuple(hole(page, left + i * pitch, row) for i in range(count))
-    if module.ground and include_power:
-        # Use spare columns between signals. At the far right edge a NOT
-        # gate's return pad wraps to the free column just left of its input.
-        ground_column = left + 3 if left + 3 < 30 else left - 1
-        return (*contacts, hole(page, left + 1, row), hole(page, ground_column, row))
+    if (module.ground or module.enable) and include_power:
+        # Keep the fourth pad on the free column at either edge of the board.
+        last = left + 3 if left + 3 < 30 else left - 1
+        return (*contacts, hole(page, left + 1, row), hole(page, last, row))
     if module.power and include_power:
         # Append the supply beside the signal row without shifting its original pins.
         power_column = left + (1 if count > 1 or left == 0 else -1)
         return (*contacts, hole(page, power_column, row))
     return contacts
+
+
+def rail_name(h):
+    """Name a printed rail without implying that it has power."""
+    _, page, _, row = h
+    bank = "top" if row < 0 else "bottom"
+    return f"B{page + 1} {bank} {'+' if row % 2 == 0 else '−'}"
 
 
 def pin_holes(lesson, slots):
@@ -133,9 +144,45 @@ class Reading:
 class LogicFeedback:
     """Keep the tested input combination, result and next action readable."""
 
+    inputs: str
+    pin: str
     tested: str
     result: str
     advice: str
+
+    @property
+    def message(self):
+        """Use the same diagnosis in the table and at the physical terminal."""
+        return f"{self.tested} {self.result} {self.advice}"
+
+
+class SignalLead(NamedTuple):
+    """The exact jumper hole can differ from the named contact on its strip."""
+
+    pin: str
+    hole: tuple
+    wire: tuple
+
+    @property
+    def fixed(self):
+        return self.wire[1] if self.hole == self.wire[0] else self.wire[0]
+
+
+@dataclass(frozen=True)
+class LeadSwap:
+    """Keep both sources, custom colors and wire order when trading two load ends."""
+
+    first: SignalLead
+    second: SignalLead
+
+    @property
+    def changes(self):
+        a, b = self.first, self.second
+        return {a.wire: normalized_wire(a.fixed, b.hole), b.wire: normalized_wire(b.fixed, a.hole)}
+
+    def apply(self, wires):
+        changes = self.changes
+        return {changes.get(w, w): color for w, color in wires.items()}
 
 
 @dataclass(frozen=True)
@@ -154,27 +201,53 @@ class Circuit:
         self.lesson = lesson
         self.pins = pins
         self.program = program
+        self.program_fault = False
+        self.enable_fault = None
         self.wires = tuple(wires)
         self.contacts = contacts
         self.fault_hole = None
         self.fault_wire = None
-        self.logic_feedback = None
+        self.floating_input = None
+        self.missing_feed = None
+        self.shared_return = ()
+        self.unused_output = None
+        self.failed_cases = {}
         self.links = Connections()
+        self.rail_links = {}
         for a, b in self.wires:
             self.links.join(strip(a), strip(b))
+            if strip(a) != strip(b):
+                for h in (a, b):
+                    if strip(h)[0] == "bus":
+                        self.rail_links.setdefault(strip(h), h)
         for a, b in contacts:
             self.links.join(strip(pins[a]), strip(pins[b]))
         self.nodes = {p: self.net(h) for p, h in pins.items()}
         self.pin_counts = Counter(self.nodes.values())
         self.parts = [m for m in lesson.modules if m.pins[0] in pins]
         self.blocks = [m for m in self.parts if m.op]
+        # Only the fixed supply pins belong here. In Sandbox a button or
+        # another chip can control an inverter's enable independently.
+        self.required_rails = {
+            pin: rail
+            for part in self.parts
+            for pin, rail in ((("V", "+"), ("G", "-")) if part.is_controller else part.supply)
+            if pin in pins and pin != part.enable
+        }
+        self.controller_fault = next(
+            ((p, r) for p, r in self.required_rails.items() if p in ("V", "G") and self.nodes[p] != self.nodes[r]),
+            None,
+        )
         self.unpowered_buttons = tuple(
-            m for m in self.parts if m.power and not m.ground and self.nodes.get(m.power) != self.nodes["+"]
+            m for m in self.parts if m.is_button and self.nodes.get(m.power) != self.nodes["+"]
         )
         self.undriven_buttons = {p for m in self.unpowered_buttons for p in m.pins}
         self.gate_supply_faults = {}
         for module in self.blocks:
             for pin, rail in module.supply:
+                if pin == module.enable:
+                    # A button or another gate can drive EN. Test it separately on each row.
+                    continue
                 if self.nodes.get(pin) != self.nodes[rail]:
                     self.gate_supply_faults[module] = (pin, rail)
                     break
@@ -193,7 +266,16 @@ class Circuit:
         if self.bare_leds:
             self.fault_hole = pins[min(self.bare_leds)]
             self.fault_wire = None
-            self.logic_feedback = None
+            self.floating_input = None
+            self.missing_feed = None
+            self.unused_output = None
+            self.failed_cases.clear()
+            self.program_fault = False
+
+    @property
+    def logic_feedback(self):
+        """Default to the first failing case when the player's current combination passes."""
+        return next(iter(self.failed_cases.values()), None)
 
     @property
     def effective_par(self):
@@ -251,25 +333,172 @@ class Circuit:
         self.fault_hole = self.pins[pin]
         return message
 
+    def wrong_feed(self, pin, rail):
+        """Find an existing source that must be separated before adding a supply lead."""
+        node = self.nodes.get(pin)
+        if node is None or node == self.nodes[rail]:
+            return None
+        # Even a currently unpowered output would conflict once its rail is added.
+        return self.sources.get(node) or next(
+            (p for p in self.lesson.drivers if self.nodes.get(p) == node), None
+        ) or next(
+            (p for p, target in self.required_rails.items() if target != rail and self.nodes[p] == node), None
+        )
+
+    def rail_label(self, h):
+        """Show direct connections only. A resistor tap needs an actual meter reading."""
+        node = self.net(h)
+        if self.short and self.fault_hole and node == self.net(self.fault_hole):
+            return "!"
+        for pin, label in (("+", "5 V"), ("-", "0 V"), ("Z", "−5 V"), ("W", "AC")):
+            if self.nodes.get(pin) == node:
+                return label
+        if strip(h) not in self.rail_links:
+            return "FREE"
+        if self.missing_feed and node == self.net(self.fault_hole):
+            return "OPEN"
+        if self.signal_source(node) is None and (
+            any(self.nodes[p] == node for p in self.required_rails)
+            or any(gate.enable and self.nodes.get(gate.enable) == node for gate in self.blocks)
+        ):
+            return "OPEN"
+        return "LINK"
+
+    def spare_rail(self, pin):
+        """Find a wired strip used as a rail without any source, even across pages."""
+        node = self.nodes.get(pin)
+        if node is not None and self.signal_source(node) is None:
+            return next((h for h in self.rail_links.values() if self.net(h) == node), None)
+
+    def powered_rail(self, contact, rail):
+        """Prefer a local rail only if its printed sign and direct supply both agree."""
+        page = contact[1]
+        if page and not self.short:
+            rows = (TOP_PLUS, LOWER_PLUS) if rail == "+" else (TOP_MINUS, LOWER_MINUS)
+            for row in rows:
+                local = hole(page, 1, row)
+                if self.net(local) == self.nodes[rail]:
+                    return local
+        return self.pins[rail]
+
+    def supply_target(self, contact):
+        """Offer a destination only for an isolated set of matching supply contacts."""
+        if not contact or self.short or self.bare_leds:
+            return
+        if "4" in self.nodes:
+            # The amplifier's negative supply is a component, not a blue ground rail.
+            pins = self.probe(contact)
+            if pins == ["4"]:
+                return self.pins.get("Z")
+            if pins == ["7"]:
+                return self.powered_rail(contact, "+")
+            return
+        if not self.required_rails:
+            return
+        node = self.net(contact)
+        if self.signal_source(node) or self.edges.get(node):
+            return
+        supplies = self.required_rails.copy()
+        supplies.update((m.enable, "-") for m in self.blocks if m.enable)
+        needed = {supplies.get(pin) for pin in self.probe(contact)}
+        if len(needed) == 1 and None not in needed:
+            return self.powered_rail(contact, needed.pop())
+
+    def supply_step(self, pin, rail):
+        """Describe one safe action in the space beside the input buttons."""
+        if other := self.wrong_feed(pin, rail):
+            source = {"+": "red +", "-": "blue −"}.get(other, other)
+            return f"Separate {pin} from {source} first."
+        if h := self.spare_rail(pin):
+            return f"Link {rail_name(h)} to {rail_name(self.powered_rail(h, rail))}."
+        return f"Wire {pin} to {rail_name(self.powered_rail(self.pins[pin], rail))}."
+
+    def missing_rail_error(self, pin, rail):
+        """Point to a spare rail only if adding a feed would not join two sources."""
+        h = self.spare_rail(pin)
+        if h and not self.wrong_feed(pin, rail):
+            self.fault_hole = h
+            self.missing_feed = rail
+            return f"{pin} has no supply. {self.supply_step(pin, rail)}"
+
+    def supply_error(self, pin, rail, message):
+        """Mark a conflicting lead before asking the player to connect the other rail."""
+        other = self.wrong_feed(pin, rail)
+        if not other:
+            return self.missing_rail_error(pin, rail) or self.pin_error(pin, message)
+        # Consider the other supply pins on this net before replaying the
+        # leads. If PWR and P− were linked first, leave P−'s ground wire alone.
+        layout = {
+            p: int(target != rail) for p, target in self.required_rails.items()
+            if self.nodes[p] == self.nodes[pin]
+        }
+        layout[pin], layout[other] = 0, 1
+        contact = self.conflicting_lead([layout])
+        if self.fault_wire:
+            self.fault_hole = next(
+                (h for h in self.fault_wire if strip(h) == strip(self.pins[pin])), contact
+            )
+        else:
+            self.fault_hole = self.pins[pin]
+        color = "red +" if rail == "+" else "blue −"
+        return f"{self.supply_step(pin, rail)} Connect {pin} to {color}."
+
+    def idle_button(self, pin):
+        """Identify a wired but unpowered input without counting it as a signal source."""
+        node = self.nodes[pin]
+        if self.signal_source(node) is None:
+            for part in self.unpowered_buttons:
+                for output in part.pins:
+                    if self.nodes[output] == node:
+                        return output, part.power
+
     def check_button_power(self):
         """Point to the supply terminal of the first unpowered button bank."""
         if self.unpowered_buttons:
             part = self.unpowered_buttons[0]
-            return self.pin_error(
-                part.power if part.power in self.pins else part.pins[0],
-                f"Connect {part.power} to the top + rail to power the button.",
-            )
+            target = self.powered_rail(self.pins[part.pins[0]], "+")
+            note = f"Connect {part.power} to {rail_name(target)} to power the button."
+            if part.power not in self.pins:
+                return self.pin_error(part.pins[0], note)
+            return self.supply_error(part.power, "+", note)
 
-    def check_gate_power(self):
-        """Point to the first missing or reversed gate supply connection."""
+    def check_gate_power(self, *, controlled_outputs=()):
+        """Identify a bad supply, then check for a disabled output on any tested row."""
         if self.gate_supply_faults:
             gate = next(iter(self.gate_supply_faults))
             pin, rail = self.gate_supply_faults[gate]
-            color = "red +" if rail == "+" else "blue −"
-            return self.pin_error(
-                pin if pin in self.pins else gate.pins[0],
-                f"Power {gate.label}. Connect {pin} to the top {color} rail.",
-            )
+            label = f"{pin} (P+)" if gate.enable else pin
+            target = self.powered_rail(self.pins[gate.pins[0]], rail)
+            note = f"Power {gate.label}. Connect {label} to {rail_name(target)}."
+            if pin not in self.pins:
+                return self.pin_error(gate.pins[0], note)
+            return self.supply_error(pin, rail, note)
+        for gate in self.blocks:
+            pin = gate.enable
+            # Free play traces a controlling gate's own inputs before EN.
+            if gate.pins[-1] in controlled_outputs:
+                continue
+            if pin and any(row.levels.get(pin) != 0 for row in self.rows):
+                source = self.signal_source(self.nodes[pin])
+                if source == "+":
+                    note = self.supply_error(pin, "-", f"Move {pin} from red + to blue −.")
+                    return "NOT disabled at EN. " + note
+                if source in self.lesson.inputs.split() and not self.lesson.table:
+                    return self.pin_error(pin, f"NOT is disabled. Set {source} to 0 to enable it at {pin}.")
+                if source:
+                    if self.lesson.table:
+                        # A low input can light the case now yet disconnect OUT on another row.
+                        # Mark only the EN branch. Leave the button's other loads attached.
+                        self.enable_fault = pin, source
+                        if lead := self.strip_lead(pin):
+                            self.fault_wire = lead.wire
+                            self.fault_hole = lead.hole
+                            return f"{source} can disable NOT at {pin}. Keep EN low for every test."
+                    return self.pin_error(pin, f"{source} can disable NOT. Move {pin} to blue − for a steady enable.")
+                if note := self.missing_rail_error(pin, "-"):
+                    return "NOT is disabled. " + note
+                target = self.powered_rail(self.pins[pin], "-")
+                return self.pin_error(pin, f"NOT is disabled. Connect {pin} (EN) to {rail_name(target)} to enable it.")
 
     def connect_parts(self, switch_open):
         """Only jumpers and a closed switch are direct connections."""
@@ -282,6 +511,9 @@ class Circuit:
                 self.fault_hole = self.conflicting_lead([{other: 0, p: 1}]) or self.pins[p]
                 if p == "-":
                     return "Short circuit! Separate the red and blue supply rails."
+                if p == "Z" and other in ("+", "-"):
+                    rail = "red +5 V" if other == "+" else "blue 0 V"
+                    return f"Supply conflict! Z (−5 V) is connected to the {rail} rail."
                 return f"Output conflict! {other} and {p} are both outputs. Separate these sources."
             self.sources[node] = p
         for m in self.parts:
@@ -301,6 +533,7 @@ class Circuit:
     def find_resistive_inputs(self):
         """Follow unloaded resistor paths without joining their electrical nets."""
         inputs = {p for gate in self.blocks for p in gate.pins[:-1] if p not in ("V", "G")}
+        inputs.update(gate.enable for gate in self.blocks if gate.enable)
         inputs.update(p for p in self.lesson.outputs if p.startswith("D"))
         loads = {self.nodes[p] for lamp in self.parts if lamp.led for p in lamp.pins}
         paths, issues = {}, {}
@@ -353,6 +586,8 @@ class Circuit:
     def input_error(self, pin, floating):
         """Distinguish a floating input from a loaded or conflicting resistor network."""
         issue = self.resistive_issues.get(self.nodes[pin])
+        if not issue:
+            self.floating_input = pin
         return self.pin_error(pin, f"{pin} {issue}" if issue else floating)
 
     def illuminate(self, values, *, bare_only=False):
@@ -464,6 +699,8 @@ class Circuit:
         group = min((group for group in loose if not rail or rail in group), key=len)
         terminals = (p for p in group if p not in ("+", "-"))
         pin = min(terminals, key=lambda p: self.pin_counts[self.nodes[p]])
+        if rail and (note := self.missing_rail_error(pin, rail)):
+            return note
         if rail == "+":
             return self.pin_error(pin, "The 5 V supply is disconnected. Check the top + rail on board 1.")
         if rail == "-":
@@ -491,7 +728,7 @@ class Circuit:
                 if nodes["M"] == nodes[rail]:
                     return self.pin_error(
                         "M",
-                        f"M is tied to the {label} rail. The meter reads {volts} V at every hole on that rail.",
+                        f"M is tied to the {label} rail. Every hole on that rail reads {volts} V.",
                     )
         for part in self.parts:
             if len(part.pins) != 2:
@@ -506,8 +743,10 @@ class Circuit:
         for led in lights:
             a, k = led.pins
             if nodes[k] == nodes["+"]:
+                self.conflicting_lead([{k: 0, "+": 1}])
                 return self.pin_error(k, f"{k} is tied to +. Current must enter at {a} and leave at {k}.")
             if nodes[a] == nodes["-"]:
+                self.conflicting_lead([{a: 0, "-": 1}])
                 return self.pin_error(
                     a, f"{a} is tied to ground. Current must enter at {a} and leave at {k}."
                 )
@@ -586,8 +825,12 @@ class Circuit:
                     return f"Pin {pin} is unused on this amplifier. Leave its strip separate."
             if {"4", "-"} <= joined:
                 return "Pin 4 is at ground (0 V). It needs the −5 V supply from Z."
+            if {"7", "-"} <= joined:
+                return "Pin 7 is at ground (0 V). It needs the red +5 V supply."
             if {"4", "+"} <= joined or {"7", "Z"} <= joined:
                 return "Amplifier power is reversed. Pin 7 needs +5 V and pin 4 needs −5 V."
+            if {"2", "3", "6"} <= joined:
+                return "Pin 6 feeds both inputs. Keep feedback to pin 2 and separate pin 3."
             if {"3", "6"} <= joined:
                 return "Pin 6 feeds the wrong input. Feedback belongs on the minus input, pin 2."
             if "2" in joined and joined.intersection(("R1", "R2", "T1", "T2")):
@@ -631,6 +874,23 @@ class Circuit:
         """Find the net feeding an LED through its associated series path."""
         return self.nodes.get(self.led_feed(pins))
 
+    def open_gate_path(self, row):
+        """Separate a valid bit from a missing load in a single-gate lamp circuit."""
+        if not row or self.short or self.bare_leds or len(self.blocks) != 1:
+            return
+        gate = self.blocks[0]
+        if gate.is_controller or any(m.is_chip and m != gate for m in self.parts):
+            return
+        output = gate.pins[-1]
+        if output not in row.levels or self.pin_counts[self.nodes[output]] != 1:
+            return
+        lamps = [m for m in self.parts if m.led]
+        if len(lamps) == 1 and (feed := self.led_feed(lamps[0].pins)):
+            # The resistor and return are already in place. Never suggest a
+            # signal connection to a loaded strip or an unprotected lamp.
+            if self.pin_counts[self.nodes[feed]] == 1:
+                return output, feed
+
     def lamp_fault(self, led):
         """Trace a broken indicator from each leg, including a resistor on either side."""
         a, k = led.pins
@@ -644,6 +904,15 @@ class Circuit:
             driver = self.sources[low]
             route = "through a resistor " if high in self.sources else ""
             return self.pin_error(k, f"{k} is tied to {driver}. Connect {k} {route}to the top − rail.")
+        # A common ground is fine. Sharing the same resistor on the way there
+        # can still light one lamp, masking the wiring fault on the other.
+        if low != ground and any(m.ohms and node == ground for m, node in self.edges[low]):
+            mate = next((m.pins[1] for m in self.parts
+                         if m.led and m != led and self.nodes[m.pins[1]] == low), None)
+            if mate:
+                self.shared_return = k, mate
+                self.fault_hole = self.conflicting_lead([{k: 0, mate: 1}]) or self.pins[k]
+                return f"{k} and {mate} share a return. Give each lamp its own resistor."
         for pin, node in ((k, low), (a, high)):
             if node in self.sources:
                 continue
@@ -676,7 +945,7 @@ class Circuit:
         """
         # A loop can have several edges. Prefer one that can actually be
         # changed to meet every target. Sandbox has no target truth table.
-        suspects = self.suspect_inputs() if self.lesson.outputs else []
+        suspects = self.suspect_inputs if self.lesson.outputs else []
         if len(suspects) == 1:
             pin = suspects[0]
             output = self.signal_source(self.nodes[pin])
@@ -685,15 +954,19 @@ class Circuit:
             seen = set()
             while output not in seen:
                 seen.add(output)
-                pin = next(p for p in gates[output].pins[:-1] if p not in levels)
+                gate = gates[output]
+                inputs = gate.pins[:-1] + ((gate.enable,) if gate.enable else ())
+                pin = next(p for p in inputs if p not in levels)
                 output = self.signal_source(self.nodes[pin])
         return self.pin_error(
             pin, f"Logic loop. Disconnect {output} from {pin} and drive {pin} from a separate source."
         )
 
+    @cached_property
     def suspect_inputs(self):
         """Locate a single input change that would repair every row, without editing the board.
 
+        A new Circuit is built for each edit, so all failed outputs can share this search.
         If more than one net could be at fault, leave the marker on the failing output.
         Two tied inputs of a symmetric gate can both be valid places to make the change.
         """
@@ -725,8 +998,8 @@ class Circuit:
                         return []
         return candidates
 
-    def wrong_row(self, row, needed):
-        """Describe the failing test independently of the player's current inputs."""
+    def explain_case(self, row, needed, traces):
+        """Keep the measured result for this case and share one trace per output."""
         pin, actual, target = row.first_difference(self.lesson.outputs)
         inputs = ", ".join(
             f"{p} stored {bit}" if p.startswith("Q") else f"{p} {'on' if bit == '1' else 'off'} ({bit})"
@@ -737,18 +1010,50 @@ class Circuit:
         states = {"0": "off (0)", "1": "on (1)"} if lamp else {"0": "low (0)", "1": "high (1)"}
         observed = states.get(actual, "unsafe" if actual == "!" else "undefined")
         result = f"{subject} was {observed}. It should have been {states[target]}."
-        marker, advice = self.trace_mismatch(pin, lamp, needed)
-        tested = f"Tested {inputs}."
-        self.logic_feedback = LogicFeedback(tested, result, advice)
-        return self.pin_error(marker, f"{tested} {result} {advice}")
+        if pin not in traces:
+            traces[pin] = self.trace_mismatch(pin, lamp, needed)
+        marker, advice = traces[pin]
+        return LogicFeedback(row.inputs, marker, f"Tested {inputs}.", result, advice)
 
     def trace_mismatch(self, pin, lamp, needed):
         """Point to a suspect input or to the source of the mismatched result."""
+        if (self.lesson.programmable and lamp and self.signal_source(self.nodes["I"]) == "A"
+                and self.led_source(lamp.pins) == self.nodes["E"]):
+            # The Nano already receives A and drives the protected exit sign.
+            # Keep the player on the program choice instead of undoing good wires.
+            self.program_fault = True
+            return "E", f"A reaches I. {self.program} gives {PROGRAM_RULES[self.program]}. Press P to compare programs."
         if "J" in self.nodes and self.nodes["I"] == self.nodes["B"] and self.nodes["J"] == self.nodes["A"]:
-            return "I", "MCU inputs swapped. Wire A to I and B to J."
+            return "I", "MCU inputs swapped. Wire A to I and B to J. I is D2 and J is D3."
+        if pin in ("D1", "D0", "L1", "L0"):
+            other = pin[0] + ("0" if pin[1] == "1" else "1")
+            if other in self.lesson.outputs and self.crossed_pair(pin, other):
+                if not lamp:
+                    return pin, "The D signals are swapped. Switch the wires at D1 and D0. Leave the Q wires in place."
+                # The signal can enter the branch through the resistor first.
+                mate = next(m for m in self.parts if m.led and m.pins[0] == other)
+                feed, second = self.led_feed(lamp.pins), self.led_feed(mate.pins)
+                driver = self.sources[self.nodes[feed]]
+                fix = f"The lamp signals are swapped. Switch the wires at {feed} and {second}."
+                if "Q1" in self.nodes:
+                    return feed, f"{driver} drives {pin}. {fix}"
+                gate = next((m for m in self.blocks if m.pins[-1] == driver), None)
+                source = f"The {gate.op} output {driver}" if gate else driver
+                # Keep the gate marker for a direct lead. With an upstream resistor,
+                # point to its signal end so the player leaves the LED leg alone.
+                return driver if feed == pin else feed, f"{source} drives lamp {pin}. {fix}"
         for button in self.lesson.inputs.split():
             if button.startswith("Q") or self.nodes[button] in needed:
                 continue
+            if self.lesson.open_gates and not self.blocks:
+                return button, f"Button {button} is unused. Press G to compare gates and place one on the board."
+            if len(self.blocks) == 1 and self.blocks[0].is_controller and "Q0" not in self.nodes:
+                contact = "I" if button == "A" else "J"
+                if contact in self.nodes:
+                    driver = self.signal_source(self.nodes[contact])
+                    source = {"+": "red +", "-": "blue −"}.get(driver, driver)
+                    pad = f"{contact} ({NANO_NAMES[contact]})"
+                    return contact, f"Button {button} is unused. Move {pad} from {source} to {button}."
             for gate in self.blocks:
                 if len(gate.pins) == 3:
                     a, b, _ = gate.pins
@@ -756,17 +1061,23 @@ class Circuit:
                         return button, f"Button {button} is unused. Give {a} and {b} separate signals."
             return button, f"Button {button} is unused. Connect it to a gate input."
 
-        suspects = self.suspect_inputs()
+        suspects = self.suspect_inputs
         if len(suspects) == 2:
             a, b = suspects
             return a, f"{a} and {b} share a signal. Give each input its own signal."
         if suspects:
             contact = suspects[0]
             driver = self.signal_source(self.nodes[contact])
+            if (driver == "A" and {"Q1", "I", "J", "E"} <= self.nodes.keys()
+                    and self.signal_source(self.nodes["I"]) == "A" and self.signal_source(self.nodes["J"]) == "B"
+                    and any(m.op == "AND" and contact in m.pins[:-1] for m in self.blocks)):
+                return contact, f"A feeds {contact} even in a storm. With B on, compare A with E."
             source = {"+": "+5 V", "-": "ground"}.get(driver, driver)
             return contact, f"Check input {contact}. It currently gets its signal from {source}."
         if not lamp:
-            return pin, f"Check the signal feeding {pin} against the level goal."
+            driver = self.signal_source(self.nodes[pin])
+            source = {"+": "+5 V", "-": "ground"}.get(driver, driver)
+            return pin, f"{source} drives {pin}. On Tick, {pin} sets Q{pin[1:]}. Check this path."
 
         feed = self.led_feed(lamp.pins)
         driver = self.sources[self.nodes[feed]]
@@ -777,23 +1088,72 @@ class Circuit:
             return driver, f"The {label} output {driver} drives lamp {pin}. Start there and check what feeds {inputs}."
         return driver, f"{driver} drives lamp {pin}. Check which signal should control the lamp."
 
+    def load_pin(self, output):
+        """Follow the signal into the resistor first when it sits upstream of the lamp."""
+        lamp = next((m for m in self.parts if m.led and m.pins[0] == output), None)
+        return self.led_feed(lamp.pins) if lamp else output
+
+    def strip_lead(self, pin):
+        """Only select an unambiguous branch, never guess between two shared leads."""
+        pad = strip(self.pins[pin])
+        if any(name != pin and strip(h) == pad for name, h in self.pins.items()):
+            return
+        leads = [SignalLead(pin, h, wire) for wire in self.wires if strip(wire[0]) != strip(wire[1])
+                 for h in wire if strip(h) == pad]
+        if len(leads) == 1:
+            return leads[0]
+
+    def case_wire(self, case):
+        """If a driver feeds several loads, select the jumper at the failing load."""
+        if not case or self.failed_cases.get(case.inputs) is not case or self.program_fault:
+            return
+        output, _, _ = self.rows[int(case.inputs, 2)].first_difference(self.lesson.outputs)
+        feed = self.load_pin(output)
+        pin = feed if feed and self.nodes[feed] == self.nodes[case.pin] else case.pin
+        return self.strip_lead(pin)
+
+    def crossed_leads(self, case, wire, end):
+        """Offer a swap only after the player picks the load end of a confirmed reversal."""
+        first = self.case_wire(case)
+        if not first or first.wire != wire or first.hole != end:
+            return
+        output, _, _ = self.rows[int(case.inputs, 2)].first_difference(self.lesson.outputs)
+        mate = {"D0": "D1", "D1": "D0", "L0": "L1", "L1": "L0"}.get(output)
+        if mate not in self.lesson.outputs or not self.crossed_pair(output, mate):
+            return
+        if first.pin == self.load_pin(output) and (other := self.strip_lead(self.load_pin(mate))):
+            return LeadSwap(first, other)
+
+    def crossed_pair(self, pin, other):
+        """Only call a pair swapped when exchanging these two columns fixes every failing row."""
+        a, b = self.lesson.outputs.index(pin), self.lesson.outputs.index(other)
+        for row in self.rows:
+            bits = list(row.actual)
+            bits[a], bits[b] = bits[b], bits[a]
+            if "".join(bits) != row.target:
+                return False
+        return True
+
     def check_logic(self):
         """Diagnose supply, input and output mistakes before accepting a logic design."""
         if error := self.check_button_power():
             return error
         if error := self.check_gate_power():
             return error
-        if self.nodes.get("V") == self.nodes["-"] and self.nodes.get("G") == self.nodes["+"]:
-            return self.pin_error(
-                "V", "MCU power is reversed. Connect V to the top + rail and G to the top − rail."
-            )
-        for p, rail in (("V", "+"), ("G", "-")):
-            if p in self.nodes and self.nodes[p] != self.nodes[rail]:
-                return self.pin_error(p, f"MCU power missing. Check the {p} pin and the top {rail} rail.")
+        if self.controller_fault:
+            p, rail = self.controller_fault
+            target = self.powered_rail(self.pins[p], rail)
+            note = self.supply_error(p, rail, f"MCU power missing. Connect {p} to {rail_name(target)}.")
+            if self.nodes.get("V") == self.nodes["-"] and self.nodes.get("G") == self.nodes["+"]:
+                return self.pin_error(
+                    "V", "MCU power is reversed. Swap the leads. V to the top + rail and G to the top − rail."
+                )
+            return note
         logic_pins = [p for m in self.parts if not m.profile for p in m.pins]
         for p in logic_pins:
             if self.signal_source(self.nodes[p]) is None:
-                return self.input_error(p, f"{p} is floating. It needs a signal from a source.")
+                name = f"{p} ({NANO_NAMES[p]})" if p in ("I", "J") else p
+                return self.input_error(p, f"{name} is floating. It needs a signal from a source.")
         needed = {self.signal_node(self.nodes[p]) for p in self.lesson.outputs if p.startswith("D")}
         for led in (m for m in self.parts if m.led):
             feed = self.led_feed(led.pins)
@@ -823,15 +1183,21 @@ class Circuit:
             for m in self.blocks:
                 if self.nodes[m.pins[-1]] in needed:
                     needed.update(self.signal_node(self.nodes[p]) for p in m.pins[:-1])
+                    if m.enable:
+                        needed.add(self.signal_node(self.nodes[m.enable]))
         unused = [m for m in self.blocks if self.nodes[m.pins[-1]] not in needed]
         if unused:
             # Point to the free end of a bypassed chain before its upstream gates.
             m = min(unused, key=lambda gate: self.pin_counts[self.nodes[gate.pins[-1]]])
             pin = m.pins[-1]
+            self.unused_output = pin
             return self.pin_error(pin, f"{m.label} is bypassed. Use its output {pin} in your circuit.")
+        traces = {}
         for row in self.rows:
             if not row.passed:
-                return self.wrong_row(row, needed)
+                self.failed_cases[row.inputs] = self.explain_case(row, needed, traces)
+        if first := self.logic_feedback:
+            return self.pin_error(first.pin, first.message)
         return ""
 
     def lamp_reading(self, values):
@@ -846,6 +1212,9 @@ class Circuit:
         for _ in self.blocks:
             for m in self.blocks:
                 if m in self.gate_supply_faults:
+                    continue
+                if m.enable and values.get(self.signal_node(nodes[m.enable])) != 0:
+                    # High or disconnected EN releases the output. It must not read as a zero.
                     continue
                 args = m.pins[:-1]
                 if m.op in ("MASK", "COPY"):

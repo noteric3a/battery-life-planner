@@ -4,15 +4,18 @@ from functools import cache
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, font
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.led_flame import draw_led_flame
+from battery_quest.island.fixtures import clock_frame, draw_fixture
 from battery_quest.island.island_art import DEEP
-from battery_quest.island.island_gauges import live_face
+from battery_quest.island.island_gauges import live_face, transmitter_face
 from battery_quest.island.island_nano import NANO, NANO_HEADER
+from battery_quest.island.pier_instruments import wave_generator
 from battery_quest.workbench.artwork import HEIGHT, board_art, pin_positions
 from battery_quest.workbench.bench_view import BAND_COLORS, resistor_bands
 
 DARK, STEEL, SHINE, BRASS = "#101d30", "#8496aa", "#e1ebef", "#f7c36c"
+ENABLED = "#77ffb2"
 CHIP_COLORS = {
     "NOT": "#ffa380",
     "AND": "#5be2cb",
@@ -25,6 +28,7 @@ CHIP_COLORS = {
 }
 MARKS = {
     "A": (2, 5, 7, 5, 5),
+    "B": (6, 5, 6, 5, 6),
     "C": (7, 4, 4, 4, 7),
     "D": (6, 5, 5, 5, 6),
     "E": (7, 4, 6, 4, 7),
@@ -41,10 +45,22 @@ MARKS = {
     "U": (5, 5, 5, 5, 7),
     "V": (5, 5, 5, 5, 2),
     "X": (5, 5, 2, 5, 5),
+    "+": (0, 2, 7, 2, 0),
     "-": (0, 0, 7, 0, 0),
+    "0": (7, 5, 5, 5, 7),
+    "1": (2, 6, 2, 2, 7),
     "5": (7, 4, 7, 1, 7),
+    "?": (7, 1, 2, 0, 2),
     "Y": (5, 5, 2, 2, 2),
 }
+
+
+def ordered_lamps(level):
+    """Match the order in the truth table, keeping physical order for passive circuits."""
+    lamps = [m for m in level.modules if m.led]
+    if len(lamps) == 2 and "L1" in level.outputs and "L0" in level.outputs:
+        lamps.sort(key=lambda m: level.outputs.index(m.pins[0]))
+    return lamps
 
 
 def stamp(s, label, x, y, ink=SHINE):
@@ -56,8 +72,27 @@ def stamp(s, label, x, y, ink=SHINE):
                     s.set_at((x + 4 * i + k, y + j), ink)
 
 
-def chip(s, label, tint, power, pins=14):
-    """Draw a pin package with a stamped device name and a power indicator."""
+def inverter_icon(s, state):
+    """Repeat the gate's four pins and enable light on the smaller library sprite."""
+    for x in (9, 21, 33, 45):
+        s.fill(STEEL, (x - 2, 0, 5, 6))
+        s.fill(SHINE, (x - 1, 0, 2, 6))
+    s.fill(DARK, (3, 3, 48, 15))
+    output = state[0] if state else None
+    if len(state) == 3:
+        _, incoming, enabled = state
+    else:
+        enabled = output is not None
+        incoming = 1 - output if enabled else None
+    pg.draw.rect(s, ENABLED if enabled else STEEL, (4, 4, 46, 13), 1)
+    s.fill(ENABLED if enabled else "#384865", (18, 6, 18, 9))
+    stamp(s, "NOT", 22, 8, DARK if enabled else SHINE)
+    for x, bit in ((10, incoming), (41, output)):
+        stamp(s, "?" if bit is None else str(int(bit)), x, 8, SHINE if enabled else STEEL)
+
+
+def chip(s, label, tint, output, pins=14):
+    """Draw a pin package with a stamped name and its live output."""
     contacts = (7, 19, 32, 44) if pins == 8 else range(9, 48, 6)
     for x in contacts:
         s.fill(STEEL, (x, 0, 4, 18))
@@ -65,10 +100,49 @@ def chip(s, label, tint, power, pins=14):
     s.fill(DARK, (5, 3, 44, 13))
     s.fill("#3d5268", (6, 3, 42, 11))
     s.fill("#222d42", (6, 5, 42, 9))
+    s.fill(tint, (8, 3, 38, 1))
     pg.draw.circle(s, DARK, (6, 9), 3)
-    s.fill(tint, (11, 6, 3, 6))
-    stamp(s, label, 28 - len(label) * 2, 7)
-    s.fill("#79ffc5" if power else "#54677b", (42, 7, 3, 3))
+    s.blit(symbol(label), (6, 4))
+    stamp(s, label, 30 - len(label) * 2, 7)
+    s.fill(DARK, (40, 6, 6, 7))
+    if output is None:
+        stamp(s, "?", 42, 7, BRASS)
+    elif output:
+        s.fill("#79ffc5", (41, 7, 4, 5))
+    else:
+        pg.draw.rect(s, STEEL, (41, 7, 4, 5), 1)
+
+
+@cache
+def symbol(label):
+    """Give each logical symbol the right number of leads and a distinct silhouette."""
+    s = pg.Surface((15, 11), pg.SRCALPHA)
+    col = CHIP_COLORS[label]
+    s.fill(col, (9, 5, 6, 1))
+    if label == "DFF":
+        s.fill(col, (0, 5, 3, 1))
+        s.fill(col, (2, 0, 11, 11))
+        s.fill(DARK, (3, 1, 9, 9))
+        pg.draw.lines(s, col, False, [(2, 3), (5, 5), (2, 7)])
+        stamp(s, "D", 7, 3, col)
+        return s
+    for row in ((5,) if label == "NOT" else (3, 7)):
+        s.fill(col, (0, row, 7, 1))
+    if label in ("AMP", "NOT"):
+        pg.draw.polygon(s, col, [(3, 0), (10, 5), (3, 10)])
+    elif label in ("AND", "NAND"):
+        s.fill(col, (3, 1, 5, 9))
+        s.fill(col, (8, 2, 2, 7))
+        s.fill(col, (10, 4, 1, 3))
+    else:
+        x = 5 if label == "XOR" else 2
+        pg.draw.polygon(s, col, [(x, 1), (8, 2), (11, 5), (8, 8), (x, 9), (x + 2, 5)])
+        if label == "XOR":
+            pg.draw.lines(s, col, False, [(2, 1), (4, 5), (2, 9)])
+    if label in ("NOT", "NAND", "NOR"):
+        pg.draw.circle(s, col, (12, 5), 2)
+        s.fill(DARK, (11, 4, 2, 2))
+    return s
 
 
 def chip_label(m):
@@ -76,23 +150,90 @@ def chip_label(m):
     return m.op or {"D flip-flop": "DFF", "Op-amp": "AMP"}[m.label]
 
 
+def lettering(face, name, pos, ink, space):
+    """Scale the tiny printed lettering by whole pixels so every stroke survives."""
+    text = pg.Surface((len(name) * 4 - 1, 5), pg.SRCALPHA)
+    stamp(text, name, 0, 0, ink)
+    scale = min(3, max(1, space // text.get_width()))
+    text = pg.transform.scale_by(text, (scale, 2))
+    # The middle column of a 3x5 N becomes a solid block when enlarged.
+    if scale >= 2:
+        for i, char in enumerate(name):
+            if char == "N":
+                x = i * 4 * scale
+                text.fill((0, 0, 0, 0), (x + scale, 0, scale, 10))
+                pg.draw.line(text, ink, (x + scale - 1, 1), (x + 2 * scale, 8), 2)
+    face.blit(text, text.get_rect(center=pos))
+
+
+def draw_amplifier(face, amp, phase):
+    """The triangle points to pin 6. Only external feedback lights the minus lead."""
+    y = face.get_height() // 2
+    power, bias, loop = amp.paths if amp else (False, False, False)
+    sensing = amp and amp.sensing
+    driving = amp and amp.following
+    off = "#4c647d"
+    # The top row runs from 8 to 5 and the bottom row from 1 to 4.
+    pg.draw.lines(face, BRASS if power else off, False, ((34, 20), (34, 25), (14, 25), (14, y), (36, y)), 3)
+    pg.draw.lines(face, BRASS if bias else off, False, ((84, face.get_height() - 21), (84, y), (56, y)), 3)
+    for x, on, color in ((34, loop, "#ce8aff"), (59, sensing, "#ffce29")):
+        pg.draw.line(face, color if on else off, (x, face.get_height() - 21), (x, y + 13), 3)
+    pg.draw.lines(face, "#ce8aff" if driving else off, False, ((46, y - 15), (46, 23), (59, 23), (59, 20)), 3)
+    triangle = ((46, y - 17), (22, y + 14), (71, y + 14))
+    pg.draw.polygon(face, "#125046" if driving else "#293859", triangle)
+    pg.draw.polygon(face, ENABLED if driving else CHIP_COLORS["AMP"], triangle, 3)
+    lettering(face, "-", (38, y + 6), SHINE, 9)
+    lettering(face, "+", (55, y + 6), SHINE, 9)
+    if driving:
+        # Direction of the signal only. The inputs of the ideal amplifier draw no current.
+        if phase is None:
+            pg.draw.polygon(face, MINT, ((46, y - 9), (41, y - 2), (51, y - 2)))
+        else:
+            path = ((59, y + 20), (59, y + 16), (47, y + 10), (47, y + 5), (46, y),
+                    (46, y - 5), (46, y - 10), (46, y - 15), (46, 23), (52, 23), (59, 23))
+            if phase < len(path):
+                px, py = path[phase]
+                face.fill("#ffce29" if phase < 4 else "#e6bfff", (px - 2, py - 2, 5, 5))
+
+
 @cache
-def chip_face(label, active, size):
+def chip_face(label, active, size, *, amp=None, phase=None):
     """The package only. Mounted legs are drawn at the board's actual contacts."""
     face = pg.Surface(size, pg.SRCALPHA)
     box = face.get_rect()
-    x, y = box.center
-    pg.draw.rect(face, DARK, box, border_radius=4)
-    pg.draw.rect(face, "#435870", box.inflate(-4, -4), border_radius=2)
-    face.fill("#222d42", (2, 5, box.w - 4, box.h - 9))
-    pg.draw.circle(face, DARK, (1, y), 5)
-    face.fill(CHIP_COLORS[label], (10, y - 6, 5, 12))
+    y = box.centery
+    tint = CHIP_COLORS[label]
+    face.fill(DARK)
+    face.fill("#3c4c67", (2, 2, box.w - 4, box.h - 5))
+    face.fill("#18223a", (3, 5, box.w - 6, box.h - 10))
+    face.fill(tint, (6, 2, box.w - 12, 2))
+    for x in (1, box.w - 4):
+        face.fill(STEEL, (x, 3, 3, 3))
+        face.fill(STEEL, (x, box.h - 6, 3, 3))
+    # The amplifier straddles the gap. Its two rows read in opposite directions.
     if label == "AMP":
-        pg.draw.circle(face, BRASS, (10, box.h - 10), 3)
-    light = "#79ffc5" if active else "#54677b"
-    face.fill(light, (box.w - 15, y - 3, 6, 6))
-    text = font(16, True).render(label, False, SHINE)
-    face.blit(text, text.get_rect(center=box.center))
+        for row, groups in ((14, ("NC", "+5", "OUT", "NC")), (box.h - 14, ("NC", "-", "+", "-5"))):
+            for i, tag in enumerate(groups):
+                ink = STEEL if tag == "NC" else BRASS if "5" in tag else "#88e2ff"
+                lettering(face, tag, (9 + 25 * i, row), ink, 22 if tag == "OUT" else 20)
+        face.fill(tint, (5, box.h - 7, 7, 2))
+        draw_amplifier(face, amp, phase)
+        return face
+    scale = 2 if box.w >= 90 else 1
+    mark = pg.transform.scale_by(symbol(label), scale)
+    face.blit(mark, mark.get_rect(midleft=(6, y)))
+    lamp = pg.Rect(box.w - 23, y - 8, 17, 16)
+    pg.draw.rect(face, DARK, lamp)
+    pg.draw.rect(face, "#82ffe0" if active else STEEL, lamp, 1)
+    if active is None:
+        lettering(face, "?", lamp.center, BRASS, 8)
+    elif active:
+        face.fill("#82ffe0", lamp.inflate(-2, -2))
+        face.fill(DARK, (lamp.centerx - 1, y - 5, 3, 10))
+    else:
+        pg.draw.rect(face, SHINE, (lamp.centerx - 4, y - 5, 8, 10), 2)
+    left = 6 + mark.get_width()
+    lettering(face, label, ((left + lamp.left) // 2, y), SHINE, lamp.left - left - 4)
     return face
 
 
@@ -111,7 +252,7 @@ def nano_pad(rect, alias):
     return rect.x + round(x * rect.w / HEIGHT), rect.y + round(y * rect.h / width)
 
 
-def draw_chip(screen, module, contacts, rect, active):
+def draw_chip(screen, module, contacts, rect, active, *, face=None):
     """Fit the physical board or chip package to its breadboard contacts."""
     if module.is_controller:
         screen.blit(nano_image(rect.size, active), rect)
@@ -120,7 +261,7 @@ def draw_chip(screen, module, contacts, rect, active):
         end = (x, rect.centery)
         for width, color in ((9, DARK), (7, STEEL), (3, SHINE)):
             pg.draw.line(screen, color, (x, y), end, width)
-    screen.blit(chip_face(chip_label(module), active, rect.size), rect)
+    screen.blit(face if face is not None else chip_face(chip_label(module), active, rect.size), rect)
 
 
 def lamp(s, art, lit):
@@ -160,36 +301,6 @@ def resistor(s, value):
     s.fill((255, 255, 255, 65), (10, 6, 34, 1), pg.BLEND_RGB_ADD)
 
 
-def fixture_lamp(s, fixture, lit):
-    """Draw a themed housing around the same two-terminal indicator."""
-    s.fill(STEEL, (13, 8, 29, 3))
-    s.fill(SHINE, (13, 8, 29, 1))
-    lens = "#ffe185" if lit else "#584651"
-    if fixture == "boat":
-        s.fill("#151f32", (11, 11, 33, 5))
-        s.fill("#b95c3d", (13, 11, 29, 3))
-        s.fill("#593448", (17, 14, 19, 2))
-        s.fill("#ce9b6f", (19, 5, 17, 6))
-        s.fill("#253c51", (21, 3, 13, 3))
-        s.fill(lens, (23, 6, 8, 4))
-    elif fixture == "post":
-        s.fill("#243347", (25, 3, 5, 14))
-        s.fill("#93a8b4", (26, 5, 2, 10))
-        s.fill("#243347", (21, 1, 13, 8))
-        s.fill(lens, (23, 3, 9, 4))
-        s.fill("#7f8997", (21, 16, 13, 2))
-    elif fixture == "buoy":
-        s.fill("#9c4038", (16, 11, 23, 5))
-        s.fill("#d86845", (19, 9, 17, 4))
-        s.fill("#38617a", (15, 16, 25, 2))
-        s.fill("#243247", (23, 2, 9, 9))
-        s.fill(lens, (25, 4, 5, 5))
-    else:
-        s.fill("#162f36", (14, 1, 27, 15))
-        s.fill("#255445" if lit else "#393f42", (16, 3, 23, 11))
-        stamp(s, "EXIT", 20, 6, "#91ffad" if lit else "#63736b")
-
-
 def button_offset(i, count):
     """Horizontal offset from the sprite center, in unscaled pixels."""
     return (2 * i - count + 1) * 9
@@ -205,65 +316,120 @@ def draw_button_lock(screen, face):
     screen.fill(DEEP, (x + 5, y + 8, 2, 3))
 
 
-def switches(s, bits):
-    """Place each button face at the height corresponding to its pressed state."""
+def button_control(circuit, pin, value, key=None, paused=False):
+    """A button can be held mechanically without driving a high signal."""
+    if paused:
+        bit = "?" if pin in circuit.undriven_buttons or circuit.short else value
+        return f"{pin}   {bit}", TILE, GOLD, "pause"
+    if pin in circuit.undriven_buttons or circuit.short:
+        return (f"{pin} held" if value else f"{pin} up", TILE, GOLD, None)
+    lamp = "high" if value else "low"
+    return f"{pin}   {value}", MINT if value else TILE, INK if value else WHITE, f"{lamp}-{key}" if key else lamp
+
+
+def switches(s, bits, powered=True, travel=()):
+    """Recessed arcade buttons. The cap moves while its collar and terminals stay put."""
     for i, value in enumerate(bits):
         x = 27 + button_offset(i, len(bits))
-        s.fill(DARK, (x - 8, 1, 16, 16))
-        s.fill(STEEL, (x - 7, 2, 14, 13))
+        s.fill(DARK, (x - 7, 1, 14, 16))
+        s.fill(DARK, (x - 8, 2, 16, 14))
+        s.fill("#374766", (x - 7, 2, 14, 13))
+        s.fill(STEEL, (x - 6, 2, 12, 1))
         for dx in (-6, 5):
-            for y in (3, 12):
-                s.fill(SHINE, (x + dx, y, 2, 2))
+            for row in (3, 12):
+                s.fill(STEEL, (x + dx, row, 2, 2))
+                s.fill(SHINE, (x + dx, row, 1, 1))
+        pg.draw.circle(s, DARK, (x, 9), 7)
+        pg.draw.circle(s, "#70869e", (x, 10), 6)
         pg.draw.circle(s, DARK, (x, 9), 6)
-        pg.draw.circle(s, "#34ed9c" if value else "#d8533c", (x, 9 if value else 7), 5)
-        s.fill("#fff2ce", (x - 2, 6 if value else 4, 4, 1))
+        y = 7 + (travel[i] if travel else 2 * int(value))
+        face, wall, gleam = ("#34ed9c", "#00846a", "#caffdc") if value else ("#ff8068", "#b42e45", "#ffebae")
+        if not powered:
+            face, wall, gleam = "#384357", "#182a42", STEEL
+        pg.draw.circle(s, wall, (x, 10), 5)
+        pg.draw.circle(s, face, (x, y), 5)
+        s.fill(gleam, (x - 2, y - 4, 4, 1))
+        s.fill(gleam, (x - 4, y - 2, 1, 2))
+        s.fill(gleam, (x - 3, y - 3, 1, 1))
+        s.fill(wall, (x + 4, y - 1, 1, 3))
+        s.fill(wall, (x - 2, y + 4, 4, 1))
+        stamp(s, str(int(value)) if powered else "?", x - 1, y - 2, DARK if powered else GOLD)
+
+
+def slider(s, opened, offset, pressed=False):
+    """The track changes color immediately while the ridged handle slides."""
+    s.fill(DARK, (9, 2, 36, 15))
+    s.fill(STEEL, (10, 3, 34, 12))
+    s.fill(DARK, (13, 4, 28, 10))
+    s.fill("#ed796a" if opened else "#5aedb2", (15, 6, 24, 6))
+    x = 27 - offset
+    s.fill(GOLD if pressed else SHINE, (x, 3 + int(pressed), 13, 12 - int(pressed)))
+    for d in (2, 6, 10):
+        s.fill(DARK if pressed else STEEL, (x + d, 5 + int(pressed), 1, 8))
+
+
+def mounted_control(g, i):
+    """Draw only intermediate frames here. Keep cached sprites for settled parts."""
+    m = g.level.modules[i]
+    if m.label == "Closed switch":
+        offset = round(13 * g.motion.position(g, None, g.switch_open))
+        if offset != 13 * g.switch_open or g.switch_press == i:
+            s = pg.Surface((54, 18), pg.SRCALPHA)
+            slider(s, g.switch_open, offset, g.switch_press == i)
+            return pg.transform.scale_by(s, 2)
+    elif m.is_button:
+        bits = icon_state(g, m)
+        travel = tuple(round(2 * g.motion.position(g, p, g.bits[p])) for p in m.pins)
+        if any(y != 2 * b for y, b in zip(travel, bits, strict=True)):
+            s = pg.Surface((54, 18), pg.SRCALPHA)
+            switches(s, bits, not (g.circuit.short or m in g.circuit.unpowered_buttons), travel)
+            return pg.transform.scale_by(s, 2)
 
 
 @cache
-def pixel_part(m, state=(), scale=1, *, vertical=False):
+def pixel_part(m, state=(), scale=1, *, vertical=False, powered=True):
     """Render a component in the specified state, scale and orientation."""
     if vertical:
-        return pg.transform.rotate(pixel_part(m, state, scale), -90)
+        return pg.transform.rotate(pixel_part(m, state, scale, powered=powered), -90)
     if scale != 1:
-        return pg.transform.scale_by(pixel_part(m, state), scale)
+        return pg.transform.scale_by(pixel_part(m, state, powered=powered), scale)
     s = pg.Surface((54, 18), pg.SRCALPHA)
     active = bool(state and state[0])
     if m.led:
         if m.fixture:
-            fixture_lamp(s, m.fixture, active)
+            frame = state[1] if len(state) > 1 else 0
+            route = state[2] if len(state) > 2 else None
+            draw_fixture(s, m.fixture, active, m.profile.art == "green_led", frame, route)
         else:
             lamp(s, m.profile.art, active)
     elif m.ohms:
         resistor(s, m.ohms)
     elif m.label.startswith("Button"):
-        switches(s, state or (0,) * len(m.pins))
+        switches(s, state or (0,) * len(m.pins), powered)
     elif m.label == "Closed switch":
-        s.fill(DARK, (9, 2, 36, 15))
-        s.fill(STEEL, (10, 3, 34, 12))
-        s.fill(DARK, (13, 4, 28, 10))
-        s.fill("#ed796a" if active else "#5aedb2", (15, 6, 24, 6))
-        x = 14 if active else 27
-        s.fill(SHINE, (x, 3, 13, 12))
-        for d in (2, 6, 10):
-            s.fill(STEEL, (x + d, 5, 1, 8))
+        slider(s, active, 13 if active else 0)
     elif m.is_controller:
         return nano_image((52, 20), active)
-    elif m.label in ("Meter", "Wave source", "−5 V supply"):
+    elif m.enable:
+        inverter_icon(s, state)
+    elif m.label == "Wave source":
+        return wave_generator()
+    elif m.label in ("Meter", "−5 V supply"):
         s.fill(DARK, (6, 0, 42, 18))
         s.fill("#f1ad40", (7, 1, 40, 16))
         s.fill("#173e47", (9, 3, 27, 12))
-        if m.label == "Wave source":
-            pg.draw.lines(s, "#5cffe0", False, [(10, 9), (13, 5), (17, 5), (24, 13), (28, 13), (34, 5)], 2)
-        elif m.label == "Meter":
+        if m.label == "Meter":
             pg.draw.line(s, SHINE, (12, 5), (33, 5))
-            pg.draw.line(s, "#ff8d62", (23, 13), (29 if active else 13, 6), 2)
+            # A guide can sweep the needle through the 16 pixels between stops.
+            offset = state[1] if len(state) > 1 else (16 if active else 0)
+            pg.draw.line(s, "#ff8d62", (23, 13), (13 + offset, 6), 2)
         else:
             stamp(s, "-5V", 17, 7)
         for y, col in ((5, "#bc3931"), (12, DARK)):
             pg.draw.circle(s, col, (41, y), 3)
     else:
         label = chip_label(m)
-        chip(s, label, CHIP_COLORS[label], active, 8 if label == "AMP" else 14)
+        chip(s, label, CHIP_COLORS[label], state[0] if state else None, 8 if label == "AMP" else 14)
     return s
 
 
@@ -271,6 +437,14 @@ def icon_state(g, m):
     """Collect the live pin or switch values that affect the component's appearance."""
     if m.led:
         state = (g.is_lit(m.pins[0]),)
+        frame = clock_frame(g, m) if state[0] else 0
+        if m.fixture == "signpost" and g.live and not g.circuit.error:
+            state += (frame, g.live.levels.get("C"))
+        elif m.fixture in ("reef", "coral") and state[0]:
+            picture = getattr(g, "branch_picture", None)
+            state += (frame, picture[0].side_lights() if picture else ())
+        elif frame:
+            state += (frame,)
     elif m.label.startswith("Button"):
         state = tuple(g.bits[p] for p in m.pins)
     elif m.label == "Closed switch":
@@ -278,8 +452,16 @@ def icon_state(g, m):
     elif m.is_controller:
         nodes = g.circuit.nodes
         state = (not g.circuit.short and nodes.get("V") == nodes["+"] and nodes.get("G") == nodes["-"],)
+    elif m.enable:
+        levels = g.live.levels if g.live else {}
+        enabled = m not in g.circuit.gate_supply_faults and levels.get(m.enable) == 0
+        state = (levels.get(m.pins[-1]) if enabled else None, levels.get(m.pins[0]), enabled)
+    elif (m.op or m.label == "D flip-flop") and (
+        not g.live or m not in g.circuit.parts or m in g.circuit.gate_supply_faults
+    ):
+        state = (None,)
     elif g.live:
-        state = (g.live.levels.get(m.pins[-1], 0),)
+        state = (g.live.levels.get(m.pins[-1]),)
     else:
         state = (not g.circuit.error,)
     return state
@@ -287,14 +469,17 @@ def icon_state(g, m):
 
 def icon(g, m, scale=1, *, vertical=False):
     """Return the oriented component sprite for the current board state."""
-    image = pixel_part(m, icon_state(g, m), scale, vertical=vertical)
+    powered = not m.is_button or not (g.circuit.short or m in g.circuit.unpowered_buttons)
+    image = pixel_part(m, icon_state(g, m), scale, vertical=vertical, powered=powered)
+    if m.label == "Wave source" and scale == 2 and "W" in g.pins:
+        return transmitter_face(g, image)
     return live_face(g, image) if m.label == "Meter" and scale == 2 else image
 
 
-def draw_live_part(c, module, center, state=()):
+def draw_live_part(c, module, center, state=(), *, powered=True):
     """Draw a live demonstration sprite with a small flame for a lit LED."""
-    if module.led and state and state[0]:
+    if module.led and not module.fixture and state and state[0]:
         x, y = center
         draw_led_flame(c.screen, (x, y - 9), module.profile.art, c.motion_time, scale=1)
-    image = pixel_part(module, state, 2)
+    image = pixel_part(module, state, 2, powered=powered)
     c.screen.blit(image, image.get_rect(center=center))

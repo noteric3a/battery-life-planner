@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
-from battery_quest.island.island_drafts import fit_saved_slots, index
+from battery_quest.island.island_drafts import fit_saved_slots, index, saved_probes
 from battery_quest.sandbox.sandbox_circuit import make_level
 
 FIELDS = ("keys", "ids", "slots", "pages", "page", "bits", "switch_open", "ink")
@@ -119,6 +119,7 @@ class SavedBuild:
     when: datetime
     label: str
     state: dict
+    probes: tuple = ()
 
 
 def recent(path):
@@ -135,7 +136,9 @@ def recent(path):
         stamp, label, data = row
         if not isinstance(stamp, str) or not isinstance(label, str) or not label.isprintable():
             raise ValueError("Invalid build details.")
-        builds.append(SavedBuild(datetime.fromisoformat(stamp), label, _decode(data)))
+        contacts = data.pop("meter_tips", None) if isinstance(data, dict) else None
+        state = _decode(data)
+        builds.append(SavedBuild(datetime.fromisoformat(stamp), label, state, saved_probes(contacts, state["pages"])))
     return builds
 
 
@@ -144,20 +147,25 @@ def same_build(a, b):
     return all(a[k] == b[k] for k in a if k not in ("page", "ink"))
 
 
-def remember(path, state, label, opening=None):
+def remember(path, state, label, opening=None, *, probes=()):
     """Commit the previous circuit before allowing a replacement to autosave."""
     try:
         builds = recent(path)
     except ValueError:
         backup(path)
         builds = []
+    if opening is not None and not probes:
+        # Opening an example after a relaunch should not drop a saved measurement.
+        probes = next((item.probes for item in builds if same_build(item.state, state)), ())
     builds = [item for item in builds if not same_build(item.state, state)]
     if opening:
         # Reopening the oldest item must not evict it before the next autosave succeeds.
         builds.sort(key=lambda item: not same_build(item.state, opening))
-    builds.insert(0, SavedBuild(datetime.now(), label, state))
-    rows = [
-        (item.when.isoformat(timespec="seconds"), item.label, _encode(item.state))
-        for item in builds[:RECENT_LIMIT]
-    ]
+    builds.insert(0, SavedBuild(datetime.now(), label, state, tuple(probes)))
+    rows = []
+    for item in builds[:RECENT_LIMIT]:
+        data = _encode(item.state)
+        if item.probes:
+            data["meter_tips"] = item.probes
+        rows.append((item.when.isoformat(timespec="seconds"), item.label, data))
     _write(path, rows)

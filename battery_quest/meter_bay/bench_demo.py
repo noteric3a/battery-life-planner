@@ -1,0 +1,207 @@
+"""Play isolated examples in Triple T's lessons using the same board, solver and meter as a lab."""
+
+import pygame as pg
+
+from battery_quest.common import board_buttons
+from battery_quest.common.console import GOLD, INK, MINT, WHITE
+from battery_quest.common.wiring import hole
+from battery_quest.island.island_art import DEEP, FOAM, SUN, center
+from battery_quest.island.island_board import point
+from battery_quest.island.island_choices import MODIFIERS
+from battery_quest.meter_bay.bench_board import draw_bench, pad
+from battery_quest.meter_bay.bench_instruments import (
+    GRID, MODE_KEYS, POWER_SWITCH, SCOPE_LESS, SCOPE_MORE, draw_instrument, scope_marks,
+)
+from battery_quest.meter_bay.bench_paths import TRACE
+from battery_quest.meter_bay.bench_motion import MeterMotion
+from battery_quest.meter_bay.bench_session import Experiment
+from battery_quest.meter_bay.rooftop import EDGE, NIGHT, PANEL
+
+TRY = pg.Rect(538, 18, 212, 40)
+HIGH = pg.Rect(TRY.left, TRY.top, 96, TRY.height)
+LOW = pg.Rect(HIGH.right + 8, TRY.top, 108, TRY.height)
+END_DEMO = pg.Rect(758, 18, 165, 40)
+PICTURES = {
+    pg.K_UP: "up", pg.K_DOWN: "down", pg.K_s: "swap", pg.K_r: "replay", pg.K_p: "bolt", pg.K_b: "probe_black",
+}
+UNUSED = hole(0, 10, 7)
+
+
+def setup_example(mode, page):
+    """Rebuild a page directly so Back works even after freezing or swapping the tips."""
+    s = Experiment({"V": 1, "Ω": 6, "mA": 11, "Scope": 16}[mode])
+    if mode == "Ω":
+        s.power()
+    s.select(mode)
+    if mode == "Scope":
+        s.probe(pad("A"))
+        s.probe(pad("-"))
+        if page == 1:
+            s.cycle_scale(-1)
+        if page == 3:
+            s.freeze()
+    elif mode == "mA":
+        s.probe(pad("+"))
+        s.probe(pad("A"))
+        if page == 2:
+            s.swap()
+        if page:
+            s.power()
+    elif page:
+        s.probe(pad("A"))
+        s.probe(UNUSED if mode == "Ω" and page == 2 else pad("B"))
+        if mode == "V" and page == 2:
+            s.swap()
+    return s
+
+
+def example_labels(s, page, reading):
+    """Pair one visual cue with each line of the instrument guide."""
+    if s.mode == "V":
+        if not page:
+            return "Meet the meter", "No contact yet   ·   Three dashes", pg.Rect(1076, 463, 147, 74)
+        red, black = reading.tip_volts
+        equation = f"{red:.2f} V  −  {black:.2f} V  =  {reading.value:.2f} V".replace("-", "−")
+        if page == 1:
+            return "Read across a resistor", equation, POWER_SWITCH
+        return "Swap the tips", equation, pg.Rect(278, 379, 338, 28)
+    if s.mode == "Ω":
+        if not page:
+            return "Power down", "Supply off   ·   Select Ω", MODE_KEYS["Ω"]
+        if reading.error:
+            x, y = point(s.black)
+            return "Open path", "OL   ·   The test current stops", pg.Rect(x - 12, y - 12, 24, 24)
+        return "Test one resistor", f"{reading.value / 1000:.2f} kΩ  =  {reading.value:,.0f} Ω", TRACE
+    if s.mode == "mA":
+        if not page:
+            return "Bridge the gap", "GAP READY   ·   Supply off", pg.Rect(962, 141, 276, 101)
+        if not s.powered:
+            if s.current_step() == "swap":
+                return "Fix the sign", "Power off   ·   Swap the tips", TRACE
+            return "Fix the sign", "GAP READY   ·   Switch on", POWER_SWITCH
+        if reading.value > 0:
+            return "Follow the current", f"{reading.value:.2f} mA enters red", TRACE
+        return "Fix the sign", f"−{abs(reading.value):.2f} mA   ·   Power off before swapping", pg.Rect(987, 439, 222, 21)
+    if not page:
+        return "Find the waveform", "Signal at A   ·   Ground on the blue rail", GRID
+    if page == 1:
+        return "Zoom in", f"10 squares  ×  {s.scale:g} ms  =  {10 * s.scale:g} ms", SCOPE_LESS.union(SCOPE_MORE)
+    if page == 2:
+        period = 1000 / reading.frequency
+        ruler = pg.Rect(GRID.x, GRID.bottom - 23, GRID.w, 23)
+        return "Count cycles", f"{10 * s.scale / period:g} cycles in {10 * s.scale:g} ms", ruler
+    high, low = (mark.volts for mark in scope_marks(reading, s.scale))
+    return "Freeze the wave", f"{high:.2f} V  −  {low:.2f} V  =  {high - low:.2f} Vpp", GRID
+
+
+def _probe_label(c, x, name, tip, color):
+    if tip:
+        text = next((k.replace("-", "−") for k in "+-AB" if pad(k) == tip), "unused")
+    else:
+        text = "free"
+    center(c, name + "   ·   " + text, (x, 113), 18, color)
+
+
+class MeterDemo:
+    """A guide visit owns its example. No saved probe, hint or real control is touched."""
+
+    def __init__(self, mode):
+        self.mode = mode
+        self.page = None
+        self.motion = MeterMotion()
+
+    def controls(self):
+        """Offer a small repeatable experiment on the final page of each lesson."""
+        if self.mode == "Scope":
+            if self.page == 3:
+                yield HIGH, pg.K_UP, "High [Up]"
+                yield LOW, pg.K_DOWN, "Low [Down]"
+        elif self.page == 2:
+            s = self.example
+            if self.mode == "V":
+                yield TRY, pg.K_s, "Swap tips [S]"
+            elif self.mode == "Ω":
+                yield TRY, pg.K_b, "Move black to B [B]" if s.black == UNUSED else "Try unused strip [B]"
+            elif s.current_step() == "power":
+                yield TRY, pg.K_p, "Power off [P]" if s.powered else "Power on [P]"
+            elif s.current_step() == "swap":
+                yield TRY, pg.K_s, "Swap tips [S]"
+            else:
+                yield TRY, pg.K_r, "Try again [R]"
+
+    def event(self, c, page, event):
+        """Only the marked demo actions can edit the example. Never dispatch into the bench."""
+        if page != self.page:
+            return False
+        mouse = event.type == pg.MOUSEBUTTONDOWN and event.button == 1
+        if not mouse and (event.type != pg.KEYDOWN or getattr(event, "repeat", False)
+                          or getattr(event, "mod", 0) & MODIFIERS):
+            return False
+        s = self.example
+        for rect, key, _ in self.controls():
+            if mouse:
+                hit = rect.collidepoint(event.pos)
+                if key == pg.K_p:
+                    hit |= POWER_SWITCH.collidepoint(event.pos)
+                if key == pg.K_b:
+                    target = pad("B") if s.black == UNUSED else UNUSED
+                    hit |= pg.Vector2(point(target)).distance_to(event.pos) <= 13
+                if key in (pg.K_UP, pg.K_DOWN):
+                    hit |= scope_marks(s.read(), s.scale)[int(key == pg.K_DOWN)].hit(event.pos)
+                if not hit:
+                    continue
+            elif key != event.key:
+                continue
+            c.press(rect.center)
+            if key == pg.K_s:
+                s.swap()
+            elif key == pg.K_p:
+                s.power()
+            elif key == pg.K_r:
+                self.example = setup_example(self.mode, page)
+            elif key == pg.K_b:
+                s.move_tip("black")
+                s.probe(pad("B") if s.black == UNUSED else UNUSED)
+            else:
+                self.cursor = scope_marks(s.read(), s.scale)[int(key == pg.K_DOWN)].pos
+            return True
+        return False
+
+    def draw(self, c, page, t):
+        if self.page != page:
+            self.example = setup_example(self.mode, page)
+            self.page = page
+            self.cursor = None
+        s = self.example
+        reading = s.read()
+        title, caption, focus = example_labels(s, page, reading)
+        c.screen.fill(NIGHT)
+        c.box((18, 18, 127, 40), GOLD)
+        pg.draw.polygon(c.screen, INK, ((32, 28), (46, 38), (32, 48)))
+        center(c, "DEMO", (95, 38), 18, INK, True)
+        c.text(title, 163, 27, 20, SUN, True)
+        # HintVisit consumes these clicks above the speech bubble, even over the meter.
+        board_buttons.draw(c, END_DEMO, "End demo [Esc]", picture="back")
+        power = None
+        for rect, key, text in self.controls():
+            if key == pg.K_p:
+                power = s.power
+            board_buttons.draw(c, rect, text, MINT, INK, picture=PICTURES[key])
+        c.box((18, 78, 905, 70), PANEL, EDGE)
+        for x in (207, 421):
+            c.box((x, 93, 2, 40), EDGE)
+        _probe_label(c, 112, "Red", s.red, "#ffaba0")
+        _probe_label(c, 314, "Black", s.black, FOAM)
+        center(c, caption, (672, 113), 19, MINT)
+        self.motion.watch(c, s, cursor=self.cursor)
+        draw_bench(c, s, reading, None, None, t, motion=self.motion)
+        draw_instrument(
+            c, s.mode, reading, t,
+            powered=s.powered, scope_unlocked=False, scale=s.scale, frozen=s.frozen,
+            select_mode=None, toggle_power=power, cycle_scale=None, toggle_freeze=None,
+            logged=False, pointer=self.cursor or (-1, -1), current_step=s.current_step(),
+            knob=self.motion.knob,
+        )
+        self.motion.instrument(c, s)
+        pg.draw.rect(c.screen, DEEP, focus.inflate(10, 10), 5, border_radius=5)
+        pg.draw.rect(c.screen, GOLD, focus.inflate(8, 8), 3, border_radius=5)

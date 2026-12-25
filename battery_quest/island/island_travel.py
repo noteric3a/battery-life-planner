@@ -7,6 +7,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import INK, SIZE, WHITE
+from battery_quest.island import six_seven
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_art import DEEP, SUN, wrap
@@ -21,6 +22,7 @@ RETURN_TIME = 0.95
 SKIP = pg.Rect(1083, 33, 142, 45)
 CONTINUE = pg.Rect(597, 610, 177, 43)
 HOSTS = {
+    4: (six_seven, "Six! Seven! You got my signal. Grab a parka and help me guide the sky ferry through the northern lights."),
     1: (elephant, "I thought of a test on the ferry. One button, one light. Want to see if I’m right?"),
     2: (dancer, "The stage is ready. I shall call the first cue, and the lights will learn their places. Shall we begin?"),
     3: (triple_t, "Meter’s on the bench. I’ll start in V and check the supply. Bring a chair."),
@@ -91,7 +93,8 @@ class Voyage:
         self.after = after
         self.first = world in HOSTS and world not in game.arrivals
         self.duration = CROSSING_TIME + WELCOME_TIME if self.first else RETURN_TIME
-        self.elapsed = CROSSING_TIME if game.c.reduced_motion else 0.0
+        # Starting on a newly unlocked map needs the greeting but no second ferry ride.
+        self.elapsed = CROSSING_TIME if game.c.reduced_motion or world == game.active_world else 0.0
 
     def advance(self, seconds):
         """Finish the ride automatically and leave a still welcome readable on request."""

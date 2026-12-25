@@ -576,7 +576,7 @@ class Nets(Connections):
         if self.ground not in self.nets(ref, "ground") and art_of(board[ref]) not in DISCRETE:
             return f"{tag} needs GND connected to supply −."
         if art_of(board[ref]) in LEDS:
-            return f"{tag} needs a path from a live driver through A → K to supply −. Check polarity and return."
+            return f"{tag} needs a path from power to A and from K to ground."
         if art_of(board[ref]) == "resistor":
             return f"{tag} needs a complete rail-to-return branch. Check both leads."
         return f"{tag} needs its power input wired to a live supply."

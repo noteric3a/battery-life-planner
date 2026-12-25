@@ -4,7 +4,10 @@ from functools import partial
 
 import pygame as pg
 
-from battery_quest.common.console import INK, MINT, TILE, WHITE
+from battery_quest.common import board_buttons
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import island_board as board
+from battery_quest.island.gate_display import gate_frame, gate_values
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_parts import draw_live_part, pixel_part
@@ -24,9 +27,12 @@ from battery_quest.island.island_signals import bit_color, signal_path
 from battery_quest.sandbox.sandbox_circuit import CATALOG, SandboxCircuit, make_level
 from battery_quest.sandbox.sandbox_library import NOTES
 
+SHEET = pg.Rect(295, 24, 954, 736)
 BACK = pg.Rect(1056, 45, 158, 39)
 REPLAY = pg.Rect(1072, 369, 124, 35)
 SWITCH = pg.Rect(428, 474, 148, 44)
+ENABLE = pg.Rect(350, 413, 152, 36)
+RESTORE = pg.Rect(839, 62, 194, 36)
 GROUPS = (
     ("LEDs", ("red", "green", "blue")),
     ("Resistors", ("r220", "r330", "r680", "r1000")),
@@ -44,6 +50,47 @@ def part_rect(key):
             return pg.Rect(45, y + 35 * keys.index(key), 211, 33)
         y += 35 * len(keys)
     raise KeyError(key)
+
+
+def input_rect(gate, count, index):
+    y = 496 + (2 * index - count + 1) * 33
+    return pg.Rect(356 if gate else 428, y - 22, 140 if gate else 148, 44)
+
+
+def truth_rect(index):
+    return pg.Rect(937, 201 + index * 32, 277, 30)
+
+
+def practice_key(g, key):
+    """Use the current example even if several keys arrive between rendered frames."""
+    demo, c = g.sheet, g.c
+    if key in (pg.K_UP, pg.K_DOWN):
+        keys = tuple(k for _, group in GROUPS for k in group)
+        i = keys.index(demo.key) + (1 if key == pg.K_DOWN else -1)
+        part = keys[i % len(keys)]
+        c.press(part_rect(part).center)
+        g.open_sheet(part)
+    elif key in (pg.K_LEFT, pg.K_RIGHT) and demo.row.inputs:
+        i = (demo.rows.index(demo.row) + (1 if key == pg.K_RIGHT else -1)) % len(demo.rows)
+        c.press(truth_rect(i).center)
+        demo.select(demo.rows[i].inputs, g.now)
+    elif key == pg.K_r and not c.reduced_motion:
+        c.press(REPLAY.center)
+        demo.replay(g.now)
+    elif key == pg.K_c and demo.source and demo.source != (demo.row.inputs, demo.enabled):
+        c.press(RESTORE.center)
+        demo.copy_inputs(g.now)
+    elif key == pg.K_e and demo.module.enable:
+        c.press(ENABLE.center)
+        demo.flip_enable(g.now)
+    elif key == pg.K_SPACE and not demo.row.inputs:
+        c.press(SWITCH.center)
+        demo.toggle_switch(g.now)
+    elif key in (pg.K_1, pg.K_KP1, pg.K_2, pg.K_KP2):
+        i = int(key in (pg.K_2, pg.K_KP2))
+        if i < len(demo.row.inputs):
+            c.press(input_rect(demo.module.op, len(demo.row.inputs), i).center)
+            demo.toggle(i, g.now)
 
 
 def name(key):
@@ -66,9 +113,40 @@ class Datasheet:
         self.resistor = key if self.module.ohms else "r330"
         self.started = now
         self.switch_open = False
+        self.enabled = True
+        self.source = None
+        self.mounted = False
         self.solve()
         # Start with a lit example, even for inverted gates.
         self.row = next(row for row in self.rows if row.lit)
+
+    def inspect(self, g):
+        """Only copy known inputs. The sample still works if the installed part has no power."""
+        self.mounted = True
+        values, supply = gate_values(g, self.module)
+        if not supply[0] or None in values[:-1] or g.circuit.short:
+            return
+        if self.module.enable:
+            if not g.live or g.live.levels.get(self.module.enable) is None:
+                return
+        elif not supply[1]:
+            return
+        self.source = "".join(map(str, values[:-1])), all(supply)
+        self.copy_inputs(g.now)
+
+    def copy_inputs(self, now):
+        bits, enabled = self.source
+        if self.enabled != enabled:
+            self.enabled = enabled
+            self.solve()
+        self.select(bits, now)
+
+    def flip_enable(self, now):
+        """Drive EN high or low in the isolated example, preserving the same IN bit."""
+        bits = self.row.inputs
+        self.enabled = not self.enabled
+        self.solve()
+        self.select(bits, now)
 
     def solve(self):
         """Build the device's example circuit and evaluate its input combinations."""
@@ -87,7 +165,9 @@ class Datasheet:
             keys.append("switch")
             pairs += [("+", "S1"), ("S2", "R1")]
         level = make_level(keys)
-        pairs.extend((rail, pin) for m in level.modules for pin, rail in m.supply)
+        for m in level.modules:
+            for pin, rail in m.supply:
+                pairs.append(("+" if pin == m.enable and not self.enabled else rail, pin))
         pins = pin_holes(level, range(len(keys)))
         wires = [(pins[a], pins[b]) for a, b in pairs]
         self.circuit = SandboxCircuit(level, pins, wires, self.switch_open)
@@ -109,16 +189,16 @@ class Datasheet:
         self.solve()
         self.started = now
 
-    def select(self, row, now):
-        """Show one input combination and restart its flow animation."""
-        self.row = row
+    def select(self, bits, now):
+        """An enable change can replace every solved row since the last draw."""
+        self.row = next(row for row in self.rows if row.inputs == bits)
         self.started = now
 
     def toggle(self, index, now):
         """Flip one input bit and select the matching precomputed row."""
         bits = list(self.row.inputs)
         bits[index] = "0" if bits[index] == "1" else "1"
-        self.select(next(row for row in self.rows if row.inputs == "".join(bits)), now)
+        self.select("".join(bits), now)
 
     def replay(self, now):
         """Restart the animation without changing the demonstrated inputs."""
@@ -133,17 +213,20 @@ def _reference(c, demo, now):
     body = pg.Rect(414, 183, 79, 108)
     draw_pinout(c, body, pins)
     state = int(bool(demo.row.lit)) if demo.key != "switch" else demo.switch_open
-    sprite = pixel_part(m, (state,), 1 if m.is_chip or m.ohms else 2)
+    bits = (demo.row.levels.get("O1"), int(demo.row.inputs), demo.enabled) if m.enable else (state,)
+    sprite = pixel_part(m, bits, 1 if m.is_chip or m.ohms else 2)
     c.screen.blit(sprite, sprite.get_rect(center=body.center))
     c.text("Trainer pin numbers", 332, 310, 14, PRINT)
     c.text("Pin functions", 584, 146, 15, RUBY, True)
     end = draw_pin_functions(c, (584, 178), 310, pins)
-    if m.power and not m.ground:
+    if m.is_button:
         tip = "Wire VIN to the top red rail. VOUT reads 5 V when pressed and 0 V when released."
     elif m.led:
         tip = "Connect A toward + and K toward ground. Add a resistor in series to limit current."
     elif m.ohms:
         tip = f"{NOTES[demo.key]} Either end can face the supply."
+    elif m.enable:
+        tip = "Power P+ from red +. Wire EN to blue − to turn the gate green. OUT flips the bit at IN."
     elif m.op:
         tip = f"{NOTES[demo.key]} Wire VCC to + and GND to −."
     else:
@@ -155,13 +238,18 @@ def _reference(c, demo, now):
         xs = [937 + round((i + 0.5) * 277 / len(labels)) for i in range(len(labels))]
         for x, label in zip(xs, labels):
             center(c, label, (x, 187), 15, PRINT, True)
+        active = demo.rows.index(demo.row)
+        cursor = round(c.menu.slide(c, ("practice truth", demo.key), active * 32))
         for i, row in enumerate(demo.rows):
-            rect = pg.Rect(937, 201 + i * 32, 277, 30)
+            rect = truth_rect(i)
             c.box(rect, MINT if row is demo.row else TINT)
-            output = row.levels["O1" if m.op else "A"]
+            if rect.collidepoint(c.pointer):
+                pg.draw.rect(c.screen, EDGE, rect, 2)
+            output = row.levels.get("O1" if m.op else "A", "?")
             for x, value in zip(xs, (*row.inputs, output)):
                 center(c, value, (x, rect.centery), 17, PRINT)
-            c.targets.append((rect, partial(demo.select, row, now)))
+            c.targets.append((rect, partial(demo.select, row.inputs, now)))
+        c.box((937, 201 + cursor, 5, 30), SEA)
     else:
         c.text("Example circuit", 937, 146, 15, RUBY, True)
         values = (
@@ -188,12 +276,17 @@ def _navigation(g, demo):
             rect = part_rect(key)
             active = key == demo.key
             hover = rect.collidepoint(g.pointer)
-            c.box(rect, MINT if active else TILE if hover else DEEP)
+            board_buttons.draw(c, rect, "", MINT if active else TILE, hot=hover)
+            face = c.button_face(rect)
             icon = pixel_part(CATALOG[key])
-            c.screen.blit(icon, icon.get_rect(center=(rect.x + 35, rect.centery)))
-            c.text(name(key), rect.x + 72, rect.y + 6, 16, INK if active else WHITE)
+            c.screen.blit(icon, icon.get_rect(center=(face.x + 35, face.centery - 1)))
+            c.text(name(key), face.x + 72, face.y + 5, 16, INK if active else WHITE)
             if not active:
                 c.targets.append((rect, partial(g.open_sheet, key)))
+    y = round(c.menu.slide(c, "practice part", part_rect(demo.key).centery))
+    for i, h in enumerate((14, 10, 6, 2)):
+        c.box((35 + 3 * i, y - h // 2, 3, h), GOLD)
+    center(c, "Up / Down    Choose a part", (151, 739), 14, FOAM)
 
 
 def _device(c, key, x, y, on, caption):
@@ -208,15 +301,45 @@ def _switch(c, demo, now):
     x, y = SWITCH.center
     left, right = (x - 32, y), (x + 32, y)
     color = YELLOW if closed else EDGE
-    c.box(SWITCH, TILE, FOAM)
+    board_buttons.draw(c, SWITCH, "")
     center(c, "Switch closed" if closed else "Switch open", (x, y - 40), 16, WHITE)
     for a, b in (((384, y), left), (right, (SWITCH.right, y))):
         pg.draw.line(c.screen, color, a, b, 3)
-    pg.draw.line(c.screen, YELLOW if closed else FOAM, left, right if closed else (x + 25, y - 16), 4)
+    lift = c.menu.slide(c, "practice switch", int(not closed))
+    end = (right[0] - round(7 * lift), y - round(16 * lift))
+    pg.draw.line(c.screen, YELLOW if closed else FOAM, left, end, 4)
     for pt in (left, right):
         pg.draw.circle(c.screen, WHITE, pt, 6)
         pg.draw.circle(c.screen, color, pt, 4)
     c.targets.append((SWITCH, partial(demo.toggle_switch, now)))
+
+
+def _gate(c, demo, phase, now):
+    """Enlarge the same cutaway and signal badges as the trainer on the board."""
+    m = demo.module
+    # The practice circuit uses slot 2, after the series resistor and LED.
+    local = demo.circuit.lesson.modules[2]
+    body = board.part_body(local, 2)
+    contacts = [board.point(demo.circuit.pins[pin]) for pin in local.terminals]
+    levels = tuple(demo.row.levels.get(pin) for pin in local.pins)
+    trace = None if c.reduced_motion else (phase - .18) / .28
+    face = gate_frame(local, body, contacts, levels, (True, demo.enabled), trace, inspect=True)
+    face = pg.transform.scale_by(face, 2)
+    rect = face.get_rect(center=(656, 496))
+    c.screen.blit(face, rect)
+    center(c, m.label, (656, 435), 16, WHITE, True)
+    if m.enable:
+        label = "Disable [E]" if demo.enabled else "Enable [E]"
+        c.button(ENABLE, label, partial(demo.flip_enable, now), TILE if demo.enabled else GOLD,
+                 WHITE if demo.enabled else INK)
+        note = "P+    EN 0    Enabled" if demo.enabled else "P+    EN 1    Disabled"
+    else:
+        note = "VCC 5 V     GND 0 V"
+    center(c, note, (656, 552), 15, MINT if demo.enabled else GOLD)
+    out = levels[-1]
+    center(c, f"{m.pins[-1]} = {out}" if out is not None else "No signal",
+           (801, 435), 16, bit_color(out) if out is not None else FOAM)
+    return rect
 
 
 def _demo(c, demo, now):
@@ -239,8 +362,9 @@ def _demo(c, demo, now):
         FOAM,
     )
     if not c.reduced_motion:
-        c.button(REPLAY, "Replay", partial(demo.replay, now))
-    start = 705 if gate else 576
+        c.button(REPLAY, "Replay [R]", partial(demo.replay, now), picture="replay")
+    case = _gate(c, demo, phase, now) if gate else None
+    start = case.right if gate else 576
     button_supply = demo.key == "button"
     if button_supply:
         pg.draw.circle(c.screen, "#bf4e46", (365, y), 19)
@@ -252,29 +376,22 @@ def _demo(c, demo, now):
             signal_path(c, phase, 1, 0, 0.22, (384, y), (428, y))
     if digital:
         for i, bit in enumerate(row.inputs):
-            iy = y + (2 * i - len(row.inputs) + 1) * 33
             value = int(bit)
-            rect = pg.Rect(356 if gate else 428, iy - 22, 140 if gate else 148, 44)
-            label = f"{inputs[i].name}     {bit}" if gate else ("Pressed" if value else "Released")
+            rect = input_rect(gate, len(row.inputs), i)
+            iy = rect.centery
+            level = "High" if value else "Low"
+            label = f"{inputs[i].name} {level} [{i+1}]" if gate else ("Pressed [1]" if value else "Released [1]")
             c.button(
                 rect,
                 label,
                 partial(demo.toggle, i, now),
                 MINT if value else TILE,
                 INK if value else WHITE,
+                picture="high" if value else "low",
             )
             if gate:
-                signal_path(c, phase, value, 0, 0.32, (rect.right, iy), (601, iy))
-        if gate:
-            c.box((601, y - 55, 104, 110), SEA, FOAM)
-            pg.draw.line(c.screen, YELLOW, (653, y - 76), (653, y - 55), 3)
-            pg.draw.line(c.screen, FOAM, (653, y + 55), (653, y + 68), 3)
-            c.text("VCC", 663, y - 78, 14, YELLOW)
-            c.text("GND", 663, y + 53, 14, FOAM)
-            _device(c, demo.key, 653, y, on, "")
-            center(c, m.label, (653, y + 32), 15, WHITE, True)
-            center(c, f"Y = {int(on)}", (754, y - 40), 16, bit_color(on))
-        else:
+                signal_path(c, phase, value, 0, .18, (rect.right, iy), (case.left, iy))
+        if not gate:
             center(c, f"VOUT  {5 if on else 0} V", (660, y - 26), 16, bit_color(on))
     else:
         pg.draw.circle(c.screen, "#bf4e46", (365, y), 19)
@@ -291,7 +408,7 @@ def _demo(c, demo, now):
     center(c, "−", (end, y), 21, WHITE)
     center(c, "Ground", (end, y - 40), 16, WHITE)
     if on:
-        begin = 0.33 if gate else 0.22 if button_supply else 0
+        begin = .46 if gate else 0.22 if button_supply else 0
         progress = (phase - begin) / (1 - begin)
         source = start if digital else 384
         if c.reduced_motion:
@@ -316,9 +433,9 @@ def _demo(c, demo, now):
     status = "LED on" if on else "LED off"
     c.text(f"{status}    •    {demo.current_ma:.2f} mA", 352, 593, 15, SUN, True)
     tip = (
-        "Click an input or a truth table row."
+        "Left / Right    Try a truth table row"
         if digital
-        else "Click the switch to break or restore the loop."
+        else "Space    Open or close the switch"
     )
     c.text(tip, 770, 592, 17, WHITE)
 
@@ -326,10 +443,11 @@ def _demo(c, demo, now):
 def draw_sheet(g):
     """Compose the device reference, live example and its interactive controls."""
     c, demo = g.c, g.sheet
+    c.board_buttons = True
     c.targets.clear()
     c.screen.blit(seascape(LAGOON if demo.row.inputs else PIER), (0, 0))
     _navigation(g, demo)
-    c.box((295, 24, 954, 736), PAPER)
+    c.box(SHEET, PAPER)
     c.box((295, 24, 954, 7), RUBY)
     c.text("SIGNAL ISLAND    /    SANDBOX", 332, 52, 15, RUBY, True)
     title = name(demo.key)
@@ -339,12 +457,27 @@ def draw_sheet(g):
         title += " resistor"
     c.text(title, 330, 79, 30, PRINT)
     c.button(BACK, "< Sandbox", g.back)
+    if demo.source:
+        bits, enabled = demo.source
+        copied = (demo.row.inputs, demo.enabled) == demo.source
+        source = f"IN {bits}    EN {int(not enabled)}" if demo.module.enable else f"Inputs   {bits}"
+        center(c, "Your board", (740, 63), 15, PRINT)
+        center(c, source, (740, 89), 16, PRINT)
+        if copied:
+            center(c, "Inputs copied", RESTORE.center, 16, PRINT)
+        else:
+            c.button(RESTORE, "Copy inputs [C]", partial(demo.copy_inputs, g.now), picture="copy")
+    elif demo.module.op:
+        label = "Sample inputs   ·   Check board wiring" if demo.mounted else "Sample inputs"
+        center(c, label, (853, 81), 16, PRINT)
     c.box((332, 122, 882, 2), RULE)
     _reference(c, demo, g.now)
     _demo(c, demo, g.now)
     c.box((328, 648, 888, 87), SEA)
     shark(c, 396, 728, 94, g.now)
-    if demo.module.op:
+    if not demo.enabled:
+        note = "EN is high (1), so OUT is disconnected. The LED is dark. Press E to bring EN low and try the same input again."
+    elif demo.module.op:
         *inputs, output = (p for p in trainer_pins(demo.module) if p.kind in ("Input", "Output"))
         values = " and ".join(f"{p.name} is {v}" for p, v in zip(inputs, demo.row.inputs, strict=True))
         result = demo.row.levels["O1"]

@@ -1,28 +1,138 @@
 """A measurement campaign with its own progress, inside the Signal Island event loop."""
 
 import json
+from dataclasses import dataclass
 from functools import partial
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
+from battery_quest.common.menu_keys import MenuKeys
 from battery_quest.common.wiring import strip
 from battery_quest.island.island_art import FOAM, SUN, center, point_out, wrap
 from battery_quest.island.island_board import BOARD, address, point
+from battery_quest.island.island_choices import MODIFIERS
+from battery_quest.island.island_editor import INPUT_KEYS
+from battery_quest.island.island_hint import PAID_HINT
 from battery_quest.island.island_map import MapView
+from battery_quest.island.island_parts import draw_button_lock
 from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
-from battery_quest.island.island_victory import REVEAL, draw_victory, victory_button
-from battery_quest.meter_bay import rooftop, triple_t
-from battery_quest.meter_bay.bench_board import contact, draw_bench, pad
-from battery_quest.meter_bay.bench_drafts import LabDrafts, snapshot
-from battery_quest.meter_bay.bench_instruments import MODES, POWER_SWITCH, SCOPE_FREEZE, SCOPE_SELECT, draw_instrument
+from battery_quest.island.island_results import VictoryMenu, choices
+from battery_quest.island.island_victory import draw_victory
+from battery_quest.meter_bay import bench_keys, rooftop, triple_t
+from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
+from battery_quest.meter_bay.bench_cursor import ProbeCursor
+from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
+from battery_quest.meter_bay.bench_demo import MeterDemo
+from battery_quest.meter_bay.bench_paths import current_note, resistance_note
+from battery_quest.meter_bay.bench_drafts import LabDrafts, restore, snapshot
+from battery_quest.meter_bay.bench_instruments import (
+    GRID, MODE_KEYS, MODES, POWER_SWITCH, SCOPE_FREEZE, SCOPE_LESS, SCOPE_MORE, SCOPE_SELECT, draw_instrument,
+    crowded_trace, mark_voltage, scope_gap, scope_marks, scope_point,
+)
 from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS, SCOPE_LESSON
+from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_map import STOPS, draw_bay_map
+from battery_quest.meter_bay.bench_motion import MeterMotion
 from battery_quest.meter_bay.bench_session import Experiment
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
 
+CLEAR_TIPS = pg.Rect(18, 620, 128, 40)
+SWAP_TIPS = pg.Rect(154, 620, 132, 40)
+LINK = pg.Rect(294, 620, 216, 40)
+GENERATOR = LINK
+MOVE_TIP = {"red": pg.Rect(524, 620, 192, 40), "black": pg.Rect(731, 620, 192, 40)}
 LOG_READING = pg.Rect(938, 710, 324, 57)
+FIELD_GUIDE = pg.Rect(773, 18, 150, 40)
+BACK_TO_BENCH = pg.Rect(907, 98, 171, 41)
+BENCH_HINT = pg.Rect(951, 639, 298, 41)
+PEAK_BUTTONS = (pg.Rect(199, 681, 74, 29), pg.Rect(278, 681, 74, 29))
+MARK_TIME = pg.Rect(357, 681, 126, 29)
+POSITIVE_KEYS = (pg.K_PLUS, pg.K_EQUALS, pg.K_KP_PLUS)
+NEGATIVE_KEYS = (pg.K_MINUS, pg.K_KP_MINUS)
+ENTER_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
+METER_CONTROLS = {
+    **MODE_KEYS, **MOVE_TIP, "power": POWER_SWITCH, "link": LINK,
+    "clear": CLEAR_TIPS, "swap": SWAP_TIPS, "log": LOG_READING,
+}
+PROBE_ICONS = {"red": "probe", "black": "probe_black"}
+HOLD_FOR_MARKS = "Freeze the trace with Space first. Then use High, Low or Mark time."
+NO_PEAKS = "No High or Low rings on this trace. Press M to mark a time or click the wave."
+
+
+def mark_button(marks):
+    """The mark key moves to the first column when there are no peak buttons."""
+    return MARK_TIME if marks else MARK_TIME.move(PEAK_BUTTONS[0].x - MARK_TIME.x, 0)
+
+
+def power_locked(c, rect, title, action):
+    """Keep the control available to explain why the supply must be switched off."""
+    c.button(rect, title, action, NIGHT, FOAM)
+    face = c.button_face(rect)
+    draw_button_lock(c.screen, pg.Rect(face.right - 19, face.centery - 7, 12, 15))
+
+
+def tip_name(rig, h):
+    """Prefer the test point's label over the raw hole address on its strip."""
+    return next(
+        (p.replace("-", "−") for p in "+-" + rig.points if strip(pad(p)) == strip(h)),
+        address(h).split(" / ")[-1],
+    )
+
+
+@dataclass(frozen=True)
+class LabResume:
+    """Distinguish the last accepted value from the contacts still on the bench."""
+
+    progress: str
+    latest: str
+    current: str
+    tips: str
+    action: str
+
+    @classmethod
+    def from_record(cls, n, record):
+        s, screen = restore(n, record)
+        progress = f"{len(s.history)}/{len(s.lab.tasks)} logged   •   {s.mode}"
+        latest = "Last log   " + s.history[-1] if s.history else ""
+        reading = s.read() if screen == "bench" and not s.logged else None
+        current = ""
+        if reading and reading.value is not None and not reading.error:
+            current = ("Held   " if s.frozen else "Live   ") + s.value_label(reading)
+        red = tip_name(s.rig, s.red) if s.red else "—"
+        black = tip_name(s.rig, s.black) if s.black else "—"
+        tips = f"Now   Red {red}    Black {black}" if s.red else "No probes placed"
+        if s.frozen and not s.logged:
+            tips = f"Frozen   Red {red}    Black {black}"
+        if s.last_choice is not None:
+            q = s.lab.question
+            action = f"Last try   {q.options[s.last_choice]}   •   {q.prompt}"
+        elif screen == "question":
+            action = s.lab.question.prompt
+        elif s.logged:
+            if s.index + 1 < len(s.lab.tasks):
+                action = "Choose Next reading. " + s.lab.tasks[s.index + 1].goal
+            elif s.lab.question:
+                action = "Choose Compare readings to answer the question."
+            else:
+                action = "Choose Finish lab to collect your stars."
+        elif s.frozen and (correction := s.guidance(reading)):
+            # Resume on the map opens the lab. The scope needs its own action.
+            reason = correction.removeprefix("Press Resume first. ")
+            action = "At the bench, press Space. " + reason
+        elif s.checked_pair:
+            action = s.message
+        elif reading and reading.error:
+            action = s.guidance(reading)
+        elif s.black and not s.guidance(reading):
+            action = "Choose Log reading to record this measurement."
+        elif s.setup_correction() or (s.guided and s.red and not s.black):
+            action = s.guidance()
+        else:
+            action = s.task.goal
+        return cls(progress, latest, current, tips, action)
 
 
 def scope_explanation(reading):
@@ -31,7 +141,7 @@ def scope_explanation(reading):
     if not amplitude or not hz:
         return (f"I see a flat line at {offset:.2f} V. The voltage holds steady, so its swing is 0 V.",)
     return (
-        f"I read {offset - amplitude:.2f} V at the bottom and {offset + amplitude:.2f} V at the top. "
+        f"I read {mark_voltage(offset - amplitude)} V at the bottom and {mark_voltage(offset + amplitude)} V at the top. "
         f"That makes {2 * amplitude:.2f} V peak to peak around a {offset:.2f} V average.",
         f"I count {hz:,g} repeats every second. One full repeat takes {1000 / hz:g} ms.",
     )
@@ -64,13 +174,22 @@ class MeterBay:
         self.path = game.path.with_name("meter-bay.json")
         self.best = scores(self.path)
         self.drafts = LabDrafts(self.path.with_name("meter-drafts.json"), self.current)
+        self.last_preview = None
         self.map_view = MapView(STOPS)
         self.focus = self.current
         self.number = None
+        self.scope_cursor = self.scope_anchor = None
+        self.reviewing = None
         self.screen = "bench"
+        self.guide_mode = "V"
         self.pending_dialogue = None
         self.save_error = ""
         self.pending_wins = {}
+        self.victory = VictoryMenu(self)
+        self.guide_keys = MenuKeys()
+        self.note_keys = MenuKeys()
+        self.motion = MeterMotion()
+        self.aim = ProbeCursor()
 
     @property
     def current(self):
@@ -92,6 +211,26 @@ class MeterBay:
         """Deduct hint costs while guaranteeing one star for completing the lab."""
         return max(1, 3 - self.hints)
 
+    def return_link(self):
+        """A lost lab takes priority over the ferry back to the story."""
+        if self.focus == len(LABS) and self.focus in self.best and self.focus not in self.drafts.entries:
+            return None  # The completed route has its own destination and replay buttons.
+        if self.focus != self.current:
+            return f"Find current lab  ·  {self.current}", partial(self.focus_lab, self.current)
+        other = next((n for n in reversed(self.drafts.entries) if n != self.focus and n <= self.current), None)
+        if other:
+            return f"Find saved lab {other}", partial(self.focus_lab, other)
+        return self.game.island_return()
+
+    def resume_info(self, n):
+        """A changed draft replaces its record. Compute the readout once per map selection."""
+        saved = self.drafts.entries.get(n)
+        if not saved:
+            return None
+        if not self.last_preview or self.last_preview[0] != n or self.last_preview[1] is not saved:
+            self.last_preview = n, saved, LabResume.from_record(n, saved)
+        return self.last_preview[2]
+
     def draw_map(self):
         """Show lab progress and mark attempts that can be resumed."""
         resume = self.drafts.entries.keys()
@@ -104,17 +243,28 @@ class MeterBay:
             self.current,
             resume,
             self.request_entry,
-            self.focus_lab,
+            self.return_link(),
             self.game.now,
             self.game.draw_destination,
+            self.resume_info(self.focus),
+            save_pending=self.drafts.error,
         )
+        self.map_view.draw_return(self.c, (969, 641, 288, 20), self.focus,
+                                  saved=self.focus in resume, pending=self.drafts.error)
 
     def leave(self):
         """Retry pending saves and return to the Meter Bay map."""
         retry_save(self)
+        tip = self.session.moving
+        self.aim.clear()
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
         self.session.cancel_move()
+        if self.screen != "win":
+            self.drafts.save(self.session, self.screen)
         self.game.mode = "map"
         self.game.visit(3)
+        if self.focus == self.number and (tip or self.number in self.drafts.entries or self.drafts.error):
+            self.map_view.acknowledge_return(self.focus, f"{tip.title()} probe returned" if tip else "")
 
     def request_entry(self, n, *, restart=False):
         """Preview a lab using the same entry controls as the story levels."""
@@ -133,6 +283,8 @@ class MeterBay:
         self.c.targets.clear()
         if n > self.current:
             return
+        self.aim.clear()
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
         self.game.world = 3
         self.game.mode = "bay"
         if n == self.number and not restart:
@@ -141,8 +293,11 @@ class MeterBay:
                 self.screen = "bench"
                 del self.session.history[self.session.index :]
                 self.session.message = ""
+                self.session.show_reference = True
             return
         self.number = n
+        self.note_keys = MenuKeys()
+        self.motion = MeterMotion()
         if restart:
             self.session, self.screen = Experiment(n), "bench"
             self.drafts.save(self.session, self.screen)
@@ -158,7 +313,7 @@ class MeterBay:
     def win(self):
         """Record the completion, start the star reveal and unlock the next draft."""
         self.screen = "win"
-        self.win_started = self.time
+        self.victory.start()
         self.focus = self.number
         if self.number < len(LABS):
             self.focus += 1
@@ -168,6 +323,8 @@ class MeterBay:
     def next_action(self):
         """Choose the main button and callback for this stage of the experiment."""
         s = self.session
+        if self.aim.target and s.next_tip:
+            return "Place " + s.next_tip, self.drop_probe
         if not s.logged:
             return "Log reading", self.log
         if s.index + 1 < len(s.lab.tasks):
@@ -175,6 +332,10 @@ class MeterBay:
         if s.lab.question:
             return "Compare readings  >", self.ask
         return "Finish lab  >", self.win
+
+    @property
+    def aim_icon(self):
+        return PROBE_ICONS.get(self.session.next_tip) if self.aim.target else None
 
     def log(self):
         """Explain the recorded reading or flag a misplaced probe for another try."""
@@ -191,78 +352,384 @@ class MeterBay:
             return
         if s.setup_correction():
             return
+        # Keep the introductory pointing lesson. Later, highlight the swap control
+        # without suggesting that a single probe needs to move to a new hole.
+        if (s.saved_signal or not s.guided) and s.matches(s.task.pair[::-1]):
+            return
         reading = s.read()
-        if reading.fault_tip:
+        if s.mode == "Ω" or (s.mode == "V" and not reading.error and not s.guided):
+            step = reading.fault_tip or s.probe_adjustment()
+            if step == "clear":
+                return
+            suspect = s.red if step == "red" else s.black
+        elif reading.fault_tip:
             suspect = s.red if reading.fault_tip == "red" else s.black
+        elif s.mode == "mA":
+            # A reversed pair needs the swap control, not a marker on one probe.
+            step = s.current_step()
+            if step not in MOVE_TIP:
+                return
+            suspect = s.red if step == "red" else s.black
         elif s.mode == "Scope" and s.net(s.black) != s.net("-"):
             suspect = s.black
         else:
-            # Either end can close the ammeter gap. Teach polarity once current flows.
-            reversible = s.mode == "Ω" or (s.mode == "mA" and not s.powered)
-            valid_red = s.task.pair if reversible else s.task.pair[:1]
-            suspect = s.black if s.net(s.red) in map(s.net, valid_red) else s.red
+            suspect = s.black if s.net(s.red) == s.net(s.task.pair[0]) else s.red
         self.indication = (point(suspect), self.time, s.message)
 
     def ask(self):
         """Open the comparison question after measurements are recorded."""
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
         self.screen = "question"
-        self.session.message = ""
+        self.session.message = self.session.lab.question.clue if self.last_choice is not None else ""
 
-    def review(self):
-        """Return to the bench to inspect the recorded readings."""
+    @property
+    def last_choice(self):
+        """The last incorrect answer belongs to the full notebook, even during Inspect."""
+        return self.session.last_choice
+
+    @property
+    def show_reference(self):
+        """Use the same reference setting when the player returns to a lab."""
+        return self.session.show_reference
+
+    @property
+    def displayed(self):
+        """The notebook can show an earlier setup without replacing the active attempt."""
+        return self.reviewing or self.session
+
+    def review(self, index=None):
+        """Rebuild a read-only observation from the probes and settings used to log it."""
+        s = self.session
+        if not s.logged:
+            return
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
+        if index is not None and 0 <= index < len(s.previous):
+            data = {"steps": s.previous[:index + 1], "phase": "logged"}
+            self.reviewing, _ = restore(s.number, data)
         self.screen = "bench"
-        self.session.message = ""
+        s.message = ""
 
     def answer(self, i):
         """Finish on a correct choice or show the question's clue for a retry."""
         question = self.session.lab.question
+        self.c.press((336 + 304 * i, 420))
         if question.answer == i:
+            self.session.last_choice = None
             self.win()
             return
+        self.session.last_choice = i
         self.session.message = question.clue
         self.speak("Try again", question.clue)
 
     def guide(self):
-        """Toggle the field guide and cancel any pending probe move."""
-        self.session.cancel_move()
-        self.screen = "guide" if self.screen == "bench" else "bench"
+        """Read the guide without putting down a probe or changing a measurement."""
+        if self.screen == "bench":
+            self.guide_mode = self.displayed.mode
+            self.guide_keys = MenuKeys()
+            self.motion.guide_at = self.c.animation_time
+            self.screen = "guide"
+        else:
+            self.screen = "bench"
+            self.motion.returning = True
+        self.game.pointer = (-1, -1)
+        self.game.drawn_mode = None
+        self.c.targets.clear()
 
-    def hint(self):
+    def guide_tabs(self):
+        """Use identical labels, order and targets for the mouse and keyboard."""
+        modes = [(mode, f"{name} ({mode})") for mode, name in MODES.items()]
+        if self.number >= 16:
+            modes.append(("Scope", "Scope tutorial"))
+        width = 645 // len(modes)
+        return {mode: (name, pg.Rect(433 + i * width, 224, width - 15, 36))
+                for i, (mode, name) in enumerate(modes)}
+
+    def guide_key(self, key, backwards):
+        tabs = self.guide_tabs()
+        if key in (pg.K_LEFT, pg.K_RIGHT, pg.K_TAB):
+            step = -1 if key == pg.K_LEFT or backwards else 1
+            index = (tuple(tabs).index(self.guide_mode) + step) % len(tabs)
+            self.guide_mode = tuple(tabs)[index]
+            self.guide_keys.press(self.c, pg.K_LEFT if step < 0 else pg.K_RIGHT)
+        elif key in (*ENTER_KEYS, pg.K_SPACE):
+            self.c.press(tabs[self.guide_mode][1].center)
+            self.teach_meter(self.guide_mode)
+
+    def tap_key(self, key):
+        """Share keyboard handling. The original pointer event already owns the autosave."""
+        self._handle_event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
+
+    @property
+    def note_row(self):
+        return bench_keys.row(self)
+
+    def hint_caption(self, reading=None):
+        """Match the price to the live measurement, including repeats and valid readings."""
+        s = self.session
+        if not s.guidance(reading):
+            return "Reading help   •   Free"
+        if s.tried_hint:
+            return "Repeat hint   •   Free"
+        return PAID_HINT if s.hints < 2 else "Get a hint   •   Free"
+
+    def hint(self, caption):
         """Ask the experiment for the next step and present it through the guide."""
+        # The probes may have changed since the free button was drawn.
+        if self.session.logged or caption != self.hint_caption():
+            return
         self.session.hint()
         self.indication = None
         self.speak("Hint", self.session.message)
 
     def teach_meter(self, mode):
         """Let Triple T introduce or replay the selected instrument guide."""
-        if mode == "Scope":
-            self.speak("Oscilloscope", *SCOPE_LESSON)
-        else:
-            self.speak("DMM", *DMM_LESSONS[mode])
+        self.guide_mode = mode
+        title, pages = ("Oscilloscope", SCOPE_LESSON) if mode == "Scope" else ("DMM", DMM_LESSONS[mode])
+        self.speak(title, *pages, illustration=MeterDemo(mode))
 
-    def speak(self, title, *lines):
+    def speak(self, title, *lines, illustration=None):
         """Queue dialogue so the guide appears over the freshly drawn bench or notes."""
-        self.pending_dialogue = title, lines
+        self.pending_dialogue = title, lines, illustration
 
-    def skip(self):
-        """Advance the victory animation to its final frame."""
-        self.win_started = self.time - REVEAL
+    def onward(self):
+        """Open the next lab preview or return to the map after the last experiment."""
+        if self.number == len(LABS):
+            self.leave()
+        else:
+            self.request_entry(self.number + 1)
+
+    def toggle_reference(self):
+        """Change the view only. Keep the stored observation and the current probe pair."""
+        s = self.displayed
+        if comparison(s, s.read()):
+            self.session.show_reference = not self.show_reference
+
+    @property
+    def held_scope(self):
+        """Allow measurements on the selected trace, including an earlier log."""
+        s = self.displayed
+        return s.mode == "Scope" and (s.frozen or s.logged)
+
+    def select_peak(self, index):
+        """Use the exact turning point for both the arrow keys and the bench buttons."""
+        if self.held_scope:
+            s = self.displayed
+            if marks := scope_marks(s.read(), s.scale):
+                self.scope_cursor = marks[index].pos
+                if s.blocked_edit:
+                    s.message = ""
+
+    def mark_time(self, pos=None):
+        """Fix one sample on the held trace. The next hover still reads the cursor."""
+        if not self.held_scope:
+            return False
+        s = self.displayed
+        reading = s.read()
+        marks = scope_marks(reading, s.scale)
+        sample = scope_point(reading, s.scale, pos or self.scope_cursor or self.game.pointer, marks)
+        if pos is not None and sample is None:
+            return False
+        if s.blocked_edit or s.message == NO_PEAKS:
+            s.message = ""
+        if self.scope_anchor and (pos is None or self.scope_anchor.pos[0] == sample.pos[0]):
+            self.scope_anchor = self.scope_cursor = None
+        elif sample:
+            self.scope_anchor = sample
+        else:
+            # Start at the first high ring, or at time zero on a partial or crowded trace.
+            self.scope_anchor = marks[0] if marks else scope_point(reading, s.scale, GRID.midleft, ())
+        return True
+
+    def toggle_aim(self):
+        """Aim a new probe or adjust one side of a pair without lifting the other."""
+        s = self.session
+        if self.aim.target:
+            self.aim.clear()
+            s.cancel_move()
+            self.game.pointer = (-1, -1)
+            return
+        if not s.probes_free:
+            s.can_move()
+            return
+        if s.blocked_edit:
+            s.message = ""
+        if s.black and not s.moving:
+            s.move_tip("black" if self.probe_recovery() == MOVE_TIP["black"] else "red")
+        self.aim.start(s, self.game.pointer)
+        self.c.press(MOVE_TIP[s.next_tip].center)
+
+    def drop_probe(self):
+        """Commit the visible socket only. A rejected contact keeps the cursor."""
+        h, s = self.aim.target, self.session
+        if h and s.next_tip:
+            self.place_probe(h)
+
+    def place_probe(self, h):
+        """Both keys and clicks point to the same rejected contact."""
+        s = self.session
+        before = s.red, s.black
+        s.probe(h)
+        if before == (s.red, s.black) and s.message and not s.logged:
+            self.motion.reject(self.c, point(h))
+        elif self.aim.target:
+            if s.next_tip:
+                self.aim.start(s)
+            else:
+                self.aim.clear()
+                self.game.pointer = (-1, -1)
+        elif s.red and not s.black:
+            self.motion.parked = s.red
+
+    def reveal_instrument(self, key):
+        """Only bring the scope into view for a shortcut that can actually use it."""
+        s = self.displayed
+        if key == pg.K_r:
+            return s.mode == "Scope" and bool(comparison(s, s.read()))
+        if self.held_scope and key in (pg.K_UP, pg.K_DOWN, pg.K_m):
+            return True
+        if s.logged:
+            return s.mode == "Scope" and len(self.session.history) > 1 and key in (pg.K_LEFT, pg.K_RIGHT)
+        if s.moving:
+            return False
+        if key == pg.K_SPACE:
+            return s.mode == "Scope"
+        if s.frozen:
+            return False
+        if INPUT_KEYS.get(key) == 3:
+            return self.number >= 16 and not (s.mode == "mA" and s.powered)
+        return s.mode == "Scope" and key in (pg.K_LEFT, pg.K_RIGHT, pg.K_m, pg.K_UP, pg.K_DOWN)
+
+    def bench_key(self, key, backwards=False):
+        """Use the real test points and instrument actions, even between two redraws."""
+        s = self.session
+        cap = pg.K_PLUS if key in POSITIVE_KEYS else pg.K_MINUS if key in NEGATIVE_KEYS else key
+        self.note_keys.press(self.c, cap)
+
+        def press(rect, action, *args):
+            self.c.press(rect.center)
+            action(*args)
+
+        if key == pg.K_w:
+            self.toggle_aim()
+            return
+        if self.aim.target and self.aim.navigate(s.rig, key, backwards):
+            if s.blocked_edit:
+                s.message = ""
+            return
+        if key in ENTER_KEYS:
+            press(LOG_READING, self.next_action()[1])
+            return
+        shown = self.displayed
+        if key == pg.K_r and comparison(shown, shown.read()):
+            press(REFERENCE, self.toggle_reference)
+            return
+        if shown.mode == "Scope" and key in (pg.K_m, pg.K_UP, pg.K_DOWN):
+            if self.held_scope:
+                marks = scope_marks(shown.read(), shown.scale)
+                if key == pg.K_m:
+                    press(mark_button(marks), self.mark_time)
+                elif marks:
+                    index = int(key == pg.K_DOWN)
+                    press(PEAK_BUTTONS[index], self.select_peak, index)
+                else:
+                    shown.message = NO_PEAKS
+            elif not s.move_pending():
+                reading = s.read()
+                if reading and not reading.error:
+                    s.message = HOLD_FOR_MARKS
+                else:
+                    s.message = reading.error if reading else "Place both probes before marking a wave."
+            return
+        if s.logged:
+            if len(s.history) > 1 and key in (pg.K_LEFT, pg.K_RIGHT):
+                self.review((shown.index + (1 if key == pg.K_RIGHT else -1)) % len(s.history))
+            return
+        if key in POSITIVE_KEYS or key in NEGATIVE_KEYS:
+            name = "+" if key in POSITIVE_KEYS else "-"
+        else:
+            name = next((name for name in s.rig.points if key == ord(name.lower())), None)
+        if name:
+            h = pad(name)
+            self.place_probe(h)
+            self.c.press(point(h))
+        elif key == pg.K_TAB and s.movable_pair:
+            move_black = s.moving == "red" or (not s.moving and self.probe_recovery() == MOVE_TIP["black"])
+            color = "black" if move_black else "red"
+            press(MOVE_TIP[color], s.move_tip, color)
+        elif key == pg.K_p:
+            press(POWER_SWITCH, s.power)
+        elif key == pg.K_TAB and s.frozen:
+            s.can_move()
+        elif key == pg.K_s:
+            press(SWAP_TIPS, s.swap)
+        elif key == pg.K_BACKSPACE:
+            if not s.move_pending():
+                self.aim.clear()
+                press(CLEAR_TIPS, s.clear)
+        elif key == pg.K_l and s.rig.gap:
+            press(LINK, s.link)
+        elif key == pg.K_g and s.task.hz:
+            press(GENERATOR, s.generator)
+        elif INPUT_KEYS.get(key) == 3 and self.number >= 16:
+            press(SCOPE_SELECT, s.select, "V" if s.mode == "Scope" else "Scope")
+        elif s.mode == "Scope":
+            if key == pg.K_SPACE:
+                press(SCOPE_FREEZE, s.freeze)
+            elif key == pg.K_LEFT:
+                press(SCOPE_LESS, s.cycle_scale, -1)
+            elif key == pg.K_RIGHT:
+                press(SCOPE_MORE, s.cycle_scale)
+        elif key in INPUT_KEYS and INPUT_KEYS[key] < len(MODES):
+            mode = tuple(MODES)[INPUT_KEYS[key]]
+            press(MODE_KEYS[mode], s.select, mode)
 
     def event(self, event):
         """Dispatch input and save unfinished work after key presses or clicks."""
         if self.pending_dialogue:
             return  # Wait for the visit to capture the updated screen.
         self._handle_event(event)
-        if self.screen != "win" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
+        if not self.session.next_tip:
+            self.aim.clear()
+        if self.screen == "bench" and not self.held_scope:
+            self.scope_anchor = self.scope_cursor = None
+        if self.game.mode == "bay" and self.screen != "win" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
             self.drafts.save(self.session, self.screen)
 
     def _handle_event(self, event):
         """Route keyboard and pointer input to the current lab screen."""
+        if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
+            self.aim.clear()
+            self.game.pointer = (-1, -1)
+            return
         if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
             self.game.pointer = event.pos
+            if self.screen == "bench" and BOARD.collidepoint(event.pos):
+                self.aim.clear()
+                # The player is positioning the probe again. A past settings
+                # warning must never hide the hole name or an occupied tip.
+                if self.session.moving and self.session.blocked_edit:
+                    self.session.message = ""
+            # Moving off the graph to read the gap, toggle Ref or visit the guide
+            # must not discard the second point of a held comparison.
+            x, y = event.pos
+            if (self.screen == "bench" and self.held_scope
+                    and GRID.left <= x <= GRID.right and GRID.top <= y <= GRID.bottom):
+                if self.displayed.blocked_edit or self.displayed.message == NO_PEAKS:
+                    self.displayed.message = ""
+                self.scope_cursor = event.pos if self.scope_anchor and event.type == pg.MOUSEMOTION else None
         if event.type == pg.KEYDOWN:
+            if self.screen == "win":
+                self.victory.key(event)
+                return
+            mods = getattr(event, "mod", 0) & MODIFIERS
+            shift_key = ((self.screen == "bench" and event.key in POSITIVE_KEYS)
+                         or (event.key == pg.K_TAB and (self.screen == "guide" or self.aim.target)))
+            if getattr(event, "repeat", False) or (mods and (not shift_key or mods & ~pg.KMOD_SHIFT)):
+                return
             if event.key == pg.K_ESCAPE:
-                if self.screen == "bench" and self.session.moving:
+                if self.screen == "bench" and self.aim.target:
+                    self.toggle_aim()
+                elif self.screen == "bench" and self.session.moving:
                     self.session.cancel_move()
                 elif self.screen == "guide":
                     self.guide()
@@ -270,24 +737,44 @@ class MeterBay:
                     self.review()
                 else:
                     self.leave()
-            elif self.screen == "win" and event.key in (pg.K_SPACE, pg.K_RETURN):
-                self.skip()
-            elif self.screen == "bench" and event.key == pg.K_RETURN:
-                self.next_action()[1]()
+            elif self.screen in ("bench", "guide") and event.key == pg.K_F1:
+                self.guide()
+            elif self.screen == "guide":
+                self.guide_key(event.key, bool(mods & pg.KMOD_SHIFT))
+            elif self.screen == "question" and event.key in INPUT_KEYS:
+                i = INPUT_KEYS[event.key]
+                if i < len(self.session.lab.question.options):
+                    self.answer(i)
+            elif self.screen == "bench":
+                self.bench_key(event.key, bool(mods & pg.KMOD_SHIFT))
             self.c.targets.clear()
             return
         if event.type != pg.MOUSEBUTTONDOWN:
             return
+        if self.screen == "bench" and event.button == 1 and self.held_scope and self.mark_time(event.pos):
+            return
         if self.screen == "bench" and BOARD.collidepoint(event.pos):
+            s = self.session
             if event.button == 3:
-                self.session.clear()
-            elif event.button == 1 and (h := contact(event.pos)):
-                self.session.probe(h)
+                if s.moving:
+                    s.cancel_move()
+                else:
+                    s.clear()
+            elif event.button == 1:
+                h, note = probe_target(s.rig, event.pos)
+                if h:
+                    self.place_probe(h)
+                elif s.moving or s.can_move():
+                    s.message = note
+                    self.motion.reject(self.c, event.pos)
         elif event.button == 1:
+            if self.screen == "bench" and (CLEAR_TIPS.collidepoint(event.pos) or
+                    (self.session.movable_pair and any(r.collidepoint(event.pos) for r in MOVE_TIP.values()))):
+                self.aim.clear()
             self.c.hit(event.pos)
             self.c.targets.clear()
 
-    def draw(self):
+    def draw(self, before_panel=None):
         """Render the current lab screen and its active controls."""
         if self.screen == "win":
             self.draw_win()
@@ -300,30 +787,66 @@ class MeterBay:
         else:
             self.draw_measurement()
         if self.pending_dialogue:
-            self.game.show_hint(*self.pending_dialogue)
+            title, lines, illustration = self.pending_dialogue
+            # Capture the freshly logged reading in the player's chosen layout.
+            # The interactive instrument lesson still needs the full dial or scope.
+            wide = self.screen == "bench" and not illustration and before_panel and before_panel(self)
+            self.game.show_hint(title, lines)
+            visit = self.game.hint_visit
+            visit.wide = bool(wide)
+            visit.illustration = illustration
             self.pending_dialogue = None
-            self.game.hint_visit.draw()
+            self.motion.returning = True
+            visit.draw()
 
     def draw_measurement(self):
         """Draw the live board and instruments underneath any pending dialogue."""
-        c, s = self.c, self.session
+        c, s = self.c, self.displayed
+        c.board_buttons = True
         c.screen.fill(NIGHT)
         c.box((18, 66, 905, 2), EDGE)
         c.box((18, 66, 99, 2), PINK)
-        c.box((779, 66, 144, 2), CYAN)
+        c.box((FIELD_GUIDE.x, 66, FIELD_GUIDE.w, 2), CYAN)
         c.button((18, 18, 99, 40), "< Map", self.leave)
         c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, CYAN, True)
-        c.text(s.lab.title, 440, 24, 22, SUN, True)
-        c.button((779, 18, 144, 40), "Field guide", self.guide)
+        c.screen.blit(badge(self.number), (400, 18))
+        c.text(s.lab.title, 451, 25, 20, SUN, True)
+        c.button(FIELD_GUIDE, "Field guide F1", self.guide, picture="book")
         c.box((18, 78, 905, 70), PANEL, EDGE)
         center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
         c.box((137, 93, 2, 40), EDGE)
-        wrap(c, s.task.goal, (158, 91, 747, 49), 18)
+        if s.logged:
+            title = s.lab.question.labels[s.index] if s.lab.question else MODES.get(s.mode, "Oscilloscope")
+            c.text(f"Recorded   ·   {title}", 158, 86, 17, MINT)
+            positions = f"Red on {tip_name(s.rig, s.red)}   ·   Black on {tip_name(s.rig, s.black)}"
+            c.text(f"{positions}     /     {s.history[s.index]}", 158, 115, 17, WHITE)
+        else:
+            width = 747
+            if s.previous:
+                # Keep the last observation alongside the new goal even if the live leads move.
+                width = 496
+                last = s.previous[-1]
+                red = tip_name(s.rig, tuple(last["red"]))
+                black = tip_name(s.rig, tuple(last["black"]))
+                c.box((670, 90, 2, 46), EDGE)
+                c.text("Saved", 690, 89, 15, MINT)
+                c.text(f"Red {red}", 751, 89, 15, "#ffaba0")
+                c.text(f"Black {black}", 828, 89, 15, FOAM)
+                c.text(s.history[-1], 690, 113, 18, WHITE)
+            height = 25 if font(18).size(s.task.goal)[0] <= width else 54
+            wrap(c, s.task.goal, (158, 113 - height // 2, width, height), 18)
         reading = s.read()
-        legend = draw_bench(c, s, reading, s.next_pad(), self.game.pointer, self.game.now)
-        if self.indication and self.indication[2] == s.message:
+        pair = comparison(s, reading)
+        reference = pair if self.show_reference else None
+        self.motion.watch(c, s, anchor=self.scope_anchor, cursor=self.scope_cursor)
+        target = self.aim.target or bench_keys.hovered_pad(self)
+        hover = point(target) if target else self.game.pointer
+        legend = draw_bench(c, s, reading, s.next_pad(), hover, self.game.now, motion=self.motion,
+                            keyboard=bool(self.aim.target))
+        if not self.aim.target and self.indication and self.indication[2] == s.message:
             target, start, _ = self.indication
-            point_out(c, target, self.time - start, self.game.pointer, gesture=triple_t.point_at)
+            point_out(c, target, self.time - start, self.game.pointer, gesture=triple_t.point_at,
+                      clearance=guide_clearance(s))
         draw_instrument(
             c,
             s.mode,
@@ -334,85 +857,156 @@ class MeterBay:
             scale=s.scale,
             frozen=s.frozen,
             logged=s.logged,
-            pointer=self.game.pointer,
+            pointer=self.scope_cursor or self.game.pointer,
+            current_step=s.current_step(),
             select_mode=s.select,
             toggle_power=s.power,
             cycle_scale=s.cycle_scale,
             toggle_freeze=s.freeze,
+            reference=reference,
+            anchor=self.scope_anchor,
+            knob=self.motion.knob,
+            moving=bool(s.moving),
         )
-        self.draw_controls()
-        self.coach(reading, legend)
+        self.motion.instrument(c, s)
+        if pair:
+            colors = (LILAC, INK) if reference else (NIGHT, LILAC)
+            c.button(REFERENCE, "Ref [R]", self.toggle_reference, *colors)
+        self.draw_controls(reading)
+        self.coach(reading, legend, pair)
+        self.motion.notes(c, s)
 
-    def draw_controls(self):
+    def draw_controls(self, reading=None):
         """Offer probe and supply controls or the logged reading, plus the next action."""
         c, s = self.c, self.session
         if s.logged:
             c.box((18, 620, 905, 42), PANEL, EDGE)
-            c.text("RECORDED", 35, 632, 15, MINT, True)
-            self.draw_history(196, 631)
+            if len(s.history) == 1:
+                c.text("RECORDED", 35, 632, 15, MINT, True)
+                c.text(f"1.   {s.history[0]}", 196, 631, 17, WHITE)
+            else:
+                bench_keys.review(self)
+                for i, value in enumerate(s.history):
+                    colors = (MINT, INK) if i == self.displayed.index else (TILE, WHITE)
+                    c.button((187 + 370 * i, 623, 360, 33), f"{i + 1}.   {value}", partial(self.review, i), *colors)
         else:
-            c.button((18, 620, 128, 40), "Clear tips", s.clear)
-            c.button((156, 620, 128, 40), "Swap tips", s.swap)
+            paused = bool(s.pause_reason)
+            if s.mode == "mA" and s.powered:
+                power_locked(c, CLEAR_TIPS, "Clear tips", s.clear)
+                power_locked(c, SWAP_TIPS, "Swap tips", s.swap)
+            else:
+                # Clear is a deliberate release of a lifted tip, but never of a held trace.
+                c.button(CLEAR_TIPS, "Clear tips", s.clear, picture="pause" if s.frozen else None,
+                         muted=s.frozen or not (s.red or self.aim.target))
+                c.button(SWAP_TIPS, "Swap tips" if paused else "Swap tips S", s.swap,
+                         picture="pause" if paused else "swap", muted=paused or not s.black)
             if s.rig.gap:
                 link = "Open link" if s.linked else "Close link"
                 pair = " to ".join(s.rig.gap.replace("-", "−"))
-                c.button((294, 620, 216, 40), f"{link}   {pair}", s.link, GOLD, INK)
+                if paused:
+                    c.button(LINK, f"{link}  {pair}", s.link, picture="pause", muted=True)
+                elif s.powered:
+                    power_locked(c, LINK, f"{link}  {pair}", s.link)
+                else:
+                    colors = (GOLD, INK) if s.setup_step()[0] == "link" else (TILE, WHITE)
+                    c.button(LINK, f"{link}  {pair}  [L]", s.link, *colors)
             if s.task.hz:
-                c.button((294, 620, 216, 40), f"Generator   {s.frequency:,} Hz  >", s.generator, GOLD, INK)
+                label = f"Generator  {s.frequency:,} Hz"
+                c.button(GENERATOR, label if paused else label + "  [G]", s.generator, GOLD, INK,
+                         picture="pause" if paused else None, muted=paused)
 
-            def name(h):
-                """Prefer the test point's label over the raw hole address on its strip."""
-                return next(
-                    (p.replace("-", "−") for p in "+-" + s.rig.points if strip(pad(p)) == strip(h)),
-                    address(h).split(" / ")[-1],
-                )
-
-            if s.black and not s.frozen and not (s.powered and s.mode == "mA"):
-                for x, color, tip, tint in ((524, "red", s.red, "#ffaba0"), (731, "black", s.black, FOAM)):
+            if s.movable_pair:
+                for color, tip, tint in (("red", s.red, "#ffaba0"), ("black", s.black, FOAM)):
                     selected = s.moving == color
-                    caption = "Cancel move" if selected else f"Move {color}   ·   {name(tip)}"
+                    caption = "Cancel move" if selected else f"Move {color}   ·   {tip_name(s.rig, tip)}"
                     c.button(
-                        (x, 620, 192, 40),
+                        MOVE_TIP[color],
                         caption,
                         partial(s.move_tip, color),
                         MINT if selected else TILE,
                         INK if selected else tint,
+                        picture=PROBE_ICONS[color],
                     )
             else:
-                c.text("Red", 544, 631, 16, "#ff9284")
-                c.text(name(s.red) if s.red else "Place first", 587, 631, 16, WHITE)
-                c.text("Black", 720, 631, 16, FOAM)
-                c.text(name(s.black) if s.black else "Place next", 777, 631, 16, WHITE)
+                for color, tip, tint in (("red", s.red, "#ff9284"), ("black", s.black, FOAM)):
+                    rect = MOVE_TIP[color]
+                    if s.next_tip == color:
+                        label = "Cancel  [Esc]" if self.aim.target else f"Aim {color}  [W]"
+                        c.button(rect, label, self.toggle_aim, TILE, tint, active=bool(self.aim.target),
+                                 picture=PROBE_ICONS[color])
+                    else:
+                        c.text(color.title(), rect.x + 9, 631, 16, tint)
+                        c.text(tip_name(s.rig, tip) if tip else "Place next", rect.x + 69, 631, 16, WHITE)
         c.box((938, 591, 324, 105), PANEL, EDGE)
         count = "1 hint used" if self.hints == 1 else f"{self.hints} hints used"
         center(c, count, (1100, 615), 16, WHITE)
-        caption = "Show hint again" if s.tried_hint else "Ask for a hint"
         if not s.logged:
-            c.button((951, 639, 298, 41), caption, self.hint, GOLD, INK)
+            caption = self.hint_caption(reading)
+            colors = (GOLD, INK) if caption == PAID_HINT else (PANEL, MINT)
+            c.button(BENCH_HINT, caption, partial(self.hint, caption), *colors)
         else:
             center(c, "Reading logged", (1100, 658), 18, MINT, True)
         caption, action = self.next_action()
-        c.button(LOG_READING, caption, action, MINT, INK)
+        c.button(LOG_READING, f"{caption}    [Enter]", action, MINT, INK,
+                 picture="pause" if self.log_paused else self.aim_icon, muted=self.log_paused)
 
-    def draw_history(self, x, y):
-        """Lay out the recorded measurements in task order."""
-        for i, value in enumerate(self.session.history, 1):
-            self.c.text(f"{i}.   {value}", x, y, 17, WHITE)
-            x += 318
+    @property
+    def log_paused(self):
+        """Enter still places a keyboard-aimed probe even during a move."""
+        return bool(self.session.moving and not self.aim.target)
 
-    def coach(self, reading, legend):
-        """Keep bench instructions and measurement notes available during play."""
+    def draw_observations(self):
+        """Pair each measurement with its meaning and a way to see the original setup."""
         c, s = self.c, self.session
+        width = 440 if len(s.history) == 2 else 894
+        for i, (label, value) in enumerate(zip(s.lab.question.labels, s.history, strict=True)):
+            rect = pg.Rect(193 + 454 * i, 227, width, 81)
+            c.game_button(rect, "", partial(self.review, i), NIGHT)
+            face = c.button_face(rect)
+            board_text.show(c, (face.x + 16, face.y + 7, width - 140, 29), label, FOAM, 19)
+            board_text.show(c, (face.x + 16, face.y + 36, width - 140, 31), value, WHITE, 21)
+            board_text.show(c, (face.right - 118, face.y, 102, 77), "Inspect  >", MINT, 18, centered=True)
+
+    def show_probe_keys(self, marks):
+        """Show the physically labeled points, without giving away the required pair."""
+        c = self.c
+        if self.held_scope:
+            for i, mark in enumerate(marks):
+                rect = PEAK_BUTTONS[i]
+                color = CYAN if i else GOLD
+                selected = mark.hit(self.scope_cursor or self.game.pointer)
+                ink = INK if selected else color
+                c.button(rect, "", partial(self.select_peak, i), color if selected else TILE)
+                face = c.button_face(rect)
+                center(c, mark.name, (face.centerx + 9, face.centery), 15, ink)
+                x, y, dy = face.x + 13, face.centery, 1 if i else -1
+                pg.draw.line(c.screen, ink, (x, y - 6 * dy), (x, y + 6 * dy), 2)
+                pg.draw.lines(c.screen, ink, False, ((x - 5, y), (x, y + 6 * dy), (x + 5, y)), 2)
+            c.button(mark_button(marks), "Clear mark [M]" if self.scope_anchor else "Mark time [M]", self.mark_time)
+            return
+        bench_keys.notes(self)
+
+    def coach(self, reading, legend, pair=None):
+        """Keep bench instructions and measurement notes available during play."""
+        c, s = self.c, self.displayed
+        marks = scope_marks(reading, s.scale) if s.mode == "Scope" and (s.logged or s.frozen) else ()
         c.box((18, 676, 905, 92), PANEL, EDGE)
         c.text("BENCH NOTES", 35, 688, 14, FOAM, True)
         if self.drafts.error:
             c.text("Autosave failed. Keep the game open to preserve this lab.", 345, 687, 16, GOLD)
-        elif legend:
-            color, label = legend
-            image = font(15).render(label, True, color)
-            rect = image.get_rect(midright=(897, 697))
-            c.screen.blit(spark(color, 6), (rect.left - 36, 678))
-            c.screen.blit(image, rect)
+        else:
+            self.show_probe_keys(marks)
+            if self.scope_anchor:
+                sample = scope_point(reading, s.scale, self.scope_cursor or self.game.pointer, marks)
+                gap = scope_gap(self.scope_anchor, sample, reading)
+                center(c, gap, (699, 697), 16, GOLD)
+            elif legend:
+                color, label = legend
+                image = font(15).render(label, True, color)
+                rect = image.get_rect(midright=(897, 697))
+                c.screen.blit(spark(color, 6), (rect.left - 36, 678))
+                c.screen.blit(image, rect)
+        focus = self.probe_recovery()
         text, color = s.lab.intro, WHITE
         if s.red and not s.black:
             text = s.probe_prompt()
@@ -421,46 +1015,174 @@ class MeterBay:
                 text = "Trace is frozen. I can log it right here. Press Resume if you need to adjust the scope."
             elif s.mode == "V":
                 volts = round(reading.value, 2)
-                if volts:
+                if focus == SWAP_TIPS:
+                    text = f"I read {volts:.2f} V. The tips are reversed for this task. Choose Swap tips to flip the sign."
+                    color = GOLD
+                elif volts:
                     direction = "higher" if volts > 0 else "lower"
                     text = f"I read red {abs(volts):.2f} V {direction} than black. Press Log reading to check the pair."
                 else:
                     text = "I read 0.00 V. My tips show no voltage difference. Press Log reading to check the pair."
             elif s.mode == "Ω":
-                text = "I read the resistance of all paths between my tips. kΩ means thousands of ohms."
+                text = resistance_note(s, reading)
             elif s.mode == "mA":
-                text = "I read current through my meter in thousandths of an amp. Power off before moving a tip."
+                text = current_note(s.rig)
+                if focus == POWER_SWITCH:
+                    text, color = s.guidance(reading), GOLD
             else:
                 text = "One volt per square up the screen. I use ms/div to set the time across it."
+            if pair:
+                text = pair.note() if self.show_reference else "Press R to compare with the saved reading."
+                if s.frozen:
+                    text += " Choose Log reading or Resume."
+            if (
+                s.task.scale and s.mode == "Scope" and reading.amplitude
+                and not (s.logged or s.moving) and s.matches(s.task.pair)
+            ):
+                if s.frozen:
+                    focus = SCOPE_FREEZE if s.guidance(reading) else LOG_READING
+                elif s.task.hz and s.frequency != s.task.hz:
+                    text, focus = s.guidance(reading), GENERATOR
+                else:
+                    text, focus = s.timebase_note(reading), SCOPE_FREEZE
+                    if s.scale != s.task.scale:
+                        focus = SCOPE_MORE if s.scale < s.task.scale else SCOPE_LESS
+                    elif pair and self.show_reference:
+                        text = f"The dashed lines mark the {pair.saved.frequency:g} Hz high and low. " + text
         if s.previous and s.task.mode == "mA" and (s.mode != "mA" or not s.red):
             text = f"Last reading  {s.history[-1]}.  {s.guidance()}"
         elif correction := s.setup_correction():
             text, color = correction, GOLD
+        elif s.mode == "mA" and not s.red:
+            text = "Find the dashed gap. Put red on the side nearer + and black at the other end."
         elif reading and reading.error:
             text, color = reading.error, GOLD
         elif s.previous and (
             not s.red or s.settings() == {**s.previous[-1], "frozen": False, "tried_hint": False}
         ):
-            text = "Last reading  " + s.history[-1] + ".  " + s.lab.tasks[s.index - 1].takeaway
+            text = s.lab.tasks[s.index - 1].takeaway
+        if (s.mode != "mA" and s.black and focus in MOVE_TIP.values()
+                and not reading.error and (s.guided or s.filter_input or s.saved_signal)):
+            color = GOLD
+            text = s.move_help("red" if focus == MOVE_TIP["red"] else "black")
         if s.frozen and not s.logged and (correction := s.guidance(reading)):
-            text, color = correction, GOLD
+            text, color, focus = correction, GOLD, SCOPE_FREEZE
         if s.moving:
             fixed = "black" if s.moving == "red" else "red"
             text, color = (
-                f"I’m keeping {fixed} parked. Move {s.moving} to a new hole, or press Esc to cancel.",
+                f"I’m keeping {fixed} parked. Move {s.moving} to a new hole. Right-click or press Esc to cancel.",
                 WHITE,
             )
-        if s.message:
+            if self.motion.landing:
+                _, hole = self.motion.landing
+                label = tip_name(s.rig, hole)
+                if hole == getattr(s, fixed):
+                    text, color = f"That hole holds {fixed}. Move {s.moving} to a different hole.", GOLD
+                else:
+                    kept = tip_name(s.rig, getattr(s, fixed))
+                    text = f"Move {s.moving} to {label}. {fixed.title()} stays on {kept}. Click to place or press Esc to cancel."
+        if s.checked_pair and not s.moving and not s.message:
+            text, color = s.guidance(reading), GOLD
+        if s.message and not (s.moving and self.motion.landing):
             text, color = s.message, SUN
+        # A short or open loop explains what went wrong. Also name the control
+        # that keeps a valid contact in place if only one tip needs to move.
+        if reading and reading.error and text == reading.error and s.mode == "mA":
+            if focus == CLEAR_TIPS:
+                text += " Choose Clear tips to reposition both probes."
+            elif focus in MOVE_TIP.values():
+                tip = "red" if focus == MOVE_TIP["red"] else "black"
+                text += f" Choose Move {tip}."
         if s.logged:
             text, color = s.task.takeaway, MINT
-        elif self.number == 16:
+            if self.last_choice is not None:
+                q = self.session.lab.question
+                text, color = f"Last try   {q.options[self.last_choice]}   •   {q.clue}", SUN
+            elif self.reviewing:
+                text = "This is the earlier setup. Select the other reading to compare. Both measurements are saved."
+        elif self.number == 16 and not s.moving and not focus:
             instruction, focus = self.first_scope_step()
             if not s.message:
                 text, color = instruction, WHITE
-            if focus:
-                pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
+        # The scope already shows the selected voltage. Keep a quiz clue beside the gap.
+        if marks and self.last_choice is None and not s.message and (s.logged or not s.guidance(reading)):
+            if any(m.hit(self.scope_cursor or self.game.pointer) for m in marks):
+                high, low = (mark_voltage(m.volts) for m in marks)
+                text = f"High {high} V minus low {low} V gives {2 * reading.amplitude:.2f} V peak to peak."
+                if not s.logged:
+                    text += " Choose Log reading."
+            elif self.scope_anchor:
+                text = "Move along the wave or choose High or Low. The gap stays visible when you leave the graph."
+            elif not s.logged:
+                text = "I can log it right here. Try High, Mark time, then Low to measure half a cycle."
+        if self.aim.target:
+            if focus == CLEAR_TIPS and not s.black:
+                text, color = s.probe_prompt(), GOLD
+            else:
+                focus = LOG_READING
+                text, color = self.aim_note(s, self.aim.target)
+        elif self.motion.landing and not s.message and not focus and not s.setup_correction():
+            tip, target = self.motion.landing
+            if target == s.red and tip == "black":
+                text, color = "That hole holds red. Choose a different hole for black.", GOLD
+            elif not connected_pads(s, target):
+                text, color = "This strip reaches no test point. Look for a round pad or a connected hole.", GOLD
+        if s.message == NO_PEAKS:
+            text, color, focus = s.message, SUN, mark_button(marks)
+            self.motion.recover(c, focus)
+        elif s.blocked_edit or s.message == HOLD_FOR_MARKS:
+            # Point to the way out, even if a pending tip has its own landing preview.
+            text, color = s.message, SUN
+            focus = MOVE_TIP[s.moving] if s.moving else SCOPE_FREEZE
+            self.motion.recover(c, focus)
+        if focus:
+            pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
+        self.bench_note = text, color
+        compact = text
+        if self.number == 16 and not s.message:
+            if focus == SCOPE_SELECT and s.mode != "Scope":
+                compact = "Open Meter [F2] and choose Scope, or press 4."
+            elif focus == SCOPE_FREEZE and not s.frozen:
+                compact = "Open Scope [F2] to see the trace, then choose Freeze. Or press Space."
+        self.compact_bench_note = compact, color
         wrap(c, text, (35, 711, 867, 51), 17, color)
+
+    def aim_note(self, s, target):
+        """Describe the target, independently of the live measurement and task solution."""
+        tip = s.next_tip
+        fixed = "black" if tip == "red" else "red"
+        if target == getattr(s, fixed):
+            return f"That hole holds {fixed}. Use arrows or Tab to choose another hole for {tip}. Esc cancels.", GOLD
+        if target == getattr(s, tip):
+            return f"{tip.title()} is here. Arrows move one hole. Tab jumps to a pad. Enter places the tip. Esc cancels.", WHITE
+        pads = connected_pads(s, target)
+        names = " and ".join(name.replace("-", "−") for name in pads if pad(name)[3] != target[3]
+                             or name not in "+-")
+        where = address(target).split(" / ")[-1]
+        label = f"{where} rail" if pads else f"{where} is unused"
+        if names:
+            label = f"{where} connects to {names}"
+        return (f"{label}. Arrows move. Tab jumps. Enter places {tip}. Esc cancels.",
+                WHITE if pads else GOLD)
+
+    def probe_recovery(self):
+        """Point at the next usable control without revealing unearned probe targets."""
+        s = self.session
+        if s.logged or s.frozen or s.moving:
+            return None
+        action, _ = s.setup_step()
+        if action:
+            if action == "Scope" or (s.mode == "Scope" and action == "V"):
+                return SCOPE_SELECT
+            return METER_CONTROLS[action]
+        if action := s.current_step():
+            return METER_CONTROLS[action]
+        if s.checked_pair and not s.matches(s.task.pair):
+            # Before Log, only guided tasks reveal which probe to adjust.
+            reading = s.read()
+            step = reading.fault_tip or s.probe_adjustment()
+            return METER_CONTROLS.get(step)
+        return METER_CONTROLS.get(s.probe_step())
 
     def first_scope_step(self):
         """Coach the next real control or probe placement during the first trace."""
@@ -474,7 +1196,14 @@ class MeterBay:
         if not s.black:
             return "I place the black tip on the blue − rail for the 0 V reference.", None
         if not s.matches(s.task.pair):
+            if s.frozen:
+                return "Press Resume before moving a tip. I need red on signal A and black on the blue − rail.", SCOPE_FREEZE
             return "I need red on signal A and black on the blue − rail. I can move one tip at a time.", None
+        if crowded_trace(s.read(), s.scale):
+            if s.frozen:
+                return ("High and low are below the wave. Log reading now, or press Resume and use < to see the rings "
+                        "next time you freeze."), LOG_READING
+            return "Use < to fit five cycles or fewer. Freeze will then mark the high and low points with rings.", SCOPE_LESS
         if not s.frozen:
             return "I can hover along the trace to read time and volts. I press Freeze when I'm ready to log it.", SCOPE_FREEZE
         return "I have a frozen trace. I choose Log reading to record the swing and frequency.", LOG_READING
@@ -484,22 +1213,28 @@ class MeterBay:
         c, s = self.c, self.session
         rooftop.frame(c, (166, 73, 948, 635), 872, 118)
         c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
-        c.button((907, 98, 171, 41), "Back to bench", self.guide, MINT, INK)
+        c.game_button(BACK_TO_BENCH, "Bench [F1]", self.guide, MINT, INK, picture="back")
         rooftop.window(c, (200, 151, 207, 112), self.game.now)
         if not self.pending_dialogue:
             triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
         wrap(c, s.lab.intro, (433, 157, 644, 60), 19)
-        modes = [(mode, f"{name} ({mode})") for mode, name in MODES.items()]
-        if self.number >= 16:
-            modes.append(("Scope", "Scope tutorial"))
-        width = 645 // len(modes)
-        for i, (mode, name) in enumerate(modes):
-            c.button((433 + i * width, 224, width - 15, 36), name, partial(self.teach_meter, mode))
+        tabs = self.guide_tabs()
+        for mode, (name, rect) in tabs.items():
+            colors = (CYAN, INK) if mode == self.guide_mode else (TILE, WHITE)
+            c.game_button(rect, "", partial(self.teach_meter, mode), colors[0])
+            board_text.show(c, c.button_face(rect).inflate(-10, 0).move(0, -1), name, colors[1], 18, centered=True)
+        x = round(c.menu.slide(c, "field guide", tabs[self.guide_mode][1].centerx))
+        for i in range(3):
+            c.box((x - 3 * i - 2, 264 + 3 * i, 6 * i + 4, 3), GOLD)
+        probes = ("Red first, then black. Click a hole, lead or rail label, or type +, − or a pad letter. "
+                  "W aims a tip. Use arrows for holes, Tab for pads and Enter to place. Right-click to cancel or clear.")
+        if s.moving:
+            red, black = tip_name(s.rig, s.red), tip_name(s.rig, s.black)
+            probes = (f"Red is on {red} and black is on {black}. Back at the bench, click a contact to move "
+                      f"{s.moving}. Press Esc there to keep both tips in place.")
+            self.motion.guide_tip(c, s.moving)
         rows = [
-            (
-                "PROBES",
-                "Red first, then black. I hover to check a strip. Use Move red or Move black for one tip, or right-click to clear both.",
-            ),
+            ("PROBES", probes),
             (
                 "V",
                 "V mode. Power stays on. I put a tip at each end of the part with the circuit intact. The meter reads red relative to black.",
@@ -517,7 +1252,7 @@ class MeterBay:
             rows[-2:] = [
                 (
                     "SCOPE",
-                    "Red on signal, black on ground. I hover to read time and volts. For Vpp I take the lowest voltage away from the highest.",
+                    "Red on signal, black on ground. Freeze. Choose High, Mark time and Low to measure half a cycle. Up, M and Down do the same. M clears the mark.",
                 ),
                 (
                     "ms/div",
@@ -525,10 +1260,11 @@ class MeterBay:
                 ),
             ]
         for i, (mode, text) in enumerate(rows):
-            y = 280 + i * 100
+            y = 279 + i * 98
             c.box((200, y, 878, 89), NIGHT, EDGE)
             center(c, mode, (280, y + 44), 16, CYAN, True)
             wrap(c, text, (365, y + 13, 688, 69), 17)
+        bench_keys.guide(self)
 
     def draw_question(self):
         """Present the comparison choices alongside the recorded measurements."""
@@ -536,45 +1272,56 @@ class MeterBay:
         q = s.lab.question
         rooftop.frame(c, (150, 144, 980, 484), 1087, 191)
         c.text("LAB NOTES", 192, 180, 22, SUN, True)
-        c.button((706, 171, 213, 40), "< Review reading", self.review)
-        c.box((193, 239, 894, 56), NIGHT, EDGE)
-        self.draw_history(231, 257)
+        c.game_button((706, 171, 213, 40), "Review reading [Esc]", self.review, picture="back")
+        self.draw_observations()
         center(c, q.prompt, (640, 346), 21, WHITE)
         for i, option in enumerate(q.options):
-            c.button((193 + 304 * i, 393, 286, 54), option, partial(self.answer, i), MINT, INK)
+            tried = self.last_choice == i
+            choose = partial(self.answer, i)
+            x = 336 + 304 * i
+            c.game_button((x - 19, 360, 38, 31), str(i + 1), choose, GOLD if tried else TILE,
+                          INK if tried else WHITE)
+            if tried:
+                board_text.show(c, (x + 26, 360, 108, 31), "Last try", SUN, 18)
+            rect = pg.Rect(x - 143, 393, 286, 54)
+            c.game_button(rect, "", choose, "#ffa58f" if tried else MINT)
+            # Retain unit case (ms and mA) and the decimal point in every answer.
+            board_text.show(c, c.button_face(rect).move(0, -1), option, INK, 23, centered=True)
         rooftop.window(c, (193, 474, 194, 120), self.game.now)
         if not self.pending_dialogue:
             triple_t.portrait(c, 290, 585, 100, self.game.now, pointing=True)
         wrap(
             c,
             s.message
-            or "I start with the measurements on the bench. Take another look if you need to. I keep your stars while you work.",
+            or "Choose a reading to see its probes and meter again. Try an answer when you’re ready. Retries cost no stars.",
             (410, 500, 646, 91),
             19,
             SUN if s.message else WHITE,
         )
 
+    def victory_buttons(self):
+        """After the last experiment, lead back to the completed lab map."""
+        final = self.number == len(LABS)
+        label = "Finish Meter Bay" if final else f"Lab {self.number + 1}"
+        return choices(self, self.leave, label, self.onward, finish=final, restart=True)
+
     def draw_win(self):
         """Animate the earned stars and offer the next unlocked destination."""
         n, s = self.number, self.session
         notes = {
-            5: "I’ll switch the supply off for our next job, measuring resistance.",
-            10: "I’m ready to put the meter in the current path. We’ll power down first.",
-            15: "I’ve got the scope ready for you. Let’s see what the signal does over time.",
+            5: "Next we’ll switch off the supply and measure resistance.",
+            10: "Let’s power down, then put the meter in the current path.",
+            15: "The scope is ready! Let’s follow a signal over time.",
             20: "I’d sign off on that filter. That’s every lab in Meter Bay.",
         }
+        note = notes.get(n, "I’ve got the readings I needed. Good work.")
+        if self.hints:
+            note = "Choose Start over to try for three stars without hints."
         draw_victory(
             self,
             f"Lab {n}  /  {s.lab.title}",
-            notes.get(n, "I’ve got the readings I needed. Good work."),
+            note,
             readings=len(s.history),
             guide=triple_t.NAME,
         )
-        victory_button(self.c, 356, "Map", self.leave)
-        victory_button(self.c, 509, "Replay", partial(self.request_entry, n))
-        self.c.button((362, 650, 555, 30), "Start over", partial(self.request_entry, n, restart=True))
-        if n == len(LABS):
-            victory_button(self.c, 662, "Finish Meter Bay", self.leave, primary=True)
-        else:
-            victory_button(self.c, 662, f"Lab {n + 1}   >", partial(self.request_entry, n + 1), primary=True)
-        self.c.targets.append((self.c.screen.get_rect(), self.skip))
+        self.victory.draw(self.game.pointer)

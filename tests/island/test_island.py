@@ -39,6 +39,11 @@ BUILDS = (
     "+ R1 7, Z 4, 3 R2 T1, 6 M U1 2, - T2 U2",
     *(LAGOON_BUILDS[i] for i in range(26, 38)),
     *(COVE_BUILDS[i] for i in range(38, 46)),
+    "A D0 X1, Q0 X2, X L, K R1, R2 -",
+    "A D0 P1, Q0 N1, N P2, P L, K R1, R2 -",
+    "+ V, - G, A O1, Q0 O2 L, O I, B J, E D0, K R1, R2 -",
+    "Q0 D1 L0, Q1 N1 L1, N D0, K0 R1, R2 -, K1 U1, U2 -",
+    "+ V, - G, A I, B J, E P1 T1, Q1 N1 L1, N P2, P D0, Q0 T2 L0, T D1, K0 R1, R2 -, K1 U1, U2 -",
 )
 
 
@@ -70,7 +75,7 @@ class IslandChecks(unittest.TestCase):
 
     def test_levels(self):
         """Solve each campaign circuit and check the supported alternative layouts."""
-        self.assertEqual(len(LESSONS), 46)
+        self.assertEqual(len(LESSONS), 51)
         for i, (lesson, plan) in enumerate(zip(LESSONS, BUILDS, strict=True)):
             with self.subTest(level=i):
                 pins = pin_holes(lesson, range(len(lesson.modules)))
@@ -133,6 +138,40 @@ class IslandChecks(unittest.TestCase):
         circuit = Circuit(level, pins, [*wires, (pins["+"], hole(page, column, 0))])
         self.assertFalse(circuit.error)
         self.assertEqual([row.actual for row in circuit.rows], ["0", "0", "0", "1"])
+
+    def test_wrong_supplies_identify_the_bad_jumper_before_requesting_another_rail(self):
+        """Following the suggested repair should never bridge the two supply rails."""
+        for i, pin, rail in ((7, "PWR", "+"), (7, "N+", "+"), (7, "N-", "-"),
+                             (8, "P+", "+"), (8, "P-", "-")):
+            level = LESSONS[i]
+            pins = pin_holes(level, range(len(level.modules)))
+            valid = build(pins, BUILDS[i])
+            correct = next(w for w in valid if pins[pin] in w)
+            base = [w for w in valid if w != correct]
+            wrong = "-" if rail == "+" else "+"
+            _, page, col, _ = pins[pin]
+            for end in (pins[pin], hole(page, col, 0)):
+                with self.subTest(pin=pin, end=end):
+                    bad = normalized_wire(end, pins[wrong])
+                    c = Circuit(level, pins, [bad, *base])
+                    self.assertEqual(c.fault_wire, bad)
+                    self.assertEqual(c.fault_hole, end)
+                    self.assertIn("Separate", c.error)
+                    self.assertFalse(c.short)
+                    fixed = Circuit(level, pins, [*base, correct])
+                    self.assertFalse(fixed.error)
+
+    def test_supply_diagnosis_preserves_good_ground_when_it_was_added_last(self):
+        """Recognize a wrong jumper even before either end is connected to a rail."""
+        level = LESSONS[8]
+        pins = pin_holes(level, range(len(level.modules)))
+        wires = build(pins, BUILDS[8], power_buttons=False)
+        wrong = normalized_wire(pins["PWR"], pins["P-"])
+        for leads in ([wrong], [wrong, *wires], [*wires, wrong]):
+            c = Circuit(level, pins, leads)
+            self.assertEqual(c.fault_wire, wrong)
+            self.assertEqual(c.fault_hole, pins["PWR"])
+            self.assertIn("Separate PWR", c.error)
 
     def test_gate_has_no_output_until_both_supply_pins_use_the_correct_rails(self):
         """Test the signal without supply, with either lead missing, and with reversed rails."""

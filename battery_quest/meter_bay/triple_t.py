@@ -5,6 +5,7 @@ from math import pi, sin
 
 import pygame as pg
 
+from battery_quest.island.island_art import place_guide
 from battery_quest.workbench.tutorial import sprite as tutorial_sprite
 
 NAME = "Triple T"
@@ -25,16 +26,11 @@ def portrait(c, x, floor, height, t, right=True, *, pointing=False):
     c.screen.blit(image, image.get_rect(midbottom=(x, floor - lift)))
 
 
-def point_at(c, target, t, pointer):
+def point_at(c, target, t, pointer, *, clearance=None):
     """Line up Triple T's fingertip with the suspect probe and leave room to move it."""
-    x, y = target
-    right = x > 470
+    right = target[0] > 470
     image = _sprite("point", 138, right)
-    gap = 24 + round(4 * sin(6 * t))
-    left = x - gap - image.get_width() if right else x + gap
-    rect = image.get_rect(topleft=(left, y - 56))
-    if not rect.collidepoint(pointer):
-        c.screen.blit(image, rect)
+    place_guide(c, target, pointer, image, right, 24, 56, clearance=clearance, sway=round(4 * sin(6 * t)))
 
 
 def hint_pose(t, distance, walking, right, talking):

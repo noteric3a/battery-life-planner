@@ -5,7 +5,9 @@ from dataclasses import dataclass, replace
 from itertools import permutations
 
 from battery_quest.common.wiring import hole, normalized_wire, valid_hole
+from battery_quest.island.aurora_levels import LEVELS as AURORA_LEVELS
 from battery_quest.island.cove_levels import LEVELS as COVE_LEVELS
+from battery_quest.island.fixtures import dress
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_levels import LESSONS, diode, part, passive, resistance, series_plans
 from battery_quest.island.island_route import difficulty
@@ -103,8 +105,8 @@ LABS = (
     ),
 )
 ALL_LEVELS = tuple(
-    replace(level, open_gates=True) if level.inputs and difficulty(i) else level
-    for i, level in enumerate(LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS)
+    dress(i, replace(level, open_gates=True) if level.inputs and difficulty(i) else level)
+    for i, level in enumerate(LESSONS + LABS + LAGOON_LEVELS + COVE_LEVELS + AURORA_LEVELS)
 )
 
 
@@ -115,6 +117,20 @@ class Repair:
     symptom: str
     slots: tuple
     jumpers: str
+
+    def guidance(self, circuit, slots):
+        """Use the crew's original report until the first edit, then diagnose the live board."""
+        if not circuit.error and not circuit.bare_leds:
+            return "The wiring works. Choose Check circuit to finish."
+        if tuple(slots) == self.slots and set(circuit.wires) == self.wires(circuit.lesson).keys():
+            return self.symptom
+        if circuit.bare_leds:
+            return "The lamp needs a resistor in series. Choose Check circuit to find the unprotected path."
+        if circuit.fault_wire:
+            return "Choose Check circuit to mark the wire. " + circuit.error
+        if circuit.fault_hole:
+            return circuit.error + " Choose Check circuit to locate the pin."
+        return circuit.error
 
     def wires(self, lesson):
         """Use exposed holes so each lead can be traced and removed independently."""
@@ -158,17 +174,17 @@ REPAIRS = (
         "+ R1, R2 T1, T2 U2, T2 A, K -",
     ),
     Repair(
-        "The crew saw 1.67 V instead of 1 V. Check whether a wire lets current skip a resistor.",
+        "The crew saw 1.67 V instead of 1 V. Open Lab drawing and choose Try fault to see why one branch is idle.",
         (0, 2, 4, 10, 8),
         "+ R1, R2 T1, T2 U1, T2 M, U2 S2, S2 -, S1 S2",
     ),
     Repair(
-        "The scope went flat. Check where each resistor gets its signal and find the missing return.",
+        "The scope went flat. Open Lab drawing and choose Flat signal. Check each source and the return to ground.",
         (10, 0, 9, 4, 2),
         "+ R1, + T1, R2 T2, T2 U2, U2 M",
     ),
     Repair(
-        "The meter looked right, but a wire took the place of a part. Find the shortcut and fit the missing part.",
+        "M reads 2.50 V, but a wire joins the taps. Place the 330 Ω resistor, then choose Check circuit.",
         (1, 4, 7, 10, None, 9),
         "+ R1, + U1, R2 T1, U2 S1, T2 -, S2 -, R2 M, R2 U2",
     ),

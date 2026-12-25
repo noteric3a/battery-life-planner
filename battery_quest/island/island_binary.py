@@ -5,8 +5,9 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, TILE, WHITE
+from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_signals import lamp
+from battery_quest.island.island_parts import ordered_lamps, pixel_part
 
 CARGO_COUNT = 13
 
@@ -33,6 +34,8 @@ def crate_count(number):
 class CountingGuide:
     """Step through four counts and let the player build the bits for two."""
 
+    total = len(COUNT_STEPS) + 1
+
     def __init__(self):
         """Open at zero with the knowledge-skip control available."""
         self.page = 0
@@ -54,7 +57,7 @@ class CountingGuide:
     @property
     def progress(self):
         """Include the practice page in the guide’s progress."""
-        return f"Step {self.page + 1} of {len(COUNT_STEPS) + 1}"
+        return f"Step {self.page + 1} of {self.total}"
 
     @property
     def heading(self):
@@ -70,7 +73,7 @@ class CountingGuide:
             return "Yes! I read 10. One pair. Zero singles. Can I get two gates to light those bits for me?"
         if self.checked:
             return f"Wait. {self.answer:02b} shows {crate_count(self.answer)}. I need a pair and zero singles."
-        return "Two crates this time. What would I see on the lamps? Set both bits and I’ll check."
+        return "Show two crates. Click a card to flip its bit or use the arrow keys. Then check your answer."
 
     @property
     def next_label(self):
@@ -107,21 +110,13 @@ class CountingGuide:
         self.checked = False
 
 
-def crate(c, x, y, loaded):
-    """Show one crate or its empty storage position beneath a bit."""
-    rect = pg.Rect(x - 11, y - 10, 22, 20)
-    c.box(rect, "#ac713b" if loaded else DEEP, "#e7ad62" if loaded else EDGE)
-    if loaded:
-        c.box((x - 9, y + 4, 18, 3), "#70452d")
-        pg.draw.line(c.screen, "#ffd48d", (x - 7, y + 4), (x + 6, y - 6), 2)
-
-
-def draw_counting(c, demo):
+def draw_counting(c, demo, level):
     """Show the two digit positions, the crates they represent, and binary order."""
     c.box((559, 308, 578, 269), DEEP, EDGE)
     practicing = demo.practicing
     count = demo.answer if practicing else demo.page
-    for place, weight, pin, box in (("Twos", 2, "L1", TWOS_BIT), ("Ones", 1, "L0", ONES_BIT)):
+    cards = (("Twos", 2, TWOS_BIT, "Left"), ("Ones", 1, ONES_BIT, "Right"))
+    for lamp, (place, weight, box, key) in zip(ordered_lamps(level), cards, strict=True):
         bit = int(bool(count & weight))
         if practicing and not demo.solved:
             c.button(box, "", partial(demo.flip, weight), SEA if bit else TILE)
@@ -129,11 +124,19 @@ def draw_counting(c, demo):
         else:
             c.box(box, SEA, EDGE)
         x, y = box.centerx, box.top
-        center(c, f"{place}   ·   {pin}", (x, y + 24), 16, FOAM)
-        lamp(c, x - 34, y + 70, bit, False)
-        center(c, bit, (x + 25, y + 70), 24, SUN if bit else WHITE, True)
-        for i in range(weight):
-            crate(c, x + (2 * i - weight + 1) * 13, y + 122, bool(bit and (not practicing or demo.checked)))
+        center(c, f"{place}   ·   {lamp.pins[0]}", (x, y + 22), 16, FOAM)
+        # Each pile lands only when its bit rises. Adding a single to an
+        # existing pair leaves the pair on its pallet.
+        lift = c.menu.motion(c, (demo, weight), bit, .72)
+        age = c.animation_time - lift.start if lift.target > lift.origin and not c.reduced_motion else None
+        image = pixel_part(lamp, (bit, capture_frame(age)), 3)
+        c.screen.blit(image, image.get_rect(center=(x - 24, y + 71)))
+        center(c, bit, (x + 57, y + 71), 24, SUN if bit else WHITE, True)
+        if practicing and not demo.solved:
+            pg.draw.rect(c.screen, MINT, box, 2)
+            center(c, f"Click or press {key}", (x, y + 123), 16, MINT)
+        else:
+            center(c, crate_count(weight * bit), (x, y + 123), 16, SUN if bit else FOAM)
 
     if practicing and not demo.checked:
         center(c, f"Your bits   {count:02b}", (848, 511), 21, WHITE)
@@ -141,6 +144,8 @@ def draw_counting(c, demo):
         center(c, f"Binary {count:02b}   =   {crate_count(count)}", (848, 511), 21, SUN)
 
     if not practicing:
+        marker = round(c.menu.slide(c, (demo, "binary"), 654 + count * 129))
+        c.box((marker - 25, 568, 50, 3), SUN)
         for value in range(len(COUNT_STEPS)):
             x = 654 + value * 129
             active = value == count

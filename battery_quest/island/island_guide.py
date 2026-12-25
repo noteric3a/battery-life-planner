@@ -4,22 +4,28 @@ from functools import cache, partial
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, MUTED, WHITE
+from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
-from battery_quest.island import cove_levels, lagoon_levels
+from battery_quest.island import aurora_levels, cove_levels, lagoon_levels, lesson_zoom, pier_practice
+from battery_quest.island.fixtures import capture_frame
+from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import (
     CARGO_COUNT,
     COUNTING_INTRO,
     COUNTING_TITLE,
     CountingGuide,
+    ONES_BIT,
+    TWOS_BIT,
     draw_counting,
 )
-from battery_quest.island.island_circuit import FUNCTIONS, programmed_output
+from battery_quest.island.island_branches import series_reading
+from battery_quest.island.island_circuit import FUNCTIONS, MCU_PROGRAMS, PROGRAM_RULES, programmed_output
 from battery_quest.island.island_gauges import instrument, scale_bar
 from battery_quest.island.island_levels import BOOT_CAMP
+from battery_quest.island.island_monitor import nano_reading
 from battery_quest.island.island_nano import NANO_NAMES
-from battery_quest.island.island_parts import button_offset, draw_live_part, nano_image, nano_pad
+from battery_quest.island.island_parts import button_offset, draw_button_lock, draw_live_part, nano_image, nano_pad
 from battery_quest.island.island_parts import resistor as draw_resistor
 from battery_quest.island.island_pinout import (
     PAPER,
@@ -31,16 +37,18 @@ from battery_quest.island.island_pinout import (
     draw_pinout,
     trainer_pins,
 )
-from battery_quest.island.island_pulse import CYAN, LOW_TRACE, YELLOW, clock_wave, pulse, resistor_body
-from battery_quest.island.island_route import display_number
+from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, clock_wave, pulse, resistor_body
+from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
-from battery_quest.island.island_signals import digital_demo, lamp
-from battery_quest.island.island_table import draw_and_practice
-from battery_quest.island.island_trials import input_action
+from battery_quest.island.island_sheet import draw_board_view, flip_pin, has_board_view, practice_setup, sheet_keys
+from battery_quest.island.island_signals import (
+    ENABLE_CONTROLS, MOORING_JUMPER, NANO_SUPPLY, NOT_INPUT, PROGRAM_BUTTONS, SIGNAL_LATCH,
+    SIGNAL_LEAD, digital_demo, gate_row_rect, practice_button, prompt_ring, signal_lamp,
+)
+from battery_quest.island.island_table import PRACTICE_KEYS, PRACTICE_ROWS, draw_and_practice
+from battery_quest.island.island_trials import input_action, nano_result
 
-LESSON_SKIP = pg.Rect(142, 653, 192, 34)
-LESSON_BACK = pg.Rect(851, 621, 108, 49)
-LESSON_NEXT = pg.Rect(975, 621, 162, 49)
+LESSON_ZOOM, LESSON_SKIP, LESSON_RETRY, LESSON_SHEET, LESSON_BACK, LESSON_NEXT = lesson_zoom.GUIDE
 
 # The example uses the level's own specification, never the player's wires.
 # Each prompt describes an experiment, without prescribing a wiring route.
@@ -49,7 +57,7 @@ TOPICS = (
         "Breadboard strips",
         "Come look under my deck, crew. Each group of five holes in a column shares a metal clip. I run a jumper "
         "across the center gap when I need those two clips to share a signal.",
-        "Pick a hole, then bridge the gap. Which holes join it?",
+        "Choose a hole with a click or the arrows. Bridge the gap to connect both strips in that column.",
     ),
     (
         "LED polarity",
@@ -61,19 +69,19 @@ TOPICS = (
         "Limiting current",
         "I keep the lamp shipshape with a resistor in the loop. Take the volts across that resistor, divide by "
         "its ohms, and there’s my current in amps. The same current sails through the LED.",
-        "The resistors share 3.2 V. Start with 100 Ω and add 220 Ω in series. What happens to the current?",
+        "The red LED uses 1.9 V of the 5 V supply. Add 220 Ω in series. What happens to the current?",
     ),
     (
         "Switches in series",
         "I can stop the whole loop with one click. Close the switch and we have a way through. Open it and the "
         "current comes to a halt all the way around.",
-        "Click the switch in the loop to open it. Click again to close it.",
+        "Click the switch or press 1 to open it. Watch the bridge, then close the switch.",
     ),
     (
         "Parallel branches",
         "I run one line to each buoy, and each branch gets the full supply voltage. Open one branch, give the "
         "other a look, and I’ll still have a light to steer by.",
-        "Click the top switch. What happens to the other lamp?",
+        "Click either switch or press 1 or 2. Can you leave just the green buoy lit?",
     ),
     (
         "Voltage dividers",
@@ -89,9 +97,9 @@ TOPICS = (
     ),
     (
         "The NOT gate",
-        "I’ll watch Y. A at 0? The switch inside NOT connects Y to VCC, at 5 V. A at 1? Y goes to ground. I "
-        "follow the gold line to see when the LED gets power.",
-        "Connect both rails, then toggle A to move the switch.",
+        "NOT flips one bit. A sends 0 or 1 to input N1. Output N sends the opposite bit to the lamp. "
+        "I wire N+ to red + for power and N− to blue − to enable the gate.",
+        "Enable the gate, then try both settings of A.",
     ),
     (
         "The two-input AND gate",
@@ -113,8 +121,8 @@ TOPICS = (
     ),
     (
         "Building NAND",
-        "Two checks. I use AND to find the pair 11. Then I flip its answer with NOT. That’s NAND. I get a 0 just "
-        "for 11.",
+        "A clear sky sends 1. I use AND to check that both shores are clear. NOT flips that answer for "
+        "the fog light. That’s NAND.",
         "Set A and B to 1. What changes when you release just one?",
     ),
     (
@@ -176,6 +184,8 @@ TOPICS = (
 
 def topic(number):
     """Look up the lesson by its stable save ID, independent of the map order."""
+    if number in aurora_levels.TOPICS:
+        return aurora_levels.TOPICS[number]
     if number in lagoon_levels.TOPICS:
         return lagoon_levels.TOPICS[number]
     if number in cove_levels.TOPICS:
@@ -185,9 +195,10 @@ def topic(number):
 
 # A short series of observations for each new gate. Always free and skippable.
 GATE_STEPS = {
+    **aurora_levels.STEPS,
     26: (
-        ("1", "Hold Shift and click the button face. See my gold lock? A stays pressed."),
-        ("0", "Shift-click again to release A. I’ll watch the lock and the light go out."),
+        ("1", "Choose Hold A or press 1 to lock the button. Hold Shift and click its face to do the same."),
+        ("0", "Shift-click again or press 1 to release A. Watch the lock and the light go out."),
     ),
     27: (
         ("100", "Call from A. I see OR go high. Does the bell agree?"),
@@ -210,8 +221,8 @@ GATE_STEPS = {
         ("000", "Stop the motors and turn C off. I’ve got quiet water. Why is the lamp dark?"),
     ),
     31: (
-        ("1", "Turn A on. I want the bit between the two NOTs. What is it?"),
-        ("0", "Turn A off. Two flips again. Do I get my original bit back?"),
+        ("1", "Press 1 or click A. Follow the signal through the first NOT to the boat."),
+        ("0", "Turn A off again. Watch the boat light up. What reaches the dock?"),
     ),
     32: (
         ("10", "Put a boat in A. I’ll read OR first, then see what NOT does with it."),
@@ -276,8 +287,10 @@ GATE_STEPS = {
     ),
     45: (
         ("1", "Please turn A on and press Tick. I shall begin with the ones bit."),
-        ("1", "Press Tick again. I carry into Q1 as Q0 returns to 0."),
+        ("1", "A and Q0 are both 1. AND sends a carry to the upper XOR. Press Tick to flip both bits."),
         ("0", "Turn A off and press Tick. I hold both bits on the pause."),
+        ("1", "Turn A on again. Can you get both notes to play on the next Tick?"),
+        ("1", "Carry is 1 again. Press Tick to go from 11 back to 00."),
     ),
     7: (
         ("1", "I’ve got L on at A = 0. Turn A on. What happens to L?"),
@@ -299,9 +312,9 @@ GATE_STEPS = {
         ("111", "Add C. Three is odd. I should get my light back."),
     ),
     11: (
-        ("10", "A on by itself. I expect NAND to stay high."),
-        ("11", "Add B. AND gives me 1. What does NOT do with it?"),
-        ("01", "Turn A off. I’ll check that the flipped result goes high again."),
+        ("10", "Press 1 to clear shore A. Does the fog light stay on while B is still foggy?"),
+        ("11", "Press 2 to clear B as well. Follow the 1 from AND into NOT."),
+        ("01", "Turn A off. Fog rolls back over one shore. What happens to L?"),
     ),
     12: (
         ("100", "Turn A on. I have a call. The weather’s clear."),
@@ -355,6 +368,8 @@ GATE_STEPS = {
     ),
 }
 
+PIER_SWITCHES = pier_practice.SWITCHES
+
 PASSIVE_RESULTS = (
     "There’s our passage, crew. I can follow the jumper between the two strips of this column.",
     "We’ve turned the lamp round, and the current stops there. I’ll bring it back round to light it again.",
@@ -374,18 +389,25 @@ class Example:
         self.index = index
         self.level = level
         self.counting = CountingGuide() if index == CARGO_COUNT else None
+        self.controls = lesson_zoom.GUIDE
         self.exercises = GATE_STEPS.get(index, ())
         self.first_exercise = int(index in (7, 8, BOOT_CAMP, 38))
         self.program = "Copy"
         self.bits = dict.fromkeys(level.inputs.split(), 0)
         self.alternate = False
+        self.second_open = False
+        self.pier_started = {}
         self.step = 0
         self.can_skip = True
         self.started = None
         self.clocked = False
+        self.step_start = self.stored
+        self.before_tick = None
+        self.before_lamp = None
         self.powered = index not in (7, BOOT_CAMP)
         self.contact = hole(0, 5, 1)
         self.bridge_column = None
+        self.signal_tip = False
 
     @property
     def counting_active(self):
@@ -418,6 +440,67 @@ class Example:
         """Show the row-picking introduction on the opening page of Two keys."""
         return self.index == 8 and self.step == 0
 
+    @property
+    def stored(self):
+        """Read memory in the same high-bit-first order as the board."""
+        return "".join(str(bit) for pin, bit in self.bits.items() if pin.startswith("Q"))
+
+    @property
+    def clock_exercise(self):
+        """The last practice page is free play, with no required clock edge."""
+        return "Q0" in self.bits and self.first_exercise <= self.step < self.last_step and bool(self.exercises)
+
+    @property
+    def step_matched(self):
+        """A hold or flash counts only when the tick began at the intended stored value."""
+        if not self.clock_exercise or not self.clocked or self.before_tick != self.step_start:
+            return False
+        pattern, _ = self.exercises[self.step - self.first_exercise]
+        return all(self.bits[p] == int(v) for p, v in zip(self.buttons, pattern, strict=True))
+
+    @property
+    def needs_retry(self):
+        """A different starting value can change what the same inputs demonstrate."""
+        return self.clock_exercise and not self.step_matched and self.stored != self.step_start
+
+    def tick_result(self):
+        """Explain the transition that actually happened instead of requesting another Tick."""
+        stored = self.stored
+        name = "Q0" if self.index in aurora_levels.SINGLE_GOALS else "Q"
+        memory = (f"{name} held at {stored}." if stored == self.before_tick
+                  else f"{name} changed from {self.before_tick} to {stored}.")
+        lights = self.result
+        if "L" in lights:
+            lamp = "on" if lights["L"] else "off"
+            action = "stayed" if self.before_lamp == lights["L"] else "turned"
+            return f"{memory} The lamp {action} {lamp}. Choose Next."
+        if self.index == 44:
+            return f"{memory} Q1 took the previous Q0 ({self.before_tick[1]}). Choose Next."
+        if self.index == 45:
+            if not self.bits["A"]:
+                return f"{memory} A was off, so neither XOR flipped its bit. Choose Next."
+            if self.before_tick[1] == "1":
+                return f"{memory} A carry of 1 flipped both bits. Choose Next."
+            return f"{memory} No carry this time. Only Q0 flipped. Choose Next."
+        return f"{memory} The lights show L1={lights['L1']} and L0={lights['L0']}. Choose Next."
+
+    def ready_to_store(self):
+        """After the right switch change, ask for a sample instead of another toggle."""
+        signals = self.result
+        if self.index in aurora_levels.READY_NOTES:
+            return aurora_levels.READY_NOTES[self.index][self.step]
+        if "Q1" not in self.bits:
+            d, q = signals["D0"], self.bits["Q0"]
+            if d == q:
+                return f"D0 and Q0 both show {q}. Press Tick to see Q0 hold its value."
+            return f"D0 is {d}. Q0 still holds {q}. Press Tick to store {d} in Q0."
+        if self.index == 44 and self.step == 1:
+            return "D1 takes the old Q0. Press Tick and watch the light move from L0 to L1."
+        pair = f'{signals["D1"]}{signals["D0"]}'
+        if pair == self.stored:
+            return f"D and Q both show {pair}. Press Tick to see both bits hold."
+        return f"Q holds {self.stored}. D1 and D0 show {pair}. Press Tick to store both bits together."
+
     def go_to(self, step):
         """Restore the starting state for the selected page so it can be replayed."""
         if not 0 <= step <= self.last_step:
@@ -426,14 +509,16 @@ class Example:
             self.can_skip = False
         self.step = step
         self.started = None
+        self.signal_tip = False
         if not self.exercises:
             self.alternate = step > 0
+            self.second_open = False
             self.bridge_column = self.contact[2] if self.index == 0 and self.alternate else None
             return
         self.powered = self.index not in (7, BOOT_CAMP) or step > 0
         if self.level.programmable:
             self.program = "Invert" if step else "Copy"
-        self.alternate = self.index == 26 and step == self.last_step
+        self.alternate = self.index in (26, 29) and step == self.last_step
         self.bits = dict.fromkeys(self.bits, 0)
         completed = max(0, step - self.first_exercise)
         for pattern, _ in self.exercises[:completed]:
@@ -441,36 +526,166 @@ class Example:
             if "Q0" in self.bits:
                 self.tick()
         self.clocked = False
+        self.step_start = self.stored
 
     def coach(self, opening):
         """Explain the current page and help a player who tries inputs out of order."""
-        if not self.exercises:
-            return PASSIVE_RESULTS[self.index] if self.step else opening
-        if self.table_practice:
-            return "One pair per row. I pick one, check L, then try the next."
-        if self.level.programmable and self.step == 0:
-            return "Please leave A off while I change programs. I need the sign to take its cue at 0."
-        if self.index == BOOT_CAMP and self.step == 0:
-            if self.powered:
-                return "I have power. Now A can give its own cue at D2. Please follow that cue to D4."
-            return "First my power leads, please. Connect 5V (V) to + and GND (G) to −."
-        if not self.powered:
-            return "I need both rails first. Click Connect rails to feed 5 V to VCC and connect GND."
-        if self.index == 7 and self.step == 0:
-            return "My rails are connected. A’s at 0. Which gold path reaches the LED?"
-        if self.index == 26:
+        if self.index == 0 and self.bridge_column is not None and self.contact[2] != self.bridge_column:
+            return f"Only column {self.bridge_column + 1} has a jumper. Try a hole there to trace all ten contacts."
+        if self.index == 4:
+            if self.alternate and self.second_open:
+                return "Both paths are open. Close either switch to light just its buoy."
             if self.alternate:
-                return "Floating. What if I reconnect the lead? See if A sets the voltage again."
+                return "A2 still lights the green buoy. Its own path brings current back through K2. Try switch 2."
+            if self.second_open:
+                return "A1 still lights the red buoy. Its return at K1 works even with the green branch open."
+            if self.step:
+                return "Both buoys have a path. The switches are just for practice. Build two separate paths on the board."
+        if not self.exercises:
+            return PASSIVE_RESULTS[self.index] if self.alternate else opening
+        if self.table_practice:
+            return "Pick a row or press 1 for A and 2 for B. Can you close both switches and open the lock?"
+        if self.index == BOOT_CAMP and not self.powered:
+            return "Press Enter to connect 5V (V) to + and GND (G) to −."
+        if self.level.programmable and self.program != "Invert":
+            if self.program == "Always on":
+                return "Always on ignores A. Press P for Copy or choose Invert."
+            return f"Copy sends A’s {self.bits['A']} straight to the sign. Press P to try Invert with the same input."
+        if self.index in COVE and self.next_input is None:
+            return nano_result(self.index, self.bits)
+        if self.index == 7:
+            if not self.powered:
+                return "Power is connected. Click Enable to wire N− to blue −. Watch the gate light up green."
+            if self.step == 0 or self.step == 1 and self.bits["A"]:
+                return "Try A both ways. The lamp changes, but the gate stays green while it’s enabled."
+        if self.index == 28 and self.next_input is None:
+            one = self.bits["A"] != self.bits["B"]
+            if self.bits["C"]:
+                return f"XOR sends {int(one)}. The crew sends 1 to OR, so the ticket is valid either way. Try C again."
+            if one:
+                return "XOR sees exactly one rider. Its 1 passes through OR even with the crew switch off."
+            return "XOR sees equal inputs and sends 0. OR also gets 0 from C. Turn on C to override."
+        if self.index == 29:
+            if self.alternate:
+                return "N1 has no signal. NOT is green because it’s enabled. Press J to reconnect the missing wire."
+            if self.next_input is None:
+                if self.result["L"]:
+                    return "NAND sends 1 to both the warning and N1. NOT flips it to 0. The green lamp is off."
+                return "NAND sends 0 to N1. NOT flips that to 1 and lights the dock. Lift the wire with J to compare."
+        if self.index == 30 and self.next_input is None:
+            if self.bits["A"] or self.bits["B"]:
+                return "A single running motor makes NOR send 0. Even with C on, AND can’t light the post."
+            if self.bits["C"]:
+                return "Both motors are off, so NOR sends 1. The lookout confirms with C. AND now has two ones."
+            return "NOR sends 1 for quiet water. AND still needs the lookout. Press 3 for C."
+        if self.index == 31:
+            if not self.powered:
+                return "The first gate still drives the boat. Press E to reconnect the second gate’s EN to blue −."
             if self.step == self.last_step:
-                return "I got 0 V when I let go. Disconnect the lead. What reading do I get from a floating pin?"
+                return "Try disabling the second gate with E. Change A and see which lamp still responds."
+            if self.next_input is None:
+                return ("Both gates are green. A sends 1, the boat gets 0 and the dock gets 1. Choose Next."
+                        if self.bits["A"] else "The boat gets 1. The dock gets 0, the same as A. Choose Next.")
+        if self.index == 14:
+            if not self.powered:
+                return "N has no signal. The upper AND and OR both need that missing bit. Press E to reconnect EN."
+            if self.next_input is None:
+                choice = "B" if self.bits["C"] else "A"
+                other = "A" if choice == "B" else "B"
+                return (f"C selects {choice}. The sign follows {choice} = {self.bits[choice]}. "
+                        f"Try changing {other} while C stays still.")
+        if self.index == 37 and self.next_input is None:
+            return ("No votes yet. Try one bird, then any other.",
+                    "One wing up. Choose any other bird to reach two votes.",
+                    "Two wings up. Try swapping one yes vote for a different one.",
+                    "All three agree. Put one wing down. Two votes are still enough.")[sum(self.bits.values())]
+        if self.index in DUAL_LAMPS:
+            if not self.powered:
+                direct = "A still drives L1." if self.index == 35 else "L1 still gets A and B."
+                return f"{direct} L0 has no signal. Try changing A, then press E to reconnect EN."
+            if self.next_input is None:
+                if self.index == 35:
+                    if self.bits["A"]:
+                        return "Green L1 gets 1. The enabled NOT stays green and sends 0 to red L0. Try E."
+                    return "A sends 0 to L1. NOT flips it to 1 for L0. Press 1 to trade places again."
+                if self.index == CARGO_COUNT:
+                    count = sum(self.bits.values())
+                    return ("The pallet is empty. Try either button to load a crate.",
+                            "One crate. XOR sends 1 to the ones light L0. Add the other crate to make a pair.",
+                            "One pair. AND lights L1 while XOR clears L0. Read the two bits as 10.")[count]
+                if not self.bits["A"]:
+                    return "B picks a dock, but the call is off. Press 1 to send a call along both paths."
+                if self.bits["B"]:
+                    return "B sends the call to L1. NOT blocks L0 with a 0. Press E to open only the lower path."
+                return "The call reaches both gates. B is low, so NOT gives only the lower AND permission."
+        if self.index == 12:
+            if not self.powered:
+                return "OR can still hear the calls. AND has no weather signal. Press E to reconnect N− to blue −."
+            if self.next_input is None:
+                if self.bits["C"]:
+                    return "NOT stays green. A storm makes it send 0 to AND. Even two calls can’t launch the boat."
+                if self.bits["A"] or self.bits["B"]:
+                    return "NOT gives the all-clear. A call and safe water make AND send 1. Try C to block the launch."
+                return "Clear weather alone won’t launch the boat. Press 1 or 2 to send a call."
+        if self.index in INVERTER_PAIRS:
+            if not self.powered:
+                if self.index == 33:
+                    return "N is floating. AND needs a signal from NOT. Press E to reconnect N− to blue −."
+                return "The first chip still works. NOT sends no signal. Press E to reconnect N− to blue −."
+            if self.next_input is None:
+                if self.index == 33:
+                    if self.bits["B"]:
+                        return "High tide. NOT is green and sends 0 to AND. Press E to see what an open input does."
+                    return "B is low, so NOT sends 1. Try A both ways and watch the lock."
+                if not self.result["L"]:
+                    return "Green means enabled. NOT is sending 0. Press E to compare that with no signal."
+                return "The first chip sends 0. NOT flips it to 1 and lights L. Try the other inputs too."
+        if self.index == 26:
+            if self.signal_tip:
+                action = "Release A" if self.bits["A"] else "Hold A"
+                return f"Choose {action} below. On the board, a plain click picks up the part. Shift-click locks it."
+            if self.alternate:
+                return "The question mark means the input is floating. Press J to reconnect it. Does the lamp follow A?"
+            if self.step == self.last_step:
+                return "Try 1 to switch between 0 V and 5 V. Press J to lift the wire and compare with a floating pin."
+            if self.next_input is None:
+                if self.bits["A"]:
+                    return "A is held at 5 V. Follow the path through the resistor to ground. Choose Next to try releasing A."
+                return "The lamp is dark, but the wire still carries a known 0 V. Choose Next to try an open wire."
         if self.step == self.last_step:
+            if self.index in aurora_levels.STEPS:
+                return aurora_levels.free_practice(self.index, self.bits, self.result)
             if self.index == 8:
                 return "I’ll hold A and B with Shift-click. Do I see the same result in Truth table / live test?"
+            if self.index == 9:
+                return "Try any two callers. OR keeps the rescue light on. Now try C on its own."
+            if self.index == 10:
+                return "Try any two flags. Compare this light with the lifeboat. What if you raise the third flag?"
             return "Try any combination, or take it to the board."
+        if self.step_matched:
+            return self.tick_result()
+        if self.needs_retry:
+            name = "Q0" if self.index in aurora_levels.SINGLE_GOALS else "Q"
+            return f"{name} is {self.stored}. Choose Retry step to start from {self.step_start} again. Your board stays as it was."
         exercise = self.step - self.first_exercise
+        if self.index == 50 and exercise == 0:
+            return aurora_levels.guide_trial(50, exercise, self.bits)[1]
         target, text = self.exercises[exercise]
         previous = self.exercises[exercise - 1][0] if exercise else "0" * len(target)
         actual = "".join(str(self.bits[pin]) for pin in self.buttons)
+        if self.index in aurora_levels.SINGLE_GOALS:
+            if self.index == 48 and not self.step and self.bits["B"]:
+                return "B clears the SOS even when A calls. Set A on and B off before you press Tick."
+            if self.clocked:
+                pin, action = self.next_input
+                if pin == "Tick":
+                    return f"Q0 is back at {self.stored}. Press Tick again with the same inputs to see it hold."
+                change = "held at" if self.before_tick == self.stored else "returned to"
+                return f"Q0 {change} {self.stored}. {action} first, then compare the pictures before ticking again."
+            if actual == target:
+                return self.ready_to_store()
+        if self.clock_exercise and actual == target and target != previous:
+            return self.ready_to_store()
         if actual not in (previous, target):
             # The scripted line can assume that the previous switch is still on.
             settings = ", ".join(f"{p}={v}" for p, v in zip(self.buttons, target, strict=True))
@@ -483,10 +698,10 @@ class Example:
     def next_input(self):
         """Highlight an input or clock control for the current page."""
         exercise = self.step - self.first_exercise
+        if self.step_matched or self.needs_retry:
+            return
         if self.powered and not self.alternate and 0 <= exercise < len(self.exercises):
-            action = input_action(self.bits, self.exercises[exercise][0])
-            if action and (action[0] != "Tick" or not self.clocked):
-                return action
+            return input_action(self.bits, self.exercises[exercise][0])
 
     @property
     def clock_step(self):
@@ -498,17 +713,44 @@ class Example:
         """Describe the remaining input adjustment, or return an empty prompt."""
         if self.table_practice:
             return "Read a truth table"
-        if self.level.programmable and self.step == 0:
-            return "Load a program"
+        if self.level.programmable and (self.step == 0 or self.program != "Invert"):
+            return "Compare programs"
         if self.index == BOOT_CAMP and self.step == 0:
             return "The Nano is powered" if self.powered else "Power the Nano"
+        if self.index in COVE and self.next_input is None:
+            return "Follow the signal"
+        if self.index == 31 and not self.powered:
+            return "Enable second NOT"
+        if self.index == 37 and self.next_input is None:
+            return "Count the votes"
+        if self.index in (*INVERTER_PAIRS, *DUAL_LAMPS, 12, 14):
+            if not self.powered:
+                return "Enable NOT"
+            if self.next_input is None:
+                return "Follow the bits"
+        if self.index == 31 and self.step < self.last_step and not self.next_input:
+            return "Two flips"
         if not self.powered:
-            return "Connect power"
-        if self.index == 26 and self.alternate:
-            return "Reconnect lead"
-        if action := self.next_input:
-            if self.index == 26:
+            return "Enable the gate"
+        if self.index == 26:
+            if self.signal_tip:
+                return "Try the gold outline"
+            if self.alternate:
+                return "Reconnect lead"
+            if self.step == self.last_step:
+                return "Try an open wire"
+            if self.next_input:
                 return "Release button A" if self.bits["A"] else "Hold button A"
+            return "A sends 5 V" if self.bits["A"] else "A sends 0 V"
+        if self.index == 29 and self.alternate:
+            return "Repair the link"
+        if self.index in (28, 29, 30) and self.next_input is None:
+            return "Follow the signal"
+        if self.step_matched:
+            return "Step complete"
+        if self.needs_retry:
+            return "Retry this step"
+        if action := self.next_input:
             return action[1]
         return ""
 
@@ -525,16 +767,41 @@ class Example:
     @property
     def result(self):
         """Look up the output bits for the current inputs and stored state."""
-        if self.index == BOOT_CAMP and not self.powered:
+        if self.index == 26 and self.alternate:
             return {"L": None}
+        if self.index in (7, BOOT_CAMP, 12, 14, *INVERTER_PAIRS) and not self.powered:
+            return {"L": None}
+        if self.index == 31 and not self.powered:
+            return {"L": 1 - self.bits["A"], "L1": None}
         if self.level.programmable:
             return {"L": programmed_output(self.program, self.bits["A"])}
         index = int("".join(map(str, self.bits.values())), 2)
-        return dict(zip(self.level.outputs, map(int, self.level.table[index]), strict=True))
+        result = dict(zip(self.level.outputs, map(int, self.level.table[index]), strict=True))
+        if self.index == 29 and self.alternate:
+            result["L1"] = None
+        if self.index in (35, 36) and not self.powered:
+            result["L0"] = None
+        return result
+
+    def toggle_path(self, index):
+        """Open only the selected branch of the practice circuit."""
+        if index == 0:
+            self.toggle()
+        else:
+            self.second_open = not self.second_open
+            self.started = None
+
+    def lamp_frame(self, pin, active, now):
+        """React once when this path lights, even if the other switch keeps changing."""
+        if not active or now is None:
+            self.pier_started.pop(pin, None)
+            return 0
+        return capture_frame(now - self.pier_started.setdefault(pin, now))
 
     def toggle(self, name=None):
         """Change an input or toggle the practice circuit's alternate connection."""
         self.started = None
+        self.signal_tip = False
         self.clocked = False
         if name is None:
             self.alternate = not self.alternate
@@ -545,6 +812,8 @@ class Example:
         """Practice holding or releasing A with the same gesture as the breadboard."""
         if pg.key.get_mods() & pg.KMOD_SHIFT:
             self.toggle("A")
+        else:
+            self.signal_tip = True
 
     def set_inputs(self, values):
         """Apply a truth table row together without turning the lesson page."""
@@ -558,7 +827,7 @@ class Example:
         self.started = None
 
     def toggle_power(self):
-        """Connect or remove both supply leads in the inverter demonstration."""
+        """Connect or remove the active-low enable lead on the powered inverter."""
         self.powered = not self.powered
         self.started = None
 
@@ -566,14 +835,122 @@ class Example:
         """Capture each D value in its Q bit while keeping the current page open."""
         self.started = None
         self.clocked = True
-        next_bits = {"Q" + p[1:]: v for p, v in self.result.items() if p.startswith("D")}
+        signals = self.result
+        self.before_tick = self.stored
+        self.before_lamp = signals.get("L")
+        next_bits = {"Q" + p[1:]: v for p, v in signals.items() if p.startswith("D")}
         self.bits.update(next_bits)
 
 
-def skip_button(c, back):
+def lesson_key(game, key, index, repeat):
+    """Operate the current page even when Enter and the next input share a frame."""
+    c, demo, n = game.c, game.example, game.number
+    counting = demo.counting
+    nav = demo.controls
+    if not repeat and key == pg.K_z:
+        lesson_zoom.toggle(c, demo)
+    elif not repeat and key in (pg.K_RETURN, pg.K_KP_ENTER):
+        c.press(lesson_zoom.point(demo, NANO_SUPPLY.center)
+                if n == BOOT_CAMP and not demo.powered else nav.next.center)
+        game.lesson_next()
+    elif not repeat and key == pg.K_BACKSPACE:
+        if demo.step:
+            c.press(nav.back.center)
+            game.lesson_step(demo.step - 1)
+        elif counting and (counting.complete or counting.page):
+            c.press(nav.back.center)
+            game.review_counting()
+    elif n <= 6:
+        pier_practice.key(c, demo, key, index, repeat)
+    elif repeat:
+        return
+    elif key == pg.K_d and demo.bits:
+        c.press(nav.sheet.center)
+        game.datasheet()
+    elif demo.counting_active:
+        if counting.practicing and not counting.solved and key in (pg.K_LEFT, pg.K_RIGHT):
+            box, weight = (TWOS_BIT, 2) if key == pg.K_LEFT else (ONES_BIT, 1)
+            c.press(lesson_zoom.point(demo, box.center))
+            counting.flip(weight)
+    elif key == pg.K_r and demo.clock_exercise:
+        c.press(nav.retry.center)
+        game.lesson_step(demo.step)
+    elif key == pg.K_p and demo.level.programmable:
+        following = (MCU_PROGRAMS.index(demo.program) + 1) % len(MCU_PROGRAMS)
+        c.press(lesson_zoom.point(demo, PROGRAM_BUTTONS[following].center))
+        demo.set_program(MCU_PROGRAMS[following])
+    elif key == pg.K_e and n in ENABLE_CONTROLS:
+        c.press(lesson_zoom.point(demo, ENABLE_CONTROLS[n].center))
+        demo.toggle_power()
+    elif key == pg.K_j and n in (26, 29):
+        c.press(lesson_zoom.point(demo, (SIGNAL_LEAD if n == 26 else MOORING_JUMPER).center))
+        demo.toggle()
+    elif key == pg.K_t and "Q0" in demo.bits:
+        c.press(lesson_zoom.point(demo, practice_button(demo.buttons, "Tick").center))
+        demo.tick()
+    elif index is not None and index < len(demo.buttons):
+        if n == BOOT_CAMP and not demo.powered:
+            return
+        pin = demo.buttons[index]
+        if demo.table_practice:
+            control = PRACTICE_KEYS[index]
+        elif n in (7, 26):
+            control = NOT_INPUT if n == 7 else SIGNAL_LATCH
+        else:
+            control = practice_button(demo.buttons, pin)
+        c.press(lesson_zoom.point(demo, control.center))
+        demo.toggle(pin)
+    elif n in (7, 8) and demo.powered:
+        arrows = (pg.K_UP, pg.K_DOWN) if demo.table_practice else (pg.K_LEFT, pg.K_RIGHT)
+        if key in arrows:
+            count = len(demo.level.table)
+            current = int("".join(str(demo.bits[pin]) for pin in demo.buttons), 2)
+            row = (current + (1 if key == arrows[1] else -1)) % count
+            rect = PRACTICE_ROWS[row] if demo.table_practice else gate_row_rect(count, row)
+            c.press(lesson_zoom.point(demo, rect.center))
+            demo.set_inputs(map(int, format(row, f"0{len(demo.buttons)}b")))
+
+
+def lesson_shortcuts(c, demo):
+    """Use the same navigation strip for the guide, the test benches and the adder."""
+    if demo.index <= 6:
+        pier_practice.shortcuts(c, demo)
+        return
+    options = []
+    counting = demo.counting
+    back = demo.step or counting and (counting.page or counting.complete)
+    action = "Build" if demo.step == demo.last_step else "Next"
+    if demo.counting_active:
+        if counting.practicing:
+            action = "Adder" if counting.solved else "Check"
+        elif counting.page < counting.total - 2:
+            action = "Add"
+    elif demo.index == BOOT_CAMP and not demo.powered:
+        action = "Power"
+    elif demo.index == 26:
+        options.append(("SHIFT", "+ Click A"))
+    elif demo.index in (7, 8) and demo.powered:
+        options.append(("UP DOWN" if demo.table_practice else "LEFT RIGHT", "Row"))
+    elif demo.clock_exercise and not demo.step_matched:
+        action = "Skip step"
+    large = demo.controls is lesson_zoom.LARGE
+    options.append(("BACKSPACE", "Back") if back else ("ESC", "Zoom out" if large else "Exit"))
+    options.append(("ENTER", action))
+    if large:
+        lesson_zoom.shortcuts(c, demo, options)
+    elif demo.index == 7:
+        # The inverter's two truth rows occupy the usual strip.
+        pier_practice.key_strip(c, options, 334, 610)
+    else:
+        pier_practice.key_strip(c, options)
+
+
+def skip_button(c, back, rect):
     """Draw the compact lesson bypass with a small pixel expression."""
+    if rect == lesson_zoom.LARGE.skip:
+        c.button(rect, "Skip lesson", back, picture="speed")
+        return
     # A pixel face avoids missing emoji glyphs in SDL's platform fonts.
-    rect = LESSON_SKIP
     c.button(rect, "", back)
     x, y = c.button_face(rect).center
     center(c, "I already know this", (x - 13, y), 15)
@@ -588,26 +965,44 @@ def skip_button(c, back):
     c.box((x + 3, y + 5, 2, 2), INK)
 
 
-def lesson_dialogue(c, heading, prompt, progress):
+def lesson_dialogue(c, heading, prompt, progress, step, total, *, matched=False, large=False):
     """Float the guide's instruction above the diagram without covering its controls."""
-    bubble = pg.Rect(559, 204, 578, 96)
+    bubble = pg.Rect(62, 7, 1156, 80) if large else pg.Rect(559, 204, 578, 96)
     for extra, ink in ((4, DEEP), (2, "#d6934c"), (0, "#fff8df")):
         pg.draw.rect(c.screen, ink, bubble.inflate(2 * extra, 2 * extra), border_radius=9)
-        tail = [(563, 242 - extra), (538 - extra, 261), (563, 267 + extra)]
-        pg.draw.polygon(c.screen, ink, tail)
-    c.box((579, 219, 25, 25), "#885328")
-    c.box((579, 217, 25, 25), GOLD)
-    c.box((590, 222, 4, 9), INK)
-    c.box((590, 233, 4, 4), INK)
-    c.text(heading, 618, 220, 18, INK, True)
-    center(c, progress, (1047, 229), 16, "#704624")
-    wrap(c, prompt, (579, 251, 537, 45), 17, INK, 3)
+        if not large:
+            tail = [(563, 242 - extra), (538 - extra, 261), (563, 267 + extra)]
+            pg.draw.polygon(c.screen, ink, tail)
+    x, y = (78, 13) if large else (579, 217)
+    c.box((x, y + 2, 25, 25), "#885328")
+    c.box((x, y, 25, 25), MINT if matched else GOLD)
+    if matched:
+        pg.draw.lines(c.screen, INK, False, ((x + 5, y + 12), (x + 10, y + 17), (x + 20, y + 7)), 4)
+    else:
+        c.box((x + 11, y + 5, 4, 9), INK)
+        c.box((x + 11, y + 16, 4, 4), INK)
+    c.text(heading, x + 39, y + 3, 21 if large else 18, INK, True)
+    rail = 904 if large else 1047
+    center(c, progress, (rail, y + (9 if large else 12)), 18 if large else 16, "#704624")
+    # Keep this rail entirely inside the step label's column.
+    count = min(total, step + 1)
+    filled = c.menu.slide(c, "lesson progress", count / total) * total
+    span = 98 // total
+    for i in range(total):
+        box = pg.Rect(rail - total * span // 2 + i * span, y + (23 if large else 26), span - 3, 4)
+        c.box(box, "#dfcfac")
+        box.w = round(box.w * max(0, min(1, filled - i)))
+        c.box(box, "#147566" if matched or i < step else "#cb7534")
+    if large:
+        wrap(c, prompt, (78, 40, 916, 46), 21, INK, 2)
+    else:
+        wrap(c, prompt, (579, 251, 537, 45), 17, INK, 3)
 
 
-def draw_lesson(game):
-    """Present the illustrated concept and controls for the current experiment."""
+def guide_intro(game):
+    """Put the guide's explanation alongside the standard size diagram."""
     c, n, demo = game.c, game.number, game.example
-    title, words, prompt = topic(n)
+    title, words, _ = topic(n)
     if demo.counting_active:
         title, words = COUNTING_TITLE, COUNTING_INTRO
     coast = game.coast
@@ -619,55 +1014,87 @@ def draw_lesson(game):
         else f"Tutorial    /    {game.level.title}"
     )
     c.text(label, 487, 108, 17, FOAM)
-    c.text("No star cost", 1017, 108, 16, SUN)
+    c.text("No star cost", 839, 108, 16, SUN)
     c.text(title, 142, 161, 23, SUN, True)
     pennant(c, coast, 1136, 171)
     dock_view(c, coast, (142, 201, 385, 181), game.now)
     game.portrait(334, 369)
     wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
-    if demo.bits:
-        c.button((559, 621, 198, 49), "Mini datasheet", game.datasheet, FOAM, INK)
-    if demo.counting_active:
-        counting = demo.counting
-        lesson_dialogue(c, counting.heading, counting.prompt, counting.progress)
-        draw_counting(c, counting)
-        if counting.can_skip:
-            skip_button(c, game.back)
-        if counting.page:
-            c.button(LESSON_BACK, "<   Back", game.review_counting)
-        c.button(LESSON_NEXT, counting.next_label, game.advance_counting, MINT, INK)
-        return
-    c.box((559, 308, 578, 307 if n == 7 else 269), DEEP, EDGE)
-    lesson_dialogue(
-        c, demo.next_setting() or "Try it", demo.coach(prompt),
-        f"Step {demo.step + 1} of {demo.last_step + 1}",
-    )
+
+
+def experiment(game):
+    """The regular and enlarged views share a single set of live components."""
+    c, n, demo = game.c, game.number, game.example
     if demo.started is None:
         demo.started = game.now
     elapsed = game.now - demo.started
     phase = (elapsed / 2.6) % 1
     if demo.bits:
-        age = elapsed if demo.clocked and not c.reduced_motion else None
+        age = elapsed if not c.reduced_motion else None
         if demo.table_practice:
-            draw_and_practice(game, phase)
+            draw_and_practice(game, phase, age)
         else:
-            digital_demo(c, demo, n, phase, tick_age=age)
+            digital_demo(c, demo, n, phase, age=age)
         if "Q0" not in demo.bits:
             legend_y = 603 if n == 7 else 555
             center(c, "1  High · 5 V", (665, legend_y), 15, YELLOW)
             center(c, "0  Low · 0 V", (848, legend_y), 15, MUTED)
             center(c, "?  Floating", (1031, legend_y), 15, MUTED)
     else:
-        passive_demo(c, demo, n, phase)
+        passive_demo(c, demo, n, phase, None if c.reduced_motion else game.now)
+
+
+def draw_lesson(game):
+    """Present the illustration, prompt and controls for the current experiment."""
+    c, n, demo = game.c, game.number, game.example
+    nav = demo.controls
+    large = nav is lesson_zoom.LARGE
+    c.board_buttons = True
+    if large:
+        c.box((48, 0, 1184, 784), DEEP)
+    else:
+        guide_intro(game)
+    lesson_shortcuts(c, demo)
+    if demo.bits:
+        c.button(nav.sheet, "Mini datasheet  [D]", game.datasheet, FOAM, INK, picture="book")
+    if demo.counting_active:
+        counting = demo.counting
+        lesson_dialogue(c, counting.heading, counting.prompt, counting.progress,
+                        counting.page, counting.total, matched=counting.solved, large=large)
+        lesson_zoom.button(c, demo)
+        with lesson_zoom.circuit(c, demo):
+            draw_counting(c, counting, demo.level)
+        if counting.can_skip:
+            skip_button(c, game.back, nav.skip)
+        if counting.page:
+            c.button(nav.back, "< Back", game.review_counting, picture="back")
+        c.button(nav.next, counting.next_label, game.advance_counting, MINT, INK)
+        return
+    total = demo.last_step if "Q0" in demo.bits else demo.last_step + 1
+    progress = "Free play" if demo.step >= total else f"Step {demo.step + 1} of {total}"
+    lesson_dialogue(c, demo.next_setting() or "Try it", demo.coach(topic(n)[2]), progress, demo.step, total,
+                    matched=demo.step_matched, large=large)
+    lesson_zoom.button(c, demo)
+    with lesson_zoom.circuit(c, demo) as area:
+        c.box(area, DEEP, EDGE)
+        experiment(game)
     if demo.can_skip and demo.counting is None:
-        skip_button(c, game.back)
+        skip_button(c, game.back, nav.skip)
+    elif demo.clock_exercise:
+        c.button(nav.skip, "Exit practice", game.back)
+    if demo.clock_exercise:
+        c.button(nav.retry, "Retry step  [R]", partial(game.lesson_step, demo.step),
+                 GOLD if demo.needs_retry else TILE, INK if demo.needs_retry else WHITE, picture="replay")
+        prompt_ring(c, demo, nav.retry, demo.needs_retry, GOLD)
     if demo.step:
-        c.button(LESSON_BACK, "<   Back", partial(game.lesson_step, demo.step - 1))
+        c.button(nav.back, "< Back", partial(game.lesson_step, demo.step - 1), picture="back")
     elif demo.counting:
-        c.button(LESSON_BACK, "<   Back", game.review_counting)
+        c.button(nav.back, "< Back", game.review_counting, picture="back")
     label = "Go to board   >" if demo.step == demo.last_step else "Next   >"
-    if n != BOOT_CAMP or demo.powered:
-        c.button(LESSON_NEXT, label, game.lesson_next, MINT, INK)
+    if demo.clock_exercise and not demo.step_matched:
+        c.button(nav.next, "Skip step   >", game.lesson_next)
+    elif n != BOOT_CAMP or demo.powered:
+        c.button(nav.next, label, game.lesson_next, MINT, INK)
 
 
 def resistor(x, y, vertical=False):
@@ -688,52 +1115,58 @@ def current_path(c, points, phase, active=True, *, arrow=None, resistors=()):
         pulse(c.screen, points, phase, steady=c.reduced_motion, resistors=resistors)
 
 
-def draw_loop(c, n, alt, phase):
+def draw_loop(c, demo, n, alt, phase, now):
     """Lay out the supply, return and component branches for a circuit example."""
     center(c, "+", (623, 409), 25, SUN)
     center(c, "−", (1076, 409), 25, FOAM)
     if n == 6:
-        parallel_resistors(c, alt, phase)
+        parallel_resistors(c, demo, alt, phase)
         return
     # A single pulse splits at the fork. Only conducting branches carry it to the return.
     parallel = n == 4
-    active = n in (2, 4) or not alt
+    active = n == 2 or not alt or (n == 4 and not demo.second_open)
     current_path(c, [(642, 409), (689, 409)], phase / 0.10, active)
     current_path(c, [(1011, 409), (1058, 409)], (phase - 0.90) / 0.10, active)
     for lane in (381, 450) if parallel else (409,):
-        draw_branch(c, n, alt, lane, phase)
+        draw_branch(c, demo, n, alt, lane, phase, now)
     if parallel:
         for x in (689, 1011):
             pg.draw.circle(c.screen, SUN, (x, 409), 5)
 
 
-def parallel_resistors(c, parallel, phase):
+def parallel_resistors(c, demo, parallel, phase):
     """Rejoin the resistor paths before lighting their shared LED."""
     fork, merge = (695, 409), (914, 409)
     current_path(c, [(642, 409), fork], phase / 0.12)
-    for y in (372, 446) if parallel else (409,):
+    spread = round(37 * pier_practice.position(c, demo, "fork", parallel, .32))
+    lanes = (409 - spread, 409 + spread) if parallel else (409 - spread,)
+    for index, y in enumerate(lanes):
         zigzag = resistor(805, y)
         path = [fork, (fork[0], y), *zigzag, (merge[0], y), merge]
         current_path(
             c, path, (phase - 0.12) / 0.58, arrow=path[-3:-1], resistors=((2, 10),)
         )
-        center(c, "680 Ω", (805, y - 24), 16)
+        # Heat rises from below each symbol. Reveal the second value in
+        # the gap once it clears both the upper branch and its sparks.
+        if not index or spread >= 33:
+            center(c, "680 Ω", (805, y - 24), 16)
     if parallel:
         for node in (fork, merge):
             pg.draw.circle(c.screen, SUN, node, 5)
     progress = (phase - 0.70) / 0.30
     end = (1058, 409)
     pg.draw.line(c.screen, FOAM, merge, end, 3)
-    lamp(c, 982, 409, c.reduced_motion or progress >= 0.46, 0.46 <= progress < 0.65)
+    signal_lamp(c, demo, 982, 409, c.reduced_motion or progress >= 0.46, 0.46 <= progress < 0.65,
+                "A", paths=(True, parallel))
     center(c, "LED", (982, 373), 15, FOAM)
     path = ((1010, 409), end) if c.reduced_motion else (merge, end)
     pulse(c.screen, path, progress, steady=c.reduced_motion)
 
 
-def draw_branch(c, n, alt, lane, phase):
+def draw_branch(c, demo, n, alt, lane, phase, now):
     """Show how the selected switch configuration affects one LED path."""
-    switched = n == 3 or (n == 4 and lane == 381)
-    on = not (alt and (n == 1 or switched))
+    switched = n in PIER_SWITCHES
+    on = not demo.second_open if lane == 450 else not (alt and (n == 1 or switched))
     points = [(689, 409)]
     spans = []
 
@@ -761,14 +1194,14 @@ def draw_branch(c, n, alt, lane, phase):
     points.append((1011, 409))
     current_path(c, points, (phase - 0.10) / 0.80, on, arrow=((968, lane), (1008, lane)), resistors=spans)
     if switched:
-        if not on:
-            c.box((717, lane - 3, 82, 7), DEEP)
-            pg.draw.line(c.screen, SUN, (717, lane), (799, lane - 32), 4)
-        for x in (717, 799):
-            pg.draw.circle(c.screen, FOAM, (x, lane), 6)
-    lamp(c, 905 if n == 1 else 939, lane, on, 0.70 <= phase < 0.82, dim=n == 2 and alt)
+        pier_practice.lever(c, demo, lane, not on)
+    pin = "A1" if lane == 381 else "A2" if lane == 450 else "A"
+    frame = demo.lamp_frame(pin, on and (n != 2 or alt), now)
+    signal_lamp(c, demo, 905 if n == 1 else 939, lane, on, 0.70 <= phase < 0.82, pin,
+                dim=n == 2 and alt, frame=frame)
     if n == 4:
-        center(c, "1" if lane == 381 else "2", (939, lane), 15, INK if on else WHITE)
+        center(c, pin, (897, lane - 18), 15, SUN if on else WHITE)
+        center(c, "K" + pin[-1], (982, lane - 18), 15, FOAM)
 
 
 def strip_demo(c, demo, phase):
@@ -785,13 +1218,8 @@ def strip_demo(c, demo, phase):
     else:
         note = "The center gap keeps A–E separate from F–J."
     wrap(c, note, (592, 407, 204, 80), 16, WHITE, 4)
-    c.button(
-        (592, 496, 183, 44), "Remove bridge" if demo.alternate else "Bridge gap", demo.bridge_gap, MINT, INK
-    )
-
-    def point(column, r):
-        """Map a demonstration socket to the miniature board, including the center gap."""
-        return 860 + (column - 2) * 35, 342 + r * 19 + (27 if r >= 5 else 0)
+    c.button(pier_practice.ACTION, "Remove bridge" if demo.alternate else "Bridge gap", demo.bridge_gap, MINT, INK)
+    point = pier_practice.point
 
     pg.draw.rect(c.screen, "#b7b4a9", (815, 314, 294, 244), border_radius=9)
     pg.draw.rect(c.screen, "#eeeae0", (815, 310, 294, 244), border_radius=9)
@@ -803,7 +1231,7 @@ def strip_demo(c, demo, phase):
     pg.draw.line(c.screen, "#78cfb6", start, end, 13)
     for r in range(10):
         center(c, ROWS[r].lower(), (832, point(col, r)[1]), 14, INK)
-    for column in range(2, 9):
+    for column in pier_practice.COLUMNS:
         x = point(column, 0)[0]
         center(c, column + 1, (x, 323), 14, INK, column == col)
         for r in range(10):
@@ -817,16 +1245,8 @@ def strip_demo(c, demo, phase):
             hit = pg.Rect(0, 0, 32, 19)
             hit.center = pos
             c.targets.append((hit, partial(demo.trace_hole, h)))
-    if demo.alternate:
-        a, b = point(demo.bridge_column, 4), point(demo.bridge_column, 5)
-        for width, color in ((8, INK), (4, "#b93923")):
-            pg.draw.line(c.screen, color, a, b, width)
-        for tip in (a, b):
-            pg.draw.circle(c.screen, INK, tip, 6)
-            pg.draw.circle(c.screen, "#e06138", tip, 4)
-    pulse(c.screen, [start, end], phase, CYAN, steady=c.reduced_motion, radius=6)
-    pg.draw.circle(c.screen, "#a5520e", point(col, row), 11, 3)
-    pg.draw.circle(c.screen, GOLD, point(col, row), 9, 2)
+    pier_practice.bridge(c, demo)
+    pier_practice.trace(c, col, row, start, end, phase)
 
 
 @cache
@@ -862,7 +1282,9 @@ def divider_demo(c, demo, phase):
     center(c, "5 V", (632, 343), 16, SUN)
     center(c, "0 V", (632, 475), 16, FOAM)
     center(c, "M", (766, 389), 18, SUN)
-    instrument(c, (834, 351, 265, 116), "M to ground", voltage, f"{voltage:.2f} V", leads_left=True)
+    shown = pier_practice.position(c, demo, "scale", voltage)
+    instrument(c, (834, 351, 265, 116), "M to ground", shown, f"{voltage:.2f} V", leads_left=True)
+    pier_practice.contact_glint(c, demo, hot.inflate(5, 5))
     for start, bends, ink in (
         (tap, [(779, 409), (797, 391), (853, 391)], "#ff7064"),
         (ground, [(779, 475), (827, 427), (853, 427)], "#8595b6"),
@@ -879,19 +1301,22 @@ def divider_demo(c, demo, phase):
     center(c, f"{share} of the supply voltage", (960, 518), 17, FOAM)
 
 
-def passive_demo(c, demo, n, phase):
+def passive_demo(c, demo, n, phase, now):
     """Choose the strip, loop or measurement example for the current lesson."""
     if n == 0:
         strip_demo(c, demo, phase)
         return
     alt = int(demo.alternate)
-    if n in (3, 4):
+    if n in PIER_SWITCHES:
         # Cover both lever positions, including the open tip above the wire.
-        lane = 409 if n == 3 else 381
-        lever = pg.Rect(704, lane - 42, 108, 56)
-        c.targets.append((lever, demo.toggle))
-        pg.draw.rect(c.screen, MINT, lever, 2, border_radius=6)
-        center(c, "Switch open" if alt else "Switch closed", (688, 517), 17, MINT)
+        for j, lever in enumerate(PIER_SWITCHES[n]):
+            opened = demo.second_open if j else alt
+            color = GOLD if opened else MINT
+            c.targets.append((lever, partial(demo.toggle_path, j)))
+            pg.draw.rect(c.screen, color, lever, 2, border_radius=6)
+            center(c, f"[{j + 1}]", (658, lever.centery if n == 4 else 373), 16, color)
+        if n == 3:
+            center(c, "Switch open" if alt else "Switch closed", (688, 517), 17, MINT)
     else:
         changes = {
             1: ("Reverse LED", "Flip back"),
@@ -899,31 +1324,43 @@ def passive_demo(c, demo, n, phase):
             5: ("Try 2,000 ohms", "Try 1,000 ohms"),
             6: ("Add second path", "Use one path"),
         }
-        c.button((592, 496, 183, 44), changes[n][alt], demo.toggle, MINT, INK)
+        c.button(pier_practice.ACTION, changes[n][alt], demo.toggle, MINT, INK)
     if n == 5:
         divider_demo(c, demo, phase)
         return
-    draw_loop(c, n, alt, phase)
+    draw_loop(c, demo, n, alt, phase, now)
+    if n == 4:
+        for x, name, opened in ((708, "Red A1", alt), (983, "Green A2", demo.second_open)):
+            center(c, f"{name}   •   {'OFF' if opened else 'ON'}", (x, 517), 17, FOAM if opened else SUN)
+        return
     if n == 1:
         # The bar marks the cathode. Flip it along with the terminals on the lamp.
         c.targets.append((pg.Rect(835, 357, 140, 103), demo.toggle))
-        for x, pin in zip((853, 957), ("AK", "KA")[alt]):
-            center(c, pin, (x, 382), 18, SUN)
+        # The two pin names pass each other on different arcs above the lamp.
+        pose = pier_practice.position(c, demo, "polarity", alt, .42)
+        arc = round(64 * pose * (1 - pose))
+        travel = round(104 * pose)
+        center(c, "A", (853 + travel, 370 - arc), 18, SUN)
+        center(c, "K", (957 - travel, 370 + arc), 18, FOAM)
         cathode = 905 + (-32 if alt else 32)
         c.box((cathode - 2, 392, 5, 35), SUN)
         center(c, ("Forward", "Reversed")[alt], (905, 455), 16, MUTED)
     if n in (2, 6):
         if n == 2:
             total = 100 + 220 * alt
-            value, limit, unit = 3200 // total, 32, "mA"
-            center(c, f"3.2 V / {total} Ω", (848, 462), 17, SUN)
+            led = next(m for m in demo.level.modules if m.led)
+            drop, value = series_reading(led, total)
+            limit, unit = 1000 * drop / 100, "mA"
+            center(c, f"{drop:g} V / {total} Ω", (848, 462), 17, SUN)
         else:
             value, limit, unit = 680 // (1 + alt), 680, "Ω"
         c.box((799, 490, 303, 56), "#092a31", EDGE)
-        center(c, f"{value} {unit}", (851, 518), 20, MINT)
-        scale_bar(c, (906, 512, 176, 12), value / limit)
+        center(c, f"{round(value, 2):g} {unit}", (851, 518), 19, MINT)
+        scale_bar(c, (906, 512, 176, 12), pier_practice.position(c, demo, "scale", value / limit))
+        if n == 2:
+            pier_practice.contact_glint(c, demo, (821, 397, 63, 24))
         return
-    states = ("Both lamps on", "Only lamp 2 is on") if n == 4 else ("Lamp on", "Lamp off")
+    states = ("Lamp on", "Lamp off")
     center(c, states[alt], (945, 517), 17, FOAM)
 
 
@@ -936,7 +1373,7 @@ def pin_row(module):
         expr = {
             "COPY": "Copies I",
             "MASK": "I AND NOT J",
-            "NOT": f"NOT {terms[0]}",
+            "NOT": f"Flips {terms[0]} when enabled",
         }.get(module.op, f" {module.op} ".join(terms))
         if module.label == "MCU • program":
             expr = "Runs selected program"
@@ -978,28 +1415,56 @@ def pin_voltage(c, top, outputs):
         center(c, bit, (x, y), 14, INK if bit else WHITE)
 
 
-def nano_reference(c, module, values, top):
-    """Show the powered Nano and the real header pins used in this practice circuit."""
-    names = {"V": "Regulated 5 V", "G": "Ground", "I": "Input", "J": "Inhibit", "E": "Output"}
-    board = pg.Rect(98, top + 22, 346, 139)
+def nano_reference(game, module, values, top, program):
+    """Keep the powered example and the real input sources in separate columns."""
+    c = game.c
+    mounted = has_board_view(game, module)
+    if mounted and (setup := practice_setup(game, module)) and setup[0] != game.pin_setting:
+        c.button((381, top - 51, 166, 33), "Copy to practice", partial(game.select_pin_demo, module), SEA)
+    board = pg.Rect(98, top + 24, 258, 104)
     c.screen.blit(nano_image(board.size, True), board)
-    center(c, "Arduino Nano Classic", (board.centerx, top + 7), 16, PRINT, True)
-    c.box((467, top, 244, 23), PRINT)
-    for x, word in ((476, "Nano pin"), (550, "Lesson"), (615, "Reading")):
-        c.text(word, x, top + 3, 14, WHITE)
+    center(c, "Practice Nano", (board.centerx, top + 9), 16, PRINT, True)
+    c.box((368, top, 344, 24), PRINT)
+    page = game.pins["V"][1] + 1 if mounted else None
+    last = f"Board B{page}" if mounted else "Function"
+    for x, word in ((402, "Header"), (464, "Pin"), (538, "Practice"), (651, last)):
+        center(c, word, (x, top + 12), 15, WHITE)
+    names = {"V": "Power", "G": "Ground", "I": "Input", "J": "Inhibit", "E": "Output"}
     for j, pin in enumerate(module.pins):
-        y = top + 23 + j * 22
+        y = top + 24 + j * 23
         bit = values.get(pin)
         color = RUBY if pin == "V" else "#76e9b6" if bit else PRINT
-        location = nano_pad(board, pin)
-        pg.draw.circle(c.screen, PAPER, location, 8)
-        pg.draw.circle(c.screen, color, location, 6)
-        c.box((467, y, 244, 22), TINT)
-        c.text(NANO_NAMES[pin], 476, y + 3, 14, RUBY if pin == "V" else PRINT)
-        c.text(pin, 558, y + 3, 14, PRINT)
-        reading = names[pin] if bit is None else f"{bit}  {'High' if bit else 'Low'}"
-        c.text(reading, 615, y + 3, 14, PRINT)
-    c.text(module_notes(module), 98, board.bottom + 8, 14, PRINT, width=610)
+        x, py = nano_pad(board, pin)
+        pg.draw.circle(c.screen, PAPER, (x, py), 7)
+        pg.draw.circle(c.screen, color, (x, py), 5)
+        alias_y = py + (17 if py < board.centery else -17)
+        c.box((x - 7, alias_y - 9, 14, 18), DEEP)
+        center(c, pin, (x, alias_y), 14, WHITE)
+        c.box((368, y, 344, 23), TINT if j % 2 == 0 else PAPER)
+        center(c, NANO_NAMES[pin], (402, y + 12), 15, RUBY if pin == "V" else PRINT)
+        center(c, pin, (464, y + 12), 15, PRINT)
+        reading = {"V": "5 V", "G": "0 V"}.get(pin, f"{bit}  {'High' if bit else 'Low'}")
+        if pin in ("I", "J"):
+            cell = pg.Rect(494, y + 1, 88, 21)
+            mask = 1 << (len(module.pins) - 2 - j)
+            c.box(cell, SEA if not cell.collidepoint(game.pointer) else PRINT)
+            c.targets.append((cell, partial(flip_pin, game, module, mask)))
+            center(c, reading, cell.center, 15, WHITE)
+        else:
+            center(c, reading, (538, y + 12), 15, PRINT)
+        if mounted:
+            c.box((591, y, 121, 23), DEEP if j % 2 == 0 else SEA)
+            text, ink = ("Conflict", GOLD) if game.circuit.short else nano_reading(game, module, pin)
+            center(c, text, (651, y + 12), 15, ink)
+        else:
+            center(c, names[pin], (651, y + 12), 15, PRINT)
+    note = module_notes(module)
+    if program:
+        source = "Lesson" if game.sheet_return == "lesson" else "Loaded"
+        note = f"{source} program    {program}    •    {PROGRAM_RULES[program]}"
+    elif game.sheet_return == "lesson" and game.number == BOOT_CAMP and not game.example.powered:
+        note = "Practice assumes power. Connect both supply leads back in the lesson."
+    c.text(note, 98, top + 145, 15, PRINT, width=614)
 
 
 def pin_diagram(game, top):
@@ -1008,12 +1473,14 @@ def pin_diagram(game, top):
     pins = trainer_pins(module)
     passive = bool(module.led or module.ohms)
     memory = module.label == "D flip-flop"
-    buttons = bool(module.power and not module.ground)
+    buttons = module.is_button
     inputs = [p.board for p in pins if p.kind == ("Output" if buttons else "Input")]
     bits = tuple((game.pin_setting >> i) & 1 for i in reversed(range(len(inputs))))
     values = dict(zip(inputs, bits))
     if module.op:
-        program = game.program if module.label == "MCU • program" else None
+        program = None
+        if module.label == "MCU • program":
+            program = game.example.program if game.sheet_return == "lesson" else game.program
         values[module.pins[-1]] = (
             programmed_output(program, bits[0]) if program else int(FUNCTIONS[module.op](bits))
         )
@@ -1022,56 +1489,85 @@ def pin_diagram(game, top):
     live = not passive or game.pin_setting == 0
     phase = ((game.now - game.pin_started) / 2.4) % 1
 
-    def change(mask=None):
+    def change():
         """Update a practice input only while its component sheet is still selected."""
         if game.sheet_module is not module:
             return
-        if mask is None:
-            game.pin_setting = (game.pin_setting + 1) % (2 if passive else 2 ** len(inputs))
+        game.pin_setting = (game.pin_setting + 1) % (2 if passive else 2 ** len(inputs))
+        game.pin_started = game.now
+
+    toggle_feed = partial(flip_pin, game, module, 0)
+    if not module.is_controller and has_board_view(game, module) and (memory or len(game.level.table) > 4):
+        setup = practice_setup(game, module)
+        if setup is None:
+            label = f"Sample {module.pins[0]}" if memory else "Sample inputs"
+            center(c, label, (369, top - 33), 15, PRINT)
+        elif (setup != (game.pin_setting, game.pin_enabled)
+              or (memory and game.pin_stored != game.bits[module.pins[1]])):
+            c.button((293, top - 51, 157, 33), "Copy to practice", partial(game.select_pin_demo, module), SEA)
         else:
-            game.pin_setting ^= mask
-        game.pin_started = game.now
-
-    def tick():
-        """Clock the displayed example and restart the pin transition animation."""
-        if game.sheet_module is not module:
-            return
-        # Toggle D and Tick can arrive together before the next redraw.
-        game.pin_stored = game.pin_setting
-        game.pin_started = game.now
-        game.pin_tick_at = game.time
-
+            center(c, "Inputs copied", (369, top - 33), 15, PRINT)
     label = "Next input"
     if passive:
         label = "Open path" if live else "Close path"
     elif buttons and len(inputs) == 1:
         label = "Toggle button"
     if memory:
-        label = "Toggle D"
-        c.button((463, top - 51, 81, 33), "Tick", tick, GOLD, INK)
+        d, q = module.pins
+        label = f"Toggle {d}"
+        c.button((463, top - 51, 81, 33), "Tick", toggle_feed, GOLD, INK)
+    if buttons:
+        if not game.pin_enabled:
+            values.update(dict.fromkeys(module.pins))
+        c.button((453, top - 51, 94, 33), "Cut power" if game.pin_enabled else "Power on", toggle_feed)
+    if module.enable:
+        if not game.pin_enabled:
+            values[module.pins[-1]] = None
+        c.button((453, top - 51, 94, 33), "Disable" if game.pin_enabled else "Enable", toggle_feed)
+        label = "Flip input"
     c.button((558, top - 51, 151, 33), label, change, SEA, WHITE)
     if module.is_controller:
-        nano_reference(c, module, values, top)
+        nano_reference(game, module, values, top, program)
         return
     body = pg.Rect(202, top, 158, 116)
     leads = draw_pinout(c, body, pins, levels=values)
-    center(c, module.label, (body.centerx, top + 24), 15, PRINT, True)
+    center(c, module.label, (body.centerx, top + (17 if memory else 24)), 15, PRINT, True)
     state = bits if buttons else (live if passive else values[module.pins[-1]],)
-    draw_live_part(c, module, (281, top + 58), state)
-    if passive:
+    if module.enable:
+        state = (values[module.pins[-1]], bits[0], game.pin_enabled)
+    if memory:
+        age = None if c.reduced_motion or game.pin_tick_at is None else game.time - game.pin_tick_at
+        y = body.centery
+        c.box((214, y - 24, 135, 51), DEEP)
+        storage_cell(c.screen, body.center, (214, y), (348, y), (values[d], values[q]), capture_phase(age), large=True)
+        center(c, f"{q} holds {values[q]}", (body.centerx, top + 99), 15, PRINT)
+        c.targets.append((pg.Rect(106, y - 19, 105, 38), change))
+    else:
+        draw_live_part(c, module, (281, top + 58), state, powered=not buttons or game.pin_enabled)
+    if module.enable:
+        center(c, "Enabled" if game.pin_enabled else "Disabled", (281, top + 94), 15, PRINT)
+    elif passive:
         center(c, "Current flows" if live else "Open circuit", (281, top + 94), 15, PRINT)
     elif buttons:
-        center(c, "Click to toggle", (281, top + 94), 15, PRINT)
+        if len(bits) > 2:
+            held = " ".join(pin for pin, bit in zip(module.pins, bits, strict=True) if bit)
+            states = f"Held    {held}" if held else "All released"
+        else:
+            states = " • ".join(f"{pin} {'held' if bit else 'up'}" for pin, bit in zip(module.pins, bits, strict=True))
+        center(c, states, (281, top + 94), 15, PRINT)
         for i in range(len(bits)):
             x = 281 + 2 * button_offset(i, len(bits))
             mask = 1 << (len(bits) - i - 1)
-            c.targets.append((pg.Rect(x - 16, top + 42, 32, 32), partial(change, mask)))
+            face = pg.Rect(x - 16, top + 42, 32, 32)
+            if bits[i]:
+                draw_button_lock(c.screen, face)
+            c.targets.append((face, partial(flip_pin, game, module, mask)))
     for pin in pins:
         lead = leads[pin.board]
         if buttons and pin.board == module.power:
             x, y = lead[0]
-            center(c, "+5 V", (x - 29, y + 19), 15, RUBY)
-            if any(bits):
+            center(c, "+5 V" if game.pin_enabled else "Open", (x - 29, y + 19), 15, RUBY)
+            if game.pin_enabled and any(bits):
                 pulse(c.screen, lead, phase, YELLOW, steady=c.reduced_motion, radius=5)
         elif values.get(pin.board):
             # Q holds its stored value independently of D until the player ticks.
@@ -1093,15 +1589,19 @@ def pin_diagram(game, top):
         )
     end = draw_pin_functions(c, (467, top), 244, pins)
     outputs = {p.board: values[p.board] for p in pins if p.kind == "Output"}
-    if outputs:
+    if (module.enable or buttons) and not game.pin_enabled:
+        c.box((467, end + 4, 244, 52), DEEP)
+        name = " / ".join(module.pins) if buttons else "OUT"
+        center(c, f"{name}   ?    No signal", (589, end + 30), 16, WHITE)
+    elif outputs:
         pin_voltage(c, end + 4, outputs)
     note_top = top + 124
     if memory:
-        age = None if c.reduced_motion or game.pin_tick_at is None else game.time - game.pin_tick_at
-        c.box((98, note_top, 350, 25), DEEP, EDGE)
-        clock_wave(c.screen, (110, note_top + 5, 76, 15), age)
-        center(c, "Rising edge copies D into Q", (314, note_top + 12), 14, MINT)
-        note_top += 28
+        c.box((98, note_top, 613, 32), DEEP, EDGE)
+        clock_wave(c.screen, (110, note_top + 8, 76, 15), age)
+        action = f"stays at {values[q]}" if values[d] == values[q] else f"changes from {values[q]} to {values[d]}"
+        center(c, f"On Tick, {q} copies {d} and {action}.", (448, note_top + 16), 16, MINT)
+        return
     wrap(c, module_notes(module), (98, note_top, 350 if outputs else 613, 704 - note_top), 15, PRINT, 2)
 
 
@@ -1112,40 +1612,48 @@ def module_notes(module):
     if module.op:
         return {
             "MASK": "D4 (E) copies D2 (I) while D3 (J) is low.",
-            "COPY": "5V and GND run the Nano. D2 (I) reads A as a voltage relative to GND.",
-            "NOT": "Connect VCC to + and GND to −. Y flips A.",
+            "COPY": "Connect 5V and GND to power the Nano. D4 (E) copies D2 (I).",
+            "NOT": "Power P+ from red +. Wire EN to blue −. Green means enabled. OUT flips IN.",
             "AND": "Connect VCC and GND. A and B must both be high to make Y high.",
             "OR": "Connect VCC and GND. Either input high makes Y high.",
             "XOR": "Connect VCC and GND. Y is high when A and B differ.",
             "NAND": "Connect VCC and GND. Y is low only when both inputs are high.",
             "NOR": "Connect VCC and GND. Y is high only when both inputs are low.",
         }[module.op]
-    if module.pins[0].startswith("D"):
-        return "Q holds that value until the next Tick."
     if module.led:
         return "Current enters at A and leaves at K. Add a series resistor to limit the current."
     if module.ohms:
         return "A resistor limits current. Either end can face the LED."
-    return "Connect VIN to +5 V. Press for 5 V at the output, then release for 0 V."
+    return f"Wire {module.power} to red +. Press for 5 V or release for 0 V. Without power the output floats."
+
+
+def practice_area(level):
+    """The example sits below the fixed pin list and beside the target table."""
+    count = 1 + len(level.modules)
+    top = 180 + count * min(32, 288 // count)
+    return pg.Rect(88, top + 1, 638, 750 - top)
 
 
 def draw_datasheet(game):
     """A single page for the current challenge, independent of the live test."""
     c, level = game.c, game.level
+    c.board_buttons = True
     c.box((65, 22, 1150, 740), PAPER)
     c.box((65, 22, 1150, 8), RUBY)
     c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
     c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
-    c.button((1031, 44, 150, 39), "Back", game.back)
+    c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
     c.text(topic(game.number)[0], 97, 81, 28, PRINT)
     wrap(c, level.goal, (478, 85, 704, 40), 16, PRINT, 2)
     c.box((98, 128, 1084, 2), RUBY)
     c.text("1    Parts on the board", 98, 145, 15, RUBY, True)
-    c.text("Select a part for its pinout", 481, 145, 15, PRINT)
+    c.text("Up / Down    Select a part", 481, 145, 15, PRINT)
     c.text("3    Target function table", 742, 145, 15, RUBY, True)
     columns = (108, 274, 401, 520)
     pin_rows = [("Module", "Input labels", "Output labels", "Function"), *map(pin_row, level.modules)]
     height = min(32, 288 // len(pin_rows))
+    cursor = 180 + (1 + level.modules.index(game.sheet_module)) * height
+    cursor = round(c.menu.slide(c, "practice part row", cursor))
     for j, row in enumerate(pin_rows):
         y = 180 + j * height
         c.box((98, y, 614, height), PRINT if not j else (TINT if j % 2 else PAPER))
@@ -1155,23 +1663,33 @@ def draw_datasheet(game):
             c.targets.append((rect, partial(game.select_pin_demo, module)))
             if module is game.sheet_module:
                 c.box(rect, "#d5ebf4")
-                c.box((98, y, 5, height), EDGE)
             elif rect.collidepoint(game.pointer):
                 pg.draw.rect(c.screen, EDGE, rect, 1)
         for x, label in zip(columns, row):
             c.text(label, x, y + (height - 19) // 2, 15, WHITE if not j else PRINT)
-    end = 180 + len(pin_rows) * height
+    c.box((98, cursor, 5, height), EDGE)
+    for n, h in enumerate((16, 12, 8, 4)):
+        c.box((84 + 3 * n, cursor + (height - h) // 2, 3, h), RUBY)
+    end = practice_area(level).top - 1
     c.box((98, end, 614, 1), RULE)
     top = end + 65
-    c.text("2    Pin configuration", 98, end + 23, 15, RUBY, True)
-    c.text("Practice only", 334, end + 23, 15, PRINT)
+    mounted = has_board_view(game, game.sheet_module)
+    long_table = mounted and len(level.table) > 4
+    if game.sheet_module.is_controller:
+        c.text("2    Arduino Nano Classic", 98, end + 23, 15, RUBY, True)
+    elif long_table or game.sheet_module.label == "D flip-flop":
+        c.text("2    Practice", 98, end + 23, 15, RUBY, True)
+    else:
+        c.text("2    Pin configuration", 98, end + 23, 15, RUBY, True)
+        c.text("Practice only", 334, end + 23, 15, PRINT)
     pin_diagram(game, top)
 
     inputs = level.inputs.split()
     settings = game.example.bits if game.sheet_return == "lesson" else game.bits
     current = "".join(str(settings[k]) for k in inputs)
     labels = [*inputs, *level.outputs]
-    step = min(41, 409 // len(level.table))
+    live_nano = mounted and game.sheet_module.is_controller
+    step = min(41, (328 if mounted else 409) // len(level.table))
     w = 440 / len(labels)
     divider = 742 + round(w * len(inputs))
     c.box((742, 180, 440, 31), PRINT)
@@ -1191,22 +1709,26 @@ def draw_datasheet(game):
     end_table = 211 + step * len(level.table)
     c.box((divider, 211, 2, end_table - 211), RULE)
     c.box((742, end_table, 440, 1), RULE)
-    note = "Black shows button settings. Red shows the expected beacon values. 0 is low and 1 is high."
+    note = "Black shows button settings. Red shows the expected outputs. 0 is low and 1 is high."
     if game.number == 13:
         note = "Read L1 first, then L0. L1 counts twos and L0 counts ones. Binary 10 means two crates."
     elif game.number == 20:
         note = "Read each pair as twos then ones. Q is the count now, L shows it and D is the next count. Tick copies both D bits to Q together."
     elif "Q0" in level.pins:
         note = "Black shows inputs and current Q. Red shows lights and D. All Q bits take their D values together on Tick."
-    wrap(c, note, (742, end_table + 11, 440, 80), 15, PRINT, 3)
+    if long_table and not live_nano:
+        note = "Black shows inputs. Red shows the targets."
+        if "Q0" in settings:
+            note = ("Read Q1 first, then Q0. Red shows the targets." if "Q1" in settings
+                    else "Inputs and stored Q in black. Targets in red.")
+    wrap(c, note, (742, end_table + 11, 440, 56 if live_nano else 80), 15, PRINT, 3)
+    draw_board_view(game)
     c.box((98, 704, 1084, 2), RUBY)
-    c.text(
-        "Pin numbers refer to the trainer. Board shows the label printed by each contact.",
-        98,
-        720,
-        15,
-        PRINT,
-    )
+    footer = "Pin numbers refer to the trainer. Board shows the label printed by each contact."
+    if keys := sheet_keys(game.sheet_module):
+        controls = "     ".join(f"[{key}] {pin}" for key, (pin, _) in keys.items())
+        footer = f"Practice keys    {controls}      Your circuit stays unchanged."
+    c.text(footer, 98, 720, 15, PRINT, width=743)
     c.box((849, 721, 21, 16), "#ffebc0")
     source = "example" if game.sheet_return == "lesson" else "board"
     c.text(f"Highlighted row follows the {source}", 882, 719, 15, PRINT)

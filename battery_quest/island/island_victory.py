@@ -6,14 +6,15 @@ from math import ceil, cos, pi, sin, tau
 import pygame as pg
 
 from battery_quest.common.console import MINT, RED, SIZE, WHITE, font
+from battery_quest.island import six_seven
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
-from battery_quest.island.island_art import DEEP, FOAM, GUIDE, SUN, center, sprite
-from battery_quest.island.island_progress import retry_save
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SUN, center, sprite, star
 from battery_quest.island.island_scenery import COVE, LAGOON, foreground, landscape
 from battery_quest.meter_bay import rooftop, triple_t
 
 REVEAL = 3.5
+SCORE_TIME = 2.1
 FIRST_IMPACT, INTERVAL = 0.55, 0.41
 STARS = ((452, 186, 92), (640, 142, 112), (828, 186, 92))
 INK = "#0a102d"
@@ -100,7 +101,9 @@ def stage(guide):
         return harbor()
     if guide == triple_t.NAME:
         return pg.transform.scale(rooftop.skyline(SIZE), (320, 196))
-    place = LAGOON if guide == elephant.NAME else COVE
+    from battery_quest.island.island_scenery import AURORA
+
+    place = {elephant.NAME: LAGOON, six_seven.NAME: AURORA}.get(guide, COVE)
     scene = pg.transform.scale(landscape(place), (320, 196))
     scene.fill("#526387", special_flags=pg.BLEND_RGB_MULT)
     scene.blit(foreground(place), (0, 0))
@@ -141,6 +144,67 @@ def sparkle(screen, x, y, size, color):
     """Paint a small cross-shaped glint from overlapping pixel rectangles."""
     for a, b in ((1, 4), (2, 2), (4, 1)):
         pg.draw.rect(screen, color, (x - a * size, y - b * size, 2 * a * size, 2 * b * size))
+
+
+@cache
+def trophy(perfect):
+    """A silver cup for completing the trails, gilded when every star is earned."""
+    light, face, edge, shadow = (
+        ("#fffacf", "#ffdc55", "#ff9c28", "#b64920")
+        if perfect else ("#edffff", "#a5ebf5", "#58a6cf", "#31619b")
+    )
+    cup = pg.Surface((20, 20), pg.SRCALPHA)
+    for side in (0, 15):
+        cup.fill(INK, (side, 3, 5, 6))
+        cup.fill(face, (side + 1, 4, 3, 4))
+        cup.fill(DEEP, (side + 2, 5, 1, 2))
+        cup.fill(edge, (side + 2, 8, 2, 1))
+    for y, width in enumerate((12, 14, 14, 12, 12, 12, 12, 12, 10, 10, 8, 6, 4, 4, 6, 10, 12, 12, 14, 14)):
+        x = (20 - width) // 2
+        cup.fill(INK, (x, y, width, 1))
+        if y in (0, 19):
+            continue
+        cup.fill(shadow, (x + 1, y, width - 2, 1))
+        cup.fill(edge if y in (3, 11, 18) else face, (x + 1, y, width - 3, 1))
+        if width > 6:
+            cup.fill(light, (x + 2, y, width - 5 if y in (1, 15) else 1, 1))
+    cup.fill("#144465", (6, 16, 8, 2))
+    cup.fill(MINT, (8, 16, 4, 1))
+    for y, x, width in ((4, 10, 2), (5, 9, 2), (6, 8, 4), (7, 9, 2), (8, 8, 2), (9, 8, 1)):
+        cup.fill(shadow, (x, y, width, 1))
+    return pg.transform.scale_by(cup, 4)
+
+
+def draw_completion(c, scores, next_star, show_stars):
+    """Show the combined best, including half stars and the separate Meter Bay save."""
+    count = sum(n for _, n, _ in scores)
+    earned = sum(score for _, _, score in scores)
+    perfect = earned == 3 * count
+    c.box((968, 319, 291, 290), DEEP, EDGE)
+    c.box((971, 322, 285, 38), "#19395b")
+    center(c, f"ALL {count} COMPLETE", (1113, 342), 16, MINT, True)
+    c.screen.blit(trophy(perfect), (978, 365))
+    sparkle(c.screen, 1054, 373, 1, SUN)
+    sparkle(c.screen, 989, 419, 1, WHITE)
+    center(c, f"{earned:g} / {3 * count}", (1153, 392), 16, SUN, True)
+    center(c, "All stars earned!" if perfect else "Stars earned", (1153, 422), 16, WHITE)
+    for i, (name, n, score) in enumerate(scores):
+        y = 464 + i * 34
+        row = pg.Rect(980, y - 16, 267, 34)
+        if row.collidepoint(pg.mouse.get_pos()):
+            c.box(row, "#19395b", MINT)
+        c.targets.append((row, partial(show_stars, i)))
+        c.box((984, y - 16, 259, 1), EDGE)
+        c.text(f"{name} ({n})", 985, y - 10, 16, WHITE)
+        text = font(16).render(f"{score:g} / {n * 3}", True, SUN)
+        c.screen.blit(text, text.get_rect(midright=(1197, y)))
+        star(c.screen, 1212, y, 10, 1)
+        center(c, ">", (1235, y), 16, MINT)
+    if next_star:
+        label, action = next_star
+        c.button((980, 557, 267, 39), label, action)
+    else:
+        center(c, "Build your own circuits in Sandbox.", (1113, 577), 15, FOAM)
 
 
 @cache
@@ -269,7 +333,7 @@ def celebration(c, t, count, guide):
     if 0 < phase < count:
         lift = round(49 * 4 * (phase % 1) * (1 - phase % 1))
     if guide != GUIDE:
-        artist = {dancer.NAME: dancer, elephant.NAME: elephant, triple_t.NAME: triple_t}[guide]
+        artist = {dancer.NAME: dancer, elephant.NAME: elephant, triple_t.NAME: triple_t, six_seven.NAME: six_seven}[guide]
         artist.celebrate(c, lift)
     else:
         pg.draw.ellipse(c.screen, "#40243a", (63 + lift // 2, 631, 193 - lift, 14))
@@ -299,7 +363,10 @@ def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
     for x in (346, 934):
         for y in (432, 547):
             c.box((x - 3, y - 3, 6, 6), GOLD)
-    center(c, title, (640, 434), 19, WHITE, True)
+    size = 18 if rating is None else 19
+    while size > 15 and font(size, True).size(title)[0] > 562:
+        size -= 1
+    center(c, title, (640, 434), size, WHITE, True)
     if rating is None:
         center(c, "Level 1 unlocked!", (640, 491), 24, MINT, True)
     else:
@@ -312,23 +379,12 @@ def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
         ):
             center(c, label, (x, 475), 14, FOAM)
             center(c, n, (x, 505), 21, SUN if x == 450 else WHITE, True)
-    center(c, note, (640, 543), 17, MINT)
+    center(c, note, (640, 543), 17 if font(17).size(note)[0] <= 562 else 15, MINT)
 
 
-def victory_button(c, x, label, action, primary=False):
-    """Draw a raised result control and register its clickable area."""
-    rect = pg.Rect(x, 594, 258 if primary else 136, 48)
-    raised, fill, shade = ("#b7ffcd", MINT, "#1d8b74") if primary else ("#91c4e2", "#365b82", "#1f3458")
-    face = c.button_face(rect)
-    c.box(rect.inflate(6, 6).move(0, 3), INK)
-    c.box(face, shade)
-    c.box((face.x, face.y, face.w, face.h - 5), fill)
-    c.box((face.x, face.y, face.w, 4), raised)
-    if rect.collidepoint(pg.mouse.get_pos()):
-        pg.draw.rect(c.screen, WHITE, face, 3)
-    text_color = INK if primary else WHITE
-    center(c, label, face.center, 15, text_color, True)
-    c.targets.append((rect, action))
+def score_visible(g):
+    """Enable the onward shortcut when the score replaces the skip prompt."""
+    return g.c.reduced_motion or g.time - g.win_started >= SCORE_TIME
 
 
 def draw_victory(g, name, note, *, readings=None, guide=GUIDE):
@@ -367,16 +423,23 @@ def draw_victory(g, name, note, *, readings=None, guide=GUIDE):
         "WIRES" if readings is None else "READINGS",
     )
     if g.save_error:
-        c.box((340, 691, 600, 52), INK)
-        center(c, g.save_error, (574, 717), 17, RED)
-        c.button((810, 698, 120, 36), "Retry save", partial(retry_save, g), SUN, INK)
-    elif t < 2.1:
-        center(c, "Click or press Space to skip", (640, 717), 16, WHITE)
+        c.box((327, 691, 626, 52), INK)
+        center(c, g.save_error, (556, 717), 16, RED)
     else:
-        center(
-            c,
-            "Your best score is saved on the map." if g.number else "Tutorial complete.",
-            (640, 717),
-            16,
-            WHITE,
-        )
+        if not score_visible(g):
+            caption = "Click outside the buttons or press Space to skip"
+        elif g.number:
+            best = g.best.get(g.number)
+            if best is None:
+                caption = f"This run   {g.rating:g} / 3 stars"
+            elif best > g.rating:
+                caption = f"This run   {g.rating:g} / 3     ·     Best kept   {best:g} / 3"
+            else:
+                caption = f"Best on map   {best:g} / 3 stars"
+        else:
+            caption = "Tutorial complete."
+        width = font(16).size(caption)[0] + 44
+        c.box((640 - width // 2, 698, width, 38), DEEP, EDGE)
+        center(c, caption, (640, 717), 16, WHITE)
+        if t < SCORE_TIME:
+            c.box((641 - width // 2, 732, int((width - 2) * clamp(t / SCORE_TIME)), 3), GOLD)

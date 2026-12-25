@@ -4,7 +4,7 @@ import json
 import os
 import tempfile
 import unittest
-from math import hypot, tau
+from math import hypot, sin, tau
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,17 +13,31 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame as pg
 
-from battery_quest.common.console import SIZE, font
+from battery_quest.common import board_buttons, board_text
+from battery_quest.common.console import GOLD, MINT, SIZE, font
+from battery_quest.island.island_art import FOAM, point_out
 from battery_quest.common.wiring import hole
-from battery_quest.island.island_board import point
-from battery_quest.island.island_entry import ENTER
-from battery_quest.meter_bay import triple_t
+from battery_quest.island.island_board import RAIL_PADS, point
+from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
+from battery_quest.meter_bay import bench_board, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
-from battery_quest.meter_bay.bench_drafts import LabDrafts
-from battery_quest.meter_bay.bench_instruments import GRID, PANEL, POWER_SWITCH, scope_sample
-from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, SCOPE_LESSON
+from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
+from battery_quest.meter_bay.bench_demo import HIGH, TRY
+from battery_quest.meter_bay.bench_drafts import LabDrafts, restore
+from battery_quest.meter_bay.bench_instruments import (
+    GRID, MODE_KEYS, PANEL, POWER_SWITCH, SCOPE_FREEZE, SCOPE_LESS, SCOPE_MORE, crowded_trace, scope_gap,
+    compact_value, scope_marks, scope_point, scope_sample,
+)
+from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS, SCOPE_LESSON
+from battery_quest.meter_bay.meter_bay import (
+    CLEAR_TIPS, GENERATOR, LINK, LOG_READING, MARK_TIME, MOVE_TIP, PEAK_BUTTONS, SWAP_TIPS,
+)
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
+from battery_quest.workbench.board_workspace import (
+    BENCH_HELP, BENCH_HINT, BENCH_LENS, BENCH_LOG, BENCH_VALUE, BIG_BENCH, FIELD_GUIDE, INSTRUMENT, LARGE,
+)
+from battery_quest.workbench.probe_lens import connection
 
 BUTTONS = {
     "move_red": (620, 640),
@@ -36,6 +50,7 @@ BUTTONS = {
     "mA": (1195, 279),
     "scope": (1200, 110),
     "scale": (1031, 463),
+    "less": SCOPE_LESS.center,
     "freeze": (1175, 463),
     "e16": point(hole(0, 15, 4)),  # A free hole in B's strip.
 }
@@ -72,7 +87,7 @@ LAB_RUNS = (
     (("scope A -", "V", 2.5, 2, 1000), ("B -", "V", 1.25, 1, 1000)),
     (
         ("scope B - scale scale freeze", "V", 2.5, filter_peak(100), 100),
-        ("generator scale scale scale freeze", "V", 2.5, filter_peak(2000), 2000),
+        ("generator less less less freeze", "V", 2.5, filter_peak(2000), 2000),
     ),
 )
 
@@ -119,6 +134,602 @@ class MeterBayPlay(unittest.TestCase):
         if self.game.entry:
             self.click(ENTER.center)
 
+    def key(self, key, mod=0, repeat=False):
+        """Drive the current lab with no simulated pointer move."""
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=mod, repeat=repeat))
+        self.app.advance(.28)
+        self.app.draw()
+        self.dismiss_dialogue()
+
+    def start_lab(self, number):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        bay = self.open_bay(temp.name)
+        bay.best = dict.fromkeys(range(1, number), 3)
+        bay.drafts.unlock_through(number)
+        self.click_stop(number)
+        self.app.draw()
+        self.dismiss_dialogue()
+        return bay
+
+    def test_off_target_tips_leave_resistors_values_and_rail_contacts_clear(self):
+        rig = LABS[7].rig
+        surface = pg.Surface(SIZE, pg.SRCALPHA)
+        protected = list(RAIL_PADS.values())
+        protected.append(bench_board.READOUT_BAND)
+        for part in bench_board._mounts(rig):
+            protected.extend([part.body, part.name.inflate(8, 2)])
+        for key in "+-" + rig.points:
+            x, y = point(pad(key))
+            protected.append(pg.Rect(x - 12, y - 12, 25, 25))
+        for col, row in ((12, 3), (27, -2), (10, 9), (10, 0), (9, 4), (12, 5)):
+            tip = hole(0, col, row)
+            for dx in (-1, 1):
+                with self.subTest(tip=tip, direction=dx):
+                    surface.fill(0)
+                    pose = bench_board.grip_pose(rig, tip, dx)
+                    bench_board._probe(surface, tip, dx < 0, False, pose)
+                    self.assertTrue(surface.get_bounding_rect().collidepoint(point(tip)))
+                    for box in protected:
+                        self.assertFalse(surface.subsurface(box).get_bounding_rect().w, box)
+
+    def test_guided_tip_move_follows_the_useful_net_without_lifting_both_leads(self):
+        for n, setup, red, black, move, target in (
+            (1, (), "+", "A", "black", "-"),
+            (1, (), "-", "B", "red", "+"),
+            (6, (pg.K_p, pg.K_2), "B", "-", "black", "A"),
+            (14, (pg.K_p, pg.K_l, pg.K_3), "+", "E", "black", "D"),
+            (16, (pg.K_4,), "A", "+", "black", "-"),
+        ):
+            with self.subTest(lab=n, move=move):
+                bay = self.start_lab(n)
+                s = bay.session
+                for key in setup:
+                    self.key(key)
+                for name in (red, black):
+                    self.click(point(pad(name)))
+                self.key(pg.K_RETURN)
+                self.assertFalse(s.logged)
+                self.assertEqual(bay.probe_recovery(), MOVE_TIP[move])
+                self.assertTrue(self.highlighted(MOVE_TIP[move]))
+                old = s.settings()
+                self.key(pg.K_TAB)
+                self.assertEqual((s.moving, s.settings()), (move, old))
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((s.moving, s.settings()), (None, old))
+                self.key(pg.K_TAB)
+                self.click(point(pad(target)))
+                if n == 14:
+                    self.key(pg.K_p)
+                elif n == 16:
+                    self.key(pg.K_SPACE)
+                self.key(pg.K_RETURN)
+                self.assertTrue(s.logged)
+                self.assertEqual(s.hints, 0)
+
+    def test_failed_first_reading_keeps_the_value_and_contact_letters_visible(self):
+        bay = self.start_lab(1)
+        self.key(pg.K_PLUS)
+        self.key(pg.K_a)
+        self.key(pg.K_RETURN)
+        s = bay.session
+        self.assertEqual(bay.indication[0], point(pad("A")))
+        surface = pg.Surface(SIZE, pg.SRCALPHA)
+        with patch.object(bay.c, "screen", surface):
+            for age in (.25, .8, 1.4, 5):
+                surface.fill(0)
+                point_out(bay.c, bay.indication[0], age, (-1, -1), gesture=triple_t.point_at,
+                          clearance=bench_board.guide_clearance(s))
+                self.assertTrue(surface.get_bounding_rect().w)
+                for contact, area in bench_board._protected(s.rig):
+                    if contact == s.black:
+                        # The error ring surrounds A. The central letter must stay clear.
+                        area = area.inflate(-10, -10)
+                    self.assertFalse(surface.subsurface(area).get_bounding_rect().w, area)
+
+    def test_voltage_subtraction_keeps_reversed_levels_until_the_actual_swap(self):
+        bay = self.start_lab(4)
+        s = bay.session
+
+        def terms():
+            return bench_board.voltage_terms(s, s.read())
+
+        self.key(pg.K_b)
+        self.assertEqual(terms(), ("Red tip", "Black tip", "DC volts"))
+        self.key(pg.K_a)
+        self.key(pg.K_RETURN)
+        self.assertFalse(s.logged)
+        self.assertEqual(terms(), ("Red 3.75", "Black 5.00", "−1.25 V"))
+        self.key(pg.K_TAB)
+        self.assertEqual(terms(), ("Red 3.75", "Black 5.00", "−1.25 V"))
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_s)
+        self.assertEqual(terms(), ("Red 5.00", "Black 3.75", "1.25 V"))
+        self.key(pg.K_RETURN)
+        self.assertEqual(terms(), ("Red 5.00", "Black 3.75", "1.25 V"))
+        self.key(pg.K_RETURN)
+        self.click(point(hole(0, 15, 4)))  # A different hole on B's strip.
+        self.key(pg.K_c)
+        self.assertEqual(terms(), ("Red 3.75", "Black 0.00", "3.75 V"))
+        self.assertEqual((s.hints, s.history), (0, ["1.25 V"]))
+        self.key(pg.K_p)
+        self.assertIsNone(terms())
+
+    def test_voltage_explanation_stays_clear_of_hover_labels_and_leaves_with_scope(self):
+        bay = self.start_lab(18)
+        s = bay.session
+        self.key(pg.K_a)
+        self.key(pg.K_MINUS)
+        self.assertEqual(bench_board.voltage_terms(s, s.read()), ("Red 2.50", "Black 0.00", "2.50 V"))
+        # The longest supply legend leaves the least space for the subtraction.
+        baseline = self.surface.subsurface((38, 379, 665, 28)).copy()
+        for name in ("+", "-", "A", "B"):
+            self.game.pointer = point(pad(name))
+            self.app.draw()
+            picture = self.surface.subsurface((38, 379, 665, 28))
+            self.assertEqual(pg.image.tobytes(picture, "RGB"), pg.image.tobytes(baseline, "RGB"))
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_4)
+        self.assertEqual(s.mode, "Scope")
+        self.assertIsNone(bench_board.voltage_terms(s, s.read()))
+
+    def test_second_reading_shows_the_saved_value_and_original_tips_during_a_move(self):
+        bay = self.start_lab(5)
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_TAB):
+            self.key(key)
+        s = bay.session
+        before = s.settings()
+        self.assertEqual((s.moving, s.red), ("red", pad("B")))
+        with patch.object(bay.c, "text", wraps=bay.c.text) as text:
+            self.app.draw()
+        header = {call.args[0] for call in text.call_args_list if 78 <= call.args[2] <= 148}
+        self.assertTrue({"Saved", "Red A", "Black −", "5.00 V"}.issubset(header))
+        self.assertEqual(s.settings(), before)
+        self.assertEqual((s.history, s.hints, s.moving), (["5.00 V"], 0, "red"))
+
+    def test_meter_keys_protect_pending_tips_and_advance_once(self):
+        bay = self.start_lab(1)
+        s = bay.session
+        self.key(pg.K_F1)
+        self.key(pg.K_a)
+        self.key(pg.K_p)
+        self.key(pg.K_F1)
+        self.key(pg.K_p, repeat=True)
+        self.key(pg.K_p, mod=pg.KMOD_CTRL)
+        self.key(pg.K_EQUALS, mod=pg.KMOD_ALT | pg.KMOD_SHIFT)
+        self.key(pg.K_f)  # This board has only A and B.
+        self.key(pg.K_4)  # No scope switch here.
+        self.assertEqual(s.settings(), s.initial)
+        self.key(pg.K_KP2)
+        self.assertIn("off", s.message)
+        self.assertEqual(s.mode, "V")
+        self.key(pg.K_p)
+        self.key(pg.K_2)
+        self.key(pg.K_p)
+        self.assertEqual((s.mode, s.powered), ("Ω", False))
+        self.key(pg.K_KP1)
+        self.key(pg.K_p)
+        self.key(pg.K_KP_MINUS)
+        self.key(pg.K_EQUALS, mod=pg.KMOD_SHIFT)
+        self.key(pg.K_RETURN)
+        self.assertIn("reversed", s.message)
+        self.key(pg.K_s)
+        self.assertEqual((s.red, s.black), (pad("+"), pad("-")))
+        old = s.settings()
+        self.key(pg.K_TAB)
+        self.key(pg.K_MINUS)
+        self.assertIn("holds black", s.message)
+        for key in (pg.K_p, pg.K_s, pg.K_2, pg.K_BACKSPACE, pg.K_RETURN):
+            self.key(key)
+            self.assertEqual((s.moving, s.settings(), s.logged), ("red", old, False))
+        self.key(pg.K_TAB)
+        self.assertEqual(s.moving, "black")
+        self.key(pg.K_a)
+        self.assertEqual(s.black, pad("A"))
+        self.key(pg.K_TAB)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(s.moving)
+        self.key(pg.K_BACKSPACE)
+        self.assertIsNone(s.red)
+        self.key(pg.K_KP_PLUS)
+        self.key(pg.K_MINUS)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(s.history, ["5.00 V"])
+        self.key(pg.K_RETURN, repeat=True)
+        self.assertEqual(bay.screen, "bench")
+        self.key(pg.K_RETURN)
+        self.assertEqual(bay.best[1], 3)
+        self.key(pg.K_SPACE)
+        self.key(pg.K_RETURN)
+        self.assertEqual((bay.number, bay.screen), (2, "bench"))
+
+    def test_current_keys_respect_power_and_gap_guards(self):
+        bay = self.start_lab(12)
+        s = bay.session
+        self.key(pg.K_l)
+        self.assertTrue(s.linked)
+        for key in (pg.K_p, pg.K_l, pg.K_KP3, pg.K_a, pg.K_PLUS, pg.K_p):
+            self.key(key)
+        self.assertAlmostEqual(s.read().value, -2.5)
+        before = s.settings()
+        for key in (pg.K_TAB, pg.K_s, pg.K_1, pg.K_BACKSPACE, pg.K_b, pg.K_l):
+            self.key(key)
+            self.assertEqual(s.settings(), before)
+            self.assertIsNone(s.moving)
+        self.key(pg.K_RETURN)
+        self.assertFalse(s.logged)
+        for key in (pg.K_p, pg.K_s, pg.K_p, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(s.history, ["2.50 mA"])
+
+    def test_review_compares_real_probes_without_replacing_either_record(self):
+        bay = self.start_lab(5)
+        s = bay.session
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_RETURN, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(bay.screen, "question")
+        before = s.settings(), s.history.copy(), s.previous.copy(), bay.hints
+        self.key(pg.K_2)
+        self.assertEqual(bay.last_choice, 1)
+        self.click((428, 270))
+        self.assertEqual((bay.screen, bay.displayed.red, bay.displayed.read().value), ("bench", pad("A"), 5))
+        self.key(pg.K_p)
+        self.click(point(pad("C")))
+        self.assertEqual(bay.displayed.settings(), s.previous[0])
+        self.click((730, 638))
+        self.assertIs(bay.displayed, s)
+        self.assertEqual((s.red, s.read().value), (pad("B"), 1.25))
+        self.key(pg.K_LEFT)
+        saved, phase = LabDrafts(bay.drafts.path, 5).open(5)
+        self.assertEqual(phase, "bench")
+        self.assertEqual((saved.settings(), saved.history, saved.previous, saved.hints), before)
+        self.key(pg.K_RETURN)
+        self.assertEqual(bay.screen, "question")
+        self.assertIs(bay.displayed, s)
+        self.assertEqual((s.settings(), s.history, s.previous, bay.hints), before)
+        self.key(pg.K_KP1)
+        self.assertEqual(bay.best[5], 3)
+
+    def test_a_missed_answer_and_clue_survive_inspect_and_resume_until_a_win(self):
+        bay = self.start_lab(5)
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_RETURN,
+                    pg.K_RETURN, pg.K_2):
+            self.key(key)
+        before = bay.session.settings(), bay.session.history.copy(), bay.hints
+        clue = bay.session.lab.question.clue
+        self.assertIn("Last try", bay.resume_info(5).action)
+        self.assertIn("B to C", bay.resume_info(5).action)
+        saved, screen = LabDrafts(bay.drafts.path, 5).open(5)
+        self.assertEqual((screen, saved.last_choice, saved.message), ("question", 1, clue))
+        self.click((400, 270))
+        self.assertEqual(bay.displayed.index, 0)
+        self.assertIn(clue, self.bench_note())
+        self.assertFalse(bay.session.message)
+        saved, screen = LabDrafts(bay.drafts.path, 5).open(5)
+        self.assertEqual((screen, saved.last_choice, saved.message), ("bench", 1, ""))
+        self.key(pg.K_RETURN)
+        self.assertEqual((bay.last_choice, bay.session.message), (1, clue))
+        self.assertEqual((bay.session.settings(), bay.session.history, bay.hints), before)
+        self.key(pg.K_1)
+        self.assertEqual(bay.best[5], 3)
+        self.assertIsNone(bay.last_choice)
+        self.assertNotIn("last_choice", bay.drafts.completed[5])
+
+    def test_only_a_real_wrong_answer_on_a_finished_notebook_is_restorable(self):
+        bay = self.start_lab(5)
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN):
+            self.key(key)
+        incomplete = {**bay.drafts.entries[5], "last_choice": 1}
+        self.assertIsNone(restore(5, incomplete)[0].last_choice)
+        for key in (pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_RETURN, pg.K_RETURN):
+            self.key(key)
+        for choice in (False, True, "2", [], -1, 3, 0):
+            data = {**bay.drafts.entries[5], "last_choice": choice}
+            saved, screen = restore(5, data)
+            self.assertEqual((screen, saved.last_choice, saved.message), ("question", None, ""))
+            self.assertEqual(saved.history, bay.session.history)
+
+    def test_saved_average_clears_with_a_bad_reference_and_returns_after_reversal(self):
+        bay = self.start_lab(18)
+        s = bay.session
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_4):
+            self.key(key)
+        self.assertIn("DC average", self.bench_note())
+        self.assertEqual(comparison(s, s.read()).labels(), ("Wave  4.00 Vpp", "DC  2.50 V"))
+        self.assertEqual(comparison(s, s.read()).labels(.25), ("Wave  4.50 V", "DC  2.50 V"))
+        self.key(pg.K_s)
+        self.key(pg.K_RETURN)
+        self.assertIsNone(comparison(s, s.read()))
+        self.assertTrue(self.highlighted(SWAP_TIPS))
+        self.assertIsNone(bay.indication)
+        self.key(pg.K_s)
+        self.key(pg.K_p)
+        self.assertIsNone(comparison(s, s.read()))
+        self.key(pg.K_p)
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.history, ["2.50 V", "4.00 Vpp  ·  1000 Hz"])
+        self.assertEqual(s.hints, 0)
+
+    def test_scope_compares_input_and_tap_at_the_cursor_even_when_frozen(self):
+        bay = self.start_lab(19)
+        s = bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_RETURN):
+            self.key(key)
+        self.assertFalse(s.logged)
+        self.assertIn("already recorded", self.bench_note())
+        self.assertTrue(self.highlighted(MOVE_TIP["red"]))
+        self.assertIsNone(comparison(s, s.read()))
+        self.key(pg.K_TAB)
+        self.key(pg.K_c)
+        self.key(pg.K_RETURN)
+        self.assertIn("Both tips are on ground", self.bench_note())
+        self.key(pg.K_TAB)
+        self.click(BUTTONS["e16"])
+        self.key(pg.K_SPACE)
+        self.key(pg.K_UP)
+        pair = comparison(s, s.read())
+        self.assertFalse(pair.limits)
+        high, low = scope_marks(s.read(), s.scale)
+        self.assertEqual(pair.labels(high.ms), ("Tap B  2.25 V", "Input A  4.50 V"))
+        self.assertEqual(pair.labels(low.ms), ("Tap B  0.25 V", "Input A  0.50 V"))
+        saved = s.settings(), s.history.copy(), s.hints
+
+        def reference_pixels():
+            return sum(self.surface.get_at((x, y)) == pg.Color(LILAC)
+                       for x in range(GRID.left, GRID.right) for y in range(GRID.top, GRID.bottom))
+
+        self.assertGreater(reference_pixels(), 170)
+        self.key(pg.K_r)
+        self.assertFalse(bay.show_reference)
+        self.assertEqual(reference_pixels(), 0)
+        self.assertEqual(bay.scope_cursor, high.pos)
+        self.key(pg.K_r, repeat=True)
+        self.assertFalse(bay.show_reference)
+        self.click(REFERENCE.center)
+        self.app.draw()
+        self.assertTrue(bay.show_reference)
+        self.assertGreater(reference_pixels(), 170)
+        self.assertEqual((s.settings(), s.history, s.hints), saved)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_LEFT)
+        self.assertEqual(reference_pixels(), 0)
+        self.key(pg.K_RIGHT)
+        self.assertGreater(reference_pixels(), 170)
+        self.assertEqual(s.history, ["4.00 Vpp  ·  1000 Hz", "2.00 Vpp  ·  1000 Hz"])
+
+    def test_fast_filter_uses_logged_voltage_limits_instead_of_stretching_the_slow_trace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 20), 3)))
+            bay = self.open_bay(directory)
+            self.click_stop(20)
+            for token in LAB_RUNS[19][0][0].split():
+                self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
+            self.click(LOG_OR_NEXT)
+            self.click(LOG_OR_NEXT)
+            self.assertIsNone(comparison(bay.session, bay.session.read()))
+            self.key(pg.K_g)
+            self.key(pg.K_LEFT)
+            self.key(pg.K_LEFT)
+            self.key(pg.K_LEFT)
+            self.key(pg.K_SPACE)
+            bay = self.open_bay(directory)
+            self.click_stop(20)
+            self.app.draw()
+            s = bay.session
+            pair = comparison(s, s.read())
+            self.assertTrue(pair.limits and s.frozen)
+            self.assertAlmostEqual(pair.saved.amplitude, filter_peak(100))
+            self.assertAlmostEqual(pair.live.amplitude, filter_peak(2000))
+            self.assertEqual(pair.labels(), ("2 kHz  2.49 Vpp", "100 Hz  3.99 Vpp"))
+            rows = [y for y in range(GRID.top, GRID.bottom)
+                    if self.surface.get_at((GRID.left + 2, y)) == pg.Color(LILAC)]
+            self.assertEqual(rows, [186, 187, 290, 291])
+            self.key(pg.K_RETURN)
+            self.key(pg.K_LEFT)
+            self.assertIsNone(bay.displayed.saved_signal)
+            self.assertEqual(s.history, ["3.99 Vpp  ·  100 Hz", "2.49 Vpp  ·  2000 Hz"])
+
+    def test_marking_a_frozen_wave_compares_two_instants_without_moving_either_probe(self):
+        bay = self.start_lab(16)
+        s = bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_m):
+            self.key(key)
+        self.assertIsNone(bay.scope_anchor)
+        self.key(pg.K_SPACE)
+        high, low = scope_marks(s.read(), s.scale)
+        before = s.settings(), s.history.copy(), s.hints
+        self.click(high.pos)
+        self.assertEqual(bay.scope_anchor, high)
+        self.key(pg.K_DOWN)
+        self.assertEqual(bay.scope_cursor, low.pos)
+        self.assertIn("0.500 ms", scope_gap(high, low, s.read()))
+        self.assertIn("4.00 V", scope_gap(high, low, s.read()))
+        self.assertIn("Half a cycle", scope_gap(high, low, s.read()))
+        self.key(pg.K_m, repeat=True)
+        self.key(pg.K_m, mod=pg.KMOD_CTRL)
+        self.key(pg.K_F1)
+        self.key(pg.K_F1)
+        self.assertEqual(bay.scope_anchor, high)
+        self.key(pg.K_m)
+        self.assertIsNone(bay.scope_anchor)
+        self.click(GRID.midleft)
+        self.assertEqual(bay.scope_anchor.ms, 0)
+        end = scope_point(s.read(), s.scale, GRID.midright, ())
+        self.assertIn("2 cycles", scope_gap(bay.scope_anchor, end, s.read()))
+        self.click(GRID.midleft)
+        self.assertIsNone(bay.scope_anchor)
+        self.key(pg.K_UP)
+        self.key(pg.K_m)
+        self.assertEqual(bay.scope_anchor, high)
+        self.assertEqual((s.settings(), s.history, s.hints), before)
+        self.key(pg.K_SPACE)
+        self.assertIsNone(bay.scope_anchor)
+
+    def test_click_both_turning_points_and_read_the_gap_away_from_the_scope(self):
+        bay = self.start_lab(16)
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE):
+            self.key(key)
+        s = bay.session
+        high, low = scope_marks(s.read(), s.scale)
+        before = s.settings(), s.history.copy(), bay.drafts.path.read_bytes()
+        for rect in (PEAK_BUTTONS[0], MARK_TIME, PEAK_BUTTONS[1]):
+            self.click(rect.center)
+        self.assertEqual((bay.scope_anchor, bay.scope_cursor), (high, low.pos))
+        self.click((835, 35))
+        self.assertEqual(bay.screen, "guide")
+        self.key(pg.K_F1)
+        self.assertEqual((bay.scope_anchor, bay.scope_cursor), (high, low.pos))
+        for pos in (GRID.midright, (611, 698)):
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+        self.assertEqual(bay.scope_cursor, GRID.midright)
+        self.assertEqual((s.settings(), s.history, bay.drafts.path.read_bytes()), before)
+        self.click(MARK_TIME.center)
+        self.assertIsNone(bay.scope_anchor)
+        self.assertIsNone(bay.scope_cursor)
+        self.click(PEAK_BUTTONS[1].center)
+        self.key(pg.K_SPACE)
+        self.assertIsNone(bay.scope_cursor)
+        self.assertFalse(s.frozen)
+
+    def test_resume_keeps_the_hidden_reference_and_only_the_accepted_readings(self):
+        bay = self.start_lab(19)
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_SPACE,
+                    pg.K_UP, pg.K_m, pg.K_DOWN):
+            self.key(key)
+        s = bay.session
+        gap = bay.scope_anchor, bay.scope_cursor
+        self.click(REFERENCE.center)
+        self.assertEqual((bay.scope_anchor, bay.scope_cursor), gap)
+        saved, _ = LabDrafts(bay.drafts.path, 19).open(19)
+        self.assertFalse(saved.show_reference)
+        self.assertEqual(saved.settings(), s.settings())
+        self.assertEqual(saved.history, ["4.00 Vpp  ·  1000 Hz"])
+        self.assertNotIn("scope_anchor", bay.drafts.entries[19])
+        data = {**bay.drafts.entries[19], "hide_reference": 1}
+        self.assertTrue(restore(19, data)[0].show_reference)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.assertEqual(bay.best[19], 3)
+        self.assertNotIn("hide_reference", bay.drafts.completed[19])
+
+    def test_scope_mark_uses_the_active_trace_and_clears_on_a_notebook_change(self):
+        bay = self.start_lab(19)
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_SPACE):
+            self.key(key)
+        s = bay.session
+        high, low = scope_marks(s.read(), s.scale)
+        self.key(pg.K_UP)
+        self.key(pg.K_m)
+        self.assertAlmostEqual(bay.scope_anchor.volts, 2.25)
+        self.key(pg.K_DOWN)
+        self.key(pg.K_r)
+        self.assertFalse(bay.show_reference)
+        self.assertEqual((bay.scope_anchor, bay.scope_cursor), (high, low.pos))
+        self.click(REFERENCE.center)
+        self.assertEqual(bay.scope_anchor, high)
+        self.key(pg.K_RETURN)
+        self.assertTrue(s.logged)
+        self.key(pg.K_LEFT)
+        self.assertIsNone(bay.scope_anchor)
+        self.key(pg.K_UP)
+        self.key(pg.K_m)
+        self.assertAlmostEqual(bay.scope_anchor.volts, 4.5)
+        self.key(pg.K_RIGHT)
+        self.assertIsNone(bay.scope_anchor)
+        self.assertEqual(s.history, ["4.00 Vpp  ·  1000 Hz", "2.00 Vpp  ·  1000 Hz"])
+
+    def test_partial_cycle_marks_are_temporary_and_resume_identifies_a_frozen_trace(self):
+        bay = self.start_lab(17)
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE, pg.K_RETURN, pg.K_m):
+            self.key(key)
+        s = bay.session
+        self.assertTrue(s.frozen)
+        self.assertEqual(bay.scope_anchor.ms, 0)
+        edge = scope_point(s.read(), s.scale, GRID.midright, ())
+        self.assertIn("Half a cycle", scope_gap(bay.scope_anchor, edge, s.read()))
+        self.assertIn("Resume", self.bench_note())
+        self.key(pg.K_ESCAPE)
+        data = bay.resume_info(17)
+        self.assertIn("Frozen", data.tips)
+        self.assertEqual(data.current, "Held   " + s.value_label(s.read()))
+        self.assertIn("Space", data.action)
+        self.assertNotIn("Press Resume", data.action)
+        self.assertIsNone(bay.scope_anchor)
+        self.click_stop(17)
+        self.assertTrue(bay.session.frozen)
+        self.assertIsNone(bay.scope_anchor)
+        for key in (pg.K_SPACE, pg.K_RIGHT, pg.K_SPACE, pg.K_RETURN):
+            self.key(key)
+        self.assertTrue(bay.session.logged)
+        self.assertFalse(bay.hints)
+
+    def test_scope_rings_track_phase_and_review_the_original_frequency(self):
+        bay = self.start_lab(20)
+        s = bay.session
+        for key in (pg.K_KP4, pg.K_b, pg.K_MINUS, pg.K_RIGHT, pg.K_RIGHT, pg.K_SPACE):
+            self.key(key)
+        self.assertTrue(s.frozen)
+        self.assertEqual(scope_marks(s.read(), .2), ())  # Just part of a cycle.
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_g)
+        self.assertEqual(scope_marks(s.read(), s.scale), ())  # Crowded with twenty cycles.
+        for key in (pg.K_LEFT, pg.K_LEFT, pg.K_LEFT, pg.K_SPACE):
+            self.key(key)
+        before = s.settings()
+        for key in (pg.K_4, pg.K_g, pg.K_p, pg.K_TAB, pg.K_RIGHT, pg.K_a):
+            self.key(key)
+            self.assertEqual(s.settings(), before)
+        self.key(pg.K_SPACE)
+        self.key(pg.K_SPACE)
+        live = s.read()
+        for i, key in enumerate((pg.K_UP, pg.K_DOWN)):
+            mark = scope_marks(live, s.scale)[i]
+            sign = 1 if not i else -1
+            self.assertAlmostEqual(sin(tau * live.frequency * mark.ms / 1000 + live.phase), sign)
+            self.assertAlmostEqual(mark.volts, live.value + sign * live.amplitude)
+            self.key(key)
+            self.assertEqual(bay.scope_cursor, mark.pos)
+            self.assertIn("3.745 V minus low 1.255 V", self.bench_note())
+        self.click(mark.pos)
+        self.assertIsNone(bay.scope_cursor)
+        self.assertIn("2.49 V peak to peak", self.bench_note())
+        self.key(pg.K_RETURN)
+        self.key(pg.K_LEFT)
+        self.key(pg.K_UP)
+        self.assertEqual(bay.displayed.frequency, 100)
+        self.assertIn("4.496 V minus low 0.504 V", self.bench_note())
+        self.assertEqual(s.settings(), before)
+        self.key(pg.K_RETURN)
+        self.assertEqual(bay.screen, "question")
+        self.key(pg.K_3)
+        self.assertEqual(bay.best[20], 3)
+
+    def test_hint_caption_tracks_ready_readings_repeats_and_stale_clicks(self):
+        """The label must tell the player about a cost before any star is spent."""
+        with tempfile.TemporaryDirectory() as directory:
+            self.open_bay(directory)
+            self.click_stop(1)
+            self.click(point(pad("+")))
+            self.click(point(pad("-")))
+            bay = self.game.bay
+            free = bay.hint_caption()
+            self.assertIn("Free", free)
+            self.ask_hint()
+            self.assertEqual(bay.hints, 0)
+            self.click(BUTTONS["swap"])
+            self.assertIn("Costs 1 star", bay.hint_caption())
+            bay.hint(free)
+            self.assertIsNone(self.game.hint_visit)
+            self.assertEqual(bay.hints, 0)
+            self.ask_hint()
+            self.assertIn("Repeat hint", bay.hint_caption())
+            self.assertIn("Free", bay.hint_caption())
+            self.ask_hint()
+            self.assertEqual(bay.hints, 1)
+
     def ask_hint(self):
         """Read the bench hint in place and wait for Triple T to walk away."""
         self.click((1095, 657))
@@ -141,6 +752,1043 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual((self.game.mode, self.game.world), ("map", 3))
         self.assertEqual(self.game.guide, "Triple T")
         return self.game.bay
+
+    def window_lab(self, number):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        bay = self.open_bay(directory.name)
+        self.app.attach_window()
+        bay.best = dict.fromkeys(range(1, number), 3)
+        bay.choose(number)
+        self.app.draw()
+        self.dismiss_dialogue()
+        self.assertIs(self.app.workspace.active, bay)
+        return bay
+
+    def test_probe_cursor_can_log_an_equivalent_hole_with_a_rail_or_a_pad(self):
+        bay = self.window_lab(3)
+        s = bay.session
+        self.key(pg.K_F2)
+        self.click(self.app.workspace.project(MOVE_TIP["red"].center))
+        self.app.draw()
+        self.assertEqual((bay.aim.target, bay.next_action()[0]), (pad("+"), "Place red"))
+        for key in (pg.K_TAB, pg.K_TAB, pg.K_TAB, pg.K_DOWN, pg.K_DOWN, pg.K_DOWN):
+            self.key(key)
+        self.assertEqual(bay.motion.landing, ("red", hole(0, 15, 4)))
+        self.assertIn("E16 connects to B", bay.bench_note[0])
+        self.assertIsNone(s.red)
+        self.key(pg.K_KP_ENTER)
+        self.key(pg.K_RETURN, repeat=True)
+        self.assertEqual((s.red, s.black, bay.next_action()[0]), (hole(0, 15, 4), None, "Place black"))
+        self.key(pg.K_TAB, pg.KMOD_SHIFT)
+        self.assertEqual(bay.aim.target, pad("C"))
+        self.click(BENCH_LOG.center)
+        self.app.draw()
+        self.assertIsNone(bay.aim.target)
+        self.assertEqual((s.black, s.read().value, s.history), (pad("C"), 2.5, []))
+        self.key(pg.K_RETURN)
+        self.assertEqual((s.logged, s.history, s.hints), (True, ["2.50 V"], 0))
+
+    def test_probe_cursor_skips_insulation_lead_art_and_rail_gaps(self):
+        bay = self.window_lab(3)
+        self.key(pg.K_w)
+        for _ in range(4):
+            self.key(pg.K_RIGHT)
+        self.assertEqual(bay.aim.target, hole(0, 6, -2))
+        for key in (pg.K_DOWN, pg.K_DOWN, pg.K_LEFT, pg.K_UP, pg.K_UP):
+            self.key(key)
+        self.assertEqual(bay.aim.target, hole(0, 4, -2))
+        for key in (pg.K_DOWN, pg.K_DOWN):
+            self.key(key)
+        self.assertEqual(bay.aim.target, hole(0, 5, 0))
+        self.assertIn("unused", bay.bench_note[0])
+        for key in (pg.K_TAB, pg.K_DOWN, pg.K_RIGHT):
+            self.key(key)
+        self.assertEqual(bay.aim.target, hole(0, 15, 2))
+        self.key(pg.K_LEFT)
+        self.assertEqual(bay.aim.target, hole(0, 6, 2))
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(bay.aim.target)
+        self.assertEqual(bay.session.settings(), bay.session.initial)
+        self.assertEqual(self.game.mode, "bay")
+
+    def test_probe_cursor_keeps_live_pair_and_save_through_layout_changes_and_rejection(self):
+        bay = self.window_lab(1)
+        s = bay.session
+        for key in (pg.K_PLUS, pg.K_MINUS):
+            self.key(key)
+        before = s.settings(), s.read(), bay.drafts.path.read_bytes()
+        for steady in (False, True):
+            self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = steady
+            for key in (pg.K_w, pg.K_TAB, pg.K_F2, pg.K_F10, pg.K_F10, pg.K_F1, pg.K_F1):
+                self.key(key)
+            self.assertEqual((s.moving, bay.aim.target), ("red", pad("-")))
+            self.key(pg.K_RETURN)
+            self.assertIn("holds black", bay.bench_note[0])
+            self.assertEqual((s.settings(), s.read(), bay.drafts.path.read_bytes()), before)
+            self.key(pg.K_TAB)
+            self.assertEqual(bay.motion.landing, ("red", pad("A")))
+            self.key(pg.K_ESCAPE)
+            self.assertIsNone(bay.aim.target)
+            self.assertIsNone(s.moving)
+            self.assertEqual((s.settings(), s.read(), bay.drafts.path.read_bytes()), before)
+
+    def test_mouse_probe_preview_distinguishes_unused_and_occupied_without_a_false_alarm(self):
+        bay = self.window_lab(3)
+        s = bay.session
+
+        def hover(h):
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=point(h), rel=(0, 0), buttons=(0, 0, 0)))
+            self.app.draw()
+
+        unused, spare = hole(0, 14, 4), hole(0, 15, 4)
+        hover(unused)
+        self.assertIn("no test point", bay.bench_note[0])
+        self.assertEqual(bay.motion.landing, ("red", unused))
+        hover(spare)
+        self.assertEqual(bay.motion.landing, ("red", spare))
+        self.assertIsNone(s.red)
+        self.click(point(spare))
+        self.app.draw()
+        self.assertEqual(s.red, spare)
+        self.assertIsNone(bay.motion.landing)
+        self.assertNotIn("holds red", bay.bench_note[0])
+        hover(unused)
+        hover(spare)
+        self.assertEqual(bay.motion.landing, ("black", spare))
+        self.assertIn("holds red", bay.bench_note[0])
+        self.key(pg.K_w)
+        self.assertTrue(bay.aim.target)
+        hover(pad("-"))
+        self.assertIsNone(bay.aim.target)
+        self.assertEqual(bay.motion.landing, ("black", pad("-")))
+        self.click(point(pad("-")))
+        self.assertEqual(s.read().value, 2.5)
+
+    def test_probe_cursor_lift_and_cancel_keep_the_voltage_equation_still(self):
+        bay = self.window_lab(3)
+        self.click(BUTTONS["e16"])
+        self.key(pg.K_MINUS)
+        self.assertEqual(bay.session.read().value, 2.5)
+        equation = self.surface.subsurface((278, 379, 338, 28))
+        expected = pg.image.tobytes(equation, "RGB")
+        for key in (pg.K_w, pg.K_LEFT, pg.K_ESCAPE):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
+            for _ in range(16):
+                self.app.advance(.017)
+                self.app.draw()
+                self.assertEqual(pg.image.tobytes(equation, "RGB"), expected)
+        self.assertEqual(bay.session.read().value, 2.5)
+
+    def test_probe_cursor_releases_scope_keys_after_placing_the_black_tip(self):
+        bay = self.window_lab(16)
+        s = bay.session
+        for key in (pg.K_4, pg.K_F2, pg.K_w, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual((s.red, bay.aim.target), (pad("A"), pad("-")))
+        scale = s.scale
+        for key in (pg.K_LEFT, pg.K_RIGHT):
+            self.key(key)
+            self.assertFalse(self.app.workspace.panels)
+            self.assertEqual(s.scale, scale)
+        self.key(pg.K_RETURN)
+        self.assertIsNone(bay.aim.target)
+        self.key(pg.K_RIGHT)
+        self.assertTrue(self.app.workspace.panels)
+        self.assertGreater(s.scale, scale)
+        for key in (pg.K_LEFT, pg.K_SPACE, pg.K_w, pg.K_UP):
+            self.key(key)
+        self.assertIsNone(bay.aim.target)
+        self.assertTrue(s.frozen)
+        self.assertEqual(bay.scope_cursor, scope_marks(s.read(), s.scale)[0].pos)
+
+    def test_probe_cursor_respects_live_ammeter_and_logged_reading_locks(self):
+        bay = self.window_lab(11)
+        s = bay.session
+        for key in (pg.K_3, pg.K_w, pg.K_RETURN, pg.K_RETURN, pg.K_p):
+            self.key(key)
+        before = s.settings()
+        self.assertEqual(s.read().value, 5)
+        self.key(pg.K_w)
+        self.assertIsNone(bay.aim.target)
+        self.assertIn("power off", s.message)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_w)
+        self.assertIsNone(bay.aim.target)
+        self.assertTrue(s.logged)
+        self.assertEqual(s.settings(), before)
+
+    def test_stationary_hover_tracks_the_board_through_f2_reversals(self):
+        bay = self.window_lab(1)
+        workspace = self.app.workspace
+        pos = (512, 340)
+        before = bay.session.settings()
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, buttons=(0, 0, 0), rel=(0, 0)))
+        for dt in (.027, .019, .032, .081, .059):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_F2, mod=0))
+            self.app.advance(dt)
+            self.app.draw()
+            self.assertEqual(bay.game.pointer, workspace.locate(pos))
+        self.app.advance(.3)
+        self.app.draw()
+        self.assertEqual(bay.game.pointer, workspace.locate(pos))
+        self.assertEqual(bay.session.settings(), before)
+
+    def test_full_width_probe_positions_and_notebook(self):
+        bay = self.window_lab(1)
+        board = self.app.workspace
+        self.click(BIG_BENCH.center)
+        self.app.advance(.3)
+        self.app.draw()
+        self.assertFalse(board.panels)
+        self.assertIsNone(board.project(GRID.center))
+        for name in "+-":
+            contact = point(pad(name))
+            pos = board.project(contact)
+            self.assertTrue(LARGE.collidepoint(pos))
+            self.assertEqual(board.locate(pos), contact)
+            self.click(pos)
+            self.app.draw()
+        self.assertEqual(bay.session.read().value, 5)
+        self.key(pg.K_TAB)
+        self.assertEqual(bay.session.moving, "red")
+        self.click(INSTRUMENT.center)
+        self.app.advance(.3)
+        self.app.draw()
+        self.assertTrue(board.panels)
+        self.assertEqual(bay.session.moving, "red")
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_F2)
+        self.click(BENCH_LOG.center)
+        self.app.draw()
+        self.dismiss_dialogue()
+        self.assertEqual(bay.session.history, ["5.00 V"])
+        self.assertFalse(board.panels)
+        self.click(BENCH_LOG.center)
+        self.assertEqual(bay.best[1], 3)
+
+    def test_return_from_guide_never_drops_a_tip_through_back_to_bench(self):
+        for steady in (False, True):
+            bay = self.window_lab(1)
+            s, w = bay.session, self.app.workspace
+            self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = steady
+            for key in (pg.K_F2, pg.K_PLUS, pg.K_MINUS, pg.K_TAB):
+                self.key(key)
+            start = s.settings(), bay.drafts.path.read_bytes()
+            # This exact rail socket is underneath Back to bench.
+            exposed = w.project(point(hole(0, 25, pad("+")[3])))
+            self.key(pg.K_F1)
+            self.assertEqual((bay.screen, s.moving), ("guide", "red"))
+            self.click(exposed)
+            self.assertEqual(bay.screen, "bench")
+            self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=exposed, button=1))
+            self.click(exposed)
+            self.assertEqual((s.settings(), bay.drafts.path.read_bytes()), start)
+            self.assertEqual((s.moving, s.read().value, w.panels), ("red", 5, False))
+            self.click(w.project(point(pad("A"))))
+            self.assertEqual((s.moving, s.red, s.black), (None, pad("A"), pad("-")))
+
+    def test_free_and_paid_help_keep_the_probe_in_hand(self):
+        for wide in (False, True):
+            bay = self.window_lab(3)
+            s, w = bay.session, self.app.workspace
+            if wide:
+                self.key(pg.K_F2)
+            for key in (pg.K_b, pg.K_a, pg.K_TAB):
+                self.key(key)
+
+            def advice(caption, message):
+                if wide:
+                    self.click(BENCH_HELP.center)
+                    self.app.advance(.25)
+                    self.app.draw()
+                self.assertIn(caption, bay.hint_caption())
+                self.click(w.project(BENCH_HINT.center))
+                self.app.draw()
+                self.assertIn(message, self.game.hint_visit.lines[0])
+                self.assertEqual(self.game.hint_visit.wide, wide)
+                self.dismiss_dialogue()
+                self.assertEqual((w.panels, s.hints, len(s.history)), (not wide, 1, 0))
+
+            advice("Costs 1 star", "Tab for black")
+            self.assertEqual(s.moving, "red")
+            self.key(pg.K_TAB)
+            advice("Repeat hint", "Touch black to")
+            self.assertEqual((s.moving, s.red, s.black), ("black", pad("B"), pad("A")))
+            self.key(pg.K_c)
+            self.key(pg.K_TAB)
+            advice("Reading help", "Esc to keep both tips")
+            self.assertEqual((s.moving, s.read().value), ("red", 2.5))
+            self.key(pg.K_ESCAPE)
+            self.key(pg.K_RETURN)
+            self.assertEqual(s.history, ["2.50 V"])
+
+    def test_clicking_a_visible_contact_during_hint_exit_seats_the_moving_probe(self):
+        for wide in (False, True):
+            with self.subTest(wide=wide):
+                bay = self.window_lab(3)
+                s, w = bay.session, self.app.workspace
+                if wide:
+                    self.key(pg.K_F2)
+                for key in (pg.K_b, pg.K_a, pg.K_TAB, pg.K_TAB):
+                    self.key(key)
+                self.assertEqual(s.moving, "black")
+                landing = w.project(point(pad("C")))
+                if wide:
+                    self.click(BENCH_HELP.center)
+                    self.app.advance(.25)
+                    self.app.draw()
+                self.click(w.project(BENCH_HINT.center))
+                self.app.draw()
+                self.app.advance(.83)
+                self.app.draw()
+                visit = self.game.hint_visit
+                self.assertEqual(visit.wide, wide)
+                self.click(visit.controls[2].center, dismiss_dialogue=False)
+                self.app.advance(.03)
+                self.app.draw()
+                self.assertIs(self.game.hint_visit, visit)
+                self.click(landing, dismiss_dialogue=False)
+                self.assertIsNone(self.game.hint_visit)
+                self.assertEqual((s.black, s.moving, s.read().value), (pad("C"), None, 2.5))
+                self.assertEqual((s.hints, s.history, w.panels), (1, [], not wide))
+
+    def test_confirming_twice_at_hint_exit_does_not_log_the_reading(self):
+        bay = self.window_lab(3)
+        s = bay.session
+        for key in (pg.K_b, pg.K_c):
+            self.key(key)
+        target = self.app.workspace.project(BENCH_HINT.center)
+        self.click(target)
+        self.app.draw()
+        self.app.advance(.83)
+        self.app.draw()
+        for key in (pg.K_KP_ENTER, pg.K_RETURN):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
+        self.assertIsNone(self.game.hint_visit)
+        self.assertEqual((s.history, s.logged, s.hints), ([], False, 0))
+        self.assertEqual((s.red, s.black, s.read().value), (pad("B"), pad("C"), 2.5))
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.history, ["2.50 V"])
+
+    def test_guide_keys_select_only_the_practice_instrument(self):
+        bay = self.window_lab(16)
+        s = bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_TAB, pg.K_TAB, pg.K_F1):
+            self.key(key)
+        before = s.settings(), bay.drafts.path.read_bytes()
+        self.assertEqual(bay.guide_mode, "Scope")
+        self.key(pg.K_LEFT)
+        self.assertEqual(bay.guide_mode, "mA")
+        self.key(pg.K_TAB, pg.KMOD_SHIFT)
+        self.assertEqual(bay.guide_mode, "Ω")
+        self.key(pg.K_RIGHT, repeat=True)
+        self.key(pg.K_RIGHT, pg.KMOD_CTRL)
+        self.key(pg.K_LEFT)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0))
+        self.app.draw()
+        visit = self.game.hint_visit
+        self.assertEqual(visit.illustration.mode, "V")
+        self.app.advance(.7)
+        for key in (pg.K_RIGHT, pg.K_RIGHT, pg.K_s):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
+            self.app.advance(.24)
+            self.app.draw()
+        self.assertEqual(visit.illustration.example.read().value, 5)
+        self.dismiss_dialogue()
+        self.assertEqual((bay.screen, bay.guide_mode), ("guide", "V"))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((s.settings(), bay.drafts.path.read_bytes()), before)
+        self.assertEqual((s.moving, bay.screen), ("black", "bench"))
+
+    def test_pending_tip_uses_the_real_contact_for_hover_and_press(self):
+        bay = self.window_lab(1)
+        w, s = self.app.workspace, bay.session
+        for key in (pg.K_PLUS, pg.K_MINUS, pg.K_TAB):
+            self.key(key)
+        start = s.settings()
+        for wide in (False, True):
+            if wide:
+                self.key(pg.K_F2)
+            for name, message in (("-", "holds black"), ("B", "Move red to B")):
+                dest = w.project(point(pad(name)))
+                self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=dest, rel=(0, 0), buttons=(0, 0, 0)))
+                self.app.draw()
+                self.assertEqual(bay.motion.landing, ("red", pad(name)))
+                self.assertIn(message, bay.bench_note[0])
+                self.assertEqual((s.settings(), s.read().value), (start, 5))
+            self.click(w.project(point(pad("-"))))
+            self.assertIn("holds black", s.message)
+            for rect in (POWER_SWITCH, SWAP_TIPS, LOG_READING):
+                self.click(w.project(rect.center))
+                self.assertEqual((s.moving, s.settings(), s.logged), ("red", start, False))
+        self.click(w.project(point(pad("B"))))
+        self.app.draw()
+        self.assertIsNone(bay.motion.landing)
+        self.assertEqual((s.moving, s.red, s.black, s.read().value), (None, pad("B"), pad("-"), 0))
+
+    def test_help_resumes_the_same_socket_and_never_drops_the_held_tip(self):
+        bay = self.window_lab(3)
+        w, s = self.app.workspace, bay.session
+        self.key(pg.K_F2)
+        bottom = hole(0, 18, 11)
+        pos = w.project(point(bottom))
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+        self.key(pg.K_w)
+        self.assertEqual(bay.aim.target, bottom)
+        self.click(BENCH_HELP.center)
+        self.app.advance(.3)
+        self.app.draw()
+        self.assertEqual(w.drawer, "help")
+        self.assertFalse(w.cover.inflate(40, 40).collidepoint(pos))
+        before = s.settings(), s.read()
+        for k in (pg.K_a, pg.K_p, pg.K_BACKSPACE, pg.K_2, pg.K_w, pg.K_s):
+            self.key(k)
+            self.assertEqual(w.drawer, "help")
+        self.key(pg.K_RETURN)
+        self.assertIsNone(w.drawer)
+        self.assertEqual((bay.aim.target, s.settings(), s.read()), (bottom, *before))
+        self.assertIsNone(s.red)
+        self.key(pg.K_F4)
+        self.key(pg.K_TAB)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(bay.screen, "guide")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((bay.aim.target, w.panels), (bottom, False))
+        self.key(pg.K_RETURN)
+        self.assertEqual((s.red, s.black), (bottom, None))
+
+    def test_lab_help_needs_a_visible_hint_before_charging_in_both_views(self):
+        for wide, steady in ((False, False), (True, False), (True, True), (False, True)):
+            with self.subTest(wide=wide, steady=steady):
+                bay = self.window_lab(3)
+                w, s = self.app.workspace, bay.session
+                self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = steady
+                if wide:
+                    self.key(pg.K_F2)
+                for k in (pg.K_b, pg.K_a, pg.K_w, pg.K_TAB):
+                    self.key(k)
+                before = s.red, s.black, s.moving, bay.aim.target
+                self.assertIn("Costs 1 star", bay.hint_caption())
+                for k in (pg.K_F4, pg.K_END, pg.K_RETURN):
+                    self.app.event(pg.event.Event(pg.KEYDOWN, key=k, mod=0))
+                self.app.advance(.35)
+                self.app.draw()
+                self.assertEqual((w.drawer, w.lab_help.focus, s.hints), ("help", 2, 0))
+                self.key(pg.K_RETURN, repeat=True)
+                self.key(pg.K_RETURN, mod=pg.KMOD_CTRL)
+                self.key(pg.K_F10)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((w.drawer, s.hints), ("help", 0))
+                self.key(pg.K_HOME)
+                self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+                self.key(pg.K_RETURN)
+                self.assertEqual((w.drawer, s.hints, w.panels), (None, 1, not wide))
+                self.assertEqual((s.red, s.black, s.moving, bay.aim.target), before)
+                self.assertIn("Repeat hint", bay.hint_caption())
+                for k in (pg.K_F4, pg.K_END, pg.K_RETURN):
+                    self.key(k)
+                self.assertEqual(s.hints, 1)
+                self.assertEqual((s.red, s.black, s.moving, bay.aim.target), before)
+
+    def test_fully_visible_field_guide_works_during_unfold_and_hint_waits_for_its_price(self):
+        def press(pos):
+            for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.app.event(pg.event.Event(event, pos=pos, button=1))
+
+        for wide, steady in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(wide=wide, steady=steady):
+                bay = self.window_lab(3)
+                w, s = self.app.workspace, bay.session
+                self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = steady
+                if wide:
+                    self.key(pg.K_F2)
+                self.key(pg.K_a)
+                self.key(pg.K_b)
+                original = s.settings(), s.history.copy(), bay.hints
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_F4, mod=0))
+                self.app.advance(.11)
+                self.app.draw()
+                guide = next(r for r in w.raised if r.native.contains(FIELD_GUIDE))
+                self.assertTrue(w.cover.contains(guide.window))
+                self.assertEqual(w.last_drawer is not None, steady)
+                hint = w.project(BENCH_HINT.center)
+                press(w.project(FIELD_GUIDE.center))
+                self.app.draw()
+                self.assertEqual((bay.screen, w.drawer), ("guide", None))
+                self.key(pg.K_ESCAPE)
+
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_F4, mod=0))
+                if not steady:
+                    self.app.advance(.11)
+                    self.app.draw()
+                    self.assertTrue(w.cover.collidepoint(hint))
+                    self.app.advance(.11)
+                self.assertIsNone(w.last_drawer)
+                press(hint)
+                self.app.draw()
+                self.assertEqual((bay.screen, bay.hints, w.drawer), ("bench", 0, None))
+                self.assertEqual((s.settings(), s.history, bay.hints), original)
+
+    def test_wide_lab_overlays_do_not_cover_either_branch(self):
+        for number in (8, 14, 15):
+            bay = self.window_lab(number)
+            w = self.app.workspace
+            self.key(pg.K_F2)
+            contact = hole(0, 14, 11)
+            pos = w.project(point(contact))
+            terminals = [w.project(point(pad(name))) for name in bay.session.rig.points]
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, buttons=(0, 0, 0), rel=(0, 0)))
+            self.key(pg.K_w)
+            self.assertEqual(bay.aim.target, contact)
+            lens = w.lens.bounds
+            self.key(pg.K_F4)
+            for rect in (lens, w.cover):
+                self.assertTrue(LARGE.contains(rect))
+                for pin in (pos, *terminals):
+                    self.assertFalse(rect.inflate(32, 32).collidepoint(pin))
+            self.key(pg.K_ESCAPE)
+            self.assertEqual(bay.aim.target, contact)
+
+    def test_crowded_lower_bank_keeps_the_compact_help_actions_clickable(self):
+        bay = self.window_lab(3)
+        w, s = self.app.workspace, bay.session
+        self.key(pg.K_F2)
+        for col in (5, 14):
+            self.click(w.project(point(hole(0, col, 7))))
+            self.app.draw()
+        self.key(pg.K_w)
+        for _ in range(18):
+            self.key(pg.K_RIGHT)
+        before = s.settings(), s.moving, bay.aim.target
+        contacts = (s.red, s.black, bay.aim.target, *map(pad, s.rig.points))
+        shown = [w.project(point(h)) for h in contacts]
+        self.key(pg.K_F4)
+        self.assertGreater(w.cover.w, 500)
+        for pos in shown:
+            self.assertFalse(w.cover.inflate(32, 32).collidepoint(pos))
+        for button in (FIELD_GUIDE, BENCH_HINT):
+            pos = w.project(button.center)
+            self.assertTrue(w.cover.collidepoint(pos))
+            self.assertEqual(w.locate(pos), button.center)
+        self.click(w.lab_help.resume.center)
+        self.app.draw()
+        self.assertIsNone(w.drawer)
+        self.assertEqual((s.settings(), s.moving, bay.aim.target), before)
+        self.assertEqual(s.hints, 0)
+
+    def test_scope_help_preserves_the_marked_interval_and_scale(self):
+        bay = self.window_lab(16)
+        s = bay.session
+        for k in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE, pg.K_UP, pg.K_m, pg.K_DOWN):
+            self.key(k)
+        self.assertTrue(s.frozen and bay.scope_anchor and bay.scope_cursor)
+        before = s.settings(), bay.scope_anchor, bay.scope_cursor, s.read()
+        self.key(pg.K_F2)
+        for _ in range(2):
+            for key in (pg.K_F4, pg.K_RIGHT, pg.K_LEFT, pg.K_DOWN, pg.K_UP, pg.K_m, pg.K_r, pg.K_ESCAPE):
+                self.key(key)
+            self.assertIsNone(self.app.workspace.drawer)
+            self.assertEqual((s.settings(), bay.scope_anchor, bay.scope_cursor, s.read()), before)
+            self.key(pg.K_F2)
+
+    def test_meter_lens_shows_real_strip_and_cannot_drop_a_tip_through_the_inset(self):
+        bay = self.window_lab(3)
+        w, s = self.app.workspace, bay.session
+        self.key(pg.K_F2)
+        for k in (pg.K_w, pg.K_TAB, pg.K_TAB, pg.K_TAB, pg.K_DOWN, pg.K_DOWN, pg.K_DOWN):
+            self.key(k)
+        spare = hole(0, 15, 4)
+        self.assertEqual(bay.aim.target, spare)
+        self.assertEqual(connection(s, spare)[:2], ("Connected to", "B"))
+        self.assertTrue(LARGE.contains(w.lens.bounds))
+        self.click(w.lens.bounds.center)
+        self.app.draw()
+        self.assertIsNone(w.lens.bounds)
+        self.assertEqual((bay.aim.target, s.red, s.black), (spare, None, None))
+        self.key(pg.K_z)
+        self.assertIsNotNone(w.lens.bounds)
+        self.key(pg.K_LEFT)
+        self.assertEqual(connection(s, bay.aim.target)[0], "Unused strip")
+        self.key(pg.K_RIGHT)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+        self.assertEqual((s.red, bay.aim.target), (spare, pad("C")))
+        self.click(BENCH_LENS.center)
+        self.app.draw()
+        self.assertIsNone(w.lens.bounds)
+        self.key(pg.K_RETURN)
+        self.assertEqual(compact_value(s), ("Live", "2.50 V"))
+        before = s.settings(), s.read(), bay.drafts.path.read_bytes()
+        for k in (pg.K_w, pg.K_z, pg.K_TAB):
+            self.key(k)
+        self.assertIsNotNone(w.lens.bounds)
+        self.click(BENCH_VALUE.center)
+        self.app.advance(.35)
+        self.app.draw()
+        self.assertTrue(w.panels)
+        self.assertIsNone(w.lens.bounds)
+        self.key(pg.K_F2)
+        self.assertIsNotNone(w.lens.bounds)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((s.settings(), s.read(), bay.drafts.path.read_bytes()), before)
+
+    def test_compact_meter_keeps_the_unit_sign_and_saved_value_during_review(self):
+        bay = self.window_lab(2)
+        w, s = self.app.workspace, bay.session
+        self.key(pg.K_F2)
+        self.assertEqual(compact_value(s), ("V", "Place red"))
+        self.key(pg.K_a)
+        self.assertEqual(compact_value(s), ("V", "Place black"))
+        self.key(pg.K_b)
+        self.assertEqual(compact_value(s), ("Live", "5.00 V"))
+        for k in (pg.K_w, pg.K_TAB):
+            self.key(k)
+        self.assertEqual(connection(s, bay.aim.target)[:2], ("Occupied", "Black tip"))
+        self.assertEqual(compact_value(s), ("Live", "5.00 V"))
+        for k in (pg.K_ESCAPE, pg.K_RETURN, pg.K_RETURN, pg.K_s):
+            self.key(k)
+        self.assertEqual(compact_value(s), ("Live", "-5.00 V"))
+        self.key(pg.K_RETURN)
+        self.assertEqual(compact_value(s), ("Saved", "-5.00 V"))
+        self.key(pg.K_F4)
+        self.key(pg.K_END)
+        self.assertIsNone(w.project(BENCH_HINT.center))
+        self.assertEqual(w.lab_help.focus, 1)
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_LEFT)
+        self.assertEqual(compact_value(bay.displayed), ("Saved", "5.00 V"))
+        self.assertEqual(s.history, ["5.00 V", "-5.00 V"])
+
+    def test_docked_lab_help_replaces_the_old_hint_art_until_closed(self):
+        bay = self.window_lab(3)
+        w, s = self.app.workspace, bay.session
+
+        def pixels():
+            return pg.image.tobytes(self.surface.subsurface(BENCH_HINT), "RGB")
+
+        closed = pixels()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_F4, mod=0))
+        self.app.advance(.025)
+        self.app.draw()
+        self.assertFalse(w.cover.inflate(8, 8).colliderect(BENCH_HINT))
+        background = pg.Surface(BENCH_HINT.size)
+        background.fill(self.surface.get_at((BENCH_HINT.left - 4, BENCH_HINT.centery)))
+        self.assertEqual(pixels(), pg.image.tobytes(background, "RGB"))
+        self.assertNotEqual(pixels(), closed)
+        self.assertEqual((w.drawer, s.hints), ("help", 0))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(pixels(), closed)
+
+        self.key(pg.K_F4)
+        choice = BENCH_HINT.copy()
+        choice.center = w.project(choice.center)
+        self.assertEqual(pg.image.tobytes(self.surface.subsurface(choice), "RGB"), closed)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.app.advance(.040)
+        self.app.draw()
+        shown = choice.clip(w.cover)
+        self.assertTrue(shown.collidepoint(choice.center))
+        plain = pg.Surface(shown.size)
+        plain.fill(self.surface.get_at((choice.left - 7, choice.centery)))
+        self.assertEqual(pg.image.tobytes(self.surface.subsurface(shown), "RGB"),
+                         pg.image.tobytes(plain, "RGB"))
+        self.assertEqual(pixels(), closed)
+        self.click(choice.center)
+        self.app.draw()
+        self.assertEqual(s.hints, 0)
+        self.key(pg.K_F4)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        self.app.advance(.040)
+        self.app.draw()
+        self.click(BENCH_HINT.center)
+        self.app.draw()
+        self.assertEqual((w.drawer, s.hints), (None, 1))
+        self.assertTrue(self.game.hint_visit)
+
+    def test_full_width_lab_help_shows_price_and_never_probes_through_the_menu(self):
+        bay = self.window_lab(3)
+        workspace = self.app.workspace
+        self.key(pg.K_F2)
+        pad_pos = workspace.project(point(pad("A")))
+        original = bay.session.settings()
+        self.click(BENCH_HELP.center)
+        self.app.draw()
+        self.assertEqual(workspace.drawer, "help")
+        self.assertIsNone(workspace.project(point(pad("A"))))
+        self.click(workspace.project(BENCH_HINT.center))
+        self.app.advance(.3)
+        self.app.draw()
+        self.assertEqual(bay.hints, 0)
+        self.assertIsNone(self.game.hint_visit)
+
+        def open_help():
+            self.click(BENCH_HELP.center)
+            self.app.advance(.3)
+            self.app.draw()
+            self.assertEqual(workspace.drawer, "help")
+
+        open_help()
+        self.click(pad_pos)
+        self.assertIsNone(workspace.drawer)
+        self.assertEqual(bay.session.settings(), original)
+        open_help()
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(workspace.drawer)
+        self.assertIs(workspace.active, bay)
+        open_help()
+        self.click(workspace.project(FIELD_GUIDE.center))
+        self.app.draw()
+        self.assertEqual(bay.screen, "guide")
+        self.key(pg.K_F1)
+        self.assertFalse(workspace.panels)
+        for attempt in range(2):
+            open_help()
+            self.assertIn("Free" if attempt else "Costs 1 star", bay.hint_caption())
+            with patch.object(board_buttons, "draw", wraps=board_buttons.draw) as paint:
+                self.click(workspace.project(BENCH_HINT.center))
+                self.app.draw()
+            self.assertIn("< Map", [call.args[2] for call in paint.call_args_list])
+            self.assertIsNone(workspace.active)
+            self.assertTrue(self.game.hint_visit.wide)
+            self.assertEqual(bay.hints, 1)
+            self.dismiss_dialogue()
+            self.assertFalse(workspace.panels)
+        self.assertEqual(bay.session.settings(), {**original, "tried_hint": True})
+
+    def test_reading_help_and_logging_leave_the_board_and_probes_in_place(self):
+        bay = self.window_lab(1)
+        workspace = self.app.workspace
+        self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = True
+        self.key(pg.K_F2)
+        for name in "+-":
+            self.click(workspace.project(point(pad(name))))
+            self.app.draw()
+        before = bay.session.settings()
+        self.click(BENCH_HELP.center)
+        self.app.draw()
+        self.assertIn("Free", bay.hint_caption())
+        self.click(workspace.project(BENCH_HINT.center))
+        self.app.draw()
+        visit = self.game.hint_visit
+        self.assertTrue(visit.wide)
+        self.assertTrue(visit.paused)
+        self.assertGreater(visit.bubble.top, LARGE.bottom)
+        close = visit.controls[2].center
+        self.click(close, dismiss_dialogue=False)
+        self.app.draw()
+        self.click(close)
+        self.app.draw()
+        self.assertEqual(bay.session.history, [])
+        self.app.advance(.4)
+        self.click(BENCH_LOG.center)
+        self.app.draw()
+        self.assertTrue(self.game.hint_visit.wide)
+        self.assertEqual(self.game.hint_visit.title, "Reading logged")
+        self.assertEqual(bay.session.history, ["5.00 V"])
+        self.dismiss_dialogue()
+        self.assertFalse(workspace.panels)
+        self.assertEqual(workspace.board_frame(), LARGE)
+        self.assertEqual(bay.session.settings(), before)
+        self.assertEqual(bay.hints, 0)
+        self.click(BENCH_HELP.center)
+        self.app.draw()
+        self.assertIsNone(workspace.project(BENCH_HINT.center))
+
+    def test_save_retry_preserves_a_lifted_probe_and_a_live_reading(self):
+        bay = self.window_lab(1)
+        workspace = self.app.workspace
+        self.key(pg.K_F2)
+        with patch("battery_quest.meter_bay.bench_drafts.write_progress", return_value=False):
+            for name in "+-":
+                self.click(workspace.project(point(pad(name))))
+                self.app.draw()
+            self.key(pg.K_TAB)
+            self.assertTrue(bay.drafts.error)
+            self.assertEqual((bay.session.read().value, bay.session.moving), (5, "red"))
+            before = bay.session.settings()
+            self.app.event(pg.event.Event(pg.QUIT))
+            self.app.draw()
+            self.key(pg.K_END)
+            self.key(pg.K_KP_ENTER)
+            self.assertEqual(self.app.quit_prompt.failed, ("Meter Bay",))
+            self.key(pg.K_ESCAPE)
+        self.click(workspace.save_status.rect.center)
+        self.app.draw()
+        self.assertFalse(workspace.panels or bay.drafts.error or self.app.pending_quit_saves())
+        self.assertEqual(bay.session.settings(), before)
+        self.assertEqual((bay.session.read().value, bay.session.moving), (5, "red"))
+
+    def test_map_acknowledges_a_returned_probe_only_after_saving(self):
+        bay = self.start_lab(1)
+        with patch("battery_quest.meter_bay.bench_drafts.write_progress", return_value=False):
+            for name in "+-":
+                self.click(point(pad(name)))
+            self.click(BUTTONS["move_black"])
+            self.assertEqual(bay.session.moving, "black")
+            before = bay.session.settings()
+            self.click((58, 36))
+            self.assertEqual(self.game.mode, "map")
+            self.assertTrue(bay.drafts.error)
+        self.assertIsNone(bay.session.moving)
+        with (patch.object(board_text, "show", wraps=board_text.show) as show,
+              patch.object(self.app.canvas, "text", wraps=self.app.canvas.text) as labels):
+            self.app.draw()
+        self.assertIn("Save pending · Black probe returned", [call.args[2] for call in show.call_args_list])
+        self.assertIn("Lab draft", [call.args[0] for call in labels.call_args_list])
+
+        self.click((153, 34))
+        self.assertFalse(bay.drafts.error)
+        self.assertTrue(bay.drafts.path.is_file())
+        with patch.object(board_text, "show", wraps=board_text.show) as show:
+            self.app.draw()
+        self.assertIn("Saved · Black probe returned", [call.args[2] for call in show.call_args_list])
+        self.click_stop(1)
+        self.assertEqual((bay.session.settings(), bay.session.read().value), (before, 5))
+
+    def test_probe_rejections_and_reduced_motion(self):
+        bay = self.window_lab(6)
+        self.key(pg.K_F2)
+        workspace = self.app.workspace
+        edge = workspace.project((406, 306))
+        scaled = tuple(round(round(k * .75) / .75) for k in edge)
+        self.click(scaled)
+        self.assertEqual(bay.session.red, hole(0, 15, 2))
+        self.click(workspace.project((377, 306)))
+        self.app.draw()
+        self.assertIn("insulated", bay.session.message)
+        self.assertIsNone(bay.session.black)
+        self.assertLess(bay.motion.progress("miss"), 1)
+        self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = True
+        self.key(pg.K_p)
+        self.key(pg.K_2)
+        self.assertFalse(bay.motion.times)
+        self.assertEqual(bay.motion.knob, 0)
+        self.assertEqual(bay.session.mode, "Ω")
+
+    def test_dial_reverses_from_its_visible_position(self):
+        bay = self.window_lab(11)
+        self.click(MODE_KEYS["mA"].center)
+        self.app.draw()
+        self.app.advance(.05)
+        self.app.draw()
+        position = bay.motion.knob
+        self.assertTrue(-1 < position < 1)
+        self.assertEqual(bay.session.mode, "mA")
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_1, mod=0))
+        self.app.draw()
+        self.assertAlmostEqual(bay.motion.knob, position)
+        self.assertEqual(bay.session.mode, "V")
+        self.app.advance(.26)
+        self.app.draw()
+        self.assertEqual(bay.motion.knob, -1)
+
+    def test_both_scope_keys_reveal_the_wave_only_when_the_switch_is_allowed(self):
+        bay = self.window_lab(16)
+        s, w = bay.session, self.app.workspace
+        for k in (pg.K_a, pg.K_MINUS, pg.K_TAB, pg.K_F2):
+            self.key(k)
+        original = s.settings(), s.read(), bay.drafts.path.read_bytes()
+        for k in (pg.K_4, pg.K_KP4, pg.K_2, pg.K_p, pg.K_RETURN):
+            self.key(k)
+            self.assertFalse(w.panels)
+            self.assertEqual(s.moving, "red")
+            self.assertTrue(s.blocked_edit)
+            self.assertIn("Esc", bay.bench_note[0])
+            self.assertEqual((s.settings(), s.read(), bay.drafts.path.read_bytes()), original)
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(s.blocked_edit)
+        for k, mode in ((pg.K_KP4, "Scope"), (pg.K_4, "V")):
+            self.key(k)
+            self.assertTrue(w.panels)
+            self.assertEqual(s.mode, mode)
+            self.assertEqual((s.red, s.black), (pad("A"), pad("-")))
+            self.key(pg.K_F2)
+
+    def test_refused_settings_show_the_control_that_restores_editing(self):
+        bay = self.window_lab(20)
+        s = bay.session
+        for k in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_TAB):
+            self.key(k)
+        old = s.settings()
+        for rect in (POWER_SWITCH, GENERATOR, SWAP_TIPS, SCOPE_MORE, SCOPE_FREEZE, LOG_READING):
+            self.click(rect.center)
+            self.app.draw()
+            self.assertEqual((s.settings(), s.moving, s.hints), (old, "red", 0))
+            self.assertTrue(s.blocked_edit)
+            self.assertTrue(self.highlighted(MOVE_TIP["red"]))
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_SPACE)
+        self.key(pg.K_m)
+        before = s.settings(), bay.scope_anchor, s.history.copy(), s.hints
+        for rect in (POWER_SWITCH, GENERATOR, CLEAR_TIPS, SWAP_TIPS, SCOPE_LESS, SCOPE_MORE):
+            self.click(rect.center)
+            self.app.draw()
+            self.assertEqual((s.settings(), bay.scope_anchor, s.history, s.hints), before)
+            self.assertIn("Resume", bay.bench_note[0])
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+        self.click(SCOPE_FREEZE.center)
+        self.app.draw()
+        self.assertFalse(s.frozen or s.blocked_edit)
+        self.assertEqual(s.settings(), old)
+
+    def test_mark_and_peak_keys_depress_the_actual_keycaps(self):
+        bay = self.window_lab(16)
+        for k in (pg.K_4, pg.K_a, pg.K_MINUS):
+            self.key(k)
+        for k in (pg.K_m, pg.K_UP, pg.K_DOWN):
+            self.key(k)
+            self.assertIn("Freeze", bay.bench_note[0])
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+            self.assertIsNone(bay.scope_anchor)
+            self.assertFalse(bay.session.frozen)
+        self.key(pg.K_SPACE)
+        old = bay.session.settings()
+        for k, rect in ((pg.K_UP, PEAK_BUTTONS[0]), (pg.K_m, MARK_TIME), (pg.K_DOWN, PEAK_BUTTONS[1])):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=k, mod=0))
+            self.app.advance(.035)
+            self.app.draw()
+            self.assertEqual(bay.c.press_point, rect.center)
+            self.assertEqual(bay.session.settings(), old)
+        self.assertEqual(bay.scope_anchor.name, "High")
+        low = scope_marks(bay.session.read(), old["scale"])[1]
+        self.assertEqual(bay.scope_cursor, low.pos)
+        self.assertIn("Half a cycle", scope_gap(bay.scope_anchor, low, bay.session.read()))
+
+    def test_partial_wave_explains_missing_peaks_and_marks_without_a_hidden_button(self):
+        bay = self.window_lab(20)
+        for k in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE, pg.K_DOWN):
+            self.key(k)
+        self.assertIn("Press M", bay.bench_note[0])
+        self.assertIsNone(bay.scope_cursor)
+        self.assertIsNone(bay.scope_anchor)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_m, mod=0))
+        self.app.draw()
+        self.assertEqual(bay.c.press_point, MARK_TIME.move(PEAK_BUTTONS[0].x - MARK_TIME.x, 0).center)
+        self.assertEqual(bay.scope_anchor.ms, 0)
+        self.assertFalse(bay.session.message)
+
+    def test_scale_selector_reverses_mid_step_without_delaying_the_reading(self):
+        bay = self.window_lab(16)
+        for k in (pg.K_4, pg.K_a, pg.K_MINUS):
+            self.key(k)
+        s = bay.session
+        reading = s.read()
+        self.assertEqual((s.scale, bay.motion.scale_position), (.2, 1))
+        self.click(SCOPE_MORE.center)
+        self.app.draw()
+        self.app.advance(.055)
+        self.app.draw()
+        position = bay.motion.scale_position
+        self.assertTrue(1 < position < 2)
+        self.assertEqual((s.scale, s.read()), (.5, reading))
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_LEFT, mod=0))
+        self.app.draw()
+        self.assertEqual(bay.motion.scale_position, position)
+        self.assertEqual((s.scale, s.read()), (.2, reading))
+        self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = True
+        for scale, notch in ((.1, 0), (5, 5), (2, 4), (1, 3), (.5, 2), (.2, 1)):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_LEFT, mod=0))
+            self.app.draw()
+            self.assertEqual((s.scale, bay.motion.scale_position), (scale, notch))
+            self.assertFalse(bay.motion.times)
+            self.assertEqual(s.read(), reading)
+
+    def test_held_wave_remains_marked_when_hidden_shortcuts_cannot_edit(self):
+        bay = self.window_lab(16)
+        for k in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE, pg.K_UP, pg.K_m, pg.K_DOWN, pg.K_F2):
+            self.key(k)
+        s = bay.session
+        old = bay.scope_anchor, bay.scope_cursor, s.settings(), s.hints
+        for k in (pg.K_4, pg.K_KP4, pg.K_p, pg.K_LEFT, pg.K_RIGHT, pg.K_TAB, pg.K_s, pg.K_BACKSPACE):
+            self.key(k)
+            self.assertFalse(self.app.workspace.panels)
+            self.assertEqual((bay.scope_anchor, bay.scope_cursor, s.settings(), s.hints), old)
+            self.assertIn("Space", bay.bench_note[0])
+        self.key(pg.K_UP)
+        self.assertTrue(self.app.workspace.panels)
+        self.assertEqual((bay.scope_anchor, bay.scope_cursor), (old[0], old[0].pos))
+        self.assertFalse(s.message)
+        self.key(pg.K_DOWN)
+        self.assertEqual((bay.scope_anchor, bay.scope_cursor, s.settings(), s.hints), old)
+        self.key(pg.K_SPACE)
+        self.assertIsNone(bay.scope_anchor)
+        self.assertFalse(s.frozen)
+
+    def test_keyboard_aim_revives_after_a_blocked_switch_without_losing_the_landing(self):
+        bay = self.window_lab(16)
+        for k in (pg.K_a, pg.K_MINUS, pg.K_F2, pg.K_w, pg.K_TAB):
+            self.key(k)
+        s, w = bay.session, self.app.workspace
+        old = s.settings(), bay.aim.target
+        self.key(pg.K_4)
+        self.assertFalse(w.panels)
+        self.assertIn("Esc", bay.bench_note[0])
+        self.assertEqual((s.settings(), bay.aim.target), old)
+        self.assertEqual(bay.next_action()[0], "Place red")
+        self.assertFalse(bay.log_paused)
+        self.key(pg.K_TAB)
+        self.assertFalse(s.blocked_edit)
+        self.assertNotEqual(bay.aim.target, old[1])
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(s.settings(), old[0])
+        self.assertFalse(s.moving or bay.aim.target)
+
+    def test_scale_presses_never_flash_over_the_measurement_panel(self):
+        bay = self.window_lab(16)
+        for k in (pg.K_4, pg.K_a, pg.K_MINUS):
+            self.key(k)
+        numbers = self.surface.subsurface((960, 348, 280, 82))
+        before = pg.image.tobytes(numbers, "RGB")
+        old = bay.session.read()
+        for reduced in (False, True):
+            bay.c.reduced_motion = self.app.settings["reduced_motion"] = reduced
+            for action in (pg.K_RIGHT, (SCOPE_LESS.centerx, SCOPE_LESS.y + 1)):
+                if isinstance(action, int):
+                    self.app.event(pg.event.Event(pg.KEYDOWN, key=action, mod=0))
+                    rect = SCOPE_MORE
+                else:
+                    self.click(action)
+                    rect = SCOPE_LESS
+                strip = self.surface.subsurface((rect.x, rect.top, rect.width, 4))
+                frames = set()
+                for _ in range(13):
+                    self.app.advance(.02)
+                    self.app.draw()
+                    self.assertEqual(bay.session.read(), old)
+                    self.assertTrue(pg.image.tobytes(numbers, "RGB") == before)
+                    frames.add(pg.image.tobytes(strip, "RGB"))
+                if reduced:
+                    self.assertEqual(len(frames), 1)
+                else:
+                    self.assertGreaterEqual(len(frames), 5)
+            self.assertEqual(bay.session.scale, .2)
+
+    def test_scope_controls_reveal_the_meter_without_disturbing_a_pair(self):
+        bay = self.window_lab(16)
+        workspace = self.app.workspace
+        self.click(BIG_BENCH.center)
+        self.assertFalse(workspace.panels)
+        self.assertIsNone(workspace.project(BUTTONS["scope"]))
+        self.assertIn("Open Meter [F2] and choose Scope, or press 4.", bay.compact_bench_note[0])
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_F2):
+            self.key(key)
+        self.assertFalse(workspace.panels)
+        self.assertIsNone(workspace.project(SCOPE_FREEZE.center))
+        self.assertIn("Open Scope [F2] to see the trace, then choose Freeze. Or press Space.",
+                      bay.compact_bench_note[0])
+        pair = bay.session.red, bay.session.black
+        self.key(pg.K_SPACE)
+        self.assertTrue(self.app.workspace.panels and bay.session.frozen)
+        self.assertEqual((bay.session.red, bay.session.black), pair)
+        self.key(pg.K_UP)
+        self.key(pg.K_m)
+        anchor = bay.scope_anchor
+        self.assertIsNotNone(anchor)
+        self.key(pg.K_F2)
+        self.key(pg.K_DOWN)
+        self.assertEqual(bay.scope_anchor, anchor)
+        self.assertTrue(self.app.workspace.panels)
 
     def test_triple_t_walks_in_and_explains_the_reading_before_lab_can_finish(self):
         """Give the briefing and takeaway the same focused entrance as a hint."""
@@ -195,6 +1843,76 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.session.settings(), settings)
             self.assertEqual(bay.session.hints, 0)
 
+    def test_live_examples_work_with_keys_and_clicks_without_changing_the_real_lab(self):
+        bay = self.start_lab(16)
+        self.app.settings["reduced_motion"] = bay.c.reduced_motion = True
+        self.key(pg.K_b)
+        self.key(pg.K_F1)
+        saved = bay.session.settings()
+
+        def press(key, **kwargs):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=key, **kwargs))
+            self.app.advance(.18)
+            self.app.draw()
+
+        def click(pos):
+            self.click(pos, dismiss_dialogue=False)
+            self.app.advance(.18)
+            self.app.draw()
+
+        for i, mode in enumerate(("V", "Ω", "mA", "Scope")):
+            with self.subTest(mode=mode):
+                click((497 + i * 161, 242))
+                visit = self.game.hint_visit
+                demo = visit.illustration
+                self.assertEqual(demo.mode, mode)
+                self.assertIsNot(demo.example, bay.session)
+                for page in range(len(visit.lines)):
+                    if page:
+                        press(pg.K_RIGHT)
+                    self.assertEqual(demo.page, page)
+                    self.assertTrue(all(rect.top > 604 for rect, _ in bay.c.targets))
+                example = demo.example
+                if mode == "V":
+                    self.assertEqual(example.read().value, -5)
+                    press(pg.K_s, repeat=True)
+                    press(pg.K_s, mod=pg.KMOD_CTRL)
+                    self.assertEqual(example.read().value, -5)
+                    click(TRY.center)
+                    self.assertEqual(example.read().value, 5)
+                    press(pg.K_LEFT)
+                    press(pg.K_RIGHT)
+                    self.assertEqual(demo.example.read().value, -5)
+                elif mode == "Ω":
+                    self.assertIn("OL", example.read().error)
+                    click(point(pad("B")))
+                    self.assertEqual(example.read().value, 1000)
+                    press(pg.K_b)
+                    self.assertIn("OL", example.read().error)
+                elif mode == "mA":
+                    press(pg.K_s)
+                    self.assertAlmostEqual(example.read().value, -5)
+                    click(POWER_SWITCH.center)
+                    self.assertFalse(example.powered)
+                    click(TRY.center)
+                    self.assertEqual(example.current_step(), "power")
+                    press(pg.K_p)
+                    self.assertAlmostEqual(example.read().value, 5)
+                    press(pg.K_r)
+                    self.assertAlmostEqual(demo.example.read().value, -5)
+                else:
+                    high, low = scope_marks(example.read(), example.scale)
+                    click(HIGH.center)
+                    self.assertEqual(demo.cursor, high.pos)
+                    click(low.pos)
+                    self.assertEqual(demo.cursor, low.pos)
+                press(pg.K_ESCAPE)
+                self.assertIsNone(self.game.hint_visit)
+                self.assertEqual(bay.screen, "guide")
+                self.assertEqual(bay.session.settings(), saved)
+                self.assertEqual(bay.session.history, [])
+                self.assertEqual(bay.hints, 0)
+
     def test_first_scope_tutorial_guides_real_controls_and_explains_the_logged_wave(self):
         """Walk through the first trace on the live bench and replay the tutorial."""
         with tempfile.TemporaryDirectory() as directory:
@@ -232,6 +1950,259 @@ class MeterBayPlay(unittest.TestCase):
             self.dismiss_dialogue()
             self.click(LOG_OR_NEXT)
             self.assertEqual(bay.screen, "win")
+
+    def bench_note(self):
+        """Read the coaching panel and let the control highlight render."""
+        self.app.advance(0.25)
+        with patch("battery_quest.meter_bay.meter_bay.wrap") as lines:
+            self.app.draw()
+        return lines.call_args.args[1]
+
+    def highlighted(self, rect):
+        """Sample the gold outline above the control's normal hit area."""
+        return self.surface.get_at((rect.centerx, rect.top - 3)) == pg.Color(GOLD)
+
+    def test_scope_notes_follow_wrong_contacts_pending_move_and_cancel(self):
+        """Never point to Freeze while the player is trying to place a probe."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best.update(dict.fromkeys(range(1, 16), 3))
+            self.click_stop(16)
+            self.click(BUTTONS["scope"])
+            self.click(point(pad("-")))
+            self.assertIn("Clear tips", self.bench_note())
+            self.assertTrue(self.highlighted(CLEAR_TIPS))
+            self.click(CLEAR_TIPS.center)
+            self.click(point(pad("B")))
+            self.click(point(pad("-")))
+            self.click(BUTTONS["freeze"])
+            self.assertTrue(bay.session.frozen)
+            self.assertIn("Resume", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+            self.click(BUTTONS["freeze"])
+            self.click(point(pad("-")))
+            self.click(point(pad("A")))
+            self.assertIn("Swap tips", self.bench_note())
+            self.assertTrue(self.highlighted(SWAP_TIPS))
+            self.click(BUTTONS["swap"])
+            self.assertIn("Freeze", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+            self.click(BUTTONS["move_black"])
+            self.assertIn("Move black", self.bench_note())
+            self.assertFalse(self.highlighted(SCOPE_FREEZE))
+            self.click(point(pad("A")))
+            self.assertIn("holds red", self.bench_note())
+            self.assertFalse(self.highlighted(SCOPE_FREEZE))
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+            self.assertIn("Freeze", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+            self.click(BUTTONS["freeze"])
+            self.click(LOG_OR_NEXT)
+            self.assertTrue(bay.session.logged)
+            self.assertEqual(bay.session.hints, 0)
+
+    def test_probe_corrections_follow_polarity_power_and_guidance(self):
+        """Direct players to a safe swap only when the requested direction matters."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best.update(dict.fromkeys(range(1, 12), 3))
+            self.click_stop(1)
+            self.click(point(pad("B")))
+            self.click(point(pad("+")))
+            note = self.bench_note()
+            self.assertIn("-5.00 V", note)
+            self.assertIn("Swap tips", note)
+            self.assertTrue(self.highlighted(SWAP_TIPS))
+            self.click(BUTTONS["swap"])
+            self.assertIn("Log reading", self.bench_note())
+            self.assertFalse(self.highlighted(SWAP_TIPS))
+            bay.choose(3, restart=True)
+            self.click(point(pad("-")))
+            self.click(point(pad("B")))
+            self.assertIsNone(bay.probe_recovery())
+            self.ask_hint()
+            self.assertEqual(bay.probe_recovery(), SWAP_TIPS)
+            bay.choose(6, restart=True)
+            self.click(BUTTONS["power"])
+            self.click(BUTTONS["Ω"])
+            self.click(point(pad("B")))
+            self.click(point(pad("A")))
+            self.assertTrue(bay.session.matches("AB"))
+            self.assertIsNone(bay.probe_recovery())
+            bay.choose(11, restart=True)
+            self.click(BUTTONS["mA"])
+            self.click(point(pad("A")))
+            self.click(point(pad("+")))
+            self.assertIn("Swap tips", self.bench_note())
+            self.assertTrue(self.highlighted(SWAP_TIPS))
+            self.click(BUTTONS["power"])
+            self.assertIn("Power down", self.bench_note())
+            self.assertTrue(self.highlighted(POWER_SWITCH))
+            self.assertFalse(self.highlighted(SWAP_TIPS))
+            self.click(BUTTONS["power"])
+            self.click(BUTTONS["swap"])
+            self.click(BUTTONS["power"])
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.session.history, ["5.00 mA"])
+
+    def test_last_log_and_rejected_pair_survive_a_relaunch_without_spending_a_hint(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bay = self.open_bay(folder)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 5), 3)))
+            bay = self.open_bay(folder)
+            self.click_stop(5)
+            self.click(point(pad("A")))
+            self.click((58, 36))
+            self.click_stop(4)
+            self.app.draw()
+            self.dismiss_dialogue()
+            for key in (pg.K_a, pg.K_b, pg.K_RETURN, pg.K_RETURN, pg.K_c, pg.K_b):
+                self.key(key)
+            self.assertEqual(bay.session.history, ["1.25 V"])
+            self.assertTrue(bay.session.matches("CB"))
+            self.assertIsNone(bay.probe_recovery())
+            self.key(pg.K_RETURN)
+            self.assertIsNone(bay.indication)
+            self.assertTrue(self.highlighted(SWAP_TIPS))
+            self.click(BUTTONS["move_black"])
+            self.click((58, 36))
+            self.click_stop(5)
+            self.click((58, 36))
+            bay = self.open_bay(folder)
+            self.assertEqual(bay.focus, 4)
+            self.key(pg.K_RETURN)
+            card = self.game.entry
+            self.assertIn("1/2 logged", card.progress)
+            self.assertIn("1.25 V", card.held)
+            self.assertIn("Live   -3.75 V", card.held)
+            self.assertIn("Red C", card.held)
+            self.assertIn("Black B", card.held)
+            self.assertIn("Swap tips", card.goal)
+            self.key(pg.K_RETURN)
+            s = bay.session
+            self.assertEqual(s.history, ["1.25 V"])
+            self.assertIsNone(s.moving)
+            self.assertTrue(s.checked_pair and self.highlighted(SWAP_TIPS))
+            self.key(pg.K_s)
+            self.assertFalse(s.checked_pair)
+            self.assertNotIn("checked_pair", bay.drafts.entries[4])
+            self.click((58, 36))
+            self.assertIn("Log reading", bay.resume_info(4).action)
+            self.click_stop(4)
+            self.key(pg.K_RETURN)
+            self.assertEqual(s.history, ["1.25 V", "3.75 V"])
+            self.assertEqual(s.hints, 0)
+
+    def test_wrong_voltage_marks_the_contact_to_move_only_after_log(self):
+        bay = self.start_lab(3)
+        for key in (pg.K_a, pg.K_c, pg.K_RETURN):
+            self.key(key)
+        self.assertIn("Keep black. Choose Move red.", self.bench_note())
+        self.assertTrue(self.highlighted(MOVE_TIP["red"]))
+        self.assertEqual(bay.indication[0], point(pad("A")))
+        self.click((58, 36))
+        self.assertIn("Move red", bay.resume_info(3).action)
+        self.click_stop(3)
+        for key in (pg.K_TAB, pg.K_b, pg.K_a, pg.K_b):
+            self.key(key)
+        self.assertIsNone(bay.probe_recovery())
+        self.assertAlmostEqual(bay.session.read().value, 2.5)
+        self.key(pg.K_RETURN)
+        self.assertIn("Both halves drop 2.50 V", self.bench_note())
+        self.assertIn("Clear tips", self.bench_note())
+        self.assertTrue(self.highlighted(CLEAR_TIPS))
+        self.assertIsNone(bay.indication)
+        for key in (pg.K_BACKSPACE, pg.K_b, pg.K_c, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(bay.session.history, ["2.50 V"])
+        self.assertEqual(bay.hints, 0)
+
+    def test_same_resistance_on_the_wrong_part_keeps_the_usable_probe(self):
+        bay = self.start_lab(9)
+        s = bay.session
+        for key in (pg.K_p, pg.K_2, pg.K_b, pg.K_a):
+            self.key(key)
+        self.assertAlmostEqual(s.read().value, 1000)
+        self.assertIsNone(bay.probe_recovery())
+        self.key(pg.K_RETURN)
+        self.assertFalse(s.logged)
+        self.assertIn("first resistor", self.bench_note())
+        self.assertTrue(self.highlighted(MOVE_TIP["black"]))
+        self.assertEqual(bay.indication[0], point(pad("A")))
+        self.key(pg.K_TAB)
+        self.assertEqual(s.moving, "black")
+        self.assertIsNone(s.next_pad())
+        self.key(pg.K_ESCAPE)
+        self.assertIn("first resistor", self.bench_note())
+        self.assertTrue(self.highlighted(MOVE_TIP["black"]))
+        self.key(pg.K_TAB)
+        self.assertEqual(s.moving, "black")
+        self.key(pg.K_f)
+        self.assertTrue(s.matches("BC"))
+        self.assertIsNone(bay.probe_recovery())
+        self.assertIn("Both branches", self.bench_note())
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.history, ["1.00 kΩ"])
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.assertIn("Include the first resistor", self.bench_note())
+        self.assertTrue(self.highlighted(MOVE_TIP["red"]))
+        self.key(pg.K_TAB)
+        self.key(pg.K_a)
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.history, ["1.00 kΩ", "2.00 kΩ"])
+        self.assertEqual(s.hints, 0)
+
+    def test_ohms_zero_distinguishes_one_useful_tip_from_none(self):
+        bay = self.start_lab(7)
+        for key in (pg.K_p, pg.K_2, pg.K_PLUS, pg.K_a, pg.K_RETURN):
+            self.key(key)
+        self.assertIn("Clear tips", self.bench_note())
+        self.assertTrue(self.highlighted(CLEAR_TIPS))
+        self.assertIsNone(bay.indication)
+        self.key(pg.K_BACKSPACE)
+        self.click(point(pad("B")))
+        self.click(BUTTONS["e16"])
+        self.key(pg.K_RETURN)
+        self.assertIn("Keep red", self.bench_note())
+        self.assertTrue(self.highlighted(MOVE_TIP["black"]))
+        self.key(pg.K_TAB)
+        self.key(pg.K_c)
+        self.key(pg.K_RETURN)
+        self.assertEqual(bay.session.history, ["2.20 kΩ"])
+        self.assertEqual(bay.hints, 0)
+
+    def test_probes_skip_insulation_and_cancel_a_move_as_in_pier_labs(self):
+        """Tap the actual lead, the case over a hidden hole, then a supply label."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click_stop(1)
+            self.click((323, 306))  # Exposed left lead, just before the 1 kΩ case.
+            s = bay.session
+            self.assertEqual(s.net(s.red), s.net("A"))
+            self.click((377, 306))
+            self.assertIn("insulated", self.bench_note())
+            self.assertIsNone(s.black)
+            self.click(RAIL_PADS[pad("-")[3]].center)
+            self.assertEqual(s.read().value, 5)
+            saved = s.settings()
+            self.click(BUTTONS["move_black"])
+            self.click((370, 271))  # Value tag.
+            self.assertIn("insulated", s.message)
+            self.assertEqual(s.moving, "black")
+            self.assertEqual(s.settings(), saved)
+            cancel = pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(370, 271), button=3)
+            self.app.event(cancel)
+            self.assertIsNone(s.moving)
+            self.assertEqual(s.settings(), saved)
+            self.assertFalse(s.message)
+            self.app.event(cancel)
+            self.assertIsNone(s.red)
+            self.assertIsNone(s.black)
+            for name in "+-":
+                self.click(RAIL_PADS[pad(name)[3]].center)
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(s.history, ["5.00 V"])
 
     def test_one_probe_move_preserves_reference_and_reopens_at_last_real_contact(self):
         """Keep the reference probe fixed and restore only committed tip positions."""
@@ -312,12 +2283,7 @@ class MeterBayPlay(unittest.TestCase):
 
     def test_follow_up_current_coach_tracks_open_links_and_mode_after_a_restart(self):
         """Match the resumed coach prompt to the link position and meter mode."""
-        def coach():
-            """Capture the instruction rendered in the bench's coaching panel."""
-            with patch("battery_quest.meter_bay.meter_bay.wrap") as lines:
-                self.app.draw()
-            return lines.call_args.args[1]
-
+        coach = self.bench_note
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 15), 3)))
@@ -356,6 +2322,116 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertEqual(bay.session.history[-1], expected)
                     self.assertEqual(bay.session.hints, 0)
                     self.click((64, 38))
+
+    def test_reversed_live_meter_recovers_after_reopening_without_a_hint(self):
+        """A signed reading should explain the needed order of power, swap and log."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 12), 3)))
+            bay = self.open_bay(directory)
+            self.click_stop(12)
+            for rect in (POWER_SWITCH, LINK, MODE_KEYS["mA"]):
+                self.bench_note()
+                self.assertTrue(self.highlighted(rect))
+                self.click(rect.center)
+            for name in "A+":
+                self.click(point(pad(name)))
+            self.click(POWER_SWITCH.center)
+            self.click(LOG_OR_NEXT)
+            self.assertFalse(bay.session.logged)
+            self.assertIsNone(bay.indication)
+            self.click((64, 38))
+
+            bay = self.open_bay(directory)
+            self.click_stop(12)
+            for rect, text in (
+                (POWER_SWITCH, "-2.50 mA"), (SWAP_TIPS, "Swap tips"),
+                (POWER_SWITCH, "Turn power on"), (LOG_READING, "Log reading"),
+            ):
+                self.assertIn(text, self.bench_note())
+                self.assertTrue(self.highlighted(rect))
+                self.click(rect.center)
+            self.assertEqual(bay.session.history, ["2.50 mA"])
+            self.assertEqual(bay.hints, 0)
+
+    def test_current_fault_keeps_a_valid_contact_and_follows_the_actual_move(self):
+        """Retain a contact on an equivalent strip, even when the black tip shorts the rails."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 14), 3)
+            bay.choose(14)
+            for pos in (POWER_SWITCH.center, LINK.center, MODE_KEYS["mA"].center, point(pad("+")), point(pad("E"))):
+                self.click(pos)
+            self.click(POWER_SWITCH.center)
+            self.assertFalse(bay.session.powered)
+            self.assertIn("Move black", self.bench_note())
+            self.assertTrue(self.highlighted(MOVE_TIP["black"]))
+            self.click(MOVE_TIP["black"].center)
+            self.assertIn("keeping red", self.bench_note())
+            self.assertFalse(self.highlighted(MOVE_TIP["black"]))
+            self.click(point(pad("D")))
+            self.assertIn("Turn power on", self.bench_note())
+            self.assertTrue(self.highlighted(POWER_SWITCH))
+            self.assertEqual(bay.session.red, pad("+"))
+            self.click(POWER_SWITCH.center)
+            self.ask_hint()
+            self.assertEqual(bay.hints, 0)
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.session.history, ["2.50 mA"])
+
+    def test_jacks_show_polarity_and_stop_moving_with_reduced_motion(self):
+        """Capture the instrument, including the area between the two current sockets."""
+        def sample():
+            self.app.advance(.4)
+            self.app.draw()
+            return pg.image.tobytes(self.surface.subsurface((1027, 490, 52, 33)), "RGB")
+
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 11), 3)
+            bay.choose(11)
+            for pos in (MODE_KEYS["mA"].center, point(pad("+")), point(pad("A"))):
+                self.click(pos)
+            idle = sample()
+            self.click(POWER_SWITCH.center)
+            self.assertNotEqual(sample(), sample())
+            self.app.settings["reduced_motion"] = bay.c.reduced_motion = True
+            forward = sample()
+            self.assertEqual(forward, sample())
+            self.click(POWER_SWITCH.center)
+            self.click(SWAP_TIPS.center)
+            self.assertEqual(idle, sample())
+            self.click(POWER_SWITCH.center)
+            backward = sample()
+            self.assertEqual(backward, sample())
+            self.assertEqual(len({idle, forward, backward}), 3)
+
+    def test_link_and_probe_locks_explain_how_to_edit_a_live_ammeter(self):
+        bay = self.start_lab(14)
+        s = bay.session
+        self.key(pg.K_p)
+        self.key(pg.K_l)
+        self.key(pg.K_3)
+        self.assertIn("dashed gap", self.bench_note())
+        self.key(pg.K_a)
+        self.key(pg.K_d)
+        self.assertIn("Turn power on", self.bench_note())
+        self.key(pg.K_p)
+        self.assertIn("lower branch", self.bench_note())
+        live = s.settings()
+        for button in (CLEAR_TIPS, SWAP_TIPS, LINK):
+            self.click(button.center)
+            self.assertIn("off", self.bench_note())
+            self.assertEqual(s.settings(), live)
+        self.key(pg.K_p)
+        self.click(SWAP_TIPS.center)
+        self.assertTrue(s.matches("DA"))
+        self.assertIn("Swap tips", self.bench_note())
+        self.click(CLEAR_TIPS.center)
+        self.assertIsNone(s.red)
+        self.click(LINK.center)
+        self.assertTrue(s.linked)
+        self.assertEqual(s.hints, 0)
 
     def test_current_gap_tracks_open_links_and_protects_live_probes(self):
         """Follow the open jumper and block live ammeter probe moves."""
@@ -406,6 +2482,28 @@ class MeterBayPlay(unittest.TestCase):
             self.click(LOG_OR_NEXT)
             self.assertTrue(s.logged)
 
+    def test_start_over_from_lab_preview_keeps_live_probes_until_confirmed(self):
+        """A map restart must protect probes even with result confirmations turned off."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            self.click_stop(1)
+            self.ask_hint()
+            self.click(point(pad("+")))
+            self.click((64, 38))
+            for choice in (CANCEL, ENTER):
+                self.click(self.game.map_view.point(1))
+                self.assertEqual(self.game.entry.verb, "Resume")
+                self.assertIn("hint cost", self.game.entry.goal)
+                self.click(START_OVER.center)
+                self.assertEqual(self.game.entry.verb, "Restart")
+                self.assertEqual(bay.session.red, pad("+"))
+                self.assertIn(1, bay.drafts.entries)
+                self.click(choice.center)
+            self.assertEqual(self.game.mode, "bay")
+            self.assertIsNone(bay.session.red)
+            self.assertEqual(bay.hints, 0)
+            self.assertNotIn(1, self.open_bay(directory).drafts.entries)
+
     def test_guide_resume_faults_and_best_score(self):
         """Exercise the guide and fault recovery while preserving the best saved rating."""
         with tempfile.TemporaryDirectory() as directory:
@@ -447,7 +2545,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(self.open_bay(directory).best, {1: 3})
 
     def test_voltage_and_resistance_mark_the_unconnected_lead(self):
-        """Point to the floating lead even when the other lead is on a wrong net."""
+        """Identify the floating lead on the saved card, then point to it on the bench."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.best = dict.fromkeys(range(1, 7), 3)
@@ -464,6 +2562,15 @@ class MeterBayPlay(unittest.TestCase):
                         self.click(BUTTONS[mode])
                     self.click(point(pad(start)))
                     self.click(point(floating))
+                    self.assertFalse(s.checked_pair)
+                    error = s.read().error
+                    self.key(pg.K_ESCAPE)
+                    preview = bay.resume_info(lab)
+                    self.assertEqual(preview.action, error)
+                    self.assertFalse(preview.current)
+                    self.click_stop(lab)
+                    s = bay.session
+                    self.assertFalse(s.checked_pair)
                     self.click(LOG_OR_NEXT)
                     self.assertIn("black tip", s.message)
                     self.assertEqual(bay.indication[0], point(floating))
@@ -579,6 +2686,10 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.best, {1: 3, 2: 2})
             bay = self.open_bay(directory)
             self.assertEqual(set(bay.drafts.entries), {1})
+            # The tab opens the saved reading. The return link goes both ways.
+            self.assertEqual((self.game.mode, bay.focus), ("map", 1))
+            self.click((1113, 680))
+            self.assertEqual((self.game.mode, bay.focus), ("map", 3))
             self.click((1113, 680))
             self.assertEqual((self.game.mode, bay.focus), ("map", 1))
             self.click_stop(1)
@@ -626,6 +2737,59 @@ class MeterBayPlay(unittest.TestCase):
             bay = self.open_bay(directory)
             self.assertEqual(bay.best, {1: 3})
             self.assertFalse(bay.drafts.entries)
+
+    def test_victory_keyboard_replays_a_reading_or_starts_fresh(self):
+        """Leave the probe pair alone until the player confirms starting over."""
+        bay = self.start_lab(1)
+        self.app.settings["confirm_entry"] = True
+        self.ask_hint()
+        for probe in ("+", "-"):
+            self.click(point(pad(probe)))
+        self.click(LOG_OR_NEXT)
+        self.click(LOG_OR_NEXT)
+        self.assertEqual((bay.screen, bay.rating), ("win", 2))
+        session = bay.session
+        self.key(pg.K_RETURN)
+        self.assertIsNone(self.game.entry)
+        start = bay.win_started
+        self.app.advance(5)
+        self.key(pg.K_SPACE)
+        self.assertEqual(bay.win_started, start)
+        self.key(pg.K_TAB, pg.KMOD_SHIFT)
+        self.key(pg.K_DOWN)
+        self.key(pg.K_RETURN)
+        self.assertEqual(self.game.entry.verb, "Restart")
+        self.key(pg.K_ESCAPE)
+        self.assertIs(bay.session, session)
+        self.key(pg.K_UP)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(self.game.entry.verb, "Replay")
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_DOWN)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.assertIsNot(bay.session, session)
+        self.assertEqual((bay.screen, bay.hints, bay.session.history, bay.best[1]), ("bench", 0, [], 2))
+
+    def test_victory_keyboard_can_retry_a_failed_save_and_move_on(self):
+        """Keep the retry key available until the save succeeds, then focus Next."""
+        bay = self.start_lab(1)
+        for probe in ("+", "-"):
+            self.click(point(pad(probe)))
+        self.click(LOG_OR_NEXT)
+        with patch("battery_quest.island.island_progress.write_progress", return_value=False):
+            self.click(LOG_OR_NEXT)
+            self.assertTrue(bay.save_error)
+            self.key(pg.K_UP)
+            self.key(pg.K_RETURN)
+            self.assertTrue(bay.save_error)
+            self.assertEqual(bay.victory.buttons()[bay.victory.focus].label, "Retry save")
+        self.key(pg.K_RETURN)
+        self.assertFalse(bay.save_error)
+        self.assertEqual(bay.victory.buttons()[bay.victory.focus].label, "Lab 2")
+        self.assertEqual(json.loads(bay.path.read_text()), {"1": 3})
+        self.key(pg.K_RETURN)
+        self.assertEqual((bay.screen, bay.number), ("bench", 2))
 
     def test_failed_score_save_preserves_the_quiz_until_retry(self):
         """Keep the quiz draft until the winning score reaches disk."""
@@ -775,6 +2939,11 @@ class MeterBayPlay(unittest.TestCase):
             self.assertTrue(bay.session.logged)
             self.assertFalse(bay.session.message)
             self.assertEqual(bay.session.history, history)
+            for key in (pg.K_UP, pg.K_m, pg.K_DOWN):
+                self.key(key)
+            self.assertIsNotNone(bay.scope_anchor)
+            self.assertIn(bay.session.lab.question.clue, self.bench_note())
+            self.assertEqual(bay.rating, 1)
             self.click(LOG_OR_NEXT)
             self.assertEqual(bay.screen, "question")
             self.click((944, 420))
@@ -821,6 +2990,143 @@ class MeterBayPlay(unittest.TestCase):
             self.dismiss_dialogue()
             for key in ("scope", "power", "scale", "freeze"):
                 self.assertFalse(any(rect.collidepoint(BUTTONS[key]) for rect, _ in bay.c.targets))
+
+    def test_scope_ruler_tracks_cycles_and_ignores_flat_or_missing_signals(self):
+        """Fit half a cycle, a full period and two full periods with a partial tail."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.best = dict.fromkeys(range(1, 17), 3)
+            bay.choose(17)
+            y = GRID.bottom - 2
+
+            def ruler(dx):
+                return self.surface.get_at((GRID.left + dx, y))
+
+            self.click(BUTTONS["scope"])
+            self.click(point(pad("B")))
+            self.click(point(pad("-")))
+            self.app.draw()
+            self.assertFalse(bay.session.read().amplitude)
+            self.assertNotIn(ruler(10), (pg.Color(MINT), pg.Color(GOLD)))
+            self.click(BUTTONS["move_red"])
+            self.click(point(pad("A")))
+            self.assertIn("2 ms", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_MORE))
+            self.assertEqual(ruler(10), pg.Color(GOLD))
+            self.assertNotEqual(ruler(15), pg.Color(GOLD))
+            self.click(SCOPE_MORE.center)
+            self.assertIn("Freeze", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+            self.assertEqual(ruler(130), pg.Color(MINT))
+            self.click(SCOPE_MORE.center)
+            self.assertIn("decrease", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_LESS))
+            self.assertEqual(ruler(52), pg.Color(MINT))
+            self.assertEqual(ruler(156), pg.Color(FOAM))
+            self.assertEqual(ruler(218), pg.Color(GOLD))
+            self.click(BUTTONS["move_red"])
+            self.assertIn("parked", self.bench_note())
+            self.assertFalse(self.highlighted(SCOPE_LESS))
+            self.click(CLEAR_TIPS.center)
+            self.app.draw()
+            self.assertNotIn(ruler(10), (pg.Color(MINT), pg.Color(GOLD)))
+
+    def test_crowded_first_wave_reports_the_peaks_and_can_zoom_back_to_rings(self):
+        bay = self.start_lab(16)
+        s = bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RIGHT, pg.K_RIGHT):
+            self.key(key)
+        self.assertTrue(crowded_trace(s.read(), s.scale))
+        self.assertIn("five cycles", self.bench_note())
+        self.assertTrue(self.highlighted(SCOPE_LESS))
+        self.key(pg.K_SPACE)
+        before = s.settings()
+        with patch("battery_quest.meter_bay.bench_instruments.center") as draw:
+            self.app.draw()
+        labels = [call.args[1] for call in draw.call_args_list]
+        self.assertIn("High 4.50 V", labels)
+        self.assertIn("Low 0.50 V", labels)
+        self.assertIn("Resume", self.bench_note())
+        self.assertEqual(s.settings(), before)
+        self.assertEqual(s.guidance(), "")
+        for key in (pg.K_SPACE, pg.K_LEFT, pg.K_SPACE, pg.K_UP):
+            self.key(key)
+        self.assertFalse(crowded_trace(s.read(), s.scale))
+        self.assertEqual(bay.scope_cursor, scope_marks(s.read(), s.scale)[0].pos)
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.history, ["4.00 Vpp  ·  1000 Hz"])
+        self.assertEqual(s.hints, 0)
+
+    def test_filter_input_explains_the_wrong_side_and_preserves_the_ground_contact(self):
+        bay = self.start_lab(20)
+        s = bay.session
+        # The positive rail and C are on the same nets as A and ground.
+        for key in (pg.K_4, pg.K_KP_PLUS, pg.K_c, pg.K_RIGHT, pg.K_RIGHT, pg.K_SPACE, pg.K_RETURN):
+            self.key(key)
+        self.assertTrue(s.frozen and s.filter_input)
+        self.assertFalse(s.logged)
+        self.assertIn("input before", self.bench_note())
+        self.assertTrue(self.highlighted(SCOPE_FREEZE))
+        self.key(pg.K_SPACE)
+        self.assertIn("Move red", self.bench_note())
+        self.assertTrue(self.highlighted(MOVE_TIP["red"]))
+        self.key(pg.K_TAB)
+        self.assertEqual(s.moving, "red")
+        self.key(pg.K_ESCAPE)
+        self.assertTrue(s.filter_input)
+        for key in (pg.K_TAB, pg.K_b, pg.K_SPACE, pg.K_RETURN):
+            self.key(key)
+        self.assertFalse(s.filter_input)
+        self.assertEqual((s.black, s.logged, s.hints), (pad("C"), True, 0))
+        self.assertEqual(s.history, ["3.99 Vpp  ·  100 Hz"])
+
+    def test_filter_scale_follows_generator_and_resumed_frozen_wave(self):
+        """Keep the generator, Resume and zoom controls in the right order after a restart."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 20), 3)))
+            bay = self.open_bay(directory)
+            self.click_stop(20)
+            for token in LAB_RUNS[19][0][0].split():
+                self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
+            self.click(LOG_OR_NEXT)
+            self.click(LOG_OR_NEXT)
+            self.assertIn("2,000 Hz", self.bench_note())
+            self.assertTrue(self.highlighted(GENERATOR))
+            self.click(GENERATOR.center)
+            for _ in range(2):
+                self.click(SCOPE_MORE.center)
+            self.assertEqual(bay.session.scale, 5)
+            self.app.draw()
+            # At 100 cycles across the screen the trace must still have gaps.
+            midline = [self.surface.get_at((x, GRID.centery)) for x in range(GRID.left, GRID.right)]
+            self.assertLess(midline.count(pg.Color(MINT)), GRID.width // 2)
+            self.assertGreater(len({tuple(pixel) for pixel in midline}), 2)
+            self.click(SCOPE_FREEZE.center)
+            self.click(LOG_OR_NEXT)
+            self.assertFalse(bay.session.logged)
+            bay = self.open_bay(directory)
+            self.click_stop(20)
+            self.assertIn("Resume", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+            self.assertFalse(self.highlighted(SCOPE_LESS))
+            self.click(SCOPE_FREEZE.center)
+            for scale in (5, 2, 1, 0.5, 0.2):
+                self.assertEqual(bay.session.scale, scale)
+                note = self.bench_note()
+                self.assertIn("0.5 ms", note)
+                self.assertIn("Two take 1 ms", note)
+                self.assertIn(f"grid shows {10 * scale:g} ms", note)
+                self.assertTrue(self.highlighted(SCOPE_LESS))
+                self.click(SCOPE_LESS.center)
+            self.assertIn("Freeze", self.bench_note())
+            self.assertTrue(self.highlighted(SCOPE_FREEZE))
+            self.click(SCOPE_FREEZE.center)
+            self.bench_note()
+            self.assertTrue(self.highlighted(LOG_READING))
+            self.click(LOG_OR_NEXT)
+            self.assertTrue(bay.session.logged)
+            self.assertEqual(bay.hints, 0)
 
     def test_inspect_a_wave_while_frozen_and_after_logging(self):
         """Explain a frozen trace that needs adjustment and preserve state when inspecting it."""

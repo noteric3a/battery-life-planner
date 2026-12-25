@@ -2,7 +2,7 @@
 
 from collections import Counter
 from dataclasses import replace
-from itertools import product
+from itertools import combinations, product
 from typing import NamedTuple
 
 from battery_quest.common.wiring import Connections, strip
@@ -75,7 +75,7 @@ def make_level(keys, ids=None):
             module = replace(module, pins=(name,), power=f"{name}+")
         elif family == "gate":
             pins = tuple(p + SUFFIXES[i - 1] for p in module.pins)
-            module = replace(module, pins=pins, power=pins[-1] + "+", ground=pins[-1] + "-")
+            module = part(module.label, " ".join(pins), module.op)
         elif family != "switch":
             module = replace(module, pins=tuple(p + SUFFIXES[i - 1] for p in module.pins))
         parts.append(module)
@@ -91,6 +91,25 @@ class LedHint(NamedTuple):
     count: int
 
 
+class ProbeIssue(NamedTuple):
+    """A missing reference may call for a probe move or a change of input."""
+
+    message: str
+    move: str | None = None
+    enable: tuple | None = None
+    gate: Module | None = None
+
+
+class EnableHint(NamedTuple):
+    """A gate holds EN high. A single button may release it without rewiring."""
+
+    output: str
+    source: str
+    button: str | None
+    advice: str
+    row: str | None = None
+
+
 class TruthSample(NamedTuple):
     """Record the displayed outputs for one sandbox input combination."""
 
@@ -99,6 +118,9 @@ class TruthSample(NamedTuple):
     lit: set
     unprotected: set
     short: bool = False
+    disabled: frozenset = frozenset()
+    reading: str | None = None
+    enabled: frozenset = frozenset()
 
 
 class SandboxCircuit(Circuit):
@@ -107,11 +129,70 @@ class SandboxCircuit(Circuit):
     def __init__(self, level, pins, wires, switch_open=False, bits=None):
         """Build the sandbox nets with the current input bits and switch continuity."""
         self.inputs = {p: (bits or {}).get(p, 0) for p in level.inputs.split() if p in pins}
+        self.enable_sources = {}
+        self.held_enable = None
+        self.switch_open = switch_open
         # A closed switch carries logic and power in either direction. Include
         # it in net connectivity and replay it as a component, not a jumper.
         contacts = (switch.pins,) if not switch_open and "S1" in pins else ()
         super().__init__(level, pins, wires, switch_open=True, contacts=contacts)
         self.led_hint = self.dim_led()
+        self.disabled = self.inverter_outputs(self.rows[0], enable_bit=1) if self.rows else frozenset()
+        self.enable_buttons = {}
+        for gate in self.blocks:
+            if gate.enable and gate not in self.gate_supply_faults and not self.short:
+                source = self.signal_source(self.nodes[gate.enable])
+                if source in self.inputs:
+                    self.enable_buttons[gate.pins[-1]] = source
+
+    def inverter_outputs(self, row, *, enable_bit):
+        """The case follows EN, even with a low output or a missing input."""
+        return frozenset(
+            m.pins[-1] for m in self.blocks
+            if m.enable and m not in self.gate_supply_faults and row.levels.get(m.enable) == enable_bit
+        )
+
+    def inverter_controls(self):
+        """Identify the IN and EN buttons only if their roles are unambiguous across the table."""
+        if "S1" in self.pins or self.short or len(self.blocks) != 1:
+            return {}
+        gate = self.blocks[0]
+        if not gate.enable:
+            return {}
+        data = self.signal_source(self.nodes[gate.pins[0]])
+        enable = self.signal_source(self.nodes[gate.enable])
+        if data != enable and {data, enable} == self.inputs.keys():
+            return {data: "IN", enable: "EN"}
+        return {}
+
+    @property
+    def disabled_by_button(self):
+        """Distinguish a live input choice from a wiring fault at the enable pin."""
+        for gate in self.blocks:
+            output = gate.pins[-1]
+            if output in self.disabled and output in self.enable_buttons and self.pins[gate.enable] == self.fault_hole:
+                return output, self.enable_buttons[output]
+
+    def enable_hint(self, gate):
+        """Find the smallest safe button change that restores a driven NOT output."""
+        output = gate.pins[-1]
+        source = self.enable_sources[output]
+        # There are at most four buttons. Keep the switch in its current position.
+        for size in range(1, len(self.inputs) + 1):
+            for changes in combinations(self.inputs, size):
+                bits = self.inputs | {p: 1 - self.inputs[p] for p in changes}
+                values = self.propagate(bits, self.nodes)
+                if self.nodes[output] not in values or self.illuminate(values, bare_only=True)[1]:
+                    continue
+                row = "".join(map(str, bits.values()))
+                if "S1" in self.pins:
+                    row += str(int(not self.switch_open))
+                if size == 1:
+                    button, = changes
+                    note = f"Click {button} to make {source} send 0 and enable NOT."
+                    return EnableHint(output, source, button, note, row)
+                return EnableHint(output, source, None, f"Try row {row} in the truth table to enable NOT.", row)
+        return EnableHint(output, source, None, f"Check what feeds {source}. EN needs a 0 to light NOT.")
 
     def lamp_reading(self, values):
         """Only resistor-free routes are unsafe. Solve other branches independently."""
@@ -127,23 +208,25 @@ class SandboxCircuit(Circuit):
             bits = dict(zip(self.inputs, values, strict=True))
             yield self.rows[0] if bits == self.inputs else self.evaluate(bits, "")
 
-    def truth_samples(self, switch_open):
-        """Sweep every placed input, rebuilding nets once for the other switch position."""
-        if "S1" not in self.pins:
-            for row in self.input_rows():
-                yield TruthSample(row.inputs, row.levels, row.lit, row.unprotected)
-            return
-        for closed in (0, 1):
-            opened = not closed
+    def truth_samples(self, switch_open, tips=None):
+        """Read the parked probes on each solved row, including the other switch position."""
+        switched = "S1" in self.pins
+        for opened in ((True, False) if switched else (switch_open,)):
+            suffix = str(int(not opened)) if switched else ""
             circuit = self if opened == switch_open else SandboxCircuit(
                 self.lesson, self.pins, self.wires, opened, self.inputs
             )
             if circuit.short:
                 for bits in product("01", repeat=len(self.inputs)):
-                    yield TruthSample("".join((*bits, str(closed))), {}, set(), set(), True)
+                    yield TruthSample("".join(bits) + suffix, {}, set(), set(), short=True)
             else:
                 for row in circuit.input_rows():
-                    yield TruthSample(row.inputs + str(closed), row.levels, row.lit, row.unprotected)
+                    yield TruthSample(
+                        row.inputs + suffix, row.levels, row.lit, row.unprotected,
+                        disabled=circuit.inverter_outputs(row, enable_bit=1),
+                        reading=circuit.row_voltage(row, *tips) if tips and len(tips) == 2 else None,
+                        enabled=circuit.inverter_outputs(row, enable_bit=0),
+                    )
 
     def unsafe_setting(self):
         """Look for a missing resistor masked by the current inputs, only on Run."""
@@ -244,6 +327,53 @@ class SandboxCircuit(Circuit):
                     f"{lamp.label} {a} has an open path at {pin}. Continue {direction} with a resistor in the loop.",
                 )
 
+    @property
+    def first_lamp(self):
+        """Offer a series example only for one lamp alone or with one resistor."""
+        if not self.short and len(self.parts) <= 2:
+            lamp = next((m for m in self.parts if m.led), None)
+            if lamp and all(m == lamp or m.ohms for m in self.parts):
+                return lamp
+
+    @property
+    def lamp_layouts(self):
+        """Include both resistor orientations and both placements around the lamp."""
+        if len(self.parts) != 2 or not (lamp := self.first_lamp):
+            return ()
+        a, k = lamp.pins
+        pins = next(m.pins for m in self.parts if m.ohms)
+        return tuple(
+            plan for r, t in (pins, pins[::-1])
+            for plan in ((("+", r), (t, a), (k, "-")), (("+", a), (k, r), (t, "-")))
+        )
+
+    def bare_lamp_lead(self):
+        """Identify a lead whose removal really breaks the direct path across the rails."""
+        if not self.bare_leds or not (lamp := self.first_lamp):
+            return
+        for pin in reversed(lamp.pins):
+            terminal = strip(self.pins[pin])
+            for wire in reversed(self.wires):
+                end = next((h for h in wire if strip(h) == terminal), None)
+                if not end:
+                    continue
+                trial = Connections()
+                for a, b in self.wires:
+                    if (a, b) != wire:
+                        trial.join(strip(a), strip(b))
+                rail = "+" if pin == lamp.pins[0] else "-"
+                if trial.root(terminal) != trial.root(strip(self.pins[rail])):
+                    return wire, end
+
+    def measured_gate(self, tips):
+        """Find the driven gate output on the red probe, referenced to ground."""
+        if len(tips) != 2 or not self.rows or self.net(tips[1]) != self.nodes["-"]:
+            return None
+        node = self.net(tips[0])
+        for gate in self.blocks:
+            if self.nodes[gate.pins[-1]] == node and all(pin in self.rows[0].levels for pin in gate.pins):
+                return gate
+
     def measured_divider(self, tips):
         """Identify a simple divider by connectivity, regardless of placement or pin order."""
         if len(tips) != 2 or len(self.parts) != 2 or self.short:
@@ -290,23 +420,47 @@ class SandboxCircuit(Circuit):
             return "Drop a red LED onto this LED. It needs less voltage. The wires stay in place."
         return f"Try a smaller resistor at {upper.pins[0]} or a larger one at {lower.pins[0]} to raise the tap voltage."
 
+    def floating_probe(self, red, black):
+        """Identify the undriven tip and any live control that can restore it."""
+        a, b = self.net(red), self.net(black)
+        volts = self.rows[0].voltages
+        if a not in volts and b not in volts:
+            return ProbeIssue("Floating probes. Neither tip has a reference.", move="Clear tips")
+        color, node = ("red", a) if a not in volts else ("black", b)
+        for pin, button in self.enable_buttons.items():
+            if pin in self.disabled and self.nodes[pin] == node:
+                return ProbeIssue(f"Floating output at {pin}. EN is high.", enable=(pin, button))
+        for gate in self.blocks:
+            output = gate.pins[-1]
+            if self.nodes[output] == node and output not in self.rows[0].levels:
+                return ProbeIssue(f"Floating output at {output}. Check the gate.", gate=gate)
+        return ProbeIssue(f"Floating {color} probe. This strip has no reference.", move=f"Move {color}")
+
+    def row_voltage(self, row, red, black=None):
+        """Use this row's sources, LED protection and voltage solution, even during a preview."""
+        a, b = self.net(red), self.nodes["-"] if black is None else self.net(black)
+        sources = dc_sources(self, row.levels)
+        nonlinear = bool({a, b} & led_branches(self, sources))
+        volts = row.voltages
+        if not volts or (nonlinear and row.unprotected):
+            return "—"
+        if a not in volts or b not in volts:
+            return "FLOAT"
+        delta = volts[a] - volts[b]
+        return f"≈ {round(delta, 3) or 0:.3f} V" if nonlinear else f"{round(delta, 2) or 0:.2f} V"
+
     def probe_dc(self, red, black=None):
         """Read red minus black, using the ground rail for a quick hover reading."""
         hover = black is None
         if self.short:
             return "Short circuit" if hover else "Separate the shorted sources before measuring."
-        sources = dc_sources(self, self.rows[0].levels)
-        a, b = self.net(red), self.nodes["-"] if hover else self.net(black)
-        nonlinear = bool({a, b} & led_branches(self, sources))
-        volts = self.rows[0].voltages
-        if not volts or (nonlinear and self.bare_leds):
+        reading = self.row_voltage(self.rows[0], red, black)
+        if reading == "—":
             return "Voltage unavailable. Check the circuit."
-        if a not in volts or b not in volts:
-            return "Floating • no reference" if hover else "Floating probe. Check both connections."
-        delta = volts[a] - volts[b]
-        reading = (
-            f"{LED_ESTIMATE}{round(delta, 3) or 0:.3f} V" if nonlinear else f"{round(delta, 2) or 0:.2f} V"
-        )
+        if reading == "FLOAT":
+            return "Floating • no reference" if hover else self.floating_probe(red, black).message
+        if reading.startswith("≈ "):
+            reading = LED_ESTIMATE + reading.removeprefix("≈ ")
         return reading + " to ground" if hover else reading
 
     def branch_pins(self, node):
@@ -336,7 +490,12 @@ class SandboxCircuit(Circuit):
             return self.pin_error(pin, f"Add a resistor in series with the LED at {pin}.")
         if error := self.check_button_power():
             return error
-        if error := self.check_gate_power():
+        outputs = {m.pins[-1] for m in self.blocks}
+        self.enable_sources = {
+            gate.pins[-1]: driver for gate in self.blocks
+            if gate.enable and (driver := self.signal_source(self.nodes[gate.enable])) in outputs
+        }
+        if error := self.check_gate_power(controlled_outputs=self.enable_sources):
             return error
         if not reading.voltages:
             return "Could not resolve this circuit. Try one LED branch at a time."
@@ -346,6 +505,11 @@ class SandboxCircuit(Circuit):
                     return self.input_error(
                         pin, f"Connect {gate.label} input {pin} to a powered button, rail or output."
                     )
+        # A known high can release a whole chain. Check it before tracing loops.
+        for gate in self.blocks:
+            if gate.pins[-1] in self.enable_sources and reading.levels.get(gate.enable) == 1:
+                hint = self.held_enable = self.enable_hint(gate)
+                return self.pin_error(gate.enable, f"{hint.source} sends 1 to EN. {hint.advice}")
         for gate in self.blocks:
             output = gate.pins[-1]
             if output not in reading.levels:

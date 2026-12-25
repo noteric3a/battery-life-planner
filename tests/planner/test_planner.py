@@ -235,9 +235,11 @@ class GameControls(unittest.TestCase):
         import pygame as pg
         import pygame_gui as gui
 
+        from battery_quest.common.console import font
         from battery_quest.workbench.game import TEST_SECONDS, Workbench
 
         pg.init()
+        font.cache_clear()
         self.addCleanup(pg.quit)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)

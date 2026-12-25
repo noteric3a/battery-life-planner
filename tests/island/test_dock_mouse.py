@@ -2,8 +2,9 @@
 
 import unittest
 
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island.island_board import block, card, contact, point, target_at
+from battery_quest.island.island_tutorial import shown_loop
 from tests.island import test_campaign as play
 
 
@@ -22,6 +23,7 @@ class DockMouseTests(unittest.TestCase):
         self.addCleanup(session.doCleanups)
         session.setUp()
         self.g = session.g
+        self.player = session
         self.click = session.click
         self.g.begin(0)
         self.click(card(self.g, 0).center)
@@ -46,6 +48,77 @@ class DockMouseTests(unittest.TestCase):
         self.assertIsNone(g.start)
         self.assertFalse(g.wires)
         self.assertEqual(g.slots, [2, 8])
+
+    def test_dock_picture_follows_either_first_part_and_the_exact_conflicting_pin(self):
+        g = self.g
+        self.click(block(8).center)
+        self.click((1100, 740))
+        self.click((1100, 740))
+        self.click(point(g.pins["+"]))
+        original = g.snapshot()
+
+        def hover(pin):
+            self.player.app.event(play.pg.event.Event(play.pg.MOUSEMOTION, pos=point(g.pins[pin])))
+            self.player.app.draw()
+            return g.dock.next_step()
+
+        for pin in ("A", "R2", "R1"):
+            step = hover(pin)
+            self.assertEqual(step.link, ("+", pin))
+            self.assertFalse(step.conflict)
+            self.assertEqual(shown_loop(g, step)[0][0], step.link)
+        for pin in ("-", "K"):
+            step = hover(pin)
+            self.assertEqual(step.conflict, pin)
+            self.assertEqual(step.link, ("+", "R1"))
+        self.assertEqual(g.snapshot(), original)
+        self.click(point(g.pins["R1"]))
+        self.click(point(g.pins["R2"]))
+        step = hover("R1")
+        self.assertEqual(step.conflict, "R1")
+        self.assertIn("skip the resistor", step.why)
+        self.assertEqual(len(shown_loop(g, step)[1]), 2)
+
+    def test_dock_diagram_locates_the_other_board_and_retains_the_loose_jumper(self):
+        g = self.g
+        self.click((905, 641))
+        self.click(block(8).center)
+        self.click((1100, 740))
+        self.click((1100, 740))
+        self.assertEqual(g.pins["A"][1], 1)
+        for i, (pin, x) in enumerate(zip(("+", "R1", "R2", "A", "K", "-"),
+                                          (974, 1019, 1078, 1123, 1182, 1227), strict=True)):
+            before = g.start, g.wires.copy(), g.slots.copy(), len(g.past)
+            self.click((x, 302))
+            self.assertEqual((g.start, g.wires, g.slots, len(g.past)), before)
+            self.assertEqual(g.page, g.pins[pin][1])
+            self.assertGreater(g.view.zoom, 1.8)
+            self.assertTrue(g.view.crop.contains(play.pg.Rect(point(g.pins[pin]), (1, 1)).inflate(24, 24)))
+            self.click(g.view.screen(point(g.pins[pin])))
+            self.assertEqual(len(g.wires), (i + 1) // 2)
+        self.assertTrue(g.ready)
+        self.assertFalse(shown_loop(g, g.dock.next_step())[1])
+        self.click((51, 641))
+        self.assertEqual(shown_loop(g, g.dock.next_step())[1], (("K", "-"),))
+
+    def test_shared_strip_counts_as_a_link_and_no_wire_is_drawn_in_its_place(self):
+        g = self.g
+        self.click(block((0, 15, 0)).center)
+        self.click((1100, 740))
+        self.click((1100, 740))
+        step = g.dock.next_step()
+        plan, missing = shown_loop(g, step)
+        self.assertEqual(plan[1], ("R2", "A"))
+        self.assertEqual(missing, (("+", "R1"), ("K", "-")))
+        self.assertFalse(g.wires)
+        g.c.reduced_motion = True
+        frames = []
+        for delay in (.07, .49, .84):
+            self.player.app.advance(delay)
+            self.player.app.draw()
+            surface = self.player.surface.subsurface((954, 233, 294, 119))
+            frames.append(play.pg.image.tobytes(surface, "RGB"))
+        self.assertEqual(len(set(frames)), 1)
 
     def test_body_miss_points_to_the_guided_pin_and_preserves_the_first_end(self):
         """Preserve the loose lead and guide a missed part click back to the target pin."""
@@ -128,10 +201,80 @@ class DockMouseTests(unittest.TestCase):
         for pin in ("K", "-"):
             self.click(point(g.pins[pin]))
         step = g.dock.next_step()
-        self.assertIn("move the LED", step.action)
+        self.assertIn("Check circuit", step.action)
         self.assertIn("R1 and K", step.why)
         self.click((52, 641))
         for pin in ("+", "A", "R2", "-"):
             self.assertEqual(g.dock.next_step().pin, pin)
             self.click(point(g.pins[pin]))
         self.assertTrue(g.ready and g.is_lit("A"))
+
+    def test_check_during_undo_redo_and_tracing_keeps_the_current_step_visible(self):
+        """Checking halfway through practice must not send players back to the library or a stale pin."""
+        g = self.g
+        self.click(block(8).center)
+        for coord, name in (((52, 641), "Undo"), ((132, 641), "Redo")):
+            before = g.snapshot()
+            self.player.check_circuit()
+            self.assertEqual(g.snapshot(), before)
+            step = g.dock.next_step()
+            self.assertIn(name, step.action)
+            self.assertTrue(step.focus.collidepoint(coord))
+            self.assertIsNone(g.indication)
+            self.click(coord)
+        self.player.check_circuit()
+        self.assertEqual(g.tutorial_targets(), {strip(g.pins["R1"])})
+        self.player.app.event(play.pg.event.Event(play.pg.MOUSEMOTION, pos=point(g.pins["R1"])))
+        self.assertEqual(g.tutorial_targets(), {strip(g.pins["+"])})
+        self.assertFalse(g.alert or g.indication or g.message)
+        self.assertFalse(g.wires or g.hints)
+
+    def test_setup_and_vertical_resistor_recovery(self):
+        """Release an early loose lead and fix a resistor whose legs share a clip."""
+        g = self.g
+        self.click(block(8).center, 3)
+        self.click(point(g.pins["+"]))
+        self.assertTrue(g.dock.next_step().focus.collidepoint(52, 641))
+        self.click((52, 641))
+        self.assertIsNone(g.start)
+        self.click(card(g, 0).center)
+        self.player.app.event(play.pg.event.Event(play.pg.KEYDOWN, key=play.pg.K_r, mod=0))
+        self.click(block((0, 3, 0, 1)).center)
+        self.click(card(g, 1).center)
+        self.click(block(8).center)
+        self.click((1100, 740))
+        self.click((1100, 740))
+        self.assertIn("center gap", g.dock.next_step().action)
+        self.click(block((0, 3, 0, 1)).center)
+        self.click(block((0, 3, 2, 1)).center)
+        self.assertEqual(g.dock.next_step().pin, "+")
+
+    def test_zoom_away_from_bad_wire_then_find_it_without_moving_shared_legs(self):
+        g = self.g
+        self.click(block((0, 15, 0)).center)
+        self.click((1100, 740))
+        self.click((1100, 740))
+        for p in ("+", "K"):
+            self.click(point(g.pins[p]))
+        self.assertIn("Keep that connection", g.dock.next_step().why)
+        self.player.check_circuit()
+        self.assertIn(g.wire_marker, g.wires)
+        before = g.snapshot()
+        marker = g.indication[0]
+        g.view.change(5, (880, 565))
+        self.assertFalse(g.view.crop.collidepoint(marker))
+        self.click((840, 108))
+        self.assertTrue(g.view.crop.collidepoint(marker))
+        self.assertEqual(g.snapshot(), before)
+        for x, h in zip((1017, 1185), g.wire_marker, strict=True):
+            self.click((x, 287))
+            self.assertEqual(g.indication[0], point(h))
+            self.assertTrue(g.view.crop.collidepoint(point(h)))
+            self.assertEqual(g.snapshot(), before)
+        self.click((830, 695))
+        self.assertFalse(g.wires)
+        self.assertEqual(g.slots, [2, (0, 15, 0)])
+        self.click((830, 695))
+        for p in ("+", "R1", "K", "-"):
+            self.click(point(g.pins[p]))
+        self.assertTrue(g.ready)

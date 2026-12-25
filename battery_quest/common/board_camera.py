@@ -7,6 +7,8 @@ class Camera:
     def __init__(self, frame):
         """Set the viewport and initial pan and zoom state."""
         self.frame = frame
+        # Docking the tools changes the projection, never the underlying zoom.
+        self.native_size = frame.size
         self.zoom = 1
         self.crop = frame.copy()
         self.pan_start = None
@@ -29,8 +31,9 @@ class Camera:
 
     def fit(self, area, focus):
         """Frame the work area around the requested focus at up to native size."""
-        self.zoom = min(1, self.frame.w / area.w, self.frame.h / area.h)
-        self.crop.size = tuple(round(n / self.zoom) for n in self.frame.size)
+        width, height = self.native_size
+        self.zoom = min(1, width / area.w, height / area.h)
+        self.crop.size = tuple(round(n / self.zoom) for n in self.native_size)
         self.crop.center = focus
         self.crop.clamp_ip(area)
 
@@ -41,9 +44,10 @@ class Camera:
     def magnify(self, scale, anchor, area):
         """Adjust the zoom while keeping the anchor over the same board point."""
         before = self.world(anchor)
-        minimum = min(0.34, self.frame.w / area.w, self.frame.h / area.h)
+        width, height = self.native_size
+        minimum = min(0.34, width / area.w, height / area.h)
         self.zoom = max(minimum, min(3.5, self.zoom * scale))
-        self.crop.size = tuple(round(n / self.zoom) for n in self.frame.size)
+        self.crop.size = tuple(round(n / self.zoom) for n in self.native_size)
         after = self.world(anchor)
         self.move(before[0] - after[0], before[1] - after[1], area)
 

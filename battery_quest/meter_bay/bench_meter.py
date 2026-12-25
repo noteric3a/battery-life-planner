@@ -1,7 +1,7 @@
 """Ideal two-lead instruments for the measurement lessons."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import tau
 
 import numpy as np
@@ -18,6 +18,12 @@ class Reading:
     frequency: float = 0.0
     phase: float = 0.0
     fault_tip: str | None = None
+    # Individual DC levels explain the subtraction without changing what the instrument reports.
+    tip_volts: tuple[float, float] | None = field(default=None, compare=False)
+    # Signed share of the ohmmeter's test current in each resistor, in rig order.
+    test_flow: tuple[float, ...] = field(default=(), compare=False)
+    # Current from the start to the end of each resistor, independent of probe order.
+    branch_ma: tuple[float, ...] = field(default=(), compare=False)
 
 
 def solve_network(branches, fixed, *, meter=None, injections=None):
@@ -96,14 +102,24 @@ def current_connection_fault(red, black, branches, fixed):
     return None
 
 
+def _branch_currents(branches, potentials, scale=1):
+    """Use the solved voltage drops for the diagram and the meter's moving markers."""
+    flow = []
+    for a, b, conductance in branches:
+        drop = potentials.get(a, 0) - potentials.get(b, 0)
+        current = float(drop.real * conductance) * scale
+        flow.append(0.0 if abs(current) < 1e-10 else current)
+    return tuple(flow)
+
+
 def _current(red, black, branches, fixed):
     """Return signed red-to-black milliamps or explain why the meter cannot read."""
     if fault := current_connection_fault(red, black, branches, fixed):
         return fault
-    _, amps = solve_network(branches, fixed, meter=(red, black))
+    potentials, amps = solve_network(branches, fixed, meter=(red, black))
     if amps is None:
         return Reading(None, "mA", "Open loop. Put one tip on each side of the gap.")
-    return Reading(float(amps) * 1000, "mA")
+    return Reading(float(amps) * 1000, "mA", branch_ma=_branch_currents(branches, potentials, 1000))
 
 
 def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, capacitor=None):
@@ -133,7 +149,7 @@ def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, ca
             if tip:
                 message += f" Move the {tip} tip to a strip connected to the circuit."
             return Reading(None, unit, message, fault_tip=tip)
-        return Reading(float(potentials[red].real), unit)
+        return Reading(float(potentials[red].real), unit, test_flow=_branch_currents(branches, potentials))
 
     fixed = dict(sources)
     if wave:
@@ -150,7 +166,9 @@ def measure(mode, red, black, resistors, sources, *, powered=True, wave=None, ca
             fault_tip=tip,
         )
     offset = float((dc[red] - dc[black]).real)
-    if mode == "V" or not wave:
+    if mode == "V":
+        return Reading(offset, unit, tip_volts=(float(dc[red].real), float(dc[black].real)))
+    if not wave:
         return Reading(offset, unit)
 
     driver, peak, frequency = wave

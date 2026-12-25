@@ -70,12 +70,31 @@ def restore(number, data):
                 s.advance()
     if phase == "question" and (not s.lab.question or len(rows) != len(s.lab.tasks)):
         raise ValueError("Question not reached")
+    if phase == "bench" and data.get("checked_pair") is True and s.black:
+        s.check_pair()
+    if not data.get("completed"):
+        if s.saved_signal and data.get("hide_reference") is True:
+            s.show_reference = False
+        # Keep a retry through Inspect and a relaunch. A choice can never earn a win here.
+        tried, question = data.get("last_choice"), s.lab.question
+        if (s.logged and question and len(s.history) == len(s.lab.tasks) and type(tried) is int
+                and 0 <= tried < len(question.options) and tried != question.answer):
+            s.last_choice = tried
+            if phase == "question":
+                s.message = question.clue
     return s, "question" if phase == "question" else "bench"
 
 
 def snapshot(s, phase):
     """Capture the previous measurements and the setup at the current bench."""
-    return {"steps": [*s.previous, s.settings()], "phase": phase}
+    record = {"steps": [*s.previous, s.settings()], "phase": phase}
+    if phase == "bench" and s.checked_pair:
+        record["checked_pair"] = True
+    if s.last_choice is not None and phase in ("logged", "question"):
+        record["last_choice"] = s.last_choice
+    if s.saved_signal and not s.show_reference and not (phase == "bench" and s.logged):
+        record["hide_reference"] = True
+    return record
 
 
 class LabDrafts:
@@ -96,10 +115,11 @@ class LabDrafts:
             return
         # A score write can fail even when the following lab's draft was saved.
         # Validate it like any other attempt but keep it off the map until earned.
-        for number in range(1, len(LABS) + 1):
-            if str(number) not in data:
+        ids = {str(n): n for n in range(1, len(LABS) + 1)}
+        for key, record in data.items():
+            if key not in ids:
                 continue
-            record = data[str(number)]
+            number = ids[key]
             try:
                 restore(number, record)
             except (KeyError, TypeError, ValueError):
@@ -122,6 +142,11 @@ class LabDrafts:
         if record:
             return restore(number, record)
         return Experiment(number), "bench"
+
+    def used_hint(self, number):
+        """Check all saved readings before offering a replay with the same hint cost."""
+        record = self.entries.get(number) or self.completed.get(number)
+        return bool(record) and any(step["tried_hint"] for step in record["steps"])
 
     def save(self, s, screen):
         """Keep changed attempts and omit untouched instrument settings."""

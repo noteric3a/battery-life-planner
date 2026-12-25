@@ -13,7 +13,7 @@ from battery_quest.common.console import SIZE, Console, font
 from battery_quest.island.island_art import GUIDE
 from battery_quest.island.island_board import BOARD
 from battery_quest.island.island_dancer import NAME
-from battery_quest.island.island_hint import GUIDE_SLOT, TEXT_BOX, TIP_X, HintVisit
+from battery_quest.island.island_hint import GUIDE_SLOT, TEXT_BOX, TIP_X, WIDE_TEXT, HintVisit
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS
@@ -68,13 +68,57 @@ class HintLayoutTests(unittest.TestCase):
 
         c = Console(self.screen)
         visit = HintVisit(c, GUIDE, "Hint", pages)
-        for visit.page, line in enumerate(pages):
-            with self.subTest(line=line), patch.object(c, "text", wraps=c.text) as draw:
-                c.targets.clear()
-                visit.dialogue()
-                self.assertTrue(draw.called)
-                self.assertEqual(" ".join(call.args[0] for call in draw.call_args_list), line)
-                for call in draw.call_args_list:
-                    text, x, y, size = call.args[:4]
-                    bounds = pg.Rect((x, y), font(size).size(text))
-                    self.assertTrue(TEXT_BOX.contains(bounds), bounds)
+        for box in (TEXT_BOX, WIDE_TEXT):
+            visit.wide = box is WIDE_TEXT
+            self.assertTrue(all(not rect.colliderect(box) for rect in visit.controls))
+            for visit.page, line in enumerate(pages):
+                with self.subTest(line=line, wide=visit.wide), patch.object(c, "text", wraps=c.text) as draw:
+                    c.targets.clear()
+                    visit.dialogue()
+                    self.assertTrue(draw.called)
+                    self.assertEqual(" ".join(call.args[0] for call in draw.call_args_list), line)
+                    for call in draw.call_args_list:
+                        text, x, y, size = call.args[:4]
+                        bounds = pg.Rect((x, y), font(size).size(text))
+                        self.assertTrue(box.contains(bounds), bounds)
+
+    def test_page_turn_moves_only_the_words_and_settles_immediately_in_steady_mode(self):
+        for reduced in (False, True):
+            c = Console(self.screen)
+            c.reduced_motion = reduced
+            visit = HintVisit(c, GUIDE, "Hint 2", ["Wire both leads.", "Check the lamp."])
+            visit.wide = visit.paused = True
+            visit.advance(1)
+
+            def sample():
+                visit.draw()
+                return pg.image.tobytes(self.screen.subsurface(WIDE_TEXT), "RGB")
+
+            first = sample()
+            visit.step()
+            visit.advance(.06)
+            midway = sample()
+            visit.advance(.3)
+            final = sample()
+            self.assertNotEqual(first, midway)
+            self.assertEqual(midway == final, reduced)
+            visit.step(-1)
+            visit.advance(.3)
+            self.assertEqual(first, sample())
+
+    def test_leaving_guide_covers_its_raised_pose_at_the_docked_board_edge(self):
+        visit = HintVisit(Console(self.screen), triple_t.NAME, "Hint", ("Touch the black probe to C.",))
+        visit.advance(.8)
+        visit.leave()
+        overlap = None
+        for _ in range(16):
+            visit.advance(.03)
+            visit.draw()
+            overlap = visit.exit_sprite.clip((0, 0, SIZE[0], visit.floor_top))
+            if overlap:
+                break
+        self.assertTrue(overlap)
+        covered = pg.event.Event(pg.MOUSEBUTTONDOWN, pos=overlap.center, button=1)
+        visible = pg.event.Event(pg.MOUSEBUTTONDOWN, pos=(825, overlap.centery), button=1)
+        self.assertTrue(visit.consumes_exit_input(covered))
+        self.assertFalse(visit.consumes_exit_input(visible))

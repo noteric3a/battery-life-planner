@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from battery_quest.common.wiring import TOP_MINUS, hole
+from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole
 from battery_quest.island.campaign import Campaign
 from battery_quest.island.island_board import block, footprint, part_at, paths, point, target_at, wire_at, wire_path, wire_paths
 from battery_quest.sandbox.sandbox import Sandbox
@@ -137,6 +137,43 @@ class BoardHitTests(unittest.TestCase):
             game.handle_board(point(game.pins[pin]), 1)
             self.assertEqual(game.start, game.pins[pin])
             game.reset_tools()
+
+    @patch("pygame.key.get_mods", return_value=0)
+    def test_follow_supply_badges_without_hiding_the_other_rail(self, _mods):
+        """A second board link used to start a new wire from the round supply lead."""
+        game = Campaign(self.canvas, self.folder, None)
+        game.begin(7)
+        plus = hole(0, 0, TOP_PLUS)
+        minus = hole(0, 0, TOP_MINUS)
+        for page in (1, 2, 3):
+            game.set_page(page)
+            game.connect(plus)
+            game.connect(hole(page, 7, TOP_PLUS))
+        game.set_page(0)
+        for wire, path in paths(game).items():
+            x, y = path[-1]
+            self.assertLess(y, point(plus)[1])
+            for pos in ((x, y), (x, y + 6), (x - 6, y)):
+                self.assertEqual(target_at(game, pos), (None, wire))
+            game.handle_board((x, y), 1)
+            self.assertEqual((game.page, game.selected, game.start), (wire[1][1], wire, None))
+            game.set_page(0)
+        for h in (plus, minus):
+            self.assertEqual(target_at(game, point(h)), (h, None))
+            self.assertEqual(target_at(game, (34, point(h)[1])), (h, None))
+
+    @patch("pygame.key.get_mods", return_value=0)
+    def test_badge_stays_clickable_above_a_later_wire_on_the_bottom_rail(self, _mods):
+        """A visible number wins over the longer lead behind its top edge."""
+        game = Sandbox(self.canvas, self.folder / "sandbox.json", None)
+        for page in (1, 2, 3):
+            game.set_page(page)
+            game.connect(hole(0, 0, LOWER_MINUS))
+            game.connect(hole(page, 7, LOWER_MINUS))
+        game.set_page(0)
+        for wire, path in paths(game).items():
+            x, y = path[-1]
+            self.assertEqual(target_at(game, (x, y - 5)), (None, wire))
 
     @patch("pygame.key.get_mods", return_value=0)
     def test_shared_socket_badges_follow_and_remove_the_selected_wire(self, _mods):

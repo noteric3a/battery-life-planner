@@ -14,27 +14,121 @@ python3 -m venv .venv
 
 On this Mac, double-click **Run Planner.command** after setup. On Windows, use `.venv\Scripts\python.exe` for the install and launch commands. The Pygame dependency is the community edition, imported as `pygame`.
 
-On a first launch, choose **Campaign**, **Sandbox**, or **Characters**. Campaign opens to the island map automatically on later launches. Select **Home** on the map to switch modes. **Characters** introduces each world's guide and what they teach.
+After setup on Windows, double-click **Play Signal Island.cmd**, or run `.venv\Scripts\python.exe main.py` in the VS Code terminal.
 
-Use the gear next to **Home** on the campaign map to set **Reduced motion**, **Confirm result shortcuts**, or **Entry animations** before starting a level.
+On first launch, choose **Campaign**, **Sandbox** or **Characters**. Click a mode or use the arrows and **Enter**. You can click the raised keys on the screen, too. On later visits the game opens on the campaign map. Choose **Home** to switch modes.
+
+**Try a part.** In Characters, click any card or use the arrows and **Space**. Light the buoy, test the NOT gate, open the stage curtain, move the meter needle or launch the rocket. The NOT stays green while enabled. Give it a 1 and the output flips to 0. None of these switches change your saved circuits.
+
+![All five guide switches on, including the enabled NOT with an input of 1 and an output of 0](assets/guide-switches.png)
+
+Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm result shortcuts** or **Entry animations**. During a circuit or measurement, press **F10** to pause in place. The large campaign and Logic boards also have **Settings** in **Tools**. Choose a row or use **Up / Down** and **Space**. Press **Esc** to return. If an option fails to save, press **R** to retry without changing it again.
 
 ## Signal Island
 
-The full runthrough shows a Sandbox battery test and every Campaign and lab stage. [Video chapters](docs/signal-island-walkthrough.md)
+The [full playthrough](docs/aurora-playthrough.md) covers the Sandbox battery test, tutorial, and all 70 challenges. The [earlier edition](docs/signal-island-walkthrough.md) covers the original 40 story levels and labs.
 
 Choose **Campaign** on the home screen, then select the tutorial marker on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
 
-Select an unlocked stop to preview its goal. Press the triangular **Play** button or use **Enter** to start. Choose **Cancel** to stay on the map. The gear lets you change **Entry animations** and use **Confirm result shortcuts** to control the popup for Next and Replay on result screens.
+**See the circuit up close.** In any story lesson, click **Zoom** or press **Z**. The holes, switches, gates and labels double in size. Try a connection or flip a switch in this view. Press **Z** or **Esc** to bring the guide back with the same circuit and step.
 
-Build a dock light with the shark in six short steps. Pick a resistor and a red LED from the **Parts library** on the right. Drag each part to free holes or click its card and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
+Use **Left** and **Right** to choose a mode on Home or follow the stops on the map. A spark follows the path and a white ring marks the selected stop. Use **Tab** and **Shift+Tab** to change worlds. **Enter** on a locked stop finds a playable challenge. On a fresh save, pressing **Enter** on Home, on the pier and in the preview takes you straight into the tutorial.
+
+**Click the keys along the bottom of a map** to use the same controls with the mouse. Up and Down scroll the route. Left and Right move the white ring. A gold arrow and a short message tell you when you’ve reached an edge. The words beside **Enter** name the stop it will open or find.
+
+![The Pier with the tutorial selected. The left arrow lights up beside First stop.](assets/map-keys.png)
+
+Click an unlocked stop or press **Enter** to preview the goal and see the lamp terminals or instrument for that stop. Choose the green **Play**, **Resume** or **Replay** button, or press **Enter** again. A quick double-click on the same stop leaves the preview open. **Esc** cancels the preview. The gear lets you change **Entry animations** and use **Confirm result shortcuts** to control the popup for Next and Replay on result screens.
+
+The tutorial’s **Resume** card names the next part to place. If a saved clock board has lost a signal, **Clock paused** shows the stored Q bits and names the D input that needs attention.
+
+**The breadboard fills the window.** The line beside the level name tells you what to do next. Open **Tasks** (**F4**) for the full checklist and your guide’s advice. When the checklist calls for a button, you can use the input, **Tick** or **Check** at the bottom right with the checklist open. Open **Tools** (**F5**) for lessons, controls, datasheets and settings. The **Wire** menu below the board sets a color for new jumpers. Select an existing wire to change **Wire** to **Recolor**. Click outside a menu or press **Esc** to close it without dropping your loose wire.
+
+**Read the buttons.** A gold edge shows where you’re pointing. A blue tab with a reversed arrow marks an open menu. Look for the mint button with a lightning bolt to check or run the circuit. The small red and green lamps beside **0** and **1** match powered inputs on the board. An unpowered button can still be held, so check its supply before you troubleshoot the wiring. **Clear** removes the wires on every board. **Undo** restores them. Dim controls have no edit to apply. If you’re holding a loose wire, **Ctrl+Z** cancels it first.
+
+![Night watch with room between Tasks, Tools, Parts and Guide. The plus button beside Board 1 adds a board.](assets/board-controls.png)
+
+**Turn a page.** Click **+** beside **Board 1** to add a second board. The page arrows appear when there’s another board to visit. Switch boards with the arrows or **Page Up / Page Down**. The new board’s contacts are visible during the gold sweep. You can connect a loose wire or set down a probe as soon as the board changes. Look for the same edge in lessons, gate stock, the parts list, Recent builds and long truth tables. On the map, the current turn continues while you hold **Shift**, and **Tab** then turns back. **Reduced motion** makes the change instant.
+
+**Read the story.** The guide’s dialogue appears letter by letter. Click the bubble or press **Space** or **Enter** to finish the current message. Press again to continue. **Back** shows the previous message in full. Completed messages stay fully visible when you revisit them in the same scene. Press **Esc** to skip the scene. With **Reduced motion**, the full message appears immediately.
+
+**Choose a wire color.** On the big board, press **C** or click **Wire**. The check mark shows the current color. Point at a button or use the arrow keys to preview the next color on a tiny jumper. **Enter** picks it and **Esc** closes the menu without changing it. For a shortcut, press **0** for Auto or **1–8** for a color while the menu is open. Select a wire before pressing **C** to recolor just that wire. **Undo** restores its old color. The circuit still works the same way.
+
+**Choose a color while measuring.** With probes on the big board, click **Color** or press **C**. With **Guide** open, press **C**. The colors take the place of the lower toolbar, keeping the contacts and reading in view. Pick a color with **0–8** or browse with the arrows and press **Enter**. For example, **C** then **1** picks red for the next wire. Pressing **1** after the strip closes operates the first input again. **Esc** cancels the choice and keeps a lifted probe in hand.
+
+**Open Parts** to place components without shrinking the board. Drag a card onto the board, or click the card and then a clear spot. The strip below the board shows what you’re carrying. Press **R** to turn a resistor. Its labeled contacts show exactly where it will land. A red outline means the spot is blocked. Choose another spot or press **Esc** to cancel. Leaving the window during a drag also cancels it.
+
+**Place parts with the keyboard.** On the big Campaign or Logic board, press **F3** to open Parts. Use the arrow keys or **Tab** to browse and **Enter** to pick up a part. The arrows move the preview one hole at a time. Press **R** to turn a resistor, **Enter** to place or **Esc** to cancel. On a campaign card, **F** finds the mounted part’s pins without moving it. Use **Page Up** and **Page Down** to browse extra gate cards.
+
+**Light the practice lamp.** Open **Controls** with **F1** on a campaign or Logic board, even halfway through a wire. In column 8, click one marked hole above the center gap and one below it. Each group of five holes shares a metal strip. A jumper between the strips completes the loop through the resistor and lights the lamp. If you pick two holes on the same strip, the first end stays put so you can try the other side.
+
+![Night watch practice circuit with a jumper joining the two strips and a lit moon](assets/wire-practice.png)
+
+Follow the gold button below the practice board through **Aim**, **Start wire**, **Find** and **Connect**. With a keyboard, press **W**, **Enter**, **Tab**, then **Enter**. **R** resets the practice circuit. **Esc** returns to your original wire or part. With hand probes active, **F1** opens meter practice. **F10** lets you change motion in either exercise. Your score and hints stay the same.
+
+**Aim at a contact.** Choose **Aim** beside the zoom buttons or press **W**. Gold corners mark your target. Click the arrows to move between holes, **Tab** to jump to the next pin or rail and **Enter** to place each end. The matching keyboard keys work too. Use **Shift+Tab** to go back or **Page Up** and **Page Down** to change boards. A dashed line previews the wire. Red warns of a conflict. Moving the mouse across the board keeps your aim. Press **W** over a different hole to aim there, or click a hole directly. **Esc** cancels a loose end or leaves aiming mode. Once you leave aiming mode, **Enter** checks the circuit.
+
+**Try Night watch.** Use **Place all** on a fresh board. Choose **Aim** and **Tab** to reach **A** on the button. Choose **Enter**, then **Tab**. Follow the dashed wire to **N1** on the NOT gate and choose **Enter** to connect it. If you placed the parts yourself, use **Tab** until you reach the named pin. You can also click the two pins directly.
+
+![The gold Enter button is ready to connect A to N1. The dashed wire shows the proposed route.](assets/aim-wire.png)
+
+**Aim a probe.** The same buttons work with hand probes. If a tip is already in the hole, **Enter** dims and the last reading stays visible. Choose a different hole. **Esc** leaves aiming mode so you can use **Tab** to lift one tip.
+
+**Compare boards.** In Sandbox, choose **Try NOT**. The meter reads 5.00 V. Click **+** beside the board number to add a board. Use the left arrow beside **B2/2** to return to B1. The small marker under the number shows your position.
+
+1. Choose **Move black B1**. Point at the black tip on the blue rail and press **W**. Click the right arrow beside **B1/2** to aim at the matching hole on B2. The meter holds the old reading until you place the tip.
+2. Choose **Enter**. The black probe now floats because B2 has its own rails. Press **Esc** to leave Aim. **Move red B1** and **Move black B2** show where the probes are.
+3. Choose **Move black B2**. Point at the black tip, press **W**, return to B1 and choose **Enter**. The meter reads 5.00 V again. Press **Esc**, then **2** to raise EN. This time the gate output floats. Press **2** again to re-enable it.
+
+![The green NOT gate on B1 is still driving its lamp. The black probe is on the free rail of B2.](assets/probe-boards.png)
+
+**Check a task mid-wire.** While the dashed wire points to **N1**, open **Tasks** with **F4**. The gold corners mark the pin you left. The strip below the board shows both ends. Use **Tab** or the arrows to choose a button and **Enter** to use it. Choose **Resume** or press **Esc** to return to N1, then **Enter** to connect. The same shortcuts open **Readings** and **Tools** on the Logic board.
+
+![Night watch with Tasks open, gold corners around N1 and the Resume button beside the two pin addresses](assets/resume-wire.png)
+
+**Guide** or **F2** opens the library, live diagrams and detailed readings beside the board. **Big board** or **F2** brings the board back to full width. You keep your zoom, loose wire and measurements. The board pauses a resize while you hold a part or pan. If a circuit check finds a problem, the guide can open alongside the marked wire.
+
+**Try a bridge.** In the first lesson, click a hole or use the arrow keys. The five holes on that clip turn green. Press **Space** to bridge the center gap and join all ten. Move one column sideways. Which five holes are connected now? **Enter** advances the lesson and **Backspace** returns to the previous page. **Esc** takes you straight to the board. **F10** lets you change motion settings without losing your place.
+
+Build a dock light with the shark in six short steps. Use the gold button below the board to pick up the 330 Ω resistor and then the lantern. Drag each part to free holes or click its button and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
+
+**Find a contact.** In the tutorial, **Find** or **J** aims at the next gold contact, even on another board. Click it or press **Enter** to choose that end. Use **J** again to preview the other end, then **Enter** to connect. **Esc** releases a loose wire or stops aiming. When the lantern lights, leave aiming and press **Enter** to check the circuit.
+
+![A wire preview from R2 to A with the first connection checked and the next pair in gold beneath the breadboard](assets/first-jumper.png)
+
+The three pairs below the big board show the whole loop. Open **Guide** while wiring. The **Dock light** picture shows the three connections. A green check counts a joined pair, including two legs that already share a strip. The gold arrow suggests the next connection. You can put the lamp first or reverse the resistor. Click a small pin in the picture to zoom to it, even on another board. Your loose wire stays in your hand. Click the actual pin or a free hole on its strip to finish the connection.
+
+A red preview shows that the two contacts need to stay separate. Move the loose end to a gold ring. If you have already made the connection, the picture shows the two ends to check. Choose **Check circuit** and **Remove marked wire** to keep the rest of your build.
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Select the tutorial marker again to replay it.
 
-**Ask for a hint** and your guide walks in beside the board. The first hint gives a clue. The second shows which pins to connect. Use **Pause** to keep a tip on screen, **Next** to read another step, or **Got it** to go back to building. Press **Esc** to dismiss a hint early. With reduced motion enabled, the guide stays still and waits for you to advance.
+In **Light the pier**, the lamp and the 330 Ω resistor need to share one path. If you connect both lamp legs straight to the rails, the picture shows the shortcut. **Check circuit** can find a wire to lift. If the resistor also has its own path between the rails, check again after lifting the first wire.
+
+In **Safe passage**, try **Add 220 Ω** in the lesson. The sailboat’s red LED leaves 3.1 V across the resistors. Adding the second resistor changes the current from 31 mA to 9.69 mA. On the board, a glowing sailboat can still be missing a resistor. Choose **Check circuit** to see which wire to move. Choose **Move** at either end. **Find** locates the missing resistor while you hold the wire, even on another board. After the first click, use **Find** to locate either side of the last gap.
+
+In **Drawbridge**, choose **Open switch** above **Check circuit**. The little gold arm lifts, the circuit opens and the bridge lamp goes dark. Choose **Check task** to record it. Then choose **Close switch** and check the lit lamp. You can also click the physical slider or press **1**. The button and shortcut still work while you look at another board.
+
+![The Drawbridge lamp is dark. The raised switch contact shows the gap, and Check task is ready.](assets/drawbridge-switch.png)
+
+**Switch paused** keeps the current repair in view. If the game marks a wire joining the red and blue rails, choose **Remove marked wire**. Both completed checks return if that was the only change. If the switch itself joined the rails, open it to break the connection. **Resume** shows the bridge, switch position and number of tasks checked.
+
+In the **Drawbridge** schematic, click the lever or press **1** to open the switch. Watch the bridge lamp go dark and the current stop. Press **Enter** to return to your own switch position.
+
+In the **Twin buoys** lesson, click a switch or press **1** for red and **2** for green. Open both paths and close just one. Watch which buoy lights up and follow its current back to the blue rail. The two switches are for practice. On the board, connect each buoy through its own resistor. The first working branch stays visible while you wire the other one.
+
+**Try a break** in levels 1, 2, 4 and 6 and the **Reef lights** lab. Once you’ve built a complete, protected circuit, press **B** to see what stays lit if a resistor disconnects. Click either copy of a resistor or press its number to open or reconnect it. Press **R** to restore all and **Esc** to return. The preview leaves your wiring and stars alone. In **Twin buoys**, a break should leave one buoy lit. If both go dark, compare your path with the goal. On the big board the free test appears above **Check circuit**. During the repair, **Find** zooms in on the rail while you hold the other end of the wire.
+
+**Split the loop.** If the two buoys share a single loop, choose **Check circuit**. When the middle wire separates two lamp and resistor pairs, the game marks it. Choose **Move** at either end, then **Find** to locate the correct power rail. Connect it to light one buoy. Close the last gap to light the other. If both resistors are together at one end, change the wiring so each branch includes its own resistor.
+
+**Count the gold lights** beside the center LED in **Coral fork** and **Reef lights**. Each marks a path carrying current. In the Reef lights drawing, press **T** to open the 1 kΩ branch. The pearl stays lit with one gold light beside it. Choose **Repair a board** and restore the other path. Press **B** and open the shared 100 Ω resistor to see why both paths go dark.
+
+Open **Tasks** or **Hints** to see the price before you spend a star. Choose **Get a hint** for a clue. A second hint shows which pins to connect. The guide walks in below the board, keeping your lower rails and any marked repair visible. **Pause** or **P** holds the page. Use **Back** and **Next** or the arrow keys to read at your own pace. Choose **Got it** or press **Esc** to return. If you press another key or click a visible contact during the walk away, that action works right away. A quick second click on **Got it** simply dismisses the hint. With reduced motion on, the guide waits for you to advance.
+
+Once the wiring works, **Task help** or **Reading help** explains the next step for free. In **Tasks**, use the left and right arrows to reread a saved tip without closing the checklist. On Drawbridge, **Find switch** brings the switch into view if you zoomed past it or left it on another board. Click the switch itself to open or close it.
 
 ![The pier map with a main route and five optional labs](assets/signal-island.png)
 
-The tutorial leads into **40 story levels**. Five optional pier labs and 20 Meter Bay labs bring the total to **65 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new stops for more stars.
+The tutorial leads into **45 story levels**. Five optional pier labs and 20 Meter Bay labs bring the total to **70 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new stops for more stars.
 
 | Destination | What you build |
 | --- | --- |
@@ -44,83 +138,398 @@ The tutorial leads into **40 story levels**. Five optional pier labs and 20 Mete
 | Logic Grove · levels 7–26 | Start with a button and an LED. Combine gate answers, repair a mooring signal, route calls, and build a half adder and a voting circuit. |
 | Clockwork Hall · levels 27–31 | Power a microcontroller, load a program for the exit sign, and decide which stage signals can raise the curtain. |
 | Memory Stage · levels 32–40 | Store one bit, make a light toggle, pass a signal between two bits and build the lighthouse finite state machine. |
+| Aurora Atoll · levels 41–45 | Spot changes and rising edges, store an SOS and synchronize two launch beacons under storm control. |
 | Meter Bay · 20 measurement labs | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
 
 Scroll down or drag the scrollbar to explore later stops in each world. The map brings the active or next level into view when you return from a level.
 
-After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five pier labs. The first crossing to Logic Grove, Clockwork Hall and Meter Bay includes a welcome from that world's guide. Choose **Continue** or **Skip** to land early. The game saves your welcomes so later trips use a brief ferry animation. **Reduced motion** shows a still welcome on the first visit and makes return trips immediate. Switch off **Entry animations** to travel instantly.
+**Continue after a win.** Click a destination to go there immediately. To read your score first, press **Space** or click **Enter** while it says **Skip**. Once it says **Select**, **Enter** opens the highlighted choice. Use the arrows or **Tab** to move the gold corners. **Shift+Tab** moves backward. Click the raised keys below the score or use your keyboard. **Reduced motion** shows the score immediately. **Esc** cancels a preview or returns to the map.
 
-After level 28, choose **Ferry to Meter Bay** on the victory screen to start measuring. Return to Clockwork Hall to continue with the memory levels. **Up next** points to the next unfinished story level and offers any remaining pier labs after the lighthouse. Choose a completed stop on the map to replay it.
+**Try again.** Choose **Replay** to revisit the finished setup with its hint cost. Choose **Start over** for a fresh attempt without the hints. The game asks before clearing your setup and keeps your best score. You can also use the arrows to choose a bonus route or **Retry save** if a save fails.
 
-**Repair or build.** Open a pier lab and choose **Repair a board** to troubleshoot a circuit the crew left behind. Choose **Start empty** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes.
+After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five pier labs. Finish **Echo station** in the fifth lab to head straight to your next story level. Choose **Map** to stay at the pier. The first crossing to Logic Grove, Clockwork Hall, Meter Bay and Aurora Atoll includes a welcome from that world's guide. Choose **Continue** or **Skip** to land early. The game saves your welcomes so later trips use a brief ferry animation. **Reduced motion** shows a still welcome on the first visit and makes return trips immediate. Switch off **Entry animations** to travel instantly.
 
-**Read the meter.** In level 5, tap the lower resistor in the lesson to change its value. Watch the meter move from half the supply to two thirds. On your board, the meter and the larger display beside it show the same voltage. **OPEN** means the probes lack a reference, **SHORT** flags a short circuit, and **0.00 V** is a measured zero.
+After level 28, choose **Ferry to Meter Bay** on the victory screen to start measuring. Return to Clockwork Hall to continue with the memory levels. **Up next** points to the next unfinished story level and offers any remaining pier labs after Aurora launch. Choose a completed stop on the map to replay it.
 
-**Take a measurement.** Choose **Probe holes**, click a hole for the red lead, then one for the black lead. The meter shows red minus black. Once the circuit works, gold rings mark a strip you can use. Choose **Move red** or **Move black** to change one contact while keeping the other fixed. Press **Esc** to cancel a move or, when no move is pending, resume wiring.
+**Read the board.** In Twin buoys, the port buoy uses A1 and K1. The starboard buoy uses A2 and K2. Hover over a lamp, its library card or its live picture to highlight both contacts and the matching ON/OFF display. **?** means an output is undefined. A red **!** flags a short circuit or an unprotected lamp. Choose **Check circuit** to locate the problem. Hover over a gate to see its input names, output and rule. Use the round contacts to wire it.
 
-In **Tide sensor**, open **Lab drawing** and move the black lead from ground to +5 V. The voltage at M stays 1 V above ground, but the meter now reads −4 V. On your board, **Swap tips** reverses the sign. In **Balance bridge** and **Echo station**, either probe order works. Measure across the two indicated points. Two tips on the same strip also read zero and won’t count.
+**Watch a connection settle.** Small corners close around a new contact or a part you just placed. Two white marks travel out to the ends of a wire as it snaps in. They show which jumper changed. Choose **Check circuit** to follow the actual signal. **Reduced motion** keeps the result visible and skips the movement.
 
-In **Radio mixer**, the drawing lets you compare the input and output at their highest and lowest points. On your board, hover over the scope to inspect a voltage. Click the gold ring at the crest, then the trough, to record both readings. If you are probing other contacts, choose **Return to lab meter** first. Practice on the drawing is free and leaves the board measurements to you.
+**Preview a wire.** Click a pin or hole, then hover over the other end. The strip below the board shows both contacts and flags shortcuts across a switch, LED or resistor. Clicking an existing wire's two ends selects it. Choose **Cancel** or press **Esc** to drop a loose wire. **Ctrl+Z** or **Cmd+Z** cancels an unfinished wire or move first. With no preview active it undoes the last edit. Press **Ctrl+Y** to redo, or hold **Shift** with the undo shortcut.
 
-**Follow a signal.** Open **Lesson** or **Lab drawing** to watch a circuit in slow motion. Yellow follows current or a high signal. Cyan shows logic zero. In **Mini datasheet**, select a part and try its inputs. For a flip-flop, change D and press **Tick** to see when Q changes. Practice leaves your board and score alone.
+**Move one end.** Select a jumper in a level or on the Logic board. **Tab** finds its two ends, even across boards. Hover over either **Move** button to preview the gold square on the end that will move and the blue ring on the end that will stay. Click the button or press the matching **Left** or **Right** arrow key.
+
+**Picked the other end?** Press **X** or click **Other end**. The square and ring switch places. The two labels stay in the same order. Click a new hole to move the gold end. Your wire keeps its color. **Esc** or a right-click puts the preview away and restores your view. **Undo** reverses a completed move.
+
+**Read a crowded board.** Pause over a gate until its diagram opens. Its live wires stay bright, with gold around a high signal and cyan around a low signal. Move away to see the original colors. When Check circuit flags a wire, the dotted outline stays bright while you look for the contact to fix.
+
+**Correct a supply wire.** If **Check circuit** highlights a **Move** button in green, lift that end. **Aim** or **J** points to a suggested socket when the guide knows which one you need. The dashed path is a preview. Press **Enter** or click the socket to make the connection.
+
+In **Harbor relay**, keep F− attached and move the other end to the blue 0 V rail. In **Echo station**, keep pin 4 attached and move its ground lead to **Z** for −5 V. The old reading stays on the meter while you decide. Switching ends and aiming cost no stars.
+
+![A gold square marks the loose supply end. A blue ring stays on F− and a dashed line leads to 0 V.](assets/repair-wire.png)
+
+**Reconnect the moon.** In **Night watch**, a green NOT with **0** at OUT is working. A **?** at L means the signal has yet to reach the lamp. If the lamp wire is missing and its resistor and return are connected, choose **Check circuit**, **Start at L**, then **Find OUT**. Click N on the gate to finish the wire. Press **1** to see the moon switch on and off while the gate stays green.
+
+If A feeds both IN and EN, A can turn the whole gate off. Use the green **Move** button to take just the EN wire off A and connect it to blue **−**. The input wire stays on A.
+
+**Resume a wiring check.** On the pier and the logic islands, **Resume** shows the circuit you left, including a fault marked by **Check circuit**. The pictures show which lamps are lit. Look for a single gold light beside the pearl in **Reef lights** if only one branch works. Return to the same end of a wire, even if you used **Find** to follow it to another board. For a missing supply or input, **Start at** picks up the first end. You choose where to connect it. **Esc** cancels the wire and brings the marker back. Press **Esc** again to dismiss it.
+
+**Come back to a failed test.** If you leave the board while the guide is pointing to a wrong logic result, **Resume** shows the tested inputs, the lamp picture for that test and the first wrong bit. The board reopens at the marked pin. Your real buttons and stored bits stay where you left them. If you close the diagnosis with **Esc** before leaving, the marker stays closed.
+
+**Find one jumper.** When the tested contact has just one lead, choose **Select wire** below **Check circuit**. The button names the pin and gives the actual hole, even on a different board. The two **Move** buttons let you choose which end to change. Press **Esc** before placing it to return to the same test.
+
+In **Light the pier**, make your first connection and press **F2** to see the picture below the hint button. The picture follows whichever part you put first. Checkmarks show the links you’ve made. Hover over a second contact to see a possible link in dashes. The lamp stays dark until you close all three gaps.
+
+**Try the goal.** Before wiring **Ferry bell**, **Flag match** or **Curtain call**, press **1**, **2** or **3** to test an input. In **Flag match**, turn the watcher on, then raise both flags. Can you light the signal with both flags down? **R** resets the example. **Enter** takes you back to your circuit.
+
+![The signal lights when both flags are up and the watcher is on.](assets/flag-match.png)
+
+In **Lighthouse FSM**, press **T** once and watch the right light turn on. Press **2** to pause, then **T** again. **Held 01** means the clock ticked and the lights stayed put. Turn Pause off and tick again to light the left lighthouse.
+
+**Reach Aurora Atoll.** Finish level 40 to unlock the last world. Six Seven starts by asking you to compare a live signal with a stored one. In the free lesson, change the buttons and compare **Now** with **After Tick**. Tick copies the next values at D into the stored values at Q. Experiment here without changing your build or score.
+
+**Follow the saved bit.** In the five Aurora Atoll lessons, the flip-flops below the pictures match the chips on the board. **D0** shows the bit waiting for the next Tick. **Q0** shows the last bit you saved. Press **T** and watch the saved bit travel out of the chip. In Polar orbit and Aurora launch, both chips copy their inputs on the same Tick. Read the left chip first.
+
+**Find the next lamp.** In Polar orbit, look above the big board for **Find L0** or **Find L1**. The little picture shows the lamp’s state after the next Tick. Click the key, or point at it and press **F**, to bring both contacts into view. Click **Tick** to advance the orbit, or press **T** when the forecast shows **[T]**. The forecast moves to the other lamp.
+
+![The big board highlights Find L1 as the next Tick lights the satellite and reaches 11.](assets/orbit-forecast.png)
+
+**Catch a flash.** Once the wiring works in levels 41–43, the board shows the same two pictures. Change A and look at **Now** before pressing **T**. The comet flashes for either change. The sun only rises when A goes from 0 to 1. In SOS cache, **After Tick** shows whether your call will survive the next press.
+
+**Recover a missed step.** If the checklist says **Restore Q0**, follow the guide and tick once to put the old bit back. Then try the highlighted task. Your earlier checks stay safe. After you earn a Tick check in Aurora Atoll, the **Resume** preview shows your saved buttons, memory and lights.
+
+**Trace a missed tick.** When **Tick [T]** appears, you can test a fully connected circuit even if it produces the wrong result. In **Aurora launch**, use **1** for the launch request and **2** for the storm. Check D1 and D0 in **Mini datasheet** before pressing **T**. If D gives the wrong next value, compare **Stored** and **Goal** at the top of the big board. Choose **Trace last tick** to see the inputs the circuit sampled and which pin to check. The **Tested** readings show the original inputs to memory, even when the new row passes. If the signal skipped a chip, use **Find unused** to locate its output. Both checks are free and leave the new value in memory. You can leave for the map or close the game and resume the trace.
+
+**Compare clock edges.** Open **Testbench** after a missed Tick. The gold arrow points to **Last**, the inputs the clock sampled. **Live** shows what the board holds now. Choose **Trace last tick** to find the faulty signal even after running all cases. Click another failed row to investigate it. The arrow follows your choice and the stored bits stay put.
+
+**Practice a clock step.** A green check confirms what changed on that tick. **Retry step** restores the starting bits for the current example. **Skip step** loads the next example. Use **Exit practice** to return to your board. In Polar orbit, follow the four pairs clockwise around the planet. The highlighted pair shows what is stored now.
+
+**Read both flippers.** In **Polar orbit**, Six Seven raises the left mitten for L1 and the right for L0. Copy the four poses as the satellites cycle through `00 → 01 → 11 → 10 → 00`. On a working board, compare **Now** and **After Tick** before touching the clock. Click a lamp in either picture to find its two pads. Click the planet to find the satellite that will change.
+
+**Bring the ferry home.** In **Aurora launch**, A requests takeoff and B reports a storm. Test the storm first. Turn both buttons on and press **T** to check that the lights reset to `00`. Turn B off for a clear launch. Each Tick advances the pair one step. The weather key above the big board shows **Storm**, **A off** or **Clear** and the current value of E. Click it to zoom in on E at the Nano. The instruction beside it shows which input to change and what the next Tick will do. The lights stay as they were until the next Tick resets them. Keep your checked tasks and follow Six Seven’s directions to reach the next pair.
+
+![The Storm key reads E=0 while the rocket stays lit and the next Tick shows 00.](assets/launch-forecast.png)
+
+In **Free play**, try a storm when the lights show `01`. With A on and B off, **After Tick** shows `11`. Turn B on and the prediction changes to `00`. The right beacon stays lit until you press **T**.
+
+The Atoll story follows the sky ferry from its first sighting to the ice dock. Look for its reflection at dawn, then its SOS on the radio. After the last launch, the landing lights repeat your four pairs as the ferry touches down. Use **Back** to replay the arrival or **Esc** to go to the map. With reduced motion the ferry is already parked and all four pairs remain visible.
+
+The testbench underlines the individual bits that differ from the target. If the clock pauses, look for the missing D signal. Both memory chips wait for the same tick. Restoring your previous wiring also restores the tasks you checked with it.
+
+**Repair or build.** Open a pier lab and choose **Repair board** or press **R** to troubleshoot a circuit the crew left behind. Choose **Start empty** or press **Enter** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes. You can start a repair on a fresh board. **Ctrl+Z** undoes it in one step.
+
+In a repair, choose **Check circuit** to mark a fault. Use **Find** or **Tab** to visit each contact of the marked jumper. Choose **Move** with the contact’s name to lift that end. **X** switches which end is loose. **Esc** returns to the same diagnosis and view. **Remove marked wire** lifts both ends. **Undo** puts it back. Once the wiring is fixed, open **Tasks** to check for any remaining measurements.
+
+**Check a surprising zero.** In **Balance bridge** and **Echo station**, a direct wire between the two measurement points also gives 0 V. The meter shows the reading, and the checklist stays open. **Resume** labels this reading **Preview only** and returns to the same pair. If an extra jumper changed a circuit you already measured, **Check circuit** can mark the wire to remove. The guide tells you when removing it will recover the readings.
+
+**Read the meter.** In level 5, tap the lower resistor in the lesson to change its value. Watch the meter move from half the supply to two thirds. The larger meter on the breadboard shows the same voltage as the side display. Its bar shows the magnitude up to 5 V. The number shows the sign. **OPEN** means the probes lack a reference, **SHORT** flags a short circuit, and **0.00 V** is a measured zero.
+
+With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the small station display shows red’s voltage above ground as soon as you touch a pin. The meter waits for both probes to show red minus black. If red reads **OPEN**, use **Clear tips** or **Backspace** and try a powered rail.
+
+**Read the station.** In Half tide, wire M to ground and watch the pointer drop. Undo and try the 5 V rail. Aim for the red mark halfway up the ruler. In Half tide and Tide sensor, each resistor shows the voltage across its ends. **OPEN** means an end is floating. **Bypass** means both ends are wired together. Click either pin name to find it on the board.
+
+**Find a reading.** Click a reading or point to it and press **F**. The board zooms to the pin or the hole holding that probe, even on another board. The picture always points to the instrument’s own pins. Try the two halves of the bridge for F1 and F2 or the speakers for pins 3 and 6. You can keep a loose wire or a lifted probe in hand. Choose **Fit** to see the whole board again.
+
+**Take a measurement.** Press **M** or choose **Probe holes**. Click one hole for red and another for black. On the big board, read both voltages relative to ground above the circuit. Lifting one tip marks its number in gold. When it lands, a white dash moves toward the minus sign. The meter subtracts black from red. **OPEN** means a tip has no reference. Two points at the same voltage give **0.00 V**.
+
+**Try the hand meter.** While the probes are active, choose **Try [F1]** above the board or press **F1**. This opens a separate practice board. Press **Enter** to place the tips and **S** to swap them. Watch the red and black signs trade places as the reading changes from 5.00 V to −5.00 V.
+
+Choose **Move black** and click a hole below the rails. The display reads **OPEN**. Choose **Move black** again and put it on a different hole along the same blue rail as red. Now both tips have a reference and the reading is **0.00 V**. You can also use **1** through **4** to try the examples in any order. **Esc** returns with your original tips and any unfinished move in place.
+
+![The practice hand meter shows which tip has lost its reference](assets/hand-probes.png)
+
+**Adjust one tip.** With both probes down on the pier or in Sandbox, click the red **+** or black **−** handle beside the hole. The reading stays until you click the new contact. Click the same handle again or press **Esc** to cancel. On a crowded board, use **Move red** or **Move black** if a sign is out of view.
+
+**Move one probe.** The meter keeps your last reading until you choose a new contact. While a tip is lifted, **Swap tips**, **Clear tips** and **Wire** dim. Two gold bars show when **Run**, **Check** or **Finish level** is paused. If you try one, a gold frame points to **Cancel move**. Place the probe or press **Esc**, then try again.
+
+![The lifted black probe, the last reading of 2.50 V and the pause symbol on Check circuit](assets/check-paused.png)
+
+A gold outline marks a useful control. **Tab** picks up the suggested tip or starts with red. Press **Tab** again to switch. **Ctrl+Z** cancels the move. With both tips down, **S** swaps them, **Backspace** clears the pair and **M** returns to wiring. To take the requested reading directly on a working board, use **V** in Tide sensor, Balance bridge or Echo station.
+
+In **Tide sensor**, open **Lab drawing** and choose **Try fault**. A wire puts both ends of one resistor at ground. Only one path carries current, and M rises to 1.67 V. Click that resistor or press **T** to reconnect it. Now click **5 V** on the drawing or press **V** to move black there. M stays 1 V above ground and the meter reads −4 V.
+
+On your board, **Swap tips** reverses the sign. In **Balance bridge** and **Echo station**, either probe order works. Measure across the two indicated points. Two tips on the same strip also read zero and won’t count.
+
+In **Balance bridge**, use **Lab drawing** to compare the 330 Ω resistor, wire and gap with **1**, **2** and **3**. Click the middle link to cycle through them. Each gives 0 V with the matching pairs. Click the lower left resistor or press **T** to change it to 10 kΩ. Watch the meter and the current. A wire can carry current even at 0 V. If your board says **Taps joined**, choose **Check circuit** to locate the shortcut. Practice leaves your board and stars intact.
+
+In **Radio mixer**, open **Lab drawing** and press **1**, **2** or **3** to compare a flat signal, a missing ground and a working mix. Click a crest or trough on either moving wave to hold both readings. **Up** and **Down** do the same. **V** releases them. The drawing is free and leaves your wiring and readings alone. On the working board, hold the crest first, then the trough. A ring marks the accepted point on the scope. The next instruction stays visible while you hover over the transmitter to compare W and M.
+
+In the **Echo station** drawing, click the amplifier triangle or press **G**. The yellow input stays at 2.50 V while the purple output rises to 3.75 V. Press **G** again to return to the lab’s 1× circuit.
+
+On your board, hover over the W transmitter or its card to see W and M on one voltage scale. Move off W to return to M. Once wired correctly, press **Up** then **Down**, or click the scope labels or gold rings, to record the high and low points in order. **V** returns to the moving wave (the midpoint with reduced motion) and keeps both records. If you’re probing other contacts, choose **Return to lab meter** first.
+
+**Follow a signal.** Change a button and watch the traces inside each gate on the board. A gold **1** means high, a cyan **0** means low, and **?** means the signal is unknown. An outlined number is an input. The filled number shows the output. The digits update immediately. In **One ticket**, follow the square from XOR along your wire to OR. A solid square carries 1 and a hollow square carries 0. **Reduced motion** keeps the values and paths visible without moving pulses.
+
+**Try a loose lead.** Open the **First signal** lesson. Choose **Hold A** or press **1** to light the berry. Release A to see a connected 0 V. Now press **J** to lift the jumper and watch the lamp reading change to **?**. Both look dark. Only the connected wire carries a known low signal. Hold A and reconnect the jumper to light the lamp again.
+
+**Read the gate.** In **Night watch**, press **E** to enable the four-pin NOT. Press **Z** to see all four terminals up close. Use **Left** and **Right** to compare its two rows. The case stays green while enabled. The moon follows the output, so it shines only when A is low.
+
+![The green NOT gate flips a low input to a high output, lighting the moon. The marker sits over the first row.](assets/logic-lesson.png)
+
+**Try the lock.** In **Two keys**, click a row or use **Up** and **Down** to move the gold arrow. Press **1** for A or **2** for B. Each 1 closes one switch in the AND gate. When the gold path reaches L, the padlock opens. On the next page, the rows sit side by side. Use **Left** and **Right** to compare them. Practice leaves your wiring and inputs alone.
+
+**Spot the missing input.** In **Two keys**, turn A on and hover over AND before you connect B to P2. If the gate has power, gold reaches the gap. The orange square and **?** mark the missing input. Connect B with its button up. Now P2 reads **0** and the raised switch blocks the path. Turn B on to complete the gold path. If you see **No power** and a cross, check the gate’s supply leads first.
+
+**Follow two gates.** In **One ticket**, press **1** and **2** to make a tie. XOR sends 0. Press **3** to let the crew open boarding through OR. In **Quiet water**, turn on the lookout with **3**. Either motor stops the light. The lesson uses the same gates as the board, with numbered buttons and a picture for each input.
+
+**Repair the mooring.** On the last lesson page, the red light still follows P. The green NOT has power and enable, but a missing jumper leaves N1 floating. Press **J** to connect P to N1 in practice. On the board, try tying both ropes with **1** and **2**. Check the two readings above the lamps. Click the P terminal, then click the **N1** reading to zoom in without losing the first end. Click the N1 terminal to finish the wire. **Fit** returns to the full board.
+
+**Enable NOT.** In **Night watch**, connect **N+** (power) to red **+** and **N−** (enable) to blue **−**. The gate lights green. Send a 0 to **N1** (input) to get a 1 at **N** (output). Try a 1 and watch the output change to 0 while the gate stays green. The trainer has an internal ground reference. In Sandbox you can drive **EN** with a button. A low signal enables the gate. High or disconnected EN leaves the output floating.
+
+**Trace the moon lamp.** If the gate is green and **L** shows **?**, look at the signal at **N**. A 0 at N is a real signal. When the lamp already has a resistor and a return to ground, **Check circuit** marks the loose pin on the lamp path. Follow the gap back to OUT.
+
+**Follow both flips.** In the **Night watch** and **Harbor relay** lessons, press **1** to change A or **E** to toggle enable. In Harbor relay, **E** affects only the second gate. The boat follows the first flip. The dock light follows the second and matches A. On the board, point at either readout above the boat and dock to trace its wire. Click the readout or press **F** for a close-up of that gate. A green case with **0** is enabled and sending a low signal. A dark case with **?** has no output signal.
+
+**Count the calls and flags.** In **Distress call** and **Odd one out**, use **1**, **2** and **3** to change A, B and C in the lesson. Try just A and B together. Two calls keep the lifeboat lit, but two flags give an even count and L stays dark. Raise the third flag to light L again. On the standard build, the display above the light counts the inputs and shows the reading for each chip. Click either reading to see its terminals. If an input reads **?**, look below the buttons for the pin that needs a signal.
+
+**Try the harbor signals.** Use **1** and **2** in the lessons. In **Fog warning**, both shores must report clear skies for the lamp to go out. In **Empty berth**, a boat in either space turns the light off. Both circuits finish with NOT. In **Tide lock**, hold A on and change B. Only B goes through NOT, so high tide can close the lock even with the request still on. Press **E** to disconnect or restore the blue enable lead. Green means enabled, **0** means low, and **?** means a signal is missing. Practice leaves your board alone.
+
+**Trace a wire from a reading.** On the six standard two-gate boards from **Harbor relay** to **Tide lock**, point at an input in the live readings to see what feeds it. A small arrow joins the readings when the chips are wired together. If **Check circuit** marks a missing link with a red **×**, the bits can still look the same. Look for the source above the parts, then click a reading or press **F** to zoom in. You can keep the first end of a jumper in hand while you find the other pin.
+
+**Watch the third switch.** In **Flag match**, A and B raise two pennants. The eye shows whether the watcher is looking. Connect **C+** to red **+** to power the watcher’s button. **C** carries its signal. With C on, try both flags down as well as both up. The **=** lamp lights for either match. In **Storm veto**, A and B send calls and **3** changes the weather. Compare the readings for OR, NOT and AND. Click any of the three readings for a close-up, or press **E** in the lesson to unplug just the enable lead.
+
+**Look inside a gate.** Finish or cancel your wire, then hold the pointer over the gate body. Its signal wires light up and the side panel shows the current values. The two-input gates also show how the switches work. Once the inputs are connected, press the number keys shown in the panel or click the input buttons. Each switch closes when its input matches the label. Follow the gold path from 1. In **Two keys**, both switches must close before the output lights. Scroll over the chip to zoom in and click **Fit** to see the whole board again.
+
+**Read the Nano.** In **Boot camp** practice, press **Enter** for power and **1** to change A. Follow the moving bit through D2 (I) to the processor and back out through D4 (E). When A sends 0, the beacon goes dark and the Nano stays powered.
+
+**Find a pin.** On the Clockwork Hall boards at levels 27–31, connect 5V (V) to + and GND (G) to −. Point at a reading below the parts to trace its wire. Click it or press **F** to zoom in, even with a wire in hand. **Fit** shows the whole board again. In **Harbor master**, check which button actually feeds D2 (I) and D3 (J). A stop on J blocks a request on I.
+
+**Program the exit sign.** In the lesson, press **P** to cycle through Copy, Invert and Always on. Press **1** to try each with A on or off. Your practice choices leave the board unchanged. On the board, **P** opens Program MCU. Compare the two sign pictures in each row, then click a row or use the arrow keys and Enter to load it. If Check circuit says A reaches I, compare the programs before moving any wires. Undo restores the previous program.
+
+**Check the Nano header.** Open **Mini datasheet** with the Nano on the board. Compare **Practice** with **Board B1** or the page where you put the Nano. D2 reads I, D3 reads J when the program uses it, and D4 sends E. Click the practice readings or press **1** and **2** to change I and J. **Copy to practice** restores the connected inputs. In **Exit sign**, compare the lamp on the board with the target. In **Radio relay**, see how the OR gate can light the lamp even when E is low.
+
+**Compare the two stages.** In **Curtain call**, try Start, Stop and Clear with **1**, **2** and **3**. A stop holds the curtain shut even with a clear stage. In **Radio relay**, C has a separate path to the radio. Set A and B to 1, watch D4 stay at 0, then press **3** to send a rescue call.
+
+**Practice for free.** Open **Lesson** or **Lab drawing** to watch the whole circuit. In **Mini datasheet**, select a part and try its inputs. Practice leaves your board and score alone.
+
+**Try a clock edge.** Select a mounted D flip-flop in **Mini datasheet**. The practice chip starts with the incoming D and stored Q. Click D or press **1** to change the sample. Press **T** to copy it into Q. **Copy to practice** restores both readings. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.
+
+**Compare practice with your board.** In **Night watch**, hold A on and open **Mini datasheet**. The green NOT on the right sends 0 V. Press **E** to disable the practice gate on the left. Its output changes to **?** while the mounted gate stays green. Choose **Copy to practice** to restore its inputs. You can compare mounted buttons and logic gates this way on every board. A missing input stays marked **?** on the board.
+
+**Check both AND gates.** In **Aurora launch**, select each AND in the parts list. Below the 16 target rows, the board shows which signal reaches each pin. The storm should make E go low at both T1 and P1. If one reads **From A** while the other reads **From E**, follow the wire that bypasses the Nano. The board keeps its real inputs while you experiment on the left.
+
+Use the practice keys at the bottom of the sheet. **1** and **2** change the selected gate’s inputs, **E** controls enable on NOT and **P** toggles the button bank’s power. In **Harbor relay**, select the second NOT to see the signal that actually reaches F1.
 
 When current passes through a resistor, an orange zigzag follows it and a few pixels of heat rise from the part. The resistor converts electrical energy to heat. The same current enters and leaves it. The glow illustrates this process without measuring temperature.
 
-In the later Logic Grove lessons, follow a signal through several gates. A dot splits the signal between paths. Wires that cross with a gap stay separate. In **Cargo count**, read the lights from L1 to L0. L1 counts twos and L0 counts ones, so `10` means two crates.
+**Follow both lamps.** In **Two beacons**, send A to green L1 and follow the second path through NOT to red L0. A dot joins paths. A gap at a crossing keeps them separate. Press **E** in the lesson to open EN. L0 changes to **?** while L1 still follows A. In **Split channel**, turn on A and press **2** to switch docks. With both inputs high, try **E** again. The upper AND can still carry the call to L1.
 
-**Watch the clock.** In Memory Stage, press **Tick** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Each flip-flop copies D into Q at that instant. Try changing D and watch Q hold its value until the next tick. Both flip-flops in a two-bit circuit sample together.
+**Count crates.** In **Cargo count**, click a card or use the **Left** and **Right** arrows to flip the twos and ones bits. Press **Enter** to check. In the adder, **1** and **2** change inputs A and B. One crate lights L0 via XOR. A pair lights L1 via AND and clears L0. Read L1 first, so two crates show as `10`.
+
+On all three boards, point at a reading above a lamp to trace its signal. Click the reading or press **F** there to zoom in on the button or chip that actually feeds it. Click the picture to find the lamp. Give each lamp its own resistor. If **Check circuit** reports swapped signals, use **Try tested inputs** when available to see the failing combination. Swap the leads at the two named contacts.
+
+On the full-size board in **Cargo count**, try **Select L1 wire** and then **Move L1**. Point to **Swap L1 and L0** to preview both dashed routes. Click **Swap** to trade the two gold ends, leaving both blue ends attached. **Undo** puts both wires back. The game offers this action when it can identify the two leads and exchanging them fixes every row. It also works with D1 and D0 and with a resistor before a lamp.
+
+**Try every pair.** In **Crew vote**, use **1**, **2** and **3** in the lesson to raise the birds’ wings. Any two votes pass. Compare the birds with the ballot on your board. If one vote lights it, check the four output readings. Click the reading for a bypassed gate to find that exact chip, even when two gates share one library card.
+
+**Switch routes.** Turn on A alone in **Choose a route**. With C off, the upper sign follows A. Press **3** and the lower sign follows B. Turn both inputs on and switch C again. L stays high while the lit arrow changes direction. In the lesson, try **E** to disconnect EN and watch the missing bit reach OR.
+
+**Watch the clock.** In the Memory Stage lessons, use **1** for A and **2** for B. Try changing D and watch Q hold its value. Click **Tick** or press **T** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Both flip-flops in a two-bit circuit copy D into Q at the same instant. If you go a step too far, **R** retries the current practice step. **Backspace** returns to the previous one. Your actual build stays put.
+
+**See what was stored.** Each **DFF** chip holds a bit at Q. On the big board, compare **Stored** with **Next**. Tick copies D into Q on every connected chip at once. A rising arrow means 0 changed to 1. A falling arrow means 1 changed to 0. An equals sign confirms a tick that held the same value. Hover over a chip to compare **Last Tick** and **Next Tick**. In **Backbeat**, the green NOT immediately prepares the opposite bit at D. The drum follows Q.
+
+**When the clock pauses.** If any D input shows a question mark, both chips keep their stored bits. Click **Tick** to locate the missing signal. In **Pause button**, if the controller needs power, choose **Start at V** and click the top red rail. The clock also pauses while you hold a wire or a part. Choose **Paused** or press **T** to see what’s holding the clock. Your wire and stored bits stay in place. Finish the edit or press **Esc** before the next Tick.
+
+**Find a memory pin.** From **Freeze frame** through **Pause button**, click **D0** or **Q0** on the flip-flop card to zoom to that pin. A question mark at D0 means there’s no bit to save yet. Start a wire at the source, click D0 on the card and finish the wire on the board. When the circuit works, compare **Now** and **After Tick** before pressing **T**. In **Blink buoy**, leave A on and watch the pictures swap on each tick. In **Pause button**, try B to hold the light steady.
+
+**Read two bits.** In **Duet**, read the lights from L1 to L0. With A alone you get `01`. B alone gives `10`. The left column of the DFF card shows D1 above Q1 and the right shows D0 above Q0. Click either column to place that chip or find its contacts. With a wire in hand, a close-up of a part on one side of the center gap includes the far end of its five-hole strips.
+
+**Follow the echo.** In **Echo step**, press **1** and then **T** to light L0. Point at D1 to follow its wire back to Q0. Turn on B too. Both lamps now have pictures under **Now** and **After Tick**. Click either picture of L1 to find that lamp on your board. Press **T** to see the step move from L0 to L1. If the echo comes early, follow **Restore L0** to try that beat again.
+
+**Count with a carry.** In **Carry the beat**, leave A on and press **T** once. The bass drum lights up at `01`. Click the **Carry** reading to find the AND gate. A and Q0 are both 1, so the next tick flips both bits to `10`. Try turning A off to hold the count. The lesson also shows the return from `11` to `00`.
+
+**Try the lighthouse.** In **Lighthouse FSM**, the goal preview starts with A on. Press **T** to count. Press **2** to turn on B and pause, then press **T** again. The count stays put. Release B and the next tick advances. The two digits beside each count show which beams will be lit. Trying the preview leaves your wiring and stored bits unchanged.
 
 **Follow a signal on your own board.** In guided levels, the mint outline shows which control to try next once the wiring works. In the memory levels, changing a button can change D, the next value. Press **Tick** to copy D into Q, the stored value that drives the lights. At the lighthouse, watch both bits move together from `01` to `10`.
 
-**Solve a milestone.** Every fifth story level is Hard, and every tenth is Super hard. Super hard levels open with one problem brief. Use **Add gate** on logic milestones to choose any of the six gates and add copies as needed. The circuit checker accepts a safe circuit when its outputs match every case.
+**Solve a milestone.** Every fifth story level is Hard, and every tenth is Super hard. In a Super hard problem, use **Try the goal** to see what each button should do before you build. In Ferry bell, try C to approve a call. PWR supplies A and B. C+ supplies C. Both need red + on board 1. Reopen **Problem** to experiment without changing your work. Use **Add gate** to choose any of six gates and add copies. **Check circuit** finishes a Super hard level when the wiring is safe and every case matches.
 
-**Compare amplifier outputs.** In **Pier Lab 5 → Echo Station**, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
+**Compare gates.** Press **G** in a Super hard problem. Read down a column to compare the outputs for that input pair. NOT has one input and its own two cases. Point at a row or use Up and Down to see the next chip’s pins. Choose a row with Enter, a click or its number, then click a free spot on the board. Esc cancels the preview. A new copy joins the library only after you place it.
 
-**Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop lab.
+With **Add gate**, each page holds eight parts cards so the lamp display stays visible. Use the arrows beside **Add gate** to change pages. A close-up or a failed check brings the relevant card into view. When you return to a saved build, the library opens to the page you left.
 
-Each new stop starts with a short scene. Advance the speech bubble or choose **Skip story**. The lessons let you try inputs before wiring. Use **Next** to advance one step, **Back** to replay a step, and **Go to board** to finish. **I already know this 😒** is available in the lower left until you press **Next**. In **First signal**, disconnect and reconnect the lead to compare a defined 0 V with a floating terminal marked **?**. In **Two keys**, Strawberry Elephant introduces the truth table with a practice gate. Click a row to set A and B and watch the lamp. On the board, the truth table lets you compare the target lamp with your circuit’s result. **Story**, **Lesson**, **Mini datasheet** and **Lab drawing** are free to revisit. The one-page references use the trainer’s pin names.
+**Read the amplifier.** In **Pier Lab 5 → Echo station**, click the power or feedback reading above the speakers to find pin 7, 4 or 6. A red cross at 0 V means pin 4 is grounded. Choose **Check circuit**, keep pin 4 connected and move the ground end of its wire to the −5 V supply marked Z. **Find −5 V** brings an offscreen supply into view. The green triangle on the board follows the signal from pin 3 to pin 6 when the amplifier has both supplies, feedback to pin 2 and an input to follow. Check the load and meter separately.
 
-**Build and explore.** Drag a part from the library or click its card and then the board. Matching parts share a card with the number left. Each placement selects the next copy. Click another card whenever you want to switch parts. The preview shows exactly where the pins will land in rows A–J. Green means it fits. Red crosses mean another part is in the way. Two-row chips span the center gap. **Place all** arranges the remaining parts for you.
+**Compare amplifier outputs.** In the drawing, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
+
+**Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop lab. At **Aurora Atoll**, Six Seven shows how to use a changing signal to guide the sky ferry home.
+
+Each new stop starts with a short scene. Press **Space** or click the speech bubble to continue. Use **Backspace** to reread the last line or **Esc** to skip the scene.
+
+The lessons let you try inputs before wiring. **Enter** advances one step and **Backspace** takes you back. **Esc** takes you to the board. On a logic lesson, **D** opens the mini datasheet. Press **Esc** again from the sheet to pick up where you left off in practice. Open **Tools** to revisit **Story**, **Lesson**, **Mini datasheet** or **Lab drawing** for free.
+
+**Build and explore.** Drag a part from the library or click its card and then the board. Matching parts share a card with the number left. Each placement selects the next copy. Click another card whenever you want to switch parts. The preview names the holes in rows A–J and points out any pins that would share a strip. Green means it fits. Red marks a blocked spot. An orange path around a vertical resistor means both leads share a strip. Move it across the center gap. Two-row chips span the gap. **Place all** arranges the remaining parts for you.
+
+**Find a part.** Press **F** over a mounted part, a round pin or a placed campaign card to see its whole case and all its pins. You can also point at a lamp in the live readout and press **F** to find its terminals. If a part is on another board, click its card to go there before moving it. While wiring or using probes, click a placed card to find the part without losing your first contact. Use the same card again to cycle through copies. Choose **Fit** under the board to zoom out.
 
 **Flip a switch.** Click the switch itself to open or close it. Drag its body to move it without changing its state. Click the round pins to wire it.
 
-**Wire the board.** Click two round contacts or exposed holes. Jumpers turn at right angles and use clear lanes beside parts and other wires where space allows. A gap at a crossing shows that the wires pass over one another. Each numbered column connects A–E together and F–J together. The center gap separates those groups. Two pins on the same strip already share a connection, so you can save a jumper by placing them there. Hover to trace the connection. The top rails of board 1 supply +5 V and ground. Add boards with **+** and switch boards between endpoint clicks for a jumper that crosses boards. Click the number on a jumper to follow it to the other board. Shift-click to select it without changing boards.
+**Wire the board.** Click two round contacts or exposed holes. Jumpers turn at right angles and use clear lanes beside parts and other wires where space allows. A gap at a crossing shows that the wires pass over one another. Each numbered column connects A–E together and F–J together. The center gap separates those groups. Two pins on the same strip already share a connection, so you can save a jumper by placing them there. Hover to trace the connection.
+
+**Read the power rails.** Only board 1 starts with 5 V and 0 V on its top rails. The labels on the right show the actual connections. **FREE** is an unused rail. **LINK** joins holes and can carry a signal. **OPEN** means a supply is missing. Click a label to wire or probe the last hole in that row. If you miss a hole along a rail, the guide keeps your first wire end in place.
+
+**Link two boards.** Add a board with **+**. Click the 5 V label on B1, switch boards with the arrows, then click the new board’s top + label. Repeat with 0 V and the top − label. Both boards now share power and ground. You can also run individual wires between parts on different boards. The gold number previews the destination before you connect. Click a finished jumper’s number to follow it or Shift-click to select it without changing boards.
+
+**Find a supply.** Start a wire at a loose power pin on a logic board. A gold outline marks a matching powered rail. If the label is out of view, choose **Find 5 V** or **Find 0 V** to bring it into view, then click the label to connect. The board uses a local rail when it already has the right supply.
 
 **Look closer.** Scroll over a contact to zoom, or use the magnifying glasses below the board. Hold the middle mouse button or Space and drag to pan. Choose **Fit** to see the whole board again. You can keep a wire attached at one end while you move the view. If wires overlap, click both ends of the one you want, then choose **Remove wire**. Press **F1** for the illustrated guide in any level or on the Logic board.
 
+**Read a gate.** Hover over any round pin on NOT or a two-input gate. The panel highlights that terminal and shows its signal or supply. If a tall diagram would cover another part, the same signals run across a short strip. On an especially full custom board, press **F2** for the diagram beside your wiring. In **Night watch**, hold A to see **IN 1** become **OUT 0**. The green case means the gate is enabled. A **?** means there is no signal to read. Point at a mounted card in the parts library to check the gate or see which buttons are held. Click the pin to begin a wire.
+
 **Check your circuit.** Choose **Check circuit** or press Enter for a slow replay of your wiring. Gold follows current and high signals. Cyan shows logic zero. Each LED lights as the trace reaches it on a complete path with a series resistor. The trace follows jumpers across boards and uses the current switch settings. Reduced motion shows steady highlights. Press Space to skip playback or Esc to return to wiring. Checks are free. If the circuit has a fault, your guide points to the connection to inspect.
 
-**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works on the Logic board when two sources are shorted together.
+**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Use either **Find** button to see that end of the wire. Gold shows which end is in view. You can follow the wire across boards and keep the probes connected. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works on the Logic board when two sources are shorted together.
 
-**Hold a button.** In a level or on the Logic board, **Shift-click** a button on the breadboard to hold it down. A gold lock marks each held button. Try holding A and B together on an AND gate, then Shift-click either one again to release it. You can also change those same inputs from the side panel.
+**Hold a button.** Click the control below the board or **Shift-click** its face on the board. A gold lock marks a held button. Repeat the gesture to release it. A plain click on the board picks the part up to move it. Press **Esc** to put it back. If the face shows **?**, check the power. In First signal, wire **PWR** to red **+** and watch the held button change to **1**.
 
-**Test a button combination.** Open **Truth table / live test** or **Testbench** to compare the target with your board. Choose **Run all cases** to watch each combination and, for clocked puzzles, each stored state. The test leaves the live board settings intact. Choose a row to try its buttons together. A **?** means the signal is missing. A **!** marks an LED path without a series resistor. In levels 32–40, use the buttons above the table. **Live** marks the current state. **Next** marks where your wiring will take you when you press **Tick**.
+**Find the power pin.** A held button with a **?** needs power. Look for the gold corners around **PWR** (or **A+** in the logic Sandbox). Choose **Find PWR [J]**, then press **Enter** to start the wire. Choose **Aim 5 V [J]** to preview the connection. Press **Enter** again to connect or **Esc** to cancel. If the button is wired to the wrong source, follow the repair message first. When a faulty wire is marked, the buttons pause until you fix it. Both meter tips stay in place.
 
-**Finish the challenge.** The level goal is the first row of the checklist and gets a check when the wiring meets it. For a demonstration, set the highlighted inputs and click its checkbox or **Check task** to run it. A clock or meter task is checked after the required tick or reading. Once all tasks are checked, use the finish button. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
+**Find the other NOT.** Start a wire and open **Parts** with **F3**. Use the arrows to highlight **NOT**. In Harbor relay, **Find 2/2 · B2** means the second gate is on board 2. Press **Enter** to zoom to its pins. Check the gold cursor, then press **Enter** again to connect. Open **F3** again to visit another copy. If you use the mouse, click the card to zoom, then click a round pin. The two gold bars mean placement is paused while you hold a wire or probe.
+
+![The first NOT is sending 1. Its Parts button points to the second NOT on board 2 with input F1.](assets/find-parts.png)
+
+**Find a resistor in Sandbox.** With a probe lifted, select a resistor value in **Parts** to visit a matching resistor. When both probes are down, **F** still finds it. **Enter** picks up a new part for placement or a swap.
+
+![A is held without power. Gold corners mark PWR and a gold line marks the 5 V supply.](assets/button-power.png)
+
+**Read the keycaps.** In **Two keys**, the little white **2** beside **B 0** is the keyboard shortcut. The **0** is the signal. Press **2** and the reading changes to **B 1**. Press **1** to hold A too and watch the lock open. Yellow pause bars mean the inputs are temporarily unavailable. Finish the current edit or press **Esc** to cancel it. If a wire is marked, repair it first. The number keys choose colors while **Wire** is open.
+
+![Both buttons send 1. The AND gate shows a complete gold path, and the lock is open. The white key beside B is 2.](assets/input-keycaps.png)
+
+**Follow one input at a time.** In **Two keys**, start with A and B off. Point to the AND gate and press **1**. A green check beside **P1 = 1** confirms the first switch is closed. The gold path still stops at P2. Press **2** to close the second switch and open the lock. Each check describes one switch. The gold path shows whether the signal reaches the output.
+
+![The enlarged AND diagram below the terminals in a 960-pixel-wide game window. P1 is closed and P2 still needs a 1.](assets/small-display.png)
+
+**Use the keyboard.** Press **W** to aim at sockets. **Tab** jumps to the next pin, the arrows move one hole and **Enter** uses the highlighted contact. Look for the matching key to dip below the board. Press **C** to open Wire. The shortcuts above the board now show how to pick a color. **Esc** closes the palette without changing it.
+
+**Follow the gold arrow.** Open **Tasks** with **F4**. The raised row shows your next step. Click anywhere on it to check the goal, get help with the current task or record a ready result. A mint check and a filled bar under Tasks mark each completed step. Finish a loose wire or part placement first, or press **Esc** to cancel the edit.
+
+**Try Two keys.** Once the wiring works, press **1** to hold A, then **2** to hold B. Watch the lock open. Open **Tasks**, then click the gold arrow to record both buttons on. Press **2** again to release B and watch the lock close. Reopen **Tasks** and press **Enter** to record the second result. On boards with a third input, **3** controls C. For a memory task, press **T** when **Tick [T]** appears.
+
+![Two keys after recording the open lock. Two mint checks are filled in. The gold arrow marks A on and B off.](assets/task-arrow.png)
+
+**Test a button combination.** Open **Truth table / live test** or **Testbench** to compare the target with your board. Choose **Run all cases** or press Space to check every combination without changing your settings. A **?** means the signal is missing. A **!** marks an LED path without a series resistor.
+
+**Trace a mismatch.** Hover over a row or use Up and Down. Click or press Enter to try the buttons together. For a wrong signal, follow the orange ring and the outline along the connected wires. If your current row passes but another fails, choose **Try tested inputs** after checking the circuit to reproduce it.
+
+**Check stored bits.** On clocked boards, tracing a failed row leaves your inputs and memory alone. Use the controls above the table to change buttons or advance the clock. **Live** marks the current state. **Next** shows where your wiring will take you when you press **Tick**.
+
+**Finish the challenge.** The level goal is the first row of the checklist and gets a check when the wiring meets it. A clock or meter task is checked after the required tick or reading. Once all tasks are checked, use the finish button. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 
 **Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked stops are saved in `results/signal-island.json`, separately from your planner board.
 
-**Resume or replay a build.** The tutorial, main levels and optional pier labs save circuits in `results/signal-drafts.json`. Green arrows mark unfinished builds. Select the saved stop and press **Play** to reopen its parts, jumpers, wire colors, hints and completed checks. Undo history starts fresh when you reopen a saved build. To begin with an empty board, choose **Start over** on the map and confirm. Your best score stays saved.
+**Save a wire.** If a working circuit uses extra wires, the finish screen shows the target for your layout. When **Preview a shorter route** appears, press **F** to compare one free change. Press **1** for Now or **2** for After. Watch the old plugs pull back and the new route light up. The arrows switch between affected boards. In **Drawbridge**, the dotted line shows how two holes share a strip. A single wire can skip the stop there. Choose **Use this change** or press **U** to apply it, then check again. It counts as one edit for Undo. **Esc** leaves your wiring untouched.
 
-**Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1.
+**Resume or replay a build.** The tutorial, main levels and optional pier labs save circuits in `results/signal-drafts.json`. The map confirms the save below **Resume** and tells you if a loose wire was canceled or a part or probe was returned. Green arrows mark unfinished builds and their world tabs. Click a tab or use **Tab** and **Shift+Tab** to find the most recent edit in that world. Maps you’ve visited turn in place. You can change direction or open the selected stop while the page is still turning. The preview counts saved parts and wires. Replay shows the saved lights and score alongside your best, even if your last run earned fewer stars. In pier labs with a meter, it also shows which readings counted. For example, once you record the crest in **Radio mixer**, press **Down** on the board to hold the trough. Choose **Resume** for an unfinished board or **Replay** for a completed one to recover its parts, jumpers, wire colors, hints and completed checks. Undo history starts fresh when you reopen a saved build. Choose **Start over** in the preview and confirm to clear just that build and its hint costs. Your best score stays saved.
 
-**If a save fails**, keep the game open and choose **Retry save** on the victory screen, on the Logic board or at the top left of any map. A new unlock works immediately in this session. The game keeps your completed circuit or logged readings until it saves your score. If you close the game before saving, reopen the last saved draft and finish it again.
+The hand meter keeps the probes where you placed them, even if you only placed red. It measures the circuit again when you return. In a pier lab, **Check circuit** keeps your probe positions while you work on the reading. If **Undo** or loading a build restores the right pair, choose **Log reading** to record it.
 
-The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Wire **PWR** on the button bank to the top red **+** rail. Pressed buttons then send 5 V, and released buttons return to 0 V. For every logic gate, wire **VCC** to the top red rail and **GND** to the top blue rail. **Mini datasheet** shows the matching board labels, such as **N+** and **N−** for the NOT gate. In its lesson, connect the rails and toggle A to see it select the output voltage. Controllers run the fixed behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
+**Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1. After a paid hint, **Start over** lets you try for three stars from a fresh board.
+
+**Find a challenge in the Star Book.** Click the star counter on any map or press **S**. Each route lists open challenges first, followed by wins with stars left to earn. Click the arrows along the bottom or use **← →** to switch routes and **↑ ↓** to select a challenge. The wheel, **Prev**, **Next** and the Page keys turn pages. **Home** and **End** jump to the first and last stop. A gold edge sweeps across the new rows, and you can preview any visible row during the turn. **Reduced motion** switches lists immediately. Each route remembers its page and selection while the book is open.
+
+Click a row or choose **Enter** to preview a stop. **Esc** returns to the same row. In a preview with a saved build, **R** opens the gold **Restart** confirmation. You can still cancel without losing any work. Restart clears that attempt and its paid hints. Your best score stays safe.
+
+![The Star Book shows the five Aurora Atoll objectives on page nine, with Aurora launch selected](assets/star-book.png)
+
+**Collect all 210 stars.** Clear the 45 story levels, five Pier Labs and 20 Meter Bay labs to earn a silver trophy on the map at the end of each route. Click any route total beside the cup to see the individual scores in the Star Book. Choose **Try for 3 stars** to revisit the first challenge where you have stars left to earn. The trophy turns gold at 210.
+
+**If a save fails**, choose **Retry** on the board or press **Ctrl+S**. You can stay zoomed in with a wire or probe selected. The red warning changes to **Saved** when the write succeeds. You can also retry from the victory screen or the top left of the map. A new unlock works immediately in this session. Keep the game open until the save succeeds to keep your latest work.
+
+The trainer uses ideal sources, a high-impedance meter and a simplified voltage follower. LED brightness indicates a conducting path. Wire **PWR** on the button bank to the top red **+** rail. Pressed buttons then send 5 V, and released buttons return to 0 V. For two-input gates, wire **VCC** to the top red rail and **GND** to the top blue rail. For NOT, wire **P+** to red and **EN** to blue. **Mini datasheet** shows each part’s board labels and lets you try the input and enable controls separately. Controllers run the behavior shown on their datasheets. Use the manufacturer’s pinout for physical hardware.
+
+**Try the gate you’re pointing at.** Point at the chip or one of its pins. Press **D** or choose **Try** below the board. The button names the output so you can tell two copies apart. **Guide** or **F2** moves the diagram beside the board. If a diagram would cover another part’s pins, use **Gate** to open the side view.
+
+![Night watch with the N1 input highlighted, the NOT diagram open and the Try button below the board](assets/try-gate.png)
+
+In **Night watch**, turn A on. The case stays green and OUT reads 0. Press **D** on the chip, then **E** to disable the practice copy. Its output becomes **?** while your mounted gate still sends 0. Choose **Copy to practice** to match the board again. **Up** and **Down** select another part. **Esc** returns to your wiring.
 
 ### Sandbox
 
-Choose **Sandbox** from Home or the Campaign map. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit. If you close the game with edits pending, choose **Save and quit**, **Keep editing** or **Quit without saving**.
+The battery workbench opens with the board at full width. **Parts & tools** or **F2** opens the library, project commands and editing tools. Drag straight from a library card to the smaller board, or click a card to bring back the big board and place the part with a second click. A red outline means the space is occupied. Press **Tab** to jump to a free spot or **Esc** to cancel.
+
+**Pick a part.** Press **F2** to open the [parts library](#try-a-circuit). Click the **Part** arrows or use **Up / Down** to move the gold marker. **Left / Right** changes categories and **Page Up / Page Down** turns pages. Click **Pick** or press **Enter** to carry the highlighted part to the full board.
+
+![The gold marker points at the Nano. Below the breadboard, the arrows, gold Pick button, mint Search button and blue Board button control the parts library.](assets/library-buttons.png)
+
+**Search by value.** Choose **All**, click **Search** or press **Ctrl+F**, then type `330`. Check the first match’s resistance and bands on the right. Use **Results** to browse the matches, then **Pick** to take the part. **Enter** does both in two presses. If nothing matches, **Show all** restores the list. If you were already holding a part or a wire, choose **Resume**, then **Board** to return to it.
+
+**Place it.** The gold centers mark the contacts. Click a hole to place the part there. For a precise fit, tap the **Move** arrows below the board or use the arrow keys. The part stays over those holes while you move the pointer to **Place**. Press **H** to switch between **Hold spot** and **Follow mouse**. **R** rotates, **Page Up / Page Down** changes boards and **Enter** places the part.
+
+![The Nano stays on its chosen holes while the pointer travels to Place. The arrows and Follow mouse key sit below the board.](assets/hold-spot.png)
+
+**Find open holes.** When **Place** changes to **Blocked**, click the gold **Free spot** button or press **Tab**. **Shift+Tab** steps back. Check that the pin markers turn green, then press **Enter**. **Esc** cancels the move and leaves the original wiring intact.
+
+![A resistor overlaps the Nano. The button reads Blocked, and Free spot is highlighted in gold.](assets/blocked-spot.png)
+
+**Edit it.** On the big board, **Tab** cycles through the parts you’ve placed. Right-click one or press **E** to open its menu. **M** picks it up to move it. **Esc** puts it back. **R** turns the selected part and **P** opens the pins on supported chips and controllers. Cut and Delete are red. **Ctrl+Z** undoes the last edit.
+
+**Copy a group.** Drag from an empty hole to draw a box around the parts. Press **Ctrl+C** to copy or **Ctrl+X** to cut. The strip beside **Paste** shows the copied parts and the number of wires between their pins. Click **Paste** or press **Ctrl+V**. The group keeps its spacing, orientation and wire colors. It goes on unused strips, moving to a new board if needed. The view widens to show the whole group. **Ctrl+Z** restores the previous circuit and view. **Ctrl+Y** brings the copy back.
+
+![Gold arrows mark the copied LEDs below the center gap. The two upper LEDs still have power. The copies have their two internal jumpers but no connection to the power rails.](assets/branch-copy.png)
+
+**Compare two paths.** Place a red and a green LED on separate strips. Select the red LED, press **E** and choose **Wire in series**. The preview shows one path through both LEDs. Switch to **Parallel** to put them across the same two connections. Green dashes show new wires and red dashes show which leads would be removed. Press **Enter** to connect or **Esc** to leave the circuit as it was.
+
+![Two LEDs with separate dashed jumper paths and exposed terminals in the parallel wiring preview](assets/parallel-preview.png)
+
+**Keep the right target.** With three LEDs on the board, press **Tab** or choose **Next** to hold P3. You can move across P2 on the way to **Connect P3** without changing the target. **H** switches between holding the part and following the pointer. Clicking a part directly connects to that part. If the button reads **Blocked**, try another part or switch paths.
+
+![The dashed parallel jumpers reach P3. P2 is still lit and Connect P3 names the held target.](assets/held-branch.png)
+
+**Preview a replacement.** Select a part, press **E** and choose **Replace**. Browse with the arrows or use **Search**. The gold **Preview** button with the eye opens a full-size view. If you’re looking at the installed part, the button says **Keep**.
+
+![The green LED is highlighted. The gold Preview button has a pixel eye. The joined plugs below the arrows show that the old LED is still wired.](assets/swap-buttons.png)
+
+**Check the wires.** In **Before**, red dashes mark the wires that would come off. Press **A** to see **After**. The little plugs separate if a wire would be lost. **Tab** lets you compare another part. **Esc** cancels. Choose **Swap** or press **Enter** on this screen to install the part. **Ctrl+Z** restores the original part, wires and colors.
+
+**Keep your draft.** In **Edit load**, open **Fill from catalog** and choose a part with different pins. Give it a name and set the current. **Review change** shows the actual wiring before anything comes off. Press **A** to compare views. **Esc** takes you back to your values. To install the new part, choose **Apply change** or press **Right**, then **Enter**.
+
+![The Pico’s red LED is still connected. The two dashed leads would come off if you chose Swap.](assets/replace-preview.png)
+
+**Wire** opens the color palette. With a jumper selected it becomes **Recolor**. Closing a menu leaves the first end of a loose wire in place. **Battery** or **B** opens the pack and power controls. Click a choice as soon as it appears, or use **Up / Down** and **Enter** while the drawer opens. **Esc** closes the menu. While placing a part, the lower controls change to **Cancel**, **Rotate**, **Free spot** and **Place**.
+
+**Try a value.** Press **B** and choose **Battery setup**. Open **Battery preset** and type **1578**. Select the 500 mAh pack and try **75** for efficiency. The battery fills to 75% and the usable energy changes to 1.388 Wh. Use **Tab** or **Shift+Tab** to move between controls. **Ctrl+Enter** applies the draft to the board. **Esc** backs out one screen. Press **Ctrl+Z** on the board to undo an edit.
+
+**Create a load.** In **Parts & tools**, choose **Custom**. Open the preset list to browse with **Page Up / Page Down** or type a part name or value. The new names appear as the page turns. Enter 12 mA active, 1 mA asleep and 25% active to see an average of 3.75 mA. Save to place the part on unused strips. A gold arrow marks its position. The camera keeps the pins in view, even if you were zoomed in. Press **M** to move it or **Ctrl+Z** to restore the previous board and view. Canceling leaves the board and Undo history unchanged.
+
+**Read the bands.** Select a resistor, press **E** and choose **Edit load**. Try the **4.7 kΩ** button. The preview shows five color bands and the current if 1 V were applied across the part. The actual circuit voltage depends on your wiring.
+
+![The 4.7 kΩ button previews yellow, violet, black, brown and brown bands](assets/resistor-preview.png)
+
+Choose **Sandbox** from Home or the Campaign map. Use **< Home** or **< Map** to return to the same screen. If you came from a map, your stop stays selected. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** or **Ctrl+S** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit.
+
+**Return to Home or the map.** If you have unsaved edits, use **Save & leave** to keep this board. **Cancel** returns to editing. **Discard edits** leaves the last save intact. If the save fails, the game keeps your changes open and offers **Retry save**.
+
+**Closing with unsaved changes.** The game lists each project that needs saving. Use the arrow keys or **Tab** to choose an action, then press **Enter**. **Keep editing** or **Esc** returns to your work. **Quit without saving** discards outstanding changes. If **Save and quit** saves only some projects, the others are marked **Failed**. **Retry and quit** tries only the remaining saves.
 
 #### Logic board
 
-Choose **Logic board** in Sandbox to try logic examples, explore truth tables, or continue an earlier free build. This board autosaves in `results/sandbox.json`. Use **< Sandbox** to return to the battery-testing breadboard.
+Press **L** or choose **Logic board** on Home or any world map. You can also choose **Logic** on the battery Sandbox toolbar or press **L**. All three open the same build, which autosaves in `results/sandbox.json`. The back button returns you to the screen you came from. Open **Try a circuit** for examples or **Readings** for meter details. **Tools** includes **Recent**, **Examples** and **New build**. Choose **Parts** to pick a component directly, or **Guide** to keep the library open beside the board. **F2** switches between the two board sizes.
 
-**Explore a part.** Open **Datasheets** in the Parts library, right-click a library card, or point at a placed part and press **D** to see its exact pin labels. Each page has a separate working example. Toggle the switch to break the current path, compare LED colors and resistor values, or choose a truth table row to try a gate. Gold marks current or a high signal. Low signals stay still at 0 V. Give each placed gate its own VCC and GND connections. Press **Esc** to return to your build with your wires and probes in place.
+On return to the battery Sandbox, **Logic saved** confirms a changed Logic build. **Logic unsaved** stays on the toolbar while the draft needs saving. Open it and choose **Retry**. **Ctrl+S** in the battery Sandbox saves the battery circuit.
 
-**Keep a circuit to try again.** Choose **Recent** and **Save a copy** before experimenting. Sandbox also saves a copy before opening an example, starting a new build or switching to a different circuit. To pick up where you left off, choose **Recent** and open the matching preview. Copies keep every board, wire color, switch and button state. They survive a restart. The six most recent distinct circuits live in `results/sandbox-recent.json`. Older copies roll off as new ones take their place. **Undo** and **Redo** work within the current session.
+When leaving an edited battery board, choose **Save & leave** to keep the new design or **Discard edits** to reopen the last save next time. **Cancel** returns to the current edits. If the write fails, the board stays open with **Retry save**. A successful departure reveals Home or the map with a short pixel wipe. A quick repeat of the confirmation lets the wipe finish, and a click on another destination works immediately. **Reduced motion** opens the destination immediately. The map’s **Logic unsaved** notice can retry a separate Logic draft.
 
-On a blank board, **Try Level 5 divider** opens a working circuit with the probes already reading 2.50 V. Drop a 680 Ω resistor on R1 to see the midpoint fall to 1.63 V. Try 220 Ω to raise it to 3.00 V. The probes stay put when you swap parts and undo or redo the change.
+**Explore a part.** Open **Datasheets** in the Parts library, right-click a library card, or point at a placed part and press **D** to see its exact pin labels. Each page has a separate working example. Toggle the switch to break the current path, compare LED colors and resistor values, or choose a truth table row to try a gate. Gold marks current or a high signal. Low signals stay still at 0 V. Press **Esc** to return to your build with your wires and probes in place.
+
+**Experiment with a copy.** When the gate has a known supply and input values, the example copies those inputs from your board. Otherwise it starts with sample values. Press **1** or **2** to flip an input, **E** to toggle a NOT gate’s enable, or **C** to restore the copied inputs when available. **Left** and **Right** try different truth table rows. **Up** and **Down** select a part. Try **AND** with one input high, then turn the other one on and watch the signal reach the LED.
+
+![A Sandbox NOT gate with IN set low in practice, the LED lit and Copy inputs ready to restore the original high input](assets/gate-practice.png)
+
+**Keep a circuit to try again.** Choose **Recent** and **Save a copy** before experimenting. Sandbox also saves a copy before opening an example, starting a new build or switching to a different circuit. In **Recent**, compare the button positions, switch and meter on each preview. Click a thumbnail or use **Up** and **Down** to move the gold frame. Select **Open** or press **Enter** to load the highlighted copy. **Resume** returns to your current board. Copies keep every board, wire color, switch, button state and placed probe. If the same build is already open, choose **Recall probes** to measure at the saved holes. The six most recent distinct circuits live in `results/sandbox-recent.json`. Older copies roll off as new ones take their place. **Undo** and **Redo** work within the current session.
+
+![Three saved NOT gate readings with the same probes. The gold selection marks the enabled gate with a low output.](assets/saved-signals.png)
+
+**From the large Logic board**, open **Tools** or press **B** for Recent builds, **E** for Examples or **T** for the truth table when inputs are present. The board stays the same size behind these panels. Use **Up / Down** and **Enter** to try a row, or **Esc** to return. In Recent, **S** saves a copy and **Left / Right** changes pages. Return to the board before using **S** to swap probes.
+
+**Reopen a reading.** With both probes in place, save a copy. Change a button and save again. The previews show the saved voltages and probe holes. On a single gate they also show the input and output bits. In **NOT with enable**, compare a green gate sending **0.00 V** with the dark gate marked **FLOAT**. Open either copy to repeat that reading.
+
+On a blank board, click **Try NOT** or press **N**. The probes read 5 V at the output. Press **1** to set input A high. The output falls to 0 V and the green case still means enabled. Press **2** to set B high and disable the gate. **FLOAT** means the output has been disconnected. Undo brings back an empty board immediately after loading the starter.
+
+On a blank board, **Try voltage divider** opens a working circuit with the probes already reading 2.50 V. Drop a 680 Ω resistor on R1 to see the midpoint fall to 1.63 V. Try 220 Ω to raise it to 3.00 V. The probes stay put when you swap parts and undo or redo the change.
+
+For a first lamp, place one LED and click **Choose 330 Ω** to pick up a resistor. Click an open spot on the board. Follow the little circuit under the parts list, with the resistor on either side of the LED. If you wired the LED straight across the rails, **Run circuit** marks a wire you can remove. Once the lamp lights, **Probe LED** and **Probe resistor** show how the two voltage drops add up to 5 V. Press **S** to swap the tips and see the sign change.
 
 **Can the divider light an LED?** With both 330 Ω resistors in place, add a blue LED. Wire A1 to T1 and K1 to the top minus rail. Run the circuit. Current still flows through both resistors, but the 2.50 V midpoint is below the blue LED’s 3.20 V threshold. Probe A1 and K1, then drop a red LED onto the blue one. It lights and draws current, pulling the midpoint down to about 1.90 V.
 
@@ -128,21 +537,30 @@ On a blank board, **Try Level 5 divider** opens a working circuit with the probe
 
 Drag parts onto the board, add another board with **+**, and click two contacts to wire them. On board 1 you can click the round red and blue supply terminals directly. Other boards have independent rails. Hover over a pin or jumper to see its voltage relative to ground and trace connected pins in green. At a crossing, click the center of a hole to start wiring, or Shift-click the jumper to recolor it.
 
-Wire each button’s power terminal (**A+**, **B+**, and so on) to the top red rail on board 1. The corresponding letter is its signal output. Shift-click the button face to hold or release it.
+Wire each button’s power terminal (**A+**, **B+**, and so on) to the top red rail on board 1. The corresponding letter is its signal output. Shift-click the button face, click a control under **Live inputs**, or press the number shown beside or below it to hold or release it. The keys follow the controls from left to right, even after you replace a button. You can keep both meter probes in place and watch the voltage change as you try each input.
 
-Choose **Probe V** to compare two points. Click red first, then black. Try keeping black on the top minus rail and choosing **Move red** to compare voltages across the board. **Move black** changes the reference. **Swap tips** reverses the measurement. Right-click the board to cancel a move or clear the pair. Press **Esc** to cancel a move or return to wiring.
+Press **M** or choose **Probe V** to compare two points. Click red first, then black. Each line shows the hole, the part on that strip and its voltage relative to ground. The large display shows red minus black. Try keeping black on the top minus rail and choosing **Move red** to compare voltages across the board. **Move black** changes the reference. **Tab** picks up the suggested tip and **S** swaps a parked pair. Right-click the board to cancel a move or clear the pair. Press **Esc** to cancel a move or return to wiring.
+
+**Measure again.** In Sandbox, press **M** to return to wiring. After your edit, open **Readings**, then choose **Measure again**, or press **V**. The meter returns to the same two holes in the same order and reads the new voltage. Choose **Probe voltage** to start a new pair. Moving a part leaves the saved positions unchanged. **Clear tips** forgets the pair. Opening a different build clears this shortcut. To save a pair with a build in **Recent**, leave the probes attached.
+
+**Repair a gate supply.** If **Run circuit** marks a wrong supply wire, choose the green **Move** button to keep the part end in place. Click the gold rail label, using **Find 0 V** or **Find 5 V** if needed. **Esc** returns to the marked wire. For a NOT gate you can also connect **EN** to a button. The case glows green when that button sends 0.
+
+**Let another gate control EN.** Try two buttons, an OR gate and a NOT gate. Power both buttons and both gates. Connect A to X1 and X2, B to Y1, and the OR output O1 to the NOT enable O2−. Leave EN off the blue rail for this experiment. With both buttons on, O1 sends 1 and NOT turns off. Press **T** and choose the row marked **Enable**. Both buttons go low, O1 sends 0 and NOT lights green. If a single button can enable NOT, a gold outline shows which one to try.
 
 **Swap a part.** Select a different resistor, LED or two-input gate from the library. Drop it onto a gold outline to keep the existing pins and wires. Drop on free holes instead to add another part.
 
-**Run circuit** replays the current inputs and points out wiring faults. If an LED branch is unfinished, the shark points to the loose leg or resistor pin, even when another LED already lights up. It also checks other button combinations for an LED path missing a resistor, even when the LED is off. With the switch open, it checks whether closing it would short the rails or bypass a resistor. Your inputs stay as you set them. **Examples** loads one of five working circuits. **Undo** restores the previous build during the session.
+**Run circuit** replays the current inputs and points out wiring faults. A successful run keeps your probes in place. If an LED branch is unfinished, the shark points to the loose leg or resistor pin, even when another LED already lights up. It also checks other button combinations for an LED path missing a resistor, even when the LED is off. With the switch open, it checks whether closing it would short the rails or bypass a resistor. Your inputs stay as you set them. **Examples** loads one of six working circuits. **Undo** restores the previous build during the session.
 
-- **Lamp and switch** shows how a switch opens a current path through an LED and a series resistor.
+- **Lamp and switch** lets you test continuity. With the switch closed, place red on S2 and black on the blue 0 V rail. The meter reads 5.00 V. Choose **Open** to see the red tip float. Choose **Close** to read 5.00 V again. Press **1** to flip the switch when there are no logic buttons. If you add a logic button, **1** controls that input and you can still click the slider.
 - **Two-button AND** shows both button supplies wired to the red rail at **A+** and **B+**. Turn on both buttons under **Live inputs** to light the LED.
 - **Voltage divider** uses two equal resistors. Choose **Probe V**, then click T1 and the top minus rail to read 2.50 V. Swap the probes to read −2.50 V.
 - **Balanced bridge** connects two dividers through a fifth resistor. Probe R5 and T5 to see 0 V. Swap the resistor at R1 for 220 Ω and run again. Try 680 Ω to reverse the current through the bridge.
 - **Half adder** counts how many buttons are on. XOR lights the red LED for one. AND lights the green LED for two. Read green then red as two binary digits, just like the lights in **Cargo count**.
+- **NOT with enable** uses A for the input and B for enable. With B at 0 the gate glows green. Measure from O1 to the blue − rail. Press **1** for A to change the reading from 5 V to 0 V. The gate stays green. Press **2** for B to turn it off. The meter shows **FLOAT** because the gate has stopped driving the output. Press **T** to compare the four readings. Choose the row with IN at 1 and EN at 0 to get a green gate with a 0 V output.
 
-Place a button or switch, then choose **Generate truth table** under **Live inputs**. Each row shows the gates and LEDs for one combination of your placed inputs. For **SW**, 0 is open and 1 is closed. Choose a row to try it on the board. **Undo** reverses that change in one step.
+Place a button or switch, then press **T** or choose **Truth table** under **Live inputs**. It opens on the live row. Each row shows the gates, LEDs and the voltage you would read with both probes in place. For **SW**, 0 is open and 1 is closed. Use **Up** or **Down** to compare rows and **Page Up / Page Down** to turn through a longer table. Use **Left** or **Right** to see more output pins. The new rows and pins appear as the gold edge moves. **Enter** or a click tries that row. **Esc** closes the table without making changes. **Undo** reverses a chosen row in one step.
+
+The table blocks a row that would create a short. If every row has a short from the same wire, choose **Remove marked wire** below the board. The probes stay on their contacts and the meter takes a new reading.
 
 The 5 V trainer marks LED branch estimates with ≈. It models each conducting LED with its catalog forward drop and 1 Ω of internal resistance. It leaves readings unavailable on floating or unresolved branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 
@@ -150,11 +568,75 @@ If the Logic board cannot open a saved build, it keeps the original file untouch
 
 ### Meter Bay
 
+**Big board** or **F2** enlarges the board for precise probe placement. The current task, supply, probe controls and reading stay visible. The small LCD shows the same value and units as the notebook. Open **Lab help** with **F4**. Click **Field guide** as soon as the button appears. The menu shows the hint price before you can spend a star. Use **Tab** or the arrows to select a button and **Enter** to use it. Choose **Resume** or press **Esc** to return to the same socket. After **Log reading**, your guide explains the result below the board with the probes still in place. Choose **Meter**, **Scope** or the reading itself to bring the full instrument back. You can switch views with one tip still selected. The scope shortcuts bring the waveform back into view.
+
+When you change modes, the dial turns toward the selected setting. Small corners show where each probe lands. If a tip misses, the bench notes explain what to try next. Enable **Reduced motion** in settings for steady indicators.
+
+**Aim a probe.** Choose **Aim red** or press **W**. Use the arrows to move between exposed holes. **Tab** and **Shift+Tab** jump between labeled pads. Teal circles show connected holes. Amber squares mark an unused strip. A brief glint follows the strip from the selected hole. Press **Enter** to place each tip. Once both tips are down, **Enter** logs the reading and the scope gets its arrow keys back.
+
+**Check the socket.** On the big board, aiming with **W** opens a 3× close-up. Green means the socket connects to the listed test points. Amber marks a strip that reaches none of them. A red cross warns that the other probe is already there. Press **Z** to hide or show the close-up. You can also click the enlargement to hide it without moving a probe.
+
+![A close-up of the free socket at E16 shows that it connects to test point B](assets/probe-close-up.png)
+
+**Try Halfway, lab 3.** Point to B and press **W**. Move down three holes to E16. Try one step left to see an unused strip, then step right and press **Enter**. Press **Shift+Tab** to select C and **Enter** to place black. E16 shares a strip with B and C is wired to the top minus rail, so the meter shows **2.50 V**. Press **W** to try another position and **Esc** to keep your original reading.
+
+**Move one probe.** With both tips down, press **Tab** to select a tip. Point at a contact to see where it would land. Mint corners show a possible placement. A red mark warns that the other tip is there. The reading stays live until you click. **Esc** keeps both contacts in place. The selected tip stays in your hand when you check a hint, open the field guide or pause with **F10**.
+
+![The black probe is on C and the meter reads 2.50 V after returning from a hint.](assets/hint-return-probes.png)
+
 Choose **Campaign → Meter Bay**. The first lab is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
-Green play markers show unfinished experiments. Choose **Resume** to pick up where you stopped, even after closing the game. On launch, Campaign can focus an unfinished Meter Bay lab. A saved circuit build takes priority. Each lab saves its probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. **Replay** reopens that setup so you can take the last reading again. To begin a fresh attempt, choose **Start over** on the lab’s victory screen.
+**Try the first reading.** In **Bench notes**, click **+** for red and **−** for black, or press those keys. Check for **5.00 V** and choose **Log reading**. Press **F1** on the bench for the free guide. On the map, **R** follows the named return button to your saved work or the next stop.
+
+**Preview a pad.** Point at a button in **Bench notes** to see the socket and its connected holes. Click to place the tip. A gold marker matches the suggested pad in a guided step or hint. In **The fork**, point at **F** to see how it connects to **C** and the minus rail. This preview leaves both tips in place.
+
+![Pointing at F lights up the connected strip on the right side of The fork](assets/meter-pads.png)
+
+**Practice with Triple T.** Open **Field guide** with **F1**. Click an instrument to try it on a separate board. You can also select it with **← →** or **Tab** and press **Enter**. Use **Pause** to study a step or **Back** to replay it. On the last page, try the mint buttons at the top. **End demo** takes you back to the guide. Choose **Bench** to return to the same tips, readings and stars.
+
+| Demo | What to try |
+| --- | --- |
+| V | Press **S** to swap the two probes and watch the reading change sign. |
+| Ω | Press **B** to move black from an unused strip to B. Watch **OL** become **1.00 kΩ**. |
+| mA | Press **P**, **S**, then **P**. The supply turns off, the tips swap and the supply comes back on. Check the arrow between the sockets. |
+| Scope | Click a ring on the frozen wave or press **↑** and **↓** to read its high and low voltages. |
+
+| On the bench | Keys |
+| --- | --- |
+| Aim at a spare hole | **W** to start, arrows to move, **Tab** or **Shift+Tab** to jump, **Enter** to place and **Esc** to cancel. |
+| Place a tip on a labeled contact | **A–F**, **+** or **−**. Use **Tab** to change which tip moves and **Esc** to cancel a move. |
+| Swap or remove tips | **S** swaps the pair. **Backspace** clears both. |
+| Set up the meter | **P** switches power. **1**, **2** and **3** choose V, Ω and mA. **L** changes the link in current labs. |
+| Study a wave | **4** switches between scope and meter. **G** changes the generator when available. **← →** adjust the time scale and **Space** freezes or resumes the trace. |
+| Read the high and low points | Freeze a clear cycle and point at either ring or press **↑** for high and **↓** for low. Subtract the low voltage from the high voltage to find the peak-to-peak voltage. |
+
+**Change a setting.** The two gold bars mean a control is paused. If you’re moving a probe, press **Esc** to leave both tips in their original holes. If the trace is frozen, press **Space** to resume. The small light below the time scale moves between six positions. The number above it tells you how many milliseconds each square represents.
+
+**Try Count cycles.** Place red on **A** and black on **−**. Press **4** for the scope. You can see only half a cycle at **0.1 ms/div**. Click the right **Time scale** arrow once to fit one cycle at **0.2 ms/div**. Press **Space** to freeze, then **↑**, **M**, **↓** to measure from high to low. If the display has no peak rings, click the wave to mark a point and move the pointer to compare it with another.
+
+![One 500 Hz cycle on the scope. The mark at the peak and the cursor at the trough are 1.000 ms and 4.00 V apart.](assets/count-cycles.png)
+
+**Read red minus black.** In voltage tasks, the center of the breadboard shows each tip’s voltage above ground. Each full bar segment is 1 V. In **Split the drop**, red on A and black on B gives 5.00 − 3.75 = 1.25 V. Press **S** to swap them. The bars trade places and the reading becomes −1.25 V. Two equal voltages give 0.00 V.
+
+**Follow the cyan path.** In resistance labs, turn the supply off with **P** and select **Ω** with **2**. Touch two contacts. The small diagram shows which resistors carry the meter’s test current. Look for matching cyan outlines on the board. A direct connection reads **0 Ω**. A break reads **OL**. In **The fork**, B to A and B to C both read **1.00 kΩ**. Only one pair measures both branches together.
+
+**Find the meter in the loop.** In current labs, switch power off and open the link if it’s closed. Press **3** for mA. When the tips bridge the gap, a circled **A** appears in the diagram. Switch on when you see **GAP READY**. A full bar segment means 1 mA. In **Branch patrol**, only the lower branch runs through the meter. In **Power audit**, both branches contribute to the total. Gold outlines show which parts you’re measuring. Turn the supply off before moving a tip or changing the link.
+
+When a lab needs two measurements, the first result stays beside the second goal with the original red and black contact names. If the lab highlights a tip after a missed reading, **Tab** picks up that tip so you can keep a good connection. Press **Tab** again to move the other tip.
+
+**Compare signals.** The last three labs show the first reading in purple on the second scope display. Press **R** or choose **Ref** to hide or bring back the dashed marks. The bench remembers this setting when you resume the lab. In **Hidden ripple**, the line shows the DC average. In **Signal splitter**, move red from A to B and leave black on ground. Point to a peak or freeze and press **↑**. The breadboard shows both voltages at that instant. In **Filter lab**, the two frequencies have different periods, so the dashed lines mark the first wave’s high and low voltages. You’ll also see these limits when the screen is too crowded to compare two waves.
+
+At a question, choose **1**, **2** or **3**. If you miss, click a logged value or press **Esc** to inspect the setup. **Last try** and the clue stay beside the readings, even after you leave and resume. With two readings, click a saved value or use **← →** to compare the probe positions and displays. A gold edge crosses the board while the meter immediately shows the selected reading. **Reduced motion** switches the board immediately. **Enter** returns to the question. Reviewing a reading costs no stars.
+
+Green play markers show unfinished experiments. On the map and **Resume** card, **Last log** shows the last accepted measurement. **Live** shows the unlogged reading at the saved contacts and **Held** marks a frozen waveform. The probe names show where each tip will be when you reopen the lab. The card shows a meter warning such as a floating probe or open loop as soon as the contacts are saved. After a missed reading, look for the outlined control on the bench. In **Halfway** the meter reads 2.50 V across either resistor. To measure the midpoint above ground, place red on B and black on the return rail.
+
+![The Resume card shows the first logged reading of 1.25 V and the live reading of −3.75 V before the tips are swapped.](assets/resume-reading.png)
+
+On launch, Campaign can focus your most recently edited Meter Bay lab. A saved circuit build takes priority. Each lab saves its probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. **Replay** reopens that setup so you can take the last reading again. To begin a fresh attempt, choose **Start over** in the preview or on the lab’s victory screen.
 
 Yellow pulses show current in a complete circuit. With the supply off, a resistance measurement sends a small test current from the meter, shown in cyan. The animation is slowed down for clarity. Read the oscilloscope for actual timing.
+
+Watch the arrow between the meter sockets. In **Open the loop**, a negative reading means current enters the black probe. Switch off the supply and choose **Swap tips**. When the meter shows **GAP READY**, switch the supply back on. The arrow reverses and the display reads **2.50 mA**. Choose **Log reading** to save it. The gold outline follows the next control even if you leave for the map and return.
 
 In introductory experiments and after a hint, a gold ring suggests a probe position. For resistance you can start at either end, even on a different strip connected by a jumper. For voltage and current, the order of the tips determines the sign.
 
@@ -167,46 +649,89 @@ In introductory experiments and after a hint, a gold ring suggests a probe posit
 
 Hover over a hole to see which other holes connect to it through strips and jumpers. In **Two paths**, try hovering over A. The green rings also mark D and the positive rail. All three share a connection.
 
-Click a hole for red, then another for black. To keep the black reference in place while checking several points, choose **Move red** and click the new hole. **Move black** works the same way. Esc cancels a move. Right-click clears both tips. Switch off power before moving a current probe.
+Click a hole for red, then another for black. You can also touch a bare metal lead or a rail label. To keep the black reference in place while checking several points, choose **Move red** and click the new hole. **Move black** works the same way. Esc or a right-click cancels a move. A right-click with no move pending clears both tips. Switch off power before moving a current probe.
 
-**Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Best scores are stored separately in `results/meter-bay.json`.
+**Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Repeating a hint or asking about an already correct setup is free. The button shows the cost before you click. Best scores are stored separately in `results/meter-bay.json`.
 
-Triple T walks you through connecting the scope and recording your first waveform. Replay the **Scope tutorial** from the **Field guide**. Hover over the wave to see time and voltage. The line below the controls shows how much time and how many cycles fit across the grid. **Freeze** holds the trace. Choose **Resume** before adjusting the time scale or moving the probes. When you log a trace, Triple T reads back its voltage swing and period and explains what changed in the circuit.
+Triple T walks you through connecting the scope and recording your first waveform. Replay the **Scope tutorial** from the **Field guide**. Hover over the wave to see time and voltage. Each bracket below the trace marks one complete cycle. A dashed arrow means part of a cycle continues beyond the grid. For a crowded trace, use **<** to decrease **ms/div** and zoom in. Use **>** to show more time. The line below the controls gives the total time and cycle count.
+
+**Freeze** holds the trace. When the rings would overlap, the scope prints the high and low voltages below the wave. Choose **Resume** before adjusting the time scale or moving the probes. When you log a trace, Triple T reads back its voltage swing and period and explains what changed in the circuit.
+
+**Measure between two points.** In **First wave**, open **Meter [F2]** and choose **Scope**, or press **4**. If you are on the big board, open **Scope [F2]** to see the trace, then choose **Freeze** or press **Space** to freeze it directly. Choose **High**, **Mark time**, then **Low** in Bench notes or press **↑**, **M**, **↓**. The two rings are half a cycle apart, with a 4.00 V difference over 0.500 ms. You can also click a frozen or logged wave to place the white mark and move along the grid to measure a different gap. Both points stay in place while you read the notes or visit the field guide. **M** clears the mark. Changing readings, leaving the bench or resuming the wave clears it too.
+
+**Filter lab.** A is the input before the resistor. B is the output across the capacitor. With black on ground, use **Move red** or **Tab** to compare the two signals. The generator changes the signal frequency. The time scale changes how much of that signal you can see.
 
 These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 
 ## Try a circuit
 
-1. Open **Sandbox**. Use **Clear board** to start a new circuit or **Wiring guide** to follow Triple T through a guided build.
+1. Open **Sandbox**. Choose **Guide** or press **G** to follow Triple T. To build your own circuit, open **Parts & tools**. You’ll find **Clear board** in the tools view.
 2. Pick a category or click **Search parts** (Ctrl/Cmd+F). Try `74HC08`, `OLED`, `humidity` or `4.7k`. Scroll over the list to change pages. Hover to see part stats, then drag a part to the board or click its entry and a location. Two small parts can use the same connected strip through separate holes.
 3. Click two pins or holes to wire them. Five holes in a column connect on each side of the center channel. Hover over a lead to highlight it. Choose a swatch for new jumpers or right-click a lead and choose **Change color** to recolor it. **Auto** restores electrical coloring. Pin jumpers follow a moved or rotated component. Hole jumpers stay in place.
-4. **Power supplies** opens a diagram of the selected breadboard. Click its top or bottom rails to see the battery pack and regulated output for your circuit. **Power these rails** connects positive and ground. Choose **3.3 V**, **5 V**, or **Use setup defaults**. Outputs share the selected battery and return.
-   **+ Rails** adds a separate 30-column breadboard to the same workbench. Each breadboard has independent strips and rail pairs. Wire between boards or assign another output. **− Rails** removes the selected board and asks first if it contains parts, jumpers or an output. Scroll to zoom at the pointer and hold the wheel while dragging to pan. **Fit boards** returns to the overview.
-5. Select a body to **Edit load** or inspect a controller's **Pinout**. Right-click for copy, cut, delete and replace. Replace detaches the old footprint's jumpers. Use **Rotate** to turn to the next orientation that fits. Resistors show their five-band value on the board and in the library. Hover or select one to read the colors in order. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.
-6. To wire a BME280 yourself, connect Pico **3V3 OUT** to **VDD**, **GND** to **GND**, **GP4** to **SDA** and **GP5** to **SCL**. Its power contributes to the estimate once its supply and return are connected. Its inspector reports whether the two data signals reach distinct GPIOs on a powered controller.
-7. Use **Battery setup** to choose your pack, rail, efficiency and runtime target. The circled **i** explains how the recommended battery is selected. **Run test** checks the entire design and identifies a missing ground, open branch, short, conflicting supplies or insufficient LED drive voltage. The powered count on the workbench is local to the selected board. The graph includes all boards and lists each load's average milliwatts.
-8. Hover anywhere inside the graph to see each battery's remaining Wh and percentage of its starting usable energy. The guide snaps to the target and each depletion point. During playback, **Forecast** marks readings ahead of the animation.
-9. Use **2× speed** to finish the animation sooner. The results explain which battery meets your runtime and current requirements with the fewest watt-hours. Click **Use recommended battery** to apply it directly. **Battery fit** compares the full catalog and indicates when a larger pack or external supply is needed. **Battery overview** also opens the product diagrams and datasheets before a test. **Save board** stores the complete editable design in `results/breadboard.json`. **Export results** saves the report and plot.
+4. Open **Battery → Power supplies**. Click a rail pair or use **Up / Down** to switch between top and bottom. **Left / Right** changes boards. Check the positive and ground leads separately. **Power these rails** connects both. Choose **3.3 V**, **5 V** or **Use default**. **Tab** moves between actions and **Enter** confirms. Press **F** to find the selected positive rail or **Esc** to return to your previous view.
+   The green **+** beside the board number adds a separate 30-column breadboard. The strips and rails on each board are independent. Wire between boards or assign another output. The red **−** removes the selected board and asks first if it contains parts, jumpers or an output. Scroll to zoom at the pointer and hold the wheel while dragging to pan. **Fit all** returns to the overview.
 
-![Component library, rail feeds and GPIO jumpers in the breadboard editor](assets/wired-breadboard.png)
+   With **Fit all**, you can click a contact on each board without changing the view. The active board gets a gold name, and a label such as **B2 / J 27** gives the board and socket. When zoomed in, use the page arrows or **Page Up / Page Down** to reach another board while the first end stays attached.
+
+![Two boards in Fit all with a gold jumper from J27 on B1 to J27 on B2](assets/two-board-wiring.png)
+
+   When you remove the last board, **Powered** starts a new one with two jumpers to the top rails. Choose **Blank** to wire it yourself. On the large board, use **Enter** for Powered or **+** for Blank. **Ctrl+Z** restores the previous board, wires and zoom. If you picked up a part first, you still get to choose its location.
+
+   ![A powered board with two jumpers on the left and an unwired board on the right](assets/board-choice.png)
+
+5. Select a body and press **E** to choose **Edit load**, or press **P** to open **Pins** on a controller or logic chip. Right-click for copy, cut, delete and replace. Replace previews the jumpers that will come off when you confirm. Use **Rotate** to turn to the next orientation that fits. Resistors show their five-band value on the board and in the library. Hover or select one to read the colors in order. Shift-drag or use **Box select** to select multiple parts. Delete removes the selection. Ctrl/Cmd+Z undoes, Ctrl+Y or Ctrl/Cmd+Shift+Z redoes and Ctrl/Cmd+V pastes.
+6. To wire a BME280 yourself, connect Pico **3V3 OUT** to **VDD**, **GND** to **GND**, **GP4** to **SDA** and **GP5** to **SCL**. Its power contributes to the estimate once its supply and return are connected. Its inspector reports whether the two data signals reach distinct GPIOs on a powered controller.
+7. Open **Battery** and choose **Battery setup** to choose your pack, rail, efficiency and runtime target. The circled **i** in the tools view explains how the recommended battery is selected. **Run test** checks the entire design and identifies a missing ground, open branch, short, conflicting supplies or insufficient LED drive voltage. The powered count on the workbench is local to the selected board. The graph includes all boards and lists each load's average milliwatts.
+8. **Space** pauses and resumes the test. **S** switches between 1× and 2× speed. **Page Up** and **Page Down** turn the load list. Longer bars mean a larger share of the average draw. When the test finishes, **Space** runs it again.
+9. Hover over the graph or use **Left / Right** to read the remaining energy without changing playback. **Tab** jumps to the next marked time and **Shift+Tab** goes back. Try the moment your battery runs out, then the runtime goal. **Home / End** jump to the first and last visible marks. **Forecast** flags a reading ahead of playback. **Esc** clears a keyboard reading.
+10. **Battery fit** or **B** opens the library and holds the test at its current time. Use **Up / Down** to preview another pack. The segmented bar shows how much of the runtime goal it covers. Check the current rating separately. **Esc** returns to the same test. **Enter** confirms the displayed action. On the graph, **Use recommended** applies the smallest pack that meets both requirements.
+11. In the **Battery** menu, **Compare batteries** opens product diagrams and datasheets before a test. **Save** stores the editable design in `results/breadboard.json`. When a test finishes, **Export** saves its report and plot.
+
+![The full-width breadboard with GP14 marked on the Pico at H20](assets/wired-breadboard.png)
+
+**Follow the two data wires.** After the guided build, find the green and violet jumpers along the right edge of the Pico. Click the green one to highlight **GP14 → SDA**. Click the violet one to see **GP15 → SCL**. The top bar names both ends. The dashed preview follows the same bends as the finished wire, even if you start at the sensor.
 
 On an ESP32-DevKitC V4, connect a regulated 3.3 V output to **3V3 + GND**, or a nominal 5 V output to **5V + GND**. Use one power input at a time. A blank output voltage follows your configured rail. An explicit voltage under **Power supplies** overrides that default. Both battery estimates use the same regulated rails. Direct 3V3 power enables GPIOs while the board's 5 V indicator stays dark. The model accepts 3.0–3.6 V for direct module power and treats 5 V ±5% as a nominal 5 V header supply. The ESP32 preset currents are editable estimates. [Espressif power supply options](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html#power-supply-options)
 
+### Find a pin or a spare hole
+
+Select a controller or logic chip, or aim at one of its pins with **W**. Open **Pins** or press **P**. Use the arrows to follow the diagram, **Tab / Shift+Tab** to cycle through pin labels and **F** to find the selected pin on the breadboard. **Esc** returns without moving the camera.
+
+On a controller, the five letter buttons show one connected strip. The gold button marks the pin. An **×** marks a hole under a part. Click an exposed row to find that socket or press **S** to find the nearest free hole. In the finished guided build, the Pico’s GP14 jumper uses **H20**. **I20** shares the same strip. Finding it keeps your current wire loose until you press **Enter**.
+
+Click a pin on the diagram itself or press **Enter** to start or finish a wire there. Choosing the same two ends as an existing wire selects it.
+
+![The Pins view marks H20 in gold, shows the two covered holes and offers a shortcut to I20](assets/pico-pinout.png)
+
+### Aim a wire in the battery Sandbox
+
+Choose **Aim** to start at a visible pin or rail. You can also point to a contact and press **W**. The corners mark your socket while you move the mouse to the buttons. Click the arrows to step one hole at a time or choose **Tab** to visit pins, supply jacks, rails and exposed wire ends. **Shift+Tab** goes back. The arrows beside the board number and **Page Up** or **Page Down** change boards while you hold a wire. The same keys change boards on the large battery board with a mouse jumper in hand.
+
+Choose **Start** at the first contact. Dashes show the proposed wire. At the other end choose **Finish**, or press **Enter**, to connect it. A solid line means it’s connected. Selecting both ends of an existing wire changes the button to **Select**. Press **Delete** to remove it or **C** on the big board to change its color. **Ctrl+Z** undoes a completed connection.
+
+**Check the red button.** A triangle and **Short** mean the wire would tie power to ground. **Join** would connect two supply outputs. The message above the board explains the warning. Choose **Esc** to leave the circuit unchanged, or move to another socket to try a different connection.
+
+![A jumper between two supplies is still a preview. The Join button has a yellow warning triangle beside Esc.](assets/wire-warning.png)
+
+Try starting at **A6** and moving up. The rail has a gap above column 6, so the cursor steps to column 5. Move down again to return to A6. Point to another hole and press **W** to aim there. Press **W** again to leave Aim without dropping the loose wire. Click a hole to finish it.
+
 ### Guided build and settings
 
-In the **Wiring guide**, drag each part to the glowing outline, or click the card and then the outline. Triple t points to the next contact and bounces gently while waiting. Click the two marked contacts in either order to add a jumper. The gold ring shows the next click. The panel on the left lists both pin names and hole locations. Press **Esc** to cancel the first click. A wrong click gives a hint and leaves the circuit unchanged.
+In **Guide**, drag each part to the glowing outline or click its card and then the outline. With a keyboard, press **Enter** once to pick up the part and again to place it. Press **B** to see all eight parts. The gold ring shows the next contact. Both pin names and hole locations appear below the board. A wrong click gives a hint and leaves the circuit unchanged.
 
-The supply leads come preconnected. You add 25 jumpers across two boards. The OLED shares the sensor's breadboard strips, so it needs no jumpers. **Skip wire** finishes one jumper. **Skip wiring** finishes the current part's remaining connections. **Skip step** places and wires a part, and **Skip tutorial** finishes the whole design and opens it in the editor.
+Click the two rings or their numbered cards in either order. You can also press **1** and **2**. To practice aiming, press **W** to mark the first ring, **Enter** to start the wire, **Tab** to move the white corners and **Enter** to connect. **Esc** cancels a loose wire.
+
+The supply leads come preconnected. You add 25 jumpers across two boards. The OLED shares the sensor's breadboard strips, so it needs no jumpers. **Skip wire** finishes one jumper. **Skip rest of wiring** finishes the current part's remaining connections. **Skip step** places and wires a part. **Skip tutorial** finishes the whole design and opens it in the editor. When both boards are ready, press **Enter** for the workbench or **T** for the battery lesson.
 
 The eight steps cover every library category. On the first board, a Pico shares an I²C bus with a sensor, display and clock. On the second, a 74HC86 XOR gate drives an LED through a resistor, and a fan draws power from the rails.
 
-![triple t pointing to the sensor's VDD pin while wiring the first board](assets/guided-build.png)
+![Triple T marks the Pico’s 3V3 output and the sensor’s VDD input on the first board](assets/guided-build.png)
 
-After the last wire, click **Choose battery**. Select any pack to see how much energy reaches the circuit after conversion losses. Click **Run test** to use that pack. Triple t explains the graph as it runs. You can pause, change speed or use **Skip playback** to jump to the completed graph.
+In **Choose battery**, select a pack or press **Enter** to preview your current battery. The guide shows how much energy reaches the circuit after conversion losses. **Up / Down** previews other packs. Choose **Run test** or press **Enter** to use the previewed pack. Triple T explains the graph as it runs. You can pause, change speed or use **Skip playback** to jump to the completed graph.
 
-Hover over the graph to check remaining Wh and percent at a particular time. Click **Next** to see the largest load and its share of the total, then compare your battery with the recommendation. **Finish** keeps your choice. **Use recommended battery** switches packs and updates the results. If no pack qualifies, triple t explains the shortfall. You can skip the walkthrough at any time without losing the circuit.
+Hover over the graph or press **Tab** to check remaining Wh and percent at a particular time. **Next** shows the largest load and its share of the total. Press **Enter** to move on to the comparison. **Finish** keeps your choice. **Use recommended** switches packs and updates the results. If no pack qualifies, Triple T explains the shortfall. You can skip the walkthrough at any time without losing the circuit.
 
-![triple t walking through the battery runtime and remaining energy](assets/guided-runtime.png)
+![Triple T compares both packs at the first battery cutoff](assets/guided-runtime.png)
 
 The **gear** opens settings for part labels, pin hints, wire highlights, 2× playback and reduced motion. Reduced motion keeps triple t still and disables button animations. Settings save automatically in `results/settings.json` and apply across designs.
 
@@ -222,13 +747,13 @@ The steady-state model handles independent parallel branches and chains of resis
 
 ### Try a 74HC logic circuit
 
-Choose **Sandbox → Logic → Try XOR** on a fresh board. The 74HC86 drives a green LED through 1 kΩ. Select the chip and open **Pinout** to see each gate's inputs and output. The first gate starts with 1A HIGH and 1B LOW. Remove the jumper from 1A to the positive rail and connect 1A to ground. The two inputs now match, so 1Y goes LOW and the LED stops drawing current. [TI SN74HC86 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc86.pdf)
+Choose **Sandbox → Parts & tools → Logic → Try XOR** on a fresh board. The 74HC86 drives a green LED through 1 kΩ. Select the chip and press **P**. Point to **1A** or **1Y** and follow the signals from both inputs through the XOR gate to the output. Mint means HIGH, blue means LOW and a dashed line with **?** means the signal is unresolved. The first gate starts with 1A HIGH and 1B LOW. Remove the jumper from 1A to the positive rail and connect 1A to ground. The two inputs now match, so 1Y goes LOW and the LED stops drawing current. [TI SN74HC86 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc86.pdf)
 
 ![The 74HC86 pinout with all four XOR gate states](assets/logic-pinout.png)
 
-Drag any **Logic** chip onto the breadboard. Its two rows snap across the center gap. The dot marks pin 1. Connect pin 14 to VCC and pin 7 to ground, then wire inputs to ground, a matching HIGH rail or a gate output. Tie unused inputs to a defined level. Hover over pins for live values or click a pin in **Pinout** to start a wire. A **?** marks an unresolved level. A connected output with unresolved inputs blocks the test.
+Drag any **Logic** chip onto the breadboard. Its two rows snap across the center gap. The dot marks pin 1. Connect pin 14 to VCC and pin 7 to ground, then wire inputs to ground, a matching HIGH rail or a gate output. Tie unused inputs to a defined level. Hover over pins for live values or click a pin in **Pins** to start a wire. A **?** marks an unresolved level. A connected output with unresolved inputs blocks the test.
 
-The model evaluates static HIGH and LOW levels and cascaded gates. It uses matching supply voltages for HIGH and 0 V for LOW. A GPIO acting as a source uses the controller's logic voltage. The 74HC14 is a static inverter here. Propagation delay, hysteresis, switching transients, output current limits and firmware timing need separate checks. The editable 2 µA budget represents an idle package. Adjust **Edit load** for switching activity. Each **Pinout** page links to the corresponding TI datasheet. [TI SN74HC14 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc14.pdf)
+The model evaluates static HIGH and LOW levels and cascaded gates. It uses matching supply voltages for HIGH and 0 V for LOW. A GPIO acting as a source uses the controller's logic voltage. The 74HC14 is a static inverter here. Propagation delay, hysteresis, switching transients, output current limits and firmware timing need separate checks. The editable 2 µA budget represents an idle package. Adjust **Edit load** for switching activity. Each **Pins** page links to the corresponding TI datasheet. [TI SN74HC14 datasheet](https://www.ti.com/lit/ds/symlink/sn74hc14.pdf)
 
 ## Product presets
 
@@ -267,9 +792,13 @@ During playback, the header battery tracks your selected pack. The graph marks e
 
 ## KiCad import
 
-Use **Import KiCad**, or drop a file on the workbench. `.kicad_pcb`, KiCad XML netlists (`.xml`), and KiCad netlists (`.net`, XML or S-expression) open directly. Native `.kicad_sch` import uses `kicad-cli sch export netlist` to resolve sheets and component instances. Put KiCad CLI on PATH or use the standard macOS KiCad installation. An exported netlist also works on a computer without KiCad. Try `examples/sensor-node.net` for a three-part example.
+Open **Parts & tools** and choose **Import KiCad**, press **Ctrl+O**, or drop a file on the workbench. Select a file and press **Enter** to preview it. Press **Esc** to cancel. `.kicad_pcb`, KiCad XML netlists (`.xml`), and KiCad netlists (`.net`, XML or S-expression) open directly. Native `.kicad_sch` import uses `kicad-cli sch export netlist` to resolve sheets and component instances. Put KiCad CLI on PATH or use the standard macOS KiCad installation. An exported netlist also works on a computer without KiCad. Try `examples/sensor-node.net` for a three-part example.
 
-The import preview shows the part count and how many need current data before replacing the breadboard. The app keeps each reference and matches supported chips to their catalog artwork and current profiles, including common 74HC order codes. Other ICs get a chip icon based on the schematic symbol, package or reference. Use **Set current** to open the next part that needs current values before a runtime test. To edit a specific part, select it and choose **Edit load**. These chips use two virtual power terminals for the battery test. Remove parts you intend to exclude from the GUI test. The import uses a component inventory. Review which loads are powered, their input voltages, and whether another preset already includes their consumption. Imported parts start with editable power jumpers on outputs grouped by their profile voltages. The workbench resolves connectivity through the placed pins, breadboard strips, and jumpers. Electrical draw still comes from each profile’s input voltage and current schedule. Firmware behavior, pin voltage limits, and I²C timing require separate hardware checks.
+**Try the harbor light.** Open [harbor-light.xml](examples/harbor-light.xml). The preview recognizes the LED and sensor. The beacon timer needs a current value. Choose **Import parts**, press **I**, type `5.4` for the timer’s active current in mA and press **Ctrl+Enter**. This is a sample value for the exercise. Press **T** for a battery test. **Esc** returns to the board. Undo once to remove the current value and again to restore the previous project and zoom.
+
+![KiCad preview with the matched LED and sensor and a missing current value for the beacon timer](assets/import-preview.png)
+
+The import preview shows the part count and how many need current data before replacing the breadboard. The app keeps each reference and matches supported chips to their catalog artwork and current profiles, including common 74HC order codes. Other ICs get a chip icon based on the schematic symbol, package or reference. Use **Set current** or press **I** to open the next part that needs current values before a runtime test. To edit a specific part, select it and choose **Edit load**. These chips use two virtual power terminals for the battery test. Remove parts you intend to exclude from the GUI test. The import uses a component inventory. Review which loads are powered, their input voltages, and whether another preset already includes their consumption. Imported parts start with editable power jumpers on outputs grouped by their profile voltages. The workbench resolves connectivity through the placed pins, breadboard strips, and jumpers. Electrical draw still comes from each profile’s input voltage and current schedule. Firmware behavior, pin voltage limits, and I²C timing require separate hardware checks.
 
 ## How the calculation works
 

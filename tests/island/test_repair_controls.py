@@ -1,0 +1,350 @@
+"""Interactive wire repairs on the full and docked workbench."""
+
+from battery_quest.common.wiring import normalized_wire, strip
+from battery_quest.island.island_editor import MOVE_MARKED, WIRE_ENDS
+from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, SOCKETS
+from battery_quest.sandbox.sandbox_library import RUN
+from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg, ui
+
+
+class RepairControls(BoardWindowFixture):
+    def check_wiring(self):
+        self.key(pg.K_RETURN)
+        self.frame(12)
+        self.frame()
+
+    def echo(self):
+        g = self.g
+        g.begin(25)
+        g.start_repair()
+        self.frame()
+        self.check_wiring()
+        self.assertTrue(g.wire_marker)
+        self.assertEqual(g.rail_move, (g.wire_marker[0], g.pins["Z"]))
+        return g.wire_marker
+
+    def fault(self, n=7, source="+"):
+        self.begin(n, True)
+        g = self.g
+        pin = "N-" if n == 7 else "F-"
+        g.remove(normalized_wire(g.pins[pin], g.pins["-"]))
+        self.frame()
+        for name in (pin, source):
+            self.use(board.point(g.pins[name]))
+        self.check_wiring()
+        self.assertEqual(g.rail_move, (g.pins[source], g.pins["-"]))
+        return g.wire_marker
+
+    def test_echo_keyboard_keeps_the_original_amp_live_until_enter(self):
+        ground, pin = self.echo()
+        g = self.g
+        before = g.snapshot(), len(g.past)
+        self.key(pg.K_RIGHT)
+        self.assertTrue(g.wrong_supply_end)
+        self.assertIsNone(g.move_destination)
+        self.key(pg.K_j)
+        self.assertEqual(self.ui.contacts.target, pin)
+        self.key(pg.K_x)
+        self.assertEqual((g.start, self.ui.contacts.target), (pin, ground))
+        self.assertFalse(g.wrong_supply_end)
+        self.key(pg.K_j)
+        self.assertEqual(self.ui.contacts.target, g.pins["Z"])
+        self.assertEqual(g.amplifier.negative, "-")
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.amplifier.negative, g.mode), ("Z", "play"))
+        self.assertEqual(len(g.past), before[1] + 1)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+
+    def test_switch_and_find_close_drawers_before_retargeting(self):
+        wire = self.echo()
+        g = self.g
+        self.key(pg.K_RIGHT)
+        self.key(pg.K_F4)
+        self.key(pg.K_x, repeat=True)
+        self.assertEqual(self.ui.drawer, "tasks")
+        self.key(pg.K_x)
+        self.assertIsNone(self.ui.drawer)
+        self.assertEqual(self.ui.contacts.target, wire[0])
+        self.key(pg.K_F5)
+        self.key(pg.K_j)
+        self.assertIsNone(self.ui.drawer)
+        self.assertEqual(self.ui.contacts.target, g.pins["Z"])
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.amplifier.negative, "Z")
+
+    def test_working_rail_does_not_offer_a_repair_back_to_itself(self):
+        self.begin(7, True)
+        g = self.g
+        for name in ("N-", "-"):
+            self.use(board.point(g.pins[name]))
+        self.use(WIRE_ENDS[g.selected.index(g.pins["-"])].center)
+        self.assertIsNone(g.move_destination)
+        self.assertFalse(any(rect == FIND_MOVE for rect, _ in g.c.targets))
+        self.key(pg.K_j)
+        self.assertIsNone(self.ui.contacts.target)
+
+    def test_move_find_and_enter_across_both_layouts(self):
+        wire = self.fault(31)
+        g = self.g
+        original = g.snapshot(), len(g.past)
+        self.use(MOVE_MARKED[wire.index(g.pins["F-"])].center)
+        self.key(pg.K_F2)
+        self.use(OTHER_END.center)
+        self.assertEqual(g.start, g.pins["F-"])
+        g.view.change(5, board.point(g.start))
+        self.frame()
+        self.assertFalse(g.view.crop.collidepoint(board.point(g.pins["-"])))
+        self.use(FIND_MOVE.center)
+        self.assertEqual(self.ui.contacts.target, g.pins["-"])
+        self.assertTrue(g.view.crop.collidepoint(board.point(g.pins["-"])))
+        self.key(pg.K_F2)
+        self.click(ui.TASKS.center)
+        self.assertEqual(self.ui.drawer, "tasks")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.moving_wire, wire)
+        self.assertEqual(self.ui.contacts.target, g.pins["-"])
+        self.assertEqual((g.snapshot(), len(g.past)), original)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(g.live.actual, "10")
+        self.assertIsNone(self.ui.contacts.target)
+        self.assertIsNone(g.c.keyboard_contact)
+        self.assertFalse(g.circuit.error or g.hints or g.moving_wire)
+        self.assertEqual(len(g.past), original[1] + 1)
+
+    def test_undo_cancel_restores_exact_focus_after_orientation_changes(self):
+        wire = self.echo()
+        g = self.g
+        self.use(WIRE_ENDS[0].center)
+        before = g.snapshot(), g.marked_end, g.view.crop.copy(), len(g.past), g.drafts.path.read_bytes()
+        self.key(pg.K_LEFT)
+        self.key(pg.K_j)
+        self.key(pg.K_x)
+        self.assertEqual(g.start, wire[0])
+        self.key(pg.K_F10)
+        self.key(pg.K_F10)
+        self.key(pg.K_x)
+        self.key(pg.K_j)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertIsNone(g.moving_wire)
+        self.assertIsNone(self.ui.contacts.target)
+        self.assertEqual((g.snapshot(), g.marked_end, g.view.crop, len(g.past), g.drafts.path.read_bytes()), before)
+
+    def test_queued_input_can_fix_a_supply_in_one_frame(self):
+        self.fault()
+        g = self.g
+        before = len(g.past)
+        for key in (pg.K_RIGHT, pg.K_x, pg.K_j, pg.K_RETURN):
+            self.player.meter_key(key)
+        self.frame(.03)
+        self.assertEqual(g.mode, "play")
+        self.assertTrue(g.is_lit("L"))
+        self.assertFalse(g.circuit.error)
+        self.assertEqual(len(g.past), before + 1)
+        self.assertEqual(len(next(m for m in g.circuit.blocks if m.enable).terminals), 4)
+
+    def test_held_and_modified_shortcuts_do_not_edit_or_retarget(self):
+        wire = self.echo()
+        g = self.g
+        for key in (pg.K_LEFT, pg.K_RIGHT):
+            self.key(key, repeat=True)
+            self.key(key, mod=pg.KMOD_CTRL)
+            self.assertEqual(g.wire_marker, wire)
+        self.key(pg.K_LEFT)
+        for key in (pg.K_x, pg.K_j):
+            self.key(key, repeat=True)
+            for mod in (pg.KMOD_CTRL, pg.KMOD_ALT, pg.KMOD_SHIFT, pg.KMOD_GUI):
+                self.key(key, mod=mod)
+            self.assertEqual((g.start, self.ui.contacts.target), (wire[1], wire[0]))
+        self.key(pg.K_RIGHT)
+        self.assertEqual(g.start, wire[1])
+        self.assertNotEqual(self.ui.contacts.target, wire[0])
+
+    def test_button_and_probe_input_keep_their_own_shortcuts(self):
+        self.echo()
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_m)
+        self.assertIsNotNone(self.g.tips)
+        for key in (pg.K_RIGHT, pg.K_x, pg.K_j):
+            self.key(key)
+        self.assertIsNone(self.g.moving_wire)
+        self.assertIsNotNone(self.g.tips)
+        self.assertIsNone(self.ui.contacts.target)
+
+    def test_a_held_signal_can_be_detached_from_enable_without_cutting_input(self):
+        wire = self.fault(source="A")
+        g = self.g
+        self.use(MOVE_MARKED[wire.index(g.pins["N-"])].center)
+        self.assertTrue(g.wrong_supply_end)
+        self.use(OTHER_END.center)
+        self.use(FIND_MOVE.center)
+        self.key(pg.K_RETURN)
+        self.assertIn(normalized_wire(g.pins["A"], g.pins["N1"]), g.wires)
+        self.assertNotIn(wire, g.wires)
+        self.assertFalse(g.circuit.error or g.hints)
+
+    def test_switching_ends_does_not_swap_the_two_crossed_lamps(self):
+        self.begin(13, True)
+        g = self.g
+        for a, b in (("X", "L0"), ("P", "L1")):
+            g.remove(normalized_wire(g.pins[a], g.pins[b]))
+        self.frame()
+        for pin in ("X", "L1", "P", "L0"):
+            self.use(board.point(g.pins[pin]))
+        self.check_wiring()
+        self.use((640, 692))
+        self.use(g.case_wire_button.center)
+        before = g.snapshot(), len(g.past)
+        self.use(WIRE_ENDS[g.selected.index(g.pins["L1"])].center)
+        stale = g.swap_offer
+        self.assertTrue(stale)
+        self.key(pg.K_x)
+        self.assertIsNone(g.swap_offer)
+        g.swap_leads(stale)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.key(pg.K_x)
+        self.assertIsNot(g.swap_offer, stale)
+        self.assertIsNotNone(g.swap_offer)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.use(g.case_wire_button.center)
+        self.assertEqual(g.live.actual, "01")
+        self.assertEqual(len(g.past), before[1] + 1)
+
+    def test_remote_end_returns_to_correct_board_and_contact(self):
+        self.begin(7)
+        g = self.g
+        self.use(board.point(g.pins["A"]))
+        self.use((903, 640))
+        remote = ("hole", 1, 8, 4)
+        self.use(board.point(remote))
+        self.use(board.point(remote))
+        self.use((751, 640))
+        self.use(board.point(g.pins["A"]))
+        wire = g.selected
+        self.assertTrue(wire)
+        before = g.snapshot(), len(g.past)
+        self.use(WIRE_ENDS[wire.index(remote)].center)
+        self.assertEqual((g.page, g.moving_end), (1, remote))
+        self.key(pg.K_x)
+        self.assertEqual((g.page, self.ui.contacts.target), (0, g.pins["A"]))
+        self.key(pg.K_x)
+        self.assertEqual((g.page, self.ui.contacts.target), (1, remote))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.assertEqual(g.page, 0)
+
+    def test_distinct_lift_and_seat_frames_and_steady_roles(self):
+        wire = self.echo()
+        g = self.g
+        self.key(pg.K_LEFT)
+        for still in (False, True):
+            g.c.reduced_motion = still
+            self.frame()
+            x, y = self.ui.project(SOCKETS[0].topleft)
+            rect = pg.Rect(x, y, SOCKETS[1].right - SOCKETS[0].left, 40)
+            def pixels():
+                return pg.image.tobytes(g.c.screen.subsurface(rect), "RGB")
+
+            def labels():
+                strips = [pg.Rect(self.ui.project((r.x + 1, r.y + 21)), (r.w - 2, 17)) for r in SOCKETS]
+                return tuple(pg.image.tobytes(g.c.screen.subsurface(area), "RGB") for area in strips)
+
+            original = pixels()
+            self.key(pg.K_x, delay=.01)
+            self.assertNotEqual(original, pixels())
+            names = labels()
+            if not still:
+                ends = {(r.center, up) for r, ink, up in g.motion.frames}
+                self.assertIn((board.point(wire[0]), False), ends)
+                self.assertIn((board.point(wire[1]), True), ends)
+            frames = {pixels()}
+            for _ in range(10):
+                self.frame(.02)
+                frames.add(pixels())
+                self.assertEqual(labels(), names)
+            if still:
+                self.assertEqual(len(frames), 1)
+            else:
+                self.assertGreater(len(frames), 4)
+
+    def test_stale_targets_cannot_flip_or_seek_after_cancel_or_reversal(self):
+        wire = self.echo()
+        g = self.g
+        self.key(pg.K_LEFT)
+        captured = {r.x: action for r, action in g.c.targets if r in (OTHER_END, FIND_MOVE)}
+        self.assertEqual(len(captured), 2)
+        self.key(pg.K_x)
+        before = g.start, self.ui.contacts.target, g.view.crop.copy()
+        for action in captured.values():
+            action()
+        self.assertEqual((g.start, self.ui.contacts.target, g.view.crop), before)
+        self.key(pg.K_ESCAPE)
+        for action in captured.values():
+            action()
+        self.assertEqual(g.wire_marker, wire)
+        self.assertIsNone(g.start)
+
+    def test_second_board_gate_pauses_the_launch_clock_and_recovers(self):
+        self.begin(50)
+        g = self.g
+        i = next(i for i, part in enumerate(g.level.modules) if part.enable)
+        gate = g.level.modules[i]
+        self.use(board.body(g, i).center)
+        self.use((905, 643))
+        self.use(board.part_body(gate, board.placement(1, 21, 0)).center)
+        self.assertEqual(g.pins[gate.enable][1], 1)
+        for wire in build(g.pins, BUILDS[50]):
+            if g.pins[gate.enable] in wire:
+                wire = normalized_wire(g.pins[gate.enable], g.pins["+"])
+            for end in wire:
+                if g.page != end[1]:
+                    self.use((860 if end[1] else 750, 642), delay=.03)
+                self.use(board.point(end), delay=.02)
+            self.assertIn(wire, g.wires)
+        self.check_wiring()
+        original = g.snapshot(), g.bits.copy(), len(g.past)
+        self.use(MOVE_MARKED[g.wire_marker.index(g.pins[gate.enable])].center)
+        self.key(pg.K_t)
+        self.assertTrue(g.clock_instruction)
+        self.key(pg.K_F4)
+        self.key(pg.K_x)
+        self.key(pg.K_j)
+        self.key(pg.K_t)
+        self.assertEqual((g.page, self.ui.contacts.target), (0, g.pins["-"]))
+        # Aim changed only the displayed page, the fourth field in the saved layout.
+        wires, slots, pages, page, *rest = original[0]
+        self.assertEqual(page, 1)
+        self.assertEqual(g.snapshot(), (wires, slots, pages, 0, *rest))
+        self.assertEqual((g.bits, len(g.past)), original[1:])
+        self.key(pg.K_RETURN)
+        self.assertFalse(g.circuit.error or g.clock_instruction or self.ui.contacts.target)
+        self.assertEqual(g.bits, original[1])
+        self.assertEqual(len(g.past), original[2] + 1)
+        self.use((860, 642))
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.assertEqual(g.memory_value(g.bits), 1)
+
+    def test_logic_sandbox_shares_the_same_enable_repair_gesture(self):
+        self.g.open_logic_board()
+        s = self.g.sandbox
+        s.replace_board("NOT with enable")
+        pins = s.pins
+        branch = next(w for w in s.wires if set(map(strip, w)) == {strip(pins["B"]), strip(pins["O1-"])})
+        s.remove(branch)
+        self.frame()
+        for p in ("+", "O1-"):
+            self.use(board.point(pins[p]))
+        self.use(RUN.center)
+        self.frame(12)
+        self.frame()
+        self.assertTrue(s.rail_move)
+        self.key(pg.K_RIGHT)
+        self.assertTrue(s.wrong_supply_end)
+        self.key(pg.K_x)
+        self.key(pg.K_j)
+        self.assertEqual(self.ui.contacts.target, pins["-"])
+        self.key(pg.K_RETURN)
+        self.assertFalse(s.circuit.error)
+        self.assertTrue(s.is_lit("A1"))

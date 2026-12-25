@@ -1,0 +1,735 @@
+"""Live signal paths inside the mounted gate trainers."""
+
+from functools import lru_cache
+
+import pygame as pg
+
+from battery_quest.common.console import MINT, WHITE, font
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
+from battery_quest.island.island_circuit import PROGRAM_RULES
+from battery_quest.island.island_flow import PART_TIME, signal_chain
+from battery_quest.island.island_nano import NANO
+from battery_quest.island.island_parts import CHIP_COLORS, DARK, ENABLED, SHINE, chip_label, lettering, symbol
+from battery_quest.island.island_pulse import CLOCK_CAPTURE, CLOCK_RISE, along, arc_lengths, clock_wave, paused_wave
+from battery_quest.planner.breadboard import BOARDS
+
+HIGH, LOW, UNKNOWN = "#ffdc6b", "#67ddff", "#92a3bd"
+TRACE = {1: HIGH, 0: LOW, None: UNKNOWN}
+CASE_TRACE = "#ff845d"
+GAP = "#ffab84"
+PERIOD = 2.1
+CHIP_TIME = 1.25
+PANEL = pg.Rect(940, 16, 322, 276)
+
+# Each line is a series path. Separate lines are in parallel. A switch closes
+# when its input has the indicated bit. This is a teaching model, not a die layout.
+SWITCHES = {
+    "AND": (((0, 1), (1, 1)),),
+    "OR": (((0, 1),), ((1, 1),)),
+    "XOR": (((0, 1), (1, 0)), ((0, 0), (1, 1))),
+    "NAND": (((0, 0),), ((1, 0),)),
+    "NOR": (((0, 0), (1, 0)),),
+}
+RULES = {
+    "AND": "Both inputs must be 1.",
+    "OR": "At least one input must be 1.",
+    "XOR": "Exactly one input must be 1.",
+    "NAND": "At least one input must be 0.",
+    "NOR": "Both inputs must be 0.",
+}
+
+
+def gate_values(g, module):
+    """Read the actual terminals. A disconnected supply cannot drive an output."""
+    levels = g.live.levels if g.live else {}
+    values = tuple(levels.get(p) for p in module.pins)
+    nodes = g.circuit.nodes
+    rails = (("V", "+"), ("G", "-")) if module.is_controller else module.supply
+    supply = tuple(
+        not g.circuit.short and (levels.get(pin) == 0 if pin == module.enable else nodes.get(pin) == nodes[rail])
+        for pin, rail in rails
+    )
+    if not all(supply):
+        values = (*values[:-1], None)
+    return values, supply
+
+
+def gate_buttons(g):
+    """Use the same input order as the board controls. Stored bits change only on Tick."""
+    return tuple(pin for pin in g.bits if pin in g.pins and not pin.startswith("Q"))
+
+
+def layer_age(g, chain, output):
+    """The stored bits leave Q first. Parallel gates can then run together."""
+    age = g.now - g.signal_at
+    if getattr(g, "tick_at", None) == g.signal_at:
+        age -= CLOCK_CAPTURE
+    if output not in chain.layers:
+        return age % PERIOD if age >= 0 else None
+    age -= chain.layers[output] * PERIOD
+    # Long custom builds can have more than one ripple in flight, three stages apart.
+    return age % (PERIOD * min(3, chain.steps)) if age >= 0 else None
+
+
+def capture_phase(age):
+    """D can change immediately after the edge. Only the captured Q travels out."""
+    if age is not None and 0 <= age < CLOCK_CAPTURE:
+        return .56 + .44 * age / CLOCK_CAPTURE
+
+
+def gate_phase(g, module):
+    """Trace a combinational gate slowly and sample memory only on a clock edge."""
+    if g.c.reduced_motion:
+        return None
+    if module.label == "D flip-flop":
+        return capture_phase(g.time - g.tick_at if g.tick_at is not None else None)
+    if g.mode == "flow":
+        power = "V" if module.is_controller else module.power
+        stage = g.flow.parts.get((power, module.pins[-1]))
+        if stage is None:
+            return None
+        return (g.flow_phase - stage + PART_TIME) / PART_TIME
+    if g.inspected_gate is not None:
+        if module != g.level.modules[g.inspected_gate]:
+            return None
+        return ((g.now - max(g.signal_at, g.inspect_since)) % PERIOD) / PERIOD
+    output = module.pins[-1]
+    chain = signal_chain(g.circuit)
+    age = layer_age(g, chain, output)
+    duration = CHIP_TIME if output in chain.layers else PERIOD
+    return age / duration if age is not None and age <= duration else None
+
+
+def signal_nodes(circuit, pin):
+    """Follow an input back through any series resistors without lighting the supply rails."""
+    nodes = circuit.nodes
+    node = nodes[pin]
+    traced = {node}
+    if path := circuit.resistive_inputs.get(node):
+        traced.update(nodes[entry] for entry, _ in path.resistors)
+    return traced - {nodes["+"], nodes["-"]}
+
+
+def signal_inks(g):
+    """Trace a selected test contact or an inspected gate, leaving both rails alone."""
+    if g.mode == "play" and g.alert and g.indication and g.marked_case:
+        # A hypothetical Q can differ from the live chip. Show the connection
+        # in the fault ring's color without claiming the tested bit is live.
+        signals = ((g.marked_case.pin, CASE_TRACE),)
+    elif g.inspected_gate is not None:
+        module = g.level.modules[g.inspected_gate]
+        values, _ = gate_values(g, module)
+        signals = ((pin, TRACE[bit]) for pin, bit in zip(module.pins, values, strict=True) if bit is not None)
+    else:
+        return {}
+    return {node: ink for pin, ink in signals for node in signal_nodes(g.circuit, pin)}
+
+
+def signal_markers(g):
+    """Send a bit along the actual jumpers between chips, never while placing a wire."""
+    if g.c.reduced_motion or not g.can_inspect or g.inspected_gate is not None:
+        return {}
+    chain = signal_chain(g.circuit)
+    marks = {}
+    for wire, (output, source, hop, span) in chain.wires.items():
+        age = layer_age(g, chain, output)
+        if age is None or age < CHIP_TIME:
+            continue
+        progress = span * (age - CHIP_TIME) / (PERIOD - CHIP_TIME) - hop
+        outward = source == wire[0]
+        if wire[0][1] != wire[1][1]:
+            outward = source[1] == g.page
+            progress = 2 * progress - int(not outward)
+        bit = g.live.levels.get(output)
+        if 0 <= progress <= 1 and bit is not None:
+            marks[wire] = bit, progress if outward else 1 - progress
+    return marks
+
+
+def moving_bit(screen, path, bit, phase, *, inset=0, stop=0, size=3):
+    """Use a bright center for 1 and a hollow center for 0, matching the chip traces."""
+    lengths = arc_lengths(path)
+    distance = inset + phase * (lengths[-1] - inset - stop)
+    x, y = along(path, lengths, min(distance, lengths[-1]))[1]
+    for r, ink in ((size, DARK), (size - 1, TRACE[bit]), (size - 2, SHINE if bit else DARK)):
+        screen.fill(ink, (x - r, y - r, 2 * r + 1, 2 * r + 1))
+
+
+def bit_badge(face, point, value, output):
+    """Repeat each bit in text so the signal remains readable without color or motion."""
+    x, y = point
+    color = TRACE[value]
+    box = pg.Rect(x - 6, y - 7, 13, 15)
+    face.fill(DARK, box)
+    pg.draw.rect(face, color, box, 0 if output and value is not None else 1)
+    ink = DARK if output and value is not None else color
+    lettering(face, "?" if value is None else str(int(value)), (x, y), ink, 6)
+
+
+def clock_mark(g, module, rect, pins_above):
+    """Show each chip's own change in the clear corner opposite its contacts."""
+    if g.mode != "play":
+        return
+    paused = g.blocked_tick_at is not None
+    when = g.blocked_tick_at if paused else g.tick_at
+    if when is None:
+        return
+    screen = g.c.screen
+    phase = 1 if g.c.reduced_motion else min(1, max(0, (g.time - when) / .23))
+    x, y = rect.left + 12, rect.bottom - 10 if pins_above else rect.top + 9
+    if paused:
+        # A missing D stops the whole pair, including a chip with a valid input.
+        gap = 3 + round(3 * (1 - phase))
+        for dx in (-gap, gap):
+            screen.fill(CASE_TRACE, (x + dx - 1, y - 4, 3, 8))
+        return
+    pin = module.pins[-1]
+    value = g.bits[pin]
+    previous = (g.tick_from >> int(pin[1:])) & 1
+    if previous == value:
+        half = 1 + round(4 * phase)
+        for dy in (-3, 1):
+            screen.fill(TRACE[value], (x - half, y + dy, half * 2 + 1, 2))
+    else:
+        direction = -1 if value else 1
+        y -= direction * round(2 * (1 - phase))
+        screen.fill(TRACE[value], (x - 1, y - 4, 3, 9))
+        for j in range(4):
+            screen.fill(TRACE[value], (x - j - 1, y + direction * (4 - j), 2 * j + 3, 1))
+
+
+def storage_cell(screen, middle, left, right, values, phase, *, large=False):
+    """D stops at the sampling edge. The value traveling out of the cell is the captured Q."""
+    incoming, stored = values
+    x, y = middle
+    w, h, depth = (26, 18, 6) if large else (11, 9, 3)
+    stroke = 3 if large else 2
+    tint = CLOCK_RISE if phase is not None else CHIP_COLORS["DFF"]
+    box = pg.Rect(x - w, y - h, w * 2 + 1, h * 2 + 1)
+    screen.fill(DARK, box)
+    pg.draw.rect(screen, tint, box, stroke)
+    # D enters from the side. The clock has a separate rising-edge triangle below it.
+    rise = x - (18 if large else 7)
+    bottom = y + h
+    pg.draw.lines(screen, tint, False, ((rise - depth, bottom), (rise, bottom - depth), (rise + depth, bottom)), stroke)
+    pg.draw.lines(screen, TRACE[incoming], False, (left, (left[0], y), (box.left - 1, y)), stroke)
+    out = ((x + w + 2, y), (right[0], y), right)
+    pg.draw.lines(screen, TRACE[stored], False, out, stroke)
+    if large:
+        pg.draw.line(screen, tint, (rise, bottom), (rise, bottom + 6), stroke)
+        plate = pg.Surface((15, 17))
+        plate.fill(DARK)
+        bit_badge(plate, (7, 8), stored, True)
+        screen.blit(pg.transform.scale_by(plate, 2), (x - 10, y - 17))
+    else:
+        bit_badge(screen, (x + 3, y), stored, True)
+    if phase is not None and stored is not None:
+        moving_bit(screen, out, stored, (phase - .56) / .44, size=5 if large else 3, stop=0 if large else 4)
+
+
+def draw_controller(g, module, rect, contacts):
+    """Follow D2 and D3 through the Nano program to D4, below the real header pads."""
+    face = g.c.screen.subsurface(rect)
+    values, supply = gate_values(g, module)
+    bits = dict(zip(module.pins, values, strict=True))
+    xs = {pin: x - rect.x for pin, (x, _) in zip(module.pins, contacts, strict=True)}
+    if g.circuit.short:
+        rule = "Check wiring"
+    elif g.circuit.controller_fault and g.circuit.wrong_feed(*g.circuit.controller_fault):
+        rule = f"Check {g.circuit.controller_fault[0]} wire"
+    elif not all(supply):
+        rule = "   ".join(hint for hint, ok in zip(("V to +", "G to −"), supply) if not ok)
+    elif module.op == "MASK":
+        rule = "E = I AND NOT J"
+    else:
+        program = g.circuit.program if g.level.programmable else "Copy"
+        rule = PROGRAM_RULES[program]
+    tint = MINT if all(supply) else "#ffb07d"
+    face.fill(DARK, (64, 22, 148, 23))
+    pg.draw.rect(face, tint, (65, 23, 146, 21), 1)
+    face.fill(tint, (71, 30, 7, 7))
+    center(g.c, rule, (rect.x + 144, rect.y + 33), 15, SHINE)
+
+    # Leave the reset switch and both power pads clear. The input paths end at
+    # separate processor pins, and the output path runs in the other direction.
+    # Replace the workbench's serial activity indicators with live GPIO traces.
+    face.fill(BOARDS[NANO]["color"], (274, 27, 33, 110))
+    phase = gate_phase(g, module)
+    if phase is not None and .43 <= phase <= .58 and bits["E"] is not None:
+        pg.draw.lines(face, TRACE[bits["E"]], True, ((158, 47), (196, 85), (158, 123), (120, 85)), 3)
+    paths = {
+        "I": ((xs["I"], 51), (xs["I"], 92), (266, 114), (204, 114), (183, 93)),
+        "E": ((181, 72), (192, 61), (228, 61), (xs["E"], 51)),
+    }
+    if "J" in xs:
+        paths["J"] = ((xs["J"], 51), (xs["J"], 94), (251, 106), (202, 106), (185, 89))
+    for pin, path in paths.items():
+        value = bits[pin]
+        output = pin == "E"
+        for width, color in ((5, DARK), (2, TRACE[value])):
+            pg.draw.lines(face, color, False, path, width)
+        arrow = ((209, 57), (213, 61), (209, 65)) if output else (
+            (xs[pin] - 4, 77), (xs[pin], 81), (xs[pin] + 4, 77))
+        pg.draw.lines(face, DARK, False, arrow, 4)
+        pg.draw.lines(face, TRACE[value], False, arrow, 2)
+        bit_badge(face, (xs[pin], 51), value, output)
+        if phase is not None and value is not None and all(supply):
+            t = (phase - .56) / .44 if output else phase / .46
+            if 0 <= t <= 1:
+                moving_bit(face, path, value, t, inset=0 if output else 10, stop=10 if output else 0, size=4)
+
+
+@lru_cache(maxsize=128)
+def inverter_case(width, above, xs, values, supply):
+    """Print the four roles next to the real legs on either bank, including edge placements."""
+    face = pg.Surface((width, 42))
+    enabled = all(supply)
+    face.fill(DARK)
+    rim = ENABLED if enabled else "#586981"
+    pg.draw.rect(face, rim, (1, 1, width - 2, 40), 2, border_radius=3)
+    face.fill("#0d463d" if enabled else "#18293e", (3, 3, width - 6, 36))
+    # At the far right EN wraps to the leftmost hole. Keep the legends upright.
+    shift = 10 if xs[-1] < 12 else -10 if xs[-1] > width - 12 else 0
+    y = 10 if above else 31
+    for x, name, color in zip(xs, ("IN", "OUT", "P+", "EN"),
+                              (SHINE, SHINE, "#ffae94", "#8cdeff"), strict=True):
+        px = x + shift
+        face.fill(color, (x - 2, 0 if above else 39, 5, 3))
+        lettering(face, name, (px, y), color, 22 if name == "OUT" else 16)
+    row = 27 if above else 14
+    mid = width // 2
+    plate = pg.Rect(mid - 17, row - 9, 35, 19)
+    pg.draw.rect(face, rim, plate, 0 if enabled else 1, border_radius=3)
+    if enabled:
+        face.fill("#edfff1", (mid - 14, row - 9, 29, 2))
+    lettering(face, "NOT", (mid, row), DARK if enabled else SHINE, 27)
+    for x, bit, output in ((14, values[0], False), (width - 15, values[1], True)):
+        bit_badge(face, (x, row), bit, output)
+        left = mid + 19 if output else 22
+        right = left + mid - 40
+        color = TRACE[bit] if enabled and bit is not None else "#526579"
+        face.fill(color, (left, row - 1, right - left, 3))
+        pg.draw.polygon(face, color, ((right - 5, row - 4), (right, row), (right - 5, row + 4)))
+    return face
+
+
+def inverter_frame(width, above, xs, values, supply, phase):
+    """Follow one bit through NOT. Keep the same simple face while the player inspects it."""
+    image = inverter_case(width, above, xs, values, supply)
+    if phase is None or not 0 <= phase <= 1 or not all(supply) or None in values:
+        return image
+    image = image.copy()
+    mid = width // 2
+    row = 27 if above else 14
+    if .45 <= phase <= .55:
+        pg.draw.rect(image, "#f5fff0", (mid - 18, row - 10, 37, 21), 2, border_radius=3)
+    else:
+        output = phase > .55
+        x = mid + 21 if output else 24
+        progress = (phase - .55) / .45 if output else phase / .45
+        moving_bit(image, ((x, row), (x + mid - 44, row)), values[int(output)], progress)
+    return image
+
+
+@lru_cache(maxsize=512)
+def diagram(label, width, above, xs, values, supply, inspect):
+    """Route the traces from the real pin columns. The bottom bank reads upright."""
+    face = pg.Surface((width, 42))
+    tint = CHIP_COLORS[label]
+    face.fill(DARK)
+    face.fill("#516781", (2, 2, width - 4, 38))
+    face.fill("#10233b", (3, 4, width - 6, 34))
+    near = 0 if above else 41
+
+    def local(x, y):
+        return x, y if above else 41 - y
+
+    face.fill(tint, (5, 39 if above else 1, width - 10, 2))
+    count = len(values)
+    for j, wired in enumerate(supply):
+        x = xs[count + j]
+        color = ("#ff9787", "#66acff")[j] if wired else "#9c6c60"
+        pg.draw.line(face, color, (x, near), local(x, 4), 5)
+        if not wired:
+            face.fill("#ffb07d", (x - 1, local(x, 3)[1], 3, 2))
+    if count == 3:
+        gate_x, name_x = 65, 34
+        paths = (
+            (local(xs[0], 10), local(xs[0], 30), local(gate_x, 30)),
+            (local(xs[1], 10), local(xs[1], 22), local(gate_x, 22)),
+        )
+    else:
+        gate_x = (xs[0] + xs[1] - 30) // 2
+        name_x = (xs[0] + xs[1]) // 2
+        paths = ((local(xs[0], 10), local(xs[0], 26), local(gate_x, 26)),)
+    out = xs[count - 1]
+    paths += ((local(gate_x + 29, 26), local(out, 26), local(out, 10)),)
+    for j, (path, value) in enumerate(zip(paths, values, strict=True)):
+        color = TRACE[value]
+        pg.draw.line(face, color, (xs[j], near), local(xs[j], 10), 3)
+        if not inspect:
+            pg.draw.lines(face, color if value is not None else "#4d5d77", False, path, 2)
+        bit_badge(face, local(xs[j], 10), value, j == count - 1)
+    lettering(face, label, local(name_x, 11), SHINE, 31)
+    if inspect and label != "DFF":
+        shape = symbol(label)
+        face.blit(shape, shape.get_rect(center=local(84 if count == 3 else 13, 10)))
+    elif not inspect:
+        shape = pg.transform.scale_by(symbol(label), 2)
+        face.blit(shape, shape.get_rect(center=local(gate_x + 15, 26)))
+    return face, paths, local(gate_x + 15, 26)
+
+
+def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False):
+    """Follow the inputs into the symbol, then carry the resolved bit to its pin."""
+    above = contacts[0][1] < rect.top
+    xs = tuple(x - rect.x for x, _ in contacts)
+    if module.enable:
+        image = inverter_frame(rect.w, above, xs, values, supply, phase)
+        return pg.transform.scale(image, rect.size)
+    # A static D in this tiny cell looks like a zero even when Q stores a one.
+    memory = module.label == "D flip-flop"
+    image, paths, junction = diagram(chip_label(module), rect.w, above, xs, values, supply, inspect or memory)
+    if memory:
+        image = image.copy()
+        row = 18 if above else 23
+        storage_cell(image, junction, (xs[0], row), (xs[1], row), values, phase)
+    elif inspect:
+        image = image.copy()
+        # Open just the lower half of the case. Keep all live pin badges in place.
+        network = pg.Surface((rect.w - 6, 20))
+        network.fill("#10233b")
+        switches(network, module, values, phase, all(supply), out=xs[len(values) - 1] - 3, above=above)
+        image.blit(network, (3, 18 if above else 4))
+    elif phase is not None and 0 <= phase <= 1:
+        image = image.copy()
+        if .43 <= phase <= .58 and values[-1] is not None:
+            x, y = junction
+            pg.draw.rect(image, TRACE[values[-1]], (x - 16, y - 12, 33, 24), 1, border_radius=4)
+        for i, (path, bit) in enumerate(zip(paths, values, strict=True)):
+            output = i == len(values) - 1
+            t = (phase - .56) / .44 if output else phase / .46
+            if bit is None or not 0 <= t <= 1:
+                continue
+            # Stop at the rim of the number plate. Never draw over its digit.
+            moving_bit(image, path, bit, t, inset=0 if output else 9, stop=9 if output else 0)
+    return image if image.get_size() == rect.size else pg.transform.scale(image, rect.size)
+
+
+def switches(screen, module, values, phase, enabled, *, out=None, above=True, console=None):
+    """Draw the same switch paths and pulses on the chip and in the magnified key."""
+    tiny = out is not None
+
+    def line(on):
+        return HIGH if on else "#50728d"
+
+    def pt(x, y):
+        if tiny:
+            return 6 + round((x - 973) * (out - 6) / 256), 10 + round((y - 179) / 4)
+        return x, y
+
+    width, radius = (2, 2) if tiny else (3, 4)
+    rows = SWITCHES[module.op]
+    pulses = []
+    # Show how far supply can travel. The trainer requires every input
+    # before a branch can reach the output, even for OR with a known 1.
+    resolved = enabled and None not in values
+    for j, row in enumerate(rows):
+        y = 179 if len(rows) == 1 else 157 + 44 * j
+        path = [(976, 179), (988, 179), (988, y)]
+        active = enabled
+        pg.draw.lines(screen, line(active), False, [pt(*p) for p in path], width)
+        x = 988
+        for k, (index, required) in enumerate(row):
+            mid = 1101 if len(row) == 1 else 1049 + 104 * k
+            a, b = (mid - 17, y), (mid + 17, y)
+            missing = enabled and values[index] is None
+            closed = values[index] == required
+            pg.draw.line(screen, line(active), pt(x, y), pt(*a), width)
+            if missing:
+                # A gap is unknown. A raised blade is a known, open switch.
+                end = a
+                r = 2 if tiny else 5
+                cx, cy = pt(mid, y)
+                pg.draw.rect(screen, GAP, (cx - r, cy - r, 2 * r + 1, 2 * r + 1), 1 if tiny else 2)
+            else:
+                end = b if closed else (b[0] - 3, y - (14 if tiny else 10))
+                pg.draw.line(screen, line(active), pt(*a), pt(*end), width)
+            if active:
+                path.append(a)
+                if not missing:
+                    path.append(end)
+            pg.draw.circle(screen, line(active), pt(*a), radius)
+            active = active and closed
+            pg.draw.circle(screen, line(active), pt(*b), radius)
+            if not tiny:
+                pin = module.pins[index]
+                if values[index] is None:
+                    center(console, f"{pin} = ?", (mid, y - 23), 14, GAP)
+                elif closed:
+                    # A check confirms this contact, even when an earlier switch
+                    # blocks the gold path. A low input can close a switch too.
+                    label = f"{pin} = {required}"
+                    center(console, label, (mid - 7 if enabled else mid, y - 23), 14, MINT if enabled else FOAM)
+                    if enabled:
+                        left = mid + font(14).size(label)[0] // 2 - 3
+                        for col, level in enumerate((1, 2, 3, 2, 1, 0)):
+                            screen.fill(MINT, (left + 2 * col, y - 27 + 2 * level, 2, 4))
+                else:
+                    center(console, f"{pin} needs {required}", (mid, y - 23), 14, WHITE)
+            x = b[0]
+        active = active and resolved
+        tail = ((1214, y), (1214, 179), (1226, 179))
+        pg.draw.lines(screen, line(active), False, [pt(x, y), *(pt(*p) for p in tail)], width)
+        if active:
+            path.extend(tail)
+        if enabled and phase is not None:
+            path = tuple(path)
+            lengths = arc_lengths(path)
+            travel = phase * 305
+            if travel < lengths[-1]:
+                pulses.append(pt(*along(path, lengths, travel)[1]))
+    pg.draw.line(screen, line(values[-1]), pt(1214, 179), pt(1229, 179), width)
+    if tiny:
+        pg.draw.line(screen, TRACE[values[-1]], (out, 10), (out, 0 if above else 19), 2)
+        pg.draw.rect(screen, HIGH if enabled else GAP, (2, 6, 9, 9))
+        if enabled:
+            screen.fill(DARK, (4, 10, 5, 1))
+            screen.fill(DARK, (6, 8, 1, 5))
+        else:
+            pg.draw.line(screen, DARK, (4, 8), (8, 12))
+            pg.draw.line(screen, DARK, (4, 12), (8, 8))
+    for head in pulses:
+        pg.draw.circle(screen, DARK if tiny else HIGH, head, 3 if tiny else 5)
+        pg.draw.circle(screen, WHITE, head, 2 if tiny else 3)
+
+
+def input_keys(g, *, clock=False):
+    """Keep the same visible key bindings on the switch and memory diagrams."""
+    c = g.c
+    buttons = gate_buttons(g)
+    help_text = "Use the buttons below or press a key." if buttons else "The rising edge takes the sample."
+    if c.wire_keys and buttons:
+        help_text = "Numbers choose a wire color."
+    c.text(help_text, 956, 239, 15, WHITE)
+    for j, pin in enumerate(buttons):
+        x = 958 + 73 * j
+        if not c.wire_keys:
+            c.box((x, 262, 25, 23), DEEP, FOAM)
+            center(c, j + 1, (x + 12, 273), 15, WHITE)
+        value = None if pin in g.circuit.undriven_buttons else g.bits[pin]
+        center(c, f"{pin} {'?' if value is None else value}", (x + (16 if c.wire_keys else 44), 273), 15, TRACE[value])
+    if clock:
+        x = 958 + 73 * len(buttons)
+        c.box((x, 262, 25, 23), DEEP, HIGH)
+        center(c, "T", (x + 12, 273), 15, HIGH)
+        c.text("Tick" if buttons else "Press T or click Tick below", x + 33, 264, 15, WHITE)
+
+
+def source_caption(circuit, pin):
+    """A short can invalidate the reading even when the input has a wire."""
+    if circuit.short:
+        return "Conflict"
+    if button := circuit.idle_button(pin):
+        return f"{button[0]} no power"
+    source = circuit.signal_source(circuit.nodes[pin])
+    return f"From {source}" if source else "No source"
+
+
+def memory_view(g, module):
+    """Compare the last capture with the live D input, including simultaneous feedback."""
+    c = g.c
+    d, q = module.pins
+    values, _ = gate_values(g, module)
+    tint = CHIP_COLORS["DFF"]
+    c.box(PANEL, SEA, tint)
+    c.text("D flip-flop", 956, 30, 15, tint, True)
+    c.text("Memory", 1177, 30, 15, FOAM)
+    c.text(f"Tick copies {d} into {q}.", 956, 54, 16, WHITE)
+    phase = gate_phase(g, module)
+    storage_cell(c.screen, (1101, 105), (1040, 105), (1161, 105), values, phase, large=True)
+    pending = g.next_memory
+    wave, when = (paused_wave, g.blocked_tick_at) if pending is None else (clock_wave, g.tick_at)
+    wave(c.screen, (1067, 134, 64, 14), None if c.reduced_motion or when is None else g.time - when)
+    titles = (source_caption(g.circuit, d), "Stored")
+    for x, title, pin, value in zip((955, 1161), titles, module.pins, values, strict=True):
+        c.box((x, 78, 86, 65), DEEP, TRACE[value])
+        center(c, title, (x + 43, 94), 14, FOAM)
+        label = "?" if value is None else value
+        center(c, f"{pin} = {label}", (x + 43, 121), 18, TRACE[value])
+
+    if pending is None:
+        if g.circuit.short:
+            note = "Choose Check circuit to find the conflict. The clock is paused."
+        elif button := g.circuit.idle_button(d):
+            note = f"{d} is wired to {button[0]}. " + g.circuit.supply_step(button[1], "+") + " The stored bits stay put."
+        else:
+            note = f"No signal at {g.missing_data}. Connect every D input before Tick. The stored bits stay put."
+        wrap(c, note, (956, 169, 291, 105), 16, WHITE, 4)
+        return
+    width = len(pending)
+    now = f"{g.memory_value(g.bits):0{width}b}"
+    after = f"{g.memory_value(pending):0{width}b}"
+    if g.tick_at is None:
+        heading, capture = "Stored now", now
+    else:
+        before = f"{g.tick_from:0{width}b}"
+        heading = "Last Tick"
+        capture = f"held {now}" if before == now else f"{before} to {now}"
+    future = f"holds {now}" if now == after else f"{now} to {after}"
+    for y, title, value, ink in ((160, heading, capture, FOAM), (185, "Next Tick", future, MINT)):
+        c.text(title, 956, y, 16, ink)
+        c.text(value, 1100, y, 16, ink)
+    note = "Both sample together. Read Q1 Q0." if width == 2 else f"{q} holds its value between ticks."
+    c.text(note, 956, 215, 15, WHITE)
+    input_keys(g, clock=True)
+
+
+def inverter_status(g, module, supply):
+    """Name the powered case independently of the input and output bits."""
+    if not supply[0]:
+        return "Conflict" if g.circuit.short else "No power"
+    if module.enable not in g.live.levels:
+        return "Waiting"
+    return "Enabled" if supply[1] else "Disabled"
+
+
+def inverter_view(g, module, focus=None):
+    """Show only the four live terminals. The green lamp tracks EN separately from OUT."""
+    c = g.c
+    values, supply = gate_values(g, module)
+    enabled = all(supply)
+    source = g.circuit.signal_source(g.circuit.nodes[module.enable])
+    idle_enable = g.circuit.idle_button(module.enable)
+    control = source if source not in ("+", "-") else None
+    buttons = gate_buttons(g) if not g.circuit.short else ()
+    color = ENABLED if enabled else FOAM
+    c.box(PANEL, SEA, color)
+    c.text("NOT", 956, 31, 17, color, True)
+    c.box((1126, 27, 120, 25), color if enabled else DEEP, color)
+    status = inverter_status(g, module, supply)
+    center(c, status, (1186, 39), 16, DARK if enabled else WHITE)
+    for x, role, pin, value in zip((955, 1153), ("Input", "Output"), module.pins, values, strict=True):
+        c.box((x, 64, 94, 61), DEEP, TRACE[value])
+        if pin == focus:
+            pg.draw.rect(c.screen, HIGH, (x - 2, 62, 98, 65), 3)
+        center(c, f"{role}  {pin}", (x + 47, 79), 15, FOAM)
+        center(c, "?" if value is None else value, (x + 47, 106), 21, TRACE[value], True)
+    center(c, "flips to" if enabled else "off", (1101, 94), 16, color)
+    for i, (role, pin, goal) in enumerate((("Power", module.power, "red +"), ("Enable", module.enable, "blue −"))):
+        y = 137 + 28 * i
+        if pin == focus:
+            pg.draw.rect(c.screen, HIGH, (951, y - 4, 302, 27), 2)
+        c.text(role, 957, y, 16, WHITE)
+        c.text(pin, 1034, y, 16, WHITE)
+        if g.circuit.short:
+            state = "Check wiring"
+        elif i and idle_enable:
+            state = f"{idle_enable[0]} no power"
+        elif i and control:
+            state = f"{control} = {g.live.levels.get(pin, '?')}"
+        elif i and source == "+":
+            state = "High (1)"
+        elif not i and g.circuit.wrong_feed(pin, "+"):
+            state = "Wrong feed"
+        elif not supply[i]:
+            state = f"Wire to {goal}"
+        else:
+            state = "Connected" if not i else "Low (0)"
+        c.text(state, 1117, y, 16, ENABLED if supply[i] else HIGH)
+    if g.circuit.short:
+        note = "Choose Check circuit to find the conflict."
+    elif not supply[0]:
+        note = g.circuit.supply_step(module.power, "+")
+    elif idle_enable:
+        note = g.circuit.supply_step(idle_enable[1], "+")
+    elif control and module.enable not in g.live.levels:
+        pin = g.circuit.floating_input
+        note = f"{control} has no signal. " + (f"Check {pin} first." if pin else "Check the wiring before EN.")
+    elif control and control not in buttons and not enabled:
+        note = f"{control} sends 1 to EN. NOT lights when {control} sends 0."
+    elif control and not enabled:
+        note = f"Set {control} to 0 to enable NOT."
+    elif source == "+":
+        note = f"Move {module.enable} (EN) from red + to blue −."
+    elif not enabled:
+        note = f"Wire {module.enable} (EN) to blue −."
+    elif button := g.circuit.idle_button(module.pins[0]):
+        note = f"{button[0]} needs power. " + g.circuit.supply_step(button[1], "+")
+    elif values[0] is None:
+        note = f"Send a signal to {module.pins[0]} to see the flip."
+    elif control and control not in buttons:
+        note = f"{control} sends 0 to EN. Green stays on even when OUT is 0."
+    elif control:
+        note = f"Set {control} to 1 to disable NOT."
+    elif buttons:
+        note = "Green stays on even when OUT is 0."
+    else:
+        note = "A green gate flips 0 to 1 and 1 to 0."
+    wrap(c, note, (956, 198, 291, 40), 15, WHITE, 2)
+    if buttons:
+        input_keys(g)
+
+
+def switch_view(g, module, focus=None):
+    """Explain a hovered chip through an equivalent switch circuit using its actual bits."""
+    c = g.c
+    values, supply = gate_values(g, module)
+    label = module.op
+    c.box(PANEL, SEA, CHIP_COLORS[label])
+    c.text(label, 956, 30, 17, CHIP_COLORS[label], True)
+    c.text("Switch model", 1136, 30, 15, FOAM)
+    if focus and focus in (module.power, module.ground):
+        power = focus == module.power
+        role = "Power" if power else "Ground"
+        voltage = "5 V" if power else "0 V"
+        state = f"{voltage} connected" if supply[0 if power else 1] else f"Needs {voltage}"
+        if g.circuit.short:
+            state = "Conflict"
+        c.text(f"{role}  {focus}   •   {state}", 956, 54, 15, HIGH)
+    else:
+        c.text(RULES[label], 956, 54, 16, WHITE)
+    enabled = all(supply) and not g.circuit.short
+    status = "Output" if values[-1] is not None else "Waiting"
+    if not enabled:
+        status = "Conflict" if g.circuit.short else "No power"
+    for j, (pin, value) in enumerate(zip(module.pins, values, strict=True)):
+        output = j == len(values) - 1
+        x = 1154 if output else 955 + 98 * j
+        edge = TRACE[value] if output else EDGE
+        c.box((x, 76, 93, 41), DEEP, GAP if value is None and (not output or not enabled) else edge)
+        if pin == focus:
+            pg.draw.rect(c.screen, HIGH, (x - 1, 75, 95, 43), 2)
+        title = status if output else source_caption(g.circuit, pin)
+        center(c, title, (x + 46, 86), 14, FOAM)
+        digits = "?" if value is None else str(int(value))
+        center(c, f"{pin} = {digits}", (x + 46, 105), 16, TRACE[value])
+    c.box((955, 120, 292, 96), DEEP, EDGE)
+    switches(c.screen, module, values, gate_phase(g, module), enabled, console=c)
+    pg.draw.circle(c.screen, HIGH if enabled else GAP, (973, 179), 11)
+    center(c, "1" if enabled else "×", (973, 179), 15, DEEP)
+    pg.draw.circle(c.screen, TRACE[values[-1]], (1229, 179), 11)
+    center(c, "?" if values[-1] is None else str(values[-1]), (1229, 179), 15, DEEP)
+    if g.circuit.short:
+        note = "Separate the conflicting connections before reading this gate."
+    elif enabled and None not in values:
+        if gate_buttons(g):
+            note = ("Gold path complete. Output is 1." if values[-1]
+                    else "Complete either path to make 1." if len(SWITCHES[label]) > 1
+                    else "Close both switches to make 1.")
+            c.text(note, 956, 220, 15, WHITE)
+            input_keys(g)
+            return
+        note = "A switch closes when its input matches its label. A complete gold path makes 1."
+    elif not enabled:
+        missing = [(pin, rail) for (pin, rail), ok in zip(module.supply, supply) if not ok]
+        note = " ".join(g.circuit.supply_step(pin, rail) for pin, rail in missing)
+    else:
+        missing = [pin for pin, value in zip(module.pins[:-1], values[:-1]) if value is None]
+        idle = dict(pair for pin in missing if (pair := g.circuit.idle_button(pin)))
+        if idle:
+            steps = (g.circuit.supply_step(pin, "+") for pin in dict.fromkeys(idle.values()))
+            note = "Button power is missing. " + " ".join(steps)
+        else:
+            note = "No signal at " + " or ".join(missing) + ". Both inputs need a 0 or 1 before the gate can send a result."
+    wrap(c, note, (956, 225, 291, 58), 15, WHITE, 2)
