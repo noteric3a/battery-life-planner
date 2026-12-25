@@ -390,6 +390,7 @@ class Sandbox(BoardEditor):
         if "S1" in self.pins:
             self.live_inputs += str(int(not self.switch_open))
         self.truth_index = next(i for i, row in enumerate(samples) if row.inputs == self.live_inputs)
+        self.short_attempt_at = None
         self.open_panel("truth")
 
     @property
@@ -399,7 +400,10 @@ class Sandbox(BoardEditor):
     def select_sample(self, index):
         """Keep keyboard focus on the visible rows without applying their inputs."""
         page = self.row_page
-        self.truth_index = index % len(self.samples)
+        index %= len(self.samples)
+        if index != self.truth_index:
+            self.truth_index = index
+            self.short_attempt_at = None
         if self.row_page != page:
             self.c.targets.clear()
 
@@ -411,7 +415,7 @@ class Sandbox(BoardEditor):
     def table_key(self, key):
         """Move through the sweep. Only Enter commits a row to the real board."""
         if key in CONFIRM_KEYS:
-            self.apply_sample(self.samples[self.truth_index])
+            self.apply_sample(self.truth_index)
         elif key in (pg.K_LEFT, pg.K_RIGHT):
             self.turn_outputs(1 if key == pg.K_RIGHT else -1)
         elif key in (pg.K_UP, pg.K_DOWN):
@@ -421,9 +425,12 @@ class Sandbox(BoardEditor):
         elif key in (pg.K_PAGEUP, pg.K_PAGEDOWN) and len(self.samples) > TRUTH_ROWS:
             self.select_sample(self.truth_index + (TRUTH_ROWS if key == pg.K_PAGEDOWN else -TRUTH_ROWS))
 
-    def apply_sample(self, sample):
-        """Copy a truth-table row's inputs to the live board and close the panel."""
+    def apply_sample(self, index):
+        """Try a truth-table row and keep the panel open for a short circuit."""
+        sample = self.samples[index]
         if sample.short:
+            self.select_sample(index)
+            self.short_attempt_at = self.c.animation_time
             return
         values = dict(zip(self.bits, map(int, sample.inputs[:len(self.bits)]), strict=True))
         switch_open = sample.inputs[-1] == "0" if "S1" in self.pins else self.switch_open
