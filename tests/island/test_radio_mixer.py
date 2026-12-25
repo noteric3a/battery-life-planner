@@ -1,6 +1,7 @@
 """The drawing is a separate experiment. The board scope follows the player's wiring."""
 
 import unittest
+from unittest.mock import patch
 
 import pygame as pg
 
@@ -8,7 +9,7 @@ from battery_quest.common.wiring import hole
 from battery_quest.island import island_board as board
 from battery_quest.island.island_circuit import Circuit
 from battery_quest.island.island_lab_view import MIXER_CASES, SCOPE_LIVE, mixer_output
-from battery_quest.island.island_meter import meter, meter_cue, wave_time
+from battery_quest.island.island_meter import meter, meter_cue, readout, wave_time
 from tests.island import test_campaign as play
 from tests.island.test_island import BUILDS, build
 
@@ -54,6 +55,32 @@ class RadioMixer(unittest.TestCase):
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), g.wire_marker), (layout, wire))
         self.assertEqual((g.hints, g.measured, g.probe_index), (0, 0, 0))
+
+    def test_radio_drawing_points_back_to_the_board_to_record_a_peak(self):
+        g = self.g
+
+        def shown(cue):
+            with patch.object(g.c, "text", wraps=g.c.text) as labels:
+                self.p.app.draw()
+            self.assertIn("Practice here. " + cue, [call.args[0] for call in labels.call_args_list])
+
+        self.click((692, 36))
+        self.assertTrue(g.can_repair)
+        shown("Choose Start empty to build your own mixer.")
+        self.key(pg.K_RETURN)
+        self.p.place_wires(23)
+        original = g.snapshot()
+        self.key(pg.K_DOWN)
+        self.assertIn("Hold crest [Up]", g.message)
+        self.click((692, 36))
+        shown("Choose To board to record a peak on your circuit.")
+        self.key(pg.K_UP)
+        self.assertEqual(g.lesson_probe, g.probes[1])
+        self.assertEqual((g.snapshot(), g.probe_index, g.measured), (original, 0, 0))
+        self.key(pg.K_RETURN)
+        self.key(pg.K_UP)
+        self.assertEqual((g.snapshot(), g.probe_index, g.measured), (original, 1, 1))
+        self.assertEqual(readout(g.reading, g.now, g.probes[1]), "2.33 V")
 
     def test_lesson_keys_cannot_move_the_players_probes(self):
         g = self.g

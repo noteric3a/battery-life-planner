@@ -831,3 +831,7 @@ def draw_lab(g):
     if g.gain_demo:
         goal = "Compare the two voltages. Choose Show lab circuit to see the wiring for Echo Station."
     wrap(c, goal, (103, 649, 1050, 72), 19, WHITE)
+    if n == 2:
+        practice = ("Choose Start empty to build your own mixer." if g.can_repair
+                    else "Choose To board to record a peak on your circuit.")
+        c.text("Practice here. " + practice, 103, 686, 23, MINT)
