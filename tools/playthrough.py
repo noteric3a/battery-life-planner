@@ -1558,11 +1558,29 @@ class Run:
                     self.frame_board(True)
                     self.window_click(EXTRA.center, 1.45, .6)
                     assert self.app.workspace.contacts.target == g.pins["R2"] and not g.start
+                    before = self.video.frames
+                    saved = g.snapshot(), g.past.copy(), g.hints
                     self.key(pg.K_RETURN)
-                    self.wait(1.15)
+                    self.wait(6 / FPS)
+                    lamp = board.body(g, 1).center
+                    self.click(lamp, 8 / FPS, 4 / FPS)
+                    miss = self.video.frames - 1
+                    assert g.start == g.pins["R2"] and g.alert and "part body" in g.message
+                    self.key(pg.K_ESCAPE)
+                    canceled = self.video.frames
+                    self.wait(11 / FPS, cursor=self.visible(lamp))
+                    assert not g.start and g.input_message == "Wire canceled. Your parts and wires are unchanged."
+                    assert (g.snapshot(), g.past, g.hints) == saved
                     self.key(pg.K_j)
-                    self.wait(1.7)
+                    self.wait(3 / FPS)
+                    assert self.app.workspace.contacts.target == g.pins["R2"]
+                    self.key(pg.K_RETURN)
+                    self.wait(3 / FPS)
+                    self.key(pg.K_j)
+                    self.wait(8 / FPS)
+                    assert self.video.frames - before == 43
                     assert self.app.workspace.contacts.target == g.pins["A"] and g.start == g.pins["R2"]
+                    print(f"Tutorial wire cancel frames miss {miss}, Escape {canceled}", flush=True)
                     assert wire not in g.wires
                     self.key(pg.K_RETURN)
                     self.wait(1.1)

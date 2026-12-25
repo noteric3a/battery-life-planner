@@ -82,6 +82,49 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_dock_abort_keeps_the_confirmation_visible_over_a_part_or_contact(self):
+        g = self.g
+        self.begin(0)
+        for spot in (2, 8):
+            self.click(ui.QUICK.center)
+            self.use(board.block(spot).center)
+        for pin in ("+", "R1"):
+            self.use(board.point(g.pins[pin]))
+        before = g.snapshot(), g.past.copy(), g.future.copy(), g.hints
+        for panels in (False, True):
+            if panels:
+                self.key(pg.K_F2)
+            for missed in (False, True):
+                for mouse in (False, True):
+                    with self.subTest(panels=panels, missed=missed, mouse=mouse):
+                        self.use(board.point(g.pins["R2"]))
+                        target = board.body(g, 1).center if missed else board.point(g.pins["A"])
+                        point = self.ui.project(target)
+                        if missed:
+                            self.click(point)
+                            self.assertIn("part body", g.message)
+                        else:
+                            self.move(point)
+                            self.frame(.08)
+                        self.assertEqual(g.start, g.pins["R2"])
+                        if mouse:
+                            self.click(point, delay=.04, button=3)
+                        else:
+                            self.key(pg.K_ESCAPE, delay=.04)
+                        with patch.object(g.c, "text", wraps=g.c.text) as labels:
+                            self.frame(0)
+                        self.assertTrue(any("Wire canceled. Your parts and wires are unchanged." in str(call.args[0])
+                                            for call in labels.call_args_list))
+                        self.assertIsNone(g.start)
+                        self.assertFalse(g.alert or g.indication)
+                        self.assertEqual((g.snapshot(), g.past, g.future, g.hints), before)
+                        self.assertEqual(g.dock.next_step().link, ("R2", "A"))
+        for pin in ("R2", "A", "K", "-"):
+            self.use(board.point(g.pins[pin]))
+            self.assertIsNone(g.input_message)
+        self.assertTrue(g.ready and g.is_lit("A"))
+        self.assertEqual(len(g.wires), 3)
+
     def test_radio_retry_stays_visible_over_transmitter_comparison(self):
         g = self.g
 

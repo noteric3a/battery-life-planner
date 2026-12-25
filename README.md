@@ -92,7 +92,7 @@ Follow the gold button below the practice board through **Aim**, **Start wire**,
 
 Build a dock light with the shark in six short steps. Use the gold button below the board to pick up the 330 Ω resistor and then the lantern. Drag each part to free holes or click its button and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
 
-**Find a contact.** In the tutorial, **Find** or **J** aims at the next gold contact, even on another board. Click it or press **Enter** to choose that end. Use **J** again to preview the other end, then **Enter** to connect. **Esc** releases a loose wire or stops aiming. When the lantern lights, leave aiming and press **Enter** to check the circuit.
+**Find a contact.** In the tutorial, **Find** or **J** aims at the next gold contact, even on another board. Click it or press **Enter** to choose that end. Use **J** again to preview the other end, then **Enter** to connect. Right-click or press **Esc** to release a loose wire. The guide confirms the cancellation and keeps your connected jumpers in place. When the lantern lights, press **Esc** to leave aiming, then **Enter** to check the circuit.
 
 ![A wire preview from R2 to A with the first connection checked and the next pair in gold beneath the breadboard](assets/first-jumper.png)
 
