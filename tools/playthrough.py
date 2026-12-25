@@ -61,7 +61,7 @@ from battery_quest.meter_bay.bench_demo import END_DEMO
 from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
 from battery_quest.meter_bay.bench_instruments import scope_marks
 from battery_quest.meter_bay.bench_lessons import LABS
-from battery_quest.meter_bay.meter_bay import MARK_TIME, PEAK_BUTTONS
+from battery_quest.meter_bay.meter_bay import MARK_TIME, PEAK_BUTTONS, SWAP_TIPS
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.sandbox import sandbox_builds, sandbox_library
 from battery_quest.sandbox.sandbox import TRY_NOT
@@ -2782,6 +2782,24 @@ class Run:
         self.click(board.point(pad(target)), .9)
         assert s.matches(s.task.pair) and not s.hints
 
+    def recover_splitter_ground(self, s):
+        """Reject reversed probes, then restore ground before moving red to B."""
+        bay = self.g.bay
+        original = s.settings(), s.history.copy(), s.saved_signal, bay.show_reference
+        self.key(pg.K_s)
+        self.wait(.2)
+        assert s.scope_reversed and s.matches("-A")
+        self.click(LOG_OR_NEXT, 1.5)
+        rejected = self.video.frames - round(1.5 * FPS)
+        assert not s.logged and s.checked_pair and "Choose Swap tips" in s.message
+        assert bay.probe_recovery() == SWAP_TIPS and bay.indication is None
+        self.click(SWAP_TIPS.center, .33)
+        restored = self.video.frames - round(.33 * FPS)
+        assert s.matches("A-") and not s.checked_pair and not s.hints
+        assert (s.settings(), s.history, s.saved_signal, bay.show_reference) == original
+        print(f"Signal splitter reversed Log frames {rejected}-{restored - 1}", flush=True)
+        print(f"Signal splitter Swap restored ground frames {restored}-{self.video.frames - 1}", flush=True)
+
     def compare_traces(self, s):
         """Keep the first observation visible while measuring the second one."""
         bay = self.g.bay
@@ -2841,8 +2859,8 @@ class Run:
             self.dismiss()
             if number == 19 and s.index:
                 if token == "B":
-                    self.click(LOG_OR_NEXT, 2.1)
-                    assert not s.logged and "already recorded" in s.message
+                    # Keep the existing pause budget before the single-probe move.
+                    self.recover_splitter_ground(s)
                     self.key(pg.K_TAB)
                     self.wait(.8)
                     assert s.moving == "red"
