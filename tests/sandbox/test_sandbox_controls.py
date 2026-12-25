@@ -10,7 +10,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island.island_editor import WIRE_ENDS
 from battery_quest.island.island_parts import ENABLED
 from battery_quest.sandbox import sandbox_library as library
-from battery_quest.sandbox import sandbox_meter
+from battery_quest.sandbox import sandbox_meter, sandbox_save
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.sandbox.sandbox_meter import contact_role
 from tests.island import test_campaign as play
@@ -351,6 +351,45 @@ class SandboxControls(unittest.TestCase):
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
         self.assertEqual((s.snapshot(), s.tips), before[:2])
         self.assertIn("O1", s.circuit.disabled)
+
+    def test_new_build_keyboard_starts_on_cancel_and_archives_only_after_paint(self):
+        s = self.s
+        s.replace_board("Balanced bridge")
+        self.key(pg.K_m)
+        self.touch("R5", "T5")
+        before = s.snapshot(), s.tips.copy(), len(s.past), s.path.read_bytes()
+        s.open_panel("reset")
+        for key in (pg.K_UP, pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
+            self.key(key)
+        self.assertEqual(s.mode, "reset")
+        self.assertEqual((s.snapshot(), s.tips, len(s.past), s.path.read_bytes()), before)
+        self.app.draw()
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.mode, "play")
+        self.assertEqual((s.snapshot(), s.tips, len(s.past), s.path.read_bytes()), before)
+
+        for via_mouse in (False, True):
+            with self.subTest(via_mouse=via_mouse):
+                s.open_panel("reset")
+                self.app.draw()
+                with patch.object(s, "remember", wraps=s.remember) as archived:
+                    if via_mouse:
+                        clear = next(box for box, action in s.c.targets if action == s.replace_board)
+                        self.player.press_before_redraw(clear.center)
+                    else:
+                        self.key(pg.K_UP)
+                        self.key(pg.K_KP_ENTER, repeat=True)
+                        self.assertEqual(s.mode, "reset")
+                        self.key(pg.K_KP_ENTER)
+                    self.key(pg.K_KP_ENTER, repeat=True)
+                archived.assert_called_once()
+                self.assertTrue(s.empty)
+                self.assertEqual((s.mode, len(s.past)), ("play", before[2] + 1))
+                saved, = sandbox_save.recent(s.recent_path)
+                self.assertEqual((saved.state, saved.probes), (before[0], tuple(before[1])))
+                self.app.draw()
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual((s.snapshot(), s.tips, len(s.past), s.path.read_bytes()), before)
 
     def test_tip_names_follow_the_actual_strip_and_both_readings_refresh(self):
         s = self.s

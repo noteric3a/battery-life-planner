@@ -25,7 +25,9 @@ from battery_quest.sandbox.sandbox_meter import draw_meter
 from battery_quest.sandbox.sandbox_sheets import Datasheet, draw_sheet, practice_key
 
 TRY_NOT = pg.Rect(505, 90, 174, 41)
-CHOOSERS = ("examples", "recent", "truth")
+RESET_CLEAR = pg.Rect(430, 424, 420, 48)
+RESET_CANCEL = pg.Rect(514, 500, 252, 44)
+CHOOSERS = ("examples", "recent", "truth", "reset")
 CONFIRM_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
 
 # Editable examples use the same contacts and parts as a hand-built board.
@@ -144,6 +146,7 @@ class Sandbox(BoardEditor):
         self.time = 0
         self.recent_path = path.with_name("sandbox-recent.json")
         self.example_index = 0
+        self.reset_clear_focused = False
         self.panel_error = ""
         self.chooser_drawn = False
         self.past, self.future = [], []
@@ -913,6 +916,8 @@ class Sandbox(BoardEditor):
         self.chooser_drawn = False
         if mode == "examples":
             self.example_index = 0
+        elif mode == "reset":
+            self.reset_clear_focused = False
         self.c.targets.clear()
 
     def back(self):
@@ -965,6 +970,12 @@ class Sandbox(BoardEditor):
                     self.example_index = (self.example_index + step) % len(EXAMPLES)
                 elif event.key in CONFIRM_KEYS:
                     self.replace_board(tuple(EXAMPLES)[self.example_index])
+            elif self.mode == "reset" and plain and self.chooser_drawn:
+                if event.key in (pg.K_UP, pg.K_DOWN, pg.K_LEFT, pg.K_RIGHT, pg.K_TAB):
+                    self.reset_clear_focused = not self.reset_clear_focused
+                elif event.key in (*CONFIRM_KEYS, pg.K_SPACE):
+                    choice = RESET_CLEAR if self.reset_clear_focused else RESET_CANCEL
+                    self.c.hit(choice.center)
             elif (self.mode == "play" and plain and self.meter_keys_available
                   and self.moving_tip is None and event.key in (pg.K_b, pg.K_e)):
                 if event.key == pg.K_b:
@@ -1243,7 +1254,15 @@ class Sandbox(BoardEditor):
                 18,
                 RED if self.panel_error else WHITE,
             )
-            c.button((430, 424, 420, 48), "Clear Sandbox", self.replace_board, GOLD, INK)
+            clear = self.reset_clear_focused
+            c.button(RESET_CLEAR, "Clear Sandbox [Enter]" if clear else "Clear Sandbox",
+                     self.replace_board, GOLD, INK)
+            c.button(RESET_CANCEL, "Cancel [Esc]" if clear else "Cancel [Enter / Esc]", self.back)
+            focus = RESET_CLEAR if clear else RESET_CANCEL
+            pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
+            mark = round(c.menu.slide(c, "reset focus", focus.centery))
+            c.box((focus.left - 12, mark - 9, 5, 18), GOLD)
+            center(c, "Arrow keys or Tab to choose", (640, 560), 15, FOAM)
         else:
             center(c, "Try a circuit", (640, top + 52), 21, SUN, True)
             wrap(
@@ -1276,4 +1295,4 @@ class Sandbox(BoardEditor):
                     (652, y - 23, 300, 46), name, partial(self.replace_board, name),
                     MINT if selected else TILE, INK if selected else WHITE, picture="play",
                 )
-        c.button((514, top + height - 78, 252, 44), "Cancel   [Esc]", self.back)
+            c.button((514, top + height - 78, 252, 44), "Cancel   [Esc]", self.back)
