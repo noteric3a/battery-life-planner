@@ -143,7 +143,7 @@ The tutorial leads into **45 story levels**. Five optional pier labs and 20 Mete
 
 Scroll down or drag the scrollbar to explore later stops in each world. The map brings the active or next level into view when you return from a level.
 
-**Continue after a win.** Click a destination to go there immediately. To read your score first, press **Space** or click **Enter** while it says **Skip**. Once it says **Select**, **Enter** opens the highlighted choice. Use the arrows or **Tab** to move the gold corners. **Shift+Tab** moves backward. Click the raised keys below the score or use your keyboard. **Reduced motion** shows the score immediately. **Esc** cancels a preview or returns to the map.
+**Continue after a win.** Click a destination to go there immediately. To read your score first, press **Space** or click **Enter** while it says **Skip**. Once it says **Select**, **Enter** opens the highlighted choice. Use the arrows or **Tab** to move the gold corners, then select the new choice right away. **Shift+Tab** moves backward. Click the raised keys below the score or use your keyboard. **Reduced motion** shows the score immediately. **Esc** cancels a preview or returns to the map.
 
 **Try again.** Choose **Replay** to revisit the finished setup with its hint cost. Choose **Start over** for a fresh attempt without the hints. The game asks before clearing your setup and keeps your best score. You can also use the arrows to choose a bonus route or **Retry save** if a save fails.
 

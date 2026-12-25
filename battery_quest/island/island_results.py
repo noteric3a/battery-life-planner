@@ -114,7 +114,11 @@ class VictoryMenu:
                 group = list(range(len(buttons)))
             step = -1 if key == pg.K_LEFT or mods & pg.KMOD_SHIFT else 1
             self.focus = group[(group.index(self.focus) + step) % len(group)]
-        self.keys.press(g.c, key, "1 row" if self.focus == previous else "")
+        moved = self.focus != previous
+        if moved:
+            # A different route is a deliberate choice after revealing the score.
+            self.skipped_at = -1
+        self.keys.press(g.c, key, "" if moved else "1 row")
 
     def tap(self, showing_score, key):
         """Honor the label in the frame the player clicked, even across the reveal."""
