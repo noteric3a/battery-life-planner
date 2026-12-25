@@ -906,8 +906,12 @@ class BoardEditor:
             tip = "Undo brings them all back."
         c.button(FIND_END, "Find   [Tab]", partial(self.find_end, wire), TILE, FOAM)
         x = FIND_END.right + 10
-        c.text(caption, x, 677, 14, MINT, width=WIRE_ENDS[0].left - x - 6)
-        c.text(tip, x, 694, 14, WHITE, width=WIRE_ENDS[0].left - x - 6)
+        width = WIRE_ENDS[0].left - x - 6
+        if notice := self.input_message:
+            board_text.show(c, (x, 676, width, 38), notice, GOLD, maximum=20, rows=2)
+        else:
+            c.text(caption, x, 677, 14, MINT, width=width)
+            c.text(tip, x, 694, 14, WHITE, width=width)
         self.move_buttons(wire, suggested=suggested)
 
     @property
