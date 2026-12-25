@@ -145,9 +145,10 @@ def circuit_loads(board, supply, strict):
         raise ValueError("Add a rail output in Power supplies, then connect its two leads.")
     missing = [r for r in board if r not in powered and getattr(board[r].profile, "art", "") != "capacitor"]
     if strict and missing:
-        ref = missing[0]
+        ref = nets.reversed_led_for.get(missing[0], missing[0])
         page = board.wiring.positions[ref][0] + 1
-        extra = f" Also check {', '.join(missing[1:6])}." if len(missing) > 1 else ""
+        other = [r for r in missing if r != ref and nets.reversed_led_for.get(r) != ref]
+        extra = f" Also check {', '.join(other[:5])}." if other else ""
         raise ValueError(f"Board {page} · {nets.issue(board, ref)}{extra}")
     if strict and all(getattr(s.profile, "art", "") == "capacitor" for s in board.values()):
         raise ValueError("Add a DC load. A bypass capacitor alone draws no steady-state current.")

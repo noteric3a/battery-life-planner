@@ -544,6 +544,45 @@ class WorkbenchChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "3.8 V"):
             self.results()
 
+    def test_reversed_led_diagnosis_follows_the_actual_complete_return_path(self):
+        app = self.app
+        app.create_board()
+        b = app.bench
+        b.layout.add_board()
+        self.add("R1", "330 Ω resistor", (0, 9, 2))
+        self.add("D1", "Kingbright WP7113ID", (1, 18, 7))
+        hot, cold = hole(0, 6, TOP_PLUS), hole(0, 6, TOP_MINUS)
+        r2 = pin_end("R1", "2")
+        anode, cathode = pin_end("D1", "A"), pin_end("D1", "K")
+        self.jump(hot, pin_end("R1", "1"))
+        self.jump(r2, cathode)
+        with self.assertRaisesRegex(ValueError, "Board 1.*R1.*complete rail-to-return branch"):
+            self.results()
+        b.choose_pin(anode)
+        b.choose_pin(cold)
+        diagnosis = "D1 LED is reversed. Connect A toward + and K toward −."
+        self.assertEqual(app.notice, diagnosis)
+        self.assertEqual(b.incomplete["R1"], f"Board 2 · {diagnosis}")
+        app.start_test()
+        self.assertEqual(app.error, f"Board 2 · {diagnosis}")
+        self.assertFalse(b.nets.power_led_on("D1"))
+
+        b.layout.set_feed("S1", Feed(voltage=1.5))
+        with self.assertRaisesRegex(ValueError, "complete rail-to-return branch"):
+            self.results()
+        b.layout.set_feed("S1", Feed())
+        self.jump(hot, cold)
+        with self.assertRaisesRegex(ValueError, "Power is shorted to return"):
+            self.results()
+
+        for a, z in ((hot, cold), (r2, cathode), (anode, cold)):
+            b.layout.wires.remove(normalized_wire(a, z))
+        self.jump(r2, anode)
+        self.jump(cathode, cold)
+        case = self.results()[0]
+        self.assertTrue(b.nets.power_led_on("D1"))
+        self.assertAlmostEqual(case.components[0].active_ma, (5 - 1.9) / 330 * 1000)
+
     def test_sources_rails_rotation_and_legacy_save(self):
         """Preserve migrated supply leads, extended boards and rotated parts on save."""
         app = self.app

@@ -555,7 +555,7 @@ class Nets(Connections):
         chips = {ref: LOGIC[art_of(s)]["gate"] for ref, s in board.items() if art_of(s) in LOGIC}
         self.logic_outputs = resolve_logic(self, chips)
         self.drives.update(self.logic_outputs)
-        self.branches, self.series_parts = resolve_branches(board, self)
+        self.branches, self.series_parts, self.reversed_led_for = resolve_branches(board, self)
         self.off = {ref for branch in self.branches if branch.off for ref in branch.members}
         self.powered.update(self.series_parts)
 
@@ -573,6 +573,11 @@ class Nets(Connections):
         tag = f"{ref} {board[ref].label}"
         if ref in self.input_errors:
             return f"{tag}: {self.input_errors[ref]}"
+        if led := self.reversed_led_for.get(ref):
+            positions = board.wiring.positions
+            page = positions[led][0]
+            board_name = f"Board {page + 1} · " if page != positions[ref][0] else ""
+            return f"{board_name}{led} LED is reversed. Connect A toward + and K toward −."
         if self.ground not in self.nets(ref, "ground") and art_of(board[ref]) not in DISCRETE:
             return f"{tag} needs GND connected to supply −."
         if art_of(board[ref]) in LEDS:
