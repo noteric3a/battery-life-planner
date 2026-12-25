@@ -2031,6 +2031,28 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(g.motion.started, g.time)
         self.assertEqual(g.tips, tips)
 
+    def test_redo_preserves_probes_parked_by_an_unplaced_swap(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_F2)
+        self.click((800, 109))
+        before = g.snapshot(), tuple(g.tips)
+        self.click(card("r680").center)
+        self.use(board.block(2).center)
+        after = g.snapshot(), g.path.read_bytes()
+        self.assertEqual(g.manual_reading, "1.63 V")
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), tuple(g.tips)), before)
+        self.click(card("r1000").center)
+        self.assertIsNone(g.tips)
+        self.assertEqual((g.pending, tuple(g.parked_probes)), ("r1000", before[1]))
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), g.path.read_bytes()), after)
+        self.assertIsNone(g.pending)
+        self.assertIsNone(g.parked_probes)
+        self.assertEqual((tuple(g.tips or ()), g.manual_reading), (before[1], "1.63 V"))
+
     def test_switch_cancels_on_right_press_and_reverses_without_a_jump(self):
         self.begin(3)
         g = self.g
