@@ -1312,14 +1312,15 @@ class Workbench:
             c.screen.blit(shade, (0, 0))
         if self.dialogs.panel:
             panel = self.dialogs.panel
-            if panel.board_cover is not None:
-                self.board_input_covers = (panel.board_cover,)
+            self.board_input_covers = panel.board_covers
             panel.draw(c)
         else:
             self.manager.draw_ui(c.screen)
             if self.dialogs.open:
+                browser = self.dialogs.window
+                self.board_input_covers = (browser.rect.copy(),)
                 c.targets.clear()
-                self.dialogs.window.draw_keys(c)
+                browser.draw_keys(c)
         if not self.dialogs.open and not self.edits.menu and self.view != "characters":
             preferences.draw(self)
         c.draw_feedback()

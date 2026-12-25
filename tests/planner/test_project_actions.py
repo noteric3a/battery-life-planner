@@ -4,9 +4,10 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-from battery_quest.common.wiring import hole, strip
+from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.planner.breadboard import read_board
 from battery_quest.workbench.dialogs import CURRENT_FIELDS
+from battery_quest.workbench.setup_art import IMPORT, action_rect
 from tests.planner.test_planner_window import PlannerWindowFixture, pg, window
 
 
@@ -88,6 +89,88 @@ class ProjectActions(PlannerWindowFixture):
         self.assertEqual(len(a.edits.past), depth + 1)
         self.key(pg.K_z, pg.KMOD_CTRL)
         self.assertEqual((a.design(), self.view()), (original, before))
+
+    def test_cancelled_import_preview_covers_mouse_and_aimed_wire_until_redraw(self):
+        a = self.app
+        start, aimed = hole(0, 8, 4), hole(0, 14, 4)
+        self.click(self.point(start))
+        self.move(self.point(aimed))
+        self.key(pg.K_w)
+        before = deepcopy(a.design()), len(a.edits.past)
+        self.assertEqual((a.bench.pending, a.bench.cursor.target), (start, aimed))
+        self.assertTrue(IMPORT.collidepoint(self.point(aimed)))
+        self.drop(self.document())
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        self.assertIsNone(a.dialogs.panel)
+        self.send(pg.KEYDOWN, key=pg.K_KP_ENTER, mod=0)
+        self.assertEqual((a.bench.pending, a.bench.cursor.target), (start, aimed))
+        for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.send(event, pos=self.point(aimed), button=1)
+        self.assertEqual((a.design(), len(a.edits.past)), before)
+
+        self.draw(.025)
+        self.key(pg.K_KP_ENTER)
+        self.assertIn(normalized_wire(start, aimed), a.bench.layout.wires)
+        self.assertEqual(len(a.edits.past), before[1] + 1)
+
+    def test_accepted_import_preview_ignores_two_covered_sockets_until_redraw(self):
+        a = self.app
+        self.zoom_in()
+        old, view, depth = deepcopy(a.design()), self.view(), len(a.edits.past)
+        self.drop(self.document(("330 Ω resistor",)))
+        accept = action_rect("import", "danger").center
+        for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.send(event, pos=accept, button=1)
+        self.assertIsNone(a.dialogs.panel)
+        self.assertEqual(set(a.board), {"U1"})
+        wires = a.bench.layout.wires.copy()
+        contacts = hole(0, 0, 8), hole(0, 3, 8)
+        for h in contacts:
+            point = self.point(h)
+            self.assertTrue(IMPORT.collidepoint(point))
+            for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.send(event, pos=point, button=1)
+        self.assertEqual((a.bench.layout.wires, a.bench.pending, len(a.edits.past)), (wires, None, depth + 1))
+
+        self.draw(.025)
+        for h in contacts:
+            self.click(self.point(h))
+        self.assertEqual(a.bench.layout.wires, wires | {normalized_wire(*contacts)})
+        self.assertEqual(len(a.edits.past), depth + 2)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.assertEqual(a.bench.layout.wires, wires)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.assertEqual((a.design(), self.view(), len(a.edits.past)), (old, view, depth))
+
+    def test_cancelled_import_keeps_the_painted_shadow_over_a_contact(self):
+        a = self.app
+        start, target = hole(0, 8, 4), hole(0, 20, 6)
+        self.click(window.ZOOM_IN.center)
+        x, _ = self.point(target)
+        grip = (660, 350)
+        distance = IMPORT.right + 2 - x
+        self.send(pg.MOUSEBUTTONDOWN, pos=grip, button=2)
+        release = (grip[0] + distance, grip[1])
+        self.send(pg.MOUSEMOTION, pos=release, rel=(distance, 0), buttons=(0, 1, 0))
+        self.send(pg.MOUSEBUTTONUP, pos=release, button=2)
+        self.draw()
+        point = self.point(target)
+        self.assertFalse(IMPORT.collidepoint(point))
+        self.assertTrue(IMPORT.move(5, 6).collidepoint(point))
+        self.click(self.point(start))
+        self.assertEqual(a.bench.pending, start)
+        before = deepcopy(a.design()), len(a.edits.past)
+        self.drop(self.document())
+        self.send(pg.KEYDOWN, key=pg.K_RETURN, mod=0)
+        self.assertFalse(a.dialogs.open)
+        for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.send(event, pos=point, button=1)
+        self.assertEqual((a.design(), len(a.edits.past)), before)
+        self.assertEqual(a.bench.pending, start)
+
+        self.draw(.025)
+        self.click(point)
+        self.assertIn(normalized_wire(start, target), a.bench.layout.wires)
 
     def test_rejected_import_and_cancelled_review_keep_armed_wire_and_history(self):
         a = self.app
@@ -186,6 +269,72 @@ class ProjectActions(PlannerWindowFixture):
         self.assertIs(b, a.bench)
         self.assertFalse(a.dialogs.open)
         self.assertEqual(b.camera.zoom, 3.5)
+
+    def test_file_picker_can_confirm_an_import_only_after_its_preview_paints(self):
+        a = self.app
+        self.zoom_in()
+        before = deepcopy(a.design()), self.view(), len(a.edits.past)
+        a.dialogs.folder = a.output_dir
+        incoming = self.document(("330 Ω resistor",))
+        self.key(pg.K_o, pg.KMOD_CTRL)
+        picker = a.dialogs.window
+        row = picker.file_selection_list.item_list[0]["button_element"]
+        self.click(row.get_abs_rect().center)
+        self.pump()
+        self.assertEqual(picker.current_file_path, incoming)
+        self.assertTrue(picker.ok_button.is_enabled)
+
+        self.send(pg.KEYDOWN, key=pg.K_KP_ENTER, mod=0)
+        preview = a.dialogs.panel
+        self.assertEqual(preview.kind, "import")
+        accept = action_rect("import", "danger").center
+        for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.send(event, pos=accept, button=1)
+        self.assertIs(a.dialogs.panel, preview)
+        for key in (pg.K_RIGHT, pg.K_KP_ENTER):
+            self.send(pg.KEYDOWN, key=key, mod=0)
+        a.dialogs.confirm_action()
+        self.assertIs(a.dialogs.panel, preview)
+        self.assertEqual(preview.focus.role, "cancel")
+        self.assertEqual((a.design(), self.view(), len(a.edits.past)), before)
+
+        self.draw(.025)
+        self.click(accept)
+        self.assertIsNone(a.dialogs.panel)
+        self.assertEqual(set(a.board), {"U1"})
+        self.assertEqual(len(a.edits.past), before[2] + 1)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.assertEqual((a.design(), self.view(), len(a.edits.past)), before)
+
+    def test_cancelling_picker_or_unpainted_preview_keeps_the_painted_picker_cover(self):
+        a = self.app
+        start, behind = hole(0, 8, 4), hole(0, 14, 4)
+        self.click(self.point(start))
+        before = deepcopy(a.design()), len(a.edits.past)
+        a.dialogs.folder = a.output_dir
+        self.document()
+        point = self.point(behind)
+        for preview in (False, True):
+            with self.subTest(preview=preview):
+                self.key(pg.K_o, pg.KMOD_CTRL)
+                picker = a.dialogs.window
+                self.assertTrue(picker.rect.collidepoint(point))
+                if preview:
+                    row = picker.file_selection_list.item_list[0]["button_element"]
+                    self.click(row.get_abs_rect().center)
+                    self.pump()
+                    self.send(pg.KEYDOWN, key=pg.K_KP_ENTER, mod=0)
+                    self.assertEqual(a.dialogs.panel.kind, "import")
+                self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+                self.assertFalse(a.dialogs.open)
+                for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                    self.send(event, pos=point, button=1)
+                self.assertEqual((a.design(), len(a.edits.past), a.bench.pending), (*before, start))
+                self.draw(.025)
+
+        self.click(point)
+        self.assertIn(normalized_wire(start, behind), a.bench.layout.wires)
+        self.assertEqual(len(a.edits.past), before[1] + 1)
 
     def test_picker_and_drop_both_preview_a_mixed_case_extension(self):
         a = self.app

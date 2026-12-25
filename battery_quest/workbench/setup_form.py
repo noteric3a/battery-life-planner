@@ -44,13 +44,14 @@ class SetupForm:
         self.profile = None
         self.original_profile = None
         self.import_preview = None
-        self.board_cover = None
+        self.board_covers = ()
         self.parent = None
         self.discard_prompt = False
         self.issue, self.invalid, self.changed = "", None, None
         self.rejected = self.edited = -1
         self.pointer = (-1, -1)
         self.active = True
+        self.painted = False
         self.suspended = False
         self.dismiss = self.kill
         self.start = app.canvas.animation_time
@@ -247,6 +248,10 @@ class SetupForm:
                 self.select(self.focus, by_mouse=True)
         elif self.suspended:
             return
+        elif self.import_preview and not self.painted:
+            # Keys and clicks queued on the file picker must not select an unseen import action.
+            if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                self.key(event)
         elif self.picker:
             self.picker.event(event)
         elif event.type == gui.UI_BUTTON_PRESSED and element in self.actions:
@@ -286,3 +291,4 @@ class SetupForm:
             c.targets.clear()
             self.picker.draw(c)
         c.pointer_override, c.board_buttons = pointer, buttons
+        self.painted = True

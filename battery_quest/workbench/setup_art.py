@@ -18,6 +18,7 @@ BOX = pg.Rect(205, 98, 870, 588)
 CARD = pg.Rect(759, 173, 290, 362)
 SHORT = pg.Rect(271, 209, 738, 366)
 IMPORT = pg.Rect(226, 133, 828, 518)
+SHADOW_OFFSET = (5, 6)
 ICONS = {"battery": "battery", "feed": "bolt", "resistor": "tools", "load": "parts",
          "help": "book", "confirm": "hint", "import": "parts", "leave": "save"}
 
@@ -273,7 +274,7 @@ def draw(form, c):
     panel = IMPORT if form.import_preview else SHORT if short else BOX
     accent = GOLD if form.kind in ("confirm", "import") else MINT
     opening = c.menu.panel(c, ("setup", form.kind), panel, accent, (4, 13, 27, 176))
-    c.box(panel.move(5, 6), "#041324")
+    c.box(panel.move(SHADOW_OFFSET), "#041324")
     c.box(panel, PANEL, LINE)
     c.box((panel.x + 1, panel.y + 1, panel.w - 2, 61), TILE)
     c.box((panel.x, panel.y, panel.w, 4), accent)
