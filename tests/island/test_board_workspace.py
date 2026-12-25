@@ -1441,6 +1441,47 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.circuit.error and g.is_lit("L1"))
         self.assertNotIn("lit on B", visible())
 
+    def test_wide_check_reports_the_actual_lamp_only_after_the_trace_finishes(self):
+        area = pg.Rect(40, 737, 861, 38)
+        g = self.g
+        for reduced in (False, True):
+            with self.subTest(reduced=reduced):
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = reduced
+                if self.ui.panels:
+                    self.key(pg.K_F2)
+                self.begin(14, True)
+                self.key(pg.K_1)
+                for trial, status in enumerate(("ON", "OFF"), 1):
+                    if trial == 2:
+                        self.key(pg.K_3)
+                    with patch.object(board_text, "show", wraps=board_text.show) as draw:
+                        self.key(pg.K_RETURN, delay=.06)
+                    self.assertEqual(g.mode, "flow")
+                    early = [call.args[2] for call in draw.call_args_list if pg.Rect(call.args[1]) == area]
+                    if reduced:
+                        self.assertEqual(early, [f"Signpost L {status} (Board 1)"])
+                    else:
+                        self.assertEqual(early, [])
+                        with patch.object(board_text, "show", wraps=board_text.show) as draw:
+                            self.frame(g.flow_duration)
+                        result = [call.args[2] for call in draw.call_args_list if pg.Rect(call.args[1]) == area]
+                        self.assertEqual(result, [f"Signpost L {status} (Board 1)"])
+                    self.key(pg.K_SPACE)
+                    self.assertEqual((g.mode, g.stage), ("play", trial))
+                for pin in ("O", "L"):
+                    self.use(board.point(g.pins[pin]))
+                self.key(pg.K_DELETE)
+                self.assertTrue(g.circuit.error)
+                with patch.object(board_text, "show", wraps=board_text.show) as draw:
+                    self.key(pg.K_RETURN, delay=.05)
+                    self.assertEqual(g.mode, "flow")
+                    if not reduced:
+                        self.frame(g.flow_duration)
+                self.assertFalse(any(pg.Rect(call.args[1]) == area for call in draw.call_args_list))
+                self.key(pg.K_SPACE)
+                self.assertTrue(g.alert and g.indication)
+                self.assertIn(g.circuit.error, g.message)
+
     def test_flag_match_wide_header_distinguishes_flag_inputs_from_the_output(self):
         self.begin(34, wired=True)
         g = self.g
