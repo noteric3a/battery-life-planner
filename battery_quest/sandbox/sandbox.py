@@ -222,20 +222,23 @@ class Sandbox(BoardEditor):
         self.future.clear()
 
     def history(self, redo=False):
-        """Undo or redo an edit, resetting the view only for whole-board replacements."""
+        """Restore an edit and fit any different board shown by the history."""
         src, dst = (self.future, self.past) if redo else (self.past, self.future)
         if not src:
             self.message = "Nothing to redo." if redo else "Nothing to undo."
             return
+        previous_page = self.page
         state, replacement, saved_tips = src.pop()
         dst.append((self.snapshot(), replacement, self.probe_contacts if replacement else ()))
         probes = self.tips
         self.reset_tools()
         self.restore(state)
+        if replacement or self.page != previous_page:
+            self.view.reset()
+            self.pointer = self.view.pointer()
         if replacement:
             self.last_pair = ()
             self.restore_tips(list(saved_tips) or None)
-            self.view.reset()
             self.c.targets.clear()
             self.message = "Build restored." if not self.empty else "Blank board restored."
         else:
