@@ -237,7 +237,8 @@ class WirePractice:
         if not self.end:
             if self.start:
                 self.mark(c, point(self.start), MINT, 15)
-            if not target or not self.aim and (target == self.start or self.miss):
+            same_strip = target and self.start and strip(target) == strip(self.start)
+            if not self.aim and (not target or same_strip):
                 target = self.other if self.start else R2
             size = 17 if c.reduced_motion else 17 + round(2 * sin(c.animation_time * 6))
             x, y = point(target)
