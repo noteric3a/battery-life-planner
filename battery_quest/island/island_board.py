@@ -600,13 +600,24 @@ def _wire_path(wire, page, layout, traffic):
     return before + path + after
 
 
+@cache
+def wire_badge_face():
+    """Share the numbered disk's visible pixels with its click target."""
+    radius = 12
+    face = pg.Surface((2 * radius, 2 * radius), pg.SRCALPHA)
+    pg.draw.circle(face, INK, (radius, radius), radius)
+    return face
+
+
 def badge_at(game, wire, pos, path=None):
     """Check the same on-screen badge location used to draw the off-page link."""
     if wire[0][1] == wire[1][1]:
         return False
     if path is None:
         path = wire_paths(game.level.modules, game.slots, game.page, game.wires)[wire]
-    return pg.Vector2(pos).distance_squared_to(path[-1]) <= 9**2
+    face = wire_badge_face()
+    bounds = face.get_rect(center=path[-1])
+    return bounds.collidepoint(pos) and bool(face.get_at((pos[0] - bounds.x, pos[1] - bounds.y)).a)
 
 
 def wire_paths(modules, placements, page, wires):
@@ -1461,7 +1472,8 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
                 wire_end_rim(screen, path[-1], other, g.moving_end)
             elif w in highlight or w in (g.selected, g.moving_wire, hovered):
                 pg.draw.circle(screen, FOAM if g.selected and w != g.selected else rim, path[-1], 14)
-            pg.draw.circle(screen, INK, path[-1], 12)
+            face = wire_badge_face()
+            screen.blit(face, face.get_rect(center=path[-1]))
             center(c, str(other[1] + 1), path[-1], 14)
 
 

@@ -165,6 +165,35 @@ class BoardPageChecks(BoardWindowFixture):
         self.assertEqual(self.ui.contacts.target, min(adjacent, key=lambda h: abs(covered[3] - h[3])))
         self.assertEqual(g.manual_reading, "5.00 V")
 
+    def test_numbered_wire_rim_follows_its_board_and_leaves_adjacent_hole_available(self):
+        self.begin(7)
+        g = self.g
+        near, far = g.pins["A"], hole(1, 8, 4)
+        self.use(board.point(near))
+        self.tap(pages.ADD)
+        self.use(board.point(far))
+        wire = normalized_wire(near, far)
+        before = g.snapshot(), len(g.past), g.bits.copy(), g.hints
+
+        for steady in (False, True):
+            with self.subTest(reduced_motion=steady):
+                g.c.reduced_motion = steady
+                tail, center = board.paths(g)[wire][-2:]
+                self.move(self.ui.project(center))
+                self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=3))
+                self.frame(.08)
+                self.assertGreater(g.view.zoom, 1.5)
+                x, y = center
+                dx, dy = (pg.Vector2(center) - tail).normalize() * 10
+                self.use(g.view.screen((x + round(dx), y + round(dy))))
+                self.assertEqual((g.page, g.selected, g.start), (0, wire, None))
+                self.use(board.paths(g)[wire][-1])
+                self.assertEqual((g.page, g.selected, g.start), (1, wire, None))
+                self.use(board.point(far))
+                self.assertEqual((g.page, g.start), (1, far))
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((g.snapshot(), len(g.past), g.bits, g.hints), before)
+
     def test_first_and_last_arrows_give_feedback_without_creating_or_recording_an_edit(self):
         g = self.logic()
         self.tap(pages.ADD)
