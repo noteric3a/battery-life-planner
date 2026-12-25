@@ -253,12 +253,12 @@ class SceneTransition:
                 self.outgoing = c.screen.copy()
                 self.elapsed = 0.0
                 finished_bay = scene == ("map",) and self.scene == ("bay", len(LABS), "win")
-                bay_guide_turn = (
+                bay_bench_turn = (
                     scene[0] == "bay" and self.scene[:2] == scene[:2]
-                    and (scene[2], self.scene[2]) in (("bench", "guide"), ("guide", "bench"))
+                    and (scene[2], self.scene[2]) in (("bench", "guide"), ("guide", "bench"), ("bench", "question"))
                 )
                 opening_bay_question = scene[0] == "bay" and scene[2] == "question"
-                if finished_homecoming or finished_bay or bay_guide_turn or opening_bay_question or screens in (
+                if finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),

@@ -448,6 +448,69 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual((s.settings(), s.history, s.previous, bay.hints), before)
         self.assertNotIn("last_choice", bay.drafts.completed[5])
 
+    def test_scope_inspect_waits_for_the_bench_and_reveals_first_mark_controls(self):
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                bay = self.window_lab(17)
+                app, s = self.app, bay.session
+                app.settings["reduced_motion"] = bay.c.reduced_motion = steady
+                for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RIGHT, pg.K_SPACE, pg.K_RETURN,
+                            pg.K_RETURN, pg.K_2):
+                    self.key(key)
+                self.assertEqual((bay.screen, bay.last_choice), ("question", 1))
+                self.assertEqual(s.history, ["4.00 Vpp  ·  500 Hz"])
+                before = s.settings(), s.history.copy(), s.previous.copy(), s.hints
+                saved_steps = bay.drafts.entries[17]["steps"]
+                app.present(.65)
+
+                def key_pair(key):
+                    for kind in (pg.KEYDOWN, pg.KEYUP):
+                        app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+
+                def click_target(pos):
+                    for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                        app.event(pg.event.Event(kind, pos=pos, button=1))
+
+                click_target((1047, 267))
+                saved = bay.drafts.path.read_bytes()
+                for key in (pg.K_KP_ENTER, pg.K_UP, pg.K_m, pg.K_ESCAPE):
+                    key_pair(key)
+                    self.assertEqual((self.game.mode, bay.screen, bay.last_choice), ("bay", "bench", 1))
+                    self.assertIsNone(bay.scope_anchor)
+                    self.assertIsNone(bay.scope_cursor)
+                    self.assertEqual(bay.drafts.path.read_bytes(), saved)
+
+                target = PEAK_BUTTONS[0]
+                unshaded = []
+                draw = app.draw
+
+                def draw_bench():
+                    draw()
+                    unshaded.append(bay.c.screen.subsurface(target).copy())
+
+                with patch.object(app, "draw", side_effect=draw_bench):
+                    app.present(.018)
+                expected, = unshaded
+                outgoing = app.transition.outgoing
+                if steady:
+                    self.assertIsNone(outgoing)
+                else:
+                    self.assertEqual(outgoing.get_alpha(), 64)
+                    expected.blit(outgoing, (0, 0), target)
+                self.assertEqual(pg.image.tobytes(bay.c.screen.subsurface(target), "RGB"),
+                                 pg.image.tobytes(expected, "RGB"))
+                click_target(app.workspace.project(target.center))
+                high = scope_marks(bay.displayed.read(), bay.displayed.scale)[0]
+                self.assertEqual(bay.scope_cursor, high.pos)
+                self.key(pg.K_m)
+                self.assertEqual(bay.scope_anchor, high)
+                self.key(pg.K_RETURN)
+                self.assertEqual((bay.screen, bay.last_choice), ("question", 1))
+                self.key(pg.K_KP1)
+                self.assertEqual((bay.screen, bay.best[17]), ("win", 3))
+                self.assertEqual((s.settings(), s.history, s.previous, s.hints), before)
+                self.assertEqual(bay.drafts.completed[17]["steps"], saved_steps)
+
     def test_a_missed_answer_and_clue_survive_inspect_and_resume_until_a_win(self):
         bay = self.start_lab(5)
         for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_RETURN,
