@@ -16,6 +16,7 @@ from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_meter import readout
 from battery_quest.island.island_monitor import FLIGHT
 from battery_quest.island.island_parts import icon_state
+from battery_quest.island.island_table import table_layout
 from battery_quest.sandbox.sandbox import EXAMPLES
 from battery_quest.sandbox.sandbox_library import button_rect, card
 from battery_quest.workbench import board_workspace as ui
@@ -145,6 +146,44 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(g.mode, "flow")
         self.frame(8)
         self.assertEqual((g.mode, g.stage), ("play", 1))
+
+    def test_live_table_cannot_tick_while_a_jumper_is_held(self):
+        self.begin(41, wired=True)
+        g = self.g
+        self.key(pg.K_F2)
+        reference = (1094, 604)
+        top, _, _ = table_layout(len(g.circuit.rows))
+        clock = (671, top + 35)
+        self.use(reference)
+        idle_tick, = [action for rect, action in g.c.targets if rect.collidepoint(clock)]
+        self.click(clock)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+        self.key(pg.K_ESCAPE)
+
+        occupied = set(g.pins.values()) | {h for wire in g.wires for h in wire}
+        loose = next(h for col in range(12, 28)
+                     if (h := hole(0, col, 9)) not in occupied and board.target_at(g, board.point(h))[0] == h)
+        self.use(board.point(loose))
+        snapshot = g.snapshot(), g.past.copy(), g.future.copy(), g.bits.copy(), g.stage
+        self.use(reference)
+        self.assertEqual((g.mode, g.start), ("table", loose))
+        self.key(pg.K_SPACE, delay=.04)
+        self.frame(1)
+        self.assertEqual(g.tested_cases, len(g.circuit.rows))
+        with patch.object(g.c, "button", wraps=g.c.button) as buttons:
+            self.frame()
+        caption, = [call.args[1] for call in buttons.call_args_list if pg.Rect(call.args[0]).collidepoint(clock)]
+        self.assertEqual(caption, "Paused")
+        self.click(clock)
+        self.assertIsNotNone(g.edit_tick_at)
+        idle_tick()
+        self.assertEqual((g.snapshot(), g.past, g.future, g.bits, g.stage), snapshot)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.mode, g.start), ("play", loose))
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.start)
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (2, 0))
 
     def test_applying_a_logic_reference_row_cannot_run_before_the_board_draws(self):
         self.g.open_logic_board()

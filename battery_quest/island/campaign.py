@@ -1418,9 +1418,9 @@ class Campaign(BoardEditor):
 
     @property
     def editing_clock_board(self):
-        """The clock must not clear an unfinished wire, probe, selection or part."""
-        return self.mode == "play" and (
-            not self.can_preview_board or self.start is not None or self.tips is not None or self.view.space
+        """Keep the real clock paused while an edit is held on either live view."""
+        return self.mode in ("play", "table") and (
+            not can_locate(self) or self.drag is not None or self.view.pan_button is not None or self.view.space
         )
 
     def explain_clock_pause(self):
@@ -1431,7 +1431,7 @@ class Campaign(BoardEditor):
     @property
     def clock_instruction(self):
         """Explain how to get back to the clock without destroying the pending edit."""
-        if self.edit_tick_at is None or not self.editing_clock_board:
+        if not self.editing_clock_board or (self.edit_tick_at is None and self.mode != "table"):
             return ""
         if self.view.pan_button or self.view.space:
             return "Stop panning to use Tick."
