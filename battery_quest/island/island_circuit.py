@@ -1071,13 +1071,12 @@ class Circuit:
                     contact = suspects[0]
                     lead = self.strip_lead(contact)
                     driver = self.signal_source(self.nodes[contact])
-                    # Removing a gate output's only wire could leave that gate bypassed.
-                    if (lead and driver in ("+", "-", *self.lesson.inputs.split()) and not driver.startswith("Q")
-                            and strip(lead.fixed) == strip(self.pins[driver])
+                    # A single named button keeps the instruction aligned with the Move label.
+                    if (lead and driver in self.lesson.inputs.split() and not driver.startswith("Q")
+                            and [p for p, h in self.pins.items() if strip(h) == strip(lead.fixed)] == [driver]
                             and self.input_repairs((self.nodes[button],)) == suspects):
-                        source = {"+": "red +", "-": "blue −"}.get(driver, driver)
                         return contact, (
-                            f"Button {button} is unused. Keep {contact} wired. Move its {source} end to {button}."
+                            f"Button {button} is unused. Keep {contact} wired. Move its {driver} end to {button}."
                         )
                 return button, f"Button {button} is unused. Reroute the input wiring to use {button}. Keep outputs separate."
             return button, f"Button {button} is unused. Connect it to a gate input."

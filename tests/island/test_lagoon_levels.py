@@ -114,12 +114,19 @@ class LagoonChecks(unittest.TestCase):
         self.assertTrue(all(row.passed for row in repaired.rows))
 
         _, page, column, row = pins["G2a"]
-        shared = {**pins, "G1b": hole(page, column, row + 1)}
+        shared_input = {**pins, "G1b": hole(page, column, row + 1)}
+        _, page, column, row = pins["B"]
+        shared_source = {**pins, "G1b": hole(page, column, row + 1)}
+        source_plan = plan.replace("B O2 G1b G2a", "B O2, G1b G2a")
         junction = hole(1, 2, 0)
         routed = wires - {wrong} | {
             normalized_wire(pins["B"], junction), normalized_wire(junction, pins["G2a"]),
         }
-        for candidate in (Circuit(level, shared, build(shared, plan)), Circuit(level, pins, routed)):
+        for candidate in (
+            Circuit(level, shared_input, build(shared_input, plan)),
+            Circuit(level, shared_source, build(shared_source, source_plan)),
+            Circuit(level, pins, routed),
+        ):
             self.assertEqual(candidate.suspect_inputs, ["G2a"])
             feedback = candidate.failed_cases["101"]
             self.assertEqual(feedback.pin, "C")
