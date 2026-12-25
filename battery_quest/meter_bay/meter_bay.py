@@ -704,6 +704,9 @@ class MeterBay:
             self.aim.clear()
             self.game.pointer = (-1, -1)
             return
+        if event.type == pg.MOUSEMOTION and self.screen == "bench" and self.game.drawn_mode != "bay":
+            # The guide can still be visible, with no matching bench projection yet.
+            return
         if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
             self.game.pointer = event.pos
             if self.screen == "bench" and BOARD.collidepoint(event.pos):
