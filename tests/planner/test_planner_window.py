@@ -24,7 +24,7 @@ from battery_quest.workbench.chip_view import signals
 from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.pin_map import BACK as PIN_BACK, SOCKETS, SPARE, keys as pin_boxes, shared_strip
 from battery_quest.workbench.supply_controls import FIND, LABELS as RAIL_LABELS
-from battery_quest.workbench.runtime_controls import PLOT_RECT, POINT, TEST_SECONDS, reading_label
+from battery_quest.workbench.runtime_controls import BACK as RUNTIME_BACK, PLOT_RECT, POINT, TEST_SECONDS, reading_label
 from battery_quest.workbench.setup_art import SHORT, action_rect
 from battery_quest.workbench.tutorial import CARD, CONTACTS, GUIDED, LIST, STEPS
 from battery_quest.workbench.wire_cursor import stops
@@ -355,6 +355,89 @@ class PlannerWindowChecks(PlannerWindowFixture):
                 self.assertEqual(visible, pg.image.tobytes(expected, "RGB"), destination)
                 self.draw(.029)
             self.draw(.43)
+
+    def test_runtime_return_waits_for_the_board_before_wiring_or_adding_a_board(self):
+        app = self.app
+        start, finish = hole(0, 0, 9), hole(0, 5, 9)
+        for mouse_back in (False, True):
+            with self.subTest(mouse_back=mouse_back):
+                app.pico_example()
+                original = deepcopy(app.design())
+                part = app.board["P1"]
+                app.update_part("P1", part.label, replace(part.profile, duty=.6))
+                self.draw()
+                b = app.bench
+                before, depth = deepcopy(app.design()), len(app.edits.past)
+                self.key(pg.K_t, dt=.5)
+                self.key(pg.K_SPACE)
+                self.assertEqual((app.view, app.paused), ("graph", True))
+                if mouse_back:
+                    self.send(pg.MOUSEBUTTONDOWN, pos=RUNTIME_BACK.center, button=1)
+                    self.send(pg.MOUSEBUTTONUP, pos=RUNTIME_BACK.center, button=1)
+                else:
+                    self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+                self.assertEqual(app.view, "editor")
+                for h in (start, finish):
+                    point = self.point(h)
+                    self.assertTrue(PLOT_RECT.collidepoint(point))
+                    self.move(point)
+                    self.send(pg.MOUSEBUTTONDOWN, pos=point, button=1)
+                    self.send(pg.MOUSEBUTTONUP, pos=point, button=1)
+                self.assertEqual((app.design(), len(app.edits.past), b.pending), (before, depth, None))
+                self.send(pg.KEYDOWN, key=pg.K_EQUALS, mod=0)
+                self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+
+                modifier = pg.KMOD_GUI if mouse_back else pg.KMOD_CTRL
+                self.send(pg.KEYDOWN, key=pg.K_z, mod=modifier)
+                self.assertEqual((app.design(), len(app.edits.past)), (original, depth - 1))
+                redo_key, redo_mod = (pg.K_y, modifier) if mouse_back else (pg.K_z, modifier | pg.KMOD_SHIFT)
+                self.send(pg.KEYDOWN, key=redo_key, mod=redo_mod)
+                self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+                b = app.bench
+                self.draw(.025)
+                self.click(self.point(start))
+                self.assertEqual(b.pending, start)
+                self.click(self.point(finish))
+                self.assertIn(normalized_wire(start, finish), b.layout.wires)
+                self.assertEqual(len(app.edits.past), depth + 1)
+                self.key(pg.K_z, pg.KMOD_CTRL)
+                self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+
+    def test_runtime_return_ignores_delete_paste_and_file_drop_until_the_board_draws(self):
+        app = self.app
+        incoming = app.output_dir / "incoming.xml"
+        incoming.write_text('<export><components><comp ref="R8"><value>330 Ω resistor</value>'
+                            '</comp></components></export>', encoding="utf8")
+        for kind, args, refs in (
+            (pg.KEYDOWN, {"key": pg.K_BACKSPACE, "mod": pg.KMOD_CTRL}, {"P2"}),
+            (pg.KEYDOWN, {"key": pg.K_v, "mod": pg.KMOD_CTRL}, {"P1", "P2", "P3"}),
+            (pg.DROPFILE, {"file": str(incoming)}, {"P1", "P2"}),
+        ):
+            with self.subTest(kind=kind, args=args):
+                app.pico_example()
+                self.draw()
+                self.key(pg.K_c, pg.KMOD_CTRL)
+                self.assertIsNotNone(app.edits.clipboard)
+                before, depth = deepcopy(app.design()), len(app.edits.past)
+                self.key(pg.K_t, dt=.5)
+                self.key(pg.K_SPACE)
+                self.assertEqual((app.view, app.paused), ("graph", True))
+                self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+                self.assertEqual(app.view, "editor")
+                self.send(kind, **args)
+                self.assertEqual((app.design(), len(app.edits.past), app.dialogs.open), (before, depth, False))
+
+                self.draw(.025)
+                self.send(kind, **args)
+                self.assertEqual(set(app.board), refs)
+                if kind == pg.DROPFILE:
+                    self.assertEqual(app.dialogs.panel.kind, "import")
+                    self.key(pg.K_ESCAPE)
+                    self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+                else:
+                    self.assertEqual(len(app.edits.past), depth + 1)
+                    self.key(pg.K_z, pg.KMOD_CTRL)
+                    self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
 
     def test_runtime_inspection_reaches_exact_goal_and_both_cutoffs_without_seeking(self):
         self.start_chart()
