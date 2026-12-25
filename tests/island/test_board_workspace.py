@@ -6,7 +6,7 @@ from unittest.mock import patch
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import hole, normalized_wire, strip
-from battery_quest.island import board_pages
+from battery_quest.island import board_pages, switch_control
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
@@ -2123,6 +2123,36 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIsNone(g.pending)
         self.assertIsNone(g.parked_probes)
         self.assertEqual((tuple(g.tips or ()), g.manual_reading), (before[1], "1.63 V"))
+
+    def test_find_switch_is_available_while_the_drawbridge_switch_is_on_another_board(self):
+        self.begin(3, wired=True)
+        g = self.g
+        self.key(pg.K_1)
+        self.click(ui.PRIMARY.center, delay=.04)
+        self.frame(8)
+        self.assertEqual((g.switch_open, g.stage), (True, 1))
+        self.use(board_pages.ADD.center)
+        self.assertEqual(g.page, 1)
+        self.assertIn("Choose Find switch", g.trial[1])
+        before = g.wires.copy(), g.slots.copy(), g.hints, len(g.past)
+        find = self.ui.project(switch_control.FIND_SWITCH.center)
+        toggle = self.ui.project(switch_control.BRIDGE.center)
+        self.assertIsNotNone(find)
+        self.assertIsNotNone(toggle)
+        self.assertNotEqual(find, toggle)
+
+        self.click(toggle, delay=.04)
+        self.assertEqual((g.page, g.switch_open, g.stage), (1, False, 1))
+        self.click(toggle, delay=.04)
+        self.assertEqual((g.page, g.switch_open, g.stage), (1, True, 1))
+        self.click(find, delay=.04)
+        self.assertEqual((g.page, g.switch_open, g.stage), (0, True, 1))
+        self.assertTrue(g.switch_visible)
+        self.assertIsNotNone(g.motion.destination)
+        self.assertEqual((g.wires, g.slots, g.hints, len(g.past)), before)
+        self.click(ui.QUICK.center)
+        self.assertFalse(g.switch_open)
+        self.assertTrue(g.is_lit("A"))
 
     def test_switch_cancels_on_right_press_and_reverses_without_a_jump(self):
         self.begin(3)

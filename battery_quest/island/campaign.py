@@ -2519,7 +2519,7 @@ class Campaign(BoardEditor):
                         center(c, f"Switch on B{page}   •   {state}", (1101, 562), 17, MINT)
                         center(c, self.switch_pause or "Drag the switch to move it.", (1101, 597), 15, FOAM)
                     else:
-                        c.button((956, 568, 290, 38), f"Find switch on B{page}", self.find_switch, FOAM, INK)
+                        c.button(switch_control.FIND_SWITCH, f"Find switch on B{page}", self.find_switch, FOAM, INK)
                 else:
                     center(c, "Place the switch on the board.", (1101, 563), 16, FOAM)
             elif self.branch_picture and not self.start and self.moving is None:
@@ -2748,7 +2748,9 @@ class Campaign(BoardEditor):
         page = self.pins["S1"][1]
         if page != self.page:
             self.set_page(page)
-        self.view.reveal_area(self.switch_body.inflate(34, 68))
+        body = self.switch_body
+        self.view.reveal_area(body.inflate(34, 68))
+        self.motion.find(self, body.inflate(16, 16))
 
     def flip_switch(self):
         """Change the live current path for the next circuit check."""
