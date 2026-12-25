@@ -2524,6 +2524,60 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIn(normalized_wire(held, target), g.wires)
         self.assertEqual((g.stage, g.bits, g.hints, len(g.past)), (2, saved[1], 0, saved[-1] + 1))
 
+    def test_sos_trial_names_the_remote_saved_call_without_hiding_recovery(self):
+        g = self.g
+        self.begin(48)
+        lamp = next(i for i, part in enumerate(g.level.modules) if "L" in part.pins)
+        self.use(board.body(g, lamp).center, button=3)
+        self.use(board_pages.ADD.center)
+        self.click(self.ui.controls["parts"].center)
+        self.use(board.card(g, lamp).center)
+        self.use(board.block((1, 17, 2)).center)
+        for wire in build(g.pins, "+ V, - G, A O2, Q0 L O1, O I, B J, E D0, K R2, R1 -", alternate=True):
+            for h in wire:
+                if h[1] != g.page:
+                    self.use((board_pages.NEXT if h[1] > g.page else board_pages.PREVIOUS).center)
+                self.use(board.point(h))
+        self.assertEqual((g.page, g.pins["L"][1]), (0, 1))
+        self.assertFalse(g.circuit.error or g.is_lit("L"))
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+        self.assertIn("SOS lit on B2. Use > [PgDn]", g.trial[1])
+        self.assertIn("Turn both off, then Tick to hold", g.trial[1])
+        before = g.wires.copy(), g.bits.copy(), g.stage, g.past.copy(), g.hints
+        self.use(board_pages.NEXT.center, delay=.016)
+        self.assertTrue(g.is_lit("L"))
+        self.assertNotIn("lit on B", g.trial[1])
+        self.assertEqual((g.wires, g.bits, g.stage, g.past, g.hints), before)
+        self.use(board_pages.PREVIOUS.center)
+
+        self.key(pg.K_2)
+        self.assertTrue(g.is_lit("L"))
+        self.assertNotIn("lit on B", g.trial[1])
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 0))
+        self.assertIn("Restore the call first", g.trial[1])
+        self.assertNotIn("lit on B", g.trial[1])
+        self.key(pg.K_2)
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+        data = next(wire for wire in g.wires if strip(g.pins["D0"]) in map(strip, wire))
+        g.remove(data)
+        self.assertTrue(g.circuit.error and g.is_lit("L"))
+        self.assertNotIn("lit on B", g.trial[1])
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+
+        self.key(pg.K_1)
+        self.assertIn("Tick to keep the SOS lit", g.trial[1])
+        self.key(pg.K_t)
+        self.assertIn("Turn both on, then Tick to clear", g.trial[1])
+        self.key(pg.K_1)
+        self.key(pg.K_2)
+        self.assertIn("B wins. Tick to turn it off", g.trial[1])
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"], g.is_lit("L")), (3, 0, False))
+
     def test_rejected_clock_marks_missing_power_and_stays_still_with_reduced_motion(self):
         self.begin(42, True)
         g = self.g

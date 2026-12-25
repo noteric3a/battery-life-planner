@@ -236,23 +236,40 @@ def changed_combination(g):
     return any(goal != "-" and str(bit) != goal for goal, bit in zip(previous, g.bits.values(), strict=True))
 
 
+SOS_REMOTE_ACTIONS = {
+    (1, 1, 0, 1): "Turn both off, then Tick to hold.",
+    (1, 0, 0, 1): "Tick to keep the SOS lit.",
+    (2, 0, 0, 1): "Turn both on, then Tick to clear.",
+    (2, 1, 1, 0): "B wins. Tick to turn it off.",
+}
+
+
 def remote_aurora_lamp_note(g, pattern):
-    """Find the actual fixture before recording a valid, ready observation."""
-    if (g.number not in (46, 47) or g.mode != "play"
+    """Find the actual fixture when preparing or recording a valid observation."""
+    if (g.number not in (46, 47, 48) or g.mode != "play"
             or g.circuit.error or g.circuit.bare_leds or g.editing_clock_board):
         return
     lamp, pending = g.pins.get("L"), g.next_memory
-    if not lamp or lamp[1] == g.page or not pending or f"{g.bits['A']}{pending['Q0']}" != pattern:
+    if not lamp or lamp[1] == g.page or not pending:
         return
     lit = g.is_lit("L")
+    arrow = "> [PgDn]" if lamp[1] > g.page else "< [PgUp]"
+    location = f"on B{lamp[1] + 1}. Use {arrow} to see it."
+    if g.number == 48:
+        if lit and g.bits["Q0"] == starting_bit(g.number, g.stage):
+            action = SOS_REMOTE_ACTIONS.get((g.stage, g.bits["A"], g.bits["B"], pending["Q0"]))
+            if action:
+                return f"SOS lit {location} {action}"
+        return
+    if f"{g.bits['A']}{pending['Q0']}" != pattern:
+        return
     if g.number == 46 and not lit:
         return
     if g.number == 47 and g.bits["Q0"] != starting_bit(g.number, g.stage):
         return
     name = "Comet" if g.number == 46 else "Sun"
     state = "lit" if lit else "dark"
-    arrow = "> [PgDn]" if lamp[1] > g.page else "< [PgUp]"
-    return f"{name} {state} on B{lamp[1] + 1}. Use {arrow} to see it. Tick saves {pending['Q0']}."
+    return f"{name} {state} {location} Tick saves {pending['Q0']}."
 
 
 def current_trial(g):
