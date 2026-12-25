@@ -2003,6 +2003,39 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.assertEqual(a.design(), before)
         self.assertFalse(a.edits.past)
 
+    def test_a_second_undo_waits_for_the_board_after_undo_closes_smart_join(self):
+        a = self.app
+        b = self.branch_parts()
+        page = b.layout.add_board()
+        b.layout.positions["P3"] = (page, 8, 2)
+        b.refresh()
+        self.draw()
+        unconnected = deepcopy(a.design())
+        for end in (hole(0, 5, 3), hole(0, 6, 3)):
+            self.click(self.point(end))
+        saved = deepcopy(a.design())
+        self.assertNotEqual(saved, unconnected)
+        self.assertEqual(len(a.edits.past), 1)
+        b.zoom(3, b.camera.screen(b.rect("P1").center))
+        self.draw()
+        origin = b.camera.crop.copy()
+        preview = self.preview_series()
+        self.key(pg.K_TAB)
+        self.assertEqual(preview.target, "P3")
+        self.assertNotEqual(b.camera.crop, origin)
+
+        for mod in (pg.KMOD_CTRL, pg.KMOD_GUI):
+            self.send(pg.KEYDOWN, key=pg.K_z, mod=mod, repeat=False)
+            self.send(pg.KEYUP, key=pg.K_z, mod=mod)
+            self.assertIsNone(a.edits.join_mode)
+            self.assertEqual((a.design(), len(a.edits.past), b.camera.crop), (saved, 1, origin))
+
+        self.draw()
+        self.key(pg.K_z, pg.KMOD_GUI)
+        self.assertEqual((a.design(), len(a.edits.past)), (unconnected, 0))
+        self.key(pg.K_y, pg.KMOD_CTRL)
+        self.assertEqual((a.design(), len(a.edits.past)), (saved, 1))
+
     def test_series_branch_mouse_click_transfers_the_return_and_undo_restores_it(self):
         a = self.app
         b = self.branch_parts()

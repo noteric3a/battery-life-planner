@@ -65,6 +65,7 @@ from battery_quest.workbench.bench_view import BenchView
 from battery_quest.workbench.dialogs import Dialogs
 from battery_quest.workbench.editing import Edits
 from battery_quest.workbench.exit_prompt import QuitPrompt
+from battery_quest.workbench.join_preview import undo_key as join_undo_key
 from battery_quest.workbench.part_change import PartChange
 from battery_quest.workbench.part_clipboard import PartGroup
 from battery_quest.workbench.pin_map import PinMap
@@ -152,6 +153,7 @@ class Workbench:
         self.pin_map = PinMap()
         self.board_reference_drawn = None
         self.drawn_hint = None
+        self.drawn_join = None
         self.board_input_covers = ()
         self.library_page = 0
         self.chart = None
@@ -1197,6 +1199,7 @@ class Workbench:
         """Render the active application view and its overlays."""
         c = self.canvas
         self.drawn_hint = None
+        self.drawn_join = None
         self.board_input_covers = ()
         if self.view == "editor" and self.logic_visit is not None:
             self.logic_return_notice()
@@ -1532,6 +1535,12 @@ class Workbench:
         """Dispatch window, dialog and application events to the active view."""
         if not self.running:
             return
+        if self.drawn_join and self.drawn_join.closed_by_undo:
+            if event.type == pg.WINDOWFOCUSLOST:
+                self.drawn_join = None
+            elif join_undo_key(event):
+                # The visible preview already used Undo as Cancel.
+                return
         if (event.type == pg.KEYDOWN and getattr(event, "repeat", False)
                 and event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER, pg.K_F10)):
             return
