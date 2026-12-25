@@ -134,8 +134,10 @@ def digits(c, text, *, right=1174, top=181, scale=1):
         x += 34 * factor
 
 
-def supply_off_status(current_step):
+def supply_off_status(current_step, reading):
     """Keep the ammeter's setup feedback consistent in both display sizes."""
+    if reading and reading.unit == "mA" and reading.fault_tip:
+        return "Open loop"
     if not current_step:
         return "Supply off"
     return {"swap": "Reversed", "power": "Gap ready"}.get(current_step, "Check tips")
@@ -145,7 +147,7 @@ def compact_value(s):
     """Keep the same units, precision and status as the open instrument."""
     reading = s.read()
     if not s.powered and s.mode != "Ω":
-        return s.mode, supply_off_status(s.current_step())
+        return s.mode, supply_off_status(s.current_step(), reading)
     if not reading:
         return s.mode, "Place black" if s.red else "Place red"
     if reading.error or reading.value is None:
@@ -273,7 +275,7 @@ def multimeter(c, mode, reading, select_mode, powered, current_step, t, knob=Non
     c.box((975, 173, 250, 1), "#8eb18d")
     unit = mode
     if not powered and mode != "Ω":
-        center(c, supply_off_status(current_step).upper(), (1075, 205), 19, LCD_INK, True)
+        center(c, supply_off_status(current_step, reading).upper(), (1075, 205), 19, LCD_INK, True)
     elif reading is None:
         digits(c, "---")
     elif reading.error or reading.value is None:

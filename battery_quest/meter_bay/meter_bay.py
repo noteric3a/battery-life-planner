@@ -1147,6 +1147,10 @@ class MeterBay:
             self.motion.recover(c, focus)
         elif focus == SWAP_TIPS and s.scope_reversed and s.checked_pair:
             self.motion.recover(c, focus)
+        elif (s.mode == "mA" and not s.powered and reading and reading.error
+              and s.message.startswith(reading.error)
+              and (focus == CLEAR_TIPS or focus in MOVE_TIP.values())):
+            self.motion.recover(c, focus)
         if focus:
             pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
         self.bench_note = text, color
