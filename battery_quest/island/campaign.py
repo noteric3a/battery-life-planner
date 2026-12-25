@@ -15,6 +15,7 @@ from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_GOALS, capture_note
+from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
 from battery_quest.island.island_art import (
     DEEP,
@@ -518,6 +519,7 @@ class Campaign(BoardEditor):
         self.first_win = i not in self.best
         self.switch_open = False
         self.pier_lit_at = {}
+        self.fixture_flash_at = {}
         count = len(self.level.modules)
         self.slots = [None] * count
         self.wires = {}
@@ -913,6 +915,7 @@ class Campaign(BoardEditor):
             lit = self.circuit.lit if valid and not self.circuit.bare_leds else ()
             start = -1 if restoring else self.time
             self.pier_lit_at = {pin: self.pier_lit_at.get(pin, start) for pin in lit}
+        refresh_fixture_flashes(self, restoring=restoring)
         self.signal_at = self.time
         if self.repair:
             self.repair_note = self.repair.guidance(self.circuit, self.slots)
@@ -1377,6 +1380,7 @@ class Campaign(BoardEditor):
     def inputs_changed(self):
         """Clear feedback from the previous live input setting."""
         self.signal_at = self.time
+        refresh_fixture_flashes(self)
         self.missed_tick = None
         self.blocked_tick_at = None
         self.indication = None
@@ -1472,6 +1476,7 @@ class Campaign(BoardEditor):
         self.bits.update(pending)
         self.tick_at = self.time
         self.signal_at = self.time
+        refresh_fixture_flashes(self)
         self.alert = False
         checked = record_trial(self, previous=old)
         new = self.memory_value(self.bits)

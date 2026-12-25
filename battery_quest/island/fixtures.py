@@ -250,6 +250,28 @@ def capture_frame(age):
     return 1 + int(age / .12) if age is not None and 0 <= age < .72 else 0
 
 
+def flash_state(lamp, row):
+    """A lit signpost can change its arrow while the lamp stays on."""
+    direction = row.levels.get("C") if lamp.fixture == "signpost" and row else None
+    return lamp.pins[0], direction
+
+
+def refresh_fixture_flashes(g, *, restoring=False):
+    """Keep each lit fixture on its own visual clock."""
+    if g.circuit.error:
+        g.fixture_flash_at.clear()
+        return
+    row = g.live
+    reading = row or g.circuit
+    active = (
+        flash_state(lamp, row) for lamp in g.circuit.parts if lamp.fixture in FLASH_ART
+        and lamp.pins[0] in reading.lit and lamp.pins[0] not in reading.unprotected
+    )
+    start = -1 if restoring else g.time
+    prior = {} if restoring else g.fixture_flash_at
+    g.fixture_flash_at = {state: prior.get(state, start) for state in active}
+
+
 def clock_frame(g, lamp):
     """Live lamps react to the input. Clocked lamps wait for their stored bit to rise."""
     if lamp.fixture in PIER_ART:
@@ -266,9 +288,8 @@ def clock_frame(g, lamp):
     if g.c.reduced_motion or g.mode != "play" or g.circuit.short or lamp not in g.circuit.parts:
         return 0
     if lamp.fixture in FLASH_ART:
-        if not g.circuit.error and g.is_lit(lamp.pins[0]):
-            return capture_frame(g.time - g.signal_at)
-        return 0
+        started = g.fixture_flash_at.get(flash_state(lamp, g.live))
+        return capture_frame(g.time - started) if started is not None else 0
     if g.tick_at is None:
         return 0
     frame = capture_frame(g.time - g.tick_at)
