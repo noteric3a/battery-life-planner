@@ -37,6 +37,7 @@ from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.board_workspace import (
     BENCH_HELP, BENCH_HINT, BENCH_LENS, BENCH_LOG, BENCH_VALUE, BIG_BENCH, FIELD_GUIDE, INSTRUMENT, LARGE,
 )
+from battery_quest.workbench.lab_help import hint_rect
 from battery_quest.workbench.probe_lens import connection
 from battery_quest.workbench.scene_transition import SceneTransition
 
@@ -1064,6 +1065,35 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual(bay.aim.target, target)
         self.key(pg.K_RETURN)
         self.assertEqual((s.red, s.black, s.moving), (target, pad("C"), None))
+
+    def test_closed_lab_help_covers_probe_sockets_until_the_board_redraws(self):
+        bay = self.window_lab(2)
+        s, w = bay.session, self.app.workspace
+        self.key(pg.K_F2)
+        self.click(w.project(point(pad("A"))))
+        first = w.project(point(hole(0, 13, 7)))
+        target = hole(0, 14, 10)
+        second = w.project(point(target))
+        before = s.settings(), s.history.copy(), s.hints
+        self.assertEqual((s.red, s.black, s.next_tip), (pad("A"), None, "black"))
+        self.key(pg.K_F4)
+        self.assertEqual(w.drawer, "help")
+        self.assertTrue(w.cover.collidepoint(first))
+        self.assertTrue(hint_rect(w.cover).collidepoint(second))
+
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+        for pos in (first, second):
+            for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.app.event(pg.event.Event(event, pos=pos, button=1))
+        self.assertIsNone(w.drawer)
+        self.assertEqual((s.settings(), s.history, s.hints), before)
+        self.assertEqual(s.next_tip, "black")
+
+        self.app.draw()
+        self.assertIsNone(w.cover)
+        for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.app.event(pg.event.Event(event, pos=second, button=1))
+        self.assertEqual((s.red, s.black, s.hints), (pad("A"), target, before[2]))
 
     def test_free_and_paid_help_keep_the_probe_in_hand(self):
         for wide in (False, True):
