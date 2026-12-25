@@ -57,6 +57,33 @@ class ButtonPowerChecks(BoardWindowFixture):
         self.assertEqual(g.mode, "play")
         self.assertEqual((g.snapshot(), g.hints, len(g.past)), initial)
 
+    def test_empty_redo_preserves_the_power_guide_and_aimed_contacts(self):
+        pin, rail = self.first_signal()
+        g, w = self.g, self.ui
+        initial = g.snapshot(), g.past.copy(), g.hints
+        self.key(pg.K_1)
+        notice = g.input_notice
+        self.assertEqual((notice.contact, notice.rail, g.power_aim), (pin, rail, pin))
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertIs(g.input_notice, notice)
+        self.assertTrue(any(rect == FIND_POWER for rect, _ in g.c.targets))
+        self.key(pg.K_j)
+        self.assertEqual(w.contacts.target, pin)
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertEqual(w.contacts.target, pin)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.start, g.power_aim), (pin, rail))
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.start, g.power_aim), (pin, rail))
+        self.key(pg.K_j)
+        self.assertEqual(w.contacts.target, rail)
+        self.assertEqual((g.snapshot(), g.past, g.hints), initial)
+        self.assertFalse(g.future)
+        self.key(pg.K_RETURN)
+        self.assertIn(normalized_wire(pin, rail), g.wires)
+        self.assertEqual(len(g.past), len(initial[1]) + 1)
+        self.assertIsNone(g.input_message)
+
     def test_find_and_aim_across_guide_then_cancel_and_reconnect_at_full_speed(self):
         pin, rail = self.first_signal()
         g, w = self.g, self.ui

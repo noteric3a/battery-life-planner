@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from battery_quest.common import board_buttons
+from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import board_pages
@@ -1540,6 +1540,41 @@ class BoardWindowChecks(BoardWindowFixture):
         self.click((1110, 642))
         self.assertEqual(g.entry.verb, "Resume")
         self.assertEqual(g.drafts.path.read_bytes(), draft)
+
+    def test_empty_redo_keeps_the_selected_wire_and_shows_why_nothing_changed(self):
+        g = self.g
+        g.begin(3)
+        self.frame()
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.input_message, "Nothing to undo.")
+        self.assertFalse(g.past or g.future)
+
+        self.begin(3, wired=True)
+        wire = normalized_wire(g.pins["S2"], g.pins["A"])
+        for end in wire:
+            self.use(board.point(end))
+        self.click(ui.COLOR.center)
+        self.key(pg.K_6)
+        self.assertEqual(g.wires[wire], "Violet")
+        before = g.snapshot(), g.past.copy(), g.selected
+        self.assertEqual(g.selected, wire)
+
+        for docked in (False, True):
+            with self.subTest(docked=docked):
+                if docked:
+                    self.key(pg.K_F2)
+                    self.use((139, 642))
+                else:
+                    self.key(pg.K_y, mod=pg.KMOD_CTRL)
+                with patch.object(board_text, "show", wraps=board_text.show) as labels:
+                    self.frame(0)
+                self.assertTrue(any(call.args[2] == "Nothing to redo." for call in labels.call_args_list))
+                self.assertEqual((g.snapshot(), g.past, g.selected), before)
+                self.assertFalse(g.future)
+
+        self.use((56, 642))
+        self.assertIsNone(g.input_message)
+        self.assertEqual(g.wires[wire], "Auto")
 
     def test_cross_board_undo_redo_and_color_change_with_a_selected_wire(self):
         self.begin(7)

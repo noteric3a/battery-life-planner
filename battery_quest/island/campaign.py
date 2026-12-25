@@ -944,7 +944,12 @@ class Campaign(BoardEditor):
         """Undo or redo the layout and restore probes that still have valid contacts."""
         src, dst = (self.future, self.past) if redo else (self.past, self.future)
         if not src:
-            self.message = "No more changes in that direction."
+            notice = self.input_notice
+            if notice and (notice.contact or notice.rail or notice.until_input) and self.input_message:
+                return  # Keep the current circuit guidance and any associated contact.
+            action = "redo" if redo else "undo"
+            self.message = f"Nothing to {action}."
+            self.input_notice = InputNotice(self.time, self.message)
             return
         probes = self.tips
         self.reset_tools()
