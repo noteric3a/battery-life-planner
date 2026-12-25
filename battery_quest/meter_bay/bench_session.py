@@ -161,13 +161,17 @@ class Experiment:
         return None
 
     @property
+    def scope_ground_misplaced(self):
+        """The scope needs a grounded black tip before it can read any signal."""
+        return self.mode == "Scope" and self.black is not None and self.net(self.black) != self.net("-")
+
+    @property
     def scope_reversed(self):
         """Recognize when swapping will put the scope's black lead on ground."""
-        if self.mode != "Scope" or not self.red or not self.black:
+        if not self.scope_ground_misplaced or not self.red:
             return False
-        ground, black = self.net("-"), self.net(self.black)
-        return (self.net(self.red) == ground and black != ground
-                and black in {self.net(name) for name in "+" + self.rig.points})
+        return (self.net(self.red) == self.net("-")
+                and self.net(self.black) in {self.net(name) for name in "+" + self.rig.points})
 
     def read(self):
         """Measure the connected tips, returning no reading until both are placed."""
@@ -184,16 +188,14 @@ class Experiment:
                 message = "Current will enter black first, so the reading will be negative. Choose Swap tips for positive current."
                 return Reading(None, "mA", message)
             return Reading(None, "mA", "The meter bridges the gap. Turn power on to read the current.")
-        if self.mode == "Scope" and self.net(self.black) != minus:
-            if self.net(self.black) not in {self.net(p) for p in "+" + rig.points}:
-                return Reading(
-                    None, "V", "Black is on an unused strip. Move black to ground and red to the signal."
-                )
+        if self.scope_ground_misplaced:
             if self.scope_reversed:
                 return Reading(
                     None, "V", "The scope tips are reversed. Choose Swap tips to put black on ground."
                 )
-            return Reading(None, "V", "Clip the scope ground to the − rail or a strip wired to it.")
+            reason = ("Black is on an unused strip." if self.net(self.black) not in {self.net(p) for p in "+" + rig.points}
+                      else "The black scope tip needs a ground connection.")
+            return Reading(None, "V", f"{reason} Choose Move black and touch the − rail or a connected strip.")
         capacitor = None
         if rig.capacitor:
             a, b, farads = rig.capacitor

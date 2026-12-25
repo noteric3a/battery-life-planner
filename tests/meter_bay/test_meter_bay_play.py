@@ -3281,6 +3281,34 @@ class MeterBayPlay(unittest.TestCase):
         self.assertIn("Move red", bay.bench_note[0])
         self.assertTrue(self.highlighted(MOVE_TIP["red"]))
 
+    def test_scope_repairs_the_ground_connection_before_asking_for_the_output(self):
+        """Keep the signal in place and point Tab to the probe that prevents a trace."""
+        for black in (pad("B"), hole(0, 25, 1)):
+            with self.subTest(black=black):
+                bay = self.window_lab(20)
+                s = bay.session
+                self.key(pg.K_4)
+                self.key(pg.K_a)
+                self.click(point(black))
+                self.key(pg.K_RETURN)
+                self.assertFalse(s.logged)
+                self.assertTrue(self.highlighted(MOVE_TIP["black"]))
+                self.assertFalse(self.highlighted(CLEAR_TIPS))
+                self.assertIn("Choose Move black", bay.bench_note[0])
+                self.assertEqual(bay.indication[0], point(black))
+                self.key(pg.K_TAB)
+                self.assertEqual((s.moving, s.red), ("black", pad("A")))
+                self.key(pg.K_c)
+                self.assertEqual((s.red, s.black), (pad("A"), pad("C")))
+                self.assertAlmostEqual(s.read().amplitude, 2)
+                self.assertFalse(s.matches(s.task.pair))
+                self.assertEqual(bay.probe_recovery(), MOVE_TIP["red"])
+                self.assertIn("Move red", bay.bench_note[0])
+                self.click(MOVE_TIP["red"].center)
+                self.key(pg.K_b)
+                self.assertEqual(s.black, pad("C"))
+                self.assertTrue(s.matches("B-"))
+
     def test_scope_ruler_tracks_cycles_and_ignores_flat_or_missing_signals(self):
         """Fit half a cycle, a full period and two full periods with a partial tail."""
         with tempfile.TemporaryDirectory() as directory:
