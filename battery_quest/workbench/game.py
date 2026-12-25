@@ -1449,6 +1449,7 @@ class Workbench:
         if left_press:
             self.dismiss_up = False
             dialog = self.active_dialog()
+            from_map = dialog is None and self.view == "island" and self.campaign.mode == "map"
             if self.dismiss_press:
                 pos, since, exposed, *applied_circuit = self.dismiss_press
                 # A real edit or Undo/Redo after Apply makes this a new click.
@@ -1465,10 +1466,12 @@ class Workbench:
         self.dispatch(event)
         if left_press:
             exposed = self.active_dialog()
-            if dialog != exposed and (dialog or exposed == "preview"):
+            map_to_home = from_map and exposed == "home"
+            if dialog != exposed and (dialog or exposed == "preview" or map_to_home):
                 # Keep a double click on Cancel or Got it from wiring the
                 # newly exposed socket. A new lesson can reuse this position.
                 # A marker or book row can also sit under the next Play button.
+                # The map's Home button overlaps Settings on the launcher.
                 self.dismiss_press = event.pos, self.canvas.animation_time, exposed
                 if dialog == "wire review" and self.campaign.mode == "play":
                     self.dismiss_press += (self.campaign.circuit,)
