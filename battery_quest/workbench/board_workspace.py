@@ -909,6 +909,7 @@ class BoardWorkspace:
 
     def header(self, c, g, sandbox):
         self.fragment(c, (15, 11, 104, 52), (10, 6))
+        local_probe = None
         if sandbox:
             title = "Logic board" if g.empty else "Logic board   •   Unsaved" if g.save_error else "Logic board   •   Autosaved"
             task = "Try a circuit" if g.can_try_example else "Readings"
@@ -925,6 +926,10 @@ class BoardWorkspace:
             elif g.tips is not None or "M" in g.pins:
                 label, _, text = measurement(g)
                 detail = f"{label}   •   {text}   •   {detail}"
+                if g.number == 22 and g.tips and g.has_task_help and not (self.drawer or g.shown_hint):
+                    local_probe = g.meter_instruction().contact
+                    if local_probe and len(g.tips) == 1:
+                        detail = f"Place black at {board.address(local_probe)} (+5 V)."
             elif g.has_task_help and g.trial:
                 detail = g.trial[1]
             if (g.number == 43 and g.mode == "play" and g.has_task_help
@@ -979,7 +984,10 @@ class BoardWorkspace:
         if g.moving_tip is not None and not (sandbox and g.save_error):
             color = ("red", "black")[g.moving_tip]
             last = g.manual_reading if sandbox else measurement(g)[2]
-            detail = f"Place {color} or press Esc to cancel the move."
+            if local_probe and g.moving_tip == 1:
+                detail = f"Black to +5 V at {board.address(local_probe)}."
+            else:
+                detail = f"Place {color} or press Esc to cancel the move."
             if last:
                 detail = f"Last reading   •   {last}   •   {detail}"
         elif g.wire_marker and g.tips is not None:

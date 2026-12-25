@@ -8,7 +8,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.common.wiring import normalized_wire, strip
+from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
@@ -1304,9 +1304,23 @@ class Campaign(BoardEditor):
     def meter_instruction(self):
         """Use the same lab instructions in the visit, footer and zoom controls."""
         cue = meter_cue(self)
+        if cue.pin == "+" and self.page != self.pins["+"][1]:
+            if contact := self.local_supply_probe():
+                return meter_cue(self, local_supply=(contact, f"+5 V at {board.address(contact)}"))
         if cue.pin and not cue.control and not self.view.crop.collidepoint(board.point(self.pins[cue.pin])):
             return MeterCue(f"Choose Fit below the board to bring {cue.pin} into view.", cue.pin, "Fit")
         return cue
+
+    def local_supply_probe(self):
+        """Find a free exposed contact on the real +5 V net of this board."""
+        supply = self.circuit.nodes["+"]
+        for _, _, col, row in board.CONTACTS:
+            h = hole(self.page, col, row)
+            if h in self.tips or self.circuit.net(h) != supply:
+                continue
+            point = board.point(h)
+            if self.view.crop.collidepoint(point) and board.target_at(self, point)[0] == h:
+                return h
 
     def show_hint(self, title, lines):
         """Stop panning and let the guide speak over the current board."""
@@ -2366,7 +2380,7 @@ class Campaign(BoardEditor):
             if self.number in PROBES and not self.circuit.error and not self.shown_hint:
                 cue = self.meter_instruction()
                 if cue.pin:
-                    targets.add(strip(self.pins[cue.pin]))
+                    targets.add(strip(cue.contact or self.pins[cue.pin]))
             draw_checklist(self)
         hover_target = board.target_at(self, self.pointer)
         lamp = board.lamp_at(self)
