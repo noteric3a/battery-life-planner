@@ -1,5 +1,8 @@
 """Use the native directory list and path field with readable game controls."""
 
+from locale import strxfrm
+from pathlib import Path
+
 import pygame as pg
 from pygame_gui.windows import UIFileDialog
 
@@ -34,6 +37,19 @@ class ImportBrowser(UIFileDialog):
             button.set_relative_position((-191, -46))
         if app.canvas.reduced_motion:
             self.file_path_text_line.cursor_blink_delay_after_moving = float("inf")
+
+    def _create_list_of_directories_and_files_on_current_path(self):
+        """List the same KiCad extensions accepted by the import action."""
+        folders, designs = [], []
+        for entry in Path(self.current_directory_path).iterdir():
+            if not entry.is_file():
+                folders.append(entry.name)
+            elif entry.suffix.lower() in self.allowed_suffixes:
+                designs.append(entry.name)
+        self.current_file_list = (
+            [(name, "#directory_list_item") for name in sorted(folders, key=strxfrm)]
+            + [(name, "#file_list_item") for name in sorted(designs, key=strxfrm)]
+        )
 
     def draw_keys(self, c):
         for button, label, picture in self.keys:

@@ -187,6 +187,31 @@ class ProjectActions(PlannerWindowFixture):
         self.assertFalse(a.dialogs.open)
         self.assertEqual(b.camera.zoom, 3.5)
 
+    def test_picker_and_drop_both_preview_a_mixed_case_extension(self):
+        a = self.app
+        b = self.zoom_in()
+        before = deepcopy(a.design()), self.view(), len(a.edits.past)
+        folder = a.output_dir / "designs"
+        folder.mkdir()
+        path = self.document().rename(folder / "Lighthouse.XmL")
+        (folder / "notes.txt").write_text("A non-design file.", encoding="utf8")
+        a.dialogs.folder = folder
+        self.key(pg.K_o, pg.KMOD_CTRL)
+        picker = a.dialogs.window
+        rows = picker.file_selection_list.item_list
+        self.assertEqual([row["text"] for row in rows], [path.name])
+        self.click(rows[0]["button_element"].get_abs_rect().center)
+        self.pump()
+        self.key(pg.K_RETURN)
+        picker_preview = a.dialogs.panel.import_preview
+        self.assertEqual(picker_preview[0], path.name)
+        self.key(pg.K_ESCAPE)
+        self.drop(path)
+        self.assertEqual(a.dialogs.panel.import_preview, picker_preview)
+        self.key(pg.K_ESCAPE)
+        self.assertIs(a.bench, b)
+        self.assertEqual((a.design(), self.view(), len(a.edits.past)), before)
+
     def test_reduced_motion_preview_and_failed_save_stay_still(self):
         a = self.app
         a.canvas.reduced_motion = a.settings["reduced_motion"] = True
