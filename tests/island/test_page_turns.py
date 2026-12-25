@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire
 from battery_quest.island import board_pages, contact_bar
+from battery_quest.island.island_art import SWITCH_KEY
 from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import practice_area
 from battery_quest.island.island_map import VIEWPORT
@@ -230,6 +231,39 @@ class PageTurnChecks(BoardWindowFixture):
         self.frame(.02)
         self.assertEqual(self.app.view, "editor")
         self.assertEqual((g.snapshot(), g.bits, g.best, g.bay.best, g.path.read_bytes()), before)
+
+    def test_drawbridge_return_reveals_the_live_switch_before_using_its_shortcuts(self):
+        self.begin(3)
+        g, turn = self.g, self.app.transition
+        for hints in (1, 2):
+            self.key(pg.K_F4)
+            self.use(ui.HELP_BUTTON.center, delay=.82)
+            self.assertEqual(g.hints, hints)
+            self.assertIsNotNone(g.hint_visit)
+            self.key(pg.K_ESCAPE, delay=.64)
+        self.key(pg.K_F4)
+        self.use(ui.HELP_BUTTON.center)
+        self.assertEqual((g.mode, g.drawn_mode), ("schematic", "schematic"))
+        self.key(pg.K_KP1)
+        self.assertTrue(g.schematic_open)
+        self.assertFalse(g.switch_open)
+        diagram = pg.image.tobytes(g.c.screen.subsurface(SWITCH_KEY), "RGB")
+        before = g.snapshot(), len(g.past), g.stage, g.hints
+
+        self.player.meter_key(pg.K_ESCAPE)
+        self.assertEqual((g.mode, g.drawn_mode), ("play", "schematic"))
+        for key in (pg.K_1, pg.K_KP1):
+            self.player.meter_key(key)
+            self.assertFalse(g.switch_open)
+        self.assertEqual((g.snapshot(), len(g.past), g.stage, g.hints), before)
+
+        self.frame(.018)
+        self.assertEqual((g.drawn_mode, turn.direction, turn.outgoing.get_alpha()), ("play", -1, 64))
+        self.assertNotEqual(pg.image.tobytes(g.c.screen.subsurface(SWITCH_KEY), "RGB"), diagram)
+        self.player.meter_key(pg.K_KP1)
+        self.assertTrue(g.switch_open)
+        self.assertTrue(g.schematic_open)
+        self.assertEqual((len(g.past), g.stage, g.hints), before[1:])
 
     def test_datasheet_return_shows_the_held_clock_jumper_target_before_clicking(self):
         self.begin(49, wired=True)
