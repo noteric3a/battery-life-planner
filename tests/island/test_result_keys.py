@@ -54,6 +54,39 @@ class ResultKeys(BoardWindowFixture):
         self.click(pt)
         self.assertEqual(g.entry.label, "Level 1")
 
+    def test_select_is_immediate_after_a_deliberate_route_change(self):
+        self.app.settings["confirm_entry"] = True
+        select = RESULT_KEYS[pg.K_RETURN].center
+        for pointer, direction in ((False, pg.K_LEFT), (True, pg.K_RIGHT)):
+            with self.subTest(pointer=pointer):
+                g = self.result()
+                self.click(select, .01)
+                skipped = g.victory.skipped_at
+                self.assertTrue(score_visible(g))
+                self.click(RESULT_KEYS[pg.K_UP].center, .01)  # The tutorial has one row.
+                self.assertEqual(g.victory.focus, 2)
+                self.click(select, .01)
+                self.assertEqual(g.mode, "win")
+                self.assertIsNone(g.entry)
+                if pointer:
+                    self.click(RESULT_KEYS[direction].center, .01)
+                else:
+                    self.key(direction, delay=.01)
+                self.key(pg.K_RETURN, delay=.01, repeat=True)
+                self.assertEqual(g.mode, "win")
+                self.assertIsNone(g.entry)
+                self.assertLess(g.c.animation_time - skipped, .25)
+                self.press(select)
+                self.release(select)
+                if direction == pg.K_LEFT:
+                    self.assertIsNotNone(g.entry)
+                    self.assertEqual((g.entry.label, g.entry.verb), ("Tutorial", "Replay"))
+                    self.key(pg.K_ESCAPE)
+                    self.assertIsNone(g.entry)
+                else:
+                    self.assertEqual((g.mode, g.focus), ("map", 1))
+                    self.assertIsNone(g.entry)
+
     def test_single_row_end_feedback_and_esc_are_available_in_both_motion_settings(self):
         for still in (False, True):
             self.app.canvas.reduced_motion = still
