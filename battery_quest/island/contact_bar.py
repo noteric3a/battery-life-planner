@@ -74,11 +74,11 @@ def aimed(g, status, width, action):
         show(g, width, f"{action}   •   {status}", brief=f"{action} • {name} • {detail}")
 
 
-def preview(g, end, advice):
+def preview(g, end, advice, *, prefer_advice=False):
     """Keep warnings readable, even on a cross-board move or a short."""
     buttons(g)
     notice = g.input_message
-    if notice and (not advice or not g.wire_preview_notice):
+    if notice and (not advice or not (prefer_advice or g.wire_preview_notice)):
         show(g, 704, notice, GOLD)
     elif advice:
         show(g, 704, advice.replace("Click to", "Enter to").replace("Click the original end", "Enter on this end"), GOLD)
