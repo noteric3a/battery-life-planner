@@ -1,18 +1,16 @@
 """The Pygame workbench shares one board and one calculation with the headless demo."""
 
 import os
-import textwrap
-import webbrowser
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
-from html import escape
 from math import isfinite
 from pathlib import Path
 
 import pygame as pg
 import pygame_gui as gui
 
+from battery_quest.common import board_text
 from battery_quest.common.console import (
     BG,
     GOLD,
@@ -30,9 +28,11 @@ from battery_quest.common.console import (
     pager,
     palette,
 )
+from battery_quest.common.menu_keys import MenuKeys
 from battery_quest.common.wiring import (
     LOGIC,
     LOWER_MINUS,
+    LOWER_PLUS,
     TOP_MINUS,
     TOP_PLUS,
     Wiring,
@@ -43,6 +43,7 @@ from battery_quest.common.wiring import (
 )
 from battery_quest.island.campaign import Campaign
 from battery_quest.paths import DATA
+from battery_quest.sandbox import sandbox_link
 from battery_quest.planner.battery_packs import pack_name
 from battery_quest.planner.breadboard import (
     BATTERIES,
@@ -59,20 +60,26 @@ from battery_quest.planner.kicad_import import import_board
 from battery_quest.planner.power_model import Supply
 from battery_quest.workbench import launcher, preferences
 from battery_quest.workbench import workbench_ui as ui
-from battery_quest.workbench.artwork import board_art, pin_positions
 from battery_quest.workbench.battery_view import draw_batteries, recommendation_text
-from battery_quest.workbench.bench_view import SHELL, BenchView
+from battery_quest.workbench.bench_view import BenchView
 from battery_quest.workbench.dialogs import Dialogs
 from battery_quest.workbench.editing import Edits
+from battery_quest.workbench.exit_prompt import QuitPrompt
+from battery_quest.workbench.part_change import PartChange
+from battery_quest.workbench.part_clipboard import PartGroup
+from battery_quest.workbench.pin_map import PinMap
 from battery_quest.workbench.power_guide import PowerGuide
+from battery_quest.workbench.runtime_controls import (
+    BACK, LOAD_ORIGIN, PLOT_RECT, TEST_SECONDS, draw_transport, reading_label, runtime_key,
+)
+from battery_quest.workbench.save_status import ProjectResult
 from battery_quest.workbench.scene_transition import SceneTransition
+from battery_quest.workbench.supply_controls import SupplyPanel
 from battery_quest.workbench.tutorial import Guide, xor_leads
 from calculations import watts_to_milliwatts
 
 PINOUTS = BOARDS.keys() | LOGIC.keys()
 
-TEST_SECONDS = 12
-PLOT_RECT = pg.Rect(31, 223, 626, 409)
 PLAYER_FILES = (
     "signal-island.json", "signal-drafts.json", "signal-arrivals.json",
     "meter-bay.json", "meter-drafts.json", "sandbox.json", "sandbox-recent.json",
@@ -89,30 +96,49 @@ class Workbench:
         self.settings_path = output_dir / "settings.json"
         self.settings = preferences.read_settings(self.settings_path)
         self.settings_open = False
+        self.settings_scene = None
+        self.settings_pointer = None
+        self.setting_index = 0
         self.settings_error = ""
         self.canvas.reduced_motion = self.settings["reduced_motion"]
         self.manager = gui.UIManager(SIZE, DATA / "theme.json")
-        self.dialogs = Dialogs(self.manager)
+        self.dialogs = Dialogs(self)
         self.catalog, self.output_dir = catalog, output_dir
         self.keywords = {name: ui.part_keywords(name, part) for name, part in catalog.items()}
         self.search = gui.elements.UITextEntryLine(
             pg.Rect(33, 208, 161, 32), self.manager, visible=0, placeholder_text="Search parts"
         )
         self.view = "home"
+        self.home_index = 0
+        self.home_keys = MenuKeys()
+        self.guide_index = 0
+        self.guide_column = 0
+        self.guide_keys = MenuKeys()
+        self.guide_inputs = [False] * len(launcher.GUIDE_CARDS)
+        self.guide_changed = {}
         self.edits = Edits(self)
         self.error = ""
         self.error_time = 0
         self.lesson = None
         self.category = "All"
         self.lower_rails = False
+        self.power_panel = SupplyPanel()
         self.breakdown_page = 0
         self.pack_key = "Adafruit #328"
         self.preview_results = None
         self.preview_error = ""
         self.save_path = output_dir / "breadboard.json"
+        self.battery_write_error = False
+        self.battery_saved_at = None
+        self.file_result = None
+        self.logic_visit = None
+        self.sandbox_from_map = False
+        self.has_battery_save = self.save_path.is_file()
         self.running = True
-        self.quit_open = False
+        self.quit_prompt = None
         self.quit_error = ""
+        self.dismiss_press = None
+        self.dismiss_up = False
         self.board = Board()
         self.board.wiring = Wiring()
         pack = BATTERIES["Adafruit #328"]
@@ -120,12 +146,33 @@ class Workbench:
         self.target = 96
         self.bench = BenchView(self)
         self.pin_ref = None
+        self.pin_map = PinMap()
         self.library_page = 0
         self.chart = None
         self.graph_pointer = None
+        self.read_hour = None
         self.notice = ""
         self.clean_design = None
         self.campaign = None
+        self.workspace = None
+        self.planner = None
+        self.transition = None
+
+    def attach_window(self):
+        """Present the native editor in the playable window or a recording."""
+        from battery_quest.workbench.board_workspace import BoardWorkspace
+        from battery_quest.workbench.planner_window import PlannerWindow
+
+        self.workspace = BoardWorkspace()
+        self.planner = PlannerWindow()
+        self.transition = SceneTransition()
+
+    def present(self, seconds):
+        """Use the same scene transitions in the game window and the playthrough."""
+        if self.transition:
+            self.transition.draw(self, seconds)
+        else:
+            self.draw()
 
     def launch(self):
         """Show the menu once and open Campaign directly on later launches."""
@@ -165,9 +212,11 @@ class Workbench:
         """Visit the guide gallery from the main menu."""
         self.canvas.targets.clear()
         self.view = "characters"
+        self.guide_changed.clear()
 
     def open_sandbox(self):
         """Open the full-catalog board with its battery setup and runtime test."""
+        self.sandbox_from_map = self.view == "island" and self.campaign is not None
         self.canvas.targets.clear()
         self.create_board()
         if self.save_path.exists():
@@ -175,20 +224,46 @@ class Workbench:
         pg.display.set_caption("Signal Island | Sandbox")
 
     def open_logic_board(self):
-        """Visit the autosaved logic board while keeping the current battery circuit."""
-        self.bench.cancel()
-        self.island().open_logic_board(self.return_to_sandbox)
+        """Return to the originating screen without creating or reloading a battery design."""
+        if self.view == "home":
+            self.island().open_logic_board(self.home_screen, back_label="< Home")
+        elif self.view == "editor":
+            self.bench.cancel()
+            campaign = self.island()
+            campaign.open_logic_board(self.return_to_sandbox, back_label="< Sandbox")
+            self.logic_visit = campaign.sandbox.saved, self.file_result
+        else:
+            return
         self.view = "island"
 
     def return_to_sandbox(self):
         """Resume the same Sandbox editing session."""
         self.view = "editor"
 
+    def logic_return_notice(self):
+        """Report the Logic save after the exit event has had a chance to write it."""
+        before, previous_result = self.logic_visit
+        self.logic_visit = None
+        if self.file_result is not previous_result:
+            return
+        logic = self.campaign.sandbox
+        if logic.unsaved_edits:
+            self.project_result("Logic unsaved", "Open Logic and choose Retry to save its circuit.",
+                                picture="warning", failed=True)
+        elif logic.saved != before:
+            self.project_result("Logic saved", "Press L to reopen the saved Logic board.", picture="save")
+
     def enter(self, board, message):
         """Load a design as a fresh editing session with a clean undo history."""
+        self.battery_write_error = False
+        self.battery_saved_at = None
+        self.file_result = None
+        self.logic_visit = None
         self.set_board(board, message)
         self.edits = Edits(self)
         self.view = "editor"
+        if self.planner:
+            self.planner.dock(self, False)
         self.lesson = self.chart = None
         self.error = ""
         self.reset_library()
@@ -203,7 +278,7 @@ class Workbench:
     def create_board(self):
         """Open an empty breadboard with the default supply."""
         self.defaults()
-        self.enter({}, "Drag a part onto the breadboard. The two supply leads power the top rails.")
+        self.enter({}, "The two supply leads power the top rails. Click two contacts to connect them.")
 
     def demo(self):
         """Start the guided wiring lesson on a clean workbench."""
@@ -271,27 +346,33 @@ class Workbench:
     def home_screen(self):
         """Return to the launcher and dismiss transient editing controls."""
         pg.display.set_caption("Battery Quest | Circuit Lab")
+        self.has_battery_save = self.save_path.is_file()
         self.canvas.targets.clear()
         self.view = "home"
+        self.logic_visit = None
         self.error = self.notice = ""
         self.edits.menu = None
 
-    def go_home(self):
-        """Ask before leaving a project that differs from its saved state."""
+    def leave_sandbox(self):
+        """Return to the screen that launched the project, with the same map selection."""
+        leave = self.play_island if self.sandbox_from_map else self.home_screen
         if self.design() == self.clean_design:
-            self.home_screen()
+            leave()
             return
+        destination = "to the map" if self.sandbox_from_map else "home"
         self.dialogs.confirm(
             "Leave Sandbox",
-            "Return home and discard unsaved edits? Choose Cancel to stay and save this board.",
-            self.home_screen,
+            f"Save this board before returning {destination}? Saving replaces the previous battery board. "
+            "Choose Discard edits to keep the previous save.",
+            leave,
             "Discard edits",
+            save_first=self.save,
         )
 
     def pending_quit_saves(self):
         """Find edits and failed autosaves that need attention before closing."""
         in_sandbox = self.view in ("editor", "graph", "batteries", "feeds") or (
-            self.view == "island" and self.campaign.sandbox_return is not None
+            self.view == "island" and self.campaign.sandbox_return == self.return_to_sandbox
         )
         saves = []
         if in_sandbox and self.design() != self.clean_design:
@@ -303,33 +384,57 @@ class Workbench:
             saves.extend(self.campaign.pending_progress_saves())
         return saves
 
+    @property
+    def quit_open(self):
+        return self.quit_prompt is not None
+
+    def interrupt_gesture(self):
+        """Stop a physical drag whose release could be swallowed by a modal."""
+        if self.view == "island":
+            game = self.campaign
+            game.map_view.grab = None
+            if game.mode == "bay":
+                game.bay.motion.returning = True
+            editor = game.sandbox if game.mode == "sandbox" else game
+            if editor and editor.mode == "play":
+                editor.view.release()
+                if editor.drag is not None or editor.switch_press is not None:
+                    editor.accept_event(pg.event.Event(pg.WINDOWFOCUSLOST))
+            if self.workspace:
+                self.workspace.tray_press = None
+                self.workspace.swallow_up = False
+            return
+        if self.lesson and self.view == "editor":
+            self.lesson.dragging = self.lesson.armed = False
+            self.lesson.hint = ""
+        self.bench.camera.pan_start = self.bench.camera.pan_button = None
+        self.bench.drag = self.bench.box_start = self.bench.click_contact = None
+
     def request_quit(self):
         """Protect unsaved work when the window is closed."""
         if self.quit_open:
             return
-        if self.pending_quit_saves():
-            self.quit_open = True
-            self.canvas.targets.clear()
+        if self.dialogs.panel and self.dialogs.protect_draft():
+            return
+        if pending := self.pending_quit_saves():
+            self.interrupt_gesture()
+            self.quit_prompt = QuitPrompt(self.canvas, pending)
         else:
             self.quit()
 
     def cancel_quit(self):
         """Return to the current view without changing its board or tools."""
-        self.quit_open = False
+        self.quit_prompt = None
         self.quit_error = ""
         self.canvas.targets.clear()
 
     def save_and_quit(self):
         """Close once every pending save reaches disk."""
-        failed = [name for name, save in self.pending_quit_saves() if not save()]
-        if failed:
-            self.quit_error = f"Could not save {', '.join(failed)}. Your work is still here."
-        else:
-            self.quit()
+        self.quit_prompt.retry(self)
 
     def quit(self):
         """End the application loop."""
-        self.quit_open = False
+        self.quit_prompt = None
         self.running = False
 
     def restore(self):
@@ -345,32 +450,55 @@ class Workbench:
         except (ValueError, OSError) as error:
             self.notice = f"Could not open saved board: {error}"
 
+    def project_result(self, label, message, *, picture="parts", failed=False):
+        self.notice = message
+        self.file_result = ProjectResult(label, message, picture, failed, self.canvas.animation_time)
+
     def save(self):
         """Write the design, record the clean state and report success."""
         try:
             save_board(self.save_path, self.board, self.supply, self.target)
             self.clean_design = deepcopy(self.design())
-            self.notice = f"Saved {self.save_path.parent.name}/breadboard.json."
+            self.project_result("Saved", "Your circuit is in breadboard.json.", picture="save")
         except (ValueError, OSError) as error:
-            self.notice = f"Could not save board: {error}"
+            self.battery_write_error = True
+            reason = getattr(error, "strerror", None) or str(error) or "Check the save folder."
+            self.project_result("Unsaved", f"Retry with Ctrl+S. {reason}", picture="save", failed=True)
             return False
+        self.battery_write_error = False
+        self.battery_saved_at = self.canvas.animation_time
         return True
+
+    def save_button(self, rect, caption):
+        """Show the outcome on the same control, including after a keyboard save."""
+        c = self.canvas
+        recent = self.battery_saved_at is not None and c.animation_time - self.battery_saved_at < 1.4
+        if self.battery_write_error:
+            c.button(rect, "Retry save" if rect.w >= 95 else "Retry", self.save, RED, INK)
+        elif recent and self.design() == self.clean_design:
+            c.button(rect, "Saved", self.save, MINT, INK, picture="save")
+        else:
+            c.button(rect, caption, self.save)
 
     def place_part(self, name):
         """Create a socket using the catalog profile when available."""
         return place(self.board, name, self.catalog.get(name))
 
     def custom(self):
-        """Place a custom load and open its editor."""
-        self.edits.checkpoint()
-        ref = self.place_part("Custom load")
-        layout = self.board.wiring
-        pos = layout.free_position(self.board, "", self.bench.page)
-        layout.positions[ref] = pos
-        self.bench.page_to(pos[0])
-        self.bench.select([ref])
-        self.bench.refresh()
-        self.dialogs.edit(self, ref)
+        """Do not allocate a socket or an Undo step until the load is saved."""
+        self.dialogs.edit(self)
+
+    def add_custom(self, name, profile):
+        """Install the complete, validated draft as one reversible edit."""
+        self.bench.cancel()
+        self.edits.swap = self.edits.join_mode = None
+        self.edits.box_mode = False
+        self.edits.checkpoint(track_view=True)
+        PartGroup.draft(self.bench, name, profile).install(self.bench)
+        if self.planner:
+            self.planner.dock(self, False)
+        self.notice = (f"{self.bench.selected}   {name} placed on Board {self.bench.page + 1}. "
+                       "Press M to move it or E to edit.")
 
     def remove_part(self, ref):
         """Remove a socket and its wiring as one undoable operation."""
@@ -383,27 +511,27 @@ class Workbench:
 
     def update_part(self, ref, name, profile):
         """Update the label and load data, accounting for footprint changes."""
-        self.edits.checkpoint()
         socket = self.board[ref]
         art = profile.art or socket.art_hint
         if art_of(socket) != art:
-            self.change_footprint(ref, art)
+            change = PartChange(self.edits, ref)
+            change.plan(self.edits, name, profile)
+            change.install(self.edits)
+            return
+        self.edits.checkpoint()
         socket.label, socket.profile = name, profile
         self.bench.refresh()
+        if self.bench.refs() == {ref}:
+            self.bench.motion.mark_landing(self.bench)
 
-    def change_footprint(self, ref, art):
-        """Adapt the mounting position and connections for replacement artwork."""
+    def footprint_position(self, ref, art):
+        """Find a home for an upright replacement without moving the old part."""
         layout = self.board.wiring
         spot = layout.positions[ref]
-        layout.disconnect("pin", ref)
-        layout.turns.pop(ref, None)
-        if not layout.fits(self.board, art, spot, ref):
-            spot = layout.free_position(self.board, art, spot[0], ref)
-        layout.positions[ref] = spot
-        self.bench.cancel()
-        self.bench.page_to(spot[0])
-        self.bench.select([ref])
-        self.notice = "Footprint changed. Review the connections on the replacement part."
+        if layout.fits(self.board, art, spot, ref, turns=0):
+            return spot
+        upright = replace(layout, turns={**layout.turns, ref: 0})
+        return upright.free_position(self.board, art, spot[0], ref)
 
     def set_board(self, board, message):
         """Bind the replacement design to a fresh breadboard view."""
@@ -416,8 +544,8 @@ class Workbench:
 
     def replace_design(self, board, message):
         """Make a whole-project replacement reversible through undo."""
-        self.edits.checkpoint()
-        self.edits.replacing = self.edits.menu = self.edits.join_mode = None
+        self.edits.checkpoint(track_view=True)
+        self.edits.swap = self.edits.menu = self.edits.join_mode = None
         self.set_board(board, message)
 
     def import_file(self, path):
@@ -425,35 +553,63 @@ class Workbench:
         try:
             board = import_board(path, self.catalog)
         except (ValueError, OSError) as error:
-            self.notice = f"Import failed: {error}"
+            self.project_result("Try again", f"Import failed: {error}", failed=True)
             return
         unknown = sum(s.profile is None for s in board.values())
-        preview = (
-            f"Replace this board with {len(board)} parts from {escape(path.name)}? "
-            "Parts start with power jumpers. Use your schematic to wire signals."
-        )
-        notice = f"Imported {len(board)} parts with starter power jumpers."
+        parts = "1 part" if len(board) == 1 else f"{len(board)} parts"
+        notice = f"Imported {parts} with starter power jumpers."
         if unknown:
-            parts = "part needs" if unknown == 1 else "parts need"
-            preview += f" {unknown} {parts} current values."
             notice += " Use Set current to fill in missing values."
+
+        def accept():
+            self.replace_design(board, notice)
+            if self.planner:
+                self.planner.library.index = None
+            self.project_result("KiCad", notice)
+
+        self.interrupt_gesture()
         self.dialogs.confirm(
-            "Import KiCad parts",
-            preview,
-            lambda: self.replace_design(board, notice),
+            "KiCad parts",
+            "Parts start with power jumpers. Use your schematic to wire signals. "
+            "Ctrl+Z brings back the previous board and zoom.",
+            accept,
             "Import parts",
+            import_preview=(path.name, board, unknown),
         )
+
+    def browse_import(self):
+        self.dialogs.file(self.import_file)
 
     def review_current(self):
         """Open the next unresolved load's editor without changing the circuit."""
         ref = next((ref for ref, socket in self.board.items() if socket.profile is None), None)
         if ref is None:
             return
-        self.bench.cancel()
-        if (position := self.board.wiring.positions.get(ref)) is not None:
-            self.bench.page_to(position[0])
-        self.bench.select([ref])
-        self.dialogs.edit(self, ref)
+        if self.edits.clipboard_busy:
+            self.notice = "Finish this edit or press Esc before setting current."
+            return
+        b = self.bench
+        page, refs, wire = b.page, b.refs(), b.selected_wire
+        crop, zoom, cursor = b.camera.crop.copy(), b.camera.zoom, deepcopy(b.cursor)
+        index = self.planner.library.index if self.planner else None
+
+        def restore():
+            b.page, b.camera.crop, b.camera.zoom, b.cursor = page, crop, zoom, cursor
+            b.select(refs)
+            b.selected_wire = wire
+            b.move_pointer((-100, -100))
+            if self.planner:
+                self.planner.library.index = index
+
+        if self.planner:
+            self.planner.library.index = None
+        b.cursor.clear()
+        position = b.layout.positions[ref]
+        if position[0] != page:
+            b.page_to(position[0])
+        b.select([ref])
+        b.reveal_selection()
+        self.dialogs.edit(self, ref, on_cancel=restore)
 
     def clear(self):
         """Ask before removing all loads from the workbench."""
@@ -475,7 +631,8 @@ class Workbench:
             self.error, self.error_time = str(error), 0
             return
         self.view = "graph"
-        self.graph_pointer = None
+        self.graph_pointer = self.read_hour = None
+        self.canvas.targets.clear()
         self.error = ""
         if not keep_progress:
             self.speed = 2 if self.settings["double_speed"] else 1
@@ -484,7 +641,7 @@ class Workbench:
             self.paused = False
         self.recommendation = recommendation_text(results)
         self.refresh_plot()
-        self.notice = f"Simulating {len(results[0].components)} loads. Hover over the graph to see Wh and % left at any time."
+        self.notice = f"Testing {len(results[0].components)} loads. Hover or use Left / Right to read the graph. Tab jumps to a cutoff or the goal."
 
     def refresh_plot(self):
         """Map elapsed playback time to simulated hours and redraw the graph."""
@@ -499,7 +656,7 @@ class Workbench:
         self.canvas.advance(seconds)
         if self.quit_open:
             return
-        if self.settings_open:
+        if self.settings_open or self.dialogs.open:
             return
         if self.view == "island":
             self.campaign.advance(seconds)
@@ -520,9 +677,7 @@ class Workbench:
         self.elapsed = TEST_SECONDS
         self.paused = False
         self.refresh_plot()
-        self.notice = (
-            "Hover over the graph to see Wh and % left at any time. Open Battery fit to compare all packs."
-        )
+        self.notice = "Hover or use Left / Right to read the graph. Tab jumps to a cutoff or the goal. Space runs the test again."
         if self.lesson:
             self.lesson.results_ready()
 
@@ -530,6 +685,8 @@ class Workbench:
         """Return to circuit editing and dismiss the current detail view."""
         self.view = "editor"
         self.chart = None
+        self.graph_pointer = self.read_hour = None
+        self.canvas.targets.clear()
         self.pin_ref = None
         self.notice = (
             "Drag a part to move it. Click two contacts to wire them. Right-click for edit commands."
@@ -538,6 +695,8 @@ class Workbench:
     def pause(self):
         """Toggle runtime playback without changing the simulated time."""
         self.paused = not self.paused
+        if self.paused and self.last_frame != self.elapsed:
+            self.refresh_plot()
 
     def export(self):
         """Write the current results and display the destination or error."""
@@ -548,14 +707,22 @@ class Workbench:
             return
         self.notice = f"Saved {folder.parent.name}/{folder.name}/  •  results.json and comparison.png"
 
+    def catalog_page(self, page):
+        """Match the next Pick to the first visible card after paging or filtering."""
+        self.library_page = page
+        if (self.planner and self.planner.panels and not self.search.is_focused
+                and not self.lesson and self.planner.library.browsing(self)):
+            self.planner.library.start(self)
+
     def filter_parts(self, name):
         """Switch library categories and restart at the first page."""
-        self.category, self.library_page = name, 0
+        self.category = name
+        self.catalog_page(0)
 
     def clear_search(self):
         """Clear the text filter and reset library pagination."""
         self.search.set_text("")
-        self.library_page = 0
+        self.catalog_page(0)
 
     def reset_library(self):
         """Show the full component library from the first page."""
@@ -564,19 +731,20 @@ class Workbench:
 
     def pick_part(self, name):
         """Route a catalog choice to replacement or drag placement."""
-        if self.edits.replacing:
-            self.edits.replace(name)
+        if self.edits.swap:
+            self.edits.swap.choose(self.edits, name)
             return
         self.bench.begin_catalog(name)
 
     def show_batteries(self):
         """Open pack selection with current results or a fresh circuit preview."""
         self.view = "batteries"
+        self.graph_pointer = None
+        self.canvas.targets.clear()
         self.preview_error = ""
-        if self.chart:
-            self.pack_key = pack_name(self.chart.results[-1].supply)
-            return
         self.pack_key = pack_name(self.supply)
+        if self.chart:
+            return
         self.preview_results = None
         try:
             self.preview_results = simulate(self.board, self.supply, self.target, strict=True)
@@ -586,6 +754,7 @@ class Workbench:
     def preview_pack(self, name):
         """Highlight a candidate and tell the guide about the selection."""
         self.pack_key = name
+        self.canvas.targets.clear()
         if self.lesson:
             self.lesson.pack_selected()
 
@@ -605,6 +774,8 @@ class Workbench:
 
     def leave_batteries(self):
         """Return to the results if available, otherwise reopen the editor."""
+        self.graph_pointer = None
+        self.canvas.targets.clear()
         self.view = "graph" if self.chart else "editor"
 
     def open_power(self):
@@ -612,10 +783,12 @@ class Workbench:
         self.view = "feeds"
         self.notice = ""
         self.lower_rails = False
+        self.power_panel.open(self)
 
     def rail_output(self):
         """Find the selected rails' feed or propose one for unused rails."""
-        page, lower = self.bench.page, self.lower_rails
+        page = self.power_panel.page if self.view == "feeds" else self.bench.page
+        lower = self.lower_rails
         for key, feed in self.board.wiring.feeds.items():
             if (feed.page, feed.lower) == (page, lower):
                 return key, feed
@@ -636,7 +809,10 @@ class Workbench:
         feed = self.board.wiring.feeds[key]
         self.board.wiring.disconnect("source", key)
         self.board.wiring.wires.update(feed.leads(key))
+        if self.bench.selected_wire not in self.board.wiring.wires:
+            self.bench.selected_wire = None
         self.bench.refresh()
+        self.power_panel.reset(self)
         self.notice = f"Reconnected both leads for {feed.name}."
 
     def save_feed(self, key, feed):
@@ -647,7 +823,13 @@ class Workbench:
         self.edits.checkpoint()
         self.board.wiring = layout
         self.bench.refresh()
-        self.bench.page_to(feed.page)
+        if self.view == "feeds":
+            self.power_panel.page = feed.page
+            self.power_panel.reset(self)
+        else:
+            self.bench.page_to(feed.page)
+        if self.bench.selected_wire not in self.board.wiring.wires:
+            self.bench.selected_wire = None
         self.lower_rails = feed.lower
         self.notice = f"{feed.name} supplies Board {feed.page + 1}."
 
@@ -655,66 +837,34 @@ class Workbench:
         """Remove the supply and its leads, then refresh the circuit."""
         self.edits.checkpoint()
         self.board.wiring.remove_feed(key)
-        self.bench.cancel()
+        if self.bench.pending and self.bench.pending[:2] == ("source", key):
+            self.bench.cancel()
+        if self.bench.selected_wire not in self.board.wiring.wires:
+            self.bench.selected_wire = None
         self.bench.refresh()
+        self.power_panel.reset(self)
+        self.notice = "Output removed. Undo on the board restores its leads."
 
     def show_rails(self, page):
         """Focus the workbench on the selected supply's breadboard."""
         self.back()
-        self.bench.page_to(page)
+        if page != self.bench.page:
+            self.bench.page_to(page)
+        b = self.bench
+        target = hole(page, 28, LOWER_PLUS if self.lower_rails else TOP_PLUS)
+        b.cursor.aim(b, target)
+        self.canvas.press(b.camera.screen(b.point(target)))
+        self.notice = ""
+        b.cursor.location = f"Board {page + 1}   ·   {b.name(target)}. Follow the highlighted rail."
 
     def inspect(self, ref):
         """Show the selected part's pin map or open its load editor."""
         self.bench.drag = self.bench.armed = None
         profile = self.board[ref].profile
         if profile and profile.art in PINOUTS:
-            self.pin_ref = ref
-            self.notice = f"{ref}  /  Click a header label to start a jumper."
+            self.pin_map.open(self, ref)
             return
         self.dialogs.edit(self, ref)
-
-    def pinout(self):
-        """Draw the header map and make each pin a jumper starting point."""
-        c = self.canvas
-        socket = self.board[self.pin_ref]
-        key = socket.profile.art
-        if key in LOGIC:
-            ui.logic_pinout(self)
-            return
-        board = BOARDS[key]
-        c.text(board["model"], 24, 128, 18, WHITE, True)
-        c.button((818, 115, 158, 36), "<  Sandbox", self.back)
-        c.box((24, 166, 620, 458), PANEL, LINE)
-        c.text("TOP VIEW", 40, 182, 10, MINT, True)
-        pic = board_art(key, self.bench.nets.power_led_on(self.pin_ref))
-        rect = pic.get_rect(midtop=(334, 216))
-        c.screen.blit(pic, rect)
-        for row, y in enumerate(pin_positions(key)):
-            cy = rect.top + y
-            pg.draw.line(c.screen, LINE, (rect.left - 17, cy), (rect.left + 3, cy))
-            pg.draw.line(c.screen, LINE, (rect.right - 3, cy), (rect.right + 17, cy))
-            c.text(board["left"][row], rect.left - 168, cy - 8, 13, WHITE)
-            c.text(board["right"][row], rect.right + 22, cy - 8, 13, WHITE)
-            for side, x in (("left", rect.left - 170), ("right", rect.right - 14)):
-                end = pin_end(self.pin_ref, f"{side}{row}")
-                c.targets.append((pg.Rect(x, cy - 8, 184, 16), lambda e=end: self.wire_from_pinout(e)))
-        c.box((660, 166, 316, 458), PANEL, LINE)
-        c.text(board["revision"], 676, 183, 15, WHITE, width=287)
-        c.text("Onboard LEDs", 676, 227, 12, MINT, True)
-        for i, (name, function, _, _) in enumerate(board["leds"]):
-            c.text(name, 677, 257 + i * 24, 13, GOLD)
-            c.text(function, 724, 257 + i * 24, 13, WHITE)
-        for i, note in enumerate(board["notes"]):
-            c.text(note, 677, 371 + i * 21, 13, MUTED, width=285)
-        for i, line in enumerate(textwrap.wrap(socket.profile.basis, 35)):
-            c.text(line, 677, 470 + i * 18, 13, WHITE)
-        c.button((676, 569, 131, 35), "Edit load", lambda: self.dialogs.edit(self, self.pin_ref))
-        c.button((820, 569, 138, 35), "Official pinout", lambda: webbrowser.open(board["pinout"]))
-
-    def wire_from_pinout(self, end):
-        """Start a jumper on the physical pin selected in the map."""
-        self.back()
-        self.bench.choose_pin(end)
 
     def selection_bar(self):
         """Show details and editing commands for the current selection."""
@@ -722,11 +872,15 @@ class Workbench:
         c.box((24, 546, 952, 36), PANEL, LINE)
         ui.board_selector(self, 29, 550)
         missing = sum(socket.profile is None for socket in self.board.values())
+        if not bench.panels:
+            c.text("F2   Return to the big board and choose a power setup.", 182, 555, 14, MUTED)
+            return
         if missing:
-            c.button((554, 550, 187, 25), f"Set current  ·  {missing} left", self.review_current, MINT, INK)
+            c.button((554, 550, 187, 25), f"Set current [I] · {missing}", self.review_current, MINT, INK)
         if bench.selected_wire:
             a, b = bench.selected_wire
-            c.text(f"{bench.name(a)}  →  {bench.name(b)}", 182, 555, 13, GOLD, width=362 if missing else 590)
+            c.text(f"{bench.name(a, on_board=True)}  to  {bench.name(b, on_board=True)}",
+                   182, 555, 13, GOLD, width=362 if missing else 590)
             c.button((832, 550, 132, 25), "Remove jumper", lambda: bench.remove_wire(bench.selected_wire))
             return
         if len(bench.refs()) > 1:
@@ -739,26 +893,29 @@ class Workbench:
         c.text(bench.describe(ref), 182, 555, 14, MINT, width=362 if missing else 555)
         c.button((857, 550, 107, 25), "Edit load", lambda: self.dialogs.edit(self, ref))
         if art_of(self.board[ref]) in PINOUTS:
-            c.button((753, 550, 94, 25), "Pinout", lambda: self.inspect(ref))
+            c.button((753, 550, 94, 25), "Pins [P]", lambda: self.inspect(ref))
 
     def workbench(self):
         """Draw the guided lesson or the editor with its local wiring checks."""
         if self.lesson is not None:
             self.lesson.draw()
             return
+        if self.planner and self.planner.draw(self):
+            return
         c = self.canvas
         c.text("Sandbox", 24, 127, 17, WHITE, True)
-        c.button((152, 115, 109, 36), "Logic board", self.open_logic_board)
-        c.button((973, 57, 135, 32), "Wiring guide", self.start_wiring_guide)
-        c.button((445, 115, 99, 36), "Save board", self.save)
+        sandbox_link.editor_link(self, (148, 115, 121, 36), "Logic [L]" if self.planner else "Logic board [L]", MINT, INK)
+        c.button((973, 57, 135, 32), "Guide [G]" if self.planner else "Wiring guide",
+                 self.start_wiring_guide, picture="book")
+        self.save_button(pg.Rect(445, 115, 99, 36), "Save board")
         c.button((554, 115, 111, 36), "Clear board", self.clear)
         c.button((677, 115, 140, 36), "Battery setup", lambda: self.dialogs.supply(self))
-        c.button((830, 115, 146, 36), "Import KiCad", lambda: self.dialogs.file(self.import_file))
+        c.button((830, 115, 146, 36), "Import KiCad", self.browse_import, picture="parts")
         c.button((273, 115, 157, 36), "Power supplies", self.open_power)
-        c.button((994, 115, 153, 36), "Battery overview", self.show_batteries)
-        c.button((1159, 115, 97, 36), "Home", self.go_home)
+        c.button((994, 115, 153, 36), "Compare packs" if self.planner else "Battery overview", self.show_batteries)
+        c.button((1159, 115, 97, 36), "< Map" if self.sandbox_from_map else "< Home", self.leave_sandbox)
         c.text(
-            "Each number shares a–e and f–j separately   ·   Hover to trace a strip   ·   Click two contacts to wire",
+            "Each number shares a–e and f–j separately   ·   Click two contacts or press W to wire",
             252,
             157,
             12,
@@ -766,7 +923,6 @@ class Workbench:
         )
         hover = ui.catalog(self)
         ui.sidebar(self, hover)
-        self.bench.draw(c)
         self.selection_bar()
         chosen = self.supply
         c.box((24, 590, 952, 39), TILE, LINE)
@@ -777,26 +933,34 @@ class Workbench:
         status = f"Board {self.bench.page + 1}   {len(local & live)} / {len(local)} powered"
         if self.bench.nets.shorted:
             status = "Power short"
-        c.text(status, 587, 601, 14, GOLD)
-        c.button((807, 595, 153, 27), "Run test   >", self.start_test, MINT, INK)
+        if self.bench.panels:
+            c.text(status, 587, 601, 14, GOLD)
+            c.button((807, 595, 153, 27), "Run test [T]" if self.planner else "Run test   >",
+                     self.start_test, MINT, INK, picture="bolt")
         info_button(c, (326, 609), self.dialogs.battery_help)
         ui.board_tools(self)
         ui.edit_toolbar(self)
         wire = self.bench.selected_wire
         color = self.bench.layout.colors.get(wire, "Auto") if wire else self.bench.ink
         c.text("Selected wire" if wire else "New wire", 129, 700, 15, MINT)
-        palette(c, 255, 694, color, self.bench.pick_color)
-        c.text(color, 606, 700)
-        c.text(
-            "Scroll to zoom  ·  Hold wheel and drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
-            355,
-            662,
-            14,
-            MUTED,
-        )
+        library = self.planner.library if self.planner else None
+        browsing = library and (self.search.is_focused or library.browsing(self))
+        hovered = palette(c, 255, 694, color, self.bench.pick_color, inline=bool(browsing))
+        c.text(hovered or color, 606, 700, 15, GOLD if hovered else WHITE)
+        if browsing:
+            library.draw(self)
+        elif self.planner and self.bench.armed:
+            c.text(self.bench.placement.label(self.bench), 355, 662, 14, MUTED)
+        else:
+            c.text("Scroll to zoom  ·  Hold wheel and drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
+                   355, 662, 14, MUTED)
         local_issues = [msg for r, msg in self.bench.incomplete.items() if r in local]
         if local_issues:
             c.text("Wiring check  ·  " + local_issues[0], 24, 632, 13, GOLD, width=1220)
+        # While docking, the board scales inside its new viewport.
+        self.bench.draw(c)
+        if self.planner and self.planner.drawer:
+            self.planner.popup(self, color)
 
     def result_card(self, case, index):
         """Show pack specifications, runtime and fit for one simulation."""
@@ -806,6 +970,15 @@ class Workbench:
         c.box((x, y, 295, 157), PANEL, LINE)
         c.box((x, y, 5, 157), color)
         c.text(case.name, x + 17, y + 10, 15, color, True)
+        # Battery cells show the live reading even when inspecting a future hour.
+        charge = case.remaining_wh(self.hours) / case.usable_wh
+        c.box((x + 240, y + 10, 36, 15), INK, color)
+        c.box((x + 276, y + 14, 3, 7), color)
+        for cell in range(4):
+            fraction = min(1, max(0, 4 * charge - cell))
+            c.box((x + 243 + cell * 8, y + 13, 6, 9), LINE)
+            if fraction:
+                c.box((x + 243 + cell * 8, y + 13, max(1, round(6 * fraction)), 9), color)
         c.text(pack_name(case.supply), x + 17, y + 35, 18, WHITE, width=264)
         specs = f"{case.supply.capacity_mah:g} mAh   ·   {case.supply.battery_v:g} V"
         c.text(specs, x + 17, y + 60, 15, MUTED, width=264)
@@ -853,15 +1026,20 @@ class Workbench:
             return
         c.button(
             (999, 575, 241, 42),
-            "Use recommended battery",
+            "Use recommended",
             lambda: self.choose_pack(name, BATTERIES[name]),
             MINT,
             INK,
+            picture="battery",
         )
 
     def hover_hours(self):
         """Convert the hovered plot coordinate to a simulated hour."""
-        if self.graph_pointer is None or self.dialogs.open:
+        if self.dialogs.open or self.settings_open:
+            return None
+        if self.read_hour is not None:
+            return self.read_hour
+        if self.graph_pointer is None:
             return None
         # Matplotlib measures from the lower left, Pygame from the upper left.
         x, y = self.graph_pointer
@@ -875,27 +1053,35 @@ class Workbench:
         if hours is None:
             return
         axes = self.chart.axes
-        _, y = self.graph_pointer
+        y = self.graph_pointer[1] if self.read_hour is None else PLOT_RECT.centery
         guide_x, _ = axes.transData.transform((hours, 0))
         x = PLOT_RECT.left + round(guide_x)
         top = PLOT_RECT.bottom - round(axes.bbox.ymax)
         bottom = PLOT_RECT.bottom - round(axes.bbox.ymin)
-        pg.draw.line(c.screen, MUTED, (x, top), (x, bottom))
-        tip = pg.Rect(0, 0, 212, 42 + 50 * len(self.chart.series))
+        accent = GOLD if self.read_hour is not None else MUTED
+        pg.draw.line(c.screen, accent, (x, top), (x, bottom))
+        cursor = round(c.menu.slide(c, "runtime point", x))
+        for i in range(4):
+            c.box((cursor - 7 + 2 * i, top + 2 * i, 15 - 4 * i, 2), accent)
+        landmark = reading_label(self.chart, hours)
+        inset = 22 if landmark else 0
+        tip = pg.Rect(0, 0, 212, 42 + inset + 50 * len(self.chart.series))
         tip.midleft = (x + 15, y)
         if tip.right > PLOT_RECT.left + axes.bbox.xmax:
             tip.right = x - 15
         tip.top = max(top + 5, min(tip.top, bottom - tip.height - 5))
         c.box(tip.move(3, 3), "#081421")
-        c.box(tip, BG, MUTED)
+        c.box(tip, BG, accent)
         title = "Forecast" if self.elapsed < TEST_SECONDS and hours > self.hours else "At"
         c.text(f"{title} {runtime_text(hours)}", tip.x + 12, tip.y + 8, 15, WHITE, True, width=188)
+        if landmark:
+            c.text(landmark, tip.x + 12, tip.y + 30, 15, GOLD, width=188)
         for index, case in enumerate(self.chart.series):
             color = COLORS[index]
             wh = case.remaining_wh(hours)
-            row = tip.y + 37 + index * 50
+            row = tip.y + 37 + inset + index * 50
             c.text(case.name, tip.x + 12, row, 15, color)
-            c.text(f"{wh:,.3f} Wh  ·  {wh / case.usable_wh:.1%}", tip.x + 12, row + 20, 15, WHITE)
+            c.text(f"{wh:,.3f} Wh  ·  {wh / case.usable_wh:.1%}", tip.x + 12, row + 20, 15, WHITE, width=190)
             if hours <= case.runtime_h:
                 _, py = axes.transData.transform((hours, wh))
                 point = x, PLOT_RECT.bottom - round(py)
@@ -907,7 +1093,9 @@ class Workbench:
         c = self.canvas
         if not self.lesson:
             c.text("Runtime test", 24, 127, 20, WHITE, True)
-            c.button((1097, 116, 159, 35), "<  Sandbox", self.back)
+            command = "Esc   Clear reading" if self.read_hour is not None else "Esc   Sandbox"
+            c.text("Left / Right   Read time      Home / End   First / last      " + command, 352, 125, 16, MUTED, width=728)
+            c.button(BACK, "Sandbox", self.back, picture="back")
         c.box((24, 169, 641, 466), PANEL, LINE)
         c.text("Energy remaining", 40, 176, 15, WHITE, True)
         c.text(f"At {runtime_text(self.hours)}", 40, 197, 14, MUTED, width=199)
@@ -928,23 +1116,7 @@ class Workbench:
         self.draw_runtime_plot()
         if self.lesson:
             self.lesson.draw()
-        c.box((24, 651, 1232, 67), TILE, LINE)
-        c.text(
-            f"SIMULATED   {self.hours:,.1f} / {self.chart.horizon:,.1f} h", 40, 665, 15, WHITE, width=556
-        )
-        c.box((40, 697, 520, 4), LINE)
-        c.box((40, 697, round(520 * self.elapsed / TEST_SECONDS), 4), MINT)
-        if self.elapsed < TEST_SECONDS:
-            c.button((567, 667, 97, 35), "2× speed" if self.speed == 1 else "1× speed", self.toggle_speed)
-            label = "Resume" if self.paused else "Pause"
-            c.button((679, 667, 122, 35), label, self.pause)
-            return
-        if self.lesson:
-            c.text("Test complete", 1090, 674, 16, MINT)
-            return
-        c.button((679, 667, 122, 35), "Run again", self.start_test)
-        c.button((817, 667, 158, 35), "Export results", self.export)
-        c.button((996, 667, 243, 35), "Battery fit   >", self.show_batteries)
+        draw_transport(self)
 
     def toggle_speed(self):
         """Switch between normal and double-speed playback."""
@@ -963,47 +1135,55 @@ class Workbench:
             y = 243 + i * 53
             c.text(name, 1007, y, 15, WHITE, width=234)
             c.text(f"{watts_to_milliwatts(first.power_w[name]):.4g} mW", 1007, y + 20, 15, GOLD)
+            if first.load_w:
+                c.box((1007, y + 42, 230, 3), LINE)
+                c.box((1007, y + 42, round(230 * first.power_w[name] / first.load_w), 3), MINT)
         if len(names) > 4:
+            c.text("PgUp / PgDn", 1143, 461, 14, MUTED)
             pager(
                 c,
-                1007,
-                456,
+                *LOAD_ORIGIN,
                 len(names),
                 4,
                 self.breakdown_page,
                 lambda n: setattr(self, "breakdown_page", n),
             )
 
-    def draw_quit_prompt(self):
-        """Show an explicit save or discard choice over the active view."""
-        c = self.canvas
-        shade = pg.Surface(SIZE, pg.SRCALPHA)
-        shade.fill((4, 12, 21, 175))
-        c.screen.blit(shade, (0, 0))
-        c.targets.clear()
-        c.box((349, 301, 582, 182), PANEL, LINE)
-        c.text("Save before quitting?", 375, 328, 19, WHITE, True)
-        names = ", ".join(name for name, _ in self.pending_quit_saves())
-        c.text(
-            self.quit_error or f"Unsaved work in {names}.",
-            375, 365, 16, RED if self.quit_error else MUTED, width=530,
-        )
-        c.button((375, 413, 145, 42), "Keep editing", self.cancel_quit)
-        c.button((534, 413, 184, 42), "Quit without saving", self.quit)
-        c.button((732, 413, 173, 42), "Save and quit", self.save_and_quit, MINT, INK)
-
     def draw(self):
         """Render the active view and keep the quit prompt above it."""
-        self.draw_view()
+        self.canvas.menu.begin()
+        self.canvas.board_buttons = False
         if self.quit_open:
-            self.draw_quit_prompt()
+            # Redrawing the editor here can fold away an open drawer, discard
+            # its hit areas or replace a wide board with the docked view.
+            self.quit_prompt.draw(self)
+            self.canvas.menu.finish(self.canvas)
+            return
+        if self.settings_scene is not None:
+            self.canvas.screen.blit(self.settings_scene, (0, 0))
+            preferences.draw(self, preferences.MAP_GEAR)
+            self.canvas.draw_feedback()
+            self.canvas.menu.finish(self.canvas)
+            return
+        if self.workspace:
+            self.workspace.prepare(self)
+        self.draw_view()
+        if self.workspace:
+            self.workspace.draw(self)
+        g = self.campaign if self.view == "island" else None
+        wipe = g and (g.travel or (g.entry and g.entry.elapsed is not None))
+        self.canvas.menu.finish(self.canvas, skip=wipe or (self.transition and self.transition.outgoing is not None))
 
     def draw_view(self):
         """Render the active application view and its overlays."""
         c = self.canvas
+        if self.view == "editor" and self.logic_visit is not None:
+            self.logic_return_notice()
         if self.view == "island":
-            self.campaign.draw()
-            if self.campaign.mode == "map" and not (self.campaign.entry or self.campaign.travel):
+            self.campaign.draw(self.workspace.under_panel if self.workspace else None)
+            if self.campaign.mode == "map" and not (
+                self.campaign.entry or self.campaign.travel or self.campaign.star_book
+            ):
                 preferences.draw(self, preferences.MAP_GEAR)
             return
         charge = 1.0
@@ -1020,81 +1200,311 @@ class Workbench:
             "home": lambda: launcher.home(self),
             "characters": lambda: launcher.characters(self),
             "feeds": lambda: ui.supplies_screen(self),
-            "editor": self.pinout if self.pin_ref else self.workbench,
+            "editor": (lambda: self.pin_map.draw(self)) if self.pin_ref else self.workbench,
             "graph": self.results_screen,
             "batteries": lambda: draw_batteries(self),
         }
-        screens[self.view]()
+        if self.view in ("graph", "batteries", "feeds") or self.view == "editor" and self.pin_ref:
+            c.board_buttons = True
+            if self.view == "editor":
+                c.pointer_override = self.pin_map.pointer
+            elif self.view == "feeds":
+                c.pointer_override = self.power_panel.pointer
+            else:
+                c.pointer_override = self.graph_pointer or (-1, -1)
+            screens[self.view]()
+            if self.view == "feeds":
+                self.power_panel.finish(self)
+            c.board_buttons = False
+            c.pointer_override = None
+        else:
+            screens[self.view]()
         show_search = self.view == "editor" and not (
             self.pin_ref or self.edits.menu or self.dialogs.open or self.settings_open or self.lesson
-        )
+        ) and (not self.planner or self.planner.panels)
         if show_search != bool(self.search.visible):
             if self.search.is_focused:
                 self.manager.set_focus_set(None)
             self.search.visible = int(show_search)
             self.manager.update(0)
-        c.text(self.notice, 25, 748, 15, MUTED, width=1232)
-        if self.error and self.view == "editor":
+        aiming = self.view == "editor" and self.bench.cursor.target and not self.pin_ref and not self.lesson
+        notice = self.notice
+        if aiming and not notice:
+            notice = self.bench.cursor.location
+        if self.view == "editor" and self.planner and not (self.pin_ref or self.lesson or self.planner.drawer):
+            if self.edits.menu:
+                notice = "Use the arrows to choose an action. Press Enter to confirm or Esc to return to the board."
+            elif self.planner.panels and self.search.is_focused:
+                if self.planner.library.holding(self):
+                    notice = "Enter returns to your edit and keeps the filter. Esc clears the search."
+                elif ui.filtered_parts(self):
+                    notice = "Type a part name or value. Enter shows the first result. Esc clears the search."
+                elif self.edits.replacing:
+                    notice = "No matching parts. Change the search or press Enter, then choose Show all."
+                else:
+                    notice = "No matching parts. Change the search or press Enter to show all parts."
+            elif self.planner.panels and self.planner.library.index is not None and not ui.filtered_parts(self):
+                notice = "Enter shows all parts. Ctrl+F returns to search. Left and Right change category."
+            elif self.planner.panels and self.planner.library.index is not None and not self.edits.replacing:
+                notice = "Enter picks up the highlighted part. Page Up and Page Down turn pages. Or drag a card onto the board."
+            elif not notice and not aiming:
+                notice = "Tab   Select a part     E   Edit     W   Wire     F2   Parts and tools"
+        if self.view == "batteries" and not self.lesson:
+            current = pack_name(self.supply)
+            notice = f"Using {current}. Preview any pack without changing the circuit. Esc leaves your choice as it was."
+        move_keys = (self.view == "editor" and self.planner and self.bench.armed and self.bench.panels and not (
+            self.planner.drawer or self.pin_ref or self.lesson or self.edits.menu or self.edits.swap or
+            self.dialogs.open or self.settings_open or self.search.is_focused or self.planner.busy(self.bench)
+        ))
+        notice_width = 630 if aiming else 755 if move_keys else 1232
+        if (self.view == "editor" and self.planner and not self.planner.panels and self.edits.clipboard
+                and not (self.planner.drawer or aiming or self.pin_ref or self.lesson or self.edits.menu
+                         or self.edits.clipboard_busy or self.error or self.dialogs.open or self.settings_open)):
+            self.planner.clipboard(self)
+            notice_width = 750
+        result = self.file_result and self.file_result.visible(self)
+        if result:
+            self.file_result.draw(c, notice_width)
+        else:
+            c.text(notice, 25, 748, 15, MUTED, width=notice_width)
+        wire_keys = (aiming and self.planner and not (
+            self.planner.drawer or self.edits.menu or self.edits.swap or self.edits.join_mode or
+            self.dialogs.open or self.settings_open or self.search.is_focused or self.planner.library.index is not None
+        ))
+        if wire_keys:
+            self.bench.cursor.draw_keys(self.bench)
+        elif move_keys:
+            self.bench.placement.draw_keys(self.bench)
+        elif aiming and not self.planner:
+            c.text(self.bench.cursor.hint(self.bench), 668, 748, 15, MINT, width=590)
+        if self.error and self.view == "editor" and not (result or self.pin_ref or self.edits.join_mode or self.edits.swap):
             flash = not c.reduced_motion and self.error_time < 3 and int(self.error_time * 2) % 2 == 0
-            c.box((16, 737, 1248, 39), "#753d40" if flash else "#49313a", "#e87f72")
+            width = 638 if wire_keys else 770 if move_keys else 1248
+            c.box((16, 737, width, 39), "#753d40" if flash else "#49313a", "#e87f72")
             c.text("!  RUN BLOCKED", 31, 750, 11, GOLD, True)
-            c.text(self.error, 201, 747, 15, WHITE, width=1042)
+            if wire_keys or move_keys:
+                board_text.show(c, (192, 739, width - 186, 35), self.error, WHITE, 15, rows=2)
+            else:
+                c.text(self.error, 201, 747, 15, WHITE, width=1042)
         if self.edits.menu:
             c.targets.clear()
             self.edits.draw_menu(c)
-        if self.dialogs.open:
+        if self.dialogs.open and not self.dialogs.panel:
             shade = pg.Surface(SIZE, pg.SRCALPHA)
             shade.fill((4, 12, 21, 155))
             c.screen.blit(shade, (0, 0))
-        self.manager.draw_ui(c.screen)
-        if not self.dialogs.open and not self.edits.menu and self.view not in ("home", "characters"):
+        if self.dialogs.panel:
+            self.dialogs.panel.draw(c)
+        else:
+            self.manager.draw_ui(c.screen)
+            if self.dialogs.open:
+                c.targets.clear()
+                self.dialogs.window.draw_keys(c)
+        if not self.dialogs.open and not self.edits.menu and self.view != "characters":
             preferences.draw(self)
         c.draw_feedback()
 
     def toggle_settings(self):
         """Switch the preferences panel and discard stale click targets."""
+        # A native search field resets its caret and selection on blur.
+        # Pause that frame as we do for a circuit, leaving the field intact.
+        freeze = not self.settings_open and (
+            self.view == "editor" and self.search.is_focused or self.workspace and self.workspace.can_pause(self)
+        )
         self.settings_open = not self.settings_open
+        self.settings_scene = self.canvas.screen.copy() if freeze else None
+        self.settings_pointer = None
+        self.canvas.pointer_override = None
+        self.setting_index = 0
         self.graph_pointer = None
-        if self.lesson and self.view == "editor":
-            self.lesson.dragging = self.lesson.armed = False
-            self.lesson.hint = ""
-        self.bench.camera.pan_start = self.bench.camera.pan_button = None
-        self.bench.drag = self.bench.box_start = self.bench.click_contact = None
+        self.interrupt_gesture()
         self.canvas.targets.clear()
 
     def menu_event(self, event):
-        """Handle clicks and Escape while a context menu has focus."""
-        if event.type == pg.MOUSEBUTTONDOWN:
-            self.edits.menu = None
-            self.canvas.hit(event.pos)
-            self.canvas.targets.clear()
-        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
-            self.edits.menu = None
+        """Keep all editing commands in the menu until a choice or dismissal."""
+        self.edits.actions.event(self.edits, event)
+
+    def active_dialog(self):
+        """Identify controls that disappear on a press and expose the board beneath."""
+        if self.quit_open:
+            return "quit"
+        if self.settings_open:
+            return "settings"
+        if self.dialogs.panel:
+            return self.dialogs.panel.picker or self.dialogs.panel
+        if self.view in ("home", "characters"):
+            # The fifth guide's switch sits right under the Characters card.
+            return self.view
+        if self.view == "editor" and self.edits.menu:
+            return "part actions"
+        if self.view == "editor" and self.planner and self.edits.join_mode:
+            return "branch preview"
+        if self.view == "editor" and self.planner and self.edits.swap:
+            return "swap preview" if self.edits.swap.name else "swap library"
+        if self.view == "editor" and self.planner and self.planner.drawer:
+            return self.planner.drawer
+        if self.view == "editor" and self.pin_ref:
+            return "pinout"
+        if self.view == "editor" and not self.bench.panels and not self.lesson:
+            return "empty board"
+        if self.view == "editor" and self.bench.armed and not self.lesson:
+            return "placement"
+        if self.view in ("feeds", "batteries"):
+            return self.view
+        if self.view != "island":
+            return
+        if self.workspace and self.workspace.drawer == "colors":
+            return "colors"
+        game = self.campaign
+        if game.hint_visit or (game.mode == "bay" and game.bay.pending_dialogue):
+            return "hint"
+        if game.entry:
+            return "preview"
+        if game.star_book:
+            return "star book"
+        if game.mode == "win" or (game.mode == "bay" and game.bay.screen == "win"):
+            return "victory"
+        if game.mode == "story":
+            # A second tap on the final speech bubble can otherwise toggle
+            # the input or clock that has just appeared underneath it.
+            return "story"
+        if game.mode == "lesson":
+            # Zoom changes the hit areas. Moving to another step does not.
+            return "lesson", game.example, game.example.controls
+        if game.mode == "bay" and game.bay.screen == "guide":
+            return "field guide"
+        if game.mode == "bay" and game.bay.screen == "question":
+            return "lab notes"
+        if game.mode == "bay" and (not self.workspace or self.workspace.panels) and game.bay.note_row:
+            # A newly seated probe can expose Clear where a pad key just was.
+            return "bench keys", game.bay.note_row
+        # Map restart is an in-place toggle. Cancel reveals only Start over
+        # at this position, never a board socket or the discard action.
+        # Picking a truth-table row uncovers the live sockets, including
+        # the two meter tips that produced the displayed reading.
+        if game.mode == "table":
+            return "table"
+        if game.mode == "trim":
+            # Applying a shorter route can uncover a live socket under the button.
+            return "wire review"
+        if game.mode == "sandbox" and game.sandbox.mode in ("reset", "examples", "recent", "truth"):
+            return game.sandbox.mode
+        owner = game.sandbox if game.mode == "sandbox" else game
+        if self.workspace and self.workspace.practice_open(owner):
+            # Keep a double click on Go to board from starting a jumper at
+            # the newly revealed socket. Consecutive lesson pages stay live.
+            return "practice"
+
+    def skip_hint_exit(self, event):
+        """Expose live hit areas before replaying a deliberate action during the exit walk."""
+        if self.view != "island" or self.quit_open or self.settings_open:
+            return False
+        visit = self.campaign.hint_visit
+        if visit is None or not visit.interrupts_exit(event):
+            return False
+        consume = visit.consumes_exit_input(event)
+        self.campaign.close_hint()
+        self.draw()  # Restore the probe or wire cursor and the current window coordinates.
+        if visit.close_click:
+            pos, since = visit.close_click
+            self.dismiss_press = pos, since, self.active_dialog()
+        if consume and event.type == pg.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                self.dismiss_press = event.pos, self.canvas.animation_time, self.active_dialog()
+                self.dismiss_up = True
+            elif self.workspace:
+                self.workspace.swallow_up = event.button
+        return consume
 
     def event(self, event):
         """Dispatch window, dialog and application events to the active view."""
         if not self.running:
             return
-        if self.quit_open:
-            if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
-                self.cancel_quit()
-            elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
-                self.canvas.hit(event.pos)
+        if (event.type == pg.KEYDOWN and getattr(event, "repeat", False)
+                and event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER, pg.K_F10)):
             return
-        if self.view == "island" and event.type != pg.QUIT:
-            if self.settings_open:
-                preferences.event(self, event, preferences.MAP_GEAR)
+        if event.type == pg.MOUSEBUTTONUP and event.button == 1 and self.dismiss_up:
+            self.dismiss_up = False
+            return
+        if self.skip_hint_exit(event):
+            return
+        left_press = event.type == pg.MOUSEBUTTONDOWN and event.button == 1
+        if left_press:
+            self.dismiss_up = False
+            dialog = self.active_dialog()
+            if self.dismiss_press:
+                pos, since, exposed, *applied_circuit = self.dismiss_press
+                # A real edit or Undo/Redo after Apply makes this a new click.
+                same_circuit = not applied_circuit or self.campaign.circuit is applied_circuit[0]
+                if (dialog == exposed and same_circuit and self.canvas.animation_time - since < .25
+                        and pg.Vector2(pos).distance_squared_to(event.pos) <= 25):
+                    # More than one press can queue before the first exposed frame.
+                    self.dismiss_up = True
+                    return
+                self.dismiss_press = None
+        # A duplicate press consumed by the previous panel leaves the wipe running.
+        if self.transition:
+            self.transition.handle_input(event)
+        self.dispatch(event)
+        if left_press:
+            exposed = self.active_dialog()
+            if dialog != exposed and (dialog or exposed == "preview"):
+                # Keep a double click on Cancel or Got it from wiring the
+                # newly exposed socket. A new lesson can reuse this position.
+                # A marker or book row can also sit under the next Play button.
+                self.dismiss_press = event.pos, self.canvas.animation_time, exposed
+                if dialog == "wire review" and self.campaign.mode == "play":
+                    self.dismiss_press += (self.campaign.circuit,)
+                self.dismiss_up = True
+            elif exposed == "hint":
+                visit = self.campaign.hint_visit
+                if visit and visit.close_click:
+                    self.dismiss_up = True
+
+    def dispatch(self, event):
+        """Route one event after handling repeated clicks and keys at the window."""
+        if self.quit_open:
+            self.quit_prompt.event(self, event)
+            return
+        if self.settings_open and event.type != pg.QUIT:
+            preferences.event(self, event, preferences.MAP_GEAR if self.view == "island" else preferences.GEAR)
+            return
+        if self.dialogs.panel:
+            if event.type == pg.QUIT:
+                self.request_quit()
             else:
-                self.campaign.event(event)
+                self.dialogs.event(event)
+            return
+        if (event.type == pg.KEYDOWN and event.key == pg.K_F10
+                and not getattr(event, "mod", 0) & preferences.MODIFIERS
+                and (self.view != "island" or self.campaign.map_view.grab is None)
+                and (any(action == self.toggle_settings for _, action in self.canvas.targets)
+                     or self.workspace and self.workspace.can_pause(self))):
+            self.toggle_settings()
+            return
+        if self.workspace:
+            event = self.workspace.event(self, event)
+            if event is None:
+                return
+        if self.view == "island" and event.type != pg.QUIT:
+            self.campaign.event(event)
+            return
+        if (self.view == "editor" and self.search.is_focused and event.type == pg.MOUSEBUTTONDOWN
+                and event.button == 1 and any(action == self.toggle_settings and rect.collidepoint(event.pos)
+                                              for rect, action in self.canvas.targets)):
+            # Handle the gear before the native field can lose focus.
+            self.canvas.hit(event.pos)
             return
         modal = self.dialogs.open
         self.manager.process_events(event)
-        if self.view == "graph" and event.type == pg.MOUSEMOTION:
-            self.graph_pointer = event.pos
         if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
             self.graph_pointer = None
         if event.type == gui.UI_BUTTON_PRESSED:
             self.canvas.press(event.ui_element.get_abs_rect().center)
+            if modal and not self.dialogs.open:
+                # A native picker button closes on release, several events
+                # after the physical press that may have started a double click.
+                self.dismiss_press = self.dialogs.window.pointer, self.canvas.animation_time, self.active_dialog()
         self.dialogs.event(event)
         if event.type == pg.QUIT:
             self.request_quit()
@@ -1104,13 +1514,38 @@ class Workbench:
         if self.edits.menu:
             self.menu_event(event)
             return
-        if self.settings_open:
-            preferences.event(self, event)
+        if self.view == "feeds":
+            self.power_panel.event(self, event)
             return
+        if self.view in ("graph", "batteries"):
+            if event.type == pg.MOUSEMOTION:
+                self.graph_pointer = event.pos
+                if self.view == "graph" and PLOT_RECT.collidepoint(event.pos):
+                    self.read_hour = None
+            if event.type == pg.KEYDOWN:
+                runtime_key(self, event)
+                return
         if self.lesson is not None:
             self.lesson.event(event)
             return
-        editing = self.view == "editor" and self.pin_ref is None
+        if self.view == "home":
+            if event.type == pg.KEYDOWN:
+                launcher.home_key(self, event)
+                return
+            if event.type == pg.MOUSEMOTION or (event.type == pg.MOUSEBUTTONDOWN and event.button == 1):
+                for i, card in enumerate(launcher.HOME_CARDS):
+                    if card.collidepoint(event.pos):
+                        self.home_index = i
+                        break
+        if self.view == "characters" and event.type == pg.KEYDOWN:
+            if launcher.guide_key(self, event):
+                return
+        if self.view == "editor" and self.pin_ref:
+            self.pin_map.event(self, event)
+            if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                self.canvas.hit(event.pos)
+            return
+        editing = self.view == "editor"
         if editing and self.editor_event(event):
             return
         if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
@@ -1118,29 +1553,62 @@ class Workbench:
         if event.type == pg.DROPFILE and editing:
             self.import_file(Path(event.file))
         if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and self.view not in ("editor", "home"):
-            action = {"batteries": self.leave_batteries, "characters": self.home_screen}.get(self.view, self.back)
-            action()
-        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and self.pin_ref:
-            self.back()
+            (self.home_screen if self.view == "characters" else self.back)()
 
     def editor_event(self, event):
         """Handle board gestures, camera movement and editing shortcuts."""
         bench = self.bench
-        if event.type == gui.UI_TEXT_ENTRY_CHANGED and event.ui_element == self.search:
+        if self.planner and self.planner.event(self, event):
+            return True
+        if (event.type == pg.KEYDOWN and event.key in (pg.K_s, pg.K_o)
+                and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI)
+                and not event.mod & (pg.KMOD_ALT | pg.KMOD_SHIFT)):
+            if not getattr(event, "repeat", False) and not (bench.drag or bench.box_start or bench.camera.pan_button):
+                command = self.save if event.key == pg.K_s else self.browse_import
+                for rect, action in self.canvas.targets:
+                    if action == command:
+                        self.canvas.press(rect.center)
+                        break
+                command()
+            return True
+        if not self.planner and event.type == gui.UI_TEXT_ENTRY_CHANGED and event.ui_element == self.search:
             self.library_page = 0
         if event.type == pg.KEYDOWN and self.search.is_focused:
-            if event.key == pg.K_ESCAPE:
-                self.clear_search()
             if event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
-                self.manager.set_focus_set(None)
+                if self.planner:
+                    self.planner.library.finish_search(self, clear=event.key == pg.K_ESCAPE)
+                else:
+                    if event.key == pg.K_ESCAPE:
+                        self.clear_search()
+                    self.manager.set_focus_set(None)
+            return True
+        if (event.type == pg.KEYDOWN and event.key in (pg.K_c, pg.K_x, pg.K_v)
+                and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI)):
+            if getattr(event, "repeat", False) or event.mod & (pg.KMOD_ALT | pg.KMOD_SHIFT):
+                return True
+            if self.edits.clipboard_busy:
+                self.notice = "Finish this edit or press Esc before using the clipboard."
+                return True
+            if event.key == pg.K_v:
+                for rect, action in self.canvas.targets:
+                    if action == self.edits.paste:
+                        self.canvas.press(rect.center)
+                        break
+                self.edits.paste()
+            else:
+                self.edits.copy(cut=event.key == pg.K_x)
+            return True
+        if sandbox_link.shortcut(event):
+            if not (bench.pending or bench.drag or bench.armed or bench.box_start or bench.camera.pan_button):
+                self.open_logic_board()
             return True
         if event.type == pg.MOUSEWHEEL:
             anchor = bench.pointer if bench.pointer != (-100, -100) else pg.mouse.get_pos()
-            if ui.CATALOG_RECT.collidepoint(anchor):
+            if (not self.planner or self.planner.panels) and ui.CATALOG_RECT.collidepoint(anchor):
                 last = (len(ui.filtered_parts(self)) - 1) // ui.PAGE_SIZE
-                self.library_page = max(0, min(last, self.library_page - event.y))
+                self.catalog_page(max(0, min(last, self.library_page - event.y)))
                 return True
-            if SHELL.collidepoint(anchor):
+            if bench.viewport.collidepoint(anchor):
                 steps = getattr(event, "precise_y", event.y)
                 bench.zoom(1.25 ** max(-4, min(4, steps)), anchor)
                 return True
@@ -1160,21 +1628,34 @@ class Workbench:
         if event.type == pg.MOUSEBUTTONDOWN:
             return bench.down(event.pos, event.button)
         if event.type == pg.MOUSEBUTTONUP and event.button == 1:
+            from_library = bench.drag and bench.drag[1] is None
             bench.up(event.pos)
+            if self.planner and from_library and bench.armed:
+                self.planner.dock(self, False)
         if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
             bench.cancel()
-            self.edits.replacing, self.edits.box_mode, self.edits.join_mode = None, False, None
+            self.edits.swap, self.edits.box_mode, self.edits.join_mode = None, False, None
         if event.type == pg.KEYDOWN and event.key in (pg.K_DELETE, pg.K_BACKSPACE):
             self.edits.delete()
         if event.type == pg.KEYDOWN and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI):
-            shortcuts = {
-                pg.K_f: lambda: self.manager.set_focus_set(self.search),
-                pg.K_z: lambda: self.edits.history(bool(event.mod & pg.KMOD_SHIFT)),
-                pg.K_c: self.edits.copy,
-                pg.K_x: lambda: self.edits.copy(True),
-                pg.K_v: self.edits.paste,
-            }
-            shortcuts.get(event.key, lambda: None)()
+            if event.key in (pg.K_z, pg.K_y):
+                redo = event.key == pg.K_y or bool(event.mod & pg.KMOD_SHIFT)
+                if self.planner and bench.armed and not redo:
+                    from battery_quest.workbench.planner_window import PLACE_CANCEL
+                    button = pg.Rect(73, 652, 82, 38) if self.planner.panels else PLACE_CANCEL
+                elif self.planner and not self.planner.panels:
+                    from battery_quest.workbench.planner_window import HISTORY
+                    button = HISTORY[redo]
+                else:
+                    button = ui.edit_rect(3 + redo)
+                self.canvas.press(button.center)
+                if redo:
+                    self.edits.history(True)
+                else:
+                    self.edits.undo_or_cancel()
+                return True
+            if event.key == pg.K_f:
+                self.manager.set_focus_set(self.search)
             return True
         return False
 
@@ -1201,17 +1682,16 @@ def play(catalog, output_dir):
         pg.display.set_caption("Battery Quest | Circuit Lab")
         screen = open_display()
         app = Workbench(screen, catalog, output_dir)
+        app.attach_window()
         app.launch()
-        transition = SceneTransition()
         clock = pg.time.Clock()
         while app.running:
             seconds = clock.tick(30) / 1000
             for event in pg.event.get():
-                transition.handle_input(event)
                 app.event(event)
             app.advance(seconds)
             app.manager.update(seconds)
-            transition.draw(app, seconds)
+            app.present(seconds)
             pg.display.flip()
     finally:
         pg.quit()

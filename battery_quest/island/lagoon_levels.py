@@ -87,8 +87,8 @@ LEVELS = (
         "0 1 0 0 0 0 0 0",
     ),
     digital(
-        "Echo station",
-        "Use two NOT gates. The red relay lamp L shows the opposite of A. The green dock lamp L1 repeats A.",
+        "Harbor relay",
+        "Use two NOT gates. The boat lamp L shows the opposite of A. The dock lamp L1 repeats A.",
         "First keeper flips my signal. Second keeper flips it again. Hang on. I think I’ve got the original call "
         "back at the dock.",
         "I follow the first output to two places. The relay shows the flip. One more NOT should give me A back.",
@@ -100,7 +100,7 @@ LEVELS = (
     ),
     digital(
         "Empty berth",
-        "Build NOR from OR and NOT. Light L only if both mooring spaces are empty.",
+        "Build NOR with OR and NOT. Light L only when spaces A and B are both empty.",
         "One boat in either space makes the berth busy. I can check that with OR. Then I flip it to ask whether "
         "both spaces are free.",
         "My first check is busy. OR gives me that answer. Now what does NOT say when I pass it along?",
@@ -177,8 +177,8 @@ LEVELS = (
 # Each trial asks for a contrast the player can observe on the finished board.
 TRIALS = {
     26: (
-        ("1", "Hold Shift and click the face of A. The gold lock shows A stays pressed."),
-        ("0", "Shift-click the face of A again to release it. Watch L turn off."),
+        ("1", "Click A on the right or Shift-click its face on the board. A gold lock means it stays pressed."),
+        ("0", "Click A on the right again to release it. Watch the lock disappear and the berry go dark."),
     ),
     27: (
         ("100", "Call from A with departures disabled."),
@@ -191,8 +191,8 @@ TRIALS = {
          ("10", "Release rope B. Watch the warning return.")),
     30: (("001", "Confirm quiet water with C."),
          ("101", "Start motor A while C stays on.")),
-    31: (("1", "Send a call. Compare the relay lamp and dock lamp."),
-         ("0", "End the call and watch both lamps trade places.")),
+    31: (("1", "Turn A on. The first NOT should darken the boat. The second should light the dock."),
+         ("0", "Turn A off. Does the boat light up as the dock goes dark?")),
     32: (("01", "Fill space B only."), ("00", "Empty both spaces. Watch L turn on.")),
     33: (("10", "Ask for passage with only A on."), ("11", "Raise B as well. Can A get through?")),
     34: (("111", "Raise both flags and enable the watcher."), ("110", "Disable the watcher while the flags match.")),
@@ -242,20 +242,20 @@ TOPICS = {
     ),
     31: (
         "Two gates in a row",
-        "I send a bit in. First NOT flips it. Second NOT flips it back. My test? Check the bit in the middle and "
-        "the one at the end.",
+        "The first NOT sends one signal to two places. It lights the boat at L and feeds the second NOT. "
+        "That gate flips it again for the dock at L1. Green means enabled, even when a gate sends 0.",
         "Toggle A. Compare the middle signal with the final light.",
     ),
     32: (
         "Building NOR",
-        "Out of NOR chips. What can I use? OR spots any occupied space. I flip that answer with NOT to find out "
-        "when both spaces are free.",
+        "A boat sends 1 when it docks. OR tells me if either space is busy. NOT lights the berth signal "
+        "only when both spaces are free.",
         "Try one occupied space, then clear both.",
     ),
     33: (
         "Blocking a request",
-        "I have a request. Is the tide safe? I flip the warning with NOT, then let AND check both answers. I "
-        "need a 1 from each to open the lock.",
+        "This time I flip only B, the high tide warning. A goes straight to AND. The lock opens when "
+        "the captain asks and the tide is low.",
         "Keep A on. Toggle B to test the tide lock.",
     ),
     34: (
@@ -307,7 +307,7 @@ STORIES = {
     ),
     31: (
         "I passed a message to one keeper. They flipped it. Then the next keeper flipped it again.",
-        "Wait. Did I get my first message back? I’ll peek between the keepers, then check the lamp.",
+        "Watch the boat after the first flip. Does the dock get my original message back after the second?",
     ),
     32: (
         "I opened the drawer. No NOR. I checked under the berry basket. Still no NOR.",

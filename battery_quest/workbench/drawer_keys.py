@@ -1,0 +1,164 @@
+"""Keyboard navigation for the task sheet and the row of bench tools."""
+
+import pygame as pg
+
+from battery_quest.common import board_text
+from battery_quest.common.console import GOLD, INK, MINT
+from battery_quest.common.menu_motion import ease
+from battery_quest.island.island_choices import MODIFIERS
+from battery_quest.island.island_hint import HELP_BUTTON, REVIEW
+from battery_quest.workbench import part_controls
+
+SHORTCUTS = {pg.K_F4: "tasks", pg.K_F5: "tools"}
+CHECKLIST = pg.Rect(16, 73, 909, 78)
+SPEECH = pg.Rect(16, 720, 909, 57)
+SETTINGS = "settings"
+CHOOSE = ("TAB/ARROWS", "Choose")
+SELECT = ("ENTER", "Select")
+CLOSE = ("ESC", "Close")
+
+
+def highlight(c, focus, changed):
+    """Move a bright pixel across the selected button without moving its hit area."""
+    progress = 1 if c.reduced_motion else ease(c.animation_time - changed)
+    edge = focus.inflate(4, 4)
+    pg.draw.rect(c.screen, INK, edge.inflate(2, 2), 2)
+    pg.draw.rect(c.screen, GOLD, edge, 2)
+    if progress < 1:
+        c.box((edge.x + round((edge.w - 20) * progress), edge.top, 20, 3), MINT)
+
+
+def tool_row(sandbox):
+    left = 310 if sandbox else 444
+    return pg.Rect(left, 10, 927 - left, 55)
+
+
+def actions(c, name, sandbox):
+    """Read the actual current buttons, including optional goals and paid hints."""
+    if name == "tools":
+        row = tool_row(sandbox)
+        tools = [r for r, _ in c.targets if row.contains(r)]
+        return [*sorted(tools, key=lambda r: r.x), SETTINGS]
+    goals = [r for r, _ in c.targets if CHECKLIST.contains(r) or SPEECH.contains(r)]
+    goals.sort(key=lambda r: (r.y, r.x))
+    if not sandbox and any(r == HELP_BUTTON for r, _ in c.targets):
+        goals.append(HELP_BUTTON)
+    return goals
+
+
+class DrawerKeys:
+    def __init__(self):
+        self.focus = None
+        self.changed = -1
+        self.hint_shown = False
+        self.pressed = None
+        self.press_at = -1
+
+    def legend(self, c, keys):
+        """Separate the shortcuts, including when arrows review an earlier hint."""
+        k = self.pressed
+        active = None
+        if k in (*part_controls.ACCEPT, pg.K_SPACE):
+            active = "ENTER"
+        elif k in (pg.K_PAGEUP, pg.K_PAGEDOWN):
+            active = "PGUP/DN"
+        elif k == pg.K_TAB or k in part_controls.STEPS:
+            if keys[0][0] == "LEFT/RIGHT":
+                active = "LEFT/RIGHT" if k in (pg.K_LEFT, pg.K_RIGHT) else "TAB"
+            else:
+                active = "TAB/ARROWS" if keys[0][0] == "TAB/ARROWS" else "ARROWS"
+        board_text.key_row(c, (128, 31, 648, 30), keys, active, c.animation_time - self.press_at)
+
+    def select(self, c, item):
+        self.focus = item
+        self.changed = c.animation_time
+        self.hint_shown = False
+
+    def key(self, workspace, app, g, event):
+        k, mod = event.key, getattr(event, "mod", 0)
+        name = workspace.drawer
+        c, sandbox = app.canvas, g is not app.campaign
+        repeat = getattr(event, "repeat", False)
+        if name and not mod & (MODIFIERS & ~pg.KMOD_SHIFT):
+            self.pressed, self.press_at = k, c.animation_time
+        if k in SHORTCUTS:
+            handle = SHORTCUTS[k]
+            if (not repeat and not mod & MODIFIERS and handle in workspace.controls and g.mode == "play"
+                    and not (g.drag or g.view.pan_button or g.view.space)):
+                workspace.toggle(handle, c)
+                workspace.cursor = (-1, -1)
+                g.pointer = g.view.cursor = (-1, -1)
+                g.inspecting = None
+                if workspace.drawer:
+                    items = actions(c, handle, sandbox)
+                    if items and items[0] != HELP_BUTTON:
+                        self.select(c, items[0])
+            return True
+        if name not in ("tasks", "tools"):
+            return False
+        if k in (pg.K_LSHIFT, pg.K_RSHIFT, pg.K_LCTRL, pg.K_RCTRL, pg.K_LALT, pg.K_RALT):
+            return True
+        if name == "tasks" and not sandbox and g.hints and k in (pg.K_LEFT, pg.K_RIGHT):
+            if not repeat and not mod & MODIFIERS:
+                button = REVIEW[k == pg.K_RIGHT]
+                self.select(c, button)
+                c.hit(button.center)
+                g.drafts.save(g)
+            return True
+        accept = k in (*part_controls.ACCEPT, pg.K_SPACE)
+        if not accept and k not in (pg.K_TAB, pg.K_HOME, pg.K_END, *part_controls.STEPS):
+            return False
+        if mod & (MODIFIERS & ~pg.KMOD_SHIFT if k == pg.K_TAB else MODIFIERS):
+            return True
+        workspace.cursor = (-1, -1)
+        items = actions(c, name, sandbox)
+        if not items:
+            if accept and not repeat:
+                workspace.toggle(name, c)
+            return True
+        if not accept:
+            back = k in (pg.K_UP, pg.K_LEFT) or k == pg.K_TAB and mod & pg.KMOD_SHIFT
+            if k in (pg.K_HOME, pg.K_END) or self.focus not in items:
+                index = -1 if back or k == pg.K_END else 0
+            else:
+                index = (items.index(self.focus) + (-1 if back else 1)) % len(items)
+            self.select(c, items[index])
+            return True
+        if repeat:
+            return True
+        if self.focus not in items:
+            # The ready row advertises Enter. Honor it after opening Tasks with
+            # the mouse too. Never infer a hint purchase or discard a loose end.
+            record = (self.focus is None and k in part_controls.ACCEPT and name == "tasks"
+                      and not sandbox and CHECKLIST.contains(items[0]) and g.can_record
+                      and not g.input_pause and g.tips is None and not workspace.contacts.target
+                      and workspace.progress(c, workspace.drawer_at) == 1)
+            self.select(c, items[0])
+            if not record:
+                return True
+        item = self.focus
+        if item == SETTINGS:
+            app.toggle_settings()
+        elif item in REVIEW:
+            c.hit(item.center)
+            g.drafts.save(g)
+        elif item != HELP_BUTTON or self.hint_shown:
+            workspace.toggle(name, c)
+            part_controls.select_at(app, item.center)
+        return True
+
+    def draw(self, workspace, c):
+        if self.focus is None:
+            return
+        if self.focus == SETTINGS:
+            focus = workspace.options
+        else:
+            pos = workspace.project(self.focus.center)
+            if pos is None:
+                return
+            focus = self.focus.copy()
+            focus.center = pos
+        highlight(c, focus, self.changed)
+        # Input can arrive in a batch before the first draw, even in steady mode.
+        if self.focus == HELP_BUTTON and workspace.progress(c, workspace.drawer_at) == 1:
+            self.hint_shown = True

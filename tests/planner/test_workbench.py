@@ -34,7 +34,7 @@ from battery_quest.workbench.bench_view import (
     resistor_bands,
 )
 from battery_quest.workbench.game import PLOT_RECT, TEST_SECONDS, Workbench
-from battery_quest.workbench.tutorial import CARD, HOME, PART, STEPS
+from battery_quest.workbench.tutorial import CARD, HOME, PART, SKIP_WIRING, STEPS
 from battery_quest.workbench.workbench_ui import CATEGORIES, category, filtered_parts
 
 
@@ -394,7 +394,7 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertEqual(guide.wire_index, 1)
         self.assertFalse(app.bench.nets.powered)
         self.assertIsNone(app.bench.pending)
-        self.click((119, 487))  # Skip remaining wiring for the Pico.
+        self.click(SKIP_WIRING.center)  # Skip remaining wiring for the Pico.
         self.assertEqual(guide.index, 1)
         self.assertEqual(app.bench.nets.powered, {"P1"})
         self.click(CARD.center)
@@ -428,7 +428,7 @@ class WorkbenchChecks(unittest.TestCase):
         app.advance(.4)
         self.assertTrue(guide.face_left)
         self.assertGreater(guide.position[0], guide.point(guide.next_end)[0])
-        self.click((119, 487))
+        self.click(SKIP_WIRING.center)
         self.click(CARD.center)
         self.click(guide.target.center)
         self.click(guide.point(guide.next_end))
@@ -586,6 +586,9 @@ class WorkbenchChecks(unittest.TestCase):
         self.key(pg.K_z, pg.KMOD_CTRL)
         self.assertEqual(app.bench.refs(), {"P1", "P2"})
         self.key(pg.K_z, pg.KMOD_CTRL | pg.KMOD_SHIFT)
+        self.assertFalse(app.board)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.key(pg.K_y, pg.KMOD_CTRL)
         self.assertFalse(app.board)
         self.key(pg.K_v, pg.KMOD_CTRL)
         self.assertEqual(len(app.board), 2)

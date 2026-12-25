@@ -5,19 +5,30 @@ from dataclasses import replace
 
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, strip, valid_hole
 from battery_quest.island import island_board as board
-from battery_quest.island.island_circuit import MCU_PROGRAMS, bay, module_holes, pin_holes, placement
+from battery_quest.island.island_circuit import MCU_PROGRAMS, Circuit, bay, module_holes, pin_holes, placement
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from battery_quest.island.island_levels import with_gates
-from battery_quest.island.island_meter import PROBES
+from battery_quest.island.island_meter import PROBES, preview_note
 from battery_quest.island.island_nano import nano_slot
 from battery_quest.island.island_progress import save_attempt, write_progress
 from battery_quest.island.island_route import is_lab
-from battery_quest.island.island_trials import TRIALS
+from battery_quest.island.island_trials import TRIALS, tick_error
 
 
 def index(value, size):
     """Accept only integer indices within bounds, rejecting booleans in save data."""
     return type(value) is int and 0 <= value < size
+
+
+def saved_probes(tips, pages):
+    """Read optional meter contacts without sacrificing a good circuit to bad probe data."""
+    if not isinstance(tips, list) or len(tips) not in (1, 2):
+        return ()
+    if not all(isinstance(h, list) and valid_hole(h) and h[1] < pages for h in tips):
+        return ()
+    if len(tips) == 2 and tips[0] == tips[1]:
+        return ()
+    return tuple(tuple(h) for h in tips)
 
 
 def valid_slots(level, slots, pages):
@@ -29,7 +40,8 @@ def valid_slots(level, slots, pages):
             continue
         if not board.in_bounds(part, slot, pages):
             return False
-        if board.obstruction(part, slot, level.modules, slots[:i]) is not None:
+        # Older boards can use compact case art without disturbing their wiring.
+        if board.obstruction(part, slot, level.modules, slots[:i], compact=True) is not None:
             return False
     return True
 
@@ -48,7 +60,7 @@ def fit_saved_slots(level, slots, pages):
     """Fit added supply pads into legacy layouts, preserving all jumpers."""
     if valid_slots(level, slots, pages):
         return restore_slots(slots), pages
-    parts = [replace(m, power="", ground="") if m.power else m for m in level.modules]
+    parts = [replace(m, power="", ground="", enable="") if m.power else m for m in level.modules]
     if not valid_slots(replace(level, modules=parts), slots, pages):
         raise ValueError("Invalid part placement.")
     slots = restore_slots(slots)
@@ -223,6 +235,92 @@ def valid(i, data):
         return False
 
 
+def saved_wires(data):
+    """Use the same physical holes for the Resume preview and the restored build."""
+    return {normalized_wire(tuple(a), tuple(b)): color for a, b, color in data["wires"]}
+
+
+def saved_failure(circuit, data):
+    """Recompute the diagnosis. A stale or damaged row must never change a working board."""
+    pattern = data.get("tested_inputs")
+    if isinstance(pattern, str):
+        return circuit.failed_cases.get(pattern)
+
+
+def saved_tick(number, circuit, data):
+    """Recover a pending trace only if the old row still explains the saved memory."""
+    pattern = data.get("missed_tick")
+    if isinstance(pattern, str) and "Q0" in data["bits"]:
+        row = next((r for r in circuit.rows if r.inputs == pattern), None)
+        if row and (message := tick_error(number, circuit, row, data["bits"])):
+            return row, message
+
+
+def saved_fault_hole(circuit, data):
+    """An old marker is useful only if the present circuit still flags that contact."""
+    raw = data.get("checked_hole")
+    if (not isinstance(raw, list) or not valid_hole(raw) or not circuit.lesson.table
+            or circuit.failed_cases or not (circuit.error or circuit.bare_leds)):
+        return
+    h = tuple(raw)
+    if h == circuit.fault_hole or h in (circuit.fault_wire or ()):
+        return h
+
+
+def saved_pier_check(circuit, data):
+    """Rerun an open pier diagnosis, never a score, measurement or unfinished edit."""
+    return bool(data.get("pier_check") is True and not data.get("completed")
+                and circuit.lesson.networks and (circuit.error or circuit.bare_leds))
+
+
+def saved_meter_preview(number, circuit, data):
+    """A faulty board can still show an unlogged probe pair. Wave holds need valid wiring."""
+    if number in PROBES and circuit.error and data["probe_index"] and not data["measured"]:
+        probe = PROBES[number][data["probe_index"]]
+        if probe.phase is None:
+            return probe
+
+
+def saved_wire_end(wire, data):
+    """An alternate end is meaningful only on the same diagnosed jumper."""
+    raw = data.get("checked_hole")
+    if wire and isinstance(raw, list) and valid_hole(raw) and tuple(raw) in wire:
+        return tuple(raw)
+
+
+def saved_circuit(number, data):
+    """Rebuild a checked draft for its map card without changing the open board."""
+    level = with_gates(ALL_LEVELS[number], data.get("gates", ()))
+    slots, _ = fit_saved_slots(level, data["slots"], data["pages"])
+    return Circuit(level, pin_holes(level, slots), saved_wires(data), data["switch_open"],
+                   program=data.get("program", "Copy"))
+
+
+def failure_preview(number, data):
+    """Show the actual failed test on the card without loading it onto the player's board."""
+    if not isinstance(data.get("tested_inputs"), str) or data.get("completed") or not ALL_LEVELS[number].table:
+        return
+    circuit = saved_circuit(number, data)
+    if case := saved_failure(circuit, data):
+        return circuit.rows[int(case.inputs, 2)], case
+
+
+def wiring_preview(number, data):
+    """Use the actual lamp states for a wiring check. A short has no live row."""
+    if not isinstance(data.get("checked_hole"), list) or data.get("completed") or not ALL_LEVELS[number].table:
+        return
+    circuit = saved_circuit(number, data)
+    if h := saved_fault_hole(circuit, data):
+        level = circuit.lesson
+        bits = "".join(str(data["bits"][p]) for p in level.inputs.split())
+        values = circuit.rows[int(bits, 2)].actual if circuit.rows else "?" * len(level.outputs)
+        lamps = {p: bit for p, bit in zip(level.outputs, values, strict=True) if p.startswith("L")}
+        issue = circuit.error
+        if circuit.bare_leds and not circuit.short:
+            issue = f"Add a series resistor at {min(circuit.bare_leds)} before checking the lamp."
+        return h, lamps, issue
+
+
 def capture(g):
     """Snapshot the current build, measurement progress and tutorial practice state."""
     # The dock explicitly asks the player to undo and redo the last edit.
@@ -232,7 +330,7 @@ def capture(g):
         redo, (_, slots, pages, page, _) = edit
         practice = {"redo": redo, "slots": save_slots(slots), "pages": pages, "page": page}
     if not (
-        practice or g.wires or g.hints or g.pages > 1 or g.repair
+        practice or g.wires or g.hints or g.pages > 1 or g.repair or g.tips
         or g.program != "Copy" or any(s is not None for s in g.slots)
     ):
         return None
@@ -256,6 +354,21 @@ def capture(g):
     }
     if g.extra_gates:
         data["gates"] = list(g.extra_gates)
+    if g.marked_case and ((g.alert and g.indication) or g.selected or g.moving_wire):
+        # Store only the tested inputs, never a diagnosis, transient wire gesture or voltage.
+        data["tested_inputs"] = g.marked_case.inputs
+    elif g.missed_tick:
+        data["missed_tick"] = g.missed_tick.inputs
+    elif h := g.reviewed_hole:
+        data["checked_hole"] = list(h)
+    if g.level.networks and ((g.pier_checked and g.alert and g.indication) or g.repair_origin is g.circuit):
+        data["pier_check"] = True
+    if g.level.open_gates and g.inventory_page:
+        data["inventory_page"] = g.inventory_page
+        data["inventory_first"] = g.inventory_page * board.INVENTORY_PAGE
+    if g.tips:
+        # Save the contacts, never a pending drag or a stale voltage.
+        data["meter_tips"] = [list(h) for h in g.tips]
     if g.level.programmable:
         data["program"] = g.program
     if g.experiment is not None and (g.stage or g.measured):
@@ -354,6 +467,29 @@ class Drafts:
             data.setdefault("last_check", previous["last_check"])
         save_attempt(self, i, data)
 
+    def restore_probes(self, g):
+        """Ignore damaged optional probe data without discarding the rest of the board."""
+        if "M" not in g.level.pins:
+            return
+        if tips := saved_probes(self.boards.get(g.number, {}).get("meter_tips"), g.pages):
+            g.restore_tips(list(tips))
+
+    def restore_test(self, g):
+        """Return to the selected failure without copying hypothetical bits into memory."""
+        record = self.boards.get(g.number, {})
+        if case := saved_failure(g.circuit, record):
+            g.show_fault(case)
+        elif h := saved_fault_hole(g.circuit, record):
+            g.show_fault()
+            if g.marked_wire and h != g.circuit.fault_hole:
+                g.mark_jumper(g.marked_wire, h)
+        elif problem := saved_tick(g.number, g.circuit, record):
+            g.missed_tick, g.message = problem
+        elif saved_pier_check(g.circuit, record):
+            g.show_fault()
+            if end := saved_wire_end(g.marked_wire, record):
+                g.mark_jumper(g.marked_wire, end)
+
     def restore(self, g):
         """Restore the player's latest circuit, including a finished build on replay."""
         data = self.boards.get(g.number) or self.completed.get(g.number)
@@ -361,11 +497,16 @@ class Drafts:
             return False
         g.extra_gates = tuple(data.get("gates", ()))
         g.level = with_gates(ALL_LEVELS[g.number], g.extra_gates)
+        page = data.get("inventory_page", 0)
+        # Older saves kept twelve cards per page. Keep the first card from that page in view.
+        count = len(board.inventory_groups(g))
+        first = data.get("inventory_first", page * 12 if index(page, count) else 0)
+        g.inventory_page = first // board.INVENTORY_PAGE if g.level.open_gates and index(first, count) else 0
         g.program = data.get("program", "Copy")
         original = restore_slots(data["slots"])
         g.slots, g.pages = fit_saved_slots(g.level, data["slots"], data["pages"])
         g.page = data["page"]
-        g.wires = {normalized_wire(tuple(a), tuple(b)): color for a, b, color in data["wires"]}
+        g.wires = saved_wires(data)
         if data["repair"]:
             g.repair = REPAIRS[g.number - FIRST_LAB]
         g.bits.update(data["bits"])
@@ -378,9 +519,15 @@ class Drafts:
         if g.dock:
             restore_practice(g, data)
         restore_check(g, data.get("last_check"))
-        g.update(edited=False)
+        g.update(edited=False, restoring=True)
+        self.restore_probes(g)
         if g.slots != original:
             g.message = "Build restored. A part moved to make space for its new supply pins."
         else:
             g.message = "Build restored." if g.dock else "Build restored. Undo starts here."
+        if probe := saved_meter_preview(g.number, g.circuit, data):
+            g.probe_index = data["probe_index"]
+            if g.tips is None:
+                g.message = preview_note(g.circuit, probe, g.reading)
+        self.restore_test(g)
         return True

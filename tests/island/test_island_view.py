@@ -8,6 +8,7 @@ from battery_quest.common.wiring import hole, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_board import BOARD, block, body, point, target_at, wire_path
 from battery_quest.island.island_editor import ROTATE_RESISTOR
+from battery_quest.island.island_monitor import AMP_CELLS, STATION_ROWS, divider_cells
 from battery_quest.island.island_parts import SHINE, nano_pad
 from battery_quest.island.island_view import BoardView
 from battery_quest.sandbox.sandbox_library import card
@@ -42,6 +43,187 @@ class CloseUpTests(unittest.TestCase):
         """Scroll over a chosen board position to exercise cursor anchoring."""
         self.move(anchor)
         self.send(pg.MOUSEWHEEL, x=0, y=amount)
+
+    def frame(self, pos, **kwargs):
+        """Ask for a close-up at a visible socket, part or campaign card."""
+        self.move(pos)
+        self.t.app.draw()
+        self.send(pg.KEYDOWN, key=pg.K_f, mod=kwargs.pop("mod", 0), **kwargs)
+        self.send(pg.KEYUP, key=pg.K_f, mod=0)
+        self.t.app.draw()
+
+    def test_echo_readouts_keep_both_sides_of_the_chip_and_the_selected_strip_in_view(self):
+        g = self.t.g
+        g.begin(25)
+        g.place_all()
+        self.click(point(g.pins["Z"]))
+        for pin, rect in zip(("7", "4", "6", "3", "6"), AMP_CELLS + STATION_ROWS):
+            self.frame(rect.center)
+            self.assertEqual(board.station_at(g, rect.center).hole, g.pins[pin])
+            self.assertTrue(g.view.crop.contains(board.mounted_area(g, g.view.framed)))
+            self.assertEqual(g.start, g.pins["Z"])
+            _, page, col, row = g.pins[pin]
+            for j in range(5):
+                h = hole(page, col, row // 5 * 5 + j)
+                self.assertTrue(g.view.crop.contains(pg.Rect(point(h), (1, 1)).inflate(14, 14)))
+        self.click(AMP_CELLS[1].center)
+        self.click(g.view.screen(point(g.pins["4"])))
+        self.assertEqual(g.amplifier.negative, "Z")
+
+    def test_resistor_readings_locate_both_ends_and_ignore_the_goal(self):
+        g = self.t.g
+        for n in (5, 22):
+            g.begin(n)
+            self.t.place_wires(n)
+            cells = divider_cells(g, board.library_bottom(g))
+            self.assertEqual(len(cells), 2 if n == 5 else 4)
+            for pins, area in cells:
+                for pin, dx in zip(pins, (-12, 12)):
+                    pos = area.centerx + dx, area.centery
+                    self.assertEqual(board.station_at(g, pos).hole, g.pins[pin])
+                    self.click(pos)
+                    self.assertIn(pin, g.level.modules[g.view.framed].terminals)
+            self.assertIsNone(board.station_at(g, STATION_ROWS[1].center))
+            self.assertEqual((g.measured, g.hints), (0, 0))
+
+    def test_bridge_readouts_follow_actual_probe_holes_even_if_one_is_open(self):
+        g = self.t.g
+        g.begin(24)
+        self.assertIsNone(board.station_at(g, STATION_ROWS[1].center))
+        self.t.place_wires(24)
+        self.click((903, 640))
+        self.t.meter_key(pg.K_m)
+        loose = hole(1, 17, 2)
+        self.click(point(loose))
+        self.frame((987, 332))
+        self.assertEqual((g.page, g.tips), (0, [loose]))
+        self.click(g.view.screen(point(g.pins["F1"])))
+        self.assertEqual(g.open_tips, (0,))
+        self.click(STATION_ROWS[0].center)
+        self.assertEqual(g.page, 1)
+        self.assertTrue(g.view.crop.collidepoint(point(loose)))
+        self.t.meter_key(pg.K_s)
+        self.t.meter_key(pg.K_TAB)
+        self.frame(STATION_ROWS[0].center)
+        self.assertEqual((g.page, g.moving_tip, g.measured), (0, 1, 0))
+        self.click((1049, 332))
+        self.click(g.view.screen(point(g.pins["F2"])))
+        self.assertEqual(g.measured, 1)
+        self.assertEqual(g.tips, [g.pins["F1"], g.pins["F2"]])
+
+    def test_mid_wire_close_up_includes_spare_holes_on_either_bank(self):
+        g = self.t.g
+        g.begin(43)
+        g.place_all()
+        for chip, rect in board.memory_columns(g, 1):
+            pin = g.level.modules[chip].pins[0]
+            _, page, col, row = g.pins[pin]
+            source = g.pins["A" if pin == "D0" else "B"]
+            self.click(point(source))
+            self.click((rect.centerx, rect.centery - 9))
+            self.assertEqual((g.start, g.view.framed), (source, chip))
+            self.assertGreater(g.view.zoom, 2)
+            self.assertTrue(g.view.crop.contains(board.mounted_area(g, chip)))
+            for slot in range(5):
+                h = hole(page, col, row // 5 * 5 + slot)
+                self.assertTrue(g.view.crop.contains(pg.Rect(point(h), (1, 1)).inflate(14, 14)))
+            spare = hole(page, col, 0 if row < 5 else 9)
+            self.click(g.view.screen(point(spare)))
+            self.assertIn(play.normalized_wire(source, spare), g.wires)
+            self.click((830, 694))
+
+    def test_find_both_inverters_mid_wire_across_boards(self):
+        """Cycle between two mounted copies without losing the first end or moving a part."""
+        g = self.t.g
+        g.begin(31)
+        g.place_all()
+        self.click(body(g, 2).center)
+        self.click((902, 642))
+        self.click(block(14).center)
+        self.assertEqual(g.slots[2], 14)
+        self.click((752, 642))
+        old = g.slots.copy(), len(g.past)
+        self.click(point(g.pins["A"]))
+        card_pos = board.card(g, 1).center
+        for i in (1, 2, 1, 2):
+            self.click(card_pos)
+            self.assertEqual((g.view.framed, g.page), (i, i - 1))
+            self.assertTrue(g.view.crop.contains(board.mounted_area(g, i)))
+            self.assertEqual((g.start, g.moving), (g.pins["A"], None))
+            self.assertEqual((g.slots, len(g.past)), old)
+        wire = play.normalized_wire(g.pins["A"], g.pins["F1"])
+        dest = g.view.screen(point(g.pins["F1"]))
+        self.move(dest)
+        self.t.app.draw()
+        tip = board.wire_paths(g.level.modules, g.slots, g.page, [wire])[wire][-1]
+        rim = g.view.screen((tip[0] + 7, tip[1]))
+        self.assertEqual(self.t.surface.get_at(rim), pg.Color(play.GOLD))
+        self.assertFalse(g.wires)
+        self.click(dest)
+        self.assertEqual(board.paths(g)[wire][-1], tip)
+        self.click((831, 695))
+        self.assertEqual(g.view.crop, BOARD)
+        self.assertIsNone(g.view.framed)
+        self.click((54, 641))
+        self.assertFalse(g.wires)
+        self.assertEqual(g.slots, old[0])
+
+    def test_find_meter_preserves_parked_tip_and_pending_move(self):
+        """A placed card navigates without lifting a tip or starting a component drag."""
+        g = self.t.g
+        g.begin(24)
+        self.t.place_wires(24)
+        old = g.snapshot(), len(g.past)
+        self.click((840, 34))
+        self.click(point(g.pins["F1"]))
+        self.zoom((63, 575), 5)
+        self.click(board.card(g, 5).center)
+        self.assertTrue(g.view.crop.contains(board.mounted_area(g, 5)))
+        self.assertEqual(g.tips, [g.pins["F1"]])
+        self.click(g.view.screen(point(g.pins["M"])))
+        self.click((662, 641))
+        self.click(board.card(g, 4).center)
+        self.assertEqual((g.moving_tip, g.tips), (1, [g.pins["F1"], g.pins["M"]]))
+        self.click(g.view.screen(point(g.pins["F2"])))
+        self.assertEqual(g.tips, [g.pins["F1"], g.pins["F2"]])
+        self.assertEqual((g.snapshot(), len(g.past)), old)
+
+    def test_frame_all_four_contacts_from_enable_or_card_and_ignore_modified_shortcuts(self):
+        """Include the outside enable pad even when starting at a clipped lower edge."""
+        g = self.t.g
+        g.begin(50)
+        g.c.reduced_motion = True
+        g.place_all()
+        i = next(i for i, part in enumerate(g.level.modules) if part.enable)
+        enable = point(g.pins[g.level.modules[i].enable])
+        original = g.snapshot()
+        self.frame(enable, mod=pg.KMOD_CTRL)
+        self.frame(enable, repeat=True)
+        self.assertEqual(g.view.crop, BOARD)
+        for pos in (enable, body(g, i).center, board.card(g, i).center):
+            self.frame(pos)
+            self.assertGreater(g.view.zoom, 2)
+            self.assertTrue(g.view.crop.contains(board.mounted_area(g, i)))
+            self.assertEqual(g.view.framed, i)
+            self.click((831, 695))
+        self.assertEqual(g.snapshot(), original)
+
+    def test_sandbox_close_up_leaves_probes_and_a_placement_alone(self):
+        """Magnify a mounted resistor and ignore F while holding a library part."""
+        s = self.t.open_sandbox()
+        self.click((800, 109))
+        tips = s.tips.copy()
+        self.frame(body(s, 0).center)
+        self.assertTrue(s.view.crop.contains(board.mounted_area(s, 0)))
+        self.assertGreater(s.view.zoom, 2)
+        self.assertEqual(s.tips, tips)
+        self.click(card("r680").center)
+        crop = s.view.crop.copy()
+        self.frame(s.view.screen(body(s, 0).center))
+        self.assertEqual(s.view.crop, crop)
+        self.assertEqual(s.pending, "r680")
+        self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+        self.assertEqual(s.tips, tips)
 
     def test_cursor_anchor_and_outermost_pixels_stay_inside_board(self):
         """Keep the anchor stable and every sampled edge pixel inside the breadboard."""
@@ -180,6 +362,30 @@ class CloseUpTests(unittest.TestCase):
         self.click(g.view.screen(rail))
         self.assertEqual(len(g.wires), 1)
         self.assertEqual(g.hints, 0)
+
+    def test_zoomed_rail_labels_keep_their_holes_and_recover_from_a_miss(self):
+        """Tap through a gap, then click a rail shortcut to finish the first wire."""
+        g = self.t.g
+        g.begin(0)
+        g.dock.skip_setup()
+        self.click(point(g.pins["R1"]))
+        first = g.start
+        self.click(point(hole(0, 5, -2)))
+        self.assertEqual(g.start, first)
+        self.assertIn("No hole", g.message)
+        self.assertTrue(g.indication and not g.wires)
+        for row, pad in board.RAIL_PADS.items():
+            self.zoom(pad.center, 5)
+            h = hole(0, 28, row)
+            self.assertTrue(g.view.crop.contains(pad))
+            self.assertTrue(g.view.crop.collidepoint(point(h)))
+            self.move(g.view.screen(pad.center))
+            self.assertEqual(target_at(g, g.pointer), (h, None))
+            self.assertFalse(g.alert)
+            self.click((830, 695))
+        self.click(board.RAIL_PADS[-2].center)
+        self.assertIn(play.normalized_wire(first, hole(0, 28, -2)), g.wires)
+        self.assertFalse(g.indication)
 
     def test_scaled_drop_and_reading_survive_zoom_and_focus_loss(self):
         """Retain dropped parts and probe readings across zoom and interrupted gestures."""

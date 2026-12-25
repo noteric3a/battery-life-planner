@@ -26,7 +26,7 @@ class TrainerPin(NamedTuple):
 def trainer_pins(module):
     """Name the pins by electrical function and number them for the training module."""
     pins = module.pins
-    if module.power and not module.ground:
+    if module.is_button:
         outputs = ["VOUT"] if len(pins) == 1 else [f"VOUT{i}" for i in range(1, len(pins) + 1)]
         rows = [(module.power, "VIN", "Power", "5 V supply")]
         rows += [(pin, name, "Output", "Signal out") for pin, name in zip(pins, outputs, strict=True)]
@@ -38,6 +38,13 @@ def trainer_pins(module):
             (data, NANO_NAMES[data], "Input", "Data input"),
             *((pin, NANO_NAMES[pin], "Input", "Inhibit") for pin in inhibit),
             (output, NANO_NAMES[output], "Output", "Signal out"),
+        ]
+    elif module.enable:
+        rows = [
+            (pins[0], "IN", "Input", "Input bit"),
+            (pins[-1], "OUT", "Output", "Output bit"),
+            (module.power, "P+", "Power", "Power to +"),
+            (module.enable, "EN", "Enable", "Enable at 0"),
         ]
     elif module.op:
         rows = [
@@ -101,7 +108,7 @@ def draw_pin_functions(c, origin, width, pins):
         for x, w, label in zip(
             columns, widths, (pin.number, pin.name, pin.board, pin.function), strict=True
         ):
-            c.text(label, left + x, top + 1, 14, RUBY if label in ("VIN", "VCC") else PRINT, width=w)
+            c.text(label, left + x, top + 1, 14, RUBY if label in ("VIN", "VCC", "P+") else PRINT, width=w)
     bottom = top + height
     c.box((left, bottom, width, 1), RULE)
     return bottom

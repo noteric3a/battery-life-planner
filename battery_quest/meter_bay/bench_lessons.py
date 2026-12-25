@@ -38,6 +38,7 @@ class Question:
     options: tuple[str, str, str]
     answer: int
     clue: str
+    labels: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -75,20 +76,22 @@ DMM_LESSONS = {
         "The three dashes mean I still need both tips on the board.",
         "The power icon at the top switches the circuit supply. Mint means on. "
         "For V, I leave it on and touch one tip at each end of the part.",
-        "My meter reads red minus black. A reading of 5.00 V puts red 5 V higher. "
-        "−5.00 V puts red 5 V lower. At 0.00 V, the tips read the same voltage.",
+        "I read red minus black. Each bar segment is 1 V. If black is higher, the result is negative. "
+        "Try S to swap the tips here.",
     ),
     "Ω": (
-        "I switch the circuit supply off before I select Ω. My meter supplies its own test current. "
-        "Red stays in V Ω. I put one tip at each end of the resistor.",
-        "I read resistance in ohms. 1.00 kΩ is 1,000 Ω. OL means the path is open on this bench. "
-        "A real meter can also show OL when the resistance is above its range.",
+        "I switch the supply off before selecting Ω. Red stays in V Ω. My meter supplies its own test current.",
+        "I put one tip at each end. Cyan outlines show which resistors carry the test current. "
+        "Here I read 1.00 kΩ, or 1,000 Ω.",
+        "I moved black to an unused strip. OL means the path is open. Try B to put black back on B and restore the path.",
     ),
     "mA": (
         "I make sure circuit power is off before selecting mA. Black stays in COM. Red uses the mA jack. "
         "I put one tip on each side of the gap so current flows through my meter.",
-        "I turn the supply on once the tips bridge the gap. 5.00 mA is 0.005 A flowing through that path. "
-        "I switch off again before moving either tip.",
+        "The circled A in the diagram is my meter. When I see GAP READY, I switch on. "
+        "Gold outlines mark the parts I’m measuring. Each full bar segment is 1 mA.",
+        "Current entering black gives a minus sign. Try P to switch off, S to swap and P to switch on. "
+        "Watch the arrow between the jacks.",
     ),
 }
 
@@ -99,8 +102,8 @@ SCOPE_LESSON = (
     "how much time one square covers. Fewer ms/div spread the wave out.",
     "I measure one repeat from a peak to the next peak. That time is the period. Frequency tells me "
     "how many repeats fit in one second. Hover over the trace to read its time and voltage.",
-    "I subtract the bottom voltage from the top to get peak-to-peak voltage. Then I press Freeze "
-    "to hold the trace and Log reading to record the swing and frequency.",
+    "I press Freeze. Up and Down read the high and low rings. High minus low gives peak-to-peak voltage. "
+    "Log reading records the swing and frequency.",
 )
 
 
@@ -113,7 +116,7 @@ LABS = (
             Task(
                 "V",
                 "+-",
-                "In V mode, click a top + hole for red and a top − hole for black. Read the display, then log it.",
+                "In V mode, click or type + for red, then − for black. Read the display, then log it.",
                 "I read 5.00 V. The red tip is 5 V above the black tip. I measured across the rails with the "
                 "circuit still connected.",
             ),
@@ -128,7 +131,7 @@ LABS = (
             Task(
                 "V",
                 "AB",
-                "Measure A relative to B. Click A for red, then B for black.",
+                "Measure A relative to B. Click or type A for red, then B for black.",
                 "5 V from A to B. I’ll keep the circuit as it is and swap the two tips.",
             ),
             Task(
@@ -198,6 +201,7 @@ LABS = (
             ("A to B", "B to C", "Equal drops"),
             0,
             "I have 1.25 V from B to C. Take it away from 5 V and you have the drop from A to B.",
+            ("Input   ·   A to C", "Sensor tap   ·   B to C"),
         ),
     ),
     Lab(
@@ -245,7 +249,7 @@ LABS = (
                 "Ω",
                 "AB",
                 "Disconnect power. Measure the resistance across the two parallel branches.",
-                "500 Ω. Half of 1 kΩ. I put my tips on the top part and the meter reached both paths.",
+                "500 Ω. Half of 1 kΩ. The jumpers connect both ends of the two resistors. I can measure across either branch.",
             ),
         ),
     ),
@@ -293,6 +297,7 @@ LABS = (
             ("470 Ω", "4,700 Ω", "5,700 Ω"),
             1,
             "5,700 Ω total. I can account for 1,000 Ω. Subtract that and you have the missing part.",
+            ("Whole chain   ·   A to C", "Mystery part   ·   B to C"),
         ),
     ),
     Lab(
@@ -381,6 +386,7 @@ LABS = (
             ("7.50 mA", "5.00 mA", "2.50 mA"),
             2,
             "I got 7.50 mA in the feed. Take away the upper branch’s 5 mA to get the lower one.",
+            ("Both branches   ·   Resistance", "Main feed   ·   Current"),
         ),
     ),
     Lab(
@@ -418,6 +424,7 @@ LABS = (
             ("1 ms", "2 ms", "10 ms"),
             0,
             "I’d compare the time for one cycle. Twice as many cycles per second gives each cycle half the time.",
+            ("One cycle across ten squares",),
         ),
     ),
     Lab(
@@ -444,6 +451,7 @@ LABS = (
             ("2.50 V", "4.50 V", "6.50 V"),
             1,
             "I start at the average. Add half the peak-to-peak swing and you’re at the top.",
+            ("Meter   ·   DC average", "Scope   ·   Peak to peak"),
         ),
     ),
     Lab(
@@ -498,6 +506,7 @@ LABS = (
             ("2,000 Hz", "Both equally", "100 Hz"),
             2,
             "I compare both output swings with the 4 V input. The closer one got through with less loss.",
+            ("Slow signal   ·   Output B", "Fast signal   ·   Output B"),
         ),
     ),
 )

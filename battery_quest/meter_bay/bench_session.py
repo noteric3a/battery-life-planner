@@ -20,6 +20,10 @@ class Experiment:
         self.index = self.hints = 0
         self.history = []
         self.previous = []
+        self.last_miss = None
+        self.last_choice = None
+        self.show_reference = True
+        self.saved_signal = None
         self.mode = "V"
         self.powered = number != 11
         self.linked = bool(self.rig.gap) and number != 11
@@ -58,6 +62,16 @@ class Experiment:
         """Tell whether the current reading is already in the lab notebook."""
         return len(self.history) > self.index
 
+    @property
+    def checked_pair(self):
+        """Keep a rejected measurement through a canceled move, only for this exact setup."""
+        return self.last_miss is not None and self.last_miss == (self.index, self.settings())
+
+    def check_pair(self):
+        """Recompute feedback from the circuit. This alone never logs a reading."""
+        self.message = self.guidance()
+        self.last_miss = (self.index, self.settings()) if self.message and self.black else None
+
     def reconnect(self):
         """Rebuild the electrical nets from fixed jumpers and the optional link."""
         self.nets = Connections()
@@ -86,7 +100,7 @@ class Experiment:
 
     def next_pad(self):
         """Suggest a contact only when it can complete the requested measurement."""
-        if not self.guided or self.setup_correction() or (self.mode == "mA" and self.linked):
+        if not self.guided or self.setup_correction():
             return None
         a, b = self.task.pair
         if self.black and not self.moving:
@@ -186,13 +200,32 @@ class Experiment:
             capacitor=capacitor,
         )
 
+    @property
+    def pause_reason(self):
+        """A held trace or lifted probe temporarily locks the instrument settings."""
+        if self.moving:
+            return f"Place the {self.moving} tip or press Esc to keep both probes where they are."
+        if self.frozen and not self.logged:
+            return "The trace is frozen. Press Space or choose Resume before changing the setup."
+
+    @property
+    def blocked_edit(self):
+        """Distinguish a refused edit from a quiz, hint or measurement warning."""
+        return bool(self.message and self.message == self.pause_reason)
+
+    def move_pending(self):
+        """The pair stays live until a drop or an explicit cancellation."""
+        if self.moving:
+            self.message = self.pause_reason
+            return True
+        return False
+
     def can_edit(self):
-        """Cancel pending moves and block changes to logged or frozen readings."""
-        self.moving = None
+        """Protect a probe move from clicks just as we do from keyboard shortcuts."""
         if self.logged:
             return False
-        if self.frozen:
-            self.message = "The trace is frozen. Press Resume before changing settings or moving a probe."
+        if reason := self.pause_reason:
+            self.message = reason
             return False
         self.message = ""
         return True
@@ -203,6 +236,8 @@ class Experiment:
             return False
         if self.powered and self.mode == "mA":
             self.message = "Turn power off before moving the current probes."
+            if self.current_step() == "log":
+                self.message += " To keep this reading, choose Log reading."
             return False
         return True
 
@@ -212,15 +247,35 @@ class Experiment:
             self.moving = None
             self.message = ""
 
+    @property
+    def movable_pair(self):
+        """Only offer the two move controls when both probes are free to move."""
+        return self.black is not None and self.probes_free
+
+    @property
+    def probes_free(self):
+        """Keep positioning and previews subject to the same instrument locks."""
+        return not (self.logged or self.frozen or (self.powered and self.mode == "mA"))
+
+    @property
+    def next_tip(self):
+        """Name the probe being aimed without detaching a working pair."""
+        if self.probes_free and (self.moving or not self.black):
+            return self.moving or ("black" if self.red else "red")
+
     def move_tip(self, color):
         """Select a probe for one click. Until placement the original pair still measures."""
+        if color not in ("red", "black") or not self.black:
+            return
         cancel = self.moving == color
-        if color in ("red", "black") and self.black and self.can_move() and not cancel:
+        self.cancel_move()
+        if not cancel and self.can_move():
             self.moving = color
 
     def probe(self, h):
         """Move the selected tip or place a red and black pair in distinct holes."""
         moving = self.moving
+        self.cancel_move()
         if not self.can_move():
             return
         if moving:
@@ -241,7 +296,8 @@ class Experiment:
             self.black = h
 
     def clear(self):
-        """Lift both probes when the current setup allows it."""
+        """A deliberate Clear tips click also releases a selected grip."""
+        self.cancel_move()
         if self.can_move():
             self.red = self.black = None
 
@@ -256,20 +312,25 @@ class Experiment:
             return
         if mode == "Scope" and self.number < 16:
             return
-        if self.powered and "mA" in (mode, self.mode):
+        socket_change = "mA" in (mode, self.mode)
+        if self.powered and socket_change:
             self.message = "Switch power off before changing to or from mA. It acts like a wire."
             return
         if mode == "Ω" and self.powered:
             self.message = "Turn power off first. An ohmmeter uses its own test current."
             return
         keep_pair = mode == "mA" and self.black and not self.current_error()
-        if "mA" in (mode, self.mode) and self.red and not keep_pair:
-            self.red = self.black = None
-            self.message = "Changing the current socket lifts the tips. Place red first, then black."
         self.mode = mode
+        if socket_change and self.red and not keep_pair:
+            self.red = self.black = None
+            action = self.setup_correction() or "Place red first, then black."
+            self.message = "Changing the current socket lifts the tips. " + action
 
     def power(self):
         """Toggle the supply after checking resistance mode and the current path."""
+        if self.moving and self.mode == "mA" and not self.powered and (error := self.current_error()):
+            self.message = f"{error} Press Esc to keep the tips in place."
+            return
         if not self.can_edit():
             return
         if not self.powered and self.mode == "Ω":
@@ -303,8 +364,7 @@ class Experiment:
 
     def freeze(self):
         """Hold a valid scope trace or release it for live measurements."""
-        self.moving = None
-        if self.logged or self.mode != "Scope":
+        if self.move_pending() or self.logged or self.mode != "Scope":
             return
         self.message = ""
         reading = self.read()
@@ -323,30 +383,144 @@ class Experiment:
         return reason
 
     def setup_correction(self):
-        """Identify the next setup change before guiding probe placement."""
+        """Describe the next setup change before guiding probe placement."""
+        return self.setup_step()[1]
+
+    def setup_step(self):
+        """Return a usable control and its instruction, including after a reload."""
         task = self.task
-        if task.mode == "mA" and (self.mode != "mA" or not self.black):
+        if task.mode == "mA" and (self.mode != "mA" or self.linked):
             if self.powered:
-                return "Switch off the supply before fitting the current meter."
+                return "power", "Switch off the supply before fitting the current meter."
             if self.linked:
-                return "Power is off. Now open the link so the meter can replace the jumper."
-            if self.mode != "mA":
-                return "The link is open. Select mA on the meter to measure current."
+                return "link", "Power is off. Now open the link so the meter can replace the jumper."
+            return "mA", "The link is open. Select mA on the meter to measure current."
         if self.mode != task.mode:
             if self.powered and self.mode == "mA":
-                return "Power off before switching away from mA."
+                return "power", "Power off before switching away from mA."
             if self.powered and task.mode == "Ω":
-                return "Switch off the supply first. Then select " + MODE_NAMES[task.mode] + "."
+                return "power", "Switch off the supply first. Then select " + MODE_NAMES[task.mode] + "."
             if self.mode == "Scope":
-                return "Return to Meter for a DC reading."
-            return "Select " + MODE_NAMES[task.mode] + " on the instrument."
+                return "V", "Return to Meter for a DC reading."
+            return task.mode, "Select " + MODE_NAMES[task.mode] + " on the instrument."
         if task.mode == "V" and self.rig.gap and not self.linked:
             if self.powered:
-                return "Switch the circuit supply off. Then close the link."
-            return "Close the link to complete the circuit. Then switch the supply on."
+                return "power", "Switch the circuit supply off. Then close the link."
+            return "link", "Close the link to complete the circuit. Then switch the supply on."
         if self.black is not None and task.mode in ("V", "Scope") and not self.powered:
-            return "Use the power switch to turn the circuit supply on. Then choose Log reading."
-        return ""
+            return "power", "Use the power switch to turn the circuit supply on. Then check the reading."
+        return None, ""
+
+    def current_step(self):
+        """Resolve the next action for a pair of probes replacing an open jumper."""
+        if self.mode != "mA" or self.task.mode != "mA" or self.linked or not self.black:
+            return None
+        if self.matches(self.task.pair):
+            return "log" if self.powered else "power"
+        if self.matches(self.task.pair[::-1]):
+            return "power" if self.powered else "swap"
+        # Keep a correctly seated tip, even on another hole on the same net.
+        a, b = map(self.net, self.task.pair)
+        if self.net(self.red) == a:
+            return "black"
+        if self.net(self.black) == b:
+            return "red"
+        return "clear"
+
+    @property
+    def filter_input(self):
+        """Recognize the generator side of the filter, even on an equivalent pair of contacts."""
+        return (self.number == 20 and self.mode == "Scope" and self.powered
+                and self.black is not None and self.matches("A-"))
+
+    def probe_step(self):
+        """Keep a useful contact on a guided reading, including either end of a resistor."""
+        if self.filter_input:
+            return "red"
+        if not (self.guided or self.saved_signal) or not self.red or self.setup_correction():
+            return None
+        if not self.black:
+            return None if not self.guided or self.next_pad() else "clear"
+        return self.probe_adjustment()
+
+    def probe_adjustment(self):
+        """Find which probe can be kept, without disclosing the new contact."""
+        if self.matches(self.task.pair):
+            return None
+        if self.matches(self.task.pair[::-1]):
+            return "swap"
+        a, b = map(self.net, self.task.pair)
+        red, black = self.net(self.red), self.net(self.black)
+        if red == a or (self.mode == "Ω" and red == b):
+            return "black"
+        if black == b or (self.mode == "Ω" and black == a):
+            return "red"
+        return "clear"
+
+    def move_help(self, color):
+        """Explain the indicated move using the actual two nets and the mode's polarity."""
+        action = f"Choose Move {color} and touch"
+        if self.moving:
+            action = f"Touch {color} to" if self.moving == color else f"Press Tab for {color} and touch"
+        if color == "red" and self.filter_input:
+            return f"A shows the input before the resistor. Keep black on ground. {action} B for the output."
+        if color == "red" and self.number == 19 and self.saved_signal:
+            reason = "You already recorded A." if self.matches("A-") else "Both tips are on ground."
+            return f"{reason} Keep black. {action} B to compare the tap."
+        fixed = "black" if color == "red" else "red"
+        a, b = self.task.pair
+        target = a if color == "red" else b
+        if self.mode == "Ω":
+            kept = self.black if color == "red" else self.red
+            target = b if self.net(kept) == self.net(a) else a
+        why = "A strip or jumper joins both tips. " if self.net(self.red) == self.net(self.black) else ""
+        name = {"+": "the red + rail", "-": "the blue − rail"}.get(target, target)
+        return f"{why}Keep {fixed} in place. {action} {name}."
+
+    def resistance_miss(self, reading):
+        """Explain an incorrect span without giving away the missing test point."""
+        if self.net(self.red) == self.net(self.black):
+            reason = "A strip or jumper joins both tips. No resistor in between."
+        elif self.number == 9:
+            if self.index:
+                if reading.test_flow[0]:
+                    reason = "Just the first resistor. Include the fork too."
+                else:
+                    reason = "Just the fork. Include the first resistor too."
+            elif reading.test_flow[1]:
+                reason = "Leave out the first resistor to measure the fork alone."
+            else:
+                reason = "Only the first resistor is active. Look for current in both branches."
+        elif self.number in (7, 10):
+            if self.task.pair == "AC":
+                reason = "Only one resistor carries test current. Span the full chain."
+            elif all(reading.test_flow):
+                reason = "Both resistors are active. Measure just the second."
+            else:
+                reason = "That is the first resistor. The goal is the second one."
+        else:
+            reason = "Follow the cyan path between your tips."
+        return self.adjustment_note(reason)
+
+    def adjustment_note(self, reason):
+        """Name the control that keeps a useful contact without giving away a new one."""
+        step = self.probe_adjustment()
+        if step == "clear":
+            return reason + " Choose Clear tips."
+        fixed = "red" if step == "black" else "black"
+        return f"{reason} Keep {fixed}. Choose Move {step}."
+
+    def timebase_note(self, reading):
+        """Relate the current waveform to the horizontal time scale."""
+        period_ms = 1000 / reading.frequency
+        period = f"One cycle takes {period_ms:g} ms."
+        if self.scale != self.task.scale:
+            target = 10 * self.task.scale
+            if target == 2 * period_ms:
+                period += f" Two take {target:g} ms."
+            adjust = "> to increase" if self.scale < self.task.scale else "< to decrease"
+            return f"{period} The grid shows {10 * self.scale:g} ms. Press {adjust} ms/div."
+        return f"{period} The trace fits. Press Freeze, then Log reading."
 
     def _correction(self, reading):
         """Return the first unmet condition for logging the requested reading."""
@@ -362,19 +536,32 @@ class Experiment:
         if reading is None:
             reading = self.read()
         if reading.error:
+            if (self.mode == "Ω" and not reading.fault_tip and self.rig.gap
+                    and not self.linked and self.net("+") in (self.net(self.red), self.net(self.black))):
+                return "OL. The open link isolates the + rail. Move the tip on + to the resistor network."
             return reading.error
         if not self.matches(task.pair):
+            if self.mode != "mA" and (step := self.probe_step()) in ("red", "black"):
+                return self.move_help(step)
+            if self.mode == "Ω":
+                return self.resistance_miss(reading)
+            if self.mode == "V" and not self.matches(task.pair[::-1]):
+                if self.net(self.red) == self.net(self.black):
+                    return self.adjustment_note("A strip or jumper joins both tips.")
+                if self.number == 3 and self.matches("AB"):
+                    return self.adjustment_note("Both halves drop 2.50 V. You measured + to B. Measure B to ground.")
+                return self.adjustment_note("That voltage is across a different part of the circuit.")
             if self.net(self.red) == self.net(self.black):
                 return "A strip or jumper joins both tips. Move one tip to the other side of the part."
             if self.matches(task.pair[::-1]):
                 if self.mode == "mA":
-                    return "Power down, swap the probes, then power on. The meter reads positive current from red to black."
-                return "The tips are reversed. Swap them for the requested direction."
+                    return f"{reading.value:.2f} mA. Current enters black. Power down, choose Swap tips, then power on."
+                return "The tips are reversed. Choose Swap tips or press S to flip the sign."
             return "That reading is from a different part of the circuit. Follow the connected strips or ask for a hint."
         if task.hz and self.frequency != task.hz:
             return f"Set the generator to {task.hz:,} Hz. The generator changes the signal itself."
         if task.scale and self.scale != task.scale:
-            return f"The screen spans {10 * self.scale:g} ms. Adjust ms/div to fit the requested cycles, then Freeze."
+            return self.timebase_note(reading)
         if task.freeze and not self.frozen:
             return "Press Freeze to hold the waveform, then log it."
         return ""
@@ -383,27 +570,31 @@ class Experiment:
         """Record a valid measurement once, using peak-to-peak voltage for scope traces."""
         if self.logged:
             return
-        if self.moving:
-            self.message = (
-                f"Place the {self.moving} tip or press Esc to keep the old position before logging."
-            )
+        if self.move_pending():
             return
-        self.message = self.guidance()
+        self.check_pair()
         if self.message:
             return
         reading = self.read()
+        self.history.append(self.value_label(reading))
+
+    def value_label(self, reading):
+        """Use the same precision and units on the big board and in the notebook."""
         label = f"{reading.value:.2f} {reading.unit}"
         if self.mode == "Ω" and round(reading.value, 2) >= 1000:
             label = f"{reading.value / 1000:.2f} kΩ"
         if self.mode == "Scope":
             label = f"{reading.amplitude * 2:.2f} Vpp  ·  {reading.frequency:g} Hz"
-        self.history.append(label)
+        return label
 
     def advance(self):
         """Save the logged setup and prepare probes and hints for the next task."""
         if not self.logged or self.index + 1 == len(self.lab.tasks):
             return
         self.previous.append(self.settings())
+        if self.lab.tasks[self.index + 1].mode == "Scope":
+            # Recomputed on draft replay, never parsed from the rounded notebook label.
+            self.saved_signal = self.read()
         self.index += 1
         self.message = ""
         self.frozen = False
@@ -419,18 +610,50 @@ class Experiment:
 
     def hint(self):
         """Describe the required setup and waive the hint cost for a ready reading."""
-        self.moving = None
         if self.logged:
             return
         if not self.guidance():
-            self.message = "I can use that reading. Press Log reading. No star spent."
+            self.message = ("Back at the bench, press Esc to keep both tips. Then choose Log reading. No star spent."
+                            if self.moving else "I can use that reading. Press Log reading. No star spent.")
             return
         self.count_hint()
+        if self.moving and not self.setup_correction():
+            color = self.probe_adjustment()
+            if color in ("red", "black"):
+                self.message = self.move_help(color)
+                return
+        self.setup_hint()
+        if self.moving:
+            self.message = "Back at the bench, press Esc to keep both tips. " + self.message
+
+    def setup_hint(self):
+        """Explain the changes needed at the meter or on the board."""
         task = self.task
         a, b = task.pair.replace("-", "−")
         if task.mode == "mA":
-            link = "Open the link" if self.linked else "Leave the link open"
-            self.message = f"Turn power off. {link}. Choose mA. I put red on {a}, black on {b}. Turn power on."
+            step = self.current_step()
+            if step == "swap" or (step == "power" and self.powered):
+                prefix = "Power down first. " if self.powered else ""
+                self.message = f"{prefix}Choose Swap tips for red on {a} and black on {b}. Then turn power on."
+            elif step == "power":
+                self.message = f"Red is connected to {a} and black to {b}. Turn power on, then choose Log reading."
+            elif step in ("red", "black"):
+                target, keep = (a, "black") if step == "red" else (b, "red")
+                self.message = f"Keep {keep} in place. Choose Move {step} and touch {target}. Then turn power on."
+            elif self.mode == "mA" and self.red and not self.black and not self.linked:
+                self.message = self.probe_prompt()
+            else:
+                steps = []
+                if self.powered:
+                    steps.append("Turn power off.")
+                if self.linked:
+                    steps.append("Open the link.")
+                if self.mode != "mA":
+                    steps.append("Choose mA.")
+                if step == "clear":
+                    steps.append("Choose Clear tips.")
+                steps.append(f"I put red on {a}, black on {b}. Turn power on.")
+                self.message = " ".join(steps)
         elif task.mode == "Ω":
             self.message = f"Turn power off. Choose Ω. I put a tip on {a} and a tip on {b}. Either color works."
             if self.mode == "Ω" and self.red and not self.black:

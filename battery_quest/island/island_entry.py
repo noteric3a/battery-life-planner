@@ -1,37 +1,318 @@
-"""A shared level preview and skippable pixel transition for the four campaign maps."""
+"""A shared level preview and skippable pixel transition for the campaign maps."""
 
 import pygame as pg
 
-from battery_quest.common.console import MUTED, SIZE, WHITE
+from battery_quest.common import board_text
+from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
 from battery_quest.island import island_scenery as scenery
+from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
+from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
+from battery_quest.island.island_board import address
+from battery_quest.island.island_branches import branch_picture, last_series_gap, pier_repair
+from battery_quest.island.island_choices import MODIFIERS
+from battery_quest.island.island_circuit import score
+from battery_quest.island.island_drafts import (
+    failure_preview, saved_circuit, saved_meter_preview, saved_pier_check, saved_probes, saved_tick,
+    saved_wire_end, wiring_preview,
+)
+from battery_quest.island.island_meter import (
+    LIVE, PROBES, difference, joined_taps, lead_voltages, meter, preview_note, readout,
+)
+from battery_quest.island.island_parts import ordered_lamps, pixel_part
+from battery_quest.island.island_route import ROUTES, difficulty
+from battery_quest.island.island_trials import TRIALS, undriven_clock_inputs
+from battery_quest.island.pier_instruments import station, station_preview, station_values
+from battery_quest.meter_bay.bench_badges import badge
 
 DURATION = 0.86
-CANCEL = pg.Rect(380, 468, 184, 46)
-ENTER = pg.Rect(742, 452, 126, 82)
+CANCEL = pg.Rect(344, 461, 166, 62)
+START_OVER = pg.Rect(524, 461, 180, 62)
+ENTER = pg.Rect(718, 461, 218, 62)
+
+
+def star_goal(score):
+    """A goal for improving the best run, independent of the most recent save."""
+    if score == 2.5:
+        return "Use fewer wires"
+    if score == 1.5:
+        return "Fewer wires, no paid hints"
+    if 0 < score < 3:
+        return "Skip paid hints"
+    return ""
+
+
+def progress_line(level, record, bay):
+    """Describe only the setup that will actually be recovered."""
+    if not record:
+        return ""
+    if bay:
+        rows = record["steps"]
+        if record.get("completed"):
+            # A replay deliberately opens before the final measurement, even in a one-step lab.
+            return f"Saved probe setup   •   {rows[-1]['mode']}"
+        count = len(rows) - (record["phase"] == "bench")
+        return f"Saved   •   {count}/{len(level.tasks)} logged   •   {rows[-1]['mode']}"
+    parts = sum(slot is not None for slot in record["slots"])
+    wires = len(record["wires"])
+    return f"Saved   •   {parts} part{'s' if parts != 1 else ''}   •   {wires} wire{'s' if wires != 1 else ''}"
+
+
+def pier_readings(number, record):
+    """Count only accepted observations on this circuit, never a previous layout."""
+    count = record["measured"]
+    total = len(PROBES[number]) - 1  # The first view is the live meter.
+    status = f"Readings   {count}/{total}"
+    tips = saved_probes(record.get("meter_tips"), record["pages"])
+    if tips:
+        status += "    •    " + "    ".join(f"{color} {address(h)}" for color, h in zip(("Red", "Black"), tips))
+    elif number == 23 and count:
+        status += "    •    " + ("Crest recorded" if count == 1 else "Crest and trough recorded")
+    elif count:
+        status += "    •    " + PROBES[number][count].label
+    elif record["repair"]:
+        status += "    •    Repair in progress"
+    if count == total:
+        return status, "All readings recorded. Choose Finish level to collect your stars."
+    if number == 23 and count == 1:
+        lead = "Return to the lab meter. " if tips else ""
+        return status, lead + "Press Down to hold the trough, the lowest point of the wave."
+    return status, ""
+
+
+def preview_value(circuit, reading):
+    """Keep the meter's open and short displays distinct from a measured zero."""
+    if circuit.short:
+        return "SHORT"
+    return "OPEN" if reading is None else readout(reading, 0)
+
+
+def pier_resume(number, record, circuit=None):
+    """Describe the lamps and the check the player will actually return to."""
+    circuit = circuit or saved_circuit(number, record)
+    lights = circuit.lit - circuit.unprotected
+    status, action = "", ""
+    paths = display = None
+    if "M" in circuit.lesson.pins:
+        probe = PROBES[number][1] if number in (24, 25) else LIVE
+        leads = lead_voltages(circuit, probe)
+        levels = station_values(number, leads)[0] if number != 23 else ()
+        display = station(number, not circuit.error, levels, 0, bypass=number == 24 and joined_taps(circuit))
+        if number == 5:
+            status = "M to ground    •    " + preview_value(circuit, difference(leads))
+    if number in PROBES:
+        status, action = pier_readings(number, record)
+        if (probe := saved_meter_preview(number, circuit, record)) and not saved_probes(
+                record.get("meter_tips"), record["pages"]):
+            reading = meter(circuit, probe)
+            status = f"Preview only  •  {probe.label}  •  {preview_value(circuit, reading)}"
+            action = preview_note(circuit, probe, reading)
+    elif number == 4 and len(circuit.unprotected) == 2:
+        status = "Both buoys need resistors"
+    elif display is None:
+        values = []
+        for lamp in ordered_lamps(circuit.lesson):
+            pin = lamp.pins[0]
+            state = "needs a resistor" if pin in circuit.unprotected else "on" if pin in lights else "off"
+            values.append(f"{fixture_name(lamp)} {state}")
+        status = "    •    ".join(values)
+        if number in (6, 21) and lights and (picture := branch_picture(number, circuit)):
+            paths = picture[0].side_lights()
+            status += "    •    " + ("2 paths" if all(paths) else "1 path")
+    if saved_pier_check(circuit, record):
+        wire, end, action = circuit.fault_wire, circuit.fault_hole, circuit.error
+        if repair := pier_repair(number, circuit):
+            wire, end, action = repair.wire, repair.end, repair.message
+        elif circuit.bare_leds and not circuit.short:
+            action = f"Add a series resistor at {min(circuit.bare_leds)} before checking the lamp."
+        elif (not number and not wire and not circuit.short and len(circuit.parts) == len(circuit.lesson.modules)
+              and circuit.open_groups(circuit.nodes)):
+            # The dock guides the next wire, which may differ from the solver's first loose pin.
+            end = None
+            action = "Follow the gold rings in the dock picture to finish the next wire."
+        end = saved_wire_end(wire, record) or end
+        if end:
+            status += "    •    " + address(end)
+    elif number in (2, 4) and (gap := last_series_gap(circuit)):
+        names = {"+": "red +", "-": "blue −"}
+        a, b = (names.get(p, p) for p in gap)
+        action = f"One gap left. Use Find to locate {a} and {b}, then connect them on the board."
+    elif number == 3 and not circuit.error and not circuit.bare_leds:
+        opened, stage = record["switch_open"], record["stage"]
+        status += f"    •    Switch {'open' if opened else 'closed'}    •    Tasks   {stage}/2"
+        if stage == 2:
+            action = "Both tasks checked. Choose Finish level to save your stars."
+        elif opened == (stage == 0):
+            action = "Choose Check task to record this switch position."
+        else:
+            change = "close" if opened else "open"
+            action = f"Press 1 to {change} the switch, then choose Check task."
+    elif number == 0:
+        if None in record["slots"]:
+            part = circuit.lesson.modules[record["slots"].index(None)]
+            name = "lantern" if part.led else "330 Ω resistor"
+            action = f"Open Parts [F3], choose the {name}, then place it on the board."
+        elif not circuit.error and not circuit.bare_leds and lights:
+            action = "Choose Check circuit to finish the tutorial."
+    icons = objective_icons(circuit.lesson, number, False, lights_on=lights, paths=paths, display=display)
+    return icons, status, action
+
+
+def saved_row(circuit, bits):
+    """Evaluate the stored inputs in board order, regardless of JSON key order."""
+    if circuit.rows:
+        pattern = "".join(str(bits[pin]) for pin in circuit.lesson.inputs.split())
+        return circuit.rows[int(pattern, 2)]
+
+
+def saved_lights(circuit, bits):
+    """Show the lamps powered by the saved circuit."""
+    if row := saved_row(circuit, bits):
+        return {p for p, v in zip(circuit.lesson.outputs, row.actual, strict=True) if v == "1"}
+    return set()
+
+
+def clock_readings(number, record):
+    """Show the saved lights, even before the first task or just after a bad clock edge."""
+    if "Q0" not in record["bits"] or not record["wires"]:
+        return
+    circuit = saved_circuit(number, record)
+    level = circuit.lesson
+    bits = {p: record["bits"][p] for p in level.inputs.split()}
+    if problem := saved_tick(number, circuit, record):
+        _, status = problem
+        if unused := circuit.unused_output:
+            action = f"Choose Find unused {unused} to locate the bypassed output."
+        else:
+            action = "Choose Trace last tick to follow the old inputs. The lights show what’s stored now."
+    elif (None not in record["slots"] and not circuit.short and not circuit.bare_leds
+          and (missing := undriven_clock_inputs(level.outputs, saved_row(circuit, bits)))):
+        state = "    ".join(f"{pin}={bit}" for pin, bit in bits.items() if pin.startswith("Q"))
+        status = f"Clock paused    •    {state}"
+        action = f"Restore the signal at {' and '.join(missing)} before pressing Tick."
+    elif number in ATOLL_TRIALS and not circuit.error and not circuit.bare_leds:
+        stage, total = record["stage"], len(ATOLL_TRIALS[number])
+        state = "    ".join(f"{pin}={bit}" for pin, bit in bits.items())
+        status = f"Tick tasks   {stage}/{total}    •    {state}"
+        action = ("All tasks checked. Choose Finish level to save your stars." if stage == total
+                  else guide_trial(number, stage, bits)[1])
+    else:
+        return
+    return saved_lights(circuit, bits), status, action
+
+
+def objective_icons(level, number, bay, *, lights_on=None, paths=None, display=None):
+    """Match the part art and pin order used in the live readout."""
+    if bay:
+        return [(pg.transform.scale(badge(number), (60, 60)), "")]
+    lights = ordered_lamps(level)
+    if lights:
+        icons = []
+        for m in lights:
+            state = (lights_on is None or m.pins[0] in lights_on,)
+            if paths is not None:
+                state += (0, paths)
+            icons.append((pixel_part(m, state, 2), "  ".join(m.pins)))
+        return icons
+    meter = next(m for m in level.modules if m.label == "Meter")
+    return [(display or station_preview(number), f"Meter   {meter.pins[0]}")]
+
+
+def replay_preview(number, bay, record, best, goal):
+    """A lower-scoring replay can replace the setup while leaving the record intact."""
+    heading = f"Best   {best:g} / 3 stars"
+    if bay:
+        hints = sum(step["tried_hint"] for step in record["steps"])
+        saved = max(1, 3 - hints)
+        return None, f"{heading}    •    Saved setup   {saved:g} / 3", goal
+
+    circuit = saved_circuit(number, record)
+    if circuit.lesson.networks:
+        icons, _, _ = pier_resume(number, record, circuit)
+    else:
+        lights = saved_lights(circuit, record["bits"]) if circuit.rows else set()
+        icons = objective_icons(circuit.lesson, number, False, lights_on=lights)
+    if circuit.error or circuit.bare_leds:
+        return icons, heading, "Check the saved connections before finishing this build."
+    target = circuit.effective_par
+    saved = score(len(circuit.wires), target, record["hints"])
+    if len(circuit.wires) > target and not record["hints"]:
+        tasks = number in PROBES or (number in TRIALS and difficulty(number) != "Super hard")
+        check = "Finish level" if tasks else "Check circuit"
+        goal = f"Use {target} wires for three stars. Choose {check} to review your wiring."
+    return icons, f"{heading}    •    Saved build   {saved:g} / 3", goal
 
 
 class LevelEntry:
     """Keep the current screen intact until the player accepts a destination."""
 
-    def __init__(self, game, world, label, title, goal, action, verb):
+    def __init__(self, game, world, label, number, level, goal, action, verb, *, record=None, start_over=None):
         """Capture the exact stop and callback, including resume and replay actions."""
         self.game = game
         self.world = world
         self.coast = scenery.WORLD_COASTS[world]
-        self.accent = self.coast.accent
+        self.accent = GOLD if verb == "Restart" else self.coast.accent
         self.label = label
-        self.title = title
+        self.title = level.title
+        self.progress = progress_line(level, record, world == 3)
+        self.held = ""
+        self.meter_resume = None
+        lights_on = icons = None
+        if world == 3 and verb == "Resume" and (saved := game.bay.resume_info(number)):
+            self.held = "    •    ".join(filter(None, (saved.latest, saved.current, saved.tips)))
+            if saved.current:
+                self.meter_resume = saved
+            if not game.bay.drafts.used_hint(number):
+                goal = saved.action
+        if world == 0 and verb == "Resume" and record and level.networks:
+            icons, self.held, next_step = pier_resume(number, record)
+            if next_step and not record["hints"]:
+                goal = next_step
+        if world != 3 and verb == "Resume" and record and (failure := failure_preview(number, record)):
+            row, case = failure
+            lights_on = {p for p, v in zip(level.outputs, row.actual, strict=True) if v == "1"}
+            state = "  ".join(f"{pin}={bit}" for pin, bit in zip(level.inputs.split(), row.inputs, strict=True))
+            pin, bit, target = row.first_difference(level.outputs)
+            self.held = f"Last test    •    {state}    •    {pin} was {bit}, needs {target}"
+            if not record["hints"]:
+                goal = case.advice
+        elif world != 3 and verb == "Resume" and record and (wiring := wiring_preview(number, record)):
+            h, lamps, issue = wiring
+            lights_on = {p for p, bit in lamps.items() if bit == "1"}
+            values = "    ".join(f"{p} = {bit}" for p, bit in lamps.items())
+            self.held = f"Wiring check    •    {address(h)}    •    {values}"
+            if not record["hints"]:
+                goal = issue
+        elif world != 3 and verb == "Resume" and record and (clock := clock_readings(number, record)):
+            lights_on, self.held, next_step = clock
+            if not record["hints"]:
+                goal = next_step
+        if number and verb in ("Replay", "Resume") and not self.held:
+            best = (game.bay.best if world == 3 else game.best).get(number)
+            if best:
+                if verb == "Replay" and record and record.get("completed"):
+                    icons, self.held, goal = replay_preview(number, world == 3, record, best, goal)
+                else:
+                    self.held = f"Best   {best:g} / 3 stars    •    {star_goal(best) or 'All stars earned'}"
+        self.icons = icons or objective_icons(level, number, world == 3, lights_on=lights_on)
         self.goal = goal
         self.action = action
         self.verb = verb
+        # A player may have chosen Map on the previous island, or relaunched on this shore.
+        self.first_stop = verb == "Play" and number in ROUTES[world][:1]
+        self.start_over = start_over
         self.elapsed = None
         game.c.targets.clear()
+        # A marker or book row may share its pixels with the new controls.
+        # Don't make Play look pressed when the player only asked to preview.
+        if game.c.press_point and any(box.collidepoint(game.c.press_point) for box in (CANCEL, START_OVER, ENTER)):
+            game.c.press_point = None
 
     def accept(self):
         """Close the preview and start the wipe, respecting either motion preference."""
+        self.game.star_book = None
         self.game.c.targets.clear()
-        if self.game.start_voyage(self.world, self.enter):
+        if self.game.start_voyage(self.world, self.enter, first_stop=self.first_stop):
             self.close()
             return
         self.elapsed = 0
@@ -72,6 +353,9 @@ class LevelEntry:
                 self.advance(DURATION)
         elif key == pg.K_ESCAPE:
             self.close()
+        elif (key == pg.K_r and self.start_over and not getattr(event, "repeat", False)
+              and not getattr(event, "mod", 0) & MODIFIERS):
+            self.start_over()
         elif key in (pg.K_RETURN, pg.K_KP_ENTER):
             self.accept()
         elif click:
@@ -84,32 +368,42 @@ class LevelEntry:
         if self.elapsed is not None:
             self.draw_wipe(c, self.elapsed / DURATION)
             return
-        shade = pg.Surface(SIZE, pg.SRCALPHA)
-        shade.fill((3, 12, 26, 183))
-        c.screen.blit(shade, (0, 0))
-        panel = pg.Rect(348, 233, 584, 318)
+        panel = pg.Rect(312, 222, 656, 340)
+        phase = c.menu.panel(c, "entry-" + self.verb, panel, self.accent, (3, 12, 26, 183))
         c.box(panel.move(0, 8).inflate(10, 10), "#061320")
         c.box(panel, SEA, self.accent)
-        c.box((348, 233, 584, 5), self.accent)
-        c.text(self.coast.name.upper(), 380, 261, 15, self.accent, True)
+        c.box((panel.x, panel.y, panel.w, 5), self.accent)
+        c.text(self.coast.name.upper(), 344, 249, 15, self.accent, True)
+        if self.progress:
+            saved = font(16).render(self.progress, True, self.accent)
+            c.screen.blit(saved, saved.get_rect(topright=(936, 246)))
         destination = "the tutorial" if self.label == "Tutorial" else self.label.lower()
-        c.text(f"{self.verb} {destination}?", 380, 301, 21, WHITE, True)
-        c.text(self.title, 380, 348, 20, SUN)
-        wrap(c, self.goal, (380, 382, 520, 72), 17, MUTED, 3)
-        c.button(CANCEL, "Cancel", self.close)
-        self.draw_play(c)
-
-    def draw_play(self, c):
-        """Draw the triangular Play button with a forgiving hit area."""
-        x, y = c.button_face(ENTER).center
-        y -= 8
-        triangle = ((x - 24, y - 24), (x - 24, y + 24), (x + 25, y))
-        pg.draw.polygon(c.screen, "#061320", [(px, py + 4) for px, py in triangle])
-        pg.draw.polygon(c.screen, self.accent, triangle)
-        if ENTER.collidepoint(pg.mouse.get_pos()):
-            pg.draw.polygon(c.screen, WHITE, triangle, 2)
-        center(c, "Restart" if self.verb == "Restart" else "Play", (x, y + 36), 15, WHITE)
-        c.targets.append((ENTER, self.accept))
+        c.text(f"{self.verb} {destination}?", 344, 293, 21, WHITE, True, width=434)
+        board_text.show(c, (344, 333, 436, 33), self.title, SUN, 23 if c.small_window else 20)
+        c.box((791, 282, 145, 81), DEEP, EDGE)
+        for index, (sprite, pins) in enumerate(self.icons):
+            x = 863 + (2 * index - len(self.icons) + 1) * 34
+            x += round(7 * (1 - phase))
+            c.screen.blit(sprite, sprite.get_rect(center=(x, 311 if pins else 322)))
+            if pins:
+                center(c, pins, (x, 345), 15, self.accent)
+        top = 377
+        if self.meter_resume:
+            saved = self.meter_resume
+            readings = "    •    ".join(filter(None, (saved.latest, saved.current)))
+            board_text.show(c, (344, 369, 592, 22), readings, self.accent, maximum=20 if c.small_window else 18)
+            board_text.show(c, (344, 392, 592, 19), saved.tips, WHITE, maximum=17)
+            top = 413
+        elif self.held:
+            board_text.show(c, (344, 373, 592, 26), self.held, self.accent, 19 if c.small_window else 17)
+            top = 400
+        wrap(c, self.goal, (344, top, 592, 455 - top), 19 if c.small_window else 17, MUTED, 3)
+        c.game_button(CANCEL, "Cancel [Esc]", self.close, picture="back")
+        if self.start_over:
+            c.game_button(START_OVER, "Start over [R]", self.start_over, DEEP, SUN, picture="replay")
+        restart = self.verb == "Restart"
+        c.game_button(ENTER, self.verb + " [Enter]", self.accept, GOLD if restart else MINT, INK,
+                      picture="warning" if restart else "play")
 
     def draw_wipe(self, c, phase):
         """Send a spark along a trace as staggered pixel shutters close and reopen."""

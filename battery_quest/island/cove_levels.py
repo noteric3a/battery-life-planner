@@ -153,7 +153,7 @@ TRIALS = {
     ),
     44: (
         ("10-1", "Set A on and B off. Tick to light L0."),
-        ("1110", "Turn B on too. Tick to move the 1 to L1."),
+        ("1110", "L0 is on. Set both buttons on and press Tick to move the 1 to L1."),
         ("0000", "Turn both off and tick to clear L1."),
     ),
     45: (

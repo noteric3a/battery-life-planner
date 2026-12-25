@@ -2,23 +2,19 @@
 
 from copy import deepcopy
 
-import pygame as pg
-
 from battery_quest.common.branches import DISCRETE
-from battery_quest.common.console import GOLD, INK, PANEL, WHITE
 from battery_quest.common.wiring import (
-    COLUMNS,
-    PITCH_ROW,
-    ROWS,
     Nets,
     art_of,
-    dimensions,
     normalized_wire,
     pin_end,
     pins,
     strip,
 )
-from battery_quest.planner.breadboard import place
+from battery_quest.workbench.edit_menu import EditMenu
+from battery_quest.workbench.join_preview import JoinPreview
+from battery_quest.workbench.part_clipboard import PartClipboard
+from battery_quest.workbench.swap_preview import SwapPreview
 
 
 class Edits:
@@ -29,9 +25,14 @@ class Edits:
         self.app = app
         self.past, self.future = [], []
         self.clipboard = None
-        self.menu = self.replacing = None
+        self.menu = self.swap = None
+        self.actions = EditMenu()
         self.join_mode = None
         self.box_mode = False
+
+    @property
+    def replacing(self):
+        return self.swap.ref if self.swap else None
 
     @property
     def board(self):
@@ -43,17 +44,32 @@ class Edits:
         """Get the current workbench view for selection and layout updates."""
         return self.app.bench
 
-    def snapshot(self):
+    def snapshot(self, track_view=False):
         """Copy the design, supply, target and view state for later restoration."""
+        camera = self.bench.camera
+        view = (camera.crop, camera.zoom) if track_view else None
         return deepcopy(
-            (self.board, self.app.supply, self.app.target, self.bench.page, self.bench.refs())
+            (self.board, self.app.supply, self.app.target, self.bench.page, self.bench.refs(), view)
         )
 
-    def checkpoint(self):
+    def checkpoint(self, *, track_view=False):
         """Save the pre-edit state and invalidate the previous redo path."""
-        self.past.append(self.snapshot())
+        self.past.append(self.snapshot(track_view))
         self.future.clear()
         self.app.error = ""
+
+    @property
+    def pending(self):
+        """A gesture has no history entry until its part or jumper is placed."""
+        b = self.bench
+        return bool(b.pending or b.armed or b.drag or b.box_start)
+
+    def undo_or_cancel(self):
+        if self.pending:
+            self.bench.cancel()
+            self.app.notice = "Placement cancelled. Your circuit is unchanged."
+        else:
+            self.history()
 
     def history(self, redo=False):
         """Move a design snapshot between the undo and redo stacks."""
@@ -61,19 +77,31 @@ class Edits:
         if not src:
             self.app.notice = "No more edits to restore."
             return
-        dest.append(self.snapshot())
-        board, self.app.supply, self.app.target, page, refs = src.pop()
+        board, supply, target, page, refs, view = src.pop()
+        dest.append(self.snapshot(track_view=view is not None))
+        self.app.supply, self.app.target = supply, target
+        previous = self.bench
         self.app.set_board(board, "Edit restored.")
+        self.bench.motion = previous.motion
         self.bench.page_to(page)
         self.bench.select(refs)
-        if refs:
+        if self.app.planner and (view or previous.panels == self.bench.panels):
+            self.bench.camera = previous.camera
+            if view:
+                self.bench.camera.crop, self.bench.camera.zoom = view
+            self.bench.camera.pan_start = self.bench.camera.pan_button = None
+            self.bench.ink = previous.ink
+            self.bench.move_pointer((-100, -100) if view else previous.pointer)
+            self.bench.cursor = previous.cursor
+            self.bench.cursor.validate(self.bench)
+        elif refs:
             area = self.bench.rect(next(iter(sorted(refs))))
             self.bench.camera.move(
                 area.centerx - self.bench.camera.crop.centerx,
                 area.centery - self.bench.camera.crop.centery,
                 self.bench.area,
             )
-        self.menu = self.replacing = None
+        self.menu = self.swap = None
         self.join_mode = None
         self.box_mode = False
         self.app.error = ""
@@ -82,75 +110,35 @@ class Edits:
         """Capture selected parts and their internal leads, optionally cutting them."""
         refs = self.bench.refs()
         if not refs:
+            self.app.notice = "Select a part first. Tab selects a part on the big board."
             return
-        layout = self.board.wiring
-        parts = [
-            (r, deepcopy(self.board[r]), layout.positions[r], layout.turns.get(r, 0)) for r in sorted(refs)
-        ]
-        wires = {w: layout.colors.get(w) for w in layout.wires if all(e[0] == "pin" and e[1] in refs for e in w)}
-        self.clipboard = parts, wires
+        self.clipboard = PartClipboard.capture(self.bench, refs)
+        if self.bench.viewport.collidepoint(self.bench.pointer):
+            self.bench.move_pointer((-100, -100))
         if cut:
             self.delete()
-        self.app.notice = f"{len(parts)} copied. Right-click the board to paste."
+        else:
+            self.bench.motion.copy(self.bench, refs)
+        verb = "Cut" if cut else "Copied"
+        self.app.notice = f"{verb} {self.clipboard.summary}. Choose Paste or press Ctrl+V."
+
+    @property
+    def clipboard_busy(self):
+        return bool(self.pending or self.bench.camera.pan_button or self.swap or self.box_mode or self.join_mode)
 
     def paste(self):
-        """Search nearby positions for the group before allocating a wider page."""
-        if not self.clipboard:
+        """Place a separate copy and restore the previous view on Undo."""
+        if self.clipboard_busy:
+            self.app.notice = "Finish this edit or press Esc before using the clipboard."
             return
-        parts, wires = self.clipboard
-        layout = self.board.wiring
-        # Translate the whole group together. A fresh page always fits its original layout.
-        width = max(layout.columns(self.bench.page), max(p[2][1] for p in parts) + 1)
-        spots = sorted(
-            ((dx, dy) for dx in range(-width + 1, width) for dy in range(-9, 10)),
-            key=lambda shift: abs(shift[0]) + abs(shift[1]),
-        )
-        for page in range(
-            self.bench.page, max([self.bench.page, *(p[0] for p in layout.positions.values())]) + 2
-        ):
-            for dx, dy in spots:
-                positions = [(page, pos[1] + dx, pos[2] + dy) for _, _, pos, _ in parts]
-                if self.group_fits(parts, positions):
-                    self.paste_at(parts, positions, wires)
-                    return
-        # A copied group can be wider than a fresh board. Preserve its original pitch.
-        start = min(p[2][1] for p in parts)
-        end = max(pos[1] + dimensions(art_of(socket), turns)[0] for _, socket, pos, turns in parts)
-        page = max([self.bench.page, *(p[0] for p in layout.positions.values()), *layout.widths]) + 1
-        positions = [(page, col - start, row) for _, _, (_, col, row), _ in parts]
-        self.paste_at(parts, positions, wires, ((end - start + COLUMNS - 1) // COLUMNS) * COLUMNS)
-
-    def group_fits(self, parts, positions):
-        """Check clearances and preserve physical spacing across the center trench."""
-        # Translate by physical pitch to preserve spacing across the center trench.
-        if any(not 0 <= p[2] < len(ROWS) for p in positions):
-            return False
-        steps = {PITCH_ROW[new[2]] - PITCH_ROW[old[2]] for (_, _, old, _), new in zip(parts, positions)}
-        return len(steps) == 1 and all(
-            self.board.wiring.fits(self.board, art_of(s), new, turns=t)
-            for (_, s, _, t), new in zip(parts, positions)
-        )
-
-    def paste_at(self, parts, positions, wires, width=None):
-        """Duplicate the parts and remap colored jumpers to their new references."""
-        self.checkpoint()
-        layout, refs = self.board.wiring, {}
-        if width:
-            layout.widths[positions[0][0]] = width
-        for (old, socket, _, turns), pos in zip(parts, positions):
-            ref = place(self.board, socket.label, socket.profile)
-            self.board[ref] = deepcopy(socket)
-            refs[old] = ref
-            layout.positions[ref] = pos
-            layout.turns[ref] = turns
-        for (a, b), color in wires.items():
-            wire = normalized_wire(pin_end(refs[a[1]], a[2]), pin_end(refs[b[1]], b[2]))
-            layout.wires.add(wire)
-            layout.paint(wire, color)
-        self.bench.page_to(positions[0][0])
-        self.bench.select(refs.values())
-        self.bench.refresh()
-        self.app.notice = f"Pasted {len(parts)} components."
+        if not self.clipboard:
+            self.app.notice = "Select a part and press Ctrl+C to copy it first."
+            return
+        self.checkpoint(track_view=True)
+        self.clipboard.install(self.bench)
+        self.app.notice = f"Pasted {self.clipboard.summary} on Board {self.bench.page + 1}. Ctrl+Z undoes the paste."
+        if self.app.planner:
+            self.app.planner.library.index = None
 
     def delete(self):
         """Remove a selected wire or the selected parts and their attached leads."""
@@ -169,24 +157,19 @@ class Edits:
         self.bench.refresh()
         self.app.notice = f"Deleted {len(refs)} components. Ctrl+Z restores them."
 
-    def replace(self, name):
-        """Swap a part for the chosen catalog item after checking clearance."""
-        ref, self.replacing = self.replacing, None
-        if ref not in self.board:
+    def replace(self):
+        """Commit the exact footprint and jumper list shown in the preview."""
+        preview = self.swap
+        if not preview or not preview.name or preview.ref not in self.board:
             return
-        self.checkpoint()
-        self.board.wiring.disconnect("pin", ref)
-        # Jumpers terminated at the occupied contact also belong to this footprint.
-        occupied = {h for end, h in self.bench.pad_holes.items() if end[1] == ref}
-        self.board.wiring.remove_wires(w for w in self.board.wiring.wires if not occupied.isdisjoint(w))
-        self.app.change_footprint(ref, self.app.catalog[name].art)
-        self.board[ref].label, self.board[ref].profile = name, self.app.catalog[name]
-        self.bench.select([ref])
-        self.bench.refresh()
-        self.app.notice = f"Replaced {ref} with {name}. Reconnect its pins."
+        preview.close(self)
+        preview.install(self)
 
     def rotate(self):
         """Turn the selection in place if the new footprints fit."""
+        if self.bench.armed:
+            self.bench.placement.rotate(self.bench)
+            return
         refs = self.bench.refs()
         if not refs:
             self.app.notice = "Select a component to rotate."
@@ -200,6 +183,7 @@ class Edits:
             target = next((t for t in options if layout.fits(self.board, art, pos, ref, t)), None)
             if target is None:
                 layout.turns = turns
+                self.bench.motion.rejected = self.bench.rect(ref)
                 self.app.notice = f"No rotation fits at {ref}. Make space first."
                 return
             layout.turns[ref] = target
@@ -210,20 +194,27 @@ class Edits:
         self.app.notice = "Rotated in place. Pin jumpers follow their pins."
 
     def arm_join(self, mode, ref):
-        """Remember the first part for a series or parallel connection."""
-        self.join_mode = mode, ref
-        self.app.notice = f"{mode.title()} from {ref} · click the other two-terminal part. Esc cancels."
+        """Preview the link without adding an undo point or touching any leads."""
+        preview = JoinPreview(self, mode, ref)
+        if not preview.target:
+            other = "resistor or LED" if mode == "series" else "two-terminal part"
+            self.app.notice = f"Add another {other} to wire in {mode} with {ref}."
+            return
+        self.join_mode = preview
+        if self.app.planner:
+            self.app.planner.dock(self.app, False)
+            self.app.canvas.targets.clear()
+            preview.focus(self)
+        else:
+            self.app.notice = f"{mode.title()} from {ref} · click the other two-terminal part. Esc cancels."
 
-    def finish_join(self, target):
-        """Connect the second part using the requested terminal arrangement."""
-        mode, ref = self.join_mode
-        self.join_mode = None
-        if ref == target or len(pins(art_of(self.board[target]))) != 2:
-            self.app.notice = "Choose two different two-terminal parts."
-            return
+    def plan_join(self, mode, ref, target):
+        """Use the same electrical check for the proposed and committed layout."""
+        if (ref not in self.board or target not in self.board or ref == target
+                or len(pins(art_of(self.board[target]))) != 2):
+            return None, "Choose two different two-terminal parts."
         if mode == "series" and art_of(self.board[target]) not in DISCRETE:
-            self.app.notice = "Choose a resistor or a discrete LED for the series branch."
-            return
+            return None, "Choose a resistor or a discrete LED for the series branch."
         layout = self.board.wiring
         a, b = [pin_end(ref, p.key) for p in pins(art_of(self.board[ref]))]
         c, d = [pin_end(target, p.key) for p in pins(art_of(self.board[target]))]
@@ -243,46 +234,78 @@ class Edits:
                 draft.wires.add(normalized_wire(first, second))
         nets = Nets(self.board, draft, self.app.supply.rail_v)
         if nets.shorted or nets.parallel_sources:
-            self.app.notice = (
-                "These contacts would short a supply. Move the leads to separate strips first."
-            )
-            return
+            return draft, "These contacts would short a supply. Move the leads to separate strips first."
         if mode == "series" and nets.root(b) in {nets.root(a), nets.root(d), nets.ground}:
-            self.app.notice = (
-                "The series midpoint is already tied to an outer terminal. Move it to a free strip."
-            )
+            return draft, "The series midpoint is already tied to an outer terminal. Move it to a free strip."
+        if draft.wires == layout.wires:
+            return draft, "These contacts are already linked. Choose another part or press Esc."
+        return draft, ""
+
+    def finish_join(self, target):
+        """Commit the whole branch as one reversible operation."""
+        if not self.join_mode:
             return
+        mode, ref = self.join_mode.mode, self.join_mode.source
+        draft, issue = self.plan_join(mode, ref, target)
+        if issue:
+            self.app.notice = issue
+            if self.app.planner and target in self.board:
+                self.bench.motion.rejected = self.bench.rect(target)
+            else:
+                self.join_mode = None
+            return
+        preview, self.join_mode = self.join_mode, None
+        self.app.canvas.targets.clear()
         self.checkpoint()
         self.board.wiring = draft
         self.bench.refresh()
+        if self.app.planner:
+            preview.pulse(self, target)
         self.app.notice = f"{ref} and {target} wired in {mode}. Check the outer terminals and run the test."
 
     def context(self, pos, end, wire):
         """Build the editing menu for the clicked component, wire or board area."""
         self.bench.drag = self.bench.armed = self.bench.pending = None
+        self.bench.placement.reset()
+        self.bench.cursor.clear()
+        self.join_mode = self.swap = None
+        self.box_mode = False
         part = end[1] if end and end[0] in ("pin", "body") else None
         actions = [("Box select", self.arm_box)]
         if wire and not part:
+            self.bench.select([])
             self.bench.selected_wire = wire
-            actions = [("Remove wire", self.delete)]
+            actions = []
         if part and part not in self.bench.refs():
             self.bench.select([part])
-        if part:
-            actions = [("Copy", self.copy), ("Cut", lambda: self.copy(True)), ("Delete", self.delete)]
         single = part and len(self.bench.refs()) == 1
+        if part:
+            self.bench.selected_wire = None
+            actions = []
+            if single and self.app.planner:
+                actions.append(("Move", lambda: self.bench.placement.move_part(self.bench, part)))
+            actions.append(("Rotate", self.rotate))
+            if single and self.app.planner:
+                if self.app.planner.inspectable(self.bench):
+                    actions.append(("Pins", lambda: self.app.inspect(part)))
+                actions.append(("Edit load", lambda: self.app.dialogs.edit(self.app, part)))
+            actions.append(("Copy", self.copy))
         if single and len(pins(art_of(self.board[part]))) == 2:
             if art_of(self.board[part]) in DISCRETE:
                 actions.append(("Wire in series…", lambda: self.arm_join("series", part)))
             actions.append(("Wire in parallel…", lambda: self.arm_join("parallel", part)))
         if single:
             actions.append(("Replace…", lambda: self.arm_replace(part)))
-        if wire and part:
-            actions.append(("Remove wire", lambda: self.bench.remove_wire(wire)))
         if wire:
             actions.append(("Change color", lambda: self.select_wire(wire)))
         if self.clipboard:
             actions.append(("Paste", self.paste))
+        if wire:
+            actions.append(("Remove wire", lambda: self.bench.remove_wire(wire)))
+        if part:
+            actions.extend([("Cut", lambda: self.copy(True)), ("Delete", self.delete)])
         self.menu = (pos, actions)
+        self.actions.open(self, pos, part, wire)
         canvas = self.app.canvas
         canvas.targets.clear()
         self.draw_menu(canvas)
@@ -290,12 +313,15 @@ class Edits:
     def select_wire(self, wire):
         """Target a jumper for recoloring with the palette."""
         self.bench.selected_wire = wire
-        self.app.notice = "Choose a color in the wire palette below the board."
+        if self.app.planner and not self.app.planner.panels:
+            self.app.planner.open(self.app, "wire")
+            self.app.notice = "Choose a new color for the selected wire."
+        else:
+            self.app.notice = "Choose a color in the wire palette below the board."
 
     def arm_replace(self, ref):
-        """Make the next library choice replace this component."""
-        self.replacing = ref
-        self.app.notice = f"Choose a replacement for {ref} from the component library. Esc cancels."
+        """Keep the original component wired while browsing the library."""
+        self.swap = SwapPreview(self, ref)
 
     def arm_box(self):
         """Start rectangle selection on the next board drag."""
@@ -305,9 +331,4 @@ class Edits:
 
     def draw_menu(self, c):
         """Keep the context menu inside the window and register each action."""
-        pos, actions = self.menu
-        rect = pg.Rect(pos, (150, len(actions) * 34 + 8))
-        rect.clamp_ip(c.screen.get_rect())
-        c.box(rect, PANEL, GOLD)
-        for i, (title, action) in enumerate(actions):
-            c.button((rect.x + 4, rect.y + 4 + i * 34, 142, 30), title, action, INK, WHITE)
+        self.actions.draw(self, c)

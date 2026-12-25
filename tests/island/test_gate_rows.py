@@ -8,7 +8,7 @@ from battery_quest.island.island_guide import LESSON_BACK, LESSON_NEXT, LESSON_S
 from battery_quest.island.island_pulse import LOW_TRACE, YELLOW
 from battery_quest.island.island_route import STORY
 from battery_quest.island.island_signals import NOT_POWER, SIGNAL_BUTTON, SIGNAL_LEAD
-from battery_quest.island.island_table import PRACTICE_ROWS
+from battery_quest.island.island_table import PRACTICE_KEYS, PRACTICE_ROWS
 from tests.island import test_campaign as play
 
 
@@ -70,14 +70,52 @@ class GateRows(unittest.TestCase):
             t.app.draw()
             self.assertEqual(tuple(g.example.bits.values()), divmod(i, 2))
             self.assertEqual(g.example.result["L"], int(i == 3))
-            shade = "#ffffb4" if i == 3 else "#792b36"
-            self.assertEqual(t.surface.get_at((1083, 420)), play.pg.Color(shade))
+            shade = "#fffec2" if i == 3 else "#55607d"
+            self.assertEqual(t.surface.get_at((1082, 348)), play.pg.Color(shade))
         self.assertEqual((g.example.step, g.stage, g.hints, g.snapshot()), (0, 0, 0, board))
         self.assertEqual(g.bits, {"A": 0, "B": 0})
         t.click(LESSON_NEXT.center)
         self.assertFalse(g.example.table_practice)
         t.click(LESSON_BACK.center)
         self.assertTrue(g.example.table_practice)
+
+    def test_practice_switches_match_the_first_two_keys_and_stay_off_the_board(self):
+        t = self.player
+        pg = play.pg
+        g = t.g
+        g.begin(8)
+        g.teach()
+        g.c.reduced_motion = False
+        t.app.draw()
+        before = g.snapshot(), g.bits.copy(), len(g.past)
+        t.meter_key(pg.K_1, repeat=True)
+        t.meter_key(pg.K_KP2, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.example.bits, {"A": 0, "B": 0})
+        t.click(PRACTICE_KEYS[0].center)
+        self.assertEqual(g.example.bits, {"A": 1, "B": 0})
+        t.meter_key(pg.K_KP2)
+        self.assertEqual(g.example.result["L"], 1)
+
+        def chip(delay):
+            t.app.advance(delay)
+            t.app.draw()
+            return pg.image.tobytes(t.surface.subsurface((923, 381, 174, 59)), "RGB")
+
+        t.app.draw()
+        self.assertNotEqual(chip(.65), chip(.55))
+        g.c.reduced_motion = True
+        self.assertEqual(chip(.24), chip(.67))
+        t.meter_key(pg.K_1)
+        self.assertEqual(g.example.bits, {"A": 0, "B": 1})
+        t.click(LESSON_NEXT.center)
+        t.app.draw()
+        self.assertEqual(g.example.bits, {"A": 0, "B": 0})
+        t.meter_key(pg.K_2)
+        t.meter_key(pg.K_1)
+        self.assertEqual(g.example.result["L"], 1)
+        t.meter_key(pg.K_2)
+        self.assertEqual(g.example.result["L"], 0)
+        self.assertEqual(before, (g.snapshot(), g.bits, len(g.past)))
 
     def test_inverter_practice_switch_controls_the_led_after_power_is_connected(self):
         """Open the lesson, wire its supply and observe both output levels without altering the board."""

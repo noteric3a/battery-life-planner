@@ -1,20 +1,38 @@
-"""Present major screen changes with a short pixel-art wave wipe."""
+"""Wave between scenes and turn individual pages inside the current screen."""
 
 import pygame as pg
 
+from battery_quest.common.menu_keys import MODIFIER_KEYS
+
 
 DURATION = 0.40
+TURN_TIME = 0.22
 WAVE_WIDTH = 116
 ROW_HEIGHT = 12
 # The crest repeats in stepped bands to match the island scenery.
 CREST = (0, 8, 16, 28, 36, 36, 28, 20, 12, 4, 0, -8, -16, -24, -28, -28, -20, -12, -4)
 CREST_PAD = max(abs(offset) for offset in CREST)
 CAMPAIGN_SCENES = {"brief", "lab", "lesson", "play", "sandbox", "story", "win"}
-SKIP_EVENTS = {pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.DROPFILE}
+REFERENCES = {"sheet", "schematic", "controls", "gates", "firmware", "paths"}
+SKIP_EVENTS = {pg.KEYDOWN, pg.TEXTINPUT, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.DROPFILE}
+TINTED_PAGES = {
+    "world", "recorded readings", "catalog", "saved builds", "table",
+    "circuit", "battery", "inventory", "supply", "loads",
+}
 
 
 def scene_key(app):
     """Identify the destination, leaving temporary panels and their controls alone."""
+    if app.quit_open:
+        return None
+    if app.dialogs.open:
+        form = app.dialogs.panel
+        # The leave prompt sits over the Sandbox. Confirming it can change scenes.
+        if form and form.kind == "leave":
+            return ("editor",)
+        return ("presets",) if form and form.picker else None
+    if app.view == "editor" and app.pin_ref:
+        return "reference", "pin map"
     if app.view != "island":
         return (app.view,)
 
@@ -22,8 +40,12 @@ def scene_key(app):
     if game.hint_visit or game.travel or (game.entry and game.entry.elapsed is not None):
         return None
     mode = game.mode
+    if mode in REFERENCES:
+        return "reference", mode
+    if mode == "sandbox" and game.sandbox.mode in REFERENCES:
+        return "reference", game.sandbox.mode
     if mode == "map":
-        return (mode, game.world)
+        return (mode,)
     if mode == "bay":
         if not game.bay.pending_dialogue:
             return (mode, game.bay.number, game.bay.screen)
@@ -32,6 +54,128 @@ def scene_key(app):
         mode = "play"
     if mode in CAMPAIGN_SCENES:
         return (mode, game.number)
+
+
+def visible_pages(app, scene):
+    """Track visible content. A covered circuit must never slide over a menu."""
+    if app.settings_open:
+        return
+    if scene[0] == "presets":
+        from battery_quest.workbench.preset_picker import PRESET_PAGE
+
+        picker = app.dialogs.panel.picker
+        yield (picker, picker.query), picker.start, PRESET_PAGE
+    elif app.dialogs.open:
+        return
+    elif app.view == "editor" and app.planner:
+        if app.pin_ref or app.lesson or app.edits.menu or app.planner.drawer:
+            return
+        if app.planner.panels and not app.search.is_focused:
+            from battery_quest.workbench.workbench_ui import PAGE_SIZE, card_rect
+
+            cards = card_rect(0).union(card_rect(PAGE_SIZE - 1))
+            yield "catalog", app.library_page, cards
+        b = app.bench
+        if b.panels and not (app.edits.swap or app.edits.join_mode or b.drag or b.camera.pan_button):
+            yield "battery", (b.page, b.camera.crop.copy()), b.viewport.copy()
+    elif app.view == "feeds" and app.bench.panels:
+        from battery_quest.workbench.supply_controls import RAIL_PAGE
+
+        yield "supply", app.power_panel.page, RAIL_PAGE
+    elif app.view == "graph" and app.chart:
+        from battery_quest.workbench.runtime_controls import LOAD_PAGE
+
+        yield "loads", app.breakdown_page, LOAD_PAGE
+    elif app.view == "island":
+        g = app.campaign
+        if g.entry or g.travel or g.hint_visit:
+            return
+        if g.star_book:
+            from battery_quest.island.island_stars import ROWS_AREA
+
+            book = g.star_book
+            yield book, (book.route, book.page), ROWS_AREA
+            return
+        owner = g.sandbox if g.mode == "sandbox" else g
+        if g.mode == "map":
+            from battery_quest.island.island_map import VIEWPORT
+
+            yield "world", g.world, VIEWPORT
+        elif g.mode == "bay":
+            from battery_quest.island.island_board import BOARD
+            from battery_quest.workbench.board_workspace import LARGE
+
+            bay, workspace = g.bay, app.workspace
+            if bay.screen != "bench" or not bay.session.logged or len(bay.session.history) < 2:
+                return
+            if workspace and (
+                workspace.owner != (bay, bay.session)
+                or workspace.drawer or workspace.last_drawer
+                or workspace.progress(app.canvas, workspace.change_at) < 1
+            ):
+                return
+            area = LARGE if workspace and not workspace.panels else BOARD
+            yield "recorded readings", (bay.number, bay.displayed.index), area
+        elif g.mode == "story":
+            yield "dialogue", g.story.page, g.story.text_area
+        elif owner is not g and owner.mode == "recent":
+            from battery_quest.sandbox.sandbox_builds import COPY_LIST
+
+            yield "saved builds", owner.recent_page, COPY_LIST
+        elif owner is not g and owner.mode == "truth":
+            from battery_quest.sandbox.sandbox_library import truth_page
+
+            yield "table", (owner.row_page, owner.output_page), truth_page(owner)
+        elif owner.mode == "play" and app.workspace and not owner.drag:
+            workspace = app.workspace
+            if not workspace.drawer:
+                yield "circuit", owner.page, workspace.board_frame()
+            if owner is g and g.level.open_gates:
+                if workspace.drawer == "parts":
+                    tray, _ = workspace.parts_tray(g, False)
+                    cards = pg.Rect(tray.x + 10, tray.y + 50, tray.w - 20, tray.h - 60)
+                    yield "inventory", g.inventory_page, cards
+                elif workspace.panels and not workspace.drawer and g.inspected_gate is None:
+                    yield "inventory", g.inventory_page, pg.Rect(952, 88, 297, 174)
+        elif owner.mode == "sheet":
+            if owner is g:
+                from battery_quest.island.island_guide import practice_area
+
+                yield "practice", g.level.modules.index(g.sheet_module), practice_area(g.level)
+            else:
+                from battery_quest.sandbox.sandbox_sheets import SHEET, part_rect
+
+                yield "example", part_rect(owner.sheet.key).y, SHEET
+        elif g.mode == "lesson":
+            demo = g.example
+            step = demo.counting.page if demo.counting_active else demo.step
+            yield "lesson", (not demo.counting_active, step), app.canvas.screen.get_rect()
+
+
+def draw_turn(screen, outgoing, area, direction, progress):
+    """Peel back a stepped edge. Buttons shared by the pages stay in one place."""
+    eased = progress * progress * (3 - 2 * progress)
+    remaining = round(area.w * (1 - eased))
+    if remaining <= 0:
+        return
+    left = direction > 0
+    x = area.x if left else area.right - remaining
+    source_x = x - area.x
+    screen.blit(outgoing, (x, area.y), (source_x, 0, remaining, area.h))
+    seam = area.x + remaining if left else area.right - remaining
+    clip = screen.get_clip()
+    screen.set_clip(clip.clip(area))
+    for y in range(area.top, area.bottom, 12):
+        step = (0, 3, 6, 3)[((y - area.top) // 12) % 4]
+        edge = seam + direction * step
+        screen.fill("#112940", (edge - 9, y, 18, 12))
+        screen.fill("#278698", (edge - 6, y, 12, 12))
+        screen.fill("#ffc572", (edge - 3, y, 6, 12))
+        screen.fill("#fff7d2", (edge + (1 if left else -3), y, 2, 12))
+        if ((y - area.top) // 12 + round(6 * progress)) % 9 == 0:
+            screen.fill("#fff7d2", (edge - 7, y + 5, 14, 2))
+            screen.fill("#fff7d2", (edge - 1, y, 2, 12))
+    screen.set_clip(clip)
 
 
 def draw_wave(screen, outgoing, progress):
@@ -60,29 +204,78 @@ class SceneTransition:
         self.scene = None
         self.outgoing = None
         self.elapsed = 0.0
+        self.pages = {}
+        self.area = None
+        self.direction = 1
 
     def handle_input(self, event):
         """Finish a wipe on deliberate input so the destination responds immediately."""
-        if self.outgoing is not None and event.type in SKIP_EVENTS:
-            # The displayed frame contains part of a wipe. Start fresh after this event.
-            self.scene = self.outgoing = None
+        if self.outgoing is None or (event.type == pg.KEYDOWN and event.key in MODIFIER_KEYS):
+            return
+        if event.type in SKIP_EVENTS or event.type == pg.WINDOWFOCUSLOST:
+            # These pages show the destination while the edge moves. Keep it for a quick reversal.
+            if self.scene not in (("map",), ("presets",)) and self.pages.keys().isdisjoint(TINTED_PAGES):
+                self.pages.clear()
+            self.scene = self.outgoing = self.area = None
+
+    def turn(self, screen, area, forward):
+        self.area = area.copy()
+        self.direction = 1 if forward else -1
+        self.outgoing = screen.subsurface(area).copy()
+        self.elapsed = 0
 
     def draw(self, app, seconds):
-        """Present the current scene with a wipe only after a major screen change."""
+        """Clip local turns to their content so toolbar and pointer feedback stay live."""
         c = app.canvas
         scene = scene_key(app)
-        if c.reduced_motion or scene is None:
-            self.outgoing = None
+        pages = {key: (index, box) for key, index, box in visible_pages(app, scene)} if scene else {}
+        if c.reduced_motion or scene is None or app.settings_open:
+            self.outgoing = self.area = None
         elif self.scene is not None and scene != self.scene:
-            self.outgoing = c.screen.copy()
-            self.elapsed = 0.0
+            screens = scene[0], self.scene[0]
+            if "presets" in screens:
+                self.outgoing = self.area = None
+            elif "reference" in screens:
+                self.turn(c.screen, c.screen.get_rect(), scene[0] == "reference")
+            else:
+                self.area = None
+                self.outgoing = c.screen.copy()
+                self.elapsed = 0.0
+        elif self.outgoing is None:
+            for key, (index, box) in pages.items():
+                if key not in self.pages:
+                    continue
+                old, previous = self.pages[key]
+                if old == index or previous != box:
+                    continue
+                if key == "battery":
+                    old, before = old
+                    index, after = index
+                    # At Fit all, the board highlight moves between visible boards.
+                    # A wipe would cover the socket the player just picked.
+                    if old == index or before == after or before.contains(app.bench.panels[index]):
+                        continue
+                self.turn(c.screen, box, index > old)
+                if key == "dialogue":
+                    # Reveal a new sentence on clean paper, never through the previous line.
+                    self.outgoing.fill(app.campaign.story.paper)
+                    self.direction *= -1
+                elif scene == ("presets",) or key in TINTED_PAGES or key is getattr(app.campaign, "star_book", None):
+                    # Keep the current targets and readings visible during the turn.
+                    self.outgoing.fill("#102a40")
+                    self.outgoing.set_alpha(64)
+                break
         self.scene = scene
+        self.pages = pages
 
         app.draw()
         if self.outgoing is None:
             return
         self.elapsed += seconds
-        if self.elapsed >= DURATION:
-            self.outgoing = None
+        duration = TURN_TIME if self.area else DURATION
+        if self.elapsed >= duration:
+            self.outgoing = self.area = None
+        elif self.area:
+            draw_turn(c.screen, self.outgoing, self.area, self.direction, self.elapsed / duration)
         else:
-            draw_wave(c.screen, self.outgoing, self.elapsed / DURATION)
+            draw_wave(c.screen, self.outgoing, self.elapsed / duration)

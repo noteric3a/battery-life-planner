@@ -1,21 +1,24 @@
 """Small hands-on demonstrations after the circuit passes the full truth table."""
 
+from battery_quest.island.aurora_levels import TRIALS as AURORA_TRIALS, guide_trial, starting_bit
 from battery_quest.island.cove_levels import TRIALS as COVE_TRIALS
+from battery_quest.island.island_route import COVE, INVERTER_PAIRS
 from battery_quest.island.lagoon_levels import TRIALS as LAGOON_TRIALS
 
 # A dash allows either value. State puzzles also need a real clock edge.
 TRIALS = {
+    **AURORA_TRIALS,
     **LAGOON_TRIALS,
     **COVE_TRIALS,
-    3: (("1", "Open the switch to turn the light off."), ("0", "Close it to light the bridge again.")),
+    3: (("1", "Open the switch to turn the light off."), ("0", "Close the switch to light the bridge again.")),
     7: (("1", "Turn A on. Does L go dark?"), ("0", "Turn A off to light L.")),
     8: (
-        ("11", "Hold both buttons to light L. Shift-click a button face to hold it down."),
-        ("10", "Keep A held. Shift-click B to release it and watch L turn off."),
+        ("11", "Turn A and B on to open the lock. Use keys 1 and 2 or Shift-click the buttons on the board."),
+        ("10", "Leave A on. Press 2 or Shift-click B to release it. The lock closes."),
     ),
     9: (("001", "Call from C alone."), ("101", "Turn on only A and C. Two calls should still light L.")),
     10: (("110", "Raise A and B only. Is L off?"), ("111", "Turn all three on. Look for an odd count.")),
-    11: (("11", "Find the one setting that turns L off."), ("01", "Release A. Leave B on.")),
+    11: (("11", "Clear both shores. Does the warning go dark?"), ("01", "Leave only B clear. Check the fog light.")),
     12: (
         ("100", "Request a launch with A alone."),
         ("101", "Turn on only A and C. See C block the launch."),
@@ -51,6 +54,32 @@ def experiment_key(circuit):
     return frozenset(frozenset(group) for group in groups.values())
 
 
+def undriven_clock_inputs(outputs, row):
+    """Find the D pins that cannot provide a value for the next clock edge."""
+    return tuple(pin for pin in outputs if pin.startswith("D") and (not row or pin not in row.levels))
+
+
+def tick_error(number, circuit, sampled, bits):
+    """Explain a bad sample only while its D bits and external inputs still match the board."""
+    if (sampled.passed or circuit.bare_leds
+            or not (sampled.inputs in circuit.failed_cases or circuit.unused_output)):
+        return
+    level = circuit.lesson
+    pin, actual, target = sampled.first_difference(level.outputs)
+    if not pin.startswith("D"):
+        return
+    for name, before in zip(level.inputs.split(), sampled.inputs, strict=True):
+        after = sampled.levels.get("D" + name[1:]) if name.startswith("Q") else int(before)
+        if bits[name] != after:
+            return
+    data = [i for i, name in enumerate(level.outputs) if name.startswith("D")]
+    stored = "".join(sampled.actual[i] for i in data)
+    expected = "".join(sampled.target[i] for i in data)
+    action = "Storm tick" if number == 50 and bits["B"] else "Last tick"
+    state = "high" if actual == "1" else "low"
+    return f"{action} stored {stored}. Goal {expected}. {pin} was {state} ({actual}) and needed {target}."
+
+
 def input_action(bits, pattern):
     """Guide one external button at a time. Only a Tick can set stored bits."""
     for pin, target in zip(bits, pattern):
@@ -60,18 +89,211 @@ def input_action(bits, pattern):
         return "Tick", "Press Tick"
 
 
+def signal_settings(pins, pattern):
+    """Use the same on/off language as the checklist, skipping any wildcard."""
+    return ", ".join(
+        f"{pin} {'on' if bit == '1' else 'off'}"
+        for pin, bit in zip(pins, pattern, strict=True) if bit != "-"
+    )
+
+
+def harbor_conditions(n, bits):
+    """Describe the same two reports in practice and after a successful check."""
+    a, b = bits["A"], bits["B"]
+    if n == 11:
+        if a and b:
+            return "Both shores clear. Fog light off."
+        shore = "B" if a else "A"
+        return f"Fog on shore {shore}. Warning lit." if a or b else "Fog on both shores. Warning lit."
+    if n == 32:
+        if not (a or b):
+            return "Both spaces free. Berth light on."
+        space = "A" if a else "B"
+        return "Both spaces full. Light off." if a and b else f"Boat in {space}. Berth light off."
+    if b:
+        return "High tide blocks the request." if a else "High tide. No request. Lock shut."
+    return "Low tide and a request. Lock open." if a else "Low tide. No request. Lock shut."
+
+
+def nano_result(n, bits):
+    """Explain a practice example or a combination on a verified board."""
+    a = bits["A"]
+    if n == 15:
+        return ("D2 sends a 1 through to D4. The beacon lights." if a else
+                "D2 and D4 both read 0. The Nano still has power.")
+    if n == 38:
+        return ("Busy stage. Invert flips 1 to 0 and the sign goes dark." if a else
+                "Clear stage. Invert flips 0 to 1 and the sign lights.")
+    b = bits["B"]
+    if n == 16:
+        if b:
+            return "Stop on D3 blocks the launch. D4 sends 0."
+        return "A requests a launch. D3 is clear so D4 sends 1." if a else "No request yet. D4 sends 0."
+    if n == 39:
+        if b:
+            return "Stop wins. Even the crew cannot raise the curtain."
+        if not a:
+            return "A must request the show before the curtain can rise."
+        return "The crew confirms. The curtain rises." if bits["C"] else "E sends 1. Still waiting for the crew at C."
+    if bits["C"]:
+        return "Both calls reach the radio." if a and not b else "C reaches the radio even with E off."
+    if b:
+        return "B mutes the routine call. C is quiet too."
+    return "The routine call reaches the radio." if a else "No calls. The radio waits."
+
+
+def dock_reading(n, bits):
+    """Translate the buttons before reading the lamp on a working board."""
+    count = bits["A"] + bits["B"]
+    if n == 29:
+        return ("Both loose", "One rope tied", "Both tied")[count]
+    if n == 27:
+        requests = ("No calls", "One call", "Two calls")[count]
+        control = "Permit" if bits["C"] else "No permit"
+    elif n == 28:
+        requests = ("No riders", "One rider", "Tie")[count]
+        control = "Override" if bits["C"] else "Crew off"
+    else:
+        requests = ("Quiet", "One motor", "Two motors")[count]
+        control = "Watch" if bits["C"] else "Away"
+    return f"{requests}   ·   {control}"
+
+
+def dock_result(n, bits):
+    """Explain a successful or blocked departure in both practice and live trials."""
+    count = bits["A"] + bits["B"]
+    if n == 27:
+        if not count:
+            return "A permit alone cannot ring the bell." if bits["C"] else "No calls yet. Try A or B."
+        return "Call approved. The bell rings." if bits["C"] else "A dock called. The bell needs a permit."
+    if n == 28:
+        if bits["C"]:
+            return ("The crew opens boarding without a request.", "One rider. The crew also says yes.",
+                    "The crew breaks the tie. Boarding opens.")[count]
+        return ("No requests. Boarding stays closed.", "One rider gets the ticket.",
+                "Two riders tie. Only the crew can open boarding.")[count]
+    if n == 29:
+        return ("Both ropes are loose. Red warning on.", "One rope is loose. Red warning on.",
+                "Both tied. Red goes out and green comes on.")[count]
+    if count:
+        return "A running motor blocks the light." if count == 1 else "Both motors are running. Light off."
+    return "Quiet water confirmed. Light on." if bits["C"] else "All quiet. Waiting for the lookout."
+
+
+def observation(g):
+    """Read the real combination, including when it differs from the requested one."""
+    if g.number == 3:
+        switch = "open" if g.switch_open else "closed"
+        return f"The switch is {switch} and the lamp is {'on' if g.is_lit('A') else 'off'}."
+    if g.number == 7:
+        button = "on" if g.bits["A"] else "off"
+        return f"A is {button}. NOT stays green and L is {'on' if g.is_lit('L') else 'off'}."
+    if g.number == 9:
+        return ("No calls. The lifeboat waits.", "One call lights the lifeboat.",
+                "Two calls. The light stays on.", "All three boats call. L stays on.")[sum(g.bits.values())]
+    if g.number == 10:
+        return ("No flags. Zero is even, so L is off.", "One flag up. Odd count, so L is on.",
+                "Two flags up. Even count, so L is off.", "Three flags up. Odd count, so L is on.")[sum(g.bits.values())]
+    if g.number in (27, 28, 29, 30):
+        return dock_result(g.number, g.bits)
+    if g.number in INVERTER_PAIRS:
+        return harbor_conditions(g.number, g.bits)
+    if g.number in COVE:
+        return nano_result(g.number, g.bits)
+    if g.number == 12 and g.can_record:
+        return "The storm blocks A’s call. L off." if g.bits["C"] else "A calls in clear weather. L on."
+    if g.number == 35:
+        return "A goes straight to green L1. Red L0 is off." if g.bits["A"] else "NOT sends 1. Only red L0 is lit."
+    if g.number == 13:
+        return {"00": "00 is an empty pallet.", "01": "01 means one crate. Only L0 is lit.",
+                "10": "10 means two crates. L1 carries the pair."}[g.live.actual]
+    if g.number == 36:
+        if not g.bits["A"]:
+            return "No call from A. Both docks stay dark."
+        return f"B is {g.bits['B']}. Only dock L{g.bits['B']} gets the call."
+    if g.number == 37:
+        votes = " and ".join(p for p, bit in g.bits.items() if bit)
+        if g.is_lit("L"):
+            return f"{votes} win the vote."
+        return f"{votes} alone falls short." if votes else "No votes yet."
+    if g.number == 14:
+        choice = "B" if g.bits["C"] else "A"
+        return f"C picks {choice}. The sign copies {choice} = {g.bits[choice]}."
+    if g.number == 31:
+        a = g.bits["A"]
+        boat, dock = g.live.actual
+        return f"A sends {a}. The boat gets {boat} after one flip. The dock gets {dock} after two."
+    inputs = signal_settings(g.bits, map(str, g.bits.values()))
+    outputs = signal_settings(g.level.outputs, g.live.actual)
+    return f"{inputs}  •  {outputs}."
+
+
+def changed_combination(g):
+    """Distinguish a new button combination from the starting point of the current task."""
+    if not g.bits or "Q0" in g.bits:
+        return False
+    previous = g.trials[g.stage - 1][0] if g.stage else "0" * len(g.bits)
+    return any(goal != "-" and str(bit) != goal for goal, bit in zip(previous, g.bits.values(), strict=True))
+
+
+def current_trial(g):
+    """Give the next step for the current switches, including recovery after a stray Tick."""
+    if g.stage >= len(g.trials):
+        return
+    if g.number in AURORA_TRIALS:
+        return guide_trial(g.number, g.stage, g.bits)
+    pattern, text = g.trials[g.stage]
+    if g.number == 40 and not g.circuit.error and not g.circuit.bare_leds:
+        if g.bits["A"] == int(pattern[0]):
+            d, q = g.live.levels["D0"], g.bits["Q0"]
+            return pattern, f"D0 is {d}. Q0 still holds {q}. Press Tick to store {d} and watch the camera."
+    if g.number == 44:
+        # Echo step shifts the old Q0 into Q1. Both buttons high can only shift
+        # a zero in, so repeating that combination cannot restore a lost step.
+        if g.stage == 1 and not g.bits["Q0"]:
+            return "10--", "L0 is dark. Turn on A alone and press Tick to restore the step before its echo."
+        if g.stage == 2 and g.bits["Q0"]:
+            return pattern, "Turn both buttons off. Tick twice to move the 1 through L1 and clear both lights."
+    if g.number == 45 and not g.circuit.error and not g.circuit.bare_leds:
+        # A stray count can shift the sequence. Explain this edge from its real starting pair.
+        if g.bits["A"] != int(pattern[0]):
+            return pattern, "Turn A on to count." if pattern[0] == "1" else "Turn A off to pause both notes."
+        now = g.memory_value(g.bits)
+        after = g.memory_value(g.next_memory)
+        if now == after:
+            return pattern, f"A is off. Press Tick to keep both notes at {now:02b}."
+        action = "Carry is 1. Tick flips both bits" if g.bits["Q0"] else "No carry. Tick flips only Q0"
+        return pattern, f"{action}, from {now:02b} to {after:02b}."
+    if "Q0" in g.bits or g.circuit.error or g.circuit.bare_leds:
+        return pattern, text
+    if g.can_record:
+        return pattern, f"{observation(g)} Choose Check task."
+    if g.number == 3 and not g.switch_visible:
+        return pattern, "Choose Find switch. " + text
+    if changed_combination(g):
+        # A table preview or a saved draft can leave different buttons held than the
+        # scripted instructions assume. Follow the highlighted control in that case.
+        _, action = input_action(g.bits, pattern)
+        text = f"{action} next. Aim for {signal_settings(g.bits, pattern)}."
+    return pattern, text
+
+
 def trial_matches(g):
     """Check a safe circuit's inputs against the trial pattern, allowing wildcards."""
-    if g.circuit.error or g.circuit.bare_leds or not g.trial:
+    if g.circuit.error or g.circuit.bare_leds or g.stage >= len(g.trials):
         return False
-    pattern, _ = g.trial
+    # A recovery instruction can ask for different buttons from the scored observation.
+    pattern, _ = g.trials[g.stage]
     state = (int(g.switch_open),) if g.number == 3 else tuple(g.bits.values())
     return all(p == "-" or int(p) == b for p, b in zip(pattern, state, strict=True))
 
 
-def record_trial(g, *, tick=False):
+def record_trial(g, *, previous=None):
     """Credit one matching setup when a check or a clock tick is run."""
-    if (tick or "Q0" not in g.bits) and trial_matches(g):
-        g.stage += 1
-        return True
-    return False
+    if "Q0" in g.bits:
+        if previous is None or starting_bit(g.number, g.stage) not in (None, previous):
+            return False
+    if not trial_matches(g):
+        return False
+    g.stage += 1
+    return True

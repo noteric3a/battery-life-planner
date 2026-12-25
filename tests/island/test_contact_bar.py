@@ -1,0 +1,171 @@
+"""Point at the visible socket controls, including the small window and a docked guide."""
+
+from battery_quest.island import contact_bar
+from battery_quest.island.island_editor import MOVE_TIP
+from battery_quest.island.island_gauges import measurement
+from tests.island.test_board_workspace import BoardWindowFixture, board, normalized_wire, pg, ui
+
+
+class ContactBarChecks(BoardWindowFixture):
+    def tap(self, key, delay=.013, repeat=False):
+        box = self.app.canvas.contact_buttons[key]
+        pos = self.ui.project(box.center)
+        self.assertIsNotNone(pos)
+        self.assertEqual(self.ui.locate(pos), box.center)
+        self.move(pos)
+        self.frame(.01)
+        self.click(pos, delay)
+        if repeat:
+            self.click(pos, delay)
+
+    def test_keyboard_motion_between_rapid_taps_connects_the_new_target(self):
+        self.begin(7)
+        self.tap(pg.K_w)
+        self.tap(pg.K_TAB)
+        self.tap(pg.K_RETURN)
+        self.key(pg.K_TAB, delay=.01)
+        self.tap(pg.K_RETURN, repeat=True)
+        wire = normalized_wire(self.g.pins["A"], self.g.pins["N1"])
+        self.assertIn(wire, self.g.wires)
+        self.assertFalse(self.g.start)
+
+    def test_mouse_only_start_preview_and_commit_survive_fast_presses(self):
+        for still in (False, True):
+            self.app.canvas.reduced_motion = self.app.settings["reduced_motion"] = still
+            self.begin(7)
+            g, w = self.g, self.ui
+            self.tap(pg.K_w, repeat=True)
+            self.assertEqual(w.contacts.target, g.pins["PWR"])
+            self.tap(pg.K_TAB)
+            self.tap(pg.K_RETURN, repeat=True)
+            self.assertEqual(g.start, g.pins["A"])
+            self.key(pg.K_1, .03)
+            self.assertIn("paused", g.input_message)
+            self.tap(pg.K_TAB)
+            self.assertIsNone(g.input_message)
+            self.assertEqual(w.contacts.target, g.pins["N1"])
+            self.assertFalse(g.wires or g.bits["A"])
+            self.assertIs(g.c.contact_buttons, contact_bar.KEYS)
+            self.click(ui.TASKS.center)
+            self.click(ui.RESUME_AIM.center)
+            self.tap(pg.K_RETURN, repeat=True)
+            self.assertEqual(g.wires, {normalized_wire(g.pins["A"], g.pins["N1"]): "Auto"})
+            self.assertFalse(g.start)
+            self.tap(pg.K_ESCAPE, repeat=True)
+            self.assertIsNone(w.contacts.target)
+            self.assertEqual(g.mode, "play")
+
+    def test_arrows_and_tab_can_repeat_and_cancel_does_not_remove_a_wire(self):
+        self.begin(7, True)
+        g, w = self.g, self.ui
+        before = g.snapshot(), len(g.past)
+        for _ in range(2):
+            self.tap(pg.K_w)
+            self.tap(pg.K_TAB, repeat=True)
+            self.assertEqual(w.contacts.target, g.pins["N1"])
+            self.tap(pg.K_RETURN)
+            self.tap(pg.K_UP, repeat=True)
+            self.assertEqual(w.contacts.target[3], g.pins["N1"][3] - 2)
+            self.tap(pg.K_LEFT)
+            self.tap(pg.K_RIGHT)
+            self.tap(pg.K_DOWN, repeat=True)
+            self.assertEqual(w.contacts.target, g.start)
+            self.tap(pg.K_ESCAPE)
+            self.assertFalse(w.contacts.target or g.start)
+            self.assertEqual((g.snapshot(), len(g.past)), before)
+            self.key(pg.K_F2)
+
+    def test_completed_pair_and_lifted_probe_survive_a_double_click(self):
+        self.begin(22, True)
+        g = self.g
+        self.key(pg.K_m)
+        for pin in ("M", "-"):
+            self.move(self.ui.project(board.point(g.pins[pin])))
+            self.key(pg.K_w)
+            self.tap(pg.K_RETURN, repeat=True)
+        self.assertEqual(measurement(g)[2], "1.00 V")
+        before = tuple(g.tips), g.manual_reading, len(g.past)
+        self.use(MOVE_TIP[0].center)
+        self.tap(pg.K_RETURN, delay=.35)
+        self.assertEqual(g.moving_tip, 0)
+        self.assertIn("already here", g.tip_warning)
+        self.assertEqual((tuple(g.tips), g.manual_reading, len(g.past)), before)
+        self.tap(pg.K_ESCAPE, repeat=True)
+        self.assertIsNone(g.moving_tip)
+        self.assertEqual((tuple(g.tips), g.manual_reading, len(g.past)), before)
+
+    def test_saved_not_board_keeps_the_exact_pair_across_aim_and_practice(self):
+        self.g.open_logic_board()
+        self.frame()
+        self.key(pg.K_n)
+        g = self.g.sandbox
+        self.assertEqual(g.manual_reading, "5.00 V")
+        before = (g.path.read_bytes(), tuple(g.tips), len(g.past), g.bits.copy())
+        self.use(MOVE_TIP[0].center)
+        self.tap(pg.K_w)
+        self.tap(pg.K_TAB)
+        aimed = self.ui.contacts.target
+        self.key(pg.K_F1)
+        self.assertIsNone(self.ui.contacts.target)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.ui.contacts.target, aimed)
+        self.tap(pg.K_ESCAPE)
+        self.assertEqual((g.path.read_bytes(), tuple(g.tips), len(g.past), g.bits), before)
+        self.assertEqual(g.manual_reading, "5.00 V")
+
+    def test_stale_start_button_cannot_connect_after_a_keyboard_toggle(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        aim = w.project(contact_bar.AIM[pg.K_w].center)
+        self.player.meter_key(pg.K_w)
+        self.click(aim)
+        self.assertEqual(w.contacts.target, g.pins["PWR"])
+        old_enter = w.project(contact_bar.KEYS[pg.K_RETURN].center)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.click(old_enter)
+        self.assertIsNone(w.contacts.target)
+        self.assertFalse(g.start or g.wires or g.selected)
+
+    def test_truth_table_double_click_only_applies_the_selected_row(self):
+        for lab, held in ((False, False), (True, True), (True, False)):
+            for guide in (False, True):
+                with self.subTest(sandbox=lab, probes=held, guide=guide):
+                    if lab:
+                        self.g.open_logic_board()
+                        self.frame()
+                        g = self.g.sandbox
+                        g.replace_board("NOT with enable")
+                        self.frame()
+                        if held:
+                            self.key(pg.K_m)
+                            for name in ("O1", "-"):
+                                self.use(board.point(g.pins[name]))
+                        self.assertEqual(bool(g.tips), held)
+                    else:
+                        self.begin(7, True)
+                        g = self.g
+                    if guide != self.ui.panels:
+                        self.key(pg.K_F2)
+                    holes = [self.ui.project(board.point(h)) for h in board.CONTACTS
+                             if board.part_at(g, board.point(h)) is None]
+                    if lab:
+                        self.key(pg.K_t)
+                    else:
+                        g.open_reference()
+                        self.frame()
+                    rows = [r for r, _ in g.c.targets if r.width == (892 if lab else 810)]
+                    row = rows[2 if lab else 1].inflate(-12, -6)
+                    pos = next(p for p in holes if p and 320 < p[0] < 850 and row.collidepoint(p))
+                    self.click(pos, delay=.05)
+                    self.assertEqual((g.mode, g.bits["A"]), ("play", 1))
+                    if held:
+                        self.assertEqual(g.manual_reading, "0.00 V")
+                    def current():
+                        return (g.snapshot(), tuple(g.tips or ()), g.start, g.manual_reading,
+                                g.moving, len(g.past), g.path.read_bytes() if lab else None)
+                    before = current()
+                    self.move(pos)
+                    self.click(pos, delay=.3)
+                    self.assertEqual(current(), before)
+                    self.click(pos)
+                    self.assertNotEqual(current(), before)

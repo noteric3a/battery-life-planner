@@ -104,6 +104,56 @@ class IslandDragTests(unittest.TestCase):
         self.assertEqual((self.game.snapshot(), len(self.game.past)), before)
         self.assertIsNone(self.game.moving)
 
+    def test_preview_recovers_from_blocked_drop_and_warns_about_a_shared_strip(self):
+        """The guide and preview must agree before a second placement click."""
+        g = self.game
+        g.begin(28)
+        g.place_all()
+        g.put_back(1)
+        self.press(board.card(g, 1).center)
+        self.release(board.card(g, 1).center)
+        before = g.snapshot(), len(g.past)
+        blocked = board.block(g.slots[0]).center
+        self.move(blocked, held=False)
+        self.assertIn("Blocked by Buttons", board.draw_placement(g, None)[0])
+        self.press(blocked)
+        self.release(blocked)
+        self.assertTrue(g.alert and g.indication)
+        self.move(board.block(4).center, held=False)
+        self.assertFalse(g.alert or g.indication)
+        label, _ = board.draw_placement(g, None)
+        self.assertIn("X1 at D21", label)
+        self.assertLess(label.index("X+"), label.index("X2"))
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+
+        g.begin(1)
+        self.press(board.card(g, 1).center)
+        self.release(board.card(g, 1).center)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_r, mod=0))
+        self.move(board.block((0, 12, 0, 1)).center, held=False)
+        self.assertIn("Both leads share", board.draw_placement(g, None)[0])
+        self.move(board.block((0, 12, 2, 1)).center, held=False)
+        self.assertIn("R2 at G13", board.draw_placement(g, None)[0])
+        self.assertFalse(g.past)
+
+    def test_shared_strip_preview_names_the_two_pins_that_will_connect(self):
+        """Check the landing preview against the actual wiring after placement."""
+        g = self.game
+        g.begin(1)
+        self.press(board.card(g, 0).center)
+        self.release(board.card(g, 0).center)
+        self.press(board.block(1).center)
+        self.release(board.block(1).center)
+        self.press(board.card(g, 1).center)
+        self.release(board.card(g, 1).center)
+        target = board.block((0, 10, 0)).center
+        self.move(target, held=False)
+        self.assertIn("R1 with K", board.draw_placement(g, None)[0])
+        self.press(target)
+        self.release(target)
+        self.assertEqual(g.circuit.nodes["R1"], g.circuit.nodes["K"])
+        self.assertFalse(g.wires)
+
     def test_interrupted_swap_restores_probes_and_keeps_autosave(self):
         """Cancel a swap without changing the original probes or persisted board."""
         sandbox = self.divider()

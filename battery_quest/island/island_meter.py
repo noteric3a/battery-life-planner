@@ -1,9 +1,13 @@
 """High-impedance voltmeter for the island's ideal resistor networks."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 from math import sin, tau
 
 import numpy as np
+
+from battery_quest.common.wiring import strip
+from battery_quest.island.island_circuit import rail_name
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,7 @@ class Probe:
 
 
 LIVE = Probe()
+W_SIGNAL = (0, 2)
 # Probe states are independent of placement, jumper route and resistor orientation.
 PROBES = {
     22: (LIVE, Probe("M to +5 V", "M", "+", "Move black probe to +5 V")),
@@ -52,27 +57,52 @@ FINDINGS = {
 }
 
 
+@dataclass(frozen=True)
+class MeterCue:
+    """Keep the lab note, target contact and highlighted control in sync."""
+
+    text: str
+    pin: str | None = None
+    control: str | None = None
+
+
 def measurement_goal(g):
-    """Return the next available action and an optional pin to mark on the board."""
+    """Share the same lab instructions with the checklist and hint overlay."""
+    cue = meter_cue(g)
+    return cue.text, cue.pin
+
+
+def meter_cue(g):
+    """Guide the next step without covering a wire or moving either probe."""
     if g.circuit.error or g.number not in PROBES:
-        return g.level.goal, None
+        return MeterCue(g.level.goal)
     if g.ready:
-        return FINDINGS[g.number], None
+        if g.tips is not None and not g.probes[-1].accepts(g.circuit, g.tips):
+            return MeterCue("Task complete. The meter now follows your probes. Explore more holes or choose Finish level.")
+        return MeterCue(FINDINGS[g.number])
     target = g.probes[g.measured + 1]
     if target.phase is not None:
         meaning = "highest" if not g.measured else "lowest"
         if g.tips is not None:
-            return (
-                f"Choose Return to lab meter. {target.action} to measure the wave’s {meaning} voltage.",
-                None,
-            )
-        return (
-            f"Click the gold ring on the wave or choose {target.action} to measure its {meaning} voltage.",
-            None,
-        )
+            if g.red_open:
+                return MeterCue(open_tip_note(g) + " Choose Clear tips or Return to lab meter.", control="Clear tips")
+            return MeterCue(f"Choose Return to lab meter. {target.action} to measure the wave’s {meaning} voltage.")
+        arrow = "Up" if not g.measured else "Down"
+        return MeterCue(f"Click the gold ring or press {arrow} to {target.action.lower()} and read the {meaning} voltage.")
     if g.tips is None:
-        return f"{target.action} using the button above Check circuit, or choose Probe holes.", None
+        return MeterCue(f"Press V or choose {target.action} above Check circuit. For hand probes, press M.")
 
+    cue = probe_cue(g, target)
+    if cue.pin and not cue.control:
+        page = g.pins[cue.pin][1]
+        if page != g.page:
+            arrow = "<" if page < g.page else ">"
+            return MeterCue(f"Use {arrow} to reach board {page + 1}. Your probe positions will stay put.", cue.pin, arrow)
+    return cue
+
+
+def probe_cue(g, target):
+    """Choose a reachable pad or the quickest correction for the current tips."""
     red, black = target.red, target.black
     if len(g.tips) == 2:
         return move_goal(g, target)
@@ -82,31 +112,39 @@ def measurement_goal(g):
             red, black = black, red
         elif len(g.tips) == 1:
             page = g.pins[red][1] + 1
-            return (
+            return MeterCue(
                 f"Red is on +5 V. Try black on M on board {page}, then use Swap tips to reverse the sign.",
                 red,
             )
     if len(g.tips) == 1 and first == g.circuit.nodes[red]:
         name = "the +5 V rail" if black == "+" else black
         page = g.pins[black][1] + 1
-        return f"Red is in place. Touch the black probe to {name} on board {page}.", black
-    retry = "Choose Clear tips. " if g.tips else ""
+        return MeterCue(f"Red is in place. Touch the black probe to {name} on board {page}.", black)
+    if g.tips:
+        why = open_tip_note(g) + " " if g.red_open else ""
+        return MeterCue(f"{why}Choose Clear tips, then start with red on {red}.", control="Clear tips")
     page = g.pins[red][1] + 1
     choice = f" or {black}" if target.either_order and g.pins[red][1] == g.pins[black][1] else ""
-    return (
-        f"{retry}Touch the red probe to {red}{choice} on board {page}. Gold marks a contact you can use.",
+    return MeterCue(
+        f"Touch the red probe to {red}{choice} on board {page}. Gold marks a contact you can use.",
         red,
     )
 
 
 def move_goal(g, target):
     """Keep a correctly placed tip and mark the other contact, even after Undo."""
+    if g.can_log_reading:
+        return MeterCue("Both probes are in place. Choose Log reading to record this measurement.", control="Log reading")
+    if g.moving_tip is not None and target.accepts(g.circuit, g.tips):
+        return MeterCue("Both probes are in place. Choose Cancel move, then Log reading.", control="Cancel move")
     actual = tuple(g.circuit.net(h) for h in g.tips)
     if not target.either_order and actual == target.terminals(g.circuit)[::-1]:
-        return "Right contacts, opposite sign. Choose Swap tips to measure M relative to +5 V.", None
+        return MeterCue("Right contacts, opposite sign. Choose Swap tips to measure M relative to +5 V.", control="Swap tips")
     pair = (target.red, target.black)
     pairs = (pair, pair[::-1]) if target.either_order else (pair,)
-    index = g.moving_tip if g.moving_tip is not None else 0
+    # If neither contact matches the goal, first fix the one causing OPEN.
+    first_open = g.open_tips[0] if g.open_tips else 0
+    index = g.moving_tip if g.moving_tip is not None else first_open
     order = (0, 1) if g.moving_tip == 0 else (1, 0)
     moves = ((i, pins[i]) for i in order for pins in pairs if actual[1 - i] == g.circuit.nodes[pins[1 - i]])
     index, pin = next(moves, (index, pair[index]))
@@ -114,8 +152,31 @@ def move_goal(g, target):
     name = "the +5 V rail" if pin == "+" else pin
     page = g.pins[pin][1] + 1
     if g.moving_tip == index:
-        return f"Click {name} on board {page} to place the {color} probe. Gold marks the connection.", pin
-    return f"Choose Move {color}, then click {name} on board {page}. Gold marks the connection.", pin
+        return MeterCue(f"Click {name} on board {page} to place the {color} probe. Esc cancels the move.", pin)
+    action = f"Move {color}"
+    if g.moving_tip is not None:
+        fixed = ("Red", "Black")[g.moving_tip]
+        return MeterCue(f"{fixed} is already in place. Choose {action} to keep that connection.", control=action)
+    why = ""
+    if g.manual_reading is None:
+        why = open_tip_note(g) + " "
+    elif actual[0] == actual[1]:
+        why = "Both tips share a connection. Try two different points. "
+    return MeterCue(f"{why}Choose {action}, then click {name} on board {page}.", pin, action)
+
+
+def open_tip_note(g):
+    """Say which contact has no reference without blaming the working probe."""
+    if len(g.tips) == 1 or len(g.open_tips) == 1:
+        index = 0 if len(g.tips) == 1 else g.open_tips[0]
+        color = ("Red", "Black")[index]
+        h = g.tips[index]
+        if strip(h)[0] == "bus":
+            return f"OPEN · {color} has no supply at {rail_name(h)}."
+        return f"OPEN · {color} has no path to a source."
+    if strip(g.tips[0]) == strip(g.tips[1]):
+        return "OPEN · Both tips share a strip with no supply."
+    return "OPEN · Neither tip has a path to a source."
 
 
 def solve(circuit, probe, sources):
@@ -170,31 +231,116 @@ def led_branches(circuit, sources):
     return unknown
 
 
+@dataclass(frozen=True)
+class Amplifier:
+    """Echo station's direct supply and feedback connections, independent of the meter tips."""
+
+    positive: str | None
+    negative: str | None
+    feedback: tuple[str, ...]
+    sensing: bool
+
+    @property
+    def paths(self):
+        """The two power leads and the loop from output to the minus input."""
+        return self.positive == "+", self.negative == "Z", self.feedback == ("2",)
+
+    @property
+    def following(self):
+        return self.sensing and all(self.paths)
+
+    @classmethod
+    def observe(cls, circuit, leads=()):
+        """Resolve wiring before the solve, then include the sensed input once readings exist."""
+        nodes = circuit.nodes
+        if circuit.short or "6" not in nodes:
+            return cls(None, None, (), False)
+
+        def supply(pin):
+            return next((p for p in ("+", "-", "Z") if nodes.get(p) == nodes[pin]), None)
+
+        feedback = tuple(p for p in ("2", "3") if nodes["6"] == nodes[p])
+        # A real 0 V input is connected. A floating input has no reading.
+        return cls(supply("7"), supply("4"), feedback, bool(leads) and leads[1] is not None)
+
+
 def voltage_sources(circuit):
     """Driven analog nodes shared by the meter and the current animation."""
     pins = circuit.nodes
     sources = {
-        pins[p]: v for p, v in (("+", (5, 0)), ("-", (0, 0)), ("Z", (-5, 0)), ("W", (0, 2))) if p in pins
+        pins[p]: v for p, v in (("+", (5, 0)), ("-", (0, 0)), ("Z", (-5, 0)), ("W", W_SIGNAL)) if p in pins
     }
     # The last lab models an ideal unity-gain buffer with feedback and both supplies.
-    if "6" in pins and pins["7"] == pins["+"] and pins["4"] == pins.get("Z") and pins["6"] == pins["2"]:
+    if "6" in pins and all(Amplifier.observe(circuit).paths):
         signal = solve(circuit, pins["3"], sources)
         if signal is not None:
             sources[pins["6"]] = signal
     return sources
 
 
+@lru_cache(maxsize=1)
+def divider_drops(circuit):
+    """Read the magnitude across each mounted resistor once per DC wiring change."""
+    if circuit.short:
+        return {}
+    sources = voltage_sources(circuit)
+    pairs = {m.pins: tuple(circuit.nodes[p] for p in m.pins) for m in circuit.parts if m.ohms}
+    levels = {n: solve(circuit, n, sources) for n in {node for pair in pairs.values() for node in pair}}
+    return {pins: abs(levels[a][0] - levels[b][0]) if levels[a] and levels[b] else None
+            for pins, (a, b) in pairs.items()}
+
+
+@lru_cache(maxsize=1)
+def tip_to_ground(circuit, tip):
+    """Read a single tip for the station without inventing a second probe or scoring it."""
+    if not circuit.short:
+        return solve(circuit, circuit.net(tip), voltage_sources(circuit))
+
+
+def joined_taps(circuit):
+    """Recognize a wire merging the midpoints of both dividers at M, in either orientation."""
+    nodes = circuit.nodes
+    if circuit.short or "M" not in nodes or nodes["M"] in (nodes["+"], nodes["-"]):
+        return False
+    arms = set()
+    for part in circuit.parts:
+        if part.ohms in (1000, 10000):
+            a, b = (nodes[p] for p in part.pins)
+            if nodes["M"] in (a, b):
+                arms.add((part.ohms, b if a == nodes["M"] else a))
+    return arms == {(r, nodes[rail]) for r in (1000, 10000) for rail in ("+", "-")}
+
+
+def lead_voltages(circuit, probe):
+    """Keep both voltages relative to ground, including a working tip next to an open one."""
+    red, black = probe.terminals(circuit)
+    if circuit.short or (red is None and black is None):
+        return ()
+    sources = voltage_sources(circuit)
+    return tuple(solve(circuit, node, sources) if node is not None else None for node in (red, black))
+
+
+def difference(leads):
+    """Subtract both the DC levels and the wave amplitudes. An open tip is never zero."""
+    if leads and None not in leads:
+        return tuple(a - b for a, b in zip(*leads))
+
+
 def meter(circuit, probe=LIVE):
     """Compute the red-minus-black signal, leaving invalid measurements undefined."""
+    return difference(lead_voltages(circuit, probe))
+
+
+def preview_note(circuit, probe, reading):
+    """Explain why a plausible meter value on a faulty board earns no check."""
     red, black = probe.terminals(circuit)
-    if red is None or black is None or circuit.short:
-        return None
-    sources = voltage_sources(circuit)
-    positive = solve(circuit, red, sources)
-    negative = solve(circuit, black, sources)
-    if positive is None or negative is None:
-        return None
-    return tuple(a - b for a, b in zip(positive, negative))
+    if circuit.short:
+        return "The meter cannot read a short. Choose Check circuit to find the conflict."
+    if reading is None:
+        return "The meter needs two connected tips. Choose Check circuit to find the gap."
+    if red == black:
+        return "Both tips share one connection. That explains 0 V. Choose Check circuit before logging."
+    return "Reading not logged. Choose Check circuit to find the wiring problem."
 
 
 def volts(reading, time):
@@ -207,6 +353,14 @@ def sample(reading, time, probe=LIVE):
     """Sample the active or held voltage to LCD precision, avoiding negative zero."""
     instant = time if probe.phase is None else probe.phase
     return round(volts(reading, instant), 2) or 0.0
+
+
+def wave_time(g):
+    """The source and meter see the same instant, including a held sample or a circuit check."""
+    if g.mode == "flow":
+        return g.sample_time % 4
+    probe = LIVE if g.tips is not None else g.probes[g.probe_index]
+    return g.now % 4 if probe.phase is None else probe.phase
 
 
 def readout(reading, time, probe=LIVE, *, reduced_motion=False):

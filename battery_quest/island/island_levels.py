@@ -23,11 +23,17 @@ class Module:
     ground: str = ""
     fixture: str = ""
     optional: bool = False
+    enable: str = ""  # Active low. The NOT trainer has an internal ground reference.
+
+    @property
+    def is_button(self):
+        """Identify button banks independently of the number of gate control pads."""
+        return bool(self.power and not self.op)
 
     @property
     def supply(self):
-        """Pair each added supply terminal with the rail feeding it."""
-        return tuple((pin, rail) for pin, rail in ((self.power, "+"), (self.ground, "-")) if pin)
+        """Default wiring, including a low enable for an always-on inverter."""
+        return tuple((pin, rail) for pin, rail in ((self.power, "+"), (self.ground or self.enable, "-")) if pin)
 
     @property
     def terminals(self):
@@ -65,6 +71,9 @@ def part(label, pins, op=""):
     terminals = tuple(pins.split())
     if op and op not in ("COPY", "MASK"):
         out = terminals[-1]
+        if op == "NOT":
+            # Reuse the original fourth socket and ID so saved jumpers still work.
+            return Module(label, terminals, op, power=out + "+", enable=out + "-")
         return Module(label, terminals, op, power=out + "+", ground=out + "-")
     return Module(label, terminals, op)
 
@@ -132,9 +141,19 @@ def digital(
     title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table, *, programmable=False, requirements=(),
 ):
     """Assemble a logic challenge with its inputs, outputs and expected truth table."""
-    button_pins = ", ".join(m.power for m in modules if m.power and not m.ground)
-    has_gates = any(m.ground for m in modules)
-    if has_gates:
+    button_pins = ", ".join(m.power for m in modules if m.is_button)
+    inverters = [m for m in modules if m.enable]
+    if inverters:
+        # Use the round contact names, even when another chip has a pin called P+.
+        power = ", ".join(m.power for m in modules if m.power)
+        low = ", ".join(m.ground or m.enable for m in modules if m.ground or m.enable)
+        if len(inverters) == 1:
+            gate = inverters[0]
+            role = f"On NOT, {gate.power} is power (P+) and {gate.enable} is enable (EN)."
+        else:
+            role = "Both NOT gates use + for power (P+) and − for enable (EN)."
+        hint2 = f"Wire {power} to red +. Wire {low} to blue −. {role}\n{hint2}"
+    elif any(m.ground for m in modules):
         feed = f"Connect {button_pins} and each gate + to red." if button_pins else "Connect each gate + to red."
         hint2 = f"{feed} Connect each gate − to blue.\n{hint2}"
     elif button_pins:
@@ -160,19 +179,22 @@ def led(pins, green=False, *, fixture=""):
     return Module("Green LED" if green else "Red LED", tuple(pins.split()), product=product, fixture=fixture)
 
 
+def extra_gate(kind, index):
+    """Use the same pin names in the picker, installed chip and restored draft."""
+    if not isinstance(kind, str) or kind not in OPERATIONS:
+        raise ValueError("Unknown logic gate.")
+    name = f"G{index}"
+    inputs = f"{name}a" if kind == "NOT" else f"{name}a {name}b"
+    return part(kind, f"{inputs} {name}", kind)
+
+
 def with_gates(lesson, kinds):
     """Append user-selected gates with stable contacts and preserve the reference wire budget."""
     if not kinds:
         return lesson
     if not lesson.open_gates:
         raise ValueError("This lesson has a fixed parts library.")
-    modules = []
-    for i, kind in enumerate(kinds, 1):
-        if not isinstance(kind, str) or kind not in OPERATIONS:
-            raise ValueError("Unknown logic gate.")
-        name = f"G{i}"
-        inputs = f"{name}a" if kind == "NOT" else f"{name}a {name}b"
-        modules.append(part(kind, f"{inputs} {name}", kind))
+    modules = tuple(extra_gate(kind, i) for i, kind in enumerate(kinds, 1))
     return replace(lesson, modules=(*lesson.modules, *modules), optimum=lesson.par)
 
 
@@ -304,9 +326,9 @@ LESSONS = (
     ),
     digital(
         "Night watch",
-        "Power the NOT gate. Light L when A is off and turn L off when A is on.",
-        "A low, L on. A high, L off. I need a flip. First I power NOT at N+ and N−, then I try both states of A.",
-        "My first check is power at N+ and N−. Then I follow A in and the flipped bit out at N.",
+        "Enable NOT. Light L when A is off and turn L off when A is on.",
+        "I wire N+ to red + for power and N− to blue − to enable NOT. The gate stays green as A flips the lamp.",
+        "Green means enabled. On this NOT, N1 is IN and N is OUT. Try A on. Watch OUT drop to 0.",
         "Wire A to N1 and N to L. Connect K to R1 and R2 to top −.",
         (button, inv, *light),
         "A",
@@ -349,8 +371,8 @@ LESSONS = (
     ),
     digital(
         "Fog warning",
-        "Light L unless both buttons are on. Build a NAND from two gates.",
-        "Three ways to warn. One way to clear it. I can find 11 with AND, then flip that answer with NOT.",
+        "Build NAND with AND and NOT. Keep L lit until A and B both report clear skies.",
+        "A and B each watch one shore. I need two clear reports to switch off the fog light.",
         "Can I find the single dark case first? I use AND for 11, then turn that result over.",
         "Wire A to P1 and B to P2. Connect P to N1. Wire N to L, K to R1 and R2 to top −.",
         (buttons, both, inv, *light),

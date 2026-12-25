@@ -1,0 +1,3168 @@
+"""Play every scored challenge from a temporary profile using real UI events.
+
+Run with no arguments for verification only. Pass --video PATH.mp4 to capture
+the game surface (requires imageio-ffmpeg in the developer environment).
+No desktop capture, audio device, player's save or pre-awarded stars are used.
+"""
+
+import argparse
+from copy import deepcopy
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+os.environ.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PYGAME_HIDE_SUPPORT_PROMPT="1")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import pygame as pg
+
+from battery_quest.common.console import SIZE
+from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
+from battery_quest.island import island_board as board
+from battery_quest.island import lesson_zoom, probe_practice, wire_practice
+from battery_quest.island.campaign import progress, stop_name
+from battery_quest.island.gate_focus import PRACTICE
+from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
+from battery_quest.island.island_branches import EXPLORE, RESTORE, pier_links
+from battery_quest.island.island_choices import GATE_ROWS, PROGRAM_ROWS
+from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
+from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END
+from battery_quest.island.island_entry import CANCEL, ENTER
+from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES
+from battery_quest.island.island_lab_view import (
+    AMPLIFIER, BRIDGE_CENTER, BRIDGE_LINKS, BRIDGE_LOAD, MIXER_CASES, REEF_LINK, SCOPE_LIVE,
+    TIDE_BRANCH, TIDE_WIRE,
+)
+from battery_quest.island.island_labs import ALL_LEVELS
+from battery_quest.island.island_map import VIEWPORT
+from battery_quest.island.island_meter import readout
+from battery_quest.island.island_monitor import (
+    AMP_CELLS, CARRY, FLIGHT, STATION_ROWS, divider_cells, grove_cells, lamp_cell, lamp_paths, launch_cells,
+    nano_cells, pair_window, relay_cells, relay_columns, relay_link, tick_panel,
+)
+from battery_quest.island.island_problem import BUILD, BUTTONS as GOAL_BUTTONS, RESET as GOAL_RESET
+from battery_quest.island.island_results import RESULT_KEYS
+from battery_quest.island.island_route import (
+    AURORA, COVE, DUAL_LAMPS, INVERTER_PAIRS, MEMORY, PIER_LABS, SINGLE_MEMORY, STORY, TOTAL_STARS,
+)
+from battery_quest.island.island_signals import NOT_INPUT, NOT_POWER, RELAY_ENABLE, SIGNAL_BUTTON, SIGNAL_LATCH, SIGNAL_LEAD
+from battery_quest.island.island_stars import BOOK_KEYS, COUNTER, TABS
+from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PREV, ROWS_AREA as BOOK_ROWS
+from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
+from battery_quest.island.island_trim import AFTER, PREVIEW, USE
+from battery_quest.island import board_pages, contact_bar, switch_control
+from battery_quest.meter_bay import bench_keys
+from battery_quest.meter_bay.bench_board import pad
+from battery_quest.meter_bay.bench_demo import END_DEMO
+from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
+from battery_quest.meter_bay.bench_instruments import scope_marks
+from battery_quest.meter_bay.bench_lessons import LABS
+from battery_quest.meter_bay.meter_bay import MARK_TIME, PEAK_BUTTONS
+from battery_quest.planner.breadboard import load_catalog
+from battery_quest.sandbox import sandbox_builds, sandbox_library
+from battery_quest.sandbox.sandbox import TRY_NOT
+from battery_quest.workbench.board_workspace import (
+    BENCH_HELP, BENCH_HINT, BIG_BENCH, COLOR, EXTRA, FORECAST, HELP_BUTTON, INSTRUMENT, PARTS, RESUME_AIM, TASKS, TOOLS,
+)
+from battery_quest.workbench import planner_window as planner
+from battery_quest.workbench.library_keys import BUTTONS as PART_KEYS
+from battery_quest.workbench.placement import MOVE_KEYS
+from battery_quest.workbench.wire_cursor import BUTTONS as WIRE_KEYS
+from battery_quest.workbench.tutorial import CARD as BUILD_PART, LIST as BUILD_LIST
+from battery_quest.workbench.game import TEST_SECONDS, Workbench
+from battery_quest.workbench.launcher import GUIDE_KEYS, HOME_KEYS
+from battery_quest.workbench.preset_picker import COUNT as PRESETS_PER_PAGE
+from battery_quest.workbench.preset_picker import PRESET_PAGE
+from battery_quest.workbench.runtime_controls import PACKS, PLAY, POINT, SPEED
+from tests.island.test_island import BUILDS, build
+from tests.meter_bay.test_meter_bay_play import ANSWERS, BUTTONS, LAB_RUNS, LOG_OR_NEXT
+
+FPS = 15
+
+
+class Capture:
+    def __init__(self, screen, target, scratch):
+        self.screen, self.target, self.scratch = screen, target, scratch
+        self.frames = 0
+        self.chapters = []
+        self.encoder = None
+        if target:
+            from imageio_ffmpeg import get_ffmpeg_exe
+
+            self.ffmpeg = get_ffmpeg_exe()
+            self.raw = scratch / "game.mp4"
+            self.encoder = subprocess.Popen([
+                self.ffmpeg, "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "-s", f"{SIZE[0]}x{SIZE[1]}", "-framerate", str(FPS), "-i", "pipe:0",
+                "-an", "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "17",
+                "-pix_fmt", "yuv420p", str(self.raw),
+            ], stdin=subprocess.PIPE)
+
+    def mark(self, title):
+        t = self.frames // FPS
+        print(f"{t // 60:02d}:{t % 60:02d}  {title}", flush=True)
+        self.chapters.append((self.frames, title))
+
+    def frame(self, cursor=None):
+        # The pointer belongs to this frame only, never to the outgoing wave wipe.
+        frame = self.screen
+        if cursor:
+            frame = self.screen.copy()
+            x, y = cursor
+            outline = [(x, y), (x+3, y+22), (x+8, y+17), (x+14, y+26), (x+19, y+23),
+                       (x+13, y+14), (x+21, y+12)]
+            pg.draw.polygon(frame, "#fffbc7", outline)
+            pg.draw.polygon(frame, "#101330", outline, 2)
+        self.encoder.stdin.write(pg.image.tobytes(frame, "RGB"))
+
+    def finish(self):
+        if not self.encoder:
+            return
+        self.encoder.stdin.close()
+        if self.encoder.wait():
+            raise RuntimeError("Error encoding gameplay")
+        metadata = [";FFMETADATA1", "title=Signal Island • Full playthrough"]
+        index = ["# Signal Island playthrough", "", "Silent, automated playthrough using a new profile.", ""]
+        for j, (start, title) in enumerate(self.chapters):
+            end = self.chapters[j+1][0] if j+1 < len(self.chapters) else self.frames
+            metadata.extend(("[CHAPTER]", f"TIMEBASE=1/{FPS}", f"START={start}", f"END={end}", f"title={title}"))
+            t = start // FPS
+            index.append(f"- `{t // 60:02d}:{t % 60:02d}`  {title}")
+        meta = self.scratch / "chapters.txt"
+        meta.write_text("\n".join(metadata) + "\n", encoding="utf8")
+        ready = self.scratch / "complete.mp4"
+        subprocess.run([self.ffmpeg, "-loglevel", "error", "-i", str(self.raw), "-i", str(meta),
+                        "-map", "0:v", "-map_metadata", "1", "-map_chapters", "1",
+                        "-c", "copy", "-movflags", "+faststart", str(ready)], check=True)
+        subprocess.run([self.ffmpeg, "-xerror", "-loglevel", "error", "-i", str(ready),
+                        "-map", "0:v", "-f", "null", "-"], check=True)
+        ready.replace(self.target)
+        self.target.with_suffix(".md").write_text("\n".join(index) + "\n", encoding="utf8")
+
+
+class Run:
+    def __init__(self, directory, video):
+        pg.init()
+        screen = pg.display.set_mode(SIZE)
+        self.app = Workbench(screen, load_catalog(), directory)
+        self.app.launch()
+        self.video = Capture(screen, video, directory)
+        self.cursor = None
+
+    def wait(self, seconds, *, speed=1, cursor=None):
+        frames = max(1, round(seconds * FPS))
+        self.video.frames += frames
+        # Match the game loop even on the first frame after a dialog closes.
+        # The UI manager drops cached images of removed text fields on update.
+        step = 1 if self.video.encoder else frames
+        for _ in range(0, frames, step):
+            self.app.advance(step * speed / FPS)
+            self.app.manager.update(step / FPS)
+            self.app.present(step / FPS)
+            if self.video.encoder:
+                self.video.frame(cursor)
+
+    def key(self, key, mod=0):
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=mod))
+
+    def point_at(self, pos, delay):
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+        self.wait(delay, cursor=pos)
+
+    def window_click(self, pos, pause=.22, lead=.12):
+        """Operate the same visible buttons as a player, including menu handles."""
+        self.point_at(pos, lead)
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.app.event(pg.event.Event(kind, pos=pos, button=1))
+        self.wait(pause, cursor=pos if pause < .6 else None)
+
+    def frame_board(self, expanded):
+        workspace = self.app.workspace
+        if workspace and workspace.active and workspace.panels == expanded:
+            self.key(pg.K_F2)
+            self.wait(.54)
+
+    def visible(self, pos):
+        """Find a board socket or reveal a tucked-away control before using it."""
+        workspace = self.app.workspace
+        if not workspace or not workspace.active:
+            return pos
+        if workspace.progress(self.app.canvas, workspace.change_at) < 1:
+            self.wait(.22)
+        point = workspace.project(pos)
+        if point is None:
+            if 10 <= pos[1] < 65 and 310 <= pos[0] < 927:
+                self.window_click(TOOLS.center, .65)
+            elif 75 <= pos[1] < 148 and 18 <= pos[0] < 923:
+                self.window_click(TASKS.center, .65)
+            else:
+                self.frame_board(False)
+            point = workspace.project(pos)
+        assert point is not None, (pos, workspace.drawer, workspace.panels)
+        return point
+
+    def hover(self, pos, delay):
+        self.point_at(self.visible(pos), delay)
+
+    def click(self, pos, pause=.22, lead=.12):
+        self.window_click(self.visible(pos), pause, lead)
+
+    def compare_branches(self):
+        """Place two LEDs, compare proposed leads and undo the complete branch."""
+        b = self.app.bench
+        self.click(planner.ui.category_rect(3).center, .75)
+        for index, column in enumerate((3, 14)):
+            if index:
+                self.key(pg.K_F2)
+                self.wait(.7)
+            self.click(planner.ui.card_rect(index).center, .72)
+            assert b.armed
+            x, y = b.point(hole(0, column, 2))
+            self.click(b.camera.screen((x + 10, y)), .93)
+        assert b.layout.positions == {"P1": (0, 3, 2), "P2": (0, 14, 2)}
+        for row, pin in ((TOP_PLUS, "A"), (TOP_MINUS, "K")):
+            self.click(b.camera.screen(b.point(hole(0, 3, row))), .65)
+            self.click(b.camera.screen(b.point(b.end_hole(pin_end("P1", pin)))), .8)
+        self.key(pg.K_TAB)
+        self.wait(.55)
+        assert b.selected == "P1"
+        self.compare_replacement()
+        self.key(pg.K_e)
+        self.wait(.7)
+        actions = self.app.edits.menu[1]
+        index = next(i for i, (label, _) in enumerate(actions) if label.startswith("Wire in series"))
+        self.click(self.app.edits.actions.buttons[index].center, 1.85)
+        assert self.app.edits.join_mode.removed
+        self.key(pg.K_DOWN)
+        self.wait(1.85)
+        assert len(self.app.edits.join_mode.added) == 2
+        self.key(pg.K_RETURN)
+        self.wait(1.8)
+        assert {"P1", "P2"} <= b.nets.powered
+        self.copy_branch()
+        for _ in range(5):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=pg.KMOD_CTRL))
+            self.wait(.46)
+        assert not self.app.board
+        self.key(pg.K_F2)
+        self.wait(.65)
+        self.click(planner.ui.category_rect(0).center, .6)
+
+    def copy_branch(self):
+        """Show that a copy keeps both internal jumpers without taking power."""
+        b = self.app.bench
+        start = b.camera.screen(b.point(hole(0, 1, 1)))
+        stop = b.camera.screen(b.point(hole(0, 17, 3)))
+        self.point_at(start, .4)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=start, button=1))
+        for step in range(1, 13):
+            point = tuple(round(a + (z - a) * step / 12) for a, z in zip(start, stop))
+            self.point_at(point, .07)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=stop, button=1))
+        self.wait(.75)
+        assert b.refs() == {"P1", "P2"}
+        self.key(pg.K_c, pg.KMOD_CTRL)
+        self.wait(1.35)
+        assert len(self.app.edits.clipboard.wires) == 2
+        self.click(planner.PASTE.center, 2.35, lead=.65)
+        assert b.refs() == {"P3", "P4"} and not b.refs() & b.nets.powered
+        assert {"P1", "P2"} <= b.nets.powered
+        self.click(planner.HISTORY[0].center, .95)
+        assert self.app.bench.refs() == {"P1", "P2"} and len(self.app.board) == 2
+
+    def compare_replacement(self):
+        """Compare the mounted red LED with a green one, then keep its wiring."""
+        b = self.app.bench
+        saved = b.layout.wires.copy()
+        self.key(pg.K_e)
+        self.wait(.75)
+        actions = self.app.edits.menu[1]
+        index = next(i for i, (label, _) in enumerate(actions) if label.startswith("Replace"))
+        self.click(self.app.edits.actions.buttons[index].center, 1.3)
+        self.window_click(PART_KEYS[pg.K_DOWN].center, 1.15, .38)
+        assert self.app.planner.library.index == 1
+        self.window_click(PART_KEYS[pg.K_RETURN].center, 1.9, .45)
+        swap = self.app.edits.swap
+        assert swap and len(swap.removed) == 2 and swap.name == "Green LED · WP7113GD"
+        self.key(pg.K_a)
+        self.wait(1.95)
+        assert swap.after and swap.after.layout.wires == saved - set(swap.removed)
+        assert b.layout.wires == saved and "P1" in b.nets.powered
+        self.key(pg.K_ESCAPE)
+        self.wait(.85)
+        assert not self.app.edits.swap and b.layout.wires == saved and "P1" in b.nets.powered
+        self.review_load()
+
+    def review_load(self):
+        """Try a different footprint, compare the two views and keep the installed lamp."""
+        a = self.app
+        saved = a.bench.layout.wires.copy()
+        depth = len(a.edits.past)
+        self.key(pg.K_e)
+        self.wait(.65)
+        index = next(i for i, (label, _) in enumerate(a.edits.menu[1]) if label == "Edit load")
+        self.click(a.edits.actions.buttons[index].center, .95)
+        draft = a.dialogs.panel
+        self.click(draft.selector.rect.center, .8)
+        for key, is_first in ((pg.K_PAGEDOWN, False), (pg.K_PAGEUP, True)):
+            self.key(key)
+            self.wait(1.15)
+            assert (draft.picker.start == 0) == is_first
+        for digit in "330":
+            a.event(pg.event.Event(pg.TEXTINPUT, text=digit))
+            self.wait(.32)
+        self.wait(.55)
+        self.key(pg.K_RETURN)
+        self.wait(1.45)
+        assert draft.primary.text == "Review change"
+        self.click(draft.primary.rect.center, 1.8)
+        panel = a.dialogs.panel
+        assert panel.kind == "footprint" and len(panel.change.removed) == 2
+        self.click(panel.compare.rect.center, 1.85)
+        assert panel.change.after.board["P1"].profile.ohms == 330
+        self.click(panel.controls[0].rect.center, 1.25)
+        assert a.dialogs.panel is draft and draft.selector.text == "330 Ω resistor"
+        self.key(pg.K_ESCAPE)
+        self.wait(.65)
+        assert not a.dialogs.open and len(a.edits.past) == depth
+        assert a.bench.layout.wires == saved and "P1" in a.bench.nets.powered
+
+    def cross_battery_boards(self):
+        """Wire two visible boards without covering either contact with a page turn."""
+        a, b = self.app, self.app.bench
+        before = deepcopy(a.design())
+        self.window_click(planner.ADD.center, 1.35, .55)
+        bounds = b.camera.crop.copy()
+        start, end = hole(0, 7, 1), hole(1, 6, 2)
+        for contact, pending in ((start, start), (end, None)):
+            point = b.camera.screen(b.point(contact))
+            self.window_click(point, .1, .7)
+            assert b.pending == pending and b.page == contact[1]
+            assert b.camera.crop == bounds and a.transition.outgoing is None
+            self.wait(.95, cursor=point)
+        assert normalized_wire(start, end) in b.layout.wires
+        for _ in range(2):
+            self.key(pg.K_z, pg.KMOD_CTRL)
+            self.wait(.8)
+        assert a.design() == before
+
+    def preview_pack(self):
+        """Pick a pack, correct a field and return to the unmodified board."""
+        previous = self.app.supply
+        for key in (pg.K_b, pg.K_RETURN, pg.K_RETURN, pg.K_DOWN, pg.K_RETURN):
+            self.key(key)
+            self.wait(.85)
+        form = self.app.dialogs.panel
+        assert form.kind == "battery"
+        for _ in range(4):
+            self.key(pg.K_TAB)
+            self.wait(.35)
+        assert form.focus is form.fields["efficiency"]
+        self.app.event(pg.event.Event(pg.TEXTINPUT, text="111"))
+        self.wait(.8)
+        self.key(pg.K_RETURN, pg.KMOD_CTRL)
+        self.wait(1.5)
+        assert form.issue and form.invalid is form.fields["efficiency"]
+        self.app.event(pg.event.Event(pg.TEXTINPUT, text="75"))
+        self.wait(1.6)
+        assert not form.issue and form.focus.get_text() == "75"
+        self.key(pg.K_ESCAPE)
+        self.wait(.7)
+        assert not self.app.dialogs.open and self.app.supply == previous
+
+    def preview_import(self):
+        """Review the sample inventory, supply the timer's current, then undo both edits."""
+        a = self.app
+        sample = Path(__file__).resolve().parents[1] / "examples" / "harbor-light.xml"
+        a.event(pg.event.Event(pg.DROPFILE, file=str(sample)))
+        self.wait(2.2)
+        form = a.dialogs.panel
+        assert form.kind == "import" and form.focus.role == "cancel"
+        self.click(next(b.rect.center for b in form.actions if b.role == "danger"), 1.8)
+        assert set(a.board) == {"D1", "U1", "U2"} and a.board["U2"].profile is None
+        self.click(next(r.center for r, action in a.canvas.targets if action == a.review_current), 1.2)
+        for digit in "5.4":
+            a.event(pg.event.Event(pg.TEXTINPUT, text=digit))
+            self.wait(.4)
+        self.wait(.85)
+        self.click(a.dialogs.panel.primary.rect.center, 1.6)
+        assert a.board["U2"].profile.active_ma == 5.4 and set(a.board) == a.bench.nets.powered
+        # No input field should remain over the board after applying the load.
+        overlay = pg.Surface(SIZE, pg.SRCALPHA)
+        a.manager.draw_ui(overlay)
+        assert not overlay.get_bounding_rect(), "A dismissed form is still visible"
+        self.click(planner.HISTORY[0].center, .75)
+        self.click(planner.HISTORY[0].center, .85)
+        assert not a.board and a.design() == a.clean_design
+
+    def intro(self):
+        self.video.mark("Home and guides")
+        self.wait(1.4)
+        self.click(HOME_KEYS[pg.K_F10].center, .35)
+        self.wait(2.2)
+        assert self.app.settings_open and not self.app.canvas.reduced_motion
+        self.key(pg.K_ESCAPE)
+        self.wait(.5)
+        self.click(HOME_KEYS[pg.K_LEFT].center, .7)
+        assert self.app.home_index == 2
+        self.click(HOME_KEYS[pg.K_RETURN].center, 1.5)
+        self.click(GUIDE_KEYS[pg.K_SPACE].center, 1.15)
+        self.click(GUIDE_KEYS[pg.K_RIGHT].center, .65)
+        self.click(GUIDE_KEYS[pg.K_SPACE].center, 1.55)
+        for point in ((555, 374), (1125, 374), (1125, 568)):
+            self.click(point, 1.15)
+        assert all(self.app.guide_inputs)
+        self.click((130, 91))
+        self.video.mark("Sandbox • battery test and NOT with enable")
+        self.click((640, 580), 1.1)
+        if self.app.planner:
+            self.turn_parts_pages()
+            self.click(planner.PARTS.center, 1.2)
+            self.window_click(PART_KEYS[pg.K_RIGHT].center, .85, .42)
+            assert self.app.category == "Boards"
+            self.window_click(PART_KEYS[pg.K_f].center, .75, .42)
+            assert self.app.search.is_focused
+            for character in "Nano":
+                self.app.event(pg.event.Event(pg.TEXTINPUT, text=character))
+                self.wait(.32)
+            self.wait(.9)
+            self.window_click(PART_KEYS[pg.K_RETURN].center, 1.25, .44)
+            assert self.app.planner.library.index == 0 and not self.app.bench.armed
+            self.window_click(PART_KEYS[pg.K_RETURN].center, 1.2, .35)
+            assert self.app.bench.armed == "Arduino Nano Classic"
+            self.key(pg.K_r)
+            self.wait(.85)
+            self.window_click(MOVE_KEYS[pg.K_RIGHT].center, .6, .36)
+            self.window_click(planner.PLACE_SEEK.center, .72, .38)
+            position = self.app.bench.placement.spot
+            for point in ((824, 540), (716, 328), (973, 490)):
+                self.point_at(point, .25)
+                assert self.app.bench.placement.spot == position
+            self.window_click(planner.TEST.center, .85, .36)
+            assert self.app.bench.layout.positions["P1"] == position and self.app.bench.layout.turns["P1"] == 2
+            self.key(pg.K_e)
+            self.wait(1.15)
+            assert self.app.edits.menu
+            for key in (pg.K_DOWN, pg.K_UP, pg.K_RETURN, pg.K_RIGHT, pg.K_ESCAPE):
+                self.key(key)
+                self.wait(.65)
+            assert not self.app.bench.armed and len(self.app.board) == 1
+            self.key(pg.K_c, pg.KMOD_CTRL)
+            self.wait(.85)
+            self.key(pg.K_v, pg.KMOD_CTRL)
+            self.wait(1.15)
+            assert len(self.app.board) == 2 and self.app.bench.layout.turns["P2"] == 2
+            self.key(pg.K_z, pg.KMOD_CTRL)
+            self.wait(.85)
+            assert len(self.app.board) == 1
+            self.key(pg.K_z, pg.KMOD_CTRL)
+            self.wait(.85)
+            assert not self.app.board
+            self.key(pg.K_F2)
+            self.wait(.65)
+            self.window_click((211, 224), .7, .48)
+            assert not self.app.search.get_text()
+            self.compare_branches()
+            self.click(planner.EXPAND.center, .9)
+            self.cross_battery_boards()
+            self.click(planner.WIRE.center, .95)
+            self.key(pg.K_ESCAPE)
+            self.wait(.42)
+            self.preview_pack()
+            self.preview_import()
+        self.click(planner.GUIDE.center if self.app.planner else (1030, 72), .8)
+        assert self.app.lesson
+        guide = self.app.lesson
+        self.click(BUILD_LIST.center, .85)
+        self.key(pg.K_ESCAPE)
+        self.wait(.35)
+        self.click(BUILD_PART.center, .7)
+        self.click(guide.target.center, .85)
+        while guide.index == 0:
+            assert guide.wiring
+            before = guide.wire_index
+            self.click(guide.point(guide.next_end), .6)
+            self.click(guide.point(guide.next_end), .75)
+            assert guide.index or guide.wire_index > before
+        bench = self.app.bench
+        while not guide.finished:
+            before = guide.index
+            self.key(pg.K_RETURN)
+            self.wait(.85)
+            assert guide.armed
+            self.key(pg.K_RETURN)
+            self.wait(1.2)
+            while guide.wiring:
+                a, z = guide.lead
+                if guide.wire_index == 0:
+                    self.key(pg.K_w)
+                    self.wait(.65)
+                    self.key(pg.K_RETURN)
+                    self.wait(.55)
+                    self.key(pg.K_TAB)
+                    self.wait(1)
+                    assert bench.pending == a and bench.cursor.target == z
+                    self.key(pg.K_RETURN)
+                else:
+                    self.key(pg.K_1)
+                    self.wait(.72)
+                    assert bench.pending == a
+                    self.key(pg.K_2)
+                self.wait(.88)
+                assert normalized_wire(a, z) in bench.layout.wires
+            assert guide.index == before + 1
+        assert len(bench.nets.powered) == 8
+        self.wait(1.6)
+        self.key(pg.K_RETURN)
+        self.wait(1.3)
+        if self.app.planner:
+            # Preview a link between the two positive supplies, then leave them separate.
+            saved = bench.layout.wires.copy()
+            self.point_at(bench.camera.screen(bench.point(hole(1, 0, TOP_PLUS))), .6)
+            self.key(pg.K_w)
+            self.wait(.85)
+            self.window_click(WIRE_KEYS[pg.K_RETURN].center, .65, .36)
+            assert bench.pending == hole(1, 0, TOP_PLUS)
+            self.key(pg.K_PAGEUP)
+            self.wait(2.4)
+            assert bench.preview_text == "Would join two supplies"
+            self.window_click(WIRE_KEYS[pg.K_ESCAPE].center, .85, .32)
+            assert bench.layout.wires == saved and not bench.pending and not bench.cursor.target
+            # The Pico uses H20. The copper strip also reaches a free hole at I20.
+            self.point_at(bench.camera.screen(bench.point(bench.end_hole(pin_end("P1", "left18")))), .8)
+            self.key(pg.K_w)
+            self.wait(.65)
+            self.key(pg.K_p)
+            self.wait(2.1)
+            assert self.app.pin_ref == "P1" and self.app.pin_map.key == "left18"
+            self.key(pg.K_s)
+            self.wait(1.45)
+            assert bench.cursor.target == hole(0, 19, 8) and not bench.pending
+            self.key(pg.K_ESCAPE)
+            self.wait(.55)
+            # Read a live gate, start a lead from its output and back out of the preview.
+            self.point_at(bench.camera.screen(bench.point(bench.end_hole(pin_end("P5", "1A")))), .85)
+            self.key(pg.K_w)
+            self.wait(.75)
+            self.key(pg.K_p)
+            self.wait(2.4)
+            assert self.app.pin_ref == "P5"
+            self.key(pg.K_RIGHT)
+            self.wait(.94)
+            self.key(pg.K_RIGHT)
+            self.wait(1.4)
+            self.key(pg.K_RETURN)
+            self.wait(.78)
+            assert bench.pending == pin_end("P5", "1Y")
+            self.window_click(WIRE_KEYS[pg.K_DOWN].center, 1.1, .38)
+            assert bench.cursor.target != bench.pending
+            self.key(pg.K_ESCAPE)
+            self.wait(.58)
+            self.key(pg.K_b)
+            self.wait(1)
+            self.key(pg.K_END)
+            self.wait(.8)
+            self.key(pg.K_RETURN)
+            self.wait(1.6)
+            bounds = bench.camera.crop.copy()
+            for key, page in ((pg.K_LEFT, 0), (pg.K_RIGHT, 1)):
+                self.key(key)
+                self.wait(1.25)
+                assert self.app.power_panel.page == page and bench.camera.crop == bounds
+            self.key(pg.K_DOWN)
+            self.wait(1.4)
+            self.key(pg.K_UP)
+            self.wait(.86)
+            self.key(pg.K_f)
+            self.wait(1.3)
+            assert bench.cursor.target == hole(1, 28, TOP_PLUS)
+            self.key(pg.K_ESCAPE)
+            self.wait(.5)
+            assert bench.layout.wires == saved and not bench.pending
+        self.click(planner.TEST.center if self.app.planner else (885, 610), 1)
+        assert self.app.view == "graph", self.app.error
+        self.click(PLAY.center, .78)
+        now = self.app.elapsed
+        self.click(POINT.center, 1.85)
+        assert self.app.hover_hours() == self.app.chart.series[0].runtime_h
+        self.key(pg.K_TAB)
+        self.wait(2.0)
+        assert self.app.hover_hours() == self.app.target and self.app.elapsed == now
+        self.key(pg.K_ESCAPE)
+        self.wait(.65)
+        self.click(PLAY.center, .64)
+        self.click(SPEED.center)
+        self.wait(TEST_SECONDS / 2 + 1)
+        assert self.app.elapsed == TEST_SECONDS
+        self.click((1105, 469), 1.05)
+        assert self.app.breakdown_page == 1
+        self.key(pg.K_PAGEUP)
+        self.wait(.95)
+        installed = self.app.supply
+        self.click(PACKS.center, 1.35)
+        self.key(pg.K_END)
+        self.wait(2.2)
+        assert self.app.pack_key == "Spektrum 3S Pro"
+        self.key(pg.K_ESCAPE)
+        self.wait(1.1)
+        assert self.app.view == "graph" and self.app.supply == installed
+        self.click((1160, 132))
+        if self.app.planner:
+            # Show how a close request preserves an unfinished battery board.
+            self.wait(.62)
+            assert self.app.view == "editor" and self.app.pending_quit_saves()
+            self.app.event(pg.event.Event(pg.QUIT))
+            self.wait(1.55)
+            assert self.app.quit_open
+            self.key(pg.K_END)
+            self.wait(.85)
+            self.key(pg.K_HOME)
+            self.wait(.6)
+            self.key(pg.K_RETURN)
+            self.wait(.65)
+            assert self.app.running and not self.app.quit_open and self.app.pending_quit_saves()
+        self.click(planner.SAVE.center if self.app.planner else (485, 130), .95)
+        assert not self.app.pending_quit_saves()
+        self.logic_demo()
+        if self.app.planner:
+            written = self.app.save_path.read_bytes()
+            self.click(planner.ADD.center, .75)
+            self.click(planner.HOME.center, 1.15)
+            assert self.app.dialogs.panel.kind == "leave"
+            self.key(pg.K_ESCAPE)
+            self.wait(.7)
+            assert self.app.view == "editor" and self.app.design() != self.app.clean_design
+            self.click(planner.HOME.center, .9)
+            prompt = self.app.dialogs.panel
+            discard = next(button for button in prompt.actions if button.role == "danger")
+            self.click(discard.rect.center, .13, .6)
+            outgoing = self.app.transition.outgoing
+            assert outgoing is not None
+            self.click(discard.rect.center, .13, .05)
+            assert self.app.transition.outgoing is outgoing
+            assert self.app.save_path.read_bytes() == written
+        else:
+            self.click((1200, 130))
+        assert self.app.view == "home", self.app.view
+        # Reopen the same free build directly from Home. Compare the saved low and high readings.
+        self.wait(1.65)
+        self.key(pg.K_l)
+        self.wait(1.2)
+        s = self.app.campaign.sandbox
+        assert s.back_label == "< Home" and s.can_retest
+        self.key(pg.K_v)
+        self.wait(1.3)
+        self.click((380, 34), .7)
+        self.click((920, 113), 2.85)
+        assert [p.reading for p in s.previews] == ["5.00 V", "0.00 V"]
+        self.click((347, 413), 1.15, .45)
+        assert s.mode == "recent" and s.recent_index == 1 and s.manual_reading == "5.00 V"
+        self.click((930, 406), 1.9, .65)
+        assert s.manual_reading == "0.00 V" and not s.circuit.disabled
+        if self.app.workspace:
+            self.turn_recent_pages(s)
+        self.click((65, 36), .5)
+        assert self.app.view == "home"
+        assert self.app.home_index == 1
+        self.key(pg.K_LEFT)
+        self.wait(.8)
+        self.key(pg.K_RETURN)
+        self.wait(1.6)
+        assert self.app.view == "island" and self.app.campaign.mode == "map"
+        self.g = self.app.campaign
+        assert not self.g.best and not self.g.bay.best
+
+    def turn_parts_pages(self):
+        """Show both parts lists changing pages and draft a preset without placing it."""
+        self.key(pg.K_F2)
+        self.wait(.65)
+        cards = planner.ui.card_rect(0).union(planner.ui.card_rect(planner.ui.PAGE_SIZE - 1))
+        turn = self.app.transition
+        for key, page, direction in ((pg.K_PAGEDOWN, 1, 1), (pg.K_PAGEUP, 0, -1)):
+            self.key(key)
+            self.wait(.13)
+            assert (self.app.library_page, turn.area, turn.direction) == (page, cards, direction)
+            assert turn.outgoing.get_alpha() == 64
+        self.wait(.7)
+        self.window_click((184, 509), .7)
+        form = self.app.dialogs.panel
+        self.window_click(form.selector.rect.center, .8)
+        assert form.kind == "load" and form.picker.start == 0
+        for key, start, direction in ((pg.K_PAGEDOWN, PRESETS_PER_PAGE, 1), (pg.K_PAGEUP, 0, -1)):
+            self.key(key)
+            self.wait(.13)
+            assert (form.picker.start, turn.area, turn.direction) == (start, PRESET_PAGE, direction)
+            assert turn.outgoing.get_alpha() == 64
+        self.app.event(pg.event.Event(pg.TEXTINPUT, text="330"))
+        self.wait(.8)
+        assert turn.outgoing is None and form.picker.query == "330"
+        self.key(pg.K_RETURN)
+        self.wait(.8)
+        assert form.picker is None and form.profile.ohms == 330
+        self.key(pg.K_ESCAPE)
+        self.wait(.55)
+        assert not self.app.dialogs.open and not self.app.board
+        self.key(pg.K_F2)
+        self.wait(.6)
+
+    def turn_recent_pages(self, sandbox):
+        """Save two more switch positions and compare the active rows on both pages."""
+        original = sandbox.snapshot(), tuple(sandbox.tips)
+        for key in (pg.K_2, pg.K_1):
+            self.key(key)
+            self.wait(.55)
+            self.key(pg.K_b)
+            self.wait(.55)
+            self.key(pg.K_s)
+            self.wait(.72)
+            self.key(pg.K_ESCAPE)
+            self.wait(.4)
+        self.key(pg.K_b)
+        self.wait(.85)
+        assert len(sandbox.copies) > sandbox_builds.PER_PAGE and sandbox.recent_page == 0
+        turn = self.app.transition
+        for key, page, direction in ((pg.K_PAGEDOWN, 1, 1), (pg.K_PAGEUP, 0, -1)):
+            self.key(key)
+            self.wait(.13)
+            assert (sandbox.recent_page, turn.area, turn.direction) == (page, sandbox_builds.COPY_LIST, direction)
+            assert turn.outgoing.get_alpha() == 64
+        self.wait(.7)
+        self.key(pg.K_ESCAPE)
+        self.wait(.47)
+        for key in (pg.K_1, pg.K_2):
+            self.key(key)
+            self.wait(.5)
+        assert (sandbox.snapshot(), tuple(sandbox.tips)) == original
+
+    def first_stop(self):
+        """Show how to get back to the tutorial from a locked stop on a new save."""
+        self.key(pg.K_RIGHT)
+        self.wait(1.9)
+        assert self.g.focus == 1 and not self.g.entry
+        self.key(pg.K_RETURN)
+        self.wait(1.2)
+        assert self.g.focus == 0 and not self.g.entry
+        self.key(pg.K_RETURN)
+        self.wait(1.5)
+        assert self.g.entry and self.g.entry.label == "Tutorial"
+        self.enter()
+
+    def cross_board_probe(self, s):
+        """Compare two visually identical rails, then undo the extra board."""
+        before, pair = s.snapshot(), s.tips.copy()
+        self.click(board_pages.ADD.center, 1, .42)
+        self.click(board_pages.PREVIOUS.center, .92, .34)
+        for direction, page in ((board_pages.NEXT, 1), (board_pages.PREVIOUS, 0)):
+            self.click(MOVE_TIP[1].center, .54, .35)
+            self.hover(board.point(s.tips[1]), .52)
+            self.key(pg.K_w)
+            self.wait(.54)
+            held = s.manual_reading
+            self.click(direction.center, .13, .38)
+            turn = self.app.transition
+            assert (turn.area, turn.direction) == (self.app.workspace.board_frame(), 1 if page else -1)
+            assert turn.outgoing.get_alpha() == 64
+            self.wait(1.22)
+            target = self.app.workspace.contacts.target
+            assert s.page == target[1] == page and target[2:] == pair[1][2:]
+            assert s.moving_tip == 1 and s.manual_reading == held
+            self.click(contact_bar.KEYS[pg.K_RETURN].center, 1.85, .4)
+            assert s.tips == [pair[0], target] and s.moving_tip is None
+            assert ("Floating black" in s.manual_reading) == bool(page)
+            self.click(contact_bar.KEYS[pg.K_ESCAPE].center, .48, .22)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.wait(1.05)
+        assert s.snapshot() == before and s.tips == pair and s.manual_reading == "5.00 V"
+
+    def logic_demo(self):
+        """Show the separate input and enable controls with a meter across OUT and ground."""
+        self.click(planner.LOGIC_BOARD.center if self.app.planner else (202, 134), .8)
+        s = self.app.campaign.sandbox
+        assert s.can_try_example
+        self.wait(1.1)
+        self.click(TRY_NOT.center, 2.15, .7)
+        assert s.tips == [s.pins["O1"], s.pins["-"]]
+        assert s.manual_reading == "5.00 V" and s.is_lit("A1")
+        if self.app.workspace:
+            self.cross_board_probe(s)
+            # Choose the color of the later ground jumper with the meter still attached.
+            pair = s.tips.copy()
+            self.key(pg.K_c)
+            self.wait(1.65)
+            self.key(pg.K_RIGHT)
+            self.wait(1.05)
+            self.key(pg.K_5)
+            self.wait(1.45)
+            assert s.ink == "Blue" and s.tips == pair and s.manual_reading == "5.00 V"
+        self.point_at((450, 36), 1.5)
+        self.click(sandbox_library.button_rect(0).center, 2.3)
+        assert s.manual_reading == "0.00 V" and not s.circuit.disabled
+        self.click((380, 34), .75)
+        self.click((920, 113), 1.6)
+        assert s.previews[0].reading == "0.00 V"
+        self.key(pg.K_ESCAPE)
+        self.wait(.55)
+        self.key(pg.K_2)
+        self.wait(2.6)
+        assert "O1" in s.circuit.disabled and "Floating" in s.manual_reading
+        self.key(pg.K_t)
+        self.wait(2.4)
+        assert s.mode == "truth" and s.truth_index == 3
+        self.key(pg.K_UP)
+        self.wait(2.3)
+        assert s.samples[s.truth_index].reading == "0.00 V" and "O1" in s.circuit.disabled
+        self.key(pg.K_RETURN)
+        self.wait(1.9)
+        assert s.manual_reading == "0.00 V" and not s.circuit.disabled
+        pair = s.tips.copy()
+        self.key(pg.K_m)
+        self.wait(1.7)
+        if self.app.workspace:
+            self.practice_inverter(s)
+        # Remove the enable wire and retest the very same holes, without lifting either probe by hand.
+        for pin in ("B", "O1-"):
+            self.click(board.point(s.pins[pin]), .65, .4)
+        assert s.selected
+        self.click(FIND_END.center, 1.1)
+        first = s.located_end
+        self.key(pg.K_TAB)
+        self.wait(1.25)
+        assert {first, s.located_end} == set(s.selected) and s.manual_reading is None
+        self.click((820, 694), 1.6, .55)
+        self.click(s.retest_button.center, 2.45, .6)
+        assert s.tips == pair and s.probe_issue.gate.enable == "O1-"
+        self.click(sandbox_library.RUN.center)
+        if s.mode == "flow":
+            self.wait(s.flow_duration + .85)
+        assert s.alert and s.circuit.fault_hole == s.pins["O1-"]
+        self.wait(2.1)
+        self.click(board.point(s.pins["O1-"]), 1.35, .7)
+        self.click(board.RAIL_PADS[TOP_MINUS].center, 1.95, 1.25)
+        self.key(pg.K_v)
+        self.wait(2.1)
+        assert s.tips == pair and s.manual_reading == "0.00 V" and not s.circuit.disabled
+        self.key(pg.K_1)
+        self.wait(1.8)
+        assert s.manual_reading == "5.00 V"
+        self.click((65, 36), .55)
+        assert self.app.view == "editor"
+        assert self.app.file_result and self.app.file_result.label == "Logic saved"
+        self.wait(1.05)
+
+    def practice_inverter(self, s):
+        """Compare a live zero with high and disconnected outputs on the practice chip."""
+        original, history = s.snapshot(), len(s.past)
+        self.hover(board.point(s.pins["X1"]), .12)
+        self.wait(1.28)
+        assert s.inspected_gate is not None and s.live.levels["O1"] == 0
+        self.click(PRACTICE.center, 1.7, .45)
+        assert s.mode == "sheet" and s.sheet.source == ("1", True) and not s.sheet.row.lit
+        self.click((430, 496), 2.95, .46)
+        assert s.sheet.row.lit
+        self.click((425, 431), 2.25, .6)
+        assert not s.sheet.enabled and "O1" not in s.sheet.row.levels
+        self.click((942, 79), 1.8, .58)
+        assert s.sheet.enabled and s.sheet.row.inputs == "1" and not s.sheet.row.lit
+        self.key(pg.K_ESCAPE)
+        self.wait(1.2)
+        assert s.mode == "play" and (s.snapshot(), len(s.past)) == (original, history)
+
+    def enter(self):
+        if self.g.entry and self.g.entry.elapsed is None:
+            self.wait(.95)
+            self.click(ENTER.center)
+        if self.g.travel and self.g.c.reduced_motion:
+            # A still welcome waits for the player to continue.
+            self.key(pg.K_RETURN)
+            self.wait(.35)
+        elif self.g.travel:
+            self.wait(self.g.travel.duration + .1)
+        if self.g.entry:
+            self.wait(1)
+        assert not (self.g.travel or self.g.entry)
+
+    def resume_board(self, saved, action, *, show_map_turns=False):
+        """Read the saved task card, then return to the same point through the map."""
+        mode = self.g.mode
+        self.click((58, 36), 1.65, .5)
+        assert self.g.mode == "map"
+        if show_map_turns:
+            world, stop = self.g.world, self.g.focus
+            self.key(pg.K_TAB)
+            self.wait(.13)
+            assert self.g.world == 0 and not self.g.travel
+            outgoing = self.app.transition.outgoing
+            assert outgoing is not None
+            self.key(pg.K_LSHIFT, pg.KMOD_LSHIFT)
+            self.wait(.06)
+            assert self.app.transition.outgoing is outgoing
+            self.key(pg.K_TAB, pg.KMOD_LSHIFT)
+            self.app.event(pg.event.Event(pg.KEYUP, key=pg.K_LSHIFT, mod=0))
+            self.wait(1.05)
+            assert (self.g.world, self.g.focus) == (world, stop) and not self.g.travel
+        self.key(pg.K_RETURN)
+        self.wait(1.45)
+        card = self.g.entry
+        assert card and card.verb == "Resume" and saved in card.held and action in card.goal
+        self.enter()
+        assert self.g.mode == mode
+
+    def resume_orbit(self):
+        """Save the paused clock and restore the lead while keeping the first observation."""
+        g = self.g
+        self.frame_board(True)
+        held = g.memory_value(g.bits)
+        wire = next(w for w in g.wires if g.pins["D1"] in w)
+        for end in wire:
+            self.click(board.point(end), .55)
+        assert g.selected == wire
+        self.key(pg.K_DELETE)
+        self.wait(.85)
+        assert g.next_memory is None and g.missing_data == "D1"
+        self.click(board.point(g.pins["D1"]), .82)
+        assert g.start == g.pins["D1"]
+        self.resume_board("Clock paused", "D1", show_map_turns=True)
+        assert not g.start
+        for end in wire:
+            self.click(board.point(end), .64)
+        assert not g.circuit.error and g.stage == 1 and g.memory_value(g.bits) == held
+
+    def stop(self, i):
+        v = self.g.map_view
+        for _ in range(28):
+            if VIEWPORT.inflate(0, -106).collidepoint(v.point(i)):
+                break
+            dy = 1 if v.point(i)[1] < VIEWPORT.centery else -1
+            self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=dy))
+            self.wait(.13)
+        self.click(v.point(i))
+        self.enter()
+
+    def story(self, full=False):
+        while self.g.mode == "story":
+            duration = 3.9 if full else 2.3
+            story = self.g.story
+            if full and self.g.number == 0 and story.page == 0 and not self.app.canvas.reduced_motion:
+                self.wait(.52)
+                assert 0 < story.visible_characters < len(story.lines[0])
+                self.key(pg.K_SPACE)
+                assert self.g.story is story and story.page == 0
+                assert story.visible_characters == len(story.lines[0])
+                duration -= .52
+            elif full and self.g.number == 0 and story.page == 1 and not self.app.canvas.reduced_motion:
+                # Reopen an already read page within its original reading pause.
+                next_line = self.video.frames + round(duration * FPS)
+                self.wait(34 / FPS)
+                complete = self.video.frames - 1
+                assert story.visible_characters == len(story.lines[1])
+                self.key(pg.K_LEFT)
+                self.wait(8 / FPS)
+                previous = self.video.frames - 1
+                assert story.page == 0 and story.visible_characters == len(story.lines[0])
+                reopened = self.video.frames + 3
+                self.click((story.bubble.left + 568, 542), 1 / FPS, 3 / FPS)
+                assert self.video.frames == reopened + 1
+                assert story.page == 1 and story.visible_characters == len(story.lines[1])
+                duration = (next_line - self.video.frames) / FPS
+                print(f"Tutorial reread frames complete {complete}, Back {previous}, reopened {reopened}, "
+                      f"new line {next_line}", flush=True)
+            elif full and story.kind == "finale" and story.page == 0:
+                duration = 5.2  # Hold the landed ferry after the thrusters stop.
+            elif full and self.g.number in (49, 50):
+                duration = 4.45  # Let Six Seven finish the four signals.
+            self.wait(duration)
+            self.key(pg.K_RETURN if full else pg.K_ESCAPE)
+            self.wait(.15)
+
+    def brief(self, i):
+        self.story(i == 0 or i in AURORA)
+        if self.g.mode == "brief":
+            bits = self.g.bits.copy()
+            self.wait(2.8)
+            self.click(GOAL_BUTTONS[2 if i in (27, 20) else 1].center, 2.3, .65)
+            result = self.g.preview.outputs
+            if i == 20:
+                assert result["L1"] + result["L0"] == "01"
+                # Pause at one, then let the second lighthouse take over.
+                for value, held in (("01", True), ("10", False)):
+                    self.key(pg.K_2)
+                    self.wait(1.3)
+                    self.key(pg.K_t)
+                    self.wait(1.7)
+                    result = self.g.preview.outputs
+                    assert result["L1"] + result["L0"] == value
+                    assert self.g.preview.held == held
+            else:
+                assert result["L"] == "1"
+            if i == 27:
+                self.click(GOAL_RESET.center, 1.55, .45)
+                assert self.g.preview.outputs["L"] == "0"
+                for key in (pg.K_2, pg.K_3):
+                    self.key(key)
+                    self.wait(1.6)
+                assert self.g.preview.outputs["L"] == "1"
+            elif i == 34:
+                for key, light in ((pg.K_1, "0"), (pg.K_2, "1")):
+                    self.key(key)
+                    self.wait(1.85)
+                    assert self.g.preview.outputs["L"] == light
+            elif i == 39:
+                self.key(pg.K_3)
+                self.wait(2)
+                assert self.g.preview.outputs["L"] == "0"
+                self.key(pg.K_3)
+                self.wait(1.6)
+                assert self.g.preview.outputs["L"] == "1"
+            assert self.g.bits == bits
+            self.click(BUILD.center)
+        elif self.g.mode == "lab":
+            before = self.g.snapshot()
+            self.wait(2.2)
+            if i == 21:
+                self.click(REEF_LINK.center, 3.4, .55)
+                assert self.g.reef_gap
+            elif i == 22:
+                self.click(TIDE_WIRE.center, 3.1, .45)
+                assert self.g.tide_bypass
+                self.click(TIDE_BRANCH.center, 2.15, .6)
+                assert not self.g.tide_bypass
+                self.click((515, 403), 2.2, .5)
+                assert self.g.lesson_probe == self.g.probes[1] and not self.g.measured
+                self.key(pg.K_v)
+                self.wait(1.6)
+                assert self.g.lesson_probe == self.g.probes[0]
+            elif i == 23:
+                for stage, rect in enumerate(MIXER_CASES):
+                    self.click(rect.center, 2.65, .45)
+                    assert self.g.mixer_stage == stage and not self.g.measured
+                for index, peak in enumerate(((568, 463), (658, 527)), 1):
+                    self.click(peak, 1.9, .48)
+                    assert self.g.lesson_probe == self.g.probes[index] and not self.g.measured
+            elif i == 24:
+                # Unbalance the taps, then compare 330 Ω, a gap and a direct wire.
+                demo = self.g.bridge_example
+                self.click(BRIDGE_LOAD.center, 2.8, .4)
+                left, right, current = demo.readings()
+                assert round(left - right, 2) == .11 and round(current, 2) == .33
+                self.click(BRIDGE_LINKS[2].center, 2.5, .5)
+                left, right, current = demo.readings()
+                assert round(left - right, 2) == 2.05 and not current
+                self.click(BRIDGE_LINKS[1].center, 3.2, .5)
+                left, right, current = demo.readings()
+                assert left == right and round(current, 2) == .35
+                self.click(BRIDGE_CENTER.center, 1.8, .4)
+                assert demo.link == 2 and demo.readings()[-1] == 0
+                self.key(pg.K_1)
+                self.key(pg.K_t)
+                self.wait(1.65)
+                assert demo.readings() == (2.5, 2.5, 0) and not self.g.measured
+            elif i == 25:
+                self.click(AMPLIFIER.center, 2.6, .5)
+                assert self.g.gain_demo and not self.g.measured
+                self.key(pg.K_g)
+                self.wait(2.05)
+                assert not self.g.gain_demo
+            assert self.g.snapshot() == before
+            self.click((862, 93) if i in (21, 22) else (1048, 95))
+        elif self.g.mode == "lesson":
+            self.wait(2)
+            if i == 0:
+                demo = self.g.example
+                self.click((965, 380), 1.1)
+                self.key(pg.K_SPACE)
+                self.wait(1.8)
+                assert demo.connected(hole(0, 5, 8))
+                self.key(pg.K_RIGHT)
+                self.wait(2.15)
+                assert demo.bridge_column == 5 and not demo.connected(hole(0, 6, 8))
+                self.key(pg.K_LEFT)
+                self.wait(1.4)
+                self.click((679, 519), 1.1)
+                assert not demo.alternate
+                self.click(LESSON_NEXT.center, 1.55)
+                self.click(LESSON_NEXT.center)
+            elif i == 1:
+                self.click((905, 408), 1.6, .5)
+                assert self.g.example.alternate
+                self.click((684, 519), 1.25)
+                self.click(LESSON_SKIP.center)
+            elif i == 2:
+                self.click((684, 519), 2.25, .55)
+                assert self.g.example.alternate
+                self.click(LESSON_SKIP.center)
+            elif i == 3:
+                self.click(PIER_SWITCHES[3][0].center, 1.45, .5)
+                self.key(pg.K_1)
+                self.wait(1.45)
+                assert not self.g.example.alternate
+                self.click(LESSON_SKIP.center)
+            elif i == 4:
+                # Isolate each buoy. The lower branch stays open when the top returns.
+                demo = self.g.example
+                self.click(PIER_SWITCHES[4][0].center, 2.15, .55)
+                assert demo.alternate and not demo.second_open
+                self.key(pg.K_2)
+                self.wait(1.6)
+                self.key(pg.K_1)
+                self.wait(2)
+                assert not demo.alternate and demo.second_open
+                self.click(PIER_SWITCHES[4][1].center, 1.7)
+                assert not demo.second_open
+                self.click(LESSON_SKIP.center)
+            elif i in (5, 6):
+                self.key(pg.K_SPACE)
+                self.wait(2.85)
+                assert self.g.example.alternate
+                self.click((684, 519), 2.2, .55)
+                assert not self.g.example.alternate
+                self.click(LESSON_SKIP.center)
+            elif i == 26:
+                # A driven zero and a missing wire both look dark. Compare
+                # them with the button released, then carry a 1 across the gap.
+                demo = self.g.example
+                self.click(SIGNAL_BUTTON.center, 2.55, .5)
+                assert demo.signal_tip and demo.result["L"] == 0
+                self.click(SIGNAL_LATCH.center, 2.8, .65)
+                assert demo.result["L"] == 1
+                self.key(pg.K_RETURN)
+                self.wait(1.3)
+                self.key(pg.K_1)
+                self.wait(2.45)
+                assert demo.result["L"] == 0
+                self.key(pg.K_RETURN)
+                self.wait(2.5)
+                self.key(pg.K_1)
+                self.wait(2.2)
+                assert demo.result["L"] is None and demo.bits["A"]
+                self.click(SIGNAL_LEAD.center, 2.8, .55)
+                assert demo.result["L"] == 1 and not self.g.bits["A"]
+                self.click(LESSON_NEXT.center)
+            elif i == 7:
+                demo = self.g.example
+                assert demo.result["L"] is None
+                self.click(NOT_POWER.center, 2.8)
+                assert demo.result["L"] == 1
+                self.click(demo.controls.zoom.center, 1.9, .55)
+                assert demo.controls is lesson_zoom.LARGE and demo.result["L"] == 1
+                self.key(pg.K_RIGHT)
+                self.wait(2.5)
+                assert demo.result["L"] == 0
+                self.click(lesson_zoom.point(demo, NOT_INPUT.center), 2.2)
+                assert demo.result["L"] == 1
+                self.click(demo.controls.zoom.center, 1.25)
+                assert demo.controls is lesson_zoom.GUIDE
+                assert demo.result["L"] == 1
+                self.click(LESSON_SKIP.center)
+            elif i == 8:
+                # The practice row and number keys operate the same two switches.
+                demo = self.g.example
+                self.click(PRACTICE_ROWS[2].center, 2.45)
+                assert demo.table_practice and demo.result["L"] == 0
+                self.key(pg.K_2)
+                self.wait(2.85)
+                assert demo.result["L"] == 1 and not any(self.g.bits.values())
+                self.key(pg.K_UP)
+                self.wait(1.85)
+                assert demo.result["L"] == 0
+                self.click(LESSON_SKIP.center)
+            elif i == 31:
+                demo = self.g.example
+                self.key(pg.K_1)
+                self.wait(2.65)
+                assert demo.result == {"L": 0, "L1": 1}
+                self.click(LESSON_NEXT.center, 1.45)
+                self.key(pg.K_1)
+                self.wait(2.65)
+                assert demo.result == {"L": 1, "L1": 0}
+                self.click(LESSON_NEXT.center, 1.85)
+                self.click(RELAY_ENABLE.center, 2.35)
+                self.key(pg.K_1)
+                self.wait(1.9)
+                assert demo.result == {"L": 0, "L1": None}
+                self.key(pg.K_e)
+                self.wait(2.7)
+                assert demo.result == {"L": 0, "L1": 1} and not self.g.bits["A"]
+                self.click(LESSON_NEXT.center)
+            elif i in (9, 10):
+                # Compare the exact same A+B setting. OR stays high while XOR drops to zero.
+                demo = self.g.example
+                for j, key in enumerate((pg.K_1, pg.K_2, pg.K_3)):
+                    self.key(key)
+                    self.wait(2.75)
+                    assert demo.result["L"] == int(i == 9 or j != 1)
+                    self.click(LESSON_NEXT.center, 1.2)
+                assert not any(self.g.bits.values())
+                self.click(LESSON_NEXT.center)
+            elif i in (*INVERTER_PAIRS, *DUAL_LAMPS, *COVE, 12, 37, 14, 28, 29, 30):
+                demo = self.g.example
+                if i == 15:
+                    assert demo.result["L"] is None
+                    self.key(pg.K_RETURN)
+                    self.wait(2.7)
+                    assert demo.powered and demo.result["L"] == 0
+                    self.click(LESSON_NEXT.center, 1.6)
+                if i == 38:
+                    # A fixed input makes the different programs easy to compare.
+                    self.key(pg.K_p)
+                    self.wait(2.75)
+                    assert demo.program == "Invert" and demo.result["L"] == 1
+                    self.key(pg.K_1)
+                    self.wait(2.65)
+                    self.key(pg.K_p)
+                    self.wait(2.65)
+                    assert demo.program == "Always on" and demo.result["L"] == 1
+                    self.click(LESSON_NEXT.center, 1.75)
+                    assert demo.program == "Invert" and self.g.program == "Copy"
+                if i == 13:
+                    # Count to three, then correct 01 to 10 in the two-crate challenge.
+                    for _ in range(4):
+                        self.click(LESSON_NEXT.center, 2.2)
+                    self.click(ONES_BIT.center, 1.2)
+                    self.click(LESSON_NEXT.center, 2.45)
+                    assert demo.counting.checked and not demo.counting.solved
+                    self.key(pg.K_RIGHT)
+                    self.wait(.85)
+                    self.click(TWOS_BIT.center, 1.55)
+                    self.key(pg.K_KP_ENTER)
+                    self.wait(2.4)
+                    assert demo.counting.solved
+                    self.click(LESSON_NEXT.center, 2.4)
+                    assert not demo.counting_active
+                for pattern, _ in demo.exercises:
+                    for j, (pin, bit) in enumerate(zip(demo.buttons, pattern, strict=True)):
+                        if demo.bits[pin] != int(bit):
+                            self.key((pg.K_1, pg.K_2, pg.K_3)[j])
+                    self.wait(2.7)
+                    assert "".join(map(str, demo.result.values())) == self.g.level.table[int(pattern, 2)]
+                    if i == 14 and pattern == "111":
+                        # C is still high. T stays live, but P and the final OR lose an input.
+                        self.key(pg.K_e)
+                        self.wait(2.75)
+                        assert demo.result["L"] is None
+                        self.key(pg.K_e)
+                        self.wait(2.65)
+                        assert demo.result["L"] == 1
+                    if i == 36 and pattern == "11":
+                        # EN on one branch cannot stop a call on the other.
+                        self.key(pg.K_e)
+                        self.wait(2.6)
+                        assert demo.result == {"L1": 1, "L0": None}
+                        self.key(pg.K_e)
+                        self.wait(2.5)
+                        assert demo.result == {"L1": 1, "L0": 0}
+                    if i == 33 and pattern == "11":
+                        # Hold the same high tide. A zero on the green case differs from a floating N.
+                        self.key(pg.K_e)
+                        self.wait(2.6)
+                        assert demo.result["L"] is None
+                        self.key(pg.K_e)
+                        self.wait(2.65)
+                        assert demo.result["L"] == 0
+                    self.click(LESSON_NEXT.center, .8)
+                if i == 29:
+                    # The red branch still receives a zero while the green branch has no signal.
+                    self.key(pg.K_1)
+                    self.wait(2.45)
+                    assert demo.result == {"L": 0, "L1": None}
+                    self.key(pg.K_j)
+                    self.wait(2.7)
+                    assert demo.result == {"L": 0, "L1": 1} and "N1" not in self.g.live.levels
+                assert not any(self.g.bits.values())
+                self.click(LESSON_NEXT.center)
+            elif i in MEMORY or i >= 46:
+                demo = self.g.example
+                for pattern, _ in demo.exercises:
+                    for j, pin in enumerate(demo.buttons):
+                        if int(pattern[j]) != demo.bits[pin]:
+                            if i in MEMORY:
+                                self.key((pg.K_1, pg.K_2)[j])
+                            else:
+                                self.click((640, 409 + (2*j-len(demo.buttons)+1)*26), .45)
+                    incoming = "".join(str(v) for p, v in demo.result.items() if p.startswith("D"))
+                    if i in MEMORY:
+                        self.wait(2.5 if demo.buttons else 1.6)
+                        self.key(pg.K_t)
+                        self.wait(2.5 if i in SINGLE_MEMORY else 2)
+                    else:
+                        # Hold on the waiting D and the saved Q before sampling the Atoll lights.
+                        self.wait(1.55 if i < 49 else .9)
+                        self.click((640, 518), 1.95, .35)
+                    assert demo.stored == incoming
+                    assert demo.step_matched
+                    if i == 49 and demo.step == 0:
+                        # Overshoot 01 and replay just this observation from 00.
+                        self.click((640, 518), 2.1)
+                        assert demo.needs_retry and demo.stored == "11"
+                        self.click(LESSON_RETRY.center, 1.1, .55)
+                        assert demo.stored == "00"
+                        self.click((640, 518), 1.5, .35)
+                        assert demo.step_matched
+                    self.click(LESSON_NEXT.center)
+                if i in AURORA:
+                    self.wait(2.35)
+                if i == 50:
+                    # Compare a storm that passes before Tick with one sampled on the real board.
+                    for pair in ("00", "01"):
+                        self.click((640, 518), 1.75, .35)
+                        assert demo.stored == pair
+                    self.click((640, 435), 2.65, .5)
+                    assert demo.stored == "01" and not demo.result["D1"] and not demo.result["D0"]
+                    self.click((640, 435), 1.8)
+                    self.click((640, 518), 2, .35)
+                    assert demo.stored == "11" and not any(self.g.bits.values())
+                self.click(LESSON_NEXT.center)
+            else:
+                self.click(LESSON_SKIP.center)
+        assert self.g.mode == "play", (i, self.g.mode)
+
+    def hand_meter_practice(self):
+        """Try the four readings, then return to the unfinished black probe move."""
+        g = self.g
+        before = g.snapshot(), tuple(g.tips), g.moving_tip, g.manual_reading, g.measured, len(g.past)
+        self.key(pg.K_F1)
+        self.wait(2.1)
+        assert g.mode == "controls" and not g.practice.tips
+        self.click(probe_practice.ACTION.center, 1.8, .6)
+        assert g.practice.value == 5
+        self.click(probe_practice.SWAP.center, 2.3, .55)
+        assert g.practice.value == -5
+        for pad, expected in ((probe_practice.SPARE, None), (probe_practice.GROUND, 0)):
+            self.click(probe_practice.MOVE[1].center, .85, .4)
+            assert g.practice.moving == 1
+            self.click(probe_practice.point(pad), 2.35, .85)
+            assert g.practice.value == expected and g.practice.tips == (probe_practice.LOW, pad)
+        assert g.practice.end
+        self.click(probe_practice.ACTION.center, 1.45, .55)
+        assert g.mode == "play"
+        assert (g.snapshot(), tuple(g.tips), g.moving_tip, g.manual_reading, g.measured, len(g.past)) == before
+
+    def bridge_practice(self):
+        """Learn the center gap during a real jumper without changing either of its ends."""
+        g, workspace = self.g, self.app.workspace
+        pending = g.start, workspace.contacts.target, g.snapshot(), len(g.past), g.hints
+        self.key(pg.K_F1)
+        self.wait(1.9)
+        assert g.mode == "controls" and not workspace.contacts.target
+        sample = g.practice
+        for row, pause in ((1, 1.55), (4, 1.65), (5, 2.85)):
+            self.window_click(wire_practice.point(wire_practice.PADS[row]), pause, .56)
+            assert bool(sample.miss) == (row == 4)
+        assert sample.end and sample.start == wire_practice.PADS[1]
+        self.key(pg.K_ESCAPE)
+        self.wait(1.35)
+        assert g.mode == "play" and (g.start, workspace.contacts.target, g.snapshot(), len(g.past), g.hints) == pending
+
+    def wire(self, i):
+        g = self.g
+        self.wait(.6)
+        if i == 0:
+            for j, slot in enumerate((1, 9)):
+                self.click(board.card(g, j).center, .48)
+                if g.can_rotate_resistor:
+                    self.hover(board.block(slot).center, .55)
+                    for vertical in (True, False):
+                        self.key(pg.K_r)
+                        self.wait(.75)
+                        assert g.vertical_placement == vertical and g.slots[j] is None
+                self.click(board.block(slot).center, .9)
+                if j == 0:
+                    self.click(board.card(g, 1).center, .9)
+                    assert g.moving == 1 and g.slots[1] is None
+                    self.resume_board("Lantern off", "choose the lantern")
+                    assert g.moving is None
+            self.click((52, 641), .55)
+            self.click((132, 641), .7)
+            self.hover(board.point(g.pins["R1"]), 1.45)
+            # Show how to repair a reversed lead without clearing either part.
+            self.click(board.point(g.pins["+"]), .5)
+            self.click(board.point(g.pins["K"]), 1.45, 1.75)
+            self.check()
+            assert g.wire_marker and len(g.wires) == 1
+            self.wait(2.1)
+            self.click(WIRE_ENDS[0].center, 1.45)
+            assert g.indication[0] == board.point(g.pins["+"]) and len(g.wires) == 1
+            self.click((820, 694), 1.3)
+            assert not g.wires and not g.installing
+        elif i == 1 and self.app.workspace:
+            # Browse the two pictures, then place both parts without a pointer.
+            self.frame_board(True)
+            self.key(pg.K_F3)
+            self.wait(.8)
+            for key in (pg.K_RIGHT, pg.K_LEFT):
+                self.key(key)
+                self.wait(.62)
+            for j, slot in enumerate((1, 4)):
+                if j:
+                    self.key(pg.K_F3)
+                    self.wait(.75)
+                assert self.app.workspace.drawer == "parts"
+                self.key(pg.K_RETURN)
+                self.wait(.95)
+                if not j:
+                    for key in (pg.K_RIGHT, pg.K_LEFT):
+                        self.key(key)
+                        self.wait(.52)
+                assert g.slots[j] is None and g.drop_at(g.pointer) == slot
+                self.key(pg.K_RETURN)
+                self.wait(.75)
+                assert g.slots[j] == slot and g.mode == "play"
+        elif i == 27:
+            # Compare the tables, then choose the OR and AND chips from the library.
+            for j, slot in ((0, 1), (2, 7), (3, 10), (4, 2)):
+                self.click(board.card(g, j).center, .36)
+                self.click(board.block(slot).center, .45, .49)
+            self.key(pg.K_g)
+            self.wait(1.7)
+            self.hover(GATE_ROWS[5].center, 2.3)
+            self.hover(GATE_ROWS[1].center, 2.4)
+            self.key(pg.K_RETURN)
+            self.click(board.block(4).center, .8, 1.4)
+            self.key(pg.K_g)
+            self.click(GATE_ROWS[0].center, .35, 2)
+            self.click(board.block(9).center, 1.2, 1.4)
+            assert g.slots == [1, 4, 7, 10, 2, 9] and not g.extra_gates
+        elif i == 28:
+            # Pick cards without shrinking the board, including a blocked drop and retry.
+            for j, slot in enumerate((1, 4, 7, 10, 2, 9)):
+                if self.app.workspace:
+                    self.window_click(PARTS.center, .6 if not j else .32)
+                    assert self.app.workspace.drawer == "parts"
+                self.click(board.card(g, j).center, .36)
+                assert g.moving == j and not (self.app.workspace and self.app.workspace.panels)
+                if j == 1:
+                    self.click(board.block(1).center, 1.4, .92)
+                    assert g.alert and g.slots[j] is None
+                self.click(board.block(slot).center, .45, 1.2 if j == 1 else .49)
+                assert g.slots[j] == slot and not g.alert
+        elif g.installing:
+            self.click((1171, 44), .7)
+        assert not g.installing
+        if i and self.app.workspace:
+            self.frame_board(True)
+            if i == 1:
+                # Inspect the cost without buying a hint or changing the score.
+                self.window_click(EXTRA.center, 1.95)
+                assert self.app.workspace.drawer == "tasks" and not g.hints
+                self.hover(HELP_BUTTON.center, .85)
+                self.key(pg.K_ESCAPE)
+                self.wait(.35)
+                before = g.snapshot()
+                self.window_click(TOOLS.center, .9)
+                self.window_click(self.app.workspace.options.center, 1.55, .45)
+                assert self.app.settings_open and self.app.settings_scene is not None
+                self.key(pg.K_F10)
+                self.wait(.45)
+                assert self.app.workspace.drawer == "tools" and g.snapshot() == before
+                self.key(pg.K_ESCAPE)
+                self.wait(.35)
+                self.window_click(COLOR.center, 1.2)
+                self.hover((603, 642), .84)
+                assert g.ink == "Auto" and self.app.workspace.picker.focus == 5
+                self.click((412, 642), .65)
+                assert g.ink == "Auto" and not self.app.workspace.drawer
+        if i == 4:
+            # Identify the first branch before wiring, then follow the other in the live view.
+            port = next(j for j, m in enumerate(g.level.modules) if m.fixture == "port")
+            self.hover(board.card(g, port).center, 2.2)
+            assert board.lamp_at(g) == port
+            self.frame_board(True)
+        if i == 5:
+            # The spare blue rail is unpowered. Clear the red probe without taking a reading.
+            self.key(pg.K_m)
+            self.click(board.RAIL_PADS[LOWER_MINUS].center, 2.2, .6)
+            assert g.red_open and g.manual_reading is None
+            self.key(pg.K_BACKSPACE)
+            self.wait(.75)
+            assert g.tips == []
+            self.key(pg.K_m)
+            self.wait(.55)
+            # Calibrate the tide gauge at both rails before building the divider.
+            for pin, voltage in (("-", 0), ("+", 5)):
+                self.click(board.point(g.pins["M"]), .42)
+                self.click(board.point(g.pins[pin]), 1.85, .55)
+                assert g.reading[0] == voltage
+                self.click((52, 641), .6)
+                assert not g.wires and g.reading is None
+        if i == 21:
+            # A glowing pearl can hide the missing path. Match the drawing to the board.
+            assert g.is_lit("A") and g.branch_picture[0].caption(21) == "570 Ω"
+            self.hover(board.point(g.pins["U1"]), 1.45)
+            self.click(board.point(g.pins["U1"]), .7)
+            self.click(board.point(g.pins["T1"]), 1.8, .95)
+            assert not g.circuit.error and g.branch_picture[0].caption(21) == "419.73 Ω"
+            self.reef_break()
+        elif i == 22:
+            # Find the same bypass on the repair board. Move just the S2 end to M.
+            assert math.isclose(g.reading[0], 5 / 3)
+            last = dict(divider_cells(g, board.library_bottom(g)))["S1", "S2"]
+            self.hover((last.centerx + 14, last.centery), 1.85)
+            self.check()
+            self.wait(2.1)
+            self.frame_board(True)
+            j = next(j for j, h in enumerate(g.wire_marker) if strip(h) == strip(g.pins["S2"]))
+            self.click(WIRE_ENDS[1 - j].center, 1.2)
+            assert g.marked_end == g.wire_marker[1 - j]
+            self.key(pg.K_TAB)
+            self.wait(1.25)
+            assert g.marked_end == g.wire_marker[j]
+            self.click(MOVE_MARKED[j].center, 1.45, .6)
+            assert strip(g.start) == strip(g.pins["S1"])
+            self.key(pg.K_ESCAPE)
+            self.wait(1.05)
+            assert g.marked_end == g.wire_marker[j] and math.isclose(g.reading[0], 5 / 3)
+            self.click(MOVE_MARKED[j].center, 1.05, .4)
+            self.click(g.view.screen(board.point(g.pins["M"])), 1.85, 1.2)
+            self.wait(.65)
+            assert math.isclose(g.reading[0], 1) and not g.hints
+        elif i == 29:
+            # Reproduce the fault on the real board. Follow the open reading to N1.
+            self.key(pg.K_1)
+            self.wait(.85)
+            self.key(pg.K_2)
+            self.wait(2.1)
+            assert g.live.actual == "0?"
+            self.check()
+            self.wait(2.25)
+            _, (chip, cell) = cells = relay_cells(g)
+            pos = relay_columns(g.level.modules[chip], cell)[0], cell.centery
+            assert g.alert and relay_link(g, cells) is None
+            self.hover(pos, 1.7)
+            self.key(pg.K_ESCAPE)
+            self.click(board.point(g.pins["P"]), .65)
+            self.click(pos, 1.45, .75)
+            assert g.start == g.pins["P"] and g.view.framed == chip
+            self.click(g.view.screen(board.point(g.pins["N1"])), 1.95, 1.05)
+            self.click((830, 694), .75)
+            assert g.live.actual == "01" and relay_link(g, cells) == "N1" and not g.hints
+        else:
+            pause = .45 if i in (0, 1, 4) else .14
+            # At the first Super hard stop, bypass the captain's signal on purpose.
+            plan = BUILDS[i].replace("C P2", "+ P2") if i == 27 else BUILDS[i]
+            if i == 1:
+                # Connect both lamp legs straight to the rails, then make room for 330 Ω.
+                plan = "+ A, K -"
+            if i == 2:
+                plan = "+ R1, R2 A, K -"
+            if i == 4:
+                # Both lamps glow even if a single break could extinguish them both.
+                plan = "+ R1, R2 A1, K1 T1, T2 A2, K2 -"
+            if i == 50:
+                # Let one branch respond to A even during a storm.
+                plan = plan.replace("E P1 T1", "A P1, E T1")
+            for wire in build(g.pins, plan):
+                if i == 0 and self.app.workspace and g.pins["R2"] in wire:
+                    # The guide can aim at a pin without making a connection.
+                    self.frame_board(True)
+                    self.window_click(EXTRA.center, 1.45, .6)
+                    assert self.app.workspace.contacts.target == g.pins["R2"] and not g.start
+                    self.key(pg.K_RETURN)
+                    self.wait(1.15)
+                    self.key(pg.K_j)
+                    self.wait(1.7)
+                    assert self.app.workspace.contacts.target == g.pins["A"] and g.start == g.pins["R2"]
+                    assert wire not in g.wires
+                    self.key(pg.K_RETURN)
+                    self.wait(1.1)
+                    self.key(pg.K_ESCAPE)
+                    self.wait(1)
+                    assert wire in g.wires
+                    continue
+                if i == 1 and self.app.workspace and g.pins["+"] in wire:
+                    # Jump between pins, then step along the top rail. The
+                    # dashed feed is only a preview until the second Enter.
+                    self.click(contact_bar.AIM[pg.K_w].center, 1, .4)
+                    assert self.app.workspace.contacts.target == g.pins["A"]
+                    self.click(contact_bar.KEYS[pg.K_RETURN].center, .6, .25)
+                    for _ in range(2):
+                        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_TAB, mod=pg.KMOD_SHIFT))
+                        self.wait(.63)
+                    assert self.app.workspace.contacts.target == g.pins["+"] and not g.wires
+                    self.bridge_practice()
+                    # The task sheet moves aside and remembers both ends.
+                    self.key(pg.K_F4)
+                    self.wait(1.45)
+                    assert self.app.workspace.drawer == "tasks" and not g.hints
+                    self.window_click(RESUME_AIM.center, .85, .4)
+                    assert g.start == g.pins["A"] and self.app.workspace.contacts.target == g.pins["+"]
+                    assert not g.wires and not self.app.workspace.drawer
+                    for key in (pg.K_RIGHT, pg.K_LEFT):
+                        self.click(contact_bar.KEYS[key].center, .37, .15)
+                    self.click(contact_bar.KEYS[pg.K_RETURN].center, .75, .30)
+                    assert wire in g.wires and g.mode == "play"
+                    self.click(contact_bar.KEYS[pg.K_ESCAPE].center, .25, .10)
+                    continue
+                if i == 3 and g.pins["K"] in wire:
+                    # Route the bridge through two holes in one spare strip.
+                    for h in (g.pins["K"], hole(0, 16, 8), hole(0, 16, 5), g.pins["R1"]):
+                        self.click(board.point(h), .57, .32)
+                    assert wire not in g.wires and g.circuit.nodes["K"] == g.circuit.nodes["R1"]
+                    continue
+                if i == 7 and g.pins["N"] in wire:
+                    # Power the gate before asking the moon to follow it.
+                    continue
+                if i == 8 and g.pins["P2"] in wire:
+                    # Show why a missing input is different from a connected 0.
+                    continue
+                if i == 40 and g.pins["D0"] in wire:
+                    continue
+                if i == 42 and g.pins["V"] in wire:
+                    # Demonstrate a blocked clock before supplying the controller.
+                    continue
+                if i == 43 and g.pins["D1"] in wire:
+                    continue
+                if i == 48 and g.pins["D0"] in wire:
+                    continue
+                if i == 15 and g.pins["G"] in wire:
+                    continue
+                if i == 16 and any(g.pins[p] in wire for p in ("I", "J")):
+                    continue
+                if i == 13 and (g.pins["L0"] in wire or g.pins["L1"] in wire):
+                    # Connect the two outputs last, in the wrong order first.
+                    continue
+                if i == 37 and g.pins["H1"] in wire:
+                    continue
+                if i == 34 and g.pins["C+"] in wire:
+                    # Leave the watcher's supply for last. A and B share another button bank.
+                    continue
+                if i == 32 and g.pins["N1"] in wire:
+                    # Bypass OR on the last jumper, after both chips have power.
+                    continue
+                if i == 31 and g.pins["F-"] in wire:
+                    # A high enable disables only the second inverter. Keep the first gate running.
+                    self.click(board.point(g.pins["F-"]), .55)
+                    self.click(board.point(g.pins["+"]), 1.6, 1.7)
+                    continue
+                if i == 25 and g.pins["4"] in wire:
+                    # A blue rail is 0 V. Let the panel flag it before fitting the negative supply.
+                    self.click(board.point(g.pins["4"]), .6)
+                    self.click(board.point(g.pins["-"]), 2.2, .6)
+                    assert g.amplifier.negative == "-" and not g.amplifier.following
+                    self.click((55, 642), .75)
+                    self.click(board.point(g.pins["Z"]), .6)
+                    self.click(AMP_CELLS[1].center, 1.6, .6)
+                    self.click(g.view.screen(board.point(g.pins["4"])), 1.5, 1)
+                    self.click((830, 694), .6)
+                    assert g.amplifier.negative == "Z" and wire in g.wires
+                    continue
+                if i == 26 and g.pins["PWR"] in wire:
+                    # The lock can hold A down while the unpowered button still shows ?.
+                    self.click((983, 532), .55)
+                    self.hover(board.body(g, 0).center, 2.1)
+                    assert g.bits["A"] and g.live.actual == "?" and not g.is_lit("L")
+                    original = g.snapshot(), len(g.past)
+                    self.click(FIND_POWER.center, 1.4, .65)
+                    assert self.app.workspace.contacts.target == g.pins["PWR"] and not g.start
+                    self.key(pg.K_RETURN)
+                    self.wait(1.2)
+                    self.click(FIND_SUPPLY.center, 1.7, .65)
+                    assert g.start == g.pins["PWR"] and self.app.workspace.contacts.target == g.pins["+"]
+                    assert (g.snapshot(), len(g.past)) == original and not g.is_lit("L")
+                    self.key(pg.K_RETURN)
+                    self.wait(1.1)
+                    assert wire in g.wires and len(g.past) == original[1] + 1
+                    self.key(pg.K_ESCAPE)
+                    self.wait(.45)
+                    continue
+                if i == 7 and g.pins["N-"] in wire:
+                    # Let the viewer see the unlit gate before connecting its enable lead.
+                    j = next(j for j, m in enumerate(g.level.modules) if m.enable)
+                    self.hover(board.point(g.pins["N-"]), .13)
+                    self.wait(2.07)
+                    assert g.inspected_gate == j and g.inspect_pin == "N-" and "N" not in g.live.levels
+                    # Keep the loose ground lead and locate the fourth pad from its card.
+                    self.click(board.point(g.pins["-"]), .78)
+                    self.click(board.card(g, j).center, 1.4, .95)
+                    assert g.start == g.pins["-"] and g.view.framed == j
+                    self.click(g.view.screen(board.point(g.pins["N-"])), 1.56, 1.2)
+                    assert wire in g.wires and g.live.levels["N"] == 1
+                    self.click((830, 694), .4)
+                    continue
+                for h in wire:
+                    lead = .15 if i <= 4 else .07
+                    if i == 1 and g.start and g.pins["-"] in wire:
+                        assert pier_links(g.circuit, g.start, h).conflict
+                        lead = 2
+                    if i == 0 and g.start:
+                        # Pause on the first warning, then demonstrate a safe connection.
+                        if g.start == g.pins["+"]:
+                            self.hover(board.point(g.pins["-"]), 2.6)
+                            assert g.dock.next_step().conflict == "-" and not g.wires and not g.circuit.short
+                            # Find R1 in the diagram, then finish the connection on the real board.
+                            self.click((1019, 302), 1.3, 1)
+                            assert g.view.framed == 0 and g.start == g.pins["+"]
+                            self.click(g.view.screen(board.point(h)), 1.2, 1.4)
+                            self.click((823, 694), .75)
+                            assert g.view.crop == board.BOARD
+                            continue
+                        lead = 1.4
+                    self.click(board.point(h), pause, lead)
+                assert wire in g.wires, (i, wire, g.message)
+                if i == 0:
+                    self.wait(.8)
+            if i == 1:
+                self.wait(1.2)
+                self.check()
+                assert g.circuit.bare_leds and g.pins["K"] in g.wire_marker
+                self.wait(2.3)
+                # Keep K connected and move just the marked ground end onto the resistor.
+                self.click(MOVE_MARKED[g.wire_marker.index(g.pins["-"])].center, 1.55, .8)
+                assert g.moving_wire and g.start == g.pins["K"]
+                assert pier_links(g.wiring_circuit, g.start, g.pins["R1"]).preview == 1
+                self.click(board.point(g.pins["R1"]), 1.5, 1.9)
+                assert sum(pier_links(g.circuit).joined) == 2
+                self.click(board.point(g.pins["R2"]), .55, .55)
+                self.click(board.point(g.pins["-"]), .65, 1.25)
+                assert g.can_explore_paths and g.is_lit("A")
+            elif i == 2:
+                # A glowing sailboat with just 100 Ω still draws too much for the goal.
+                self.wait(1.3)
+                self.check()
+                self.wait(2.3)
+                assert g.first_path and g.pins["A"] in g.wire_marker
+                self.resume_board("Sailboat on", "Missing 220 Ω")
+                assert g.first_path and g.pins["A"] in g.wire_marker
+                self.wait(1.3)
+                self.click(MOVE_MARKED[g.wire_marker.index(g.pins["A"])].center, 1.55, .65)
+                self.click(board.point(g.pins["S1"]), 1.6, 1.1)
+                assert g.series_gap == ("S2", "A")
+                self.click(board.point(g.pins["S2"]), .75)
+                self.click((1176, 569), 1.25, .65)
+                assert g.start == g.pins["S2"] and g.view.zoom > 1
+                self.click(g.view.screen(board.point(g.pins["A"])), 1.6, .85)
+                self.click((830, 694), .5)
+                assert not g.series_gap and g.can_explore_paths and not g.hints
+            elif i == 4:
+                self.separate_buoys()
+            elif i == 6:
+                self.wait(1.05)
+                self.key(pg.K_b)
+                assert g.mode == "paths" and g.preview.current.caption(6, g.preview.opened) == "680 Ω"
+                self.wait(3.4)
+                self.click(RESTORE.center, 2.4)
+                self.key(pg.K_ESCAPE)
+            elif i == 7:
+                self.check()
+                assert g.circuit.open_gate_path(g.live) == ("N", "L") and not g.is_lit("L")
+                self.wait(2.1)
+                self.click(g.case_wire_button.center, 1.45, .65)
+                assert g.start == g.pins["L"] and g.lamp_gap == ("N", "L")
+                self.click(g.case_wire_button.center, 1.2)
+                assert g.start == g.pins["L"] and g.view.zoom > 1
+                self.click(g.view.screen(board.point(g.pins["N"])), 1.05, .9)
+                self.click((830, 694), 1.45)
+                assert g.is_lit("L") and not g.circuit.error
+            elif i == 8:
+                self.click((983, 532), .85)
+                chip = next(j for j, m in enumerate(g.level.modules) if m.op == "AND")
+                self.hover(board.point(g.pins["P2"]), .42)
+                self.wait(3.1)
+                assert g.inspected_gate == chip and g.inspect_pin == "P2" and g.live.levels["P1"] == 1
+                assert g.circuit.floating_input == "P2" and "P" not in g.live.levels
+                self.click(board.point(g.pins["B"]), .63)
+                self.click(board.point(g.pins["P2"]), 1.3, .9)
+                assert g.live.levels["P2"] == g.live.levels["P"] == 0
+            elif i == 13:
+                self.repair_cargo()
+            elif i == 15:
+                # Carry ground from the rail and use its readout to find the correct header.
+                self.check()
+                self.wait(2.25)
+                assert g.circuit.controller_fault == ("G", "-")
+                self.click(board.point(g.pins["-"]), .8)
+                self.find_nano("G", zoom=True)
+                assert g.start == g.pins["-"]
+                self.click(g.view.screen(board.point(g.pins["G"])), 1.8, 1.2)
+                assert g.live.levels["E"] == 0
+                self.click((828, 694), .55)
+            elif i == 16:
+                # A quiet 00 hides a crossed request and stop. Restore only the last two leads.
+                for pin in ("A", "J", "B", "I"):
+                    self.click(board.point(g.pins[pin]), .55, .45)
+                self.check()
+                self.wait(2.5)
+                assert g.marked_case.pin == "I" and g.live.actual == "0"
+                self.click((640, 692), 2.1)
+                assert g.live.actual == "1"
+                self.find_nano("I")
+                self.find_nano("J")
+                self.key(pg.K_ESCAPE)
+                for _ in range(2):
+                    self.click((55, 641), .9)
+                for pin in ("A", "I", "B", "J"):
+                    self.click(board.point(g.pins[pin]), .6, .45)
+                assert g.live.actual == "0"
+                if g.bits["B"]:
+                    self.click((1059, 532), .7)
+            elif i == 26:
+                assert g.bits["A"] and g.live.actual == "1" and g.is_lit("L")
+                self.wait(1.3)
+            elif i == 27:
+                self.repair_ferry()
+            elif i == 31:
+                self.check()
+                self.wait(2.85)
+                assert g.live.actual == "1?" and g.rail_move == (g.pins["+"], g.pins["-"])
+                # Recover from lifting the gate end. Leave the live circuit intact until Enter.
+                initial = g.snapshot(), len(g.past)
+                marker = g.wire_marker
+                self.click(g.input_rect(0).center, 1.8, .55)
+                assert g.wire_marker == marker and g.input_message and g.live.actual == "1?"
+                assert (g.snapshot(), len(g.past)) == initial
+                self.click(MOVE_MARKED[g.wire_marker.index(g.pins["F-"])].center, 2.4, .65)
+                assert g.wrong_supply_end and g.move_destination is None
+                self.click(OTHER_END.center, 1.8, .55)
+                assert g.start == g.pins["F-"]
+                self.click(FIND_MOVE.center, 2.35, .65)
+                assert self.app.workspace.contacts.target == g.pins["-"]
+                assert (g.snapshot(), len(g.past)) == initial and g.live.actual == "1?"
+                self.key(pg.K_RETURN)
+                self.wait(1.9)
+                assert len(g.past) == initial[1] + 1
+                assert not self.app.workspace.contacts.target
+                assert g.live.actual == "10" and g.live.levels["F"] == 0
+            elif i == 32:
+                self.repair_berth()
+            elif i == 34:
+                # A held button has no signal until its supply is connected.
+                self.click((1138, 532), 1.4)
+                assert g.bits["C"] and "C" not in g.live.levels
+                self.check()
+                self.wait(2.4)
+                assert g.marked_hole == g.pins["C+"]
+                self.click(board.point(g.pins["C+"]), .85, .85)
+                self.click(board.point(g.pins["+"]), 1.6, 1.2)
+                assert g.is_lit("L")
+                for key, lit in ((pg.K_1, False), (pg.K_2, True), (pg.K_3, False)):
+                    self.hover((490, 64), .15)
+                    self.key(key)
+                    self.wait(1.75)
+                    assert g.is_lit("L") == lit
+            elif i == 37:
+                # One voter accidentally wins. Find the AND that was skipped, then reconnect it.
+                for pin in ("C", "H1"):
+                    self.click(board.point(g.pins[pin]), .6, .6)
+                self.click((1138, 532), 1.4)
+                self.check()
+                self.wait(2.45)
+                assert g.marked_hole == g.pins["P"] and g.is_lit("L") and sum(g.bits.values()) == 1
+                gate, rect = grove_cells(g)[0]
+                self.hover(rect.center, 1.8)
+                assert board.signal_at(g, g.pointer) == (gate, "P")
+                self.key(pg.K_ESCAPE)
+                self.click((55, 641), .95)
+                for pin in ("P", "H1"):
+                    self.click(board.point(g.pins[pin]), .75, .65)
+                self.wait(1.2)
+                assert not g.is_lit("L") and not g.hints
+            elif i == 39:
+                # Stop takes priority over a clear stage. Show both on the real board.
+                for j, lit in ((0, False), (1, False), (2, False), (1, True)):
+                    self.click((983 + j * 76, 532), 1.6)
+                    assert g.is_lit("L") == lit
+                self.find_nano("P", zoom=True)
+                self.click((828, 694), .5)
+            elif i == 40:
+                # Q0 still holds zero while D0 is open. Find the input without dropping A.
+                self.check()
+                self.wait(2.2)
+                assert g.next_memory is None and g.marked_hole == g.pins["D0"]
+                self.key(pg.K_ESCAPE)
+                self.click(board.point(g.pins["A"]), .8)
+                self.find_memory("D0", zoom=True)
+                assert g.start == g.pins["A"]
+                self.click(g.view.screen(board.point(g.pins["D0"])), 1.7, 1.05)
+                assert g.next_memory == {"Q0": 0}
+                self.click((829, 694), .55)
+            elif i == 42:
+                self.frame_board(True)
+                self.click((1141, 532), 2.2, .55)
+                assert g.tick_at is None and g.repair_socket == g.pins["V"] and not g.bits["Q0"]
+                self.click(g.case_wire_button.center, 1.05, .75)
+                assert g.start == g.pins["V"]
+                self.click(board.point(g.pins["+"]), 1.45, 1.2)
+                assert g.next_memory == {"Q0": 0} and not g.hints
+                assert not self.app.workspace or not self.app.workspace.panels
+            elif i == 43:
+                # Two chips accidentally sample A. Correct only the second wire and keep the stored pair.
+                for pin in ("A", "D1"):
+                    self.click(board.point(g.pins[pin]), .6, .6)
+                self.click((983, 532), 1.3)
+                self.click((1141, 532), 2.6)
+                assert g.missed_tick and g.memory_value(g.bits) == 3 and not g.stage and not pair_window(g)
+                self.click((52, 641), .7)
+                self.click(board.point(g.pins["B"]), .65)
+                self.find_memory("D1", zoom=True)
+                _, page, col, row = g.pins["D1"]
+                spare = hole(page, col, 0 if row < 5 else 9)
+                self.click(g.view.screen(board.point(spare)), 1.4, .8)
+                assert pair_window(g) and g.memory_value(g.bits) == 3 and not g.hints
+                self.click((829, 694), .55)
+            elif i == 48:
+                # Grounding D0 leaves the SOS off despite a high signal from the Nano.
+                self.click(board.point(g.pins["-"]), .4)
+                self.click(board.point(g.pins["D0"]), .75)
+                self.click((983, 532), .8)
+                self.hover((1141, 532), .65)
+                assert g.tick_key_target and g.live.levels["E"] == 1
+                self.key(pg.K_t)
+                self.wait(2.5)
+                assert g.missed_tick and g.circuit.unused_output == "E" and not g.stage
+                self.click(g.trace_tick_button.center, 2.1)
+                assert g.marked_hole == g.pins["E"]
+                self.key(pg.K_ESCAPE)
+                self.click((52, 641), .65)
+                assert g.next_memory is None
+                self.click(board.point(g.pins["E"]), .8, .6)
+                self.click(board.point(g.pins["D0"]), 1.15, .55)
+                assert g.next_memory == {"Q0": 1} and not g.hints
+            elif i == 50:
+                self.repair_launch()
+        if g.level.programmable:
+            # A reaches I, but Copy gives the opposite of the requested sign.
+            self.check()
+            assert g.circuit.program_fault and g.marked_case.pin == "E"
+            self.wait(2)
+            self.click((847, 36), 2.65, .35)
+            assert g.mode == "sheet" and g.sheet_module.is_controller and g.live.actual == "0"
+            self.key(pg.K_ESCAPE)
+            self.wait(.4)
+            self.key(pg.K_p)
+            self.wait(2.2)
+            self.hover(PROGRAM_ROWS[1].center, 2.6)
+            self.key(pg.K_RETURN)
+            self.wait(2)
+            assert g.program == "Invert" and g.is_lit("L")
+            self.click((847, 36), 1.95, .35)
+            assert g.mode == "sheet" and g.live.actual == "1"
+            self.key(pg.K_ESCAPE)
+            self.wait(.35)
+        assert not g.circuit.error, (i, g.circuit.error)
+        if i == 4:
+            self.hover((1120, 342), 2.2)
+            assert g.level.modules[board.lamp_at(g)].fixture == "starboard"
+            assert g.is_lit("A1") and g.is_lit("A2")
+        if i in (5, 22, 24, 25):
+            self.wait(1.55)
+        if i == 23:
+            # Put the source and the actual meter on one voltage scale for a full cycle.
+            self.hover(board.card(g, 0).center, 4.15)
+            assert g.comparing_wave and not g.measured
+            self.hover((450, 62), .5)
+        self.wait(.65)
+
+    def find_memory(self, pin, *, zoom=False):
+        """Use the card's input or stored value to trace the corresponding wire."""
+        g = self.g
+        i = next(j for j, part in enumerate(g.level.modules) if pin in part.pins)
+        column = dict(board.memory_columns(g, i))[i]
+        position = column.centerx, column.centery + (-9 if pin.startswith("D") else 9)
+        self.hover(position, 1.55)
+        assert board.memory_at(g, g.pointer) == (i, pin)
+        if zoom:
+            self.click(position, 1.45)
+            assert g.view.framed == i
+
+    def find_nano(self, pin, *, zoom=False):
+        """Trace a live controller reading to its actual pad or downstream gate."""
+        i, cell = next((i, rect) for i, name, rect in nano_cells(self.g) if name == pin)
+        self.hover(cell.center, 1.4)
+        assert board.signal_at(self.g, self.g.pointer) == (i, pin)
+        if zoom:
+            self.click(cell.center, 2.15)
+            assert self.g.view.framed == i
+
+    def repair_cargo(self):
+        """A quiet 00 row can hide crossed leads. Recreate the failing row before rewiring."""
+        g = self.g
+        for pin in ("X", "L1", "P", "L0"):
+            self.click(board.point(g.pins[pin]), .52, .52)
+        self.check()
+        self.wait(2.95)
+        assert "swapped" in g.marked_case.advice and g.live.actual == "00"
+        self.click((58, 36), .7)
+        self.key(pg.K_RETURN)
+        self.wait(1.6)
+        assert g.entry and "Last test" in g.entry.held and "L1 was 1" in g.entry.held
+        self.enter()
+        assert g.marked_case and g.live.actual == "00"
+        self.click((640, 692), 2.35)
+        twos, ones = lamp_paths(g)
+        self.hover(twos.reading.center, 2)
+        assert g.live.actual == "10" and twos.source[1] == "X" and ones.source[1] == "P"
+        self.frame_board(True)
+        self.click(g.case_wire_button.center, 1.5, .55)
+        assert g.selected and g.pins["L1"] in g.selected
+        self.click(WIRE_ENDS[g.selected.index(g.pins["L1"])].center, 1.4, .85)
+        assert g.swap_offer and g.live.actual == "10"
+        assert not self.app.workspace or not self.app.workspace.panels
+        self.click(g.case_wire_button.center, 1.7, 2.2)
+        assert g.live.actual == "01" and not g.hints
+        self.hover(ones.picture.center, 1.65)
+
+    def repair_berth(self):
+        """Catch a wrong source even though the two readings agree, then finish the wire up close."""
+        g = self.g
+        for pin in ("A", "N1"):
+            self.click(board.point(g.pins[pin]), .7, .45)
+        self.check()
+        self.wait(2.55)
+        _, (i, cell) = cells = relay_cells(g)
+        pos = relay_columns(g.level.modules[i], cell)[0], cell.centery
+        assert g.alert and relay_link(g, cells) is None and g.live.levels["O"] == g.live.levels["N1"] == 0
+        self.hover(pos, 2.15)
+        assert board.signal_at(g, pos) == (i, "N1")
+        self.key(pg.K_ESCAPE)
+        self.click((54, 640), 1.25)
+        self.click(board.point(g.pins["O"]), .8, .65)
+        self.click(pos, 1.6, .75)
+        assert (g.view.framed, g.start) == (i, g.pins["O"])
+        self.click(g.view.screen(board.point(g.pins["N1"])), 1.55, 1.1)
+        self.click((830, 694), .6)
+        self.hover(pos, 1.7)
+        assert relay_link(g, cells) == "N1" and g.is_lit("L") and not g.hints
+
+    def separate_buoys(self):
+        """Break both arrangements in the preview, then split the player's real loop."""
+        g = self.g
+        self.check()
+        assert g.alert and g.can_explore_paths and g.is_lit("A1") and g.is_lit("A2")
+        self.wait(2.5)
+        self.click(EXPLORE.center, 2.4)
+        assert g.mode == "paths" and g.preview.goal
+        self.key(pg.K_1)
+        assert not any(g.preview.current.conducting(g.preview.opened))
+        assert sum(g.preview.goal.conducting(g.preview.opened)) == 1
+        self.wait(4.1)
+        self.click(RESTORE.center, 1.6)
+        self.key(pg.K_ESCAPE)
+        self.wait(.48)
+        self.frame_board(True)
+        self.click(MOVE_MARKED[g.wire_marker.index(g.pins["T1"])].center, 1.55, .8)
+        assert g.guided_gap == ("K1", "-")
+        self.click(board.point(g.pins["-"]), 1.65, 1.05)
+        assert g.series_gap == ("T1", "+") and g.is_lit("A1") and not g.is_lit("A2")
+        self.click(board.point(g.pins["T1"]), .8, .65)
+        self.click((1176, 569), 1.35, .6)
+        assert g.view.zoom > 1 and g.start == g.pins["T1"]
+        self.click(g.view.screen(board.point(g.pins["+"])), 1.45, 1)
+        self.click((830, 694), .65)
+        assert g.can_explore_paths and not g.circuit.error and not g.hints
+        self.wait(1.6)
+
+    def repair_launch(self):
+        """Trace the previous tick, then repair only the branch that ignored the storm."""
+        g = self.g
+        self.frame_board(True)
+        self.click((983, 532), 1.1)
+        self.click((1059, 532), 2.2)
+        assert g.live.inputs == "1100" and g.live.actual == "0001"
+        self.click((1141, 532), 3.4)
+        assert g.missed_tick and g.missed_tick.inputs == "1100"
+        # Two storm rows fail. Last shows the sample that put the rocket on, Live shows it lit.
+        assert g.drafts.boards[50]["missed_tick"] == "1100"
+        self.click((1094, 606), 1.65, .55)
+        top, _, rows = table_layout(16)
+        assert g.mode == "table" and reviewed_row(g).inputs == "1100" and g.live.inputs == "1101"
+        self.hover((195, rows[12].centery - 4), 2.2)
+        self.click((955, top + 36), 3.6, .72)
+        assert g.live.inputs == "1101" and g.marked_case.pin == "P1" and g.marked_case.inputs == "1100"
+        assert g.drafts.boards[50]["tested_inputs"] == "1100"
+        self.frame_board(True)
+        # The two ANDs should both read E. One still takes A straight to P1.
+        self.click((845, 36), 1.1)
+        assert g.mode == "sheet" and g.live.levels["E"] == 0
+        self.click((240, 432), 2.25)
+        assert g.sheet_module.pins[0] == "T1" and g.pin_setting == 1
+        self.click((240, 264), 2.25)
+        assert g.sheet_module.pins[0] == "P1" and g.pin_setting == 3
+        self.key(pg.K_ESCAPE)
+        self.wait(.35)
+        assert g.mode == "play" and g.marked_case.pin == "P1"
+        self.click(g.case_wire_button.center, 1.3, .84)
+        assert g.selected and g.pins["P1"] in g.selected
+        index = g.selected.index(g.pins["A"])
+        self.click(WIRE_ENDS[index].center, 1.55, 1.1)
+        assert g.moving_wire and g.start == g.pins["P1"]
+        self.click(board.point(g.pins["E"]), 1.2, 1.7)
+        assert g.live.inputs == "1101" and g.live.actual == "0100" and not g.circuit.error and not g.hints
+        self.wait(1.8)
+
+    def repair_ferry(self):
+        """Find a false ring, replace the constant input and check every combination."""
+        g = self.g
+        assert g.live.passed and len(g.circuit.failed_cases) == 3
+        self.wait(1.35)
+        top, _, rows = table_layout(8)
+        self.click((1097, 608), 1.2)
+        self.key(pg.K_SPACE)
+        self.wait(len(rows) * TEST_CASE_TIME + .9)
+        self.hover(rows[6].center, 2.5)
+        self.key(pg.K_RETURN)
+        self.wait(3.2)
+        assert g.live.inputs == g.marked_case.inputs == "110" and g.live.actual == "1"
+        for name in ("+", "P2"):
+            self.click(board.point(g.pins[name]), .55, .5)
+        assert g.selected
+        self.click((821, 695), .8, .75)
+        for name in ("C", "P2"):
+            self.click(board.point(g.pins[name]), .64, .72)
+        assert g.live.inputs == "110" and g.live.actual == "0" and not g.circuit.error
+        self.wait(1.4)
+        self.key(pg.K_3)
+        self.wait(2.5)
+        assert g.live.inputs == "111" and g.live.actual == "1"
+        self.click((1097, 608), 2.1)
+        assert all(row.passed for row in g.circuit.rows)
+        self.click((950, top + 34))
+
+    def reef_break(self):
+        """Contrast the shared 100 Ω with a single open 1 kΩ branch."""
+        g = self.g
+        self.click(EXPLORE.center, 3.2)
+        assert g.mode == "paths" and not any(g.preview.current.conducting(g.preview.opened))
+        self.key(pg.K_r)
+        self.wait(1.6)
+        self.key(pg.K_3)
+        self.wait(3.5)
+        assert g.preview.current.caption(21, g.preview.opened) == "570 Ω"
+        self.key(pg.K_ESCAPE)
+
+    def check(self, *, keyboard=False):
+        if keyboard:
+            self.key(pg.K_RETURN)
+            self.wait(.23)
+        else:
+            self.click((1100, 676))
+        if self.g.mode == "flow":
+            self.wait((self.g.flow_duration + .88) / 1.8, speed=1.8)
+        assert self.g.mode != "flow"
+
+    def compare_shorter_wire(self):
+        """Show the two legs retract and apply the new route with a safe repeat click."""
+        g = self.g
+        workspace = self.app.workspace
+        rail = None
+        apply_at = USE.center
+        if workspace:
+            # Apply overlaps a real bottom-rail socket when the full board returns.
+            contacts = []
+            for col in board.RAIL_COLUMNS:
+                h = hole(g.page, col, LOWER_MINUS)
+                pos = workspace.project(board.point(h))
+                if pos and USE.collidepoint(pos):
+                    contacts.append((pos, h))
+            assert contacts
+            apply_at, rail = min(contacts, key=lambda contact: abs(contact[0][0] - USE.centerx))
+
+        self.check()
+        review = g.wire_review
+        assert g.mode == "confirm" and g.rating == 2.5 and review.edit.replacement
+        self.wait(1.95)
+        self.window_click(PREVIEW.center, 3.2, .55)
+        assert g.mode == "trim" and not review.after
+        before = g.snapshot(), len(g.past)
+        changed = g.wires.keys() ^ review.wires.keys()
+        points = [
+            point
+            for wires in (g.wires, review.wires)
+            for wire, path in board.wire_paths(g.level.modules, g.slots, review.page, wires).items()
+            if wire in changed
+            for point in path
+        ]
+        xs, ys = zip(*points)
+        area = board.BOARD.clip(pg.Rect(min(xs) - 8, min(ys) - 8, max(xs) - min(xs) + 16, max(ys) - min(ys) + 16))
+        self.window_click(AFTER.center, 1 / FPS, .55)
+        first = self.video.frames - 1
+        assert review.after
+        samples = set()
+        for _ in range(3):
+            samples.add(pg.image.tobytes(self.app.canvas.screen.subsurface(area), "RGB"))
+            self.wait(1 / FPS)
+        settled = self.video.frames - 1
+        if not self.app.canvas.reduced_motion:
+            assert len(samples) == 3
+        assert (g.snapshot(), len(g.past)) == before
+        self.wait(2.65 - 4 / FPS)
+
+        self.window_click(apply_at, 1 / FPS, .5)
+        applied = self.video.frames - 1
+        assert g.mode == "play" and g.wires == review.wires and len(g.past) == before[1] + 1
+        if rail:
+            assert workspace.project(board.point(rail)) == apply_at
+        guard = self.app.dismiss_press
+        self.window_click(apply_at, 1 / FPS, 1 / FPS)
+        repeated = self.video.frames - 1
+        assert g.mode == "play" and not g.start and g.wires == review.wires and len(g.past) == before[1] + 1
+        if rail:
+            assert guard is not None and self.app.dismiss_press is guard
+        print(
+            f"Wire review frames {first}-{first + 2}, settled {settled}, Apply {applied}, repeat {repeated}, "
+            f"wire crop {tuple(area)}, contact {apply_at}",
+            flush=True,
+        )
+        self.wait(1.85 - 3 / FPS)
+        assert g.ready and g.stage == 2 and g.rating == 3 and g.is_lit("A")
+        self.check()
+
+    def close_up(self, label):
+        """Use the normal wheel zoom, then give the part a full pulse without a cursor."""
+        g = self.g
+        self.frame_board(True)
+        j = next(j for j, m in enumerate(g.level.modules) if m.label == label)
+        center = board.body(g, j).center
+        if label == "Op-amp":
+            # Frame the input, output and meter together without cropping the LCD.
+            meter = next(k for k, m in enumerate(g.level.modules) if m.label == "Meter")
+            center = board.body(g, j).union(board.body(g, meter)).center
+        self.hover(center, .13)
+        self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=2 if label == "Op-amp" else 3))
+        self.point_at((424, 42), .14)
+        assert g.view.zoom > (1.5 if label == "Op-amp" else 1.9)
+        if label == "XOR":
+            # Remove the override. Follow the tie through XOR, its jumper and OR.
+            assert g.bits["C"]
+            self.click((1135, 532), 4.35)
+            assert not g.bits["C"] and not g.live.levels["O"]
+        else:
+            self.wait(2.2)
+        if label == "Op-amp":
+            assert g.amplifier.following and g.view.crop.contains(board.mounted_area(g, meter))
+        elif label != "Meter":
+            self.hover(g.view.screen(center), .38)
+            self.wait(2.35)
+            assert g.inspected_gate == j
+        return j
+
+    def restore_comet(self):
+        """Save a missed hold and use the resume preview to restore it without losing a check."""
+        g = self.g
+        self.click((983, 532), 1.35)
+        self.key(pg.K_t)
+        self.wait(2.25)
+        assert g.stage == 1 and g.bits["Q0"] == 0 and "Restore" in g.message
+        self.click((65, 34), 1.2)
+        assert g.mode == "map" and g.focus == 46
+        self.key(pg.K_RETURN)
+        self.wait(2.4)
+        assert g.entry and "1/3" in g.entry.held and "Q0=0" in g.entry.held
+        self.enter()
+        assert g.mode == "play" and g.stage == 1 and not g.hints
+        self.click((983, 532), 1.6)
+        self.key(pg.K_t)
+        self.wait(2.1)
+        assert g.stage == 1 and g.bits["Q0"] == 1
+
+    def solve(self, i):
+        g = self.g
+        self.video.mark(f"{stop_name(i)} • {ALL_LEVELS[i].title}")
+        self.enter()
+        assert g.number == i
+        self.brief(i)
+        self.wire(i)
+        if i in (9, 10, 12, 14, 28, 30, 31, 37, *INVERTER_PAIRS, *SINGLE_MEMORY, *DUAL_LAMPS, *COVE):
+            # Open the live instrument for the upcoming comparison.
+            self.point_at((410, 34), .12)
+            self.frame_board(False)
+        if i == 46:
+            # Tick before touching A. Nothing changed, so the first check should still be open.
+            self.hover((1141, 532), .65)
+            self.key(pg.K_t)
+            self.wait(2.15)
+            assert not g.stage and "Change A" in g.message
+        if i == 50:
+            # Compare a storm, no request and a clear request without ticking either stored bit.
+            self.frame_board(True)
+            held = g.memory_value(g.bits)
+            if g.bits["B"]:
+                self.key(pg.K_2)
+            self.key(pg.K_1)
+            self.wait(1.35)
+            assert not g.bits["A"] and g.live.levels["E"] == 0
+            self.key(pg.K_1)
+            self.wait(1.45)
+            assert g.live.levels["E"] == 1 and g.memory_value(g.bits) == held
+        for stage, (pattern, _) in enumerate(g.trials):
+            if i == 49:
+                # Give the current lamp and predicted pair a clear beat before each Tick.
+                if stage == 1 and self.app.workspace:
+                    self.resume_orbit()
+                self.frame_board(True)
+                self.point_at((406, 59), .14)
+                self.wait(1.1)
+            show = {(7, 0): "NOT", (8, 0): "AND", (28, 2): "XOR"}.get((i, stage))
+            if show:
+                inspecting = self.close_up(show)
+            if i == 46 and stage == 1:
+                self.restore_comet()
+            if i == 44 and stage == 1:
+                # Holding a jumper prevents an accidental Tick. Esc restores
+                # the clock without advancing the stored pair or the checklist.
+                if self.app.workspace:
+                    self.frame_board(True)
+                    self.click(board.point(g.pins["D1"]), 1.2, .6)
+                    assert g.start == g.pins["D1"]
+                    self.key(pg.K_t)
+                    self.wait(2.1)
+                    assert g.clock_instruction and g.memory_value(g.bits) == 1 and g.stage == 1
+                    self.key(pg.K_ESCAPE)
+                    self.wait(1.1)
+                    assert not g.start and not g.clock_instruction and g.tick_key_target
+                # A stray beat moves the step early. Restore L0 without losing the check.
+                for pair in (2, 1):
+                    self.key(pg.K_1)
+                    self.wait(.95)
+                    self.key(pg.K_t)
+                    self.wait(2)
+                    assert g.stage == 1 and g.memory_value(g.bits) == pair
+            if i == 50 and stage == 2:
+                self.frame_board(True)
+                # Interrupt the launch, then recover the first lamp without skipping a goal.
+                self.click((1059, 532), 2.1)
+                assert g.live.levels["E"] == 0 and g.live.actual == "0100"
+                # The interlock drops immediately. Only Tick will clear the lit rocket.
+                self.click(FLIGHT.center, 2.25, 1.15)
+                assert board.signal_at(g, FLIGHT.center) == (g.view.framed, "E")
+                assert not self.app.workspace or not self.app.workspace.panels
+                assert g.is_lit("L0") and not g.next_memory["Q0"]
+                self.click((829, 694), .5)
+                self.click((1141, 532), 2.6)
+                assert g.stage == 2 and g.live.actual[:2] == "00"
+                assert not self.app.workspace or not self.app.workspace.panels
+                self.click((1059, 532), 1.2)
+                self.click((1141, 532), 1.65)
+                assert g.stage == 2 and g.live.actual[:2] == "01"
+            if i == 3:
+                j = next(j for j, m in enumerate(g.level.modules) if m.label == "Closed switch")
+                if stage:
+                    assert g.switch_key and g.switch_open
+                    if self.app.workspace:
+                        self.click(switch_control.BRIDGE.center, 1.55, .65)
+                    else:
+                        self.key(pg.K_1)
+                        self.wait(1.35)
+                    assert not g.switch_open and g.can_record
+                else:
+                    self.click(board.body(g, j).center, 1.1)
+                    assert g.switch_open and g.can_record
+            else:
+                for j, (name, bit) in enumerate(g.bits.items()):
+                    if not name.startswith("Q") and pattern[j] not in ("-", str(bit)):
+                        if show == "AND" or i in (26, 12, 40, 44):
+                            # Use the live checklist keys both with and without an open diagram.
+                            assert g.numbered_buttons[j] == name
+                            if show:
+                                self.wait(.65)
+                            else:
+                                # Leave the final power pin so its whole rail isn't highlighted during the task.
+                                self.hover((983 + j*76, 532), .65)
+                            self.key((pg.K_1, pg.K_2, pg.K_3)[j])
+                            self.wait(1.7)
+                            assert g.bits[name] == int(pattern[j])
+                        else:
+                            self.click((983 + j*76, 532), 1.5 if show else .45)
+            if i in COVE:
+                # The muted radio can still receive C independently of D4.
+                pin = {15: "IE", 38: "EE", 16: "EJ", 17: "EO"}[i][stage]
+                zoom = (i, stage) in ((15, 0), (16, 1), (17, 1))
+                self.find_nano(pin, zoom=zoom)
+                if zoom:
+                    self.click((828, 694), .45)
+            if i == 12:
+                # Trace the call first. When C blocks the launch, find the green NOT sending zero.
+                chip, rect = launch_cells(g)[stage]
+                self.hover(rect.center, 1.8)
+                assert board.signal_at(g, rect.center) == (chip, "ON"[stage])
+                if stage:
+                    self.click(rect.center, 2)
+                    assert g.view.framed == chip and g.live.levels["N"] == 0
+                    self.click((829, 694), .45)
+            if i == 37:
+                # See which pair won on the actual board.
+                chip, cell = grove_cells(g)[(3, 2, 0)[stage]]
+                self.hover(cell.center, 1.9)
+                assert board.signal_at(g, g.pointer)[0] == chip
+            if i == 14:
+                self.wait(1.5)
+                if stage:
+                    # The sign changes arrows even if both channels send the same value.
+                    chip, cell = grove_cells(g)[0]
+                    self.click(cell.center, 2)
+                    assert g.view.framed == chip and g.live.levels["N"] == 0
+                    self.click((830, 694), .55)
+                    self.hover(grove_cells(g)[3][1].center, .45)
+                    for key in (pg.K_2, pg.K_3, pg.K_3, pg.K_2):
+                        self.key(key)
+                        self.wait(1.75)
+                        assert g.is_lit("L") == bool(g.bits["B"] if g.bits["C"] else g.bits["A"])
+            if i in DUAL_LAMPS:
+                # The signal reading finds the actual driver, the picture finds the lamp.
+                path = lamp_paths(g)[0 if g.is_lit("L1") else 1]
+                self.hover(path.reading.center, 1.6)
+                assert board.signal_at(g, g.pointer) == path.source and board.lamp_at(g) == path.lamp
+                if i == 36 and stage == 1:
+                    self.click(path.reading.center, 1.95)
+                    assert g.view.framed == path.source[0] and path.source[1] == "T"
+                    self.click((830, 694), .55)
+                if i == 35 and stage == 1:
+                    self.click(path.picture.center, 1.95)
+                    assert g.view.framed == path.lamp
+                    self.click((830, 694), .55)
+            if i in INVERTER_PAIRS:
+                self.wait(2.5)
+                if i == 33 and stage == 1:
+                    # N feeds the second AND input. The high request is still on its first input.
+                    gate, cell = relay_cells(g)[1]
+                    self.hover((relay_columns(g.level.modules[gate], cell)[1], cell.centery), 2)
+                    assert board.signal_at(g, g.pointer) == (gate, "P2") and g.live.levels["P2"] == 0
+            if i in (9, 10):
+                self.wait(2.9)
+                gate, cell = relay_cells(g)[stage]
+                self.hover(cell.center, 1.35)
+                assert board.signal_at(g, cell.center)[0] == gate
+                assert (board.lamp_at(g) is not None) == bool(stage)
+            if i in (28, 30) and stage < 2:
+                self.wait(1.85)
+                gate, cell = relay_cells(g)[stage]
+                self.hover(cell.center, 1.4)
+                assert board.signal_at(g, cell.center)[0] == gate
+            if i == 31:
+                # Follow the actual two flips, then find the dock's gate from its readout.
+                self.wait(3.8)
+                gate, cell = relay_cells(g)[stage]
+                self.hover(cell.center, 1.7)
+                assert g.level.modules[board.lamp_at(g)].pins[0] == ("L", "L1")[stage]
+                if stage:
+                    self.click(cell.center, 2.15)
+                    assert g.view.framed == gate
+                    self.click((830, 694), .5)
+            if i in (46, 47, 48):
+                # Compare the present Q0 and lamp with their state after one Tick.
+                self.hover((1178, 289), 1.85)
+                assert board.lamp_at(g) is not None
+            if i == 50 and stage == 1:
+                # Follow the interlock through both gates to the D inputs before Tick.
+                self.wait(4.15)
+            if show:
+                assert g.inspected_gate == inspecting
+                if show == "NOT":
+                    self.hover(g.view.screen(board.point(g.pins["N"])), 1.6)
+                    assert g.inspect_pin == "N" and g.live.levels["N"] == 0
+                else:
+                    self.wait(1.1)
+                self.click((830, 694), .37)
+                assert g.view.crop == board.BOARD
+            if i == 7 and stage == 0:
+                # Compare the green low output with a floating practice gate.
+                self.click((839, 36), 2.45, .55)
+                assert g.mode == "sheet" and g.pin_enabled and g.pin_setting == 1
+                self.key(pg.K_e)
+                self.wait(2.5)
+                assert not g.pin_enabled and g.live.levels["N"] == 0
+                self.click((1067, 476), 1.45, .75)
+                assert g.pin_enabled and g.pin_setting == 1
+                self.key(pg.K_ESCAPE)
+                self.wait(.6)
+                assert g.mode == "play" and g.bits["A"] == 1
+            if i in SINGLE_MEMORY:
+                predicted = g.next_memory["Q0"]
+                if i == 41 and stage == 1:
+                    # The feedback inverter changes D as soon as the old D reaches Q.
+                    self.close_up("D flip-flop")
+                    assert (g.live.levels["D0"], g.bits["Q0"]) == (0, 1)
+                    self.key(pg.K_t)
+                    self.wait(2.6)
+                    assert (g.live.levels["D0"], g.bits["Q0"]) == (1, 0)
+                    self.click((830, 694), .37)
+                    assert g.view.crop == board.BOARD
+                else:
+                    self.find_memory("Q0" if stage else "D0")
+                    assert g.tick_key_target
+                    self.key(pg.K_t)
+                    self.wait(1.8)
+                assert g.bits["Q0"] == predicted and g.is_lit("L") == bool(predicted)
+            elif i == 49 and stage == 1:
+                if self.app.workspace:
+                    self.frame_board(True)
+                    self.point_at(FORECAST.center, .7)
+                    self.key(pg.K_f)
+                    self.wait(1.55)
+                    assert not self.app.workspace.panels and g.level.modules[g.view.framed].pins[0] == "L1"
+                    self.click((830, 694), .45)
+                    self.frame_board(False)
+                # Follow the named satellite in the forecast to its After Tick picture.
+                self.hover(FLIGHT.center, 1.55)
+                assert board.signal_at(g, g.pointer)[1] == "L1"
+                self.hover(lamp_cell(tick_panel(pair_window(g), 1), 2, 0).center, 1.25)
+                lamp = board.lamp_at(g)
+                assert lamp is not None and g.level.modules[lamp].pins[0] == "L1"
+                self.key(pg.K_f)
+                self.wait(1.35)
+                assert g.view.framed == lamp and g.tick_key_target
+                self.frame_board(True)
+                self.key(pg.K_t)
+                self.wait(2.25)
+                self.click((830, 694), .45)
+                assert g.view.crop == board.BOARD
+            elif i == 43 and stage == 1:
+                # Clock a copy of D0 while both real lights still show 01.
+                self.click((844, 36), 2.3)
+                assert g.mode == "sheet" and (g.pin_setting, g.pin_stored) == (0, 1)
+                self.click((501, 465), 1.75)
+                assert g.pin_stored == 0 and g.live.actual == "0110"
+                self.click((368, 465), 1.2)
+                assert g.pin_stored == 1
+                self.click((1100, 63), .65)
+                assert g.mode == "play" and g.stage == stage and g.live.actual == "0110"
+                # Both L1 pictures find the same lamp even while its saved value is zero.
+                after = tick_panel(pair_window(g), 1)
+                self.click(lamp_cell(after, 2, 0).center, 1.45, .9)
+                assert g.level.modules[g.view.framed].pins[0] == "L1" and not g.is_lit("L1")
+                self.key(pg.K_t)
+                self.wait(1.8)
+                assert g.is_lit("L1")
+                self.click((829, 694), .5)
+            elif i == 45 and stage == 1:
+                self.click(CARRY.center, 1.7, .95)
+                assert g.level.modules[g.view.framed].op == "AND" and g.live.levels["P"] == 1
+                self.key(pg.K_t)
+                self.wait(2.25)
+                assert g.memory_value(g.bits) == 2 and g.live.levels["P"] == 0
+                self.click((829, 694), .5)
+            elif i == 44:
+                if stage == 1:
+                    # The next D1 value comes from the previous Q0 and feeds L0's wire.
+                    self.find_memory("D1")
+                    assert g.level.modules[board.lamp_at(g)].pins[0] == "L0"
+                    self.point_at((456, 65), .45)
+                self.frame_board(True)
+                assert g.tick_key_target
+                if stage == 0 and self.app.workspace:
+                    self.window_click(TASKS.center, 1.35)
+                    self.click(HELP_BUTTON.center, 1.4, .5)
+                    visit = g.hint_visit
+                    assert visit and visit.wide and visit.title == "Next task"
+                    self.key(pg.K_p)
+                    self.wait(1.3)
+                    self.window_click(visit.controls[2].center, .14, .6)
+                    assert g.hint_visit is visit and visit.leaving is not None and not g.bits["Q0"]
+                    self.key(pg.K_t)
+                    self.wait(2.15)
+                    assert not g.hint_visit and not g.hints
+                    assert not self.app.workspace.drawer and g.bits["Q0"] and not g.bits["Q1"]
+                    assert g.next_memory == {"Q1": 1, "Q0": 1}
+                else:
+                    self.key(pg.K_t)
+                    self.wait(1.55)
+            elif "Q0" in g.bits:
+                self.click((1141, 532), 1.3)
+            else:
+                self.check(keyboard=i in (26, 12))
+            assert g.stage == stage + 1, (i, g.stage, g.message)
+        if i == 45:
+            # Show the full two-bit wrap before finishing.
+            assert g.memory_value(g.bits) == 3
+            self.key(pg.K_t)
+            self.wait(1.8)
+            assert g.memory_value(g.bits) == 0
+        if i == 20:
+            # Try the same hold as in the challenge preview, this time on the player's own wiring.
+            for key, count in ((pg.K_1, 1), (pg.K_2, 1), (pg.K_2, 2)):
+                self.key(key)
+                self.wait(1.65)
+                assert g.memory_value(g.next_memory) == count
+                self.key(pg.K_t)
+                self.wait(1.85)
+                assert g.memory_value(g.bits) == count
+        for j in range(1, len(g.probes)):
+            if i == 22:
+                # Show why polarity matters, then correct it with the same contacts.
+                self.key(pg.K_m)
+                self.wait(.9)
+                self.click(board.point(g.pins["+"]), 1.1)
+                self.click(board.point(g.pins["M"]), 2.5)
+                assert not g.measured and math.isclose(g.manual_reading[0], 4)
+                self.hover((372, 642), .55)
+                self.key(pg.K_s)
+                self.wait(2.5)
+                assert math.isclose(g.manual_reading[0], -4)
+                self.click(STATION_ROWS[0].center, 2.2, .55)
+                assert g.view.zoom > 1.5 and g.tips[0] == g.pins["M"]
+                self.click((830, 694), .37)
+            elif i == 23:
+                # Find the crest, then try holding it again while comparing both waves.
+                if j == 1:
+                    self.click((1183, 370), 2.25, .5)
+                    assert not g.measured and "Hold crest [Up]" in g.input_message
+                    self.hover((984, 312), .65)
+                    crest = self.video.frames
+                    self.key(pg.K_UP)
+                    self.wait(1.9)
+                    transmitter = self.visible(board.body(g, 0).center)
+                    self.point_at(transmitter, .55)
+                    comparison = self.video.frames - 1
+                    retry = self.video.frames
+                    self.key(pg.K_UP)
+                    self.wait(1.85, cursor=transmitter)
+                    assert g.comparing_wave and (g.probe_index, g.measured) == (1, 1)
+                    assert readout(g.reading, g.now, g.probes[g.probe_index]) == "2.33 V"
+                    assert "Hold trough [Down]" in g.input_message
+                    self.click(SCOPE_LIVE.center, 1.65, .55)
+                    assert g.probe_index == 0 and g.measured == 1
+                    self.resume_board("Crest recorded", "Down")
+                    assert g.measured == 1
+                else:
+                    pos = self.visible((1183, 370))
+                    trough = self.video.frames + round(.65 * FPS)
+                    self.window_click(pos, 1.9, .65)
+                    assert (g.probe_index, g.measured) == (2, 2) and not g.input_message
+                    assert readout(g.reading, g.now, g.probes[g.probe_index]) == "1.00 V"
+                    print(f"Radio mixer frames crest {crest}, comparison {comparison}, retry {retry}, trough {trough}",
+                          flush=True)
+            elif i == 24:
+                # The blue stripe below the board is isolated. Keep red on the tap.
+                self.click((837, 35), .8)
+                self.click(board.point(g.pins["F2"]), .8)
+                self.click(board.RAIL_PADS[TOP_MINUS].center, 1.8, 1.1)
+                assert not g.measured and math.isclose(g.manual_reading[0], 2.5)
+                # Lift the black handle on the board. Its old reading stays until it lands.
+                black = next(base for i, _, base in board.probe_badges(g) if i == 1)
+                self.hover(black, 1.15)
+                self.click(black, .9)
+                assert g.moving_tip == 1 and math.isclose(g.manual_reading[0], 2.5)
+                pair = tuple(g.tips)
+                self.key(pg.K_s)
+                self.wait(1.65)
+                assert g.probe_pause[0] == "Swap" and tuple(g.tips) == pair and g.moving_tip == 1
+                self.hand_meter_practice()
+                self.click(board.RAIL_PADS[LOWER_MINUS].center, 2.6, 1.3)
+                assert g.manual_reading is None and g.open_tips == (1,) and not g.measured
+                self.key(pg.K_TAB)
+                self.wait(1.2)
+                assert g.moving_tip == 1
+                self.click((987, 332), 1.45, .6)
+                self.click(g.view.screen(board.point(g.pins["F1"])), 2.4, .95)
+                assert math.isclose(g.manual_reading[0], 0, abs_tol=1e-9)
+                self.click((830, 694), .65)
+            else:
+                if i == 25:
+                    self.close_up("Op-amp")
+                    self.click((830, 694), .5)
+                self.key(pg.K_v)
+                self.wait(2.3)
+            assert g.measured == j
+        assert g.ready, (i, g.message)
+        self.frame_board(True)
+        if i == 3:
+            self.compare_shorter_wire()
+        else:
+            self.check()
+        assert g.mode == "win" and g.best[i] == (3 if i else 0), (i, g.mode, g.message)
+        self.wait(2.35)
+        if i == 6:
+            # Take the optional route using the same highlighted key a player sees.
+            self.click(RESULT_KEYS[pg.K_DOWN].center, 1.25)
+            self.click(RESULT_KEYS[pg.K_RETURN].center, .45)
+            assert g.entry and g.entry.label == "Pier lab 1"
+        elif i == PIER_LABS[-1]:
+            # Follow the victory shortcut back to the story after all five bonus labs.
+            self.wait(1.25)
+            self.key(pg.K_RETURN)
+            self.wait(.45)
+            assert g.entry and g.entry.label == "Level 7"
+        else:
+            self.click((751, 619))
+
+    def dismiss(self):
+        if self.g.hint_visit:
+            self.wait(1.9)
+            self.key(pg.K_ESCAPE)
+            self.wait(.8)
+
+    def filter_output(self, s):
+        """Compare the input with the filter output using a single grounded probe."""
+        self.click(BUTTONS["freeze"], 1.2)
+        assert s.filter_input and math.isclose(2 * s.read().amplitude, 4)
+        self.click(LOG_OR_NEXT, 2.65)
+        assert s.frozen and not s.logged and "input before" in s.message
+        self.key(pg.K_SPACE)
+        self.wait(1.8)
+        self.key(pg.K_TAB)
+        self.wait(.85)
+        assert s.moving == "red"
+        self.click(board.point(pad("B")), 2.05)
+        assert s.matches("B-") and s.hints == 0
+
+    def correct_resistance(self, s, target, value):
+        """Compare a direct jumper or a plausible wrong resistor with the requested path."""
+        self.click(board.point(pad("A")), 1.85)
+        assert math.isclose(s.read().value, 0 if s.number == 8 else value) and not s.matches(s.task.pair)
+        self.click(LOG_OR_NEXT, 2.8)
+        assert not s.logged and "Move black" in s.message
+        self.key(pg.K_TAB)
+        self.wait(.85)
+        assert s.moving == "black"
+        self.click(board.point(pad(target)), .9)
+        assert s.matches(s.task.pair) and not s.hints
+
+    def compare_traces(self, s):
+        """Keep the first observation visible while measuring the second one."""
+        bay = self.g.bay
+        pair = comparison(s, s.read())
+        assert bay.show_reference and pair and not s.hints
+        self.wait(1.8)
+        if s.number == 20:
+            assert pair.limits and pair.saved.frequency == 100 and s.frequency == 2000
+            return
+        if s.number == 19:
+            self.click(REFERENCE.center, 1.4)
+            assert not bay.show_reference
+            self.key(pg.K_r)
+            self.wait(1.5)
+            assert bay.show_reference
+        self.key(pg.K_SPACE)
+        self.wait(.8)
+        assert s.frozen
+        for key, mark in zip((pg.K_UP, pg.K_DOWN), scope_marks(s.read(), s.scale), strict=True):
+            self.key(key)
+            self.wait(1.9)
+            assert bay.scope_cursor == mark.pos
+
+    def first_wave_control(self, token):
+        """Read the big-board cue, then open the instrument to use its control."""
+        workspace, bay = self.app.workspace, self.g.bay
+        s = bay.session
+        choosing_scope = token == "scope"
+        if choosing_scope:
+            self.window_click(BIG_BENCH.center, .7)
+        instrument = "Meter" if choosing_scope else "Scope"
+        assert not workspace.panels and not s.frozen
+        assert bay.compact_bench_note[0].startswith(f"Open {instrument} [F2]")
+        pair = s.red, s.black
+        first = self.video.frames
+        self.wait(1.5)
+        print(f"First wave {instrument} prompt frames {first}-{self.video.frames - 1}", flush=True)
+        self.window_click(INSTRUMENT.center, .65)
+        assert workspace.panels
+        self.click(BUTTONS[token], 1.1)
+        assert s.mode == "Scope" and (s.red, s.black) == pair
+        assert s.frozen == (token == "freeze")
+        if choosing_scope:
+            self.window_click(BIG_BENCH.center, .7)
+            assert not workspace.panels
+
+    def read_bench(self, number, steps, unit, value, *wave):
+        """Take a real reading, including polarity recovery and an early freeze."""
+        s = self.g.bay.session
+        shortcuts = {
+            1: {"+": pg.K_KP_PLUS, "-": pg.K_MINUS},
+            2: {"swap": pg.K_s},
+            6: {"power": pg.K_p, "Ω": pg.K_2},
+            16: {"scope": pg.K_4, "A": pg.K_a, "-": pg.K_MINUS, "freeze": pg.K_SPACE},
+        }.get(number, {})
+        for token in steps.split():
+            self.dismiss()
+            if number == 19 and s.index:
+                if token == "B":
+                    self.click(LOG_OR_NEXT, 2.1)
+                    assert not s.logged and "already recorded" in s.message
+                    self.key(pg.K_TAB)
+                    self.wait(.8)
+                    assert s.moving == "red"
+                    self.click(board.point(pad("B")), .65)
+                else:
+                    assert token == "-" and s.matches("B-")
+                continue
+            if s.task.scale and token == "freeze":
+                self.wait(1.3)
+                if number == 20 and not s.index:
+                    self.filter_output(s)
+            if number == 12 and token == "power" and s.current_step() == "power":
+                self.click(BUTTONS["swap"], 1.2)
+                self.click(BUTTONS["power"], 1.2)
+                assert math.isclose(s.read().value, -value)
+                self.click(LOG_OR_NEXT, 2.4)
+                assert not s.logged and s.powered and "Swap tips" in s.message
+                self.key(pg.K_p)
+                self.wait(1.55)
+                self.key(pg.K_s)
+                self.wait(1.25)
+                assert not s.powered and s.current_step() == "power"
+            if number == 16 and self.app.workspace and token in ("scope", "freeze"):
+                self.first_wave_control(token)
+            elif token in shortcuts:
+                self.key(shortcuts[token])
+                self.wait(1.1)
+            elif number == 2 and token in ("A", "B"):
+                # Preview the socket with a pad key, then place just that probe.
+                target = bench_keys.pad_keys(s.rig.points)[ord(token.lower())].center
+                self.hover(target, .82)
+                tip = s.next_tip
+                assert self.g.bay.motion.landing == (tip, pad(token))
+                self.click(target, .91)
+                assert getattr(s, tip) == pad(token)
+            elif number == 3 and token == "e16":
+                # Follow B down its copper strip. Compare one unused strip
+                # beside it, then place the actual red probe on the free hole.
+                self.frame_board(True)
+                self.hover(board.point(pad("B")), .65)
+                self.key(pg.K_w)
+                self.wait(.9)
+                for _ in range(3):
+                    self.key(pg.K_DOWN)
+                    self.wait(.37)
+                self.key(pg.K_LEFT)
+                self.wait(1.1)
+                assert "unused" in self.g.bay.bench_note[0] and not s.red
+                self.key(pg.K_RIGHT)
+                self.wait(1.2)
+                assert board.point(self.g.bay.aim.target) == BUTTONS["e16"]
+                if self.app.workspace:
+                    w = self.app.workspace
+                    assert w.lens.bounds
+                    self.key(pg.K_F4)
+                    self.wait(1.32)
+                    assert w.drawer == "help" and not s.red
+                    self.window_click(w.lab_help.resume.center, 1.05, .42)
+                    assert w.lens.bounds and board.point(self.g.bay.aim.target) == BUTTONS["e16"]
+                    assert not s.hints and not s.red
+                self.key(pg.K_RETURN)
+                self.wait(.7)
+                assert board.point(s.red) == BUTTONS["e16"] and not s.black
+            elif number == 3 and token == "C":
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_TAB, mod=pg.KMOD_SHIFT))
+                self.wait(1.25)
+                assert self.g.bay.aim.target == pad("C") and not s.black
+                self.key(pg.K_RETURN)
+                self.wait(1.1)
+                self.frame_board(False)
+                assert s.black == pad("C") and not self.g.bay.aim.target
+            elif number == 17 and token == "scale":
+                # Show why the frozen time base points to Resume, then fit a cycle.
+                self.click(BUTTONS["freeze"], 1.5)
+                assert s.frozen and not scope_marks(s.read(), s.scale)
+                held = s.settings()
+                self.key(pg.K_RIGHT)
+                self.wait(1.9)
+                assert s.blocked_edit and s.settings() == held
+                self.key(pg.K_SPACE)
+                self.wait(1.05)
+                self.click(bench_keys.SCALE[pg.K_RIGHT].center, 1.35)
+                assert s.scale == s.task.scale
+            elif number == 5 and token == "-":
+                # The label is another contact on the same return rail.
+                self.click(board.RAIL_PADS[pad("-")[3]].center, .75, .65)
+            elif number == 4 and s.index:
+                # Keep the first drop in the notebook. Reverse only the second pair.
+                contact = {"B": "C", "C": "B"}[token]
+                self.click(board.point(pad(contact)), .85)
+            elif number == 20 and token == "B":
+                # Start on the generator side and follow the correction at the first hold.
+                self.click(board.point(pad("A")), .75)
+            elif number == 6 and token in ("A", "B"):
+                if token == "B":
+                    self.click((377, 306), 1.9)
+                    assert not s.red and "insulated" in s.message
+                self.click((436 if token == "B" else 300, 306), .7, .6)
+            elif (number == 8 and token == "E") or (number == 9 and not s.index and token == "C"):
+                self.correct_resistance(s, token, value)
+            elif number == 12 and token == "A":
+                self.click(board.point(hole(0, 5, 4)), 1.45)
+                assert not s.powered and not s.checked_pair and "Open loop" in s.current_error()
+                self.resume_board("Black E6", "Open loop")
+                self.click(BUTTONS["move_black"], .85)
+                self.click(board.point(pad("A")), 1.3)
+                assert not s.hints and not s.powered and s.current_step() == "power"
+            elif number == 14 and token == "D":
+                # With power off, catch the pair across the rails and keep the valid red tip.
+                self.click(board.point(pad("B")), 2.2)
+                assert not s.powered and "Short risk" in s.current_error()
+                self.click(LOG_OR_NEXT, 2.4)
+                assert not s.logged and s.current_step() == "black"
+                self.key(pg.K_TAB)
+                self.wait(.85)
+                assert s.moving == "black"
+                self.click(board.point(pad("D")), 1.65)
+                assert s.current_step() == "power" and not s.hints
+            else:
+                delay = .43
+                if unit == "mA" and token != "power":
+                    delay = 1.35 if token == s.rig.gap[1] else .87
+                self.click(BUTTONS[token] if token in BUTTONS else board.point(pad(token)), delay)
+            if s.task.scale and token in ("-", "generator"):
+                self.wait(1.4)
+                if number == 20 and token == "generator":
+                    # The previous scale fits twenty cycles. Read both voltages, then zoom in.
+                    self.key(pg.K_SPACE)
+                    self.wait(2.8)
+                    assert s.frozen and not scope_marks(s.read(), s.scale) and "grid shows 10 ms" in s.guidance()
+                    self.key(pg.K_SPACE)
+                    self.wait(1.1)
+        if number == 4 and s.index:
+            assert math.isclose(s.read().value, -value)
+            self.wait(1.25)
+            self.click(LOG_OR_NEXT, 2.15)
+            assert not s.logged and "reversed" in s.message
+            self.click(BUTTONS["move_black"], 1.1)
+            assert s.moving == "black" and math.isclose(s.read().value, -value)
+            self.resume_board("Live   -3.75 V", "Swap tips")
+            assert not s.moving and s.checked_pair and s.history == ["1.25 V"] and s.matches("CB")
+            self.key(pg.K_s)
+            self.wait(2.35)
+            assert not s.hints
+        if number == 1 and self.app.workspace:
+            self.wait(.8)
+            self.key(pg.K_TAB)
+            self.wait(.75)
+            assert s.moving == "red"
+            self.key(pg.K_F1)
+            self.wait(1.85)
+            assert self.g.bay.screen == "guide" and s.moving == "red"
+            for key, mode in ((pg.K_RIGHT, "Ω"), (pg.K_LEFT, "V")):
+                self.window_click(bench_keys.GUIDE[key].center, .78)
+                assert self.g.bay.guide_mode == mode
+            self.window_click(bench_keys.GUIDE[pg.K_RETURN].center, .24)
+            self.wait(1.87)
+            assert self.g.hint_visit.illustration.mode == "V"
+            self.window_click(END_DEMO.center, 1.03)
+            assert not self.g.hint_visit and self.g.bay.screen == "guide"
+            self.window_click(bench_keys.GUIDE[pg.K_ESCAPE].center, .88)
+            assert not self.app.workspace.panels and s.matches("+-")
+            self.hover(board.point(pad("A")), 1.3)
+            assert self.g.bay.motion.landing == ("red", pad("A")) and s.read().value == 5
+            positive = self.visible(board.point(pad("+")))
+            self.window_click(BENCH_HELP.center, 1.2)
+            self.click(BENCH_HINT.center, .92, .55)
+            assert self.g.hint_visit.wide and not s.hints and s.matches("+-")
+            visit = self.g.hint_visit
+            self.window_click(visit.controls[2].center, .12, .75)
+            assert visit.leaving is not None and s.moving == "red"
+            self.window_click(positive, 1.18, .12)
+            assert not self.g.hint_visit and not s.hints
+            assert not s.moving and s.matches("+-")
+            self.window_click(INSTRUMENT.center, 1)
+            assert self.app.workspace.panels
+        reading = s.read()
+        assert not reading.error and reading.unit == unit and math.isclose(reading.value, value)
+        if wave:
+            assert math.isclose(reading.amplitude, wave[0]) and reading.frequency == wave[1]
+            if s.index:
+                self.compare_traces(s)
+        if number == 16:
+            high, low = scope_marks(reading, s.scale)
+            self.wait(1.4)
+            self.click(PEAK_BUTTONS[0].center, 1.75, .55)
+            assert self.g.bay.scope_cursor == high.pos and not s.logged
+            self.click(MARK_TIME.center, 1.25, .45)
+            self.click(PEAK_BUTTONS[1].center, 1.1, .5)
+            # Point at the gap in Bench notes without losing the second sample.
+            self.hover((701, 697), 1.5)
+            assert (self.g.bay.scope_anchor, self.g.bay.scope_cursor) == (high, low.pos)
+            assert math.isclose(low.ms - high.ms, .5)
+            self.key(pg.K_m)
+            assert self.g.bay.scope_anchor is None
+        self.wait({"mA": 3, "Ω": 2.3}.get(unit, .8))
+        self.dismiss()
+        if number == 1 and self.app.workspace:
+            self.window_click(BIG_BENCH.center, .8)
+        self.click(LOG_OR_NEXT, .65)
+        assert s.logged
+        if number == 1 and self.app.workspace:
+            assert self.g.hint_visit.wide
+        self.dismiss()
+        self.click(LOG_OR_NEXT, .4)
+
+    def compare_bench(self, number):
+        """Use the actual saved probes for a second look before answering."""
+        bay = self.g.bay
+        saved = bay.session.settings(), bay.session.history.copy(), bay.hints
+        wrong_choices = {5: 1, 10: 2, 15: 0}
+        if number in wrong_choices:
+            self.key(pg.K_1 + wrong_choices[number])
+            self.wait(.4)
+            self.dismiss()
+            assert bay.screen == "question" and bay.last_choice == wrong_choices[number]
+            self.wait(2.3)
+        self.click((460, 268), 2.15)
+        assert bay.displayed.index == 0
+        if number == 20:
+            self.key(pg.K_UP)
+            self.wait(2.15)
+            assert bay.scope_cursor and bay.displayed.frequency == 100
+        show_turn = self.app.transition is not None and number in (5, 20)
+        self.click(bench_keys.REVIEW[pg.K_RIGHT].center, .13 if show_turn else 1.9)
+        if show_turn:
+            turn = self.app.transition
+            assert turn.area == self.app.workspace.board_frame() and turn.direction == 1
+            if number == 5:
+                for key, index, direction in ((pg.K_LEFT, 0, -1), (pg.K_RIGHT, 1, 1)):
+                    self.key(key)
+                    self.wait(.13)
+                    assert bay.displayed.index == index
+                    assert (turn.area, turn.direction) == (self.app.workspace.board_frame(), direction)
+            self.wait(1.77)
+        assert bay.displayed is bay.session and bay.displayed.index == 1
+        if number == 20:
+            self.key(pg.K_UP)
+            self.wait(2.15)
+            assert bay.scope_cursor and bay.displayed.frequency == 2000
+        self.key(pg.K_RETURN)
+        self.wait(1.8)
+        assert bay.screen == "question"
+        if number in wrong_choices:
+            assert bay.last_choice == wrong_choices[number] and bay.session.message == bay.session.lab.question.clue
+        assert (bay.session.settings(), bay.session.history, bay.hints) == saved
+
+    def meter_lesson(self):
+        """Try each guide's last example and check the real probes stay put."""
+        visit = self.g.hint_visit
+        real = self.g.bay.session
+        initial = real.settings(), real.history.copy(), real.hints
+        for page in range(len(visit.lines)):
+            assert self.g.hint_visit is visit and visit.page == page
+            self.wait(5.3)
+            if page + 1 == len(visit.lines):
+                demo = visit.illustration
+                example = demo.example
+                assert example is not real and example.mode == real.task.mode
+                if demo.mode == "V":
+                    assert example.read().value == -5
+                    self.key(pg.K_s)
+                    self.wait(2.25)
+                    assert example.read().value == 5
+                elif demo.mode == "Ω":
+                    assert example.read().error.startswith("OL")
+                    self.key(pg.K_b)
+                    self.wait(2.25)
+                    assert math.isclose(example.read().value, 1000)
+                elif demo.mode == "mA":
+                    assert math.isclose(example.read().value, -5)
+                    for key, step in ((pg.K_p, "swap"), (pg.K_s, "power"), (pg.K_p, "log")):
+                        self.key(key)
+                        self.wait(1.65)
+                        assert example.current_step() == step
+                    assert math.isclose(example.read().value, 5)
+                else:
+                    for key, ring in zip((pg.K_UP, pg.K_DOWN), scope_marks(example.read(), example.scale), strict=True):
+                        self.key(key)
+                        self.wait(1.55)
+                        assert demo.cursor == ring.pos
+            self.key(pg.K_RETURN)
+        self.wait(.8)
+        assert not self.g.hint_visit
+        assert (real.settings(), real.history, real.hints) == initial
+
+    def labs(self):
+        self.click((816, 35))
+        self.enter()
+        assert self.g.world == 3
+        self.wait(1)
+        self.stop(1)
+        bay = self.g.bay
+        for number, runs in enumerate(LAB_RUNS, 1):
+            self.video.mark(f"Meter Bay {number} • {LABS[number-1].title}")
+            self.enter()
+            assert bay.screen == "bench" and bay.number == number
+            if number in (1, 6, 11, 16):
+                self.meter_lesson()
+            else:
+                self.dismiss()
+            self.wait(.9)
+            if number == 1:
+                self.hover((420, 36), .35)
+                if self.app.workspace:
+                    self.window_click(BIG_BENCH.center, .9)
+                    assert not self.app.workspace.panels
+            for reading in runs:
+                self.read_bench(number, *reading)
+            if number in ANSWERS:
+                self.wait(1.7)
+                if number in (5, 10, 15, 20):
+                    self.compare_bench(number)
+                self.click((336 + 304 * ANSWERS[number], 420))
+            assert bay.screen == "win" and bay.best[number] == 3
+            self.wait(2.2)
+            if number == 3:
+                self.click(RESULT_KEYS[pg.K_LEFT].center, .95)
+                self.key(pg.K_RIGHT)
+                self.wait(.95)
+                self.click(RESULT_KEYS[pg.K_RETURN].center, .45)
+                assert self.g.entry and self.g.entry.label == "Lab 4"
+            else:
+                self.click((790, 618))
+        assert self.g.mode == "map" and sum(bay.best.values()) == 60
+        self.wait(1.4)
+
+    def score_book(self):
+        """Check another route, then return to the launch without replaying it."""
+        self.click(COUNTER.center, 2.2, .4)
+        book = self.g.star_book
+        assert book and book.cleared == [len(STORY) - 1, len(PIER_LABS), len(LABS)]
+        self.click(BOOK_NEXT.center, .13, .4)
+        assert (book.page, self.app.transition.area, self.app.transition.direction) == (1, BOOK_ROWS, 1)
+        self.wait(.83)
+        self.click(BOOK_PREV.center, .13, .4)
+        assert (book.page, self.app.transition.area, self.app.transition.direction) == (0, BOOK_ROWS, -1)
+        self.wait(.85)
+        self.key(pg.K_END)
+        self.wait(1.45)
+        self.click(TABS[2].center, 1.65, .45)
+        assert book.route == 2 and book.index == 0
+        self.click(TABS[0].center, 1.5, .4)
+        assert book.route == 0 and book.stops[book.index] == STORY[-1]
+        self.click(BOOK_KEYS[pg.K_RETURN][0].center, 2.7, .45)
+        assert self.g.entry.verb == "Replay" and self.g.entry.title == ALL_LEVELS[STORY[-1]].title
+        self.click(CANCEL.center, 1.2, .5)
+        assert self.g.entry is None and self.g.star_book is book and book.stops[book.index] == STORY[-1]
+        self.key(pg.K_ESCAPE)
+        self.wait(3)
+
+    def run(self):
+        self.app.attach_window()
+        self.intro()
+        self.first_stop()
+        for i in STORY:
+            self.solve(i)
+            if i == 6:
+                for lab in PIER_LABS:
+                    self.solve(lab)
+        self.video.mark("Homecoming")
+        self.story(True)
+        assert self.g.mode == "map"
+        assert sum(progress(self.g.path).values()) == TOTAL_STARS
+        self.wait(2)
+        self.labs()
+        self.video.mark("All challenges complete")
+        self.click((910, 34))
+        self.enter()
+        self.wait(1.8)
+        self.score_book()
+        assert self.g.mode == "map" and not self.g.star_book
+        assert self.g.world == 4
+        assert self.g.next_destination() is None and self.g.next_star() is None
+        assert sum(score for _, _, score in self.g.star_totals()) == TOTAL_STARS + self.g.bay.total
+        print(f"Verified {len(STORY)-1} levels, tutorial, {len(PIER_LABS)} Pier Labs and {len(LABS)} Meter Bay labs.")
+        print(f"Scored {TOTAL_STARS + 60} stars in {self.video.frames / FPS:.1f} seconds of play.")
+        self.video.finish()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--video", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(dir=args.video.parent if args.video else None) as temp:
+        run = Run(Path(temp), args.video)
+        try:
+            run.run()
+        finally:
+            proc = run.video.encoder
+            if proc and proc.poll() is None:
+                proc.stdin.close()
+                proc.wait()
+            pg.quit()
+
+
+if __name__ == "__main__":
+    main()

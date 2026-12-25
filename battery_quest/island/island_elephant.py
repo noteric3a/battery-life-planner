@@ -5,6 +5,7 @@ from math import pi, sin
 
 import pygame as pg
 
+from battery_quest.island.island_art import place_guide
 from battery_quest.paths import ASSETS
 
 NAME = "Strawberry Elephant"
@@ -72,17 +73,14 @@ def hint_pose(t, distance, walking, right, talking):
     return sprite(pose, 144, right), lift
 
 
-def point_at(c, target, t, pointer):
+def point_at(c, target, t, pointer, *, clearance=None):
     """Line up the trunk tip with the marked pin and step aside for the mouse."""
-    x, y = target
-    right = x > 470
+    right = target[0] > 470
     image = sprite(POINT, 146, right)
-    gap = 27 if c.reduced_motion else 27 + round(3 * sin(6 * t))
+    sway = 0 if c.reduced_motion else round(3 * sin(6 * t))
     # The tip in the pointing frame is just above the elephant's eye line.
-    left = x - gap - image.get_width() if right else x + gap
-    rect = image.get_rect(topleft=(left, y - round(image.get_height() * 0.42)))
-    if not rect.collidepoint(pointer):
-        c.screen.blit(image, rect)
+    place_guide(c, target, pointer, image, right, 27, image.get_height() * .42,
+                clearance=clearance, sway=sway)
 
 
 def celebrate(c, lift):

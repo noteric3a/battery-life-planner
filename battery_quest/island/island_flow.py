@@ -2,6 +2,7 @@
 
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from functools import lru_cache
 from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise
 
@@ -211,11 +212,20 @@ def _paths(circuit, levels, lit, time, supplies, dc):
             yield from walk(node, frozenset(), (source,), 5.0)
 
 
-def trace(circuit, live=None, *, time=0.0):
-    """Follow the current input row from each driver through complete conducting paths."""
-    flow = Flow()
-    if circuit.short:
-        return flow
+def lamp_routes(circuit):
+    """Read the conducting components in order on a passive lamp board."""
+    if circuit.short or circuit.bare_leds or not circuit.lit:
+        return ()
+    parts = {pin: part for part in circuit.parts for pin in part.pins}
+    return tuple(
+        tuple(parts[pin] for pin in path[1:-1:2])
+        for path in _paths(circuit, {"+": 1, "-": 0}, circuit.lit, 0, None, None)
+        if path[0] == "+" and path[-1] == "-"
+    )
+
+
+def _connections(circuit):
+    """Map actual jumper ends and closed switches in both directions."""
     links = defaultdict(list)
     for wire in circuit.wires:
         a, b = wire
@@ -225,6 +235,86 @@ def trace(circuit, live=None, *, time=0.0):
         left, right = strip(circuit.pins[a]), strip(circuit.pins[b])
         links[left].append((right, None, (a, b)))
         links[right].append((left, None, (b, a)))
+    return links
+
+
+@dataclass(frozen=True)
+class SignalChain:
+    """Live board timing, independent of the current traced during a check."""
+
+    layers: dict  # output -> zero-based step, for connected groups of gates
+    wires: dict  # jumper -> (driving pin, starting hole, hop, hops on the longest branch)
+    steps: int
+
+
+@lru_cache(maxsize=4)
+def signal_chain(circuit):
+    """Order resolved gates by signal dependency. A stored Q starts a fresh chain."""
+    if not circuit.rows or not circuit.blocks:
+        return SignalChain({}, {}, 1)
+    known = circuit.rows[0].levels
+    gates = {m.pins[-1]: m for m in circuit.blocks
+             if m.pins[-1] in known and m not in circuit.gate_supply_faults}
+    parents = {}
+    receivers = defaultdict(list)
+    for output, m in gates.items():
+        parents[output] = set()
+        inputs = m.pins[2:-1] if m.is_controller else m.pins[:-1]
+        if m.enable:
+            inputs = (*inputs, m.enable)
+        for pin in inputs:
+            driver = circuit.signal_source(circuit.nodes[pin])
+            if driver in gates:
+                parents[output].add(driver)
+                receivers[driver].append(pin)
+    # A new bit can reach D at any time. It may leave Q only at the next Tick.
+    for m in circuit.parts:
+        if m.label == "D flip-flop":
+            pin = m.pins[0]
+            driver = circuit.signal_source(circuit.nodes[pin])
+            if driver in gates:
+                receivers[driver].append(pin)
+
+    try:
+        order = tuple(TopologicalSorter(parents).static_order())
+    except CycleError:
+        # An unfinished feedback loop has no meaningful direction of travel.
+        return SignalChain({}, {}, 1)
+    layers = {}
+    for output in order:
+        if parents[output] or output in receivers:
+            layers[output] = max((layers[p] + 1 for p in parents[output]), default=0)
+    if not layers:
+        return SignalChain({}, {}, 1)
+
+    links = _connections(circuit)
+    wires = {}
+    for driver, pins in receivers.items():
+        branches = {}
+        for pin in pins:
+            start = driver
+            hop = 0
+            path = circuit.resistive_inputs.get(circuit.nodes[pin])
+            # An input resistor carries the signal across two separate nets.
+            crossings = path.resistors if path else ()
+            for end, onward in (*crossings, (pin, None)):
+                for kind, wire, here in _legs(links, circuit.pins, start, end):
+                    if kind == "wire":
+                        branches.setdefault(wire, (here, hop))
+                        hop += 1
+                start = onward
+        span = max((hop + 1 for _, hop in branches.values()), default=0)
+        for wire, (here, hop) in branches.items():
+            wires[wire] = driver, here, hop, span
+    return SignalChain(layers, wires, max(layers.values()) + 1)
+
+
+def trace(circuit, live=None, *, time=0.0):
+    """Follow the current input row from each driver through complete conducting paths."""
+    flow = Flow()
+    if circuit.short:
+        return flow
+    links = _connections(circuit)
 
     def record(leg, stage, output=False):
         """Store the time and color for one physical segment or component crossing."""
@@ -253,7 +343,7 @@ def trace(circuit, live=None, *, time=0.0):
     levels = reading.levels if circuit.rows else {"+": 1, "-": 0}
     ready = dict.fromkeys(("+", "-", *(p for p in circuit.lesson.inputs.split() if p in levels)), 0)
     for part in circuit.parts:
-        if not part.power or part.ground or part in circuit.unpowered_buttons:
+        if not part.is_button or part in circuit.unpowered_buttons:
             continue
         # Only a pressed button passes the rail's high signal to its output.
         high = [p for p in part.pins if levels.get(p) == 1]
@@ -285,6 +375,8 @@ def trace(circuit, live=None, *, time=0.0):
     for _ in circuit.blocks:
         for part in circuit.blocks:
             *inputs, output = part.pins
+            if part.enable:
+                inputs.append(part.enable)
             if output in ready or output not in levels or part in circuit.gate_supply_faults:
                 continue
             if any(circuit.signal_source(circuit.nodes[p]) not in ready for p in inputs):

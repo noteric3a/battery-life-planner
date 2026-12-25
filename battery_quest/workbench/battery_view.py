@@ -4,6 +4,7 @@ import webbrowser
 
 import pygame as pg
 
+from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, LINE, MINT, MUTED, PANEL, TILE, WHITE, font, info_button
 from battery_quest.common.wiring import BATTERIES
 from battery_quest.planner.battery_packs import assess, pack_name, packs_for
@@ -11,6 +12,45 @@ from battery_quest.planner.charts import runtime_text
 from calculations import nominal_energy_wh, watts_to_milliwatts
 
 PACK_ACTION = pg.Rect(47, 636, 240, 37)
+PACK_BACK = pg.Rect(1060, 114, 185, 39)
+
+
+def pack_card(index, count):
+    stride = min(63, 393 // count)
+    return pg.Rect(47, 235 + index * stride, 240, stride - 5)
+
+
+def battery_key(app, key):
+    """Browse without editing the circuit. Only the explicit action applies a pack."""
+    c = app.canvas
+    packs = packs_for(app.supply)
+    names = list(packs)
+    selected = names.index(app.pack_key)
+    if key == pg.K_ESCAPE:
+        if app.lesson:
+            app.lesson.dismiss()
+        else:
+            c.press(PACK_BACK.center)
+            app.leave_batteries()
+    elif key in (pg.K_UP, pg.K_DOWN, pg.K_HOME, pg.K_END):
+        index = {pg.K_UP: selected - 1, pg.K_DOWN: selected + 1, pg.K_HOME: 0, pg.K_END: -1}[key]
+        index %= len(names)
+        c.press(pack_card(index, len(names)).center)
+        app.graph_pointer = None
+        app.preview_pack(names[index])
+    elif key in (pg.K_RETURN, pg.K_KP_ENTER):
+        if app.lesson and app.lesson.step == 0:
+            c.press(pack_card(selected, len(names)).center)
+            app.preview_pack(app.pack_key)
+        elif app.lesson:
+            c.press(PACK_ACTION.center)
+            app.lesson.start()
+        elif app.pack_key != pack_name(app.supply):
+            c.press(PACK_ACTION.center)
+            app.choose_pack(app.pack_key, packs[app.pack_key])
+        else:
+            c.press(PACK_BACK.center)
+            app.leave_batteries()
 
 
 def recommendation_text(results):
@@ -115,40 +155,47 @@ def draw_batteries(app):
     results = app.chart.results if app.chart else app.preview_results
     if not app.lesson:
         c.text("Battery overview", 32, 124, 21, WHITE, True)
-        c.button(
-            (1060, 114, 185, 36), "<  Runtime graph" if app.chart else "<  Sandbox", app.leave_batteries
-        )
+        c.text("Up / Down   Preview      Enter   Confirm      Esc   Back", 458, 124, 16, MUTED)
+        c.button(PACK_BACK, "Runtime graph" if app.chart else "Sandbox", app.leave_batteries, picture="back")
     c.box((32, 176, 270, 512), PANEL, LINE)
     c.text("Pack library", 48, 198, 13, MINT, True)
-    stride = min(63, 393 // len(packs))
+    index = list(packs).index(name)
+    selected = pack_card(index, len(packs))
+    focus = round(c.menu.slide(c, "battery focus", selected.centery))
+    for n in range(5):
+        c.box((35, focus - 7 + n * 3, 10 - 3 * abs(n - 2), 3), GOLD)
     for i, (key, item) in enumerate(packs.items()):
         color = MINT if key == name else TILE
-        fg = INK if key == name else WHITE
-        card = pg.Rect(47, 235 + i * stride, 240, stride - 5)
-        c.box(card, color, LINE)
+        fg = board_buttons.NAVY if key == name else WHITE
+        card = pack_card(i, len(packs))
+        board_buttons.draw(c, card, "", color, fg)
+        face = c.button_face(card)
         label = f"{key} · {item['capacity_mah']:g} mAh"
-        size = 14 if font(15).size(label)[0] > 220 else 15
-        c.text(label, card.x + 10, card.y + 7, size, fg, width=220)
+        size = 14 if font(15).size(label)[0] > 224 else 15
+        c.text(label, face.x + 8, face.y + 6, size, fg, width=224)
         status = "View pack specifications"
         if results:
             fit = assess(item, results[0])
             status = f"{fit.status}  ·  {runtime_text(fit.hours)}"
-        c.text(status, card.x + 10, card.y + 33, 12, fg, width=220)
+        c.text(status, face.x + 8, face.bottom - 26, 14, fg, width=224)
         c.targets.append((card, lambda k=key: app.preview_pack(k)))
     if app.lesson:
         app.lesson.draw_pack_action()
     elif name == pack_name(app.supply):
-        c.text("Your selected battery", 49, 648, 15, MINT)
+        c.button(PACK_ACTION, "Keep battery [Enter]", app.leave_batteries, picture="log")
     else:
-        label = "Test with this pack" if app.chart else "Use this battery"
-        c.button(PACK_ACTION, label, lambda: app.choose_pack(name, pack), MINT, INK)
+        label = "Test pack [Enter]" if app.chart else "Use battery [Enter]"
+        c.button(PACK_ACTION, label, lambda: app.choose_pack(name, pack), MINT, INK, picture="bolt")
     c.box((318, 176, 395, 512), PANEL, LINE)
-    c.text(name, 340, 199, 16, WHITE, True, width=350)
+    c.text(name, 340, 199, 16, WHITE, True, width=268)
+    current = name == pack_name(app.supply)
+    c.text("In use" if current else "Preview", 620, 198, 16, MINT if current else GOLD)
     caption = "Protected Li-polymer pouch" if "source" in pack else "User-defined battery"
     if "cells" in pack:
         caption = f"{pack['model']}  ·  {pack['description']}"
     c.text(caption, 340, 232, 16, MUTED)
-    draw_pack(c, (333, 258, 360, 266), pack, name)
+    lift = min(8, abs(focus - selected.centery) // 4)
+    draw_pack(c, (333, 258 - lift, 360, 266), pack, name)
     energy_wh = nominal_energy_wh(pack["capacity_mah"], pack["battery_v"])
     c.text(
         f"{pack['battery_v']:g} V nominal    ·    {energy_wh:g} Wh",
@@ -175,8 +222,22 @@ def draw_batteries(app):
     info_button(c, (1220, 293), app.dialogs.battery_help)
     case = results[0]
     fit = assess(pack, case)
-    c.text(runtime_text(fit.hours), 750, 340, 25, WHITE, True, width=470)
-    c.text(fit.status, 750, 385, 19, GOLD)
+    c.text(runtime_text(fit.hours), 750, 332, 25, WHITE, True, width=470)
+    color = MINT if fit.status == "Meets target" else GOLD
+    c.text(fit.status, 750, 386, 19, color)
+    # The estimate is immediate. Only the segmented duration gauge eases to the new value.
+    pct = min(1, fit.hours / case.target_h)
+    width = round(470 * c.menu.slide(c, "battery duration", pct))
+    c.box((750, 370, 470, 9), INK)
+    if width:
+        c.box((750, 370, width, 9), color)
+        c.box((750, 370, width, 2), WHITE)
+    for dx in range(47, 470, 47):
+        c.box((750 + dx, 370, 3, 9), PANEL)
+    duration = "Full duration"
+    if pct < 1:
+        duration = "<1% of goal" if pct < .01 else f"{int(pct * 100)}% of goal"
+    c.text(duration, 1090, 391, 15, MUTED)
     current = f"{pack['continuous_ma']:g} mA" if "continuous_ma" in pack else "Unknown"
     peak = f"{fit.peak_ma:.1f} mA" if fit.peak_ma is not None else "Needs cell cutoff voltage"
     c.text(f"Peak pack draw at cutoff    {peak}", 750, 432, 15)

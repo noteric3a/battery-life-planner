@@ -3,11 +3,13 @@
 from functools import cache
 from itertools import pairwise
 from math import cos, hypot, pi, sin
+from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, MINT, MUTED, WHITE, font
-from battery_quest.island.island_map import MAP, SCENERY_SIZE, VIEWPORT, extend_trail, map_target
+from battery_quest.common.console import GOLD, INK, MINT, MUTED, WHITE, font
+from battery_quest.island import drawing_motion
+from battery_quest.island.island_map import MAP, SCENERY_SIZE, VIEWPORT, extend_trail, map_target, route_point
 from battery_quest.island.island_pulse import YELLOW, pulse
 from battery_quest.island.island_route import ROUTES, display_number, is_lab
 from battery_quest.paths import ASSETS
@@ -70,10 +72,13 @@ TRAILS = (
         (359, 250),
         (143, 169),
     ),
+    (),
+    ((119, 650), (377, 579), (726, 531), (567, 384), (202, 260)),
 )
 STOPS = {
     level: point
     for route, positions in zip(ROUTES, TRAILS, strict=True)
+    if route
     for level, point in zip(route, extend_trail(positions), strict=True)
 }
 FERRY = (138, STOPS[6][1] + 24)
@@ -85,20 +90,32 @@ def center(c, label, pos, size=16, color=WHITE, bold=False):
     c.screen.blit(image, image.get_rect(center=pos))
 
 
-def wrap(c, text, box, size=17, color=WHITE, gap=5):
-    """Wrap and shrink text to fit its box, returning the next vertical position."""
+def wrap(c, text, box, size=17, color=WHITE, gap=5, *, characters=None):
+    """Lay out the complete text before optionally drawing just its opening characters."""
     x, y, w, h = box
     face = font(size)
     lines = []
+    # Keep quantities such as “10 kΩ” together, including after the font shrinks.
+    words = []
     for word in text.split():
+        if (words and words[-1][-1].isdigit()
+                and word.rstrip(".,!?)]") in ("Ω", "kΩ", "MΩ", "V", "mV", "mA", "Hz", "kHz")):
+            words[-1] += " " + word
+        else:
+            words.append(word)
+    for word in words:
         if not lines or face.size(lines[-1] + " " + word)[0] > w:
             lines.append(word)
         else:
             lines[-1] += " " + word
     if len(lines) * (face.get_height() + gap) - gap > h and size > 14:
-        return wrap(c, text, box, size - 1, color, gap - 1)
+        return wrap(c, text, box, size - 1, color, gap - 1, characters=characters)
     for line in lines:
-        c.text(line, x, y, size, color)
+        if characters is None:
+            c.text(line, x, y, size, color)
+        elif characters > 0:
+            c.text(line[:characters], x, y, size, color)
+            characters -= len(line) + 1
         y += face.get_height() + gap
     return y
 
@@ -189,26 +206,72 @@ def pointing_pose(right, raised, reach):
     return pg.transform.scale_by(pose, 2)
 
 
-def point_out(c, target, age, pointer, *, gesture=None, face_right=None):
+class GuideClearance(NamedTuple):
+    """The ring can cross a wire, but the pointing character must leave it visible."""
+
+    bounds: pg.Rect
+    occupied: list
+    radius: int
+    traces: tuple = ()
+
+
+def place_guide(c, target, pointer, image, right, gap, rise, *, clearance=None, sway=0, bob=0):
+    """Try both sides of the ring and smaller poses. Leave just the ring on a packed board."""
+    x, y = target
+    for scale in ((1, .7, .5) if clearance else (1,)):
+        w, h = round(image.get_width() * scale), round(image.get_height() * scale)
+        # The shark's leading 22 px are transparent up to the tip of the fin.
+        inset = 0 if gap else round(22 * scale)
+        offset = (gap or 22 - inset) + (clearance.radius - 12 if clearance else 0)
+        for side in ((right, not right) if clearance else (right,)):
+            rect = pg.Rect(x - offset - w if side else x + offset, y - round(rise * scale), w, h)
+            if clearance:
+                # Reserve the whole sway so a moving hand never changes sides mid-gesture.
+                space = rect.inflate(-inset, 0)
+                space.x = rect.x if side else rect.x + inset
+                space.inflate_ip(8, 6)
+                if (not clearance.bounds.contains(space) or space.collidelist(clearance.occupied) >= 0
+                        or space.collidelist(clearance.traces) >= 0):
+                    continue
+            rect.move_ip(-sway if side else sway, bob)
+            if not rect.collidepoint(pointer):
+                pose = pg.transform.scale(image, rect.size) if scale != 1 else image
+                c.screen.blit(pg.transform.flip(pose, True, False) if side != right else pose, rect)
+            return
+
+
+def point_out(c, target, age, pointer, *, gesture=None, face_right=None, clearance=None):
     """Indicate one specific contact. Leave it clickable and step aside for the mouse."""
     x, y = target
     t = 0 if c.reduced_motion else age
-    radius = 17 + round(2 * sin(8 * t))
+    radius = (clearance.radius + 5 if clearance else 17) + round(2 * sin(8 * t))
+    ring = pg.Surface((2 * radius + 6, 2 * radius + 6), pg.SRCALPHA)
+    rect = ring.get_rect(center=target)
     for delta, color in ((2, DEEP), (0, "#ff643d"), (-2, "#fff3b7")):
-        pg.draw.circle(c.screen, color, target, radius + delta, 2)
+        pg.draw.circle(ring, color, ring.get_rect().center, radius + delta, 2)
+    if clearance:
+        # A target can have two neighboring labels just one column away.
+        for area in clearance.occupied:
+            if rect.colliderect(area) and not area.collidepoint(target):
+                ring.fill((0, 0, 0, 0), area.move(-rect.x, -rect.y))
+        clip = rect.clip(clearance.bounds)
+        c.screen.blit(ring, clip, clip.move(-rect.x, -rect.y))
+    else:
+        c.screen.blit(ring, rect)
     if age > 4:
         return
     if gesture:
-        gesture(c, target, t, pointer)
+        if clearance:
+            gesture(c, target, t, pointer, clearance=clearance)
+        else:
+            gesture(c, target, t, pointer)
         return
     right = x > 470 if face_right is None else face_right
     raised = y < 316
     reach = 6 if c.reduced_motion else min(6, round(24 * age), round(5 + 1.5 * sin(8 * t)))
     pose = pointing_pose(right, raised, reach)
-    rect = pose.get_rect(topleft=(x - pose.get_width() if right else x, y - (34 if raised else 139)))
-    rect.y += round(3 * sin(4 * t))
-    if not rect.inflate(-54, -16).collidepoint(pointer):
-        c.screen.blit(pose, rect)
+    place_guide(c, target, pointer, pose, right, 0, 34 if raised else 139,
+                clearance=clearance, bob=round(3 * sin(4 * t)))
 
 
 def star(surface, x, y, r, fraction):
@@ -238,6 +301,10 @@ def stars(c, x, y, r, amount):
 @cache
 def region_image(world, size=MAP.size):
     """Prepare the map background for a particular world."""
+    if world == 4:
+        from battery_quest.island.aurora import skyline
+
+        return skyline(size)
     asset = ("island.png", "berry-forest.png", "clockwork-theatre.png")[world]
     source = pg.image.load(ASSETS / asset).convert()
     if size != MAP.size:
@@ -264,7 +331,7 @@ def trail(c, lessons, view, unlocked, best, focus, t, world):
         steps = max(2, round(hypot(u - x, v - y) / 20))
         for j in range(1, steps):
             f = j / steps
-            dot = (round(x + (u - x) * f), round(y + (v - y) * f + sin(pi * f) * 12))
+            dot = route_point((x, y), (u, v), f)
             # Leave breathing room for badges, stars and the title plates
             # where the route doubles back onto the next row.
             if any(
@@ -275,6 +342,7 @@ def trail(c, lessons, view, unlocked, best, focus, t, world):
                 continue
             pg.draw.circle(c.screen, DEEP, dot, 5)
             pg.draw.circle(c.screen, SUN if i in best or is_lab(k) else WHITE, dot, 3)
+    view.draw_cursor(c, focus)
     for i in view.stops:
         x, y = view.point(i)
         if not VIEWPORT.top - 55 <= y <= VIEWPORT.bottom + 55:
@@ -286,7 +354,8 @@ def trail(c, lessons, view, unlocked, best, focus, t, world):
         if i in best:
             fill = "#168477"
         if i == focus:
-            pg.draw.circle(c.screen, WHITE, (x, y), 30 + round(2 * sin(t * 4)), 3)
+            pulse = 0 if c.reduced_motion else round(2 * sin(t * 4))
+            pg.draw.circle(c.screen, WHITE, (x, y), 30 + pulse, 3)
         for dy, rad, col in (
             (4, 25, DEEP),
             (0, 25, DEEP),
@@ -304,7 +373,10 @@ def trail(c, lessons, view, unlocked, best, focus, t, world):
         label = lessons[i].title if i else "Tutorial"
         img = font(14).render(label, True, WHITE if open_level else MUTED)
         rect = img.get_rect(center=(x, y + 40))
-        pg.draw.rect(c.screen, DEEP, rect.inflate(14, 6), border_radius=5)
+        plaque = rect.inflate(14, 6)
+        pg.draw.rect(c.screen, DEEP, plaque, border_radius=5)
+        if i == focus:
+            pg.draw.rect(c.screen, WHITE, plaque, 1, border_radius=5)
         c.screen.blit(img, rect)
 
 
@@ -336,11 +408,25 @@ def ferry(c, view, action, unlocked, t):
     map_target(c, pg.Rect(rect.x, y - 40, rect.w, 89), action)
 
 
+SWITCH_KEY = pg.Rect(306, 478, 217, 46)
+SCHEMATIC_BACK = pg.Rect(864, 160, 159, 45)
+
+
 def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None):
     """Draw one valid topology from the passive lesson's actual junctions."""
+    # The shared part renderer itself uses the colours defined here.
+    from battery_quest.island.fixtures import capture_frame
+    from battery_quest.island.island_parts import ordered_lamps, pixel_part
+
+    c.board_buttons = True
     c.box((230, 140, 820, 510), SEA, FOAM)
     c.text("Circuit schematic", 263, 175, 20, SUN, True)
-    c.button((882, 161, 130, 41), "Back", back)
+    c.button(SCHEMATIC_BACK, "Back [Esc]", back, picture="back")
+    lamps = ordered_lamps(lesson)
+    for i, lamp in enumerate(lamps):
+        frame = 0 if c.reduced_motion or switch_open else capture_frame(time)
+        icon = pixel_part(lamp, (not switch_open, frame), 3)
+        c.screen.blit(icon, icon.get_rect(center=(739 + 55 * (2 * i - len(lamps) + 1), 183)))
     c.text("Each line is a connection. You can use any free hole on the same strip.", 265, 225, 16, MUTED)
     # Mirror the wiring tip below, even where another valid layout comes first.
     first = {"S1"} if any("switch" in m.label for m in lesson.modules) else {"R1"}
@@ -356,10 +442,11 @@ def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None)
     phase = (time / 1.45) % (stages + 0.35)
     legend = "Yellow follows current from + to − through each part."
     if "S1" in nodes and toggle_switch:
-        legend = (
-            "The gap stops current. Click the switch to close it."
-            if switch_open else "Click the switch to break the path and turn off the LED."
-        )
+        legend = "Click the switch or press 1. Only the drawing changes."
+        label = "Close switch [1]" if switch_open else "Open switch [1]"
+        c.button(SWITCH_KEY, label, toggle_switch, MINT if switch_open else GOLD, INK)
+        status = "Gap at S2. The bridge light is off." if switch_open else "Closed loop. The bridge light is on."
+        c.text(status, 550, 490, 18, SUN if switch_open else MINT)
     elif twin or any(len(group) > 2 and "M" not in group for group in groups):
         legend = "Current splits at the fork, then rejoins on its way to −."
     elif "M" in nodes:
@@ -433,9 +520,11 @@ def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None)
                 interior = tuple((mid - 30 + 10 * k, row + 12 * (-1) ** k) for k in range(7))
                 line(incoming[-1], *interior, outgoing[0])
             elif "switch" in m.label:
-                tip = (mid + 19, row - 24) if switch_open else (mid + 25, row)
+                angle = drawing_motion.pose(c, "bridge lever", switch_open, .32) * pi / 6
+                tip = mid - 25 + round(50 * cos(angle)), row - round(50 * sin(angle))
                 line((mid - 40, row), (mid - 25, row), tip)
                 line((mid + 25, row), (mid + 40, row))
+                pg.draw.circle(c.screen, FOAM, tip, 4)
                 if toggle_switch:
                     lever = pg.Rect(mid - 34, row - 34, 68, 52)
                     pg.draw.rect(c.screen, MINT, lever, 2, border_radius=5)
@@ -443,12 +532,13 @@ def schematic(c, lesson, back, time=0, *, switch_open=False, toggle_switch=None)
                 for dx in (-25, 25):
                     pg.draw.circle(c.screen, GOLD, (mid + dx, row), 6)
             else:
-                on = not switch_open and (c.reduced_motion or progress >= 0.5)
+                on = not switch_open
                 color = "#62f59c" if m.profile.art == "green_led" else "#ff796d"
                 if on:
                     glow = pg.Surface((72, 72), pg.SRCALPHA)
+                    flare = 0 if c.reduced_motion else max(0, 1 - 4 * abs(progress - .5))
                     for r, alpha in ((35, 30), (28, 60), (22, 100)):
-                        pg.draw.circle(glow, (*pg.Color(color)[:3], alpha), (36, 36), r)
+                        pg.draw.circle(glow, (*pg.Color(color)[:3], alpha + round(60 * flare)), (36, 36), r)
                     c.screen.blit(glow, (mid - 36, row - 36))
                 line((mid - 40, row), (mid - 17, row))
                 pg.draw.polygon(

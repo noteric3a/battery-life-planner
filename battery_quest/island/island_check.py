@@ -4,13 +4,16 @@ from functools import partial
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, TILE, WHITE
+from battery_quest.island import task_button
+from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import draw_board
 from battery_quest.island.island_gauges import instrument, measurement
-from battery_quest.island.island_meter import measurement_goal
-from battery_quest.island.island_parts import draw_live_part
+from battery_quest.island.island_parts import draw_live_part, ordered_lamps
 from battery_quest.island.island_pulse import PURPLE, YELLOW, spark
+from battery_quest.island.island_trim import PREVIEW
 from battery_quest.island.island_trials import input_action
 
 CHECKLIST = pg.Rect(18, 75, 905, 73)
@@ -20,13 +23,49 @@ def trial_label(g, pattern):
     """Name a task by the switch or button settings the player controls."""
     if g.number == 3:
         return "Open switch" if pattern == "1" else "Close switch"
+    if g.number == 31:
+        return "A on · Dock lit" if pattern == "1" else "A off · Boat lit"
+    if g.number == 11:
+        return "Both on · Clear" if pattern == "11" else "B only · Fog"
+    if g.number == 32:
+        return "B only · Busy" if pattern == "01" else "Both off · Free"
+    if g.number == 33:
+        return "A only · Open" if pattern == "10" else "Both on · Shut"
+    if g.number == 12:
+        return "A only · Launch" if pattern == "100" else "A + C · Storm"
+    if g.number == 35:
+        return "A on · Green L1" if pattern == "1" else "A off · Red L0"
+    if g.number == 13:
+        return "A only · 1 crate" if pattern == "10" else "Both · 2 crates"
+    if g.number == 36:
+        return {"10": "A only · L0", "11": "Both · L1", "01": "B only · Dark"}[pattern]
+    if g.number == 37:
+        return {"001": "C only · 1 vote", "101": "A + C · 2 votes", "110": "A + B · 2 votes"}[pattern]
+    if g.number == 14:
+        return "A only · Pick A" if pattern == "100" else "A + C · Pick B"
+    if g.number == 15:
+        return "A on · Copy 1" if pattern == "1" else "A off · Copy 0"
+    if g.number == 38:
+        return "A on · Dark" if pattern == "1" else "A off · Lit"
+    if g.number == 16:
+        return "A only · Launch" if pattern == "10" else "Both on · Stop"
+    if g.number == 17:
+        return "A + B · Muted" if pattern == "110" else "All on · Rescue"
+    if g.number == 44:
+        return {"10": "A only · Step", "11": "Both on · Echo", "00": "Both off · Clear"}[pattern[:2]]
     parts = [
         f"{pin} {'on' if bit == '1' else 'off'}"
         for pin, bit in zip(g.bits, pattern, strict=True)
         if not pin.startswith("Q") and bit != "-"
     ]
     if "Q0" in g.bits:
+        if list(g.bits)[:2] == ["A", "B"] and len(parts) == 2:
+            settings = {"00": "Both off", "01": "B only", "10": "A only", "11": "Both on"}
+            parts = [settings[pattern[:2]]]
         parts.append("Tick")
+        if g.number == 43 or g.number in PAIR_GOALS:
+            action = " · ".join(parts) if len(parts) > 1 else "Tick to"
+            return f"{action} {pattern[-2:]}"
     return "  ·  ".join(parts)
 
 
@@ -34,6 +73,18 @@ def task_list(g):
     """Use the same ordered observations and readings as the completion check."""
     trials = g.trials
     checks = tuple(trial_label(g, bits) for bits, _ in trials)
+    if g.number in SINGLE_LABELS:
+        checks = SINGLE_LABELS[g.number]
+        if g.has_task_help and g.stage < len(checks) and g.bits["Q0"] != (needed := starting_bit(g.number, g.stage)):
+            checks = (*checks[:g.stage], f"Restore Q0 to {needed}", *checks[g.stage + 1:])
+    if g.number == 44 and g.stage == 1 and g.trial[0] != trials[1][0]:
+        checks = (checks[0], "Restore L0", checks[2])
+    if g.number == 44 and g.stage == 2 and g.bits["Q0"]:
+        checks = (*checks[:2], "Both off · Tick twice")
+    if g.number == 45:
+        checks = ("A on · Count", "A on · Count again", "A off · Hold", "A on · Resume")
+    if "Q0" in g.bits and len(set(checks)) < len(checks):
+        checks = tuple(f"{label} {index}" for index, label in enumerate(checks, 1))
     readings = tuple(probe.label for probe in g.probes[1:])
     safe = not g.circuit.error and not g.circuit.bare_leds
     done = 1 + min(g.stage, len(trials)) + g.measured if safe else 0
@@ -45,27 +96,17 @@ def check_item(g, index):
     _, done = task_list(g)
     if g.mode != "play" or index != done:
         return  # Ignore a second click on a checkbox that was just completed.
-    if not index or g.can_record:
+    if not index or g.can_record or g.can_log_reading:
         g.check()
     elif g.trial:
         if "Q0" in g.bits and input_action(g.bits, g.trial[0])[0] == "Tick":
             g.tick()
         else:
-            g.show_hint("Next task", (g.trial[1],))
+            g.task_help()
     elif g.tips is None:
         g.move_probes()
     else:
-        g.show_hint("Next reading", (measurement_goal(g)[0],))
-
-
-def draw_checkbox(c, rect, complete, current):
-    """Mark a verified task, with a brighter outline on the actionable box."""
-    color = MINT if complete else SUN if current else MUTED
-    pg.draw.rect(c.screen, MINT if complete else DEEP, rect, border_radius=3)
-    pg.draw.rect(c.screen, color, rect, 2, border_radius=3)
-    if complete:
-        x, y = rect.topleft
-        pg.draw.lines(c.screen, INK, False, ((x + 4, y + 8), (x + 7, y + 12), (x + 13, y + 5)), 2)
+        g.task_help()
 
 
 def draw_checklist(g, *, status=None):
@@ -74,30 +115,75 @@ def draw_checklist(g, *, status=None):
     labels, done = task_list(g)
     interactive = g.mode == "play"
     c.box(box, SEA, EDGE)
-    c.text("TASK CHECKLIST", 31, 81, 14, MINT, True)
-    c.text(f"{done} / {len(labels)} done", 208, 82, 14, FOAM)
+    if c.small_window:
+        c.text("TASKS", 31, 80, 16, MINT, True)
+        board_text.show(c, (126, 77, 148, 21), f"{done} / {len(labels)} done", FOAM, 20)
+    else:
+        c.text("TASK CHECKLIST", 31, 81, 14, MINT, True)
+        c.text(f"{done} / {len(labels)} done", 208, 82, 14, FOAM)
     if status is None and interactive:
-        if done < len(labels):
-            status = "Click the highlighted box to check it"
+        if c.wire_keys:
+            status = "Choose a color. Esc returns to the task."
+        elif g.moving_tip is not None:
+            status = "Place the probe or press Esc to cancel the move"
+        elif not done and any(stage or measured for stage, measured, _ in g.experiments.values()):
+            status = "Restore the tested wiring to recover checks"
+        elif not done:
+            status = "Place the parts, then connect the pins" if g.installing else "Click the goal to check your wiring"
+        elif done < len(labels):
+            if g.number in PAIR_GOALS:
+                status = "After Tick   ·   L1 then L0   ·   Click the arrow"
+            elif g.can_record:
+                status = "Ready   ·   Click the gold arrow or press Enter"
+            elif g.trial and g.bits and (action := input_action(g.bits, g.trial[0])):
+                pin, step = action
+                if pin == "Tick":
+                    status = "Click Tick or the gold arrow to take a sample"
+                elif pin in g.numbered_buttons:
+                    key = g.numbered_buttons.index(pin) + 1
+                    status = f"{step}   ·   Click {pin} or press {key}"
+                else:
+                    status = f"{step}   ·   Click {pin}"
+            else:
+                status = "Click the gold arrow for the next step"
         elif len(labels) > 1:
             status = "All checked · Choose Finish level"
         else:
             status = "Goal met · Choose Check circuit"
     if status:
-        c.text(status, 525, 82, 14, FOAM, width=383)
+        if c.small_window:
+            board_text.show(c, (279, 77, 630 if interactive else 465, 21), status, FOAM, 20)
+        else:
+            c.text(status, 525, 82, 14, FOAM, width=383)
 
     def row(rect, i):
         complete, current = i < done, i == done
         if current and interactive:
-            c.box(rect, DEEP, SUN if rect.collidepoint(g.pointer) else EDGE)
             c.targets.append((rect, partial(check_item, g, i)))
-        draw_checkbox(c, pg.Rect(rect.x + 5, rect.y + 2, 17, 17), complete, current)
+        task_button.draw(g, rect, i, done)
         text = labels[i]
         if not i:
-            wrap(c, "Goal · " + text, (rect.x + 29, rect.y + 2, rect.width - 35, rect.height - 3), 16, WHITE, 2)
+            area = (rect.x + 29, rect.y + 2, rect.width - 35, rect.height - 4)
+            if c.small_window:
+                board_text.show(c, area, "Goal · " + text, maximum=21, rows=2)
+            else:
+                wrap(c, "Goal · " + text, area, 16, WHITE, 2)
         else:
             color = MINT if complete else SUN if current else MUTED
-            c.text(text, rect.x + 29, rect.y + 2, 14, color, width=rect.width - 34)
+            width = rect.width - 34
+            if g.number == 43 or g.number in PAIR_GOALS:
+                # Pair the two digits with the same left-to-right lamps as the live monitor.
+                text, pair = text.rsplit(" ", 1)
+                for j, bit in enumerate(pair):
+                    cell = pg.Rect(rect.right - 48 + 21 * j, rect.y + 2, 18, 17)
+                    lit = bit == "1"
+                    c.box(cell, SUN if lit else DEEP, SUN if lit else EDGE)
+                    center(c, bit, cell.center, 14, INK if lit else WHITE)
+                width = rect.width - 78
+            if c.small_window:
+                board_text.show(c, (rect.x + 29, rect.y + 1, width, 18), text, color, 19)
+            else:
+                c.text(text, rect.x + 29, rect.y + 2, 14, color, width=width)
 
     row(pg.Rect(29, 100, 491 if len(labels) > 1 else 884, 44), 0)
     for i in range(1, len(labels)):
@@ -119,6 +205,7 @@ def follow_page(flow, phase, current):
 def draw_flow(g):
     """Show the current trace's progress and a way back to circuit editing."""
     c = g.c
+    c.board_buttons = True
     progress = min(1, g.flow_phase / g.flow.stages)
     c.text("Circuit check", 23, 29, 22, SUN, True)
     c.text(g.level.title, 350, 27, 20, WHITE, width=395)
@@ -134,7 +221,7 @@ def draw_flow(g):
     c.screen.blit(spark(YELLOW), (30, 642))
     c.text("Current or logic 1" if g.bits else "Input divider" if amp else "Current", 80, 649, 18, SUN)
     if g.bits:
-        c.text("Logic 0 · Still at 0 V", 302, 649, 18, MUTED)
+        c.text("Cyan 0 · Low at 0 V", 302, 649, 18, FOAM)
         c.text("     ".join(f"{pin} = {value}" for pin, value in g.bits.items()), 525, 649, 18)
     if amp:
         c.screen.blit(spark(PURPLE), (294, 642))
@@ -155,7 +242,7 @@ def draw_flow(g):
     c.box((940, 16, 322, 621), SEA, EDGE)
     g.portrait(1101, 195)
     center(c, g.guide, (1101, 232), 15, SUN, True)
-    lamps = [m for m in g.level.modules if m.led]
+    lamps = ordered_lamps(g.level)
     if lamps:
         tip = (
             "Watch the light follow the wires. An LED needs a complete path through a resistor to light up."
@@ -177,21 +264,27 @@ def draw_flow(g):
         instrument(c, (956, 417, 290, 108 if g.number == 5 else 64), *measurement(g))
     wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), "Skip animation", g.resolve_check, MINT, INK)
-    c.button((940, 712, 322, 51), "Back to wiring", g.stop_check, TILE, WHITE)
+    c.button((940, 712, 322, 51), "Back to probes" if g.tips is not None else "Back to wiring", g.stop_check, TILE, WHITE)
 
 
 def draw_confirmation(g):
     """Ask whether to finish with extra jumpers or keep refining the build."""
     c = g.c
+    phase = c.menu.panel(c, "finish", pg.Rect(307, 196, 666, 378), MINT, (3, 13, 28, 193))
     c.box((307, 203, 666, 378), DEEP)
     c.box((307, 196, 666, 378), SEA, FOAM)
-    center(c, "Your circuit works!", (640, 252), 22, MINT, True)
-    center(c, "You can do it with fewer wires. Finish now or keep editing?", (640, 310), 17)
+    center(c, "Your circuit works!", (640, 239), 22, MINT, True)
+    target = g.circuit.effective_par
+    center(c, f"{len(g.wires)} wires placed    •    Target {target}", (640, 286), 19)
     if g.number:
-        stars(c, 640, 369, 27, g.rating)
-        note = "Extra wires cost half a star." if g.hints < 2 else "You still earn one star for finishing."
+        stars(c, 640, 333 + round(9 * (1 - phase)), 25, g.rating)
+        note = "Reach the target for another half star." if g.hints < 2 else "You still earn one star for finishing."
     else:
         note = "This is a practice round. You can finish with extra wires."
-    center(c, note, (640, 421 if g.number else 383), 17, SUN)
+    center(c, note, (640, 382 if g.number else 348), 17, SUN)
+    if g.wire_review:
+        c.button(PREVIEW, "Preview a shorter route   [F]    •    Free", g.wire_review.open, TILE, FOAM)
+    else:
+        center(c, "Finish now or keep editing?", (640, 430), 17, FOAM)
     c.button((350, 478, 260, 50), "Keep editing", g.stop_check)
     c.button((670, 478, 260, 50), "Finish level" if g.number else "Finish tutorial", g.complete, MINT, INK)

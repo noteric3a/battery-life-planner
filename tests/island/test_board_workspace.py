@@ -1,0 +1,2006 @@
+"""Interact with the actual window, including the space outside the original board."""
+
+import unittest
+from unittest.mock import patch
+
+from battery_quest.common.console import GOLD, MINT
+from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.island import island_board as board
+from battery_quest.island.island_art import SUN
+from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
+from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, WIRE_ENDS
+from battery_quest.island.island_labs import ALL_LEVELS
+from battery_quest.island.island_meter import readout
+from battery_quest.island.island_monitor import FLIGHT
+from battery_quest.island.island_parts import icon_state
+from battery_quest.sandbox.sandbox import EXAMPLES
+from battery_quest.sandbox.sandbox_library import button_rect, card
+from battery_quest.workbench import board_workspace as ui
+from tests.island import test_campaign as play
+from tests.island.test_island import BUILDS, build
+
+pg = play.pg
+
+
+class BoardWindowFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        play.CampaignChecks.setUpClass()
+        cls.addClassCleanup(play.CampaignChecks.tearDownClass)
+
+    def setUp(self):
+        self.player = play.CampaignChecks()
+        self.addCleanup(self.player.doCleanups)
+        self.player.setUp()
+        self.g = self.player.g
+        self.app = self.player.app
+        self.app.attach_window()
+        self.ui = self.app.workspace
+
+    def frame(self, delay=.35):
+        self.app.advance(delay)
+        self.app.draw()
+
+    def key(self, key, delay=.35, **kwargs):
+        self.player.meter_key(key, **kwargs)
+        self.frame(delay)
+
+    def click(self, pos, delay=.32, button=1):
+        self.player.click(pos, button)
+        self.frame(delay)
+
+    def use(self, target, **kwargs):
+        pos = self.ui.project(target)
+        self.assertIsNotNone(pos, target)
+        self.click(pos, **kwargs)
+
+    def move(self, pos, buttons=(0, 0, 0)):
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, buttons=buttons, rel=(0, 0)))
+
+    def press(self, pos, button=1):
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=pos, button=button))
+
+    def release(self, pos, button=1):
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=pos, button=button))
+
+    def begin(self, number, wired=False):
+        g = self.g
+        g.begin(number)
+        self.frame()
+        self.assertIs(self.ui.active, g)
+        self.assertFalse(self.ui.panels)
+        if number and g.installing:
+            self.click(ui.QUICK.center)
+            self.assertFalse(g.installing)
+        if wired:
+            for wire in build(g.pins, BUILDS[number]):
+                if wire not in g.wires:
+                    for h in wire:
+                        self.use(board.point(h))
+                    self.assertIn(wire, g.wires)
+            self.assertFalse(g.circuit.error)
+
+
+class BoardWindowChecks(BoardWindowFixture):
+    def test_radio_retry_stays_visible_over_transmitter_comparison(self):
+        g = self.g
+
+        def shown(prompt):
+            with patch.object(g.c, "text", wraps=g.c.text) as labels:
+                self.frame(0)
+            self.assertTrue(any(prompt in str(call.args[0]) and call.args[4] == GOLD
+                                for call in labels.call_args_list if len(call.args) > 4))
+            self.assertTrue(g.comparing_wave)
+
+        def held_point(point, tint):
+            region = pg.Rect(0, 0, 34, 34)
+            region.center = point
+            frames = set()
+            for delay in (0, .09, .09, .09, .22):
+                self.frame(delay)
+                self.assertEqual(g.c.screen.get_at(point), pg.Color(tint))
+                frames.add(pg.image.tobytes(g.c.screen.subsurface(region), "RGB"))
+            self.assertTrue(len(frames) == 1 if g.c.reduced_motion else len(frames) >= 3)
+
+        for reduced in (False, True):
+            with self.subTest(reduced=reduced):
+                g.c.reduced_motion = reduced
+                self.begin(23, wired=True)
+                transmitter = next(i for i, module in enumerate(g.level.modules) if "W" in module.pins)
+                native = board.body(g, transmitter).center
+                self.move(self.ui.project(native))
+                self.frame()
+                wires = g.snapshot(), len(g.past), g.hints
+                self.key(pg.K_DOWN)
+                shown("Hold crest [Up]")
+                self.assertEqual((g.probe_index, g.measured), (0, 0))
+                self.key(pg.K_UP)
+                self.assertEqual((g.probe_index, g.measured), (1, 1))
+                self.assertIsNone(g.input_message)
+                self.key(pg.K_UP)
+                shown("Hold trough [Down]")
+                self.frame(3)
+                shown("Hold trough [Down]")
+                self.key(pg.K_F2)
+                self.assertTrue(self.ui.panels)
+                self.move(self.ui.project(native))
+                self.frame()
+                self.key(pg.K_UP)
+                shown("Hold trough [Down]")
+                self.assertEqual(readout(g.reading, g.now, g.probes[g.probe_index]), "2.33 V")
+                self.key(pg.K_DOWN, delay=.03)
+                self.assertIsNone(g.input_message)
+                self.assertEqual((g.probe_index, g.measured), (2, 2))
+                self.assertEqual(readout(g.reading, g.now, g.probes[g.probe_index]), "1.00 V")
+                held_point((1183, 339), MINT)
+                self.click((1079, 292), delay=.03)
+                self.assertEqual((g.probe_index, g.measured), (1, 2))
+                self.move((455, 15))
+                held_point((1079, 292), SUN)
+                self.assertEqual((g.snapshot(), len(g.past), g.hints), wires)
+                self.key(pg.K_F2)
+
+    def test_contact_cursor_places_a_jumper_through_color_and_guide_changes(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        before = g.snapshot(), len(g.past)
+        self.key(pg.K_w)
+        self.assertEqual(w.contacts.target, g.pins["PWR"])
+        self.key(pg.K_TAB)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_TAB)
+        self.assertEqual((g.start, w.contacts.target), (g.pins["A"], g.pins["N1"]))
+        self.key(pg.K_c)
+        self.key(pg.K_6)
+        self.assertEqual((g.ink, g.bits["A"]), ("Violet", 0))
+        for key in (pg.K_F2, pg.K_F2, pg.K_F10, pg.K_F10):
+            self.key(key, delay=.045)
+            self.assertEqual(g.start, g.pins["A"])
+            self.assertEqual(w.contacts.target, g.pins["N1"])
+        self.key(pg.K_RETURN, repeat=True)
+        self.key(pg.K_RETURN, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.key(pg.K_KP_ENTER)
+        wire = normalized_wire(g.pins["A"], g.pins["N1"])
+        self.assertEqual(g.wires, {wire: "Violet"})
+        self.assertEqual(len(g.past), before[1] + 1)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.selected, wire)
+        self.assertIsNone(w.contacts.target)
+        self.assertEqual(len(g.past), before[1] + 1)
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertFalse(g.wires)
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.wires, {wire: "Violet"})
+
+    def test_contact_cursor_skips_plastic_and_restores_column_after_rail_gap(self):
+        self.begin(7)
+        g = self.g
+        self.move(self.ui.project(board.point(hole(0, 5, 0))))
+        self.key(pg.K_w)
+        for key, col, row in ((pg.K_UP, 4, -1), (pg.K_UP, 4, -2), (pg.K_DOWN, 4, -1),
+                              (pg.K_DOWN, 5, 0), (pg.K_UP, 4, -1), (pg.K_RIGHT, 6, -1)):
+            self.key(key)
+            self.assertEqual(self.ui.contacts.target, hole(0, col, row))
+        self.key(pg.K_ESCAPE)
+        self.move(self.ui.project(board.point(g.pins["N1"])))
+        self.key(pg.K_w)
+        self.key(pg.K_DOWN)
+        self.assertGreater(self.ui.contacts.target[3], g.pins["N1"][3] + 1)
+        self.assertIsNone(board.part_at(g, g.pointer))
+        self.key(pg.K_UP)
+        self.assertEqual(self.ui.contacts.target, g.pins["N1"])
+        self.key(pg.K_RETURN)
+        self.use(board.point(g.pins["A"]))
+        self.assertIsNone(self.ui.contacts.target)
+        self.assertEqual(list(g.wires), [normalized_wire(g.pins["N1"], g.pins["A"])])
+        self.assertIsNone(g.moving)
+
+    def test_drawers_hold_keyboard_aim_while_the_other_end_is_attached(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        for key in (pg.K_w, pg.K_TAB, pg.K_RETURN, pg.K_TAB):
+            self.key(key)
+        start, target = g.pins["A"], g.pins["N1"]
+        before = g.snapshot(), len(g.past), g.view.crop.copy()
+        for key in (pg.K_F3, pg.K_F4, pg.K_F5, pg.K_c):
+            self.key(key)
+            self.assertIsNotNone(w.drawer)
+            self.assertEqual((g.start, w.contacts.target), (start, target))
+            for h in (start, target):
+                point = ui.convert(g.view.screen(board.point(h)), board.BOARD, ui.LARGE)
+                self.assertFalse(w.cover.inflate(34, 34).collidepoint(point))
+            self.click(ui.RESUME_AIM.center)
+            self.assertIsNone(w.drawer)
+            self.assertEqual((g.start, w.contacts.target), (start, target))
+            self.assertEqual((g.snapshot(), len(g.past), g.view.crop), before)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.wires, {normalized_wire(start, target): "Auto"})
+
+    def test_reference_panels_return_to_the_contact_but_a_new_board_does_not(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        for key in (pg.K_w, pg.K_TAB, pg.K_RETURN, pg.K_TAB, pg.K_F5, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(g.mode, "controls")
+        self.assertIsNone(g.c.keyboard_contact)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.start, w.contacts.target), (g.pins["A"], g.pins["N1"]))
+        for key in (pg.K_F5, pg.K_END, pg.K_LEFT, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(g.mode, "sheet")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(w.contacts.target, g.pins["N1"])
+        g.begin(7)
+        self.frame()
+        self.assertFalse(g.start or w.contacts.target or g.c.keyboard_contact)
+
+    def test_actions_follow_a_relocated_sheet_and_spools_at_high_zoom(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        for h, key in ((hole(0, 26, -2), pg.K_F5), (hole(0, 10, 11), pg.K_c)):
+            g.view.reset()
+            g.view.change(5, board.point(h))
+            self.frame()
+            self.move(w.project(g.view.screen(board.point(h))))
+            self.key(pg.K_w)
+            self.assertEqual(w.contacts.target, h)
+            initial = g.view.crop.copy()
+            self.key(key)
+            pos = ui.convert(g.view.screen(board.point(h)), board.BOARD, ui.LARGE)
+            self.assertFalse(w.cover.collidepoint(pos))
+            if key == pg.K_F5:
+                self.assertNotEqual(w.options, ui.OPTIONS)
+                self.assertTrue(w.cover.contains(w.options))
+                self.click(w.options.center)
+                self.assertTrue(self.app.settings_open)
+                self.key(pg.K_ESCAPE)
+                self.key(pg.K_ESCAPE)
+            else:
+                self.assertNotEqual(w.cover, ui.COLORS)
+                self.click(w.picker.keys[6].center)
+                self.assertEqual(g.ink, "Violet")
+            self.assertEqual((g.view.crop, w.contacts.target), (initial, h))
+            self.key(pg.K_w)
+
+    def test_keyboard_tasks_require_an_explicit_visible_hint_choice(self):
+        self.begin(20)
+        g, w = self.g, self.ui
+        self.key(pg.K_F4, delay=.01)
+        self.assertNotEqual(w.menu_keys.focus, ui.HELP_BUTTON)
+        self.key(pg.K_END, delay=.01)
+        self.assertEqual(w.menu_keys.focus, ui.HELP_BUTTON)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN, repeat=True)
+        self.key(pg.K_RETURN, mod=pg.KMOD_CTRL)
+        self.assertEqual((w.drawer, g.hints), ("tasks", 0))
+        self.key(pg.K_RETURN, delay=.8)
+        self.assertTrue(g.hint_visit)
+        self.assertEqual(g.hints, 1)
+        self.key(pg.K_ESCAPE, delay=.8)
+        self.key(pg.K_F4)
+        self.key(pg.K_LEFT)
+        self.assertEqual((g.shown_hint, g.hints, w.drawer), (0, 1, "tasks"))
+        self.key(pg.K_RIGHT)
+        self.assertEqual((g.shown_hint, g.hint_page, g.hints, w.drawer), (1, 0, 1, "tasks"))
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(w.drawer)
+
+    def test_paid_hint_must_be_drawn_before_enter_even_with_reduced_motion(self):
+        self.app.canvas.reduced_motion = self.app.settings["reduced_motion"] = True
+        self.begin(7)
+        g, w = self.g, self.ui
+        self.key(pg.K_F4)
+        self.key(pg.K_END)
+        # A previously visible price should not arm a newly opened menu.
+        for k in (pg.K_F5, pg.K_RIGHT, pg.K_F4, pg.K_END, pg.K_RETURN):
+            self.player.meter_key(k)
+        self.frame()
+        self.assertEqual((w.drawer, w.menu_keys.focus, g.hints), ("tasks", ui.HELP_BUTTON, 0))
+        for k in (pg.K_HOME, pg.K_END, pg.K_KP_ENTER):
+            self.player.meter_key(k)
+        self.frame()
+        self.assertIsNone(g.hint_visit)
+        self.key(pg.K_RETURN)
+        self.assertTrue(g.hint_visit)
+        self.assertEqual(g.hints, 1)
+
+    def test_logic_drawer_shortcuts_choose_examples_and_keep_probes_on_cancel(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        for k in (pg.K_F4, pg.K_RIGHT, pg.K_KP_ENTER):
+            self.key(k)
+        self.assertEqual(g.manual_reading, "2.50 V")
+        initial = g.snapshot(), g.probe_contacts, g.path.read_bytes()
+        for key in (pg.K_F5, pg.K_TAB, pg.K_TAB, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(g.mode, "examples")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.probe_contacts, g.path.read_bytes()), initial)
+
+    def test_hidden_drawer_hover_keeps_a_deliberate_keyboard_choice(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        original = g.snapshot(), len(g.past), g.hints
+        for shortcut, target in ((pg.K_F3, board.card(g, 1)), (pg.K_F4, ui.HELP_BUTTON)):
+            self.key(shortcut, delay=.01)
+            where = w.project(target.center)
+            before = g.pointer, w.menu_keys.focus, w.card_keys
+            self.assertFalse(w.cover.collidepoint(where))
+            self.move(where)
+            self.frame(.005)
+            self.assertEqual((g.pointer, w.menu_keys.focus, w.card_keys), before)
+            self.assertEqual(w.locate(where), (-1, -1))
+            self.press(where)
+            self.release(where)
+            self.frame()
+            self.assertIsNone(w.drawer)
+            self.assertEqual((g.snapshot(), len(g.past), g.hints), original)
+
+        self.key(pg.K_c, delay=.01)
+        self.key(pg.K_RIGHT, delay=.005)
+        swatch = w.picker.keys[2]
+        self.assertFalse(w.cover.collidepoint(swatch.center))
+        self.move(swatch.center)
+        self.assertEqual(w.picker.focus, 1)
+        self.key(pg.K_RETURN)
+        self.assertEqual((w.drawer, g.ink), (None, "Red"))
+        self.assertEqual(g.hints, 0)
+
+    def test_drawer_keys_never_repeat_or_activate_under_the_settings_overlay(self):
+        self.begin(7, True)
+        g, w = self.g, self.ui
+        initial = g.snapshot()
+        for k in (pg.K_F4, pg.K_F5):
+            self.key(k, repeat=True)
+            self.key(k, mod=pg.KMOD_ALT)
+        self.assertIsNone(w.drawer)
+        self.key(pg.K_F5)
+        self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+        self.key(pg.K_RETURN)
+        self.assertTrue(self.app.settings_open)
+        for k in (pg.K_F4, pg.K_F5, pg.K_F3):
+            self.key(k)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(w.drawer, "tools")
+        self.key(pg.K_F5)
+        self.assertFalse(w.drawer)
+        self.assertEqual(g.snapshot(), initial)
+
+    def test_keyboard_placement_returns_from_a_task_sheet_to_the_same_holes(self):
+        g = self.g
+        g.begin(1)
+        self.frame()
+        for key in (pg.K_F3, pg.K_RETURN, pg.K_RIGHT):
+            self.key(key)
+        initial = (g.moving, self.ui.landing_cursor, g.pointer, g.snapshot())
+        self.assertIsNotNone(initial[0])
+        for key in (pg.K_F4, pg.K_F5, pg.K_F3):
+            self.key(key)
+            self.key(pg.K_ESCAPE)
+            self.assertEqual((g.moving, self.ui.landing_cursor, g.pointer, g.snapshot()), initial)
+
+    def test_contact_cursor_crosses_existing_boards_without_creating_a_third(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.use((902, 642))
+        self.key(pg.K_w)
+        self.key(pg.K_PAGEUP)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_PAGEDOWN)
+        self.key(pg.K_PAGEDOWN)
+        self.assertEqual((g.page, g.pages, g.start), (1, 2, g.pins["+"]))
+        self.key(pg.K_RETURN)
+        wire = normalized_wire(g.pins["+"], hole(1, 1, -2))
+        self.assertIn(wire, g.wires)
+        self.assertEqual(g.circuit.rail_label(hole(1, 4, -2)), "5 V")
+        self.key(pg.K_LEFT)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_PAGEUP)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.mode, g.page, g.pages, list(g.wires)), ("play", 0, 2, [wire]))
+        self.assertFalse(g.start or self.ui.contacts.target)
+
+    def test_contact_cursor_keeps_the_reading_until_a_probe_can_land(self):
+        self.g.open_logic_board()
+        self.frame()
+        self.key(pg.K_n)
+        g = self.g.sandbox
+        tips, reading = g.tips.copy(), g.manual_reading
+        self.key(pg.K_TAB)
+        self.assertEqual(g.moving_tip, 0)
+        self.move(self.ui.project(board.point(tips[1])))
+        self.key(pg.K_w)
+        self.key(pg.K_RETURN)
+        self.assertTrue(g.tip_warning)
+        self.assertEqual((g.tips, g.manual_reading), (tips, reading))
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.moving_tip)
+        self.assertEqual((g.tips, g.manual_reading), (tips, reading))
+        self.key(pg.K_w)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_TAB)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.tips, [g.pins["A+"], g.pins["A"]])
+        self.assertEqual(g.manual_reading, "5.00 V")
+
+    def test_contact_cursor_keeps_the_full_meter_visible_at_the_edge_of_a_zoomed_board(self):
+        self.begin(25, True)
+        g = self.g
+        meter = board.point(g.pins["M"])
+        case = board.body(g, next(i for i, part in enumerate(g.level.modules) if part.label == "Meter"))
+        g.view.change(5, case.center)
+        self.assertFalse(g.view.crop.contains(case))
+        zoom = g.view.zoom
+        self.move(self.ui.project(g.view.screen(meter)))
+        self.key(pg.K_w)
+        self.assertEqual(self.ui.contacts.target, g.pins["M"])
+        self.assertTrue(g.view.crop.contains(case))
+        self.assertEqual(g.pointer, meter)
+        self.assertEqual(g.view.zoom, zoom)
+        self.assertAlmostEqual(g.reading[0], 2.5)
+
+    def test_contact_cursor_cancels_and_finishes_a_marked_repair_at_high_zoom(self):
+        g = self.g
+        g.begin(22)
+        g.start_repair()
+        self.frame()
+        self.key(pg.K_RETURN)
+        self.frame(12)
+        self.frame()
+        wire, mark = g.wire_marker, g.marked_end
+        loose = next(i for i, h in enumerate(wire) if strip(h) == strip(g.pins["S2"]))
+        self.use(WIRE_ENDS[wire.index(mark)].center)
+        before = g.snapshot(), len(g.past), g.view.crop.copy()
+        for cancel in (True, False):
+            self.use(MOVE_MARKED[loose].center)
+            g.view.change(5)
+            zoom = g.view.zoom
+            self.key(pg.K_w)
+            self.assertEqual(self.ui.contacts.target, wire[loose])
+            for _ in range(len(g.pins) + 3):
+                if self.ui.contacts.target == g.pins["M"]:
+                    break
+                self.key(pg.K_TAB, delay=.02)
+                self.assertTrue(g.view.crop.contains(pg.Rect(g.pointer, (1, 1)).inflate(28, 28)))
+                self.assertAlmostEqual(g.view.zoom, zoom)
+            self.assertEqual(self.ui.contacts.target, g.pins["M"])
+            self.assertAlmostEqual(g.reading[0], 5 / 3)
+            if cancel:
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((g.snapshot(), len(g.past), g.view.crop), before)
+                self.assertEqual((g.wire_marker, g.marked_end), (wire, mark))
+            else:
+                self.key(pg.K_RETURN)
+                self.assertAlmostEqual(g.reading[0], 1)
+                self.assertEqual(len(g.past), before[1] + 1)
+
+    def test_contact_brackets_and_proposed_wire_move_only_when_motion_is_on(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        a, b = g.pins["A"], g.pins["N1"]
+        before = g.snapshot()
+        for steady in (False, True):
+            g.c.reduced_motion = steady
+            self.move(w.project(board.point(a)))
+            self.key(pg.K_w)
+            self.key(pg.K_RETURN)
+            self.frame(.4)
+            self.key(pg.K_TAB, delay=.01)
+            p, q = w.project(board.point(a)), w.project(board.point(b))
+            boxes = [pg.Rect(q, (1, 1)).inflate(52, 52), pg.Rect(p[0] + 36, p[1] - 46, q[0] - p[0] - 72, 55)]
+            images = [[], []]
+            for dt in (.0, .035, .04, .05, .08, .21, .35):
+                self.frame(dt)
+                for frames, box in zip(images, boxes, strict=True):
+                    frames.append(pg.image.tobytes(g.c.screen.subsurface(box), "RGB"))
+                self.assertEqual(g.snapshot(), before)
+                self.assertEqual(board.target_at(g, g.pointer), (b, None))
+            for frames in images:
+                self.assertEqual(frames[-1], frames[-2])
+                self.assertEqual(len(set(frames)) == 1, steady)
+            self.key(pg.K_ESCAPE)
+            self.assertFalse(g.start or w.contacts.target)
+
+    def test_every_dropdown_has_a_press_and_a_steady_open_state(self):
+        self.begin(7, True)
+        c = self.app.canvas
+        original = self.g.snapshot()
+        for steady in (False, True):
+            c.reduced_motion = steady
+            for key, rect in (("tasks", ui.TASKS), ("tools", ui.TOOLS),
+                              ("parts", ui.PARTS), ("colors", ui.COLOR)):
+                with self.subTest(drawer=key, steady=steady):
+                    self.move(rect.center)
+                    self.frame(.03)
+                    self.frame(.22)
+                    face = c.screen.subsurface(rect)
+                    closed = pg.image.tobytes(face, "RGB")
+                    self.press(rect.center)
+                    self.release(rect.center)
+                    self.assertEqual(self.ui.drawer, key)
+                    frames = []
+                    for dt in (.02, .06, .03, .05, .12, .36):
+                        self.frame(dt)
+                        self.assertEqual(self.ui.controls[key], rect)
+                        self.assertEqual(self.ui.board_frame(), ui.LARGE)
+                        frames.append(pg.image.tobytes(face, "RGB"))
+                    self.assertEqual(frames[-1], frames[-2])
+                    self.assertNotEqual(closed, frames[-1])
+                    self.assertEqual(len(set(frames)), 1 if steady else 4)
+                    self.key(pg.K_ESCAPE)
+                    self.assertIsNone(self.ui.drawer)
+        self.assertEqual(self.g.snapshot(), original)
+
+    def test_arcade_inputs_match_the_mounted_button_and_leave_every_pin_live(self):
+        self.begin(7, True)
+        g, w = self.g, self.ui
+        i = next(i for i, part in enumerate(g.level.modules) if part.is_button)
+        cap = dict(board.button_faces(g, i))["A"]
+        button = w.project((983, g.input_y + 17))
+        switch = w.project(cap.center)
+
+        def matches(p, shade):
+            # The full board resamples the sprite, but the two colors remain distinct.
+            area = g.c.screen.subsurface(pg.Rect(p, (1, 1)).inflate(34, 26))
+            color = pg.Color(shade)
+            return any(all(abs(v - target) <= 8 for v, target in zip(area.get_at((x, y)), color))
+                       for x in range(area.get_width()) for y in range(area.get_height()))
+
+        for expected, ink, plastic in ((0, "#ed525c", "#ff8068"), (1, "#61f1b3", "#34ed9c")):
+            self.assertEqual(g.bits["A"], expected)
+            self.assertTrue(matches(button, ink))
+            self.assertTrue(matches(switch, plastic))
+            for h in g.pins.values():
+                dest = w.project(board.point(h))
+                self.assertEqual(w.locate(dest), board.point(h))
+            self.click(button)
+        self.assertEqual((g.bits["A"], g.live.actual), (0, "1"))
+
+    def test_first_two_cards_can_be_dragged_or_clicked_without_opening_the_sidebar(self):
+        self.begin(0)
+        g = self.g
+        self.assertGreater(ui.LARGE.w * ui.LARGE.h, self.app.canvas.screen.get_width() * 784 * .75)
+        self.assertEqual(self.ui.locate(ui.QUICK.center), board.card(g, 0).center)
+        self.click(ui.QUICK.center)
+        self.assertEqual(g.moving, 0)
+        self.use(board.block(1).center)
+        end = self.ui.project(board.block(11).center)
+        self.assertGreater(end[0], board.BOARD.right)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=ui.QUICK.center, button=1))
+        self.move(end, (1, 0, 0))
+        self.frame(.05)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=end, button=1))
+        self.frame()
+        self.assertEqual(g.slots, [1, 11])
+        self.assertFalse(g.installing)
+        self.use((52, 643))
+        self.assertTrue(g.installing)
+        self.use((132, 643))
+        self.assertEqual(g.dock.next_step().number, 4)
+        self.assertEqual(g.slots, [1, 11])
+
+    def test_parts_menu_click_returns_to_full_board_and_drag_lands_under_the_pointer(self):
+        g = self.g
+        g.begin(1)
+        self.frame()
+        self.click(ui.PARTS.center)
+        self.assertEqual(self.ui.drawer, "parts")
+        self.assertEqual(self.ui.board_frame(), ui.LARGE)
+        p = self.ui.project(board.card(g, 0).center)
+        self.press(p)
+        self.frame(.03)
+        near = p[0] + 1, p[1] + 2
+        self.move(near, (1, 0, 0))
+        self.release(near)
+        self.frame()
+        self.assertIsNone(self.ui.drawer)
+        self.assertFalse(self.ui.panels)
+        self.assertEqual(g.slots, [None, None])
+        self.assertEqual(g.moving, 0)
+        self.assertNotIn("colors", self.ui.controls)
+        self.use(board.block(1).center)
+        dest = self.ui.project(board.block(11).center)
+        self.click(ui.PARTS.center)
+        self.press(self.ui.project(board.card(g, 1).center))
+        self.move(dest, (1, 0, 0))
+        self.frame(.035)
+        self.assertIsNone(self.ui.cover)
+        self.release(dest)
+        self.frame()
+        self.assertEqual(g.slots, [1, 11])
+        self.assertIn("colors", self.ui.controls)
+        self.assertFalse(self.ui.panels)
+
+    def test_parts_tray_clears_the_terminals_on_every_standard_layout(self):
+        for n in range(len(ALL_LEVELS)):
+            with self.subTest(level=n):
+                g = self.g
+                g.begin(n)
+                if g.installing:
+                    g.place_all()
+                self.frame()
+                self.click(ui.PARTS.center)
+                self.assertTrue(ui.LARGE.contains(self.ui.cover))
+                for i in board.visible_cards(g):
+                    card_center = board.card(g, i).center
+                    self.assertEqual(self.ui.locate(self.ui.project(card_center)), card_center)
+                for pin, h in g.pins.items():
+                    if pin not in ("+", "-") and h[1] == g.page:
+                        pos = ui.convert(board.point(h), board.BOARD, ui.LARGE)
+                        self.assertFalse(self.ui.cover.inflate(48, 48).collidepoint(pos), pin)
+
+    def test_keyboard_placement_survives_a_tray_visit_and_guide_reversal(self):
+        g = self.g
+        g.begin(1)
+        self.frame()
+        before = g.snapshot(), len(g.past)
+        self.key(pg.K_F3)
+        self.key(pg.K_LSHIFT, mod=pg.KMOD_SHIFT)
+        self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+        self.assertEqual(board.card_at(g, g.pointer), 1)
+        self.key(pg.K_RETURN, delay=.02)
+        self.assertEqual(g.moving, 1)
+        self.key(pg.K_LEFT)
+        self.key(pg.K_r)
+        self.key(pg.K_DOWN)
+        slot = g.drop_at(g.pointer)
+        self.assertTrue(board.is_vertical(slot))
+        for k in (pg.K_F3, pg.K_ESCAPE, pg.K_F2, pg.K_F2):
+            self.key(k, delay=.04)
+        self.frame()
+        self.assertEqual(g.drop_at(g.pointer), slot)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.assertTrue(g.c.keyboard_placement)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(g.slots, [None, slot])
+        self.assertFalse(g.c.keyboard_placement)
+        self.key(pg.K_F3)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.slots, [None, slot])
+        self.assertEqual(g.mode, "play")
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+
+    def test_drag_ignores_enter_and_layout_shortcuts_until_release(self):
+        g = self.g
+        g.begin(1)
+        self.frame()
+        self.click(ui.PARTS.center)
+        self.press(self.ui.project(board.card(g, 0).center))
+        self.frame(.03)
+        for k in (pg.K_F2, pg.K_F3, pg.K_RETURN):
+            self.key(k, delay=.02)
+            self.assertIsNone(self.ui.drawer)
+            self.assertIsNotNone(g.drag)
+            self.assertEqual(g.moving, 0)
+            self.assertFalse(self.ui.panels)
+        dest = self.ui.project(board.block(1).center)
+        self.move(dest, (1, 0, 0))
+        self.release(dest)
+        self.frame()
+        self.assertEqual(g.slots, [1, None])
+
+    def test_logic_keys_can_move_across_a_replacement_and_cancel_without_edits(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        for k in (pg.K_F3, pg.K_RIGHT, pg.K_RETURN, pg.K_RETURN):
+            self.key(k)
+        self.assertEqual(g.keys, ["r220"])
+        saved = g.snapshot(), len(g.past)
+        for k in (pg.K_F3, pg.K_RIGHT, pg.K_RIGHT, pg.K_RIGHT, pg.K_RETURN):
+            self.key(k)
+        self.assertEqual(g.pending, "r330")
+        for _ in range(18):
+            self.key(pg.K_LEFT, delay=.015)
+        self.assertLess(board.bay(g.drop_at(g.pointer))[1], board.bay(g.slots[0])[1])
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), len(g.past)), saved)
+        for k in (pg.K_F3, pg.K_DOWN, pg.K_RIGHT, pg.K_RETURN, pg.K_UP, pg.K_RETURN):
+            self.key(k)
+        gate = g.level.modules[-1]
+        self.assertEqual(gate.op, "NOT")
+        self.assertEqual(len({g.pins[p] for p in gate.terminals}), 4)
+
+    def test_tray_moves_away_from_a_top_row_gate_and_drag_target_moves_with_it(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        for k in (pg.K_F3, pg.K_DOWN, pg.K_RIGHT, pg.K_RETURN, pg.K_UP, pg.K_UP, pg.K_UP, pg.K_RETURN):
+            self.key(k)
+        self.assertEqual(g.keys, ["not"])
+        self.assertEqual(board.bay(g.slots[0])[2], 0)
+        terminals = [self.ui.project(board.point(g.pins[p])) for p in g.level.modules[0].terminals]
+        self.click(ui.PARTS.center)
+        self.assertEqual(self.ui.cover.bottom, ui.LARGE.bottom)
+        for point in terminals:
+            self.assertFalse(self.ui.cover.inflate(48, 48).collidepoint(point))
+        pos = self.ui.project(card("and").center)
+        self.assertTrue(self.ui.cover.collidepoint(pos))
+        self.press(pos)
+        self.frame(.03)
+        dest = self.ui.project(board.block(9).center)
+        self.move(dest, (1, 0, 0))
+        self.frame(.04)
+        self.release(dest)
+        self.frame()
+        self.assertEqual((g.keys, g.slots[-1]), (["not", "and"], 9))
+
+    def test_card_lift_and_landing_brackets_are_steady_with_reduced_motion(self):
+        g = self.g
+        for steady in (False, True):
+            g.c.reduced_motion = steady
+            g.begin(1)
+            self.frame()
+            self.click(ui.PARTS.center)
+            card_rect = board.card(g, 1)
+            pos = self.ui.project(card_rect.center)
+            self.move(pos)
+            self.frame(.01)
+
+            def sample(box):
+                cells = []
+                for dt in (.01, .035, .04, .04, .13, .2):
+                    self.frame(dt)
+                    cells.append(pg.image.tobytes(g.c.screen.subsurface(box), "RGB"))
+                self.assertEqual(cells[-2], cells[-1])
+                self.assertEqual(len(set(cells)) == 1, steady)
+
+            sample(pg.Rect(self.ui.project(card_rect.topleft), card_rect.size))
+            self.click(pos)
+            self.key(pg.K_RIGHT, delay=.01)
+            area = board.block(g.drop_at(g.pointer)).inflate(32, 54)
+            sample(self.ui.project_area(g, ui.LARGE, area))
+            self.assertEqual(g.slots, [None, None])
+            self.key(pg.K_ESCAPE)
+
+    def test_custom_gate_pages_and_program_picker_follow_the_keyboard(self):
+        self.begin(27)
+        g = self.g
+        for i in range(3):
+            self.key(pg.K_g)
+            self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+            self.assertEqual(g.choices.items[g.choices.focus], "NOT")
+            self.key(pg.K_RETURN)
+            self.key(pg.K_RIGHT)
+            self.assertEqual(len(g.extra_gates), i)
+            self.key(pg.K_RETURN)
+        self.assertEqual(g.extra_gates, ("NOT",) * 3)
+        self.key(pg.K_F3)
+        self.assertEqual(g.inventory_page, 1)
+        self.key(pg.K_PAGEUP)
+        self.assertEqual(g.inventory_page, 0)
+        self.key(pg.K_PAGEDOWN)
+        self.assertEqual(board.card_at(g, g.pointer), len(g.slots) - 1)
+        self.key(pg.K_ESCAPE)
+        self.begin(38)
+        self.key(pg.K_p)
+        self.key(pg.K_TAB)
+        self.key(pg.K_TAB)
+        self.assertEqual(g.program, "Copy")
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.program, "Invert")
+
+    def test_parts_menu_exposes_the_gate_picker_and_dismissal_is_safe(self):
+        self.begin(27)
+        prior = self.g.snapshot()
+        self.click(ui.PARTS.center)
+        self.click(self.ui.regions[-1].window.center)
+        self.assertIsNone(self.ui.drawer)
+        self.assertEqual(self.g.snapshot(), prior)
+        self.assertIsNone(self.g.start)
+        self.click(ui.PARTS.center)
+        self.use((1010, 370))
+        self.assertEqual(self.g.mode, "gates")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.g.snapshot(), prior)
+        self.assertFalse(self.ui.panels)
+
+    def assert_board_under_menu(self):
+        undo = pg.Rect(18, 625, 76, 35)
+        with patch.object(ui.board_buttons, "draw", wraps=ui.board_buttons.draw) as paint:
+            self.frame()
+        self.assertIsNone(self.ui.active)
+        self.assertIn((undo, "Undo"), [(call.args[1], call.args[2]) for call in paint.call_args_list])
+        self.assertFalse(any(rect.collidepoint(undo.center) for rect, _ in self.app.canvas.targets))
+
+    def test_logic_menus_retain_but_do_not_activate_the_board_keycaps(self):
+        self.g.open_logic_board()
+        self.frame()
+        self.key(pg.K_n)
+        g = self.g.sandbox
+        saved = g.snapshot(), g.path.read_bytes(), g.probe_contacts
+        for mode, key in (("truth", pg.K_t), ("examples", pg.K_e), ("recent", pg.K_b), ("reset", None)):
+            with self.subTest(mode=mode):
+                if key:
+                    self.key(key)
+                else:
+                    self.click(ui.TOOLS.center)
+                    self.use((841, 35))
+                self.assertEqual(g.mode, mode)
+                self.assert_board_under_menu()
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((g.snapshot(), g.path.read_bytes(), g.probe_contacts), saved)
+
+    def test_example_highlight_matches_enter_during_a_quick_reversal(self):
+        self.g.open_logic_board()
+        self.frame()
+        self.key(pg.K_e)
+        g = self.g.sandbox
+        for step, index in ((pg.K_UP, -1), (pg.K_DOWN, 0), (pg.K_DOWN, 1)):
+            with patch.object(ui.board_buttons, "draw", wraps=ui.board_buttons.draw) as paint:
+                self.key(step, .02)
+            keys = {call.args[2]: call.args[1] for call in paint.call_args_list if call.args[2] in EXAMPLES}
+            self.assertEqual(tuple(keys), tuple(EXAMPLES))
+            selected = tuple(EXAMPLES)[index]
+            for name, box in keys.items():
+                palette = ui.board_buttons.KEYS[ui.MINT if name == selected else ui.TILE]
+                self.assertEqual(g.c.screen.get_at((box.left + 10, box.centery)), pg.Color(palette[0]))
+        self.key(pg.K_RETURN, .02)
+        self.assertEqual(g.keys, EXAMPLES[selected][0])
+
+    def test_campaign_keeps_its_keycaps_during_truth_table_and_score_review(self):
+        self.begin(7, True)
+        self.g.open_reference()
+        self.assertEqual(self.g.mode, "table")
+        self.assert_board_under_menu()
+        self.key(pg.K_ESCAPE)
+        self.begin(1, True)
+        for row in (0, 1):
+            self.use(board.point(hole(0, 0, row)))
+        self.click(ui.PRIMARY.center)
+        self.frame(10)
+        self.assertEqual(self.g.mode, "confirm")
+        self.assert_board_under_menu()
+
+    def test_logic_overlays_keep_board_geometry_block_edits_and_restore_probes(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_n)
+        saved = g.snapshot(), g.path.read_bytes(), g.probe_contacts
+        # This is part of the breadboard only when it spans the window.
+        rail = (1200, 612)
+        base = g.c.screen.get_at(rail)
+        self.key(pg.K_t)
+        self.assertEqual(g.mode, "truth")
+        self.assertIsNone(self.ui.active)
+        self.frame()
+        expected = pg.Surface((1, 1))
+        expected.fill(base)
+        shade = pg.Surface((1, 1))
+        shade.fill((3, 13, 28))
+        shade.set_alpha(192)
+        expected.blit(shade, (0, 0))
+        for actual, target in zip(g.c.screen.get_at(rail), expected.get_at((0, 0))):
+            self.assertLessEqual(abs(actual - target), 1)
+        self.click(rail)
+        self.key(pg.K_DOWN)
+        self.assertEqual(g.truth_index, 1)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.path.read_bytes(), g.probe_contacts), saved)
+        self.key(pg.K_b)
+        self.key(pg.K_s)
+        self.assertEqual(len(g.copies), 1)
+        self.key(pg.K_ESCAPE)
+        for index in range(5):
+            self.key(pg.K_e)
+            for _ in range(index):
+                self.key(pg.K_DOWN, .018)
+            self.key(pg.K_RETURN)
+            self.assertEqual(g.mode, "play")
+        self.key(pg.K_b)
+        before = g.snapshot(), g.path.read_bytes()
+        self.key(pg.K_PAGEDOWN)
+        self.assertEqual(g.recent_page, 1)
+        self.key(pg.K_END)
+        self.assertEqual((g.snapshot(), g.path.read_bytes()), before)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.snapshot(), g.probe_contacts), (saved[0], saved[2]))
+        self.assertEqual(g.manual_reading, "5.00 V")
+        self.assertEqual(self.ui.board_frame(), ui.LARGE)
+
+    def test_sandbox_parts_tray_swap_and_lifted_probe_prompts_in_steady_mode(self):
+        self.g.c.reduced_motion = True
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.click(ui.TASKS.center, delay=0)
+        self.use((800, 109))
+        self.assertEqual(g.manual_reading, "2.50 V")
+        tips = g.tips.copy()
+        self.key(pg.K_TAB)
+        self.assertIn("Esc cancels", self.ui.sandbox_prompt(g))
+        self.assertNotIn("M returns", self.ui.sandbox_prompt(g))
+        self.key(pg.K_ESCAPE)
+        self.assertIn("M returns", self.ui.sandbox_prompt(g))
+        self.click(ui.PARTS.center, delay=0)
+        self.use(card("r680").center, delay=0)
+        self.assertIsNone(self.ui.drawer)
+        self.assertEqual(g.pending, "r680")
+        self.assertFalse(self.ui.panels)
+        self.use(board.block(2).center, delay=0)
+        self.assertEqual(g.manual_reading, "1.63 V")
+        self.assertEqual(g.tips, tips)
+        self.assertFalse(g.motion.frames or g.motion.paths)
+
+    def test_drawers_dismiss_without_wiring_through_them_or_losing_a_loose_end(self):
+        self.begin(1)
+        self.use(board.point(self.g.pins["+"]))
+        saved = self.g.snapshot(), self.g.start
+        self.click(ui.TASKS.center)
+        self.assertEqual(self.ui.drawer, "tasks")
+        self.click(self.ui.regions[-1].window.center)
+        self.assertIsNone(self.ui.drawer)
+        self.assertEqual((self.g.snapshot(), self.g.start), saved)
+        self.click(ui.TOOLS.center)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((self.g.snapshot(), self.g.start), saved)
+        self.click(ui.COLOR.center)
+        self.use((463, 642))
+        self.assertEqual(self.g.ink, "Red")
+        self.use(board.point(self.g.pins["R1"]))
+        self.assertEqual(list(self.g.wires.values()), ["Red"])
+        self.assertIsNone(self.g.start)
+        self.click(ui.TOOLS.center)
+        self.use((838, 35))
+        self.assertEqual(self.g.mode, "controls")
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(self.ui.panels)
+
+    def test_color_keys_preview_without_switching_inputs_and_allow_one_undo(self):
+        self.begin(7, True)
+        g = self.g
+        self.use((456, 312))
+        wire = g.selected
+        self.assertIn(wire, g.wires)
+        before, edits = g.snapshot(), len(g.past)
+        self.key(pg.K_c)
+        self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+        self.assertEqual(self.ui.picker.focus, 8)
+        self.key(pg.K_RIGHT)
+        self.assertEqual(self.ui.picker.focus, 0)
+        self.key(pg.K_1, repeat=True)
+        self.key(pg.K_DELETE)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.selected), (before, wire))
+        self.key(pg.K_c, delay=0)
+        self.key(pg.K_1)
+        self.assertEqual(g.wires[wire], "Red")
+        self.assertEqual(g.bits, {"A": 0})
+        self.assertEqual(len(g.past), edits + 1)
+        self.assertEqual(g.ink, "Auto")
+        self.assertIn(board.wire_paths(g.level.modules, g.slots, g.page, g.wires)[wire], g.motion.paths)
+        self.key(pg.K_c)
+        self.key(pg.K_RETURN)
+        self.assertEqual((len(g.past), g.mode), (edits + 1, "play"))
+        self.key(pg.K_z, mod=pg.KMOD_CTRL, delay=.035)
+        self.assertEqual(g.snapshot(), before)
+        self.key(pg.K_y, mod=pg.KMOD_CTRL, delay=.035)
+        self.assertEqual(g.wires[wire], "Red")
+        self.key(pg.K_1)
+        self.assertEqual(g.bits, {"A": 1})
+
+    def test_color_rack_motion_click_and_steady_keyboard_control(self):
+        self.begin(1)
+        g = self.g
+        self.use(board.point(g.pins["+"]))
+        self.use(CLEAR_WIRES.center)
+        self.assertEqual(g.start, g.pins["+"])
+        for steady in (False, True):
+            g.c.reduced_motion = steady
+            self.click(ui.COLOR.center)
+            self.move(self.ui.picker.keys[4].center)
+            self.frame()
+            self.key(pg.K_RIGHT, delay=.01)
+            self.assertEqual(self.ui.picker.focus, 5)
+            frames = []
+            for dt in (.01, .03, .03, .12, .27):
+                self.frame(dt)
+                frames.append(pg.image.tobytes(g.c.screen.subsurface(ui.COLORS), "RGB"))
+            self.assertEqual(frames[-1], frames[-2])
+            self.assertEqual(len(set(frames)) == 1, steady)
+            self.key(pg.K_KP_ENTER)
+            self.assertEqual((g.ink, g.start), ("Blue", g.pins["+"]))
+            self.key(pg.K_c)
+            pos = self.ui.picker.keys[6].center
+            self.click(pos, delay=.02)
+            self.click(pos, delay=.03)
+            self.frame()
+            self.assertEqual((g.ink, g.start, len(g.wires)), ("Violet", g.pins["+"], 0))
+        self.use(board.point(g.pins["R1"]))
+        self.assertEqual(list(g.wires.values()), ["Violet"])
+
+    def test_clear_click_from_before_the_meter_opened_cannot_delete_the_circuit(self):
+        self.begin(22, True)
+        before = self.g.snapshot()
+        old_clear = next(action for rect, action in self.g.c.targets if rect == CLEAR_WIRES)
+        self.key(pg.K_m)
+        self.assertEqual(self.g.tips, [])
+        old_clear()
+        self.assertEqual(self.g.snapshot(), before)
+        self.assertEqual(self.g.tips, [])
+
+    def test_logic_colors_save_immediately_and_leave_the_meter_and_inputs_alone(self):
+        self.g.open_logic_board()
+        self.frame()
+        self.key(pg.K_n)
+        game = self.g.sandbox
+        before = game.tips.copy()
+        self.key(pg.K_c)
+        self.assertIsNone(self.ui.drawer)
+        self.assertEqual(game.tips, before)
+        self.key(pg.K_m)
+        self.use((186, 312))
+        wire = game.selected
+        self.assertIn(wire, game.wires)
+        saved = game.path.read_bytes()
+        self.key(pg.K_c)
+        self.key(pg.K_KP1)
+        self.assertEqual(game.wires[wire], "Red")
+        self.assertNotEqual(game.path.read_bytes(), saved)
+        self.assertFalse(any(game.bits.values()))
+
+    def test_checklist_accepts_the_displayed_action_on_the_first_click(self):
+        self.begin(7, True)
+        toggle = self.ui.project((983, 532))
+        self.click(ui.TASKS.center)
+        self.click(toggle, delay=.04)
+        self.assertIsNone(self.ui.drawer)
+        self.assertEqual(self.g.bits["A"], 1)
+        self.assertFalse(self.g.is_lit("L"))
+        self.begin(44, True)
+        tick = self.ui.project((1141, 532))
+        self.click(ui.TASKS.center)
+        self.click(toggle)
+        self.click(ui.TASKS.center)
+        self.click(tick)
+        self.assertEqual((self.g.stage, self.g.bits["Q0"]), (1, 1))
+        self.begin(1, True)
+        self.click(ui.TASKS.center)
+        self.click(ui.PRIMARY.center, delay=.04)
+        self.assertEqual(self.g.mode, "flow")
+
+    def test_hint_price_precedes_purchase_and_saved_pages_stay_in_tasks(self):
+        self.begin(20)
+        g = self.g
+        self.click(ui.EXTRA.center, delay=.02)
+        self.assertEqual(self.ui.drawer, "tasks")
+        self.assertEqual(g.hints, 0)
+        self.assertIsNone(g.hint_visit)
+        # A click aimed at a contact while the drawer unfolds cannot spend a star.
+        self.use(ui.HELP_BUTTON.center)
+        self.assertEqual(g.hints, 0)
+        self.assertIsNone(g.hint_visit)
+        if self.ui.drawer:
+            self.key(pg.K_ESCAPE)
+        self.click(ui.TASKS.center)
+        self.use(ui.HELP_BUTTON.center, delay=.85)
+        self.assertTrue(g.hint_visit.wide)
+        self.assertGreater(g.hint_visit.bubble.top, ui.LARGE.bottom)
+        self.assertEqual(g.drafts.boards[20]["hints"], 1)
+        self.key(pg.K_ESCAPE, delay=.7)
+        self.click(ui.EXTRA.center)
+        self.use(ui.HELP_BUTTON.center, delay=.85)
+        visit = g.hint_visit
+        self.assertEqual((len(visit.lines), g.hints), (5, 2))
+        self.key(pg.K_p)
+        self.assertTrue(visit.paused)
+        self.key(pg.K_RIGHT, delay=.06)
+        self.assertEqual((visit.previous, visit.page), (0, 1))
+        self.click(visit.controls[1].center)
+        self.assertEqual(visit.page, 0)
+        self.key(pg.K_ESCAPE, delay=.7)
+        self.click(ui.TASKS.center)
+        self.use(ui.REVIEW[1].center)
+        self.assertEqual(g.hint_page, 1)
+        self.key(pg.K_LEFT)
+        self.assertEqual(g.hint_page, 0)
+        for _ in range(4):
+            self.key(pg.K_RIGHT, delay=.05)
+        self.assertEqual(self.ui.drawer, "tasks")
+        self.assertEqual(g.speech(), visit.lines[-1])
+        saved = self.player.reopen_island()
+        saved.begin(20)
+        self.assertTrue(saved.drafts.restore(saved))
+        self.assertEqual((saved.hints, saved.hint_page, saved.speech()), (2, 4, visit.lines[-1]))
+
+    def test_input_during_hint_exit_resumes_the_aimed_night_watch_jumper(self):
+        self.begin(7)
+        g, w = self.g, self.ui
+        for key in (pg.K_w, pg.K_TAB, pg.K_RETURN):
+            self.key(key)
+        start = g.pins["A"]
+        self.assertEqual(g.start, start)
+        self.click(ui.TASKS.center)
+        self.use(ui.HELP_BUTTON.center, delay=.83)
+        visit = g.hint_visit
+        self.assertIsNotNone(visit)
+        before = g.snapshot(), len(g.past)
+        self.key(pg.K_ESCAPE, delay=.07)
+        self.key(pg.K_TAB, repeat=True, delay=.01)
+        self.move((900, 364))
+        self.frame(.01)
+        self.assertIs(g.hint_visit, visit)
+        self.key(pg.K_TAB, delay=.01)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual((g.start, w.contacts.target, g.hints), (start, g.pins["N1"], 1))
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.key(pg.K_RETURN, delay=.01)
+        self.assertIn(normalized_wire(start, g.pins["N1"]), g.wires)
+        self.assertEqual((g.hints, len(g.past)), (1, before[1] + 1))
+
+    def test_free_visit_keeps_the_current_task_and_absorbs_a_double_click_on_got_it(self):
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                self.check_free_visit(steady)
+
+    def check_free_visit(self, steady):
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+        self.begin(44, True)
+        self.use((985, 532))
+        self.move(self.ui.project(board.point(g.pins["Q0"])))
+        self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=3))
+        self.frame()
+        before = g.snapshot(), g.view.crop.copy(), g.bits.copy(), g.stage, g.message, g.drafts.path.read_bytes()
+        self.click(ui.EXTRA.center, delay=.83)
+        self.assertEqual(g.hint_visit.paused, steady)
+        self.assertEqual(g.hint_visit.title, "Next task")
+        self.key(pg.K_t)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        close = g.hint_visit.controls[2].center
+        self.assertTrue(ui.PRIMARY.collidepoint(close))
+        self.click(close, delay=.01)
+        self.assertEqual(g.hint_visit is None, steady)
+        for _ in range(2):
+            self.click(close, delay=.01)
+        self.assertIsNone(g.hint_visit)
+        self.assertIsNone(g.c.press_point)
+        self.assertEqual(before, (g.snapshot(), g.view.crop, g.bits, g.stage, g.message, g.drafts.path.read_bytes()))
+        self.assertEqual(g.hints, 0)
+        self.assertFalse(self.ui.panels)
+        self.use((1141, 532), delay=.01)
+        self.assertEqual(g.bits["Q0"], 1)
+
+    def test_advice_preserves_the_marked_pier_wire_and_its_saved_diagnosis(self):
+        g = self.g
+        g.begin(22)
+        g.start_repair()
+        self.frame()
+        self.key(pg.K_RETURN)
+        self.frame(12)
+        self.frame()
+        self.assertIsNotNone(g.wire_marker)
+        before = g.wire_marker, g.marked_end, g.view.crop.copy(), g.snapshot()
+        self.click(ui.TASKS.center)
+        self.use(ui.HELP_BUTTON.center, delay=.82)
+        self.assertTrue(g.hint_visit.wide)
+        self.key(pg.K_ESCAPE, delay=.72)
+        self.click(ui.TASKS.center)
+        self.use(ui.REVIEW[0].center)
+        self.assertEqual((g.hints, g.shown_hint), (1, 0))
+        self.assertEqual(before, (g.wire_marker, g.marked_end, g.view.crop, g.snapshot()))
+        self.assertTrue(g.drafts.boards[22]["pier_check"])
+        self.assertFalse(self.ui.panels)
+
+    def test_swapping_crossed_lamps_previews_and_replaces_both_leads_at_full_width(self):
+        self.begin(13, True)
+        g = self.g
+        for a, b in (("X", "L0"), ("P", "L1")):
+            g.remove(normalized_wire(g.pins[a], g.pins[b]))
+        self.frame()
+        for pin in ("X", "L1", "P", "L0"):
+            self.use(board.point(g.pins[pin]))
+        self.key(pg.K_RETURN)
+        self.frame(12)
+        self.frame()
+        self.assertFalse(self.ui.panels)
+        self.use((640, 692))
+        self.assertEqual(g.live.actual, "10")
+        self.use(g.case_wire_button.center)
+        self.use(WIRE_ENDS[g.selected.index(g.pins["L1"])].center)
+        swap = self.ui.project(g.case_wire_button.center)
+        self.assertTrue(ui.QUICK.collidepoint(swap))
+        before = g.snapshot()
+        self.move(swap)
+        self.frame(.13)
+        self.assertIsNotNone(g.preview_swap)
+        self.assertEqual(before, g.snapshot())
+        self.click(swap, delay=.04)
+        self.assertEqual((g.live.actual, len(g.motion.paths), len(g.motion.retracting)), ("01", 2, 2))
+        self.key(pg.K_z, delay=.04, mod=pg.KMOD_CTRL)
+        self.assertEqual(before, g.snapshot())
+        self.key(pg.K_y, delay=.04, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.live.actual, "01")
+        self.assertFalse(self.ui.panels)
+
+    def test_failed_draft_keeps_the_drawer_and_retries_without_dropping_a_wire(self):
+        self.begin(1)
+        g, app = self.g, self.app
+        original = g.drafts.path.read_bytes()
+        with patch("battery_quest.island.island_drafts.write_progress", return_value=False):
+            for pin in ("A", "R1", "K"):
+                self.use(board.point(g.pins[pin]))
+            self.assertTrue(g.drafts.error)
+            self.assertEqual(g.start, g.pins["K"])
+            self.assertIsNotNone(self.ui.save_status.rect)
+            self.click(ui.TASKS.center)
+            before = g.snapshot(), g.view.crop.copy(), g.start, len(g.past)
+            scene = pg.image.tobytes(g.c.screen, "RGB")
+            app.event(pg.event.Event(pg.QUIT))
+            self.frame()
+            self.assertTrue(app.quit_open)
+            self.assertEqual(scene, pg.image.tobytes(app.quit_prompt.scene, "RGB"))
+            self.assertEqual(self.ui.drawer, "tasks")
+            self.key(pg.K_END)
+            self.key(pg.K_SPACE)
+            self.assertEqual(app.quit_prompt.failed, ("Campaign",))
+            self.assertEqual(g.drafts.path.read_bytes(), original)
+            self.click((450, 434), delay=.02)
+            self.click((450, 434), delay=.03)
+            self.assertFalse(app.quit_open)
+            self.assertEqual(self.ui.drawer, "tasks")
+            self.key(pg.K_ESCAPE)
+            self.assertIsNone(self.ui.drawer)
+            self.assertEqual(before, (g.snapshot(), g.view.crop, g.start, len(g.past)))
+        self.key(pg.K_s, mod=pg.KMOD_CTRL, delay=.03)
+        self.assertFalse(g.drafts.error or app.pending_quit_saves())
+        self.assertNotEqual(original, g.drafts.path.read_bytes())
+        self.assertEqual(before, (g.snapshot(), g.view.crop, g.start, len(g.past)))
+        restored = self.player.reopen_island()
+        restored.begin(1)
+        self.assertTrue(restored.drafts.restore(restored))
+        self.assertEqual(restored.wires, g.wires)
+
+    def test_quit_during_a_physical_drag_cannot_drop_a_part_on_return(self):
+        g = self.g
+        g.begin(1)
+        self.frame()
+        with patch("battery_quest.island.island_drafts.write_progress", return_value=False):
+            self.click(ui.PARTS.center)
+            self.use(board.card(g, 0).center)
+            self.use(board.block(1).center)
+            self.assertTrue(g.drafts.error)
+            dest = self.ui.project(board.block(11).center)
+            before = g.snapshot()
+            self.click(ui.PARTS.center)
+            self.press(self.ui.project(board.card(g, 1).center))
+            self.move(dest, (1, 0, 0))
+            self.frame(.04)
+            self.assertIsNotNone(g.drag)
+            self.app.event(pg.event.Event(pg.QUIT))
+            self.frame()
+            self.assertTrue(self.app.quit_open)
+            self.key(pg.K_ESCAPE)
+            self.release(dest)
+            self.frame()
+            self.assertIsNone(g.drag)
+            self.assertIsNone(g.moving)
+            self.assertEqual(g.snapshot(), before)
+            self.assertEqual(g.slots, [1, None])
+        self.click(self.ui.save_status.rect.center)
+        self.assertFalse(g.drafts.error)
+
+    def test_ctrl_s_and_retry_use_the_live_logic_board_without_changing_a_probe(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        with patch("battery_quest.sandbox.sandbox_save.save", side_effect=PermissionError):
+            self.click(ui.QUICK.center)
+            self.assertTrue(g.unsaved_edits)
+            self.assertEqual(g.manual_reading, "5.00 V")
+            before = g.snapshot(), g.tips.copy(), g.manual_reading
+            self.key(pg.K_s, mod=pg.KMOD_CTRL)
+            self.assertTrue(g.unsaved_edits)
+            self.key(pg.K_F2)
+            self.assertTrue(self.ui.panels)
+        self.click(self.ui.save_status.rect.center)
+        self.assertTrue(g.path.exists())
+        self.assertFalse(g.unsaved_edits)
+        self.assertEqual(before, (g.snapshot(), g.tips, g.manual_reading))
+        self.assertTrue(self.ui.panels)
+
+    def test_settings_pause_keeps_a_loose_wire_zoom_and_the_same_drawer(self):
+        self.begin(1)
+        g, app = self.g, self.app
+        self.move(self.ui.project(board.point(g.pins["A"])))
+        app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=1))
+        self.frame()
+        self.use(g.view.screen(board.point(g.pins["A"])))
+        self.click(ui.TOOLS.center)
+        before = g.snapshot(), g.start, g.view.crop.copy(), g.drafts.path.read_bytes()
+        self.click(ui.OPTIONS.center)
+        self.assertTrue(app.settings_open)
+        self.assertIsNotNone(app.settings_scene)
+        age = g.time
+        self.key(pg.K_SPACE)
+        self.assertTrue(g.c.reduced_motion)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.time, age)
+        self.key(pg.K_F10)
+        self.assertFalse(app.settings_open)
+        self.assertEqual(self.ui.drawer, "tools")
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_F10)
+        self.assertTrue(app.settings_open)
+        self.key(pg.K_SPACE)
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(g.c.reduced_motion)
+        self.assertFalse(self.ui.panels)
+        self.assertEqual(before, (g.snapshot(), g.start, g.view.crop, g.drafts.path.read_bytes()))
+
+    def test_cancel_new_build_cannot_connect_a_wire_under_the_button(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.click(ui.QUICK.center)
+        self.key(pg.K_m)
+        self.use(board.point(hole(0, 8, 8)))
+        before = g.snapshot(), g.start, g.path.read_bytes()
+        exposed = self.ui.project(board.point(hole(0, 15, 7)))
+        for reduced in (False, True):
+            g.c.reduced_motion = reduced
+            self.click(ui.TOOLS.center)
+            self.use((841, 35))
+            self.assertEqual(g.mode, "reset")
+            self.click(exposed, delay=.02)
+            self.click(exposed, delay=.02)
+            self.assertEqual(g.mode, "play")
+            self.assertEqual(before, (g.snapshot(), g.start, g.path.read_bytes()))
+        # A different destination is usable immediately, even in steady mode.
+        self.use(board.point(hole(0, 16, 7)), delay=.02)
+        self.assertIsNone(g.start)
+        self.assertEqual(len(g.wires), len(before[0]["wires"]) + 1)
+
+    def test_rapid_restart_toggles_never_discard_the_saved_build(self):
+        self.begin(1, True)
+        g = self.g
+        g.best[0] = 0
+        g.show_map()
+        self.frame()
+        draft = g.drafts.path.read_bytes()
+        self.click((1110, 714))
+        self.assertTrue(g.confirm_restart)
+        self.click((1110, 714), delay=.025)
+        self.assertFalse(g.confirm_restart)
+        self.click((1110, 714), delay=.025)
+        self.assertTrue(g.confirm_restart)
+        self.assertEqual(g.drafts.path.read_bytes(), draft)
+        self.click((1110, 714), delay=.025)
+        self.assertFalse(g.confirm_restart)
+        self.click((1110, 642))
+        self.assertEqual(g.entry.verb, "Resume")
+        self.assertEqual(g.drafts.path.read_bytes(), draft)
+
+    def test_cross_board_undo_redo_and_color_change_with_a_selected_wire(self):
+        self.begin(7)
+        g = self.g
+        a, b = hole(0, 0, 1), hole(1, 29, 9)
+        lead = normalized_wire(a, b)
+        self.use(board.point(a))
+        self.use((902, 642))
+        self.assertEqual((g.page, g.start), (1, a))
+        self.use(board.point(b))
+        self.assertIn(lead, g.wires)
+        self.use(board.point(b))
+        self.use((752, 642))
+        self.use(board.point(a))
+        self.assertEqual(g.selected, lead)
+        self.click(ui.COLOR.center)
+        self.use((463, 642))
+        self.assertEqual(g.wires[lead], "Red")
+        self.use((52, 642))
+        self.assertEqual(g.wires[lead], "Auto")
+        self.use((132, 642))
+        self.assertEqual(g.wires[lead], "Red")
+
+    def test_clock_pauses_during_a_repair_and_both_chips_keep_their_bits(self):
+        self.begin(44, True)
+        g = self.g
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.assertEqual((g.memory_value(g.bits), g.memory_value(g.next_memory)), (1, 3))
+        g.remove(next(w for w in g.wires if g.pins["D1"] in w))
+        self.frame()
+        before = dict(g.bits), len(g.past), g.stage
+        tick = self.ui.project((1141, 532))
+        self.click(ui.TASKS.center)
+        self.click(tick, delay=.04)
+        self.assertFalse(self.ui.drawer or self.ui.panels)
+        self.assertIsNone(g.tick_at)
+        self.assertEqual(g.repair_socket, g.pins["D1"])
+        stopped = g.blocked_tick_at
+        self.key(pg.K_t, repeat=True)
+        self.key(pg.K_t, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.blocked_tick_at, stopped)
+        self.key(pg.K_t)
+        self.assertGreater(g.blocked_tick_at, stopped)
+        self.use(g.case_wire_button.center, delay=.02)
+        self.assertEqual(g.start, g.pins["D1"])
+        self.click(tick)
+        self.key(pg.K_t)
+        self.assertEqual(g.start, g.pins["D1"])
+        self.assertEqual((g.bits, len(g.past), g.stage), before)
+        self.use(board.point(g.pins["Q0"]))
+        self.assertFalse(g.circuit.error or self.ui.panels)
+        self.assertIsNone(g.blocked_tick_at)
+        self.key(pg.K_t, delay=.02)
+        self.assertEqual((g.tick_from, g.memory_value(g.bits)), (1, 3))
+        self.key(pg.K_t, delay=.02)
+        self.assertEqual((g.tick_from, g.memory_value(g.bits)), (3, 3))
+
+    def test_orbit_forecast_finds_the_lamp_the_player_saw_before_a_queued_tick(self):
+        self.begin(49, True)
+        g = self.g
+        before = g.wires.copy(), len(g.past), g.hints
+        with patch.object(ui.board_text, "show", wraps=ui.board_text.show) as render:
+            self.frame()
+        messages = [call.args[2] for call in render.call_args_list]
+        self.assertIn("Tick [T] lights the orbiter. Next pair 01.", messages)
+        self.assertTrue(ui.FORECAST.collidepoint(self.ui.project(FLIGHT.center)))
+        self.assertFalse(g.is_lit("L0"))
+
+        self.player.meter_key(pg.K_t)
+        self.assertEqual((g.live.actual[:2], g.stage), ("01", 1))
+        self.press(ui.FORECAST.center)
+        self.release(ui.FORECAST.center)
+        self.frame()
+        self.assertEqual(g.level.modules[g.view.framed].pins[0], "L0")
+        self.assertTrue(g.is_lit("L0"))
+        self.assertFalse(g.is_lit("L1"))
+
+        self.use((829, 694))
+        self.move(ui.FORECAST.center)
+        self.frame()
+        self.key(pg.K_f)
+        part = g.level.modules[g.view.framed]
+        self.assertEqual(part.pins[0], "L1")
+        for pin in part.pins:
+            self.assertTrue(g.view.crop.collidepoint(board.point(g.pins[pin])))
+        self.assertEqual((g.live.actual[:2], g.stage), ("01", 1))
+        self.assertFalse(self.ui.panels)
+        for pair in ("11", "10", "00"):
+            self.key(pg.K_t)
+            self.assertEqual(g.live.actual[:2], pair)
+        self.assertTrue(g.ready)
+        self.assertEqual((g.wires, len(g.past), g.hints, g.rating), (*before, 3))
+
+    def test_launch_forecast_traces_e_and_explains_the_reset_on_the_big_board(self):
+        self.begin(50, True)
+        g = self.g
+        for key in (pg.K_1, pg.K_2, pg.K_t, pg.K_2, pg.K_t):
+            self.key(key)
+        self.assertEqual((g.stage, g.live.actual[:2]), (2, "01"))
+        before = g.wires.copy(), len(g.past), g.hints
+        self.key(pg.K_2, delay=.05)
+        self.assertEqual((g.live.levels["E"], g.is_lit("L0"), g.next_memory["Q0"]), (0, True, 0))
+        inverter = next(i for i, module in enumerate(g.level.modules) if module.enable)
+        self.move(self.ui.project(board.body(g, inverter).center))
+        self.frame(.05)
+        with patch.object(ui.board_text, "show", wraps=ui.board_text.show) as render:
+            self.frame(.48)
+        self.assertEqual(g.inspected_gate, inverter)
+        self.assertTrue(ui.FORECAST.collidepoint(self.ui.project(FLIGHT.center)))
+        messages = [call.args[2] for call in render.call_args_list]
+        self.assertIn("Turn B off [2] to resume. Tick now resets to 00.", messages)
+
+        self.press(ui.FORECAST.center)
+        self.release(ui.FORECAST.center)
+        self.frame()
+        self.assertEqual(board.signal_at(g, FLIGHT.center), (g.view.framed, "E"))
+        self.assertFalse(self.ui.panels)
+        self.assertEqual((g.live.actual[:2], g.stage), ("01", 2))
+        self.use((829, 694))
+        self.key(pg.K_t)
+        self.assertEqual((g.live.actual[:2], g.stage), ("00", 2))
+        self.key(pg.K_2)
+        self.assertIn("twice", g.trial[1])
+        for pair in ("01", "11", "10"):
+            self.key(pg.K_t)
+            self.assertEqual(g.live.actual[:2], pair)
+        self.assertTrue(g.ready)
+        self.assertEqual((g.wires, len(g.past), g.hints, g.rating), (*before, 3))
+
+    def test_a_storm_sample_survives_a_passing_live_row_and_a_canceled_repair(self):
+        self.begin(50, True)
+        g = self.g
+        self.use((984, 532))
+        self.use((1141, 532))
+        self.assertEqual(g.memory_value(g.bits), 1)
+        for pin in ("E", "T1"):
+            self.use(board.point(g.pins[pin]))
+        self.use((820, 694))
+        for pin in ("A", "T1"):
+            self.use(board.point(g.pins[pin]))
+        self.use((1059, 532))
+        self.key(pg.K_t)
+        self.assertTrue(g.live.passed)
+        self.assertEqual((g.missed_tick.inputs, g.live.inputs), ("1101", "1110"))
+        before = g.snapshot(), dict(g.bits), g.hints, len(g.past)
+        self.use(g.trace_tick_button.center)
+        self.assertEqual((g.marked_case.pin, g.marked_case.inputs), ("T1", "1101"))
+        self.assertFalse(self.ui.panels)
+        self.use(g.case_wire_button.center)
+        self.use(WIRE_ENDS[g.selected.index(g.pins["A"])].center)
+        self.assertEqual(g.start, g.pins["T1"])
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(self.ui.panels)
+        self.assertEqual((g.marked_case.pin, g.marked_case.inputs), ("T1", "1101"))
+        self.assertEqual((g.snapshot(), g.bits, g.hints, len(g.past)), before)
+        self.assertEqual(g.drafts.boards[50]["tested_inputs"], "1101")
+
+    def test_rejected_clock_marks_missing_power_and_stays_still_with_reduced_motion(self):
+        self.begin(42, True)
+        g = self.g
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        g.c.reduced_motion = True
+        g.remove(next(w for w in g.wires if g.pins["V"] in w))
+        self.frame()
+        self.key(pg.K_t, delay=.04)
+        self.assertIsNone(g.tick_at)
+        self.assertEqual((g.bits["Q0"], g.repair_socket), (1, g.pins["V"]))
+        self.assertFalse(self.ui.panels)
+        area = pg.Rect(1196, 690, 52, 37)
+        pause = pg.image.tobytes(g.c.screen.subsurface(area), "RGB")
+        self.frame(.22)
+        self.assertEqual(pg.image.tobytes(g.c.screen.subsurface(area), "RGB"), pause)
+        self.use(g.case_wire_button.center)
+        self.use(board.point(g.pins["+"]))
+        self.assertEqual(g.next_memory, {"Q0": 0})
+        self.key(pg.K_t)
+        self.assertEqual((g.tick_from, g.bits["Q0"]), (1, 0))
+        self.assertIsNone(g.blocked_tick_at)
+
+    def test_find_follows_hidden_end_and_cancel_restores_the_saved_board(self):
+        self.g.open_logic_board()
+        self.frame()
+        s = self.g.sandbox
+        a, b = hole(0, 1, 0), hole(1, 27, 8)
+        self.use(board.point(a))
+        self.use((902, 643))
+        self.use(board.point(b))
+        lead = normalized_wire(a, b)
+        self.use(board.paths(s)[lead][-1])
+        self.assertEqual((s.page, s.selected), (0, lead))
+        self.assertIn(tuple(board.paths(s)[lead]), s.motion.paths)
+        self.move(self.ui.project(board.point(a)))
+        self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=5))
+        self.frame()
+        zoom = s.view.zoom
+        self.assertGreater(zoom, 2)
+        before = s.snapshot(), len(s.past), s.path.read_bytes()
+        self.use(FIND_END.center)
+        self.assertEqual((s.page, s.located_end, s.selected, s.moving_wire), (1, b, lead, None))
+        self.assertTrue(s.view.crop.collidepoint(board.point(b)))
+        self.key(pg.K_TAB, repeat=True)
+        self.key(pg.K_TAB, mod=pg.KMOD_CTRL)
+        self.assertEqual(s.located_end, b)
+        self.key(pg.K_TAB)
+        self.assertEqual((s.located_end, s.page, s.view.zoom), (a, 0, zoom))
+        view = s.view.crop.copy()
+        self.use(WIRE_ENDS[lead.index(b)].center)
+        self.assertEqual((s.page, s.start, s.moving_end), (1, a, b))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((s.page, s.view.zoom, s.view.crop), (0, zoom, view))
+        self.assertEqual((s.snapshot(), len(s.past), s.path.read_bytes()), before)
+        self.key(pg.K_m)
+        for h in (a, hole(0, 2, 1)):
+            self.use(s.view.screen(board.point(h)))
+        self.key(pg.K_TAB)
+        self.assertIsNotNone(s.moving_tip)
+        self.assertEqual(s.tips[0], a)
+
+    def test_twin_buoys_preview_and_both_repair_steps_fit_the_big_board(self):
+        self.begin(4)
+        g = self.g
+        for wire in build(g.pins, "+ R1, R2 A1, K1 T1, T2 A2, K2 -"):
+            for h in wire:
+                self.use(board.point(h))
+        self.key(pg.K_RETURN)
+        self.frame(12)
+        self.frame()
+        self.assertTrue(g.wire_marker)
+        self.assertFalse(self.ui.panels)
+        self.use(EXPLORE.center)
+        self.assertEqual(g.mode, "paths")
+        self.key(pg.K_ESCAPE)
+        self.use(MOVE_MARKED[g.wire_marker.index(g.pins["T1"])].center)
+        self.assertEqual(g.guided_gap, ("K1", "-"))
+        self.assertIsNotNone(self.ui.project(GAP_BUTTONS[1].center))
+        self.use(board.point(g.pins["-"]))
+        self.assertTrue(g.is_lit("A1") and not g.is_lit("A2"))
+        self.use(board.point(g.pins["T1"]))
+        self.use(GAP_BUTTONS[1].center)
+        self.assertGreater(g.view.zoom, 1)
+        self.assertEqual(g.start, g.pins["T1"])
+        self.use(g.view.screen(board.point(g.pins["+"])))
+        self.assertFalse(self.ui.panels or g.circuit.error or g.hints)
+        self.assertTrue(g.is_lit("A1") and g.is_lit("A2"))
+
+    def test_marked_jumper_keeps_find_focus_after_any_cancellation(self):
+        g = self.g
+        g.begin(22)
+        g.start_repair()
+        self.frame()
+        self.key(pg.K_RETURN)
+        self.frame(12)
+        self.frame()
+        wire = g.wire_marker
+        loose = next(i for i, h in enumerate(wire) if strip(h) == strip(g.pins["S2"]))
+        self.use(WIRE_ENDS[1 - loose].center)
+        self.assertFalse(self.ui.panels)
+        before = g.snapshot(), len(g.past), g.drafts.path.read_bytes()
+        for cancel in ("click", "right", "esc", "undo", "button"):
+            self.use(MOVE_MARKED[loose].center, delay=.02)
+            self.assertEqual((g.moving_end, g.start), (wire[loose], wire[1 - loose]))
+            self.assertEqual([r.center for r, _, lift in g.motion.frames if lift], [board.point(wire[loose])])
+            self.assertAlmostEqual(g.reading[0], 5 / 3)
+            if cancel == "esc":
+                self.key(pg.K_ESCAPE)
+            elif cancel == "undo":
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+            elif cancel == "button":
+                self.use((53, 640))
+            else:
+                self.use(board.point(wire[loose]), button=3 if cancel == "right" else 1)
+            self.assertEqual((g.wire_marker, g.marked_end), (wire, wire[1 - loose]), cancel)
+            self.assertEqual((g.snapshot(), len(g.past), g.drafts.path.read_bytes()), before, cancel)
+            self.assertFalse(self.ui.panels)
+        self.key(pg.K_TAB)
+        self.assertEqual(g.marked_end, wire[loose])
+        self.use(MOVE_MARKED[loose].center)
+        self.use(board.point(g.pins["M"]))
+        self.assertAlmostEqual(g.reading[0], 1)
+        self.assertIsNone(g.wire_marker)
+        self.assertEqual(len(g.past), before[1] + 1)
+
+    def test_clear_retracts_along_previous_bends_without_stale_hit_areas(self):
+        self.g.open_logic_board()
+        self.frame()
+        s = self.g.sandbox
+        for col, row in ((1, 0), (27, 8), (25, 0), (3, 8)):
+            self.use(board.point(hole(0, col, row)))
+        before = s.snapshot()
+        paths = board.paths(s)
+        self.use(CLEAR_WIRES.center, delay=.01)
+        self.assertFalse(s.wires)
+        self.assertEqual(set(s.motion.retracting), set(paths.values()))
+        for path in paths.values():
+            self.assertIsNone(board.wire_at(s, path[1]))
+        self.key(pg.K_z, delay=.02, mod=pg.KMOD_CTRL)
+        self.assertEqual(s.snapshot(), before)
+        self.assertFalse(s.motion.retracting)
+        self.assertEqual(set(s.motion.paths), set(paths.values()))
+        s.c.reduced_motion = True
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertFalse(s.wires or s.motion.retracting or s.motion.paths or s.motion.frames)
+
+    def test_bad_drop_does_not_open_guide_or_consume_the_next_undo(self):
+        self.begin(4, wired=True)
+        g = self.g
+        before = g.snapshot(), len(g.past)
+        for pin in ("+", "R1"):
+            self.use(board.point(g.pins[pin]))
+        index = g.selected.index(g.pins["R1"])
+        self.use(WIRE_ENDS[index].center)
+        self.use(board.point(g.pins["T1"]))
+        self.assertIn("already exists", g.message)
+        self.assertTrue(g.moving_wire)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.use(board.point(g.pins["+"]))
+        self.use(board.body(g, 0).center)
+        self.assertTrue(g.alert and g.indication)
+        self.assertEqual(g.start, g.pins["+"])
+        self.assertFalse(self.ui.panels)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+
+    def test_camera_zoom_pan_and_every_visible_contact_survive_a_round_trip(self):
+        self.begin(8)
+        g = self.g
+        for pos, col, row in board.dots():
+            self.assertEqual(self.ui.locate(self.ui.project(pos)), pos, (col, row))
+        pin = g.pins["P2"]
+        spot = self.ui.project(board.point(pin))
+        self.move(spot)
+        self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=4))
+        self.frame()
+        self.assertGreater(g.view.zoom, 2.4)
+        self.assertEqual(board.target_at(g, g.pointer)[0], pin)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=spot, button=2))
+        self.move((spot[0] - 48, spot[1] - 52), (0, 1, 0))
+        self.key(pg.K_F2)
+        self.assertFalse(self.ui.panels)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONUP, pos=spot, button=2))
+        crop = g.view.crop.copy()
+        self.click(ui.GUIDE.center)
+        self.assertTrue(self.ui.panels)
+        self.key(pg.K_F2, repeat=True)
+        self.assertTrue(self.ui.panels)
+        self.key(pg.K_F2)
+        self.assertEqual(crop, g.view.crop)
+        self.use(g.view.screen(board.point(pin)))
+        self.assertEqual(g.start, pin)
+        self.key(pg.K_F2)
+        self.key(pg.K_F2)
+        self.assertEqual(g.start, pin)
+        self.key(pg.K_ESCAPE)
+        self.use((828, 694))
+        self.assertEqual(g.view.crop, board.BOARD)
+
+    def test_stationary_press_during_resize_cannot_move_a_part(self):
+        self.begin(1)
+        g = self.g
+        before = g.snapshot(), len(g.past)
+        for direction in (True, False):
+            self.key(pg.K_F2, .01)
+            extent = self.ui.extent
+            self.assertTrue(0 < extent < 1)
+            pos = self.ui.project(board.body(g, 1).center)
+            self.move(pos)
+            self.press(pos)
+            self.frame(.35)
+            self.assertIsNotNone(g.drag)
+            self.assertEqual(self.ui.extent, extent)
+            self.release(pos)
+            self.frame(.35)
+            self.assertEqual(g.moving, 1)
+            self.assertEqual(self.ui.panels, direction)
+            self.assertEqual(g.view.cursor, self.ui.locate(pos))
+            self.assertEqual((g.snapshot(), len(g.past)), before)
+            self.key(pg.K_ESCAPE)
+
+    def test_mid_resize_pan_uses_current_frame_and_reversals_keep_the_same_contact(self):
+        self.begin(1)
+        g = self.g
+        pos = (541, 414)
+        self.move(pos)
+        self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=4))
+        for delay in (.023, .034, .061, .012):
+            self.key(pg.K_F2, delay)
+            self.assertEqual(g.view.cursor, self.ui.locate(pos))
+            self.assertEqual(g.pointer, g.view.pointer())
+        frame = self.ui.board_frame()
+        before = g.view.crop.copy()
+        self.press(pos, 2)
+        self.move(pos, (0, 1, 0))
+        self.frame(.28)
+        self.assertEqual(self.ui.board_frame(), frame)
+        self.assertEqual(g.view.crop, before)
+        self.move((0, 0), (0, 1, 0))
+        self.assertEqual(g.view.cursor, board.BOARD.topleft)
+        self.release((0, 0), 2)
+        self.frame()
+        self.assertEqual(self.ui.board_frame(), ui.LARGE)
+        self.assertIsNone(g.view.pan_button)
+        self.assertFalse(g.start or g.wires)
+
+    def test_rotation_is_interruptible_and_blocked_drops_leave_room_to_retry(self):
+        self.begin(1)
+        g = self.g
+        before = g.snapshot(), len(g.past)
+        self.press(self.ui.project(board.body(g, 1).center))
+        self.frame(.02)
+        self.assertTrue(any(lift and rect.contains(board.body(g, 1)) for rect, _, lift in g.motion.frames))
+        self.move(self.ui.project(board.block(6).center), (1, 0, 0))
+        self.key(pg.K_r, .035)
+        self.assertTrue(-90 < g.motion.angle(g, True) < 0)
+        self.key(pg.K_r, .02, repeat=True)
+        self.key(pg.K_r, .02, mod=pg.KMOD_CTRL)
+        self.key(pg.K_m, .02)
+        self.assertTrue(g.vertical_placement)
+        self.assertIsNone(g.tips)
+        angle = g.motion.angle(g, True)
+        self.key(pg.K_r, 0)
+        self.assertFalse(g.vertical_placement)
+        self.assertEqual(g.motion.angle(g, False), angle)
+        blocked = self.ui.project(board.body(g, 0).center)
+        self.release(blocked)
+        self.frame(.03)
+        self.assertTrue(g.alert and g.indication)
+        self.assertFalse(self.ui.panels)
+        self.assertTrue(any(lift and rect.contains(board.body(g, 0)) for rect, _, lift in g.motion.frames))
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.use(board.block(6).center)
+        self.assertEqual(g.slots[1], 6)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+
+    def test_late_releases_never_commit_a_canceled_swap(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_F2)
+        self.click((800, 109))
+        prior = g.snapshot(), g.path.read_bytes(), g.tips.copy(), len(g.past)
+        end = board.block(2).center
+        for cancel in ("leave", "right"):
+            self.press(card("r680").center)
+            self.move(end, (1, 0, 0))
+            self.frame(.04)
+            self.assertEqual(g.pending, "r680")
+            if cancel == "leave":
+                self.app.event(pg.event.Event(pg.WINDOWLEAVE))
+                self.app.event(pg.event.Event(pg.WINDOWENTER))
+            else:
+                self.press(end, 3)
+                self.release(end, 3)
+            self.release(end)
+            self.frame(.04)
+            self.assertIsNone(g.moving)
+            self.assertEqual((g.snapshot(), g.path.read_bytes(), g.tips, len(g.past)), prior)
+            self.assertEqual(g.manual_reading, "2.50 V")
+
+    def test_same_hole_replacements_and_history_mark_only_the_changed_resistor(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_F2)
+        self.click((800, 109))
+        end = board.block(2).center
+        tips = g.tips.copy()
+        self.press(card("r680").center)
+        self.move(end, (1, 0, 0))
+        self.frame(.05)
+        self.release(end)
+        for key, reading in ((None, "1.63 V"), (pg.K_z, "2.50 V"), (pg.K_y, "1.63 V")):
+            if key:
+                self.player.meter_key(key, mod=pg.KMOD_CTRL)
+            self.frame(.035)
+            self.assertEqual(g.tips, tips)
+            self.assertEqual(g.manual_reading, reading)
+            self.assertEqual(g.motion.started, g.time)
+            marked = [i for i in range(2) if any(rect.contains(board.body(g, i)) for rect, _, _ in g.motion.frames)]
+            self.assertEqual(marked, [g.slots.index(2)])
+        self.key(pg.K_F2)
+        self.use(end, delay=.035)
+        self.assertTrue(g.tip_warning)
+        self.assertTrue(any(rect.contains(board.body(g, 0)) and lift for rect, _, lift in g.motion.frames))
+        self.frame(.4)
+        self.use(end, delay=.02)
+        self.assertEqual(g.motion.started, g.time)
+        self.assertEqual(g.tips, tips)
+
+    def test_switch_cancels_on_right_press_and_reverses_without_a_jump(self):
+        self.begin(3)
+        g = self.g
+        i = next(i for i, m in enumerate(g.level.modules) if m.label == "Closed switch")
+        pos = self.ui.project(board.body(g, i).center)
+        before = g.snapshot()
+        self.press(pos)
+        self.frame(.02)
+        self.assertEqual(g.switch_press, i)
+        self.press(pos, 3)
+        self.release(pos, 3)
+        self.release(pos)
+        self.frame()
+        self.assertEqual(g.snapshot(), before)
+        self.assertFalse(g.switch_open)
+        self.click(pos, delay=.02)
+        self.frame(.042)
+        self.assertTrue(g.switch_open)
+        location = g.motion.position(g, None, g.switch_open)
+        self.assertTrue(0 < location < 1)
+        self.press(pos)
+        self.release(pos)
+        self.frame(0)
+        self.assertFalse(g.switch_open)
+        self.assertEqual(g.motion.position(g, None, g.switch_open), location)
+        g.c.reduced_motion = True
+        self.click(pos, delay=0)
+        self.assertTrue(g.switch_open)
+        self.assertEqual(g.motion.position(g, None, g.switch_open), 1)
+        self.assertFalse(g.motion.frames or g.motion.strokes)
+
+    def test_hovered_gate_does_not_lose_its_clock_when_using_the_live_inputs(self):
+        self.begin(44, True)
+        g = self.g
+        i = next(i for i, m in enumerate(g.level.modules) if m.op == "XOR")
+        point = self.ui.project(board.point(g.pins["X"]))
+        self.move(point)
+        self.frame(.05)
+        self.frame(.48)
+        self.assertEqual(g.inspected_gate, i)
+        self.assertFalse(self.ui.diagram.collidepoint(point))
+        self.use((983, 532))
+        self.assertEqual(g.inspected_gate, i)
+        self.assertIsNotNone(g.tick_key_target)
+        self.key(pg.K_t)
+        self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+
+    def test_probe_pair_can_be_swapped_and_edited_with_the_meter_in_view(self):
+        self.begin(5, True)
+        self.click(ui.EXTRA.center)
+        for pin in ("M", "-"):
+            self.use(board.point(self.g.pins[pin]))
+        self.assertEqual(self.g.manual_reading[0], 2.5)
+        self.use((342, 640))
+        self.assertEqual(self.g.manual_reading[0], -2.5)
+        self.click(ui.QUICK.center)
+        self.assertIsNone(self.g.tips)
+        self.assertEqual(self.g.reading[0], 2.5)
+
+    def test_aurora_diagrams_reflow_around_all_the_neighboring_contacts(self):
+        self.begin(50)
+        g = self.g
+        for i, part in enumerate(g.level.modules):
+            if not (part.enable or part.op == "AND" or part.label == "D flip-flop"):
+                continue
+            self.move(self.ui.project(board.body(g, i).center))
+            self.frame(.05)
+            self.frame(.56)
+            self.assertEqual(g.inspected_gate, i)
+            diagram = self.ui.diagram
+            self.assertIsNotNone(diagram)
+            self.assertTrue(ui.LARGE.contains(diagram))
+            for pin, h in g.pins.items():
+                pos = self.ui.project(board.point(h))
+                self.assertFalse(diagram.inflate(46, 46).collidepoint(pos), (part, pin))
+            for pad in board.RAIL_PADS.values():
+                self.assertFalse(diagram.collidepoint(self.ui.project(pad.center)))
+
+    def test_trace_uses_the_same_board_and_can_be_interrupted_or_skipped(self):
+        self.begin(1, True)
+        self.click(ui.PRIMARY.center, delay=.12)
+        self.assertEqual(self.g.mode, "flow")
+        self.assertFalse(self.ui.panels)
+        self.click(ui.QUICK.center)
+        self.assertEqual(self.g.mode, "play")
+        self.click(ui.PRIMARY.center, delay=.1)
+        self.click(ui.PRIMARY.center)
+        self.assertEqual(self.g.mode, "win")
+        self.assertEqual(self.g.best[1], 3)
+
+    def test_logic_board_meter_controls_tools_and_full_library(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.assertIs(self.ui.active, g)
+        self.click(ui.QUICK.center)
+        self.assertEqual(g.manual_reading, "5.00 V")
+        self.use(button_rect(0).center)
+        self.assertEqual(g.manual_reading, "0.00 V")
+        gate = next(m for m in g.level.modules if m.enable)
+        self.assertEqual(len(gate.terminals), 4)
+        self.assertTrue(icon_state(g, gate)[2])
+        self.click((1163, 704))
+        self.assertIsNone(g.tips)
+        self.click(ui.GUIDE.center)
+        self.assertTrue(self.ui.panels)
+        self.click(self.ui.controls["guide"].center)
+        self.click(ui.TOOLS.center)
+        self.use((380, 35))
+        self.assertEqual(g.mode, "recent")
+
+    def test_motion_snaps_to_real_edits_and_reduced_motion_preserves_final_state(self):
+        self.begin(1)
+        g = self.g
+        for pin in ("+", "R1"):
+            self.use(board.point(g.pins[pin]), delay=.05)
+        self.assertTrue(g.motion.paths and g.motion.frames)
+        self.assertEqual(g.motion.paths[0], tuple(next(iter(board.wire_paths(g.level.modules, g.slots, 0, g.wires).values()))))
+        self.frame(.4)
+        expected = g.snapshot()
+        self.use((44, 641))
+        self.assertTrue(g.motion.frames)
+        self.assertFalse(g.motion.paths)
+        g.c.reduced_motion = True
+        self.use((132, 641))
+        self.assertEqual(g.snapshot(), expected)
+        self.assertFalse(g.motion.frames or g.motion.paths)
+        self.click(ui.TASKS.center, delay=0)
+        self.assertEqual(self.ui.progress(g.c, self.ui.drawer_at), 1)
+        self.key(pg.K_F2, delay=0)
+        self.assertTrue(self.ui.panels)
+        self.assertFalse(self.ui.drawer)
+        self.assertEqual(self.ui.locate(board.BOARD.center), board.BOARD.center)

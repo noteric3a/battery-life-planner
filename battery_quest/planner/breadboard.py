@@ -34,6 +34,12 @@ class Profile:
     def from_fields(cls, fields):
         """Migrate older duty cycle and capacitor fields into a current profile."""
         fields = dict(fields)
+        # JSON stores both catalog aliases and the empty tuple of a custom
+        # load as arrays. Keep profile equality stable across a save and reload.
+        aliases = fields.get("aliases", ())
+        if not isinstance(aliases, (list, tuple)) or not all(isinstance(a, str) for a in aliases):
+            raise ValueError("Aliases must be a list of names.")
+        fields["aliases"] = tuple(aliases)
         if fields.get("art") == "capacitor":
             fields.setdefault("capacitance_nf", 100)  # Original saves only had 100 nF.
         if "baseline_duty" in fields:
@@ -67,10 +73,6 @@ def load_catalog(path=DATA / "components.json"):
         try:
             profile = Profile.from_fields(fields)
             profile.validate()
-            if not isinstance(profile.aliases, (list, tuple)) or not all(
-                isinstance(a, str) for a in profile.aliases
-            ):
-                raise ValueError("Aliases must be a list of names.")
         except (TypeError, ValueError) as error:
             raise ValueError(f"Invalid profile for {name}: {error}") from error
         catalog[name] = profile

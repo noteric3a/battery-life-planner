@@ -25,9 +25,9 @@ def save_attempt(drafts, number, data):
         unchanged = previous == data
     if not unchanged:
         drafts.completed.pop(number, None)
-        if data is None:
-            drafts.entries.pop(number, None)
-        else:
+        # Order by last edit, so returning to an older build makes it easy to find again.
+        drafts.entries.pop(number, None)
+        if data is not None:
             drafts.entries[number] = data
     if not unchanged or drafts.error:
         drafts.flush()

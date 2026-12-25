@@ -1,0 +1,13 @@
+@echo off
+setlocal
+pushd "%~dp0" || exit /b 1
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" main.py
+) else (
+    python main.py
+)
+if errorlevel 1 (
+    echo Check the Windows setup instructions in README.md.
+    pause
+)
+popd

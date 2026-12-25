@@ -1,11 +1,10 @@
 """Shared slow-motion markers for the breadboard and its teaching diagrams."""
 
-from bisect import bisect_left
-from functools import cache, lru_cache
-from itertools import accumulate, pairwise
-from math import dist
+from functools import cache
 
 import pygame as pg
+
+from battery_quest.common.contact_motion import along, arc_lengths
 
 YELLOW, CYAN, PURPLE = "#ffce29", "#40e9ff", "#ce8aff"
 LOW_TRACE = "#697783"
@@ -30,6 +29,19 @@ def draw_strip_flow(game, point):
         pg.draw.line(game.c.screen, OUTLINE[color], path[0], head, 6)
         pg.draw.line(game.c.screen, color, path[0], head, 3)
         pulse(game.c.screen, path, phase, color, steady=game.c.reduced_motion)
+
+
+def paused_wave(screen, box, age=None):
+    """A blocked edge stops at the low line. No rising edge or sample is drawn."""
+    x, y, w, h = box
+    end = x + w - 8
+    pg.draw.line(screen, LOW_TRACE, (x, y + h), (x + w, y + h), 3)
+    if age is not None and 0 <= age < .34:
+        stop = x + round((end - 5 - x) * min(1, age / .19))
+        pg.draw.line(screen, YELLOW, (x, y + h), (stop, y + h), 3)
+        screen.fill(YELLOW, (stop - 2, y + h - 2, 5, 5))
+    for dx in (-4, 2):
+        screen.fill("#ff976b", (end + dx, y + 1, 4, h - 4))
 
 
 def clock_wave(screen, box, age=None):
@@ -60,22 +72,6 @@ def clock_wave(screen, box, age=None):
             image = spark(YELLOW, 5 if width > 60 else 4)
             screen.blit(image, image.get_rect(center=head))
             break
-
-
-@lru_cache(maxsize=512)
-def arc_lengths(path):
-    """Accumulate distance at each bend so charge moves uniformly along a path."""
-    return tuple(accumulate((dist(a, b) for a, b in pairwise(path)), initial=0))
-
-
-def along(path, lengths, distance):
-    """Locate a point by distance so bends and resistor symbols don't change speed."""
-    if distance <= 0:
-        return 0, path[0]
-    i = bisect_left(lengths, distance)
-    f = (distance - lengths[i - 1]) / (lengths[i] - lengths[i - 1])
-    pos = pg.Vector2(path[i - 1]).lerp(path[i], f)
-    return i, (round(pos.x), round(pos.y))
 
 
 @cache

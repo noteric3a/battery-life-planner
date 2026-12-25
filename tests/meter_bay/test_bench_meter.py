@@ -59,6 +59,18 @@ class MeterTests(unittest.TestCase):
         # Removing the meter leaves the original open gap.
         self.assertAlmostEqual(measure("V", 1, 2, parts, SUPPLY).value, 5)
 
+    def test_dc_levels_use_the_same_solution_as_the_meter(self):
+        parts = [("+", "tap", 1000), ("tap", "-", 3000)]
+        for pair, levels in ((("+", "tap"), (5, 3.75)), (("tap", "+"), (3.75, 5)),
+                             (("tap", "tap"), (3.75, 3.75)), (("tap", "-"), (3.75, 0))):
+            reading = measure("V", *pair, parts, SUPPLY)
+            for actual, expected in zip(reading.tip_volts, levels, strict=True):
+                self.assertAlmostEqual(actual, expected)
+            self.assertAlmostEqual(reading.value, levels[0] - levels[1])
+        for mode, contact, powered in (("V", "unused", True), ("V", "tap", False),
+                                       ("Ω", "tap", False), ("Scope", "tap", True)):
+            self.assertIsNone(measure(mode, contact, "-", parts, SUPPLY, powered=powered).tip_volts)
+
     def test_current_meter_errors(self):
         """Check the diagnostic for each unsafe or disconnected ammeter placement."""
         for red, black, message in (

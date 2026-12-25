@@ -5,8 +5,15 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
+from battery_quest.common.part_tiles import part_tile, pause_mark, placed_tick
+from battery_quest.island import island_board as board
+from battery_quest.island import switch_control
+from battery_quest.island.gate_display import TRACE, gate_values
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
-from battery_quest.island.island_parts import pixel_part
+from battery_quest.island.island_branches import draw_lamp_links, series_links
+from battery_quest.island.island_circuit import rail_name
+from battery_quest.island.island_editor import local_pin
+from battery_quest.island.island_parts import ENABLED, button_control, pixel_part
 from battery_quest.sandbox.sandbox_circuit import BUTTONS, CATALOG, next_id
 
 # Lamps beside current limiters, then signal sources and their gates.
@@ -23,9 +30,12 @@ ROWS = (
 DATASHEETS = pg.Rect(1124, 22, 124, 32)
 TRUTH = pg.Rect(1072, 561, 176, 31)
 TRUTH_ROWS = 16
+TRUTH_COLS = 6
 RUN = pg.Rect(940, 714, 322, 54)
 PROBE_LED = pg.Rect(954, 649, 294, 35)
 PROBE_WITH_INPUTS = pg.Rect(954, 502, 294, 34)
+PROBE_PARTS = (pg.Rect(954, 502, 144, 34), pg.Rect(1104, 502, 144, 34))
+PICK_RESISTOR = pg.Rect(954, 645, 294, 39)
 NOTES = {
     "red": "Current enters A and leaves K. Put a resistor in series to protect the LED.",
     "green": "Give each LED its own series resistor when wiring parallel branches.",
@@ -36,7 +46,7 @@ NOTES = {
     "r1000": "1 kΩ means 1,000 ohms. Resistors in series add together.",
     "switch": "A closed switch joins its two pins. Click it on the board to open the path.",
     "button": "Wire the button’s + pin to the top red rail. Shift-click its face to hold or release it.",
-    "not": "NOT flips one input. A 0 becomes 1 and a 1 becomes 0.",
+    "not": "Power P+ from red + and wire EN to blue −. A green NOT gate flips 0 to 1 and 1 to 0.",
     "and": "AND outputs 1 only when both of its inputs are 1.",
     "or": "OR outputs 1 when either or both inputs are 1.",
     "xor": "XOR outputs 1 when its two inputs differ. Two ones give 0.",
@@ -54,12 +64,96 @@ def card(key):
     raise KeyError(key)
 
 
+_CARDS = {key: card(key) for key in CATALOG}
+
+
+def card_key(pos):
+    """Use the same two-column layout for hover, keyboard and right-click."""
+    return next((key for key, rect in _CARDS.items() if rect.collidepoint(pos)), None)
+
+
+def library_choice(g, key):
+    """Find an exact match during wiring. An ordinary click can still add or swap."""
+    rect = card(key)
+    held = g.placement_paused
+    copies = tuple(i for i, part in enumerate(g.keys) if part == key)
+    target = board.next_copy(g, copies) if g.can_frame else None
+    full = next_id(g.keys, g.ids, key) is None
+    if held or full:
+        if target is not None:
+            return board.CardChoice(rect, "Find", board.destination(g, copies, target, "Find"), target)
+        if held:
+            note = "Finish the wire first." if g.start else "Place the probe first."
+        else:
+            note = "Part limit reached. Remove a part first."
+        return board.CardChoice(rect, "Paused", note)
+    if target is not None:
+        return board.CardChoice(rect, "Place", board.destination(g, copies, target, "F zoom"), target)
+    return board.CardChoice(rect, "Place", "")
+
+
 def button_rect(i):
     """Locate the indexed input control below the parts library."""
     return pg.Rect(954 + i * 75, 602, 69, 35)
 
 
-def draw_library(g):
+def measured_enable(g):
+    """A grounded reading on EN can show which button changes it, including a spare hole."""
+    if not g.tips or len(g.tips) != 2 or not g.circuit.enable_buttons:
+        return None
+    red, black = g.tips
+    if g.circuit.net(black) != g.circuit.nodes["-"]:
+        return None
+    contact = local_pin(g.pins, red)
+    for gate in g.circuit.blocks:
+        output = gate.pins[-1]
+        if contact == gate.enable and output in g.circuit.enable_buttons:
+            return output, g.circuit.enable_buttons[output]
+
+
+def inverter_note(g, gate):
+    """Keep the case light, the output bit and a separate lamp fault distinct."""
+    values, (power, enabled) = gate_values(g, gate)
+    pin, output = gate.pins
+    circuit = g.circuit
+    if not power:
+        return "Power NOT", circuit.supply_step(gate.power, "+")
+    if not enabled:
+        source = circuit.signal_source(circuit.nodes[gate.enable])
+        if (hold := circuit.held_enable) and hold.output == output:
+            return "NOT is off", f"{hold.source} sends 1 to EN. {hold.advice}"
+        if source and gate.enable not in g.live.levels:
+            if missing := circuit.floating_input:
+                return "Waiting for EN", f"{source} has no signal to send to EN. Check the input at {missing}."
+            return "Waiting for EN", f"{source} has no signal to send to EN. Run circuit to check the wiring."
+        if source == "+":
+            return "NOT is off", f"Red + holds {gate.enable} (EN) high. Choose Run circuit to find the wire to move."
+        if button := circuit.idle_button(gate.enable):
+            return "No signal at EN", circuit.supply_step(button[1], "+")
+        if source:
+            return "NOT is off", f"{source} controls EN. It must send 0 for the case to glow green and {output} to work."
+        return "Enable NOT", f"{circuit.supply_step(gate.enable, '-')} A button sending 0 can also enable NOT."
+
+    # Put live digits beside the heading, outside the four-pad case.
+    for x, label, bit in zip((1104, 1174), ("IN", "OUT"), values, strict=True):
+        g.c.box((x, 454, 66, 23), DEEP, TRACE[bit])
+        center(g.c, f"{label}  {bit if bit is not None else '?'}", (x + 33, 465), 15, TRACE[bit])
+    if values[0] is None:
+        note = f"Green means enabled. Send a signal to {pin} (IN) to see it flip at {output}."
+    elif gap := circuit.open_gate_path(g.live):
+        note = f"{output} sends {values[1]}, but the lamp path is open at {gap[1]}. The resistor is already in place."
+    elif button := circuit.enable_buttons.get(output):
+        note = f"{button} sends 0 to EN. The gate stays green even when {output} is 0. Click {button} to turn it off."
+    elif source := circuit.enable_sources.get(output):
+        note = f"{source} sends 0 to EN. The case stays green even when {output} is 0."
+    else:
+        source = circuit.signal_source(circuit.nodes[pin])
+        action = f"Click {source} to flip {output}." if source in g.bits else f"{output} flips the bit at {pin}."
+        note = f"Green means enabled, even at 0. {action}"
+    return "NOT enabled", note
+
+
+def draw_library(g, probe_issue=None):
     """Render draggable components, input controls and the run or skip action."""
     c = g.c
     playing = g.mode != "flow"
@@ -69,12 +163,17 @@ def draw_library(g):
         c.button(DATASHEETS, "Datasheets", g.open_sheet, FOAM, INK)
     else:
         center(c, f"{len(g.keys)} placed", (1204, 38), 15, FOAM)
+    choice = g.part_choice(g.pointer) if playing else None
     instruction = "Drag to place · Right-click for info" if playing else "Wiring paused during playback."
-    c.text(instruction, 954, 58, 15, FOAM)
+    if choice and choice.note:
+        instruction = choice.note
+    elif playing and g.placement_paused:
+        instruction = board.search_prompt(g)
+    c.text(instruction, 954, 58, 15, FOAM, width=294)
     c.text("Logic gates", 954, 291, 15, FOAM)
     c.box((1048, 301, 107 if playing else 200, 1), EDGE)
     if playing:
-        center(c, f"{len(g.keys)} placed", (1204, 301), 15, FOAM)
+        center(c, f"{len(g.circuit.blocks)} placed", (1204, 301), 15, FOAM)
     focus = g.pending if playing else None
     for key, part in CATALOG.items():
         rect = card(key)
@@ -83,53 +182,83 @@ def draw_library(g):
         if hover:
             focus = key
         full = next_id(g.keys, g.ids, key) is None
-        fill = DEEP if full else "#195052" if selected else TILE
-        c.box(rect, fill, EDGE)
-        if selected or hover:
-            pg.draw.rect(c.screen, GOLD if selected else MINT, rect, 2)
+        paused = (full or g.placement_paused) and (not g.can_frame or key not in g.keys)
+        lift = part_tile(c, rect, 57, active=selected or hover, full=full, paused=paused)
         image = pixel_part(part)
-        c.screen.blit(image, image.get_rect(center=(rect.x + 30, rect.centery)))
+        c.screen.blit(image, image.get_rect(center=(rect.x + 30, rect.centery + lift)))
         label = {"switch": "Switch", "r1000": "1 kΩ", "button": "Button"}.get(key, part.label)
         c.text(label, rect.x + 60, rect.y + 9, 14, MUTED if full else WHITE, width=81)
         if key == "button":
             c.text(f"{len(g.bits)} / {len(BUTTONS)} placed", 1140, rect.y + 9, 14, FOAM)
-        if full:
-            pg.draw.lines(
-                c.screen,
-                MINT,
-                False,
-                [
-                    (rect.right - 16, rect.y + 7),
-                    (rect.right - 13, rect.y + 10),
-                    (rect.right - 7, rect.y + 4),
-                ],
-                2,
-            )
+        if paused:
+            pause_mark(c, rect)
+        elif full:
+            placed_tick(c, rect)
         if playing:
             c.targets.append((rect, partial(g.add_part, key)))
 
     c.box((954, 448, 294, 1), EDGE)
     warning = playing and g.alert and g.indication
+    lamp = g.circuit.first_lamp if playing else None
+    links = drops = None
+    if lamp and g.moving is None:
+        trial = g.wiring_circuit
+        hover, _ = board.target_at(g, g.pointer)
+        links = series_links(trial, trial.lamp_layouts, g.start, hover)
+        if links and all(links.joined) and not g.moving_wire and g.is_lit(lamp.pins[0]):
+            pairs = tuple((a[1], b[0]) for a, b in zip(links.pairs, links.pairs[1:]))
+            v = g.live.voltages
+            nodes = g.circuit.nodes
+            drops = tuple(v[nodes[a]] - v[nodes[b]] for a, b in pairs)
     hint = None if warning else g.circuit.led_hint
     unpowered = g.circuit.unpowered_buttons
     power_fault = unpowered and g.circuit.fault_hole == g.pins[unpowered[0].power]
     gate_fault = any(g.circuit.fault_hole == g.pins[pin] for pin, _ in g.circuit.gate_supply_faults.values())
     has_inputs = bool(g.bits) or "switch" in g.keys
     assist = playing and hint and g.indication and g.tips is None
+    enable_focus = None
+    roles = g.circuit.inverter_controls()
+    enable_tip = measured_enable(g)
+    disabled = probe_issue.enable if probe_issue else g.circuit.disabled_by_button if g.tips is None else None
+    if enable_tip and enable_tip[0] in g.circuit.disabled:
+        disabled = enable_tip
     if not playing:
-        title, note = "Following the wires", "Gold follows current and logic 1. Logic 0 stays still."
+        title, note = "Following the wires", "Gold follows current and logic 1. Cyan on a gate means 0."
     elif focus:
         title = "Ready to place" if focus == g.pending else "How it works"
         if next_id(g.keys, g.ids, focus) is None:
             title = "Already placed" if focus == "switch" else "Part limit reached"
         note = NOTES[focus]
+    elif g.rail_move and (g.wire_marker or g.moving_wire):
+        end, target = g.rail_move
+        title = "Move the supply end"
+        if g.wire_marker:
+            note = "Choose the green Move button below the board. The other end stays connected."
+        elif g.start == end:
+            note = "The wrong rail is still attached. Press X to move the other end of the wire."
+        else:
+            note = f"Press J to aim at {rail_name(target)}. Enter moves the wire. Esc keeps the old connection."
     elif power_fault:
         title, note = "Power the button", g.circuit.error
     elif gate_fault:
         title, note = "Power the gate", g.circuit.error
+    elif lamp and g.circuit.bare_leds and not g.moving_wire:
+        title = "Protect the LED"
+        if g.wire_marker:
+            note = "Choose Remove marked wire. Fit a resistor in the gap. The other LED leg stays connected."
+        elif warning:
+            note = "Disconnect one LED leg from its rail before adding a resistor in the gap."
+        else:
+            note = "Both legs go straight to the rails. Choose Run circuit to find a wire to lift."
+    elif warning and not g.wire_marker and (target := g.circuit.supply_target(g.marked_hole)):
+        title = "Find the supply"
+        note = f"Start at the marked pin. Look for the gold {g.circuit.rail_label(target)} label on {rail_name(target)}."
     elif warning:
         title = "Wiring check"
-        note = "Trace the marked connection. Right-click a wire to remove it, then try the circuit again."
+        if g.wire_marker and g.tips is not None:
+            note = "Choose Remove marked wire below the board. Your probes stay in place for the next reading."
+        else:
+            note = "Trace the marked connection. Right-click a wire to remove it, then try the circuit again."
     elif assist:
         title = "Check the voltage"
         red, black = hint.anode, hint.cathode
@@ -139,18 +268,76 @@ def draw_library(g):
         note = f"Red on {red}, black on {black}."
         if has_inputs:
             c.button(PROBE_WITH_INPUTS, "Place both probes", partial(g.probe_led, hint), FOAM, INK)
+    elif (drops and g.meter_keys_available and g.moving_tip is None and not g.alert
+          and (g.tips is None or (len(g.tips) == 2 and not probe_issue))):
+        title, note = "Lamp is on", "Compare the two voltage drops."
+        for rect, pair in zip(PROBE_PARTS, pairs, strict=True):
+            label = "Probe LED" if pair == lamp.pins else "Probe resistor"
+            contacts = [g.pins[p] for p in pair]
+            active = g.tips == contacts
+            if g.tips == contacts[::-1]:
+                title, note = "Tips reversed", "Press S to see the positive drop."
+            c.button(rect, label, partial(g.probe_pair, g.circuit, pair), MINT if active else FOAM, INK)
     elif g.moving_tip is not None:
         color, fixed = ("red", "black") if g.moving_tip == 0 else ("black", "red")
         title = f"Move {color}"
         note = (
             f"Click a new hole. The {fixed} probe stays put. Press Esc to keep both probes where they are."
         )
+    elif probe_issue and probe_issue.move:
+        control = probe_issue.move
+        title = "Floating probe"
+        if control == "Clear tips":
+            note = "Choose Clear tips. Try red on an output and black on the top blue − rail of board 1."
+        else:
+            fixed = "black" if control == "Move red" else "red"
+            note = f"Choose {control}. Touch a connected strip. The {fixed} probe stays where it is."
+    elif probe_issue and probe_issue.gate:
+        gate = probe_issue.gate
+        if gate.enable:
+            title, note = inverter_note(g, gate)
+            if (hold := g.circuit.held_enable) and hold.output == gate.pins[-1]:
+                enable_focus = hold.button
+        else:
+            title = f"No signal at {gate.pins[-1]}"
+            missing = [pin for pin in gate.pins[:-1] if pin not in g.live.levels]
+            note = f"Check the input at {' and '.join(missing)}." if missing else "Check the gate wiring."
+            note += " Run circuit points to the first fault."
+    elif disabled:
+        output, enable_focus = disabled
+        title = "NOT is off"
+        note = f"{enable_focus} sends 1 to EN. The gate goes dark and stops sending a signal at {output}."
+        if probe_issue:
+            note = f"{enable_focus} sends 1 to EN. FLOAT means the gate has stopped sending a signal at {output}."
+    elif enable_tip:
+        output, button = enable_tip
+        title = "NOT enabled"
+        note = f"{button} sends 0 to EN. The gate glows green. Click {button} to switch it off and release {output}."
+    elif hold := g.circuit.held_enable:
+        title, note = "NOT is off", g.circuit.error
+        enable_focus = hold.button
     elif hint:
         title, note = "Why is it dark?", hint.reason
     elif g.tips is not None:
         title = "Probe voltage"
-        note = "Read red minus black. Swap the tips to reverse the sign. Press Esc to wire again."
-        if divider := g.circuit.measured_divider(g.tips):
+        note = "Each tip reads from ground. The meter shows red minus black. S swaps the two tips."
+        if gate := g.circuit.measured_gate(g.tips):
+            values = g.live.levels
+            output = gate.pins[-1]
+            if gate.enable:
+                title = "NOT enabled"
+                note = f"EN is 0, so the gate glows green. IN is {values[gate.pins[0]]} and OUT is {values[output]}."
+                if roles:
+                    data, enable = roles
+                    if values[output]:
+                        note = f"{data} sends 0 to IN. NOT flips it to 1. Click {data} to see OUT drop to 0 V."
+                    else:
+                        note = f"OUT is 0 V. Green means enabled. Click {enable} to turn NOT off and compare."
+            else:
+                title = f"{gate.op} output"
+                a, b = gate.pins[:-1]
+                note = f"{a} is {values[a]} and {b} is {values[b]}. {output} sends {values[output]}. Try another input."
+        elif divider := g.circuit.measured_divider(g.tips):
             upper, lower = divider
             if upper.ohms == lower.ohms:
                 title = "Change the split"
@@ -167,37 +354,76 @@ def draw_library(g):
     elif g.keys and all(CATALOG[key].ohms for key in g.keys):
         title = "Try a divider"
         note = "Join two resistors in series across the rails. Use Probe V to compare their midpoint with ground."
+    elif (len(g.circuit.blocks) == 1 and g.circuit.blocks[0].enable
+          and not g.circuit.short and not g.circuit.bare_leds):
+        title, note = inverter_note(g, g.circuit.blocks[0])
+    elif g.circuit.enable_buttons and not g.circuit.error:
+        output, source = next(iter(g.circuit.enable_buttons.items()))
+        title = "NOT enabled"
+        note = f"{source} sends 0 to EN. The gate stays green even when {output} is 0. Click {source} to turn it off."
+    elif g.circuit.enable_sources:
+        gate = next(m for m in g.circuit.blocks if m.pins[-1] in g.circuit.enable_sources)
+        title, note = inverter_note(g, gate)
+    elif "not" in g.keys:
+        title = "Enable NOT"
+        note = "Connect P+ to red + and EN to blue −. Green means enabled. OUT flips the signal at IN."
     elif any(CATALOG[k].op for k in g.keys):
         title = "Gate pins"
         note = "Power each gate from the red and blue rails. X and Y control the result at O."
     elif "switch" in g.keys:
         title = "Try a switch"
         note = "Put the switch in series with a light. Click the switch to turn the light off."
+    elif links:
+        if links.conflict:
+            title, note = "Check the gap", "Those contacts belong to different links. Try both ends of one gap below."
+        elif all(links.joined):
+            title, note = "Lamp is on", "The resistor limits the current. Press M and touch both LED pins to measure the voltage."
+        else:
+            title = "Complete the loop"
+            note = "Match the labels below. Each wire closes one gap. The resistor can go on either side."
+    elif lamp and g.circuit.error:
+        title, note = "Check the lamp", g.circuit.error
+    elif lamp and len(g.keys) == 1:
+        a, k = lamp.pins
+        title = "Add a resistor"
+        note = f"Current enters {a} and leaves {k}. Drag a 330 Ω resistor to a free spot on the board."
     else:
         title, note = (
             "Light an LED",
             "Connect top + to a resistor, then to the LED’s A pin. Wire K to top −.",
         )
-    c.text(title, 954, 456, 15, SUN, True)
+    c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
     wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
     c.box((940, 554, 322, 145), SEA, EDGE)
     experiment = g.circuit.divider_experiment() if playing else None
     series = playing and hint and hint.count > 1
+    starter = (lamp and len(g.keys) == 1 and not g.circuit.error and not warning
+               and g.tips is None and g.meter_keys_available)
     if series:
         experiment = "Add the voltage drops of all LEDs in the path. The middle pins have no fixed voltage while the lights are off."
     heading = "Live inputs"
     if not has_inputs:
-        if assist:
+        if starter:
+            heading = "First lamp"
+        elif assist:
             heading = "Measure this path"
         elif series:
             heading = "LEDs in series"
         elif experiment:
             heading = "Try an LED"
-    c.text(heading, 954, 568, 15, MINT, True)
+    if not links:
+        c.text(heading, 954, 568, 15, MINT, True)
     if playing and g.truth_inputs:
-        c.button(TRUTH, "Generate truth table", g.show_truth_table, FOAM, INK)
-    if assist and not has_inputs:
+        label = "Truth table [T]" if g.input_keys_available else "Truth table"
+        c.button(TRUTH, label, g.show_truth_table, FOAM, INK)
+    if links:
+        resistor = next(m for m in g.level.modules if m.ohms)
+        draw_lamp_links(g, links, lamp, resistor, "Lamp path", 569, drops=drops)
+    elif starter:
+        wrap(c, "Put a resistor between the LED and either supply rail.", (954, 597, 294, 43), 15, WHITE, 2)
+        c.button(PICK_RESISTOR, "Choose 330 Ω", partial(g.add_part, "r330"), FOAM, INK)
+    elif assist and not has_inputs:
         c.text("Attach both probes in one click.", 954, 605, 16, MUTED)
         c.button(PROBE_LED, f"Probe {hint.anode} to {hint.cathode}", partial(g.probe_led, hint), FOAM, INK)
     elif not has_inputs:
@@ -210,84 +436,139 @@ def draw_library(g):
             4,
         )
     else:
+        keys = () if c.wire_keys else g.numbered_buttons
+        if roles:
+            c.box((1112, 604, 1, 56), EDGE)
+            for j, (pin, role) in enumerate(roles.items()):
+                y = 604 + 30 * j
+                c.text(pin, 1130, y, 16, MINT, True)
+                c.text("Input" if role == "IN" else "Enable", 1160, y, 16, WHITE)
         for i, (pin, value) in enumerate(g.bits.items()):
-            label = f"{pin}  {value}"
+            key = i + 1 if pin in keys and c.inline_input_keys else None
+            label, bg, ink, lamp = button_control(g.circuit, pin, value, key, g.input_pause)
             rect = button_rect(i)
             if playing:
-                c.button(
-                    rect, label, partial(g.toggle, pin), MINT if value else TILE, INK if value else WHITE
-                )
+                c.button(rect, label, partial(g.toggle, pin), bg, ink, picture=lamp, age=g.motion.input_age(g, pin))
+                if pin in keys:
+                    cap = pg.Rect(rect.centerx - 13, 645, 26, 22)
+                    c.box(cap, DEEP, GOLD if pin == enable_focus else FOAM)
+                    center(c, i + 1, cap.center, 15, WHITE)
+                    c.targets.append((cap, partial(g.toggle, pin)))
+                if enable_focus == pin:
+                    pg.draw.rect(c.screen, GOLD, rect.inflate(6, 6), 2, border_radius=4)
             else:
-                center(c, label, rect.center, 16, MINT if value else MUTED)
-        if not g.bits:
+                center(c, label, rect.center, 16, GOLD if ink == GOLD else MINT if value else MUTED)
+        if playing and not g.bits and "switch" in g.keys:
+            switch_control.draw(g, switch_control.METER if g.tips is not None else switch_control.LOGIC)
+        elif not g.bits:
             c.text("Add a button to send 0 or 1.", 954, 609, 15, FOAM)
-        if "switch" in g.keys:
+        y = 673 if keys else 657
+        if warning:
+            advice = "Check the marked wire first." if g.wire_marker else "Check the highlighted pin first."
+            c.text(advice, 954, y, 15, GOLD)
+        elif enable_focus:
+            action = f"Press {keys.index(enable_focus) + 1} or click" if enable_focus in keys else "Click"
+            c.text(f"{action} {enable_focus} to enable NOT.", 954, y, 15, GOLD)
+        elif "switch" in g.keys and g.switch_pause:
+            center(c, g.switch_pause, (1101, y + 9), 15, GOLD)
+        elif "switch" in g.keys:
             state = "open" if g.switch_open else "closed"
             page = g.pins["S1"][1] + 1
             note = f"Switch {state} on B{page}."
             if playing:
                 note += " Click it to flip."
-            center(c, note, (1101, 667), 15, FOAM)
-        elif warning:
-            c.text("Check the highlighted pin first.", 954, 657, 15, GOLD)
+            center(c, note, (1101, y + 9), 15, FOAM)
+        elif c.wire_keys:
+            c.text("Numbers choose a wire color.", 954, y, 15, FOAM)
+        elif keys:
+            c.text("Click a button or press its number.", 954, y, 15, FOAM)
         else:
-            c.text("Shift-click on board to hold or release.", 954, 657, 14, FOAM)
+            c.text("Shift-click on board to hold or release.", 954, y, 14, FOAM)
     if playing:
-        c.button(RUN, "Run circuit   >", g.check, MINT, INK)
+        g.draw_check_button(RUN, "Run circuit")
     else:
         c.button(RUN, "Skip animation", g.resolve_check, SUN, INK)
+
+
+def truth_layout(g):
+    """Share the table bounds with the page turn, excluding the meter and arrows."""
+    rows = g.samples[TRUTH_ROWS * g.row_page : TRUTH_ROWS * (g.row_page + 1)]
+    pitch = 30 if len(rows) == TRUTH_ROWS else 43
+    height = 239 + len(rows) * pitch
+    top = (784 - height) // 2
+    return rows, pitch, pg.Rect(166, top, 948, height)
+
+
+def truth_page(g):
+    rows, pitch, panel = truth_layout(g)
+    return pg.Rect(194, panel.top + 105, 892, 54 + len(rows) * pitch)
 
 
 def draw_truth_table(g):
     """Compare placed inputs across every combination and try a row on the board."""
     c = g.c
     c.targets.clear()
-    shade = pg.Surface(c.screen.get_size(), pg.SRCALPHA)
-    shade.fill((3, 13, 28, 192))
-    c.screen.blit(shade, (0, 0))
-    outputs = [(m.pins[-1], m.op) for m in g.level.modules if m.op]
-    outputs += [(m.pins[0], "LED") for m in g.level.modules if m.led]
+    outputs = g.truth_outputs
     page = g.output_page
-    visible = outputs[6 * page : 6 * page + 6]
-    rows = g.samples[TRUTH_ROWS * g.row_page : TRUTH_ROWS * (g.row_page + 1)]
-    pitch = 30 if len(rows) == TRUTH_ROWS else 43
-    height = 239 + len(rows) * pitch
-    top = (784 - height) // 2
-    c.box((166, top + 6, 948, height), DEEP)
-    c.box((166, top, 948, height), SEA, EDGE)
+    visible = outputs[TRUTH_COLS * page : TRUTH_COLS * (page + 1)]
+    measuring = g.tips and len(g.tips) == 2
+    rows, pitch, panel = truth_layout(g)
+    top, height = panel.top, panel.height
+    c.menu.panel(c, "truth", panel, MINT, (3, 13, 28, 192))
+    c.box(panel.move(0, 6), DEEP)
+    c.box(panel, SEA, EDGE)
     c.box((166, top, 948, 5), MINT)
     c.text("TRUTH TABLE", 195, top + 27, 21, SUN, True)
-    c.button((915, top + 18, 170, 38), "Back to board", g.back)
-    c.text("Pick a row to try its inputs. The highlighted row matches the board.", 195, top + 65, 17, WHITE)
-    live = "".join(str(value) for value in g.bits.values())
+    c.button((915, top + 18, 170, 38), "Back to board [Esc]", g.back)
+    if measuring:
+        for h, x, label, color in zip(g.tips, (461, 669), ("Red", "Black"), (RED, FOAM), strict=True):
+            name = local_pin(g.pins, h) or board.address(h)
+            c.text(f"{label}   {name}", x, top + 29, 16, color)
+    help_text = "Up or Down selects a row. Enter or click to try it."
+    if len(outputs) > TRUTH_COLS:
+        help_text += " Left or Right changes pins."
+    c.text(help_text, 195, top + 66, 16, WHITE)
     if "SW" in g.truth_inputs:
-        live += str(int(not g.switch_open))
-        c.text("SW 0 = open    SW 1 = closed", 643, top + 30, 16, FOAM)
+        c.text("SW   0 = open   1 = closed", 866, top + 66, 16, FOAM)
     c.box((194, top + 105, 892, 52), DEEP)
-    center(c, "INPUTS", (319, top + 119), 14, FOAM)
-    buttons = [310 + (2 * i - len(g.truth_inputs) + 1) * 22 for i in range(len(g.truth_inputs))]
+    if not g.control_roles:
+        center(c, "CONTROLS", (338, top + 119), 14, FOAM)
+    buttons = [338 + (2 * i - len(g.truth_inputs) + 1) * 20 for i in range(len(g.truth_inputs))]
     for x, pin in zip(buttons, g.truth_inputs, strict=True):
+        if pin in g.control_roles:
+            center(c, g.control_roles[pin], (x, top + 119), 14, FOAM)
         center(c, pin, (x, top + 142), 15, WHITE, True)
-    columns = [410 + (2 * i + 1) * 238 // len(visible) for i in range(len(visible))]
+    half = 214 if measuring else 226
+    columns = [443 + (2 * i + 1) * half // len(visible) for i in range(len(visible))]
     for x, (pin, name) in zip(columns, visible):
         center(c, name, (x, top + 119), 14, FOAM)
         center(c, pin, (x, top + 142), 15, WHITE, True)
-    center(c, "Total LEDs on", (986, top + 132), 16, FOAM)
+    count_x = 910 if measuring else 986
+    center(c, "Lit" if measuring else "Total LEDs on", (count_x, top + 132), 16, FOAM)
+    if measuring:
+        center(c, "METER", (1015, top + 119), 14, FOAM)
+        center(c, "Red − Black", (1015, top + 142), 15, WHITE)
     for i, row in enumerate(rows):
         rect = pg.Rect(194, top + 159 + i * pitch, 892, pitch - 2)
         y = rect.centery
-        active = row.inputs == live
+        active = row.inputs == g.live_inputs
         c.box(rect, "#155756" if active else TILE if i % 2 else "#163c54")
         if active:
             c.text("Live", 201, y - 9, 14, MINT)
-        if rect.collidepoint(g.pointer) and not row.short:
+        elif g.circuit.held_enable and row.inputs == g.circuit.held_enable.row:
+            c.text("Enable", 201, y - 9, 14, MINT)
+        if g.truth_index == g.row_page * TRUTH_ROWS + i:
+            pg.draw.rect(c.screen, RED if row.short else GOLD, rect, 2)
+            mark = round(c.menu.slide(c, "truth-row", y))
+            c.box((181, mark - 10, 6, 20), RED if row.short else GOLD)
+        elif rect.collidepoint(g.pointer) and not row.short:
             pg.draw.rect(c.screen, WHITE, rect, 1)
         if not row.short:
             c.targets.append((rect, partial(g.apply_sample, row)))
         for x, value in zip(buttons, row.inputs, strict=True):
             center(c, value, (x, y), 17, SUN if value == "1" else MUTED)
         if row.short:
-            center(c, "Short circuit in this setting", (735, y), 16, RED)
+            center(c, "Short circuit in this setting. Choose another row.", (752, y), 16, RED)
             continue
         for x, (pin, name) in zip(columns, visible):
             if pin in row.unprotected:
@@ -295,31 +576,62 @@ def draw_truth_table(g):
             elif name == "LED":
                 on = pin in row.lit
                 center(c, "On" if on else "Off", (x, y), 16, SUN if on else MUTED)
+            elif pin in row.disabled:
+                center(c, "Off", (x, y), 16, FOAM)
+            elif pin in row.enabled:
+                c.box((x - 16, y - 10, 32, 21), ENABLED, DEEP)
+                center(c, row.levels.get(pin, "?"), (x, y), 16, INK)
             else:
                 bit = row.levels.get(pin, "?")
                 center(c, bit, (x, y), 17, GOLD if bit == 1 else RED if bit == "?" else MUTED)
         if row.unprotected:
-            center(c, "Add resistor at " + min(row.unprotected), (986, y), 15, RED)
+            warning = "Unsafe" if measuring else "Add resistor at " + min(row.unprotected)
+            center(c, warning, (count_x, y), 15, RED)
         else:
-            center(c, len(row.lit), (986, y), 17, MINT if row.lit else MUTED)
+            center(c, len(row.lit), (count_x, y), 17, MINT if row.lit else MUTED)
+        if row.reading:
+            center(c, row.reading, (1015, y), 16, GOLD if row.reading == "FLOAT" else WHITE)
     y = top + height - 38
-    if not outputs:
+    disabled = any(pin in row.disabled for pin, _ in visible for row in rows)
+    unknown = any(
+        pin not in row.levels and pin not in row.disabled
+        for pin, name in visible if name != "LED" for row in rows if not row.short
+    )
+    current = g.samples[g.truth_index]
+    if current.short:
+        note = "This setting would join the supplies. It cannot be applied."
+    elif current.unprotected:
+        note = "Add a series resistor at " + min(current.unprotected) + " to protect the LED."
+    elif g.circuit.held_enable and current.inputs == g.circuit.held_enable.row:
+        hold = g.circuit.held_enable
+        note = f"{hold.source} sends 0 to EN. This enables NOT and makes {hold.output} send {current.levels[hold.output]}."
+    elif disabled:
+        note = "Green means enabled. Off means EN is 1 and OUT floats."
+        if unknown:
+            note += " A ? means unknown."
+    elif any(pin in row.enabled for pin, _ in visible for row in rows):
+        note = "Green means NOT is enabled." + (" A ? means unknown." if unknown else " Both 0 and 1 are valid outputs.")
+    elif g.circuit.unpowered_buttons:
+        note = "A held button needs power before it can send a signal."
+    elif not outputs:
         note = "Add a logic gate or LED to see what these buttons control."
-    elif any(pin not in row.levels for pin, name in visible if name != "LED" for row in rows if not row.short):
-        note = "? means an unknown output. Check for loose inputs or loops."
+    elif unknown:
+        note = "? means unknown. Check power, inputs and EN."
+    elif measuring:
+        note = "FLOAT means no reference. ≈ marks an LED estimate."
     else:
         note = "Logic outputs use 0 for low and 1 for high." if any(m.op for m in g.level.modules) else ""
     row_pages = (len(g.samples) + TRUTH_ROWS - 1) // TRUTH_ROWS
-    c.text(note, 195, y - 10, 15, FOAM, width=397 if row_pages > 1 else 625)
+    wrap(c, note, (195, y - 18, 397 if row_pages > 1 else 625, 43), 15, FOAM, 2)
     if row_pages > 1:
         center(c, f"Rows {g.row_page + 1} / {row_pages}", (703, y), 15, WHITE)
         for x, step, label in ((604, -1, "<"), (755, 1, ">")):
             c.button(
                 (x, y - 17, 40, 34), label,
-                partial(setattr, g, "row_page", (g.row_page + step) % row_pages),
+                partial(g.select_sample, g.truth_index + step * TRUTH_ROWS),
             )
-    if len(outputs) > 6:
-        pages = (len(outputs) + 5) // 6
+    if len(outputs) > TRUTH_COLS:
+        pages = (len(outputs) + TRUTH_COLS - 1) // TRUTH_COLS
         center(c, f"Pins {page + 1} / {pages}", (958, y), 16, WHITE)
         for x, step, label in ((828, -1, "<"), (1036, 1, ">")):
-            c.button((x, y - 17, 50, 34), label, partial(setattr, g, "output_page", (page + step) % pages))
+            c.button((x, y - 17, 50, 34), label, partial(g.turn_outputs, step))

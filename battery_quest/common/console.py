@@ -4,6 +4,7 @@ from functools import cache
 
 import pygame as pg
 
+from battery_quest.common.menu_motion import MenuMotion
 from battery_quest.paths import ASSETS
 
 SIZE = (1280, 784)
@@ -31,9 +32,25 @@ class Console:
         self.targets = []
         self.header = self.make_header()
         self.press_point = None
+        self.press_on_button = False
+        self.wire_keys = False
         self.reduced_motion = False
         self.press_age = 0
         self.animation_time = 0.0
+        self.menu = MenuMotion()
+        self.pointer_override = None
+        self.board_buttons = False
+        self.small_window = False
+        self.inline_input_keys = True
+        self.keyboard_placement = False
+        self.keyboard_contact = None
+        self.contact_buttons = None
+        self.contact_pointer = (-1, -1)
+
+    @property
+    def pointer(self):
+        """Use the editor's pointer when its controls are presented at a new size."""
+        return self.pointer_override if self.pointer_override is not None else pg.mouse.get_pos()
 
     def box(self, rect, color, border=None):
         """Paint a filled panel with an optional one-pixel border."""
@@ -53,6 +70,7 @@ class Console:
 
     def press(self, pos):
         """Begin click feedback unless reduced motion is enabled."""
+        self.press_on_button = False
         if self.reduced_motion:
             self.press_point = None
             return
@@ -80,7 +98,7 @@ class Console:
 
     def draw_feedback(self):
         """Animate pixel sparks around the most recent press."""
-        if not self.press_point:
+        if not self.press_point or self.press_on_button:
             return
         # A stepped spark burst survives transitions to a different screen.
         x, y = self.press_point
@@ -92,13 +110,32 @@ class Console:
             self.box((px - size, py, 3 * size, size), color)
             self.box((px, py - size, size, 3 * size), color)
 
-    def button(self, rect, caption, action, fill=TILE, color=WHITE):
+    def game_button(self, rect, caption, action, fill=TILE, color=WHITE, **style):
+        """Give a game control a raised face and a fixed hit area, including in mixed menus."""
+        from battery_quest.common import board_buttons
+
+        rect = pg.Rect(rect)
+        # The bevel contains the entire press flash, even beside a live reading.
+        if self.press_point and rect.collidepoint(self.press_point):
+            self.press_on_button = True
+        if self.keyboard_contact:
+            # The board cursor stays on the socket. Let the mouse light the toolbar.
+            style.setdefault("hot", rect.collidepoint(self.contact_pointer))
+        board_buttons.draw(self, rect, caption, fill, color, **style)
+        self.targets.append((rect, action))
+
+    def button(self, rect, caption, action, fill=TILE, color=WHITE, *, picture=None, fold=0, active=False,
+               swatch=None, muted=False, age=None):
         """Draw a labeled control and register its action for this frame."""
         rect = pg.Rect(rect)
+        if self.board_buttons and rect.h >= 25 and rect.w >= 24:
+            self.game_button(rect, caption, action, fill, color, picture=picture, fold=fold,
+                             active=active, swatch=swatch, muted=muted, age=age)
+            return
         self.box(rect.move(0, 3), "#0a1521")
         face = self.button_face(rect)
         self.box(face, fill, LINE)
-        if rect.collidepoint(pg.mouse.get_pos()):
+        if rect.collidepoint(self.pointer):
             pg.draw.rect(self.screen, WHITE, face, 2)
         size = 16
         while size > 14 and font(size).size(caption)[0] > rect.width - 10:
@@ -161,19 +198,30 @@ class Console:
         self.text("Battery life & power budget planner", 28, 58, 16, "#d7e8e4")
 
 
-def palette(c, x, y, selected, choose):
+def palette(c, x, y, selected, choose, *, inline=False):
     """Draw selectable jumper colors and name the hovered swatch."""
+    from battery_quest.common.wire_picker import check, swatches
     from battery_quest.common.wiring import WIRE_COLORS
 
-    c.button((x, y, 56, 30), "Auto", lambda: choose("Auto"), MINT if selected == "Auto" else TILE, INK if selected == "Auto" else WHITE)
-    for i, (name, color) in enumerate(WIRE_COLORS.items()):
-        rect = pg.Rect(x + 64 + 35 * i, y, 30, 30)
+    auto, *chips = swatches(x, y)
+    hovered = None
+    c.button(auto, "Auto", lambda: choose("Auto"), MINT if selected == "Auto" else TILE, INK if selected == "Auto" else WHITE)
+    if selected == "Auto" and c.board_buttons:
+        check(c, auto)
+    for rect, (name, color) in zip(chips, WIRE_COLORS.items(), strict=True):
         c.button(rect, "", lambda n=name: choose(n), color)
         if selected == name:
-            pg.draw.rect(c.screen, WHITE, rect, 3)
-        if rect.collidepoint(pg.mouse.get_pos()):
-            c.box((rect.x - 19, y - 27, 78, 24), INK, LINE)
-            c.text(name, rect.x - 13, y - 24)
+            if c.board_buttons:
+                check(c, rect)
+            else:
+                pg.draw.rect(c.screen, WHITE, rect, 3)
+        if rect.collidepoint(c.pointer):
+            if inline:
+                hovered = name
+            else:
+                c.box((rect.x - 19, y - 27, 78, 24), INK, LINE)
+                c.text(name, rect.x - 13, y - 24)
+    return hovered
 
 
 def pager(canvas, x, y, count, per_page, page, select):

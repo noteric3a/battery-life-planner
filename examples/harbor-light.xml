@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<export version="E">
+  <design><source>harbor-light.kicad_sch</source></design>
+  <components>
+    <comp ref="D1"><value>WP7113ID</value></comp>
+    <comp ref="U1"><value>BME280</value></comp>
+    <comp ref="U2"><value>Beacon timer</value></comp>
+  </components>
+</export>

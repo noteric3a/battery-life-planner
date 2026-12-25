@@ -20,6 +20,33 @@ def board(keys, wiring="", *, alternate=False, switch_open=False, **bits):
 class SandboxChecks(unittest.TestCase):
     """Check sandbox predictions across analog and digital circuits."""
 
+    def test_enabled_without_a_signal_remains_different_from_disabled_or_unpowered(self):
+        c = board("button not", "A O1-")
+        rows = list(c.truth_samples(False, (c.pins["O1"], c.pins["-"])))
+        self.assertEqual([r.reading for r in rows], ["FLOAT", "FLOAT"])
+        self.assertEqual(rows[0].enabled, {"O1"})
+        self.assertNotIn("O1", rows[0].levels)
+        self.assertEqual(rows[1].disabled, {"O1"})
+        self.assertFalse(c.inverter_controls())
+        level = make_level(["button", "not"])
+        pins = pin_holes(level, (0, 1))
+        wires = build(pins, "A O1-", power_gates=False)
+        unpowered = SandboxCircuit(level, pins, wires)
+        self.assertTrue(all(not row.enabled and not row.disabled for row in unpowered.truth_samples(False)))
+
+    def test_table_voltage_matches_actual_led_and_switch_readings_in_both_directions(self):
+        for opened in (False, True):
+            for probe in ("O1", "T1", "A1", "K1"):
+                c = board("button button not r330 green switch", "A X1, B O1-, O1 R1, T1 A1, K1 S1, S2 -",
+                          switch_open=opened)
+                for tips in ((c.pins[probe], c.pins["-"]), (c.pins["-"], c.pins[probe])):
+                    for sample in c.truth_samples(opened, tips):
+                        a, b, closed = map(int, sample.inputs)
+                        actual = SandboxCircuit(c.lesson, c.pins, c.wires, not closed, {"A": a, "B": b})
+                        value = actual.probe_dc(*tips).removeprefix("LED branch ")
+                        self.assertEqual(sample.reading, "FLOAT" if value.startswith("Floating") else value)
+                    self.assertFalse(any(row.reading for row in c.truth_samples(opened, tips[:1])))
+
     def test_each_button_has_its_own_supply(self):
         """Only powered buttons can drive gates, and held high starts at the rail."""
         level = make_level(["button", "button", "and", "r330", "green"])
@@ -42,6 +69,49 @@ class SandboxChecks(unittest.TestCase):
         self.assertLess(flow.wires[supply][1], flow.parts["B+", "B"])
         self.assertLess(flow.parts["B+", "B"], flow.parts["O1+", "O1"])
 
+    def test_a_gate_controlling_enable_never_hides_a_missing_input_or_a_loop(self):
+        keys = "button button and not"
+        waiting = board(keys, "A X1 X2, O1 O2-")
+        self.assertEqual(waiting.floating_input, "Y1")
+        self.assertEqual(waiting.fault_hole, waiting.pins["Y1"])
+        self.assertIsNone(waiting.held_enable)
+        for plan in ("A X1, B Y1 X2, O2 O2-", "A X1 X2, O2 Y1, O1 O2-"):
+            loop = board(keys, plan)
+            self.assertIn("Logic loop", loop.error)
+            self.assertNotIn("blue", loop.error)
+            self.assertIsNone(loop.held_enable)
+
+    def test_enable_help_finds_an_actual_button_or_row_and_preserves_the_switch(self):
+        for op in ("and", "or", "nand", "nor", "xor"):
+            for a, b, opened in product((0, 1), repeat=3):
+                c = board(f"button button {op} not switch", "A X1 X2, B Y1, O1 O2-",
+                          A=a, B=b, switch_open=opened)
+                row = c.rows[0]
+                if row.levels["O1"] == 0:
+                    self.assertIsNone(c.held_enable)
+                    self.assertEqual(row.levels["O2"], 1 - a)
+                    continue
+                hint = c.held_enable
+                self.assertEqual((hint.source, hint.output), ("O1", "O2"))
+                self.assertEqual(hint.row[-1], str(1 - opened))
+                samples = list(c.truth_samples(opened))
+                target = next(s for s in samples if s.inputs == hint.row)
+                self.assertIn("O2", target.enabled)
+                changes = [p for p, v in zip(c.inputs, hint.row) if int(v) != c.inputs[p]]
+                self.assertEqual(hint.button, changes[0] if len(changes) == 1 else None)
+                self.assertFalse(any("O2" in s.enabled and s.inputs[-1] == hint.row[-1] and
+                                     sum(x != y for x, y in zip(row.inputs, s.inputs)) < len(changes)
+                                     for s in samples))
+
+    def test_enable_help_rejects_unprotected_and_unreachable_settings(self):
+        unsafe = board("button or not green", "A X1 Y1 X2, O1 O2-, O2 A1, K1 -", A=1)
+        fixed = board("button or not", "+ X1, A Y1 X2, O1 O2-", A=1)
+        for c in (unsafe, fixed):
+            self.assertIsNone(c.held_enable.row)
+            self.assertIsNone(c.held_enable.button)
+            self.assertNotIn("Click", c.error)
+        self.assertTrue(unsafe.unsafe_setting())
+
     def test_each_gate_has_its_own_power_pins(self):
         """A powered inverter drives its output even with an unpowered inverter downstream."""
         level = make_level(["button", "not", "not", "r330", "red"])
@@ -58,6 +128,21 @@ class SandboxChecks(unittest.TestCase):
         self.assertFalse(circuit.error)
         self.assertEqual(circuit.rows[0].levels["O2"], 1)
         self.assertEqual(circuit.lit, {"A1"})
+
+    def test_first_led_repair_removes_a_real_break_even_with_parallel_jumpers(self):
+        """Duplicated leads may make it impossible to clear a bare LED with one edit."""
+        level = make_level(["red", "r330"])
+        pins = pin_holes(level, (0, 4))
+        wires = build(pins, "+ A1, K1 -")
+        extra = build(pins, "+ A1, K1 -", alternate=True)
+        for index, pin in enumerate(("A1", "K1")):
+            c = SandboxCircuit(level, pins, [*wires, extra[1 - index]])
+            self.assertEqual(c.bare_lamp_lead(), (wires[index], pins[pin]))
+        self.assertIsNone(SandboxCircuit(level, pins, wires + extra).bare_lamp_lead())
+        self.assertIsNone(board("red button", "+ A1, K1 -").bare_lamp_lead())
+        c = board("red r330", "+ T1, R1 A1, K1 -", alternate=True)
+        self.assertEqual(len(c.lamp_layouts), 4)
+        self.assertIsNone(c.bare_lamp_lead())
 
     def test_open_led_advice_follows_the_actual_free_pin_across_boards(self):
         """Trace the unfinished branch across boards to the exact disconnected pin."""
@@ -81,6 +166,44 @@ class SandboxChecks(unittest.TestCase):
                     self.assertEqual(target, pin)
                     self.assertIn(advice, note)
                     self.assertIsNone(c.fault_hole)
+
+    def test_a_float_on_a_gate_output_is_different_from_a_loose_probe(self):
+        for gate, plan in (
+            ("not", "A X1, O1- +"), ("not", "- O1-"),
+            ("and", "A X1"), ("or", "A Y1"), ("xor", "A X1, O1+ -"),
+        ):
+            c = board(f"button {gate}", plan)
+            for a, b in (("O1", "-"), ("-", "O1")):
+                self.assertEqual(c.row_voltage(c.rows[0], c.pins[a], c.pins[b]), "FLOAT")
+                issue = c.floating_probe(c.pins[a], c.pins[b])
+                self.assertEqual(issue.gate, c.blocks[0])
+                self.assertIsNone(issue.move)
+
+    def test_one_loose_gate_and_lamp_need_only_the_signal_wire(self):
+        """The free end can be on either side of the resistor, including through spare holes."""
+        for gate, layout, alt, bit in product(
+            ("not", "and", "or", "xor", "nand", "nor"),
+            (("T1 A1, K1 -", "R1"), ("K1 R1, T1 -", "A1")),
+            (False, True), (0, 1),
+        ):
+            branch, free = layout
+            parts = f"button {gate} r330 green"
+            plan = ("A X1" if gate == "not" else "A X1 Y1") + ", " + branch
+            c = board(parts, plan, alternate=alt, A=bit)
+            self.assertEqual(c.open_gate_path(c.rows[0]), ("O1", free))
+            fixed = board(parts, plan + f", O1 {free}", alternate=alt, A=bit)
+            self.assertFalse(fixed.error or fixed.bare_leds or fixed.open_gate_path(fixed.rows[0]))
+            self.assertEqual("A1" in fixed.lit, bool(c.rows[0].levels["O1"]))
+
+    def test_gate_advice_never_suggests_a_bare_lamp_or_another_source(self):
+        for parts, plan in (
+            ("green", "K1 -"), ("green r330", "A1 R1, T1 -"),
+            ("green r330", "T1 A1, K1 -, R1 +"), ("green r330", "T1 A1, K1 -, O1- +"),
+            ("green r330 r680", "T1 A1, K1 -, O1 R2"), ("green r330 red", "T1 A1, K1 -"),
+            ("green r330 not", "T1 A1, K1 -, O1 X2"),
+        ):
+            c = board("button not " + parts, "A X1, " + plan)
+            self.assertIsNone(c.open_gate_path(c.rows[0]), plan)
 
     def test_closed_switch_marks_the_free_contact_even_when_its_other_side_is_wired(self):
         """Identify the unwired switch contact regardless of the direction of current."""
@@ -469,10 +592,18 @@ class SandboxChecks(unittest.TestCase):
             c = board("button not r330", "A X1 R1, O1 T1", A=bit)
             flow = trace(c)
             self.assertIn(("R1", "T1") if bit else ("T1", "R1"), flow.parts)
-            driver = ("O1", "O1-") if bit else ("O1+", "O1")
+            driver = ("A+", "A") if bit else ("O1+", "O1")
             self.assertIn(driver, flow.parts)
-            if bit:
-                self.assertNotIn(("O1-", "O1"), flow.parts)
+            # The NOT trainer sinks internally. No load current passes through EN.
+            self.assertNotIn(("O1", "O1-"), flow.parts)
+            self.assertNotIn(("O1-", "O1"), flow.parts)
+
+    def test_two_input_gate_sinks_through_its_ground_contact(self):
+        """Other trainers still have a dedicated ground path for a low output."""
+        c = board("button nand r330", "A X1 Y1 R1, O1 T1", A=1)
+        flow = trace(c)
+        self.assertIn(("R1", "T1"), flow.parts)
+        self.assertIn(("O1", "O1-"), flow.parts)
 
     def test_parallel_chains_trace_every_component_once(self):
         """Trace each branch once even when the circuit has thousands of complete paths."""

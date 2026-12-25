@@ -2,14 +2,16 @@
 
 from functools import partial
 from itertools import pairwise
-from math import cos, pi, sin
+from math import pi, sin
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, WHITE, font
 from battery_quest.island.island_art import FOAM, SUN, center, stars, wrap
-from battery_quest.island.island_map import SCENERY_SIZE, VIEWPORT, extend_trail, map_clip, map_target
+from battery_quest.island.island_map import SCENERY_SIZE, VIEWPORT, extend_trail, map_clip, map_target, route_point
 from battery_quest.meter_bay import rooftop, triple_t
+from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
 
 # Start on the roof. The three outside turns bend away from the stop names.
@@ -37,17 +39,7 @@ def _route(screen, view, best):
             continue
         turn = index % 5 == 0
         steps = 17 if turn else 11
-        path = []
-        for step in range(steps + 1):
-            fraction = step / steps
-            bend = sin(pi * fraction)
-            dx, dy = 0, 12 * bend
-            if turn:
-                # A half-ellipse leaves each marker sideways, clear of its label.
-                dx = (86 if x > VIEWPORT.centerx else -86) * bend
-                fraction = (1 - cos(pi * fraction)) / 2
-                dy = 0
-            path.append((round(x + (u - x) * fraction + dx), round(y + (v - y) * fraction + dy)))
+        path = [route_point((x, y), (u, v), step / steps, turn) for step in range(steps + 1)]
         color = CYAN if index in best else "#9992cc"
         pg.draw.lines(screen, NIGHT, False, path, 7)
         pg.draw.lines(screen, color, False, path, 2)
@@ -111,11 +103,13 @@ def _stop(c, view, index, title, best, current, focus, choose, t):
     c.screen.blit(label, label.get_rect(center=plaque.center))
 
 
-def draw_bay_map(c, view, lessons, best, focus, current, resume, choose, reveal, t, draw_destination):
+def draw_bay_map(c, view, lessons, best, focus, current, resume, choose, return_link, t, draw_destination, saved=None,
+                 *, save_pending=False):
     """Render the lab trail, saved attempts and selected destination."""
     with map_clip(c.screen):
         view.backdrop(c.screen, rooftop.skyline(SCENERY_SIZE))
         _route(c.screen, view, best)
+        view.draw_cursor(c, focus, bay=True)
         for row, chapter in enumerate(CHAPTERS):
             _sign(c, chapter, view.point(row * 5 + 1))
         for index, lesson in enumerate(lessons, 1):
@@ -135,26 +129,39 @@ def draw_bay_map(c, view, lessons, best, focus, current, resume, choose, reveal,
     lesson = lessons[focus - 1]
     chapter, _, color = CHAPTERS[(focus - 1) // 5]
     c.box((967, 309, 292, 270), NIGHT, EDGE)
+    c.screen.blit(badge(focus), (1207, 314))
     c.text(f"Lab {focus:02}   /   {chapter}", 983, 325, 16, color)
     c.text(lesson.title, 983, 361, 16, WHITE, True)
-    wrap(c, lesson.intro, (983, 400, 259, 163), 17, MUTED)
+    if saved:
+        c.text(saved.progress, 983, 399, 16, MINT)
+        y = 421
+        for text, color in ((saved.latest, WHITE), (saved.current, MINT)):
+            if text:
+                board_text.show(c, (983, y, 259, 21), text, color, maximum=17)
+                y += 22
+        board_text.show(c, (983, y, 259, 25), saved.tips, FOAM, maximum=17, rows=2)
+        c.box((983, y + 27, 259, 2), EDGE)
+        y += 36
+        wrap(c, saved.action, (983, y, 259, 570 - y), 16, WHITE, 3)
+    else:
+        wrap(c, lesson.intro, (983, 400, 259, 163), 17, MUTED)
 
     if focus > current and focus not in best:
         center(c, f"Finish lab {focus - 1} to unlock this one.", (1113, 616), 16, SUN)
     else:
-        center(c, "Select a lab marker to play.", (1113, 616), 15, FOAM)
-    other = max((n for n in resume if n != focus and n <= current), default=None)
-    if focus != current:
-        c.button((969, 661, 288, 41), f"Find current lab  ·  {current}", partial(reveal, current))
-    elif other:
-        c.button((969, 661, 288, 41), f"Find saved lab {other}", partial(reveal, other))
+        verb = "Resume" if focus in resume else "Replay" if focus in best else "Play"
+        c.game_button((969, 595, 288, 42), f"{verb} lab {focus}", partial(choose, focus), MINT, INK,
+                      picture="replay" if verb == "Replay" else "play")
+    if return_link:
+        caption, action = return_link
+        c.button((969, 665, 288, 41), f"{caption}    [R]", action)
     elif current < len(lessons):
         center(c, "Select a locked lab to preview it.", (1113, 681), 15, MUTED)
 
     if resume:
         center(c, f"{len(best)} / {len(lessons)} complete", (1043, 732), 15, FOAM)
         _resume_badge(c.screen, 1146, 732)
-        c.text("Saved lab", 1163, 722, 15, FOAM)
+        c.text("Lab draft" if save_pending else "Saved lab", 1163, 722, 15, FOAM)
     else:
         center(c, f"{len(best)} of {len(lessons)} labs complete", (1113, 732), 15, FOAM)
     for index in STOPS:

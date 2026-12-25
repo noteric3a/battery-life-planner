@@ -1,0 +1,135 @@
+"""The drawing is a separate experiment. The board scope follows the player's wiring."""
+
+import unittest
+
+import pygame as pg
+
+from battery_quest.common.wiring import hole
+from battery_quest.island import island_board as board
+from battery_quest.island.island_circuit import Circuit
+from battery_quest.island.island_lab_view import MIXER_CASES, SCOPE_LIVE, mixer_output
+from battery_quest.island.island_meter import meter, meter_cue, wave_time
+from tests.island import test_campaign as play
+from tests.island.test_island import BUILDS, build
+
+
+class RadioMixer(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        play.CampaignChecks.setUpClass()
+        cls.addClassCleanup(play.CampaignChecks.tearDownClass)
+
+    def setUp(self):
+        self.p = play.CampaignChecks()
+        self.addCleanup(self.p.doCleanups)
+        self.p.setUp()
+        self.g = self.p.g
+        self.g.begin(23)
+        self.key = self.p.meter_key
+        self.click = self.p.click
+
+    def hover(self, point):
+        self.p.app.event(pg.event.Event(pg.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 0, 0)))
+        self.p.app.draw()
+
+    def test_three_practice_layouts_match_the_solver_and_preserve_the_repair(self):
+        g = self.g
+        g.start_repair()
+        self.p.check_circuit()
+        wire = g.wire_marker
+        self.assertTrue(wire)
+        layout = g.snapshot()
+        self.click(g.lab_button.center)
+        self.assertEqual(g.mode, "lab")
+        for i, plan in enumerate(("+ R1, + T1, R2 T2 U2 M", "+ R1, W T1, R2 T2 U2 M", BUILDS[23])):
+            self.click(MIXER_CASES[i].center)
+            self.assertEqual(g.mixer_stage, i)
+            expected = meter(Circuit(g.level, g.pins, build(g.pins, plan)))
+            for actual, value in zip(mixer_output(i), expected):
+                self.assertAlmostEqual(actual, value)
+            self.key(pg.K_DOWN)
+            self.assertEqual(g.lesson_probe, g.probes[2])
+            self.key(pg.K_v)
+            self.assertEqual(g.lesson_probe, g.probes[0])
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.wire_marker), (layout, wire))
+        self.assertEqual((g.hints, g.measured, g.probe_index), (0, 0, 0))
+
+    def test_lesson_keys_cannot_move_the_players_probes(self):
+        g = self.g
+        self.p.place_wires(23)
+        self.key(pg.K_UP)
+        self.key(pg.K_m)
+        for pin in ("W", "M"):
+            self.click(board.point(g.pins[pin]))
+        before = list(g.tips), g.manual_reading
+        g.teach()
+        for i, key in enumerate((pg.K_KP1, pg.K_2, pg.K_KP3)):
+            self.key(key)
+            self.key(pg.K_1, repeat=True)
+            self.key(pg.K_2, mod=pg.KMOD_CTRL)
+            self.key(pg.K_4)
+            self.assertEqual(g.mixer_stage, i)
+        self.key(pg.K_DOWN)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((list(g.tips), g.manual_reading), before)
+        self.assertEqual((g.probe_index, g.measured), (1, 1))
+
+    def test_source_hover_and_live_button_do_not_change_recorded_points(self):
+        g = self.g
+        self.p.place_wires(23)
+        for reduced in (False, True):
+            g.c.reduced_motion = reduced
+            self.key(pg.K_UP)
+            for pos in (board.body(g, 0).center, board.card(g, 0).center):
+                self.hover(pos)
+                self.assertTrue(g.comparing_wave)
+                self.assertEqual(wave_time(g), 1)
+            self.hover(SCOPE_LIVE.center)
+            self.assertFalse(g.comparing_wave)
+            self.click(SCOPE_LIVE.center)
+            self.assertEqual((g.probe_index, g.measured), (0, 1))
+            self.assertEqual(wave_time(g), 0 if reduced else g.now % 4)
+        self.key(pg.K_UP)
+        self.assertEqual(wave_time(g), 1)
+        self.key(pg.K_DOWN)
+        self.assertEqual(wave_time(g), 3)
+        self.key(pg.K_v)
+        self.assertTrue(g.ready)
+        self.assertEqual(wave_time(g), 0)
+
+    def test_no_comparison_or_sampling_while_holding_a_wire_or_hand_probe(self):
+        g = self.g
+        self.p.place_wires(23)
+        self.click(board.point(g.pins["M"]))
+        self.hover(board.body(g, 0).center)
+        self.assertFalse(g.comparing_wave)
+        self.key(pg.K_UP)
+        self.click((1079, 292))
+        self.assertEqual(g.start, g.pins["M"])
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_m)
+        self.click(board.point(hole(0, 1, 10)))
+        self.hover(board.card(g, 0).center)
+        self.assertFalse(g.comparing_wave)
+        self.assertTrue(g.red_open)
+        self.assertEqual(meter_cue(g).control, "Clear tips")
+        self.key(pg.K_BACKSPACE)
+        self.assertFalse(g.red_open)
+        self.assertEqual(g.measured, 0)
+
+    def test_check_with_hand_probes_freezes_the_source_at_the_sampled_time(self):
+        g = self.g
+        self.p.place_wires(23)
+        self.key(pg.K_UP)
+        self.key(pg.K_m)
+        for pin in ("W", "-"):
+            self.click(board.point(g.pins[pin]))
+        g.time = 7
+        g.check()
+        self.p.app.advance(.3)
+        self.assertEqual(g.mode, "flow")
+        self.assertEqual(wave_time(g), 3)
+        self.p.wait_for_check()
+        self.assertEqual(wave_time(g), g.now % 4)
+        self.assertEqual(g.measured, 1)

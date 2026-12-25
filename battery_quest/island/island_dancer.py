@@ -5,6 +5,7 @@ from math import pi, sin
 
 import pygame as pg
 
+from battery_quest.island.island_art import place_guide
 from battery_quest.paths import ASSETS
 
 NAME = "Ballerina Coppachina"
@@ -63,17 +64,11 @@ def entrance(c, x, t, distance, walking, right, talking):
     c.screen.blit(image, image.get_rect(midtop=(x, y)))
 
 
-def point_at(c, target, t, pointer):
+def point_at(c, target, t, pointer, *, clearance=None):
     """Keep her outstretched hand beside the ring and move aside for the mouse."""
-    x, y = target
-    right = x > 470
+    right = target[0] > 470
     image = sprite(POINT, 164, right)
-    gap = 26 + round(4 * sin(6 * t))
-    left = x - gap - image.get_width() if right else x + gap
-    rect = image.get_rect(topleft=(left, y - 65))
-    if rect.collidepoint(pointer):
-        return
-    c.screen.blit(image, rect)
+    place_guide(c, target, pointer, image, right, 26, 65, clearance=clearance, sway=round(4 * sin(6 * t)))
 
 
 def celebrate(c, lift):

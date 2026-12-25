@@ -7,11 +7,13 @@ from math import sin
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, MINT, MUTED, WHITE
+from battery_quest.common import board_text
+from battery_quest.common.console import GOLD, MINT, MUTED, RED, WHITE
 from battery_quest.common.wiring import strip
 from battery_quest.island import island_board as board
-from battery_quest.island.island_art import DEEP, EDGE, GUIDE, SEA, SUN, shark, wrap
-from battery_quest.island.island_check import CHECKLIST, check_item, draw_checkbox
+from battery_quest.island import task_button
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
+from battery_quest.island.island_check import CHECKLIST, check_item
 
 
 @dataclass(frozen=True)
@@ -25,21 +27,39 @@ class Step:
     tip: str
     focus: pg.Rect | None = None
     pin: str = ""
+    contact: tuple | None = None  # A reachable hole on the same net, possibly on another board.
+    link: tuple = ()  # The chosen connection, in click order.
+    conflict: str = ""  # A named contact that would rule out every valid loop.
 
 
-def missing_pairs(game):
-    """Choose a path still compatible with the player's joins, including reversed resistors."""
-    if game.installing or game.ready or game.circuit.short:
-        return ()
+def loop_options(game):
+    """Pair each possible loop with its missing links, counting shared strips as connections."""
+    if game.installing or game.circuit.short:
+        return
     nodes = game.circuit.nodes
-    candidates = []
     for plan in game.level.networks:
         groups = [{nodes[p] for p in pair} for pair in plan]
         if len(set.union(*groups)) != sum(map(len, groups)):
             continue
-        missing = [pair for pair in plan if nodes[pair[0]] != nodes[pair[1]]]
-        candidates.append(missing)
-    return min(candidates, key=len, default=())
+        missing = tuple(pair for pair in plan if nodes[pair[0]] != nodes[pair[1]])
+        yield plan, missing
+
+
+def compatible_paths(game):
+    """Keep every path that still works, including reversed resistors and LED-first builds."""
+    return [missing for _, missing in loop_options(game) if missing]
+
+
+def shown_loop(game, step):
+    """Keep the picture in sync when the player starts from the other end or chooses another path."""
+    choices = ((plan, missing) for plan, missing in loop_options(game)
+               if not step.link or step.link in missing or step.link[::-1] in missing)
+    return min(choices, key=lambda option: len(option[1]), default=None)
+
+
+def missing_pairs(game):
+    """Coach the shortest remaining route without ruling out other solutions."""
+    return min(compatible_paths(game), key=len, default=())
 
 
 def next_pair(game, missing):
@@ -50,6 +70,16 @@ def next_pair(game, missing):
             if source in (game.circuit.nodes[a], game.circuit.nodes[b]):
                 return (a, b) if game.circuit.nodes[a] == source else (b, a)
     return missing[0]
+
+
+def matching_pair(circuit, paths, source, dest):
+    """Use the same acceptable routes for the gold rings and the live jumper preview."""
+    for path in paths:
+        for a, b in path:
+            if source == circuit.nodes[a] and dest == circuit.nodes[b]:
+                return a, b
+            if source == circuit.nodes[b] and dest == circuit.nodes[a]:
+                return b, a
 
 
 class DockGuide:
@@ -95,16 +125,20 @@ class DockGuide:
             "Bring it back" if redo else "Try Undo",
             f"Click {button} below the board to {action}." + ("" if redo else " We'll try Redo next."),
             why,
-            "Use Ctrl or Cmd + Z to undo. Hold Shift with that shortcut to redo.",
+            "Undo with Ctrl+Z or Cmd+Z. Redo with Ctrl+Y or add Shift to the undo shortcut.",
             pg.Rect(101 if redo else 18, 625, 76, 35),
         )
 
     def skip_step(self):
         """Bypass the current practice action, restoring any temporarily removed part."""
+        step = self.next_step()
+        if step.number not in (3, 4):
+            return
+        self.g.reset_tools()
         practice = self.practice_edit()
         if practice and practice[0]:
             self.g.history(True)
-        elif self.next_step().number == 4:
+        elif step.number == 4:
             self.traced = True
         self.practiced = True
 
@@ -133,6 +167,7 @@ class DockGuide:
         target = g.pins[shared[0] if shared else "R1"]
         if h and board.part_at(g, pos) is None and strip(h) == strip(target):
             self.traced = True
+            g.message = ""
             return True
         return False
 
@@ -151,7 +186,7 @@ class DockGuide:
             return Step(
                 number,
                 "Pick a part",
-                f"Choose the {name} in the Parts library on the right. Click its card or drag it onto the board.",
+                f"Choose the {name}. Click its card and then the board, or drag it to free holes.",
                 why,
                 "Each level gives you a set of parts. A check mark means the part is on a board. Skip setup places the remaining parts for you.",
                 board.card(g, i),
@@ -189,6 +224,15 @@ class DockGuide:
         if practice and not g.start:
             return self.practice_step(*practice)
         if g.installing:
+            if g.start:
+                return Step(
+                    3 - g.slots.count(None),
+                    "Loose wire",
+                    "Click Cancel below the board to let go of the wire. Then finish placing the parts.",
+                    "The first click starts a wire. Cancel releases it and keeps everything you already placed.",
+                    "Right-click the board or press Esc to cancel a loose wire.",
+                    pg.Rect(18, 625, 76, 35),
+                )
             return self.placement(g.slots.index(None))
         if g.selected:
             return Step(
@@ -227,7 +271,7 @@ class DockGuide:
             )
         return self.wiring()
 
-    def change_board(self, pin, number):
+    def change_board(self, pin, number, link=(), conflict=""):
         """Point to the page control needed to reach the requested terminal."""
         g = self.g
         page = g.pins[pin][1]
@@ -238,13 +282,72 @@ class DockGuide:
             "Each board has its own rails. Only the top rails on B1 supply power.",
             "You can start a wire on one board, switch boards with the arrows and click the other end.",
             pg.Rect(736 if page < g.page else 844, 625, 35, 35),
+            contact=g.pins[pin],
+            link=link,
+            conflict=conflict,
         )
+
+    def aim_pin(self, step):
+        """Offer a real, reachable contact during tracing and wiring, including another board."""
+        g = self.g
+        if (not g.can_frame or g.installing or g.view.space or g.moving_wire
+                or not (step.number == 4 or step.link)):
+            return
+        if step.pin:
+            return step.pin
+        return next((pin for pin, h in g.pins.items() if h == step.contact), None)
+
+    def board_instruction(self, step):
+        """Fit the current action above the large board. Find works with either input."""
+        g = self.g
+        if step.title == "Pick a part":
+            name = "330 Ω resistor" if g.level.modules[g.slots.index(None)].ohms else "lantern"
+            return f"Pick the {name} below, then click a free spot."
+        if step.title == "Edit a wire":
+            return "Open Recolor [C] to pick a color. Press Esc to deselect."
+        if step.number == 4:
+            if step.pin:
+                return f"Point to {step.pin} or use Find [J] to trace the connected holes."
+            return step.action + " J finds it."
+        if h := g.c.keyboard_contact:
+            if step.number == 6:
+                return "Lamp on! Click Check circuit, or press Esc and then Enter."
+            if step.link and not step.conflict and (pin := self.aim_pin(step)):
+                if g.circuit.net(h) == g.circuit.nodes[pin]:
+                    verb = "finish the jumper" if g.start else "start a jumper"
+                    return f"Click the marked hole or press Enter to {verb}."
+                label = {"+": "the red + rail", "-": "the blue − rail"}.get(pin, pin)
+                return f"Use Find [J] to reach {label}. Click the hole or press Enter."
+        return step.action
+
+    def find_pin(self, pin):
+        """Locate a miniature contact on the real board without committing a jumper."""
+        g = self.g
+        if g.dock is not self or not g.can_frame or g.installing or pin not in g.pins:
+            return
+        h = g.pins[pin]
+        if pin in ("+", "-"):
+            if g.page != h[1]:
+                g.set_page(h[1])
+            area = pg.Rect(board.point(h), (1, 1)).inflate(215, 110)
+            g.view.frame_part(None, area, g.view.zoom)
+            g.pointer = g.view.pointer()
+        else:
+            index = next(i for i, part in enumerate(g.level.modules) if pin in part.pins)
+            g.frame_part(index)
+        g.c.targets.clear()
 
     def guide_open_path(self):
         """On an early check, point to the same jumper the player is learning to add."""
         g = self.g
+        step = self.next_step()
+        if step.number in (3, 4):
+            # A supply fault would hide Undo, Redo or the strip the player must trace.
+            # A missing part during Redo is intentional.
+            g.message = "The loop is open. Finish this practice step or choose Skip this step to keep building."
+            return True
         missing = missing_pairs(g)
-        if not missing or g.circuit.bare_leds or self.next_step().number != 5:
+        if not missing or g.circuit.bare_leds or step.number != 5:
             return False
         start, end = next_pair(g, missing)
         destination = "the top blue − rail" if end == "-" else end
@@ -253,20 +356,53 @@ class DockGuide:
         g.indicate(g.pins[start], f"Click here, then {destination} on B{g.pins[end][1] + 1}.")
         return True
 
+    def preview(self, end):
+        """Check a loose wire against every possible loop before suggesting a correction."""
+        g = self.g
+        paths = compatible_paths(g)
+        if not paths:
+            return
+        circuit = g.circuit
+        source, dest = circuit.net(g.start), circuit.net(end)
+        if source not in circuit.nodes.values():
+            return "You started on an empty strip. Press Esc and start at a gold ring."
+        if dest not in circuit.nodes.values():
+            return "That strip is empty. Try a gold ring to save a wire."
+        if matching_pair(circuit, paths, source, dest):
+            return
+        return "These pins need to stay separate. Try a gold ring or press Esc."
+
     def wiring(self):
         """Guide one missing connection at a time from either end of the jumper."""
         g = self.g
-        missing = missing_pairs(g)
+        paths = compatible_paths(g)
+        missing = min(paths, key=len, default=())
         shared = self.shared_pins()
         if not missing:
-            if shared and not g.circuit.short:
-                end, leg = shared
+            if strip(g.pins["R1"]) == strip(g.pins["R2"]):
+                if g.pins["R1"][1] != g.page:
+                    return self.change_board("R1", 5)
                 return Step(
                     5,
-                    "Check a strip",
-                    "Undo the last edit, or move the LED to unused columns and check the wires.",
-                    f"{end} and {leg} share a strip. Moving the LED can separate them. Wires stay in their holes.",
-                    "Right-click a wrong wire to remove it. Drag the LED by its body to move it.",
+                    "Move the resistor",
+                    "Drag the resistor across the center gap so R1 and R2 sit on different strips.",
+                    "One clip joins both resistor legs here. The current would skip the resistor.",
+                    "Drag by the body. Press R while moving the resistor to turn it sideways.",
+                    pin="R1",
+                )
+            if g.circuit.fault_wire:
+                why = "This wire joins two paths that need to stay separate."
+                if shared:
+                    why = f"{shared[0]} and {shared[1]} share a strip. Keep that connection and fix the jumper."
+                marked = bool(g.wire_marker)
+                return Step(
+                    5,
+                    "Repair a wire",
+                    "Remove the marked jumper. The parts stay in place." if marked
+                    else "Choose Check circuit to mark the conflicting jumper.",
+                    why,
+                    "Check circuit is free. You can fix one jumper without clearing the board.",
+                    pg.Rect(724, 679, 194, 30) if marked else pg.Rect(940, 649, 322, 48),
                 )
             return Step(
                 5,
@@ -277,6 +413,18 @@ class DockGuide:
                 pg.Rect(940, 649, 322, 48),
             )
         pair = next_pair(g, missing)
+        contact = None
+        conflict = ""
+        if g.start and not g.indication:
+            end, _ = board.target_at(g, g.pointer)
+            if end:
+                source, node = g.circuit.net(g.start), g.circuit.net(end)
+                if valid := matching_pair(g.circuit, paths, source, node):
+                    pair, contact = valid, end
+                elif node != source:
+                    # Prefer the hovered pin. A prior jumper may already tie it to a supply.
+                    names = g.circuit.probe(end)
+                    conflict = next((p for p in names if strip(g.pins[p]) == strip(end)), names[0] if names else "")
         a, b = pair
         if g.start and g.circuit.net(g.start) != g.circuit.nodes[a]:
             return Step(
@@ -287,12 +435,18 @@ class DockGuide:
                 "You can start at either end. An unfinished wire won't change the circuit.",
             )
         target = b if g.start else a
-        if g.pins[target][1] != g.page:
-            return self.change_board(target, 5)
+        if not contact and g.pins[target][1] != g.page:
+            return self.change_board(target, 5, pair, conflict)
         names = {"+": "a hole on the top red + rail", "-": "a hole on the top blue − rail"}
         origin = names.get(a, a)
         dest = names.get(b, b)
-        if g.start:
+        first = "−" if a == "-" else a
+        if conflict:
+            other = "−" if conflict == "-" else conflict
+            action = f"Keep {first} and {other} separate. Move the loose end to {dest}."
+        elif contact and strip(contact) != strip(g.pins[target]):
+            action = f"This hole already leads to {b}. Click here to finish the jumper."
+        elif g.start:
             action = f"Now click {dest} to finish this jumper."
         else:
             cue = "Start at the marked contact." if g.indication else "Follow the gold rings."
@@ -306,13 +460,26 @@ class DockGuide:
             why = "The blue rail at the top is the return. Power needs a way back for current to flow."
         if shared:
             why = f"{shared[0]} and {shared[1]} already share a strip. You only need to wire the two free ends to the top rails."
+        if conflict and {a, conflict} == {"+", "-"}:
+            why = "That would join the two power rails directly. The path needs to go through the resistor and the lamp."
+        elif conflict and {a, conflict} == {"R1", "R2"}:
+            why = "That wire would let current skip the resistor. The lamp needs the resistor to limit current."
+        elif conflict and {a, conflict} == {"A", "K"}:
+            why = "A wire between A and K would go around the lamp. Current needs to pass through it to make it shine."
+        elif conflict and {a, conflict} in ({"+", "K"}, {"-", "A"}):
+            why = "The lamp only works one way. A faces the red + rail and K faces the blue − rail. Either side can take the resistor."
+        tip = (f"You already picked {first}. Click {dest} to finish the wire. Right-click to cancel."
+               if g.start else f"Click {origin} and then {dest}. Choose a color or leave Auto on.")
         return Step(
             5,
             "Next wire",
             action,
             why,
-            f"Click {origin} and then {dest}. Choose a color or leave Auto on. Right-click to cancel a loose wire.",
+            tip,
             pin=target,
+            contact=contact,
+            link=pair,
+            conflict=conflict,
         )
 
 
@@ -322,8 +489,11 @@ def draw_objective(g, step):
     c.box(CHECKLIST, SEA, EDGE)
     c.text("TASK CHECKLIST", 31, 81, 14, MINT, True)
     goal = pg.Rect(29, 100, 277, 44)
-    draw_checkbox(c, pg.Rect(34, 102, 17, 17), g.ready, not g.ready)
-    wrap(c, "Goal · " + g.level.goal, (58, 102, 243, 41), 15, WHITE, 2)
+    task_button.draw(g, goal, 0, int(g.ready))
+    if c.small_window:
+        board_text.show(c, (58, 102, 243, 40), "Goal · " + g.level.goal, maximum=20, rows=2)
+    else:
+        wrap(c, "Goal · " + g.level.goal, (58, 102, 243, 41), 15, WHITE, 2)
     if not g.ready:
         c.targets.append((goal, partial(check_item, g, 0)))
     c.box((310, 86, 1, 53), EDGE)
@@ -336,19 +506,21 @@ def draw_objective(g, step):
     elif g.indication and g.start:
         if step.pin:
             action += " Right-click the board to cancel."
-    elif g.indication and not (step.number == 5 and step.pin):
-        action = (
-            "Follow my fin and read the tip below the board. Click the empty board edge to dismiss the tip."
-        )
+    elif g.indication and step.number == 5 and not (step.pin or g.wire_marker):
+        action = "Check the marked contact and read the tip below the board. Click the empty board edge to dismiss it."
     width = 579
-    if step.pin and g.view.crop != board.BOARD:
-        target = board.point(g.pins[step.pin])
-        if not g.view.crop.inflate(-24, -24).collidepoint(target):
+    if (step.pin or g.indication) and g.view.crop != board.BOARD:
+        target = g.indication[0] if g.indication else board.point(step.contact or g.pins[step.pin])
+        if board.BOARD.collidepoint(target) and not g.view.crop.inflate(-24, -24).collidepoint(target):
             # Move the camera only on request. Keep an unfinished wire attached.
-            label = {"-": "− rail", "+": "+ rail"}.get(step.pin, step.pin)
+            label = {"-": "− rail", "+": "+ rail"}.get(step.pin, step.pin or ("wire" if g.wire_marker else "mark"))
             c.button((777, 91, 130, 40), f"Find {label}", lambda: g.view.reveal(target), MINT, DEEP)
             width = 440
-    wrap(c, action, (326, 102, width, 42), 16, WHITE, 2)
+    color = RED if step.conflict else WHITE
+    if c.small_window:
+        board_text.show(c, (326, 102, width, 42), action, color, 22, rows=2)
+    else:
+        wrap(c, action, (326, 102, width, 42), 16, color, 2)
 
 
 def draw_coach(g, step):
@@ -359,14 +531,148 @@ def draw_coach(g, step):
     c.text(GUIDE, 1074, 439, 15, SUN)
     c.text(step.title, 1074, 472, 15, MINT, True)
     wrap(c, step.why, (957, 531, 290, 94), 16, WHITE, 3)
-    if g.mode != "play" or g.indication or g.alert or not step.focus:
+    if g.mode != "play" or not step.focus or ((g.indication or g.alert) and not g.wire_marker):
         return
     border = step.focus.inflate(7, 7)
     width = 3 if c.reduced_motion else 3 + round(sin(g.now * 5))
     pg.draw.rect(c.screen, GOLD, border, width, border_radius=5)
 
 
-def draw_library_info(g):
+def draw_link_progress(g, step, bounds):
+    """Show all three connections in the footer, including those made by shared strips."""
+    route = shown_loop(g, step)
+    if not route:
+        center(g.c, step.title, bounds.center, 16, FOAM)
+        return
+    plan, missing = route
+    c = g.c
+    c.box(bounds, SEA, EDGE)
+    y = bounds.centery
+    for i, pair in enumerate(plan):
+        mid = bounds.x + (2 * i + 1) * bounds.w // (2 * len(plan))
+        active = pair in (step.link, step.link[::-1])
+        joined = pair not in missing
+        amount = c.menu.motion(c, (g.dock, pair), int(joined), .24).value(c.animation_time)
+        ink = MINT if joined else GOLD if active else FOAM
+        if i:
+            c.box((bounds.x + i * bounds.w // len(plan), y - 11, 1, 23), EDGE)
+        left, right = mid - 33, mid + 33
+        for x, pin in zip((left, right), pair, strict=True):
+            pg.draw.circle(c.screen, ink, (x, y), 13)
+            stamp = board.pin_text("−" if pin == "-" else pin)
+            c.screen.blit(stamp, stamp.get_rect(center=(x, y)))
+        if not joined:
+            for x in range(mid - 19, mid + 17, 8):
+                c.box((x, y - 1, 4, 3), EDGE)
+        if amount:
+            radius = round(21 * amount)
+            c.box((mid - radius, y - 2, 2 * radius, 5), MINT)
+        if joined:
+            pg.draw.lines(c.screen, MINT, False, ((mid - 5, y - 10), (mid - 1, y - 6), (mid + 6, y - 14)), 3)
+        elif active:
+            direction = 1 if pair == step.link else -1
+            x = mid + (0 if c.reduced_motion else round(4 * sin(g.now * 6)) * direction)
+            pg.draw.lines(c.screen, GOLD, False, ((x - 4 * direction, y - 6), (x + 3 * direction, y),
+                                                  (x - 4 * direction, y + 6)), 4)
+
+
+def draw_loop(g, step, plan, missing):
+    """Draw a miniature of the real dock circuit clear of the player's board and wire targets."""
+    c = g.c
+    completed = len(plan) - len(missing)
+    title = "Check the end" if step.conflict else "Dock light"
+    c.text(title, 966, 243, 15, RED if step.conflict else SUN, True)
+    c.text(f"{completed} / {len(plan)} joined", 1135, 243, 15, MINT if completed else FOAM)
+    # The two gaps between the three jumpers hold the player's actual components.
+    pins = tuple(chain.from_iterable(plan))
+    xs = (974, 1019, 1078, 1123, 1182, 1227)
+    y = 302
+    for j in (1, 3):
+        module = next(m for m in g.level.modules if pins[j] in m.pins)
+        mid = (xs[j] + xs[j + 1]) // 2
+        pg.draw.lines(c.screen, FOAM, False, ((xs[j], y), (xs[j], 280), (xs[j + 1], 280), (xs[j + 1], y)), 2)
+        art = board.icon(g, module)
+        c.screen.blit(art, art.get_rect(center=(mid, 280)))
+    hovered = None
+    for i, pair in enumerate(plan):
+        x1, x2 = xs[2 * i : 2 * i + 2]
+        active = pair in (step.link, step.link[::-1])
+        if pair not in missing:
+            c.box((x1, y - 2, x2 - x1, 5), MINT)
+            mid = (x1 + x2) // 2
+            pg.draw.lines(c.screen, MINT, False, ((mid - 6, y - 13), (mid - 2, y - 9), (mid + 6, y - 18)), 3)
+        elif active:
+            direction = 1 if pair == step.link else -1
+            dx = 0 if c.reduced_motion else round(3 * sin(g.now * 5))
+            mid = (x1 + x2) // 2 + dx * direction
+            for k in range(-5, 6):
+                c.box((mid + (2 - abs(k)) * direction - 1, y + k, 4, 2), GOLD)
+        else:
+            for x in range(x1 + 15, x2 - 12, 7):
+                c.box((x, y - 1, 4, 3), EDGE)
+        for x, pin in zip((x1, x2), pair, strict=True):
+            if g.can_frame:
+                hit = pg.Rect(x - 17, y - 17, 35, 35)
+                c.targets.append((hit, partial(g.dock.find_pin, pin)))
+                if hit.collidepoint(g.pointer):
+                    hovered = pin
+                    pg.draw.circle(c.screen, WHITE, (x, y), 17, 2)
+                    if g.pins[pin][1] == g.page:
+                        pg.draw.circle(c.screen, "#0d846f", board.point(g.pins[pin]), 14, 2)
+            if active:
+                pg.draw.circle(c.screen, GOLD, (x, y), 15, 2)
+            color = RED if pin == "+" else "#8cc1ed" if pin == "-" else "#c0cdda" if pin == "K" else FOAM
+            pg.draw.circle(c.screen, color, (x, y), 11)
+            text = board.pin_text("−" if pin == "-" else pin)
+            c.screen.blit(text, text.get_rect(center=(x, y)))
+    if hovered:
+        caption = f"Find {hovered}   ·   {board.address(g.pins[hovered])}"
+    elif step.link:
+        a, b = step.link
+        next_pin = b if g.start else a
+        page = (step.contact or g.pins[next_pin])[1]
+        if page != g.page:
+            caption = f"Find {next_pin} on B{page + 1}"
+        else:
+            caption = f"Next   {a} to {b}" if not g.start else f"From {a}   ·   Click {b}"
+    elif not missing:
+        caption = "Loop closed   ·   Check circuit"
+    else:
+        caption = "Finish editing to see the next link"
+    center(c, caption.replace("-", "−"), (1101, 333), 15, WHITE if hovered else GOLD if step.link else MINT)
+    if g.can_frame:
+        c.text("Click a small pin to zoom to it.", 955, 367, 15, FOAM)
+
+
+def draw_fault_wire(g, wire):
+    """Match the two ends of the repair to their actual holes, even on different boards."""
+    c = g.c
+    c.text("Check this wire", 969, 242, 15, RED, True)
+    c.box((1017, 285, 168, 4), RED)
+    c.box((1087, 274, 28, 26), DEEP)
+    for sign in (-1, 1):
+        pg.draw.line(c.screen, RED, (1093, 287 + sign * 8), (1109, 287 - sign * 8), 4)
+    for h, x in zip(wire, (1017, 1185), strict=True):
+        name = next((p for p, pad in g.pins.items() if pad == h), None)
+        if not name:
+            name = next((p for p, pad in g.pins.items() if strip(pad) == strip(h)), None)
+        pg.draw.circle(c.screen, DEEP, (x, 287), 16)
+        pg.draw.circle(c.screen, RED, (x, 287), 13)
+        if wire == g.wire_marker:
+            hit = pg.Rect(x - 55, 267, 110, 73)
+            c.targets.append((hit, partial(g.find_marked_end, wire, h)))
+            if h[1] == g.page and board.point(h) == g.indication[0] and g.view.crop.collidepoint(g.indication[0]):
+                pg.draw.circle(c.screen, GOLD, (x, 287), 17, 2)
+            if hit.collidepoint(g.pointer):
+                pg.draw.circle(c.screen, WHITE, (x, 287), 19, 2)
+        text = board.pin_text("−" if name == "-" else name or "•")
+        c.screen.blit(text, text.get_rect(center=(x, 287)))
+        center(c, board.address(h), (x, 325), 14, WHITE)
+    note = "Click either red pin to find it." if g.wire_marker else "Check circuit will mark the wire."
+    c.text(note, 955, 367, 15, FOAM)
+
+
+def draw_library_info(g, step):
     """Explain the part under the pointer in the tutorial inventory."""
     c = g.c
     hover = board.card_at(g, g.pointer)
@@ -375,6 +681,14 @@ def draw_library_info(g):
         i = g.slots.index(None) if g.installing else None
     rect = pg.Rect(954, 233, 294, 119)
     c.box(rect, DEEP, EDGE)
+    if i is None and step.number >= 5:
+        if route := shown_loop(g, step):
+            draw_loop(g, step, *route)
+            return
+        if g.circuit.fault_wire and not g.selected:
+            draw_fault_wire(g, g.circuit.fault_wire)
+            return
+    c.text("Right-click a placed part to return it.", 955, 367, 15, FOAM)
     if i is None:
         c.text("Both parts placed", 968, 246, 16, MINT, True)
         text = "Drag the body to move a part. Use its round pins to wire it. Hover over a card for pin details."

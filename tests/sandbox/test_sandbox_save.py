@@ -115,6 +115,22 @@ class SandboxSaveTests(unittest.TestCase):
         self.assertEqual(recent(path), saved)
         self.assertFalse(self.path.exists())
 
+    def test_recent_contacts_are_optional_and_do_not_change_circuit_identity(self):
+        """Remember only real holes and tolerate damaged or earlier probe records."""
+        path = self.path.with_name("sandbox-recent.json")
+        tips = (hole(0, 3, 1), hole(100, 0, -1))
+        state = vars(self.game)
+        for contacts in ((), tips[:1], tips):
+            remember(path, state, "Measured", probes=contacts)
+            item, = recent(path)
+            self.assertEqual((item.probes, item.state), (contacts, state))
+        records = json.loads(path.read_bytes())
+        for damaged in (True, [tips[0], tips[0]], [hole(101, 5, 0)], [None], [*tips, tips[1]]):
+            records[0][2]["meter_tips"] = damaged
+            path.write_text(json.dumps(records))
+            item, = recent(path)
+            self.assertEqual((item.probes, item.state), ((), state))
+
     def test_invalid_history_is_backed_up_before_saving_a_new_copy(self):
         """Retain damaged history in a backup before writing a fresh entry."""
         path = self.path.with_name("sandbox-recent.json")

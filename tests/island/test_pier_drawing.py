@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -13,6 +14,11 @@ import pygame as pg
 from battery_quest.common.console import SIZE, Console, font
 from battery_quest.island.campaign import Campaign
 from battery_quest.island.island_art import center
+from battery_quest.island.island_circuit import Circuit, pin_holes
+from battery_quest.island.island_lab_view import BRIDGE_LINKS, BRIDGE_LOAD, TIDE_BRANCH, TIDE_WIRE, tide_readings
+from battery_quest.island.island_levels import resistance
+from battery_quest.island.island_meter import Probe, lead_voltages
+from tests.island.test_island import build
 
 
 class PierDrawingChecks(unittest.TestCase):
@@ -77,6 +83,102 @@ class PierDrawingChecks(unittest.TestCase):
             self.assertTrue(any(result in call.args[1] for call in labels.call_args_list))
             self.assertEqual((g.snapshot(), g.reading), before)
             self.assertEqual((g.measured, g.probe_index, g.hints), (0, 0, 0))
+
+    def test_tide_wire_matches_the_repair_and_restores_both_parallel_paths(self):
+        g = self.g
+        g.begin(22)
+        g.start_repair()
+        before = g.snapshot(), g.reading, list(g.past)
+        g.teach()
+        g.draw()
+        g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=TIDE_WIRE.center, button=1))
+        g.event(pg.event.Event(pg.KEYDOWN, key=pg.K_t, repeat=True))
+        g.event(pg.event.Event(pg.KEYDOWN, key=pg.K_t, mod=pg.KMOD_CTRL))
+        for fault, text in ((True, "1.67 V − 5 V = −3.33 V"), (False, "1 V − 5 V = −4 V")):
+            if fault:
+                g.event(pg.event.Event(pg.KEYDOWN, key=pg.K_v))
+                source = g.circuit
+            else:
+                g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=TIDE_BRANCH.center, button=1))
+                plan = "+ R1, R2 T1, T2 M U1 S1, S2 U2 -"
+                source = Circuit(g.level, g.pins, build(g.pins, plan))
+            self.assertEqual(g.tide_bypass, fault)
+            series, upper, m = tide_readings(fault)
+            red, black = lead_voltages(source, g.lesson_probe)
+            self.assertAlmostEqual(m, red[0])
+            self.assertAlmostEqual(black[0], 5)
+            self.assertAlmostEqual(series, (5 - red[0]) / 2)
+            self.assertAlmostEqual(upper, red[0])
+            with patch("battery_quest.island.island_lab_view.center", wraps=center) as labels:
+                g.draw()
+            rendered = [call.args[1] for call in labels.call_args_list]
+            self.assertTrue(any(text in label for label in rendered))
+            self.assertEqual(any("•   0 mA" in label for label in rendered), fault)
+            self.assertEqual((g.snapshot(), g.reading, g.past), before)
+            self.assertEqual((g.hints, g.measured), (0, 0))
+        g.event(pg.event.Event(pg.KEYDOWN, key=pg.K_t))
+        self.assertTrue(g.tide_bypass)
+        g.back()
+        g.teach()
+        self.assertFalse(g.tide_bypass)
+
+    def test_all_six_bridge_examples_match_the_circuit_solver(self):
+        """Check exact readings at the taps and current leaving the left divider."""
+        g = self.g
+        g.begin(24)
+        g.start_repair()
+        g.teach()
+        before = g.snapshot(), g.reading, list(g.past)
+
+        def click(rect):
+            g.draw()
+            g.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=rect.center, button=1))
+
+        for changed in (False, True):
+            parts = list(g.level.modules)
+            if changed:
+                click(BRIDGE_LOAD)
+                parts[1] = resistance("T1 T2", 10000)
+            lesson = replace(g.level, modules=tuple(parts))
+            pins = pin_holes(lesson, range(len(parts)))
+            for index, suffix in enumerate((", R2 F1, U2 F2", ", R2 U2", "")):
+                with self.subTest(changed=changed, index=index):
+                    click(BRIDGE_LINKS[index])
+                    plan = "+ R1 U1, T2 S2 -, R2 T1 M, U2 S1" + suffix
+                    circuit = Circuit(lesson, pins, build(pins, plan))
+                    left, right = lead_voltages(circuit, Probe("Across taps", "R2", "U2"))
+                    current = ((5 - left[0]) / 1000 - left[0] / parts[1].ohms) * 1000
+                    a, b, ma = g.bridge_example.readings()
+                    self.assertAlmostEqual(a, left[0])
+                    self.assertAlmostEqual(b, right[0])
+                    self.assertAlmostEqual(ma, current)
+                    if index == 1:
+                        self.assertEqual(a, b)
+                    self.assertEqual((g.snapshot(), g.reading, g.past), before)
+                    self.assertEqual((g.measured, g.probe_index, g.hints), (0, 0, 0))
+
+    def test_bridge_practice_has_its_own_keys_and_resets_on_reopen(self):
+        g = self.g
+        g.begin(24)
+        g.teach()
+
+        def key(name, mod=0, repeat=False):
+            g.event(pg.event.Event(pg.KEYDOWN, key=name, mod=mod, repeat=repeat))
+
+        key(pg.K_t)
+        key(pg.K_t, repeat=True)
+        key(pg.K_KP2)
+        key(pg.K_3, mod=pg.KMOD_CTRL)
+        key(pg.K_4)
+        self.assertEqual((g.bridge_example.link, g.bridge_example.changed), (1, True))
+        with patch("battery_quest.island.island_lab_view.center", wraps=center) as labels:
+            g.draw()
+        text = [call.args[1] for call in labels.call_args_list]
+        self.assertIn("0.00 V", text)
+        self.assertNotIn("-0.00 V", text)
+        g.back()
+        g.teach()
+        self.assertEqual((g.bridge_example.link, g.bridge_example.changed), (0, False))
 
     def test_tide_sensor_labels_clear_the_parallel_connections(self):
         """Keep sensor labels clear of the neighboring parallel wires."""
