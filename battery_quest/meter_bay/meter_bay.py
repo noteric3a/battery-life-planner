@@ -382,6 +382,7 @@ class MeterBay:
         """Open the comparison question after measurements are recorded."""
         self.reviewing = self.scope_cursor = self.scope_anchor = None
         self.screen = "question"
+        self.game.drawn_mode = None  # The bench can still occupy the displayed frame.
         self.session.message = self.session.lab.question.clue if self.last_choice is not None else ""
 
     @property
@@ -747,7 +748,7 @@ class MeterBay:
                 self.guide()
             elif self.screen == "guide":
                 self.guide_key(event.key, bool(mods & pg.KMOD_SHIFT))
-            elif self.screen == "question" and event.key in INPUT_KEYS:
+            elif self.screen == "question" and self.game.drawn_mode == "bay" and event.key in INPUT_KEYS:
                 i = INPUT_KEYS[event.key]
                 if i < len(self.session.lab.question.options):
                     self.answer(i)
