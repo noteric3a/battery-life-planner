@@ -1,0 +1,17 @@
+"""Display names for campaign fixtures, shared by art and circuit diagnostics."""
+
+# Short names leave room for both terminal IDs on the compact library cards.
+NAMES = {
+    "pier": "Pier light", "sail": "Sailboat", "port": "Port buoy", "starboard": "Starboard buoy",
+    "crate": "One crate", "stack": "Two crates", "east": "East light", "west": "West light",
+    "mooring": "Warning", "dock": "Safe dock", "boat": "Relay boat", "repeater": "Dock lamp",
+    "post": "Lamp post", "red_tower": "Flat tower", "green_tower": "Peak tower",
+    "fog": "Fog light", "lock": "Tide lock",
+    "sign": "Exit sign", "speaker": "Step", "quaver": "One note", "pair": "Two notes",
+    "sos": "SOS", "storm": "Launch",
+}
+
+
+def fixture_name(module):
+    """Name the objective without changing the catalog or saved part."""
+    return NAMES.get(module.fixture, module.fixture.capitalize())
