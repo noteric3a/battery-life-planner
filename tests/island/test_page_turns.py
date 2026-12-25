@@ -7,6 +7,7 @@ from battery_quest.island import board_pages, contact_bar
 from battery_quest.island.island_art import SWITCH_KEY
 from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import practice_area
+from battery_quest.island.island_lab_view import MIXER_CASES, MIXER_FLAT, MIXER_READY, TO_BOARD
 from battery_quest.island.island_map import VIEWPORT
 from battery_quest.island.island_route import PIER_LABS, ROUTES, STORY, previous_stop
 from battery_quest.island.island_stars import CLOSE, COUNTER, NEXT, PREV, ROWS, ROWS_AREA, TABS
@@ -319,6 +320,95 @@ class PageTurnChecks(BoardWindowFixture):
         self.key(pg.K_ESCAPE, delay=.016)
         self.assertEqual(g.mode, "lesson")
         self.assertIsNone(turn.outgoing)
+
+    def test_escape_on_the_map_waits_until_the_canceled_preview_is_gone(self):
+        g = self.g
+        stop = STORY[-1]
+        g.best[previous_stop(stop)] = 3
+        for reduced in (False, True):
+            for mouse in (False, True):
+                with self.subTest(reduced=reduced, mouse=mouse):
+                    self.app.canvas.reduced_motion = reduced
+                    self.app.play_island()
+                    g.visit(4, stop=stop)
+                    self.frame()
+                    self.key(pg.K_RETURN)
+                    self.assertEqual((g.entry.verb, g.entry.title), ("Play", "Aurora launch"))
+                    original = pg.image.tobytes(g.c.screen.subsurface(CANCEL), "RGB")
+                    if mouse:
+                        self.press(CANCEL.center)
+                        self.release(CANCEL.center)
+                    else:
+                        self.player.meter_key(pg.K_ESCAPE)
+                    for _ in range(2):
+                        self.player.meter_key(pg.K_ESCAPE)
+                        self.assertEqual((self.app.view, g.mode, g.focus), ("island", "map", stop))
+                        self.assertIsNone(g.entry)
+                        self.assertEqual(pg.image.tobytes(g.c.screen.subsurface(CANCEL), "RGB"), original)
+                    self.frame(.017)
+                    self.assertNotEqual(pg.image.tobytes(g.c.screen.subsurface(CANCEL), "RGB"), original)
+                    self.player.meter_key(pg.K_ESCAPE)
+                    self.assertEqual(self.app.view, "home")
+
+    def test_story_handoff_keeps_the_first_practice_controls_visible_and_live(self):
+        g, turn = self.g, self.app.transition
+        for reduced in (False, True):
+            for lab in (False, True):
+                with self.subTest(reduced=reduced, lab=lab):
+                    self.app.canvas.reduced_motion = reduced
+                    g.begin(23 if lab else STORY[-1])
+                    g.tell(g.teach)
+                    self.frame(2.5)
+                    if lab:
+                        self.press((1165, 52))
+                        self.release((1165, 52))
+                    else:
+                        self.key(pg.K_SPACE, delay=2.5)
+                        self.assertEqual(g.story.page, 1)
+                        self.player.meter_key(pg.K_RETURN)
+                    destination = "lab" if lab else "lesson"
+                    self.assertEqual((g.mode, g.drawn_mode), (destination, "story"))
+                    saved = g.snapshot(), g.bits.copy(), g.past.copy(), g.hints
+                    if lab:
+                        self.player.meter_key(pg.K_1)
+                        self.assertEqual(g.mixer_stage, MIXER_READY)
+                    for key in (pg.K_KP_ENTER, pg.K_ESCAPE, pg.K_RETURN):
+                        self.player.meter_key(key)
+                        self.assertEqual(g.mode, destination)
+                    if not lab:
+                        self.assertEqual(g.example.step, 0)
+
+                    target = MIXER_CASES[0] if lab else g.example.controls.next
+                    old = pg.image.tobytes(g.c.screen.subsurface(target), "RGB")
+                    fresh = []
+                    draw = self.app.draw
+
+                    def draw_practice():
+                        draw()
+                        fresh.append(g.c.screen.subsurface(target).copy())
+
+                    with patch.object(self.app, "draw", side_effect=draw_practice):
+                        self.frame(.018)
+                    expected, = fresh
+                    if reduced:
+                        self.assertIsNone(turn.outgoing)
+                    else:
+                        self.assertEqual(turn.outgoing.get_alpha(), 64)
+                        expected.blit(turn.outgoing, (0, 0), target)
+                    painted = pg.image.tobytes(g.c.screen.subsurface(target), "RGB")
+                    self.assertNotEqual(painted, old)
+                    self.assertEqual(painted, pg.image.tobytes(expected, "RGB"))
+
+                    if lab:
+                        self.player.meter_key(pg.K_1)
+                        self.assertEqual(g.mixer_stage, MIXER_FLAT)
+                        self.press(TO_BOARD.center)
+                        self.release(TO_BOARD.center)
+                        self.assertEqual(g.mode, "play")
+                    else:
+                        self.player.meter_key(pg.K_KP_ENTER)
+                        self.assertEqual((g.mode, g.example.step), ("lesson", 1))
+                    self.assertEqual((g.snapshot(), g.bits, g.past, g.hints), saved)
 
     def test_recent_paging_changes_cards_only_and_immediate_enter_uses_the_new_page(self):
         self.g.open_logic_board()
