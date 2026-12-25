@@ -1248,6 +1248,33 @@ class BoardWindowChecks(BoardWindowFixture):
         self.key(pg.K_1)
         self.assertEqual(g.bits, {"A": 1})
 
+    def test_recolor_history_marks_the_correct_lead_when_it_also_restores_a_board(self):
+        g = self.g
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                g.c.reduced_motion = steady
+                self.begin(1)
+                self.use(board_pages.ADD.center)
+                self.key(pg.K_PAGEUP)
+                source, end = hole(0, 25, 0), hole(1, 26, 0)
+                self.use(board.point(source))
+                self.key(pg.K_PAGEDOWN)
+                self.use(board.point(end))
+                wire = normalized_wire(source, end)
+                self.assertIn(wire, g.wires)
+                self.use(board.paths(g)[wire][-1], delay=.016)
+                self.assertEqual((g.page, g.selected), (0, wire))
+                self.key(pg.K_c, delay=.016)
+                self.key(pg.K_7, delay=.016)
+                self.assertEqual(g.wires[wire], "Pink")
+                self.use(board.paths(g)[wire][-1], delay=.016)
+                self.assertEqual((g.page, g.selected), (1, wire))
+                for key, page, ink in ((pg.K_z, 0, "Auto"), (pg.K_y, 1, "Pink")):
+                    self.key(key, mod=pg.KMOD_CTRL, delay=.016)
+                    self.assertEqual((g.page, g.wires[wire]), (page, ink))
+                    expected = [] if steady else [tuple(board.paths(g)[wire])]
+                    self.assertEqual(g.motion.paths, expected)
+
     def test_color_rack_motion_click_and_steady_keyboard_control(self):
         self.begin(1)
         g = self.g
