@@ -264,6 +264,7 @@ class SceneTransition:
                     ("batteries", "graph"), ("graph", "batteries"),
                     ("home", "characters"), ("characters", "home"),
                     ("home", "map"), ("map", "home"),
+                    ("bay", "map"),
                 ):
                     # Keep the destination controls visible behind the wave.
                     self.outgoing.fill("#102a40")
