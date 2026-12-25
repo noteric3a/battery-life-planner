@@ -147,6 +147,7 @@ class Workbench:
         self.bench = BenchView(self)
         self.pin_ref = None
         self.pin_map = PinMap()
+        self.board_reference_drawn = False
         self.library_page = 0
         self.chart = None
         self.graph_pointer = None
@@ -1180,6 +1181,7 @@ class Workbench:
         if self.view == "editor" and self.logic_visit is not None:
             self.logic_return_notice()
         if self.view == "island":
+            self.board_reference_drawn = False
             self.campaign.draw(self.workspace.under_panel if self.workspace else None)
             if self.campaign.mode == "map" and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
@@ -1196,6 +1198,7 @@ class Workbench:
             or getattr(self.board[self.pin_ref].profile, "art", "") not in PINOUTS
         ):
             self.pin_ref = None
+        self.board_reference_drawn = self.view == "feeds" or (self.view == "editor" and self.pin_ref is not None)
         screens = {
             "home": lambda: launcher.home(self),
             "characters": lambda: launcher.characters(self),
@@ -1551,6 +1554,12 @@ class Workbench:
                 self.canvas.hit(event.pos)
             return
         editing = self.view == "editor"
+        if editing and self.board_reference_drawn and (
+            event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEWHEEL)
+            or event.type == pg.KEYDOWN and event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER)
+        ):
+            # The reference can still cover the board and its active jumper.
+            return
         if editing and self.editor_event(event):
             return
         if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
