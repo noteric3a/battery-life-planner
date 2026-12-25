@@ -2597,6 +2597,34 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIn(normalized_wire(held, target), g.wires)
         self.assertEqual((g.stage, g.bits, g.hints, len(g.past)), (2, saved[1], 0, saved[-1] + 1))
 
+    def test_quiet_water_names_the_destination_only_when_the_verified_end_is_held(self):
+        self.begin(30)
+        g = self.g
+        plan = "A O2, B O1, O P2, B P1, P R2, R1 L, K -"
+        for wire in build(g.pins, plan, alternate=True):
+            for end in wire:
+                self.use(board.point(end))
+        self.key(pg.K_3)
+        self.key(pg.K_RETURN, delay=.08)
+        if g.mode == "flow":
+            self.key(pg.K_SPACE)
+        lead = g.circuit.case_wire(g.marked_case)
+        self.assertEqual(lead.pin, "P1")
+        initial = g.wires.copy(), len(g.past), g.hints
+        destination = f"Click C at {board.address(g.pins['C'])}. P1 stays wired. Esc cancels."
+        for end in (lead.hole, lead.fixed):
+            self.use(g.case_wire_button.center)
+            with patch.object(g.c, "text", wraps=g.c.text) as drawn, \
+                    patch.object(board_text, "show", wraps=board_text.show) as fitted:
+                self.use(WIRE_ENDS[lead.wire.index(end)].center)
+            captions = [c.args[0] for c in drawn.call_args_list]
+            captions += [c.args[2] for c in fitted.call_args_list]
+            self.assertEqual(destination in captions, end == lead.fixed)
+            self.assertEqual((g.wires, len(g.past), g.hints), initial)
+            self.key(pg.K_ESCAPE)
+            self.assertEqual((g.wires, len(g.past), g.hints), initial)
+        self.assertEqual(g.marked_case.input_move.target, "C")
+
     def test_sos_trial_names_the_remote_saved_call_without_hiding_recovery(self):
         g = self.g
         self.begin(48)

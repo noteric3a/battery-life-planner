@@ -149,6 +149,7 @@ class LogicFeedback:
     tested: str
     result: str
     advice: str
+    input_move: "InputMove | None" = None
 
     @property
     def message(self):
@@ -166,6 +167,18 @@ class SignalLead(NamedTuple):
     @property
     def fixed(self):
         return self.wire[1] if self.hole == self.wire[0] else self.wire[0]
+
+
+class InputMove(NamedTuple):
+    """Keep the verified jumper and destination with a failed row."""
+
+    lead: SignalLead
+    source: str
+    target: str
+
+    @property
+    def advice(self):
+        return f"Button {self.target} is unused. Keep {self.lead.pin} wired. Move its {self.source} end to {self.target}."
 
 
 @dataclass(frozen=True)
@@ -1016,8 +1029,10 @@ class Circuit:
         result = f"{subject} was {observed}. It should have been {states[target]}."
         if pin not in traces:
             traces[pin] = self.trace_mismatch(pin, lamp, needed)
-        marker, advice = traces[pin]
-        return LogicFeedback(row.inputs, marker, f"Tested {inputs}.", result, advice)
+        trace = traces[pin]
+        move = trace if isinstance(trace, InputMove) else None
+        marker, advice = (move.lead.pin, move.advice) if move else trace
+        return LogicFeedback(row.inputs, marker, f"Tested {inputs}.", result, advice, move)
 
     def trace_mismatch(self, pin, lamp, needed):
         """Point to a suspect input or to the source of the mismatched result."""
@@ -1063,7 +1078,7 @@ class Circuit:
                     a, b, _ = gate.pins
                     if self.nodes[a] == self.nodes[b]:
                         return button, f"Button {button} is unused. Give {a} and {b} separate signals."
-            if self.lesson.open_gates and all(
+            if (self.lesson.open_gates or button == self.lesson.guided_input) and all(
                 self.signal_source(self.nodes[p]) for gate in self.blocks for p in gate.pins[:-1]
             ):
                 suspects = self.suspect_inputs
@@ -1075,9 +1090,7 @@ class Circuit:
                     if (lead and driver in self.lesson.inputs.split() and not driver.startswith("Q")
                             and [p for p, h in self.pins.items() if strip(h) == strip(lead.fixed)] == [driver]
                             and self.input_repairs((self.nodes[button],)) == suspects):
-                        return contact, (
-                            f"Button {button} is unused. Keep {contact} wired. Move its {driver} end to {button}."
-                        )
+                        return InputMove(lead, driver, button)
                 return button, f"Button {button} is unused. Reroute the input wiring to use {button}. Keep outputs separate."
             return button, f"Button {button} is unused. Connect it to a gate input."
 
@@ -1126,6 +1139,9 @@ class Circuit:
     def case_wire(self, case):
         """If a driver feeds several loads, select the jumper at the failing load."""
         if not case or self.failed_cases.get(case.inputs) is not case or self.program_fault:
+            return
+        if case.pin == self.lesson.guided_input and case.input_move is None:
+            # Keep the failed-row marker, but don't offer a move on an unrelated source lead.
             return
         output, _, _ = self.rows[int(case.inputs, 2)].first_difference(self.lesson.outputs)
         feed = self.load_pin(output)
