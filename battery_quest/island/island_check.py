@@ -202,6 +202,11 @@ def follow_page(flow, phase, current):
     return current if not pages or current in pages else min(pages)
 
 
+def flow_action(c):
+    """Name the action that opens the result of the current trace."""
+    return "Show result" if c.reduced_motion else "Skip animation"
+
+
 def draw_flow(g):
     """Show the current trace's progress and a way back to circuit editing."""
     c = g.c
@@ -263,7 +268,7 @@ def draw_flow(g):
         # The trace freezes both displays at the instant the player pressed Check.
         instrument(c, (956, 417, 290, 108 if g.number == 5 else 64), *measurement(g))
     wrap(c, tip, (963, 273, 276, 118), 17)
-    c.button((940, 649, 322, 48), "Skip animation", g.resolve_check, MINT, INK)
+    c.button((940, 649, 322, 48), flow_action(c), g.resolve_check, MINT, INK)
     c.button((940, 712, 322, 51), "Back to probes" if g.tips is not None else "Back to wiring", g.stop_check, TILE, WHITE)
 
 

@@ -1245,6 +1245,31 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertNotEqual(game.path.read_bytes(), saved)
         self.assertFalse(any(game.bits.values()))
 
+    def test_circuit_check_names_the_result_action_instead_of_a_steady_animation(self):
+        self.begin(1, wired=True)
+        for sandbox in (False, True):
+            if sandbox:
+                self.g.open_logic_board()
+                self.frame()
+                self.key(pg.K_e)
+                self.key(pg.K_RETURN)
+            g = self.g.sandbox if sandbox else self.g
+            for reduced, caption in ((True, "Show result"), (False, "Skip animation")):
+                self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = reduced
+                for docked in (False, True):
+                    with self.subTest(sandbox=sandbox, reduced=reduced, docked=docked):
+                        if self.ui.panels != docked:
+                            self.key(pg.K_F2)
+                        self.key(pg.K_RETURN, delay=.08)
+                        self.assertEqual(g.mode, "flow")
+                        with patch.object(board_buttons, "draw", wraps=board_buttons.draw) as buttons:
+                            self.frame(.06)
+                        rect = (ui.RUN if sandbox else ui.CHECK) if docked else ui.PRIMARY
+                        action, = [call.args[2] for call in buttons.call_args_list if pg.Rect(call.args[1]) == rect]
+                        self.key(pg.K_ESCAPE)
+                        self.assertEqual(g.mode, "play")
+                        self.assertEqual(action, caption if docked else caption + "   [Space]")
+
     def test_checklist_accepts_the_displayed_action_on_the_first_click(self):
         self.begin(7, True)
         toggle = self.ui.project((983, 532))
