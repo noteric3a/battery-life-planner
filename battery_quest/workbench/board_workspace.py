@@ -1638,6 +1638,8 @@ class BoardWorkspace:
                 text, color = f"{used}. Resume returns to the same reading. Esc closes Lab help.", FOAM
             elif bay.drafts.error:
                 text, color = "Autosave failed. Click Retry above or press Ctrl+S to save this lab.", GOLD
+            elif bay.compact_instrument_focus:
+                pg.draw.rect(c.screen, GOLD, INSTRUMENT.inflate(6, 6), 2, border_radius=4)
             note = (18, 736, 580 if aiming else 703, 46)
             if c.small_window:
                 board_text.show(c, note, text, color, rows=2)

@@ -1178,10 +1178,16 @@ class MeterBay:
             pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
         self.bench_note = text, color
         compact, compact_color = text, color
+        self.compact_instrument_focus = False
         if text.startswith("Press Resume first. "):
             compact = text.replace("Press Resume first. ", "Press Space or open Scope [F2] and choose Resume. ", 1)
         elif gap and not s.message and self.last_choice is None and (s.logged or not s.guidance(reading)):
             compact, compact_color = f"{gap}. Open Scope [F2] to inspect.", GOLD
+        elif focus == MODE_KEYS["mA"] and not s.message:
+            self.compact_instrument_focus = True
+            compact = "The link is open. Open Meter [F2] and choose mA, or press 3."
+            if s.previous:
+                compact = f"Last reading {s.history[-1]}. {compact}"
         elif self.number == 16 and not s.message:
             if focus == SCOPE_SELECT and s.mode != "Scope":
                 compact = "Open Meter [F2] and choose Scope, or press 4."
