@@ -167,6 +167,7 @@ class Campaign(BoardEditor):
         self.star_book = None
         self.wire_review = None
         self.travel = None
+        self.homecoming_map_pending = False
         self.path = Path(output_dir) / "signal-island.json"
         self.arrivals_path = self.path.with_name("signal-arrivals.json")
         self.arrivals = read_arrivals(self.arrivals_path)
@@ -505,6 +506,7 @@ class Campaign(BoardEditor):
     def begin(self, i):
         """Initialize a fresh board, input state and trial history for one stop."""
         self.hint_visit = None
+        self.homecoming_map_pending = False
         self.view.reset()
         self.motion.reset()
         self.c.targets.clear()
@@ -1725,6 +1727,8 @@ class Campaign(BoardEditor):
 
     def event(self, event):
         """Dispatch player input and autosave changes to unfinished levels."""
+        if self.mode == "map" and self.homecoming_map_pending:
+            return  # The completed story still occupies the displayed frame.
         # Holding Enter to reveal the score must never choose or confirm a destination.
         if (event.type == pg.KEYDOWN and event.key in (pg.K_RETURN, pg.K_KP_ENTER)
                 and (self.mode == "win" or self.entry or self.travel)
@@ -1951,6 +1955,7 @@ class Campaign(BoardEditor):
             self.story.draw()
         elif self.mode == "map":
             self.draw_map()
+            self.homecoming_map_pending = False
         elif self.mode == "bay":
             self.bay.draw(before_panel)
         elif self.mode == "sandbox":
@@ -2822,10 +2827,15 @@ class Campaign(BoardEditor):
         self.schematic_open = not self.schematic_open
         self.schematic_started = self.now
 
+    def finish_homecoming(self):
+        """Return from the finale before accepting the first map action."""
+        self.show_map()
+        self.homecoming_map_pending = True
+
     def victory_route(self):
         """Keep Enter and the green button on the same route, including side trips."""
         if self.number == STORY[-1]:
-            return None, "Finish adventure", partial(self.tell, self.show_map, "finale")
+            return None, "Finish adventure", partial(self.tell, self.finish_homecoming, "finale")
         following = next_stop(self.number)
         if self.number == PIER_LABS[-1]:
             following = self.current

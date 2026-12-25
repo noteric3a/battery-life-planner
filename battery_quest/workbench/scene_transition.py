@@ -230,10 +230,11 @@ class SceneTransition:
         c = app.canvas
         scene = scene_key(app)
         pages = {key: (index, box) for key, index, box in visible_pages(app, scene)} if scene else {}
+        finished_homecoming = scene == ("map",) and app.campaign.homecoming_map_pending
         if c.reduced_motion or scene is None or app.settings_open:
             self.outgoing = self.area = None
-        elif self.scene is not None and scene != self.scene:
-            screens = scene[0], self.scene[0]
+        elif finished_homecoming or (self.scene is not None and scene != self.scene):
+            screens = scene[0], self.scene[0] if self.scene else None
             if "presets" in screens:
                 self.outgoing = self.area = None
             elif "reference" in screens:
@@ -254,7 +255,7 @@ class SceneTransition:
                 returning_to_bench = (
                     scene[0] == "bay" and scene[2] == "bench" and self.scene == ("bay", scene[1], "guide")
                 )
-                if finished_bay or returning_to_bench or screens in (
+                if finished_homecoming or finished_bay or returning_to_bench or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),

@@ -9,7 +9,9 @@ from battery_quest.island.island_guide import practice_area
 from battery_quest.island.island_map import VIEWPORT
 from battery_quest.island.island_route import PIER_LABS, ROUTES, STORY, previous_stop
 from battery_quest.island.island_stars import CLOSE, COUNTER, NEXT, PREV, ROWS, ROWS_AREA, TABS
+from battery_quest.island.island_story import CHARACTERS_PER_SECOND
 from battery_quest.meter_bay.bench_board import pad
+from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.sandbox.sandbox_builds import COPY_LIST
 from battery_quest.sandbox.sandbox_library import truth_page
 from battery_quest.sandbox.sandbox_sheets import SHEET, part_rect
@@ -182,6 +184,52 @@ class PageTurnChecks(BoardWindowFixture):
         self.assertEqual(turn.area, VIEWPORT)
         self.assertEqual((g.mode, g.world, g.focus), ("map", 0, 0))
         self.assertEqual((bay.path.read_bytes(), bay.drafts.path.read_bytes()), saved)
+
+    def test_aurora_homecoming_draws_the_map_before_allowing_its_routes(self):
+        self.begin(STORY[-1], wired=True)
+        g, turn = self.g, self.app.transition
+        g.best = {number: 3 if number else 0 for number in (*STORY[:-1], *PIER_LABS)}
+        g.bay.best = dict.fromkeys(range(1, len(LABS) + 1), 3)
+        g.sandbox_entry = self.app.open_sandbox
+        g.complete()
+        self.frame(3)
+        onward = next(button for button in g.victory_buttons() if button.label == "Finish adventure")
+        self.click(onward.rect.center)
+        self.assertEqual((g.mode, g.story.kind), ("story", "finale"))
+        self.frame(len(g.story.lines[0]) / CHARACTERS_PER_SECOND + .08)
+        self.key(pg.K_SPACE)
+        self.frame(len(g.story.lines[1]) / CHARACTERS_PER_SECOND + .08)
+        self.assertEqual(g.story.page, 1)
+        before = g.snapshot(), g.bits.copy(), g.best.copy(), g.bay.best.copy(), g.path.read_bytes()
+        continue_button = (g.story.bubble.left + 568, 542)
+        self.press(continue_button)
+        self.release(continue_button)
+        self.assertEqual((g.mode, g.world, g.focus), ("map", 4, STORY[-1]))
+        for key in (pg.K_RETURN, pg.K_TAB, pg.K_ESCAPE):
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
+            self.assertEqual((self.app.view, g.mode, g.world, g.focus), ("island", "map", 4, STORY[-1]))
+            self.assertIsNone(g.entry or g.travel)
+
+        target = pg.Rect(970, 624, 287, 49)
+        plate = []
+        draw = self.app.draw
+
+        def active_map():
+            draw()
+            plate.append(g.c.screen.subsurface(target).copy())
+
+        with patch.object(self.app, "draw", side_effect=active_map):
+            self.frame(.02)
+        self.assertEqual(turn.outgoing.get_alpha(), 64)
+        expected, = plate
+        expected.blit(turn.outgoing, (0, 0), target)
+        self.assertEqual(pg.image.tobytes(g.c.screen.subsurface(target), "RGB"),
+                         pg.image.tobytes(expected, "RGB"))
+        self.press(target.center)
+        self.release(target.center)
+        self.frame(.02)
+        self.assertEqual(self.app.view, "editor")
+        self.assertEqual((g.snapshot(), g.bits, g.best, g.bay.best, g.path.read_bytes()), before)
 
     def test_datasheet_return_shows_the_held_clock_jumper_target_before_clicking(self):
         self.begin(49, wired=True)
