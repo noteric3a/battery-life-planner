@@ -927,6 +927,15 @@ class BoardWorkspace:
                 detail = f"{label}   •   {text}   •   {detail}"
             elif g.has_task_help and g.trial:
                 detail = g.trial[1]
+            if (g.number == 43 and g.mode == "play" and g.has_task_help
+                    and not (self.drawer or g.editing_clock_board)):
+                lamps = ((lamp, lamp.pins[0]) for lamp in ordered_lamps(g.level))
+                remote = " · ".join(
+                    f"{fixture_name(lamp)} ({pin}) lit on B{g.pins[pin][1] + 1}"
+                    for lamp, pin in lamps if g.is_lit(pin) and g.pins[pin][1] != g.page
+                )
+                if remote:
+                    detail += f" {remote}."
             reviewed = reviewed_row(g)
             if reviewed and not reviewed.first_difference(g.level.outputs)[0].startswith("D"):
                 reviewed = None
