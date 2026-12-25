@@ -85,6 +85,7 @@ LEVELS = (
         "A B C",
         "L",
         "0 1 0 0 0 0 0 0",
+        guided_input="C",
     ),
     digital(
         "Harbor relay",

@@ -95,6 +95,7 @@ class Lesson:
     optimum: int = 0
     programmable: bool = False
     requirements: tuple = ()
+    guided_input: str = ""  # A fixed-gate lesson can offer a verified Move for this input.
 
     def required(self, module):
         """Keep a challenge's input, output and controller parts mandatory."""
@@ -138,7 +139,8 @@ def passive(title, goal, dialogue, hint1, hint2, modules, plans, reversible=()):
 
 
 def digital(
-    title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table, *, programmable=False, requirements=(),
+    title, goal, dialogue, hint1, hint2, modules, inputs, outputs, table, *,
+    programmable=False, requirements=(), guided_input="",
 ):
     """Assemble a logic challenge with its inputs, outputs and expected truth table."""
     button_pins = ", ".join(m.power for m in modules if m.is_button)
@@ -170,6 +172,7 @@ def digital(
         tuple(table.split()),
         programmable=programmable,
         requirements=requirements,
+        guided_input=guided_input,
     )
 
 

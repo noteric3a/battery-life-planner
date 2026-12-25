@@ -1031,6 +1031,11 @@ class BoardWorkspace:
             detail = wire_controls.aim_note(g)
         elif g.moving_wire:
             detail = "Choose a new hole for the gold end. The blue ring stays put. Esc cancels."
+            if (not sandbox and g.marked_case and (move := g.marked_case.input_move)
+                    and move.target == g.level.guided_input
+                    and (g.moving_wire, g.start) == (move.lead.wire, move.lead.hole)):
+                address = board.address(g.pins[move.target])
+                detail = f"Click {move.target} at {address}. {move.lead.pin} stays wired. Esc cancels."
         elif g.start and g.alert and g.indication:
             detail = g.indication[2]
         elif g.selected and not g.dock:
