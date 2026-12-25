@@ -231,6 +231,98 @@ class PlacementKeyChecks(PlannerWindowFixture):
             self.assertEqual(b.layout.wires, wires)
             self.assertTrue(b.nets.power_led_on("P2"))
 
+    def test_cancel_after_board_reflow_reveals_the_mounted_part_at_the_current_zoom(self):
+        a = self.app
+
+        def zoom_at(point, repeats):
+            for _ in range(repeats):
+                self.move(b.camera.screen(point))
+                self.send(pg.MOUSEWHEEL, x=0, y=3, precise_y=3)
+                self.draw()
+
+        for repeats in (4, 2, 0):
+            with self.subTest(repeats=repeats):
+                a.pico_example()
+                self.draw()
+                for _ in range(3):
+                    self.key(pg.K_EQUALS)
+                b = a.bench
+                for _ in range(3):
+                    self.key(pg.K_PAGEUP)
+                self.click(b.camera.screen(b.rect("P1").center))
+                for key in (pg.K_m, pg.K_PAGEDOWN, pg.K_PAGEDOWN, pg.K_KP_ENTER):
+                    self.key(key)
+                zoom_at(b.rect("P1").center, 3)
+                old_panel, old_crop = b.panels[2].copy(), b.camera.crop.copy()
+                pin = next(end for end, pad in b.pad_holes.items() if end[1] == "P1"
+                           and old_crop.collidepoint(b.point(pad)))
+                self.key(pg.K_m)
+                self.key(pg.K_EQUALS)
+                self.key(pg.K_PAGEUP)
+                self.assertEqual(b.placement.spot[0], 3)
+                source = b.panels[2]
+                self.assertNotEqual(source.topleft, old_panel.topleft)
+                zoom_at(b.panels[3].center, repeats)
+                crop, zoom = b.camera.crop.copy(), b.camera.zoom
+                before = deepcopy(a.design()), len(a.edits.past)
+
+                self.key(pg.K_ESCAPE)
+                self.assertIsNone(b.armed)
+                self.assertEqual(b.page, 2)
+                self.assertEqual((a.design(), len(a.edits.past)), before)
+                self.assertTrue(b.nets.power_led_on("P2"))
+                self.assertEqual((b.camera.crop.size, b.camera.zoom), (crop.size, zoom))
+                self.assertTrue(b.camera.crop.collidepoint(b.rect("P1").center))
+                if repeats == 4:
+                    self.assertEqual(b.camera.crop, old_crop.move(source.x - old_panel.x, source.y - old_panel.y))
+                    self.click(self.point(b.end_hole(pin)))
+                    self.assertEqual(b.pending, pin)
+                if repeats == 0:
+                    self.assertEqual(b.camera.crop, crop)
+                    self.assertTrue(crop.contains(b.area))
+
+    def test_cancelling_a_cross_board_preview_restores_the_origin_at_the_new_zoom(self):
+        a = self.app
+        for next_board in (False, True):
+            with self.subTest(next_board=next_board):
+                a.pico_example()
+                self.draw()
+                self.key(pg.K_EQUALS)
+                self.key(pg.K_PAGEUP)
+                b = a.bench
+                center = b.rect("P1").center
+                self.click(b.camera.screen(center))
+                self.move(b.camera.screen(center))
+                self.send(pg.MOUSEWHEEL, x=0, y=7, precise_y=7)
+                self.draw()
+                old_size = b.camera.crop.size
+                self.key(pg.K_m)
+                self.key(pg.K_PAGEDOWN if next_board else pg.K_RIGHT)
+                self.assertEqual(b.placement.spot[0], int(next_board))
+                self.click(window.ZOOM_OUT.center)
+                crop, zoom = b.camera.crop.copy(), b.camera.zoom
+                self.assertNotEqual(crop.size, old_size)
+                self.assertEqual(crop.collidepoint(center), not next_board)
+                before = deepcopy(a.design()), a.edits.past.copy(), a.edits.future.copy()
+
+                if next_board:
+                    self.key(pg.K_z, pg.KMOD_CTRL)
+                    self.assertIn("Placement cancelled", a.notice)
+                else:
+                    self.key(pg.K_ESCAPE)
+                    self.assertEqual(b.camera.crop, crop)
+                self.assertEqual((a.design(), a.edits.past, a.edits.future), before)
+                self.assertEqual((b.armed, b.page, b.selected), (None, 0, "P1"))
+                self.assertEqual((b.camera.crop.size, b.camera.zoom), (crop.size, zoom))
+                self.assertTrue(b.camera.crop.collidepoint(center))
+                pin = next(end for end, pad in b.pad_holes.items() if end[1] == "P1"
+                           and b.camera.crop.inflate(-24, -24).collidepoint(b.point(pad)))
+                self.move(self.point(b.end_hole(pin)))
+                self.key(pg.K_w)
+                self.key(pg.K_KP_ENTER)
+                self.assertEqual(b.pending, pin)
+                self.assertTrue(b.nets.power_led_on("P2"))
+
     def test_step_and_hold_buttons_move_only_when_motion_is_on(self):
         a = self.app
         self.pick()

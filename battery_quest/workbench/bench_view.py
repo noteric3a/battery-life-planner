@@ -943,13 +943,26 @@ class BenchView:
         self.cursor.clear()
         if self.armed and self.app.planner:
             self.app.planner.close_placement(self.app)
-        if self.armed and self.placement.original_page in self.panels:
-            self.page = self.placement.original_page
-        if self.armed and self.placement.before:
-            crop, _ = self.placement.before
+        placement = self.placement
+        origin = self.panels.get(placement.original_page)
+        preview_elsewhere = origin is not None and self.page != placement.original_page
+        if self.armed and origin is not None:
+            self.page = placement.original_page
+        if self.armed and placement.before:
+            crop, _ = placement.before
+            mounted = placement.ref in self.layout.positions
+            origin_moved = origin is not None and origin.topleft != placement.original_panel
             if self.camera.crop.size == crop.size:
-                self.camera.crop = crop.copy()
-                self.move_pointer(self.pointer)
+                if mounted and origin_moved:
+                    self.camera.crop, self.camera.zoom = placement.origin_view(self)
+                else:
+                    self.camera.crop = crop.copy()
+            elif mounted and (origin_moved or preview_elsewhere):
+                # Keep the zoom chosen during placement while bringing the mounted part back into view.
+                x, y = self.rect(placement.ref).center
+                if not self.camera.crop.collidepoint(x, y):
+                    self.camera.move(x - self.camera.crop.centerx, y - self.camera.crop.centery, self.area)
+            self.move_pointer(self.pointer)
         self.placement.reset()
         self.box_start = self.click_contact = None
         self.pending = self.drag = self.armed = self.selected_wire = None
