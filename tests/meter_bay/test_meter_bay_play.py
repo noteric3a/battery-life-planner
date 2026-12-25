@@ -30,7 +30,7 @@ from battery_quest.meter_bay.bench_instruments import (
 )
 from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS, SCOPE_LESSON
 from battery_quest.meter_bay.meter_bay import (
-    CLEAR_TIPS, GENERATOR, LINK, LOG_READING, MARK_TIME, MOVE_TIP, PEAK_BUTTONS, SWAP_TIPS,
+    BACK_TO_BENCH, CLEAR_TIPS, GENERATOR, LINK, LOG_READING, MARK_TIME, MOVE_TIP, PEAK_BUTTONS, SWAP_TIPS,
 )
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench.game import Workbench
@@ -38,6 +38,7 @@ from battery_quest.workbench.board_workspace import (
     BENCH_HELP, BENCH_HINT, BENCH_LENS, BENCH_LOG, BENCH_VALUE, BIG_BENCH, FIELD_GUIDE, INSTRUMENT, LARGE,
 )
 from battery_quest.workbench.probe_lens import connection
+from battery_quest.workbench.scene_transition import SceneTransition
 
 BUTTONS = {
     "move_red": (620, 640),
@@ -1004,6 +1005,45 @@ class MeterBayPlay(unittest.TestCase):
         self.key(pg.K_F2)
         self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=GRID.midright, rel=(0, 0), buttons=(0, 0, 0)))
         self.assertEqual(bay.scope_cursor, GRID.midright)
+
+    def test_return_from_field_guide_shows_the_frozen_scope_mark_on_the_first_frame(self):
+        def press(pos):
+            for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.app.event(pg.event.Event(event, pos=pos, button=1))
+
+        for steady in (False, True):
+            bay = self.window_lab(16)
+            self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = steady
+            s = bay.session
+            for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_SPACE, pg.K_UP, pg.K_F1):
+                self.key(key)
+            high, _ = scope_marks(s.read(), s.scale)
+            self.assertTrue(s.frozen)
+            self.assertEqual((bay.screen, bay.scope_anchor, bay.scope_cursor), ("guide", None, high.pos))
+            held = s.settings(), s.red, s.black, s.history.copy()
+            wave = self.app.transition = SceneTransition()
+            wave.draw(self.app, 0)
+            press(BACK_TO_BENCH.center)
+            self.assertEqual(bay.screen, "bench")
+            wave.draw(self.app, .016)
+            first = self.surface.copy()
+            actual = pg.image.tobytes(first.subsurface(MARK_TIME), "RGB")
+
+            self.app.draw()
+            expected = self.surface.subsurface(MARK_TIME).copy()
+            if steady:
+                self.assertIsNone(wave.outgoing)
+            else:
+                self.assertEqual(wave.outgoing.get_alpha(), 64)
+                tint = pg.Surface(MARK_TIME.size, depth=32)
+                tint.fill("#102a40")
+                tint.set_alpha(64)
+                expected.blit(tint, (0, 0))
+            self.assertEqual(actual, pg.image.tobytes(expected, "RGB"))
+            self.surface.blit(first, (0, 0))
+            press(MARK_TIME.center)
+            self.assertEqual(bay.scope_anchor, high)
+            self.assertEqual((s.settings(), s.red, s.black, s.history), held)
 
     def test_aimed_tip_survives_guide_return_before_pointer_coordinates_are_ready(self):
         bay = self.window_lab(3)

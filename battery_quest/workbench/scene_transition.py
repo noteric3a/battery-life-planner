@@ -251,7 +251,10 @@ class SceneTransition:
                 self.outgoing = c.screen.copy()
                 self.elapsed = 0.0
                 finished_bay = scene == ("map",) and self.scene == ("bay", len(LABS), "win")
-                if finished_bay or screens in (
+                returning_to_bench = (
+                    scene[0] == "bay" and scene[2] == "bench" and self.scene == ("bay", scene[1], "guide")
+                )
+                if finished_bay or returning_to_bench or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),
