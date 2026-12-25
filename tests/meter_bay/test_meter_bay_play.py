@@ -2906,6 +2906,36 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertEqual(bay.session.hints, 0)
                     self.click((64, 38))
 
+    def test_wide_resistance_setup_points_to_meter_after_the_supply_is_off(self):
+        bay = self.window_lab(10)
+        app, s = self.app, bay.session
+        self.key(pg.K_F2)
+        self.assertFalse(app.workspace.panels)
+        self.assertIn("Switch off the supply", bay.compact_bench_note[0])
+        self.assertFalse(self.highlighted(INSTRUMENT))
+
+        self.key(pg.K_2)
+        self.assertIn("Turn power off first", bay.compact_bench_note[0])
+        self.assertEqual((s.mode, s.powered), ("V", True))
+        self.assertFalse(self.highlighted(INSTRUMENT))
+        self.key(pg.K_p)
+        self.assertIn("Open Meter [F2] and choose Ω, or press 2", bay.compact_bench_note[0])
+        self.assertIsNone(app.workspace.project(MODE_KEYS["Ω"].center))
+        self.assertTrue(self.highlighted(INSTRUMENT))
+
+        self.key(pg.K_F2)
+        self.assertTrue(app.workspace.panels)
+        self.assertIn("Select resistance (Ω) on the instrument", bay.bench_note[0])
+        self.assertEqual(bay.probe_recovery(), MODE_KEYS["Ω"])
+        rect = MODE_KEYS["Ω"].copy()
+        rect.center = app.workspace.project(rect.center)
+        self.assertTrue(self.highlighted(rect))
+        self.key(pg.K_F2)
+        self.key(pg.K_2)
+        self.assertFalse(app.workspace.panels)
+        self.assertEqual((s.mode, s.powered, s.history, s.hints), ("Ω", False, [], 0))
+        self.assertFalse(self.highlighted(INSTRUMENT))
+
     def test_wide_current_setup_names_the_meter_and_mode_shortcut(self):
         bay = self.window_lab(13)
         app, s = self.app, bay.session
