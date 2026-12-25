@@ -45,6 +45,7 @@ from battery_quest.island.island_monitor import (
 )
 from battery_quest.island.island_problem import BUILD, BUTTONS as GOAL_BUTTONS, RESET as GOAL_RESET
 from battery_quest.island.island_results import RESULT_KEYS
+from battery_quest.island.island_victory import score_visible
 from battery_quest.island.island_route import (
     AURORA, COVE, DUAL_LAMPS, INVERTER_PAIRS, MEMORY, PIER_LABS, SINGLE_MEMORY, STORY, TOTAL_STARS,
 )
@@ -2678,6 +2679,9 @@ class Run:
         else:
             self.check()
         assert g.mode == "win" and g.best[i] == (3 if i else 0), (i, g.mode, g.message)
+        if i == 0 and self.app.workspace and not g.c.reduced_motion:
+            self.tutorial_victory()
+            return
         self.wait(2.35)
         if i == 6:
             # Take the optional route using the same highlighted key a player sees.
@@ -2692,6 +2696,38 @@ class Run:
             assert g.entry and g.entry.label == "Level 7"
         else:
             self.click((751, 619))
+
+    def tutorial_victory(self):
+        """Use the onscreen Select key to choose Map and reach the same next stop."""
+        g = self.g
+
+        def tap(key):
+            point = RESULT_KEYS[key].center
+            self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 0, 0)))
+            for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.app.event(pg.event.Event(kind, pos=point, button=1))
+            self.wait(1 / FPS, cursor=point)
+
+        start = self.video.frames
+        self.wait(14 / FPS, cursor=RESULT_KEYS[pg.K_RETURN].center)
+        assert not score_visible(g)
+        skip = self.video.frames
+        tap(pg.K_RETURN)
+        skipped = g.victory.skipped_at
+        assert score_visible(g) and g.mode == "win" and g.entry is None
+        tap(pg.K_RETURN)
+        assert g.mode == "win" and g.entry is None and g.victory.skipped_at == skipped
+        tap(pg.K_RIGHT)
+        assert g.victory.focus == 0 and 0 < g.c.animation_time - skipped < .25
+        tap(pg.K_RETURN)
+        assert g.mode == "map" and g.focus == 1 and g.entry is None
+        self.wait(15 / FPS)
+        self.key(pg.K_RETURN)
+        self.wait(7 / FPS)
+        assert g.entry and (g.entry.label, g.entry.verb) == ("Level 1", "Play")
+        assert self.video.frames == start + 40
+        print(f"Tutorial Map route frames Skip {skip}, repeat {skip + 1}, focus {skip + 2}, Select {skip + 3}",
+              flush=True)
 
     def dismiss(self):
         if self.g.hint_visit:
