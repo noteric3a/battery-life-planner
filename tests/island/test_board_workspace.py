@@ -1395,6 +1395,52 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(g.mode, "win")
         self.assertEqual(g.best[4], 3)
 
+    def test_duet_wide_header_names_only_lit_lamps_on_other_boards(self):
+        g = self.g
+        g.begin(43)
+        self.frame()
+        lamp = next(i for i, part in enumerate(g.level.modules) if part.pins[0] == "L0")
+        self.click(ui.PARTS.center)
+        self.use(board.card(g, lamp).center)
+        spot = next(board.suggested_positions(g.level.modules[lamp], 0))
+        self.use(board.block(spot).center)
+        self.use(board_pages.ADD.center)
+        self.click(ui.QUICK.center)
+        self.assertEqual(tuple(g.pins[pin][1] for pin in ("L0", "L1")), (0, 1))
+        for wire in build(g.pins, BUILDS[43]):
+            for h in wire:
+                if g.page != h[1]:
+                    self.use((board_pages.NEXT if h[1] else board_pages.PREVIOUS).center)
+                self.use(board.point(h))
+            self.assertIn(wire, g.wires)
+
+        def visible():
+            self.move((8, 385))
+            with patch.object(board_text, "show", wraps=board_text.show) as scaled, \
+                    patch.object(g.c, "text", wraps=g.c.text) as ordinary:
+                self.frame()
+            return " ".join([str(call.args[2]) for call in scaled.call_args_list]
+                            + [str(call.args[0]) for call in ordinary.call_args_list])
+
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        if g.page:
+            self.use(board_pages.PREVIOUS.center)
+        self.assertTrue(g.is_lit("L0"))
+        self.assertNotIn("lit on B", visible())
+        self.use(board_pages.NEXT.center)
+        self.assertIn("One note (L0) lit on B1", visible())
+        self.key(pg.K_1)
+        self.key(pg.K_2)
+        self.key(pg.K_t)
+        self.assertTrue(g.is_lit("L1"))
+        self.assertNotIn("lit on B", visible())
+        self.use(board_pages.PREVIOUS.center)
+        self.assertIn("Two notes (L1) lit on B2", visible())
+        g.remove(next(wire for wire in g.wires if g.pins["D1"] in wire))
+        self.assertTrue(g.circuit.error and g.is_lit("L1"))
+        self.assertNotIn("lit on B", visible())
+
     def test_flag_match_wide_header_distinguishes_flag_inputs_from_the_output(self):
         self.begin(34, wired=True)
         g = self.g
