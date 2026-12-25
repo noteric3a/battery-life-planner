@@ -1207,6 +1207,9 @@ class BoardWorkspace:
             center(c, f"{label}   •   {reading}", QUICK.center, 16, MINT)
         elif g.number in PROBES and any(rect == g.lab_button for rect, _ in c.targets):
             self.fragment(c, (940, 581, 322, 43), (940, 688))
+        elif g.number == 3 and any(rect == switch_control.FIND_SWITCH for rect, _ in c.targets):
+            find = switch_control.FIND_SWITCH
+            self.fragment(c, find, (find.x, QUICK.y))
         elif g.number == 3 and any(rect == switch_control.BRIDGE for rect, _ in c.targets):
             self.fragment(c, switch_control.BRIDGE, (switch_control.BRIDGE.x, QUICK.y))
         else:

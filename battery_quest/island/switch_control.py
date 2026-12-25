@@ -9,6 +9,7 @@ from battery_quest.common.console import GOLD, MINT, WHITE
 
 
 BRIDGE = pg.Rect(950, 508, 302, 39)
+FIND_SWITCH = pg.Rect(956, 568, 290, 38)
 LOGIC = pg.Rect(950, 600, 302, 39)
 METER = pg.Rect(950, 600, 148, 39)
 DARK = "#091d32"

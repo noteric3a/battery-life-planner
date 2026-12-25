@@ -2124,6 +2124,27 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIsNone(g.parked_probes)
         self.assertEqual((tuple(g.tips or ()), g.manual_reading), (before[1], "1.63 V"))
 
+    def test_find_switch_is_available_while_the_drawbridge_switch_is_on_another_board(self):
+        self.begin(3, wired=True)
+        g = self.g
+        self.key(pg.K_1)
+        self.click(ui.PRIMARY.center, delay=.04)
+        self.frame(8)
+        self.assertEqual((g.switch_open, g.stage), (True, 1))
+        self.use(board_pages.ADD.center)
+        self.assertEqual(g.page, 1)
+        self.assertIn("Choose Find switch", g.trial[1])
+        before = g.wires.copy(), g.slots.copy(), g.hints, len(g.past)
+
+        self.click(ui.QUICK.center, delay=.04)
+        self.assertEqual((g.page, g.switch_open, g.stage), (0, True, 1))
+        self.assertTrue(g.switch_visible)
+        self.assertIsNotNone(g.motion.destination)
+        self.assertEqual((g.wires, g.slots, g.hints, len(g.past)), before)
+        self.click(ui.QUICK.center)
+        self.assertFalse(g.switch_open)
+        self.assertTrue(g.is_lit("A"))
+
     def test_switch_cancels_on_right_press_and_reverses_without_a_jump(self):
         self.begin(3)
         g = self.g
