@@ -22,7 +22,7 @@ from battery_quest.workbench.bench_view import SHELL
 from battery_quest.workbench.chip_view import signals
 from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.pin_map import BACK as PIN_BACK, SOCKETS, SPARE, keys as pin_boxes, shared_strip
-from battery_quest.workbench.supply_controls import FIND
+from battery_quest.workbench.supply_controls import FIND, LABELS as RAIL_LABELS
 from battery_quest.workbench.runtime_controls import PLOT_RECT, POINT, TEST_SECONDS, reading_label
 from battery_quest.workbench.tutorial import CARD, CONTACTS, GUIDED, LIST, STEPS
 from battery_quest.workbench.wire_cursor import stops
@@ -796,6 +796,45 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.assertIsNone(b.pending or b.cursor.target)
         self.assertEqual(b.selected_wire, lead)
         self.assertEqual(before, b.layout.wires)
+
+    def test_power_supplies_wave_keeps_the_visible_action_live_in_both_directions(self):
+        app = self.app
+        app.pico_example()
+        self.draw()
+        b = app.bench
+        start, finish = hole(0, 26, 1), hole(0, 0, 2)
+        self.click(self.point(start))
+        self.assertEqual(b.pending, start)
+        before = deepcopy(app.design())
+        area = pg.Rect(105, 278, 72, 14)
+
+        def match_live_pixels():
+            self.assertIsNone(app.transition.area)
+            self.assertEqual(app.transition.outgoing.get_alpha(), 64)
+            visible = pg.image.tobytes(self.screen.subsurface(area), "RGB")
+            app.draw()
+            expected = self.screen.subsurface(area).copy()
+            tint = pg.Surface(area.size, depth=32)
+            tint.fill("#102a40")
+            tint.set_alpha(64)
+            expected.blit(tint, (0, 0))
+            self.assertEqual(visible, pg.image.tobytes(expected, "RGB"))
+
+        self.key(pg.K_b)
+        self.key(pg.K_END)
+        self.key(pg.K_RETURN, dt=.043)
+        self.assertEqual(app.view, "feeds")
+        match_live_pixels()
+        self.click(RAIL_LABELS[1].center)
+        self.assertTrue(app.lower_rails)
+        self.assertEqual((app.design(), b.pending), (before, start))
+
+        self.key(pg.K_ESCAPE, dt=.043)
+        self.assertEqual(app.view, "editor")
+        match_live_pixels()
+        self.click(self.point(finish))
+        self.assertIn(normalized_wire(start, finish), b.layout.wires)
+        self.assertIsNone(b.pending)
 
     def test_power_menu_does_not_leak_keys_to_docked_or_large_board(self):
         app, b, p = self.app, self.app.bench, self.app.planner
