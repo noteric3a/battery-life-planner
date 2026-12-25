@@ -1275,6 +1275,56 @@ class BoardWindowChecks(BoardWindowFixture):
                     expected = [] if steady else [tuple(board.paths(g)[wire])]
                     self.assertEqual(g.motion.paths, expected)
 
+    def test_cross_board_wire_history_animates_in_the_restored_board_geometry(self):
+        g = self.g
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                g.c.reduced_motion = steady
+                self.begin(1)
+                self.use(board_pages.ADD.center)
+                self.key(pg.K_PAGEUP)
+                source, end = hole(0, 25, 0), hole(1, 26, 0)
+                self.use(board.point(source))
+                self.key(pg.K_PAGEDOWN)
+                self.use(board.point(end))
+                wire = normalized_wire(source, end)
+                original = g.wires.copy()
+                self.key(pg.K_PAGEUP)
+                self.use(board.paths(g)[wire][-1], delay=.016)
+                self.assertEqual((g.page, g.selected), (1, wire))
+                self.key(pg.K_DELETE, delay=.016)
+                self.assertNotIn(wire, g.wires)
+                self.key(pg.K_PAGEUP, delay=.016)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL, delay=.016)
+                self.assertEqual((g.page, g.wires), (1, original))
+                self.assertEqual(g.motion.paths, [] if steady else [tuple(board.paths(g)[wire])])
+                self.key(pg.K_y, mod=pg.KMOD_CTRL, delay=.016)
+                self.assertEqual(g.page, 0)
+                self.assertNotIn(wire, g.wires)
+                outgoing = board.wire_paths(g.level.modules, g.slots, 0, original)[wire]
+                self.assertEqual(g.motion.retracting, [] if steady else [outgoing])
+
+    def test_cross_board_history_does_not_retract_through_changed_board_geometry(self):
+        g = self.g
+        for changed_parts in (False, True):
+            with self.subTest(changed_parts=changed_parts):
+                self.begin(1)
+                self.use(board_pages.ADD.center)
+                self.key(pg.K_PAGEUP)
+                original = g.slots.copy()
+                if changed_parts:
+                    self.use(board.body(g, 0).center, button=3)
+                    self.assertNotEqual(g.slots, original)
+                self.use(board.point(hole(0, 25, 0)))
+                self.key(pg.K_PAGEDOWN)
+                self.use(board.point(hole(1, 26, 0)))
+                self.assertEqual((g.page, len(g.wires)), (1, 1))
+                self.player.meter_key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.player.meter_key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.frame(.016)
+                self.assertEqual((g.page, g.pages, g.slots), (0, 2 if changed_parts else 1, original))
+                self.assertFalse(g.wires or g.motion.paths or g.motion.retracting)
+
     def test_color_rack_motion_click_and_steady_keyboard_control(self):
         self.begin(1)
         g = self.g
