@@ -508,7 +508,7 @@ class LauncherChecks(unittest.TestCase):
         self.assertIsNone(wipe.outgoing)
         old = self.screen.copy()
 
-        app.show_characters()
+        app.open_sandbox()
         wipe.draw(app, DURATION / 2)
         self.assertIsNotNone(wipe.outgoing)
         self.assertEqual(self.screen.get_at((1000, 400)), old.get_at((1000, 400)))
@@ -528,6 +528,41 @@ class LauncherChecks(unittest.TestCase):
         wipe.draw(app, 0)
         self.assertIsNone(wipe.outgoing)
         self.assertEqual(pg.image.tobytes(self.screen, "RGB"), pg.image.tobytes(old, "RGB"))
+
+    def test_gallery_wave_shows_the_actual_destination_in_both_directions(self):
+        app = self.app
+        wipe = app.transition = SceneTransition()
+        wipe.draw(app, 0)
+
+        def uses_destination(area):
+            wipe.draw(app, .043)
+            self.assertIsNone(wipe.area)
+            self.assertEqual(wipe.outgoing.get_alpha(), 64)
+            actual = pg.image.tobytes(self.screen.subsurface(area), "RGB")
+            app.draw()
+            expected = self.screen.subsurface(area).copy()
+            tint = pg.Surface(area.size, depth=32)
+            tint.fill("#102a40")
+            tint.set_alpha(64)
+            expected.blit(tint, (0, 0))
+            self.assertEqual(actual, pg.image.tobytes(expected, "RGB"))
+
+        def press(point):
+            for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                app.event(pg.event.Event(kind, pos=point, button=1))
+
+        self.click(*HOME_CARDS[2].center)
+        self.assertEqual(app.view, "characters")
+        uses_destination(HOME_CARDS[2].inflate(-24, -16))
+        x, y = HOME_CARDS[2].center
+        press((x + 28, y))
+        self.assertTrue(app.guide_inputs[4])
+        wipe.draw(app, DURATION)
+        press((157, 92))
+        self.assertEqual(app.view, "home")
+        uses_destination(HOME_CARDS[0].inflate(-30, -20))
+        press(HOME_CARDS[0].center)
+        self.assertEqual((app.view, app.campaign.mode), ("island", "map"))
 
     def test_leaving_an_edited_sandbox_wipes_after_confirmation(self):
         """Keep the editor through a failed save or cancel, then reveal the destination."""

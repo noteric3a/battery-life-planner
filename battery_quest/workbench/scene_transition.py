@@ -249,8 +249,11 @@ class SceneTransition:
                 self.area = None
                 self.outgoing = c.screen.copy()
                 self.elapsed = 0.0
-                if screens in (("editor", "feeds"), ("feeds", "editor")):
-                    # The live rail and board controls stay visible behind the wave.
+                if screens in (
+                    ("editor", "feeds"), ("feeds", "editor"),
+                    ("home", "characters"), ("characters", "home"),
+                ):
+                    # Keep the destination controls visible behind the wave.
                     self.outgoing.fill("#102a40")
                     self.outgoing.set_alpha(64)
         elif self.outgoing is None:
