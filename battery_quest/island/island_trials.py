@@ -236,20 +236,32 @@ def changed_combination(g):
     return any(goal != "-" and str(bit) != goal for goal, bit in zip(previous, g.bits.values(), strict=True))
 
 
+def remote_aurora_lamp_note(g, pattern):
+    """Find the actual fixture before recording a valid, ready observation."""
+    if (g.number not in (46, 47) or g.mode != "play"
+            or g.circuit.error or g.circuit.bare_leds or g.editing_clock_board):
+        return
+    lamp, pending = g.pins.get("L"), g.next_memory
+    if not lamp or lamp[1] == g.page or not pending or f"{g.bits['A']}{pending['Q0']}" != pattern:
+        return
+    lit = g.is_lit("L")
+    if g.number == 46 and not lit:
+        return
+    if g.number == 47 and g.bits["Q0"] != starting_bit(g.number, g.stage):
+        return
+    name = "Comet" if g.number == 46 else "Sun"
+    state = "lit" if lit else "dark"
+    arrow = "> [PgDn]" if lamp[1] > g.page else "< [PgUp]"
+    return f"{name} {state} on B{lamp[1] + 1}. Use {arrow} to see it. Tick saves {pending['Q0']}."
+
+
 def current_trial(g):
     """Give the next step for the current switches, including recovery after a stray Tick."""
     if g.stage >= len(g.trials):
         return
     if g.number in AURORA_TRIALS:
         pattern, text = guide_trial(g.number, g.stage, g.bits)
-        if g.number == 46 and g.mode == "play" and not (g.circuit.error or g.circuit.bare_leds or g.editing_clock_board):
-            lamp, pending = g.pins.get("L"), g.next_memory
-            if (lamp and lamp[1] != g.page and g.is_lit("L") and pending
-                    and f"{g.bits['A']}{pending['Q0']}" == pattern):
-                forward = lamp[1] > g.page
-                arrow = "> [PgDn]" if forward else "< [PgUp]"
-                text = f"Comet lit on B{lamp[1] + 1}. Use {arrow} to see it. Tick saves {pending['Q0']}."
-        return pattern, text
+        return pattern, remote_aurora_lamp_note(g, pattern) or text
     pattern, text = g.trials[g.stage]
     if g.number == 40 and not g.circuit.error and not g.circuit.bare_leds:
         if g.bits["A"] == int(pattern[0]):
