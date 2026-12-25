@@ -243,7 +243,8 @@ class SceneTransition:
                     self.scene == ("reference", "sheet") and scene[0] == "play"
                     and app.campaign.mode == "play" and app.campaign.start is not None
                 )
-                if returning_to_wire or ("reference", "pin map") in (self.scene, scene):
+                returning_to_drawbridge = self.scene == ("reference", "schematic") and scene == ("play", 3)
+                if returning_to_wire or returning_to_drawbridge or ("reference", "pin map") in (self.scene, scene):
                     # Keep the live contacts and controls visible through the turn.
                     self.outgoing.fill("#102a40")
                     self.outgoing.set_alpha(64)

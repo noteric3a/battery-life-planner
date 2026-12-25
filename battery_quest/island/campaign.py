@@ -1875,7 +1875,8 @@ class Campaign(BoardEditor):
                     if self.gate_focus.shortcut(self) is not None:
                         self.gate_focus.practice(self)
             elif self.mode == "play" and self.number == 3 and INPUT_KEYS.get(event.key) == 0:
-                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                if (self.drawn_mode != "schematic" and not getattr(event, "repeat", False)
+                        and not getattr(event, "mod", 0) & MODIFIERS):
                     self.flip_switch()
             elif self.mode == "play" and event.key == pg.K_t:
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
