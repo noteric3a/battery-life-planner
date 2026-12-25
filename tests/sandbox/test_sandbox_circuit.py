@@ -129,6 +129,34 @@ class SandboxChecks(unittest.TestCase):
         self.assertEqual(circuit.rows[0].levels["O2"], 1)
         self.assertEqual(circuit.lit, {"A1"})
 
+    def test_downstream_probe_only_suggests_a_button_that_can_restore_its_signal(self):
+        keys = "button button button not not r330 red"
+        output = "O2 R1, T1 A1, K1 -"
+        connected = "A X1, B O1-, O1 X2, - O2-"
+
+        def circuit(plan, b=1):
+            return board(keys, f"{plan}, {output}", A=1, B=b, C=1)
+
+        stopped = circuit(connected)
+        tips = stopped.pins["O2"], stopped.pins["-"]
+        before = stopped.inputs.copy(), stopped.wires, stopped.rows.copy()
+        issue = stopped.floating_probe(*tips)
+        self.assertEqual(stopped.probe_dc(*tips), "Floating output at O2. B holds O1 off.")
+        self.assertEqual((issue.downstream, issue.enable), ("O2", ("O1", "B")))
+        self.assertEqual((stopped.inputs, stopped.wires, stopped.rows), before)
+        self.assertEqual(circuit(connected, b=0).probe_dc(*tips), "5.00 V")
+
+        for plan in (
+            "A X1, B O1-, - O2-",  # Unconnected downstream input.
+            "A X1, + O1-, O1 X2, - O2-",  # No button can change this EN.
+            "A X1, B O1-, O1 X2, C O2-",  # A second independent control still holds the gate off.
+            "B O1-, O2 X1, O1 X2, - O2-",  # Enabling the first gate leaves a cycle.
+        ):
+            with self.subTest(plan=plan):
+                held = circuit(plan)
+                self.assertIsNone(held.floating_probe(*tips).downstream)
+                self.assertTrue(circuit(plan, b=0).probe_dc(*tips).startswith("Floating"))
+
     def test_first_led_repair_removes_a_real_break_even_with_parallel_jumpers(self):
         """Duplicated leads may make it impossible to clear a bare LED with one edit."""
         level = make_level(["red", "r330"])
