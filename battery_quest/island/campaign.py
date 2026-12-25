@@ -1670,8 +1670,10 @@ class Campaign(BoardEditor):
             self.return_to_board()
         elif self.mode == "play" and self.selected and self.marked_case:
             self.show_fault(self.marked_case)
-        elif self.mode == "play" and (self.moving_wire or (self.checked_hole and self.start == self.checked_hole)):
-            # The normal event path also saves the restored board and inspected end.
+        elif self.mode == "play" and (
+                self.moving_wire or (self.checked_hole and self.start == self.checked_hole)
+                or (self.dock and self.start)):
+            # Restore the previous tool state and confirm a dock cancellation.
             self.cancel_preview()
         elif self.mode == "play" and (
             self.start

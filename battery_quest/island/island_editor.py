@@ -1097,9 +1097,12 @@ class BoardEditor:
             self.pointer = self.view.pointer()
             self.c.targets.clear()
         elif self.start or self.moving is not None:
-            name = "Wire" if self.start else "Move"
+            was_wiring = self.start is not None
+            name = "Wire" if was_wiring else "Move"
             self.cancel_move()
             self.message = f"{name} canceled. Your parts and wires are unchanged."
+            if was_wiring and self.dock:
+                self.input_notice = InputNotice(self.time, self.message)
 
     def undo_or_cancel(self):
         """Cancel a pending gesture even if the toolbar has not refreshed yet."""
