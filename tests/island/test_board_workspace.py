@@ -6,7 +6,7 @@ from unittest.mock import patch
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import hole, normalized_wire, strip
-from battery_quest.island import board_pages
+from battery_quest.island import board_pages, switch_control
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
@@ -2135,8 +2135,17 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(g.page, 1)
         self.assertIn("Choose Find switch", g.trial[1])
         before = g.wires.copy(), g.slots.copy(), g.hints, len(g.past)
+        find = self.ui.project(switch_control.FIND_SWITCH.center)
+        toggle = self.ui.project(switch_control.BRIDGE.center)
+        self.assertIsNotNone(find)
+        self.assertIsNotNone(toggle)
+        self.assertNotEqual(find, toggle)
 
-        self.click(ui.QUICK.center, delay=.04)
+        self.click(toggle, delay=.04)
+        self.assertEqual((g.page, g.switch_open, g.stage), (1, False, 1))
+        self.click(toggle, delay=.04)
+        self.assertEqual((g.page, g.switch_open, g.stage), (1, True, 1))
+        self.click(find, delay=.04)
         self.assertEqual((g.page, g.switch_open, g.stage), (0, True, 1))
         self.assertTrue(g.switch_visible)
         self.assertIsNotNone(g.motion.destination)

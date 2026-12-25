@@ -34,15 +34,18 @@ def contact(c, x, y, position, muted, compact):
         c.box((a - 1, y - 1, 2, 2), WHITE)
 
 
-def draw(g, rect):
-    """Show the actual contact at left and name the next action in the middle."""
+def draw(g, rect, *, compact=False, hot=None):
+    """Show the switch and its next action, with a compact face for projected tools."""
     c = g.c
-    compact = rect == METER
+    compact = compact or rect == METER
     muted = bool(g.switch_pause)
     action = "Paused" if muted else "Close" if g.switch_open else "Open"
     label = action if compact else ("Switch paused" if muted else f"{action} switch")
     age = None if c.reduced_motion else g.motion.input_age(g, "S1")
-    c.game_button(rect, label, g.flip_switch, muted=muted, age=age)
+    if hot is None:
+        c.game_button(rect, label, g.flip_switch, muted=muted, age=age)
+    else:
+        board_buttons.draw(c, rect, label, hot=hot, muted=muted, age=age)
     y = rect.centery - 1 + board_buttons.face_depth(age, muted=muted)
     x = rect.left + (13 if compact else 20)
     contact(c, x, y + 5, g.motion.position(g, None, g.switch_open), muted, compact)
