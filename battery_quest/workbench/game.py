@@ -147,7 +147,7 @@ class Workbench:
         self.bench = BenchView(self)
         self.pin_ref = None
         self.pin_map = PinMap()
-        self.board_reference_drawn = False
+        self.board_reference_drawn = None
         self.drawn_hint = None
         self.board_input_covers = ()
         self.library_page = 0
@@ -1194,7 +1194,7 @@ class Workbench:
         if self.view == "editor" and self.logic_visit is not None:
             self.logic_return_notice()
         if self.view == "island":
-            self.board_reference_drawn = False
+            self.board_reference_drawn = None
             if not self.campaign.travel:
                 self.drawn_hint = self.campaign.hint_visit
             self.campaign.draw(self.workspace.under_panel if self.workspace else None)
@@ -1213,7 +1213,11 @@ class Workbench:
             or getattr(self.board[self.pin_ref].profile, "art", "") not in PINOUTS
         ):
             self.pin_ref = None
-        self.board_reference_drawn = self.view == "feeds" or (self.view == "editor" and self.pin_ref is not None)
+        self.board_reference_drawn = None
+        if self.view in ("feeds", "graph"):
+            self.board_reference_drawn = self.view
+        elif self.view == "editor" and self.pin_ref is not None:
+            self.board_reference_drawn = "pin map"
         screens = {
             "home": lambda: launcher.home(self),
             "characters": lambda: launcher.characters(self),
@@ -1581,12 +1585,16 @@ class Workbench:
                 self.canvas.hit(event.pos)
             return
         editing = self.view == "editor"
-        board_key = event.type == pg.KEYDOWN and event.key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER)
+        key = event.key if event.type == pg.KEYDOWN else None
+        board_key = key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER)
+        history_key = key in (pg.K_z, pg.K_y) and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI)
         if editing and self.board_reference_drawn and (
             event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEWHEEL)
             or board_key
+            or (self.board_reference_drawn == "graph"
+                and (event.type == pg.DROPFILE or (key is not None and not history_key)))
         ):
-            # The reference can still cover the board and its active jumper.
+            # The last reference still covers the board and its editing controls.
             return
         if editing and self.board_input_covers and (
             board_key or event.type == pg.MOUSEBUTTONDOWN
