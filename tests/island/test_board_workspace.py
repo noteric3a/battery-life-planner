@@ -6,7 +6,7 @@ from unittest.mock import patch
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import hole, normalized_wire, strip
-from battery_quest.island import board_pages, switch_control
+from battery_quest.island import board_pages, switch_control, wire_controls
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
@@ -1892,6 +1892,63 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual((g.marked_case.pin, g.marked_case.inputs), ("T1", "1101"))
         self.assertEqual((g.snapshot(), g.bits, g.hints, len(g.past)), before)
         self.assertEqual(g.drafts.boards[50]["tested_inputs"], "1101")
+
+    def test_launch_trace_keeps_a_findable_interlock_target_during_the_wire_move(self):
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        g.begin(50)
+        self.frame()
+        nano = next(i for i, m in enumerate(g.level.modules) if m.is_controller)
+        self.click(ui.PARTS.center)
+        self.use(board.card(g, nano).center)
+        self.use(board.block(next(board.suggested_positions(g.level.modules[nano], 0))).center)
+        self.use(board_pages.ADD.center)
+        self.click(ui.QUICK.center)
+        self.assertFalse(g.installing)
+        plan = "+ V, - G, A I, B J, P2 T2 E, L1 N1 Q1, N T1, T D0, L0 P1 Q0, P D1, K0 R2, R1 -, K1 U2, U1 -"
+        for wire in build(g.pins, plan, alternate=True):
+            for h in wire:
+                if g.page != h[1]:
+                    self.use((board_pages.NEXT if g.page < h[1] else board_pages.PREVIOUS).center)
+                self.use(board.point(h))
+            self.assertIn(wire, g.wires)
+        self.assertFalse(g.circuit.error)
+        for key in (pg.K_1, pg.K_2, pg.K_t, pg.K_2, pg.K_t):
+            self.key(key)
+        self.assertEqual((g.stage, g.live.actual[:2]), (2, "01"))
+
+        target = g.pins["E"]
+        correct = next(w for w in g.wires if set(map(strip, w)) == {strip(target), strip(g.pins["P2"])})
+        g.remove(correct)
+        held = next(h for h in correct if strip(h) == strip(g.pins["P2"]))
+        _, page, column, _ = g.pins["A"]
+        end = hole(page, column, 0)
+        if g.page != page:
+            self.use(board_pages.NEXT.center)
+        for h in (end, held):
+            self.use(board.point(h))
+        faulty = normalized_wire(end, held)
+        self.assertIn(faulty, g.wires)
+        self.key(pg.K_2)
+        self.key(pg.K_t)
+        self.assertTrue(g.live.passed)
+        self.use(g.trace_tick_button.center)
+        self.assertEqual(g.marked_case.pin, "P2")
+        saved = g.wires.copy(), g.bits.copy(), g.stage, g.hints, len(g.past)
+        for cancel in (True, False):
+            self.use(g.case_wire_button.center)
+            self.use(WIRE_ENDS[faulty.index(end)].center)
+            self.assertEqual((g.start, g.moving_wire, g.move_destination), (held, faulty, target))
+            self.use(wire_controls.FIND_MOVE.center)
+            self.assertEqual((g.page, self.ui.contacts.target, g.start), (0, target, held))
+            self.assertEqual((g.wires, g.bits, g.stage, g.hints, len(g.past)), saved)
+            self.key(pg.K_ESCAPE if cancel else pg.K_RETURN)
+            if cancel:
+                self.assertEqual((g.page, g.marked_case.pin), (1, "P2"))
+                self.assertEqual((g.wires, g.bits, g.stage, g.hints, len(g.past)), saved)
+        self.assertNotIn(faulty, g.wires)
+        self.assertIn(normalized_wire(held, target), g.wires)
+        self.assertEqual((g.stage, g.bits, g.hints, len(g.past)), (2, saved[1], 0, saved[-1] + 1))
 
     def test_rejected_clock_marks_missing_power_and_stays_still_with_reduced_motion(self):
         self.begin(42, True)
