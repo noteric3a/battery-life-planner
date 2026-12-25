@@ -241,7 +241,15 @@ def current_trial(g):
     if g.stage >= len(g.trials):
         return
     if g.number in AURORA_TRIALS:
-        return guide_trial(g.number, g.stage, g.bits)
+        pattern, text = guide_trial(g.number, g.stage, g.bits)
+        if g.number == 46 and g.mode == "play" and not (g.circuit.error or g.circuit.bare_leds or g.editing_clock_board):
+            lamp, pending = g.pins.get("L"), g.next_memory
+            if (lamp and lamp[1] != g.page and g.is_lit("L") and pending
+                    and f"{g.bits['A']}{pending['Q0']}" == pattern):
+                forward = lamp[1] > g.page
+                arrow = "> [PgDn]" if forward else "< [PgUp]"
+                text = f"Comet lit on B{lamp[1] + 1}. Use {arrow} to see it. Tick saves {pending['Q0']}."
+        return pattern, text
     pattern, text = g.trials[g.stage]
     if g.number == 40 and not g.circuit.error and not g.circuit.bare_leds:
         if g.bits["A"] == int(pattern[0]):
