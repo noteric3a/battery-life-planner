@@ -559,7 +559,8 @@ class BoardWorkspace:
                     return
                 if not self.drawer and self.cover and self.cover.collidepoint(event.pos):
                     self.swallow_up = event.button
-                    self.last_drawer = self.cover = None
+                    # Skip the closing animation on the next draw. Until then the last frame still covers the board.
+                    self.last_drawer = None
                     return
             if (self.drawer == "tasks" and event.button == 1
                     and (QUICK.collidepoint(event.pos) or PRIMARY.collidepoint(event.pos))):
@@ -714,7 +715,7 @@ class BoardWorkspace:
                 self.toggle(self.drawer, bay.c)
                 return pg.event.Event(event.type, {**event.dict, "pos": target})
             if self.cover and self.cover.collidepoint(event.pos):
-                self.last_drawer = self.cover = None
+                self.last_drawer = None
                 self.swallow_up = event.button
                 return
         target = self.locate(event.pos)

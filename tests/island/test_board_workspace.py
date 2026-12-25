@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
-from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import board_pages, switch_control, wire_controls
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import SUN
@@ -1190,6 +1190,30 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(self.g.mode, "controls")
         self.key(pg.K_ESCAPE)
         self.assertFalse(self.ui.panels)
+
+    def test_closing_a_drawer_keeps_its_painted_sockets_covered_until_redraw(self):
+        self.begin(7, wired=True)
+        g, w = self.g, self.ui
+        start, first, second = hole(0, 18, 9), hole(0, 13, TOP_PLUS), hole(0, 27, TOP_PLUS)
+        points = [w.project(board.point(h)) for h in (first, second)]
+        self.use(board.point(start))
+        self.assertEqual(g.start, start)
+        before, depth = g.snapshot(), len(g.past)
+        self.key(pg.K_F5)
+        self.assertTrue(all(w.cover.collidepoint(p) for p in points))
+        self.assertTrue(w.options.collidepoint(points[-1]))
+        self.player.meter_key(pg.K_ESCAPE)
+        for point in points:
+            self.press(point)
+            self.release(point)
+        self.assertIsNone(w.drawer)
+        self.assertFalse(self.app.settings_open)
+        self.assertEqual((g.snapshot(), len(g.past), g.start), (before, depth, start))
+        self.frame(.025)
+        self.assertIsNone(w.cover)
+        self.click(points[-1])
+        self.assertIn(normalized_wire(start, second), g.wires)
+        self.assertEqual((len(g.past), g.start), (depth + 1, None))
 
     def test_color_keys_preview_without_switching_inputs_and_allow_one_undo(self):
         self.begin(7, True)
