@@ -255,7 +255,8 @@ class SceneTransition:
                 returning_to_bench = (
                     scene[0] == "bay" and scene[2] == "bench" and self.scene == ("bay", scene[1], "guide")
                 )
-                if finished_homecoming or finished_bay or returning_to_bench or screens in (
+                opening_bay_question = scene[0] == "bay" and scene[2] == "question"
+                if finished_homecoming or finished_bay or returning_to_bench or opening_bay_question or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),

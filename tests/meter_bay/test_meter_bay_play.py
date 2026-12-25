@@ -393,6 +393,60 @@ class MeterBayPlay(unittest.TestCase):
         self.key(pg.K_KP1)
         self.assertEqual(bay.best[5], 3)
 
+    def test_sensor_question_draws_its_answers_before_accepting_them(self):
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                self.check_sensor_question_handoff(steady)
+
+    def check_sensor_question_handoff(self, steady):
+        bay = self.window_lab(5)
+        s = bay.session
+        self.app.settings["reduced_motion"] = bay.c.reduced_motion = steady
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(s.history, ["5.00 V", "1.25 V"])
+        self.app.present(.65)
+        before = s.settings(), s.history.copy(), s.previous.copy(), bay.hints
+        saved_steps = bay.drafts.entries[5]["steps"]
+
+        for key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_2, pg.K_KP1):
+            for kind in (pg.KEYDOWN, pg.KEYUP):
+                self.app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+        self.assertEqual((bay.screen, bay.last_choice, bay.pending_dialogue), ("question", None, None))
+        self.assertNotIn(5, bay.best)
+        self.assertEqual(bay.drafts.entries[5], {"phase": "question", "steps": saved_steps})
+
+        target = pg.Rect(211, 393, 250, 54)
+        answer = []
+        draw = self.app.draw
+
+        def draw_question():
+            draw()
+            answer.append(bay.c.screen.subsurface(target).copy())
+
+        with patch.object(self.app, "draw", side_effect=draw_question):
+            self.app.present(.018)
+        expected, = answer
+        outgoing = self.app.transition.outgoing
+        if steady:
+            self.assertIsNone(outgoing)
+        else:
+            self.assertEqual(outgoing.get_alpha(), 64)
+            expected.blit(outgoing, (0, 0), target)
+        self.assertEqual(pg.image.tobytes(bay.c.screen.subsurface(target), "RGB"),
+                         pg.image.tobytes(expected, "RGB"))
+
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.app.event(pg.event.Event(kind, pos=(640, 420), button=1))
+        self.assertEqual((bay.last_choice, bay.pending_dialogue[0]), (1, "Try again"))
+        self.app.draw()
+        self.assertEqual(self.game.hint_visit.lines, (s.lab.question.clue,))
+        self.dismiss_dialogue()
+        self.key(pg.K_KP1)
+        self.assertEqual((bay.screen, bay.best[5]), ("win", 3))
+        self.assertEqual((s.settings(), s.history, s.previous, bay.hints), before)
+        self.assertNotIn("last_choice", bay.drafts.completed[5])
+
     def test_a_missed_answer_and_clue_survive_inspect_and_resume_until_a_win(self):
         bay = self.start_lab(5)
         for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_RETURN,
