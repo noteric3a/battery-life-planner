@@ -19,7 +19,7 @@ from battery_quest.island.island_art import FOAM, point_out
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
-from battery_quest.meter_bay import bench_board, triple_t
+from battery_quest.meter_bay import bench_board, bench_instruments, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
 from battery_quest.meter_bay.bench_demo import HIGH, TRY
@@ -1513,6 +1513,48 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual(compact_value(s), ("Live", "2.50 mA"))
         self.key(pg.K_RETURN)
         self.assertEqual(s.history, ["2.50 mA"])
+
+    def test_power_audit_names_and_recovers_an_open_current_path(self):
+        bay = self.window_lab(15)
+        w, s = self.app.workspace, bay.session
+        for shortcut in (pg.K_p, pg.K_2, pg.K_e, pg.K_d, pg.K_RETURN, pg.K_RETURN, pg.K_l, pg.K_3):
+            self.key(shortcut)
+        self.assertEqual(s.history, ["666.67 Ω"])
+        self.assertEqual((s.linked, s.powered, s.mode), (False, False, "mA"))
+
+        def probe(contact):
+            self.click(w.project(point(contact)))
+            self.app.draw()
+
+        red = hole(0, 21, pad("+")[3])
+        unused = hole(0, pad("D")[2] + 1, 9)
+        probe(red)
+        probe(unused)
+        self.assertEqual((s.red, s.black, s.read().fault_tip), (red, unused, "black"))
+        self.assertIn("Choose Move black", bay.bench_note[0])
+        self.assertEqual(compact_value(s), ("mA", "Open loop"))
+        with patch.object(bench_instruments, "center", wraps=bench_instruments.center) as drawn:
+            self.app.draw()
+        self.assertIn("OPEN LOOP", [call.args[1] for call in drawn.call_args_list])
+
+        self.key(pg.K_F2)
+        self.assertFalse(w.panels)
+        self.assertIn("Open loop", bay.compact_bench_note[0])
+        for _ in range(2):
+            self.click(w.project(POWER_SWITCH.center))
+            with patch.object(bay.motion, "recover", wraps=bay.motion.recover) as recovery:
+                self.app.draw()
+            self.assertIn(MOVE_TIP["black"], [call.args[1] for call in recovery.call_args_list])
+        self.assertFalse(s.powered)
+        self.assertEqual((s.red, s.black, s.history), (red, unused, ["666.67 Ω"]))
+
+        self.click(w.project(MOVE_TIP["black"].center))
+        d_strip = hole(0, pad("D")[2], 9)
+        probe(d_strip)
+        self.assertEqual((s.red, s.black, compact_value(s)), (red, d_strip, ("mA", "Gap ready")))
+        self.click(w.project(POWER_SWITCH.center))
+        self.assertEqual(s.read().branch_ma, (5, 2.5))
+        self.assertEqual(compact_value(s), ("Live", "7.50 mA"))
 
     def test_docked_lab_help_replaces_the_old_hint_art_until_closed(self):
         bay = self.window_lab(3)
