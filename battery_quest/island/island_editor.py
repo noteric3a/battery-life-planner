@@ -1137,7 +1137,13 @@ class BoardEditor:
         self.origin_page = self.page
         self.flow_started = self.time
         self.flow_duration = min(6.0, max(2.4, 0.9 * self.flow.stages))
-        self.page = follow_page(self.flow, self.flow_phase, self.page)
+        if self.c.reduced_motion:
+            # The static trace can show the whole lit result when it fits on one board.
+            lit_pages = {self.pins[pin][1] for pin in self.flow.leds}
+            if len(lit_pages) == 1:
+                self.page, = lit_pages
+        else:
+            self.page = follow_page(self.flow, self.flow_phase, self.page)
 
     @property
     def flow_phase(self):

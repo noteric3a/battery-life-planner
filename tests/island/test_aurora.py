@@ -28,6 +28,7 @@ from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.rooftop import NIGHT
 from tests.island import test_campaign as play
+from tests.island.test_island import build
 
 
 class Aurora(unittest.TestCase):
@@ -218,6 +219,43 @@ class Aurora(unittest.TestCase):
                     self.assertEqual(practice.result, actual)
                     practice.tick()
                     self.assertEqual({**g.bits, **g.next_memory}, practice.bits)
+
+    def test_steady_check_shows_the_lit_result_of_an_alternate_board_route(self):
+        g, p = self.g, self.player
+        g.begin(47)
+        p.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        g.set_page(1)
+        g.place_all()
+        plan = "Q0 N1, N P1, P L, A D0 P2, R1 K, - R2"
+        for wire in build(g.pins, plan, alternate=True):
+            for h in wire:
+                if g.page != h[1]:
+                    g.set_page(h[1])
+                p.click(board.point(h))
+            self.assertIn(wire, g.wires)
+        self.assertFalse(g.circuit.error)
+        self.assertEqual(g.rating, 3)
+        self.assertEqual(g.pins["L"][1], 1)
+        g.set_page(0)
+        p.click((1100, 676))
+        self.assertEqual((g.mode, g.page, g.is_lit("L")), ("flow", 0, False))
+        p.app.advance(.83)
+        self.assertEqual((g.mode, g.page), ("play", 0))
+
+        p.meter_key(pg.K_1)
+        self.assertTrue(g.is_lit("L"))
+        before = g.snapshot(), g.bits.copy(), g.stage, g.hints
+        for cancel in (True, False):
+            p.click((1100, 676))
+            self.assertEqual((g.mode, g.page, g.is_lit("L")), ("flow", 1, True))
+            self.assertEqual(g.origin_page, 0)
+            if cancel:
+                p.app.draw()
+                p.meter_key(pg.K_ESCAPE)
+            else:
+                p.app.advance(.83)
+            self.assertEqual((g.mode, g.page), ("play", 0))
+            self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints), before)
 
     def test_live_comparison_predicts_the_next_tick_without_advancing_the_board(self):
         g = self.g
