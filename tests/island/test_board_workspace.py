@@ -1705,6 +1705,54 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.ready)
         self.assertEqual((g.wires, len(g.past), g.hints, g.rating), (*before, 3))
 
+    def test_active_aim_follows_the_painted_forecast_after_a_queued_tick(self):
+        for panels in (False, True):
+            with self.subTest(panels=panels):
+                self.begin(49, True)
+                g, w = self.g, self.ui
+                if panels:
+                    self.key(pg.K_F2)
+                start = hole(0, 0, 0)
+                self.move(w.project(board.point(start)))
+                self.key(pg.K_w)
+                forecast = w.project(FLIGHT.center)
+                self.assertEqual(w.contacts.target, start)
+                before = g.snapshot(), g.hints, len(g.past)
+                self.player.meter_key(pg.K_t)
+                self.assertEqual((g.memory_value(g.bits), g.stage), (1, 1))
+                self.press(forecast)
+                self.release(forecast)
+                self.frame(.04)
+                target = g.pins["L0"]
+                self.assertEqual(w.contacts.target, target)
+                self.assertTrue(g.view.crop.collidepoint(board.point(target)))
+                self.assertEqual((g.snapshot(), g.hints, len(g.past)), before)
+                self.assertEqual((g.memory_value(g.bits), g.stage), (1, 1))
+
+    def test_orbit_forecast_moves_keyboard_aim_and_keeps_a_loose_jumper(self):
+        for panels in (False, True):
+            with self.subTest(panels=panels):
+                self.begin(49, True)
+                g, w = self.g, self.ui
+                if panels:
+                    self.key(pg.K_F2)
+                start = hole(0, 0, 0)
+                self.move(w.project(board.point(start)))
+                self.key(pg.K_w)
+                self.key(pg.K_RETURN)
+                self.assertEqual((g.start, w.contacts.target), (start, start))
+                original = g.snapshot(), g.bits.copy(), g.stage, g.hints, len(g.past)
+
+                self.use(FLIGHT.center)
+                target = g.pins["L0"]
+                self.assertEqual((g.start, w.contacts.target), (start, target))
+                self.assertTrue(g.view.crop.collidepoint(board.point(target)))
+                self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints, len(g.past)), original)
+                self.key(pg.K_RETURN)
+                self.assertIn(normalized_wire(start, target), g.wires)
+                self.assertIsNone(g.start)
+                self.assertEqual((g.bits, g.stage, g.hints, len(g.past)), (*original[1:-1], original[-1] + 1))
+
     def test_launch_forecast_traces_e_and_explains_the_reset_on_the_big_board(self):
         self.begin(50, True)
         g = self.g

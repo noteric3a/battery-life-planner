@@ -463,7 +463,7 @@ class BoardWorkspace:
             if (event.key == pg.K_f and not self.drawer and "forecast" in self.controls
                     and FORECAST.collidepoint(self.cursor)):
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
-                    self.find_forecast(g)
+                    self.find_forecast(app, g)
                 return
             if event.key == pg.K_c and not getattr(event, "mod", 0) & MODIFIERS:
                 if (not getattr(event, "repeat", False) and "colors" in self.controls and g.mode == "play"
@@ -542,7 +542,7 @@ class BoardWorkspace:
                     if rect.collidepoint(event.pos) and event.button == 1:
                         if name == "forecast":
                             self.swallow_up = event.button
-                            self.find_forecast(g)
+                            self.find_forecast(app, g)
                             return
                         if name == "dock_pin":
                             self.find_dock_pin(app, g)
@@ -567,6 +567,12 @@ class BoardWorkspace:
                 # Let the first click use them. A board click still just dismisses.
                 self.toggle("tasks", c)
         target = self.locate(event.pos)
+        if (self.panels and self.contacts.target and not self.drawer and not g.view.space
+                and event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and FLIGHT.collidepoint(target)
+                and g.can_frame and self.forecast_target):
+            self.find_forecast(app, g)
+            self.swallow_up = event.button
+            return
         if (not self.drawer and event.type == pg.MOUSEBUTTONDOWN and event.button == 1
                 and not g.view.space and not g.view.pan_button and self.contacts.tap(app, g, target)):
             self.swallow_up = event.button
@@ -630,14 +636,18 @@ class BoardWorkspace:
             self.last_drawer = None
             self.cursor = (-1, -1)
 
-    def find_forecast(self, g):
-        """Follow the part shown in this frame, even if a Tick just changed the next prediction."""
-        if (self.forecast_target and self.owner == (g, g.number)
+    def find_forecast(self, app, g):
+        """Follow the displayed forecast without letting an old Aim pull the camera back."""
+        target = self.forecast_target
+        if (target and self.owner == (g, g.number)
                 and not self.drawer and g.can_frame and flight_link(g, expanded=True)):
             self.pressed_handle = "forecast", g.c.animation_time
             g.gate_focus.clear()
             g.inspecting = None
-            g.frame_part(*self.forecast_target)
+            part, pin = target
+            g.frame_part(part, pin)
+            if self.contacts.target and not g.view.space:
+                self.contacts.aim(app, g, g.pins[pin])
 
     def bench_event(self, bay, event):
         """Use the visible board for probes, including the gap behind the scope controls."""
@@ -1674,6 +1684,7 @@ class BoardWorkspace:
                 if not self.save_status.draw(c, (132, 44, 173, 22), self.cursor):
                     center(c, status, (218, 54), 15, SUN if g.save_error else FOAM)
             else:
+                self.forecast_target = flight_link(g)
                 c.box((128, 5, 314, 59), DEEP)
                 if not self.save_status.draw(c, (130, 4, 159, 27), self.cursor):
                     c.text(stop_name(g.number), 135, 11, 14, FOAM)
