@@ -1285,12 +1285,21 @@ class MeterBayPlay(unittest.TestCase):
         self.assertTrue(s.frozen and bay.scope_anchor and bay.scope_cursor)
         before = s.settings(), bay.scope_anchor, bay.scope_cursor, s.read()
         self.key(pg.K_F2)
+        marks = scope_marks(s.read(), s.scale)
+        gap = scope_gap(bay.scope_anchor, marks[1], s.read())
+        self.assertIn(gap, bay.compact_bench_note[0])
         for _ in range(2):
             for key in (pg.K_F4, pg.K_RIGHT, pg.K_LEFT, pg.K_DOWN, pg.K_UP, pg.K_m, pg.K_r, pg.K_ESCAPE):
                 self.key(key)
             self.assertIsNone(self.app.workspace.drawer)
             self.assertEqual((s.settings(), bay.scope_anchor, bay.scope_cursor, s.read()), before)
             self.key(pg.K_F2)
+        self.assertIn(gap, bay.compact_bench_note[0])
+        self.key(pg.K_m)
+        self.assertIsNone(bay.scope_anchor)
+        self.key(pg.K_F2)
+        self.assertFalse(self.app.workspace.panels)
+        self.assertNotIn(gap, bay.compact_bench_note[0])
 
     def test_meter_lens_shows_real_strip_and_cannot_drop_a_tip_through_the_inset(self):
         bay = self.window_lab(3)
