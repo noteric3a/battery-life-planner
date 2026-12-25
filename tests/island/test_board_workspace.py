@@ -6,6 +6,7 @@ from unittest.mock import patch
 from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.island import board_pages
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
@@ -798,6 +799,33 @@ class BoardWindowChecks(BoardWindowFixture):
                 self.assertEqual(g.wires, before[0]["wires"])
                 self.key(pg.K_z, mod=pg.KMOD_CTRL)
                 self.assertEqual((g.snapshot(), len(g.past)), before)
+
+    def test_undo_and_redo_fit_when_history_restores_a_different_board(self):
+        self.begin(1, wired=True)
+        for editor in (self.g, None):
+            with self.subTest(logic=editor is None):
+                if editor is None:
+                    self.g.open_logic_board()
+                    self.frame()
+                    self.key(pg.K_n)
+                    editor = self.g.sandbox
+                    self.key(pg.K_m)
+
+                wiring = editor.wires.copy()
+                self.use(board_pages.ADD.center)
+                self.assertEqual((editor.page, editor.pages), (1, 2))
+                for key, restored in ((pg.K_z, (0, 1)), (pg.K_y, (1, 2))):
+                    corner = board.BOARD.right - 22, board.BOARD.bottom - 48
+                    self.move(self.ui.project(corner))
+                    self.frame()
+                    self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=5, precise_y=5))
+                    self.frame()
+                    self.assertGreater(editor.view.zoom, 2)
+                    self.key(key, mod=pg.KMOD_CTRL)
+                    self.assertEqual((editor.page, editor.pages), restored)
+                    self.assertEqual(editor.view.crop, board.BOARD)
+                    self.assertEqual(editor.view.zoom, 1)
+                    self.assertEqual(editor.wires, wiring)
 
     def test_logic_zoom_releases_a_keyboard_placement_until_the_player_aims_again(self):
         self.g.open_logic_board()

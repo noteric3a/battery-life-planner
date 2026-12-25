@@ -951,7 +951,11 @@ class Campaign(BoardEditor):
         if self.dock and redo and (practice := self.dock.practice_edit()) and practice[0]:
             self.dock.practiced = True
         dst.append(self.snapshot())
+        previous_page = self.page
         self.wires, self.slots, self.pages, self.page, self.repair, *options = src.pop()
+        if self.page != previous_page:
+            self.view.reset()
+            self.pointer = self.view.pointer()
         if self.level.open_gates:
             gates, inventory_page, *options = options
             if gates != self.extra_gates:
