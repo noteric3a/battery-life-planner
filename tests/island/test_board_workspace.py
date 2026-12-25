@@ -2344,6 +2344,43 @@ class BoardWindowChecks(BoardWindowFixture):
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), len(g.past)), before)
 
+    def test_same_strip_move_warns_when_the_original_signal_will_be_lost(self):
+        self.begin(8, wired=True)
+        g = self.g
+        self.key(pg.K_1)
+        self.key(pg.K_2)
+        source, end = g.pins["A"], g.pins["P1"]
+        same_strip = hole(source[1], source[2], 0)
+        wire = normalized_wire(source, end)
+        before = g.snapshot(), len(g.past)
+        for h in wire:
+            self.use(board.point(h))
+        self.use(WIRE_ENDS[wire.index(end)].center)
+        self.move(self.ui.project(board.point(same_strip)))
+        with patch.object(g.c, "text", wraps=g.c.text) as labels:
+            self.frame(.05)
+        self.assertIn("breaks the link to P1", " ".join(call.args[0] for call in labels.call_args_list))
+        self.assertTrue(g.is_lit("L"))
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+        self.key(pg.K_w)
+        self.assertEqual(g.c.keyboard_contact, same_strip)
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.key(pg.K_1)
+        self.assertIn("A paused", g.input_message)
+        self.assertTrue(any("breaks the link to P1" in call.args[2] for call in labels.call_args_list))
+        self.assertEqual((g.bits["A"], g.start, g.moving_wire), (1, source, wire))
+        with patch.object(g.c, "text", wraps=g.c.text) as labels, \
+                patch.object(board_text, "show", wraps=board_text.show) as compact:
+            self.key(pg.K_RETURN)
+        visible = [call.args[0] for call in labels.call_args_list] + [call.args[2] for call in compact.call_args_list]
+        self.assertIn("Link to P1 opened. Undo restores it.", visible)
+        self.assertFalse(g.is_lit("L"))
+        self.assertIn(normalized_wire(source, same_strip), g.wires)
+        self.assertNotIn(wire, g.wires)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertTrue(g.is_lit("L"))
+        self.assertEqual((g.snapshot(), len(g.past)), before)
+
     def test_camera_zoom_pan_and_every_visible_contact_survive_a_round_trip(self):
         self.begin(8)
         g = self.g

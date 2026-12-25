@@ -147,6 +147,7 @@ def draw_jumper_preview(game, end):
     """Show both ends above the footer without covering the player's terminals."""
     c, circuit, start = game.c, game.wiring_circuit, game.start
     advice = wire_preview(circuit, start, end)
+    disconnected = None
     if game.moving_wire:
         if game.swap_offer and strip(end) == strip(game.swap_offer.second.hole):
             advice = "These outputs would conflict. Use Swap below Check circuit to trade both ends."
@@ -154,10 +155,12 @@ def draw_jumper_preview(game, end):
             advice = wire_controls.wrong_end_note(game) if game.wrong_supply_end else "Click the original end to keep this wire."
         elif normalized_wire(start, end) in circuit.wires:
             advice = "That wire already exists. Choose another hole or press Esc."
+        elif disconnected := game.same_strip_move_break(end):
+            advice = f"Same strip. This move breaks the link to {disconnected}. Esc keeps the wire."
     if not advice and (dock := getattr(game, "dock", None)):
         advice = dock.preview(end)
     if c.keyboard_contact:
-        contact_bar.preview(game, end, advice)
+        contact_bar.preview(game, end, advice, prefer_advice=disconnected is not None)
         return
     notice = game.wire_preview_notice
     accent = GOLD if advice or notice else FOAM
@@ -691,6 +694,14 @@ class BoardEditor:
         """Use the same wire order to route the preview and the actual replacement."""
         return {new if w == self.moving_wire else w: color for w, color in self.wires.items()}
 
+    def same_strip_move_break(self, target):
+        """Name the end that would lose its connection to the fixed end."""
+        if strip(self.start) == strip(target):
+            end = self.moving_end
+            trial = self.wiring_circuit
+            if trial.net(self.start) != trial.net(end):
+                return local_pin(self.pins, end) or board.address(end)
+
     def finish_move_end(self, h):
         """Replace the selected lead as a single edit, retaining its color and draw order."""
         old = self.moving_wire
@@ -702,12 +713,16 @@ class BoardEditor:
             self.alert = True
             self.message = "That wire already exists. Choose another hole or press Esc to keep both wires."
             return
+        disconnected = self.same_strip_move_break(h)
         self.record()
         self.wires = self.replaced_wires(new)
         self.reset_tools()
         self.update()
         self.message = "Wire moved. Undo puts it back."
-        if strip(new[0]) == strip(new[1]):
+        if disconnected:
+            self.message = f"Link to {disconnected} opened. Undo restores it."
+            self.input_notice = InputNotice(self.time, self.message)
+        elif strip(new[0]) == strip(new[1]):
             self.message = "These holes share a strip already. Undo to put the wire back."
 
     def connect(self, h):
