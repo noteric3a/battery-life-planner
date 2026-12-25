@@ -108,15 +108,19 @@ class JoinPreview:
             self.point(edits, a.planner.pointer)
 
     def cancel(self, edits):
-        b = edits.bench
+        a, b = edits.app, edits.bench
         b.camera.crop = self.crop.copy()
         b.camera.zoom = self.zoom
         b.move_pointer(b.pointer)
         b.camera.pan_start = b.camera.pan_button = None
         edits.join_mode = None
-        edits.app.canvas.targets.clear()
+        painted, restored = a.drawn_board, a.board_projection()
+        if painted and restored and painted != restored:
+            # Contacts in the visible preview still use the old camera until the board draws.
+            a.board_input_covers += (painted[3], restored[3])
+        a.canvas.targets.clear()
         self.pulse(edits, self.source)
-        edits.app.notice = "Preview closed. Your wiring is unchanged."
+        a.notice = "Preview closed. Your wiring is unchanged."
 
     def pulse(self, edits, ref):
         """Keep the closing spark on the board, away from the newly exposed Test button."""
