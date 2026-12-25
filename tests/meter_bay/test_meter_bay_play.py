@@ -2906,6 +2906,45 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertEqual(bay.session.hints, 0)
                     self.click((64, 38))
 
+    def test_wide_current_setup_names_the_meter_and_mode_shortcut(self):
+        bay = self.window_lab(13)
+        app, s = self.app, bay.session
+        for key in (pg.K_a, pg.K_c, pg.K_RETURN, pg.K_RETURN, pg.K_F2):
+            self.key(key)
+        self.assertEqual(s.history, ["5.00 V"])
+        self.assertEqual(s.index, 1)
+        self.assertFalse(app.workspace.panels)
+        self.assertIn("Switch off the supply", bay.compact_bench_note[0])
+        self.assertNotIn("choose mA", bay.compact_bench_note[0])
+        self.assertFalse(self.highlighted(INSTRUMENT))
+
+        self.key(pg.K_p)
+        self.assertIn("open the link", bay.compact_bench_note[0])
+        self.assertNotIn("choose mA", bay.compact_bench_note[0])
+        self.assertFalse(self.highlighted(INSTRUMENT))
+        self.key(pg.K_l)
+        note = bay.compact_bench_note[0]
+        self.assertIn("Open Meter [F2] and choose mA", note)
+        self.assertIn("press 3", note)
+        self.assertIn("Last reading 5.00 V", note)
+        self.assertIsNone(app.workspace.project(MODE_KEYS["mA"].center))
+        self.assertTrue(self.highlighted(INSTRUMENT))
+
+        self.key(pg.K_F2)
+        self.assertTrue(app.workspace.panels)
+        self.assertIn("Select mA", bay.bench_note[0])
+        self.assertNotIn("Meter [F2]", bay.bench_note[0])
+        self.assertEqual(bay.probe_recovery(), MODE_KEYS["mA"])
+        rect = MODE_KEYS["mA"].copy()
+        rect.center = app.workspace.project(rect.center)
+        self.assertTrue(self.highlighted(rect))
+        self.key(pg.K_F2)
+        self.key(pg.K_3)
+        self.assertFalse(app.workspace.panels)
+        self.assertEqual((s.mode, s.powered, s.linked), ("mA", False, False))
+        self.assertEqual((s.history, s.hints), (["5.00 V"], 0))
+        self.assertFalse(self.highlighted(INSTRUMENT))
+
     def test_reversed_live_meter_recovers_after_reopening_without_a_hint(self):
         """A signed reading should explain the needed order of power, swap and log."""
         with tempfile.TemporaryDirectory() as directory:
