@@ -128,6 +128,42 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.ready and g.is_lit("A"))
         self.assertEqual(len(g.wires), 3)
 
+    def test_applying_a_testbench_row_cannot_check_before_the_board_draws(self):
+        self.begin(8, wired=True)
+        g = self.g
+        self.key(pg.K_F2)
+        self.use((1100, 604))
+        self.assertEqual((g.mode, g.drawn_mode), ("table", "table"))
+        for _ in range(3):
+            self.key(pg.K_DOWN)
+        self.player.meter_key(pg.K_RETURN)
+        self.assertEqual((g.mode, g.drawn_mode, g.live.inputs), ("play", "table", "11"))
+        self.player.meter_key(pg.K_KP_ENTER)
+        self.assertEqual((g.mode, g.stage), ("play", 0))
+        self.frame(.03)
+        self.key(pg.K_KP_ENTER, .03)
+        self.assertEqual(g.mode, "flow")
+        self.frame(8)
+        self.assertEqual((g.mode, g.stage), ("play", 1))
+
+    def test_applying_a_logic_reference_row_cannot_run_before_the_board_draws(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_n)
+        pair, wires = g.tips.copy(), g.wires.copy()
+        self.key(pg.K_t)
+        self.assertEqual((g.mode, g.drawn_mode), ("truth", "truth"))
+        for _ in range(2):
+            self.key(pg.K_DOWN)
+        self.player.meter_key(pg.K_RETURN)
+        self.assertEqual((g.mode, g.drawn_mode, g.manual_reading), ("play", "truth", "0.00 V"))
+        self.player.meter_key(pg.K_KP_ENTER)
+        self.assertEqual((g.mode, g.tips, g.wires), ("play", pair, wires))
+        self.frame(.03)
+        self.key(pg.K_KP_ENTER, .03)
+        self.assertEqual((g.mode, g.tips, g.wires), ("flow", pair, wires))
+
     def test_radio_resume_names_the_action_that_recovers_the_lab_meter(self):
         g = self.g
         g.best = dict.fromkeys((*play.STORY[:7], 21, 22), 3)
