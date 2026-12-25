@@ -1099,7 +1099,10 @@ class Sandbox(BoardEditor):
             note = "Add a series resistor to protect the LED."
         elif self.tips is not None:
             note = "Try two different strips. Measuring leaves the wires in place."
-            if probe_issue and probe_issue.gate:
+            if self.moving_tip is not None:
+                color = ("red", "black")[self.moving_tip]
+                note = f"Place {color} to update the reading. Esc cancels the move."
+            elif probe_issue and probe_issue.gate:
                 hold = self.circuit.held_enable
                 if hold and hold.row and hold.output == probe_issue.gate.pins[-1]:
                     note = "Keep the probes here. Change the inputs to enable NOT."
