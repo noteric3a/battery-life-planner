@@ -3032,12 +3032,22 @@ class Run:
             assert self.g.bay.scope_cursor == high.pos and not s.logged
             self.click(MARK_TIME.center, 1.25, .45)
             self.click(PEAK_BUTTONS[1].center, 1.1, .5)
-            # Point at the gap in Bench notes without losing the second sample.
-            self.hover((701, 697), 1.5)
+            # Keep the existing pause while the larger board presents the measured gap.
+            w = self.app.workspace
+            if w:
+                first = self.video.frames
+                self.key(pg.K_F2)
+                self.wait(1.5)
+                assert not w.panels and self.g.bay.compact_bench_note[0].startswith("Gap")
+                print(f"First wave big-board gap frames {first}-{self.video.frames - 1}", flush=True)
+            else:
+                self.hover((701, 697), 1.5)
             assert (self.g.bay.scope_anchor, self.g.bay.scope_cursor) == (high, low.pos)
             assert math.isclose(low.ms - high.ms, .5)
             self.key(pg.K_m)
-            assert self.g.bay.scope_anchor is None
+            assert self.g.bay.scope_anchor is None and self.g.bay.scope_cursor is None
+            if w:
+                assert w.panels
         self.wait({"mA": 3, "Ω": 2.3}.get(unit, .8))
         self.dismiss()
         if number == 1 and self.app.workspace:

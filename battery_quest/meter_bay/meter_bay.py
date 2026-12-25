@@ -990,6 +990,7 @@ class MeterBay:
         """Keep bench instructions and measurement notes available during play."""
         c, s = self.c, self.displayed
         marks = scope_marks(reading, s.scale) if s.mode == "Scope" and (s.logged or s.frozen) else ()
+        gap = ""
         c.box((18, 676, 905, 92), PANEL, EDGE)
         c.text("BENCH NOTES", 35, 688, 14, FOAM, True)
         if self.drafts.error:
@@ -1138,15 +1139,17 @@ class MeterBay:
         if focus:
             pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
         self.bench_note = text, color
-        compact = text
+        compact, compact_color = text, color
         if text.startswith("Press Resume first. "):
             compact = text.replace("Press Resume first. ", "Press Space or open Scope [F2] and choose Resume. ", 1)
+        elif gap and not s.message and self.last_choice is None and (s.logged or not s.guidance(reading)):
+            compact, compact_color = f"{gap}. Open Scope [F2] to inspect.", GOLD
         elif self.number == 16 and not s.message:
             if focus == SCOPE_SELECT and s.mode != "Scope":
                 compact = "Open Meter [F2] and choose Scope, or press 4."
             elif focus == SCOPE_FREEZE and not s.frozen:
                 compact = "Open Scope [F2] to see the trace, then choose Freeze. Or press Space."
-        self.compact_bench_note = compact, color
+        self.compact_bench_note = compact, compact_color
         wrap(c, text, (35, 711, 867, 51), 17, color)
 
     def aim_note(self, s, target):
