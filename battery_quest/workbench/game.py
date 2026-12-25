@@ -1356,6 +1356,8 @@ class Workbench:
         if self.workspace and self.workspace.drawer == "colors":
             return "colors"
         game = self.campaign
+        if game.travel:
+            return "voyage"
         if game.hint_visit or (game.mode == "bay" and game.bay.pending_dialogue):
             return "hint"
         if game.entry:
