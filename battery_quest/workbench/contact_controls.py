@@ -122,7 +122,9 @@ class ContactCursor:
     def aim(self, app, g, h, *, vertical=False):
         if self.target != h:
             self.last_submit = None
-        g.input_notice = g.probe_pause = None
+        if not g.wire_preview_notice:
+            g.input_notice = None
+        g.probe_pause = None
         if not vertical:
             self.column = h[2]
         self.target = h

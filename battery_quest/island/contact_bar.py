@@ -77,8 +77,9 @@ def aimed(g, status, width, action):
 def preview(g, end, advice):
     """Keep warnings readable, even on a cross-board move or a short."""
     buttons(g)
-    if g.input_message:
-        show(g, 704, g.input_message, GOLD)
+    notice = g.input_message
+    if notice and (not advice or not g.wire_preview_notice):
+        show(g, 704, notice, GOLD)
     elif advice:
         show(g, 704, advice.replace("Click to", "Enter to").replace("Click the original end", "Enter on this end"), GOLD)
     else:

@@ -11,7 +11,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, point_out, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_controls import draw_controls
-from battery_quest.island.island_editor import INPUT_KEYS, BoardEditor
+from battery_quest.island.island_editor import INPUT_KEYS, BoardEditor, InputNotice
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_parts import icon, pixel_part
 from battery_quest.island.island_scenery import PIER, seascape
@@ -19,7 +19,7 @@ from battery_quest.sandbox import sandbox_save
 from battery_quest.sandbox.sandbox_builds import PER_PAGE, draw_builds, preview, recent_key
 from battery_quest.sandbox.sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
 from battery_quest.sandbox.sandbox_library import (
-    TRUTH, TRUTH_COLS, TRUTH_ROWS, button_rect, card_key, draw_library, draw_truth_table, library_choice,
+    RUN, TRUTH, TRUTH_COLS, TRUTH_ROWS, button_rect, card_key, draw_library, draw_truth_table, library_choice,
 )
 from battery_quest.sandbox.sandbox_meter import draw_meter
 from battery_quest.sandbox.sandbox_sheets import Datasheet, draw_sheet, practice_key
@@ -700,9 +700,21 @@ class Sandbox(BoardEditor):
         self.touch_meter(hole(0, self.pins["T1"][2], 0))
         self.touch_meter(self.pins["-"])
 
+    @property
+    def check_paused(self):
+        """A held jumper and a lifted probe both need a deliberate resolution."""
+        return self.start is not None or super().check_paused
+
     def check(self):
-        """Trace the circuit without lifting probes or committing a pending move."""
+        """Trace the circuit without clearing a pending wire or lifting probes."""
         if self.mode != "play" or self.pause_for_probe("Run"):
+            return
+        if self.start is not None:
+            self.c.press(RUN.center)
+            finish = "Finish moving the wire" if self.moving_wire else "Finish the wire"
+            self.input_notice = InputNotice(
+                self.time, f"Run paused. {finish} or press Esc to cancel.", until_input=True, wire_start=self.start
+            )
             return
         tips = self.tips
         self.reset_tools()
