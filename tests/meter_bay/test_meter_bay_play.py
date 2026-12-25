@@ -1603,6 +1603,51 @@ class MeterBayPlay(unittest.TestCase):
         self.click_stop(1)
         self.assertEqual((bay.session.settings(), bay.session.read().value), (before, 5))
 
+    def test_resume_confirm_cannot_log_a_reading_before_the_bench_draws(self):
+        for arrival in ("steady", "wipe", "ferry"):
+            with self.subTest(arrival=arrival):
+                bay = self.window_lab(4)
+                w, s = self.app.workspace, bay.session
+                self.app.settings["entry_animation"] = True
+                self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = arrival == "steady"
+                for key in (pg.K_a, pg.K_b, pg.K_RETURN, pg.K_RETURN, pg.K_b, pg.K_c, pg.K_F2):
+                    self.key(key)
+                self.assertEqual(s.history, ["1.25 V"])
+                original = s.settings(), s.read(), s.history.copy()
+
+                def send(*keys):
+                    for key in keys:
+                        self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
+
+                if arrival == "ferry":
+                    # Return through the Star Book without redrawing any intervening scene.
+                    send(pg.K_ESCAPE, pg.K_TAB, pg.K_s, pg.K_LEFT, pg.K_RETURN)
+                else:
+                    self.click(w.project(MOVE_TIP["black"].center))
+                    self.assertEqual(s.moving, "black")
+                    self.click((58, 36))
+                    self.key(pg.K_RETURN)
+                self.assertEqual(self.game.entry.verb, "Resume")
+                send(pg.K_KP_ENTER)
+                if arrival == "ferry":
+                    self.assertIsNotNone(self.game.travel)
+                    send(pg.K_SPACE)
+                elif arrival == "wipe":
+                    self.app.advance(.47)
+                    self.app.draw()
+                    self.assertIsNotNone(self.game.entry)
+                    self.assertEqual(self.game.mode, "bay")
+                    send(pg.K_RETURN)
+                send(pg.K_RETURN, pg.K_KP_ENTER)
+                self.assertIsNone(self.game.entry)
+                self.assertIsNone(self.game.travel)
+                self.assertEqual(self.game.mode, "bay")
+                self.assertIsNone(s.moving)
+                self.assertEqual((s.settings(), s.read(), s.history), original)
+                self.app.draw()
+                self.key(pg.K_KP_ENTER)
+                self.assertEqual(s.history, ["1.25 V", "3.75 V"])
+
     def test_probe_rejections_and_reduced_motion(self):
         bay = self.window_lab(6)
         self.key(pg.K_F2)
@@ -2146,6 +2191,7 @@ class MeterBayPlay(unittest.TestCase):
             self.click((58, 36))
             self.assertIn("Log reading", bay.resume_info(4).action)
             self.click_stop(4)
+            self.app.draw()
             self.key(pg.K_RETURN)
             self.assertEqual(s.history, ["1.25 V", "3.75 V"])
             self.assertEqual(s.hints, 0)
