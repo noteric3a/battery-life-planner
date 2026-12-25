@@ -181,7 +181,7 @@ class MeterBay:
         self.scope_cursor = self.scope_anchor = None
         self.reviewing = None
         self.screen = "bench"
-        self.awaiting_bench_draw = False
+        self.bench_cover = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.save_error = ""
@@ -289,7 +289,7 @@ class MeterBay:
         self.game.world = 3
         self.game.mode = "bay"
         self.game.drawn_mode = None  # A ferry can land without rendering an intermediate screen.
-        self.awaiting_bench_draw = True
+        self.bench_cover = "entry"
         if n == self.number and not restart:
             if self.screen == "win":
                 # Repeat the last reading with the same probes and instrument.
@@ -407,6 +407,9 @@ class MeterBay:
         s = self.session
         if not s.logged:
             return
+        if self.screen == "question":
+            self.bench_cover = "question"
+            self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
         if index is not None and 0 <= index < len(s.previous):
             data = {"steps": s.previous[:index + 1], "phase": "logged"}
@@ -690,11 +693,13 @@ class MeterBay:
             press(MODE_KEYS[mode], s.select, mode)
 
     def blocks_unseen_bench(self, event):
-        """Protect bench edits while the entry preview or shutter is still visible."""
-        if (not self.awaiting_bench_draw or self.screen != "bench"
+        """Keep input with the entry or notebook until the bench is visible."""
+        if (not self.bench_cover or self.screen != "bench"
                 or self.game.entry or self.game.travel or self.game.hint_visit):
             return False
         if event.type == pg.KEYDOWN:
+            if self.bench_cover == "question":
+                return True
             if event.key in (pg.K_ESCAPE, pg.K_F1, pg.K_F2, pg.K_F4, pg.K_F10):
                 return False
             return not (self.session.logged and event.key in (pg.K_LEFT, pg.K_RIGHT))
@@ -809,7 +814,7 @@ class MeterBay:
         else:
             self.draw_measurement()
             if self.game.entry is None:
-                self.awaiting_bench_draw = False
+                self.bench_cover = None
         if self.pending_dialogue:
             title, lines, illustration = self.pending_dialogue
             # Capture the freshly logged reading in the player's chosen layout.
