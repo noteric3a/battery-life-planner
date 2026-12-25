@@ -230,7 +230,7 @@ class Sandbox(BoardEditor):
         previous_page = self.page
         state, replacement, saved_tips = src.pop()
         dst.append((self.snapshot(), replacement, self.probe_contacts if replacement else ()))
-        probes = self.tips
+        probes = self.parked_probes if self.pending else self.tips
         self.reset_tools()
         self.restore(state)
         if replacement or self.page != previous_page:
