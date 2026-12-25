@@ -20,6 +20,14 @@ CONNECT = pg.Rect(1032, 701, 236, 37)
 ROUTE = pg.Rect(970, 0, 224, 48)
 
 
+def undo_key(event):
+    """Match the Undo shortcut that can close a Smart Join preview."""
+    if event.type != pg.KEYDOWN or event.key != pg.K_z:
+        return False
+    mod = getattr(event, "mod", 0)
+    return bool(mod & (pg.KMOD_CTRL | pg.KMOD_GUI)) and not mod & (pg.KMOD_ALT | pg.KMOD_SHIFT)
+
+
 class JoinPreview:
     def __init__(self, edits, mode, source):
         b = edits.bench
@@ -33,6 +41,7 @@ class JoinPreview:
                            and any(art_of(edits.board[r]) in DISCRETE for r in self.parts))
         self.target = None
         self.held = False
+        self.closed_by_undo = False
         self.options(edits)
 
     def options(self, edits):
@@ -149,7 +158,8 @@ class JoinPreview:
             if b.camera.pan_button:
                 return True
             if mod & (pg.KMOD_CTRL | pg.KMOD_GUI | pg.KMOD_ALT):
-                if key == pg.K_z and mod & (pg.KMOD_CTRL | pg.KMOD_GUI) and not mod & (pg.KMOD_ALT | pg.KMOD_SHIFT):
+                if undo_key(event):
+                    self.closed_by_undo = True
                     self.close_key(edits)
                 return True
             if mod & pg.KMOD_SHIFT and key != pg.K_TAB:
@@ -258,6 +268,7 @@ class JoinPreview:
 
     def draw(self, edits):
         b, c = edits.bench, edits.app.canvas
+        edits.app.drawn_join = self
         c.text("Wire preview", 16, 17, 17, WHITE, True)
         for mode, box in (("series", SERIES), ("parallel", PARALLEL)):
             c.button(box, mode.title(), lambda m=mode: self.switch(edits, m), picture=mode,
