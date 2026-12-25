@@ -73,7 +73,7 @@ class Branch:
 
 
 def resolve_branches(board, nets):
-    """Find correctly polarized paths to ground or a sinking output."""
+    """Resolve conducting branches and identify reversed LEDs in complete supply paths."""
     # Each edge records polarity in the direction of traversal. Resistors are reversible.
     edges = defaultdict(list)
     for r, socket in board.items():
@@ -83,7 +83,7 @@ def resolve_branches(board, nets):
         (_, a), (_, b) = nets.terminals[r]
         edges[a].append((r, b, 1))
         edges[b].append((r, a, -1))
-    branches, used = [], set()
+    branches, used, reversed_led_for = [], set(), {}
     boundaries = set(nets.drives) | {nets.ground}
     for start in nets.drives:
         for edge in edges[start]:
@@ -95,16 +95,24 @@ def resolve_branches(board, nets):
             if end != nets.ground and not sink:
                 continue
             leds = tuple(r for r, _, _ in path if board[r].profile.art in LEDS)
-            if any(sign < 0 for r, _, sign in path if r in leds):
-                continue
             refs = tuple(r for r, _, _ in path)
-            resistance = series_resistance_ohms(board[r].profile.ohms for r in refs)
             vf = series_voltage_drop_v(board[r].profile.forward_v or 1.9 for r in leds)
+            reversed_led = next((r for r, _, sign in path if sign < 0 and r in leds), None)
+            if reversed_led:
+                voltage = nets.voltages.get(start, 0)
+                if (end == nets.ground and voltage > vf
+                        and not (nets.shorted or nets.parallel_sources)):
+                    for r in refs:
+                        reversed_led_for.setdefault(r, reversed_led)
+                continue
+            resistance = series_resistance_ohms(board[r].profile.ohms for r in refs)
             # A low output to GND or a high output to VCC is connected but draws no current.
             off = nets.drives[start] == 0 or nets.logic_outputs.get(end, 0) > 0
             branches.append(Branch(start, refs, leds, resistance, vf, off))
             used.update(refs)
-    return branches, used
+    return branches, used, {
+        ref: led for ref, led in reversed_led_for.items() if ref not in used and led not in used
+    }
 
 
 def trace(edges, edge, boundaries):

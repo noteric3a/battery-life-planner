@@ -819,6 +819,7 @@ class BenchView:
         self.app.edits.checkpoint()
         self.layout.wires.add(wire)
         self.layout.paint(wire, self.ink)
+        previous = self.nets.reversed_led_for.values()
         self.refresh()
         self.app.notice = f"Connected {self.name(start, on_board=True)} to {self.name(end, on_board=True)}."
         a, b = self.end_hole(start), self.end_hole(end)
@@ -830,6 +831,8 @@ class BenchView:
             self.app.notice = "Power and ground share a net. Undo or remove this jumper."
         elif self.nets.parallel_sources:
             self.app.notice = "Two supply outputs are connected. Undo or remove this jumper."
+        elif led := next((ref for ref in self.nets.reversed_led_for.values() if ref not in previous), None):
+            self.app.notice = self.nets.issue(self.board, led)
 
     def remove_wire(self, wire):
         """Save an undo point and disconnect the chosen jumper."""
