@@ -1,10 +1,16 @@
 """The shark points to an affected contact on the player's actual board."""
 
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole
+from battery_quest.island.fixture_names import fixture_name as model_fixture_name
+from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_labs import ALL_LEVELS, REPAIRS
+from battery_quest.island.island_levels import LESSONS
 from tests.island.test_island import BUILDS, build
 
 
@@ -143,7 +149,8 @@ class FaultTargets(unittest.TestCase):
         self.assertEqual(short.fault_wire, (pins["-"], extra))
 
     def test_reversed_led_is_identified_by_name_and_pin_across_all_islands(self):
-        """Name the reversed LED, highlight its anode and keep it dark across all levels."""
+        """Name the mounted fixture, highlight its anode and keep it dark across all levels."""
+        self.assertIs(fixture_name, model_fixture_name)
         for index, level in enumerate(ALL_LEVELS):
             pins = pin_holes(level, range(len(level.modules)))
             for led in (part for part in level.modules if part.led):
@@ -153,11 +160,39 @@ class FaultTargets(unittest.TestCase):
                     with self.subTest(level=index, led=a, alternate=alternate):
                         wires = build(reversed_pins, BUILDS[index], alternate)
                         circuit = Circuit(level, pins, wires)
-                        self.assertIn(f"{led.label} is reversed", circuit.error)
+                        self.assertIn(f"{fixture_name(led)} is reversed", circuit.error)
                         self.assertIn(f"enters {a} and leaves {k}", circuit.error)
                         self.assertEqual(circuit.fault_hole, pins[a])
                         self.assertFalse(circuit.lit.intersection({a}))
                         self.assertFalse(any(a in row.lit for row in circuit.rows))
+
+    def test_unnamed_reversed_led_keeps_its_catalog_label(self):
+        level = LESSONS[1]
+        pins = pin_holes(level, (12, 1))
+        circuit = Circuit(level, pins, build(pins, "+ R1, R2 K, A -", alternate=True))
+        self.assertEqual(circuit.error, "Green LED is reversed. Swap the leads so current enters A and leaves K.")
+        self.assertEqual(circuit.fault_hole, pins["A"])
+
+    def test_named_polarity_diagnostic_can_run_without_graphics(self):
+        source = """
+from dataclasses import replace
+import sys
+
+from battery_quest.island.island_circuit import Circuit, pin_holes
+from battery_quest.island.island_levels import LESSONS
+
+lamp, resistor = LESSONS[1].modules
+level = replace(LESSONS[1], modules=(replace(lamp, fixture="starboard"), resistor))
+pins = pin_holes(level, (12, 1))
+wires = [(pins[a], pins[b]) for a, b in (("+", "R1"), ("R2", "K"), ("A", "-"))]
+assert Circuit(level, pins, wires).error.startswith("Starboard buoy is reversed.")
+assert "pygame" not in sys.modules
+"""
+        result = subprocess.run(
+            [sys.executable, "-E", "-S", "-c", source],
+            cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_resistor_on_output_side_and_incomplete_branches(self):
         """Accept output-side resistance and avoid calling incomplete branches reversed."""

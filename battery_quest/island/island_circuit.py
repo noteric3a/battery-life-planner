@@ -10,6 +10,7 @@ from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import (
     LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, Connections, hole, normalized_wire, strip,
 )
+from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_nano import NANO_NAMES, nano_holes, nano_slot
 
 
@@ -684,9 +685,8 @@ class Circuit:
     def polarity_error(self, led):
         """Highlight the reversed LED and explain which leg should receive current."""
         a, k = led.pins
-        return self.pin_error(
-            a, f"{led.label} is reversed. Swap the leads so current enters {a} and leaves {k}."
-        )
+        name = fixture_name(led) if led.fixture else led.label
+        return self.pin_error(a, f"{name} is reversed. Swap the leads so current enters {a} and leaves {k}.")
 
     def check_passive(self):
         """Compare the build with valid paths and locate missing or bypassed connections."""

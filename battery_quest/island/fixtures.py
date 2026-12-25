@@ -10,6 +10,8 @@ from functools import cache
 
 import pygame as pg
 
+from battery_quest.island.fixture_names import NAMES as NAMES, fixture_name as fixture_name
+
 HOUSINGS = {
     0: "lantern", 1: "pier", 2: "sail", 3: "bridge", 4: "port starboard",
     6: "coral", 7: "moon", 8: "padlock", 9: "lifeboat", 10: "pennant",
@@ -23,23 +25,6 @@ HOUSINGS = {
     46: "comet", 47: "sunrise", 48: "sos", 49: "orbiter satellite",
     50: "rocket shuttle",
 }
-
-# Short names leave room for both terminal IDs on the compact library cards.
-NAMES = {
-    "pier": "Pier light", "sail": "Sailboat", "port": "Port buoy", "starboard": "Starboard buoy",
-    "crate": "One crate", "stack": "Two crates", "east": "East light", "west": "West light",
-    "mooring": "Warning", "dock": "Safe dock", "boat": "Relay boat", "repeater": "Dock lamp",
-    "post": "Lamp post", "red_tower": "Flat tower", "green_tower": "Peak tower",
-    "fog": "Fog light", "lock": "Tide lock",
-    "sign": "Exit sign", "speaker": "Step", "quaver": "One note", "pair": "Two notes",
-    "sos": "SOS", "storm": "Launch",
-}
-
-
-def fixture_name(module):
-    """Name the objective without changing the catalog or saved part."""
-    return NAMES.get(module.fixture, module.fixture.capitalize())
-
 
 def dress(index, lesson):
     lamps = iter(HOUSINGS.get(index, "").split())
