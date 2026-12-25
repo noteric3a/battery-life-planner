@@ -25,6 +25,7 @@ from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.pin_map import BACK as PIN_BACK, SOCKETS, SPARE, keys as pin_boxes, shared_strip
 from battery_quest.workbench.supply_controls import FIND, LABELS as RAIL_LABELS
 from battery_quest.workbench.runtime_controls import PLOT_RECT, POINT, TEST_SECONDS, reading_label
+from battery_quest.workbench.setup_art import SHORT, action_rect
 from battery_quest.workbench.tutorial import CARD, CONTACTS, GUIDED, LIST, STEPS
 from battery_quest.workbench.wire_cursor import stops
 
@@ -808,6 +809,123 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.click(pos)
         self.assertIn(normalized_wire(start, finish), b.layout.wires)
         self.assertEqual(len(app.edits.past), depth + 1)
+
+    def test_board_removal_cancel_waits_before_using_a_covered_contact(self):
+        app = self.app
+        self.key(pg.K_EQUALS)
+        for col in (5, 6):
+            self.click(self.point(hole(1, col, 3)))
+        start, finish = hole(1, 8, 5), hole(0, 14, 9)
+        lead = normalized_wire(start, finish)
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        cancel = action_rect("confirm", "cancel")
+        for mouse in (False, True):
+            with self.subTest(mouse=mouse):
+                self.click(self.point(start))
+                self.key(pg.K_MINUS)
+                self.assertEqual(app.dialogs.panel.title, "Remove Board 2?")
+                point = self.point(finish)
+                self.assertTrue(cancel.collidepoint(point))
+
+                def press(pos):
+                    for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                        self.send(kind, pos=pos, button=1)
+
+                if mouse:
+                    press(cancel.center)
+                else:
+                    self.send(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0)
+                self.assertIsNone(app.dialogs.panel)
+                press(point)
+                self.assertEqual((app.design(), len(app.edits.past), app.bench.pending), (before, depth, start))
+                self.draw(.025)
+                self.click(point)
+                self.assertIn(lead, app.bench.layout.wires)
+                self.assertEqual(len(app.edits.past), depth + 1)
+                self.key(pg.K_z, pg.KMOD_CTRL)
+                self.assertEqual(app.design(), before)
+
+    def test_board_removal_cancel_waits_before_using_enter_on_hidden_aim(self):
+        app = self.app
+        self.key(pg.K_EQUALS)
+        for col in (5, 6):
+            self.click(self.point(hole(1, col, 3)))
+        start, aim = hole(1, 8, 5), hole(1, 4, 9)
+        self.click(self.point(start))
+        self.move(self.point(aim))
+        self.key(pg.K_w)
+        self.assertEqual(app.bench.cursor.target, aim)
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        self.key(pg.K_MINUS)
+        self.assertEqual(app.dialogs.panel.focus.role, "cancel")
+        self.send(pg.KEYDOWN, key=pg.K_RETURN, mod=0)
+        self.assertIsNone(app.dialogs.panel)
+        for key in (pg.K_KP_ENTER, pg.K_ESCAPE):
+            self.send(pg.KEYDOWN, key=key, mod=0)
+            self.assertEqual((app.design(), len(app.edits.past)), (before, depth))
+            self.assertEqual((app.bench.pending, app.bench.cursor.target), (start, aim))
+        self.draw(.025)
+        self.key(pg.K_KP_ENTER)
+        self.assertIn(normalized_wire(start, aim), app.bench.layout.wires)
+        self.assertEqual(len(app.edits.past), depth + 1)
+
+    def test_confirmed_board_removal_waits_for_the_refitted_sockets_to_be_painted(self):
+        app = self.app
+        self.key(pg.K_EQUALS)
+        for col in (5, 6):
+            self.click(self.point(hole(1, col, 3)))
+        bench = app.bench
+        crop = bench.camera.crop.copy()
+        previous = (hole(0, 6, 0), hole(0, 8, 0))
+        before, depth = deepcopy(app.design()), len(app.edits.past)
+        points = tuple(map(self.point, previous))
+        self.assertTrue(all(not SHORT.collidepoint(point) for point in points))
+        self.assertEqual(tuple(bench.hit(bench.camera.world(point)) for point in points), previous)
+        self.key(pg.K_MINUS)
+        self.assertEqual(app.dialogs.panel.title, "Remove Board 2?")
+        self.key(pg.K_TAB)
+        self.send(pg.KEYDOWN, key=pg.K_RETURN, mod=0)
+        self.assertIsNone(app.dialogs.panel)
+        self.assertEqual(set(bench.panels), {0})
+        wires = bench.layout.wires.copy()
+        sockets = tuple(bench.hit(bench.camera.world(point)) for point in points)
+        self.assertNotIn(None, sockets)
+        self.assertNotEqual(sockets, previous)
+        for point in points:
+            for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.send(kind, pos=point, button=1)
+        self.assertEqual((bench.layout.wires, bench.pending, len(app.edits.past)), (wires, None, depth + 1))
+        self.draw(.025)
+        for point in points:
+            self.click(point)
+        self.assertEqual(bench.layout.wires, wires | {normalized_wire(*sockets)})
+        self.assertEqual(len(app.edits.past), depth + 2)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.assertEqual((app.design(), app.bench.page, app.bench.camera.crop), (before, 1, crop))
+
+    def test_empty_board_removal_waits_before_starting_on_a_refitted_socket(self):
+        app = self.app
+        self.key(pg.K_EQUALS)
+        bench = app.bench
+        self.assertEqual(bench.layout.board_contents(1), (set(), set(), set()))
+        old = hole(0, 6, 0)
+        point = self.point(old)
+        self.assertEqual(bench.hit(bench.camera.world(point)), old)
+        depth = len(app.edits.past)
+        self.send(pg.KEYDOWN, key=pg.K_MINUS, mod=0)
+        self.assertIsNone(app.dialogs.panel)
+        self.assertEqual(set(bench.panels), {0})
+        new = bench.hit(bench.camera.world(point))
+        self.assertIsNotNone(new)
+        self.assertNotEqual(new, old)
+        for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.send(kind, pos=point, button=1)
+        self.assertIsNone(bench.pending)
+        self.assertEqual(len(app.edits.past), depth + 1)
+        self.draw(.025)
+        self.click(point)
+        self.assertEqual(bench.pending, new)
 
     def test_rotated_dip_pin_diagram_and_double_press_match_the_board(self):
         app = self.app

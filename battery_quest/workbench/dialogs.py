@@ -15,6 +15,7 @@ from battery_quest.planner.power_model import Supply
 from battery_quest.workbench.import_browser import ImportBrowser
 from battery_quest.workbench.load_review import LoadReview
 from battery_quest.workbench.part_change import attached_wires
+from battery_quest.workbench.setup_art import SHORT
 from battery_quest.workbench.setup_form import FieldError, SetupForm
 
 CURRENT_FIELDS = (
@@ -339,11 +340,14 @@ class Dialogs:
         self.window = None
         self.pick_path(path)
 
-    def confirm(self, title, message, action, caption, *, on_cancel=None, import_preview=None, save_first=None):
+    def confirm(self, title, message, action, caption, *, on_cancel=None, import_preview=None, save_first=None,
+                protect_board=False):
         """Always start on Cancel when an action replaces or removes work."""
         kind = "import" if import_preview else "leave" if save_first else "confirm"
         form = self.form(kind, title, unescape(message))
         form.import_preview = import_preview
+        if protect_board:
+            form.board_cover = SHORT
 
         def accept():
             self.confirm_action = None

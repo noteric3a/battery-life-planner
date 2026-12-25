@@ -535,17 +535,19 @@ class BenchView:
             message += "This is your last board. You can start again with a powered or blank board. "
         message += "Undo restores the entire board."
         self.app.dialogs.confirm(
-            f"Remove Board {page + 1}?", message, lambda: self.remove_board(page), "Remove board"
+            f"Remove Board {page + 1}?", message, lambda: self.remove_board(page), "Remove board", protect_board=True
         )
 
     def remove_board(self, page):
         """Record an undo point, remove the page and refit the remaining boards."""
+        previous_board = self.viewport.copy()
         self.app.edits.checkpoint(track_view=True)
         self.layout.remove_board(page, self.board)
         self.cancel()
         self.select([])
         self.refresh()
         self.fit_all()
+        self.app.board_input_covers += (previous_board,)
         self.app.canvas.targets.clear()
         self.app.notice = f"Removed Board {page + 1}. Undo restores the board and its wiring."
 
