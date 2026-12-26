@@ -18,6 +18,8 @@ EDITS = tuple(pg.Rect(496, 232 + 63 * i, 102, 45) for i in range(4))
 CHECK = pg.Rect(102, 502, 212, 50)
 LOAD = pg.Rect(441, 502, 261, 50)
 TICK = pg.Rect(939, 502, 218, 50)
+SAMPLE = pg.Rect(835, 443, 236, 42)
+SAMPLE_INK = "#d0b2ff"
 
 
 def board_base(c):
@@ -86,7 +88,7 @@ def result_mark(c, x, y, status):
             pg.draw.line(c.screen, RED, (x - 7, y - dy), (x + 7, y + dy), 4)
 
 
-def lookup(c, deck, actions, load_age):
+def lookup(c, deck, actions, load_age, sample_age):
     b = deck.board
     n = len(b.matched(deck.target))
     headings = ((411, "A"), (459, "B"), (548, "Draft"), (645, "Chip"), (724, f"{n}/4"))
@@ -98,9 +100,19 @@ def lookup(c, deck, actions, load_age):
         y = rect.centery
         picked, active = i == b.inputs, b.active >> i & 1
         c.box((383, y - 27, 371, 55), "#195562" if picked else SEA, MINT if picked else SEA)
+        sampled = deck.mark_sample and deck.last_capture.row == i
+        if sampled:
+            # Keep the live row's green outline distinct, even when it shares this row.
+            marker = pg.Rect(741, y - 10, 8, 20)
+            c.box(marker, SAMPLE_INK, DARK)
+            if sample_age is not None and 0 <= sample_age < .31:
+                grow = round(5 + 8 * sample_age / .31)
+                pg.draw.rect(c.screen, SAMPLE_INK, marker.inflate(4, 2 * grow), 2)
         for (x, _), bit in zip(headings, divmod(i, 2)):
             c.box((x - 17, y - 17, 34, 34), GOLD if bit else DARK, GOLD if bit else EDGE)
             center(c, bit, (x, y + 1), 17, INK if bit else WHITE, True)
+            if sampled:
+                c.box((x - 17, y + 20, 34, 4), SAMPLE_INK)
         if deck.stage:
             draft = b.draft >> i & 1
             if draft != active:
@@ -147,22 +159,38 @@ def lamp(c, y, bit, age):
     center(c, "1   ON" if bit else "0   OFF", (x, y + 53), 19, SUN if bit else WHITE)
 
 
-def outputs(c, deck, age, tick_age):
+def sample_note(c, deck, actions):
+    """Read the last actual edge without changing the switches or copying another bit."""
+    sample = deck.last_capture
+    if sample is None:
+        center(c, "Tick copies Now", (953, 453), 18, WHITE)
+        center(c, "No sample yet", (953, 476), 16, FOAM)
+        return
+    a, b = divmod(sample.row, 2)
+    c.button(SAMPLE, "", actions[tuple(SAMPLE)], "#493867" if deck.mark_sample else TILE)
+    c.box((SAMPLE.x + 6, SAMPLE.y + 8, 5, 26), SAMPLE_INK)
+    center(c, f"A{a} B{b} at Tick  ·  Q {sample.previous} to {sample.saved}", (958, 453), 16, WHITE)
+    label = "Unmark row [V]" if deck.mark_sample else "Mark sampled row [V]"
+    center(c, label, (958, 473), 16, SAMPLE_INK)
+
+
+def outputs(c, deck, actions, age, tick_age):
     b = deck.board
     y = EDITS[b.inputs].centery
     trace(c, ((755, y), (798, y), (798, 331), (844, 331), (844, 254), (1077, 254)), b.live, age)
     c.box((838, 325, 13, 13), TRACE[b.live], DARK)
     pg.draw.line(c.screen, TRACE[b.live], (844, 331), (844, 408), 4)
     center(c, "Now", (963, 213), 19, SUN, True)
-    center(c, "Follows the row", (962, 288), 19, WHITE)
+    a, b_input = divmod(b.inputs, 2)
+    center(c, f"From A{a} B{b_input}", (962, 288), 19, WHITE)
     center(c, "Saved", (963, 358), 19, SUN, True)
-    center(c, "D", (893, 386), 17, SILK)
-    center(c, "Q", (1028, 386), 17, SILK)
+    center(c, "D  Input", (893, 386), 17, SILK)
+    center(c, "Q  Stored", (1028, 386), 17, SILK)
     storage_cell(c.screen, (961, 408), (844, 408), (1077, 408),
                  (b.live, b.q), capture_phase(tick_age), large=True)
-    center(c, "Waits for Tick", (961, 461), 19, WHITE)
     lamp(c, 254, b.live, age)
     lamp(c, 408, b.q, tick_age)
+    sample_note(c, deck, actions)
 
 
 def milestones(c, phase):
@@ -190,8 +218,8 @@ def draw(game, deck, actions, focus):
         draw_trace(c, deck.trial.samples, elapsed(deck.last_sample))
         milestones(c, deck.trial.phase)
     else:
-        lookup(c, deck, actions, elapsed(deck.loaded_at))
-        outputs(c, deck, age, elapsed(deck.tick_at))
+        lookup(c, deck, actions, elapsed(deck.loaded_at), elapsed(deck.sample_at))
+        outputs(c, deck, actions, age, elapsed(deck.tick_at))
     clock_wave(c.screen, (802, 512, 112, 30), elapsed(deck.tick_at))
     c.button(TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
     if focus is None:
