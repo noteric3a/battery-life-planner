@@ -26,9 +26,10 @@ def poses():
 
 
 @cache
-def sprite(pose, height, right=True):
-    """Scale the selected dance pose and turn it toward the active scene."""
-    image = pg.transform.scale_by(poses()[pose], height / 64)
+def sprite(pose, height, right=True, *, mood=None, voice=0):
+    """Ink expressions before scaling and turning the selected dance pose."""
+    frame = expression(pose, mood, voice) if mood else poses()[pose]
+    image = pg.transform.scale_by(frame, height / 64)
     return image if right else pg.transform.flip(image, True, False)
 
 
@@ -45,8 +46,7 @@ def portrait(c, x, floor, height, t, right):
         c.box((x + dx, rect.top - 3 * j - 2, 4, 3), "#afc2c9")
 
 
-@cache
-def story_sprite(pose, height, right, mood, voice):
+def expression(pose, mood, voice):
     """Ink the cup's face on the atlas grid, so the lip stays with the dance pose."""
     face = poses()[pose].copy()
     x, y = MOUTH[pose]
@@ -62,21 +62,20 @@ def story_sprite(pose, height, right, mood, voice):
             pg.draw.lines(face, ink, False, [(x - 2, y + 1), (x, y), (x + 2, y + 1)])
     elif mood == "warm":
         pg.draw.lines(face, ink, False, [(x - 3, y - 1), (x - 1, y + 1), (x + 1, y + 1), (x + 3, y - 1)])
-    image = pg.transform.scale_by(face, height / 64)
-    return image if right else pg.transform.flip(image, True, False)
+    return face
 
 
 def hint_pose(t, distance, walking, right, talking, height=155, *, mood=None, voice=0):
     """Choose a step, leap or pointing pose for a guide entrance."""
     pose, lift = IDLE, 0
     if walking:
-        beat = (distance / 180) % 1
+        # Keep the original dance tempo during the faster story entrance.
+        beat = (distance / (225 if mood else 180)) % 1
         pose = LEAP if 0.20 < beat < 0.79 else STEP
         lift = round(height * 0.126 * sin(pi * beat) ** 2)
     elif talking:
         pose = POINT
-    image = story_sprite(pose, height, right, mood, voice) if mood else sprite(pose, height, right)
-    return image, lift
+    return sprite(pose, height, right, mood=mood, voice=voice), lift
 
 
 def entrance(c, x, t, distance, walking, right, talking, *, mood=None, voice=0):
