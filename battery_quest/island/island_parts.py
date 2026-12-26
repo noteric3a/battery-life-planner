@@ -1,12 +1,12 @@
 """Pixel sprites shared by the inventory, drag preview and live breadboard."""
 
-from functools import cache
+from functools import cache, lru_cache
 
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.led_flame import draw_led_flame
-from battery_quest.island.fixtures import clock_frame, draw_fixture
+from battery_quest.island.fixtures import FIXTURE_SPRITE, clock_frame, draw_fixture
 from battery_quest.island.island_art import DEEP
 from battery_quest.island.island_gauges import live_face, transmitter_face
 from battery_quest.island.island_nano import NANO, NANO_HEADER
@@ -474,6 +474,12 @@ def icon(g, m, scale=1, *, vertical=False):
     if m.label == "Wave source" and scale == 2 and "W" in g.pins:
         return transmitter_face(g, image)
     return live_face(g, image) if m.label == "Meter" and scale == 2 else image
+
+
+@lru_cache(maxsize=128)
+def mounted_fixture(module, state, size):
+    """Enlarge the fixture artwork without also scaling its transparent lead margins."""
+    return pg.transform.scale(pixel_part(module, state).subsurface(FIXTURE_SPRITE), size)
 
 
 def draw_live_part(c, module, center, state=(), *, powered=True):

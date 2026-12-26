@@ -18,6 +18,40 @@ from tests.island import test_campaign as play
 class PlacementGeometry(unittest.TestCase):
     """Keep snapping, collision checks and disk validation in agreement."""
 
+    def test_mounted_fixture_art_grows_toward_the_trench_without_covering_contacts(self):
+        buoy = ALL_LEVELS[4].modules[0]
+        for column in (1, 12, 28):
+            for row in range(10):
+                with self.subTest(column=column, row=row):
+                    anchor = (1, column, row)
+                    part = buoy, anchor
+                    physical, *pads = board.footprint(*part)
+                    art = board.fixture_areas((part,)).get(part)
+                    if not 3 <= row <= 6:
+                        self.assertIsNone(art)
+                        continue
+                    self.assertTrue(art.contains(physical))
+                    self.assertGreater(art.w, physical.w)
+                    self.assertGreater(art.h, physical.h)
+                    self.assertEqual(art.top if row < 5 else art.bottom, physical.top if row < 5 else physical.bottom)
+                    self.assertTrue(board.BOARD.contains(art))
+                    self.assertEqual(art.collidelist(pads), -1)
+                    for h in board.CONTACTS:
+                        center = board.point(h)
+                        if not physical.collidepoint(center):
+                            self.assertFalse(art.colliderect(pg.Rect(center, (1, 1)).inflate(12, 12)))
+
+    def test_fixture_art_does_not_claim_space_from_a_legal_neighbor(self):
+        red, _, green, _ = ALL_LEVELS[4].modules
+        above, below = (0, 12, 3), (0, 12, 5)
+        self.assertIsNone(board.obstruction(green, below, (red,), (above,)))
+        separately = board.fixture_areas(((red, above),))
+        self.assertIn((red, above), separately)
+        crowded = board.fixture_areas(((red, above), (green, below)))
+        self.assertNotIn((red, above), crowded)
+        physical, *pads = board.footprint(red, above)
+        self.assertEqual(board.installed(((red, above), (green, below)))[red, above], (physical, *pads))
+
     def test_every_anchor_is_reachable_by_pointer(self):
         """Check both edges and every terminal row for all trainer and sandbox packages."""
         modules = {part for level in ALL_LEVELS for part in level.modules} | set(

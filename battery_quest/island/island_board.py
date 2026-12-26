@@ -40,6 +40,7 @@ from battery_quest.island.island_parts import (
     icon,
     icon_state,
     mounted_control,
+    mounted_fixture,
     ordered_lamps,
     pixel_part,
     symbol,
@@ -332,7 +333,13 @@ def body(g, i):
 def mounted_area(g, i, *, show_strips=False, pin=None):
     """Include all labeled pads, including separate supply and enable contacts."""
     area = body(g, i)
-    contacts = [g.pins[p] for p in g.level.modules[i].terminals]
+    module = g.level.modules[i]
+    if module.fixture:
+        anchor = bay(g.slots[i])
+        parts = page_parts(g.level.modules, g.slots, anchor[0])
+        if art := fixture_areas(parts).get((module, anchor)):
+            area.union_ip(art)
+    contacts = [g.pins[p] for p in module.terminals]
     for h in contacts:
         area.union_ip(pg.Rect(point(h), (1, 1)).inflate(30, 30))
     # While carrying a jumper or probe, keep the far end of a five-hole strip in view.
@@ -470,6 +477,32 @@ def installed(parts):
     return result
 
 
+@lru_cache(maxsize=128)
+def fixture_areas(parts):
+    """Grow roomy fixtures towards the trench without changing their footprints."""
+    occupied = installed(parts)
+    enlarged = {}
+    for (module, anchor), (case, *pads) in occupied.items():
+        row = anchor[2]
+        if not module.fixture or not 3 <= row <= 6:
+            continue
+        # The two original pin rows stay clear. A width under 75 pixels also
+        # keeps the adjacent square sockets exposed at the 25-pixel pitch.
+        art = pg.Rect(0, 0, 69, 46)
+        art.centerx = case.centerx
+        if row < 5:
+            art.top = case.top
+        else:
+            art.bottom = case.bottom
+        if not BOARD.contains(art) or art.collidelist(pads) >= 0:
+            continue
+        if any(art.collidelist(areas) >= 0 for part, areas in occupied.items() if part != (module, anchor)):
+            continue
+        if not any(art.colliderect(other) for other in enlarged.values()):
+            enlarged[module, anchor] = art
+    return enlarged
+
+
 def badge_areas(g):
     """Reserve the visible board numbers for both pointing guides and meter handles."""
     for (a, b), path in wire_paths(g.level.modules, g.slots, g.page, g.wires).items():
@@ -491,8 +524,10 @@ def guide_clearance(g):
         area.size = pg.Vector2(g.view.screen(rect.bottomright)) - area.topleft
         return area
 
-    occupied = installed(page_parts(g.level.modules, g.slots, g.page))
-    areas = [project(rect) for part in (*occupied.values(), RAIL_PADS.values(), badge_areas(g))
+    parts = page_parts(g.level.modules, g.slots, g.page)
+    occupied = installed(parts)
+    groups = (*occupied.values(), fixture_areas(parts).values(), RAIL_PADS.values(), badge_areas(g))
+    areas = [project(rect) for part in groups
              for rect in part if rect.colliderect(g.view.crop)]
     traces = []
     if g.tips:
@@ -1133,10 +1168,18 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
                 pg.draw.circle(screen, "#c83a49" if node == rejected else "#159a84", pt, 9, 3)
             if strip(h) in targets:
                 pg.draw.circle(screen, "#e39315", pt, 10, 3)
-    # Flames and embers may extend into the next row. Keep them behind every
-    # jumper and case regardless of which part the player placed first.
+    # Decorative overhangs sit behind jumpers and other cases. The original
+    # fixture footprint will be drawn over wires in the regular part pass.
+    expanded = fixture_areas(page_parts(g.level.modules, g.slots, page))
+    fixture_faces = {}
     for i, (m, slot) in enumerate(zip(g.level.modules, g.slots)):
-        if on_page(slot, page) and m.led and not m.fixture and g.is_lit(m.pins[0]):
+        if not on_page(slot, page) or not m.led:
+            continue
+        if art := expanded.get((m, bay(slot))):
+            image = mounted_fixture(m, icon_state(g, m), art.size)
+            screen.blit(image, art)
+            fixture_faces[i] = art, image
+        elif not m.fixture and g.is_lit(m.pins[0]):
             x, y = body(g, i).center
             draw_led_flame(screen, (x, y - 4), m.profile.art, None if c.reduced_motion else g.now)
     if g.mode == "flow":
@@ -1172,12 +1215,14 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             continue
         m = g.level.modules[i]
         rect = body(g, i)
+        fixture = fixture_faces.get(i)
         x, y = rect.center
         vertical = is_vertical(slot)
         if g.mode == "flow":
             flow_rows.update(dict.fromkeys(m.terminals, (x, y, bool(m.ohms), vertical)))
         if g.mode == "play" and (i in (g.moving, hovered_part, lamp) or i in hovered_copies):
-            pg.draw.rect(screen, "#e99413", rect.inflate(1, 7), 2, border_radius=5)
+            highlight = fixture[0] if fixture else rect
+            pg.draw.rect(screen, "#e99413", highlight.inflate(1, 7), 2, border_radius=5)
         contacts = [point(g.pins[p]) for p in m.terminals]
         if m.is_chip:
             face = None
@@ -1219,6 +1264,9 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             pg.draw.lines(screen, "#c4d3d8", False, link, 2)
         if m.label == "Meter":
             meters.append(rect)
+        elif fixture:
+            art, image = fixture
+            screen.blit(image, rect.topleft, rect.move(-art.x, -art.y))
         else:
             control = mounted_control(g, i) if g.mode == "play" else None
             image = control or icon(g, m, 2, vertical=vertical)
