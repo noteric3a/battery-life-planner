@@ -949,11 +949,16 @@ def memory_demo(c, demo, phase, age):
     """The next bit can change freely. The stored bit alone drives the lamp."""
     tick_age = age if demo.clocked else None
     c.button(practice_button(demo.buttons, "Tick"), "Tick  [T]", demo.tick, GOLD, INK, picture="scope")
+    capture = tick_age is not None and 0 <= tick_age < CLOCK_CAPTURE
+    if demo.index == 44:
+        counter_demo(c, demo, phase, capture, tick_age)
+        echo_transfer(c, demo, tick_age)
+        return
+
     clock_wave(c.screen, (750, 506, 106, 24), tick_age)
     center(c, "1", (733, 505), 15, YELLOW)
     center(c, "0", (733, 531), 15, MUTED)
     center(c, "Clock  ·  rising edge", (793, 555), 15, MINT)
-    capture = tick_age is not None and 0 <= tick_age < CLOCK_CAPTURE
     if demo.index in AURORA:
         if demo.index == 49:
             orbit_preview(c, demo, tick_age)
@@ -988,6 +993,37 @@ def memory_demo(c, demo, phase, age):
         counter_demo(c, demo, phase, capture, tick_age)
         return
     single_register(c, demo, phase, tick_age)
+
+
+def echo_transfer(c, demo, tick_age):
+    """Follow the earlier Q0 across the clock edge, separate from the new D1."""
+    sampled = demo.clocked
+    q0 = int(demo.before_tick[-1]) if sampled else demo.bits["Q0"]
+    q1 = demo.bits["Q1"]
+    d1 = demo.result["D1"]
+    c.box((746, 500, 384, 73), SEA, EDGE)
+    for x, label, bit in (
+        (811, "Q0 before" if sampled else "Q0 now", q0),
+        (1065, "Q1 saved" if sampled else "Q1 holds", q1),
+    ):
+        c.box((x - 55, 505, 110, 48), DEEP, TRACE[bit])
+        center(c, label, (x, 516), 17, WHITE)
+        center(c, bit, (x, 539), 20, TRACE[bit], True)
+
+    center(c, "Rising edge" if sampled else "Waiting for Tick", (938, 515), 16, MINT if sampled else FOAM)
+    clock_wave(c.screen, (902, 527, 72, 12), tick_age)
+    trace = ((867, 545), (1009, 545))
+    if sampled:
+        pg.draw.line(c.screen, TRACE[q0], *trace, 3)
+        pg.draw.polygon(c.screen, TRACE[q0], ((1009, 545), (1002, 540), (1002, 550)))
+        if tick_age is not None and .10 <= tick_age < CLOCK_CAPTURE:
+            moving_bit(c.screen, trace, q0, (tick_age - .10) / (CLOCK_CAPTURE - .10), size=5)
+        message = f"D1 now = {d1} for the next Tick."
+    else:
+        pg.draw.line(c.screen, LOW_TRACE, trace[0], (996, 545), 3)
+        pg.draw.line(c.screen, LOW_TRACE, (998, 541), (998, 549), 2)
+        message = f"D1 ready = {d1}. Q1 waits for Tick."
+    center(c, message, (938, 563), 16, FOAM)
 
 
 def single_register(c, demo, phase, tick_age):
