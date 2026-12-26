@@ -1,19 +1,20 @@
 """Program two sampled bits to take a ferry around four distinct stops."""
 
 from functools import partial
-from math import pi, sin
 
 import pygame as pg
 
+from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import ferry_harbor
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from battery_quest.island.island_pulse import clock_wave
 
 
-DRAFT = tuple(tuple(pg.Rect(x, 233 + 60 * row, 82, 46) for x in (211, 308)) for row in range(4))
-LOAD = pg.Rect(109, 496, 412, 51)
-TICK = pg.Rect(909, 479, 260, 49)
-PORTS = ((640, 266), (1098, 266), (640, 361), (1098, 361))
-ARRIVAL = .46
+DRAFT = tuple(tuple(pg.Rect(x, 228 + 67 * row, 103, 55) for x in (221, 336)) for row in range(4))
+LOAD = pg.Rect(100, 498, 495, 59)
+TICK = pg.Rect(966, 498, 221, 59)
+TRIP = tuple(pg.Rect(621 + 116 * index, 413, 102, 74) for index in range(5))
 
 
 def word(value):
@@ -86,166 +87,155 @@ class Counter:
         yield TICK, pg.K_t, self.tick
 
     def advice(self):
+        if self.closed and self.dirty and self.action == "tick":
+            return "cheer", (
+                "The chip's route brought us home! Your draft is still separate.",
+                "We visited four stops on the loaded plan. Tick always reads the chip.",
+                "Compare your new draft in Test run. Your real trip stays here.",
+            )
         if self.closed and not self.dirty:
             return "cheer", (
-                "You visited all four stops and came back! Every clock edge sampled both bits together.",
-                "Another order can make a different loop through the same four stops.",
-                "The highlighted row is your current stop. Tick reads both bits in that row at once.",
+                "Four different stops and back home! Both digits were read together on every Tick.",
+                "There are six ways around the bay. Can you find another?",
+                "Try a different draft in Test run. Your badge stays safe.",
             )
         if self.dirty:
+            row = self.edit_pad[0] if self.action == "edit" else self.q
+            changed = self.draft[row] != self.active[row]
+            clue = (f"Row {word(row)} has a new plan. The chip still says {word(self.active[row])}."
+                    if changed else "Some rows still differ. Look for the crossed equals signs.")
+            if self.action == "tick":
+                old, new = self.last_tick
+                clue = (f"We stayed at {word(old)}. Tick read {word(old)} from the chip, even with a new draft."
+                        if old == new else
+                        f"Tick read {word(new)} from row {word(old)} on the chip. Your draft is still separate.")
             return "think", (
-                "Your draft has changed. What will the ferry do before you load it?",
-                "Load puts the draft on the chip. Saved Q only changes on Tick.",
-                "Read the highlighted row. Its two loaded bits pick the next stop together.",
+                clue,
+                "Try Test run. Compare the route on the chip with your draft, one Tick at a time.",
+                "Load copies every row to the chip. The ferry stays here until you Tick.",
             )
         if self.repeated:
             old, new = self.route[-2:]
             cause = (f"The ferry returned to {word(new)} instead of its start at {word(self.route[0])}."
-                     if len(self.route) == 5 else f"The ferry repeated {word(new)} before visiting all four stops.")
+                     if len(self.route) == 5 else f"The ferry repeated {word(new)} too soon. Which row sent it there?")
             return "oops", (
-                cause + " Which row sent it there?",
-                f"Tick used the loaded row for {word(old)}. Read both bits before changing the draft.",
-                "Trace where each stop sends the ferry. Can you find an unvisited stop or a shorter loop?",
+                cause,
+                f"We set off from {word(old)}. Follow that row across to the chip.",
+                "Check that row in your draft. Could a different turn keep the loop going?"
+                if len(self.route) < 5 else "Compare the first and last stops. Which turn should bring us home?",
             )
         if len(self.route) == 4:
             return "think", (
-                "All four stops are marked. Will the next Tick bring the ferry back to where it started?",
-                "The Return card shows the start. Compare it with the two bits at Next D.",
-                "A loop needs to close at its first stop. Check which loaded row will decide the return.",
+                "Four stops! Will the next Tick bring the ferry home?",
+                "Compare Next with the first stop on your trip.",
+                "Both digits on the chip come from the row where you are now.",
+            )
+        if self.action == "load":
+            return "think", (
+                f"Loaded! Start a fresh trip from {word(self.q)}." if self.changed_rows else
+                "The chip already has this plan. Your trip continues.",
+                "Follow the bright row to the right. Where will the next Tick take us?",
+                "On the clock's upward step, the ferry takes both digits together.",
+            )
+        if self.action == "tick":
+            old, new = self.last_tick
+            return "think", (
+                f"Row {word(old)} brought us to {word(new)}. Which row will we read now?",
+                "Here is the saved pair, Q. Next is the pair ready at the inputs, D.",
+                "A stop can lead to only one place. Watch for a short loop.",
             )
         return "think", (
-            "Each row is a stop. Pick its next stop with the two draft bits. Load, then Tick to move.",
-            "Draft is your plan. On chip shows what the highlighted row will actually do on Tick.",
-            "Visit new stops on the first three ticks. The fourth tick should return to your starting stop.",
+            "Each row is a stop. Change the big draft digits to plan where it leads.",
+            "Tap a digit or use keys 1 to 8. Load copies your plan to the chip.",
+            "Tick follows the plan on the chip. Can you get home on the fourth Tick?",
         )
 
     def draw(self, c, age, bind=lambda action: action):
+        if c.reduced_motion:
+            age = None
         actions = {tuple(rect): bind(action) for rect, _, action in self.controls()}
         c.box((75, 166, 1130, 412), "#0e464b", MINT)
         c.box((79, 170, 1122, 404), "#0e464b", "#26706d")
-        for x in (88, 1192):
-            for y in (180, 564):
-                c.box((x - 5, y - 5, 10, 10), "#adbac7", DEEP)
-                c.box((x - 3, y - 1, 6, 2), SEA)
         self.draw_table(c, age, actions)
-        self.draw_route(c, age, actions)
+        ferry_harbor.draw(c, self, age, tuple(dict.fromkeys(self.route)))
+        self.draw_trip(c, age)
+        _button(c, TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
 
     def draw_table(self, c, age, actions):
-        c.box((94, 187, 442, 373), DEEP, EDGE)
-        c.box((100, 193, 430, 31), SEA)
-        for x, label in ((151, "Stop Q"), (252, "Draft D1"), (349, "Draft D0"), (465, "On chip")):
-            center(c, label, (x, 208), 18, FOAM)
+        c.box((90, 180, 515, 386), DEEP, EDGE)
+        c.box((98, 186, 499, 36), SEA)
+        for x, label, ink in ((154, "From", WHITE), (330, "Draft", SUN), (538, "On chip", MINT)):
+            center(c, label, (x, 204), 24, ink)
         for row, buttons in enumerate(DRAFT):
             y = buttons[0].centery
-            selected = row == self.q
-            c.box((103, y - 27, 424, 54), "#23525c" if selected else "#142d43", MINT if selected else EDGE)
-            c.box((112, y - 19, 78, 38), SEA if selected else DEEP, MINT if selected else EDGE)
-            center(c, word(row), (151, y), 22, WHITE, True)
-            if selected:
-                pg.draw.polygon(c.screen, MINT, ((115, y - 6), (115, y + 6), (123, y)))
+            here = self.q == row
+            c.box((98, y - 30, 499, 61), "#205262" if here else "#142d43", MINT if here else EDGE)
+            if here:
+                pg.draw.polygon(c.screen, MINT, [(106, y - 10), (106, y + 10), (119, y)])
+            center(c, word(row), (157, y + 1), 27, WHITE, True)
             for column, rect in enumerate(buttons):
                 bit = self.draft[row] >> (1 - column) & 1
-                c.button(rect, f"[{row * 2 + column + 1}]  {bit}", actions[tuple(rect)],
-                         GOLD if bit else TILE, INK if bit else WHITE)
-                if self.edit_pad == (row, column) and self.action == "edit" and age is not None and age < .26:
-                    pg.draw.rect(c.screen, WHITE, rect.inflate(4, 4), 2)
-            c.box((413, y - 19, 104, 38), DEEP, MINT if selected else EDGE)
-            center(c, word(self.active[row]), (465, y), 22, MINT if selected else FOAM, True)
-            if self.action == "load" and row in self.changed_rows and age is not None and age < .38:
-                x = 392 + round(113 * age / .38)
-                c.box((x, y + 20, 9, 3), MINT)
-        caption = "Load draft  [L]" if self.dirty else "Loaded  [L]"
-        c.button(LOAD, caption, actions[tuple(LOAD)], GOLD if self.dirty else TILE, INK if self.dirty else WHITE)
-
-    def draw_route(self, c, age, actions):
-        c.box((549, 187, 638, 373), DEEP, EDGE)
-        c.box((555, 193, 626, 31), SEA)
-        visited = tuple(dict.fromkeys(self.route))
-        c.text("Ferry route", 570, 199, 18, WHITE)
-        center(c, f"{len(visited)} / 4 stops", (1100, 208), 18, MINT if len(visited) == 4 else FOAM)
-        self.draw_harbor(c, age, visited)
-        for index in range(5):
-            rect = pg.Rect(566 + 122 * index, 427, 116, 41)
-            if index < 4:
-                seen = index < len(visited)
-                label = word(visited[index]) if seen else "· ·"
-                ink = MINT if seen else FOAM
-            elif self.closed:
-                label, ink = f"Loop {word(self.q)}", MINT
-            elif self.repeated:
-                label, ink = f"Again {word(self.q)}", SUN
-            else:
-                label, ink = f"Return {word(self.route[0])}", FOAM
-            c.box(rect, SEA if ink == MINT else DEEP, ink if ink != FOAM else EDGE)
-            center(c, label, rect.center, 18, ink)
-        c.box((566, 475, 321, 55), "#142d43", EDGE)
-        for x, label, value, ink in ((636, "Saved Q", self.q, MINT), (810, "Next D", self.sampled, GOLD)):
-            center(c, label, (x, 487), 16, FOAM)
-            center(c, word(value), (x, 510), 23, ink, True)
-        pg.draw.lines(c.screen, FOAM, False, ((713, 506), (726, 506), (726, 496), (738, 496)), 2)
-        c.button(TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
-        center(c, self.status(), (870, 544), 16, SUN if self.repeated and not self.closed else FOAM)
-
-    def status(self):
-        if self.closed:
-            return f"Route closed at {word(self.q)}. All four stops visited."
-        if self.action == "load":
-            return "Loaded both bits. Saved Q stayed put." if self.changed_rows else "The chip already has this draft."
+                _bit_button(c, rect, 2 * row + column + 1, bit, actions[tuple(rect)])
+                if self.action == "edit" and self.edit_pad == (row, column) and age is not None and age < .26:
+                    pg.draw.rect(c.screen, WHITE, rect.inflate(2, 2), 2)
+            same = self.draft[row] == self.active[row]
+            for dy in (-6, 3):
+                c.box((451, y + dy, 24, 4), FOAM if same else SUN)
+            if not same:
+                pg.draw.line(c.screen, SUN, (454, y + 12), (472, y - 13), 4)
+            c.box((485, y - 22, 105, 45), DEEP, MINT if here else EDGE)
+            center(c, word(self.active[row]), (538, y + 1), 27, MINT if here else FOAM, True)
+            if self.action == "load" and row in self.changed_rows and age is not None and age < .42:
+                x = 409 + round(162 * age / .42)
+                c.box((x, y + 24, 14, 3), MINT)
         if self.dirty:
-            return "Draft changed. Next D still comes from the chip."
-        if self.action == "tick":
-            old, new = self.last_tick
-            if self.repeated:
-                return f"Tick read {word(old)} and saved {word(new)}. That stop was already visited."
-            return f"Tick read both bits of row {word(old)}. Saved Q is now {word(new)}."
-        return "Tick samples both bits in the highlighted row."
+            _button(c, LOAD, "Load draft onto chip  [L]", actions[tuple(LOAD)], GOLD, INK)
+        else:
+            _button(c, LOAD, "Draft loaded  [L]", actions[tuple(LOAD)], TILE, WHITE)
 
-    def draw_harbor(self, c, age, visited):
-        c.box((566, 229, 604, 190), "#123e57", EDGE)
-        for row in range(6):
-            for x in range(584 + 17 * (row % 2), 1146, 51):
-                c.box((x, 247 + 27 * row, 21, 2), "#245571")
-                c.box((x + 8, 244 + 27 * row, 15, 2), "#245571")
-        now_x, now_y = PORTS[self.q]
-        ferry = (now_x, now_y + 28)
-        if self.action == "tick" and self.last_tick is not None:
-            old, new = self.last_tick
-            old_x, old_y = PORTS[old]
-            start, end = (old_x, old_y + 28), ferry
-            if old != new:
-                pg.draw.line(c.screen, "#5a9cae", start, end, 2)
-            if age is not None and age < ARRIVAL:
-                phase = max(0, age / ARRIVAL)
-                blend = phase * phase * (3 - 2 * phase)
-                ferry = (round(start[0] + (end[0] - start[0]) * blend),
-                         round(start[1] + (end[1] - start[1]) * blend - 8 * sin(pi * phase)))
-        for index, (x, y) in enumerate(PORTS):
-            port(c, x, y, index, index in visited, index == self.q)
-        draw_ferry(c, *ferry)
-
-
-def port(c, x, y, index, visited, current):
-    """Keep each dock marked by its state and a visible visit check."""
-    c.box((x - 44, y - 20, 88, 40), "#201e33")
-    c.box((x - 41, y - 17, 82, 34), "#ab704f", GOLD if current else "#d29a66")
-    for offset in (-12, -6, 10):
-        c.box((x - 39, y + offset, 78, 2), "#774b47")
-    c.box((x - 28, y - 13, 56, 28), DEEP, GOLD if current else EDGE)
-    center(c, word(index), (x, y + 1), 18, GOLD if current else WHITE, True)
-    if visited:
-        c.box((x + 26, y - 22, 22, 20), DEEP, MINT)
-        pg.draw.lines(c.screen, MINT, False, ((x + 31, y - 12), (x + 35, y - 8), (x + 42, y - 16)), 2)
+    def draw_trip(self, c, age):
+        for index, rect in enumerate(TRIP):
+            x = rect.centerx
+            present = index < len(self.route)
+            last = index == len(self.route) - 1
+            early = last and self.repeated and not self.closed
+            color = SUN if early else MINT if present else FOAM
+            label = ("Start", "1", "2", "3", "4")[index]
+            if early:
+                label = "Again"
+            elif self.closed and last:
+                label = "Home"
+            c.box(rect, SEA if present else DEEP, color if last else EDGE)
+            center(c, label, (x, 431), 21, color)
+            if present:
+                center(c, word(self.route[index]), (x, 465), 24, color, True)
+            else:
+                c.box((x - 12, 463, 24, 4), EDGE)
+            if index < 4:
+                pg.draw.polygon(c.screen, FOAM, [(x + 54, 443), (x + 54, 457), (x + 63, 450)])
+        c.box((620, 498, 333, 59), DEEP, EDGE)
+        for x, label, value, color in ((689, "Here", self.q, WHITE), (880, "Next", self.sampled, MINT)):
+            center(c, label, (x - 31, 527), 21, color)
+            center(c, word(value), (x + 31, 528), 25, color, True)
+        clock_wave(c.screen, (759, 516, 51, 20), age if self.action == "tick" else None)
 
 
-def draw_ferry(c, x, y):
-    """Draw a small, stepped hull over its wake in the harbor."""
-    c.box((x - 28, y + 12, 57, 2), "#69b0c4")
-    c.box((x - 19, y + 16, 39, 2), "#3f809a")
-    c.box((x - 23, y - 1, 47, 9), DEEP)
-    c.box((x - 19, y + 8, 39, 4), DEEP)
-    c.box((x - 21, y, 43, 4), "#ffcc77")
-    c.box((x - 17, y + 4, 35, 5), "#d37849")
-    c.box((x - 13, y - 10, 27, 10), "#fff0bc", DEEP)
-    c.box((x - 8, y - 8, 6, 5), "#407988")
-    c.box((x + 3, y - 8, 6, 5), "#407988")
-    c.box((x - 7, y - 14, 12, 4), "#ee8f61")
+def _face(c, rect, action, fill):
+    c.button(rect, "", action, fill)
+    pressed = c.press_point and rect.collidepoint(c.press_point)
+    age = c.press_age if pressed and not c.reduced_motion else None
+    return rect.centery - 1 + board_buttons.face_depth(age)
+
+
+def _button(c, rect, text, action, fill, ink):
+    y = _face(c, rect, action, fill)
+    center(c, text, (rect.centerx, y), 25, ink)
+
+
+def _bit_button(c, rect, key, bit, action):
+    """Separate the small shortcut tile from the digit the player changes."""
+    y = _face(c, rect, action, GOLD if bit else TILE)
+    c.box((rect.x + 10, y - 14, 29, 31), DEEP)
+    c.box((rect.x + 10, y - 15, 29, 28), SEA, FOAM)
+    center(c, key, (rect.x + 24, y - 1), 20, WHITE)
+    center(c, bit, (rect.x + 70, y + 1), 30, INK if bit else WHITE, True)

@@ -37,6 +37,8 @@ TITLES = ("1   Before Tick", "2   Clock rises", "3   After Tick")
 class SwapReplay:
     """Keep the frozen receipt separate from every live station control."""
 
+    scene = "fpga.swap-replay"
+
     def __init__(self, game, capture: Capture, close):
         self.game = game
         self.capture = capture
