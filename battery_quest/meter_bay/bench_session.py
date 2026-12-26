@@ -598,6 +598,8 @@ class Experiment:
         if self.mode == "Ω" and round(reading.value, 2) >= 1000:
             label = f"{reading.value / 1000:.2f} kΩ"
         if self.mode == "Scope":
+            if not reading.amplitude or not reading.frequency:
+                return f"{reading.value:.2f} V DC"
             label = f"{reading.amplitude * 2:.2f} Vpp  ·  {reading.frequency:g} Hz"
         return label
 

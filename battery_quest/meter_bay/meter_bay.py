@@ -633,8 +633,14 @@ class MeterBay:
             press(REFERENCE, self.toggle_reference)
             return
         if shown.mode == "Scope" and key in (pg.K_m, pg.K_UP, pg.K_DOWN):
+            reading = shown.read()
+            if (key != pg.K_m and reading and not reading.error and not reading.amplitude
+                    and not shown.move_pending()):
+                # A flat trace has no peaks. Keep the probe or Resume correction visible.
+                shown.message = shown.guidance(reading) or "The voltage is steady. There are no peaks."
+                return
             if self.held_scope:
-                marks = scope_marks(shown.read(), shown.scale)
+                marks = scope_marks(reading, shown.scale)
                 if key == pg.K_m:
                     press(mark_button(marks), self.mark_time)
                 elif marks:
@@ -643,7 +649,6 @@ class MeterBay:
                 else:
                     shown.message = NO_PEAKS
             elif not s.move_pending():
-                reading = s.read()
                 if reading and not reading.error:
                     s.message = HOLD_FOR_MARKS
                 else:
