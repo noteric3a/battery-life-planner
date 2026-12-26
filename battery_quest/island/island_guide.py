@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island import crew_vote, led_lab, nano_lab, route_guide, series_lesson
+from battery_quest.island import channel_guide, crew_vote, led_lab, nano_lab, route_guide, series_lesson
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -384,6 +384,7 @@ class Example:
         self.level = level
         self.counting = CountingGuide() if index == CARGO_COUNT else None
         self.vote = crew_vote.VoteGuide() if index == crew_vote.VOTE else None
+        self.channel_gates = False
         self.controls = lesson_zoom.GUIDE
         self.exercises = GATE_STEPS.get(index, ())
         self.first_exercise = int(index in (7, 8, BOOT_CAMP, 38))
@@ -604,6 +605,8 @@ class Example:
                         if self.bits["A"] else "The boat gets 1. The dock gets 0, the same as A. Choose Next.")
         if self.index == 14:
             return route_guide.prompt(self)
+        if self.index == 36 and not self.channel_gates:
+            return channel_guide.prompt(self)
         if self.index in DUAL_LAMPS:
             if not self.powered:
                 direct = "A still drives L1." if self.index == 35 else "L1 still gets A and B."
@@ -614,7 +617,7 @@ class Example:
                         return "Green L1 gets 1. The enabled NOT stays green and sends 0 to red L0. Try E."
                     return "A sends 0 to L1. NOT flips it to 1 for L0. Press 1 to trade places again."
                 if not self.bits["A"]:
-                    return "B picks a dock, but the call is off. Press 1 to send a call along both paths."
+                    return "B picks a dock, but A is off. Press 1 to send a call to the chosen dock."
                 if self.bits["B"]:
                     return "B sends the call to L1. NOT blocks L0 with a 0. Press E to open only the lower path."
                 return "The call reaches both gates. B is low, so NOT gives only the lower AND permission."
@@ -729,6 +732,10 @@ class Example:
             return "Enable second NOT"
         if self.index == 14:
             return self.next_input[1] if self.next_input else f"C picks {route_guide.selected(self)}"
+        if self.index == 36 and not self.channel_gates:
+            if not self.powered:
+                return "L0 has no signal"
+            return self.next_input[1] if self.next_input else f"B picks L{self.bits['B']}"
         if self.index in (*INVERTER_PAIRS, *DUAL_LAMPS, 12):
             if not self.powered:
                 return "Enable NOT"
@@ -876,6 +883,8 @@ def lesson_key(game, key, index, repeat):
             pier_practice.key(c, demo, key, index, repeat)
     elif repeat:
         return
+    elif key == pg.K_g and n == 36:
+        channel_guide.toggle_view(c, demo)
     elif key == pg.K_d and demo.bits:
         c.press(nav.sheet.center)
         game.datasheet()
@@ -892,6 +901,8 @@ def lesson_key(game, key, index, repeat):
         c.press(lesson_zoom.point(demo, PROGRAM_BUTTONS[following].center))
         demo.set_program(MCU_PROGRAMS[following])
     elif key == pg.K_e and n in ENABLE_CONTROLS:
+        if n == 36 and not demo.channel_gates:
+            channel_guide.toggle_view(c, demo)
         c.press(lesson_zoom.point(demo, ENABLE_CONTROLS[n].center))
         demo.toggle_power()
     elif key == pg.K_j and n in (26, 29):
@@ -908,6 +919,8 @@ def lesson_key(game, key, index, repeat):
             control = PRACTICE_KEYS[index]
         elif n == 14:
             control = route_guide.CONTROLS[pin]
+        elif n == 36 and not demo.channel_gates:
+            control = channel_guide.CONTROLS[pin]
         elif n in (7, 26):
             control = NOT_INPUT if n == 7 else SIGNAL_LATCH
         else:
@@ -1038,7 +1051,7 @@ def guide_intro(game):
         cargo_guide(c, demo.counting)
     elif demo.counting:
         adder_guide(c, demo)
-    elif n == 14:
+    elif n in (14, 36):
         route_guide.draw(c, demo)
     elif demo.vote:
         crew_vote.vote_guide(c, demo)
@@ -1057,6 +1070,11 @@ def experiment(game):
     if n == 14:
         route_guide.circuit(c, demo)
         return
+    if n == 36:
+        channel_guide.view_button(c, demo)
+        if not demo.channel_gates:
+            channel_guide.circuit(c, demo, elapsed)
+            return
     if demo.bits:
         age = elapsed if not c.reduced_motion else None
         if demo.table_practice:
@@ -1107,7 +1125,7 @@ def draw_lesson(game):
             c.button(nav.back, "< Back", game.review_counting, picture="back")
         c.button(nav.next, counting.next_label, game.advance_counting, MINT, INK)
         return
-    free_play = n == 14 or "Q0" in demo.bits or demo.counting or demo.vote
+    free_play = n in (14, 36) or "Q0" in demo.bits or demo.counting or demo.vote
     total = demo.last_step if free_play else demo.last_step + 1
     progress = "Free play" if demo.step >= total else f"Step {demo.step + 1} of {total}"
     lesson_dialogue(c, demo.next_setting() or "Try it", demo.coach(topic(n)[2]), progress, demo.step, total,
@@ -1118,7 +1136,7 @@ def draw_lesson(game):
         experiment(game)
     if large and demo.counting:
         adder_guide(c, demo, large=True)
-    elif large and n == 14:
+    elif large and n in (14, 36):
         route_guide.draw(c, demo, large=True)
     elif large and demo.vote:
         crew_vote.vote_guide(c, demo, large=True)

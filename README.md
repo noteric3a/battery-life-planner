@@ -372,7 +372,9 @@ Use the practice keys at the bottom of the sheet. **1** and **2** change the sel
 
 When current passes through a resistor, an orange zigzag follows it and a few pixels of heat rise from the part. The resistor converts electrical energy to heat. The same current enters and leaves it. The glow illustrates this process without measuring temperature.
 
-**Follow both lamps.** In **Two beacons**, send A to green L1 and follow the second path through NOT to red L0. A dot joins paths. A gap at a crossing keeps them separate. Press **E** in the lesson to open EN. L0 changes to **?** while L1 still follows A. In **Split channel**, turn on A and press **2** to switch docks. With both inputs high, try **E** again. The upper AND can still carry the call to L1.
+**Follow both lamps.** In **Two beacons**, send A to green L1 and follow the second path through NOT to red L0. A dot joins paths. A gap at a crossing keeps them separate. Press **E** in the lesson to open EN. L0 changes to **?** while L1 still follows A.
+
+**One call, two lamps.** In **Split channel**, press **1** to send a call with A. Press **2** to change which lamp B picks. Now switch A off. The gold path still shows the selected lamp, even with both lights off. Press **G** to see the gates with the same switches. Try **E** to open EN. L0 now reads **?** while L1 can still receive a call.
 
 **Count crates.** In **Cargo count**, click a card or use the **Left** and **Right** arrows to flip the twos and ones bits. Press **Enter** to check. In the adder, **1** and **2** change inputs A and B. One crate lights L0 via XOR. A pair lights L1 via AND and clears L0. Read L1 first, so two crates show as `10`.
 
@@ -382,7 +384,7 @@ On the full-size board in **Cargo count**, try **Select L1 wire** and then **Mov
 
 **Try every pair.** In **Crew vote**, use **1**, **2** and **3** in the lesson to raise the birds’ wings. Any two votes pass. Compare the birds with the ballot on your board. If one vote lights it, check the four output readings. Click the reading for a bypassed gate to find that exact chip, even when two gates share one library card.
 
-**Switch routes.** Turn on A alone in **Choose a route**. With C off, the upper sign follows A. Press **3** and the lower sign follows B. Turn both inputs on and switch C again. L stays high while the lit arrow changes direction. In the lesson, try **E** to disconnect EN and watch the missing bit reach OR.
+**Two inputs, one lamp.** In **Choose a route**, the selector C picks which input the lamp copies. Turn on A alone. With C off, the lamp follows A. Press **3** and it follows B. Turn both inputs on and switch C again. The lamp stays on while the gold path changes.
 
 **Watch the clock.** In the Memory Stage lessons, use **1** for A and **2** for B. Try changing D and watch Q hold its value. Click **Tick** or press **T** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Both flip-flops in a two-bit circuit copy D into Q at the same instant. If you go a step too far, **R** retries the current practice step. **Backspace** returns to the previous one. Your actual build stays put.
 
