@@ -45,7 +45,7 @@ def scene_key(app):
         return "reference", mode
     if mode == "sandbox" and game.sandbox.mode in REFERENCES:
         return "reference", game.sandbox.mode
-    if mode == "map":
+    if mode in ("map", "fpga"):
         return (mode,)
     if mode == "bay":
         if not game.bay.pending_dialogue:
@@ -235,6 +235,7 @@ class SceneTransition:
             self.outgoing = self.area = None
         elif finished_homecoming or (self.scene is not None and scene != self.scene):
             screens = scene[0], self.scene[0] if self.scene else None
+            fpga_practice = "fpga" in screens
             if "presets" in screens:
                 self.outgoing = self.area = None
             elif "reference" in screens:
@@ -244,7 +245,8 @@ class SceneTransition:
                     and app.campaign.mode == "play" and app.campaign.start is not None
                 )
                 returning_to_drawbridge = self.scene == ("reference", "schematic") and scene == ("play", 3)
-                if returning_to_wire or returning_to_drawbridge or ("reference", "pin map") in (self.scene, scene):
+                if (returning_to_wire or returning_to_drawbridge or fpga_practice
+                        or ("reference", "pin map") in (self.scene, scene)):
                     # Keep the live contacts and controls visible through the turn.
                     self.outgoing.fill("#102a40")
                     self.outgoing.set_alpha(64)
@@ -258,7 +260,7 @@ class SceneTransition:
                     and (scene[2], self.scene[2]) in (("bench", "guide"), ("guide", "bench"), ("bench", "question"))
                 )
                 opening_bay_question = scene[0] == "bay" and scene[2] == "question"
-                if finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question or screens in (
+                if finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question or fpga_practice or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),

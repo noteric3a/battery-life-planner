@@ -17,6 +17,7 @@ from battery_quest.island.island_pulse import clock_wave
 KINDS = ("D", "T", "JK")
 TARGET = (1, 1, 0, 1)
 OPEN = pg.Rect(805, 43, 195, 39)
+FPGA = pg.Rect(767, 62, 196, 46)
 BACK = pg.Rect(981, 62, 194, 46)
 TICK = pg.Rect(135, 411, 214, 52)
 RESTART = pg.Rect(984, 426, 167, 39)
@@ -100,6 +101,10 @@ class ClockLab:
         yield BACK, pg.K_ESCAPE, game.back
 
     def key(self, game, code):
+        if code == pg.K_f:
+            game.c.press(FPGA.center)
+            game.open_deck()
+            return
         code = {pg.K_KP1: pg.K_1, pg.K_KP2: pg.K_2}.get(code, code)
         for rect, key, action in self.controls(game):
             if code == key:
@@ -112,7 +117,8 @@ class ClockLab:
         c.board_buttons = True
         c.box((75, 34, 1130, 716), DEEP, EDGE)
         c.text("Clock lab", 111, 70, 26, SUN, True)
-        c.text("Flip-flops   /   Left and Right to change chip", 426, 75, 20, FOAM)
+        c.text("Left / Right to select a chip", 426, 75, 20, FOAM)
+        c.game_button(FPGA, "FPGA practice [F]", game.open_deck, FOAM, INK, picture="play")
         age = None if c.reduced_motion or self.last_tick is None else game.time - self.last_tick
         c.box((111, 208, 1060, 278), SEA, EDGE)
         center(c, "Inputs", (242, 235), 21)

@@ -1,0 +1,192 @@
+"""Draw the Signal Deck PCB. Its animated traces follow the programmed bits."""
+
+from math import sin
+
+import pygame as pg
+
+from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from battery_quest.island.island_pulse import clock_wave
+
+
+PCB, TRACK, SILK = "#0e464b", "#26706d", "#bce4d7"
+DARK, METAL = "#071b2c", "#9dafbb"
+SWITCHES = tuple(pg.Rect(110, 242 + 111 * i, 188, 68) for i in range(2))
+EDITS = tuple(pg.Rect(496, 232 + 63 * i, 102, 45) for i in range(4))
+CHECK = pg.Rect(102, 502, 212, 50)
+LOAD = pg.Rect(441, 502, 261, 50)
+TICK = pg.Rect(939, 502, 218, 50)
+
+
+def board_base(c):
+    """Solder mask, copper tracks, mounting screws and chip leads."""
+    c.box((75, 166, 1130, 412), PCB, MINT)
+    c.box((78, 169, 1124, 406), PCB, TRACK)
+    for side, dx in ((88, 1), (1192, -1)):
+        for y in (180, 564):
+            for r, color in ((9, DARK), (6, METAL)):
+                c.box((side - r, y - r, r * 2, r * 2), color)
+            c.box((side - 4, y - 1, 8, 2), SEA)
+        for i in range(3):
+            x, y = side + dx * (4 + i * 6), 305 + 14 * i
+            pg.draw.lines(c.screen, TRACK, False, ((x, 215), (x, y), (x + 10 * dx, y + 10)), 2)
+            c.box((x + dx * 10 - 3, y + 7, 7, 7), TRACK, PCB)
+    for i in range(14):
+        for x in (353, 765):
+            y = 206 + i * 20
+            c.box((x, y, 21, 10), METAL, DARK)
+            c.box((x + 2, y + 2, 16, 2), WHITE)
+    c.box((366, 185, 405, 302), DARK, EDGE)
+    c.box((370, 189, 397, 294), DEEP, SEA)
+    c.box((378, 197, 6, 6), METAL)
+
+
+def trace(c, path, bit, age):
+    pg.draw.lines(c.screen, DARK, False, path, 9)
+    pg.draw.lines(c.screen, TRACE[bit], False, path, 4)
+    if age is not None and 0 <= age < .48:
+        moving_bit(c.screen, path, bit, age / .48, size=6)
+
+
+def switch_panel(c, deck, actions, age):
+    center(c, "Switches", (205, 206), 19, SILK, True)
+    for i, rect in enumerate(SWITCHES):
+        bit = deck.board.inputs >> (1 - i) & 1
+        y = rect.centery
+        trace(c, (rect.midright, (364, y)), bit, age)
+        c.button(rect, "", actions[tuple(rect)], TILE)
+        center(c, ("[A]", "[B]")[i], (138, y), 20, WHITE)
+        c.box((166, y - 19, 76, 38), DARK, EDGE)
+        x = round(c.menu.slide(c, ("deck switch", i), 171 + 34 * bit))
+        c.box((x, y - 15, 32, 30), GOLD if bit else METAL)
+        c.box((x, y - 15, 32, 4), WHITE)
+        for offset in (10, 15, 20):
+            c.box((x + offset, y - 6, 2, 15), "#855031" if bit else EDGE)
+        center(c, bit, (268, y), 18, TRACE[bit], True)
+        caption = "ON" if bit else "OFF"
+        if deck.stage == 3:
+            caption = ("Ready", "Storm")[i] + "   " + caption
+        center(c, caption, (205, y + 53), 19, SUN if bit else WHITE)
+    if deck.stage:
+        c.button(CHECK, "Check row  [C]", actions[tuple(CHECK)], MINT, INK, muted=deck.board.dirty)
+    else:
+        center(c, "0 off      1 on", (205, 527), 21, WHITE)
+
+
+def result_mark(c, x, y, status):
+    c.box((x - 14, y - 14, 28, 28), DARK, EDGE)
+    if status is None:
+        c.box((x - 6, y - 1, 12, 3), FOAM)
+    elif status:
+        pg.draw.lines(c.screen, MINT, False, ((x - 9, y), (x - 3, y + 6), (x + 10, y - 7)), 4)
+    else:
+        for dy in (-7, 7):
+            pg.draw.line(c.screen, RED, (x - 7, y - dy), (x + 7, y + dy), 4)
+
+
+def lookup(c, deck, actions, load_age):
+    b = deck.board
+    n = len(b.matched(deck.target))
+    headings = ((411, "A"), (459, "B"), (548, "Draft"), (645, "Chip"), (724, f"{n}/4"))
+    if not deck.stage:
+        headings = ((432, "A"), (514, "B"), (649, "Light"))
+    for x, label in headings:
+        center(c, label, (x, 209), 19, FOAM)
+    for i, rect in enumerate(EDITS):
+        y = rect.centery
+        picked, active = i == b.inputs, b.active >> i & 1
+        c.box((383, y - 27, 371, 55), "#195562" if picked else SEA, MINT if picked else SEA)
+        for (x, _), bit in zip(headings, divmod(i, 2)):
+            c.box((x - 17, y - 17, 34, 34), GOLD if bit else DARK, GOLD if bit else EDGE)
+            center(c, bit, (x, y + 1), 17, INK if bit else WHITE, True)
+        if deck.stage:
+            draft = b.draft >> i & 1
+            if draft != active:
+                pg.draw.rect(c.screen, GOLD, rect.inflate(6, 6), 2)
+            c.button(rect, "", actions[tuple(rect)],
+                     GOLD if draft else TILE, INK if draft else WHITE)
+            center(c, f"[{i + 1}]", (rect.x + 26, y), 17, INK if draft else FOAM)
+            center(c, draft, (rect.x + 72, y), 18, INK if draft else WHITE, True)
+            if load_age is not None and load_age < .38 and deck.changed_rows & (1 << i):
+                x = rect.right + round(29 * load_age / .38)
+                c.box((x, y - 9, 5, 18), WHITE)
+            center(c, active, (645, y), 19, TRACE[active], True)
+            result_mark(c, 724, y, i in b.matched(deck.target) if i in b.tested else None)
+        else:
+            c.box((574, y - 2, 38, 4), SILK)
+            pg.draw.polygon(c.screen, SILK, ((618, y), (607, y - 8), (607, y + 8)))
+            center(c, "ON" if active else "OFF", (677, y), 19, SUN if active else FOAM, True)
+    if deck.stage:
+        label = "Load  [L]" if b.dirty else "Loaded  [L]"
+        c.button(LOAD, label, actions[tuple(LOAD)], GOLD if b.dirty else TILE, INK if b.dirty else WHITE)
+    else:
+        center(c, "A and B pick one row", (568, 527), 20, WHITE)
+
+
+def lamp(c, y, bit, age):
+    """Stepped glass lens, threaded collar and a brief burst when the signal rises."""
+    x = 1116
+    if bit:
+        for step, color in ((45, "#34574b"), (39, "#70633b")):
+            pg.draw.circle(c.screen, color, (x, y - 3), step)
+        for dx, dy in ((0, -1), (1, 0), (-1, 0), (-1, -1), (1, -1)):
+            reach = 39 + (round(10 * (1 - age / .5)) if age is not None and age < .5 else 0)
+            r = round(reach * .74) if dx and dy else reach
+            c.box((x + dx * r - 3, y + dy * r - 5, 7, 7), SUN)
+    for top, width, height, color in (
+        (-32, 16, 6, DARK), (-26, 23, 8, DARK), (-18, 29, 34, DARK),
+        (-27, 12, 6, "#ffdf69" if bit else METAL), (-21, 18, 8, "#ffdf69" if bit else METAL),
+        (-13, 24, 29, "#ff982c" if bit else EDGE), (-14, 17, 25, "#fff382" if bit else "#50839b"),
+        (15, 34, 13, DARK), (19, 29, 5, "#d08a42" if bit else METAL), (28, 22, 6, DARK),
+    ):
+        c.box((x - width, y + top, width * 2, height), color)
+    c.box((x - 12, y - 16, 9, 13), WHITE)
+    c.box((x - 3, y - 21, 6, 6), WHITE)
+    center(c, "1   ON" if bit else "0   OFF", (x, y + 53), 19, SUN if bit else WHITE)
+
+
+def outputs(c, deck, actions, age, tick_age):
+    b = deck.board
+    y = EDITS[b.inputs].centery
+    trace(c, ((755, y), (798, y), (798, 331), (844, 331), (844, 254), (1077, 254)), b.live, age)
+    c.box((838, 325, 13, 13), TRACE[b.live], DARK)
+    pg.draw.line(c.screen, TRACE[b.live], (844, 331), (844, 408), 4)
+    center(c, "Now", (963, 213), 19, SUN, True)
+    center(c, "Follows the row", (962, 288), 19, WHITE)
+    center(c, "Saved", (963, 358), 19, SUN, True)
+    center(c, "D", (893, 386), 17, SILK)
+    center(c, "Q", (1028, 386), 17, SILK)
+    storage_cell(c.screen, (961, 408), (844, 408), (1077, 408),
+                 (b.live, b.q), capture_phase(tick_age), large=True)
+    center(c, "Waits for Tick", (961, 461), 19, WHITE)
+    lamp(c, 254, b.live, age)
+    lamp(c, 408, b.q, tick_age)
+    clock_wave(c.screen, (802, 512, 112, 30), tick_age)
+    c.button(TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
+
+
+def draw(game, deck, actions, focus):
+    c = game.c
+
+    def elapsed(start):
+        return None if c.reduced_motion or start is None else game.time - start
+
+    board_base(c)
+    age = elapsed(deck.signal_at)
+    switch_panel(c, deck, actions, age)
+    lookup(c, deck, actions, elapsed(deck.loaded_at))
+    outputs(c, deck, actions, age, elapsed(deck.tick_at))
+    if focus is None:
+        return
+    if focus in ("switch", "edit"):
+        # Highlight the whole set without choosing a switch or giving away an answer.
+        for rect in SWITCHES if focus == "switch" else EDITS:
+            pg.draw.rect(c.screen, SUN, rect.inflate(5, 5), 2)
+        return
+    row = isinstance(focus, int)
+    target = EDITS[focus] if row else {"load": LOAD, "tick": TICK, "check": CHECK}[focus]
+    x, y = target.midleft
+    if not c.reduced_motion:
+        x += round(2 * sin(game.time * 8))
+    pg.draw.polygon(c.screen, RED if row else SUN, ((x - 17, y - 8), (x - 17, y + 8), (x - 5, y)))
