@@ -3,6 +3,7 @@
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, WHITE
+from battery_quest.island import selector_xray
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
 from battery_quest.island.island_pinout import PAPER, PRINT, RUBY
 from battery_quest.island.route_guide import symbol
@@ -38,7 +39,12 @@ def example(c, card, select):
     c.box(out, SEA, GOLD)
     center(c, "Output", (out.centerx, y - 52), 22, FOAM)
     center(c, f"L = {1 - select}", out.center, 27, GOLD)
-    symbol(c, x, y, select)
+    scan = selector_xray.reveal(c, ("selector key", select), x, y)
+    if scan is None:
+        symbol(c, x, y, select)
+    else:
+        bits = (1, 0, select)
+        selector_xray.draw(c, x, y, bits, selector_xray.example(*bits), scan, scan, paper=True)
 
 
 def draw(game):
@@ -52,4 +58,5 @@ def draw(game):
     c.box((105, 193, 1070, 3), RUBY)
     example(c, pg.Rect(105, 225, 520, 443), 0)
     example(c, pg.Rect(655, 225, 520, 443), 1)
-    center(c, "Gold shows the chosen route, even when it carries 0.", (640, 713), 24, PRINT)
+    center(c, "Hover over a selector to see its gates. Gold follows the chosen input, even at 0.",
+           (640, 713), 23, PRINT)
