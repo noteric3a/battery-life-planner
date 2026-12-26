@@ -7,6 +7,7 @@ from battery_quest.common.menu_keys import MODIFIER_KEYS
 from battery_quest.island import six_seven
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
+from battery_quest.island.guide_reaction import show_thought
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, point_out, wrap
 from battery_quest.island.island_story import shark_pose
 from battery_quest.meter_bay import triple_t
@@ -49,6 +50,9 @@ class HintVisit:
         self.painted_page = None
         self.page = 0
         self.previous = None
+        self.previous_line = None
+        self.drawn_line = None
+        self.reaction = self.reacted_at = None
         self.turned = 0
         self.wide = False
         self.age = self.read = 0
@@ -74,6 +78,10 @@ class HintVisit:
         return WIDE_BUBBLE.top - 8 if self.wide else GUIDE_SLOT.top
 
     @property
+    def current_line(self):
+        return self.reaction.line if self.reaction else self.lines[self.page]
+
+    @property
     def duration(self):
         """Give longer dialogue more time and always allow at least six seconds."""
         return max(6, 2 + 0.36 * len(self.lines[self.page].split()))
@@ -91,6 +99,9 @@ class HintVisit:
             self.leave()
         else:
             self.previous = self.page
+            # A choice and Next can arrive in one frame. Slide only words the player saw.
+            self.previous_line = self.drawn_line if self.target is not None else self.lines[self.page]
+            self.reaction = self.reacted_at = None
             self.turned = self.age
             self.page = max(0, self.page + offset)
             self.read = 0
@@ -171,6 +182,9 @@ class HintVisit:
         # on their first visible frame, but never while the previous board is still up.
         visible = self.target is None or self.illustrated_page == self.page
         if self.illustration and visible and not self.entering and self.illustration.event(self.c, self.page, event):
+            if self.target is not None:
+                self.reaction = self.illustration.reply()
+                self.reacted_at = self.age
             self.read = 0  # Give the player time to study a change they just made.
             return
         if event.type == pg.KEYDOWN:
@@ -254,13 +268,26 @@ class HintVisit:
         talking = (
             not walking and not c.reduced_motion and not self.paused and self.read < self.duration * 0.83
         )
+        reaction = self.reaction if practice_page else None
+        elapsed = self.age - self.reacted_at if reaction else 0
+        if practice_page and self.target is not None:
+            # Free explanations wait for the student. Let the guide rest between replies.
+            talking = talking and (elapsed if reaction else self.age - self.turned) < 2.4
+        reacting = reaction and not c.reduced_motion and elapsed < .54
         artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t, six_seven.NAME: six_seven}.get(self.guide)
-        if artist:
+        if reacting and artist is six_seven:
+            image, lift = six_seven.sprite(six_seven.POINT, 155, talking=True), 0
+        elif artist:
+            if reacting and elapsed < .13:
+                talking = False
             image, lift = artist.hint_pose(t, distance, walking, not exiting, talking)
         else:
-            pose = shark_pose(t, distance * 1.6, walking, not exiting, talking)
+            pose = shark_pose(t, distance * 1.6, walking, not exiting, talking,
+                              reaction=reaction.mark if reacting else None)
             image = pg.transform.scale_by(pose, 2.1)
             lift = -6
+        if reacting:
+            lift += round(7 * (1 - abs(elapsed / .27 - 1)))
         floor = 761
         if self.wide:
             # Leave the lower power rails and every contact on the big board exposed.
@@ -275,6 +302,8 @@ class HintVisit:
         self.exit_sprite = sprite if exiting else None
         c.screen.blit(image, sprite)
         if not walking:
+            if reaction:
+                show_thought(c, reaction, self.wide, elapsed)
             self.dialogue()
 
     def page_text(self, box, size):
@@ -294,9 +323,12 @@ class HintVisit:
             else:
                 wrap(c, line, (x, box.y, box.w, box.h), size, INK, 2)
 
+        if self.reaction:
+            shift = 0
         if shift:
-            draw(self.lines[self.previous], box.x + shift + (-distance if shift > 0 else distance))
-        draw(self.lines[self.page], box.x + shift)
+            draw(self.previous_line, box.x + shift + (-distance if shift > 0 else distance))
+        self.drawn_line = self.current_line
+        draw(self.drawn_line, box.x + shift)
         c.screen.set_clip(clip)
 
     def dialogue(self, *, pointing=False):

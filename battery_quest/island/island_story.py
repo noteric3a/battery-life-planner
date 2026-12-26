@@ -109,7 +109,7 @@ def backdrop(region):
     return image
 
 
-def shark_pose(t, distance, walking, right, talking):
+def shark_pose(t, distance, walking, right, talking, *, reaction=None):
     """Animate planted feet, knee bend and swing using the shark's three original shoes."""
     source = sprite(100, False)
     pose = pg.Surface((112, 80), pg.SRCALPHA)
@@ -141,7 +141,17 @@ def shark_pose(t, distance, walking, right, talking):
             body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)]
         )
         pg.draw.lines(body, "#2e2439", False, [(10, 29), (21, 31), (29, 29), (33, 26)], 2)
-    if t % 3.3 > 3.16:
+    if reaction == "bulb":
+        body.fill("#4c5978", (24, 19, 9, 8))
+        pg.draw.lines(body, DEEP, False, [(24, 24), (28, 20), (32, 24)], 2)
+        body.fill("#f09688", (31, 26, 3, 1))
+    elif reaction:
+        # Lift one brow and purse the mouth while following a gap or a shortcut.
+        pg.draw.lines(body, DEEP, False, [(23, 18), (27, 15), (32, 16)], 2)
+        pg.draw.polygon(body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)])
+        pg.draw.ellipse(body, "#302039", (19, 29, 7, 6))
+        body.fill("#ef7986", (21, 33, 3, 1))
+    elif t % 3.3 > 3.16:
         pg.draw.rect(body, "#4c5978", (24, 19, 9, 8))
         pg.draw.lines(body, DEEP, False, [(24, 25), (28, 23), (32, 25)], 2)
     pose.blit(body, (6, 4 + bob))
