@@ -56,7 +56,7 @@ class NanoPractice:
             "J": "J is the blocker. A 1 here keeps E low, even when I reads 1.",
         }
         if self.power:
-            self.summary = f"The Nano is missing a power path at {pin}."
+            self.summary = circuit.error
             self.advice = "Trace both power pins."
             question = "Which pin brings in 5 V?" if pin == "V" else "Which pin is the way back?"
             last = "Look for a real voltage reading on the strip. Is the printed sign enough?"

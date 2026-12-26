@@ -66,6 +66,8 @@ class NanoHintPlay(BoardWindowFixture):
                 self.key(pg.K_h)
                 self.assertIsNone(g.hint_visit)
                 visit, practice, before = self.explain(pin, ("V", "G"), f"Connect {pin} to")
+                self.assertEqual(g.message, g.circuit.error)
+                self.assertIn(f"power missing at {pin}", g.message)
                 correct = practice.pins.index(pin)
                 wrong = 1 - correct
                 self.player.meter_key(pg.K_RETURN)

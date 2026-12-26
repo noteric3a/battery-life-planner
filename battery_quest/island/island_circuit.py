@@ -1186,8 +1186,7 @@ class Circuit:
             return error
         if self.controller_fault:
             p, rail = self.controller_fault
-            target = self.powered_rail(self.pins[p], rail)
-            note = self.supply_error(p, rail, f"MCU power missing. Connect {p} to {rail_name(target)}.")
+            note = self.supply_error(p, rail, f"Nano power missing at {p}. Trace both power pins.")
             if self.nodes.get("V") == self.nodes["-"] and self.nodes.get("G") == self.nodes["+"]:
                 return self.pin_error(
                     "V", "MCU power is reversed. Swap the leads. V to the top + rail and G to the top − rail."
