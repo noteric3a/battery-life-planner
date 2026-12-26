@@ -199,11 +199,17 @@ def clock_mark(g, module, rect):
             screen.fill(TRACE[value], (x - j - 1, y + direction * (4 - j), 2 * j + 3, 1))
 
 
-def storage_cell(screen, middle, left, right, values, phase, *, large=False, mounted=False):
+def storage_cell(screen, middle, left, right, values, phase, *, large=False, mounted=False, inspector=False):
     """D stops at the sampling edge. The value traveling out of the cell is the captured Q."""
     incoming, stored = values
     x, y = middle
-    w, h, depth = (26, 18, 6) if large else (11, 7 if mounted else 9, 3)
+    if inspector:
+        w, h, depth = 32, 19, 6
+    elif mounted:
+        # Reserve the first twelve rows for the printed DFF name on short cases.
+        w, h, depth = 12, min(8, y - 12), 3
+    else:
+        w, h, depth = (26, 18, 6) if large else (11, 9, 3)
     stroke = 3 if large else 2
     tint = CLOCK_RISE if phase is not None else CHIP_COLORS["DFF"]
     box = pg.Rect(x - w, y - h, w * 2 + 1, h * 2 + 1)
@@ -216,14 +222,24 @@ def storage_cell(screen, middle, left, right, values, phase, *, large=False, mou
     pg.draw.lines(screen, TRACE[incoming], False, (left, (left[0], y), (box.left - 1, y)), stroke)
     out = ((x + w + 2, y), (right[0], y), right)
     pg.draw.lines(screen, TRACE[stored], False, out, stroke)
+    if mounted or inspector:
+        # Keep the clock step inside the latch and separate from either data trace.
+        start = box.left + (6 if inspector else 3)
+        span, lift = (7, 7) if inspector else (3, 4)
+        edge = ((start, y + lift), (start + span, y + lift),
+                (start + span, y - lift), (start + 2 * span, y - lift))
+        pg.draw.lines(screen, tint if phase is not None else "#7998bd", False, edge, 2 if inspector else 1)
+        if phase is not None and phase < .73:
+            size = 2 if inspector else 1
+            screen.fill(SHINE, (start + span - size, y - lift - size, size * 2 + 1, size * 2 + 1))
     if large:
         pg.draw.line(screen, tint, (rise, bottom), (rise, bottom + 6), stroke)
         plate = pg.Surface((15, 17))
         plate.fill(DARK)
         bit_badge(plate, (7, 8), stored, True)
-        screen.blit(pg.transform.scale_by(plate, 2), (x - 10, y - 17))
+        screen.blit(pg.transform.scale_by(plate, 2), (x - 3 if inspector else x - 10, y - 17))
     elif mounted:
-        lettering(screen, "?" if stored is None else str(int(stored)), (x + 3, y), TRACE[stored], 6)
+        lettering(screen, "?" if stored is None else str(int(stored)), (x + 5, y), TRACE[stored], 6)
     else:
         bit_badge(screen, (x + 3, y), stored, True)
     if phase is not None and stored is not None:
@@ -582,18 +598,26 @@ def memory_view(g, module):
     c.box(PANEL, SEA, tint)
     c.text("D flip-flop", 956, 30, 15, tint, True)
     c.text("Memory", 1177, 30, 15, FOAM)
-    c.text(f"Tick copies {d} into {q}.", 956, 54, 16, WHITE)
+    c.text(f"Tick captures {d} and updates {q}.", 956, 54, 16, WHITE)
     phase = gate_phase(g, module)
-    storage_cell(c.screen, (1101, 105), (1040, 105), (1161, 105), values, phase, large=True)
+    storage_cell(c.screen, (1101, 106), (1040, 106), (1161, 106), values, phase, large=True, inspector=True)
     pending = g.next_memory
     wave, when = (paused_wave, g.blocked_tick_at) if pending is None else (clock_wave, g.tick_at)
-    wave(c.screen, (1067, 134, 64, 14), None if c.reduced_motion or when is None else g.time - when)
-    titles = (source_caption(g.circuit, d), "Stored")
-    for x, title, pin, value in zip((955, 1161), titles, module.pins, values, strict=True):
-        c.box((x, 78, 86, 65), DEEP, TRACE[value])
-        center(c, title, (x + 43, 94), 14, FOAM)
-        label = "?" if value is None else value
-        center(c, f"{pin} = {label}", (x + 43, 121), 18, TRACE[value])
+    wave(c.screen, (1064, 135, 74, 12), None if c.reduced_motion or when is None else g.time - when)
+    if pending is None:
+        status, status_ink = "Clock paused", CASE_TRACE
+    elif g.tick_at is not None:
+        status, status_ink = f"Sampled {d} = {g.bits[q]}", MINT
+    else:
+        status, status_ink = "Rising edge", MINT
+    center(c, status, (1101, 158), 15, status_ink)
+    readouts = ((952, "Incoming", d, values[0], source_caption(g.circuit, d)),
+                (1159, "Saved", q, values[1], "Until Tick"))
+    for x, title, pin, value, detail in readouts:
+        c.box((x, 77, 91, 75), DEEP, TRACE[value])
+        center(c, title, (x + 45, 89), 16, FOAM)
+        center(c, f"{pin} = {'?' if value is None else value}", (x + 45, 114), 21, TRACE[value])
+        center(c, detail, (x + 45, 139), 13, FOAM)
 
     if pending is None:
         if g.circuit.short:
@@ -602,7 +626,7 @@ def memory_view(g, module):
             note = f"{d} is wired to {button[0]}. " + g.circuit.supply_step(button[1], "+") + " The stored bits stay put."
         else:
             note = f"No signal at {g.missing_data}. Connect every D input before Tick. The stored bits stay put."
-        wrap(c, note, (956, 169, 291, 105), 16, WHITE, 4)
+        wrap(c, note, (956, 176, 291, 103), 16, WHITE, 4)
         return
     width = len(pending)
     now = f"{g.memory_value(g.bits):0{width}b}"
@@ -614,11 +638,11 @@ def memory_view(g, module):
         heading = "Last Tick"
         capture = f"held {now}" if before == now else f"{before} to {now}"
     future = f"holds {now}" if now == after else f"{now} to {after}"
-    for y, title, value, ink in ((160, heading, capture, FOAM), (185, "Next Tick", future, MINT)):
+    for y, title, value, ink in ((172, heading, capture, FOAM), (194, "Next Tick", future, MINT)):
         c.text(title, 956, y, 16, ink)
         c.text(value, 1100, y, 16, ink)
     note = "Both sample together. Read Q1 Q0." if width == 2 else f"{q} holds its value between ticks."
-    c.text(note, 956, 215, 15, WHITE)
+    c.text(note, 956, 218, 15, WHITE)
     input_keys(g, clock=True)
 
 
