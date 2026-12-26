@@ -52,6 +52,7 @@ class ClockPredictionPlay(unittest.TestCase):
         for tab in (1, 2):
             with self.subTest(chip=tab):
                 self.click(clock_lab.TABS[tab].center)
+                self.app.draw()
                 self.key(pg.K_1)
                 if tab == 2:
                     self.key(pg.K_2)

@@ -77,6 +77,7 @@ class ClockPlay(unittest.TestCase):
         lab = g.clock_lab
         for i, sequence in enumerate(("1tt1t1t", "1t1t1tt", "1tt21t21t")):
             self.assertEqual(lab.index, i)
+            self.app.draw()
             self.key(pg.K_1, mod=pg.KMOD_CTRL)
             self.key(pg.K_t, repeat=True)
             self.assertFalse(lab.chip.inputs or lab.chip.history)
@@ -88,6 +89,7 @@ class ClockPlay(unittest.TestCase):
             self.key(pg.K_RIGHT)
         self.assertTrue(all(chip.done for chip in lab.chips))
         self.key(pg.K_LEFT)
+        self.app.draw()
         self.key(pg.K_r)
         self.assertEqual([chip.matched for chip in lab.chips], [4, 4, 0])
         self.key(pg.K_ESCAPE)
