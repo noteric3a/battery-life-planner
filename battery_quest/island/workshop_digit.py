@@ -5,6 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.common.contact_motion import along, arc_lengths
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave
 from battery_quest.meter_bay.bench_instruments import DIGITS
@@ -24,7 +25,12 @@ SHAPES = (
 )
 BARS = tuple(pg.Rect(*shape).move(265, 293) for shape in SHAPES)
 LIVE_BARS = tuple(pg.Rect(*shape).move(783, 270) for shape in SHAPES)
+MINI_BARS = ((5, 1, 15, 3), (20, 4, 4, 9), (20, 16, 4, 9), (5, 25, 15, 3),
+             (1, 16, 4, 9), (1, 4, 4, 9), (5, 13, 15, 3))
+LIVE_SIGN = pg.Rect(766, 257, 230, 231)
+LOADED_ROWS = tuple(pg.Rect(1024, 283 + row * 45, 130, 35) for row in range(4))
 PCB, TRACE, GLASS, DIM = "#10454b", "#2b6768", "#081a2a", "#234556"
+COPY_LINE, READ_LINE = "#997341", "#59b29d"
 KEYS = tuple((pg.K_1 + n, pg.K_KP1 + n, pg.K_a + n) for n in range(7))
 
 
@@ -63,6 +69,20 @@ def check_mark(c, x, y, good):
         c.box((x - 5, y - 1, 10, 2), FOAM)
 
 
+def loaded_digit(c, x, y, mask):
+    """Show the seven bits actually stored for this row, including extra bars."""
+    for i, shape in enumerate(MINI_BARS):
+        c.box(pg.Rect(shape).move(x - 12, y - 14), MINT if mask & (1 << i) else DIM)
+
+
+def trace_pulse(c, path, age, duration, ink):
+    if age is not None and 0 <= age < duration:
+        lengths = arc_lengths(path)
+        _, (x, y) = along(path, lengths, lengths[-1] * age / duration)
+        c.box((x - 3, y - 3, 7, 7), ink)
+        c.box((x - 1, y - 1, 3, 3), WHITE)
+
+
 class Digit:
     """Keep the preview, loaded masks, counter, and real Tick checks independent."""
 
@@ -74,6 +94,7 @@ class Digit:
         self.done = False
         self.action = None
         self.edited = None
+        self.copied_rows = ()
 
     @property
     def dirty(self):
@@ -99,7 +120,9 @@ class Digit:
 
     def load(self):
         updated = tuple(self.draft)
-        self.checks = {row: result for row, result in self.checks.items() if updated[row] == self.active[row]}
+        self.copied_rows = tuple(row for row, (old, new) in enumerate(zip(self.active, updated, strict=True))
+                                 if old != new)
+        self.checks = {row: result for row, result in self.checks.items() if row not in self.copied_rows}
         self.action = "load"
         self.active = updated
 
@@ -126,23 +149,36 @@ class Digit:
                 "The counter saves a number. The decoder turns that number into lit bars.",
                 "Try changing one draft row. What stays the same until you Load?",
             )
-        if self.dirty:
-            return "think", (
-                "The draft changed. Load it to update the sign, or select another row to keep editing.",
-                "Load replaces the bar patterns. It leaves the saved count where it is.",
-                "After loading, Tick until the counter reaches a row you want to test.",
-            )
         if self.action == "tick" and not self.checks[self.q]:
             return "oops", (
-                f"The sign at count {self.q} looks wrong. Select its {self.q:02b} row and inspect the bars.",
+                f"The loaded sign at count {self.q} looks wrong. Check the draft for row {self.q:02b}.",
                 "Compare the shape with the target beside the draft. Look for a gap or an extra stroke.",
                 "After your repair, Load and Tick around until the sign reaches that count again.",
             )
-        if self.done and self.action == "load":
-            return "cheer", (
-                "You kept your badge. Try a Tick to see what changed on the sign.",
-                "Only the rows you changed need another check.",
-                "This counter runs from 0 to 3. It wraps back to 0 after 3.",
+        if self.action == "tick":
+            next_step = "Load when your draft is ready." if self.dirty else "Each row needs its own check mark."
+            return "think", (
+                f"Tick moved Q to {self.q:02b}. The decoder read that loaded row. {next_step}",
+                "The saved bits pick the live row. You can edit any draft row without moving the count.",
+                "If a row fails, change its draft, Load, and then test that count again.",
+            )
+        if self.dirty:
+            return "think", (
+                "The draft changed. Load copies it into the decoder. The sign uses the row picked by Q.",
+                "Load replaces bar patterns. It leaves the saved count where it is.",
+                "After loading, Tick until the counter reaches a row you want to test.",
+            )
+        if self.action == "load":
+            if not self.copied_rows:
+                note = f"The draft is already loaded. Q still selects row {self.q:02b}."
+            elif self.q in self.copied_rows:
+                note = f"{self.copy_receipt()}. Q stayed at {self.q:02b}. The sign reads its new bars."
+            else:
+                note = f"{self.copy_receipt()}. Q still selects {self.q:02b}, so the sign stayed the same."
+            return "think", (
+                note,
+                "Only changed rows need another check. Tick advances Q and checks the row it selects.",
+                "The counter wraps from 3 back to 0. You can test the rows in that order.",
             )
         if self.checks:
             return "think", (
@@ -156,8 +192,17 @@ class Digit:
             "Load your edits. This sign uses its own counter. Tick moves from 0 to 3 and around again.",
         )
 
+    def copy_receipt(self):
+        if not self.copied_rows:
+            return "Draft already loaded"
+        if len(self.copied_rows) == 1:
+            return f"Copied row {self.copied_rows[0]:02b}"
+        return f"Copied {len(self.copied_rows)} rows"
+
     def draw(self, c, age, bind=lambda action: action):
         """Present the editable decoder and actual loaded sign on the same trainer."""
+        if c.reduced_motion:
+            age = None
         c.board_buttons = True
         c.box((75, 166, 1130, 412), PCB, MINT)
         c.box((78, 169, 1124, 406), PCB, TRACE)
@@ -168,7 +213,10 @@ class Digit:
         self.draw_editor(c, age, bind)
         self.draw_live(c, age)
         status = "Draft changes waiting" if self.dirty else "Decoder loaded"
-        c.text(status, 125, 530, 22, SUN if self.dirty else FOAM)
+        if self.action == "load":
+            status = self.copy_receipt()
+            self.draw_copy(c, age)
+        c.text(status, 125, 530, 22, SUN if self.dirty or self.action == "load" and self.copied_rows else FOAM)
         c.button(LOAD, "Load draft [L]", bind(self.load), GOLD if self.dirty else TILE,
                  INK if self.dirty else WHITE)
         clock_wave(c.screen, (779, 527, 143, 23), age if self.action == "tick" else None)
@@ -182,6 +230,9 @@ class Digit:
             active = self.preview == index
             c.button(rect, f"{index:02b}  ·  {index}", bind(partial(self.select, index)),
                      GOLD if active else TILE, INK if active else WHITE)
+            if self.action == "load" and index in self.copied_rows:
+                for x in (rect.left + 6, rect.right - 13):
+                    c.box((x, rect.top - 5, 7, 2), GOLD)
             if active and self.action == "row" and age is not None and age < .24:
                 spread = round((rect.w - 20) * age / .24)
                 c.box((rect.x + 10, rect.y + 6, max(8, spread), 3), WHITE)
@@ -209,15 +260,46 @@ class Digit:
     def draw_live(self, c, age):
         c.box((747, 185, 432, 321), DEEP, TRACE)
         c.text("Live sign", 772, 199, 24, MINT, True)
-        c.box((1002, 196, 150, 37), SEA, EDGE)
+        c.box((1002, 196, 150, 37), SEA, MINT)
         center(c, f"Q = {self.q:02b}", (1077, 214), 22, WHITE, True)
-        flash = age is not None and age < .28 and self.action in ("load", "tick")
-        c.box((766, 257, 236, 231), GLASS, MINT if flash else TRACE)
+        read_age = age if self.action == "tick" else None
+        show_copy = self.action == "load" and self.q in self.copied_rows
+        border = GOLD if show_copy else MINT if read_age is not None and .22 <= read_age < .50 else TRACE
+        c.box(LIVE_SIGN, GLASS, border)
         for index, rect in enumerate(LIVE_BARS):
             draw_segment(c, rect, lit=bool(self.live & (1 << index)), live=True)
-        center(c, "Checked on Tick", (1080, 263), 18, WHITE)
-        for row in range(4):
-            cy = 300 + row * 45
-            c.box((1013, cy - 17, 137, 35), SEA, MINT if row == self.q else EDGE)
-            center(c, f"{row:02b}  ·  {row}", (1052, cy), 18, WHITE)
-            check_mark(c, 1126, cy, self.checks.get(row))
+        center(c, "Loaded rows", (1088, 263), 18, WHITE)
+        center(c, "Tick checks", (1088, 477), 17, FOAM)
+        for row, rect in enumerate(LOADED_ROWS):
+            y = rect.centery
+            current = row == self.q
+            copied = self.action == "load" and row in self.copied_rows
+            c.box(rect, "#174d50" if current else SEA, GOLD if copied else MINT if current else EDGE)
+            center(c, f"{row:02b}", (1048, y), 18, MINT if current else WHITE)
+            loaded_digit(c, 1083, y, self.active[row])
+            check_mark(c, 1128, y, self.checks.get(row))
+
+        # Q addresses the highlighted row; its loaded bits drive the sign.
+        x, y = LOADED_ROWS[self.q].midleft
+        address = ((1077, 233), (1077, 243), (1011, 243), (1011, y), (x, y))
+        read = ((x, y + 7), (LIVE_SIGN.right + 1, y + 7))
+        pg.draw.lines(c.screen, READ_LINE, False, address, 2)
+        pg.draw.line(c.screen, MINT, *read, 2)
+        end, cy = read[-1]
+        pg.draw.polygon(c.screen, MINT, ((end + 7, cy - 5), (end, cy), (end + 7, cy + 5)))
+        trace_pulse(c, address, read_age, .23, MINT)
+        if read_age is not None:
+            trace_pulse(c, read, read_age - .23, .14, MINT)
+
+    def draw_copy(self, c, age):
+        """Show Load writing masks to the rows that changed, apart from the Q trace."""
+        if not self.copied_rows:
+            return
+        trunk_x = 1166
+        path_start = (LOAD.midbottom, (LOAD.centerx, 569), (trunk_x, 569))
+        for row in self.copied_rows:
+            x, y = LOADED_ROWS[row].midright
+            path = (*path_start, (trunk_x, y), (x + 2, y))
+            pg.draw.lines(c.screen, COPY_LINE, False, path, 2)
+            pg.draw.polygon(c.screen, GOLD, ((x + 9, y - 5), (x + 2, y), (x + 9, y + 5)))
+            trace_pulse(c, path, age, .46, GOLD)
