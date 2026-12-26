@@ -309,6 +309,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Read the Nano.** In **Boot camp** practice, press **Enter** for power and **1** to change A. Follow the moving bit through D2 (I) to the processor and back out through D4 (E). When A sends 0, the beacon goes dark and the Nano stays powered.
 
+**Explore the Nano pin map.** Select the Nano on the **Mini datasheet** and press **N**. Follow each line to the real header. On **Your board [B]**, click a pin or use the left and right arrows to read about that connection. In **Practice [P]**, try to collect the readings shown under E. Press **1** for input I, **2** for the optional block input J, or **V** and **G** for the two practice power leads. The trainer pauses its test signals if you disconnect either lead. A question mark means no known signal. Press **Esc** to return to the same sheet. Practice leaves the wiring and loaded program alone.
+
 **Find a pin.** On the Clockwork Hall boards at levels 27–31, connect 5V (V) to + and GND (G) to −. Point at a reading below the parts to trace its wire. Click it or press **F** to zoom in, even with a wire in hand. **Fit** shows the whole board again. In **Harbor master**, check which button actually feeds D2 (I) and D3 (J). A stop on J blocks a request on I.
 
 **Program the exit sign.** In the lesson, press **P** to cycle through Copy, Invert and Always on. Press **1** to try each with A on or off. Your practice choices leave the board unchanged. On the board, **P** opens Program MCU. Compare the two sign pictures in each row, then click a row or use the arrow keys and Enter to load it. If Check circuit says A reaches I, compare the programs before moving any wires. Undo restores the previous program.

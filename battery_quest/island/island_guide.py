@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island import series_lesson
+from battery_quest.island import nano_lab, series_lesson
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -1649,6 +1649,8 @@ def draw_datasheet(game):
     c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
     if game.sheet_module.label == "D flip-flop":
         c.button(clock_lab.OPEN, "Clock lab  [C]", game.compare_memory, MINT, INK)
+    elif game.sheet_module.is_controller:
+        c.button(nano_lab.OPEN, "Nano pin map  [N]", game.explore_nano, MINT, INK)
     else:
         c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")

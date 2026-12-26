@@ -1,0 +1,168 @@
+"""The pin map follows physical headers. Exploring a copy never edits the board."""
+
+from unittest.mock import patch
+
+from battery_quest.common.wiring import LOWER_PLUS, hole
+from battery_quest.island import nano_lab as lab
+from battery_quest.island.island_circuit import MCU_PROGRAMS, programmed_output
+from tests.island.test_board_workspace import BoardWindowFixture, BUILDS, board, build, pg
+
+
+class NanoMap(BoardWindowFixture):
+    def circuit(self, number, swap=False, omit=None):
+        self.begin(number)
+        g = self.g
+        plan = BUILDS[number]
+        if swap:
+            plan = plan.replace("A I, B J", "A J, B I")
+        g.wires = {pair: "Auto" for pair in build(g.pins, plan) if not omit or g.pins[omit] not in pair}
+        g.update()
+        self.frame()
+        return g
+
+    def state(self):
+        g = self.g
+        return (g.snapshot(), g.bits.copy(), g.start, g.marked_case, g.indication, g.hints,
+                g.stage, g.best.copy(), g.past[:], g.future[:], g.program, g.view.crop.copy())
+
+    def enter(self):
+        g = self.g
+        g.datasheet(next(m for m in g.level.modules if m.is_controller))
+        self.frame()
+        self.click(lab.OPEN.center)
+        self.assertEqual(g.mode, "nano_lab")
+        return g.nano_lab
+
+    def test_missing_ground_can_be_explored_while_holding_the_real_lead(self):
+        g = self.circuit(15, omit="G")
+        self.assertEqual(g.bits["A"], 0)
+        self.use(board.point(g.pins["-"]))
+        before = self.state()
+        demo = self.enter()
+        self.assertEqual(demo.focus, "G")
+        self.assertIsNone(demo.readings(g)["E"])
+        self.assertIn("return", demo.line(g, demo.readings(g)))
+        self.key(pg.K_p)
+        self.assertEqual(demo.readings(g)["E"], 0)
+        self.click(lab.nano_pad(lab.NANO, "I"))
+        self.assertEqual(demo.readings(g)["E"], 1)
+        self.key(pg.K_g)
+        self.assertEqual(demo.seen, {0, 1, None})
+        self.assertTrue(demo.finished)
+        self.assertIsNone(demo.readings(g)["E"])
+        self.key(pg.K_v)
+        self.key(pg.K_g)
+        self.assertIsNone(demo.readings(g)["E"])
+        self.key(pg.K_v)
+        self.assertEqual(demo.readings(g)["E"], 1)
+        self.click(lab.BOARD.center)
+        self.assertIsNone(demo.readings(g)["E"])
+        self.click(lab.BACK.center)
+        self.assertEqual((g.mode, g.pin_setting), ("sheet", 0))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.state(), before)
+        self.use(board.point(g.pins["G"]))
+        self.assertEqual(g.live.levels["E"], 0)
+        self.key(pg.K_1)
+        self.assertEqual(g.live.levels["E"], 1)
+
+    def test_swapped_wires_show_their_real_sources_and_all_four_practice_pairs(self):
+        g = self.circuit(16, swap=True)
+        self.key(pg.K_1)
+        before = self.state()
+        demo = self.enter()
+        self.assertEqual(demo.readings(g), {"V": 1, "G": 0, "I": 0, "J": 1, "E": 0})
+        for pin, driver in (("I", "B"), ("J", "A")):
+            self.click(lab.nano_pad(lab.NANO, pin))
+            self.assertIn(driver + " feeds", demo.line(g, demo.readings(g)))
+        self.key(pg.K_p)
+        pairs = {}
+        for key in (pg.K_KP1, pg.K_2, pg.K_1, pg.K_KP2):
+            self.key(key)
+            pins = demo.readings(g)
+            pairs[pins["I"], pins["J"]] = pins["E"]
+        self.assertEqual(pairs, {(0, 0): 0, (0, 1): 0, (1, 0): 1, (1, 1): 0})
+        self.key(pg.K_b)
+        self.assertEqual(demo.readings(g)["J"], 1)
+        self.assertEqual(self.state(), before)
+
+    def test_each_practice_program_matches_the_loaded_program_and_has_reachable_goals(self):
+        g = self.circuit(38)
+        for program in MCU_PROGRAMS:
+            with self.subTest(program=program):
+                g.program = program
+                g.update()
+                demo = self.enter()
+                self.assertEqual(demo.readings(g)["E"], g.live.levels["E"])
+                self.key(pg.K_p)
+                for _ in range(2):
+                    self.key(pg.K_1)
+                    self.assertEqual(demo.readings(g)["E"], programmed_output(program, demo.setting))
+                self.key(pg.K_v)
+                self.assertEqual(demo.seen, set(demo.goals))
+                self.key(pg.K_ESCAPE)
+                self.key(pg.K_ESCAPE)
+
+    def test_wrong_feed_spare_and_conflict_never_appear_as_ground(self):
+        for source in ("+", "spare", "short"):
+            g = self.circuit(15, omit="G")
+            target = hole(0, 4, LOWER_PLUS) if source == "spare" else g.pins["+"]
+            g.wires[g.pins["G"], target] = "Auto"
+            if source == "short":
+                g.wires[g.pins["-"], target] = "Auto"
+            g.update()
+            demo = self.enter()
+            self.key(pg.K_g)
+            values = demo.readings(g)
+            self.assertIsNone(values["E"])
+            self.assertIsNone(values["G"])
+            self.assertIn({"+": "wrong", "spare": "return", "short": "conflict"}[source], demo.line(g, values))
+            self.key(pg.K_ESCAPE)
+            self.key(pg.K_ESCAPE)
+
+    def test_shortcuts_wait_for_their_panel_and_reduced_motion_is_still(self):
+        g = self.circuit(16)
+        g.datasheet()
+        self.frame()
+        self.player.meter_key(pg.K_n)
+        self.player.meter_key(pg.K_p)
+        self.frame()
+        demo = g.nano_lab
+        self.assertFalse(demo.practice)
+        self.player.meter_key(pg.K_p)
+        self.player.meter_key(pg.K_1)
+        self.frame()
+        self.assertTrue(demo.practice)
+        self.assertEqual(demo.setting, 0)
+        self.key(pg.K_1, mod=pg.KMOD_CTRL)
+        self.key(pg.K_1, repeat=True)
+        self.assertEqual(demo.setting, 0)
+        self.key(pg.K_RIGHT)
+        self.assertEqual(demo.focus, "J")
+        self.key(pg.K_LEFT)
+        self.assertEqual(demo.focus, "I")
+        with patch.object(lab, "moving_bit", wraps=lab.moving_bit) as travel:
+            self.key(pg.K_1, delay=.16)
+            self.assertTrue(travel.called)
+            travel.reset_mock()
+            g.c.reduced_motion = self.app.settings["reduced_motion"] = True
+            self.key(pg.K_2, delay=.16)
+            self.frame(1.4)
+            self.assertFalse(travel.called)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.player.meter_key(pg.K_1)
+        self.frame()
+        self.assertEqual((g.mode, g.pin_setting), ("sheet", 0))
+
+    def test_all_leads_remain_distinct_from_each_other_and_meet_the_printed_pads(self):
+        paths = []
+        for pin in "VGIJE":
+            path = lab.pin_path(pin)
+            self.assertIn(lab.nano_pad(lab.NANO, pin), (path[0], path[-1]))
+            layer = pg.Surface((1280, 784), pg.SRCALPHA)
+            pg.draw.lines(layer, "white", False, path, 7)
+            pg.draw.circle(layer, "white", lab.nano_pad(lab.NANO, pin), 16)
+            mask = pg.mask.from_surface(layer)
+            for previous in paths:
+                self.assertIsNone(previous.overlap(mask, (0, 0)))
+            paths.append(mask)
