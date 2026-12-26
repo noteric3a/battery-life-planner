@@ -232,9 +232,9 @@ def flow_action(c):
     return "Show result" if c.reduced_motion else "Skip animation"
 
 
-def trace_lamp(g, lamp, y):
-    """Follow the same arrival time, picture and direction as the mounted lamp."""
-    c, pin = g.c, lamp.pins[0]
+def trace_lamp_state(g, lamp):
+    """Use the actual trace arrival and electrical result in both layouts."""
+    pin = lamp.pins[0]
     state = icon_state(g, lamp)
     arrival = g.flow.leds.get(pin)
     row = g.live
@@ -250,28 +250,70 @@ def trace_lamp(g, lamp, y):
         status, ink = "Tracing", SUN
     else:
         status, ink = "OFF", MUTED
+    portion = None
+    if arrival is not None and status in ("ON", "Tracing"):
+        # A full track means the slowed trace arrived. Voltage doesn't ramp up.
+        portion = 1 if state[0] or not arrival else min(1, max(0, g.flow_phase / arrival))
+    return state, status, ink, portion
 
-    card = pg.Rect(953, y, 296, 108)
-    c.box(card, DEEP, ink if status != "OFF" else EDGE)
-    at = (1015, y + 48)
+
+def trace_lamp_picture(c, lamp, state, at, size):
     if lamp.fixture:
-        art = mounted_fixture(lamp, state, (108, 72))
+        art = mounted_fixture(lamp, state, size)
         c.screen.blit(art, art.get_rect(center=at))
     else:
         draw_live_part(c, lamp, at, state)
+
+
+def trace_lamp_track(c, rect, portion, status, ink):
+    if portion is None:
+        return
+    c.box(rect, EDGE)
+    end = round(rect.w * portion)
+    c.box((rect.x, rect.y, end, rect.h), ink)
+    if status == "Tracing":
+        pg.draw.circle(c.screen, SUN, (rect.x + end, rect.centery), 6)
+        pg.draw.circle(c.screen, WHITE, (rect.x + end, rect.centery), 3)
+
+
+def trace_lamp(g, lamp, y):
+    """Follow the same arrival time, picture and direction as the mounted lamp."""
+    c, pin = g.c, lamp.pins[0]
+    state, status, ink, portion = trace_lamp_state(g, lamp)
+    card = pg.Rect(953, y, 296, 108)
+    c.box(card, DEEP, ink if status != "OFF" else EDGE)
+    trace_lamp_picture(c, lamp, state, (1015, y + 48), (108, 72))
     c.text(fixture_name(lamp) or lamp.label, 1076, y + 16, 20, WHITE, width=162)
     c.box((1076, y + 49, 56, 34), SEA, EDGE)
     center(c, pin, (1104, y + 66), 20, FOAM)
     center(c, status, (1186, y + 66), 20, ink)
-    if arrival is not None and status in ("ON", "Tracing"):
-        # Progress describes the slowed illustration, never a change in voltage.
-        portion = 1 if state[0] or not arrival else min(1, max(0, g.flow_phase / arrival))
-        c.box((969, y + 93, 264, 4), EDGE)
-        end = round(264 * portion)
-        c.box((969, y + 93, end, 4), ink)
-        if status == "Tracing":
-            pg.draw.circle(c.screen, SUN, (969 + end, y + 95), 6)
-            pg.draw.circle(c.screen, WHITE, (969 + end, y + 95), 3)
+    trace_lamp_track(c, pg.Rect(969, y + 93, 264, 4), portion, status, ink)
+
+
+def trace_lamp_strip(g, lamp, rect):
+    """Show the mounted lamp below the full-width board, including its page."""
+    c, pin = g.c, lamp.pins[0]
+    state, status, ink, portion = trace_lamp_state(g, lamp)
+    c.box(rect, SEA, ink if status != "OFF" else EDGE)
+    trace_lamp_picture(c, lamp, state, (rect.x + 58, rect.centery), (72, 48))
+    c.text(fixture_name(lamp) or lamp.label, rect.x + 117, rect.y + 4, 21, WHITE, width=194)
+    c.text(f"{pin}   ·   Board {g.pins[pin][1] + 1}", rect.x + 117, rect.y + 29, 17, FOAM)
+    status_y = rect.centery if portion is None else rect.y + 18
+    center(c, status, (rect.right - 68, status_y), 22, ink)
+    track = pg.Rect(rect.right - 125, rect.bottom - 14, 114, 4)
+    trace_lamp_track(c, track, portion, status, ink)
+    return status
+
+
+def trace_explanation(g):
+    """Describe the illustration in the same terms beside either board layout."""
+    if g.c.reduced_motion:
+        return "Active paths are highlighted while reduced motion is on."
+    if g.flow.output:
+        return "The colors show signal paths. The input pins sense voltage and draw no current in this model."
+    if any(m.ohms for m in g.level.modules):
+        return "Orange shows energy turning into heat. The same current enters and leaves the resistor."
+    return "The trace slows things down so you can follow each connection."
 
 
 def draw_flow(g):
@@ -298,18 +340,7 @@ def draw_flow(g):
     if amp:
         c.screen.blit(spark(PURPLE), (294, 642))
         c.text("Op-amp output and feedback", 344, 649, 18, PURPLE)
-    explanation = "The trace slows things down so you can follow each connection."
-    if any(m.ohms for m in g.level.modules):
-        explanation = (
-            "Orange shows energy turning into heat. The same current enters and leaves the resistor."
-        )
-    if amp:
-        explanation = (
-            "The colors show signal paths. The input pins sense voltage and draw no current in this model."
-        )
-    if g.c.reduced_motion:
-        explanation = "Active paths are highlighted while reduced motion is on."
-    c.text(explanation, 40, 705, 17, MUTED)
+    c.text(trace_explanation(g), 40, 705, 17, MUTED)
 
     c.box((940, 16, 322, 621), SEA, EDGE)
     g.portrait(1101, 195)
