@@ -5,13 +5,14 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common import board_text
-from battery_quest.common.console import INK, MINT, MUTED, TILE, WHITE
+from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.island import task_button
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
+from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import draw_board
 from battery_quest.island.island_gauges import instrument, measurement
-from battery_quest.island.island_parts import draw_live_part, ordered_lamps
+from battery_quest.island.island_parts import draw_live_part, icon_state, mounted_fixture, ordered_lamps
 from battery_quest.island.island_pulse import PURPLE, YELLOW, spark
 from battery_quest.island.island_trim import PREVIEW
 from battery_quest.island.island_trials import input_action
@@ -229,6 +230,48 @@ def flow_action(c):
     return "Show result" if c.reduced_motion else "Skip animation"
 
 
+def trace_lamp(g, lamp, y):
+    """Follow the same arrival time, picture and direction as the mounted lamp."""
+    c, pin = g.c, lamp.pins[0]
+    state = icon_state(g, lamp)
+    arrival = g.flow.leds.get(pin)
+    row = g.live
+    reading = row or g.circuit
+    actual = row.actual[g.level.outputs.index(pin)] if row and pin in g.level.outputs else None
+    if pin in reading.unprotected or actual == "!":
+        status, ink = "Unsafe", RED
+    elif actual == "?":
+        status, ink = "Unknown", FOAM
+    elif state[0]:
+        status, ink = "ON", MINT
+    elif arrival is not None:
+        status, ink = "Tracing", SUN
+    else:
+        status, ink = "OFF", MUTED
+
+    card = pg.Rect(953, y, 296, 108)
+    c.box(card, DEEP, ink if status != "OFF" else EDGE)
+    at = (1015, y + 48)
+    if lamp.fixture:
+        art = mounted_fixture(lamp, state, (108, 72))
+        c.screen.blit(art, art.get_rect(center=at))
+    else:
+        draw_live_part(c, lamp, at, state)
+    c.text(fixture_name(lamp) or lamp.label, 1076, y + 16, 20, WHITE, width=162)
+    c.box((1076, y + 49, 56, 34), SEA, EDGE)
+    center(c, pin, (1104, y + 66), 20, FOAM)
+    center(c, status, (1186, y + 66), 20, ink)
+    if arrival is not None and status in ("ON", "Tracing"):
+        # Progress describes the slowed illustration, never a change in voltage.
+        portion = 1 if state[0] or not arrival else min(1, max(0, g.flow_phase / arrival))
+        c.box((969, y + 93, 264, 4), EDGE)
+        end = round(264 * portion)
+        c.box((969, y + 93, end, 4), ink)
+        if status == "Tracing":
+            pg.draw.circle(c.screen, SUN, (969 + end, y + 95), 6)
+            pg.draw.circle(c.screen, WHITE, (969 + end, y + 95), 3)
+
+
 def draw_flow(g):
     """Show the current trace's progress and a way back to circuit editing."""
     c = g.c
@@ -271,18 +314,16 @@ def draw_flow(g):
     center(c, g.guide, (1101, 232), 15, SUN, True)
     lamps = ordered_lamps(g.level)
     if lamps:
-        tip = (
-            "Watch the light follow the wires. An LED needs a complete path through a resistor to light up."
-        )
-        if g.bits:
-            tip = "This trace shows your current inputs. An LED can stay off when its signal is 0. I’ll check every input combination."
+        tip = "Watch the trace. Each gold dot shows how far I’ve followed a path to its light."
+        if (g.live or g.circuit).unprotected:
+            tip = "Unsafe means the lamp has no protection. Is there a path around its resistor?"
+        elif g.live and "?" in g.live.actual:
+            tip = "Unknown means I can’t read a signal yet. Follow that lamp’s path back one step."
+        elif c.reduced_motion or not g.flow.leds:
+            tip = ("These lights show the current inputs. I’ll check every input combination."
+                   if g.bits else "A light needs a complete path through a resistor.")
         for i, m in enumerate(lamps):
-            y = 426 + 70 * i
-            pin = m.pins[0]
-            on = g.is_lit(pin)
-            draw_live_part(c, m, (996, y), (on,))
-            c.text(f"{m.label}  ·  {pin}", 1041, y - 11, 16)
-            center(c, "ON" if on else "OFF", (1219, y), 15, MINT if on else MUTED, True)
+            trace_lamp(g, m, 396 + 119 * i)
     else:
         tip = "A voltmeter reads the difference between its probes. The reading stays fixed while we trace this instant."
         if amp:
