@@ -299,6 +299,8 @@ class HintVisit:
             c.screen.blit(self.floor, (0, self.floor_top))
         if self.focus and not walking and not practice_page:
             pos, clearance = self.focus
+            if highlight := getattr(self.illustration, "highlight_strip", None):
+                highlight(c, self.page, clearance)
             gesture = {six_seven.NAME: six_seven.point_at, dancer.NAME: dancer.point_at,
                        elephant.NAME: elephant.point_at}.get(self.guide)
             if point_out(c, pos, self.age, (-1, -1), gesture=gesture, clearance=clearance, linger=True):

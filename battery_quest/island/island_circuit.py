@@ -221,6 +221,7 @@ class Circuit:
         self.contacts = contacts
         self.fault_hole = None
         self.fault_wire = None
+        self.short_drivers = None
         self.reversed_led = None
         self.floating_input = None
         self.missing_feed = None
@@ -524,6 +525,7 @@ class Circuit:
             node = self.nodes[p]
             if node in self.sources:
                 other = self.sources[node]
+                self.short_drivers = other, p
                 self.fault_hole = self.conflicting_lead([{other: 0, p: 1}]) or self.pins[p]
                 if p == "-":
                     return "Short circuit! Separate the red and blue supply rails."
@@ -538,6 +540,7 @@ class Circuit:
                 continue
             a, b = (self.nodes[p] for p in m.pins)
             if switch and a != b and a in self.sources and b in self.sources:
+                self.short_drivers = self.sources[a], self.sources[b]
                 return self.pin_error(
                     m.pins[0], "Short circuit! The closed switch joins the two supply rails."
                 )

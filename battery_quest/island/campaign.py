@@ -99,6 +99,7 @@ from battery_quest.island.open_hint import open_at
 from battery_quest.island.button_hint import button_at
 from battery_quest.island.nano_hint import nano_at
 from battery_quest.island.rail_hint import rail_at
+from battery_quest.island.short_hint import short_at
 from battery_quest.island.capture_hint import capture_at
 from battery_quest.island.enable_hint import disabled_gate_at, enable_at
 from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
@@ -1429,7 +1430,8 @@ class Campaign(BoardEditor):
     def explain_fault(self):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
-            practice = (lamp_at(self, target) or rail_at(self, target) or button_at(self, target)
+            practice = (short_at(self, target) or lamp_at(self, target)
+                        or rail_at(self, target) or button_at(self, target)
                         or nano_at(self, target) or open_at(self, target) or enable_at(self, target)
                         or capture_at(self, target) or pair_at(self, target)
                         or practice_at(self, target) or trace_at(self, target))
