@@ -60,6 +60,7 @@ class EditMotion:
         self.turn_from = 0
         self.strokes = {}
         self.input_presses = {}
+        self.table_presses = {}
         self.probes = ProbeTravel()
         self.probe_at = [None, None]
         self.contact_key = None
@@ -154,12 +155,13 @@ class EditMotion:
         if not g.c.reduced_motion:
             self.destination = g.page, g.start, g.selected, area.copy(), g.time
 
-    def press_input(self, g, pin):
+    def press_input(self, g, pin, *, table=False):
         """Each input springs back independently, even on another board or in a chord."""
         # The face has its own press animation. Keep console sparks off the bit.
         g.c.press_point = None
         if not g.c.reduced_motion:
-            self.input_presses[pin] = g.time
+            presses = self.table_presses if table else self.input_presses
+            presses[pin] = g.time
 
     def show_input(self, g):
         """Land four amber corners on the contact, then light the relevant supply label."""
@@ -186,9 +188,10 @@ class EditMotion:
                 width = round((rect.width - 4) * phase)
                 screen.fill(GOLD, (rect.left + 2, rect.bottom - 3, width, 3))
 
-    def input_age(self, g, pin):
-        if pin in self.input_presses:
-            age = g.time - self.input_presses[pin]
+    def input_age(self, g, pin, *, table=False):
+        presses = self.table_presses if table else self.input_presses
+        if pin in presses:
+            age = g.time - presses[pin]
             if 0 <= age < .21:
                 return age
 

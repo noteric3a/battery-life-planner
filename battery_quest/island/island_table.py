@@ -109,6 +109,27 @@ def live_switch_ready(g, pin):
     return pin in g.pins and pin not in g.circuit.undriven_buttons and not g.circuit.short
 
 
+def tap_table_switch(g, pin):
+    """Give mouse and number keys the same physical cap press after a real toggle."""
+    previous = g.bits[pin]
+    g.toggle(pin)
+    if g.bits[pin] != previous:
+        g.motion.press_input(g, pin, table=True)
+
+
+def table_switch_age(g, pin):
+    if not g.c.reduced_motion:
+        return g.motion.input_age(g, pin, table=True)
+
+
+def pulse_live_bit(c, rect, col, bit, age):
+    """Light the bit's own slot, leaving its digit and neighboring readings intact."""
+    base = pg.Color(LIVE_ROW)
+    signal = pg.Color(MINT if bit == "1" else GOLD)
+    edge = signal.lerp(base, age / .21)
+    c.box((col - 22, rect.top + 3, 40, rect.h - 6), base.lerp(edge, .28), edge)
+
+
 def draw_live_inputs(g, x, y, *, table=False):
     """Use the same real switches, clock and trial prompts on the board and in the table."""
     c = g.c
@@ -126,8 +147,12 @@ def draw_live_inputs(g, x, y, *, table=False):
             continue
         key = keys.index(pin) + 1 if pin in keys else None
         label, bg, ink, lamp = button_control(g.circuit, pin, g.bits[pin], key, g.input_pause)
-        age = g.motion.input_age(g, pin) if g.mode == "play" else None
-        c.button(rect, label, partial(g.toggle, pin), bg, ink, picture=lamp, age=age)
+        if table:
+            action, age = partial(tap_table_switch, g, pin), table_switch_age(g, pin)
+        else:
+            action = partial(g.toggle, pin)
+            age = g.motion.input_age(g, pin) if g.mode == "play" else None
+        c.button(rect, label, action, bg, ink, picture=lamp, age=age)
     clock = live_clock_rect(x, y)
     if "Q0" in g.bits:
         width = 29 if g.mode == "table" else 44
@@ -453,6 +478,10 @@ def draw_table(g):
             center(c, pin, (col, top + 138), 15, WHITE, True)
 
     live = g.live if inputs_placed else None
+    input_pulses = {}
+    if memory and live is not None and not running:
+        input_pulses = {pin: table_switch_age(g, pin) for pin in g.bits
+                        if not pin.startswith("Q") and live_switch_ready(g, pin)}
     lamps = {m.pins[0]: m for m in g.level.modules if m.led}
     for i, (row, rect) in enumerate(zip(rows, boxes, strict=True)):
         y = rect.centery
@@ -482,6 +511,8 @@ def draw_table(g):
             pg.draw.rect(c.screen, WHITE, rect, 1)
         for col, pin, bit in zip(_columns(394, row.inputs, gap), g.bits, row.inputs, strict=True):
             part = None if pin.startswith("Q") else button
+            if row is live and (age := input_pulses.get(pin)) is not None:
+                pulse_live_bit(c, rect, col, bit, age)
             state_cell(c, (col, y), bit, part, scale=scale, powered=pin not in g.circuit.undriven_buttons)
         shown = row.actual if not running or i <= tested else "—" * len(row.target)
         for x, bits in ((615, row.target), (820, shown)):

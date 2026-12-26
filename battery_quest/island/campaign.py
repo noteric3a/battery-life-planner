@@ -3015,6 +3015,7 @@ class Campaign(BoardEditor):
 
     def open_reference(self):
         """Show a schematic for passive circuits or the live truth table for logic."""
+        self.motion.table_presses.clear()
         self.schematic_started = self.now
         self.schematic_open = False
         self.test_started = None
@@ -3038,6 +3039,7 @@ class Campaign(BoardEditor):
 
     def run_testbench(self):
         """Run every truth-table case or stop the current run."""
+        self.motion.table_presses.clear()
         self.test_focus = None
         self.test_started = None if self.testing else self.time
         self.c.targets.clear()
