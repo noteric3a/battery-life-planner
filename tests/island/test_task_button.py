@@ -7,6 +7,7 @@ from battery_quest.common.console import font
 from battery_quest.common.wiring import hole
 from battery_quest.island import task_sheet
 from battery_quest.island.island_meter import sample
+from battery_quest.workbench import dock_tasks
 from battery_quest.workbench.drawer_keys import CHECKLIST
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 
@@ -207,8 +208,7 @@ class TaskButtonChecks(BoardWindowFixture):
             self.click(layout.center)
             current = self.current()
             pos = w.project(current.center)
-            box = current.copy()
-            box.center = pos
+            box = dock_tasks.CURRENT
             if w.drawer:
                 box = next(r.window for r in w.raised if r.native == current)
                 self.assertGreaterEqual(box.h, 60)
@@ -232,7 +232,7 @@ class TaskButtonChecks(BoardWindowFixture):
             if w.drawer:
                 self.key(pg.K_ESCAPE)
 
-    def test_guide_check_appears_after_wiring_and_the_next_task_becomes_live(self):
+    def test_guide_progress_fills_after_wiring_and_the_next_task_becomes_live(self):
         self.begin(8, True)
         g = self.g
         self.key(pg.K_F2)
@@ -249,7 +249,7 @@ class TaskButtonChecks(BoardWindowFixture):
             self.assertEqual(self.current().x, 525)
             images = set()
             for _ in range(12):
-                images.add(pg.image.tobytes(g.c.screen.subsurface((34, 114, 17, 17)), "RGB"))
+                images.add(pg.image.tobytes(g.c.screen.subsurface(dock_tasks.PROGRESS), "RGB"))
                 self.frame(.022)
             if steady:
                 self.assertEqual(len(images), 1)

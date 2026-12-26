@@ -34,7 +34,7 @@ from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READI
 from battery_quest.meter_bay.rooftop import PANEL as METER_PANEL
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.sandbox.sandbox_library import NOTES, RUN, button_rect, card as sandbox_card
-from battery_quest.workbench import drawer_keys, drawer_layout, lab_help, part_controls as parts
+from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
 from battery_quest.workbench.bench_motion import crosshair
 from battery_quest.workbench.contact_controls import ContactCursor
 from battery_quest.workbench.probe_lens import ProbeLens
@@ -133,6 +133,8 @@ class BoardWorkspace:
         self.close_at = -1
         self.double_size = None
         self.behind_tasks = None
+        self.dock_step = self.detail = None
+        self.dock_sheet = None
         self.guide_frame = None
         self.save_status = SaveStatus()
         self.pressed_handle = None
@@ -261,7 +263,7 @@ class BoardWorkspace:
 
     def restore_board_visit(self, g, visit):
         """Keep the circuit at full scale while a guide replaces the task controls."""
-        if self.behind_tasks:
+        if self.behind_tasks and not self.panels:
             visit.board.fill(DEEP, (128, 29, TASKS.left - 132, 36))
         dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
         visit.wide = dest.bottom > BOARD.bottom
@@ -322,13 +324,14 @@ class BoardWorkspace:
         """Capture which editable Campaign or Logic board the current frame can show."""
         g = editor(app)
         if g is not None and g is not app.campaign.bay and g.mode == "play":
-            return g, g.page, g.view.crop.copy(), self.board_frame()
+            return g, g.page, g.view.crop.copy(), self.dock_sheet or self.board_frame()
 
     def toggle(self, name, c):
         """Keep every change interruptible. There is no wait before the next command."""
         self.pressed_handle = name, c.animation_time
         self.menu_keys.focus = None
         self.menu_keys.pressed = None
+        self.detail = None
         self.card_keys = False
         self.tidy_control = None
         self.tidy_enabled = False
@@ -392,6 +395,8 @@ class BoardWorkspace:
             if region.native.collidepoint(point):
                 return convert(point, region.native, region.window)
         if self.panels and not self.drawer:
+            if self.dock_step and self.dock_step.native.collidepoint(point):
+                return self.dock_step.window.center
             return point
 
     def over_drawer(self, point):
@@ -405,6 +410,8 @@ class BoardWorkspace:
         for region in reversed(self.raised if self.drawer else self.regions):
             if region.window.collidepoint(point):
                 return convert(point, region.window, region.native)
+        if self.dock_step and not self.drawer and self.dock_step.window.collidepoint(point):
+            return self.dock_step.native.center
         return point if self.panels and not self.regions and not self.drawer else (-1, -1)
 
     def part_key(self, app, g, event):
@@ -531,6 +538,16 @@ class BoardWorkspace:
             return
         if g is app.campaign.bay:
             return self.bench_event(g, event)
+        if self.dock_sheet and self.drawer != "tasks":
+            # The board is still displaced. Don't drop an aimed end or accept a second
+            # dismissal before the first frame showing the restored editor.
+            if event.type == pg.MOUSEBUTTONDOWN:
+                self.swallow_up = event.button
+                return
+            if event.type in (pg.MOUSEWHEEL, pg.MOUSEMOTION):
+                return
+            if event.type == pg.KEYDOWN and event.key not in (pg.K_F2, pg.K_F4):
+                return
         if (self.strip.open and event.type == pg.KEYDOWN and event.key == pg.K_l
                 and getattr(event, "mod", 0) & pg.KMOD_CTRL):
             return  # Preserve input ownership in the docked color picker.
@@ -617,6 +634,9 @@ class BoardWorkspace:
         if event.type not in MOUSE:
             return event
         hidden_hover = self.drawer and event.type == pg.MOUSEMOTION and not self.over_drawer(event.pos)
+        if hidden_hover and self.dock_sheet and self.dock_sheet.collidepoint(event.pos):
+            self.cursor = event.pos  # Inspect a pin without handing the pointer to the editor.
+            return
         if hidden_hover and (self.card_keys or self.menu_keys.focus is not None or (
                 self.drawer == "colors" and self.cursor == (-1, -1) and self.picker.focus is not None)):
             return  # Preserve a deliberate keyboard choice beyond the visible edge.
@@ -644,7 +664,8 @@ class BoardWorkspace:
         if event.type == pg.MOUSEBUTTONDOWN:
             self.swallow_up = False
             if g.drag is None and not g.view.pan_button:
-                if self.drawer and self.contacts.target and event.button == 1 and RESUME_AIM.collidepoint(event.pos):
+                if (not self.panels and self.drawer and self.contacts.target
+                        and event.button == 1 and RESUME_AIM.collidepoint(event.pos)):
                     self.toggle(self.drawer, c)
                     self.swallow_up = event.button
                     return
@@ -682,7 +703,7 @@ class BoardWorkspace:
                     # Skip the closing animation on the next draw. Until then the last frame still covers the board.
                     self.last_drawer = None
                     return
-            if (self.drawer == "tasks" and event.button == 1
+            if (self.drawer == "tasks" and not self.panels and event.button == 1
                     and (QUICK.collidepoint(event.pos) or PRIMARY.collidepoint(event.pos))):
                 # The checklist points to the visible input, Tick and Check buttons.
                 # Let the first click use them. A board click still just dismisses.
@@ -726,6 +747,10 @@ class BoardWorkspace:
                 self.swallow_up = event.button
                 return
             if self.drawer == "tasks" and g is app.campaign:
+                if self.dock_sheet and not any(
+                        r.native.collidepoint(target) and self.cover.contains(r.window) for r in self.raised):
+                    self.swallow_up = event.button
+                    return
                 if EXPLAIN.collidepoint(target) and not self.task_visible(EXPLAIN):
                     self.swallow_up = event.button
                     return
@@ -1477,6 +1502,34 @@ class BoardWorkspace:
         dest = drawer_layout.position(self, g, LARGE, rect, tray=True)
         return dest, [(source, (x + dest.x - rect.x, y + dest.y - rect.y)) for source, (x, y) in pieces]
 
+    def docked_tasks(self, c, g):
+        """Slide the entire native circuit below the list and leave it at the player's zoom."""
+        action = dock_tasks.ribbon(self, g)
+        if action:
+            self.dock_step = Region(action, dock_tasks.CURRENT)
+        if not self.drawer and not self.last_drawer:
+            return
+        opening = self.drawer == "tasks"
+        progress = self.progress(c, self.drawer_at) if opening else 1 - self.progress(c, self.close_at)
+        if not opening and progress == 0:
+            self.last_drawer = None
+            return
+        # A visit launched from Tasks should freeze the editor, not the enlarged checklist.
+        original = c.screen.copy()
+        self.behind_tasks = original, (0, 0)
+        dest = BOARD.move(0, round((dock_tasks.BOARD.top - BOARD.top) * progress))
+        self.dock_sheet = dest
+        self.save_status.rect = None
+        self.controls.clear()
+        c.screen.fill(DEEP)
+        c.screen.blit(original, dest, BOARD)
+        # As the board slides, the same editor toolbar retreats below it.
+        c.screen.blit(original, (0, dest.bottom), (0, BOARD.bottom, 931, 176))
+        dock_tasks.magnify(self, g, original, dest)
+        if opening:
+            dock_tasks.header(self, g)
+        self.draw_drawer(c, g, False)
+
     def draw_drawer(self, c, g, sandbox):
         """Open menus toward the board and clip decorative motion to the drawer."""
         if not self.drawer:
@@ -1503,7 +1556,10 @@ class BoardWorkspace:
             rect, pieces = self.parts_tray(g, sandbox)
         elif self.drawer == "tasks":
             expanded = False
-            if sandbox or not g.number:
+            if self.panels:
+                expanded = True
+                rect = dock_tasks.SHEET
+            elif sandbox or not g.number:
                 rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 160))
             else:
                 # A very close zoom can put the held wire under either edge of a tall sheet.
@@ -1557,7 +1613,7 @@ class BoardWorkspace:
             else:
                 c.text("Point to a card to find its part.", rect.x + 320, rect.y + 15, 15, FOAM)
         elif self.drawer == "tasks" and expanded:
-            for native, face in task_sheet.draw(g, rect):
+            for native, face in task_sheet.draw(g, rect, docked=self.panels):
                 self.raised.append(Region(native, face))
         elif self.drawer == "tasks":
             self.fragment(c, drawer_keys.CHECKLIST, (rect.x + 13, rect.y + 10), raised=True)
@@ -1890,6 +1946,8 @@ class BoardWorkspace:
         c = app.canvas
         g = editor(app)
         self.controls.clear()
+        self.dock_step = None
+        self.dock_sheet = None
         self.forecast_target = None
         self.guide_frame = None
         self.regions.clear()
@@ -1958,7 +2016,12 @@ class BoardWorkspace:
                 c.text(g.level.title, 135, 34, 16, SUN, width=154)
                 handle = pg.Rect(295, 13, 146, 44)
             self.button(c, handle, "Big board   [F2]", name="guide", accent=True)
+            if self.drawer == "tasks" and not sandbox and g.number:
+                # F2 and F4 may arrive together, before the dock has finished sliding in.
+                self.extent = self.from_extent = 0
             if self.extent == 0:
+                if not sandbox and g.number:
+                    self.docked_tasks(c, g)
                 self.strip.draw_row(c, g, self)
                 return
         self.frame = c.screen.copy()
