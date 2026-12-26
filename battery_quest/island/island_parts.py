@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.led_flame import draw_led_flame
-from battery_quest.island.fixtures import FIXTURE_SPRITE, clock_frame, draw_fixture
+from battery_quest.island.fixtures import FIXTURE_SPRITE, SIGNAL_ART, clock_frame, draw_fixture
 from battery_quest.island.island_art import DEEP
 from battery_quest.island.island_gauges import live_face, transmitter_face
 from battery_quest.island.island_nano import NANO, NANO_HEADER
@@ -399,7 +399,8 @@ def pixel_part(m, state=(), scale=1, *, vertical=False, powered=True):
         if m.fixture:
             frame = state[1] if len(state) > 1 else 0
             route = state[2] if len(state) > 2 else None
-            draw_fixture(s, m.fixture, active, m.profile.art == "green_led", frame, route)
+            unknown = len(state) > 3 and state[3]
+            draw_fixture(s, m.fixture, active, m.profile.art == "green_led", frame, route, unknown=unknown)
         else:
             lamp(s, m.profile.art, active)
     elif m.ohms:
@@ -436,9 +437,13 @@ def pixel_part(m, state=(), scale=1, *, vertical=False, powered=True):
 def icon_state(g, m):
     """Collect the live pin or switch values that affect the component's appearance."""
     if m.led:
-        state = (g.is_lit(m.pins[0]),)
+        pin = m.pins[0]
+        state = (g.is_lit(pin),)
         frame = clock_frame(g, m) if state[0] else 0
-        if m.fixture == "signpost" and g.live and not g.circuit.error:
+        if (m.fixture in SIGNAL_ART and not state[0] and g.mode == "play" and pin in g.pins
+                and g.live and pin in g.level.outputs and g.live.actual[g.level.outputs.index(pin)] == "?"):
+            state += (0, None, True)
+        elif m.fixture == "signpost" and g.live and not g.circuit.error:
             state += (frame, g.live.levels.get("C"))
         elif m.fixture in ("reef", "coral") and state[0]:
             picture = getattr(g, "branch_picture", None)
