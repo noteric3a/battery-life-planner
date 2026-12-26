@@ -449,6 +449,8 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 **Trace a mismatch.** Hover over a row or use Up and Down. Click or press Enter to try the buttons together. For a wrong signal, follow the orange ring and the outline along the connected wires. If your current row passes but another fails, choose **Try tested inputs** after checking the circuit to reproduce it.
 
+**Try a missing memory input.** If **Check circuit** marks an open D0 or D1, choose **Explain [H]** and **Next**. Your practice chip starts with the bit stored at the matching Q pin. Try **1** for Open, **2** for 0 or **3** for 1. Press **T** to copy the input into memory, then change the input again. What does Q hold? The chart follows your last six moves. A green arrow shows when the chip copied a bit. With the input open, the game pauses the clock. Your actual board stays as you left it.
+
 **Check stored bits.** On clocked boards, tracing a failed row leaves your inputs and memory alone. Use the controls above the table to change buttons or advance the clock. **Live** marks the current state. **Next** shows where your wiring will take you when you press **Tick**.
 
 **Finish the challenge.** The level goal is the first row of the checklist and gets a check when the wiring meets it. A clock or meter task is checked after the required tick or reading. Once all tasks are checked, use the finish button. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
