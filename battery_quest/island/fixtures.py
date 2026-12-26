@@ -50,6 +50,7 @@ FLASH_ART = {
     "red_tower", "green_tower", "crate", "stack", "uplink", "downlink", "vote", "signpost",
     "beacon", "sign", "anchor", "curtain", "antenna",
 }
+FIXTURE_SPRITE = (14, 0, 27, 18)
 
 
 @cache
@@ -288,7 +289,7 @@ def clock_frame(g, lamp):
 
 def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True):
     """Use wide silhouettes at the base, away from the anode and cathode."""
-    s = surface.subsurface((14, 0, 27, 18))
+    s = surface.subsurface(FIXTURE_SPRITE)
     if mounted:
         s.fill(GREY, (0, 8, 27, 3))
         s.fill(WHITE, (0, 8, 27, 1))
