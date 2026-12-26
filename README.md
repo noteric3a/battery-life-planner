@@ -116,6 +116,10 @@ In the **Drawbridge** schematic, click the lever or press **1** to open the swit
 
 In the **Twin buoys** lesson, click a switch or press **1** for red and **2** for green. Open both paths and close just one. Watch which buoy lights up and follow its current back to the blue rail. The two switches are for practice. On the board, connect each buoy through its own resistor. The first working branch stays visible while you wire the other one.
 
+**Try the Current lab [C]** from a Pier lesson with a light, or select a lamp or resistor in a Mini datasheet. Aim for the green band first with one resistor and then with two. Tap a numbered value or press **1**, **2** or **3** to swap a wire for a resistor. The meter uses the selected LED's typical voltage drop in a separate 5 V loop. If you remove every resistor, the practice switch opens. Add one before pressing **S** to close the switch.
+
+**H** explains the reading one step at a time. **Tab** changes the lamp when two are available. **R** resets this activity. **Esc** returns to the same lesson or part sheet without changing your build.
+
 **Try a break** in levels 1, 2, 4 and 6 and the **Reef lights** lab. Once you’ve built a complete, protected circuit, press **B** to see what stays lit if a resistor disconnects. Click either copy of a resistor or press its number to open or reconnect it. Press **R** to restore all and **Esc** to return. The preview leaves your wiring and stars alone. In **Twin buoys**, a break should leave one buoy lit. If both go dark, compare your path with the goal. On the big board the free test appears above **Check circuit**. During the repair, **Find** zooms in on the rail while you hold the other end of the wire.
 
 **Split the loop.** If the two buoys share a single loop, choose **Check circuit**. When the middle wire separates two lamp and resistor pairs, the game marks it. Choose **Move** at either end, then **Find** to locate the correct power rail. Connect it to light one buoy. Close the last gap to light the other. If both resistors are together at one end, change the wiring so each branch includes its own resistor.

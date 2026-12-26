@@ -52,7 +52,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island import clock_lab, gate_practice, lesson_zoom, nano_lab
+from battery_quest.island import clock_lab, gate_practice, led_lab, lesson_zoom, nano_lab
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -725,6 +725,13 @@ class Campaign(BoardEditor):
         self.select_pin_demo(module)
         self.mode = "sheet"
         self.c.targets.clear()
+
+    def compare_current(self):
+        """Keep the original experiment intact while trying a separate LED loop."""
+        if self.mode == self.drawn_mode and led_lab.available(self):
+            self.led_lab = led_lab.CurrentLab(self)
+            self.mode = "led_lab"
+            self.c.targets.clear()
 
     def explore_nano(self):
         """Keep the current sheet and its practice settings while visiting the pin map."""
@@ -1874,6 +1881,8 @@ class Campaign(BoardEditor):
                 self.deck.workshop.back()
             else:
                 self.mode, self.deck_return = self.deck_return, None
+        elif self.mode == "led_lab":
+            self.mode = self.led_lab.origin
         elif self.mode in ("clock_lab", "nano_lab"):
             self.mode = "sheet"
             self.c.targets.clear()
@@ -1911,7 +1920,7 @@ class Campaign(BoardEditor):
         if (self.mode != self.drawn_mode and "fpga" in (self.mode, self.drawn_mode)
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
-        if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab"}.intersection((self.mode, self.drawn_mode))
+        if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab", "led_lab"}.intersection((self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN)):
             return  # Keep a queued Tick on the screen where the player pressed it.
         if event.type == pg.KEYDOWN and (
@@ -2013,6 +2022,10 @@ class Campaign(BoardEditor):
                 if not getattr(event, "mod", 0) & MODIFIERS:
                     lesson_key(self, event.key, INPUT_KEYS.get(event.key), getattr(event, "repeat", False))
                 return
+            if self.mode == "led_lab":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.led_lab.key(self, event.key)
+                return
             if self.mode == "nano_lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.nano_lab.key(self, event.key)
@@ -2033,11 +2046,15 @@ class Campaign(BoardEditor):
                         self.c.press(nano_lab.OPEN.center)
                         self.explore_nano()
                         return
-                    if event.key == pg.K_c and self.sheet_module.label == "D flip-flop":
-                        self.c.press(clock_lab.OPEN.center)
-                        self.compare_memory()
-                        return
                     module = self.sheet_module
+                    if event.key == pg.K_c:
+                        # The same key opens different labs. Wait for that part's button.
+                        for rect, action in self.c.targets:
+                            if action in (self.compare_memory, self.compare_current):
+                                self.c.press(rect.center)
+                                action()
+                                break
+                        return
                     gate = module.op and not module.is_controller
                     if event.key == pg.K_b and gate and practice_setup(self, module) is not None:
                         self.select_pin_demo(module)
@@ -2212,7 +2229,7 @@ class Campaign(BoardEditor):
             self.wire_review.draw()
         elif self.mode == "fpga":
             self.deck.draw(self)
-        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "schematic", "controls",
+        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "led_lab", "schematic", "controls",
                            "brief", "gates", "firmware", "paths"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
@@ -2229,6 +2246,8 @@ class Campaign(BoardEditor):
                 self.clock_lab.draw(self)
             elif self.mode == "nano_lab":
                 self.nano_lab.draw(self)
+            elif self.mode == "led_lab":
+                self.led_lab.draw(self)
             elif self.mode == "schematic":
                 schematic(
                     self.c,
