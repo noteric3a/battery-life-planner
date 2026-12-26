@@ -195,6 +195,7 @@ class DigitControls(unittest.TestCase):
         self.assertEqual(d.preview, 0)
         self.key(pg.K_LEFT)
         self.assertEqual(d.preview, 3)
+        self.draw(bind=bind)
         self.click_scaled(workshop.BARS[5], 960)
         self.assertEqual(d.draft[3], workshop.GOALS[3])
         self.click_scaled(workshop.LOAD, 640)

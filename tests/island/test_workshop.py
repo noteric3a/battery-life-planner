@@ -119,6 +119,7 @@ class WorkshopJourney(unittest.TestCase):
         self.assertFalse(y.board.checks[1])
         for row, bar in enumerate((4, 0, 0, 5)):
             self.click(workshop_digit.ROWS[row].center)
+            self.frame()
             self.click(workshop_digit.BARS[bar].center)
         self.assertEqual(y.board.q, 1)
         self.assertEqual(y.board.active, workshop_digit.START)
@@ -278,6 +279,46 @@ class WorkshopJourney(unittest.TestCase):
         self.assertIsNone(display.action)
         self.click(workshop_digit.LOAD.center)
         self.assertEqual(display.action, "load")
+
+    def test_draft_bar_click_waits_for_the_selected_digit_to_be_visible(self):
+        self.arrive()
+        y = self.yard
+        self.key(pg.K_3)
+        self.frame()
+        decoder = y.board
+        # Fix row 01 by keyboard and verify its loaded digit on one edge.
+        self.key(pg.K_RIGHT)
+        self.keys("alt")
+        self.assertEqual(decoder.checks, {1: True})
+        self.key(pg.K_LEFT)
+        self.frame()
+        before = (decoder.draft.copy(), decoder.active, decoder.q, decoder.checks.copy())
+
+        self.key(pg.K_RIGHT)
+        self.click(workshop_digit.BARS[4].center)
+        self.assertEqual((decoder.draft, decoder.active, decoder.q, decoder.checks), before)
+        self.assertEqual((decoder.preview, decoder.action), (1, "row"))
+        self.frame(.01)
+        self.click(workshop_digit.BARS[4].center)
+        self.assertEqual(decoder.draft[1], workshop_digit.GOALS[1] ^ (1 << 4))
+        self.key(pg.K_e)
+
+        self.click(workshop_digit.ROWS[2].center)
+        self.click(workshop_digit.BARS[0].center)
+        self.assertEqual((decoder.draft, decoder.active, decoder.q, decoder.checks), before)
+        self.assertEqual((decoder.preview, decoder.action), (2, "row"))
+        self.frame(.01)
+        self.click(workshop_digit.BARS[0].center)
+        self.key(pg.K_RIGHT)
+        self.key(pg.K_f)
+        self.key(pg.K_RIGHT)
+        self.key(pg.K_e)
+        self.assertEqual(tuple(decoder.draft), workshop_digit.GOALS)
+        self.key(pg.K_l)
+        self.assertEqual(decoder.checks, {1: True})
+        self.keys("ttt")
+        self.assertTrue(decoder.done)
+        self.assertEqual(workshop.read_badges(y.path), {"fpga.digit-decoder"})
 
     def test_incompatible_or_unreadable_badges_survive_a_win_and_retry(self):
         self.arrive()
