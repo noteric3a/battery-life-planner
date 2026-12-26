@@ -1404,6 +1404,9 @@ class Workbench:
             return "preview"
         if game.star_book:
             return "star book"
+        if game.mode == "selector":
+            # A double click on Check must not also trigger Finish at the same spot.
+            return "selector", game.ready
         if game.mode == "fpga":
             # A station sign may cover the next screen's Tick button.
             return "FPGA practice", game.deck.workshop_page

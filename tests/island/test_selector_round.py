@@ -95,6 +95,23 @@ class SelectorRoundTests(BoardWindowFixture):
         self.assertEqual(g.stage, 0)
         self.assertNotIn(14, g.best)
 
+    def test_queued_check_and_double_click_do_not_trigger_finish(self):
+        self.start()
+        self.key(pg.K_1)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_3)
+        check = selector_round.CHECK.center
+        self.player.click(check)
+        self.assertTrue(self.g.ready)
+        self.player.meter_key(pg.K_KP_ENTER)
+        self.assertEqual(self.g.mode, "selector")
+        self.frame(.03)
+        self.click(check)
+        self.assertEqual(self.g.mode, "selector")
+        self.assertNotIn(14, self.g.best)
+        self.click(check)
+        self.assertEqual((self.g.mode, self.g.best[14]), ("win", 3))
+
     def test_docked_button_and_settings_return_wait_for_visible_selector(self):
         self.start()
         self.key(pg.K_b)

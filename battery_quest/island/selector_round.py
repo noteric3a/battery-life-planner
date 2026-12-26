@@ -26,6 +26,7 @@ class SelectorRound:
         self.level = game.level
         self.bits = game.bits
         self.retry = False
+        self.finish_visible = False
 
     @property
     def result(self):
@@ -45,6 +46,8 @@ class SelectorRound:
 
     def check(self):
         g = self.game
+        if g.ready and not self.finish_visible:
+            return  # Queued presses still belong to Check.
         if not (g.can_record or g.ready):
             self.retry = True
             return
@@ -113,4 +116,5 @@ class SelectorRound:
         c.button(MAP, "Map [Esc]", g.show_map, picture="back")
         c.button(KEY, "Selector key [D]", g.datasheet, FOAM, INK, picture="book")
         c.button(BOARD, "Wires [B]", self.board)
-        c.button(CHECK, "Finish" if g.ready else "Check", self.check, MINT, INK)
+        self.finish_visible = g.ready
+        c.button(CHECK, "Finish" if self.finish_visible else "Check", self.check, MINT, INK)
