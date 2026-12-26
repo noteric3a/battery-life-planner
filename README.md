@@ -237,6 +237,8 @@ With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the
 
 **Is it really zero?** A **?** at a gate input means the game can’t read a bit there. If **Check circuit** marks an open input on a powered gate, choose **Explain [H]** and then **Next**. Tap **Open**, **Low** or **High** or press **1**, **2** or **3**. Watch what changes when you move the practice lead from a gap to 0 V or 5 V. The other input keeps its reading. Your real wires stay put.
 
+**Why is NOT quiet?** When **Check circuit** marks the enable connection on a powered NOT gate, choose **Explain [H]**. On the practice chip, press **1** for EN Low and **2** for EN High. Use **3** to flip the input. The green dot means the gate is enabled. Compare a real 0 V at the output with a disconnected output. Which one can send a bit to the next chip?
+
 **Trace a shared resistor.** In Twin buoys, both lamps can light even if they share the same resistor. If **Check circuit** marks the two lamps sharing both ends, open **Explain [H]**. For a simple split with a common resistor, the guide draws your two paths. Tap either buoy or press **1** or **2**. The gold line traces that route without switching off the other light. Which parts are on both paths?
 
 **Find a reading.** Click a reading or point to it and press **F**. The board zooms to the pin or the hole holding that probe, even on another board. The picture always points to the instrument’s own pins. Try the two halves of the bridge for F1 and F2 or the speakers for pins 3 and 6. You can keep a loose wire or a lifted probe in hand. Choose **Fit** to see the whole board again.
