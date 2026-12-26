@@ -2272,11 +2272,37 @@ class Run:
         self.wait(2.1)
         assert g.stage == 1 and g.bits["Q0"] == 1
 
+    def play_selector(self):
+        """Run both scored observations in the same two-input view students see."""
+        from battery_quest.island import lesson_zoom, route_guide, selector_round
+
+        g = self.g
+        self.story(True)
+        assert g.mode == "selector" and not g.circuit.error
+        self.wait(2.5)
+        for stage, (pin, output) in enumerate((("A", "1"), ("C", "0")), 1):
+            pos = lesson_zoom.point(g.selector, route_guide.CONTROLS[pin].center)
+            self.window_click(pos, 2.25, .6)
+            assert g.live.actual == output and g.can_record
+            self.window_click(selector_round.CHECK.center, 2.1, .5)
+            assert g.stage == stage
+        # A is unselected. Switch it twice before trying the other input.
+        for key, expected in ((pg.K_1, "0"), (pg.K_1, "0"), (pg.K_2, "1")):
+            self.key(key)
+            self.wait(1.6)
+            assert g.live.actual == expected
+        self.window_click(selector_round.CHECK.center, 2.7, .55)
+        assert g.mode == "win" and g.best[14] == 3
+        self.click((751, 619))
+
     def solve(self, i):
         g = self.g
         self.video.mark(f"{stop_name(i)} • {ALL_LEVELS[i].title}")
         self.enter()
         assert g.number == i
+        if i == 14 and g.selector:
+            self.play_selector()
+            return
         self.brief(i)
         self.wire(i)
         if i in (9, 10, 12, 14, 28, 30, 31, 37, *INVERTER_PAIRS, *SINGLE_MEMORY, *DUAL_LAMPS, *COVE):

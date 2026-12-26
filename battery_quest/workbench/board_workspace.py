@@ -280,7 +280,8 @@ class BoardWorkspace:
     @staticmethod
     def practice_open(owner):
         return owner is not None and owner.mode in (
-            "lesson", "lab", "controls", "sheet", "clock_lab", "nano_lab", "led_lab", "fpga", "brief", "schematic", "paths"
+            "lesson", "lab", "controls", "sheet", "clock_lab", "nano_lab", "led_lab",
+            "fpga", "brief", "schematic", "paths", "selector",
         )
 
     def can_pause(self, app):
@@ -1228,6 +1229,11 @@ class BoardWorkspace:
             # Repair and probe actions keep the lower tool row. Leave a direct way to ask for help.
             board_text.show(c, (128, 28, 465, 36), detail, maximum=22 if c.small_window else 17, rows=2)
             self.button(c, QUICK_EXPLAIN, "Explain [H] · Free", source=EXPLAIN, accent=True)
+        elif not sandbox and not self.drawer and g.can_select and g.mode == "play":
+            from battery_quest.island.selector_round import SELECTOR_BUTTON
+
+            board_text.show(c, (128, 28, 465, 36), detail, detail_ink, maximum=22 if c.small_window else 17, rows=2)
+            self.button(c, QUICK_EXPLAIN, "Selector [B]", source=SELECTOR_BUTTON, accent=True)
         elif c.small_window:
             board_text.show(c, (128, 29, 648, 35), detail, detail_ink, maximum=24, rows=2)
         elif long and not sandbox and "Q0" in g.bits:

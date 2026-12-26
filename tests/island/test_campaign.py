@@ -15,14 +15,14 @@ import pygame as pg
 from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
-from battery_quest.island import island_board, island_polarity, route_guide
+from battery_quest.island import island_board, island_polarity, route_guide, selector_round
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import FERRY, point_out
 from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
 from battery_quest.island.island_board import block, point
 from battery_quest.island.island_drafts import add_spare_slot
 from battery_quest.island.island_check import task_list
-from battery_quest.island.island_editor import wire_preview
+from battery_quest.island.island_editor import CLEAR_WIRES, wire_preview
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.island.island_gauges import draw_meter_case
 from battery_quest.island.island_guide import (
@@ -285,9 +285,18 @@ class CampaignChecks(unittest.TestCase):
             for i in STORY:
                 with self.subTest(i=i, alternate=alternate):
                     self.assertEqual(g.number, i)
-                    self.skip_intro()
+                    if i == 14:
+                        self.assertEqual(g.mode, "story")
+                        self.click((1156, 50))
+                        self.assertEqual(g.mode, "selector")
+                        self.assertEqual(len(g.wires), g.circuit.effective_par)
+                        self.click(selector_round.BOARD.center)
+                        self.click(CLEAR_WIRES.center)  # Rebuild both routes by hand.
+                        self.assertFalse(g.wires)
+                    else:
+                        self.skip_intro()
                     self.assertEqual(g.mode, "play")
-                    self.assertEqual(g.installing, i != 29)
+                    self.assertEqual(g.installing, i not in (14, 29))
                     self.check_circuit()
                     self.assertEqual(g.mode, "play")
                     self.assertIsNotNone(g.indication)
@@ -2516,8 +2525,9 @@ class CampaignChecks(unittest.TestCase):
         self.assertIn(LAGOON[-1], g.drafts.completed)
         self.click((1113, 715))
         self.click((1113, 645))
-        self.assertEqual((g.mode, g.number, g.best[g.number]), ("play", LAGOON[-1], 3))
-        self.assertFalse(g.wires)
+        self.assertEqual((g.mode, g.number, g.best[g.number]), ("selector", LAGOON[-1], 3))
+        self.assertEqual((g.live.inputs, g.stage), ("000", 0))
+        self.assertEqual(len(g.wires), g.circuit.effective_par)
         self.assertEqual(g.drafts.boards[ROUTES[2][0]], draft)
 
     def test_locked_preview_cancels_previous_map_action_before_next_frame(self):
@@ -4817,12 +4827,24 @@ class CampaignChecks(unittest.TestCase):
                         self.assertEqual([p.number for p in pins], list(range(1, len(pins) + 1)))
                     self.click((665, 645))
                     self.assertEqual(g.mode, "sheet")
+                    if n == 14:
+                        # The selector key is the only lesson sheet. Inspect parts in Wiring.
+                        self.assertEqual(g.sheet_return, "lesson")
+                        self.click((1100, 64))
+                        self.assertEqual(g.mode, "lesson")
+                        self.click(LESSON_SKIP.center)
+                        self.assertEqual(g.mode, "play")
+                        self.click((839, 36))
+                        self.assertEqual((g.mode, g.sheet_return), ("sheet", "play"))
                     for i, module in enumerate(level.modules):
                         height = min(32, 288 // (len(level.modules) + 1))
                         self.click((250, 180 + height * (i + 1) + height // 2))
                         self.assertIs(g.sheet_module, module)
                     self.assertEqual(g.mode, "sheet")
                     self.click((1100, 64))
+                    if n == 14:
+                        self.assertEqual(g.mode, "play")
+                        self.click((688, 36))
                     self.assertEqual(g.mode, "lesson")
                     if n == BOOT_CAMP:
                         self.click(NANO_SUPPLY.center)

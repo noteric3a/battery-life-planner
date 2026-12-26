@@ -1660,7 +1660,7 @@ class BoardEditor:
         if self.mode == "play" and self.input_pause:
             self.input_response(pin)
             return False
-        return self.mode in ("play", "table")
+        return self.mode in ("play", "table", "selector")
 
     def input_tip(self):
         """Explain the difference between a key number, a held cap and a live signal."""

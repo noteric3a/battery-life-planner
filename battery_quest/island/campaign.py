@@ -11,6 +11,8 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
+from battery_quest.island import selector_board
+from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
@@ -503,11 +505,21 @@ class Campaign(BoardEditor):
                 self.drafts.restore_probes(self)
                 self.drafts.restore_test(self)
             self.mode = "play"
+            if i == 14 and self.selector:
+                self.open_selector()
             return
         self.begin(i)
         if restart:
             self.drafts.save(self)
         elif self.drafts.restore(self):
+            if i == 14 and (self.drafts.boards.get(i) or self.drafts.completed[i]).get("selector") is True:
+                self.open_selector()
+            return
+        if i == 14:
+            selector_board.install(self)
+            self.open_selector()
+            if i not in self.best:
+                self.tell(self.open_selector)
             return
         if i == 29:
             self.seed_mooring()
@@ -518,6 +530,21 @@ class Campaign(BoardEditor):
                 self.tell(self.teach)
         elif is_lab(i):
             self.teach()
+
+    @property
+    def can_select(self):
+        """An edited or restored board must still drive the lamp on every row."""
+        return (self.number == 14 and self.has_task_help and self.live is not None
+                and self.live.actual in ("0", "1") and not self.input_pause and self.tips is None)
+
+    def open_selector(self):
+        """Rebind the view to the current inputs on every entry, including Resume."""
+        if self.can_select:
+            self.selector = SelectorRound(self)
+            self.mode = "selector"
+            self.c.targets.clear()
+        else:
+            self.selector = None
 
     def seed_mooring(self):
         """Load the partly working warning circuit with a single missing control lead."""
@@ -541,6 +568,7 @@ class Campaign(BoardEditor):
         self.c.targets.clear()
         self.number = i
         self.level = ALL_LEVELS[i]
+        self.selector = None
         self.extra_gates = ()
         self.inventory_page = 0
         self.program = "Copy"
@@ -1917,7 +1945,7 @@ class Campaign(BoardEditor):
         """Dispatch player input and autosave changes to unfinished levels."""
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
-        if (self.mode != self.drawn_mode and "fpga" in (self.mode, self.drawn_mode)
+        if (self.mode != self.drawn_mode and {"fpga", "selector"}.intersection((self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
         if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab", "led_lab"}.intersection((self.mode, self.drawn_mode))
@@ -1972,7 +2000,7 @@ class Campaign(BoardEditor):
             event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.KEYDOWN)
             and self.number is not None
             and not self.won
-            and self.mode in ("play", "story", "table", "schematic", "lab")
+            and self.mode in ("play", "story", "table", "schematic", "lab", "selector")
         ):
             self.drafts.save(self)
 
@@ -2014,6 +2042,10 @@ class Campaign(BoardEditor):
             if self.mode == "win":
                 self.victory.key(event)
                 return
+            if self.mode == "selector":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.selector.key(event.key, INPUT_KEYS.get(event.key))
+                return
             if self.mode == "story":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.story.key(event.key)
@@ -2044,7 +2076,7 @@ class Campaign(BoardEditor):
             elif self.mode == "map":
                 self.map_key(event)
             elif self.mode == "sheet":
-                if self.number == 14 and self.sheet_return == "lesson":
+                if self.number == 14 and self.sheet_return in ("lesson", "selector"):
                     return  # The selector key has no editable gate pins.
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     if event.key == pg.K_n and self.sheet_module.is_controller:
@@ -2103,7 +2135,10 @@ class Campaign(BoardEditor):
                 self.choices.key(self, event)
             elif self.mode == "play" and event.key == pg.K_b:
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
-                    self.explore_paths()
+                    if self.number == 14:
+                        self.open_selector()
+                    else:
+                        self.explore_paths()
             elif self.mode == "play" and event.key == pg.K_h:
                 if (not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS
                         and any(rect == EXPLAIN for rect, _ in self.c.targets)):
@@ -2228,6 +2263,8 @@ class Campaign(BoardEditor):
             self.sandbox.draw(before_panel)
         elif self.mode == "win":
             self.draw_win()
+        elif self.mode == "selector":
+            self.selector.draw()
         elif self.mode == "flow":
             draw_flow(self)
         elif self.mode == "trim":
@@ -2810,6 +2847,9 @@ class Campaign(BoardEditor):
             noun = "wire" if count == 1 else "wires"
             if link := flight_link(self):
                 draw_flight(self, link)
+            elif self.can_select and self.mode == "play":
+                center(c, f"{count} {noun}", (1005, 439), 16, FOAM)
+                c.button(SELECTOR_BUTTON, "Selector [B]", self.open_selector, MINT, INK)
             elif self.can_explore_paths:
                 label = f"{count} {noun}"
                 if self.repair:
