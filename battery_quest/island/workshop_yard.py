@@ -9,9 +9,10 @@ from battery_quest.common.console import GOLD, INK, TILE, WHITE
 from battery_quest.island.island_art import EDGE, SEA, SUN, center, star
 
 
-CENTERS = (48, 141, 235, 328)
-STOPS = tuple(pg.Rect(76 + x * 3 - 126, 501, 252, 56) for x in CENTERS)
-HOUSES = tuple(pg.Rect(rect.centerx - 132, 247, 264, 205) for rect in STOPS)
+CENTERS = (40, 114, 188, 262, 336)
+STOPS = tuple(pg.Rect(76 + x * 3 - 104, 501, 208, 56) for x in CENTERS)
+HOUSES = tuple(pg.Rect(rect.centerx - 105, top, 210, 454 - top)
+               for rect, top in zip(STOPS, (247, 240, 223, 234, 203), strict=True))
 NIGHT, SHADOW, CREAM = "#161e3d", "#2a3657", "#fff2bc"
 TEAL, LIME, AMBER = "#168594", "#9df5c6", "#faa456"
 
@@ -19,9 +20,9 @@ TEAL, LIME, AMBER = "#168594", "#9df5c6", "#faa456"
 def guide(focus, complete):
     if complete:
         return "cheer", (
-            "All four badges! The yard is running. Visit a station and use Reset to try another way.",
+            "All five badges! The yard is running. Visit a station and press Reset to try another way.",
             "Can your ferry visit the same four stops in a different order?",
-            "The chip remembers two bits. A separate pattern of bars turns those bits into a number.",
+            "Can the clock tower make the same loop in the other direction?",
         )
     return "hello", (
         ("Two lights trade places on the same clock tick. Can you predict what they will show?",
@@ -36,15 +37,18 @@ def guide(focus, complete):
         ("Two ferries are waiting for their parcel codes. Can you fill the dock for each one?",
          "The serial input holds one parcel. Three berths each save one bit.",
          "On a shared edge D enters Q2 and the saved parcels move one berth. Try either ferry first."),
+        ("Make the clock tower count 0 through 3 and repeat. Try going up or down.",
+         "T at 0 holds its bit. T at 1 flips it when you Tick.",
+         "Both T flip-flops use the old bits on the same Tick. Both results are saved together."),
     )[focus]
 
 
 def badges(c, completed, current, age):
     for i, earned in enumerate(completed):
-        x = 604 + i * 59
-        c.box((x - 24, 48, 48, 38), SEA, SUN if i == current else EDGE)
+        x = 593 + i * 46
+        c.box((x - 20, 48, 40, 38), SEA, SUN if i == current else EDGE)
         if earned:
-            star(c.screen, x, 66, 16, 1)
+            star(c.screen, x, 66, 15, 1)
             if i == current and age is not None and 0 <= age < .65:
                 t = age / .65
                 for j in range(8):
@@ -73,6 +77,27 @@ def _house(s, x, index):
                          ("#224668", "#217580", "#5ad4ac"),
                          ("#433464", "#77589d", "#c991da"),
                          ("#5e4a35", "#a66c45", "#f1c771"))[index]
+    if index == 0:
+        s.fill(NIGHT, (x - 35, 31, 11, 20))
+        s.fill("#af5260", (x - 33, 33, 7, 15))
+        s.fill("#ff9257", (x - 36, 30, 13, 3))
+    elif index == 1:
+        for dx in (-32, 29):
+            s.fill(NIGHT, (x + dx, 29, 5, 23))
+            s.fill(TEAL, (x + dx + 1, 30, 3, 18))
+            s.fill(LIME, (x + dx - 2, 27, 9, 4))
+    elif index == 2:
+        s.fill(NIGHT, (x - 4, 22, 8, 11))
+        s.fill("#9e8fbe", (x - 1, 20, 2, 12))
+        s.fill(shine, (x - 8, 22, 16, 2))
+        s.fill(CREAM, (x + 6, 20, 2, 2))
+    else:
+        s.fill(NIGHT, (x + 28, 25, 6, 24))
+        s.fill(AMBER, (x + 30, 26, 2, 20))
+        s.fill(NIGHT, (x + 25, 24, 17, 4))
+        s.fill(CREAM, (x + 28, 24, 12, 1))
+        s.fill(NIGHT, (x + 39, 27, 2, 8))
+        s.fill(AMBER, (x + 37, 33, 6, 5))
     for dx in (-29, 19):
         s.fill(NIGHT, (x + dx, 41, 10, 15))
         s.fill("#9d5752", (x + dx + 2, 43, 6, 12))
@@ -123,6 +148,60 @@ def _house(s, x, index):
         s.fill(TEAL, (x - 12, 55, 22, 2))
 
 
+def _tower(s, x):
+    """A tall copper-roofed station with room for the working dial."""
+    s.fill(NIGHT, (x - 26, 70, 52, 13))
+    s.fill("#536785", (x - 24, 72, 48, 9))
+    s.fill("#9aaeb7", (x - 24, 72, 48, 2))
+    s.fill(NIGHT, (x - 19, 34, 38, 43))
+    s.fill("#838c9f", (x - 17, 37, 34, 37))
+    s.fill("#586983", (x + 12, 39, 5, 35))
+    s.fill("#acbcc2", (x - 16, 40, 4, 33))
+    for y in (52, 58, 64, 70):
+        s.fill("#697b91", (x - 16, y, 32, 1))
+        for dx in (-13 + y % 4, 7 - y % 4):
+            s.fill("#697b91", (x + dx, y, 1, 4))
+    for dx in (-15, 11):
+        s.fill(NIGHT, (x + dx, 57, 5, 11))
+        s.fill(AMBER, (x + dx + 1, 59, 3, 7))
+    s.fill(NIGHT, (x - 8, 63, 16, 16))
+    s.fill("#496f76", (x - 6, 65, 12, 13))
+    s.fill("#b8d3cb", (x - 5, 66, 2, 10))
+    s.fill(AMBER, (x + 3, 71, 2, 2))
+    s.fill(NIGHT, (x - 22, 29, 44, 8))
+    for y, width, color in ((17, 12, "#3d6474"), (20, 19, "#467f80"), (23, 24, "#258083"),
+                            (26, 31, "#206475"), (29, 40, "#20596b"), (32, 43, "#193e5b")):
+        s.fill(NIGHT, (x - width // 2 - 1, y, width + 2, 5))
+        s.fill(color, (x - width // 2, y, width, 3))
+        s.fill("#8ac5ad", (x - width // 2 + 2, y, width // 2, 1))
+    s.fill(NIGHT, (x - 2, 14, 5, 6))
+    s.fill(GOLD, (x - 1, 14, 3, 3))
+    s.fill(NIGHT, (x - 21, 49, 42, 5))
+    s.fill("#c8854d", (x - 19, 50, 38, 2))
+
+
+def _clock(s, x, focus, age):
+    y = 40
+    surround = ((-14, -8), (-8, -14), (8, -14), (14, -8), (14, 8), (8, 14), (-8, 14), (-14, 8))
+    pg.draw.polygon(s, NIGHT, [(x + dx, y + dy) for dx, dy in surround])
+    pg.draw.circle(s, "#b57450", (x, y), 13)
+    pg.draw.circle(s, GOLD if focus else "#d7975a", (x, y), 11)
+    pg.draw.circle(s, CREAM if focus else "#e8cf9b", (x, y), 9)
+    for dx, dy in ((0, -7), (7, 0), (0, 7), (-7, 0)):
+        s.fill("#a17460", (x + dx - 1, y + dy - 1, 2, 2))
+    pg.draw.line(s, "#417a7f", (x, y), (x - 4, y - 3), 2)
+    if age is not None:
+        tick = max(0, age - .32) / .76
+        step = 1 - (1 - min(1, tick % 1 * 4)) ** 3
+        angle = (int(tick) + step) * pi / 2
+    else:
+        angle = 0
+    tip = x + round(sin(angle) * 7), y - round(cos(angle) * 7)
+    pg.draw.line(s, NIGHT, (x, y), tip, 2)
+    s.fill("#a25247", (x - 1, y - 1, 3, 3))
+    s.fill(CREAM, (x, y, 1, 1))
+
+
 @cache
 def _coast():
     s = pg.Surface((376, 136))
@@ -145,8 +224,11 @@ def _coast():
         s.fill("#73c3c3" if abs(x - 248) > 17 else SUN, (x, y, i % 9 + 3, 1))
     for x in (0, 11, 22, 97, 109, 120, 143, 153, 217, 226, 263, 276, 347, 359, 374):
         _tree(s, x, 81, 15 + x * 7 % 24)
-    for index, x in enumerate(CENTERS):
-        _house(s, x, index)
+    for index, x in enumerate(CENTERS[:-1]):
+        facade = pg.Surface((96, 83), pg.SRCALPHA)
+        _house(facade, 48, index)
+        s.blit(pg.transform.scale(facade, (68, 83)), (x - 34, 0))
+    _tower(s, CENTERS[-1])
     s.fill(NIGHT, (0, 81, 376, 55))
     s.fill("#e3af71", (0, 81, 376, 2))
     s.fill("#a8664c", (0, 83, 376, 9))
@@ -190,12 +272,16 @@ def draw(c, stations, completed, focus, visit):
     scene = _coast().copy()
     now = 0 if c.reduced_motion else c.animation_time
     position = round(c.menu.motion(c, "yard train", CENTERS[focus], .52).value(c.animation_time))
+    tower_focused = focus == len(CENTERS) - 1
+    dial = c.menu.motion(c, "yard clock", int(tower_focused))
+    clock_age = now - dial.start if tower_focused and not c.reduced_motion else None
+    _clock(scene, CENTERS[-1], tower_focused, clock_age)
     for i, x in enumerate(CENTERS):
         if i == focus:
-            y = 17 + round(2 * sin(now * 5))
+            y = (5 if i == len(CENTERS) - 1 else 17) + round(sin(now * 5))
             for offset, color in ((2, NIGHT), (0, SUN)):
                 pg.draw.polygon(scene, color, [(x - 7, y + offset), (x + 7, y + offset), (x, y + 7 + offset)])
-        for dx in (-43, 43):
+        for dx in (-34, 34):
             scene.fill(NIGHT, (x + dx, 69, 2, 13))
             scene.fill(NIGHT, (x + dx - 2, 64, 6, 7))
             scene.fill(LIME if completed[i] else AMBER, (x + dx - 1, 65, 4, 4))
@@ -207,5 +293,6 @@ def draw(c, stations, completed, focus, visit):
         c.targets.append((HOUSES[i], select))
         bright = i == focus
         if completed[i]:
-            star(c.screen, rect.centerx + 91, 245, 20, 1)
-        c.button(rect, f"[{i + 1}]  {station.title}", select, GOLD if bright else TILE, INK if bright else WHITE)
+            star(c.screen, rect.right - 18, 245, 18, 1)
+        label = "Fix display" if i == 2 else station.title
+        c.button(rect, f"[{i + 1}]  {label}", select, GOLD if bright else TILE, INK if bright else WHITE)

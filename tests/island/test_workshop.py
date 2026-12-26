@@ -135,6 +135,12 @@ class WorkshopJourney(unittest.TestCase):
         self.frame()
         self.key(pg.K_RETURN)
         self.frame()
+        self.assertIsInstance(y.board, workshop.Tower)
+        self.keys("abbtttt")
+        self.assertTrue(y.board.done)
+        self.frame()
+        self.key(pg.K_RETURN)
+        self.frame()
         self.assertEqual(y.page, "yard")
         badges = {s.key for s in workshop.STATIONS}
         self.assertEqual(workshop.read_badges(y.path), badges)

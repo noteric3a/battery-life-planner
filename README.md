@@ -345,7 +345,7 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 
 **Enter** advances after a win. After the fifth mission, **Replay all** starts the set again. **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
 
-**Visit Signal Yard.** Open **FPGA practice [F]** and choose **Workshop [W]**. Tap a building or press **1–4**. Try the stations in any order.
+**Visit Signal Yard.** Open **FPGA practice [F]** and choose **Workshop [W]**. Tap a building or press **1–5**. Try the stations in any order.
 
 | Station | What to try |
 | --- | --- |
@@ -353,6 +353,7 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 | Route counter | Each row is a ferry stop. Tap its two draft bits to plan the next stop. **L** loads your plan. **T** moves the ferry. Visit all four stops once and return to the start. Six different routes work. |
 | Repair the display | Use **Left** and **Right** to choose a draft digit. Tap the bars or press **1–7**. **L** changes the sign without moving the counter. **T** advances the counter and checks the displayed digit. |
 | Parcel ferry | Choose serial input **0** or **1**. On **Tick [T]**, D enters Q2 and the earlier bits move one berth toward Q0, all on the same rising edge. Either ferry can go first. Select it with **A** or **B** and **Send [P]** when its code matches the saved bits. A mismatch leaves your parcels in place. **Reset [R]** clears this practice board to `000`. |
+| Clock tower | Set **T0 [A]** and **T1 [B]**, then press **Tick [T]**. A 0 keeps a bit and a 1 flips it. Both T flip-flops read the old bits on the same rising edge. Move one mark per Tick for a full lap in either direction. Changing a setting starts a fresh lap from the current number. |
 
 Pip offers three clues with **H**. **Space** reveals the full line. **R** restarts one station. **Esc** returns to the yard, then to the same Signal Deck exercise. Each station earns one badge in `fpga-workshop.json`. Badges survive a restart and are separate from campaign stars. Unfinished practice stays available for this session.
 
