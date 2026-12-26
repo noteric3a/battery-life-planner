@@ -301,8 +301,9 @@ assert "pygame" not in sys.modules
                 with self.subTest(level=index, alternate=alternate):
                     circuit = Circuit(level, pins, build(swapped, BUILDS[index], alternate))
                     self.assertEqual(circuit.fault_hole, pins["I"])
-                    self.assertIn("MCU inputs swapped", circuit.error)
-                    self.assertIn("A to I and B to J", circuit.error)
+                    self.assertTrue(circuit.nano_inputs_crossed())
+                    self.assertIn("Which button reaches D2?", circuit.error)
+                    self.assertNotIn("A to I and B to J", circuit.error)
                     self.assertIn("Tested A off (0), B on (1)", circuit.error)
                     result = "D0 was high (1). It should have been low (0)." if index == 20 else (
                         "Lamp L was on (1). It should have been off (0)."
