@@ -386,6 +386,17 @@ class LampPath:
         return f"{lead}   •   {pin} {result} {a}."
 
 
+def lamp_driver(circuit, lamp):
+    """Name the physical feed through either resistor order, even before power arrives."""
+    node = circuit.led_source(lamp.pins)
+    pin = circuit.sources.get(node)
+    if pin is None:
+        unpowered = [p for p in circuit.undriven if circuit.nodes[p] == node]
+        if len(unpowered) == 1:
+            pin = unpowered[0]
+    return pin
+
+
 def lamp_paths(g):
     """Keep L1 on the left even when the lamp leads or the two AND gates change places."""
     if (getattr(g, "number", None) not in DUAL_LAMPS or g.mode != "play" or g.installing or g.dock
@@ -395,13 +406,7 @@ def lamp_paths(g):
     for j, lamp in enumerate(ordered_lamps(g.level)):
         picture = lamp_cell(LAMP_WINDOW, 2, j)
         reading = pg.Rect(picture.left + 2, picture.top - 64, picture.w - 4, 55)
-        node = g.circuit.led_source(lamp.pins)
-        # Keep the physical connection visible even when its chip has no supply.
-        pin = g.circuit.sources.get(node)
-        if pin is None:
-            unpowered = [p for p in g.circuit.undriven if g.circuit.nodes[p] == node]
-            if len(unpowered) == 1:
-                pin = unpowered[0]
+        pin = lamp_driver(g.circuit, lamp)
         source = next(((i, pin) for i, m in enumerate(g.level.modules) if pin in m.pins), None)
         paths.append(LampPath(g.level.modules.index(lamp), source, reading, picture))
     return tuple(paths)

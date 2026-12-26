@@ -25,7 +25,7 @@ from battery_quest.island.island_circuit import RESISTOR_SPAN, SLOTS, bay, is_ve
 from battery_quest.island.island_flow import PART_TIME
 from battery_quest.island.island_gauges import draw_meter_case
 from battery_quest.island.island_monitor import (
-    PAIRED, grove_cells, lamp_cell, lamp_path_at, lamp_paths, launch_cells, missing_link, monitor, monitor_area,
+    PAIRED, grove_cells, lamp_cell, lamp_driver, lamp_path_at, lamp_paths, launch_cells, missing_link, monitor, monitor_area,
     STATION_PINS, nano_cells, pair_lamp_at, pair_window, relay_at, relay_cells, station_target,
 )
 from battery_quest.island.island_route import COVE, SINGLE_MEMORY
@@ -1035,6 +1035,54 @@ def draw_led_pad(screen, point, pin, positive, color):
     screen.blit(face, face.get_rect(center=point))
 
 
+def lamp_signal(g, lamp):
+    """Read this installed lamp, not its target, driver voltage or saved bit."""
+    if g.mode != "play" or not lamp.fixture or not g.level.table:
+        return None
+    pin = lamp.pins[0]
+    if pin not in g.pins or pin not in g.level.outputs:
+        return None
+    if g.circuit.short:
+        return "!"
+    if row := g.live:
+        return row.actual[g.level.outputs.index(pin)]
+
+
+def lamp_note(g, lamp, signal):
+    """Explain the observation without supplying the missing wire."""
+    if signal == "!":
+        return "Short circuit" if g.circuit.short else "Use a resistor"
+    source = lamp_driver(g.circuit, lamp)
+    if signal == "?":
+        if source:
+            return f"No signal from {source}"
+        return "Trace both pins"
+    if source and source not in ("+", "-"):
+        return f"{source} sends {signal}"
+    return "High signal" if signal == "1" else "Low signal"
+
+
+@cache
+def lamp_badge(signal, scale=1):
+    """A distinct silhouette for each reading, even without color or motion."""
+    if scale != 1:
+        return pg.transform.scale_by(lamp_badge(signal), scale)
+    tint, glyph = {
+        "?": (GOLD, ("01110", "11011", "00011", "00111", "01100", "00000", "01100")),
+        "0": (FOAM, ("01110", "11011", "10001", "10001", "10001", "11011", "01110")),
+        "1": (MINT, ("00110", "01110", "10110", "00110", "00110", "00110", "11111")),
+        "!": ("#ff8676", ("01110", "01110", "01110", "01110", "00100", "00000", "00100")),
+    }[signal]
+    face = pg.Surface((18, 20), pg.SRCALPHA)
+    pg.draw.rect(face, DEEP, face.get_rect(), border_radius=4)
+    pg.draw.rect(face, tint, (2, 2, 14, 16), border_radius=2)
+    for y, row in enumerate(glyph):
+        for x, pixel in enumerate(row):
+            if pixel == "1":
+                face.fill(DEEP, (4 + x * 2, 3 + y * 2, 2, 2))
+    return face
+
+
 def unknown_lamp_signal(g, lamp):
     """A floating gate output has no defined bit, even in free play without a target row."""
     if not g.live:
@@ -1064,21 +1112,36 @@ def draw_led_direction(g, lamp, width):
         state, tint = "Off", FOAM
 
     # Replay Tick can leave just 368 pixels for the entire diagram.
-    span = min(384, width - 116)
+    signal = lamp_signal(g, lamp)
+    # Reserve enough for the badge and "No signal from Q1" at 17 px.
+    span = min(312, width - 202) if signal else min(384, width - 116)
     mid = 32 + width - span // 2
     label_width = width - span - 6
-    size = 17 if label_width >= 140 else 14
-    c.text(fixture_name(lamp) or lamp.label, 32, 675, size, WHITE, width=label_width)
-    c.text(state, 32, 694, size, tint, width=label_width)
+    if signal:
+        badge = lamp_badge(signal, 1.5)
+        c.screen.blit(badge, badge.get_rect(midleft=(32, 695)))
+        size = 20 if label_width >= 220 else 17
+        note = fixture_name(lamp) if signal == "!" else lamp_note(g, lamp, signal)
+        c.text(note, 67, 674, size, WHITE, width=label_width - 35)
+        c.text(state, 67, 693, size, tint, width=label_width - 35)
+    else:
+        size = 17 if label_width >= 140 else 14
+        c.text(fixture_name(lamp) or lamp.label, 32, 675, size, WHITE, width=label_width)
+        c.text(state, 32, 694, size, tint, width=label_width)
     y = 695
     left, right = mid - span // 2 + 13, mid + span // 2 - 13
     draw_led_pad(c.screen, (left, y), a, True, LED_PLUS)
     draw_led_pad(c.screen, (right, y), k, False, LED_MINUS)
-    center(c, "IN", (left + 31, y), 18, WHITE)
-    center(c, "OUT", (right - 37, y), 18, WHITE)
-    art = icon(g, lamp, 2)
+    # On the shortest strip the signed pads alone leave room for both arrows.
+    if span >= 268 or not signal:
+        center(c, "IN", (left + 31, y), 18, WHITE)
+        center(c, "OUT", (right - 37, y), 18, WHITE)
+        left, right = left + 49, right - 60
+    else:
+        left, right = left + 19, right - 19
+    art = pixel_part(lamp, icon_state(g, lamp, show_unknown=False), 2)
     c.screen.blit(art, art.get_rect(center=(mid, y)))
-    for start, end in ((left + 49, mid - 34), (mid + 34, right - 60)):
+    for start, end in ((left, mid - 34), (mid + 34, right)):
         if not lit:
             for x in range(start, end - 3, 8):
                 c.box((x, y - 1, 4, 3), EDGE)
@@ -1280,7 +1343,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         if not on_page(slot, page) or not m.led:
             continue
         if art := expanded.get((m, bay(slot))):
-            image = mounted_fixture(m, icon_state(g, m), art.size)
+            image = mounted_fixture(m, icon_state(g, m, show_unknown=False), art.size)
             screen.blit(image, art)
             fixture_faces[i] = art, image
         elif not m.fixture and g.is_lit(m.pins[0]):
@@ -1371,10 +1434,23 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         elif fixture:
             art, image = fixture
             screen.blit(image, rect.topleft, rect.move(-art.x, -art.y))
+        elif m.fixture:
+            # The board has its own readable badge. Keep the miniature ?
+            # for the small library cards.
+            image = pixel_part(m, icon_state(g, m, show_unknown=False), 2)
+            screen.blit(image, image.get_rect(center=(x, y)))
         else:
             control = mounted_control(g, i) if g.mode == "play" else None
             image = control or icon(g, m, 2, vertical=vertical)
             screen.blit(image, image.get_rect(center=(x, y)))
+        if signal := lamp_signal(g, m):
+            badge = lamp_badge(signal)
+            case = rect.clip(block(slot))
+            # Keep the mark inside the solid hit area, away from both pads.
+            where = badge.get_rect(topright=case.topright)
+            if contacts[0][1] < y:
+                where.bottom = case.bottom
+            screen.blit(badge, where)
         draw_button_locks(g, i)
     if g.mode == "flow":
         draw_part_flow(g, flow_rows)

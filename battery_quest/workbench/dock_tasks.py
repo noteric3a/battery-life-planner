@@ -107,6 +107,9 @@ def caption(g, pos):
     part = board.part_at(g, world)
     if part is not None:
         module = g.level.modules[part]
+        if signal := board.lamp_signal(g, module):
+            name = f"{fixture_name(module)}  ·  {module.pins[0]} = {signal}"
+            return name, board.lamp_note(g, module, signal)
         return fixture_name(module) or module.label, "Hover over a pin to see its job."
     h = board.mounted_contact(g, world)
     if h is None:
