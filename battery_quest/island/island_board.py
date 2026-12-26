@@ -840,6 +840,9 @@ def draw_placement(g, pending):
         pg.draw.lines(screen, GOLD, False, path, 2)
     for pin, h, pt in zip(part.terminals, holes, contacts, strict=True):
         if fits:
+            if part.led:
+                draw_led_pad(screen, pt, pin, pin == part.pins[0], pad_color)
+                continue
             pg.draw.circle(screen, DEEP, pt, 12)
             pg.draw.circle(screen, pad_color, pt, 10)
             label = NANO_NAMES[pin] if part.is_controller else pin
@@ -984,6 +987,87 @@ def pin_text(label):
     if text.get_width() > 20:
         return pg.transform.smoothscale(text, (20, text.get_height()))
     return text
+
+
+LED_PLUS = "#ffdfce"
+LED_MINUS = "#bfe3fc"
+
+
+@lru_cache(maxsize=256)
+def led_pad(pin, positive, color):
+    """Keep the sign and the original pin name inside the 25-pixel socket pitch."""
+    face = pg.Surface((25, 25), pg.SRCALPHA)
+    pg.draw.rect(face, DEEP, face.get_rect(), border_radius=6)
+    pg.draw.rect(face, color, (1, 1, 23, 23), border_radius=5)
+    ink = "#b63548" if positive else "#1e66a0"
+    pg.draw.rect(face, ink, (1, 1, 23, 10), border_top_left_radius=5, border_top_right_radius=5)
+    face.fill(WHITE, (6, 5, 13, 3))
+    if positive:
+        face.fill(WHITE, (11, 2, 3, 9))
+    name = pin_text(pin)
+    bounds = name.get_bounding_rect()
+    face.blit(name, bounds.move(12 - bounds.centerx, 17 - bounds.centery), bounds)
+    return face
+
+
+def draw_led_pad(screen, point, pin, positive, color):
+    face = led_pad(pin, positive, color)
+    screen.blit(face, face.get_rect(center=point))
+
+
+def unknown_lamp_signal(g, lamp):
+    """A floating gate output has no defined bit, even in free play without a target row."""
+    if not g.live:
+        return False
+    a = lamp.pins[0]
+    if a in g.level.outputs:
+        return g.live.actual[g.level.outputs.index(a)] == "?"
+    source = g.circuit.signal_source(g.circuit.led_source(lamp.pins))
+    return source not in (None, "+", "-") and source not in g.live.levels
+
+
+def draw_led_direction(g, lamp, width):
+    """Show the part's fixed polarity, with current only on a working path."""
+    c = g.c
+    a, k = lamp.pins
+    reading = g.live or g.circuit
+    lit = not g.circuit.short and g.is_lit(a)
+    if g.circuit.short:
+        state, tint = "Short", RED
+    elif a in reading.unprotected:
+        state, tint = "Use a resistor", RED
+    elif lit:
+        state, tint = "Current flowing", MINT
+    elif unknown_lamp_signal(g, lamp):
+        state, tint = "Signal ?", GOLD
+    else:
+        state, tint = "Off", FOAM
+
+    # Replay Tick can leave just 368 pixels for the entire diagram.
+    span = min(384, width - 116)
+    mid = 32 + width - span // 2
+    label_width = width - span - 6
+    size = 17 if label_width >= 140 else 14
+    c.text(fixture_name(lamp) or lamp.label, 32, 675, size, WHITE, width=label_width)
+    c.text(state, 32, 694, size, tint, width=label_width)
+    y = 695
+    left, right = mid - span // 2 + 13, mid + span // 2 - 13
+    draw_led_pad(c.screen, (left, y), a, True, LED_PLUS)
+    draw_led_pad(c.screen, (right, y), k, False, LED_MINUS)
+    center(c, "IN", (left + 31, y), 18, WHITE)
+    center(c, "OUT", (right - 37, y), 18, WHITE)
+    art = icon(g, lamp, 2)
+    c.screen.blit(art, art.get_rect(center=(mid, y)))
+    for start, end in ((left + 49, mid - 34), (mid + 34, right - 60)):
+        if not lit:
+            for x in range(start, end - 3, 8):
+                c.box((x, y - 1, 4, 3), EDGE)
+            continue
+        c.box((start, y - 1, end - start, 3), MINT)
+        pg.draw.lines(c.screen, MINT, False, ((end - 6, y - 6), (end, y), (end - 6, y + 6)), 3)
+        if not c.reduced_motion:
+            x = start + int((g.now * 1.4 % 1) * (end - start - 6))
+            c.box((x, y - 3, 6, 7), WHITE)
 
 
 def draw_dashes(screen, preview, color, phase=1, outline=INK):
@@ -1278,6 +1362,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     controller_pins = {
         pin for module in g.level.modules if module.is_controller for pin in module.pins
     }
+    led_pins = {pin: pin == lamp.pins[0] for lamp in g.level.modules if lamp.led for pin in lamp.pins}
     # Draw every halo first. Adjacent pads are just one pixel farther apart than
     # their combined radii, so drawing an outline later can cover a neighbor.
     pads = [(p, h) for p, h in g.pins.items() if h[1] == page and p not in ("+", "-")]
@@ -1300,6 +1385,8 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             col = "#f4a399" if supply[pin] == "+" else "#8cc1ed"
         if pin.startswith("K"):
             col = "#c0cdda"
+        if pin in led_pins:
+            col = LED_PLUS if led_pins[pin] else LED_MINUS
         if conflict and h == hover:
             col = "#ff887b"
         elif pin == "Z" and g.start and g.wiring_circuit.supply_target(g.start) == h:
@@ -1309,6 +1396,9 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             col = FOAM
         elif strip(h) in targets or h == g.start or hover == h or pin == focus_pin:
             col = "#ffe44f"
+        if pin in led_pins:
+            draw_led_pad(screen, pt, pin, led_pins[pin], col)
+            continue
         pg.draw.circle(screen, DEEP, pt, 12)
         pg.draw.circle(screen, col, pt, 11)
         label = NANO_NAMES[pin] if pin in controller_pins else pin

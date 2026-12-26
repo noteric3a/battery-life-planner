@@ -255,9 +255,10 @@ def part_tip(m, circuit=None):
         control = f"from {source}" if source and source not in ("+", "-") else "on at 0 V"
         return (f"NOT   •   IN {m.pins[0]}   •   OUT {m.pins[-1]}   •   "
                 f"P+ {m.power} to red +   •   EN {m.enable} {control}")
-    if m.led and m.fixture:
+    if m.led:
         a, k = m.pins
-        return f"{fixture_name(m)} ({m.label})  •  Current enters {a} and leaves {k}. A series resistor protects it."
+        name = f"{fixture_name(m)} ({m.label})" if m.fixture else m.label
+        return f"{name}  •  Current goes in at {a} (+) and out at {k} (−). Use a series resistor."
     if m.op in OPERATIONS_HELP:
         inputs = " and ".join(m.pins[:-1])
         return f"{m.op}   •   {inputs} in, {m.pins[-1]} out   •   {m.power} to +, {m.ground} to −   •   {OPERATIONS_HELP[m.op]}."
@@ -1778,6 +1779,7 @@ class BoardEditor:
                 c.text("Wire color" if not self.selected else "Recolor", 294, 633, 15, FOAM)
                 palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
         board_pages.draw(self, tool)
+        lamp = None
         status = "Click two pins or holes to wire. Right-click a wire to remove it."
         if self.message:
             status = self.message
@@ -1832,7 +1834,11 @@ class BoardEditor:
                     status += "    •    Same strip · optional wire"
             elif idx is not None:
                 m = self.level.modules[idx]
-                status = part_tip(m, self.circuit)
+                if m.led and self.mode == "play" and self.tips is None and self.drag is None:
+                    lamp = m
+                    status = ""  # Reserve the strip unless a higher priority prompt needs it.
+                else:
+                    status = part_tip(m, self.circuit)
             elif (path := board.lamp_path_at(self, self.pointer)) and path.reading.collidepoint(self.pointer):
                 status = path.describe(self)
             elif getattr(self, "number", None) in (14, 37, *COVE) and (signal := board.signal_at(self, self.pointer)):
@@ -2034,6 +2040,9 @@ class BoardEditor:
 
             c.button(BOARD, "Replay Tick [V]", replay, FOAM, INK, picture="play")
             width = BOARD.left - 42
+        if lamp and not status:
+            board.draw_led_direction(self, lamp, width)
+            return
         if c.small_window:
             board_text.show(c, (32, 676, width, 38), status, color, rows=2)
             return
