@@ -93,8 +93,8 @@ class CargoLiveCase(unittest.TestCase):
     def test_an_open_or_unsafe_lamp_is_never_reported_as_a_zero(self):
         valid = BUILDS[table.CARGO_COUNT]
         for plan, symbol, verdict in (
-            (valid.replace("X L0, ", ""), "?", "Unknown signal"),
-            (valid.replace("K0 R1, R2 -", "K0 -"), "!", "Unsafe lamp"),
+            (valid.replace("X L0, ", ""), "?", "L0 unknown"),
+            (valid.replace("K0 R1, R2 -", "K0 -"), "!", "L0 unsafe"),
         ):
             with self.subTest(symbol=symbol):
                 self.enter(plan, steady=True)

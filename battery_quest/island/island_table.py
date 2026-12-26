@@ -372,6 +372,28 @@ def case_values(c, y, title, pins, values, *, differs=()):
         center(c, bit, (col, y + 49), 25, color, True)
 
 
+def output_faults(pins, actual):
+    """Name this row's unsafe loads and keep unknown lamps separate from unknown data."""
+    unsafe, lamps, signals = [], [], []
+    for pin, bit in zip(pins, actual, strict=True):
+        if bit == "!":
+            unsafe.append(pin)
+        elif bit == "?":
+            (lamps if pin.startswith("L") else signals).append(pin)
+    return tuple(f"{', '.join(group)} {word}"
+                 for group, word in ((unsafe, "unsafe"), (lamps, "unknown"), (signals, "unknown")) if group)
+
+
+def case_verdict(c, box, lines, ink, edge=EDGE):
+    """Leave room for separate faults without shrinking the pin labels."""
+    height = max(box.h, 18 * len(lines) + 3)
+    box = pg.Rect(box.x, box.bottom - height, box.w, height)
+    c.box(box, SEA, edge)
+    y = box.centery - 9 * (len(lines) - 1)
+    for i, line in enumerate(lines):
+        center(c, line, (box.centerx, y + 18 * i), 18 if len(lines) == 1 else 16, ink)
+
+
 def case_parts(g, switches, state, actual, goal):
     """Show the physical inputs and lamp artwork for the row being inspected."""
     c = g.c
@@ -448,16 +470,12 @@ def draw_focused_case(g, row, live, reviewed):
     case_values(c, 421, "D at last tick" if last_tick else f"Your {next_bits}", data,
                 tuple(actual[p] for p in data), differs=different)
     case_values(c, 505, "Goal at tick" if last_tick else f"Goal {next_bits}", data, tuple(goal[p] for p in data))
-    if "!" in row.actual:
-        verdict = "Unsafe case"
-    elif "?" in row.actual:
-        verdict = "Unknown signal"
-    elif different:
+    if different:
         verdict = "Saved bits differ" if last_tick else "Next bits differ"
     else:
         verdict = "Matches goal" if row.passed else "Lamp result differs"
-    c.box((CASE_PANEL.x + 11, 596, CASE_PANEL.w - 22, 31), SEA, EDGE)
-    center(c, verdict, (x, 612), 18, MINT if row.passed else GOLD)
+    lines = output_faults(g.level.outputs, row.actual) or (verdict,)
+    case_verdict(c, pg.Rect(CASE_PANEL.x + 11, 596, CASE_PANEL.w - 22, 33), lines, MINT if row.passed else GOLD)
 
 
 def cargo_lamps(c, lamps, places, y, bits, goal, age):
@@ -522,18 +540,15 @@ def draw_cargo_case(g, row, live, running):
 
     different = [pin for pin, bit, expected in zip(g.level.outputs, row.actual, row.target, strict=True)
                  if bit != expected]
-    if "!" in row.actual:
-        verdict = "Unsafe lamp"
-    elif "?" in row.actual:
-        verdict = "Unknown signal"
-    elif len(different) == 2:
+    if len(different) == 2:
         verdict = "Both places differ"
     elif different:
         verdict = f"{different[0]} differs"
     else:
         verdict = "Both places match"
-    c.box((CASE_PANEL.x + 9, 584, CASE_PANEL.w - 18, 39), SEA, MINT if row.passed else RED)
-    center(c, verdict, (x, 604), 18, MINT if row.passed else RED)
+    lines = output_faults(g.level.outputs, row.actual) or (verdict,)
+    color = MINT if row.passed else RED
+    case_verdict(c, pg.Rect(CASE_PANEL.x + 9, 584, CASE_PANEL.w - 18, 39), lines, color, color)
 
 
 def draw_rule_case(g, row, live, running):
@@ -601,10 +616,10 @@ def draw_rule_case(g, row, live, running):
             image = pixel_part(lamp, (on, capture_frame(age) if on else 0, direction), 2)
             c.screen.blit(image, (place - 33, 465), (21, 0, 66, 36))
         center(c, bit, (place, 523 if known else 501), 27, ink, True)
-    verdict = {"!": "Unsafe lamp", "?": "Unknown signal"}.get(
-        row.actual, "Matches goal" if row.passed else "Lamp differs")
-    c.box((CASE_PANEL.x + 9, 584, CASE_PANEL.w - 18, 39), SEA, MINT if row.passed else RED)
-    center(c, verdict, (x, 604), 18, MINT if row.passed else RED)
+    verdict = "Matches goal" if row.passed else "Lamp differs"
+    lines = output_faults(g.level.outputs, row.actual) or (verdict,)
+    color = MINT if row.passed else RED
+    case_verdict(c, pg.Rect(CASE_PANEL.x + 9, 584, CASE_PANEL.w - 18, 39), lines, color, color)
 
 
 def draw_table(g):
@@ -718,6 +733,9 @@ def draw_table(g):
             status = "Unknown"
         if running and i > tested:
             center(c, "Waiting", (979, y), 15, MUTED)
+        elif not memory and (lines := output_faults(g.level.outputs, row.actual)):
+            for j, line in enumerate(lines):
+                center(c, line, (979, y - 8 * (len(lines) - 1) + 16 * j), 14, RED)
         else:
             center(c, status, (979, y), 15, MINT if row.passed else RED)
 
@@ -751,7 +769,11 @@ def draw_table(g):
             failure = g.circuit.failed_cases.get(g.live.inputs, g.circuit.logic_feedback)
             note = failure.message
     elif g.circuit.bare_leds:
-        note = "! means the LED has no series resistor. Add one on either side of the LED."
+        pins = sorted(g.circuit.bare_leds)
+        if len(pins) == 1:
+            note = f"! {pins[0]} needs a series resistor. Add one on either side of that lamp."
+        else:
+            note = f"! {', '.join(pins)} need protection. Add one series resistor per lamp."
     elif any("?" in row.actual for row in rows):
         pin = g.circuit.floating_input
         if memory and pin and pin.startswith("D"):
@@ -774,9 +796,8 @@ def draw_table(g):
     if running:
         case = rows[tested]
         verdict = "Match" if case.passed else "Different"
-        if "!" in case.actual or "?" in case.actual:
-            verdict = "Unsafe" if "!" in case.actual else "Unknown"
-        note = f"Testing case {tested + 1} of {len(rows)}   •   {verdict}"
+        result = " · ".join(output_faults(g.level.outputs, case.actual) or (verdict,))
+        note = f"Testing case {tested + 1} of {len(rows)}   •   {result}"
     elif tested is not None:
         passed = sum(row.passed for row in rows)
         if memory:

@@ -87,7 +87,7 @@ class FocusedCase(unittest.TestCase):
         with patch.object(table, "clock_wave", wraps=table.clock_wave) as edge:
             labels, pairs = self.drawn()
         edge.assert_not_called()
-        self.assertIn("Unknown signal", labels)
+        self.assertIn("D0 unknown", labels)
         self.assertIn("Tick waits", labels)
         self.assertEqual(pairs["Your next bits"][1][-1], "?")
         self.assertEqual(pairs["Goal next bits"][1][-1], "0")

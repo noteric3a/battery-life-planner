@@ -54,7 +54,7 @@ class PicturedCases(BoardWindowFixture):
         self.use(table.TABLE_BUTTON.center)
         labels = self.card()
         self.assertEqual(labels[4:6], ["L", "?"])
-        self.assertIn("Unknown signal", labels)
+        self.assertIn("L unknown", labels)
 
     def test_missing_data_names_the_next_input_and_keeps_stored_values_visible(self):
         for number, pin, held in ((40, "D0", "Q0 stays at 0"), (50, "D1", "Q1 Q0 stay at 00")):
