@@ -13,6 +13,7 @@ from battery_quest.island.island_progress import write_progress
 from battery_quest.island.signal_deck import BACK, HELP, RESET
 from battery_quest.island.workshop_counter import DRAFT, Counter
 from battery_quest.island.workshop_digit import Digit
+from battery_quest.island.workshop_firefly import Firefly
 from battery_quest.island.workshop_shift import Shift
 from battery_quest.island.workshop_swap import Swap
 from battery_quest.island.workshop_tower import Tower
@@ -31,6 +32,7 @@ STATIONS = (
     Station("fpga.digit-decoder", "Repair the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
     Station("fpga.parcel-shift", "Parcel ferry", "Shift parcels on Tick and send both ferries with their own code.", Shift),
     Station("fpga.clock-tower", "Clock tower", "Count up or down. Finish one full lap in four Ticks.", Tower),
+    Station("fpga.firefly", "Firefly grove", "Try each switch pair starting with the light off and on.", Firefly),
 )
 GO = pg.Rect(981, 675, 208, 54)
 RETRY = pg.Rect(475, 45, 312, 45)
@@ -246,6 +248,9 @@ class Workshop:
         elif isinstance(board, Tower):
             deck_guide.hover(c, 416, age, x=1192, point="left")
             label, bits = "Clock bits", board.q
+        elif isinstance(board, Firefly):
+            deck_guide.hover(c, board.row_y(board.last.inputs), age, x=1197, point="left")
+            label, bits, width = "Started at", board.last.before, 1
         else:
             deck_guide.hover(c, 300 + 45 * board.q, age, x=1200, point="left")
             label, bits = "Live count", board.q

@@ -3,6 +3,12 @@
 from dataclasses import dataclass, field
 
 
+def jk_sample(inputs: int, q: int) -> int:
+    """Read J, K and the old Q together on a rising edge."""
+    j, k = divmod(inputs, 2)
+    return (j & (1 - q)) | ((1 - k) & q)
+
+
 @dataclass
 class Board:
     """Use A and B as the row number, with A as the most significant bit."""

@@ -49,7 +49,7 @@ class WorkshopJourney(unittest.TestCase):
         for k in sequence:
             self.key(pg.key.key_code(k))
 
-    def test_keyboard_misses_and_corrections_preserve_the_five_mission_deck(self):
+    def test_six_stations_preserve_the_five_mission_deck(self):
         before = self.r.map_state()
         self.arrive()
         y, deck = self.yard, self.game.deck
@@ -138,6 +138,13 @@ class WorkshopJourney(unittest.TestCase):
         self.frame()
         self.assertIsInstance(y.board, workshop.Tower)
         self.keys("abbtttt")
+        self.assertTrue(y.board.done)
+        self.frame()
+        self.key(pg.K_RETURN)
+        self.frame()
+        self.assertEqual(y.page, "fpga.firefly")
+        for action in ("t", "kt", "jkt", "jt", "jt", "jkt", "jt", "t"):
+            self.keys(action)
         self.assertTrue(y.board.done)
         self.frame()
         self.key(pg.K_RETURN)
