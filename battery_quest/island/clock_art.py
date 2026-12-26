@@ -29,8 +29,11 @@ def control(c, rect, label, action, key=None, fill=TILE, size=26):
     center(c, label, (x, y), size, ink)
 
 
-def speaker(game, mood, voice=0, lift=0):
+def speaker(game, mood, voice=0, lift=0, lights=None):
     if game.guide == six_seven.NAME:
+        if lights is not None:
+            six_seven.signal(game.c, 134, 749 - lift, 136, lights, mood=mood, voice=voice)
+            return
         pose = six_seven.CHEER if mood == "warm" else six_seven.POINT
         actor = six_seven.sprite(pose, 136, mood=mood, voice=voice)
     else:
@@ -39,13 +42,13 @@ def speaker(game, mood, voice=0, lift=0):
     game.c.screen.blit(actor, actor.get_rect(midbottom=(134, 749 - lift)))
 
 
-def dialogue(game, lines, mood, age, reveal, lift=0):
+def dialogue(game, lines, mood, age, reveal, lift=0, *, lights=None):
     """Each complete thought gets its own line, including while typing."""
     c = game.c
     count = sum(map(len, lines))
     visible = count if age is None else 6 + int(60 * age)
     talking = visible < count
-    speaker(game, mood, (0, 1, 2, 1)[visible // 4 % 4] if talking else 0, lift)
+    speaker(game, mood, (0, 1, 2, 1)[visible // 4 % 4] if talking else 0, lift, lights)
     c.box(BUBBLE, PAPER, SUN)
     pg.draw.polygon(c.screen, PAPER, ((212, 682), (244, 657), (244, 687)))
     c.text(game.guide.upper(), 264, 623, 19, SEA, True)

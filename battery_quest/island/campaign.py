@@ -54,7 +54,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island import clock_lab, gate_practice, led_lab, lesson_zoom, nano_lab, tick_replay
+from battery_quest.island import clock_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -773,6 +773,15 @@ class Campaign(BoardEditor):
         if self.mode == "sheet" and self.sheet_module.is_controller:
             self.nano_lab = nano_lab.PinLab(self)
             self.mode = "nano_lab"
+            self.c.targets.clear()
+
+    def open_memory_row(self, row=None):
+        """Follow the highlighted target or a specific row, independent of practice and wiring."""
+        if self.mode == self.drawn_mode == "sheet" and memory_rows.available(self.level):
+            if row is None:
+                row = memory_rows.current_row(self)
+            self.memory_rows = memory_rows.RowView(self.level, row, self.time)
+            self.mode = "memory_rows"
             self.c.targets.clear()
 
     def compare_memory(self):
@@ -2014,7 +2023,7 @@ class Campaign(BoardEditor):
         elif self.mode == "tick_replay":
             self.mode = self.replay.origin
             self.c.targets.clear()
-        elif self.mode in ("clock_lab", "nano_lab"):
+        elif self.mode in ("clock_lab", "nano_lab", "memory_rows"):
             self.mode = "sheet"
             self.c.targets.clear()
         elif self.mode == "sheet":
@@ -2048,7 +2057,7 @@ class Campaign(BoardEditor):
         """Dispatch player input and autosave changes to unfinished levels."""
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
-        if (self.mode != self.drawn_mode and {"fpga", "selector", "tick_replay"}.intersection((self.mode, self.drawn_mode))
+        if (self.mode != self.drawn_mode and {"fpga", "selector", "tick_replay", "memory_rows"}.intersection((self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
         if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab", "led_lab"}.intersection((self.mode, self.drawn_mode))
@@ -2170,6 +2179,10 @@ class Campaign(BoardEditor):
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.nano_lab.key(self, event.key)
                 return
+            if self.mode == "memory_rows":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.memory_rows.key(self, event.key)
+                return
             if self.mode == "clock_lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.clock_lab.key(self, event.key)
@@ -2188,6 +2201,10 @@ class Campaign(BoardEditor):
                 if self.number == 14 and self.sheet_return in ("lesson", "selector"):
                     return  # The selector key has no editable gate pins.
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    if event.key == pg.K_z and memory_rows.available(self.level):
+                        self.c.press(memory_rows.OPEN.center)
+                        self.open_memory_row()
+                        return
                     if event.key == pg.K_v and tick_replay.available(self):
                         self.c.press(tick_replay.OPEN.center)
                         self.replay_tick()
@@ -2387,8 +2404,8 @@ class Campaign(BoardEditor):
             self.wire_review.draw()
         elif self.mode == "fpga":
             self.deck.draw(self)
-        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "led_lab", "tick_replay", "schematic", "controls",
-                           "brief", "gates", "firmware", "paths"):
+        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
+                           "schematic", "controls", "brief", "gates", "firmware", "paths"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
                 self.preview.draw(self)
@@ -2400,6 +2417,8 @@ class Campaign(BoardEditor):
                 draw_lab(self)
             elif self.mode == "sheet":
                 draw_datasheet(self)
+            elif self.mode == "memory_rows":
+                self.memory_rows.draw(self)
             elif self.mode == "clock_lab":
                 self.clock_lab.draw(self)
             elif self.mode == "tick_replay":

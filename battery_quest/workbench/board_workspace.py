@@ -294,7 +294,7 @@ class BoardWorkspace:
     @staticmethod
     def practice_open(owner):
         return owner is not None and owner.mode in (
-            "lesson", "lab", "controls", "sheet", "clock_lab", "nano_lab", "led_lab", "tick_replay",
+            "lesson", "lab", "controls", "sheet", "clock_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
             "fpga", "brief", "schematic", "paths", "selector",
         )
 

@@ -7,7 +7,8 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island import channel_guide, crew_vote, led_lab, nano_lab, route_guide, series_lesson, tick_replay
+from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
+from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -1710,11 +1711,14 @@ def draw_datasheet(game):
     c.board_buttons = True
     c.box((65, 22, 1150, 740), PAPER)
     c.box((65, 22, 1150, 8), RUBY)
-    if tick_replay.available(game):
-        c.text("SIGNAL ISLAND    /    PARTS", 98, 48, 15, RUBY, True)
-        c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
+    explore = memory_rows.available(level)
+    if explore:
+        c.text("DATASHEET", 98, 49, 17, RUBY, True)
+        clock_control(c, memory_rows.OPEN, "Try a row", game.open_memory_row, "Z", FOAM, 24)
     else:
         c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
+    if tick_replay.available(game):
+        c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
     if game.sheet_module.label == "D flip-flop":
         c.button(clock_lab.OPEN, "Clock lab  [C]", game.compare_memory, MINT, INK)
     elif game.sheet_module.is_controller:
@@ -1788,6 +1792,11 @@ def draw_datasheet(game):
         if bits == current:
             c.box((742, y, 440, step), "#ffebc0")
             c.box((742, y, 5, step), RUBY)
+        if explore:
+            target = pg.Rect(742, y, 440, step)
+            c.targets.append((target, partial(game.open_memory_row, index)))
+            if target.collidepoint(c.pointer):
+                pg.draw.rect(c.screen, EDGE, target, 2)
         for j, bit in enumerate(bits + row):
             center(
                 c, bit, (742 + round((j + 0.5) * w), y + step // 2), 16, PRINT if j < len(inputs) else RUBY
@@ -1796,17 +1805,14 @@ def draw_datasheet(game):
     c.box((divider, 211, 2, end_table - 211), RULE)
     c.box((742, end_table, 440, 1), RULE)
     note = "Black shows button settings. Red shows the expected outputs. 0 is low and 1 is high."
-    if game.number == 13:
-        note = "Read L1 first, then L0. L1 counts twos and L0 counts ones. Binary 10 means two crates."
-    elif game.number == 20:
-        note = "Read each pair as twos then ones. Q is the count now, L shows it and D is the next count. Tick copies both D bits to Q together."
-    elif "Q0" in level.pins:
-        note = "Black shows inputs and current Q. Red shows lights and D. All Q bits take their D values together on Tick."
-    if long_table and not live_nano:
+    if explore:
+        note = "Click a row to try it. Red shows the targets."
+        if not long_table or live_nano:
+            note = "Click a row to try it. Black shows inputs and saved Q. Red shows lights and D, the bits to save."
+    elif long_table and not live_nano:
         note = "Black shows inputs. Red shows the targets."
-        if "Q0" in settings:
-            note = ("Read Q1 first, then Q0. Red shows the targets." if "Q1" in settings
-                    else "Inputs and stored Q in black. Targets in red.")
+    elif game.number == 13:
+        note = "Read L1 first, then L0. L1 counts twos and L0 counts ones. Binary 10 means two crates."
     wrap(c, note, (742, end_table + 11, 440, 56 if live_nano else 80), 15, PRINT, 3)
     draw_board_view(game)
     c.box((98, 704, 1084, 2), RUBY)
