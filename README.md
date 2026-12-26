@@ -343,6 +343,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Try a logic gate.** Tap each switch in **Practice gate** or press **1** and **2**. Watch the bits travel into the symbol and read the output. Try **E** on a NOT gate. A disabled output shows **?** because it has no signal. An enabled gate can send a real **0**. The gold row follows the **Board** or **Example** settings printed above the target table. With known board inputs, press **B** to copy the signals reaching the gate into practice.
 
+**Try a row [Z].** In a memory level’s **Mini datasheet**, click any target row or press **Z** for the highlighted one. Compare the lights **Now** and **After Tick**. Use **1** or **2** to change a switch if there is one. Press **T** to copy the waiting D bits into Q together. The lights follow the level’s goal, even if your board has a missing wire. Use **Left** and **Right** for a different starting row, **R** to restore the first one you opened, and **Esc** to return. Your actual circuit and your practice chip stay unchanged.
+
 **Try three kinds of memory.** Select a **D flip-flop** in **Mini datasheet** and open **Clock lab [C]**. Pick a chip with the arrow keys. Change an input with **1** or **2**, then press **T** for one rising clock edge. Can you match the four lights with each chip? Watch the last five results. **R** resets just the selected chip. **Esc** leaves the lab and returns to the same practice part.
 
 **Predict the next bit.** Press **P** in Clock lab to hide the preview. Choose the inputs, then guess **0 [3]** or **1 [4]**. Press **T** and compare your guess with the bit the chip saved. A guess never changes what the chip stores. Try leaving both J and K on for two ticks. What changes the second time?
