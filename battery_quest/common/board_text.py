@@ -47,6 +47,18 @@ def split(text, face, width):
         return a, b
 
 
+def third_line(text, face, width):
+    """Fit a long guide reply on three lines without separating numbers and units."""
+    words = UNIT.sub("\u00a0", text).split(" ")
+    for i in range(1, len(words)):
+        if face.size(" ".join(words[:i + 1]).replace("\u00a0", " "))[0] > width:
+            first = " ".join(words[:i]).replace("\u00a0", " ")
+            tail = split(" ".join(words[i:]).replace("\u00a0", " "), face, width)
+            if tail and face.size(first)[0] <= width:
+                return first, *tail
+            break
+
+
 @lru_cache(maxsize=512)
 def layout(text, width, height, maximum, rows):
     """Use the ink bounds so two rows can share the space normally lost to font padding."""
@@ -54,9 +66,11 @@ def layout(text, width, height, maximum, rows):
         face = font(size)
         lines = (text,)
         if face.size(text)[0] > width:
-            if rows < 2 or size * 2 > height + 2 or face.size(text)[0] > width * 2 + size:
+            if rows < 2 or size * 2 > height + 2 or face.size(text)[0] > width * rows + size:
                 continue
             lines = split(text, face, width)
+            if not lines and rows == 3 and size * 3 <= height + 2:
+                lines = third_line(text, face, width)
             if not lines:
                 continue
         # Use one baseline for 0 V, a negative reading and FLOAT.

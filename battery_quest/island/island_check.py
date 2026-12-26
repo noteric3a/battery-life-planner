@@ -129,6 +129,14 @@ def check_item(g, index):
         g.task_help()
 
 
+def task_rect(index, count):
+    """The editor owns one click target even when the drawer shows a larger face."""
+    if not index:
+        return pg.Rect(29, 100, 491 if count > 1 else 884, 44)
+    row, column = divmod(index - 1, 2)
+    return pg.Rect(525 + 193 * column, 100 + 22 * row, 190, 21)
+
+
 def draw_checklist(g, *, status=None):
     """Show the goal as the first task and let players run the highlighted check."""
     c, box = g.c, CHECKLIST
@@ -212,11 +220,9 @@ def draw_checklist(g, *, status=None):
             else:
                 c.text(text, rect.x + 29, rect.y + 2, 14, color, width=width)
 
-    row(pg.Rect(29, 100, 491 if len(labels) > 1 else 884, 44), 0)
-    for i in range(1, len(labels)):
-        x = 525 + 193 * ((i - 1) % 2)
-        y = 100 + 22 * ((i - 1) // 2)
-        row(pg.Rect(x, y, 190, 21), i)
+    for i in range(len(labels)):
+        row(task_rect(i, len(labels)), i)
+    return status
 
 
 def follow_page(flow, phase, current):

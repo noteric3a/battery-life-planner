@@ -262,7 +262,7 @@ class Campaign(BoardEditor):
         """Pick the host of the current map or level."""
         return WORLD_GUIDES[self.active_world]
 
-    def portrait(self, x, floor, *, on_map=False):
+    def portrait(self, x, floor, *, on_map=False, height=150):
         """Draw the guide at floor height with the appropriate map or lesson scale."""
         if not on_map and self.mode == "lesson" and self.number in PAIR_GOALS:
             pair = self.example.stored
@@ -272,7 +272,7 @@ class Campaign(BoardEditor):
                 self.c.box((cx - 37, y - 14, 74, 28), DEEP, SUN if bit == "1" else FOAM)
                 center(self.c, f"L{1 - j} = {bit}", (cx, y), 15, SUN if bit == "1" else FOAM)
             return
-        guide_portrait(self.c, self.guide, x, floor, 144 if on_map else 150, self.now, right=not on_map)
+        guide_portrait(self.c, self.guide, x, floor, 144 if on_map else height, self.now, right=not on_map)
 
     def visit(self, region, *, stop=None):
         """Focus a world and reveal either a requested stop or the next challenge."""
@@ -2746,7 +2746,7 @@ class Campaign(BoardEditor):
                 cue = self.meter_instruction()
                 if cue.pin:
                     targets.add(strip(cue.contact or self.pins[cue.pin]))
-            draw_checklist(self)
+            self.task_status = draw_checklist(self)
         hover_target = board.target_at(self, self.pointer)
         lamp = board.lamp_at(self)
         placement = board.draw_board(self, targets, hover_target, lamp=lamp, conflict=bool(step and step.conflict))
@@ -2880,6 +2880,8 @@ class Campaign(BoardEditor):
         elif checked_contact(self):
             c.button(EXPLAIN, "Explain [H] · Free", self.explain_fault, MINT, INK)
             right = EXPLAIN.left - 10
+        # Wide Tasks reflows this exact message, including probe and repair warnings.
+        self.task_line = text
         speech = (left, 727, right - left, 43)
         if c.small_window:
             board_text.show(c, speech, text, maximum=22, rows=2)

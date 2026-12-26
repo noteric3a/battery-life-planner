@@ -480,6 +480,8 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 **Follow the gold arrow.** Open **Tasks** with **F4**. The raised row shows your next step. Click anywhere on it to check the goal, get help with the current task or record a ready result. A mint check and a filled bar under Tasks mark each completed step. Finish a loose wire or part placement first, or press **Esc** to cancel the edit.
 
+On the wide board, the pictures on the task buttons show what to aim for. In Cargo count, look for the single crate first. Either A or B works. In Duet, the two squares show the bits you want to save on Tick. The lamps on the breadboard show what your circuit is doing now. In Radio mixer, tap the gold dot to hold the wave at its highest or lowest point. When a wire or probe needs the space, the checklist fits around it.
+
 **Try Two keys.** Once the wiring works, press **1** to hold A, then **2** to hold B. Watch the lock open. Open **Tasks**, then click the gold arrow to record both buttons on. Press **2** again to release B and watch the lock close. Reopen **Tasks** and press **Enter** to record the second result. On boards with a third input, **3** controls C. For a memory task, press **T** when **Tick [T]** appears.
 
 ![Two keys after recording the open lock. Two mint checks are filled in. The gold arrow marks A on and B off.](assets/task-arrow.png)

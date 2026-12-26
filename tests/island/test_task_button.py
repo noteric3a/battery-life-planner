@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 from battery_quest.common import board_text
 from battery_quest.common.console import font
+from battery_quest.island import task_sheet
+from battery_quest.island.island_meter import sample
 from battery_quest.workbench.drawer_keys import CHECKLIST
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 
@@ -72,6 +74,107 @@ class TaskButtonChecks(BoardWindowFixture):
         self.assertEqual((w.drawer, w.menu_keys.focus), ("tasks", self.current()))
         self.assertFalse(g.hints or g.hint_visit)
 
+    def test_unpainted_check_or_tick_cannot_change_the_attempt(self):
+        g, w = self.g, self.ui
+        for steady in (False, True):
+            self.app.canvas.reduced_motion = self.app.settings["reduced_motion"] = steady
+            for clock in (False, True):
+                if clock:
+                    self.begin(40, True)
+                    self.key(pg.K_1)
+                    self.assertEqual((g.bits["Q0"], g.next_memory["Q0"]), (0, 1))
+                else:
+                    self.ready_row()
+                before = g.snapshot(), g.bits.copy(), g.drafts.path.read_bytes()
+                for mouse in (False, True):
+                    with self.subTest(steady=steady, clock=clock, mouse=mouse):
+                        if mouse:
+                            self.player.click(ui.TASKS.center)
+                        else:
+                            self.player.meter_key(pg.K_F4)
+                        for key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
+                            self.player.meter_key(key)
+                        if not steady:
+                            self.frame(.014)
+                            self.player.meter_key(pg.K_RETURN)
+                        self.frame()
+                        self.assertEqual((g.mode, w.drawer, g.stage, g.tick_at), ("play", "tasks", 0, None))
+                        self.assertEqual((g.snapshot(), g.bits, g.drafts.path.read_bytes()), before)
+                        if not mouse:
+                            self.key(pg.K_ESCAPE)
+                self.key(pg.K_RETURN, delay=.01)
+                if clock:
+                    self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
+                else:
+                    self.assertEqual(g.mode, "flow")
+                    self.frame(12)
+                    self.assertEqual(g.stage, 1)
+
+    def test_both_one_crate_choices_share_goals_and_accept_a_click_on_the_art(self):
+        for key in (pg.K_1, pg.K_2):
+            self.begin(13, True)
+            self.key(key)
+            g, w = self.g, self.ui
+            saved = g.snapshot(), g.bits.copy(), g.hints
+            with patch.object(task_sheet, "mounted_fixture", wraps=task_sheet.mounted_fixture) as art:
+                self.click(ui.TASKS.center)
+            panel = next(r.window for r in w.raised if r.native == self.current())
+            lamps = [(call.args[0].fixture, call.args[1][0]) for call in art.call_args_list]
+            self.assertEqual(lamps, [("crate", True), ("stack", False), ("crate", False), ("stack", True)])
+            self.assertEqual(saved, (g.snapshot(), g.bits, g.hints))
+            self.assertEqual(g.live.actual, "01")
+            self.click((panel.right - 8, panel.centery), delay=.04)
+            self.assertEqual(g.mode, "flow")
+            self.frame(12)
+            self.assertEqual((g.stage, g.hints), (1, 0))
+
+    def test_long_saved_tip_stays_readable_between_review_buttons(self):
+        self.begin(14)
+        g = self.g
+        g.hints = g.shown_hint = 2
+        g.hint_page = 0
+        self.frame()
+        with patch.object(board_text, "show", wraps=board_text.show) as drawn:
+            self.key(pg.K_F4)
+        field, = [call for call in drawn.call_args_list if call.args[2].startswith("Tip 2 ")]
+        _, area, text, _, maximum = field.args
+        size, lines, _, height = board_text.layout(text, *area.size, maximum, field.kwargs["rows"])
+        self.assertEqual(len(lines), 3)
+        self.assertGreaterEqual(size, 22)
+        self.assertLessEqual(3 * height + 4, area.h)
+        self.assertIn(g.hint_pages[0], " ".join(lines))
+        self.use(ui.REVIEW[1].center)
+        self.assertEqual((g.hint_page, g.hints), (1, 2))
+        self.key(pg.K_LEFT)
+        self.assertEqual((g.hint_page, g.hints), (0, 2))
+
+    def test_manual_probes_do_not_offer_the_gold_wave_shortcut(self):
+        self.begin(23, True)
+        self.key(pg.K_m)
+        self.assertIsNotNone(self.g.tips)
+        with patch.object(task_sheet, "wave", wraps=task_sheet.wave) as draw_wave:
+            self.key(pg.K_F4)
+        self.assertEqual([call.kwargs["current"] for call in draw_wave.call_args_list], [False, False])
+        self.assertEqual((self.g.probe_index, self.g.measured), (0, 0))
+
+    def test_wave_goals_hold_the_high_and_low_when_the_gold_dot_is_clicked(self):
+        self.begin(23, True)
+        g = self.g
+        with patch.object(task_sheet, "wave", wraps=task_sheet.wave) as draw_wave:
+            self.key(pg.K_F4)
+        self.assertEqual([call.args[-1] for call in draw_wave.call_args_list], [1, 3])
+        self.assertEqual((g.probe_index, g.measured), (0, 0))
+        for call in draw_wave.call_args_list:
+            c, right, y, phase = call.args
+            x = right - 154 + 36 * phase
+            dy = -16 if phase == 1 else 16
+            self.assertEqual(c.screen.get_at((x, y + dy)), pg.Color(task_sheet.GOLD))
+            self.assertNotEqual(c.screen.get_at((x, y - dy)), pg.Color(task_sheet.GOLD))
+            self.click((x, y + dy))
+            self.assertEqual((g.probe_index, g.measured), (1, 1) if phase == 1 else (2, 2))
+            self.assertEqual(sample(g.reading, 0, g.probes[g.probe_index]), 2.33 if phase == 1 else 1.0)
+            self.key(pg.K_F4)
+
     def test_pointer_plays_only_on_current_row_without_moving_the_click_target(self):
         self.begin(8, True)
         g, w = self.g, self.ui
@@ -82,6 +185,10 @@ class TaskButtonChecks(BoardWindowFixture):
             pos = w.project(current.center)
             box = current.copy()
             box.center = pos
+            if w.drawer:
+                box = next(r.window for r in w.raised if r.native == current)
+                self.assertGreaterEqual(box.h, 60)
+                self.assertTrue(w.cover.contains(box))
             for steady in (False, True):
                 self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
                 self.move((1, 1))
@@ -133,18 +240,19 @@ class TaskButtonChecks(BoardWindowFixture):
             with patch.object(board_text, "show", wraps=real) as paint:
                 self.frame()
             self.assertTrue(self.app.canvas.small_window)
-            items = [call for call in paint.call_args_list if str(call.args[2]).startswith("Goal ·")
-                     or "costs one star" in call.args[2]]
-            self.assertEqual(len(items), 2)
+            # Measure the reflowed sheet, not the small source row behind the board.
+            items = [call for call in paint.call_args_list if self.ui.cover.contains(pg.Rect(call.args[1]))
+                     and (call.args[2] == self.g.level.goal or "Costs 1 star" in call.args[2])]
+            self.assertEqual([call.args[2] for call in items], [self.g.level.goal, "Get a hint   ·   Costs 1 star"])
             for item in items:
                 _, area, text, *opts = item.args
                 area = pg.Rect(area)
                 maximum = item.kwargs.get("maximum") or opts[-1]
-                size, lines, _, height = board_text.layout(text, *area.size, maximum, item.kwargs["rows"])
-                self.assertGreaterEqual(size, 15)
+                size, lines, _, height = board_text.layout(text, *area.size, maximum, item.kwargs.get("rows", 1))
+                self.assertGreaterEqual(size, 24 if text == self.g.level.goal else 22)
                 self.assertTrue(all(font(size).size(line)[0] <= area.w for line in lines))
                 self.assertLessEqual(height * len(lines) + 2 * (len(lines) - 1), area.h)
-                if num == 24 and text.startswith("Goal"):
+                if num == 24 and text == self.g.level.goal:
                     self.assertEqual(sum(line.count("10 kΩ") for line in lines), 2)
                     self.assertTrue(any("330 Ω" in line for line in lines))
             self.assertEqual(self.g.hints, 0)
