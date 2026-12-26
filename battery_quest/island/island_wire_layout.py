@@ -1,5 +1,6 @@
 """Route breadboard jumpers through the gaps between components and other wires."""
 
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from functools import cached_property, lru_cache
 from heapq import heappop, heappush
@@ -11,6 +12,10 @@ import pygame as pg
 WIRE_CLEARANCE = 6
 BADGE_CLEARANCE = 15
 TRACK_SPACING = 10
+TURN_COST = 38
+ROUTE_CROSSING_COST = 94
+TIP_PASS_COST = 230
+INLINE_HOLE_COST = 13
 
 
 def corners(points):
@@ -38,31 +43,48 @@ class WireTraffic:
 
     def __init__(self):
         self.tracks = (defaultdict(list), defaultdict(list))
+        self.tips = (defaultdict(set), defaultdict(set))
         self.badges = []
+        self.track_positions = None
 
     def add(self, path, *, badge=False):
         """Make the next jumper prefer its own lane and badge position."""
+        self.track_positions = None
         for a, b in pairwise(path):
             axis, track, low, high = segment(a, b)
             self.tracks[axis][track].append((low, high))
+        for x, y in (path[:1] if badge else (path[0], path[-1])):
+            self.tips[0][y].add(x)
+            self.tips[1][x].add(y)
         if badge:
             size = BADGE_CLEARANCE * 2
             box = pg.Rect(0, 0, size, size)
             box.center = path[-1]
             self.badges.append(box)
 
-    def cost(self, a, b):
+    def cost(self, a, b, terminals=()):
         """Penalize sharing a lane more than crossing it at a right angle."""
         axis, track, low, high = segment(a, b)
+        if self.track_positions is None:
+            self.track_positions = tuple(sorted(tracks) for tracks in self.tracks)
+        parallel = self.track_positions[axis]
+        perpendicular = self.track_positions[1 - axis]
         penalty = 0
-        for nearby in range(track - TRACK_SPACING + 1, track + TRACK_SPACING):
-            for start, end in self.tracks[axis].get(nearby, ()):
+        for nearby in parallel[bisect_right(parallel, track - TRACK_SPACING):
+                               bisect_left(parallel, track + TRACK_SPACING)]:
+            for start, end in self.tracks[axis][nearby]:
                 overlap = min(high, end) - max(low, start)
                 if overlap > 0:
                     penalty += overlap * (18 if track == nearby else 8)
-        for across, spans in self.tracks[1 - axis].items():
-            if low < across <= high:
-                penalty += 68 * sum(start < track < end for start, end in spans)
+        crossing = ROUTE_CROSSING_COST if terminals else 68
+        for across in perpendicular[bisect_right(perpendicular, low):bisect_right(perpendicular, high)]:
+            penalty += crossing * sum(start < track < end for start, end in self.tracks[1 - axis][across])
+        if terminals and (tips := self.tips[axis].get(track)):
+            # The new wire may intentionally share its own sockets with earlier wires.
+            shared = {p[axis] for p in terminals if p[1 - axis] == track}
+            for tip in tips:
+                if (low < tip < high or tip == b[axis]) and tip not in shared:
+                    penalty += TIP_PASS_COST
         return penalty + 300 * sum(bool(box.clipline(a, b)) for box in self.badges)
 
 
@@ -76,7 +98,12 @@ class WireLayout:
         self.blocks = tuple(rect.inflate(2 * WIRE_CLEARANCE, 2 * WIRE_CLEARANCE) for rect in footprints)
         self.badge_blocks = tuple(rect.inflate(2 * BADGE_CLEARANCE, 2 * BADGE_CLEARANCE) for rect in footprints)
         self.contacts = contacts
-        self.hole_axes = tuple({point[i] for point in contacts} for i in (0, 1))
+        rows = (defaultdict(set), defaultdict(set))
+        for x, y in contacts:
+            rows[0][y].add(x)
+            rows[1][x].add(y)
+        self.contact_tracks = tuple({track: sorted(values) for track, values in lines.items()} for lines in rows)
+        self.hole_axes = tuple(set(lines) for lines in reversed(rows))
 
     @lru_cache(maxsize=32768)
     def covered(self, point):
@@ -172,12 +199,21 @@ class WireLayout:
 
         @lru_cache(maxsize=None)
         def edge_cost(a, b, axis):
-            length = abs(a[axis] - b[axis])
-            # Running along the middle of open holes makes them harder to see.
-            return length * (1.7 if a[1 - axis] in self.hole_axes[1 - axis] else 1) + traffic.cost(a, b)
+            track = a[1 - axis]
+            low, high = sorted((a[axis], b[axis]))
+            sockets = self.contact_tracks[axis].get(track, ())
+            # Charge each socket once as a stroke proceeds along its row or column.
+            inline = bisect_right(sockets, high) - bisect_right(sockets, low)
+            if inline and any(p[1 - axis] == track and low < p[axis] <= high for p in (start, end)):
+                inline -= 1
+            length = (high - low) * (1.7 if sockets else 1)
+            return length + INLINE_HOLE_COST * inline + traffic.cost(a, b, (start, end))
 
-        def remaining(point):
-            return abs(point[0] - end[0]) + abs(point[1] - end[1])
+        def remaining(point, axis=-1):
+            """Count the remaining distance and any unavoidable change of direction."""
+            dx, dy = abs(point[0] - end[0]), abs(point[1] - end[1])
+            needs_turn = (dx > 0 and dy > 0) or (dx > 0 and axis == 1) or (dy > 0 and axis == 0)
+            return dx + dy + TURN_COST * needs_turn
 
         order = count()
         initial = start, -1
@@ -199,11 +235,11 @@ class WireLayout:
                 step = target, axis
                 total = cost + edge_cost(point, target, axis)
                 if last_axis not in (-1, axis):
-                    total += 18
+                    total += TURN_COST
                 if total < costs.get(step, inf):
                     costs[step] = total
                     previous[step] = state
-                    heappush(queue, (total + remaining(target), total, next(order), step))
+                    heappush(queue, (total + remaining(target, axis), total, next(order), step))
 
         # Some older or densely built boards bury a wire end under a part.
         # Keep the connection drawn with a corner even if no clear lane reaches it.
