@@ -51,6 +51,7 @@ FLASH_ART = {
     "beacon", "sign", "anchor", "curtain", "antenna",
 }
 FIXTURE_SPRITE = (14, 0, 27, 18)
+SIGNAL_ART = {"curtain", "camera", "speaker", "echo"}
 
 
 @cache
@@ -287,7 +288,7 @@ def clock_frame(g, lamp):
     return frame
 
 
-def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True):
+def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True, unknown=False):
     """Use wide silhouettes at the base, away from the anode and cathode."""
     s = surface.subsurface(FIXTURE_SPRITE)
     if mounted:
@@ -1029,66 +1030,89 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                     r(x, 5, 2, 3, BLUE)
         lamp(13, 6)
     elif name == "curtain":
-        panel(2, 0, 23, 17, NAVY)
+        panel(1, 0, 25, 18, "#253253")
+        r(2, 2, 23, 1, GREY)
+        r(2, 15, 23, 2, "#58527a")
+        gap = (9, 3, 4, 5, 6, 8, 9)[frame] if lit else 0
+        inset = 13 - gap
         if lit:
-            poly("#6b5698", (7, 3), (20, 3), (16, 14), (10, 14))
-            poly(GOLD, (13, 5), (15, 8), (18, 8), (15, 10), (16, 13),
-                 (13, 11), (10, 13), (11, 10), (8, 8), (11, 8))
-            r(12, 8, 3, 2, WHITE)
-            r(6, 14, 15, 1, GOLD)
-        for y in range(12):
-            w = 10
+            # The light pool and the lifted drapes are readable even without motion.
+            poly("#524169", (11, 3), (15, 3), (21, 14), (5, 14))
+            poly(TAN, (12, 4), (14, 4), (18, 13), (8, 13))
+            r(10, 13, 7, 2, GOLD)
+            r(12, 13, 3, 1, WHITE)
+            r(12, 4, 3, 2, WHITE)
+        for side in (-1, 1):
+            center = 13 + 9 * side
             if lit:
-                # Pull both folds aside together. The spotlight shows from the first frame.
-                gap = (7, 1, 2, 3, 4, 5, 6)[frame]
-                w -= min(gap, 1 + y)
-            for x in (3, 24 - w):
-                r(x, y + 3, w, 1, deep)
-                r(x + 1, y + 3, 2, 1, paint)
-                if w >= 6:
-                    r(x + 5, y + 3, 1, 1, paint)
-        r(3, 1, 21, 2, GOLD)
-        for x in (4, 21):
-            r(x, 10, 2, 1, GOLD)
-            r(x, 11, 1, 2, glow)
-        if not lit:
-            r(4, 13, 19, 1, WOOD)
-    elif name in ("camera", "speaker", "echo"):
-        if name == "camera":
-            panel(3, 4, 21, 12, GREY)
-            panel(7, 1, 8, 5, NAVY)
-            r(8, 2, 5, 1, BLUE)
-            r(4, 6, 3, 8, NAVY)
-            r(19, 3, 3, 1, paint)
-            r(19, 6, 3, 2, WHITE)
-        elif name == "speaker":
-            panel(4, 0, 18, 18, WOOD)
-            r(6, 2, 8, 2, GOLD)
-            r(16, 2, 2, 2, WHITE)
-            r(19, 2, 1, 2, WHITE)
-            for x in (5, 20):
-                r(x, 7, 1, 7, deep)
+                # Each fold pulls toward its own tasseled tieback.
+                outer = 13 + 11 * side
+                poly("#581d3b", (outer, 3), (13 + gap * side, 3),
+                     (13 + (gap + 2) * side, 9), (13 + (gap - 1) * side, 14), (outer, 14))
+                line(PINK, (center, 4), (center + side, 9), (center, 13))
+                r(center - 1, 10, 3, 1, GOLD)
+            else:
+                x = 2 if side == -1 else 13
+                r(x, 3, 11, 12, "#682341")
+                for fold in (1, 4, 8):
+                    r(x + fold, 4, 2, 10, "#a74458")
+                    r(x + fold + 1, 5, 1, 8, "#542040")
+        r(3, 1, 21, 1, "#a87455")
+        r(inset, 16, 27 - 2 * inset, 1, light if lit else "#85648b")
+    elif name == "camera":
+        panel(2, 4, 23, 14, "#586888")
+        panel(6, 1, 10, 6, NAVY)
+        r(8, 2, 6, 1, GREY)
+        r(3, 6, 2, 10, "#343754")
+        r(19, 6, 4, 3, GOLD if lit else "#303951")
+        r(20, 7, 2, 1, WHITE if lit else GREY)
+        r(20, 12, 2, 3, "#303951")
+        dot(12, 10, 7, INK)
+        dot(12, 10, 6, "#788cb2")
+        dot(12, 10, 5, "#272e55")
+        dot(12, 10, 4, "#393e6f")
+        aperture = (4, 2, 3, 4, 4, 4, 4)[frame]
+        if lit:
+            dot(12, 10, aperture, glow)
+            dot(12, 10, aperture - 1, light)
+            r(11, 9, 2, 2, WHITE)
+            if frame:
+                x = (20, 20, 21, 22, 23, 24, 24)[frame]
+                r(x - 2, 3, 5, 1, GOLD)
+                r(x, 1, 1, 5, WHITE)
+                r(7 + frame, 13, 2, 1, light)
         else:
-            panel(7, 1, 12, 16, BLUE)
-            r(9, 3, 8, 1, light)
-            spread = (12, 8, 9, 10, 11, 12, 11)[frame]
-            for d in (-1, 1):
-                x = 13 + d * spread
-                line(CYAN if lit else NAVY, (x - 3 * d, 5), (x, 10), (x - 3 * d, 15), width=2)
-                if frame > 3:
-                    line(ICE, (x - 5 * d, 7), (x - 3 * d, 10), (x - 5 * d, 13))
-        lamp(13, 10, 6 + (0, 1, 1, 0, -1, 0, 0)[frame])
-        if name == "camera" and frame:
-            # A short glint across the lens and one expanding flash at the shutter.
-            x = 9 + frame
-            line(WHITE, (x, 12), (x + 2, 8))
-            radius = (0, 1, 3, 4, 3, 2, 1)[frame]
-            for d in (-1, 1):
-                r(20 + d * radius, 5, 1, 2, WHITE)
-                r(20, 5 + d * radius, 2, 1, WHITE)
-            if frame in (2, 3):
-                dot(20, 5, 3, WHITE)
-                r(19, 4, 3, 3, GOLD)
+            line("#566994", (9, 7), (13, 7), (15, 10), (12, 13), (9, 11))
+            r(11, 9, 2, 2, INK)
+    elif name == "speaker":
+        panel(3, 0, 21, 18, "#75516a")
+        r(4, 1, 19, 1, "#bd7b70")
+        panel(6, 2, 15, 4, "#353c59")
+        for x in (8, 11, 14, 17):
+            r(x, 3, 2, 1, glow if lit else GREY)
+        dot(13, 11, 6, INK)
+        dot(13, 11, 5, "#b07263" if lit else "#515f7e")
+        dip = (0, 0, 1, 1, 0, -1, 0)[frame]
+        poly(glow if lit else NAVY, (9, 8), (17, 8), (16, 14 + dip), (10, 14 + dip))
+        r(11, 10 + dip, 5, 3, light if lit else "#687497")
+        if lit and frame:
+            for x in (2, 24):
+                y = 10 + (frame % 3)
+                r(x, y, 1, 4, light)
+                r(x - 1, y + 1, 3, 1, glow)
+    elif name == "echo":
+        panel(1, 4, 10, 12, "#547e83")
+        r(2, 5, 7, 1, GREY)
+        poly(INK, (5, 7), (10, 5), (12, 5), (12, 15), (10, 15), (5, 13))
+        poly(glow if lit else "#657a9c", (7, 8), (10, 6), (10, 14), (7, 12))
+        for j, (x, y) in enumerate(((12, 7), (16, 4), (21, 2))):
+            width = 1 + j
+            arc = ((x, y), (x + width, y + 3), (x + width, 14 - y // 2), (x, 17 - y))
+            accent = frame == 0 or (frame - 1) // 2 == j
+            color = (light if accent else CYAN) if lit else "#4a6781"
+            line(INK, *arc, width=3)
+            line(color, *arc, width=2)
+        r(3, 13, 3, 1, glow if lit else "#394d6f")
     elif name in ("quaver", "pair", "bass", "treble", "drum"):
         if name in ("drum", "bass"):
             panel(4, 5, 19, 12, paint)
@@ -1208,7 +1232,15 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
         panel(10, 14, 7, 3, glass)
     else:
         raise ValueError(f"Unknown fixture {name}")
-    if lit and name not in PIER_ART:
+    if unknown and not lit and name in SIGNAL_ART:
+        # The electrical state is unresolved. Keep the fixture dark and use
+        # the same question-mark vocabulary as the board and the Testbench.
+        panel(20, 0, 7, 8, "#493757")
+        r(22, 1, 3, 1, "#f7cd94")
+        r(24, 2, 1, 2, "#f7cd94")
+        r(23, 4, 1, 1, "#f7cd94")
+        r(23, 6, 1, 1, "#f7cd94")
+    if lit and name not in PIER_ART and name not in SIGNAL_ART:
         for x, y in ((2, 3), (24, 2)):
             # Keep the open shackle and the moving star unobscured.
             if (name == "padlock" and x == 2) or (name == "moon" and x == 24):
