@@ -12,7 +12,7 @@ from battery_quest.island.island_meter import PROBES, preview_note
 from battery_quest.island.island_nano import nano_slot
 from battery_quest.island.island_progress import save_attempt, write_progress
 from battery_quest.island.island_route import is_lab
-from battery_quest.island.island_trials import TRIALS, tick_error
+from battery_quest.island.island_trials import TRIALS, open_memory_pin, tick_error
 
 
 def index(value, size):
@@ -263,7 +263,7 @@ def saved_fault_hole(circuit, data):
             or circuit.failed_cases or not (circuit.error or circuit.bare_leds)):
         return
     h = tuple(raw)
-    if h == circuit.fault_hole or h in (circuit.fault_wire or ()):
+    if h == circuit.fault_hole or h in (circuit.fault_wire or ()) or open_memory_pin(circuit, h):
         return h
 
 
@@ -318,6 +318,8 @@ def wiring_preview(number, data):
         issue = circuit.error
         if circuit.bare_leds and not circuit.short:
             issue = f"Add a series resistor at {min(circuit.bare_leds)} before checking the lamp."
+        elif pin := open_memory_pin(circuit, h):
+            issue = f"No signal at {pin}. Tick paused."
         return h, lamps, issue
 
 
@@ -482,7 +484,7 @@ class Drafts:
         if case := saved_failure(g.circuit, record):
             g.show_fault(case)
         elif h := saved_fault_hole(g.circuit, record):
-            g.show_fault()
+            g.show_fault(memory_hole=h)
             if g.marked_wire and h != g.circuit.fault_hole:
                 g.mark_jumper(g.marked_wire, h)
         elif problem := saved_tick(g.number, g.circuit, record):

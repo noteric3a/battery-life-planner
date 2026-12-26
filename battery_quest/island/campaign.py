@@ -109,7 +109,7 @@ from battery_quest.island.island_travel import HOSTS, Voyage, read_arrivals
 from battery_quest.island.island_trim import shorter_route
 from battery_quest.island.island_trials import (
     TRIALS, changed_combination, current_trial, dock_reading, experiment_key, observation, record_trial,
-    tick_error, trial_matches, undriven_clock_inputs,
+    open_memory_pin, tick_error, trial_matches, undriven_clock_inputs,
 )
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_results import VictoryMenu, choices
@@ -1649,25 +1649,30 @@ class Campaign(BoardEditor):
 
     def pause_tick(self, inspected_pin=None):
         """Keep an exposed missing D in place, with the same free explanation as Check."""
-        target = self.circuit.fault_hole
-        practice = (capture_at(self, target) if target is not None
-                    and (inspected_pin is None or self.pins.get(inspected_pin) == target) else None)
-        if (practice and self.mode == "play" and target[1] == self.page
-                and self.view.crop.collidepoint(board.point(target))):
+        target = self.pins.get(inspected_pin) if inspected_pin else self.circuit.fault_hole
+        practice = capture_at(self, target)
+        if practice and self.mode == "play" and target[1] == self.page:
             if checked_contact(self) != target:
-                # The missing socket is already visible. No need to refit or reset the board.
-                self.checked_hole = target
-                self.alert = True
-                self.marked_wire = self.rail_move = None
-                self.indication = board.point(target), self.time, ""
-                self.describe_capture_marker(target, practice)
+                self.mark_capture(target, practice)
         elif inspected_pin is None or practice:
             self.show_fault()
         self.blocked_tick_at = self.time
 
+    def mark_capture(self, target, practice):
+        """Stay on the requested flip-flop when both inputs are open."""
+        self.checked_hole = target
+        self.alert = True
+        self.marked_wire = self.rail_move = None
+        if not self.view.crop.collidepoint(board.point(target)):
+            self.view.reveal(board.point(target))
+        self.indication = board.point(target), self.time, ""
+        self.describe_capture_marker(target, practice)
+
     def describe_capture_marker(self, target, practice):
         """Describe the same real held bit from either a blocked Tick or Check."""
         held = f"{practice.q} still holds {practice.saved}."
+        if practice.peer and practice.peer.data is None:
+            held = f"Saved pair stays {self.bits['Q1']}{self.bits['Q0']}."
         advice = f"{held} Follow the marked {practice.d} connection."
         self.message = f"{practice.check_summary} {held}"
         self._logic_check = LogicCheck(practice.check_summary, advice)
@@ -1757,8 +1762,14 @@ class Campaign(BoardEditor):
             return super().mark_jumper(wire, h)
         self.indicate(h, advice, wire=wire)
 
-    def show_fault(self, case=None):
+    def show_fault(self, case=None, *, memory_hole=None):
         """Keep the dock lesson and the pier's jumper repairs available after a return."""
+        if memory_hole and open_memory_pin(self.circuit, memory_hole):
+            self.reset_tools()
+            if practice := capture_at(self, memory_hole):
+                self.page = memory_hole[1]
+                self.mark_capture(memory_hole, practice)
+                return
         if self.dock and self.dock.guide_open_path():
             self.pier_checked = bool(self.alert and self.indication)
             return
@@ -1829,13 +1840,21 @@ class Campaign(BoardEditor):
             return self.start
 
     @property
+    def marked_hole(self):
+        """Use the selected open flip-flop for the chip and pin markers too."""
+        if self.alert and self.indication and open_memory_pin(self.circuit, self.checked_hole):
+            return self.checked_hole
+        return super().marked_hole
+
+    @property
     def repair_socket(self):
         """Start a jumper only at an isolated input, load gap or unpowered supply."""
         h, circuit = self.checked_hole, self.circuit
         if (not h or not self.indication or not self.alert or self.start or not self.can_frame
                 or self.tips is not None or circuit.bare_leds or circuit.short):
             return
-        if circuit.supply_target(h) or (circuit.floating_input and self.pins[circuit.floating_input] == h):
+        if (circuit.supply_target(h) or (circuit.floating_input and self.pins[circuit.floating_input] == h)
+                or open_memory_pin(circuit, h)):
             return h
         if (gap := circuit.open_gate_path(self.live)) and self.pins[gap[1]] == h:
             return h
@@ -1859,7 +1878,7 @@ class Campaign(BoardEditor):
     def cancel_preview(self):
         """Keep a marked open terminal available for a second attempt."""
         if self.checked_hole and self.start == self.checked_hole:
-            self.show_fault()
+            self.show_fault(memory_hole=self.checked_hole)
             self.c.targets.clear()
         else:
             super().cancel_preview()
