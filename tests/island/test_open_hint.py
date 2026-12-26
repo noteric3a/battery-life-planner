@@ -4,7 +4,7 @@ import unittest
 
 import pygame as pg
 
-from battery_quest.island import enable_hint, island_board as board, open_hint
+from battery_quest.island import enable_hint, island_board as board, open_hint, row_hint
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_pulse import along, arc_lengths
 from tests.island import test_campaign as play
@@ -170,5 +170,8 @@ class OpenHintPlay(unittest.TestCase):
         gate = self.start(8, "A P1, P2 -, P L, K R1, R2 -", alternate=True)
         self.assertEqual(gate_values(self.game, gate), ((0, 0, 0), (True, True)))
         visit, _ = self.open_visit()
-        self.assertIsNone(visit.illustration)
-        self.assertIn("Compare this row with the target", visit.lines[1])
+        self.assertIsInstance(visit.illustration, row_hint.RowPractice)
+        checked = visit.illustration.checked
+        self.assertEqual((checked.inputs, checked.actual, checked.target), ("11", "0", "1"))
+        self.assertEqual(checked.levels["P2"], 0)
+        self.assertTrue(all(row.levels["P2"] == 0 for row in visit.illustration.rows.values()))
