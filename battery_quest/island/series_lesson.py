@@ -3,7 +3,6 @@
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, TILE, WHITE
-from battery_quest.island import pier_practice
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SUN, center
 from battery_quest.island.island_branches import series_reading
 
@@ -45,16 +44,25 @@ def draw(c, demo):
     center(c, f"{drop:g} V ÷ {total} Ω", (684, 474), 20, SUN)
     c.box(COMPARISON, "#122c40", EDGE)
     center(c, "Current through the LED", (COMPARISON.centerx, 460), 19, WHITE)
+    selected = int(demo.alternate)
+    slide = c.menu.motion(c, (demo, "series-current"), selected, .22)
+    position = slide.value(c.animation_time)
+    travel = slide.target - slide.origin
+    progress = (position - slide.origin) / travel if travel else 1
     for i, (ohms, current) in enumerate(((base, first), (base + extra, second))):
         row = pg.Rect(800, 474 + 37 * i, 294, 30)
-        active = i == demo.alternate
+        active = i == selected
         color = MINT if active else "#83a5bf"
         c.box(row, "#154a47" if active else DEEP, color if active else EDGE)
         center(c, f"{ohms} Ω", (855, row.centery), 17, WHITE)
         center(c, f"{round(current, 2):g} mA", (1043, row.centery), 19, WHITE)
-        c.box((887, row.centery - 4, 105, 8), TILE)
-        c.box((887, row.centery - 4, round(105 * current / first), 8), color)
-    selected = int(demo.alternate)
-    slide = pier_practice.position(c, demo, "series-current", selected, .22)
-    x, y = 809 - round(5 * abs(selected - slide)), 489 + 37 * selected
+        track = pg.Rect(887, row.centery - 4, 105, 8)
+        c.box(track, TILE)
+        fill = pg.Rect(track.x, track.y, round(track.w * current / first), track.h)
+        c.box(fill, color)
+        if active and progress < 1:
+            width = min(10, fill.w)
+            shine = fill.x + round((fill.w - width) * progress)
+            c.box((shine, fill.y + 1, width, fill.h - 2), "#e5fff0")
+    x, y = 809 - round(5 * abs(selected - position)), 489 + 37 * selected
     pg.draw.polygon(c.screen, SUN, ((x, y - 6), (x + 9, y), (x, y + 6)))
