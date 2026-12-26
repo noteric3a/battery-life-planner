@@ -216,6 +216,12 @@ class EditMotion:
                 self.frames.append((pg.Rect(board.point(h), (1, 1)).inflate(24, 24), ink, lift))
 
         def wire_feedback(changed, removed):
+            if (len(changed) == len(removed) and len(changed) >= 3
+                    and old.page == new.page and old.parts == new.parts):
+                # Treat Tidy and its undo as a single edit. Simultaneous trails
+                # across the old and new paths would obscure both sets of plugs.
+                self.frames.append((g.view.crop.inflate(-30, -30), MINT, False))
+                return
             if changed:
                 routes = board.wire_paths(g.level.modules, g.slots, g.page, new.wires)
                 for wire in changed:

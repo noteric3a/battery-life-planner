@@ -14,6 +14,7 @@ SHORTCUTS = {pg.K_F4: "tasks", pg.K_F5: "tools"}
 CHECKLIST = pg.Rect(16, 73, 909, 78)
 SPEECH = pg.Rect(16, 720, 909, 57)
 SETTINGS = "settings"
+TIDY = "tidy"
 CHOOSE = ("TAB/ARROWS", "Choose")
 SELECT = ("ENTER", "Select")
 CLOSE = ("ESC", "Close")
@@ -34,12 +35,12 @@ def tool_row(sandbox):
     return pg.Rect(left, 10, 927 - left, 55)
 
 
-def actions(c, name, sandbox):
+def actions(c, name, sandbox, *, tidy=False):
     """Read the actual current buttons, including optional goals and paid hints."""
     if name == "tools":
         row = tool_row(sandbox)
         tools = [r for r, _ in c.targets if row.contains(r)]
-        return [*sorted(tools, key=lambda r: r.x), SETTINGS]
+        return [*sorted(tools, key=lambda r: r.x), *([TIDY] if tidy else []), SETTINGS]
     goals = [r for r, _ in c.targets if CHECKLIST.contains(r) or SPEECH.contains(r)]
     goals.sort(key=lambda r: (r.y, r.x))
     if not sandbox:
@@ -82,6 +83,10 @@ class DrawerKeys:
         name = workspace.drawer
         c, sandbox = app.canvas, g is not app.campaign
         repeat = getattr(event, "repeat", False)
+        if k == pg.K_l and mod & pg.KMOD_CTRL and (name or workspace.last_drawer):
+            if name == "tools" and not repeat and not mod & (MODIFIERS & ~pg.KMOD_CTRL):
+                workspace.use_tidy(app, g)
+            return True
         if name and not mod & (MODIFIERS & ~pg.KMOD_SHIFT):
             self.pressed, self.press_at = k, c.animation_time
         if k in SHORTCUTS:
@@ -114,7 +119,7 @@ class DrawerKeys:
         if mod & (MODIFIERS & ~pg.KMOD_SHIFT if k == pg.K_TAB else MODIFIERS):
             return True
         workspace.cursor = (-1, -1)
-        items = actions(c, name, sandbox)
+        items = actions(c, name, sandbox, tidy=workspace.tidy_available(g))
         if not items:
             if accept and not repeat:
                 workspace.toggle(name, c)
@@ -142,6 +147,8 @@ class DrawerKeys:
         item = self.focus
         if item == SETTINGS:
             app.toggle_settings()
+        elif item == TIDY:
+            workspace.use_tidy(app, g)
         elif item in REVIEW:
             c.hit(item.center)
             g.drafts.save(g)
@@ -155,6 +162,10 @@ class DrawerKeys:
             return
         if self.focus == SETTINGS:
             focus = workspace.options
+        elif self.focus == TIDY:
+            focus = workspace.tidy_control
+            if focus is None:
+                return
         else:
             pos = workspace.project(self.focus.center)
             if pos is None:
