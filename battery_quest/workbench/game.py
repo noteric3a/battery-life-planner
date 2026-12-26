@@ -1443,8 +1443,9 @@ class Workbench:
             return False
         visit = self.campaign.hint_visit
         if visit is None:
-            return (self.drawn_hint is not None and event.type == pg.KEYDOWN
-                    and self.drawn_hint.consumes_exit_input(event))
+            shown = self.drawn_hint
+            return (shown is not None and (shown.target is not None or event.type == pg.KEYDOWN)
+                    and shown.consumes_exit_input(event))
         if not visit.interrupts_exit(event):
             return False
         consume = visit.consumes_exit_input(event)

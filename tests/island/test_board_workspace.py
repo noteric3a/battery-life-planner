@@ -12,6 +12,7 @@ from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
 from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
 from battery_quest.island.island_entry import ENTER
+from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_meter import readout
 from battery_quest.island.island_monitor import FLIGHT
@@ -86,6 +87,91 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_explain_checked_memory_input_without_spending_or_changing_the_build(self):
+        self.begin(40)
+        g = self.g
+        clock_wire = next(wire for wire in build(g.pins, BUILDS[40]) if g.pins["D0"] in wire)
+        for wire in build(g.pins, BUILDS[40]):
+            if wire != clock_wire:
+                for h in wire:
+                    self.use(board.point(h))
+        self.key(pg.K_h)
+        self.assertIsNone(g.hint_visit)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_SPACE)
+        self.assertEqual(g.checked_hole, g.pins["D0"])
+        before = g.snapshot(), g.bits.copy(), g.stage, g.past.copy(), g.future.copy(), g.hints, g.rating
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                g.c.reduced_motion = steady
+                self.frame()
+                self.player.meter_key(pg.K_h)
+                visit = g.hint_visit
+                self.assertEqual(visit.target, g.pins["D0"])
+                self.assertIn("memory input", visit.lines[0])
+                self.player.meter_key(pg.K_RETURN)
+                self.player.meter_key(pg.K_KP_ENTER)
+                self.assertEqual(visit.page, 0)
+                self.frame(30)
+                self.assertEqual(visit.painted_page, 0)
+                self.assertTrue(visit.focus[1].bounds.collidepoint(visit.focus[0]))
+                self.player.meter_key(pg.K_SPACE)
+                self.player.meter_key(pg.K_KP_ENTER)
+                self.frame(.2)
+                self.assertEqual(visit.page, 1)
+                self.click(visit.controls[1].center)
+                self.assertEqual(visit.page, 0)
+                self.key(pg.K_RIGHT)
+                self.key(pg.K_RIGHT)
+                self.assertEqual(visit.page, 2)
+                self.press(visit.controls[2].center)
+                self.release(visit.controls[2].center)
+                self.player.meter_key(pg.K_KP_ENTER)
+                self.player.meter_key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual(g.mode, "play")
+                self.frame(.7)
+                self.assertIsNone(g.hint_visit)
+                self.assertEqual((g.snapshot(), g.bits, g.stage, g.past, g.future, g.hints, g.rating), before)
+        if not self.ui.panels:
+            self.key(pg.K_F2)
+        self.use(HELP_BUTTON.center)
+        self.assertEqual(g.hints, 1)
+        self.assertIsNone(g.hint_visit.target)
+
+    def test_explain_failed_logic_row_keeps_real_repair_and_reports_the_observation(self):
+        self.begin(30)
+        g = self.g
+        for wire in build(g.pins, "A O1, B O2, O P1, B P2, P L, K R1, R2 -"):
+            for h in wire:
+                self.use(board.point(h))
+        self.key(pg.K_3)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_SPACE)
+        case = g.marked_case
+        self.assertEqual(case.inputs, "001")
+        self.assertIsNotNone(case.input_move)
+        before = g.wires.copy(), g.past.copy(), g.hints
+        self.assertIsNotNone(self.ui.project(EXPLAIN.center))
+        self.key(pg.K_F5)
+        self.key(pg.K_h)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual(self.ui.drawer, "tools")
+        self.key(pg.K_ESCAPE, delay=.02)
+        self.assertIsNone(self.ui.project(EXPLAIN.center))
+        self.click(ui.QUICK_EXPLAIN.center, delay=.02)
+        self.assertIsNone(g.hint_visit)
+        self.frame(.35)
+        self.assertIsNotNone(self.ui.project(EXPLAIN.center))
+        self.click(ui.TASKS.center)
+        self.use(EXPLAIN.center, delay=.71)
+        visit = g.hint_visit
+        self.assertEqual(visit.target, g.pins[case.pin])
+        self.assertEqual(visit.lines[0], case.result)
+        self.assertNotIn(case.advice, visit.lines)
+        self.key(pg.K_ESCAPE, delay=.62)
+        self.assertIs(g.marked_case, case)
+        self.assertEqual((g.wires, g.past, g.hints), before)
+
     def test_dock_abort_keeps_the_confirmation_visible_over_a_part_or_contact(self):
         g = self.g
         self.begin(0)

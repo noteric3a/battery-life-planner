@@ -13,14 +13,14 @@ from battery_quest.island import island_board as board
 from battery_quest.island import switch_control, wire_controls
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import PANEL, TRACE
-from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
 from battery_quest.island.island_check import flow_action, task_list
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY, contact_label
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.island.island_gauges import measurement
-from battery_quest.island.island_hint import HELP_BUTTON, REVIEW
+from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, REVIEW
 from battery_quest.island.island_meter import PROBES, sample, tip_to_ground
 from battery_quest.island.island_monitor import FLIGHT, flight_link, flight_status
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
@@ -45,6 +45,7 @@ from battery_quest.workbench.wire_strip import WireStrip
 LARGE = pg.Rect(12, 65, 1256, 619)
 TASKS = pg.Rect(784, 10, 140, 43)
 FORECAST = pg.Rect(128, 31, 155, 31)
+QUICK_EXPLAIN = pg.Rect(601, 29, 175, 33)
 TOOLS = pg.Rect(940, 10, 96, 43)
 OPTIONS = pg.Rect(1065, 81, 178, 42)
 TRY_PROBES = pg.Rect(668, 0, 108, 28)
@@ -123,6 +124,7 @@ class BoardWorkspace:
         self.close_at = -1
         self.double_size = None
         self.behind_tasks = None
+        self.guide_frame = None
         self.save_status = SaveStatus()
         self.pressed_handle = None
         self.picker = WirePicker(COLORS)
@@ -154,12 +156,14 @@ class BoardWorkspace:
             self.strip.picked = self.strip.last_click = None
         c.wire_keys = self.drawer == "colors" or self.strip.open
         c.inline_input_keys = not c.wire_keys and not (self.panels and g is app.campaign.sandbox)
-        if (self.active and self.active is app.campaign and app.campaign.hint_visit and not self.panels):
+        if self.active is not None and self.active is app.campaign and (visit := app.campaign.hint_visit):
             # The visit freezes the last displayed frame. Uncover the sockets below Tasks.
-            visit = app.campaign.hint_visit
-            visit.wide = True
-            if self.behind_tasks:
-                visit.board.blit(*self.behind_tasks)
+            if not self.panels or visit.target is not None:
+                visit.wide = True
+                if self.behind_tasks:
+                    visit.board.blit(*self.behind_tasks)
+            if visit.target is not None:
+                self.focus_visit(self.active, visit)
         self.behind_tasks = None
         previous = self.active
         if g is None and previous is not None and (self.contacts.target or self.landing_cursor):
@@ -221,6 +225,36 @@ class BoardWorkspace:
         else:
             g.view.cursor = native
             g.pointer = g.view.pointer()
+
+    def focus_visit(self, g, visit):
+        """Leave a single guide and ring at the socket from the last shown board frame."""
+        dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
+        visit.wide = dest.bottom > BOARD.bottom
+        pos = g.view.screen(board.point(visit.target))
+        clearance = board.guide_clearance(g)
+        if dest == BOARD:
+            for rect, pixels in reversed(g.guide_backdrop):
+                visit.board.blit(pixels, rect)
+        else:
+            def project(rect):
+                area = rect.clip(BOARD)
+                left, top = convert(area.topleft, BOARD, dest)
+                right, bottom = convert(area.bottomright, BOARD, dest)
+                return pg.Rect(left, top, right - left, bottom - top)
+
+            if self.guide_frame is not None:
+                clean = self.guide_frame.subsurface(BOARD).copy()
+                for rect, pixels in reversed(g.guide_backdrop):
+                    clean.blit(pixels, rect.move(-BOARD.x, -BOARD.y))
+                clean = pg.transform.scale(clean, dest.size)
+                for rect, _ in g.guide_backdrop:
+                    area = project(rect).inflate(4, 4).clip(dest)
+                    visit.board.blit(clean, area, area.move(-dest.x, -dest.y))
+            pos = convert(pos, BOARD, dest)
+            occupied = [project(area) for area in clearance.occupied if area.colliderect(BOARD)]
+            traces = tuple(project(area) for area in clearance.traces if area.colliderect(BOARD))
+            clearance = GuideClearance(dest, occupied, round(clearance.radius * dest.w / BOARD.w), traces)
+        visit.focus = pos, clearance
 
     def board_frame(self):
         return pg.Rect(*(round(a + (b - a) * self.extent) for a, b in zip(BOARD, LARGE, strict=True)))
@@ -463,6 +497,9 @@ class BoardWorkspace:
             # The board pointer can take over placement. Tool buttons keep the aim.
             self.landing_cursor = None
         if event.type == pg.KEYDOWN:
+            if (g is app.campaign and event.key == pg.K_h
+                    and (self.drawer not in (None, "tasks") or not self.drawer and self.last_drawer)):
+                return  # Only the board and the Tasks sheet offer Explain.
             if self.menu_keys.key(self, app, g, event):
                 return
             if self.part_key(app, g, event):
@@ -587,6 +624,10 @@ class BoardWorkspace:
                 # Let the first click use them. A board click still just dismisses.
                 self.toggle("tasks", c)
         target = self.locate(event.pos)
+        if (event.type == pg.MOUSEBUTTONDOWN and EXPLAIN.collidepoint(target)
+                and self.drawer != "tasks" and self.last_drawer):
+            self.swallow_up = event.button
+            return
         if (self.panels and self.contacts.target and not self.drawer and not g.view.space
                 and event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and FLIGHT.collidepoint(target)
                 and g.can_frame and self.forecast_target):
@@ -1123,6 +1164,11 @@ class BoardWorkspace:
                     detail = "Choose a color for your next wire."
             board_text.show(c, (128, 29, 532, 35), detail, maximum=24 if c.small_window else 18, rows=2)
             self.strip.handle(c, g, self.cursor)
+        elif (not sandbox and self.explain_visible(c)
+              and not any(region.native == EXPLAIN for region in self.regions)):
+            # Repair and probe actions keep the lower tool row. Leave a direct way to ask for help.
+            board_text.show(c, (128, 28, 465, 36), detail, maximum=22 if c.small_window else 17, rows=2)
+            self.button(c, QUICK_EXPLAIN, "Explain [H] · Free", source=EXPLAIN, accent=True)
         elif c.small_window:
             board_text.show(c, (128, 29, 648, 35), detail, maximum=24, rows=2)
         elif long and not sandbox and "Q0" in g.bits:
@@ -1173,6 +1219,8 @@ class BoardWorkspace:
         elif g.number and g.has_task_help:
             help_label = "Reading help" if g.number in PROBES and not g.ready else "Task help"
             self.button(c, EXTRA, "Free " + help_label.lower(), source=HELP_BUTTON)
+        elif self.explain_visible(c):
+            self.button(c, EXTRA, "Explain [H] · Free", source=EXPLAIN, accent=True)
         elif g.number:
             label = f"Hints  ·  {g.hints} saved" if g.hints else "Hints"
             self.button(c, EXTRA, label, name="hints")
@@ -1192,6 +1240,11 @@ class BoardWorkspace:
                 center(c, "Esc   Deselect", EXTRA.center, 16, FOAM)
             elif g.start:
                 center(c, "Esc   Let go", EXTRA.center, 16, FOAM)
+
+    def explain_visible(self, c):
+        """Keep the board shortcut in step with the last frame of an outgoing drawer."""
+        return (not self.drawer and (not self.last_drawer or self.progress(c, self.close_at) == 1)
+                and any(rect == EXPLAIN for rect, _ in c.targets))
 
     def footer(self, c, g, sandbox):
         self.fragment(c, (18, 675, 905, 40), (18, 690))
@@ -1700,6 +1753,7 @@ class BoardWorkspace:
         g = editor(app)
         self.controls.clear()
         self.forecast_target = None
+        self.guide_frame = None
         self.regions.clear()
         self.raised.clear()
         self.active = g
@@ -1770,6 +1824,8 @@ class BoardWorkspace:
                 self.strip.draw_row(c, g, self)
                 return
         self.frame = c.screen.copy()
+        if g is app.campaign and g.guide_backdrop:
+            self.guide_frame = self.frame
         if not self.panels:
             c.screen.fill(DEEP)
             self.footer(c, g, sandbox)

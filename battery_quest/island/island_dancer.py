@@ -64,11 +64,12 @@ def entrance(c, x, t, distance, walking, right, talking):
     c.screen.blit(image, image.get_rect(midtop=(x, y)))
 
 
-def point_at(c, target, t, pointer, *, clearance=None):
+def point_at(c, target, t, pointer, *, clearance=None, remember=None):
     """Keep her outstretched hand beside the ring and move aside for the mouse."""
     right = target[0] > 470
     image = sprite(POINT, 164, right)
-    place_guide(c, target, pointer, image, right, 26, 65, clearance=clearance, sway=round(4 * sin(6 * t)))
+    return place_guide(c, target, pointer, image, right, 26, 65,
+                       clearance=clearance, sway=round(4 * sin(6 * t)), remember=remember)
 
 
 def celebrate(c, lift):

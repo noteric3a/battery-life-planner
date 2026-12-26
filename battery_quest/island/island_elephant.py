@@ -73,14 +73,14 @@ def hint_pose(t, distance, walking, right, talking):
     return sprite(pose, 144, right), lift
 
 
-def point_at(c, target, t, pointer, *, clearance=None):
+def point_at(c, target, t, pointer, *, clearance=None, remember=None):
     """Line up the trunk tip with the marked pin and step aside for the mouse."""
     right = target[0] > 470
     image = sprite(POINT, 146, right)
     sway = 0 if c.reduced_motion else round(3 * sin(6 * t))
     # The tip in the pointing frame is just above the elephant's eye line.
-    place_guide(c, target, pointer, image, right, 27, image.get_height() * .42,
-                clearance=clearance, sway=sway)
+    return place_guide(c, target, pointer, image, right, 27, image.get_height() * .42,
+                       clearance=clearance, sway=sway, remember=remember)
 
 
 def celebrate(c, lift):

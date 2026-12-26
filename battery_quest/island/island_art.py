@@ -215,7 +215,7 @@ class GuideClearance(NamedTuple):
     traces: tuple = ()
 
 
-def place_guide(c, target, pointer, image, right, gap, rise, *, clearance=None, sway=0, bob=0):
+def place_guide(c, target, pointer, image, right, gap, rise, *, clearance=None, sway=0, bob=0, remember=None):
     """Try both sides of the ring and smaller poses. Leave just the ring on a packed board."""
     x, y = target
     for scale in ((1, .7, .5) if clearance else (1,)):
@@ -236,11 +236,13 @@ def place_guide(c, target, pointer, image, right, gap, rise, *, clearance=None, 
             rect.move_ip(-sway if side else sway, bob)
             if not rect.collidepoint(pointer):
                 pose = pg.transform.scale(image, rect.size) if scale != 1 else image
-                c.screen.blit(pg.transform.flip(pose, True, False) if side != right else pose, rect)
+                if remember:
+                    remember(rect)
+                return c.screen.blit(pg.transform.flip(pose, True, False) if side != right else pose, rect)
             return
 
 
-def point_out(c, target, age, pointer, *, gesture=None, face_right=None, clearance=None):
+def point_out(c, target, age, pointer, *, gesture=None, face_right=None, clearance=None, linger=False, remember=None):
     """Indicate one specific contact. Leave it clickable and step aside for the mouse."""
     x, y = target
     t = 0 if c.reduced_motion else age
@@ -255,23 +257,25 @@ def point_out(c, target, age, pointer, *, gesture=None, face_right=None, clearan
             if rect.colliderect(area) and not area.collidepoint(target):
                 ring.fill((0, 0, 0, 0), area.move(-rect.x, -rect.y))
         clip = rect.clip(clearance.bounds)
+        if remember:
+            remember(clip)
         c.screen.blit(ring, clip, clip.move(-rect.x, -rect.y))
     else:
         c.screen.blit(ring, rect)
-    if age > 4:
+    if age > 4 and not linger:
         return
     if gesture:
+        if remember:
+            return gesture(c, target, t, pointer, clearance=clearance, remember=remember)
         if clearance:
-            gesture(c, target, t, pointer, clearance=clearance)
-        else:
-            gesture(c, target, t, pointer)
-        return
+            return gesture(c, target, t, pointer, clearance=clearance)
+        return gesture(c, target, t, pointer)
     right = x > 470 if face_right is None else face_right
     raised = y < 316
     reach = 6 if c.reduced_motion else min(6, round(24 * age), round(5 + 1.5 * sin(8 * t)))
     pose = pointing_pose(right, raised, reach)
-    place_guide(c, target, pointer, pose, right, 0, 34 if raised else 139,
-                clearance=clearance, bob=round(3 * sin(4 * t)))
+    return place_guide(c, target, pointer, pose, right, 0, 34 if raised else 139,
+                       clearance=clearance, bob=round(3 * sin(4 * t)), remember=remember)
 
 
 def star(surface, x, y, r, fraction):
