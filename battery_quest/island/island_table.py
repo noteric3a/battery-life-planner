@@ -8,6 +8,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHIT
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.gate_display import gate_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from battery_quest.island.island_editor import INPUT_KEYS
 from battery_quest.island.island_levels import button
 from battery_quest.island.island_parts import button_control, draw_live_part, icon, ordered_lamps, pixel_part
 from battery_quest.island.island_pulse import LOW_TRACE, clock_wave, paused_wave
@@ -20,6 +21,7 @@ TABLE_BUTTON = pg.Rect(956, 587, 290, 34)
 TEST_CASE_TIME = 0.36
 PRACTICE_ROWS = tuple(pg.Rect(577, 357 + i * 43, 306, 39) for i in range(4))
 PRACTICE_KEYS = tuple(pg.Rect(x - 29, 333, 58, 33) for x in (940, 1010))
+TABLE_INPUT_X = 479
 
 
 def _columns(x, pins, gap):
@@ -94,14 +96,28 @@ def draw_and_practice(g, phase, age=None):
     center(c, label, (1009, 502), 15, FOAM)
 
 
-def draw_live_inputs(g, x, y):
+def live_switch_rect(x, y, index):
+    return pg.Rect(x + index * 76, y, 68, 35)
+
+
+def live_clock_rect(x, y):
+    return pg.Rect(x + 154, y, 77, 35)
+
+
+def live_switch_ready(g, pin):
+    return pin in g.pins and pin not in g.circuit.undriven_buttons and not g.circuit.short
+
+
+def draw_live_inputs(g, x, y, *, table=False):
     """Use the same real switches, clock and trial prompts on the board and in the table."""
     c = g.c
     buttons = [pin for pin in g.bits if not pin.startswith("Q")]
     keys = g.numbered_buttons if g.mode == "play" and c.inline_input_keys else ()
+    if table:
+        keys = buttons
     targets = {}
     for j, pin in enumerate(buttons):
-        rect = g.input_rect(j) if g.mode == "play" else pg.Rect(x + j * 76, y, 68, 35)
+        rect = g.input_rect(j) if g.mode == "play" else live_switch_rect(x, y, j)
         targets[pin] = rect
         if pin not in g.pins:
             c.box(rect, DEEP, EDGE)
@@ -111,7 +127,7 @@ def draw_live_inputs(g, x, y):
         label, bg, ink, lamp = button_control(g.circuit, pin, g.bits[pin], key, g.input_pause)
         age = g.motion.input_age(g, pin) if g.mode == "play" else None
         c.button(rect, label, partial(g.toggle, pin), bg, ink, picture=lamp, age=age)
-    clock = pg.Rect(x + 154, y, 77, 35)
+    clock = live_clock_rect(x, y)
     if "Q0" in g.bits:
         width = 29 if g.mode == "table" else 44
         wave = (clock.right + 10, clock.y + 10, width, 16)
@@ -135,7 +151,7 @@ def draw_live_inputs(g, x, y):
         else:
             if g.tick_key:
                 g.tick_key_target = clock.center
-            c.button(clock, "Tick [T]" if g.tick_key_target else "Tick", g.tick, GOLD, INK)
+            c.button(clock, "Tick [T]" if table or g.tick_key_target else "Tick", g.tick, GOLD, INK)
             age = None if c.reduced_motion or g.tick_at is None else g.time - g.tick_at
             clock_wave(c.screen, wave, age)
     if g.trial and not g.circuit.error and not g.circuit.bare_leds:
@@ -156,7 +172,7 @@ def draw_live_inputs(g, x, y):
 def memory_strip(g, top):
     """Preview the row a clock edge actually reaches. A target bit never drives Q."""
     c = g.c
-    draw_live_inputs(g, 479, top + 18)
+    draw_live_inputs(g, TABLE_INPUT_X, top + 18, table=True)
     leds = ordered_lamps(g.level)
     for j, led in enumerate(leds):
         x = 769 + 54 * j
@@ -231,17 +247,42 @@ def choose_case(g, row):
         g.show_fault(row)
 
 
+def table_live_key(g, event, top):
+    """Use the visible live switch or clock, regardless of the highlighted case."""
+    if ("Q0" not in g.bits or getattr(event, "repeat", False)
+            or getattr(event, "mod", 0) & pg.KMOD_SHIFT):
+        return
+    if event.key == pg.K_t:
+        if g.editing_clock_board or g.next_memory is None:
+            return
+        clock = live_clock_rect(TABLE_INPUT_X, top + 18)
+        if any(rect == clock and action == g.tick for rect, action in g.c.targets):
+            g.c.hit(clock.center)
+        return
+    index = INPUT_KEYS[event.key]
+    pins = tuple(pin for pin in g.bits if not pin.startswith("Q"))
+    if index < len(pins) and live_switch_ready(g, pins[index]):
+        switch = live_switch_rect(TABLE_INPUT_X, top + 18, index)
+        if any(rect == switch for rect, _ in g.c.targets):
+            g.c.hit(switch.center)
+
+
 def table_key(g, event):
     """Browse cases without setting buttons until Enter, or start a read-only sweep."""
     rows = g.circuit.rows
-    if not rows or getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI):
+    if (g.drawn_mode != "table" or not rows
+            or getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI)):
         return
     if event.key == pg.K_SPACE and not getattr(event, "repeat", False):
         g.run_testbench()
         return
     if g.testing:
         return
-    index = focused_case(g, table_layout(len(rows))[2])
+    top, _, boxes = table_layout(len(rows))
+    if event.key == pg.K_t or event.key in INPUT_KEYS:
+        table_live_key(g, event, top)
+        return
+    index = focused_case(g, boxes)
     if event.key in (pg.K_UP, pg.K_DOWN):
         if index is None:
             index = int(g.live.inputs, 2)

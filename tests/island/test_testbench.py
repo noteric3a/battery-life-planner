@@ -41,6 +41,7 @@ class TestbenchChecks(unittest.TestCase):
     def table(self):
         self.click((1094, 606))
         self.assertEqual(self.g.mode, "table")
+        self.app.draw()
         return table_layout(len(self.g.circuit.rows))[2]
 
     def board_state(self):
