@@ -7,13 +7,14 @@ from battery_quest.common.menu_keys import MODIFIER_KEYS
 from battery_quest.island import six_seven
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
-from battery_quest.island.island_art import DEEP, SEA, SUN, center, wrap
+from battery_quest.island.island_art import DEEP, SEA, SUN, center, point_out, wrap
 from battery_quest.island.island_story import shark_pose
 from battery_quest.meter_bay import triple_t
 
 ENTER, LEAVE = 0.68, 0.56
 PAID_HINT = "Get a hint   •   Costs 1 star"
 HELP_BUTTON = pg.Rect(956, 465, 290, 36)
+EXPLAIN = pg.Rect(665, 728, 197, 39)
 REVIEW = (pg.Rect(25, 730, 31, 34), pg.Rect(879, 730, 31, 34))
 # Leave the entire board visible, with a separate lane for the widest guide pose.
 GUIDE_SLOT = pg.Rect(36, 604, 260, 162)
@@ -28,7 +29,7 @@ ENTER_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
 class HintVisit:
     """Keep the board or bench visible while a guide speaks."""
 
-    def __init__(self, c, guide, title, lines):
+    def __init__(self, c, guide, title, lines, *, target=None):
         """Keep camera position, probe readings and unfinished wires visible behind the guide."""
         self.c, self.guide, self.title = c, guide, title
         self.board = c.screen.copy()
@@ -40,6 +41,9 @@ class HintVisit:
             self.floor.fill((5, 23, 40, min(255, y * 4)), (0, y, self.floor.get_width(), 1))
         self.lines = lines
         self.illustration = None
+        self.target = target
+        self.focus = None
+        self.painted_page = None
         self.page = 0
         self.previous = None
         self.turned = 0
@@ -87,6 +91,12 @@ class HintVisit:
             self.page = max(0, self.page + offset)
             self.read = 0
 
+    def read_next(self, offset=1):
+        """Require the current page to be displayed before another press can turn it."""
+        if self.painted_page == self.page:
+            self.painted_page = None
+            self.step(offset)
+
     def leave(self):
         """Retire the dialogue controls before the guide turns toward the exit."""
         self.c.targets.clear()
@@ -102,7 +112,7 @@ class HintVisit:
         self.age += dt
         if self.leaving is not None:
             self.leaving += dt
-        elif not self.paused:
+        elif not self.paused and self.target is None:
             self.read += dt if self.c.reduced_motion else max(0, self.age - max(before, ENTER))
             while self.read >= self.duration:
                 extra = self.read - self.duration
@@ -126,6 +136,8 @@ class HintVisit:
 
     def consumes_exit_input(self, event):
         """A second dismissal or a press on covered controls only finishes the exit."""
+        if self.target is not None:
+            return self.interrupts_exit(event)
         if event.type == pg.KEYDOWN:
             return (event.key in (pg.K_ESCAPE, self.close_key)
                     or event.key in ENTER_KEYS and self.close_key in ENTER_KEYS)
@@ -160,6 +172,16 @@ class HintVisit:
             pause, back, forward = self.controls
             if event.key == pg.K_ESCAPE:
                 self.leave()
+            elif self.target is not None:
+                if event.key == pg.K_LEFT and self.page:
+                    self.c.press(back.center)
+                    self.read_next(-1)
+                elif event.key in (pg.K_SPACE, pg.K_RIGHT, *ENTER_KEYS):
+                    if self.entering:
+                        self.age = ENTER
+                    else:
+                        self.c.press(forward.center)
+                        self.read_next()
             elif event.key == pg.K_p and not self.illustration:
                 self.c.press(pause.center)
                 self.pause()
@@ -177,14 +199,20 @@ class HintVisit:
                 self.age = ENTER
             elif self.bubble.collidepoint(event.pos):
                 self.c.hit(event.pos)
-            else:
+            elif self.target is None:
                 self.leave()
 
     def draw(self):
         """Walk in from the left, speak at the board edge, then turn and retrace the path."""
         c = self.c
         c.targets.clear()
-        c.screen.blit(self.board, (0, 0))
+        if self.focus:
+            # The old toolbars can contain an exact repair or a paid hint. Keep the circuit itself in view.
+            c.screen.fill(DEEP)
+            bounds = self.focus[1].bounds
+            c.screen.blit(self.board, bounds, bounds)
+        else:
+            c.screen.blit(self.board, (0, 0))
         exiting = self.leaving is not None
         walking = self.entering or exiting
         progress = self.age / ENTER if self.entering else 1
@@ -203,6 +231,13 @@ class HintVisit:
             c.screen.blit(self.floor, (0, self.floor_top), (0, 64, self.floor.get_width(), 100))
         else:
             c.screen.blit(self.floor, (0, self.floor_top))
+        if self.focus and not walking:
+            pos, clearance = self.focus
+            gesture = {six_seven.NAME: six_seven.point_at, dancer.NAME: dancer.point_at,
+                       elephant.NAME: elephant.point_at}.get(self.guide)
+            if point_out(c, pos, self.age, (-1, -1), gesture=gesture, clearance=clearance, linger=True):
+                self.dialogue(pointing=True)
+                return
         # Bring Triple T's narrower silhouette closer to the end of the speech bubble.
         distance = round((GUIDE_SLOT.right + 52 if triple else GUIDE_SLOT.right) * progress)
         x = distance - GUIDE_SLOT.width // 2
@@ -255,7 +290,7 @@ class HintVisit:
         draw(self.lines[self.page], box.x + shift)
         c.screen.set_clip(clip)
 
-    def dialogue(self):
+    def dialogue(self, *, pointing=False):
         """Keep the hint and its reading controls below the breadboard contacts."""
         c = self.c
         pause, back, forward = self.controls
@@ -263,8 +298,9 @@ class HintVisit:
         y = box.centery - 16 if not self.wide else box.centery
         for extra, ink in ((6, DEEP), (3, "#d6934c"), (0, "#fff8df")):
             pg.draw.rect(c.screen, ink, box.inflate(2 * extra, 2 * extra), border_radius=12 if self.wide else 16)
-            pg.draw.polygon(c.screen, ink, [(box.x + 4, y - 16 - extra), (box.x - 22 - extra, y),
-                                            (box.x + 4, y + 16 + extra)])
+            if not pointing:
+                pg.draw.polygon(c.screen, ink, [(box.x + 4, y - 16 - extra), (box.x - 22 - extra, y),
+                                                (box.x + 4, y + 16 + extra)])
         label = self.title
         if len(self.lines) > 1:
             label += f"  ·  {self.page + 1} / {len(self.lines)}"
@@ -283,8 +319,17 @@ class HintVisit:
             center(c, label, (704 + width // 2, 626), 16, WHITE)
             self.page_text(TEXT_BOX, 22)
             bar = pg.Rect(475, 723, 313, 5)
-        caption = "Resume" if self.paused else "Pause"
         button = c.game_button if self.illustration else c.button
+        last = self.page == len(self.lines) - 1
+        if self.target is not None:
+            button(pause, "Close [Esc]", self.leave, SEA, WHITE)
+            if self.page:
+                button(back, "Back [Left]", lambda: self.read_next(-1), SEA, WHITE)
+            button(forward, "Done [Enter]" if last else "Next [Enter]", self.read_next, MINT, INK)
+            if c.reduced_motion or self.previous is None or self.age - self.turned >= .17:
+                self.painted_page = self.page
+            return
+        caption = "Resume" if self.paused else "Pause"
         button(pause, caption if self.illustration else caption + " [P]", self.pause, SEA, WHITE,
                picture=("play" if self.paused else "pause") if self.illustration else None)
         c.box(bar, "#e4d7b8")
@@ -293,5 +338,4 @@ class HintVisit:
         if self.page:
             button(back, "Back" if self.illustration else "<  Back", lambda: self.step(-1), SEA, WHITE,
                    picture="back" if self.illustration else None)
-        last = self.page == len(self.lines) - 1
         button(forward, "Got it" if last else "Next  >", self.step, MINT, INK)

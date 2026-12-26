@@ -34,6 +34,7 @@ from battery_quest.island.island_guide import (
     Example,
     pin_row,
 )
+from battery_quest.island.island_hint import EXPLAIN
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB
 from battery_quest.island.island_levels import BOOT_CAMP, LESSONS
 from battery_quest.island.island_map import TRACK, VIEWPORT, WHEEL_STEP
@@ -1994,6 +1995,40 @@ class CampaignChecks(unittest.TestCase):
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
         self.app.advance(0.7)
         self.assertIsNone(self.g.hint_visit)
+
+    def test_native_explanation_replaces_the_marker_and_hides_the_exact_repair(self):
+        g = self.g
+        self.assertIsNone(self.app.workspace)
+        g.begin(40)
+        self.click((1171, 44))
+        for wire in build(g.pins, "A D0, Q0 R2, R1 L, K -"):
+            if g.pins["D0"] not in wire:
+                for h in wire:
+                    self.click(point(h))
+        self.check_circuit()
+        self.app.draw()
+        self.assertEqual(g.checked_hole, g.pins["D0"])
+        self.assertEqual(len(g.guide_backdrop), 2)
+        clean = self.surface.copy()
+        for rect, pixels in reversed(g.guide_backdrop):
+            clean.blit(pixels, rect)
+        area = island_board.BOARD
+        expected = pg.image.tobytes(clean.subsurface(area), "RGB")
+        self.assertNotEqual(expected, pg.image.tobytes(self.surface.subsurface(area), "RGB"))
+        self.click(EXPLAIN.center)
+        visit = g.hint_visit
+        self.app.advance(.8)
+        self.app.draw()
+        self.assertEqual(visit.focus[0], g.view.screen(point(g.pins["D0"])))
+        self.assertEqual(expected, pg.image.tobytes(visit.board.subsurface(area), "RGB"))
+        chrome = pg.Rect(128, 4, 650, 60)
+        blank = pg.Surface(chrome.size)
+        blank.fill(self.surface.get_at(chrome.topleft))
+        self.assertEqual(pg.image.tobytes(blank, "RGB"), pg.image.tobytes(self.surface.subsurface(chrome), "RGB"))
+        self.dismiss_hint()
+        self.app.draw()
+        self.assertEqual(g.checked_hole, g.pins["D0"])
+        self.assertEqual(g.hints, 0)
 
     def test_hint_visit_keeps_the_zoomed_board_and_blocks_edits_until_exit(self):
         """A visit only changes the hint charge and keeps the same view throughout."""

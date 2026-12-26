@@ -53,7 +53,7 @@ from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
 from battery_quest.island import lesson_zoom
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
-from battery_quest.island.island_hint import HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
+from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, MOORING_REPAIR, REPAIRS
 from battery_quest.island.island_levels import BOOT_CAMP, extra_gate, with_gates
@@ -87,6 +87,7 @@ from battery_quest.island.island_route import (
 )
 from battery_quest.island.island_stars import StarBook, draw_counter
 from battery_quest.island.island_story import Story
+from battery_quest.island.island_troubleshooting import checked_contact, lessons
 from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
 from battery_quest.island.island_table import (
     TEST_CASE_TIME, can_locate, draw_live_inputs, draw_table, reviewed_row, table_key,
@@ -1323,10 +1324,15 @@ class Campaign(BoardEditor):
             if self.view.crop.collidepoint(point) and board.target_at(self, point)[0] == h:
                 return h
 
-    def show_hint(self, title, lines):
+    def explain_fault(self):
+        """Review the marked connection without changing the attempt or hint count."""
+        if self.drawn_mode == "play" and (target := checked_contact(self)):
+            self.show_hint(board.address(target), lessons(self, target), target=target)
+
+    def show_hint(self, title, lines, *, target=None):
         """Stop panning and let the guide speak over the current board."""
         self.view.release()
-        self.hint_visit = HintVisit(self.c, self.guide, title, lines)
+        self.hint_visit = HintVisit(self.c, self.guide, title, lines, target=target)
 
     def advance_hint(self, seconds):
         """Advance the visit and discard its click targets when the guide leaves."""
@@ -1874,6 +1880,10 @@ class Campaign(BoardEditor):
             elif self.mode == "play" and event.key == pg.K_b:
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.explore_paths()
+            elif self.mode == "play" and event.key == pg.K_h:
+                if (not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS
+                        and any(rect == EXPLAIN for rect, _ in self.c.targets)):
+                    self.explain_fault()
             elif self.mode == "play" and event.key == pg.K_F1:
                 self.controls()
             elif self.mode == "play" and event.key == pg.K_d:
@@ -1968,7 +1978,13 @@ class Campaign(BoardEditor):
             self.c.draw_feedback()
             return
         if self.hint_visit:
-            self.hint_visit.draw()
+            visit = self.hint_visit
+            if visit.target is not None and visit.focus is None:
+                # The native board also renders independently of BoardWorkspace, including in replays.
+                for rect, pixels in reversed(self.guide_backdrop):
+                    visit.board.blit(pixels, rect)
+                visit.focus = self.view.screen(board.point(visit.target)), board.guide_clearance(self)
+            visit.draw()
             self.c.draw_feedback()
             return
         self.c.targets.clear()
@@ -2350,6 +2366,7 @@ class Campaign(BoardEditor):
     def draw_level(self):
         """Compose the goal, breadboard, inventory, instruments and guide cues."""
         c = self.c
+        self.guide_backdrop = []
         c.board_buttons = True
         i = self.number
         c.button((18, 16, 98, 40), "< Map", self.show_map)
@@ -2425,7 +2442,14 @@ class Campaign(BoardEditor):
                 self.view.cursor,
                 gesture={six_seven.NAME: six_seven.point_at, dancer.NAME: dancer.point_at, elephant.NAME: elephant.point_at}.get(self.guide),
                 clearance=clearance,
+                remember=self.remember_guide if clearance and checked_contact(self) else None,
             )
+
+    def remember_guide(self, rect):
+        """Keep the few board pixels beneath the check marker for a later visit."""
+        rect = rect.clip(board.BOARD)
+        if rect.w and rect.h:
+            self.guide_backdrop.append((rect, self.c.screen.subsurface(rect).copy()))
 
     def draw_tools(self, step, hover_target, cue=None, lamp=None, placement=None):
         """Draw the editing controls and reviewable guide dialogue beneath the board."""
@@ -2513,6 +2537,9 @@ class Campaign(BoardEditor):
                 button = "Trace last tick   ·   Free"
             c.button(self.trace_tick_button, button, partial(self.trace_tick, self.missed_tick), GOLD, INK)
             right = self.trace_tick_button.left - 10
+        elif checked_contact(self):
+            c.button(EXPLAIN, "Explain [H] · Free", self.explain_fault, MINT, INK)
+            right = EXPLAIN.left - 10
         speech = (left, 727, right - left, 43)
         if c.small_window:
             board_text.show(c, speech, text, maximum=22, rows=2)

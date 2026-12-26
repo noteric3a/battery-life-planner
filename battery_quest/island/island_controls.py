@@ -108,7 +108,8 @@ def draw_controls(g, *, sandbox=False):
     stars(c, 183, 678, 18, 3)
     wrap(
         c,
-        "Checks are free. Extra wires cost half a star. Look for a free preview of a shorter route when you finish. Each paid hint costs one star. You always earn at least one.",
+        "Check and Explain [H] are free. Extra wires cost half a star and each paid hint costs one. "
+        "You always earn at least one star. Look for a free shorter-route preview at the end.",
         (266, 656, 880, 49),
         17,
         FOAM,

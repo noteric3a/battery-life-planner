@@ -133,10 +133,11 @@ def entrance(c, x, t, distance, walking, right, talking):
     c.screen.blit(image, image.get_rect(midbottom=(x, 649 - lift)))
 
 
-def point_at(c, target, t, pointer, *, clearance=None):
+def point_at(c, target, t, pointer, *, clearance=None, remember=None):
     right = target[0] > 470
     image = sprite(POINT, 140, right)
-    place_guide(c, target, pointer, image, right, 28, image.get_height() // 2 - 16, clearance=clearance)
+    return place_guide(c, target, pointer, image, right, 28, image.get_height() // 2 - 16,
+                       clearance=clearance, remember=remember)
 
 
 def celebrate(c, lift):
