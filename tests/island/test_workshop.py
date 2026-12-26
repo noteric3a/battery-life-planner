@@ -282,3 +282,16 @@ class WorkshopJourney(unittest.TestCase):
         self.click(workshop.RETRY.center)
         self.assertFalse(y.unsaved)
         self.assertEqual(workshop.read_badges(y.path), {"fpga.swap-edge", "fpga.digit-decoder"})
+
+    def test_two_queued_retries_cannot_mark_a_successful_write_as_failed(self):
+        self.arrive()
+        with patch.object(workshop, "write_progress", return_value=False):
+            self.win_swap()
+        self.assertTrue(self.yard.unsaved)
+        with patch.object(workshop, "write_progress", wraps=workshop.write_progress) as save:
+            self.click(workshop.RETRY.center)
+            save.return_value = False
+            self.click(workshop.RETRY.center)
+        self.assertEqual(save.call_count, 1)
+        self.assertFalse(self.yard.unsaved)
+        self.assertEqual(workshop.read_badges(self.yard.path), {"fpga.swap-edge"})

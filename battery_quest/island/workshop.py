@@ -64,6 +64,8 @@ class Workshop:
         self.shown = False
 
     def save(self):
+        if not self.unsaved:
+            return True  # Retry may still be on screen after the first press worked.
         existing = read_badges(self.path)
         if existing is not None:
             self.badges.update(existing)
