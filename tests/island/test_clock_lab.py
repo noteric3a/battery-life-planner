@@ -63,6 +63,7 @@ class ClockPlay(unittest.TestCase):
         self.p.place_wires(40, alternate=True)
         self.app.draw()
         self.p.click((837, 35))
+        self.app.draw()
         self.key(pg.K_1)
         self.key(pg.K_t)
         self.key(pg.K_1)
