@@ -4,6 +4,7 @@ import pygame as pg
 
 from battery_quest.common.menu_keys import MODIFIER_KEYS
 from battery_quest.meter_bay.bench_lessons import LABS
+from battery_quest.workbench import table_motion
 
 
 DURATION = 0.40
@@ -210,12 +211,16 @@ class SceneTransition:
         self.pages = {}
         self.area = None
         self.direction = 1
+        self.table_elapsed = None
 
     def handle_input(self, event):
         """Finish a wipe on deliberate input so the destination responds immediately."""
-        if self.outgoing is None or (event.type == pg.KEYDOWN and event.key in MODIFIER_KEYS):
+        if event.type == pg.KEYDOWN and event.key in MODIFIER_KEYS:
             return
         if event.type in SKIP_EVENTS or event.type == pg.WINDOWFOCUSLOST:
+            self.table_elapsed = None
+            if self.outgoing is None:
+                return
             # These pages show the destination while the edge moves. Keep it for a quick reversal.
             if self.scene not in (("map",), ("presets",)) and self.pages.keys().isdisjoint(TINTED_PAGES):
                 self.pages.clear()
@@ -230,6 +235,27 @@ class SceneTransition:
         self.direction = 1 if forward else -1
         self.outgoing = screen.subsurface(area).copy()
         self.elapsed = 0
+
+    def table_border(self, app, seconds):
+        """Follow the real panel and the player's chosen board size, including a quick reversal."""
+        c = app.canvas
+        if (c.reduced_motion or app.view != "island" or app.settings_open or app.quit_open
+                or self.outgoing is not None or app.campaign.mode not in ("table", "play")
+                or app.campaign.travel or app.campaign.hint_visit):
+            self.table_elapsed = None
+            return
+        panel = c.menu.visible.get("table")
+        if bool(panel) != ("table" in c.menu.previous):
+            self.table_elapsed = 0
+        if self.table_elapsed is None:
+            return
+        self.table_elapsed += seconds
+        if self.table_elapsed >= table_motion.TIME:
+            self.table_elapsed = None
+            return
+        if panel or app.workspace and app.workspace.active is app.campaign:
+            box = panel.bounds if panel else app.workspace.board_frame()
+            table_motion.draw_border(c.screen, box, bool(panel), self.table_elapsed / table_motion.TIME)
 
     def draw(self, app, seconds):
         """Clip local turns to their content so toolbar and pointer feedback stay live."""
@@ -307,6 +333,7 @@ class SceneTransition:
         self.pages = pages
 
         app.draw()
+        self.table_border(app, seconds)
         if self.outgoing is None:
             return
         self.elapsed += seconds
