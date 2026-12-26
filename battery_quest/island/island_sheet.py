@@ -83,7 +83,7 @@ def gate_readout(game, module, values, supply):
         return "Check the wiring conflict on the board first."
     if module in game.circuit.gate_supply_faults:
         pin, rail = game.circuit.gate_supply_faults[module]
-        return game.circuit.supply_step(pin, rail)
+        return game.power_note(pin, rail)
     out = module.pins[-1]
     if module.enable and not supply[1]:
         source = game.circuit.signal_source(game.circuit.nodes[module.enable])
@@ -117,7 +117,7 @@ def nano_path(game, module, values, supply):
     for pin, bit in zip(inputs, values[2:-1], strict=True):
         if bit is None:
             if idle := circuit.idle_button(pin):
-                return f"{idle[0]} has no power. {circuit.supply_step(idle[1], '+')}"
+                return f"{idle[0]} has no power. {game.power_note(idle[1], '+')}"
             return f"{NANO_NAMES[pin]} ({pin}) needs a signal. A ? means the value is unknown."
     if [circuit.signal_source(circuit.nodes[p]) for p in inputs] == ["B", "A"]:
         return "B feeds I and A feeds J. Check the order of D2 and D3 on your Nano."
@@ -256,7 +256,7 @@ def draw_memory_result(game, module):
     elif paused:
         note = "Every D input needs a signal. A ? on the board means the value is unknown."
         if idle := circuit.idle_button(d):
-            note = f"{idle[0]} has no power. " + circuit.supply_step(idle[1], "+")
+            note = f"{idle[0]} has no power. " + game.power_note(idle[1], "+")
     elif circuit.bare_leds:
         note = "Check the lamp resistor before testing the output."
     elif not row.passed:
@@ -384,7 +384,7 @@ def draw_board_view(game):
         draw_mounted_buttons(game, module, powered, 962, 556)
         note = "Shift-click on the board to hold or release a button. A gold lock means held."
         if not powered:
-            note = "Check the wiring conflict." if game.circuit.short else game.circuit.supply_step(module.power, "+")
+            note = "Check the wiring conflict." if game.circuit.short else game.power_note(module.power, "+")
     else:
         values, supply = gate_values(game, module)
         draw_mounted_gate(game, module, values, supply, 962, 565)

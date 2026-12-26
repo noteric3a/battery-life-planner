@@ -564,6 +564,8 @@ def input_keys(g, *, clock=False):
     help_text = "Use the buttons below or press a key." if buttons else "The rising edge takes the sample."
     if c.wire_keys and buttons:
         help_text = "Numbers choose a wire color."
+    elif buttons and (clue := getattr(g, "power_clue", None)):
+        help_text = f"Check {clue.pin} before testing inputs."
     c.text(help_text, 956, 239, 15, WHITE)
     for j, pin in enumerate(buttons):
         x = 958 + 73 * j
@@ -623,7 +625,7 @@ def memory_view(g, module):
         if g.circuit.short:
             note = "Choose Check circuit to find the conflict. The clock is paused."
         elif button := g.circuit.idle_button(d):
-            note = f"{d} is wired to {button[0]}. " + g.circuit.supply_step(button[1], "+") + " The stored bits stay put."
+            note = f"{d} is wired to {button[0]}. " + g.power_note(button[1], "+") + " The stored bits stay put."
         else:
             note = f"No signal at {g.missing_data}. Connect every D input before Tick. The stored bits stay put."
         wrap(c, note, (956, 176, 291, 103), 16, WHITE, 4)
@@ -695,8 +697,8 @@ def inverter_view(g, module, focus=None):
             state = "High (1)"
         elif not i and g.circuit.wrong_feed(pin, "+"):
             state = "Wrong feed"
-        elif i and checked and not supply[i]:
-            state = "No signal"
+        elif not supply[i] and (checked or getattr(g, "power_clue", None)):
+            state = "No signal" if i else "No power"
         elif not supply[i]:
             state = f"Wire to {goal}"
         else:
@@ -705,9 +707,9 @@ def inverter_view(g, module, focus=None):
     if g.circuit.short:
         note = "Choose Check circuit to find the conflict."
     elif not supply[0]:
-        note = g.circuit.supply_step(module.power, "+")
+        note = g.power_note(module.power, "+")
     elif idle_enable:
-        note = g.circuit.supply_step(idle_enable[1], "+")
+        note = g.power_note(idle_enable[1], "+")
     elif checked:
         note = clue.advice if source == "+" else clue.summary
     elif control and module.enable not in g.live.levels:
@@ -717,12 +719,14 @@ def inverter_view(g, module, focus=None):
         note = f"{control} sends 1 to EN. NOT lights when {control} sends 0."
     elif control and not enabled:
         note = f"Set {control} to 0 to enable NOT."
+    elif not enabled and getattr(g, "power_clue", None):
+        note = f"Check {module.enable}. Is EN low?"
     elif source == "+":
         note = f"Move {module.enable} (EN) from red + to blue −."
     elif not enabled:
         note = f"Wire {module.enable} (EN) to blue −."
     elif button := g.circuit.idle_button(module.pins[0]):
-        note = f"{button[0]} needs power. " + g.circuit.supply_step(button[1], "+")
+        note = f"{button[0]} needs power. " + g.power_note(button[1], "+")
     elif values[0] is None:
         note = f"Send a signal to {module.pins[0]} to see the flip."
     elif control and control not in buttons:
@@ -790,12 +794,12 @@ def switch_view(g, module, focus=None):
         note = "A switch closes when its input matches its label. A complete gold path makes 1."
     elif not enabled:
         missing = [(pin, rail) for (pin, rail), ok in zip(module.supply, supply) if not ok]
-        note = " ".join(g.circuit.supply_step(pin, rail) for pin, rail in missing)
+        note = " ".join(g.power_note(pin, rail) for pin, rail in missing)
     else:
         missing = [pin for pin, value in zip(module.pins[:-1], values[:-1]) if value is None]
         idle = dict(pair for pin in missing if (pair := g.circuit.idle_button(pin)))
         if idle:
-            steps = (g.circuit.supply_step(pin, "+") for pin in dict.fromkeys(idle.values()))
+            steps = (g.power_note(pin, "+") for pin in dict.fromkeys(idle.values()))
             note = "Button power is missing. " + " ".join(steps)
         else:
             note = "No signal at " + " or ".join(missing) + ". Both inputs need a 0 or 1 before the gate can send a result."

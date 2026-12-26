@@ -754,7 +754,7 @@ def draw_table(g):
         else:
             draw_focused_case(g, chosen, live, reviewed)
 
-    note = g.circuit.error
+    note = g.power_clue.question if g.power_clue else g.circuit.error
     if clue := g.enable_clue:
         action = clue.advice if clue.tied_high else "Use Check circuit to mark the connection."
         note = f"{clue.summary} {action}"

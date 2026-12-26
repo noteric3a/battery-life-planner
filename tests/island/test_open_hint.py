@@ -4,7 +4,7 @@ import unittest
 
 import pygame as pg
 
-from battery_quest.island import enable_hint, island_board as board, open_hint, row_hint
+from battery_quest.island import enable_hint, island_board as board, open_hint, power_hint, row_hint
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_pulse import along, arc_lengths
 from tests.island import test_campaign as play
@@ -163,7 +163,8 @@ class OpenHintPlay(unittest.TestCase):
                 if pin == "N-":
                     self.assertIsInstance(visit.illustration, enable_hint.EnablePractice)
                 else:
-                    self.assertIsNone(visit.illustration)
+                    self.assertIsInstance(visit.illustration, power_hint.PowerPractice)
+                    self.assertEqual(visit.illustration.links, [False, True])
                 self.key(pg.K_ESCAPE)
                 self.frame(.8)
 

@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pygame as pg
 
 from battery_quest.common.wiring import strip
-from battery_quest.island import enable_hint, island_board as board, island_table
+from battery_quest.island import enable_hint, island_board as board, island_table, power_hint
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_editor import WIRE_ENDS
 from battery_quest.island.island_pulse import along, arc_lengths
@@ -194,13 +194,14 @@ class EnableHintPlay(unittest.TestCase):
         play.connect("N- -", alternate=True)
         self.assertIsNone(g.enable_clue)
 
-    def test_missing_power_and_missing_data_keep_their_existing_coaching(self):
+    def test_missing_power_precedes_enable_and_missing_data_keeps_its_own_coaching(self):
         play, g = self.play, self.game
         self.start()
         self.remove_feed("N+")
         visit, _ = play.open_visit()
         self.assertEqual(visit.target, g.pins["N+"])
-        self.assertIsNone(visit.illustration)
+        self.assertIsInstance(visit.illustration, power_hint.PowerPractice)
+        self.assertEqual(visit.illustration.links, [False, False])
         play.key(pg.K_ESCAPE)
         play.frame(.73)
 
