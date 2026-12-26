@@ -698,9 +698,9 @@ class Experiment:
                 steps.append("Choose Scope.")
             if not self.powered:
                 steps.append("Turn power on.")
-            steps.append(f"I use red on {a}, black on {b}.")
+            steps.append(f"Red on {a}, black on {b}.")
             if task.hz:
-                steps.append(f"Set Generator to {task.hz:,} Hz.")
+                steps.append(f"Generator {task.hz:,} Hz.")
             if task.scale:
                 steps.append(f"Use {task.scale:g} ms/div.")
             if task.freeze:

@@ -1944,6 +1944,9 @@ class BoardWorkspace:
             if self.owner[1] is not g.session:
                 return
             self.drawer = self.last_drawer = None
+            # F2 and Log can arrive in the same frame. Capture the full board
+            # so diagrams line up with empty strips throughout the guide visit.
+            self.extent = self.from_extent = 1
             self.bench(c, g)
             return True
         sandbox = self.owner[1] is None
