@@ -17,6 +17,8 @@ from battery_quest.island.island_binary import (
     CountingGuide,
     ONES_BIT,
     TWOS_BIT,
+    adder_guide,
+    adder_tray,
     cargo_guide,
     draw_counting,
 )
@@ -134,8 +136,7 @@ TOPICS = (
     ),
     (
         "A half adder",
-        "I count one crate? XOR lights L0. I count two? AND lights L1 and L0 goes dark. That’s one pair and zero "
-        "singles. I read L1 first, then L0.",
+        "Each button adds one crate. I read Twos first, then Ones.",
         "Compare one button with two. Read the number as L1 then L0.",
     ),
     (
@@ -1042,6 +1043,8 @@ def guide_intro(game):
     dock_view(c, coast, (142, 201, 385, 181), game.now)
     if demo.counting_active:
         cargo_guide(c, demo.counting)
+    elif demo.counting:
+        adder_guide(c, demo)
     else:
         game.portrait(334, 369)
         wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
@@ -1060,7 +1063,9 @@ def experiment(game):
             draw_and_practice(game, phase, age)
         else:
             digital_demo(c, demo, n, phase, age=age)
-        if "Q0" not in demo.bits:
+        if demo.counting:
+            adder_tray(c, demo)
+        elif "Q0" not in demo.bits:
             legend_y = 603 if n == 7 else 555
             center(c, "1  High · 5 V", (665, legend_y), 15, YELLOW)
             center(c, "0  Low · 0 V", (848, legend_y), 15, MUTED)
@@ -1107,6 +1112,8 @@ def draw_lesson(game):
     with lesson_zoom.circuit(c, demo) as area:
         c.box(area, DEEP, EDGE)
         experiment(game)
+    if large and demo.counting:
+        adder_guide(c, demo, large=True)
     if demo.can_skip and demo.counting is None:
         skip_button(c, game.back, nav.skip)
     elif demo.clock_exercise:
