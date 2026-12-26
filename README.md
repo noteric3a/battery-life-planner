@@ -239,6 +239,8 @@ With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the
 
 **Spot the change.** After a failed logic test, open **Explain [H]** and choose **Next**. In **Spot the change**, the top row keeps the failed test. Tap a bit in **Try** or press its number. Gold borders show what you changed. Compare your lamp or memory input with the goal. A check mark means that one output matches for those settings. Purple Q chips let you try other saved bits without ticking the real board. **R** resets the example.
 
+If there’s more than one output, look below **Try**. Each button shows a check or a cross for that row. **1 / 2** means one of the two matches. Tap a button or press **Tab** to compare that output on both rows. **Shift+Tab** goes back. The gold button shows which output you’re looking at. **R** returns to the first mismatch. Even if every output matches in **Try**, your original test and wires stay as you left them.
+
 **Is the rail connected?** If **Check circuit** marks an **OPEN** rail feeding a power pin, choose **Explain [H]**. On the practice board, click a numbered hole or press **1**, **2** or **3** to move the gold wire. Look for two ways to change the lower reading. A printed sign stays the same even when the connection changes. **0 V** means connected to ground here, while **OPEN** means the supply is missing.
 
 **Can a button send a bit?** If **Check circuit** marks the button power pin, choose **Explain [H]**. In the practice picture, toggle the supply with **1** and press or release the button with **2**. Try all four combinations. Which ones give a number, and which give a question mark? The button on your own board stays where you left it.
