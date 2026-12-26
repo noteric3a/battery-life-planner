@@ -52,7 +52,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island import clock_lab, gate_practice, lesson_zoom
+from battery_quest.island import clock_lab, gate_practice, lesson_zoom, nano_lab
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -724,6 +724,13 @@ class Campaign(BoardEditor):
         self.select_pin_demo(module)
         self.mode = "sheet"
         self.c.targets.clear()
+
+    def explore_nano(self):
+        """Keep the current sheet and its practice settings while visiting the pin map."""
+        if self.mode == "sheet" and self.sheet_module.is_controller:
+            self.nano_lab = nano_lab.PinLab(self)
+            self.mode = "nano_lab"
+            self.c.targets.clear()
 
     def compare_memory(self):
         """Open the separate clock trainer while retaining both practice and real bits."""
@@ -1841,7 +1848,7 @@ class Campaign(BoardEditor):
                 self.deck.workshop.back()
             else:
                 self.mode, self.deck_return = self.deck_return, None
-        elif self.mode == "clock_lab":
+        elif self.mode in ("clock_lab", "nano_lab"):
             self.mode = "sheet"
             self.c.targets.clear()
         elif self.mode == "sheet":
@@ -1878,7 +1885,7 @@ class Campaign(BoardEditor):
         if (self.mode != self.drawn_mode and "fpga" in (self.mode, self.drawn_mode)
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
-        if (self.mode != self.drawn_mode and "clock_lab" in (self.mode, self.drawn_mode)
+        if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab"}.intersection((self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN)):
             return  # Keep a queued Tick on the screen where the player pressed it.
         if event.type == pg.KEYDOWN and (
@@ -1980,6 +1987,10 @@ class Campaign(BoardEditor):
                 if not getattr(event, "mod", 0) & MODIFIERS:
                     lesson_key(self, event.key, INPUT_KEYS.get(event.key), getattr(event, "repeat", False))
                 return
+            if self.mode == "nano_lab":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.nano_lab.key(self, event.key)
+                return
             if self.mode == "clock_lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.clock_lab.key(self, event.key)
@@ -1992,6 +2003,10 @@ class Campaign(BoardEditor):
                 self.map_key(event)
             elif self.mode == "sheet":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    if event.key == pg.K_n and self.sheet_module.is_controller:
+                        self.c.press(nano_lab.OPEN.center)
+                        self.explore_nano()
+                        return
                     if event.key == pg.K_c and self.sheet_module.label == "D flip-flop":
                         self.c.press(clock_lab.OPEN.center)
                         self.compare_memory()
@@ -2172,7 +2187,8 @@ class Campaign(BoardEditor):
             self.wire_review.draw()
         elif self.mode == "fpga":
             self.deck.draw(self)
-        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "schematic", "controls", "brief", "gates", "firmware", "paths"):
+        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "schematic", "controls",
+                           "brief", "gates", "firmware", "paths"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
                 self.preview.draw(self)
@@ -2186,6 +2202,8 @@ class Campaign(BoardEditor):
                 draw_datasheet(self)
             elif self.mode == "clock_lab":
                 self.clock_lab.draw(self)
+            elif self.mode == "nano_lab":
+                self.nano_lab.draw(self)
             elif self.mode == "schematic":
                 schematic(
                     self.c,
