@@ -51,7 +51,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island import lesson_zoom
+from battery_quest.island import clock_lab, lesson_zoom
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -697,6 +697,13 @@ class Campaign(BoardEditor):
         self.select_pin_demo(module)
         self.mode = "sheet"
         self.c.targets.clear()
+
+    def compare_memory(self):
+        """Open the separate clock trainer while retaining both practice and real bits."""
+        if self.mode == "sheet" and self.sheet_module.label == "D flip-flop":
+            self.clock_lab = clock_lab.ClockLab()
+            self.mode = "clock_lab"
+            self.c.targets.clear()
 
     def select_pin_demo(self, module):
         """Start practice with the mounted part's values when they can be reproduced."""
@@ -1719,6 +1726,9 @@ class Campaign(BoardEditor):
             self.confirm_restart = False
         elif self.mode == "map":
             self.home()
+        elif self.mode == "clock_lab":
+            self.mode = "sheet"
+            self.c.targets.clear()
         elif self.mode == "sheet":
             self.mode = self.sheet_return
         elif self.mode == "table":
@@ -1750,6 +1760,9 @@ class Campaign(BoardEditor):
         """Dispatch player input and autosave changes to unfinished levels."""
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
+        if (self.mode != self.drawn_mode and "clock_lab" in (self.mode, self.drawn_mode)
+                and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN)):
+            return  # Keep a queued Tick on the screen where the player pressed it.
         key = event.key if event.type == pg.KEYDOWN else None
         if key == pg.K_ESCAPE and self.mode == "map" and self.map_preview_drawn and self.entry is None:
             return  # Escape still belongs to the level preview until the map is visible.
@@ -1836,6 +1849,10 @@ class Campaign(BoardEditor):
                 if not getattr(event, "mod", 0) & MODIFIERS:
                     lesson_key(self, event.key, INPUT_KEYS.get(event.key), getattr(event, "repeat", False))
                 return
+            if self.mode == "clock_lab":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.clock_lab.key(self, event.key)
+                return
             if event.key == pg.K_ESCAPE or (
                 self.mode in ("sheet", "controls") and event.key in (pg.K_RETURN, pg.K_KP_ENTER)
             ):
@@ -1844,6 +1861,10 @@ class Campaign(BoardEditor):
                 self.map_key(event)
             elif self.mode == "sheet":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    if event.key == pg.K_c and self.sheet_module.label == "D flip-flop":
+                        self.c.press(clock_lab.OPEN.center)
+                        self.compare_memory()
+                        return
                     if event.key in (pg.K_DOWN, pg.K_UP):
                         modules = self.level.modules
                         index = modules.index(self.sheet_module) + (1 if event.key == pg.K_DOWN else -1)
@@ -2004,7 +2025,7 @@ class Campaign(BoardEditor):
             draw_flow(self)
         elif self.mode == "trim":
             self.wire_review.draw()
-        elif self.mode in ("lesson", "lab", "sheet", "schematic", "controls", "brief", "gates", "firmware", "paths"):
+        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "schematic", "controls", "brief", "gates", "firmware", "paths"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
                 self.preview.draw(self)
@@ -2016,6 +2037,8 @@ class Campaign(BoardEditor):
                 draw_lab(self)
             elif self.mode == "sheet":
                 draw_datasheet(self)
+            elif self.mode == "clock_lab":
+                self.clock_lab.draw(self)
             elif self.mode == "schematic":
                 schematic(
                     self.c,

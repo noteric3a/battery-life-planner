@@ -14,7 +14,7 @@ ROW_HEIGHT = 12
 CREST = (0, 8, 16, 28, 36, 36, 28, 20, 12, 4, 0, -8, -16, -24, -28, -28, -20, -12, -4)
 CREST_PAD = max(abs(offset) for offset in CREST)
 CAMPAIGN_SCENES = {"brief", "lab", "lesson", "play", "sandbox", "story", "win"}
-REFERENCES = {"sheet", "schematic", "controls", "gates", "firmware", "paths"}
+REFERENCES = {"sheet", "clock_lab", "schematic", "controls", "gates", "firmware", "paths"}
 SKIP_EVENTS = {pg.KEYDOWN, pg.TEXTINPUT, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.DROPFILE}
 TINTED_PAGES = {
     "world", "recorded readings", "catalog", "saved builds", "table",

@@ -259,7 +259,9 @@ class BoardWorkspace:
 
     @staticmethod
     def practice_open(owner):
-        return owner is not None and owner.mode in ("lesson", "lab", "controls", "sheet", "brief", "schematic", "paths")
+        return owner is not None and owner.mode in (
+            "lesson", "lab", "controls", "sheet", "clock_lab", "brief", "schematic", "paths"
+        )
 
     def can_pause(self, app):
         """Pause a visible circuit or its practice view on the exact rendered frame."""
