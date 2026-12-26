@@ -108,6 +108,7 @@ from battery_quest.sandbox import sandbox_link
 from battery_quest.sandbox.sandbox import Sandbox
 
 WORLD_GUIDES = (GUIDE, elephant.NAME, dancer.NAME, triple_t.NAME, six_seven.NAME)
+FPGA_MAP = pg.Rect(969, 78, 288, 36)
 
 
 def guide_portrait(c, guide, x, floor, height, time, *, right=True):
@@ -180,6 +181,7 @@ class Campaign(BoardEditor):
         self.save_error = ""
         self.pending_wins = {}
         self.victory = VictoryMenu(self)
+        self.deck = self.deck_return = None
         self.time = 0
         self.ink = "Auto"
         self.number = None
@@ -222,7 +224,8 @@ class Campaign(BoardEditor):
     @property
     def active_world(self):
         """Use the selected map or the world containing the active level."""
-        return self.world if self.mode in ("map", "bay") else region(self.number)
+        mode = self.deck_return if self.mode == "fpga" else self.mode
+        return self.world if mode in ("map", "bay") else region(self.number)
 
     @property
     def map_view(self):
@@ -244,7 +247,7 @@ class Campaign(BoardEditor):
                 self.c.box((cx - 37, y - 14, 74, 28), DEEP, SUN if bit == "1" else FOAM)
                 center(self.c, f"L{1 - j} = {bit}", (cx, y), 15, SUN if bit == "1" else FOAM)
             return
-        guide_portrait(self.c, self.guide, x, floor, 162 if on_map else 150, self.now, right=not on_map)
+        guide_portrait(self.c, self.guide, x, floor, 144 if on_map else 150, self.now, right=not on_map)
 
     def visit(self, region, *, stop=None):
         """Focus a world and reveal either a requested stop or the next challenge."""
@@ -332,6 +335,10 @@ class Campaign(BoardEditor):
             return
         if event.key == pg.K_s:
             self.show_stars()
+        elif (event.key == pg.K_f and self.map_view.grab is None
+              and any(rect == FPGA_MAP for rect, _ in self.c.targets)):
+            self.c.press(FPGA_MAP.center)
+            self.open_deck()
         elif self.sandbox_entry and sandbox_link.shortcut(event) and self.map_view.grab is None:
             self.c.press(sandbox_link.MAP.center)
             self.open_logic_board()
@@ -704,6 +711,21 @@ class Campaign(BoardEditor):
             self.clock_lab = clock_lab.ClockLab()
             self.mode = "clock_lab"
             self.c.targets.clear()
+
+    def open_deck(self):
+        """Visit the FPGA trainer without leaving the current map or clock practice."""
+        if (self.mode not in ("map", "clock_lab") or self.mode != self.drawn_mode
+                or self.entry or self.travel or self.star_book or self.hint_visit):
+            return
+        if self.mode == "map" and (self.world == 3 or self.confirm_restart or self.map_view.grab is not None):
+            return
+        if self.deck is None:
+            from battery_quest.island.signal_deck import SignalDeck
+
+            self.deck = SignalDeck()
+        self.deck_return = self.mode
+        self.mode = "fpga"
+        self.c.targets.clear()
 
     def select_pin_demo(self, module):
         """Start practice with the mounted part's values when they can be reproduced."""
@@ -1726,6 +1748,8 @@ class Campaign(BoardEditor):
             self.confirm_restart = False
         elif self.mode == "map":
             self.home()
+        elif self.mode == "fpga":
+            self.mode, self.deck_return = self.deck_return, None
         elif self.mode == "clock_lab":
             self.mode = "sheet"
             self.c.targets.clear()
@@ -1760,6 +1784,9 @@ class Campaign(BoardEditor):
         """Dispatch player input and autosave changes to unfinished levels."""
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
+        if (self.mode != self.drawn_mode and "fpga" in (self.mode, self.drawn_mode)
+                and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
+            return  # The controls that own this frame are still being replaced.
         if (self.mode != self.drawn_mode and "clock_lab" in (self.mode, self.drawn_mode)
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN)):
             return  # Keep a queued Tick on the screen where the player pressed it.
@@ -1783,6 +1810,12 @@ class Campaign(BoardEditor):
         if self.hint_visit:
             self.hint_visit.event(event)
             self.advance_hint(0)
+            return
+        if self.mode == "fpga":
+            if key is not None and not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                self.deck.key(self, key)
+            elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                self.c.hit(event.pos)
             return
         if event.type == pg.KEYDOWN and self.drawn_mode == "story" and self.mode in ("lesson", "lab"):
             return  # The practice controls have not been displayed yet.
@@ -2025,6 +2058,8 @@ class Campaign(BoardEditor):
             draw_flow(self)
         elif self.mode == "trim":
             self.wire_review.draw()
+        elif self.mode == "fpga":
+            self.deck.draw(self)
         elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "schematic", "controls", "brief", "gates", "firmware", "paths"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
@@ -2300,7 +2335,9 @@ class Campaign(BoardEditor):
         view.draw_controls(c)
         trail_keys(self, selection)
         c.box((946, 70, 334, 714), SEA, EDGE)
-        self.portrait(1113, 263, on_map=True)
+        if not self.confirm_restart:
+            c.game_button(FPGA_MAP, "FPGA practice [F]", self.open_deck, FOAM, INK, picture="play")
+        self.portrait(1113, 278, on_map=True)
         center(c, self.guide.upper(), (1113, 293), 16, SUN, True)
         i = self.focus
         resume = i in self.drafts.boards or (i == self.number and not self.won)

@@ -307,6 +307,12 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 The clock lab uses ideal rising-edge flip-flops and built-in status lights. The lab draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.
 
+**Program a chip with Pip.** Select **FPGA practice [F]** from the story map or Clock lab. In **Signal deck**, flip **A** or **B** and watch the highlighted row. **Now** follows that row. **Tick [T]** copies Now to **Saved** on the clock’s rising edge. Can you get the two lights to disagree?
+
+In the next three missions, the four lamp settings form a lookup table. Click a **Draft** button or press **1** through **4** to edit a row. **Load [L]** copies the draft into the chip. Flip the switches to visit each pair and **Check row [C]** in any order. Only changed rows need a new check. Pip points out a mismatch and **H** cycles through three clues. Press **Space** or tap the speech bubble to finish a line.
+
+**Enter** advances after a win, **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
+
 **Follow the light.** Select a lamp in **Mini datasheet**. The **+** and **−** signs sit next to its real board labels. Current enters the lit LED on the **+** side (anode) and leaves on the **−** side (cathode). Press **R** to put the resistor on the other side. Watch the current reading, then press **Space** to open the switch. What changed?
 
 **Try a clock edge.** Select a mounted D flip-flop in **Mini datasheet**. The practice chip starts with the incoming D and stored Q. Click D or press **1** to change the sample. Press **T** to copy it into Q. When you switch practice chips, the new chip’s controls are visible and ready during the page turn. **Copy to practice** restores both readings. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.

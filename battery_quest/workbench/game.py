@@ -1404,6 +1404,8 @@ class Workbench:
             return "preview"
         if game.star_book:
             return "star book"
+        if game.mode == "fpga":
+            return "FPGA practice"
         if game.mode == "win" or (game.mode == "bay" and game.bay.screen == "win"):
             return "victory"
         if game.mode == "story":

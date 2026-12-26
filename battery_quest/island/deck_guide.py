@@ -1,0 +1,167 @@
+"""The FPGA practice bench's small, pixel-art lab assistant."""
+
+from functools import lru_cache
+from math import sin
+
+import pygame as pg
+
+
+INK = "#10162c"
+STEEL = "#3b5270"
+EDGE = "#7798aa"
+TEAL = "#428d91"
+MINT = "#92e3d2"
+GLASS = "#183653"
+SHINE = "#daf6ef"
+PURPLE = "#9f81c5"
+GOLD = "#ffc36b"
+BRASS = "#a56546"
+PEACH = "#ffab8d"
+
+
+def _arm(image, side, dy, mood, frame, pointing):
+    """An articulated sleeve and glove, with one extended finger for a cue."""
+    x = 28
+    y = 29 + dy
+    raised = mood == "cheer" or mood == "hello" and side == 1
+    if pointing:
+        elbow, wrist = (x + 19 * side, y - 3), (x + 20 * side, y - 6)
+    elif raised:
+        sway = 0 if frame < 0 else (0, 1, 2, 1, 0, -1, -2, -1)[frame % 8]
+        elbow = (x + 18 * side, y - 6)
+        wrist = (x + (20 + sway) * side, y - (15 if mood == "cheer" else 11))
+    elif mood == "think" and side == -1:
+        elbow, wrist = (x - 20, y + 5), (x - 14, y + 1)
+    elif mood == "oops":
+        elbow, wrist = (x + 19 * side, y + 3), (x + 22 * side, y + 1)
+    else:
+        elbow, wrist = (x + 19 * side, y + 3), (x + 20 * side, y + 7)
+    path = ((x + 13 * side, y), elbow, wrist)
+    for color, width in ((INK, 7), (STEEL, 5), (EDGE, 2)):
+        pg.draw.lines(image, color, False, path, width)
+    px, py = wrist
+    if pointing:
+        # The straight raised finger extends a few pixels beyond the cuff.
+        for color, width in ((INK, 5), (SHINE, 3)):
+            pg.draw.line(image, color, (px - side, py - 1), (px + 2 * side, py - 1), width)
+    pg.draw.rect(image, INK, (px - 3, py - 3, 7, 7), border_radius=2)
+    image.fill(MINT, (px - 2, py - 2, 5, 4))
+    image.fill(SHINE, (px - 2, py - 2, 5, 1))
+    if pointing:
+        image.fill(SHINE, (px + (3 if side > 0 else -5), py - 2, 3, 2))
+
+
+def _chassis(image, dy, antenna):
+    """Layer the metal feet, solder legs and enamel chip case."""
+    for x in (17, 31):
+        image.fill(INK, (x + 1, 35 + dy, 7, 11))
+        image.fill(STEEL, (x + 2, 36 + dy, 5, 8))
+        image.fill(EDGE, (x + 2, 40 + dy, 5, 1))
+        pg.draw.rect(image, INK, (x - 2, 43 + dy, 12, 5), border_radius=2)
+        image.fill(TEAL, (x - 1, 44 + dy, 10, 2))
+        image.fill(MINT, (x + 1, 44 + dy, 3, 1))
+
+    for x in (9, 41):
+        for y in (18, 25, 32):
+            image.fill(INK, (x, y + dy, 6, 4))
+            image.fill(BRASS, (x + 1, y + dy + 1, 4, 2))
+            image.fill(GOLD, (x + 1, y + dy + 1, 4, 1))
+
+    image.fill(INK, (26, 7 + dy, 4, 8))
+    image.fill(EDGE, (27, 7 + dy, 2, 7))
+    pg.draw.rect(image, INK, (24, 3 + dy, 8, 6), border_radius=2)
+    image.fill(antenna, (26, 4 + dy, 4, 3))
+    image.fill(SHINE, (26, 4 + dy, 2, 1))
+
+    shell = pg.Rect(12, 12 + dy, 32, 27)
+    pg.draw.rect(image, INK, shell, border_radius=5)
+    pg.draw.rect(image, STEEL, shell.inflate(-4, -4), border_radius=4)
+    image.fill(TEAL, (15, 15 + dy, 26, 19))
+    image.fill(EDGE, (17, 14 + dy, 22, 1))
+    image.fill(MINT, (16, 17 + dy, 2, 9))
+    image.fill(EDGE, (37, 34 + dy, 4, 2))
+    image.fill(PURPLE, (24, 35 + dy, 8, 1))
+    for x in (18, 37):
+        image.fill(INK, (x, 35 + dy, 2, 2))
+
+    # Small gold contacts look like the carriage of a socketed chip.
+    for x in (19, 24, 29, 34):
+        image.fill(BRASS, (x, 38 + dy, 3, 2))
+        image.fill(GOLD, (x, 38 + dy, 3, 1))
+
+
+def _expression(image, dy, mood, frame, point):
+    """Give every reaction its own mouth and eye shape, even without motion."""
+    pg.draw.rect(image, INK, (17, 17 + dy, 22, 17), border_radius=3)
+    pg.draw.rect(image, GLASS, (18, 18 + dy, 20, 15), border_radius=2)
+    image.fill("#315d70", (19, 19 + dy, 7, 1))
+    image.fill("#315d70", (35, 19 + dy, 2, 6))
+    look = -1 if point == "left" else 1 if point == "right" else 0
+    if mood == "think" and frame >= 0 and frame % 12 >= 7 and not point:
+        look = 1
+    y = 24 + dy
+    blink = frame in (17, 18) and mood in ("hello", "think")
+    for x in (23 + look, 32 + look):
+        if mood == "cheer":
+            pg.draw.lines(image, MINT, False, ((x - 2, y + 1), (x, y - 2), (x + 2, y + 1)), 2)
+        elif blink:
+            image.fill(MINT, (x - 2, y, 4, 1))
+        else:
+            high = mood != "think" or x < 30
+            image.fill(GOLD if mood == "oops" else MINT, (x - 2, y - int(high), 4, 4 + int(high)))
+            image.fill(SHINE, (x - 1, y - int(high), 2, 1))
+            image.fill(TEAL, (x - 2, y + 3, 4, 1))
+    if mood == "oops":
+        pg.draw.line(image, PEACH, (21, y - 2), (24, y - 4))
+        pg.draw.line(image, PEACH, (31, y - 4), (34, y - 2))
+        pg.draw.rect(image, GOLD, (26, y + 5, 4, 4), 1, border_radius=1)
+    elif mood == "think":
+        image.fill(SHINE, (32, y - 4, 4, 1))
+        image.fill(MINT, (26, y + 7, 4, 1))
+    elif mood == "cheer":
+        image.fill(MINT, (24, y + 4, 8, 2))
+        image.fill(SHINE, (25, y + 4, 6, 1))
+        image.fill(MINT, (26, y + 6, 4, 2))
+    else:
+        pg.draw.lines(image, MINT, False, ((24, y + 4), (26, y + 6), (29, y + 6), (31, y + 4)))
+    image.fill(PEACH, (19, y + 4, 2, 1))
+    image.fill(PEACH, (35, y + 4, 2, 1))
+
+
+@lru_cache(maxsize=96)
+def _sprite(mood, frame, point):
+    image = pg.Surface((55, 52), pg.SRCALPHA)
+    if mood == "cheer":
+        dy = -2 if frame < 0 else (0, -1, -2, -2, -1, 0, 0, 0)[frame % 8]
+    elif mood == "oops":
+        dy = 1 if frame < 0 else (0, -1, 0, 1, 1, 1, 0, 0)[frame % 8]
+    else:
+        dy = 0 if frame < 0 else -(frame % 12 in (4, 5, 6, 7))
+    pg.draw.ellipse(image, (8, 17, 32, 105), (12 - dy, 46, 31 + 2 * dy, 5))
+    left, right = point == "left", point == "right"
+    _arm(image, -1, dy, mood, frame, left)
+    _arm(image, 1, dy, mood, frame, right)
+    lamp = PEACH if mood == "oops" else GOLD if mood == "cheer" or frame in (4, 5, 6) else MINT
+    _chassis(image, dy, lamp)
+    _expression(image, dy, mood, frame, point)
+    if mood == "cheer":
+        for x, y in ((9, 7), (45, 6)):
+            color = MINT if frame % 4 in (0, 1) else GOLD
+            image.fill(color, (x - 2, y, 5, 1))
+            image.fill(color, (x, y - 2, 1, 5))
+    return pg.transform.scale_by(image, 2)
+
+
+def draw_guide(c, pos, mood, age, point=None):
+    """Draw a 110×104 guide centered at pos, optionally pointing left or right."""
+    frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
+    guide = _sprite(mood, frame, point)
+    c.screen.blit(guide, guide.get_rect(center=pos))
+
+
+def hover(c, y, age):
+    """Point to a missed row from the gap between the switches and chip."""
+    frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
+    lift = 0 if c.reduced_motion else round(4 * sin(age * 6))
+    guide = pg.transform.scale(_sprite("oops", frame, "right"), (55, 52))
+    c.screen.blit(guide, guide.get_rect(center=(329, y + lift)))
