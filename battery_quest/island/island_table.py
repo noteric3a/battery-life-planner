@@ -510,6 +510,9 @@ def draw_table(g):
         draw_focused_case(g, chosen, live, reviewed)
 
     note = g.circuit.error
+    if clue := g.enable_clue:
+        action = clue.advice if clue.tied_high else "Use Check circuit to mark the connection."
+        note = f"{clue.summary} {action}"
     if g.circuit.failed_cases:
         if focus is not None:
             note = case_note(g, focus, rows[focus])

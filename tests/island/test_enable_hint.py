@@ -1,12 +1,14 @@
 """Practice active-low enable at the exact fault selected by Check."""
 
 import unittest
+from unittest.mock import patch
 
 import pygame as pg
 
 from battery_quest.common.wiring import strip
-from battery_quest.island import enable_hint, island_board as board
+from battery_quest.island import enable_hint, island_board as board, island_table
 from battery_quest.island.gate_display import gate_values
+from battery_quest.island.island_editor import WIRE_ENDS
 from battery_quest.island.island_pulse import along, arc_lengths
 from tests.island import test_open_hint as open_play
 
@@ -109,6 +111,11 @@ class EnableHintPlay(unittest.TestCase):
         self.assertNotEqual(visit.target, g.pins["N-"])
         self.assertEqual(strip(visit.target), strip(g.pins["N-"]))
         self.assertIn(visit.target, g.circuit.fault_wire)
+        self.assertEqual(g.wire_marker, g.circuit.fault_wire)
+        self.assertIsNotNone(g.rail_move)
+        self.assertIn("Separate N- from red +", g.message)
+        self.assertIn("Separate N- from red +", g.indication[2])
+        self.assertNotIn("blue −", g.message + g.indication[2])
         self.assertEqual((practice.en, practice.output), (1, None))
         play.frame()
         play.player.click(visit.controls[2].center)
@@ -125,6 +132,12 @@ class EnableHintPlay(unittest.TestCase):
         play.key(pg.K_ESCAPE)
         play.frame()
         self.assertEqual(play.state(), baseline)
+        wire = g.wire_marker
+        for end in (next(h for h in wire if h != visit.target), visit.target):
+            play.player.click(WIRE_ENDS[wire.index(end)].center)
+            self.assertEqual(g.marked_end, end)
+            self.assertIn("Separate N- from red +", g.indication[2])
+            self.assertNotIn("then click", g.indication[2])
 
     def test_check_can_mark_an_enable_branch_while_its_live_row_is_enabled(self):
         gate = self.start()
@@ -142,6 +155,45 @@ class EnableHintPlay(unittest.TestCase):
         self.assertEqual(play.state(), baseline)
         self.assertEqual(gate_values(g, gate), ((0, 1), (True, True)))
 
+    def test_check_diagnoses_open_enable_without_giving_the_rail(self):
+        self.start(steady=True)
+        play, g = self.play, self.game
+        play.player.check_circuit()
+        self.assertIn("Connect N- (EN) to", g.circuit.error)
+        self.assertIn("No signal at N- (EN)", g.message)
+        self.assertIn("Follow the marked N-", g.indication[2])
+        self.assertEqual(g.repair_socket, g.pins["N-"])
+        with patch.object(g.c, "text", wraps=g.c.text) as text:
+            play.frame()
+        shelf = [call.args[0] for call in text.call_args_list if call.args[1:3] == (955, 559)]
+        self.assertTrue(any("No signal at N- (EN)" in line for line in shelf))
+        self.assertFalse(any("Wire N- (EN) to" in line for line in shelf))
+        before = play.state()
+        play.key(pg.K_h)
+        self.assertIsInstance(g.hint_visit.illustration, enable_hint.EnablePractice)
+        self.assertEqual(g.hint_visit.target, g.repair_socket)
+        self.assertEqual(play.state(), before)
+
+    def test_unchecked_shelf_and_table_report_the_problem_without_naming_a_rail(self):
+        self.start()
+        play, g = self.play, self.game
+        with patch.object(g.c, "text", wraps=g.c.text) as text:
+            play.frame()
+        shelf = [call.args[0] for call in text.call_args_list if call.args[1:3] == (955, 559)]
+        self.assertIn("No signal at N- (EN). Output unknown.", shelf)
+        play.click(island_table.TABLE_BUTTON.center)
+        self.assertEqual(g.mode, "table")
+        with patch.object(island_table, "wrap", wraps=island_table.wrap) as words:
+            play.frame()
+        note = words.call_args.args[1]
+        self.assertIn("No signal at N- (EN)", note)
+        self.assertNotIn("top −", note)
+        self.assertNotIn("Follow the marked", note)
+        play.key(pg.K_ESCAPE)
+        play.frame()
+        play.connect("N- -", alternate=True)
+        self.assertIsNone(g.enable_clue)
+
     def test_missing_power_and_missing_data_keep_their_existing_coaching(self):
         play, g = self.play, self.game
         self.start()
@@ -157,3 +209,19 @@ class EnableHintPlay(unittest.TestCase):
         visit, _ = play.open_visit()
         self.assertEqual(visit.target, g.pins["N-"])
         self.assertIsNone(visit.illustration)
+        self.assertIn("No signal at N- (EN)", g.message)
+        self.assertNotIn("top −", g.message)
+        play.key(pg.K_ESCAPE)
+        play.frame(.73)
+        play.connect("+ N-", alternate=True)
+        visit, _ = play.open_visit()
+        self.assertIsNone(visit.illustration)
+        self.assertIn("Separate N- from red +", g.message)
+        self.assertNotIn("blue −", g.message)
+        play.key(pg.K_ESCAPE)
+        play.frame(.73)
+        for pin in ("A", "N1"):
+            play.player.click(board.point(g.pins[pin]))
+        self.assertFalse(g.circuit.short)
+        _, practice, _ = self.lesson()
+        self.assertEqual((practice.en, practice.data), (1, 0))

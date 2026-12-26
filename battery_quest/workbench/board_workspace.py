@@ -1109,6 +1109,8 @@ class BoardWorkspace:
         elif not sandbox and g.alert and g.blocked_tick_at is not None:
             now = "".join(str(g.bits[p]) for p in ("Q1", "Q0") if p in g.bits)
             detail = f"Tick paused. No signal at {g.missing_data}. Q stays at {now}."
+        elif not sandbox and (clue := g.logic_check):
+            detail = clue.summary
         elif not sandbox and g.missed_tick and g.can_inspect and not g.shown_hint:
             pin, value, goal = g.missed_tick.first_difference(g.level.outputs)
             detail = f"Last Tick read {value} at {pin}. It needed {goal}. Follow the signal below."

@@ -61,7 +61,7 @@ def gate_pins(g, kind):
     m = g.level.modules[index] if index is not None else extra_gate(kind, len(g.extra_gates) + 1)
     origin = "From library" if index is not None else "New copy"
     c.text(f"{origin}   •   {kind}", 205, 590, 17, CHIP_COLORS[kind])
-    note = "P+ to red +. EN to blue −." if m.enable else "VCC to red +. GND to blue −."
+    note = "P+ supplies power. EN turns on at 0 V." if m.enable else "VCC to red +. GND to blue −."
     c.text(note, 205, 624, 16, WHITE)
     names = ("IN",) if m.enable else ("IN 1", "IN 2")
     supply, ground = ("P+", "EN") if m.enable else ("VCC", "GND")

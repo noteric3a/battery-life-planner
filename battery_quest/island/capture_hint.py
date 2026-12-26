@@ -65,6 +65,10 @@ class CapturePractice:
              else f"Your board still holds {saved} at {q}. Follow the strip at {d}. Where does its signal stop?"),
         )
 
+    @property
+    def check_summary(self):
+        return f"No signal at {self.d}. Tick paused."
+
     def event(self, c, page, event):
         if page != 1:
             return False
