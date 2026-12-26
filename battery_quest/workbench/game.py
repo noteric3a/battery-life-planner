@@ -1208,9 +1208,10 @@ class Workbench:
             self.logic_return_notice()
         if self.view == "island":
             self.board_reference_drawn = None
-            if not self.campaign.travel:
-                self.drawn_hint = self.campaign.hint_visit
             self.campaign.draw(self.workspace.under_panel if self.workspace else None)
+            if not self.campaign.travel:
+                # Meter Bay can start a visit while drawing the new reading.
+                self.drawn_hint = self.campaign.hint_visit
             if self.campaign.mode == "map" and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
             ):
@@ -1457,8 +1458,7 @@ class Workbench:
         visit = self.campaign.hint_visit
         if visit is None:
             shown = self.drawn_hint
-            return (shown is not None and (shown.target is not None or shown.board_help or event.type == pg.KEYDOWN)
-                    and shown.consumes_exit_input(event))
+            return shown is not None and shown.consumes_exit_input(event)
         if not visit.interrupts_exit(event):
             return False
         consume = visit.consumes_exit_input(event)

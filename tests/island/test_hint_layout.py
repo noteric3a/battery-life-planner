@@ -50,7 +50,10 @@ class HintLayoutTests(unittest.TestCase):
                 for rect, pixels in zip(protected, before):
                     self.assertEqual(pixels, pg.image.tobytes(self.screen.subsurface(rect), "RGB"))
                 self.assertLess(GUIDE_SLOT.right, TIP_X - 6)
-                self.assertTrue(all(rect.top > TEXT_BOX.bottom for rect, _ in visit.c.targets))
+                for rect, _ in visit.c.targets:
+                    self.assertTrue(visit.bubble.contains(rect))
+                    self.assertGreater(rect.left, TEXT_BOX.right)
+                    self.assertGreaterEqual(rect.height, 50)
 
     def test_each_hint_fits_between_the_name_and_controls(self):
         """Check every hint and meter dialogue line at its rendered font size."""

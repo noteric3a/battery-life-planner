@@ -13,8 +13,8 @@ from battery_quest.island.island_art import SEA
 @cache
 def keycap(name, small=False):
     """Keep the shortcut visually separate from the action it triggers."""
-    if name == "Left":
-        image = pg.transform.scale_by(icon("back"), 1.5)
+    if name in ("Left", "Up", "Down"):
+        image = pg.transform.scale_by(icon("back" if name == "Left" else name.lower()), 1.5)
     else:
         image = pg.transform.scale_by(letters(name.upper(), INK, False, 2, True), 1.2 if small else 1.5)
     cap = pg.Surface((image.get_width() + 14, 32), pg.SRCALPHA)
@@ -47,13 +47,16 @@ def artwork(label, width):
     return symbol.subsurface(symbol.get_bounding_rect()), word, keycap("P")
 
 
-def draw(c, rect, label, action):
+def draw(c, rect, label, action, *, shortcut=True):
     """Move the art with the existing button bevel. Its whole face is one target."""
     primary = label in ("Next", "Done")
     c.game_button(rect, "", action, MINT if primary else SEA)
     pressed = not c.reduced_motion and c.press_point and rect.collidepoint(c.press_point)
     depth = board_buttons.face_depth(c.press_age if pressed else None)
     images = artwork(label, rect.width)
+    if not shortcut:
+        # In the meter demo P belongs to the instrument, never the timer.
+        images = images[:-1]
     gap = 6
     if rect.width >= 260:
         gap = 16

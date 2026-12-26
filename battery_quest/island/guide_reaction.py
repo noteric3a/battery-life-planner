@@ -40,9 +40,11 @@ def thought(mark):
     return pg.transform.scale_by(image, 3)
 
 
-def show_thought(c, reaction, wide, age):
+def show_thought(c, reaction, wide, age, *, bench=False):
     """Keep the reply beside the guide, clear of the circuit drawing and controls."""
     x, y = (185, 650) if wide else (231, 619)
+    if bench:
+        x, y = 163, 640
     if not c.reduced_motion and age < .36:
         y += round(6 * (1 - abs(age / .18 - 1)))
     for dx, dy, r in ((-25, 25, 5), (-36, 32, 3)):

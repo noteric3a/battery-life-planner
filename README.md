@@ -754,6 +754,10 @@ Click a hole for red, then another for black. You can also touch a bare metal le
 
 **Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Repeating a hint or asking about an already correct setup is free. The button shows the cost before you click. Best scores are stored separately in `results/meter-bay.json`.
 
+**Try it with Triple T.** Open **Field guide [F1]** and pick **V**, **Ω** or **mA**. On the last page, take as long as you like. Swap the tips with **S** to see why the voltage sign changes, or tap **B** in the resistance demo to see how an open path differs from a connected resistor. For current, follow **Off → Swap → On**. You can click the highlighted step or press **P**, **S**, **P**. These examples use their own circuit and leave your lab readings alone.
+
+Timed explanations pause if you switch windows. Choose **Resume** to restart the timer, or use **Back** and **Next** at your own pace. On the big board, **Pause** sits at the top right so the guide can leave every socket visible.
+
 Triple T walks you through connecting the scope and recording your first waveform. Replay the **Scope tutorial** from the **Field guide**. Hover over the wave to see time and voltage. Each bracket below the trace marks one complete cycle. A dashed arrow means part of a cycle continues beyond the grid. For a crowded trace, use **<** to decrease **ms/div** and zoom in. Use **>** to show more time. The line below the controls gives the total time and cycle count.
 
 **Measure a wave with Triple T.** From lab 16 onward, open **Field guide [F1]** and choose **Scope tutorial**. On page two, use **Zoom [Z]** to change the time per square. On page three, tap two numbered marks or press **1–4** to span one repeat. Try another pair in either order. **R** clears the marks. On the last page, pick the high and low rings to compare voltages. These experiments leave your real probe positions and readings alone.
