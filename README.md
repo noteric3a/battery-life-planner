@@ -456,7 +456,7 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 **Check stored bits.** On clocked boards, tracing a failed row leaves your inputs and memory alone. **Live** marks the current state. **Next** shows where your wiring will take you when you press **Tick**. Use the controls above the table or their number keys to flip the live switches. Press **T** to tick the live board, even when you're looking at a different row.
 
-**Read a 16-row table.** Follow the gold arrow to the larger case on the right. Point to a row or use Up and Down to preview it. Read the switches, then the bits stored in Q. Compare your next bits at D with the goal. The next tick copies your live D values into Q. A pause symbol means the clock is waiting.
+**Read a clocked table.** Follow the gold arrow to the larger case on the right. Point to a row or use Up and Down to preview it. In the smaller tables, the switch and lamp pictures show that row. Read the bits stored in Q and compare your next bits at D with the goal. The next tick copies your live D values into Q. A pause symbol means the clock is waiting.
 
 **Finish the challenge.** The level goal is the first row of the checklist and gets a check when the wiring meets it. A clock or meter task is checked after the required tick or reading. Once all tasks are checked, use the finish button. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 
