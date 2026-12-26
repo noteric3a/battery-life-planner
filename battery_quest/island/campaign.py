@@ -94,6 +94,7 @@ from battery_quest.island.island_troubleshooting import checked_contact, lessons
 from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.lamp_hint import lamp_at
+from battery_quest.island.pair_hint import pair_at
 from battery_quest.island.open_hint import open_at
 from battery_quest.island.button_hint import button_at
 from battery_quest.island.nano_hint import nano_at
@@ -1422,7 +1423,8 @@ class Campaign(BoardEditor):
         if self.drawn_mode == "play" and (target := checked_contact(self)):
             practice = (lamp_at(self, target) or rail_at(self, target) or button_at(self, target)
                         or nano_at(self, target) or open_at(self, target) or enable_at(self, target)
-                        or capture_at(self, target) or practice_at(self, target) or trace_at(self, target))
+                        or capture_at(self, target) or pair_at(self, target)
+                        or practice_at(self, target) or trace_at(self, target))
             lines = practice.lines if practice else lessons(self, target)
             self.show_hint(board.address(target), lines, target=target)
             self.hint_visit.illustration = practice
@@ -1791,6 +1793,10 @@ class Campaign(BoardEditor):
             self.describe_logic_marker(target)
         elif target and (practice := capture_at(self, target)):
             self.describe_capture_marker(target, practice)
+        elif target and (practice := pair_at(self, target)):
+            self.message = practice.lines[0]
+            self._logic_check = LogicCheck(practice.summary, practice.advice)
+            self.describe_logic_marker(target)
 
     def describe_logic_marker(self, target):
         """Keep the active marker and use the same clue when following the other end."""
