@@ -4,12 +4,12 @@ import pygame as pg
 
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.island import six_seven
+from battery_quest.island import six_seven, task_meter
 from battery_quest.island.aurora_levels import PAIR_GOALS
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SUN, center
 from battery_quest.island.island_check import task_list, task_rect
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, REVIEW
-from battery_quest.island.island_meter import volts
+from battery_quest.island.island_meter import difference, sample, volts
 from battery_quest.island.island_parts import mounted_fixture, ordered_lamps
 from battery_quest.island.island_route import difficulty, is_lab
 from battery_quest.island.island_table import TABLE_BUTTON
@@ -74,6 +74,9 @@ def step_art(g, i, box, label):
         if g.probes[i].phase is not None:
             active = g.tips is None and g.meter_keys_available and g.has_task_help and i == g.measured + 1
             wave(c, right, y, g.probes[i].phase, current=active)
+            if g.has_task_help and i <= g.measured:
+                held = sample(difference(g.lab_leads[i]), g.now, g.probes[i])
+                label = ("High" if i == 1 else "Low") + f"   ·   {held:.2f} V"
             return label, right - 176
         image = station_preview(g.number)
         c.screen.blit(image, image.get_rect(midright=(right, y)))
@@ -145,7 +148,10 @@ def draw(g, box):
     if g.task_line and status.startswith(g.task_line):
         keys = status[len(g.task_line):].strip(" ·")
         status = f"Choose {keys}" if keys else "Tick paused" if g.clock_pause_reason else "Follow the guide below"
-    board_text.show(c, (x + 250, y + 5, end - x - 262, 38), status, SUN, 26)
+    if "M" in g.pins:
+        task_meter.draw(g, pg.Rect(x + 250, y + 4, end - x - 262, 41), status)
+    else:
+        board_text.show(c, (x + 250, y + 5, end - x - 262, 38), status, SUN, 26)
     for i, text in enumerate(labels):
         native = task_rect(i, len(labels))
         if not i:
@@ -195,8 +201,10 @@ def draw(g, box):
             line = "Close Tasks and finish your move. The meter will wait for you."
         elif g.number == 23:
             # Up and Down navigate this menu. Only the gold sample records the next reading.
-            point = "crest, the highest point" if not g.measured else "trough, the lowest point"
-            line = f"Tap the gold dot to hold the wave at its {point}. Watch the meter."
+            if not g.measured:
+                line = "Watch W and the meter M. Tap the gold dot to hold the crest, the highest point."
+            else:
+                line = "Will M drop as far as W? Tap the gold dot to hold the trough, the lowest point."
     board_text.show(c, area, line, INK, 27, rows=3)
 
     if TABLE_BUTTON in buttons:
