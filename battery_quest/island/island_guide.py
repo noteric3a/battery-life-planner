@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island import led_lab, nano_lab, route_guide, series_lesson
+from battery_quest.island import crew_vote, led_lab, nano_lab, route_guide, series_lesson
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -249,12 +249,7 @@ GATE_STEPS = {
         ("11", "Keep A on and turn B on. Which dock gets my call this time?"),
         ("01", "Release A. B still picks a dock. Can I light it with no call?"),
     ),
-    37: (
-        ("100", "Vote with A. That’s my one vote. Does it light the lamp?"),
-        ("101", "Add C. Now I count two. Check the lamp."),
-        ("111", "Add B. All three. I still have a majority."),
-        ("110", "Release C. I’ve still got A and B. Do two votes work this way too?"),
-    ),
+    crew_vote.VOTE: crew_vote.STEPS,
     38: (
         ("1", "Please turn A on. Invert gives my sign a 0 while the stage is busy."),
         ("0", "Please release A. With the stage clear, I give the sign its entrance."),
@@ -391,6 +386,7 @@ class Example:
         self.index = index
         self.level = level
         self.counting = CountingGuide() if index == CARGO_COUNT else None
+        self.vote = crew_vote.VoteGuide() if index == crew_vote.VOTE else None
         self.controls = lesson_zoom.GUIDE
         self.exercises = GATE_STEPS.get(index, ())
         self.first_exercise = int(index in (7, 8, BOOT_CAMP, 38))
@@ -455,7 +451,9 @@ class Example:
 
     @property
     def step_matched(self):
-        """A hold or flash counts only when the tick began at the intended stored value."""
+        """Recognize equivalent input choices and completed clock experiments."""
+        if self.vote:
+            return self.vote.matches(self)
         if self.counting:
             return (self.counting.complete and self.step < self.last_step
                     and sum(self.bits.values()) == self.exercises[self.step][0].count("1"))
@@ -515,8 +513,9 @@ class Example:
             self.can_skip = False
             if self.index == 0:
                 self.opening_bridge = self.bridge_column
-        if self.counting:
-            self.set_inputs(map(int, self.counting.change_load(self, step)))
+        if self.counting or self.vote:
+            pattern = self.vote.change(self, step) if self.vote else self.counting.change_load(self, step)
+            self.set_inputs(map(int, pattern))
             self.step = step
             return
         self.step = step
@@ -548,6 +547,8 @@ class Example:
         """Explain the current page and help a player who tries inputs out of order."""
         if self.counting:
             return self.counting.adder_clue(self)
+        if self.vote:
+            return self.vote.clue(self)
         if self.index == 0 and self.bridge_column is not None and self.contact[2] != self.bridge_column:
             return f"Only column {self.bridge_column + 1} has a jumper. Try a hole there to trace all ten contacts."
         if self.index == 4:
@@ -606,11 +607,6 @@ class Example:
                         if self.bits["A"] else "The boat gets 1. The dock gets 0, the same as A. Choose Next.")
         if self.index == 14:
             return route_guide.prompt(self)
-        if self.index == 37 and self.next_input is None:
-            return ("No votes yet. Try one bird, then any other.",
-                    "One wing up. Choose any other bird to reach two votes.",
-                    "Two wings up. Try swapping one yes vote for a different one.",
-                    "All three agree. Put one wing down. Two votes are still enough.")[sum(self.bits.values())]
         if self.index in DUAL_LAMPS:
             if not self.powered:
                 direct = "A still drives L1." if self.index == 35 else "L1 still gets A and B."
@@ -705,7 +701,7 @@ class Example:
     def next_input(self):
         """Highlight an input or clock control for the current page."""
         exercise = self.step - self.first_exercise
-        if self.counting or self.step_matched or self.needs_retry:
+        if self.counting or self.vote or self.step_matched or self.needs_retry:
             return
         if self.powered and not self.alternate and 0 <= exercise < len(self.exercises):
             return input_action(self.bits, self.exercises[exercise][0])
@@ -718,6 +714,8 @@ class Example:
 
     def next_setting(self):
         """Describe the remaining input adjustment, or return an empty prompt."""
+        if self.vote:
+            return self.vote.heading(self)
         if self.counting:
             if self.step_matched:
                 return "A pair!" if self.bits["A"] and self.bits["B"] else "One crate!"
@@ -732,8 +730,6 @@ class Example:
             return "Follow the signal"
         if self.index == 31 and not self.powered:
             return "Enable second NOT"
-        if self.index == 37 and self.next_input is None:
-            return "Count the votes"
         if self.index in (*INVERTER_PAIRS, *DUAL_LAMPS, 12, 14):
             if not self.powered:
                 return "Enable NOT"
@@ -818,6 +814,8 @@ class Example:
             self.alternate = not self.alternate
             return
         self.bits[name] ^= 1
+        if self.vote:
+            self.vote.record(self.bits)
 
     def shift_click_button(self):
         """Practice holding or releasing A with the same gesture as the breadboard."""
@@ -940,7 +938,7 @@ def lesson_shortcuts(c, demo):
             action = "Adder" if counting.solved else "Check"
         elif counting.page < counting.total - 2:
             action = "Add"
-    elif counting and demo.step < demo.last_step and not demo.step_matched:
+    elif (counting or demo.vote) and demo.step < demo.last_step and not demo.step_matched:
         action = "Show"
     elif demo.index == BOOT_CAMP and not demo.powered:
         action = "Power"
@@ -1041,6 +1039,8 @@ def guide_intro(game):
         adder_guide(c, demo)
     elif n == 14:
         route_guide.draw(c, demo)
+    elif demo.vote:
+        crew_vote.vote_guide(c, demo)
     else:
         game.portrait(334, 369)
         wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
@@ -1061,6 +1061,8 @@ def experiment(game):
             digital_demo(c, demo, n, phase, age=age)
         if demo.counting:
             adder_tray(c, demo)
+        elif demo.vote:
+            crew_vote.pair_stamps(c, demo)
         elif "Q0" not in demo.bits:
             legend_y = 603 if n == 7 else 555
             center(c, "1  High · 5 V", (665, legend_y), 15, YELLOW)
@@ -1100,7 +1102,7 @@ def draw_lesson(game):
             c.button(nav.back, "< Back", game.review_counting, picture="back")
         c.button(nav.next, counting.next_label, game.advance_counting, MINT, INK)
         return
-    total = demo.last_step if "Q0" in demo.bits or demo.counting else demo.last_step + 1
+    total = demo.last_step if "Q0" in demo.bits or demo.counting or demo.vote else demo.last_step + 1
     progress = "Free play" if demo.step >= total else f"Step {demo.step + 1} of {total}"
     lesson_dialogue(c, demo.next_setting() or "Try it", demo.coach(topic(n)[2]), progress, demo.step, total,
                     matched=demo.step_matched, large=large)
@@ -1112,6 +1114,8 @@ def draw_lesson(game):
         adder_guide(c, demo, large=True)
     elif large and n == 14:
         route_guide.draw(c, demo, large=True)
+    elif large and demo.vote:
+        crew_vote.vote_guide(c, demo, large=True)
     if demo.can_skip and demo.counting is None:
         skip_button(c, game.back, nav.skip)
     elif demo.clock_exercise:
@@ -1125,7 +1129,7 @@ def draw_lesson(game):
     elif demo.counting:
         c.button(nav.back, "< Back", game.review_counting, picture="back")
     label = "Go to board   >" if demo.step == demo.last_step else "Next   >"
-    if demo.counting and demo.step < demo.last_step and not demo.step_matched:
+    if (demo.counting or demo.vote) and demo.step < demo.last_step and not demo.step_matched:
         label = "Show me   >"
     if demo.clock_exercise and not demo.step_matched:
         c.button(nav.next, "Skip step   >", game.lesson_next)
