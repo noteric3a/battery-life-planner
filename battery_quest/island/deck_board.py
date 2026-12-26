@@ -5,6 +5,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.island.deck_trace import draw_trace
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave
@@ -68,7 +69,7 @@ def switch_panel(c, deck, actions, age):
         if deck.stage == 3:
             caption = ("Ready", "Storm")[i] + "   " + caption
         center(c, caption, (205, y + 53), 19, SUN if bit else WHITE)
-    if deck.stage:
+    if deck.editable:
         c.button(CHECK, "Check row  [C]", actions[tuple(CHECK)], MINT, INK, muted=deck.board.dirty)
     else:
         center(c, "0 off      1 on", (205, 527), 21, WHITE)
@@ -146,7 +147,7 @@ def lamp(c, y, bit, age):
     center(c, "1   ON" if bit else "0   OFF", (x, y + 53), 19, SUN if bit else WHITE)
 
 
-def outputs(c, deck, actions, age, tick_age):
+def outputs(c, deck, age, tick_age):
     b = deck.board
     y = EDITS[b.inputs].centery
     trace(c, ((755, y), (798, y), (798, 331), (844, 331), (844, 254), (1077, 254)), b.live, age)
@@ -162,8 +163,18 @@ def outputs(c, deck, actions, age, tick_age):
     center(c, "Waits for Tick", (961, 461), 19, WHITE)
     lamp(c, 254, b.live, age)
     lamp(c, 408, b.q, tick_age)
-    clock_wave(c.screen, (802, 512, 112, 30), tick_age)
-    c.button(TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
+
+
+def milestones(c, phase):
+    step = {"catch": 0, "clear": 1, "pulse": 2, "sample": 2, "won": 3}[phase]
+    for i, label in enumerate(("Catch", "Clear", "Miss")):
+        x = 378 + 145 * i
+        if i < step:
+            result_mark(c, x, 527, True)
+        else:
+            c.box((x - 14, 513, 28, 28), GOLD if i == step else DARK, EDGE)
+            center(c, i + 1, (x, 527), 17, INK if i == step else WHITE, True)
+        c.text(label, x + 24, 515, 20, SUN if i == step else WHITE)
 
 
 def draw(game, deck, actions, focus):
@@ -175,8 +186,14 @@ def draw(game, deck, actions, focus):
     board_base(c)
     age = elapsed(deck.signal_at)
     switch_panel(c, deck, actions, age)
-    lookup(c, deck, actions, elapsed(deck.loaded_at))
-    outputs(c, deck, actions, age, elapsed(deck.tick_at))
+    if deck.trial is not None:
+        draw_trace(c, deck.trial.samples, elapsed(deck.last_sample))
+        milestones(c, deck.trial.phase)
+    else:
+        lookup(c, deck, actions, elapsed(deck.loaded_at))
+        outputs(c, deck, age, elapsed(deck.tick_at))
+    clock_wave(c.screen, (802, 512, 112, 30), elapsed(deck.tick_at))
+    c.button(TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
     if focus is None:
         return
     if focus in ("switch", "edit"):

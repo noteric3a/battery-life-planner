@@ -317,7 +317,9 @@ The clock lab uses ideal rising-edge flip-flops and built-in status lights. The 
 
 In the next three missions, the four lamp settings form a lookup table. Click a **Draft** button or press **1** through **4** to edit a row. **Load [L]** copies the draft into the chip. Flip the switches to visit each pair and **Check row [C]** in any order. Only changed rows need a new check. Pip points out a mismatch and **H** cycles through three clues. Press **Space** or tap the speech bubble to finish a line.
 
-**Enter** advances after a win, **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
+In **Catch the edge**, try catching a pulse and then missing one. Either switch turns **Now** on. Each move adds a column to the graph. Follow the dotted line down at each rising clock edge to see which value **Saved** copies. The graph shows the last six actions in order. Take as long as you like between moves.
+
+**Enter** advances after a win. After the fifth mission, **Replay all** starts the set again. **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
 
 **Follow the light.** Select a lamp in **Mini datasheet**. The **+** and **−** signs sit next to its real board labels. Current enters the lit LED on the **+** side (anode) and leaves on the **−** side (cathode). Press **R** to put the resistor on the other side. Watch the current reading, then press **Space** to open the switch. What changed?
 

@@ -165,3 +165,54 @@ def hover(c, y, age):
     lift = 0 if c.reduced_motion else round(4 * sin(age * 6))
     guide = pg.transform.scale(_sprite("oops", frame, "right"), (55, 52))
     c.screen.blit(guide, guide.get_rect(center=(329, y + lift)))
+
+
+def pulse_clues(board, phase):
+    """Keep each clue anchored to the signal the learner can see right now."""
+    if phase == "catch":
+        if board.q:
+            return "cheer", "switch", (
+                "Caught it! Saved went high. Can Now fall back to 0 while Saved stays at 1?",
+                "A pulse goes up and back down. How could you finish this one?",
+                "Either switch can keep Now high. Only a clock edge can change Saved.",
+            )
+        if board.live:
+            return "think", "tick", (
+                "Now is high. What would Saved see if the clock rose here?",
+                "Each Tick makes one clock pulse. Find its rising side on the middle line.",
+                "Follow the dotted line down from Now to Saved. That's when the copy happens.",
+            )
+        return "hello", "switch", (
+            "A pulse goes up to 1 and back to 0. Try either switch. Each move adds a column.",
+            "Read left to right. The top line is Now. The bottom line shows what Saved remembers.",
+            "To catch a pulse, the clock needs to rise while Now is high. Take your time!",
+        )
+    if phase == "clear":
+        if board.live:
+            return "think", "switch", (
+                "The clock caught a 1. Let's get Saved back to 0 before the next try.",
+                "A or B can keep Now high. Look at the switches that are still on.",
+                "What should the top line read when the clock rises to clear Saved?",
+            )
+        return "cheer", "tick", (
+            "Now is 0 but Saved still holds 1. What would the next Tick save?",
+            "Find the top line's 0. The bottom line waits for the clock to rise.",
+            "To clear Saved, let the clock read a 0. Then we'll try a different pulse.",
+        )
+    if phase == "pulse":
+        return "hello", "switch", (
+            "Now try to miss a pulse. Can the top line go up and down between two ticks?",
+            "Start a new pulse with either switch. Watch the top line.",
+            "You're in charge of the clock. You can make several moves before the next Tick.",
+        )
+    if board.live:
+        return "think", "switch", (
+            "Now is high again. How can you end the pulse before the clock sees it?",
+            "Watch the top line. Is there still a switch keeping it at 1?",
+            "Changing Now leaves Saved alone. What should Now read at the next Tick?",
+        )
+    return "think", "tick", (
+        "The pulse ended. Predict what Saved will show when the clock rises. Then test it!",
+        "Look at the top line now. Does the clock remember what happened earlier?",
+        "The clock reads one instant. Compare Now and Saved before and after Tick.",
+    )
