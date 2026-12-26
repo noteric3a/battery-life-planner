@@ -3,6 +3,7 @@
 import json
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 import pygame as pg
 
@@ -56,7 +57,7 @@ from battery_quest.island.island_guide import Example, draw_datasheet, draw_less
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, MOORING_REPAIR, REPAIRS
-from battery_quest.island.island_levels import BOOT_CAMP, extra_gate, with_gates
+from battery_quest.island.island_levels import BOOT_CAMP, Module, extra_gate, with_gates
 from battery_quest.island.island_map import MapView, map_clip, map_target, trail_keys
 from battery_quest.island.island_monitor import draw_flight, flight_link, relay_cells
 from battery_quest.island.island_meter import (
@@ -159,6 +160,13 @@ def progress(path):
     return result
 
 
+class LogicCheck(NamedTuple):
+    summary: str
+    advice: str
+    gate: Module | None = None
+    tied_high: bool = False
+
+
 class Campaign(BoardEditor):
     """Coordinate progression, circuit editing, guide visits and victory screens."""
 
@@ -197,6 +205,8 @@ class Campaign(BoardEditor):
         self.sandbox = None
         self.sandbox_entry = sandbox_entry
         self.sandbox_return = None
+        self._logic_check = None
+        self.enable_clue = None
         if sandbox_entry and self.path.with_name("sandbox.json").is_file():
             self.prepare_logic_board()
         self.show_map()
@@ -637,6 +647,7 @@ class Campaign(BoardEditor):
         self.blocked_tick_at = None
         self.edit_tick_at = None
         self.checked_hole = None
+        self._logic_check = None
         self.pier_checked = False
         self.launch_repair_target = None
         super().reset_tools(keep_inspection=keep_inspection)
@@ -944,6 +955,7 @@ class Campaign(BoardEditor):
             self.experiments[self.experiment] = self.stage, self.measured, self.probe_index
         self.pins = pin_holes(self.level, self.slots)
         self.circuit = self.evaluate_wiring(self.wires)
+        self.enable_clue = self.enable_diagnosis()
         self.bridge_bypass = self.number == 24 and joined_taps(self.circuit)
         self.branch_picture = branch_picture(self.number, self.circuit)
         self.first_path = first_path(self.number, self.circuit)
@@ -1369,6 +1381,26 @@ class Campaign(BoardEditor):
             self.show_hint(board.address(target), lines, target=target)
             self.hint_visit.illustration = practice
 
+    def enable_diagnosis(self):
+        """Cache the wiring fault, independent of the switch position on display."""
+        if not self.level.table or not self.circuit.fault_hole:
+            return
+        practice = enable_at(self, self.circuit.fault_hole)
+        if practice:
+            pin = practice.gate.enable
+            tied_high = self.circuit.signal_source(self.circuit.nodes[pin]) == "+"
+            if tied_high:
+                advice = f"Separate {pin} from red + before reconnecting."
+            else:
+                advice = f"Follow the marked {pin} connection to see what EN receives."
+            return LogicCheck(practice.check_summary, advice, practice.gate, tied_high)
+
+    @property
+    def logic_check(self):
+        """Reuse the last diagnosis while its marker is active."""
+        if self.mode == "play" and self.alert and self.indication and self.checked_hole:
+            return self._logic_check
+
     def show_hint(self, title, lines, *, target=None, paid=False):
         """Stop panning and let the guide speak over the current board."""
         self.view.release()
@@ -1623,7 +1655,10 @@ class Campaign(BoardEditor):
     def mark_jumper(self, wire, h):
         """Mention saved readings only when lifting this lead restores that exact circuit."""
         if not self.pier_fix or wire != self.pier_fix.wire:
-            return super().mark_jumper(wire, h)
+            super().mark_jumper(wire, h)
+            if self.logic_check:
+                self.describe_logic_marker(h)
+            return
         if self.pier_fix.split:
             advice = "Each buoy needs one resistor. Choose Move, then Find to locate the rail."
         elif self.pier_fix.insert:
@@ -1654,6 +1689,24 @@ class Campaign(BoardEditor):
         self.pier_checked = bool(self.level.networks and self.alert and self.indication)
         if self.level.table and self.indication and not self.marked_case:
             self.checked_hole = self.circuit.fault_hole
+        target = checked_contact(self)
+        if target and self.enable_clue and target == self.circuit.fault_hole and not self.marked_case:
+            self._logic_check = self.enable_clue
+            self.message = self.enable_clue.summary
+            if self.enable_clue.tied_high:
+                self.message += " " + self.enable_clue.advice
+            self.describe_logic_marker(target)
+        elif target and (practice := capture_at(self, target)):
+            held = f"{practice.q} still holds {practice.saved}."
+            advice = f"{held} Follow the marked {practice.d} connection."
+            self.message = f"{practice.check_summary} {held}"
+            self._logic_check = LogicCheck(practice.check_summary, advice)
+            self.describe_logic_marker(target)
+
+    def describe_logic_marker(self, target):
+        """Keep the active marker and use the same clue when following the other end."""
+        point, at, _ = self.indication
+        self.indication = (point, at, f"{board.address(target)}   •   {self._logic_check.advice}")
 
     @property
     def reviewed_hole(self):
@@ -2754,6 +2807,8 @@ class Campaign(BoardEditor):
             color = FOAM
             if self.circuit.short:
                 text, color = "Short detected. Use Check circuit.", RED
+            elif clue := self.logic_check:
+                text, color = clue.summary, GOLD
             elif self.wire_marker and self.rail_move:
                 end, target = self.rail_move
                 text, color = f"Move {board.address(end)} to {rail_name(target)}.", GOLD
@@ -2779,6 +2834,9 @@ class Campaign(BoardEditor):
                 pin, source = self.circuit.enable_fault
                 state = "on" if row.levels.get(pin) == 0 else "off"
                 text, color = f"NOT is {state}. {source} controls {pin} (EN).", GOLD
+            elif self.enable_clue:
+                clue = self.enable_clue
+                text, color = (clue.advice if clue.tied_high else clue.summary), GOLD
             elif disabled := next((m.enable for m in self.circuit.blocks
                                    if m.enable and row.levels.get(m.enable) != 0), None):
                 source = self.circuit.signal_source(self.circuit.nodes[disabled])

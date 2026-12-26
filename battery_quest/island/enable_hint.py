@@ -67,6 +67,13 @@ class EnablePractice:
         )
 
     @property
+    def check_summary(self):
+        pin = f"{self.gate.enable} (EN)"
+        if self.en is None:
+            return f"No signal at {pin}. Output unknown."
+        return f"NOT disabled in a test. {pin} goes high."
+
+    @property
     def output(self):
         return 1 - self.data if self.en == 0 else None
 

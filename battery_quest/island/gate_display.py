@@ -634,6 +634,8 @@ def inverter_status(g, module, supply):
 def inverter_view(g, module, focus=None):
     """Show only the four live terminals. The green lamp tracks EN separately from OUT."""
     c = g.c
+    clue = getattr(g, "enable_clue", None)
+    checked = clue and clue.gate == module
     values, supply = gate_values(g, module)
     enabled = all(supply)
     source = g.circuit.signal_source(g.circuit.nodes[module.enable])
@@ -669,6 +671,8 @@ def inverter_view(g, module, focus=None):
             state = "High (1)"
         elif not i and g.circuit.wrong_feed(pin, "+"):
             state = "Wrong feed"
+        elif i and checked and not supply[i]:
+            state = "No signal"
         elif not supply[i]:
             state = f"Wire to {goal}"
         else:
@@ -680,6 +684,8 @@ def inverter_view(g, module, focus=None):
         note = g.circuit.supply_step(module.power, "+")
     elif idle_enable:
         note = g.circuit.supply_step(idle_enable[1], "+")
+    elif checked:
+        note = clue.advice if source == "+" else clue.summary
     elif control and module.enable not in g.live.levels:
         pin = g.circuit.floating_input
         note = f"{control} has no signal. " + (f"Check {pin} first." if pin else "Check the wiring before EN.")
