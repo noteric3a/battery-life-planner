@@ -1,10 +1,11 @@
-"""Try a clock edge on one isolated copy of a marked D flip-flop."""
+"""Try a clock edge on an isolated copy of the marked memory circuit."""
 
 from typing import NamedTuple
 
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import capture_pair
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
@@ -30,10 +31,15 @@ def capture_at(game, target):
     missing = undriven_clock_inputs(game.level.outputs, game.live)
     if d not in missing:
         return
-    for part in circuit.parts:
-        if part.label == "D flip-flop" and part.pins[0] == d and part.pins[1] in game.bits:
-            q = part.pins[1]
-            return CapturePractice(d, q, game.bits[q], len(missing) > 1)
+    chips = {part.pins[0]: part.pins[1] for part in circuit.parts
+             if part.label == "D flip-flop" and part.pins[1] in game.bits}
+    if d not in chips:
+        return
+    peer = None
+    if set(chips) == {"D1", "D0"}:
+        other = "D0" if d == "D1" else "D1"
+        peer = PracticeBit(other, chips[other], game.live.levels.get(other), game.bits[chips[other]])
+    return CapturePractice(d, chips[d], game.bits[chips[d]], peer)
 
 
 def tick_pressed(event):
@@ -49,47 +55,74 @@ class Step(NamedTuple):
     saved: int
 
 
-class CapturePractice:
-    """Only a successful practice Tick copies D. No reference to the live game is kept."""
+class PracticeBit:
+    """Hold only the input and saved values at the time the guide opened."""
 
-    def __init__(self, d, q, saved, multiple):
+    def __init__(self, d, q, data, saved):
         self.d, self.q = d, q
-        self.data, self.saved = None, saved
-        self.history = [Step("Start", None, saved)]
+        self.data, self.saved = data, saved
+        self.history = [Step("Start", data, saved)]
         self.previous = None
+
+    def record(self, action):
+        if action == "Tick":
+            self.saved = self.data
+        self.history.append(Step(action, self.data, self.saved))
+        if len(self.history) > STEPS:
+            self.previous = self.history.pop(0)
+
+
+class CapturePractice(PracticeBit):
+    """The marked bit and its optional neighbor share a single practice clock."""
+
+    def __init__(self, d, q, saved, peer):
+        super().__init__(d, q, None, saved)
+        self.peer = peer
         self.changed = None
-        self.lines = (
+        self.lines = capture_pair.prompts(self) if peer else (
             f"{d} is a memory input. It has no signal. {q} still holds {saved} from before.",
             f"Try Set {1 - saved}, then Tick. Can you change {d} while {q} stays the same?",
-            ("Both memory inputs need a signal before Tick. Where does the marked path stop?" if multiple
-             else f"Your board still holds {saved} at {q}. Follow the strip at {d}. Where does its signal stop?"),
+            f"Your board still holds {saved} at {q}. Follow the strip at {d}. Where does its signal stop?",
         )
 
     @property
+    def cells(self):
+        if not self.peer:
+            return (self,)
+        return (self, self.peer) if self.d == "D1" else (self.peer, self)
+
+    @property
     def check_summary(self):
+        if self.peer and self.peer.data is None:
+            return "No signal at D1 and D0. Tick paused."
         return f"No signal at {self.d}. Tick paused."
 
     def event(self, c, page, event):
         if page != 1:
             return False
-        index = choose(event, CHOICES, SOCKETS)
+        index = choose(event, capture_pair.BUTTONS) if self.peer else choose(event, CHOICES, SOCKETS)
         if index is not None:
-            self.data = (None, 0, 1)[index]
-            action, button = ACTIONS[index], CHOICES[index]
+            row, option = divmod(index, 3)
+            cell = self.cells[row]
+            cell.data = (None, 0, 1)[option]
+            button = (capture_pair.BUTTONS if self.peer else CHOICES)[index]
+            action = ACTIONS[option]
+            if self.peer:
+                action = f"{cell.d} open" if cell.data is None else f"{cell.d} = {cell.data}"
         elif tick_pressed(event):
-            action, button = "Paused", TICK
-            if self.data is not None:
-                self.saved, action = self.data, "Tick"
+            action = "Paused" if any(cell.data is None for cell in self.cells) else "Tick"
+            button = TICK
         else:
             return False
-        self.history.append(Step(action, self.data, self.saved))
-        if len(self.history) > STEPS:
-            self.previous = self.history.pop(0)
+        for cell in self.cells:
+            cell.record(action)
         self.changed = c.animation_time
         c.press(button.center)
         return True
 
     def reply(self):
+        if self.peer:
+            return capture_pair.reply(self.cells)
         action = self.history[-1].action
         if action == "Paused":
             return Reaction(f"Tick paused. The game needs a 0 or 1 at {self.d}. {self.q} still holds {self.saved}.", "!")
@@ -109,6 +142,9 @@ class CapturePractice:
         elapsed = None if c.reduced_motion or self.changed is None else c.animation_time - self.changed
         c.box((97, 72, 1086, 488), DEEP, MINT)
         c.box((105, 80, 1070, 472), SEA, EDGE)
+        if self.peer:
+            capture_pair.draw(c, self.cells, TICK, elapsed)
+            return True
         c.text("Hold a bit", 142, 107, 22, SUN, True)
         c.text("One practice chip   •   Your board stays paused", 630, 104, 21, WHITE)
         self.chip(c, elapsed)

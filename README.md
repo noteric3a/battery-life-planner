@@ -474,7 +474,9 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 **Trace a mismatch.** Hover over a row or use Up and Down. Click or press Enter to try the buttons together. For a wrong signal, follow the orange ring and the outline along the connected wires. If your current row passes but another fails, choose **Try tested inputs** after checking the circuit to reproduce it.
 
-**Try a missing memory input.** If **Check circuit** marks an open D0 or D1, choose **Explain [H]** and **Next**. Your practice chip starts with the bit stored at the matching Q pin. Try **1** for Open, **2** for 0 or **3** for 1. Press **T** to copy the input into memory, then change the input again. What does Q hold? The chart follows your last six moves. A green arrow shows when the chip copied a bit. With the input open, the game pauses the clock. Your actual board stays as you left it.
+**Try a missing memory input.** If **Check circuit** marks an open D0 or D1, choose **Explain [H]** and **Next**. In the practice copy, D shows the input and Q shows the saved bit. Click **Open**, **0** or **1**. Press **T** to copy the input into memory, then change the input again. What does Q hold? The chart shows your last six moves. A green arrow marks a copy. Your board stays as you left it.
+
+**One clock, two bits.** On a two-bit board, the practice copy starts with both current inputs and both saved bits. Press **1–3** to try Open, 0 or 1 at D1 and **4–6** for D0. Leave one input open and press **T**. The game waits for both inputs. Now give each input a bit and try again. Which saved bits changed?
 
 **Check stored bits.** On clocked boards, tracing a failed row leaves your inputs and memory alone. **Live** marks the current state. **Next** shows where your wiring will take you when you press **Tick**. Use the controls above the table or their number keys to flip the live switches. Press **T** to tick the live board, even when you're looking at a different row.
 
