@@ -151,11 +151,7 @@ class CountingGuide:
 def cargo_guide(c, demo, *, large=False):
     """Keep the same reaction through zoom. The drawing owns no hit targets."""
     checked = demo.practicing and demo.checked
-    x, floor, height = (559, 776, 54) if large else (313, 369, 138)
     phase = demo.page if not checked else demo.total + demo.answer
-    motion = c.menu.motion(c, (demo, "elephant"), phase)
-    age = c.animation_time - motion.start
-    active = motion.origin != motion.target and not c.reduced_motion
     if checked:
         if demo.solved:
             caption, mark = "Ready for gates!", "bulb"
@@ -165,17 +161,28 @@ def cargo_guide(c, demo, *, large=False):
         caption, mark = "Set your bits", None
     else:
         caption, mark = ("Start with 00", "A single crate", "A pair of crates", "A pair and one")[demo.page], None
+    _guide_pose(c, demo, phase, caption, mark, large, point=demo.page == 2)
+    if not large:
+        bit_key(c)
 
+
+def _guide_pose(c, demo, phase, caption, mark, large, *, point=False):
+    """Use the same gestures and reserved space throughout the crate lesson."""
+    x, floor, height = (559, 776, 54) if large else (313, 369, 138)
+    motion = c.menu.motion(c, (demo, "elephant"), phase)
+    age = c.animation_time - motion.start
+    active = motion.origin != motion.target and not c.reduced_motion
+    solved = mark == "bulb"
     lift = 0
-    if checked and not demo.solved:
+    if mark == "?":
         speaking = active and age < .87 and int(age * 8) % 2 == 0
         pose = elephant.story_sprite(elephant.POINT, True, True, speaking)
         image = pg.transform.scale(pose, (round(pose.get_width() * height / pose.get_height()), height))
-    elif checked and active and age < .56:
+    elif solved and active and age < .56:
         lift = round(height * .14 * sin(pi * age / .56))
         image = elephant.sprite(elephant.LEAP, height)
     else:
-        pose = elephant.POINT if demo.solved or demo.page == 2 else elephant.IDLE
+        pose = elephant.POINT if solved or point else elephant.IDLE
         image = elephant.sprite(pose, height)
         if not c.reduced_motion:
             lift = round(2 * sin(4 * age))
@@ -184,16 +191,71 @@ def cargo_guide(c, demo, *, large=False):
     c.screen.blit(image, image.get_rect(midbottom=(x, floor - lift)))
     if large:
         badge = pg.Rect(640, 720, 227, 50)
-        c.box(badge, SEA, MINT if demo.solved else EDGE)
-        center(c, caption, badge.center, 20, MINT if demo.solved else WHITE)
+        c.box(badge, SEA, MINT if solved else EDGE)
+        center(c, caption, badge.center, 20, MINT if solved else WHITE)
     if mark:
         icon = thought(mark)
         if large:
             icon = pg.transform.scale(icon, (34, 34))
         at = (615, 735) if large else (470, 241)
         c.screen.blit(icon, icon.get_rect(center=at))
-    if not large:
-        bit_key(c)
+
+
+def adder_guide(c, demo, *, large=False):
+    """Match each gate's rule to its real lamp, in the primer's reading order."""
+    count = sum(demo.bits.values())
+    free = demo.step == demo.last_step
+    if free:
+        caption, mark = "Try a new load", None
+    elif demo.step_matched:
+        caption, mark = "Load matched!", "bulb"
+    else:
+        goal = demo.exercises[demo.step][0].count("1")
+        caption = f"Goal  ·  {crate_count(goal)}"
+        mark = "?" if abs(count - goal) > 1 or count == 2 else None
+    _guide_pose(c, demo, 3 * demo.step + count, caption, mark, large, point=bool(count))
+    if large:
+        return
+    center(c, "When does each light turn on?", (334, 411), 20, WHITE)
+    rules = ((235, "AND", "Both buttons"), (433, "XOR", "Just one button"))
+    result = demo.result
+    for lamp, (x, gate, rule) in zip(ordered_lamps(demo.level), rules, strict=True):
+        pin = lamp.pins[0]
+        bit = result[pin]
+        motion = c.menu.motion(c, (demo, "load", pin), bit)
+        age = c.animation_time - motion.start if motion.target > motion.origin and not c.reduced_motion else None
+        frame = pixel_part(lamp, (bit, capture_frame(age)), 3)
+        c.box((x - 92, 436, 184, 139), SEA if bit else DEEP, SUN if bit else EDGE)
+        center(c, gate, (x, 459), 19, SUN if bit else FOAM, True)
+        center(c, rule, (x, 487), 19, WHITE)
+        c.screen.blit(frame, frame.get_rect(center=(x - 33, 534)))
+        center(c, f"{pin} = {bit}", (x + 45, 534), 20, SUN if bit else FOAM)
+
+
+def adder_tray(c, demo):
+    """Keep the input sum separate from the two outputs that encode it."""
+    a, b = demo.bits["A"], demo.bits["B"]
+    result = demo.result
+    c.box((571, 506, 240, 62), SEA, EDGE)
+    center(c, "A + B", (689, 522), 18, FOAM)
+    center(c, f"{a} + {b}  =  {crate_count(a + b)}", (690, 550), 21, WHITE)
+    pg.draw.line(c.screen, MINT, (819, 537), (842, 537), 4)
+    pg.draw.polygon(c.screen, MINT, ((846, 537), (835, 529), (835, 545)))
+    for x, pin, name in ((919, "L1", "Twos"), (1059, "L0", "Ones")):
+        bit = result[pin]
+        c.box((x - 65, 506, 130, 62), SEA, SUN if bit else EDGE)
+        center(c, name, (x - 17, 522), 18, SUN if bit else FOAM)
+        center(c, bit, (x + 39, 522), 19, SUN if bit else WHITE, True)
+        c.box((x - 36, 561, 72, 3), "#d18e5f")
+    # Move the load as a unit. The two crates keep their spacing even on a quick reversal.
+    tray = c.menu.motion(c, (demo, "pallet"), 919 if a and b else 1059, .48)
+    middle = round(tray.value(c.animation_time))
+    for pin, on in demo.bits.items():
+        x = middle + ((-15 if pin == "A" else 15) if a and b else 0)
+        drop = c.menu.motion(c, (demo, "drop", pin), on, .31)
+        if on:
+            y = 550 - round(6 * (1 - drop.value(c.animation_time)))
+            _loose_crate(c, x, y)
 
 
 def bit_key(c):

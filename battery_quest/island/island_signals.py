@@ -391,7 +391,6 @@ def dual_demo(c, demo, n, phase, age):
         pg.draw.circle(c.screen, TRACE[b], (second, 409), 5)
         top, bottom, other = "P", "X", b
         upper, lower = "P = A AND B", "X = A XOR B"
-        center(c, f"Binary {high}{low}    ·    {high} × 2 + {low} × 1 = {a + b}", (848, 525), 17, WHITE)
     else:
         other = 1 - b if demo.powered else None
         send(b, .12, .5, (736, 435), (736, 400), (second, 400), (second, 375))
