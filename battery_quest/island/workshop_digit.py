@@ -92,6 +92,11 @@ class Digit:
         self.edited = index
         self.action = "bar"
 
+    def toggle_painted(self, row, toggle):
+        """A bar click belongs to the row whose bars were drawn."""
+        if row == self.preview:
+            toggle()
+
     def load(self):
         updated = tuple(self.draft)
         self.checks = {row: result for row, result in self.checks.items() if updated[row] == self.active[row]}
@@ -196,7 +201,8 @@ class Digit:
                 center(c, index + 1, (rect.centerx, rect.centery + 10), 17, color, True)
             else:
                 center(c, f"{bar.upper()} {index + 1}", rect.center, 17, color, True)
-            c.targets.append((rect, bind(partial(self.toggle, index))))
+            toggle = bind(partial(self.toggle, index))
+            c.targets.append((rect, partial(self.toggle_painted, self.preview, toggle)))
         center(c, "Tap a bar", (598, 367), 24, WHITE, True)
         center(c, "1–7 or A–G", (598, 400), 20, FOAM)
 
