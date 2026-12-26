@@ -131,6 +131,27 @@ class ShortWalk(BoardWindowFixture):
             self.assertEqual(before, self.state())
             self.key(pg.K_TAB)
 
+    def test_guide_keeps_the_highlighted_holes_clear_by_the_upper_rail(self):
+        self.begin(1)
+        g = self.g
+        g.slots = [(0, 7, 6) if m.led else (0, 22, 4) for m in g.level.modules]
+        self.assertTrue(valid_slots(g.level, g.slots, 1))
+        g.update()
+        self.frame()
+        self.link(g.pins["R2"], g.pins["A"])
+        self.link(g.pins["R1"], hole(0, 21, -2))
+        self.link(hole(0, 9, -1), hole(0, 20, 0))
+        self.key(pg.K_RETURN)
+        visit, _ = self.explain()
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.assertEqual(visit.page, 2)
+        rings = visit.illustration.rings
+        self.assertTrue(rings)
+        self.assertTrue(all(ring in visit.pointing_area.traces for ring in rings))
+        if visit.pin_badge:
+            self.assertEqual(visit.pin_badge[0].collidelist(rings), -1)
+
     def test_two_flip_flops_can_share_a_strip_without_a_jumper(self):
         self.begin(49)
         g = self.g

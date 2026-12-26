@@ -70,6 +70,7 @@ class ShortPractice:
         # Remember the frozen camera so the window can project these holes
         # into either the Wide or Docked layout.
         self.neighbors = []
+        self.rings = []
         for _, _, col, row in board.CONTACTS:
             h = hole(game.page, col, row)
             if h != target and strip(h) == group and game.view.crop.collidepoint(board.point(h)):
@@ -110,22 +111,26 @@ class ShortPractice:
         ease = progress * progress * (3 - 2 * progress)
         return tuple(round(a + (b - a) * ease) for a, b in zip(self.origin, dest, strict=True))
 
-    def highlight_strip(self, c, page, clearance):
-        """Ring only exposed holes of the actual strip on the frozen, possibly zoomed board."""
-        if page != 2:
-            return
+    def reserve_strip(self, clearance):
+        """Keep the guide clear of exposed holes on the actual, possibly zoomed strip."""
         bounds = clearance.bounds
         radius = max(6, round(clearance.radius * .64))
+        self.rings.clear()
         for x, y in self.neighbors:
             pos = (bounds.x + round((x - board.BOARD.x) * bounds.w / board.BOARD.w),
                    bounds.y + round((y - board.BOARD.y) * bounds.h / board.BOARD.h))
             area = pg.Rect(pos, (1, 1)).inflate(2 * radius + 4, 2 * radius + 4)
             if (bounds.contains(area) and area.collidelist(clearance.occupied) < 0
                     and area.collidelist(clearance.traces) < 0):
-                pg.draw.circle(c.screen, DEEP, pos, radius + 2, 5)
-                pg.draw.circle(c.screen, MINT, pos, radius, 3)
+                self.rings.append(area)
+        return clearance._replace(traces=clearance.traces + tuple(self.rings))
 
     def draw(self, c, page, age):
+        if page == 2:
+            for ring in self.rings:
+                radius = ring.w // 2
+                pg.draw.circle(c.screen, DEEP, ring.center, radius, 5)
+                pg.draw.circle(c.screen, MINT, ring.center, radius - 2, 3)
         if page != 1:
             self.changed = None
             return False

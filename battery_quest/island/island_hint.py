@@ -82,9 +82,16 @@ class HintVisit:
         return WIDE_BUBBLE.top - 8 if self.wide else GUIDE_SLOT.top
 
     @cached_property
+    def pointing_area(self):
+        """Reserve the exposed strip before choosing a pose or a portrait on this frozen board."""
+        area = self.focus[1]
+        reserve = getattr(self.illustration, "reserve_strip", None)
+        return reserve(area) if reserve else area
+
+    @cached_property
     def pin_badge(self):
         """Find headroom on the frozen board when both side poses are blocked."""
-        (x, y), area = self.focus
+        (x, y), area = self.focus[0], self.pointing_area
         sizes = ((92, 78), (70, 62))
         for distance, size, side in product((24, 36, 48, 60), sizes, (-1, 1)):
             width, height = size
@@ -273,7 +280,7 @@ class HintVisit:
         if self.focus:
             # The old toolbars can contain an exact repair or a paid hint. Keep the circuit itself in view.
             c.screen.fill(DEEP)
-            bounds = self.focus[1].bounds
+            bounds = self.pointing_area.bounds
             c.screen.blit(self.board, bounds, bounds)
         else:
             c.screen.blit(self.board, (0, 0))
@@ -298,9 +305,7 @@ class HintVisit:
         else:
             c.screen.blit(self.floor, (0, self.floor_top))
         if self.focus and not walking and not practice_page:
-            pos, clearance = self.focus
-            if highlight := getattr(self.illustration, "highlight_strip", None):
-                highlight(c, self.page, clearance)
+            pos, clearance = self.focus[0], self.pointing_area
             gesture = {six_seven.NAME: six_seven.point_at, dancer.NAME: dancer.point_at,
                        elephant.NAME: elephant.point_at}.get(self.guide)
             if point_out(c, pos, self.age, (-1, -1), gesture=gesture, clearance=clearance, linger=True):
