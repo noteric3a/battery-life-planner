@@ -175,7 +175,9 @@ class Digit:
                 note = f"{self.copy_receipt()}. Q stayed at {self.q:02b}. The sign reads its new bars."
             else:
                 note = f"{self.copy_receipt()}. Q still selects {self.q:02b}, so the sign stayed the same."
-            return "think", (
+            if self.done:
+                note = f"Badge kept! {note}"
+            return ("cheer" if self.done else "think"), (
                 note,
                 "Only changed rows need another check. Tick advances Q and checks the row it selects.",
                 "The counter wraps from 3 back to 0. You can test the rows in that order.",
