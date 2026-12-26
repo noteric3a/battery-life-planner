@@ -9,10 +9,11 @@ from battery_quest.common.console import GOLD, INK, TILE, WHITE
 from battery_quest.island.island_art import EDGE, SEA, SUN, center, star
 
 
-CENTERS = (40, 114, 188, 262, 336)
-STOPS = tuple(pg.Rect(76 + x * 3 - 104, 501, 208, 56) for x in CENTERS)
-HOUSES = tuple(pg.Rect(rect.centerx - 105, top, 210, 454 - top)
-               for rect, top in zip(STOPS, (247, 240, 223, 234, 203), strict=True))
+CENTERS = (35, 99, 164, 235, 292, 348)
+CLOCK_STOP, GROVE_STOP = 4, 5
+STOPS = tuple(pg.Rect(76 + x * 3 - 82, 501, 164, 56) for x in CENTERS)
+HOUSES = tuple(pg.Rect(rect.x, top, rect.w, 459 - top)
+               for rect, top in zip(STOPS, (247, 240, 223, 234, 203, 213), strict=True))
 NIGHT, SHADOW, CREAM = "#161e3d", "#2a3657", "#fff2bc"
 TEAL, LIME, AMBER = "#168594", "#9df5c6", "#faa456"
 
@@ -20,9 +21,9 @@ TEAL, LIME, AMBER = "#168594", "#9df5c6", "#faa456"
 def guide(focus, complete):
     if complete:
         return "cheer", (
-            "All five badges! The yard is running. Visit a station and press Reset to try another way.",
+            "All six badges! Visit any station and press Reset to try another way.",
             "Can your ferry visit the same four stops in a different order?",
-            "Can the clock tower make the same loop in the other direction?",
+            "Can you test the firefly switch pairs in a different order?",
         )
     return "hello", (
         ("Two lights trade places on the same clock tick. Can you predict what they will show?",
@@ -40,13 +41,16 @@ def guide(focus, complete):
         ("Make the clock tower count 0 through 3 and repeat. Try going up or down.",
          "T at 0 holds its bit. T at 1 flips it when you Tick.",
          "Both T flip-flops use the old bits on the same Tick. Both results are saved together."),
+        ("Set J and K, then Tick. Test each switch pair with the firefly starting off and starting on.",
+         "J and K choose a rule. The firefly's saved light changes only when you Tick.",
+         "Compare both starts for one pair. Does the light hold, flip, or end up the same either way?"),
     )[focus]
 
 
 def badges(c, completed, current, age):
     for i, earned in enumerate(completed):
-        x = 593 + i * 46
-        c.box((x - 20, 48, 40, 38), SEA, SUN if i == current else EDGE)
+        x = 588 + i * 42
+        c.box((x - 19, 48, 38, 38), SEA, SUN if i == current else EDGE)
         if earned:
             star(c.screen, x, 66, 15, 1)
             if i == current and age is not None and 0 <= age < .65:
@@ -202,6 +206,65 @@ def _clock(s, x, focus, age):
     s.fill(CREAM, (x, y, 1, 1))
 
 
+def _grove(s, x):
+    """An amber-lit observatory set into a stand of firs."""
+    _tree(s, x - 26, 81, 37)
+    _tree(s, x + 22, 81, 42)
+    _tree(s, x + 28, 81, 25)
+    s.fill(NIGHT, (x - 24, 71, 49, 10))
+    s.fill("#896046", (x - 22, 73, 45, 5))
+    s.fill("#dab272", (x - 22, 73, 45, 1))
+    for dx in (-17, 14):
+        s.fill("#5a4439", (x + dx, 76, 4, 5))
+    s.fill(NIGHT, (x - 22, 51, 45, 23))
+    s.fill("#366951", (x - 20, 53, 41, 19))
+    s.fill("#184f45", (x - 20, 64, 41, 7))
+    for dx in (-16, 9):
+        s.fill(NIGHT, (x + dx - 1, 56, 10, 12))
+        s.fill(AMBER, (x + dx, 57, 8, 10))
+        s.fill(CREAM, (x + dx + 1, 57, 6, 4))
+        s.fill("#835645", (x + dx + 3, 57, 1, 10))
+    s.fill(NIGHT, (x - 6, 57, 12, 17))
+    s.fill("#8bb7a4", (x - 4, 59, 8, 13))
+    s.fill("#2a665a", (x - 3, 60, 6, 12))
+    s.fill(CREAM, (x + 1, 65, 2, 1))
+    for y, half in ((35, 7), (38, 13), (42, 17), (46, 20)):
+        s.fill(NIGHT, (x - half - 2, y, 2 * half + 5, 8))
+        s.fill("#337d6c", (x - half, y + 2, 2 * half + 1, 6))
+        s.fill("#8fca9d", (x - half + 1, y + 2, half + 1, 1))
+    pg.draw.line(s, "#174f4b", (x + 4, 38), (x + 10, 51), 2)
+    pg.draw.line(s, LIME, (x - 5, 38), (x - 10, 50), 2)
+    s.fill(NIGHT, (x - 24, 51, 49, 5))
+    s.fill("#c78655", (x - 21, 51, 43, 2))
+    pg.draw.line(s, NIGHT, (x + 5, 37), (x + 16, 25), 7)
+    pg.draw.line(s, "#d79b60", (x + 5, 35), (x + 15, 25), 4)
+    pg.draw.line(s, NIGHT, (x + 13, 22), (x + 20, 28), 4)
+    pg.draw.line(s, LIME, (x + 15, 22), (x + 20, 26), 2)
+    for dx, y in ((-30, 73), (-25, 78), (20, 76), (25, 71)):
+        s.fill("#b5cc77", (x + dx, y, 4, 1))
+
+
+def _firefly(s, x, age):
+    """Let the bright lantern and wings read separately at small sizes."""
+    t = 0 if age is None else max(0, age) * 4
+    fx = x - 12 + round(7 * sin(t))
+    fy = 26 + round(4 * sin(t * 1.7))
+    glow = 5 + round((1 + sin(t * 2)) / 2)
+    pg.draw.circle(s, "#b58b69", (fx, fy + 1), glow)
+    pg.draw.circle(s, "#ebae61", (fx, fy + 2), 4)
+    s.fill(NIGHT, (fx - 3, fy - 1, 7, 6))
+    s.fill(GOLD, (fx - 2, fy + 1, 5, 3))
+    s.fill(CREAM, (fx - 1, fy + 1, 3, 2))
+    lift = 1 + round((1 + sin(t * 6)) / 2)
+    s.fill(NIGHT, (fx - 6, fy - lift - 2, 5, 4))
+    s.fill(NIGHT, (fx + 2, fy - lift - 2, 5, 4))
+    s.fill("#bce9bf", (fx - 5, fy - lift - 1, 4, 2))
+    s.fill("#bce9bf", (fx + 2, fy - lift - 1, 4, 2))
+    for i, (dx, dy) in enumerate(((-28, 39), (-22, 44), (23, 34), (28, 45))):
+        spark = sin(t * 2 + i * 1.5)
+        s.fill(GOLD if spark > .2 else "#c28e69", (x + dx, dy, 2, 2))
+
+
 @cache
 def _coast():
     s = pg.Surface((376, 136))
@@ -224,11 +287,12 @@ def _coast():
         s.fill("#73c3c3" if abs(x - 248) > 17 else SUN, (x, y, i % 9 + 3, 1))
     for x in (0, 11, 22, 97, 109, 120, 143, 153, 217, 226, 263, 276, 347, 359, 374):
         _tree(s, x, 81, 15 + x * 7 % 24)
-    for index, x in enumerate(CENTERS[:-1]):
+    for index, x in enumerate(CENTERS[:CLOCK_STOP]):
         facade = pg.Surface((96, 83), pg.SRCALPHA)
         _house(facade, 48, index)
-        s.blit(pg.transform.scale(facade, (68, 83)), (x - 34, 0))
-    _tower(s, CENTERS[-1])
+        s.blit(pg.transform.scale(facade, (58, 83)), (x - 29, 0))
+    _tower(s, CENTERS[CLOCK_STOP])
+    _grove(s, CENTERS[GROVE_STOP])
     s.fill(NIGHT, (0, 81, 376, 55))
     s.fill("#e3af71", (0, 81, 376, 2))
     s.fill("#a8664c", (0, 83, 376, 9))
@@ -272,16 +336,20 @@ def draw(c, stations, completed, focus, visit):
     scene = _coast().copy()
     now = 0 if c.reduced_motion else c.animation_time
     position = round(c.menu.motion(c, "yard train", CENTERS[focus], .52).value(c.animation_time))
-    tower_focused = focus == len(CENTERS) - 1
+    tower_focused = focus == CLOCK_STOP
     dial = c.menu.motion(c, "yard clock", int(tower_focused))
     clock_age = now - dial.start if tower_focused and not c.reduced_motion else None
-    _clock(scene, CENTERS[-1], tower_focused, clock_age)
+    _clock(scene, CENTERS[CLOCK_STOP], tower_focused, clock_age)
+    grove_focused = focus == GROVE_STOP
+    fly = c.menu.motion(c, "yard firefly", int(grove_focused))
+    fly_age = now - fly.start if grove_focused and not c.reduced_motion else None
+    _firefly(scene, CENTERS[GROVE_STOP], fly_age)
     for i, x in enumerate(CENTERS):
         if i == focus:
-            y = (5 if i == len(CENTERS) - 1 else 17) + round(sin(now * 5))
+            y = (5 if i in (CLOCK_STOP, GROVE_STOP) else 17) + round(sin(now * 5))
             for offset, color in ((2, NIGHT), (0, SUN)):
                 pg.draw.polygon(scene, color, [(x - 7, y + offset), (x + 7, y + offset), (x, y + 7 + offset)])
-        for dx in (-34, 34):
+        for dx in (-27, 27):
             scene.fill(NIGHT, (x + dx, 69, 2, 13))
             scene.fill(NIGHT, (x + dx - 2, 64, 6, 7))
             scene.fill(LIME if completed[i] else AMBER, (x + dx - 1, 65, 4, 4))
