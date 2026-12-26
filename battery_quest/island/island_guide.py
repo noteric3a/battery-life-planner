@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island import led_lab, nano_lab, series_lesson
+from battery_quest.island import led_lab, nano_lab, route_guide, series_lesson
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -605,13 +605,7 @@ class Example:
                 return ("Both gates are green. A sends 1, the boat gets 0 and the dock gets 1. Choose Next."
                         if self.bits["A"] else "The boat gets 1. The dock gets 0, the same as A. Choose Next.")
         if self.index == 14:
-            if not self.powered:
-                return "N has no signal. The upper AND and OR both need that missing bit. Press E to reconnect EN."
-            if self.next_input is None:
-                choice = "B" if self.bits["C"] else "A"
-                other = "A" if choice == "B" else "B"
-                return (f"C selects {choice}. The sign follows {choice} = {self.bits[choice]}. "
-                        f"Try changing {other} while C stays still.")
+            return route_guide.prompt(self)
         if self.index == 37 and self.next_input is None:
             return ("No votes yet. Try one bird, then any other.",
                     "One wing up. Choose any other bird to reach two votes.",
@@ -1045,6 +1039,8 @@ def guide_intro(game):
         cargo_guide(c, demo.counting)
     elif demo.counting:
         adder_guide(c, demo)
+    elif n == 14:
+        route_guide.draw(c, demo)
     else:
         game.portrait(334, 369)
         wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
@@ -1114,6 +1110,8 @@ def draw_lesson(game):
         experiment(game)
     if large and demo.counting:
         adder_guide(c, demo, large=True)
+    elif large and n == 14:
+        route_guide.draw(c, demo, large=True)
     if demo.can_skip and demo.counting is None:
         skip_button(c, game.back, nav.skip)
     elif demo.clock_exercise:
