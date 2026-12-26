@@ -10,6 +10,7 @@ from battery_quest.paths import ASSETS
 
 NAME = "Ballerina Coppachina"
 IDLE, POINT, LEAP, STEP = range(4)
+MOUTH = ((20, 22), (25, 22), (27, 20), (28, 21))
 
 
 @cache
@@ -44,7 +45,28 @@ def portrait(c, x, floor, height, t, right):
         c.box((x + dx, rect.top - 3 * j - 2, 4, 3), "#afc2c9")
 
 
-def hint_pose(t, distance, walking, right, talking, height=155):
+@cache
+def story_sprite(pose, height, right, mood, voice):
+    """Ink the cup's face on the atlas grid, so the lip stays with the dance pose."""
+    face = poses()[pose].copy()
+    x, y = MOUTH[pose]
+    ink, rim = "#573126", "#edbb91"
+    if voice or mood == "alert":
+        face.fill(rim, (x - 3, y - 1, 7, 3))
+        if voice == 2:
+            pg.draw.ellipse(face, ink, (x - 2, y - 1, 5, 4))
+            face.fill("#c26651", (x - 1, y + 1, 3, 1))
+        elif voice:
+            pg.draw.line(face, ink, (x - 2, y), (x + 2, y))
+        else:
+            pg.draw.lines(face, ink, False, [(x - 2, y + 1), (x, y), (x + 2, y + 1)])
+    elif mood == "warm":
+        pg.draw.lines(face, ink, False, [(x - 3, y - 1), (x - 1, y + 1), (x + 1, y + 1), (x + 3, y - 1)])
+    image = pg.transform.scale_by(face, height / 64)
+    return image if right else pg.transform.flip(image, True, False)
+
+
+def hint_pose(t, distance, walking, right, talking, height=155, *, mood=None, voice=0):
     """Choose a step, leap or pointing pose for a guide entrance."""
     pose, lift = IDLE, 0
     if walking:
@@ -53,12 +75,13 @@ def hint_pose(t, distance, walking, right, talking, height=155):
         lift = round(height * 0.126 * sin(pi * beat) ** 2)
     elif talking:
         pose = POINT
-    return sprite(pose, height, right), lift
+    image = story_sprite(pose, height, right, mood, voice) if mood else sprite(pose, height, right)
+    return image, lift
 
 
-def entrance(c, x, t, distance, walking, right, talking):
+def entrance(c, x, t, distance, walking, right, talking, *, mood=None, voice=0):
     """Step onto the stage, leap into place, then face the dialogue bubble."""
-    image, lift = hint_pose(t, distance, walking, right, talking, 348)
+    image, lift = hint_pose(t, distance, walking, right, talking, 348, mood=mood, voice=voice)
     pg.draw.ellipse(c.screen, "#48313a", (x - 92 + lift // 2, 636, 184 - lift, 21))
     y = 300 - lift - round(3 * sin(t * 4))
     c.screen.blit(image, image.get_rect(midtop=(x, y)))
