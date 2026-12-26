@@ -163,6 +163,8 @@ After level 28, choose **Ferry to Meter Bay** on the victory screen to start mea
 
 **Read the board.** In Twin buoys, the port buoy uses A1 and K1. The starboard buoy uses A2 and K2. Hover over a lamp, its library card or its live picture to highlight both contacts and the matching ON/OFF display. **?** means an output is undefined. A red **!** flags a short circuit or an unprotected lamp. Choose **Check circuit** to locate the problem. Hover over a gate to see its input names, output and rule. Use the round contacts to wire it.
 
+**Look closer.** Once the parts are placed in a campaign level, rest the pointer on a lamp or resistor. Follow the arrows from **+** to **−** on a glowing LED. A resistor works either way around. The close-up shows socket names when there’s room beside the part. On a busy board it can use the task area above the wires. Move to a pin to return to wiring.
+
 **Watch a connection settle.** Small corners close around a new contact or a part you just placed. Two white marks travel out to the ends of a wire as it snaps in. They show which jumper changed. Choose **Check circuit** to follow the actual signal. **Reduced motion** keeps the result visible and skips the movement.
 
 **Preview a wire.** Click a pin or hole, then hover over the other end. The strip below the board shows both contacts and flags shortcuts across a switch, LED or resistor. Clicking an existing wire's two ends selects it. Choose **Cancel** or press **Esc** to drop a loose wire. **Ctrl+Z** or **Cmd+Z** cancels an unfinished wire or move first. With no preview active it undoes the last edit. Press **Ctrl+Y** to redo, or hold **Shift** with the undo shortcut.

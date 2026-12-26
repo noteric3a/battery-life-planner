@@ -1094,22 +1094,29 @@ def unknown_lamp_signal(g, lamp):
     return source not in (None, "+", "-") and source not in g.live.levels
 
 
+def lamp_reading(g, lamp):
+    """Share this LED's actual status between the toolbar and the close-up."""
+    a = lamp.pins[0]
+    reading = g.live or g.circuit
+    if g.circuit.short:
+        return "Short", RED
+    if a in reading.unprotected:
+        return "Use a resistor", RED
+    if g.is_lit(a):
+        return "Current flowing", MINT
+    if g.circuit.reversed_led is lamp:
+        return "Reversed", GOLD
+    if unknown_lamp_signal(g, lamp):
+        return "Signal ?", GOLD
+    return "Off", FOAM
+
+
 def draw_led_direction(g, lamp, width):
     """Show the part's fixed polarity, with current only on a working path."""
     c = g.c
     a, k = lamp.pins
-    reading = g.live or g.circuit
+    state, tint = lamp_reading(g, lamp)
     lit = not g.circuit.short and g.is_lit(a)
-    if g.circuit.short:
-        state, tint = "Short", RED
-    elif a in reading.unprotected:
-        state, tint = "Use a resistor", RED
-    elif lit:
-        state, tint = "Current flowing", MINT
-    elif unknown_lamp_signal(g, lamp):
-        state, tint = "Signal ?", GOLD
-    else:
-        state, tint = "Off", FOAM
 
     # Replay Tick can leave just 368 pixels for the entire diagram.
     signal = lamp_signal(g, lamp)
