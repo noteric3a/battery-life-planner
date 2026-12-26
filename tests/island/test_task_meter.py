@@ -49,6 +49,21 @@ class TaskMeterChecks(BoardWindowFixture):
                     self.key(pg.K_ESCAPE)
                     self.assertEqual((g.view.crop, g.snapshot(), g.measured, g.probe_index), saved)
 
+    def test_zoomed_case_takes_priority_over_an_idle_contact(self):
+        self.begin(5, True)
+        g, w = self.g, self.ui
+        meter = next(i for i, part in enumerate(g.level.modules) if part.label == "Meter")
+        case = board.body(g, meter)
+        g.view.change(5, case.center)
+        g.view.crop.center = (case.centerx, case.centery - 12)
+        g.view.crop.clamp_ip(board.BOARD)
+        self.frame()
+        saved = g.view.crop.copy()
+        self.assertIn("2.50 V", self.sheet())
+        face = w.project_area(g, ui.LARGE, case, margin=0)
+        self.assertFalse(w.cover.union(w.cover.move(4, 5)).colliderect(face))
+        self.assertEqual(g.view.crop, saved)
+
     def test_measured_tide_sign_and_subtracting_a_negative_rail(self):
         for n, red, black, first, second in ((22, "+", "M", "4.00 V", "-4.00 V"),
                                              (25, "Z", "+", "-10.00 V", "10.00 V")):

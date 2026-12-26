@@ -24,9 +24,8 @@ def protected(workspace, g, frame):
             continue
         pad = pg.Rect(board.point(h), (1, 1)).inflate(30, 30)
         if pad.colliderect(crop):
-            # project_area includes a margin for the entire package. A contact
-            # needs only enough extra space for the pointer's gold corners.
-            keep.append(workspace.project_area(g, frame, pad.clip(crop)).inflate(-6, -6))
+            # Leave room for the pointer's gold corners.
+            keep.append(workspace.project_area(g, frame, pad.clip(crop), margin=5))
     if workspace.landing_cursor and g.moving is not None:
         point = g.view.world(workspace.landing_cursor)
         pad = pg.Rect(point, (1, 1)).inflate(48, 48)
@@ -52,9 +51,13 @@ def position(workspace, g, frame, default, *, tray=False, instruments=False):
             projected = workspace.project_area(g, frame, area.clip(g.view.crop))
             mounted.append(projected)
             if instruments and g.level.modules[i].label in ("Meter", "Wave source"):
-                displays[g.level.modules[i].label] = projected
+                # With a tight crop the contact can be on one edge and the
+                # digits on the other. Keep the display readable first.
+                case = board.body(g, i).clip(g.view.crop)
+                face = workspace.project_area(g, frame, case, margin=0) if case else None
+                displays[g.level.modules[i].label] = face, projected
     # Don't shift Tasks for unrelated parts when both the LCD and its source are clear.
-    watch = [displays[name] for name in ("Meter", "Wave source") if name in displays]
+    watch = [r for name in ("Meter", "Wave source") for r in displays.get(name, ()) if r]
     if clear and (original.collidelist(watch) if instruments else default.collidelist(mounted)) == -1:
         return default
     pads = []

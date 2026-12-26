@@ -1634,10 +1634,11 @@ class BoardWorkspace:
         return None, ()
 
     @staticmethod
-    def project_area(g, dest, area):
+    def project_area(g, dest, area, *, margin=8):
+        """Scale a board region and reserve a border in screen pixels."""
         a = convert(g.view.screen(area.topleft), BOARD, dest)
         b = convert(g.view.screen(area.bottomright), BOARD, dest)
-        return pg.Rect(a, (b[0] - a[0], b[1] - a[1])).inflate(16, 16)
+        return pg.Rect(a, (b[0] - a[0], b[1] - a[1])).inflate(2 * margin, 2 * margin)
 
     def draw_diagram(self, c, g, dest):
         rect, rows = self.place_diagram(g, dest)
