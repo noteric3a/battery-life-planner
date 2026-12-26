@@ -321,6 +321,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Try three kinds of memory.** Select a **D flip-flop** in **Mini datasheet** and open **Clock lab [C]**. Pick a chip with the arrow keys. Change an input with **1** or **2**, then press **T** for one rising clock edge. Can you match the four lights with each chip? Watch the last five results. **R** resets just the selected chip. **Esc** leaves the lab and returns to the same practice part.
 
+**Predict the next bit.** Press **P** in Clock lab to hide the preview. Choose the inputs, then guess **0 [3]** or **1 [4]**. Press **T** and compare your guess with the bit the chip saved. The guide explains which rule applied. A guess never changes what the chip stores. Try leaving both J and K on for two ticks. What changes the second time?
+
 The clock lab uses ideal rising-edge flip-flops and built-in status lights. The lab draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.
 
 **Program a chip with Pip.** Select **FPGA practice [F]** from the story map or Clock lab. In **Signal deck**, flip **A** or **B** and watch the highlighted row. **Now** follows that row. **Tick [T]** copies Now to **Saved** on the clock’s rising edge. Can you get the two lights to disagree?

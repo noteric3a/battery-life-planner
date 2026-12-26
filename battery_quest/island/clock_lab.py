@@ -2,12 +2,13 @@
 
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import chain
 from math import pi, sin
 
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.island import island_dancer, six_seven
+from battery_quest.island import clock_prediction, island_dancer, six_seven
 from battery_quest.island.gate_display import HIGH, LOW, capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_levels import diode
@@ -38,6 +39,8 @@ class Register:
     q: int = 0
     matched: int = 0
     history: list[tuple[int, int, bool]] = field(default_factory=list)
+    guess: int | None = None
+    edge: clock_prediction.Edge | None = None
 
     @property
     def sampled(self):
@@ -53,7 +56,9 @@ class Register:
         return self.matched == len(TARGET)
 
     def tick(self):
-        self.q = self.sampled
+        self.edge = clock_prediction.Edge(self.inputs, self.q, self.sampled, self.guess)
+        self.guess = None
+        self.q = self.edge.after
         hit = not self.done and self.q == TARGET[self.matched]
         self.matched += int(hit)
         self.history.append((self.inputs, self.q, hit))
@@ -67,6 +72,8 @@ class ClockLab:
         self.chips = [Register(kind) for kind in KINDS]
         self.index = 0
         self.last_tick = None
+        self.predicting = False
+        self.prediction_painted = False
 
     @property
     def chip(self):
@@ -75,10 +82,12 @@ class ClockLab:
     def select(self, index):
         self.index = index % len(KINDS)
         self.last_tick = None
+        self.prediction_painted = False
 
     def toggle(self, index):
         if index < len(self.chip.kind):
             self.chip.inputs ^= 1 << (len(self.chip.kind) - 1 - index)
+            self.chip.guess = self.chip.edge = None
             self.last_tick = None
 
     def tick(self, game):
@@ -88,6 +97,24 @@ class ClockLab:
     def restart(self):
         self.chips[self.index] = Register(self.chip.kind)
         self.last_tick = None
+        self.prediction_painted = False
+
+    def toggle_prediction(self):
+        self.predicting = not self.predicting
+        self.prediction_painted = False
+        if not self.predicting:
+            for chip in self.chips:
+                chip.guess = None
+
+    def choose_guess(self, bit):
+        if self.predicting and self.prediction_painted:
+            self.chip.guess = bit
+
+    def prediction_controls(self):
+        yield clock_prediction.PREDICT, pg.K_p, self.toggle_prediction
+        if self.predicting and self.prediction_painted:
+            for bit, rect in enumerate(clock_prediction.GUESSES):
+                yield rect, pg.K_3 + bit, partial(self.choose_guess, bit)
 
     def controls(self, game):
         for i, tab in enumerate(TABS):
@@ -105,8 +132,8 @@ class ClockLab:
             game.c.press(FPGA.center)
             game.open_deck()
             return
-        code = {pg.K_KP1: pg.K_1, pg.K_KP2: pg.K_2}.get(code, code)
-        for rect, key, action in self.controls(game):
+        code = {pg.K_KP1: pg.K_1, pg.K_KP2: pg.K_2, pg.K_KP3: pg.K_3, pg.K_KP4: pg.K_4}.get(code, code)
+        for rect, key, action in chain(self.controls(game), self.prediction_controls()):
             if code == key:
                 game.c.press(rect.center)
                 action()
@@ -117,7 +144,9 @@ class ClockLab:
         c.board_buttons = True
         c.box((75, 34, 1130, 716), DEEP, EDGE)
         c.text("Clock lab", 111, 70, 26, SUN, True)
-        c.text("Left / Right to select a chip", 426, 75, 20, FOAM)
+        c.text("Left / Right", 370, 75, 19, FOAM)
+        c.button(clock_prediction.PREDICT, "Predict [P]   ON" if self.predicting else "Predict next Q  [P]",
+                 self.toggle_prediction, GOLD if self.predicting else TILE, INK if self.predicting else WHITE)
         c.game_button(FPGA, "FPGA practice [F]", game.open_deck, FOAM, INK, picture="play")
         age = None if c.reduced_motion or self.last_tick is None else game.time - self.last_tick
         c.box((111, 208, 1060, 278), SEA, EDGE)
@@ -144,9 +173,15 @@ class ClockLab:
             c.button(rect, name, action, MINT if rect == TICK else TILE, INK if rect == TICK else WHITE)
         c.box((426, 263, 308, 132), INK, FOAM)
         center(c, f"{chip.kind}  flip-flop", (580, 284), 18, FOAM)
-        storage_cell(c.screen, (580, 333), (460, 333), (700, 333),
-                     (chip.sampled, chip.q), capture_phase(age), large=True)
-        center(c, f"Next  {chip.sampled}", (482, 367), 17, FOAM)
+        phase = capture_phase(age)
+        if phase is not None:
+            incoming, caption = chip.edge.after, f"Sampled  {chip.edge.after}"
+        elif self.predicting:
+            incoming, caption = None, "Next Q hidden"
+        else:
+            incoming, caption = chip.sampled, f"Next  {chip.sampled}"
+        storage_cell(c.screen, (580, 333), (460, 333), (700, 333), (incoming, chip.q), phase, large=True)
+        center(c, caption, (500, 367), 17, FOAM)
         center(c, f"Stored  {chip.q}", (672, 367), 17, FOAM)
         pg.draw.line(c.screen, HIGH if chip.q else LOW, (734, 333), (806, 333), 5)
         c.box((806, 266, 128, 129), DEEP, GOLD if chip.q else EDGE)
@@ -155,14 +190,18 @@ class ClockLab:
         center(c, f"Q = {chip.q}   {'ON' if chip.q else 'OFF'}", (870, 407), 19, SUN if chip.q else WHITE)
         clock_wave(c.screen, (382, 424, 120, 27), age)
         center(c, "Clock rises", (610, 438), 20, MINT)
+        highlighted = chip.inputs
+        if self.predicting:
+            highlighted = chip.edge.inputs if chip.edge is not None and chip.guess is None else None
         for i, text in enumerate(RULES[chip.kind][1]):
             y = 266 + 36 * i
-            active = i == chip.inputs
+            active = i == highlighted
             c.box((977, y, 177, 33), MINT if active else DEEP)
             value = f"{i:0{len(chip.kind)}b}"
             center(c, f"{value}     {text}", (1065, y + 16), 18, INK if active else WHITE)
         self.pattern(c, chip, age)
         self.coach(game, chip, age)
+        self.prediction_painted = self.predicting
 
     def pattern(self, c, chip, age):
         c.box((111, 502, 1060, 85), INK, EDGE)
@@ -194,6 +233,8 @@ class ClockLab:
     def coach(self, game, chip, age):
         c = game.c
         matched = chip.history and chip.history[-1][2]
+        if self.predicting:
+            matched = chip.edge and chip.edge.guess == chip.edge.after
         celebrate = age is not None and age < .65 and matched
         height = 108
         lift = round(15 * sin(pi * age / .65)) if celebrate else 0
@@ -202,6 +243,11 @@ class ClockLab:
         else:
             image = island_dancer.sprite(island_dancer.LEAP if celebrate else island_dancer.POINT, height)
         c.screen.blit(image, image.get_rect(midbottom=(199, 726 - lift)))
+        if self.predicting:
+            c.box((297, 603, 873, 130), "#fff5d7", SUN)
+            c.text(game.guide.upper(), 319, 619, 18, SEA)
+            clock_prediction.draw(c, chip, age, self.choose_guess)
+            return
         c.box((297, 606, 873, 117), "#fff5d7", SUN)
         c.text(game.guide.upper(), 319, 621, 16, SEA, True)
         if chip.done:
