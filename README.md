@@ -233,6 +233,8 @@ With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the
 
 **Try a different choice.** In a free **Explain [H]** diagram, the guide reacts to the example you pick. Read the clue in the speech bubble, then tap another option to compare. Leave the diagram and return to see the original question. You can take as long as you like. With reduced motion on, the reply and picture appear together and stay still.
 
+**Is the rail connected?** If **Check circuit** marks an **OPEN** rail feeding a power pin, choose **Explain [H]**. On the practice board, click a numbered hole or press **1**, **2** or **3** to move the gold wire. Look for two ways to change the lower reading. A printed sign stays the same even when the connection changes. **0 V** means connected to ground here, while **OPEN** means the supply is missing.
+
 **Can a button send a bit?** If **Check circuit** marks the button power pin, choose **Explain [H]**. In the practice picture, toggle the supply with **1** and press or release the button with **2**. Try all four combinations. Which ones give a number, and which give a question mark? The button on your own board stays where you left it.
 
 **Check a lamp.** If **Check circuit** finds a reversed lamp or a path without a resistor, choose **Explain [H]**. Tap either drawing on page two or press **1** or **2**. Match the + and − signs to your lamp’s own pin names. Can you spot a shortcut around the resistor? The guide leaves the unsafe example switched off. **Next** takes you back to the marked contact without moving a wire or spending a star.

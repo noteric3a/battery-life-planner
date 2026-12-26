@@ -94,6 +94,7 @@ from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.open_hint import open_at
 from battery_quest.island.button_hint import button_at
+from battery_quest.island.rail_hint import rail_at
 from battery_quest.island.capture_hint import capture_at
 from battery_quest.island.enable_hint import disabled_gate_at, enable_at
 from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
@@ -1376,7 +1377,8 @@ class Campaign(BoardEditor):
     def explain_fault(self):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
-            practice = (lamp_at(self, target) or button_at(self, target) or open_at(self, target) or enable_at(self, target)
+            practice = (lamp_at(self, target) or rail_at(self, target) or button_at(self, target)
+                        or open_at(self, target) or enable_at(self, target)
                         or capture_at(self, target) or practice_at(self, target) or trace_at(self, target))
             lines = practice.lines if practice else lessons(self, target)
             self.show_hint(board.address(target), lines, target=target)
@@ -1704,6 +1706,10 @@ class Campaign(BoardEditor):
                 self.message = f"{rail_name(target)} has no supply. Check the enable signal."
             else:
                 self.message += " Check the enable signal."
+            self.describe_logic_marker(target)
+        elif target and (practice := rail_at(self, target)):
+            self.message = f"{practice.summary} Follow the wire from {practice.pin}."
+            self._logic_check = LogicCheck(practice.summary, f"Which strip supplies {practice.pin}?")
             self.describe_logic_marker(target)
         elif target and (practice := button_at(self, target)):
             if not practice.conflict and not self.circuit.missing_feed:
