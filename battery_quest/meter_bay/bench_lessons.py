@@ -72,26 +72,19 @@ def parallel(r1, r2, gap=""):
 
 DMM_LESSONS = {
     "V": (
-        "I’m using a digital multimeter, or DMM. Black stays in COM and red uses V Ω for volts. "
-        "The three dashes mean I still need both tips on the board.",
-        "The power icon at the top switches the circuit supply. Mint means on. "
-        "For V, I leave it on and touch one tip at each end of the part.",
-        "I read red minus black. Each bar segment is 1 V. If black is higher, the result is negative. "
-        "Try S to swap the tips here.",
+        "Digital multimeter (DMM). Black in COM, red in V Ω. Three dashes mean no reading.",
+        "For volts, leave the supply on. Touch one tip to each end of the resistor. Each bar is 1 V.",
+        "The meter reads red minus black. Red is lower here. Swap the tips [S] and watch the sign.",
     ),
     "Ω": (
-        "I switch the supply off before selecting Ω. Red stays in V Ω. My meter supplies its own test current.",
-        "I put one tip at each end. Cyan outlines show which resistors carry the test current. "
-        "Here I read 1.00 kΩ, or 1,000 Ω.",
-        "I moved black to an unused strip. OL means the path is open. Try B to put black back on B and restore the path.",
+        "Switch the supply off before choosing Ω. The meter sends its own tiny test current.",
+        "Touch one tip to each end. Follow the blue path through the resistor. 1 kΩ means 1,000 Ω.",
+        "Black is on an empty strip. OL means the path is open. Tap B to reconnect the tip.",
     ),
     "mA": (
-        "I make sure circuit power is off before selecting mA. Black stays in COM. Red uses the mA jack. "
-        "I put one tip on each side of the gap so current flows through my meter.",
-        "The circled A in the diagram is my meter. When I see GAP READY, I switch on. "
-        "Gold outlines mark the parts I’m measuring. Each full bar segment is 1 mA.",
-        "Current entering black gives a minus sign. Try P to switch off, S to swap and P to switch on. "
-        "Watch the arrow between the jacks.",
+        "Switch off before choosing mA. Black goes in COM, red in mA. Put one tip on each side of the gap.",
+        "GAP READY means I can switch on. The circled A is the meter. Each full bar is 1 mA.",
+        "Current enters black, so the display shows a minus sign. Switch off [P] before swapping tips.",
     ),
 }
 
