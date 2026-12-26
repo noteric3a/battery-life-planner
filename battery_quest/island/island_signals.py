@@ -321,7 +321,10 @@ def dual_demo(c, demo, n, phase, age):
         signal_lamp(c, demo, x, y, bit == 1, phase >= .97, pin, dim=bit is None,
                     frame=capture_frame(age) if bit else 0)
         state = "?" if bit is None else bit
-        center(c, f"{caption}  {pin} = {state}", (x, ty), 15, TRACE[bit])
+        if n == 36:
+            center(c, f"{caption}  {pin}={state}", (1068, ty), 15, TRACE[bit])
+        else:
+            center(c, f"{caption}  {pin} = {state}", (x, ty), 15, TRACE[bit])
 
     if n == 35:
         send(a, 0, .12, (709, 409), (748, 409))
@@ -375,8 +378,8 @@ def dual_demo(c, demo, n, phase, age):
     practice_chip(c, gates[bottom], left, 437, (a, other, low), (phase - .5) / .28, pins_above=True)
     center(c, upper, (left + 62, 320), 15, WHITE)
     center(c, lower, (left + 62, 487), 15, WHITE)
-    output("L1", high, 1056, 375, "Twos" if cargo else "Dock", 338)
-    output("L0", low, 1056, 437, "Ones" if cargo else "Dock", 474)
+    output("L1", high, 1056, 375, "Twos" if cargo else "Uplink", 338)
+    output("L0", low, 1056, 437, "Ones" if cargo else "Downlink", 474)
 
 
 def storm_demo(c, demo, phase, age):

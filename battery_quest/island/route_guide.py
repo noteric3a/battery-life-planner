@@ -1,4 +1,4 @@
-"""A two-input selector. C chooses a path even when it carries a zero."""
+"""A two-input selector and the shared key for both routing lessons."""
 
 from functools import partial
 from math import pi, sin
@@ -106,13 +106,16 @@ def circuit(c, demo):
 
 def draw(c, demo, *, large=False):
     """Give the guide one visual key instead of a second circuit."""
-    choice = selected(demo)
+    split = demo.index == 36
+    selector = "B" if split else "C"
+    options = ("L0", "L1") if split else ("A", "B")
+    choice = options[demo.bits[selector]]
     ages = {pin: changed(c, demo, pin) for pin in demo.bits}
     reaction = min(ages.values())
     pose = island_elephant.POINT if reaction < 1 or c.reduced_motion else island_elephant.IDLE
     if large:
         c.box((478, 724, 394, 44), SEA, EDGE)
-        center(c, f"C = {demo.bits['C']} picks {choice}", (634, 746), 19, GOLD, True)
+        center(c, f"{selector} = {demo.bits[selector]} picks {choice}", (634, 746), 19, GOLD, True)
         image = island_elephant.sprite(pose, 58)
         c.screen.blit(image, image.get_rect(midbottom=(825, 767)))
         return
@@ -122,17 +125,19 @@ def draw(c, demo, *, large=False):
     image = island_elephant.sprite(pose, 150)
     c.screen.blit(image, image.get_rect(midbottom=(334, 369 - lift)))
     if reaction < 1:
-        image = guide_reaction.thought("bulb" if demo.result["L"] else "?")
+        image = guide_reaction.thought("bulb" if any(demo.result.values()) else "?")
         c.screen.blit(image, image.get_rect(center=(445, 271 - lift)))
 
     c.box((142, 391, 385, 189), DEEP, EDGE)
-    center(c, "C picks one input", (334, 421), 18, WHITE, True)
-    for index, pin in enumerate("AB"):
-        y = 476 + 58 * index
+    title = "B picks one lamp" if split else "C picks one input"
+    center(c, title, (334, 421), 18, WHITE, True)
+    for index, pin in enumerate(options):
+        # Follow the symbol top to bottom. Uplink (L1) is the upper dock.
+        y = 476 + 58 * (1 - index if split else index)
         active = choice == pin
         ink = GOLD if active else FOAM
         c.box((167, y - 23, 335, 46), SEA if active else DEEP, ink if active else EDGE)
-        center(c, f"C = {index}", (253, y), 19, ink, True)
+        center(c, f"{selector} = {index}", (253, y), 19, ink, True)
         pg.draw.line(c.screen, ink, (315, y), (360, y), 4)
         pg.draw.polygon(c.screen, ink, ((354, y - 8), (366, y), (354, y + 8)))
         center(c, pin, (415, y), 20, ink, True)
