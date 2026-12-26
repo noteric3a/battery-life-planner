@@ -413,6 +413,7 @@ class Workbench:
             if self.workspace:
                 self.workspace.tray_press = None
                 self.workspace.swallow_up = False
+                self.workspace.part_lens.suspend()
             return
         if self.lesson and self.view == "editor":
             self.lesson.dragging = self.lesson.armed = False

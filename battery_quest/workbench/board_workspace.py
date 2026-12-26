@@ -37,6 +37,7 @@ from battery_quest.sandbox.sandbox_library import NOTES, RUN, button_rect, card 
 from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
 from battery_quest.workbench.bench_motion import crosshair
 from battery_quest.workbench.contact_controls import ContactCursor
+from battery_quest.workbench.part_lens import PartLens
 from battery_quest.workbench.probe_lens import ProbeLens
 from battery_quest.workbench.save_status import SaveStatus
 from battery_quest.workbench.wire_strip import WireStrip
@@ -125,6 +126,7 @@ class BoardWorkspace:
         self.extent = self.from_extent = 1
         self.fault = None
         self.diagram = None
+        self.part_lens = PartLens()
         self.task_count = None
         self.old_count = 0
         self.task_at = -1
@@ -170,6 +172,8 @@ class BoardWorkspace:
         c.wire_keys = self.drawer == "colors" or self.strip.open
         c.inline_input_keys = not c.wire_keys and not (self.panels and g is app.campaign.sandbox)
         if self.active is not None and self.active is app.campaign and (visit := app.campaign.hint_visit):
+            if self.part_lens.backdrop:
+                visit.board.blit(*self.part_lens.backdrop)
             # The visit freezes the last displayed frame. Uncover the sockets below Tasks.
             if not self.panels or visit.target is not None or visit.board_help:
                 visit.wide = True
@@ -513,6 +517,9 @@ class BoardWorkspace:
         c = app.canvas
         if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
             self.parked = None
+            self.part_lens.suspend()
+        if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.KEYDOWN):
+            self.part_lens.target = None
         if event.type == pg.MOUSEBUTTONUP and self.swallow_up and event.button == self.swallow_up:
             self.swallow_up = False
             return
@@ -587,6 +594,11 @@ class BoardWorkspace:
                 if getattr(event, "repeat", False) or getattr(event, "mod", 0) & MODIFIERS:
                     return
                 self.toggle(self.drawer, c)
+            if self.diagram and event.key in parts.ACCEPT:
+                # W and Enter can arrive together before the covered socket reappears.
+                socket = self.aimed_socket(app)
+                if socket and self.diagram.collidepoint(socket):
+                    return
             if not self.drawer and self.contacts.key(app, g, event):
                 self.cursor = (-1, -1)
                 self.last_drawer = None
@@ -633,6 +645,8 @@ class BoardWorkspace:
             return
         if event.type not in MOUSE:
             return event
+        if event.type == pg.MOUSEMOTION:
+            self.part_lens.suspended = False
         hidden_hover = self.drawer and event.type == pg.MOUSEMOTION and not self.over_drawer(event.pos)
         if hidden_hover and self.dock_sheet and self.dock_sheet.collidepoint(event.pos):
             self.cursor = event.pos  # Inspect a pin without handing the pointer to the editor.
@@ -1959,6 +1973,7 @@ class BoardWorkspace:
             self.card_keys = False
         self.save_status.update(g, bool(g and g is app.campaign.sandbox))
         self.diagram = self.cover = None
+        self.part_lens.track(self, g if g is app.campaign else None)
         if g is None:
             self.drawer = None
             self.tray_press = None
@@ -2022,6 +2037,7 @@ class BoardWorkspace:
             if self.extent == 0:
                 if not sandbox and g.number:
                     self.docked_tasks(c, g)
+                    self.diagram = self.part_lens.draw(self, g, BOARD)
                 self.strip.draw_row(c, g, self)
                 return
         self.frame = c.screen.copy()
@@ -2054,6 +2070,8 @@ class BoardWorkspace:
                 c.text(text, 200, 699, 16 if font(16).size(text)[0] <= 526 else 14, GOLD, width=526)
             if g.inspected_gate is not None and not self.drawer:
                 self.draw_diagram(c, g, dest)
+            elif not sandbox:
+                self.diagram = self.part_lens.draw(self, g, dest)
             self.draw_drawer(c, g, sandbox)
         self.strip.draw_row(c, g, self)
         self.frame = None

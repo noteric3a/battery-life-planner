@@ -57,7 +57,8 @@ class LampPads(BoardWindowFixture):
         for plan, alternate, caption in (
             ("+ R1, R2 A, K -", False, "Current flowing"),
             ("+ A, K R1, R2 -", True, "Current flowing"),
-            ("+ K, A R1, R2 -", False, "Off"),
+            ("+ K, A R1, R2 -", False, "Reversed"),
+            ("+ K, A R1", True, "Off"),
             ("+ A, K -", True, "Use a resistor"),
             ("+ -", False, "Short"),
         ):
