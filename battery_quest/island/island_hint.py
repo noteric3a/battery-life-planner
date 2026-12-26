@@ -1,6 +1,6 @@
 """A visiting guide over the player's existing board or measurement bench."""
 
-from functools import cached_property
+from functools import cached_property, partial
 from itertools import product
 from math import sin
 
@@ -28,6 +28,8 @@ TIP_X = BUBBLE.left - 22
 TEXT_BOX = pg.Rect(351, 648, 810, 55)
 WIDE_BUBBLE = pg.Rect(167, 692, 1092, 83)
 WIDE_TEXT = pg.Rect(181, 718, 808, 52)
+EXPLAIN_BOX = pg.Rect(19, 638, 1242, 134)
+EXPLAIN_KEYS = (pg.Rect(905, 647, 164, 51), pg.Rect(1081, 647, 164, 51), pg.Rect(905, 706, 340, 56))
 ENTER_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
 
 
@@ -38,6 +40,8 @@ class HintVisit:
         """Keep camera position, probe readings and unfinished wires visible behind the guide."""
         self.c, self.guide, self.title = c, guide, title
         self.board = c.screen.copy()
+        self.board_source = None
+        self.pointing = False
         self.shade = pg.Surface(self.board.get_size())
         self.shade.fill("#041525")
         # Fade out the toolbar and the tiny footer portrait behind the walking sprite.
@@ -69,16 +73,32 @@ class HintVisit:
 
     @property
     def bubble(self):
+        if self.target is not None:
+            # When the board is crowded, reserve a seat for the guide beside the text.
+            box = EXPLAIN_BOX.copy()
+            if not self.pointing:
+                box.x = 221 if self.wide else 270
+                box.width = EXPLAIN_BOX.right - box.x
+            return box
         return WIDE_BUBBLE if self.wide else BUBBLE
 
     @property
+    def explain_text(self):
+        x = self.bubble.x + 22
+        return pg.Rect(x, 682, EXPLAIN_KEYS[0].left - 18 - x, 85)
+
+    @property
     def controls(self):
+        if self.target is not None:
+            return EXPLAIN_KEYS
         if self.wide:
             return pg.Rect(1002, 696, 129, 32), pg.Rect(1138, 696, 112, 32), pg.Rect(1002, 734, 248, 34)
         return pg.Rect(351, 708, 105, 34), pg.Rect(873, 708, 115, 34), pg.Rect(1001, 708, 160, 34)
 
     @property
     def floor_top(self):
+        if self.target is not None:
+            return EXPLAIN_BOX.top - 8
         return WIDE_BUBBLE.top - 8 if self.wide else GUIDE_SLOT.top
 
     @cached_property
@@ -92,14 +112,14 @@ class HintVisit:
     def pin_badge(self):
         """Find headroom on the frozen board when both side poses are blocked."""
         (x, y), area = self.focus[0], self.pointing_area
-        sizes = ((92, 78), (70, 62))
+        sizes = ((192, 134), (164, 116), (140, 98))
         for distance, size, side in product((24, 36, 48, 60), sizes, (-1, 1)):
             width, height = size
             # Leave room for a wire crossing just outside the target ring.
             edge = y + side * (area.radius + distance)
             tail = pg.Rect(x - 11, min(edge, edge - side * 14), 23, 15)
             shift = width // 2 - 16
-            for dx in (0, -shift, shift):
+            for dx in (0, -shift // 2, shift // 2, -shift, shift):
                 box = pg.Rect(0, 0, width, height)
                 box.center = x + dx, edge + side * (height // 2)
                 # Keep even the moving tip clear of the terminal ring.
@@ -277,18 +297,20 @@ class HintVisit:
         """Walk in from the left, speak at the board edge, then turn and retrace the path."""
         c = self.c
         c.targets.clear()
-        if self.focus:
-            # The old toolbars can contain an exact repair or a paid hint. Keep the circuit itself in view.
-            c.screen.fill(DEEP)
-            bounds = self.pointing_area.bounds
-            c.screen.blit(self.board, bounds, bounds)
-        else:
-            c.screen.blit(self.board, (0, 0))
         exiting = self.leaving is not None
         walking = self.entering or exiting
         progress = self.age / ENTER if self.entering else 1
         if exiting:
             progress = max(0, 1 - self.leaving / LEAVE)
+        if self.focus:
+            # The old toolbars can contain an exact repair or a paid hint. Keep the circuit itself in view.
+            c.screen.fill(DEEP)
+            bounds = self.pointing_area.bounds
+            source = self.board_source or bounds
+            dy = round((source.top - bounds.top) * (1 - progress) ** 2)
+            c.screen.blit(self.board, bounds.move(0, dy), source)
+        else:
+            c.screen.blit(self.board, (0, 0))
         triple = self.guide == triple_t.NAME
         self.shade.set_alpha(round((84 if self.wide else 145) * min(1, progress * 1.7)))
         c.screen.blit(self.shade, (0, 0))
@@ -297,13 +319,13 @@ class HintVisit:
             practice_page = self.illustration.draw(c, self.page, 0 if c.reduced_motion else self.read)
             self.illustrated_page = self.page
             c.targets.clear()  # Only the dialogue controls belong to the player.
-        self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
-        # In the short channel use only the opaque part of the floor. Otherwise
-        # the old wiring instructions show through the guide's face.
-        if self.wide:
-            c.screen.blit(self.floor, (0, self.floor_top), (0, 64, self.floor.get_width(), 100))
-        else:
-            c.screen.blit(self.floor, (0, self.floor_top))
+        if not self.focus:
+            self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
+            # Hide the old wiring instructions behind the guide.
+            if self.wide:
+                c.screen.blit(self.floor, (0, self.floor_top), (0, 64, self.floor.get_width(), 100))
+            else:
+                c.screen.blit(self.floor, (0, self.floor_top))
         if self.focus and not walking and not practice_page:
             pos, clearance = self.focus[0], self.pointing_area
             gesture = {six_seven.NAME: six_seven.point_at, dancer.NAME: dancer.point_at,
@@ -343,7 +365,16 @@ class HintVisit:
             self.hover(image, t)
             self.dialogue(pointing=True)
             return
-        if self.wide:
+        if self.target is not None:
+            # The docked board ends higher, so its original full-height pose still fits.
+            slot = (186, 128) if self.wide else (232, 158)
+            bounds = image.get_rect().fit((0, 0, *slot))
+            image = pg.transform.scale(image, bounds.size)
+            home = 103 if self.wide else 122
+            x = round(home * (2 * progress - 1))
+            lift = max(-4, min(4, lift))
+            floor = 771
+        elif self.wide:
             # Leave the lower power rails and every contact on the big board exposed.
             bounds = image.get_rect().fit((0, 0, 136, 87))
             image = pg.transform.scale(image, bounds.size)
@@ -385,9 +416,26 @@ class HintVisit:
         draw(self.drawn_line, box.x + shift)
         c.screen.set_clip(clip)
 
+    def explain_dialogue(self, box, label):
+        """Keep the address and step count next to the name, above two full-size lines."""
+        c = self.c
+        left = box.x + 17
+        name = self.guide.upper()
+        width = font(22).size(label)[0] + 30
+        size = 20
+        while size > 14 and left + font(size, True).size(name)[0] + 28 + width > self.explain_text.right:
+            size -= 1
+        name_width = font(size, True).size(name)[0] + 28
+        c.box((left, box.y + 1, name_width, 37), DEEP)
+        center(c, name, (left + name_width // 2, box.y + 20), size, SUN, True)
+        c.box((left + name_width, box.y + 1, width, 37), SEA)
+        center(c, label, (left + name_width + width // 2, box.y + 20), 22, WHITE)
+        self.page_text(self.explain_text, 32)
+
     def dialogue(self, *, pointing=False):
         """Keep the hint and its reading controls below the breadboard contacts."""
         c = self.c
+        self.pointing = pointing
         pause, back, forward = self.controls
         box = self.bubble
         y = box.centery - 16 if not self.wide else box.centery
@@ -400,7 +448,9 @@ class HintVisit:
         if len(self.lines) > 1:
             label += f"  ·  {self.page + 1} / {len(self.lines)}"
         width = max(156, font(16).size(label)[0] + 24)
-        if self.wide:
+        if self.target is not None:
+            self.explain_dialogue(box, label)
+        elif self.wide:
             c.box((180, 692, 342, 25), DEEP)
             center(c, self.guide.upper(), (351, 705), 15, SUN, True)
             c.box((522, 692, width, 25), SEA)
@@ -417,6 +467,8 @@ class HintVisit:
         button = c.game_button if self.illustration else c.button
         last = self.page == len(self.lines) - 1
         if self.manual:
+            if self.target is not None:
+                button = partial(c.game_button, primary=True)
             button(pause, "Close [Esc]", self.leave, SEA, WHITE)
             if self.page:
                 button(back, "Back [Left]", lambda: self.read_next(-1), SEA, WHITE)

@@ -128,7 +128,9 @@ def wrap(c, text, box, size=17, color=WHITE, gap=5, *, characters=None, dialogue
         else:
             lines[-1] += " " + word
     if len(lines) * (face.get_height() + gap) - gap > h and size > 14:
-        return wrap(c, text, box, size - 1, color, gap - 1, characters=characters, dialogue=dialogue)
+        # A long reply can lose several font sizes. Keep successive lines from overlapping.
+        spacing = max(1, gap - 1) if dialogue else gap - 1
+        return wrap(c, text, box, size - 1, color, spacing, characters=characters, dialogue=dialogue)
     if dialogue and len(lines) == 2:
         lines = dialogue_pair(tuple(words), size, w) or lines
     for line in lines:
