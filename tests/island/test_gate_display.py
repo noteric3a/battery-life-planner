@@ -856,8 +856,17 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual(demo.result, {"L": 0, "L1": None})
         self.player.click(play.LESSON_NEXT.center)
         self.assertEqual((g.mode, g.wires, g.live.actual), ("play", original, "1?"))
+        # The lesson is still on screen. Neither its number keys nor keypad
+        # equivalents should toggle switches on the board underneath.
+        self.assertEqual(g.drawn_mode, "lesson")
         self.key(pg.K_1)
         self.key(pg.K_KP2)
+        self.assertEqual((g.bits, g.live.actual), ({"A": 0, "B": 0}, "1?"))
+        self.app.draw()
+        self.assertEqual(g.drawn_mode, "play")
+        self.key(pg.K_1)
+        self.key(pg.K_KP2)
+        self.assertEqual(g.bits, {"A": 1, "B": 1})
         self.assertEqual(g.live.actual, "0?")
         _, (i, rect) = cells = island_monitor.relay_cells(g)
         chip = g.level.modules[i]
