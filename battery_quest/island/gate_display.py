@@ -564,6 +564,8 @@ def input_keys(g, *, clock=False):
     help_text = "Use the buttons below or press a key." if buttons else "The rising edge takes the sample."
     if c.wire_keys and buttons:
         help_text = "Numbers choose a wire color."
+    elif buttons and (clue := getattr(g, "power_clue", None)):
+        help_text = f"Check {clue.pin} before testing inputs."
     c.text(help_text, 956, 239, 15, WHITE)
     for j, pin in enumerate(buttons):
         x = 958 + 73 * j

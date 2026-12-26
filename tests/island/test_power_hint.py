@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import LOWER_PLUS, hole, normalized_wire, strip
-from battery_quest.island import island_table, power_hint, rail_hint
+from battery_quest.island import gate_display, island_table, power_hint, rail_hint
 from battery_quest.island.island_editor import mounted_tip
 from tests.island.test_board_workspace import BoardWindowFixture, BUILDS, board, build, pg, ui
 
@@ -152,6 +152,24 @@ class PowerHintPlay(BoardWindowFixture):
             self.use(board.point(g.pins[name]))
         self.assertIn("Don't add", g.speech())
         self.assertIsNone(power_hint.power_at(g, g.circuit.fault_hole))
+
+    def test_selector_inspector_does_not_offer_an_unpowered_button_as_a_test(self):
+        self.setup_fault(14, "PWR")
+        g = self.g
+        gate = next(part for part in g.circuit.blocks if part.enable)
+
+        def legend():
+            with patch.object(g.c, "text", wraps=g.c.text) as drawn:
+                gate_display.inverter_view(g, gate)
+            return next(args[0] for args, _ in drawn.call_args_list if args[1:3] == (956, 239))
+
+        self.assertIn("Check PWR", legend())
+        with patch.object(g.c, "wire_keys", True):
+            self.assertIn("wire color", legend())
+        for name in ("PWR", "+"):
+            self.use(board.point(g.pins[name]))
+        self.assertFalse(g.circuit.error)
+        self.assertIn("press a key", legend())
 
     def test_first_clue_does_not_move_a_camera_away_from_a_held_lead(self):
         self.setup_fault(7, "N+")
