@@ -364,7 +364,7 @@ class HintVisit:
             if font(size).size(line)[0] <= box.width:
                 c.text(line, x, box.centery - font(size).get_height() // 2, size, INK)
             else:
-                wrap(c, line, (x, box.y, box.w, box.h), size, INK, 2)
+                wrap(c, line, (x, box.y, box.w, box.h), size, INK, 2, dialogue=True)
 
         if self.reaction:
             shift = 0

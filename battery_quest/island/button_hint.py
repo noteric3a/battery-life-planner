@@ -62,10 +62,10 @@ class ButtonPractice:
 
     def reply(self):
         if len(self.seen) == 4:
-            return Reaction("All four! A powered button sends 0 or 1. With power off, both positions give ?.")
+            return Reaction("All four! With power you get 0 or 1. Without it, both readings are unknown.")
         if not self.powered:
             if self.pressed:
-                return Reaction("The button is down, but there's no signal. What changes if you turn power on?", "?")
+                return Reaction("The button is down, but there's no signal. What if you turn power on?", "?")
             return Reaction("That ? means no signal. Can you make the same button send a real 0?", "?")
         if self.pressed:
             return Reaction(f"Power on and button down. {self.pin} sends 1. Try lifting just the button.")

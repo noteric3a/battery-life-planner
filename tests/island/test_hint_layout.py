@@ -82,6 +82,30 @@ class HintLayoutTests(unittest.TestCase):
                         bounds = pg.Rect((x, y), font(size).size(text))
                         self.assertTrue(box.contains(bounds), bounds)
 
+    def test_two_lines_keep_a_full_question_and_voltage_together(self):
+        c = Console(self.screen)
+        first = "There is a gap in the path to this button."
+        second = "Can you follow the power wire from the 5 V label?"
+        line = f"{first} {second}"
+        visit = HintVisit(c, GUIDE, "Try it", [line])
+        for box, size in ((TEXT_BOX, 22), (WIDE_TEXT, 20)):
+            with self.subTest(box=box), patch.object(c, "text", wraps=c.text) as draw:
+                visit.page_text(box, size)
+                self.assertEqual([call.args[0] for call in draw.call_args_list], [first, second])
+
+    def test_a_long_hint_does_not_strand_a_word_or_split_a_quantity(self):
+        c = Console(self.screen)
+        line = "Watch the current change as you add another 220 Ω resistor to the same loop in series with the lamp."
+        visit = HintVisit(c, GUIDE, "Look", [line])
+        for box, size in ((TEXT_BOX, 22), (WIDE_TEXT, 20)):
+            with self.subTest(box=box), patch.object(c, "text", wraps=c.text) as draw:
+                visit.page_text(box, size)
+                rows = [call.args[0] for call in draw.call_args_list]
+                self.assertEqual(" ".join(rows), line)
+                self.assertEqual(len(rows), 2)
+                self.assertTrue(any("220 Ω" in row for row in rows))
+                self.assertGreaterEqual(min(len(row.split()) for row in rows), 5)
+
     def test_page_turn_moves_only_the_words_and_settles_immediately_in_steady_mode(self):
         for reduced in (False, True):
             c = Console(self.screen)
