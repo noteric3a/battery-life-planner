@@ -99,6 +99,7 @@ from battery_quest.island.open_hint import open_at
 from battery_quest.island.button_hint import button_at
 from battery_quest.island.nano_hint import nano_at
 from battery_quest.island.rail_hint import rail_at
+from battery_quest.island.probe_hint import ProbeGuide, open_contact
 from battery_quest.island.row_hint import row_at
 from battery_quest.island.short_hint import short_at
 from battery_quest.island.capture_hint import capture_at
@@ -1430,6 +1431,15 @@ class Campaign(BoardEditor):
             if self.view.crop.collidepoint(point) and board.target_at(self, point)[0] == h:
                 return h
 
+    def explain_probe(self, target, tips, crop, circuit):
+        """Do not freeze a previous pair of probes when Swap and H arrive together."""
+        if (self.drawn_mode != "play" or self.circuit is not circuit or self.tips != tips
+                or self.view.crop != crop or open_contact(self) != target):
+            return
+        practice = ProbeGuide(self, target)
+        self.show_hint(board.address(target), practice.lines, target=target)
+        self.hint_visit.illustration = practice
+
     def explain_fault(self):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
@@ -2199,7 +2209,7 @@ class Campaign(BoardEditor):
             elif self.mode == "play" and event.key == pg.K_h:
                 if (not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS
                         and any(rect == EXPLAIN for rect, _ in self.c.targets)):
-                    self.explain_fault()
+                    self.c.hit(EXPLAIN.center)
             elif self.mode == "play" and event.key == pg.K_F1:
                 self.controls()
             elif self.mode == "play" and event.key == pg.K_d:
@@ -2879,8 +2889,10 @@ class Campaign(BoardEditor):
                 button = "Trace last tick   ·   Free"
             c.button(self.trace_tick_button, button, partial(self.trace_tick, self.missed_tick), GOLD, INK)
             right = self.trace_tick_button.left - 10
-        elif checked_contact(self):
-            c.button(EXPLAIN, "Explain [H] · Free", self.explain_fault, MINT, INK)
+        elif (probe := open_contact(self)) or checked_contact(self):
+            action = (partial(self.explain_probe, probe, self.tips[:], self.view.crop.copy(), self.circuit)
+                      if probe else self.explain_fault)
+            c.button(EXPLAIN, "Explain [H] · Free", action, MINT, INK)
             right = EXPLAIN.left - 10
         # Wide Tasks reflows this exact message, including probe and repair warnings.
         self.task_line = text
