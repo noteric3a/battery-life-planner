@@ -1923,6 +1923,9 @@ class Campaign(BoardEditor):
         if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab", "led_lab"}.intersection((self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN)):
             return  # Keep a queued Tick on the screen where the player pressed it.
+        if (self.mode == "play" and self.drawn_mode == "lesson"
+                and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
+            return  # The lesson is still visible. Let releases through, but wait for board controls.
         if event.type == pg.KEYDOWN and (
             self.mode == "sheet" and self.drawn_mode in ("play", "lesson")
             or self.drawn_mode == "sheet" and self.mode in ("play", "lesson")
