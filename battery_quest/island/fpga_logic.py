@@ -49,3 +49,24 @@ class Board:
         """Return the rows already checked that match the target mask."""
         different = self.active ^ target
         return {row for row in self.tested if not (different & (1 << row))}
+
+
+@dataclass
+class PulseTrial:
+    """Compare a caught pulse with one entirely between rising clock edges."""
+
+    phase: str = "catch"
+    samples: list[tuple[str, int, int]] = field(default_factory=lambda: [("Start", 0, 0)])
+
+    def observe(self, action: str, board: Board) -> None:
+        """Record the real circuit after each switch or tick, independent of paint time."""
+        self.samples.append((action, board.live, board.q))
+        del self.samples[:-7]  # Six visible actions and the state entering the graph.
+        if self.phase == "catch" and board.q and not board.live:
+            self.phase = "clear"
+        elif self.phase == "clear" and action == "Tick" and not board.live:
+            self.phase = "pulse"
+        elif self.phase == "pulse" and board.live:
+            self.phase = "sample"
+        elif self.phase == "sample" and action == "Tick":
+            self.phase = "clear" if board.q else "won"

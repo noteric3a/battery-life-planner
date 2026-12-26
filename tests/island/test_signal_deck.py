@@ -97,7 +97,23 @@ class SignalDeckPlay(unittest.TestCase):
         self.assertEqual((self.deck.board.live, self.deck.board.q), (0, 1))
         self.next_mission(1)
 
-    def test_pointer_repairs_and_replays_all_four_missions(self):
+    def miss_pulse(self, capture_row, pulse_row):
+        self.assertEqual(self.deck.trial.phase, "catch")
+        self.choose(capture_row)
+        self.tick()
+        self.choose(0)
+        self.assertEqual((self.deck.trial.phase, self.deck.board.q), ("clear", 1))
+        self.tick()
+        self.assertEqual((self.deck.trial.phase, self.deck.board.q), ("pulse", 0))
+        self.choose(pulse_row)
+        self.assertEqual((self.deck.trial.phase, self.deck.board.live, self.deck.board.q), ("sample", 1, 0))
+        self.choose(0)
+        self.assertFalse(self.deck.done)
+        self.tick()
+        self.assertEqual((self.deck.trial.phase, self.deck.board.live, self.deck.board.q), ("won", 0, 0))
+        self.assertTrue(self.deck.done)
+
+    def test_pointer_repairs_and_replays_all_five_missions(self):
         baseline = self.open_from_map(pointer=True)
         self.freeze_light(1)
         self.edit(1, 3)
@@ -151,9 +167,11 @@ class SignalDeckPlay(unittest.TestCase):
         self.choose(2)
         self.choose(3)
         self.assertEqual((self.deck.board.live, self.deck.board.q), (0, 1))
+        self.next_mission(4)
+        self.miss_pulse(capture_row=1, pulse_row=2)
         with patch.object(self.game.c, "button", wraps=self.game.c.button) as buttons:
             self.frame()
-        self.assertIn("Replay  [Enter]", [call.args[1] for call in buttons.call_args_list])
+        self.assertIn("Replay all  [Enter]", [call.args[1] for call in buttons.call_args_list])
         self.next_mission(0)
         self.use(signal_deck.BACK, pg.K_ESCAPE)
         self.assertEqual(self.game.mode, "map")
@@ -184,6 +202,8 @@ class SignalDeckPlay(unittest.TestCase):
         self.choose(3)
         self.assertTrue(self.deck.done)
         self.assertEqual((self.deck.board.live, self.deck.board.q), (0, 1))
+        self.next_mission(4)
+        self.miss_pulse(capture_row=2, pulse_row=3)
         pixels = pg.image.tobytes(self.player.surface, "RGB")
         self.frame(.7)
         self.assertEqual(pg.image.tobytes(self.player.surface, "RGB"), pixels)

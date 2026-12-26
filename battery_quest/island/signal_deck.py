@@ -1,4 +1,4 @@
-"""Four short exercises on an ideal two-input FPGA trainer."""
+"""Short exercises on an ideal two-input FPGA trainer."""
 
 from functools import partial
 
@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import deck_board, deck_guide
-from battery_quest.island.fpga_logic import Board
+from battery_quest.island.fpga_logic import Board, PulseTrial
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 
 
@@ -16,6 +16,7 @@ TASKS = (
     ("Two keys", "Light Now only when both switches are on.", 0b1000),
     ("Solo signal", "Light Now when exactly one switch is on.", 0b0110),
     ("Launch window", "Light Now only when A is ready and B has no storm.", 0b0100),
+    ("Catch the edge", "Catch a pulse with Tick. Let the next pulse slip between ticks.", 0b1110),
 )
 BACK = pg.Rect(1015, 45, 181, 45)
 RESET = pg.Rect(831, 45, 165, 45)
@@ -32,8 +33,10 @@ class SignalDeck:
         self.restart()
 
     def restart(self):
-        initial = self.target if not self.stage else 0
+        initial = 0 if self.editable else self.target
         self.board = Board(active=initial, draft=initial)
+        self.trial = PulseTrial() if self.stage == 4 else None
+        self.last_sample = None
         self.next_shown = False
         self.done = self.captured = False
         self.action = None
@@ -42,6 +45,10 @@ class SignalDeck:
         self.loaded_at = None
         self.changed_rows = 0
         self.revealed = False
+
+    @property
+    def editable(self):
+        return self.stage in (1, 2, 3)
 
     @property
     def target(self):
@@ -88,7 +95,12 @@ class SignalDeck:
             board.tick()
             self.captured = self.verified and bool(board.q)
         # Once earned, the badge stays while students experiment on this board.
-        if self.stage == 0:
+        if self.trial is not None:
+            if name in ("switch", "tick"):
+                self.trial.observe("Tick" if name == "tick" else "AB"[index], board)
+                self.last_sample = now
+                self.done = self.trial.phase == "won"
+        elif self.stage == 0:
             self.done |= bool(board.q and not board.live)
         elif self.stage == 3:
             self.done |= self.captured and board.inputs == 3 and not board.dirty
@@ -101,7 +113,7 @@ class SignalDeck:
 
         for i, rect in enumerate(deck_board.SWITCHES):
             yield rect, (pg.K_a, pg.K_b)[i], do("switch", i)
-        if self.stage:
+        if self.editable:
             for row, rect in enumerate(deck_board.EDITS):
                 yield rect, pg.K_1 + row, do("edit", row)
             yield deck_board.LOAD, pg.K_l, do("load")
@@ -134,8 +146,11 @@ class SignalDeck:
                 "You made the lights disagree! Now follows the switches. Saved remembers the last tick.",
                 "Both keys together light the lamp. You just built an AND gate!",
                 "Exactly one input. That's XOR! You changed the rule without moving a wire.",
-                "You kept the launch signal through a storm. All four missions complete!",
+                "Your launch signal survived the storm! Next, see what can slip between ticks.",
+                "You caught one pulse and missed another! Saved only sees Now when the clock rises.",
             )[self.stage],)
+        if self.trial is not None:
+            return deck_guide.pulse_clues(b, self.trial.phase)
         if self.stage == 0:
             if b.q:
                 return "think", "switch", (
@@ -211,11 +226,11 @@ class SignalDeck:
         c.text("Signal deck", 82, 56, 24, SUN, True)
         c.text("FPGA", 382, 57, 21, FOAM)
         for i in range(len(TASKS)):
-            x = 507 + i * 77
+            x = 498 + i * 66
             earned = i < self.stage or (i == self.stage and self.done)
             c.box((x - 26, 48, 52, 36), MINT if earned else SEA, GOLD if self.stage == i else EDGE)
             center(c, str(i + 1), (x, 67), 17, INK if earned else WHITE, True)
-        marker = round(c.menu.slide(c, "deck mission", 507 + self.stage * 77))
+        marker = round(c.menu.slide(c, "deck mission", 498 + self.stage * 66))
         c.box((marker - 22, 89, 44, 4), GOLD)
         c.button(RESET, "Reset  [R]", self.restart)
         c.button(BACK, "Back  [Esc]", game.back)
@@ -250,7 +265,7 @@ class SignalDeck:
             c.text("Space or tap to reveal", 716, 610, 17, SEA)
             c.targets.append((bubble, self.reveal))
         if self.done:
-            label = "Replay" if self.stage == len(TASKS) - 1 else "Next"
+            label = "Replay all" if self.stage == len(TASKS) - 1 else "Next"
             c.button(NEXT, f"{label}  [Enter]", actions[tuple(NEXT)], MINT, INK)
         else:
             c.button(HELP, "More help  [H]", actions[tuple(HELP)], TILE, WHITE)
