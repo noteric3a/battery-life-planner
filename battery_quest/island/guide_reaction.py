@@ -42,8 +42,7 @@ def thought(mark):
 
 def show_thought(c, reaction, wide, age):
     """Keep the reply beside the guide, clear of the circuit drawing and controls."""
-    x = 123 if wide else 231
-    y = 648 if wide else 594
+    x, y = (185, 650) if wide else (231, 619)
     if not c.reduced_motion and age < .36:
         y += round(6 * (1 - abs(age / .18 - 1)))
     for dx, dy, r in ((-25, 25, 5), (-36, 32, 3)):
