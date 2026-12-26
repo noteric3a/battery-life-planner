@@ -89,9 +89,11 @@ def entrance(c, x, t, distance, walking, right, talking, *, mood=None, voice=0):
     c.screen.blit(image, image.get_rect(midbottom=(body + reach, 648 - 2 * lift)))
 
 
-def hint_pose(t, distance, walking, right, talking):
+def hint_pose(t, distance, walking, right, talking, *, mood=None, voice=0):
     """Return a compact visiting pose that stays below the playable sockets."""
     pose, lift = _stride(t, distance, walking, talking)
+    if mood:
+        return story_sprite(pose, right, mood == "alert", voice == 2), lift
     return sprite(pose, 144, right), lift
 
 

@@ -8,12 +8,12 @@ import pygame as pg
 
 from battery_quest.common.console import INK, MINT, WHITE, font
 from battery_quest.common.menu_keys import MODIFIER_KEYS
-from battery_quest.island import six_seven
+from battery_quest.island import six_seven, supply_note
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.guide_reaction import show_thought
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, point_out, wrap
-from battery_quest.island.island_story import shark_pose
+from battery_quest.island.island_story import shark_pose, speech_frame
 from battery_quest.meter_bay import triple_t
 
 ENTER, LEAVE = 0.68, 0.56
@@ -30,16 +30,20 @@ WIDE_BUBBLE = pg.Rect(167, 692, 1092, 83)
 WIDE_TEXT = pg.Rect(181, 718, 808, 52)
 EXPLAIN_BOX = pg.Rect(19, 638, 1242, 134)
 EXPLAIN_KEYS = (pg.Rect(905, 647, 164, 51), pg.Rect(1081, 647, 164, 51), pg.Rect(905, 706, 340, 56))
+HELP_KEYS = (pg.Rect(985, 647, 144, 52), pg.Rect(1139, 647, 108, 52), pg.Rect(985, 709, 262, 55))
 ENTER_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
 
 
 class HintVisit:
     """Keep the board or bench visible while a guide speaks."""
 
-    def __init__(self, c, guide, title, lines, *, target=None, paid=False):
+    def __init__(self, c, guide, title, lines, *, target=None, paid=False, board_help=False):
         """Keep camera position, probe readings and unfinished wires visible behind the guide."""
         self.c, self.guide, self.title = c, guide, title
         self.board = c.screen.copy()
+        self.board_help = board_help
+        self.mood = "explain"
+        self.supplies = ()
         self.board_source = None
         self.pointing = False
         self.shade = pg.Surface(self.board.get_size())
@@ -73,7 +77,7 @@ class HintVisit:
 
     @property
     def bubble(self):
-        if self.target is not None:
+        if self.target is not None or self.board_help:
             # When the board is crowded, reserve a seat for the guide beside the text.
             box = EXPLAIN_BOX.copy()
             if not self.pointing:
@@ -85,10 +89,12 @@ class HintVisit:
     @property
     def explain_text(self):
         x = self.bubble.x + 22
-        return pg.Rect(x, 682, EXPLAIN_KEYS[0].left - 18 - x, 85)
+        return pg.Rect(x, 682, self.controls[0].left - 18 - x, 85)
 
     @property
     def controls(self):
+        if self.board_help:
+            return HELP_KEYS
         if self.target is not None:
             return EXPLAIN_KEYS
         if self.wide:
@@ -97,7 +103,7 @@ class HintVisit:
 
     @property
     def floor_top(self):
-        if self.target is not None:
+        if self.target is not None or self.board_help:
             return EXPLAIN_BOX.top - 8
         return WIDE_BUBBLE.top - 8 if self.wide else GUIDE_SLOT.top
 
@@ -165,6 +171,7 @@ class HintVisit:
     def step(self, offset=1):
         """Show another page of the same hint without charging another star."""
         self.c.targets.clear()
+        self.painted_page = None
         self.illustrated_page = None
         if self.page + offset >= len(self.lines):
             self.leave()
@@ -222,7 +229,7 @@ class HintVisit:
 
     def consumes_exit_input(self, event):
         """A second dismissal or a press on covered controls only finishes the exit."""
-        if self.target is not None:
+        if self.target is not None or self.board_help and event.type != pg.KEYDOWN:
             return self.interrupts_exit(event)
         if event.type == pg.KEYDOWN:
             return (event.key in (pg.K_ESCAPE, self.close_key)
@@ -278,13 +285,13 @@ class HintVisit:
                 self.pause()
             elif event.key == pg.K_LEFT and self.page:
                 self.c.press(back.center)
-                self.step(-1)
+                self.turn(-1)
             elif event.key in (pg.K_SPACE, pg.K_RIGHT, *ENTER_KEYS):
                 if self.entering:
                     self.age = ENTER
                 else:
                     self.c.press(forward.center)
-                    self.step()
+                    self.turn()
         elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             if self.entering:
                 self.age = ENTER
@@ -292,6 +299,27 @@ class HintVisit:
                 self.c.hit(event.pos)
             elif self.target is None:
                 self.leave()
+
+    def turn(self, offset=1):
+        """Let Back undo a visible turn, but wait for the words to settle before Next."""
+        if self.board_help:
+            if offset > 0 and not self.settled:
+                return
+            self.read_next(offset)
+        else:
+            self.step(offset)
+
+    @property
+    def settled(self):
+        return self.c.reduced_motion or self.previous is None or self.age - self.turned >= .17
+
+    @property
+    def board_bounds(self):
+        """Move a wide snapshot into its unused header, keeping every contact at 1:1."""
+        if self.focus:
+            return self.pointing_area.bounds
+        if self.board_source:
+            return self.board_source.move(0, 6 - self.board_source.top)
 
     def draw(self):
         """Walk in from the left, speak at the board edge, then turn and retrace the path."""
@@ -302,15 +330,19 @@ class HintVisit:
         progress = self.age / ENTER if self.entering else 1
         if exiting:
             progress = max(0, 1 - self.leaving / LEAVE)
-        if self.focus:
+        if bounds := self.board_bounds:
             # The old toolbars can contain an exact repair or a paid hint. Keep the circuit itself in view.
             c.screen.fill(DEEP)
-            bounds = self.pointing_area.bounds
             source = self.board_source or bounds
             dy = round((source.top - bounds.top) * (1 - progress) ** 2)
             c.screen.blit(self.board, bounds.move(0, dy), source)
         else:
             c.screen.blit(self.board, (0, 0))
+            if self.board_help:
+                # The docked board keeps its instruments, without the old price or toolbar.
+                c.box(HELP_BUTTON.inflate(6, 8), SEA)
+                c.box((0, 610, 936, 174), DEEP)
+                c.box((936, 631, 344, 153), DEEP)
         triple = self.guide == triple_t.NAME
         self.shade.set_alpha(round((84 if self.wide else 145) * min(1, progress * 1.7)))
         c.screen.blit(self.shade, (0, 0))
@@ -319,7 +351,7 @@ class HintVisit:
             practice_page = self.illustration.draw(c, self.page, 0 if c.reduced_motion else self.read)
             self.illustrated_page = self.page
             c.targets.clear()  # Only the dialogue controls belong to the player.
-        if not self.focus:
+        if not self.focus and not self.board_help:
             self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
             # Hide the old wiring instructions behind the guide.
             if self.wide:
@@ -346,16 +378,22 @@ class HintVisit:
             # Free explanations wait for the student. Let the guide rest between replies.
             talking = talking and (elapsed if reaction else self.age - self.turned) < 2.4
         reacting = reaction and not c.reduced_motion and elapsed < .54
+        performance = {}
+        if self.board_help and not triple:
+            # Show all the words immediately. Match the story's jaw and brow to the reading timer.
+            characters = round(len(self.current_line) * self.read / (.83 * self.duration))
+            voice = speech_frame(self.current_line, characters, self.read) if talking else 0
+            performance = dict(mood=self.mood, voice=voice)
         artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t, six_seven.NAME: six_seven}.get(self.guide)
         if reacting and artist is six_seven:
             image, lift = six_seven.sprite(six_seven.POINT, 155, talking=True), 0
         elif artist:
             if reacting and elapsed < .13:
                 talking = False
-            image, lift = artist.hint_pose(t, distance, walking, not exiting, talking)
+            image, lift = artist.hint_pose(t, distance, walking, not exiting, talking, **performance)
         else:
             pose = shark_pose(t, distance * 1.6, walking, not exiting, talking,
-                              reaction=reaction.mark if reacting else None)
+                              reaction=reaction.mark if reacting else None, **performance)
             image = pg.transform.scale_by(pose, 2.1)
             lift = -6
         if reacting:
@@ -365,7 +403,7 @@ class HintVisit:
             self.hover(image, t)
             self.dialogue(pointing=True)
             return
-        if self.target is not None:
+        if self.target is not None or self.board_help:
             # The docked board ends higher, so its original full-height pose still fits.
             slot = (186, 128) if self.wide else (232, 158)
             bounds = image.get_rect().fit((0, 0, *slot))
@@ -402,8 +440,11 @@ class HintVisit:
         if self.previous is not None and self.previous > self.page:
             shift = -shift
 
-        def draw(line, x):
-            if font(size).size(line)[0] <= box.width:
+        def draw(line, x, page):
+            if self.supplies and page == 0:
+                since = self.age - (self.turned if self.previous is not None else ENTER)
+                supply_note.draw(c, self.supplies, box.move(x - box.left, 0), since if self.page == 0 else -1)
+            elif font(size).size(line)[0] <= box.width:
                 c.text(line, x, box.centery - font(size).get_height() // 2, size, INK)
             else:
                 wrap(c, line, (x, box.y, box.w, box.h), size, INK, 2, dialogue=True)
@@ -411,9 +452,9 @@ class HintVisit:
         if self.reaction:
             shift = 0
         if shift:
-            draw(self.previous_line, box.x + shift + (-distance if shift > 0 else distance))
+            draw(self.previous_line, box.x + shift + (-distance if shift > 0 else distance), self.previous)
         self.drawn_line = self.current_line
-        draw(self.drawn_line, box.x + shift)
+        draw(self.drawn_line, box.x + shift, self.page)
         c.screen.set_clip(clip)
 
     def explain_dialogue(self, box, label):
@@ -423,7 +464,8 @@ class HintVisit:
         name = self.guide.upper()
         width = font(22).size(label)[0] + 30
         size = 20
-        while size > 14 and left + font(size, True).size(name)[0] + 28 + width > self.explain_text.right:
+        limit = self.explain_text.right - (100 if self.board_help else 0)
+        while size > 14 and left + font(size, True).size(name)[0] + 28 + width > limit:
             size -= 1
         name_width = font(size, True).size(name)[0] + 28
         c.box((left, box.y + 1, name_width, 37), DEEP)
@@ -431,6 +473,7 @@ class HintVisit:
         c.box((left + name_width, box.y + 1, width, 37), SEA)
         center(c, label, (left + name_width + width // 2, box.y + 20), 22, WHITE)
         self.page_text(self.explain_text, 32)
+        return left + name_width + width
 
     def dialogue(self, *, pointing=False):
         """Keep the hint and its reading controls below the breadboard contacts."""
@@ -444,12 +487,15 @@ class HintVisit:
             if not pointing:
                 pg.draw.polygon(c.screen, ink, [(box.x + 4, y - 16 - extra), (box.x - 22 - extra, y),
                                                 (box.x + 4, y + 16 + extra)])
-        label = self.title
+        label = "Example" if self.supplies and self.page == 0 else self.title
         if len(self.lines) > 1:
             label += f"  ·  {self.page + 1} / {len(self.lines)}"
         width = max(156, font(16).size(label)[0] + 24)
-        if self.target is not None:
-            self.explain_dialogue(box, label)
+        if self.target is not None or self.board_help:
+            end = self.explain_dialogue(box, label)
+            bar = pg.Rect(end + 16, box.top + 17, self.explain_text.right - end - 16, 7)
+            if self.board_help:
+                self.painted_page = self.page
         elif self.wide:
             c.box((180, 692, 342, 25), DEEP)
             center(c, self.guide.upper(), (351, 705), 15, SUN, True)
@@ -473,16 +519,23 @@ class HintVisit:
             if self.page:
                 button(back, "Back [Left]", lambda: self.read_next(-1), SEA, WHITE)
             button(forward, "Done [Enter]" if last else "Next [Enter]", self.read_next, MINT, INK)
-            if c.reduced_motion or self.previous is None or self.age - self.turned >= .17:
+            # The scope's wave ruler also waits for a manual turn, in its original layout.
+            if self.settled:
                 self.painted_page = self.page
             return
         caption = "Resume" if self.paused else "Pause"
+        if self.board_help:
+            button = partial(c.game_button, primary=True)
         button(pause, caption if self.illustration else caption + " [P]", self.pause, SEA, WHITE,
-               picture=("play" if self.paused else "pause") if self.illustration else None)
+               picture=("play" if self.paused else "pause") if self.illustration or self.board_help else None)
         c.box(bar, "#e4d7b8")
         bar.w = round(bar.w * (1 - self.read / self.duration))
         c.box(bar, "#1a8d7e")
         if self.page:
-            button(back, "Back" if self.illustration else "<  Back", lambda: self.step(-1), SEA, WHITE,
-                   picture="back" if self.illustration else None)
-        button(forward, "Got it" if last else "Next  >", self.step, MINT, INK)
+            icon = self.illustration or self.board_help
+            button(back, "Back" if icon else "<  Back", lambda: self.turn(-1), SEA, WHITE,
+                   picture="back" if icon else None)
+        caption = "Got it" if last else "Next  >"
+        if self.board_help:
+            caption = "Done [Enter]" if last else "Next [Enter]"
+        button(forward, caption, self.turn, MINT, INK)

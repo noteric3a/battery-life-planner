@@ -169,14 +169,14 @@ class BoardWorkspace:
         c.inline_input_keys = not c.wire_keys and not (self.panels and g is app.campaign.sandbox)
         if self.active is not None and self.active is app.campaign and (visit := app.campaign.hint_visit):
             # The visit freezes the last displayed frame. Uncover the sockets below Tasks.
-            if not self.panels or visit.target is not None or visit.paid:
+            if not self.panels or visit.target is not None or visit.board_help:
                 visit.wide = True
                 if self.behind_tasks:
                     visit.board.blit(*self.behind_tasks)
             if visit.target is not None:
                 self.focus_visit(self.active, visit)
-            elif visit.paid:
-                self.restore_paid_visit(self.active, visit)
+            elif visit.board_help:
+                self.restore_board_visit(self.active, visit)
         self.behind_tasks = None
         previous = self.active
         if g is None and previous is not None and (self.contacts.target or self.landing_cursor):
@@ -259,13 +259,15 @@ class BoardWorkspace:
         clearance = GuideClearance(dest, occupied, round(clearance.radius * dest.w / BOARD.w), traces)
         visit.focus = pos, clearance
 
-    def restore_paid_visit(self, g, visit):
-        """Keep the checked fault, but retire the Tasks prompt and the old guide pose."""
+    def restore_board_visit(self, g, visit):
+        """Keep the circuit at full scale while a guide replaces the task controls."""
         if self.behind_tasks:
             visit.board.fill(DEEP, (128, 29, TASKS.left - 132, 36))
         dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
         visit.wide = dest.bottom > BOARD.bottom
-        if dest != BOARD:
+        if visit.wide:
+            visit.board_source = dest
+        if dest != BOARD and visit.paid:
             self.restore_projected_guide(visit, dest, g.guide_backdrop[1:])
             visit.guide_restored = True
 

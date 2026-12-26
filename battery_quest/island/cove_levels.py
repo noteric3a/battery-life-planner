@@ -30,7 +30,7 @@ LEVELS = (
         "Program the MCU so the exit sign lights while A is off and goes dark while A is on.",
         "I would leave the wires in position and change the program. A cues I, and I want E to light the sign "
         "while the stage is free.",
-        "I’d like the sign to take the opposite cue from I. Open Program MCU and choose the program that sends it to E.",
+        "Open Program MCU. Which program makes output E do the opposite of input I?",
         "Wire + to V, − to G and A to I. Connect E to L and K through a resistor to −. Load Invert.",
         (button, part("MCU • program", "V G I E", "COPY"), led("L K", fixture="sign"), light[1]),
         "A",
