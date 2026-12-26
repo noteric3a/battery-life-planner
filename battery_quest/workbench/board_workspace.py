@@ -1675,7 +1675,7 @@ class BoardWorkspace:
         c.text(trace_explanation(g), 24, 44, 17, FOAM, width=1180)
         outcomes = []
         for i, lamp in enumerate(lamps):
-            rect = pg.Rect(18 + i * 458, 688, 447, 52)
+            rect = pg.Rect(18 + i * 458, 688, 447, 48)
             outcomes.append(trace_lamp_strip(g, lamp, rect))
 
         result = g.flow_summary if c.reduced_motion else ""
@@ -1685,16 +1685,18 @@ class BoardWorkspace:
                 name, pin = fixture_name(lamp) or lamp.label, lamp.pins[0]
                 labels.append(f"{name} {pin} {status} (Board {g.pins[pin][1] + 1})")
             result = " · ".join(labels)
-        ink = MINT
-        if not result and "Unsafe" in outcomes:
-            result = "Unsafe means the lamp has no protection. Is there a path around its resistor?"
-            ink = RED
-        elif not result and "Unknown" in outcomes:
-            result = "Unknown means I can’t read a signal yet. Follow that lamp’s path back one step."
-            ink = FOAM
         if result:
-            c.box((18, 742, 905, 39), SEA, EDGE)
-            board_text.show(c, (40, 743, 861, 38), result, ink, 24, rows=2)
+            c.box((18, 736, 905, 39), SEA, EDGE)
+            board_text.show(c, (40, 737, 861, 38), result, MINT, 24, rows=2)
+        elif "Unsafe" in outcomes or "Unknown" in outcomes:
+            if "Unsafe" in outcomes:
+                note = "Unsafe means the lamp has no protection. Is there a path around its resistor?"
+                ink = RED
+            else:
+                note = "Unknown means I can’t read a signal yet. Follow that lamp’s path back one step."
+                ink = FOAM
+            c.box((18, 739, 905, 39), SEA, EDGE)
+            board_text.show(c, (40, 740, 861, 38), note, ink, 24, rows=2)
         else:
             self.fragment(c, (18, 639, 905, 36), (18, 744))
 
