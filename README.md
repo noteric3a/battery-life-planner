@@ -386,6 +386,8 @@ On the full-size board in **Cargo count**, try **Select L1 wire** and then **Mov
 
 **Two inputs, one lamp.** In **Choose a route**, the selector C picks which input the lamp copies. Turn on A alone. With C off, the lamp follows A. Press **3** and it follows B. Turn both inputs on and switch C again. The lamp stays on while the gold path changes.
 
+**Look inside.** Hover over the multiplexer to reveal its gates. Move away to close the X-ray, or press **X** to keep it open while you try **1**, **2** and **3**. Follow the mint lines from C. NOT flips C so only one AND passes its input. The gold path goes through OR to the lamp, even when the chosen input is 0. You can also hover over either example in the **Selector key**.
+
 **Watch the clock.** In the Memory Stage lessons, use **1** for A and **2** for B. Try changing D and watch Q hold its value. Click **Tick** or press **T** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Both flip-flops in a two-bit circuit copy D into Q at the same instant. If you go a step too far, **R** retries the current practice step. **Backspace** returns to the previous one. Your actual build stays put.
 
 **See what was stored.** Each **DFF** chip holds a bit at Q. On the big board, compare **Stored** with **Next**. Tick copies D into Q on every connected chip at once. A rising arrow means 0 changed to 1. A falling arrow means 1 changed to 0. An equals sign confirms a tick that held the same value. Hover over a chip to compare **Last Tick** and **Next Tick**. In **Backbeat**, the green NOT immediately prepares the opposite bit at D. The drum follows Q.

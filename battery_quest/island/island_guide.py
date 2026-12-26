@@ -385,6 +385,7 @@ class Example:
         self.counting = CountingGuide() if index == CARGO_COUNT else None
         self.vote = crew_vote.VoteGuide() if index == crew_vote.VOTE else None
         self.channel_gates = False
+        self.xray_pinned = False
         self.controls = lesson_zoom.GUIDE
         self.exercises = GATE_STEPS.get(index, ())
         self.first_exercise = int(index in (7, 8, BOOT_CAMP, 38))
@@ -885,6 +886,8 @@ def lesson_key(game, key, index, repeat):
         return
     elif key == pg.K_g and n == 36:
         channel_guide.toggle_view(c, demo)
+    elif key == pg.K_x and n == 14:
+        route_guide.toggle_xray(c, demo)
     elif key == pg.K_d and demo.bits:
         c.press(nav.sheet.center)
         game.datasheet()

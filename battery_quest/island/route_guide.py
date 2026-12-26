@@ -7,11 +7,12 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.contact_motion import along, arc_lengths
-from battery_quest.island import guide_reaction, island_elephant
+from battery_quest.island import guide_reaction, island_elephant, lesson_zoom, selector_xray
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
 from battery_quest.island.island_signals import prompt_ring, signal_lamp
 
+XRAY = pg.Rect(947, 511, 173, 48)
 CONTROLS = {
     "A": pg.Rect(586, 341, 134, 48),
     "B": pg.Rect(586, 421, 134, 48),
@@ -21,6 +22,12 @@ CONTROLS = {
 
 def selected(demo):
     return "B" if demo.bits["C"] else "A"
+
+
+def toggle_xray(c, demo):
+    """Let pointer and keyboard users keep the gates visible while editing inputs."""
+    demo.xray_pinned = not demo.xray_pinned
+    c.press(lesson_zoom.point(demo, XRAY.center))
 
 
 def prompt(demo):
@@ -71,18 +78,26 @@ def circuit(c, demo):
     """Show two clickable inputs, one selector and one output in both zoom sizes."""
     picked, select = selected(demo), demo.bits["C"]
     value = demo.result["L"]
-    travel = min(changed(c, demo, "C"), changed(c, demo, picked))
+    ages = {pin: changed(c, demo, pin) for pin in "ABC"}
+    travel = min(ages["C"], ages[picked])
     center(c, "Inputs", (653, 323), 18, FOAM)
     for pin in ("A", "B"):
         rect = CONTROLS[pin]
         ink = GOLD if pin == picked else "#7794a6"
         pg.draw.line(c.screen, ink, rect.midright, (769, rect.centery), 5)
-    symbol(c, 842, 405, select)
+    scan = selector_xray.reveal(c, demo, 842, 405, demo.xray_pinned)
     pg.draw.line(c.screen, MINT, (842, 469), CONTROLS["C"].midtop, 4)
     center(c, "Selector", (670, 535), 18, MINT, True)
     pg.draw.line(c.screen, GOLD, (915, 405), (994, 405), 5)
     pg.draw.polygon(c.screen, GOLD, ((979, 395), (996, 405), (979, 415)))
-    if travel < 1:
+    if scan is not None:
+        bits = (demo.bits["A"], demo.bits["B"], select)
+        gates = selector_xray.live(demo.game) if hasattr(demo, "game") else selector_xray.example(*bits)
+        progress = min(scan, *ages.values())
+        selector_xray.draw(c, 842, 405, bits, gates, scan, progress)
+    else:
+        symbol(c, 842, 405, select)
+    if scan is None and travel < 1:
         y = CONTROLS[picked].centery
         path = ((720, y), (805, y), (877, 405), (988, 405))
         lengths = arc_lengths(path)
@@ -96,12 +111,15 @@ def circuit(c, demo):
     signal_lamp(c, demo, 1061, 402, value == 1, False,
                 frame=capture_frame(travel * .72) if value else 0)
     center(c, f"{value}  {'On' if value else 'Off'}", (1061, 447), 16, ink, True)
+    c.button(XRAY, "Hide [X]" if demo.xray_pinned else "X-ray [X]", partial(toggle_xray, c, demo),
+             MINT if demo.xray_pinned else TILE, INK if demo.xray_pinned else WHITE, picture="lens")
     action = demo.next_input
     for index, (pin, rect) in enumerate(CONTROLS.items(), 1):
         bit = demo.bits[pin]
         c.button(rect, f"{pin} = {bit}   [{index}]", partial(demo.toggle, pin),
                  MINT if bit else TILE, INK if bit else WHITE, picture="high" if bit else "low")
         prompt_ring(c, demo, rect, bool(action and action[0] == pin))
+    return scan is not None
 
 
 def draw(c, demo, *, large=False):

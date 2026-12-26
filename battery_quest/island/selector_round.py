@@ -25,6 +25,7 @@ class SelectorRound:
         self.game = game
         self.level = game.level
         self.bits = game.bits
+        self.xray_pinned = False
         self.retry = False
         self.finish_visible = False
 
@@ -76,6 +77,8 @@ class SelectorRound:
         elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
             c.press(CHECK.center)
             self.check()
+        elif key == pg.K_x:
+            route_guide.toggle_xray(c, self)
         elif key == pg.K_b:
             c.press(BOARD.center)
             self.board()
@@ -109,10 +112,15 @@ class SelectorRound:
         center(c, "Multiplexer", (1101, 46), 17, INK, True)
         with lesson_zoom.circuit(c, self) as area:
             c.box(area, DEEP, FOAM)
-            route_guide.circuit(c, self)
+            showing_gates = route_guide.circuit(c, self)
         route_guide.draw(c, self, large=True)
-        center(c, "1, 2, 3   Change inputs            Enter   Check" if not g.ready
-               else "Enter   Finish level", (640, 685), 22, FOAM)
+        action = "Finish" if g.ready else "Check"
+        tip = "Hover over the selector to see its gates"
+        if showing_gates:
+            pick = route_guide.selected(self)
+            side = "top" if pick == "A" else "bottom"
+            tip = f"NOT flips C to {1 - self.bits['C']}. The {side} AND passes {pick}. OR outputs {g.live.actual}."
+        center(c, f"1, 2, 3   Change inputs      {tip}      Enter   {action}", (640, 685), 21, FOAM)
         c.button(MAP, "Map [Esc]", g.show_map, picture="back")
         c.button(KEY, "Selector key [D]", g.datasheet, FOAM, INK, picture="book")
         c.button(BOARD, "Wires [B]", self.board)
