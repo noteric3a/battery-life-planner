@@ -10,7 +10,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, WHITE, font
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, strip
 from battery_quest.island import island_board
-from battery_quest.island.island_art import DEEP, GuideClearance, center
+from battery_quest.island.island_art import DEEP, FOAM, GuideClearance, center
 from battery_quest.island.island_board import BOARD, CONTACTS, address, arch, plastic, point
 from battery_quest.island.island_parts import resistor
 from battery_quest.island.island_pulse import CYAN, YELLOW, pulse, resistor_body
@@ -29,6 +29,7 @@ PADS = {
 }
 POSITIVE, RETURN, JUMPER = "#c53f36", "#196bab", "#158467"
 READOUT_BAND = pg.Rect(38, 378, 856, 30)  # Supply, live measurement and contact label.
+VOLTAGE_CARD = pg.Rect(212, 379, 450, 28)
 
 
 def pad(name):
@@ -221,24 +222,60 @@ def voltage_terms(s, reading):
     return f"Red {red:.2f}", f"Black {black:.2f}", result
 
 
-def draw_volts(c, terms, reading, supply_edge):
-    """Keep the red-minus-black calculation still while the player explores other holes."""
-    x = max(278, supply_edge + 8)
-    pg.draw.rect(c.screen, DEEP, (x, 379, 338, 28), border_radius=5)
+def _probe_icon(c, x, y, red):
+    """Match the grips on the board: colored handle, collar and silver tip."""
+    body, shine = ("#d53b40", "#ffad92") if red else ("#415772", "#a6bad9")
+    c.box((x + 12, y + 3, 8, 3), WHITE)
+    c.box((x, y + 1, 13, 8), body)
+    c.box((x + 1, y + 1, 9, 2), shine)
+    c.box((x + 9, y, 4, 10), shine)
+    c.box((x + 3, y + 4, 2, 4), DEEP)
+
+
+def _voltage_outcome(c, rect, signed):
+    """Supply an up, down or level cue even with motion off."""
+    c.box(rect, "#274357")
+    label, direction = ("Red higher", -1) if signed > 0 else ("Red lower", 1) if signed < 0 else ("Same level", 0)
+    x, y = rect.left + 9, rect.centery
+    if direction:
+        c.box((x - 1, y - 4, 3, 8), FOAM)
+        pg.draw.polygon(c.screen, FOAM, ((x - 5, y), (x + 5, y), (x, y + direction * 6)))
+    else:
+        c.box((x - 5, y - 1, 10, 3), FOAM)
+    center(c, label, (rect.centerx + 8, y), 16, WHITE)
+
+
+def draw_volts(c, terms, reading, supply_edge, progress=1):
+    """Show the real tip levels and why their difference has this sign."""
+    rect = VOLTAGE_CARD.copy()
+    rect.x = x = max(rect.x, supply_edge + 8)
+    # The generator legend is longer than the DC supply label. Leave room
+    # for it and the hovered socket name when they share this band.
+    show_outcome = reading is not None and x <= 255
+    if not show_outcome:
+        rect.width = 338
+    pg.draw.rect(c.screen, DEEP, rect, border_radius=5)
     red, black, result = terms
-    for j, (dx, label, ink) in enumerate(((51, red, "#ffaba0"), (174, black, "#c5e4ff"))):
-        center(c, label, (x + dx, 391), 16, ink)
+    for index, (dx, grip, label, ink) in enumerate(((64, 6, red, "#ffaba0"), (194, 127, black, "#c5e4ff"))):
+        _probe_icon(c, x + grip, 385, index == 0)
+        center(c, label, (x + dx, 390), 16, ink)
         # Five one-volt segments show which tip is higher, even when the result is negative.
-        span = round(reading.tip_volts[j] * 16) if reading else 0
+        span = round(reading.tip_volts[index] * 16) if reading else 0
         for bar in range(5):
             start = x + dx - 39 + 16 * bar
-            c.box((start, 402, 14, 3), "#435c76")
+            c.box((start, 401, 14, 4), "#435c76")
             length = min(14, span - bar * 16)
             if length > 0:
-                c.box((start, 402, length, 3), ink)
-    center(c, "−", (x + 110, 393), 17, WHITE)
-    center(c, "=", (x + 237, 393), 17, WHITE)
-    center(c, result, (x + 291, 393), 16, MINT)
+                c.box((start, 401, length, 4), ink)
+    center(c, "−", (x + 114, 391), 18, WHITE)
+    center(c, "=", (x + 249, 391), 18, WHITE)
+    center(c, result, (x + 297, 391), 17, MINT)
+    if show_outcome:
+        _voltage_outcome(c, pg.Rect(x + 338, 382, 108, 22), round(reading.value, 2))
+        if progress < 1 and not c.reduced_motion:
+            # Briefly acknowledge a new measurement along the badge border.
+            # Both tip levels and the signed difference are immediately visible.
+            c.box((x + 406 + round(progress * 24), 404, 14, 3), MINT)
 
 
 @cache
@@ -501,7 +538,10 @@ def draw_bench(c, s, reading, highlight, pointer, t, *, motion=None, keyboard=Fa
     if hover:
         _contact_label(screen, hover, shared)
     if terms:
-        draw_volts(c, terms, reading, supply_edge)
+        progress = 1
+        if motion and reading:
+            progress = min(motion.progress(key, .28) for key in ("red", "black", "supply", "mode", "link", "frequency"))
+        draw_volts(c, terms, reading, supply_edge, progress)
     parts = _mounts(rig)
     outlines = ()
     if s.task.mode == s.mode == "Ω" and not s.powered and reading is not None:
