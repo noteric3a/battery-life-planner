@@ -166,8 +166,8 @@ def bit_badge(face, point, value, output):
     lettering(face, "?" if value is None else str(int(value)), (x, y), ink, 6)
 
 
-def clock_mark(g, module, rect, pins_above):
-    """Show each chip's own change in the clear corner opposite its contacts."""
+def clock_mark(g, module, rect):
+    """Show each chip's own change in its upper-left status space."""
     if g.mode != "play":
         return
     paused = g.blocked_tick_at is not None
@@ -176,7 +176,7 @@ def clock_mark(g, module, rect, pins_above):
         return
     screen = g.c.screen
     phase = 1 if g.c.reduced_motion else min(1, max(0, (g.time - when) / .23))
-    x, y = rect.left + 12, rect.bottom - 10 if pins_above else rect.top + 9
+    x, y = rect.left + 7, rect.top + 8
     if paused:
         # A missing D stops the whole pair, including a chip with a valid input.
         gap = 3 + round(3 * (1 - phase))
@@ -198,11 +198,11 @@ def clock_mark(g, module, rect, pins_above):
             screen.fill(TRACE[value], (x - j - 1, y + direction * (4 - j), 2 * j + 3, 1))
 
 
-def storage_cell(screen, middle, left, right, values, phase, *, large=False):
+def storage_cell(screen, middle, left, right, values, phase, *, large=False, mounted=False):
     """D stops at the sampling edge. The value traveling out of the cell is the captured Q."""
     incoming, stored = values
     x, y = middle
-    w, h, depth = (26, 18, 6) if large else (11, 9, 3)
+    w, h, depth = (26, 18, 6) if large else (11, 7 if mounted else 9, 3)
     stroke = 3 if large else 2
     tint = CLOCK_RISE if phase is not None else CHIP_COLORS["DFF"]
     box = pg.Rect(x - w, y - h, w * 2 + 1, h * 2 + 1)
@@ -221,6 +221,8 @@ def storage_cell(screen, middle, left, right, values, phase, *, large=False):
         plate.fill(DARK)
         bit_badge(plate, (7, 8), stored, True)
         screen.blit(pg.transform.scale_by(plate, 2), (x - 10, y - 17))
+    elif mounted:
+        lettering(screen, "?" if stored is None else str(int(stored)), (x + 3, y), TRACE[stored], 6)
     else:
         bit_badge(screen, (x + 3, y), stored, True)
     if phase is not None and stored is not None:
@@ -331,6 +333,27 @@ def inverter_frame(width, above, xs, values, supply, phase):
     return image
 
 
+def memory_frame(size, above, xs, values, phase):
+    """Draw the label, storage cell and two signal paths at the case's real size."""
+    width, height = size
+    face = pg.Surface(size)
+    face.fill(DARK)
+    pg.draw.rect(face, "#637491", (1, 1, width - 2, height - 2), 1, border_radius=3)
+    face.fill("#182940", (3, 2, width - 6, height - 4))
+    middle = width // 2
+    face.fill(CHIP_COLORS["DFF"], (middle - 15, 1, 31, 1))
+    lettering(face, "DFF", (middle, 7), SHINE, 22)
+
+    row = height // 2 + 5
+    edge = 0 if above else height - 1
+    for x, bit in zip(xs, values, strict=True):
+        pg.draw.line(face, TRACE[bit], (x, edge), (x, row), 3)
+    storage_cell(face, (middle, row), (xs[0], row), (xs[1], row), values, phase, mounted=True)
+    for i, (x, bit) in enumerate(zip(xs, values, strict=True)):
+        bit_badge(face, (x, row), bit, i == 1)
+    return face
+
+
 @lru_cache(maxsize=512)
 def diagram(label, width, above, xs, values, supply, inspect):
     """Route the traces from the real pin columns. The bottom bank reads upright."""
@@ -387,14 +410,10 @@ def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False):
     if module.enable:
         image = inverter_frame(rect.w, above, xs, values, supply, phase)
         return pg.transform.scale(image, rect.size)
-    # A static D in this tiny cell looks like a zero even when Q stores a one.
-    memory = module.label == "D flip-flop"
-    image, paths, junction = diagram(chip_label(module), rect.w, above, xs, values, supply, inspect or memory)
-    if memory:
-        image = image.copy()
-        row = 18 if above else 23
-        storage_cell(image, junction, (xs[0], row), (xs[1], row), values, phase)
-    elif inspect:
+    if module.label == "D flip-flop":
+        return memory_frame(rect.size, above, xs, values, phase)
+    image, paths, junction = diagram(chip_label(module), rect.w, above, xs, values, supply, inspect)
+    if inspect:
         image = image.copy()
         # Open just the lower half of the case. Keep all live pin badges in place.
         network = pg.Surface((rect.w - 6, 20))
