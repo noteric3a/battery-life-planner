@@ -8,10 +8,11 @@ from math import pi, sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.island import clock_prediction, island_dancer, six_seven
+from battery_quest.island import clock_art, clock_prediction, clock_trace
+from battery_quest.island.clock_art import control
 from battery_quest.island.fpga_logic import jk_sample
 from battery_quest.island.gate_display import HIGH, LOW, capture_phase, storage_cell
-from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_levels import diode
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import clock_wave
@@ -19,11 +20,11 @@ from battery_quest.island.island_pulse import clock_wave
 KINDS = ("D", "T", "JK")
 TARGET = (1, 1, 0, 1)
 OPEN = pg.Rect(805, 43, 195, 39)
-FPGA = pg.Rect(767, 62, 196, 46)
-BACK = pg.Rect(981, 62, 194, 46)
+FPGA = pg.Rect(780, 41, 210, 58)
+BACK = pg.Rect(1009, 41, 213, 58)
 TICK = pg.Rect(135, 411, 214, 52)
-RESTART = pg.Rect(984, 426, 167, 39)
-TABS = tuple(pg.Rect(111 + i * 361, 135, 335, 54) for i in range(3))
+RESTART = pg.Rect(974, 411, 225, 52)
+TABS = tuple(pg.Rect(57 + i * 395, 115, 375, 60) for i in range(3))
 RULES = {
     "D": ("Copy", ("Save 0", "Save 1")),
     "T": ("Toggle", ("Keep", "Flip")),
@@ -39,7 +40,7 @@ class Register:
     inputs: int = 0
     q: int = 0
     matched: int = 0
-    history: list[tuple[int, int, bool]] = field(default_factory=list)
+    samples: list[clock_trace.Sample] = field(default_factory=list)
     guess: int | None = None
     edge: clock_prediction.Edge | None = None
 
@@ -55,14 +56,18 @@ class Register:
     def done(self):
         return self.matched == len(TARGET)
 
+    @property
+    def history(self):
+        return [(s.edge.inputs, s.edge.after, s.hit) for s in self.samples]
+
     def tick(self):
         self.edge = clock_prediction.Edge(self.inputs, self.q, self.sampled, self.guess)
         self.guess = None
         self.q = self.edge.after
-        hit = not self.done and self.q == TARGET[self.matched]
-        self.matched += int(hit)
-        self.history.append((self.inputs, self.q, hit))
-        self.history = self.history[-5:]
+        number = self.samples[-1].number + 1 if self.samples else 1
+        sample = clock_trace.Sample(number, self.edge, None if self.done else TARGET[self.matched])
+        self.matched += int(sample.hit)
+        self.samples = [*self.samples[-4:], sample]
 
 
 class ClockLab:
@@ -75,6 +80,16 @@ class ClockLab:
         self.last_tick = None
         self.predicting = False
         self.prediction_painted = False
+        self.replay = None
+        self.switching = False
+        self.last_line = self.speaking_since = None
+
+    def toggle_replay(self, game):
+        if self.switching or not self.chip.samples or self.painted_index != self.index:
+            return
+        self.replay = None if self.replay else clock_trace.Replay(self.chip, game.time)
+        self.switching = True
+        game.c.targets.clear()
 
     @property
     def chip(self):
@@ -140,6 +155,17 @@ class ClockLab:
         yield BACK, pg.K_ESCAPE, game.back
 
     def key(self, game, code):
+        if self.switching:
+            return
+        if self.replay:
+            self.replay.key(game, code, partial(self.toggle_replay, game))
+            return
+        if code == pg.K_w:
+            self.toggle_replay(game)
+            return
+        if code == pg.K_SPACE:
+            self.reveal()
+            return
         if code == pg.K_f:
             game.c.press(FPGA.center)
             game.open_deck()
@@ -153,128 +179,141 @@ class ClockLab:
 
     def draw(self, game):
         c, chip = game.c, self.chip
+        self.switching = False
         c.board_buttons = True
-        c.box((75, 34, 1130, 716), DEEP, EDGE)
-        c.text("Clock lab", 111, 70, 26, SUN, True)
-        c.text("Left / Right", 370, 75, 19, FOAM)
-        c.button(clock_prediction.PREDICT, "Predict [P]   ON" if self.predicting else "Predict next Q  [P]",
-                 self.toggle_prediction, GOLD if self.predicting else TILE, INK if self.predicting else WHITE)
-        c.game_button(FPGA, "FPGA practice [F]", game.open_deck, FOAM, INK, picture="play")
+        c.box((27, 14, 1226, 756), DEEP, EDGE)
+        if self.replay:
+            self.replay.draw(game, partial(self.toggle_replay, game))
+            return
+        c.text("Clock lab", 57, 54, 27, SUN, True)
+        center(c, "Left / Right", (411, 68), 25, FOAM)
+        control(c, clock_prediction.PREDICT, "Predict ON" if self.predicting else "Predict Q",
+                self.toggle_prediction, "P", GOLD if self.predicting else TILE)
+        control(c, FPGA, "FPGA lab", game.open_deck, "F", FOAM)
         age = None if c.reduced_motion or self.last_tick is None else game.time - self.last_tick
-        c.box((111, 208, 1060, 278), SEA, EDGE)
-        center(c, "Inputs", (242, 235), 21)
-        center(c, "Memory", (580, 235), 21)
-        center(c, "Status light", (870, 235), 21)
-        center(c, "On each Tick", (1065, 235), 20)
+        c.box((56, 195, 1167, 282), SEA, EDGE)
+        for caption, x in (("Inputs", 242), ("Memory", 580), ("Light", 850), ("On each Tick", 1086)):
+            center(c, caption, (x, 222), 26)
         actions = list(self.controls(game))
         for i, (tab, _, action) in enumerate(actions[:3]):
             part = self.chips[i]
             name = f"{part.kind}   {RULES[part.kind][0]}"
             if part.done:
                 name += "   *"
-            c.button(tab, name, action, MINT if part is chip else TILE, INK if part is chip else WHITE)
+            control(c, tab, name, action, fill=MINT if part is chip else TILE, size=29)
         slide = round(c.menu.slide(c, "clock lab chip", TABS[self.index].centerx))
-        c.box((slide - 58, 194, 116, 4), MINT)
+        c.box((slide - 58, 181, 116, 5), MINT)
         for i, (rect, _, action) in enumerate(actions[3:-3]):
             bit = chip.inputs >> (len(chip.kind) - i - 1) & 1
-            label = f"[{i + 1}]   {chip.kind[i]}   {bit}"
-            c.button(rect, label, action, GOLD if bit else TILE, INK if bit else WHITE,
-                     picture="high" if bit else "low")
-            pg.draw.line(c.screen, HIGH if bit else LOW, rect.midright, (426, rect.centery), 5)
-        for (rect, _, action), name in zip(actions[-3:], ("Tick  [T]", "Reset  [R]", "Back  [Esc]"), strict=True):
-            c.button(rect, name, action, MINT if rect == TICK else TILE, INK if rect == TICK else WHITE)
-        c.box((426, 263, 308, 132), INK, FOAM)
-        center(c, f"{chip.kind}  flip-flop", (580, 284), 18, FOAM)
+            control(c, rect, f"{chip.kind[i]} = {bit}", action, str(i + 1), GOLD if bit else TILE, 28)
+            pg.draw.line(c.screen, HIGH if bit else LOW, rect.midright, (411, rect.centery), 5)
+        control(c, TICK, "Tick", actions[-3][2], "T", MINT, 28)
+        control(c, RESTART, "Reset", actions[-2][2], "R")
+        control(c, BACK, "Back", actions[-1][2], "Esc")
+        c.box((411, 251, 338, 147), INK, FOAM)
+        center(c, f"{chip.kind}  flip-flop", (580, 277), 25, FOAM)
         phase = capture_phase(age)
         if phase is not None:
-            incoming, caption = chip.edge.after, f"Sampled  {chip.edge.after}"
+            incoming, caption = chip.edge.after, f"Saved {chip.edge.after}"
         elif self.predicting:
-            incoming, caption = None, "Next Q hidden"
+            incoming, caption = None, "Next ?"
         else:
-            incoming, caption = chip.sampled, f"Next  {chip.sampled}"
-        storage_cell(c.screen, (580, 333), (460, 333), (700, 333), (incoming, chip.q), phase, large=True)
-        center(c, caption, (500, 367), 17, FOAM)
-        center(c, f"Stored  {chip.q}", (672, 367), 17, FOAM)
-        pg.draw.line(c.screen, HIGH if chip.q else LOW, (734, 333), (806, 333), 5)
-        c.box((806, 266, 128, 129), DEEP, GOLD if chip.q else EDGE)
+            incoming, caption = chip.sampled, f"Next {chip.sampled}"
+        storage_cell(c.screen, (580, 324), (438, 324), (722, 324), (incoming, chip.q), phase, large=True)
+        center(c, caption, (498, 369), 25, FOAM)
+        center(c, f"Q = {chip.q}", (670, 369), 25, FOAM)
+        pg.draw.line(c.screen, HIGH if chip.q else LOW, (749, 321), (786, 321), 5)
+        c.box((786, 255, 128, 129), DEEP, GOLD if chip.q else EDGE)
         lamp = pixel_part(diode, (chip.q,), 4)
-        c.screen.blit(lamp, lamp.get_rect(center=(870, 333)))
-        center(c, f"Q = {chip.q}   {'ON' if chip.q else 'OFF'}", (870, 407), 19, SUN if chip.q else WHITE)
-        clock_wave(c.screen, (382, 424, 120, 27), age)
-        center(c, "Clock rises", (610, 438), 20, MINT)
+        c.screen.blit(lamp, lamp.get_rect(center=(850, 321)))
+        center(c, f"Q = {chip.q}   {'ON' if chip.q else 'OFF'}", (850, 428), 25, SUN if chip.q else WHITE)
+        clock_wave(c.screen, (388, 425, 120, 27), age)
+        center(c, "Clock rises", (623, 438), 25, MINT)
         highlighted = chip.inputs
         if self.predicting:
             highlighted = chip.edge.inputs if chip.edge is not None and chip.guess is None else None
         for i, text in enumerate(RULES[chip.kind][1]):
-            y = 266 + 36 * i
+            y = 259 + 36 * i
             active = i == highlighted
-            c.box((977, y, 177, 33), MINT if active else DEEP)
+            c.box((974, y, 225, 34), MINT if active else DEEP)
             value = f"{i:0{len(chip.kind)}b}"
-            center(c, f"{value}     {text}", (1065, y + 16), 18, INK if active else WHITE)
-        self.pattern(c, chip, age)
+            center(c, f"{value}     {text}", (1086, y + 16), 24, INK if active else WHITE)
+        self.pattern(game, chip, age)
         self.coach(game, chip, age)
         self.painted_index = self.index
         self.prediction_painted = self.predicting
 
-    def pattern(self, c, chip, age):
-        c.box((111, 502, 1060, 85), INK, EDGE)
-        c.text("Match the lights", 137, 523, 20, SUN)
-        c.text(f"{chip.matched} of 4 matched", 137, 551, 17, FOAM)
+    def pattern(self, game, chip, age):
+        c = game.c
+        c.box((56, 487, 1167, 105), INK, EDGE)
+        center(c, "Match lights", (183, 518), 27, SUN)
+        center(c, f"{chip.matched} of 4 matched", (183, 558), 24, FOAM)
         for i, bit in enumerate(TARGET):
-            x = 410 + i * 126
+            x = 381 + i * 142
             active = i == chip.matched
-            box = pg.Rect(x - 53, 516, 106, 57)
+            box = pg.Rect(x - 62, 505, 124, 70)
             c.box(box, SEA, MINT if i < chip.matched else GOLD if active else EDGE)
             if active:
-                pg.draw.polygon(c.screen, GOLD, [(x - 8, 505), (x + 8, 505), (x, 514)])
+                pg.draw.polygon(c.screen, GOLD, [(x - 11, 491), (x + 11, 491), (x, 503)])
             lamp = pixel_part(diode, (bit,), 2)
-            c.screen.blit(lamp, lamp.get_rect(center=(x - 20, 544)))
-            center(c, "ON" if bit else "OFF", (x + 28, 544), 16, SUN if bit else FOAM)
+            c.screen.blit(lamp, lamp.get_rect(center=(x - 30, 540)))
+            center(c, "ON" if bit else "OFF", (x + 29, 540), 23, SUN if bit else FOAM)
             if i < chip.matched:
-                pg.draw.lines(c.screen, MINT, False, [(x + 39, 518), (x + 45, 524), (x + 56, 511)], 4)
-        center(c, "Last five ticks", (1020, 524), 17, FOAM)
+                pg.draw.lines(c.screen, MINT, False, [(x + 38, 505), (x + 45, 513), (x + 61, 497)], 5)
+        if chip.samples:
+            c.game_button(clock_trace.OPEN, "", partial(self.toggle_replay, game))
+        center(c, "Replay ticks [W]" if chip.samples else "Last five ticks", (1056, 516), 24, FOAM)
         for i in range(5):
-            c.box((912 + 45 * i, 540, 34, 33), DEEP, EDGE)
-        for i, (_, bit, _) in enumerate(chip.history):
-            x = 929 + 45 * i
-            c.box((x - 17, 540, 34, 33), GOLD if bit else SEA, EDGE)
-            center(c, bit, (x, 556), 20, INK if bit else WHITE)
-            if age is not None and age < .32 and i == len(chip.history) - 1:
-                pad = round(6 * (1 - age / .32))
-                pg.draw.rect(c.screen, MINT, (x - 18 - pad, 539 - pad, 36 + 2 * pad, 35 + 2 * pad), 2)
+            x = 946 + 55 * i
+            c.box((x - 21, 535, 42, 38), DEEP, EDGE)
+            if i < len(chip.samples):
+                sample = chip.samples[i]
+                bit = sample.edge.after
+                center(c, bit, (x, 553), 25, SUN if bit else WHITE, True)
+                if sample.hit:
+                    pg.draw.lines(c.screen, MINT, False, [(x + 9, 570), (x + 14, 575), (x + 25, 564)], 4)
+                elif sample.target is not None:
+                    for sign in (-1, 1):
+                        pg.draw.line(c.screen, "#ff9874", (x + 10, 569 + sign * 6), (x + 22, 569 - sign * 6), 4)
+                if age is not None and age < .32 and i == len(chip.samples) - 1:
+                    pad = round(5 * (1 - age / .32))
+                    pg.draw.rect(c.screen, MINT, (x - 22 - pad, 534 - pad, 44 + 2 * pad, 41 + 2 * pad), 2)
+
+    def reveal(self):
+        self.speaking_since = None
 
     def coach(self, game, chip, age):
-        c = game.c
-        matched = chip.history and chip.history[-1][2]
+        matched = chip.samples and chip.samples[-1].hit
         if self.predicting:
-            matched = chip.edge and chip.edge.guess == chip.edge.after
-        celebrate = age is not None and age < .65 and matched
-        height = 108
-        lift = round(15 * sin(pi * age / .65)) if celebrate else 0
-        if game.guide == six_seven.NAME:
-            image = six_seven.sprite(six_seven.CHEER if celebrate else six_seven.IDLE, height, True)
-        else:
-            image = island_dancer.sprite(island_dancer.LEAP if celebrate else island_dancer.POINT, height)
-        c.screen.blit(image, image.get_rect(midbottom=(199, 726 - lift)))
+            matched = chip.edge and chip.edge.guess == chip.edge.after and chip.guess is None
+        lift = round(11 * sin(pi * age / .65)) if matched and age is not None and age < .65 else 0
         if self.predicting:
-            c.box((297, 603, 873, 130), "#fff5d7", SUN)
-            c.text(game.guide.upper(), 319, 619, 18, SEA)
-            clock_prediction.draw(c, chip, age, self.choose_guess)
+            self.last_line = None
+            clock_art.speaker(game, clock_prediction.mood(chip), lift=lift)
+            clock_prediction.draw(game, chip, age, self.choose_guess)
             return
-        c.box((297, 606, 873, 117), "#fff5d7", SUN)
-        c.text(game.guide.upper(), 319, 621, 16, SEA, True)
+        mood, lines = self.message(chip)
+        if lines != self.last_line:
+            self.last_line = lines
+            self.speaking_since = game.time
+        elapsed = None if game.c.reduced_motion or self.speaking_since is None else game.time - self.speaking_since
+        clock_art.dialogue(game, lines, mood, elapsed, self.reveal, lift)
+
+    def message(self, chip):
         if chip.done:
-            text = ("You matched all three chips! Try a different way to make the same pattern."
-                    if all(part.done for part in self.chips) else
-                    "Four lights matched! Try the next chip. Will the same buttons still work?")
-        elif not chip.history:
-            text = {
-                "D": "Q is the saved bit. Change D, then press Tick. Q copies D as the clock rises.",
-                "T": "Toggle means flip. On Tick, T = 1 flips Q. T = 0 keeps it. Can you match the lights?",
-                "JK": "Read J first, then K. Two zeros keep Q. Two ones flip Q. Try the middle rows too.",
+            if all(part.done for part in self.chips):
+                return "warm", ("You matched all three chips!", "Can you find another way with JK?")
+            return "warm", ("Four lights matched! Try another chip.", "Can you make the same pattern?")
+        if chip.edge is None:
+            if chip.samples or chip.inputs:
+                return "think", (f"Q is still {chip.q}. Only a Tick can update Q.",
+                                 "What will happen when the clock rises?")
+            return "think", {
+                "D": ("Q is the saved bit. Try changing D.", "Press Tick to copy D into Q."),
+                "T": ("Toggle means flip. Watch Q on each Tick.", "T = 1 flips Q. T = 0 keeps it."),
+                "JK": ("Read J first, then K. Find that row.", "What does it tell Q to do on Tick?"),
             }[chip.kind]
-        elif matched:
-            text = "That matches! The gold arrow moved to the next light. Can you make Q match it on Tick?"
-        else:
-            text = f"Q stored {chip.q}. The arrow stayed put. Compare the highlighted rule with the light you need."
-        wrap(c, text, (319, 657, 825, 58), 20, INK)
+        _, reason = clock_art.rule(chip.kind, chip.edge.inputs)
+        if chip.samples[-1].hit:
+            return "warm", (reason, "A match! Now aim for the next light.")
+        return "alert", (reason, "Missed it? Replay shows what Q saved.")

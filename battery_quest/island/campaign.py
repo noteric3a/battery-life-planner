@@ -756,6 +756,7 @@ class Campaign(BoardEditor):
             next((m for m in modules if m.op), modules[0]),
         )
         self.sheet_return = self.mode
+        self.clock_lab = None
         self.select_pin_demo(module)
         self.mode = "sheet"
         self.c.targets.clear()
@@ -777,7 +778,9 @@ class Campaign(BoardEditor):
     def compare_memory(self):
         """Open the separate clock trainer while retaining both practice and real bits."""
         if self.mode == "sheet" and self.sheet_module.label == "D flip-flop":
-            self.clock_lab = clock_lab.ClockLab()
+            # Keep the samples while the player checks this sheet between ticks.
+            if self.clock_lab is None:
+                self.clock_lab = clock_lab.ClockLab()
             self.mode = "clock_lab"
             self.c.targets.clear()
 
