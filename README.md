@@ -360,7 +360,9 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 
 Pip offers three clues with **H**. **Space** reveals the full line. **R** restarts one station. **Esc** returns to the yard, then to the same Signal Deck exercise. Each station earns one badge in `fpga-workshop.json`. Badges survive a restart and are separate from campaign stars. Unfinished practice stays available for this session.
 
-**Follow the light.** Select a lamp in **Mini datasheet**. The **+** and **−** signs sit next to its real board labels. Current enters the lit LED on the **+** side (anode) and leaves on the **−** side (cathode). Press **R** to put the resistor on the other side. Watch the current reading, then press **Space** to open the switch. What changed?
+**Follow the light.** Find **+** and **−** on the lamp’s pins. The marks stay put even if you wire the lamp backwards. Hover over the lamp to see the path below the board. When it lights, current enters at **+** (anode) and leaves at **−** (cathode).
+
+**Move the resistor.** Select a lamp in **Mini datasheet**. Press **R** to put the resistor on the other side of the lamp. Watch the current reading, then press **Space** to open the switch. What changed?
 
 **Try a clock edge.** Select a mounted D flip-flop in **Mini datasheet**. The practice chip starts with the incoming D and stored Q. Click D or press **1** to change the sample. Press **T** to copy it into Q. When you switch practice chips, the new chip’s controls are visible and ready during the page turn. **Copy to practice** restores both readings. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.
 
@@ -428,7 +430,7 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 **Build and explore.** Drag a part from the library or click its card and then the board. Matching parts share a card with the number left. Each placement selects the next copy. Click another card whenever you want to switch parts. The preview names the holes in rows A–J and points out any pins that would share a strip. Green means it fits. Red marks a blocked spot. An orange path around a vertical resistor means both leads share a strip. Move it across the center gap. Two-row chips span the gap. **Place all** arranges the remaining parts for you.
 
-**Find a part.** Press **F** over a mounted part, a round pin or a placed campaign card to see its whole case and all its pins. You can also point at a lamp in the live readout and press **F** to find its terminals. If a part is on another board, click its card to go there before moving it. While wiring or using probes, click a placed card to find the part without losing your first contact. Use the same card again to cycle through copies. Choose **Fit** under the board to zoom out.
+**Find a part.** Press **F** over a mounted part, a labeled pin or a placed campaign card to see its whole case and all its pins. You can also point at a lamp in the live readout and press **F** to find its terminals. If a part is on another board, click its card to go there before moving it. While wiring or using probes, click a placed card to find the part without losing your first contact. Use the same card again to cycle through copies. Choose **Fit** under the board to zoom out.
 
 **Flip a switch.** Click the switch itself to open or close it. Drag its body to move it without changing its state. Click the round pins to wire it.
 

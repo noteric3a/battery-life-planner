@@ -255,9 +255,10 @@ def part_tip(m, circuit=None):
         control = f"from {source}" if source and source not in ("+", "-") else "on at 0 V"
         return (f"NOT   •   IN {m.pins[0]}   •   OUT {m.pins[-1]}   •   "
                 f"P+ {m.power} to red +   •   EN {m.enable} {control}")
-    if m.led and m.fixture:
+    if m.led:
         a, k = m.pins
-        return f"{fixture_name(m)} ({m.label})  •  Current enters {a} and leaves {k}. A series resistor protects it."
+        name = f"{fixture_name(m)} ({m.label})" if m.fixture else m.label
+        return f"{name}  •  Current goes in at {a} (+) and out at {k} (−). Use a series resistor."
     if m.op in OPERATIONS_HELP:
         inputs = " and ".join(m.pins[:-1])
         return f"{m.op}   •   {inputs} in, {m.pins[-1]} out   •   {m.power} to +, {m.ground} to −   •   {OPERATIONS_HELP[m.op]}."
@@ -1120,10 +1121,10 @@ class BoardEditor:
         self.pointer = self.view.pointer()
 
     def close_up(self):
-        """Zoom to the component under the cursor or the owner of a round pin."""
+        """Zoom to the component under the cursor or the owner of a labeled pin."""
         if board.BOARD.collidepoint(self.pointer):
             i = board.part_at(self, self.pointer)
-            if i is None and (h := board.contact(self.pointer, self.page)):
+            if i is None and (h := board.mounted_contact(self, self.pointer)):
                 i = next((j for j, m in enumerate(self.level.modules)
                           if any(self.pins.get(pin) == h for pin in m.terminals)), None)
             if i is not None:
@@ -1401,7 +1402,7 @@ class BoardEditor:
             self.switch_press, self.drag = i, pos
             return
         if self.tips is not None:
-            h = board.contact(pos, self.page)
+            h = board.mounted_contact(self, pos)
             if button == 3:
                 if self.moving_tip is not None:
                     self.cancel_tip()
@@ -1411,14 +1412,14 @@ class BoardEditor:
                 self.move_tip(index)
             elif i is not None:
                 self.tip_warning = (
-                    "Touch a round pin or an exposed hole in its strip. The body is insulated."
+                    "Touch a labeled pin or an exposed hole in its strip. The body is insulated."
                 )
             elif h is not None:
                 self.touch_meter(h)
             elif board.rail_gap(pos, self.page):
                 self.tip_warning = "No hole here. Touch a square hole or the label at the right end of the rail."
             else:
-                self.tip_warning = "Click a hole or a round pin to place the probe."
+                self.tip_warning = "Click a hole or a labeled pin to place the probe."
             return
         if button == 3:
             if self.start or self.moving is not None:
@@ -1454,7 +1455,7 @@ class BoardEditor:
             self.marked_case = case
             return
         if i is not None and self.start:
-            self.message = "That's the part body. Click a round pin or any exposed hole in its strip."
+            self.message = "That's the part body. Click a labeled pin or any exposed hole in its strip."
             self.alert = True
             if dock := getattr(self, "dock", None):
                 # A nearby pin can be the wrong end, or even on the wrong part.
@@ -1467,7 +1468,7 @@ class BoardEditor:
                 return
             pins = (self.pins[p] for p in self.level.modules[i].pins)
             nearest = min(pins, key=lambda h: pg.Vector2(pos).distance_squared_to(board.point(h)))
-            self.indicate(nearest, "These round pins are the contacts. Pick the one you want to wire.")
+            self.indicate(nearest, "These labeled pins are the contacts. Pick the one you want to wire.")
             return
         if i is not None:
             self.pick_part(i)
@@ -1778,6 +1779,7 @@ class BoardEditor:
                 c.text("Wire color" if not self.selected else "Recolor", 294, 633, 15, FOAM)
                 palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
         board_pages.draw(self, tool)
+        lamp = None
         status = "Click two pins or holes to wire. Right-click a wire to remove it."
         if self.message:
             status = self.message
@@ -1832,7 +1834,11 @@ class BoardEditor:
                     status += "    •    Same strip · optional wire"
             elif idx is not None:
                 m = self.level.modules[idx]
-                status = part_tip(m, self.circuit)
+                if m.led and self.mode == "play" and self.tips is None and self.drag is None:
+                    lamp = m
+                    status = ""  # Reserve the strip unless a higher priority prompt needs it.
+                else:
+                    status = part_tip(m, self.circuit)
             elif (path := board.lamp_path_at(self, self.pointer)) and path.reading.collidepoint(self.pointer):
                 status = path.describe(self)
             elif getattr(self, "number", None) in (14, 37, *COVE) and (signal := board.signal_at(self, self.pointer)):
@@ -2034,6 +2040,9 @@ class BoardEditor:
 
             c.button(BOARD, "Replay Tick [V]", replay, FOAM, INK, picture="play")
             width = BOARD.left - 42
+        if lamp and not status:
+            board.draw_led_direction(self, lamp, width)
+            return
         if c.small_window:
             board_text.show(c, (32, 676, width, 38), status, color, rows=2)
             return

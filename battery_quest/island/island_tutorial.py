@@ -163,7 +163,7 @@ class DockGuide:
             or g.wires
         ):
             return False
-        h = board.contact(pos, g.page)
+        h = board.mounted_contact(g, pos)
         shared = self.shared_pins()
         target = g.pins[shared[0] if shared else "R1"]
         if h and board.part_at(g, pos) is None and strip(h) == strip(target):
@@ -267,7 +267,7 @@ class DockGuide:
                     if shared
                     else "I count five holes on one clip. The center gap separates the clips on either side."
                 ),
-                "Wire to a round pin or an exposed hole on the same strip.",
+                "Wire to a labeled pin or an exposed hole on the same strip.",
                 pin=pin,
             )
         return self.wiring()
@@ -453,7 +453,7 @@ class DockGuide:
             cue = "Start at the marked contact." if g.indication else "Follow the gold rings."
             action = f"Click {origin}, then {dest}. {cue}"
         why = (
-            "Use the round pins or the holes on their strips. A is the LED's positive leg. K is its return."
+            "Use the pins or the holes on their strips. Current goes in at A (+) and out at K (−)."
         )
         if "+" in pair:
             why = "The top red rail on B1 supplies power. Its holes are connected, so any hole on that rail works."
@@ -539,6 +539,17 @@ def draw_coach(g, step):
     pg.draw.rect(c.screen, GOLD, border, width, border_radius=5)
 
 
+def draw_pin(g, pin, pos, color, radius=13):
+    """Match the polarity badges on the player's actual dock light."""
+    for m in g.level.modules:
+        if m.led and pin in m.pins:
+            board.draw_led_pad(g.c.screen, pos, pin, pin == m.pins[0], color)
+            return
+    pg.draw.circle(g.c.screen, color, pos, radius)
+    stamp = board.pin_text("−" if pin == "-" else pin or "•")
+    g.c.screen.blit(stamp, stamp.get_rect(center=pos))
+
+
 def draw_link_progress(g, step, bounds):
     """Show all three connections in the footer, including those made by shared strips."""
     route = shown_loop(g, step)
@@ -559,9 +570,7 @@ def draw_link_progress(g, step, bounds):
             c.box((bounds.x + i * bounds.w // len(plan), y - 11, 1, 23), EDGE)
         left, right = mid - 33, mid + 33
         for x, pin in zip((left, right), pair, strict=True):
-            pg.draw.circle(c.screen, ink, (x, y), 13)
-            stamp = board.pin_text("−" if pin == "-" else pin)
-            c.screen.blit(stamp, stamp.get_rect(center=(x, y)))
+            draw_pin(g, pin, (x, y), ink)
         if not joined:
             for x in range(mid - 19, mid + 17, 8):
                 c.box((x, y - 1, 4, 3), EDGE)
@@ -623,9 +632,7 @@ def draw_loop(g, step, plan, missing):
             if active:
                 pg.draw.circle(c.screen, GOLD, (x, y), 15, 2)
             color = RED if pin == "+" else "#8cc1ed" if pin == "-" else "#c0cdda" if pin == "K" else FOAM
-            pg.draw.circle(c.screen, color, (x, y), 11)
-            text = board.pin_text("−" if pin == "-" else pin)
-            c.screen.blit(text, text.get_rect(center=(x, y)))
+            draw_pin(g, pin, (x, y), color, 11)
     if hovered:
         caption = f"Find {hovered}   ·   {board.address(g.pins[hovered])}"
     elif step.link:
@@ -658,7 +665,6 @@ def draw_fault_wire(g, wire):
         if not name:
             name = next((p for p, pad in g.pins.items() if strip(pad) == strip(h)), None)
         pg.draw.circle(c.screen, DEEP, (x, 287), 16)
-        pg.draw.circle(c.screen, RED, (x, 287), 13)
         if wire == g.wire_marker:
             hit = pg.Rect(x - 55, 267, 110, 73)
             c.targets.append((hit, partial(g.find_marked_end, wire, h)))
@@ -666,8 +672,7 @@ def draw_fault_wire(g, wire):
                 pg.draw.circle(c.screen, GOLD, (x, 287), 17, 2)
             if hit.collidepoint(g.pointer):
                 pg.draw.circle(c.screen, WHITE, (x, 287), 19, 2)
-        text = board.pin_text("−" if name == "-" else name or "•")
-        c.screen.blit(text, text.get_rect(center=(x, 287)))
+        draw_pin(g, name, (x, 287), RED)
         center(c, board.address(h), (x, 325), 14, WHITE)
     note = "Click either red pin to find it." if g.wire_marker else "Check circuit will mark the wire."
     c.text(note, 955, 367, 15, FOAM)
@@ -692,7 +697,7 @@ def draw_library_info(g, step):
     c.text("Right-click a placed part to return it.", 955, 367, 15, FOAM)
     if i is None:
         c.text("Both parts placed", 968, 246, 16, MINT, True)
-        text = "Drag the body to move a part. Use its round pins to wire it. Hover over a card for pin details."
+        text = "Drag the body to move a part. Use its labeled pins to wire it. Hover over a card for pin details."
     else:
         m = g.level.modules[i]
         c.text(m.product, 968, 245, 16, SUN, width=267)
