@@ -5,7 +5,9 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.gate_display import TRACE, gate_values, moving_bit
+from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from battery_quest.island.island_editor import OPERATIONS_HELP
 from battery_quest.island.island_parts import CHIP_COLORS, ENABLED, symbol
 from battery_quest.island.practice_choice import choose
 
@@ -60,6 +62,19 @@ class OpenPractice:
     def output(self):
         bits = self.values[:self.index] + (self.bit,) + self.values[self.index + 1:]
         return None if None in bits else int(OPERATIONS[self.gate.op](bits))
+
+    def reply(self):
+        if self.bit is None:
+            return Reaction(f"There's a gap at {self.pin}. The ? means we can't read a 0 or a 1 there.", "?")
+        output = self.gate.pins[-1]
+        if len(self.values) == 1:
+            return Reaction(f"{self.pin} gets {self.bit}. Watch NOT flip that bit to {self.output} at {output}.")
+        other = self.gate.pins[1 - self.index]
+        if self.output is None:
+            return Reaction(f"{self.pin} gets {self.bit}. What does the ? at {other} tell us?", "?")
+        op = self.gate.op
+        return Reaction(f"{self.pin} gets {self.bit}. With {other} at {self.values[1 - self.index]}, "
+                        f"{output} is {self.output}. {op} gives {OPERATIONS_HELP[op]}.")
 
     def event(self, c, page, event):
         if page != 1 or (choice := choose(event, OPTIONS, SOURCES)) is None:

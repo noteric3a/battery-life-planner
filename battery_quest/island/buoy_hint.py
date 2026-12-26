@@ -5,6 +5,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.common.contact_motion import along, arc_lengths
 from battery_quest.island.fixtures import capture_frame
+from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_branches import measured_paths
 from battery_quest.island.island_parts import pixel_part
@@ -50,6 +51,11 @@ class BuoyTrace:
         self.lamps = sorted((lane[0] for lane in routes.lanes), key=lambda part: part.pins[0])
         self.lane = 0
         self.since = None
+
+    def reply(self):
+        a, k = self.lamps[self.lane].pins
+        color = ("red", "green")[self.lane]
+        return Reaction(f"The {color} route passes through {a} and {k}. Where do the two routes meet?", "?")
 
     def event(self, c, page, event):
         if page != 1 or (lane := choose(event, LANES, LAMPS)) is None:

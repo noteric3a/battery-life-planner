@@ -5,6 +5,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.fixtures import capture_frame
+from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_levels import resistor
 from battery_quest.island.island_parts import pixel_part
@@ -60,10 +61,20 @@ class LampTrace:
             )
         else:
             self.lines = (
-                f"{name} is facing the wrong way. Look for its two legs, {a} and {k}.",
+                f"{name} is wired backwards. Look for its two legs, {a} and {k}.",
                 f"Compare the + and − ends. Which way lets current enter {a} and leave {k}?",
                 f"Follow the strip at {a} and its wires. Which side of the circuit do they lead to?",
             )
+
+    def reply(self):
+        a, k = self.lamp.pins
+        if self.protection:
+            if self.selection:
+                return Reaction("One path! The same current goes through the resistor and the light.")
+            return Reaction("I left the switch open. See how the red wire goes around the resistor?", "!")
+        if self.selection:
+            return Reaction(f"There it is! Current enters {a} and leaves {k}. Follow the gold trail.")
+        return Reaction(f"The + supply leads to {k}. Which leg of the light has a + beside it?", "?")
 
     def event(self, c, page, event):
         if page != 1 or (index := choose(event, CHOICES, EXAMPLES)) is None:

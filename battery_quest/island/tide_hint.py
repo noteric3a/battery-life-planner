@@ -5,6 +5,7 @@ from functools import cache
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_gauges import instrument
 from battery_quest.island.island_parts import resistor
@@ -56,6 +57,13 @@ class TapPractice:
     @property
     def volts(self):
         return READINGS[self.tap]
+
+    def reply(self):
+        return (
+            Reaction("5.0 V here. How much of that voltage drops across just one resistor?", "?"),
+            Reaction("2.5 V! These two equal resistors each take half of the 5 V drop."),
+            Reaction("0.0 V here. Both meter leads reach the same point. What if you move just one?", "?"),
+        )[self.tap]
 
     def event(self, c, page, event):
         if page != 1 or (tap := choose(event, TAPS, CONTACTS)) is None:
