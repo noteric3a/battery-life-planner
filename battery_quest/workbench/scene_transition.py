@@ -152,8 +152,12 @@ def visible_pages(app, scene):
                 yield "example", part_rect(owner.sheet.key).y, SHEET
         elif g.mode == "lesson":
             demo = g.example
-            step = demo.counting.page if demo.counting_active else demo.step
-            yield "lesson", (not demo.counting_active, step), app.canvas.screen.get_rect()
+            # The counting examples, answer cards, and adder use different controls.
+            if demo.counting_active:
+                group, step = int(demo.counting.practicing), demo.counting.page
+            else:
+                group, step = 2, demo.step
+            yield "lesson", (group, step), app.canvas.screen.get_rect()
 
 
 def draw_turn(screen, outgoing, area, direction, progress):
@@ -302,7 +306,7 @@ class SceneTransition:
                     ("home", "characters"), ("characters", "home"),
                     ("home", "map"), ("map", "home"),
                     ("bay", "map"),
-                    ("lesson", "story"), ("lab", "story"), ("play", "lab"),
+                    ("lesson", "story"), ("lab", "story"), ("play", "lab"), ("play", "lesson"),
                 ):
                     # Keep the destination controls visible behind the wave.
                     self.outgoing.fill("#102a40")
@@ -314,6 +318,8 @@ class SceneTransition:
                 old, previous = self.pages[key]
                 if old == index or previous != box:
                     continue
+                cargo_controls = (key == "lesson" and app.campaign.example.counting is not None
+                                  and (old[0] != index[0] or not app.campaign.example.counting_active))
                 if key == "battery":
                     old, before = old
                     index, after = index
@@ -326,7 +332,8 @@ class SceneTransition:
                     # Reveal a new sentence on clean paper, never through the previous line.
                     self.outgoing.fill(app.campaign.story.paper)
                     self.direction *= -1
-                elif scene == ("presets",) or key in TINTED_PAGES or key is getattr(app.campaign, "star_book", None):
+                elif (cargo_controls or scene == ("presets",) or key in TINTED_PAGES
+                      or key is getattr(app.campaign, "star_book", None)):
                     # Keep the current targets and readings visible during the turn.
                     self.outgoing.fill("#102a40")
                     self.outgoing.set_alpha(64)
