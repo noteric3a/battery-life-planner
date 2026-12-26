@@ -35,9 +35,11 @@ class LampPads(BoardWindowFixture):
             before = g.snapshot(), g.bits.copy(), g.past[:], g.stage
             for pin in expected:
                 x, y = board.point(g.pins[pin])
-                self.use((x, y - 6))
-                self.assertEqual(g.start, g.pins[pin])
-                self.key(pg.K_ESCAPE)
+                for dx, dy in ((0, -6), (-10, -8), (10, 8)):
+                    self.use((x + dx, y + dy))
+                    self.assertEqual(g.start, g.pins[pin])
+                    self.key(pg.K_ESCAPE)
+                self.assertIsNone(board.mounted_contact(g, (x + 12, y + 12)))
             self.assertEqual(before, (g.snapshot(), g.bits.copy(), g.past[:], g.stage))
 
     def hover(self, g):
@@ -106,4 +108,7 @@ class LampPads(BoardWindowFixture):
             draw.reset_mock()
             self.hover(g)
             self.assertEqual(g.tips, [])
+            x, y = board.point(g.pins["A1"])
+            self.use((x - 10, y - 8))
+            self.assertEqual(g.tips, [g.pins["A1"]])
             draw.assert_not_called()

@@ -163,7 +163,7 @@ class DockGuide:
             or g.wires
         ):
             return False
-        h = board.contact(pos, g.page)
+        h = board.mounted_contact(g, pos)
         shared = self.shared_pins()
         target = g.pins[shared[0] if shared else "R1"]
         if h and board.part_at(g, pos) is None and strip(h) == strip(target):
@@ -267,7 +267,7 @@ class DockGuide:
                     if shared
                     else "I count five holes on one clip. The center gap separates the clips on either side."
                 ),
-                "Wire to a round pin or an exposed hole on the same strip.",
+                "Wire to a labeled pin or an exposed hole on the same strip.",
                 pin=pin,
             )
         return self.wiring()
@@ -453,7 +453,7 @@ class DockGuide:
             cue = "Start at the marked contact." if g.indication else "Follow the gold rings."
             action = f"Click {origin}, then {dest}. {cue}"
         why = (
-            "Use the round pins or the holes on their strips. A is the LED's positive leg. K is its return."
+            "Use the pins or the holes on their strips. Current goes in at A (+) and out at K (−)."
         )
         if "+" in pair:
             why = "The top red rail on B1 supplies power. Its holes are connected, so any hole on that rail works."
@@ -697,7 +697,7 @@ def draw_library_info(g, step):
     c.text("Right-click a placed part to return it.", 955, 367, 15, FOAM)
     if i is None:
         c.text("Both parts placed", 968, 246, 16, MINT, True)
-        text = "Drag the body to move a part. Use its round pins to wire it. Hover over a card for pin details."
+        text = "Drag the body to move a part. Use its labeled pins to wire it. Hover over a card for pin details."
     else:
         m = g.level.modules[i]
         c.text(m.product, 968, 245, 16, SUN, width=267)

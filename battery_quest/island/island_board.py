@@ -148,6 +148,26 @@ def contact(pos, page):
     return None
 
 
+def mounted_contact(g, pos):
+    """Keep the round socket target and include the filled corners of an LED badge."""
+    h = contact(pos, g.page)
+    if h is not None or not BOARD.collidepoint(pos):
+        return h
+    for lamp in g.level.modules:
+        if not lamp.led:
+            continue
+        for pin in lamp.pins:
+            h = g.pins.get(pin)
+            if not h or h[1] != g.page:
+                continue
+            x, y = point(h)
+            dx, dy = pos[0] - x, pos[1] - y
+            if abs(dx) <= 12 and abs(dy) <= 12:
+                face = led_pad(pin, pin == lamp.pins[0], FOAM)
+                if face.get_at((dx + 12, dy + 12)).a:
+                    return h
+
+
 def block(slot):
     """Center a horizontal part beside its pins or a vertical resistor between them."""
     if nano_slot(slot):
@@ -713,7 +733,7 @@ def target_at(g, pos):
         return key, None
     if probe_handle_at(g, pos) is not None:
         return None, None
-    h = contact(pos, g.page)
+    h = mounted_contact(g, pos)
     if h and h[3] in RAIL_PADS and RAIL_PADS[h[3]].collidepoint(pos):
         return h, None
     wire = wire_at(g, pos) if g.tips is None else None

@@ -430,7 +430,7 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 **Build and explore.** Drag a part from the library or click its card and then the board. Matching parts share a card with the number left. Each placement selects the next copy. Click another card whenever you want to switch parts. The preview names the holes in rows A–J and points out any pins that would share a strip. Green means it fits. Red marks a blocked spot. An orange path around a vertical resistor means both leads share a strip. Move it across the center gap. Two-row chips span the gap. **Place all** arranges the remaining parts for you.
 
-**Find a part.** Press **F** over a mounted part, a round pin or a placed campaign card to see its whole case and all its pins. You can also point at a lamp in the live readout and press **F** to find its terminals. If a part is on another board, click its card to go there before moving it. While wiring or using probes, click a placed card to find the part without losing your first contact. Use the same card again to cycle through copies. Choose **Fit** under the board to zoom out.
+**Find a part.** Press **F** over a mounted part, a labeled pin or a placed campaign card to see its whole case and all its pins. You can also point at a lamp in the live readout and press **F** to find its terminals. If a part is on another board, click its card to go there before moving it. While wiring or using probes, click a placed card to find the part without losing your first contact. Use the same card again to cycle through copies. Choose **Fit** under the board to zoom out.
 
 **Flip a switch.** Click the switch itself to open or close it. Drag its body to move it without changing its state. Click the round pins to wire it.
 
