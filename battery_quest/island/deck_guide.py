@@ -25,7 +25,7 @@ def _arm(image, side, dy, mood, frame, pointing):
     """An articulated sleeve and glove, with one extended finger for a cue."""
     x = 28
     y = 29 + dy
-    raised = mood == "cheer" or mood == "hello" and side == 1
+    raised = mood == "cheer" or mood in ("hello", "skipper") and side == 1
     if pointing:
         elbow, wrist = (x + 19 * side, y - 3), (x + 20 * side, y - 6)
     elif raised:
@@ -106,7 +106,7 @@ def _expression(image, dy, mood, frame, point):
     if mood == "think" and frame >= 0 and frame % 12 >= 7 and not point:
         look = 1
     y = 24 + dy
-    blink = frame in (17, 18) and mood in ("hello", "think")
+    blink = frame in (17, 18) and mood in ("hello", "think", "skipper")
     for x in (23 + look, 32 + look):
         if mood == "cheer":
             pg.draw.lines(image, MINT, False, ((x - 2, y + 1), (x, y - 2), (x + 2, y + 1)), 2)
@@ -126,6 +126,12 @@ def _expression(image, dy, mood, frame, point):
         image.fill(MINT, (26, y + 7, 4, 1))
         if mood == "inspect":
             pg.draw.rect(image, GOLD, (29, y - 4, 10, 9), 1, border_radius=2)
+    elif mood == "skipper":
+        # A wink as the ferry flag goes up.
+        if frame in (2, 3, 4):
+            image.fill(GLASS, (29, y - 1, 7, 5))
+            image.fill(MINT, (30, y + 1, 5, 1))
+        pg.draw.lines(image, MINT, False, ((24, y + 5), (28, y + 7), (32, y + 5)), 2)
     elif mood == "snap":
         # Pip takes one picture of both inputs on the clock edge.
         image.fill(GOLD, (19, y - 4, 19, 2))
@@ -170,7 +176,17 @@ def _sprite(mood, frame, point):
     lamp = PEACH if mood == "oops" else GOLD if mood == "cheer" or frame in (4, 5, 6) else MINT
     _chassis(image, dy, lamp)
     _expression(image, dy, mood, frame, point)
-    if mood == "snap":
+    if mood == "skipper":
+        # A white captain's cap with a brass badge and a small waving pennant.
+        pg.draw.polygon(image, SHINE, [(12, 7 + dy), (27, 3 + dy), (43, 7 + dy),
+                                      (40, 14 + dy), (16, 14 + dy)])
+        image.fill(INK, (15, 12 + dy, 26, 4))
+        image.fill(GOLD, (24, 8 + dy, 8, 5))
+        image.fill(INK, (26, 9 + dy, 4, 2))
+        flutter = 0 if frame < 0 else (0, 1, 2, 1, 0, -1)[frame % 6]
+        image.fill(BRASS, (48, 6 + dy, 2, 17))
+        pg.draw.polygon(image, GOLD, [(48, 6 + dy), (48, 14 + dy), (38, 9 + dy + flutter)])
+    elif mood == "snap":
         # A small instant camera, with the shutter closing once on entry.
         image.fill(INK, (19, 36 + dy, 18, 12))
         image.fill(GOLD, (20, 37 + dy, 16, 10))
@@ -210,11 +226,11 @@ def draw_guide(c, pos, mood, age, point=None):
     c.screen.blit(guide, guide.get_rect(center=pos))
 
 
-def hover(c, y, age, *, x=329, point="right"):
+def hover(c, y, age, *, x=329, point="right", scale=.5):
     """Point to a missed row without covering the player's controls."""
     frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
     lift = 0 if c.reduced_motion else round(4 * sin(age * 6))
-    guide = pg.transform.scale(_sprite("oops", frame, point), (55, 52))
+    guide = pg.transform.scale_by(_sprite("oops", frame, point), scale)
     c.screen.blit(guide, guide.get_rect(center=(x, y + lift)))
 
 
@@ -239,7 +255,7 @@ def speech(c, title, line, age, revealed, reveal, *, size=21):
     c.text("PIP", 251, 614, 16, SEA, True)
     c.text(title, 332, 610, 18, SEA)
     visible = len(line) if revealed or c.reduced_motion else 6 + int(age * 70)
-    wrap(c, line, (251, 647, 680, 78), size, INK, characters=visible)
+    wrap(c, line, (251, 647, 680, 78), size, INK, characters=visible, dialogue=size >= 26)
     if visible < len(line):
         c.text("Space or tap to reveal", 716, 610, 17, SEA)
         c.targets.append((bubble, reveal))

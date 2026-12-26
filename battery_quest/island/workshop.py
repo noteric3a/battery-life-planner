@@ -8,11 +8,12 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import deck_guide, workshop_yard, yard_preview
+from battery_quest.island.ferry_trial import TEST_RUN, RouteTrial
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_progress import write_progress
 from battery_quest.island.signal_deck import BACK, HELP, RESET
 from battery_quest.island.swap_replay import REPLAY, SwapReplay
-from battery_quest.island.workshop_counter import DRAFT, Counter
+from battery_quest.island.workshop_counter import DRAFT, TRIP, Counter
 from battery_quest.island.workshop_digit import Digit
 from battery_quest.island.workshop_firefly import Firefly
 from battery_quest.island.workshop_shift import Shift
@@ -115,11 +116,18 @@ class Workshop:
             self.visit(None if self.page == "yard" else "yard")
 
     def toggle_replay(self):
-        """Only inspect a completed capture. Leave the next guess and Pip's clue intact."""
-        # A queued V or a click on an older receipt must not open an unseen Tick.
-        if not self.shown or not self.shown_capture or self.shown_capture is not self.board.last:
+        """Pause the station without replacing a draft, prediction or hint."""
+        if not self.shown:
             return
-        self.replay = None if self.replay else SwapReplay(self.game, self.shown_capture, self.back)
+        if self.replay:
+            self.replay = None
+        elif isinstance(self.board, Counter):
+            self.replay = RouteTrial(self.game, self.board, self.back)
+        elif self.shown_capture and self.shown_capture is self.board.last:
+            self.replay = SwapReplay(self.game, self.shown_capture, self.back)
+        else:
+            # A queued V must never open an unseen Swap capture.
+            return
         self.shown = self.go_shown = False
         self.game.c.targets.clear()
 
@@ -186,7 +194,9 @@ class Workshop:
                 yield rect, pg.K_1 + i, partial(self.open_station, i)
         else:
             yield RESET, pg.K_r, self.reset
-            if self.shown_capture and self.shown_capture is self.board.last:
+            if isinstance(self.board, Counter):
+                yield TEST_RUN, pg.K_v, self.toggle_replay
+            elif self.shown_capture and self.shown_capture is self.board.last:
                 yield REPLAY, pg.K_v, self.toggle_replay
             for rect, key, action in self.board.controls():
                 yield rect, key, self.bind(action)
@@ -260,6 +270,9 @@ class Workshop:
         if self.shown_capture:
             c.text("Match both starts, 01 and 10.", 431, 116, 23, WHITE)
             c.button(REPLAY, "Replay Tick  [V]", self.toggle_replay, GOLD, INK, picture="play")
+        elif isinstance(self.board, Counter):
+            c.text("Visit all four stops, then return home.", 398, 115, 24, WHITE)
+            c.button(TEST_RUN, "Test run  [V]", self.toggle_replay, GOLD, INK, picture="play")
         else:
             c.text(station.goal, 431, 117, 21, WHITE)
         age = None if c.reduced_motion or self.started is None else self.game.time - self.started
@@ -271,11 +284,14 @@ class Workshop:
         title = "Badge earned!" if self.board.done and mood == "cheer" else f"Clue {self.clue + 1} of 3"
         label = "Next" if self.focus + 1 < len(STATIONS) else "Yard"
         age = self.game.time - self.since
+        ferry = isinstance(self.board, Counter)
         if mood == "oops":
             self.show_reading(c, age)
         else:
+            if ferry and mood == "think":
+                mood = "draft" if self.board.dirty else "loaded" if self.board.action == "load" else "skipper"
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
-        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal)
+        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal, size=26 if ferry else 21)
         c.button(HELP, "More help  [H]", self.help, TILE, WHITE)
         if self.go_shown:
             c.button(GO, f"{label}  [Enter]", self.go, MINT, INK)
@@ -288,9 +304,17 @@ class Workshop:
             deck_guide.hover(c, 377, age, x=1200, point="left")
             label, bits = "You chose", board.last.guess
         elif isinstance(board, Counter):
-            bits, _ = board.last_tick
-            deck_guide.hover(c, DRAFT[bits][0].centery, age, x=75)
-            label = "From stop"
+            old, _ = board.last_tick
+            if self.clue == 0:
+                # Point out the repeated visit first. Let the player find the row.
+                deck_guide.draw_guide(c, (147, 664), "oops", age)
+                pg.draw.rect(c.screen, SUN, TRIP[len(board.route) - 1].inflate(4, 4), 3)
+                return
+            y = DRAFT[old][0].centery
+            deck_guide.hover(c, y, age, x=67, scale=.86)
+            x, span = (484, 107) if self.clue == 1 else (218, 224)
+            pg.draw.rect(c.screen, SUN, (x, y - 29, span, 59), 3)
+            label, bits = "From", old
         elif isinstance(board, Shift):
             deck_guide.hover(c, 426, age, x=1200, point="left")
             label, bits, width = "You sent", board.last_send.word, 3

@@ -364,13 +364,15 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 | Station | What to try |
 | --- | --- |
 | Swap on Tick | Each chip remembers one bit at **Q**. Follow the crossed wires to the two **D** inputs. Predict the next pair and press **T**. Both chips sample at the same instant, even if you guessed wrong. |
-| Route counter | Each row is a ferry stop. Tap its two draft bits to plan the next stop. **L** loads your plan. **T** moves the ferry. Visit all four stops once and return to the start. Six different routes work. |
+| Route counter | Each row is a ferry stop. Tap the big draft digits or use **1–8** to choose where each stop leads. **L** loads a changed plan and starts a fresh trip from the current stop. **T** reads both digits on the chip together. Visit four different stops and return home on the fourth Tick. Six routes work. |
 | Fix the display | Use **Left** and **Right** to choose a draft digit. Tap the bars or press **1–7**. **L** changes the sign without moving the counter. **T** advances the counter and checks the displayed digit. |
 | Parcel ferry | Choose serial input **0** or **1**. On **Tick [T]**, D enters Q2 and the earlier bits move one berth toward Q0, all on the same rising edge. Either ferry can go first. Select it with **A** or **B** and **Send [P]** when its code matches the saved bits. A mismatch leaves your parcels in place. **Reset [R]** clears this practice board to `000`. |
 | Clock tower | Set **T0 [A]** and **T1 [B]**, then press **Tick [T]**. A 0 keeps a bit and a 1 flips it. Both T flip-flops read the old bits on the same rising edge. Move one mark per Tick for a full lap in either direction. Changing a setting starts a fresh lap from the current number. |
 | Firefly grove | Press **J** or **K** to change a switch. Guess what the firefly will do, then press **Tick [T]**. The gold frame marks the next test. Try all four pairs with the light starting off and again with it on. Each pair reveals its rule after both tests. |
 
 **Replay a swap.** After a Tick in **Swap on Tick**, press **V**. Choose **From Q1 [A]** or **From Q0 [B]** to follow one wire. **C** shows both. The wires cross without joining. Step with **Left** and **Right** to see the old bits, the instant both chips read their inputs, and the pair they saved. **Esc** or **V** returns to your next guess without ticking again.
+
+**Test a route.** In **Route counter**, press **V** to try both plans before loading. Two practice ferries start at your current stop. The top one follows the chip and the bottom one follows your draft. Press **T** or **Right** for one Tick, **Left** to review a previous step and **R** to restart both practice trips. **Esc** or **V** returns to your real ferry. Practice leaves your trip and badge unchanged.
 
 Pip offers three clues with **H**. **Space** reveals the full line. **R** restarts one station. **Esc** returns to the yard, then to the same Signal Deck exercise. Each station earns one badge in `fpga-workshop.json`. Badges survive a restart and are separate from campaign stars. Unfinished practice stays available for this session.
 
