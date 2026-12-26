@@ -5,7 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island.fixtures import capture_frame
+from battery_quest.island.fixtures import capture_frame, voter
 from battery_quest.island.gate_display import gate_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import CARGO_COUNT
@@ -25,6 +25,7 @@ PRACTICE_KEYS = tuple(pg.Rect(x - 29, 333, 58, 33) for x in (940, 1010))
 TABLE_INPUT_X = 479
 CASE_PANEL = pg.Rect(1082, 144, 184, 499)
 CARGO_CRATE = (66, 15, 30, 27)  # One crate above its pallet in the 3× L0 sprite.
+RULE_CASES = {14: "Choose a route", 37: "Crew vote"}
 
 
 def _columns(x, pins, gap):
@@ -534,6 +535,77 @@ def draw_cargo_case(g, row, live, running):
     center(c, verdict, (x, 604), 18, MINT if row.passed else RED)
 
 
+def draw_rule_case(g, row, live, running):
+    """Illustrate what the selected inputs ask for and what the mounted lamp does."""
+    c = g.c
+    x = CASE_PANEL.centerx
+    index = int(row.inputs, 2)
+    slide = c.menu.motion(c, (g, "rule case"), index, .24)
+    age = c.animation_time - slide.start if slide.origin != index else None
+    bounce = 0 if age is None else round(6 * max(0, 1 - age / .24))
+    c.box(CASE_PANEL.move(4, 5), DEEP)
+    c.box(CASE_PANEL, "#11354e", EDGE)
+    c.box((CASE_PANEL.x, CASE_PANEL.y, CASE_PANEL.w, 4), SUN)
+    center(c, RULE_CASES[g.number], (x, 168), 21, SUN)
+    state = "Testing" if running else "Preview" if row is not live else (
+        "Inputs set" if g.circuit.unpowered_buttons else "Live row")
+    center(c, f"{state}  {row.inputs}", (x, 195), 18, MINT if row is live else WHITE)
+    center(c, "Goal rule", (x, 226), 17, FOAM)
+
+    if g.number == 37:
+        for pin, bit, place in zip("ABC", row.inputs, (x - 55, x, x + 55), strict=True):
+            yes = bit == "1"
+            ink = SUN if yes else FOAM
+            c.box((place - 25, 246, 50, 81), SEA, ink if yes else EDGE)
+            center(c, f"{pin} = {bit}", (place, 259), 15, ink)
+            bird = pg.transform.scale_by(voter(pin, yes), 2)
+            c.screen.blit(bird, bird.get_rect(center=(place, 290 - bounce if yes else 290)))
+            center(c, "Yes" if yes else "No", (place, 315), 15, ink)
+        count = row.inputs.count("1")
+        center(c, f"{count} of 3 yes", (x, 350), 22, SUN)
+        center(c, "Two or more light L", (x, 375), 16, FOAM)
+    else:
+        select = int(row.inputs[2])
+        center(c, f"C = {select} picks {'AB'[select]}", (x, 259), 21, SUN)
+        for i, (pin, bit) in enumerate(zip("AB", row.inputs[:2], strict=True)):
+            y = 300 + i * 46
+            active = i == select
+            ink = SUN if active else FOAM
+            c.box((x - 73, y - 16, 75, 32), SEA, ink if active else EDGE)
+            center(c, f"{pin} = {bit}", (x - 36, y), 18, ink)
+            c.box((x + 3, y - 2, 47, 4), ink if active else EDGE)
+            if active:
+                pg.draw.polygon(c.screen, ink, ((x + 49, y - 7), (x + 62, y), (x + 49, y + 7)))
+                if bounce:
+                    c.box((x + 37 - bounce * 5, y - 4, 7, 8), WHITE)
+            else:
+                c.box((x + 48, y - 4, 8, 8), EDGE)
+        center(c, "L follows that input", (x, 375), 16, FOAM)
+
+    undriven = " ".join(pin for pin in "ABC" if pin in g.circuit.undriven_buttons)
+    if undriven:
+        center(c, f"No power at {undriven}", (x, 404), 16, GOLD)
+    lamp, = ordered_lamps(g.level)
+    for place, label, bit, direction in (
+        (x - 42, "Goal L", row.target, int(row.inputs[2])),
+        (x + 42, "Your L", row.actual, row.levels.get("C")),
+    ):
+        known = bit in "01"
+        wrong = bit != row.target
+        ink = RED if wrong else SUN if bit == "1" else FOAM
+        center(c, label, (place, 437), 18, WHITE)
+        c.box((place - 38, 454, 76, 99), DEEP, RED if wrong else EDGE)
+        if known:
+            on = bit == "1"
+            image = pixel_part(lamp, (on, capture_frame(age) if on else 0, direction), 2)
+            c.screen.blit(image, (place - 33, 465), (21, 0, 66, 36))
+        center(c, bit, (place, 523 if known else 501), 27, ink, True)
+    verdict = {"!": "Unsafe lamp", "?": "Unknown signal"}.get(
+        row.actual, "Matches goal" if row.passed else "Lamp differs")
+    c.box((CASE_PANEL.x + 9, 584, CASE_PANEL.w - 18, 39), SEA, MINT if row.passed else RED)
+    center(c, verdict, (x, 604), 18, MINT if row.passed else RED)
+
+
 def draw_table(g):
     """Show expected and simulated outputs with feedback for the current wiring."""
     c = g.c
@@ -570,7 +642,7 @@ def draw_table(g):
         score_strip(c, rows, top, tested + 1 if running else len(rows))
     if running:
         note = "Testing every row. Your live inputs and stored bits stay in place."
-    elif g.number == CARGO_COUNT:
+    elif g.number == CARGO_COUNT or g.number in RULE_CASES:
         note = "Hover or use Up and Down to compare. Click or press Enter to try."
     elif memory:
         upcoming, note = memory_strip(g, top)
@@ -649,7 +721,8 @@ def draw_table(g):
             center(c, status, (979, y), 15, MINT if row.passed else RED)
 
     cargo = g.number == CARGO_COUNT
-    if cargo or (memory and live is not None and not running):
+    rule = g.number in RULE_CASES
+    if cargo or rule or (memory and live is not None and not running):
         chosen = (rows[tested] if running else rows[focus] if focus is not None
                   else reviewed or live or g.live)
         chosen_box = boxes[int(chosen.inputs, 2)]
@@ -657,6 +730,8 @@ def draw_table(g):
         pg.draw.polygon(c.screen, SUN, ((x, y - 8), (x + 13, y), (x, y + 8)))
         if cargo:
             draw_cargo_case(g, chosen, live, running)
+        elif rule:
+            draw_rule_case(g, chosen, live, running)
         else:
             draw_focused_case(g, chosen, live, reviewed)
 
