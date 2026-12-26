@@ -374,6 +374,8 @@ Pip offers three clues with **H**. **Space** reveals the full line. **R** restar
 
 **Follow the light.** Find **+** and **−** on the lamp’s pins. The marks stay put even if you wire the lamp backwards. Hover over the lamp to see the path below the board. When it lights, current enters at **+** (anode) and leaves at **−** (cathode).
 
+**Why is it dark?** On a logic board, **0** means a real low signal. **?** means the lamp can’t read a signal yet. Hover over it for a clue, or open **Guide [F2] → Tasks [F4]** for a closer look. **1** means the lamp is lit. If you see **!**, check for a short or a missing resistor.
+
 **Move the resistor.** Select a lamp in **Mini datasheet**. Press **R** to put the resistor on the other side of the lamp. Watch the current reading, then press **Space** to open the switch. What changed?
 
 **Try a clock edge.** Select a mounted D flip-flop in **Mini datasheet**. The practice chip starts with the incoming D and stored Q. Click D or press **1** to change the sample. Press **T** to copy it into Q. When you switch practice chips, the new chip’s controls are visible and ready during the page turn. **Copy to practice** restores both readings. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.

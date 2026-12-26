@@ -434,13 +434,13 @@ def pixel_part(m, state=(), scale=1, *, vertical=False, powered=True):
     return s
 
 
-def icon_state(g, m):
+def icon_state(g, m, *, show_unknown=True):
     """Collect the live pin or switch values that affect the component's appearance."""
     if m.led:
         pin = m.pins[0]
         state = (g.is_lit(pin),)
         frame = clock_frame(g, m) if state[0] else 0
-        if (m.fixture in SIGNAL_ART and not state[0] and g.mode == "play" and pin in g.pins
+        if (show_unknown and m.fixture in SIGNAL_ART and not state[0] and g.mode == "play" and pin in g.pins
                 and g.live and pin in g.level.outputs and g.live.actual[g.level.outputs.index(pin)] == "?"):
             state += (0, None, True)
         elif m.fixture == "signpost" and g.live and not g.circuit.error:
