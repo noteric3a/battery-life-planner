@@ -206,7 +206,13 @@ class HintVisit:
         """Walk in from the left, speak at the board edge, then turn and retrace the path."""
         c = self.c
         c.targets.clear()
-        c.screen.blit(self.board, (0, 0))
+        if self.focus:
+            # The old toolbars can contain an exact repair or a paid hint. Keep the circuit itself in view.
+            c.screen.fill(DEEP)
+            bounds = self.focus[1].bounds
+            c.screen.blit(self.board, bounds, bounds)
+        else:
+            c.screen.blit(self.board, (0, 0))
         exiting = self.leaving is not None
         walking = self.entering or exiting
         progress = self.age / ENTER if self.entering else 1

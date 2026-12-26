@@ -1978,7 +1978,13 @@ class Campaign(BoardEditor):
             self.c.draw_feedback()
             return
         if self.hint_visit:
-            self.hint_visit.draw()
+            visit = self.hint_visit
+            if visit.target is not None and visit.focus is None:
+                # The native board also renders independently of BoardWorkspace, including in replays.
+                for rect, pixels in reversed(self.guide_backdrop):
+                    visit.board.blit(pixels, rect)
+                visit.focus = self.view.screen(board.point(visit.target)), board.guide_clearance(self)
+            visit.draw()
             self.c.draw_feedback()
             return
         self.c.targets.clear()

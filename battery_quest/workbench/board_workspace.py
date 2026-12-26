@@ -230,30 +230,28 @@ class BoardWorkspace:
         """Leave a single guide and ring at the socket from the last shown board frame."""
         dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
         visit.wide = dest.bottom > BOARD.bottom
-        pos = g.view.screen(board.point(visit.target))
-        clearance = board.guide_clearance(g)
         if dest == BOARD:
-            for rect, pixels in reversed(g.guide_backdrop):
-                visit.board.blit(pixels, rect)
-        else:
-            def project(rect):
-                area = rect.clip(BOARD)
-                left, top = convert(area.topleft, BOARD, dest)
-                right, bottom = convert(area.bottomright, BOARD, dest)
-                return pg.Rect(left, top, right - left, bottom - top)
+            return  # Campaign draws the native board without needing a projection.
 
-            if self.guide_frame is not None:
-                clean = self.guide_frame.subsurface(BOARD).copy()
-                for rect, pixels in reversed(g.guide_backdrop):
-                    clean.blit(pixels, rect.move(-BOARD.x, -BOARD.y))
-                clean = pg.transform.scale(clean, dest.size)
-                for rect, _ in g.guide_backdrop:
-                    area = project(rect).inflate(4, 4).clip(dest)
-                    visit.board.blit(clean, area, area.move(-dest.x, -dest.y))
-            pos = convert(pos, BOARD, dest)
-            occupied = [project(area) for area in clearance.occupied if area.colliderect(BOARD)]
-            traces = tuple(project(area) for area in clearance.traces if area.colliderect(BOARD))
-            clearance = GuideClearance(dest, occupied, round(clearance.radius * dest.w / BOARD.w), traces)
+        def project(rect):
+            area = rect.clip(BOARD)
+            left, top = convert(area.topleft, BOARD, dest)
+            right, bottom = convert(area.bottomright, BOARD, dest)
+            return pg.Rect(left, top, right - left, bottom - top)
+
+        if self.guide_frame is not None:
+            clean = self.guide_frame.subsurface(BOARD).copy()
+            for rect, pixels in reversed(g.guide_backdrop):
+                clean.blit(pixels, rect.move(-BOARD.x, -BOARD.y))
+            clean = pg.transform.scale(clean, dest.size)
+            for rect, _ in g.guide_backdrop:
+                area = project(rect).inflate(4, 4).clip(dest)
+                visit.board.blit(clean, area, area.move(-dest.x, -dest.y))
+        pos = convert(g.view.screen(board.point(visit.target)), BOARD, dest)
+        clearance = board.guide_clearance(g)
+        occupied = [project(area) for area in clearance.occupied if area.colliderect(BOARD)]
+        traces = tuple(project(area) for area in clearance.traces if area.colliderect(BOARD))
+        clearance = GuideClearance(dest, occupied, round(clearance.radius * dest.w / BOARD.w), traces)
         visit.focus = pos, clearance
 
     def board_frame(self):
