@@ -1,6 +1,6 @@
 """Pixel artwork and HUD elements for Signal Island."""
 
-from functools import cache
+from functools import cache, lru_cache
 from itertools import pairwise
 from math import cos, hypot, pi, sin
 from typing import NamedTuple
@@ -90,7 +90,26 @@ def center(c, label, pos, size=16, color=WHITE, bold=False):
     c.screen.blit(image, image.get_rect(center=pos))
 
 
-def wrap(c, text, box, size=17, color=WHITE, gap=5, *, characters=None):
+@lru_cache(maxsize=256)
+def dialogue_pair(words, size, width):
+    """Keep short thoughts together and avoid a stranded word in a two-line bubble."""
+    face = font(size)
+    best, cost = None, float("inf")
+    for i in range(1, len(words)):
+        left, right = " ".join(words[:i]), " ".join(words[i:])
+        a, b = face.size(left)[0], face.size(right)[0]
+        if max(a, b) > width:
+            continue
+        # Favor a complete sentence when both lines are still substantial.
+        score = abs(a - b)
+        if left.endswith((".", "?", "!")) and min(a, b) > width * .3:
+            score -= width * .4
+        if score < cost:
+            best, cost = (left, right), score
+    return best
+
+
+def wrap(c, text, box, size=17, color=WHITE, gap=5, *, characters=None, dialogue=False):
     """Lay out the complete text before optionally drawing just its opening characters."""
     x, y, w, h = box
     face = font(size)
@@ -109,7 +128,9 @@ def wrap(c, text, box, size=17, color=WHITE, gap=5, *, characters=None):
         else:
             lines[-1] += " " + word
     if len(lines) * (face.get_height() + gap) - gap > h and size > 14:
-        return wrap(c, text, box, size - 1, color, gap - 1, characters=characters)
+        return wrap(c, text, box, size - 1, color, gap - 1, characters=characters, dialogue=dialogue)
+    if dialogue and len(lines) == 2:
+        lines = dialogue_pair(tuple(words), size, w) or lines
     for line in lines:
         if characters is None:
             c.text(line, x, y, size, color)
