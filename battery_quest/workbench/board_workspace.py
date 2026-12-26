@@ -246,6 +246,11 @@ class BoardWorkspace:
             return  # Campaign draws the native board without needing a projection.
 
         self.restore_projected_guide(visit, dest, g.guide_backdrop)
+        if visit.wide:
+            # Borrow the hidden toolbar's space for dialogue. Move only the frozen
+            # board and project every highlight into its new position at 1:1 scale.
+            visit.board_source = dest
+            dest = dest.move(0, 6 - dest.top)
         pos = convert(g.view.screen(board.point(visit.target)), BOARD, dest)
         clearance = board.guide_clearance(g)
         occupied = [board_rect(area, dest) for area in clearance.occupied if area.colliderect(BOARD)]

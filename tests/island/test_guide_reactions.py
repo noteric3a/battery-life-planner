@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from battery_quest.island import buoy_hint, island_hint, lamp_hint, open_hint, tide_hint
+from battery_quest.island import buoy_hint, lamp_hint, open_hint, tide_hint
 from battery_quest.island.guide_reaction import GLYPHS, Reaction
 from tests.island import test_lamp_hint as play
 
@@ -84,7 +84,7 @@ class GuideReactions(unittest.TestCase):
         self.assertEqual(self.reply(*meaning), reaction)
         with patch.object(self.game.c, "text", wraps=self.game.c.text) as drawn:
             self.frame(.01)
-        box = island_hint.WIDE_TEXT if self.visit.wide else island_hint.TEXT_BOX
+        box = self.visit.explain_text
         rendered = [call.args[0] for call in drawn.call_args_list
                     if box.collidepoint(call.args[1], call.args[2])]
         self.assertEqual(" ".join(rendered), reaction.line)
