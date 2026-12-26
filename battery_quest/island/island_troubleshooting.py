@@ -33,7 +33,7 @@ def lessons(game, target):
     if game.marked_case:
         return (
             game.marked_case.result,
-            "An output depends on the signals reaching its gate. A missing signal is different from zero.",
+            "The output follows the signals reaching the parts. Compare this row with the target.",
             "Choose one failing row. Change one input and follow its signal toward the output.",
         )
     if pin.startswith("D") and pin[1:].isdigit() and "Q0" in game.bits:
