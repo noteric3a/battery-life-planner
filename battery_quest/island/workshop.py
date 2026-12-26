@@ -7,7 +7,7 @@ from typing import NamedTuple
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.island import deck_guide, workshop_yard
+from battery_quest.island import deck_guide, workshop_yard, yard_preview
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_progress import write_progress
 from battery_quest.island.signal_deck import BACK, HELP, RESET
@@ -30,7 +30,7 @@ class Station(NamedTuple):
 STATIONS = (
     Station("fpga.swap-edge", "Swap on Tick", "Predict both bits after Tick. Try starting from 01 and 10.", Swap),
     Station("fpga.counter-four", "Route counter", "Visit all four stops once and loop back to your start.", Counter),
-    Station("fpga.digit-decoder", "Repair the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
+    Station("fpga.digit-decoder", "Fix the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
     Station("fpga.parcel-shift", "Parcel ferry", "Shift parcels on Tick and send both ferries with their own code.", Shift),
     Station("fpga.clock-tower", "Clock tower", "Count up or down. Finish one full lap in four Ticks.", Tower),
     Station("fpga.firefly", "Firefly grove", "Try each switch pair starting with the light off and on.", Firefly),
@@ -134,6 +134,7 @@ class Workshop:
             self.visit("yard")
 
     def say(self, clue=0):
+        self.hover = None
         self.clue = clue
         self.since = self.game.time
         self.revealed = False
@@ -163,13 +164,15 @@ class Workshop:
         return partial(self.act, action)
 
     def point(self, pos):
+        """Preview after a short rest. Crossing the signs en route to Help keeps the current clue."""
         if not self.shown or self.page != "yard":
             return
         for i, (button, house) in enumerate(zip(workshop_yard.STOPS, workshop_yard.HOUSES, strict=True)):
             if i != self.focus and (button.collidepoint(pos) or house.collidepoint(pos)):
-                self.focus = i
-                self.say()
+                if not self.hover or self.hover[0] != i or self.hover[1].distance_squared_to(pos) > 64:
+                    self.hover = i, pg.Vector2(pos), self.game.time
                 return
+        self.hover = None
 
     def controls(self):
         yield BACK, pg.K_ESCAPE, self.back
@@ -226,32 +229,47 @@ class Workshop:
             workshop_yard.badges(c, completed, None if yard else self.focus, reward_age)
         c.button(BACK, "Deck  [Esc]" if yard else "Yard  [Esc]", self.back)
         c.box((75, 108, 1130, 46), SEA)
-        station = STATIONS[self.focus]
         if yard:
-            center(c, f"{sum(completed)} / {len(STATIONS)} badges", RESET.center, 20, MINT)
-            c.text("Pick a station", 94, 124, 16, SUN, True)
-            c.text("Click a stop or use Left and Right, then Enter.", 431, 117, 21, WHITE)
-            workshop_yard.draw(c, STATIONS, completed, self.focus, self.open_station)
-            mood, clues = workshop_yard.guide(self.focus, all(completed))
-            title = f"Stop {self.focus + 1}    •    {station.title}"
-            label = "Visit"
+            self.draw_yard(c, completed)
         else:
-            c.button(RESET, "Reset  [R]", self.reset)
-            c.text(station.title, 94, 124, 16, SUN, True)
-            self.shown_capture = self.board.last if isinstance(self.board, Swap) else None
-            if self.shown_capture:
-                c.text("Match both starts, 01 and 10.", 431, 116, 23, WHITE)
-                c.button(REPLAY, "Replay Tick  [V]", self.toggle_replay, GOLD, INK, picture="play")
-            else:
-                c.text(station.goal, 431, 117, 21, WHITE)
-            age = None if c.reduced_motion or self.started is None else self.game.time - self.started
-            if isinstance(self.board, Tower):
-                self.board.draw(c, age, self.bind, show_key=self.clue == 1 and len(self.board.route) < 5)
-            else:
-                self.board.draw(c, age, self.bind)
-            mood, clues = self.board.advice()
-            title = "Badge earned!" if self.board.done and mood == "cheer" else f"Clue {self.clue + 1} of 3"
-            label = "Next" if self.focus + 1 < len(STATIONS) else "Yard"
+            self.draw_station(c)
+
+    def draw_yard(self, c, completed):
+        if self.hover and self.game.time - self.hover[2] >= .14:
+            self.focus = self.hover[0]
+            self.say()
+        center(c, f"{sum(completed)} / {len(STATIONS)} badges", RESET.center, 20, MINT)
+        c.text("Pick a station", 94, 124, 16, SUN, True)
+        c.text("Hover or use Left / Right to preview. Click or press 1–6 to visit.", 362, 116, 24, WHITE)
+        workshop_yard.draw(c, STATIONS, completed, self.focus, self.open_station)
+        mood, clues = workshop_yard.guide(self.focus, all(completed))
+        age = self.game.time - self.since
+        if self.clue:
+            mood = "think" if self.clue == 1 else "snap"
+        deck_guide.draw_guide(c, (135, 668), mood, age, "right" if self.clue else None)
+        yard_preview.draw(c, self.focus, STATIONS[self.focus].title, self.clue, clues[self.clue],
+                          age, self.revealed, self.reveal)
+        c.button(HELP, ("Show me", "More", "Again")[self.clue] + "  [H]", self.help, TILE, WHITE)
+        c.button(GO, "Visit  [Enter]", self.go, MINT, INK)
+
+    def draw_station(self, c):
+        station = STATIONS[self.focus]
+        c.button(RESET, "Reset  [R]", self.reset)
+        c.text(station.title, 94, 124, 16, SUN, True)
+        self.shown_capture = self.board.last if isinstance(self.board, Swap) else None
+        if self.shown_capture:
+            c.text("Match both starts, 01 and 10.", 431, 116, 23, WHITE)
+            c.button(REPLAY, "Replay Tick  [V]", self.toggle_replay, GOLD, INK, picture="play")
+        else:
+            c.text(station.goal, 431, 117, 21, WHITE)
+        age = None if c.reduced_motion or self.started is None else self.game.time - self.started
+        if isinstance(self.board, Tower):
+            self.board.draw(c, age, self.bind, show_key=self.clue == 1 and len(self.board.route) < 5)
+        else:
+            self.board.draw(c, age, self.bind)
+        mood, clues = self.board.advice()
+        title = "Badge earned!" if self.board.done and mood == "cheer" else f"Clue {self.clue + 1} of 3"
+        label = "Next" if self.focus + 1 < len(STATIONS) else "Yard"
         age = self.game.time - self.since
         if mood == "oops":
             self.show_reading(c, age)
