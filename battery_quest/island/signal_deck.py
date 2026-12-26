@@ -45,6 +45,9 @@ class SignalDeck:
 
     @property
     def workshop_page(self):
+        if self.workshop and self.workshop.replay:
+            # Own both the page transition and any double click across it.
+            return "fpga.swap-replay"
         return self.workshop.page if self.workshop else None
 
     def open_workshop(self, game):

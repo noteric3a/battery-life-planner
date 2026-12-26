@@ -95,7 +95,7 @@ class Swap:
         if self.last and self.last.matched:
             return "think", ("That start matched. Now try predicting from the other saved word.", follow, try_both)
         if self.last:
-            return "oops", ("Compare your guess with Saved Q. Both chips still changed. What's different now?", follow, try_both)
+            return "oops", ("Let's replay that Tick [V]. Which wire carried the 1?", follow, try_both)
         return "hello", ("Which two bits will the chips remember next? Follow the wires and pick a pair.", follow, try_both)
 
     def draw(self, c, age, bind=lambda action: action):
@@ -206,7 +206,8 @@ def _chip(c, rect, index, bit, edge):
 
 def _circuit(c, saved, capture, replay):
     sampling = replay is not None and REACH <= replay < EDGE_END
-    word = capture.old if replay is not None and replay < REACH else saved
+    # Freeze the old Q values for the shared snapshot, then publish the pair.
+    word = capture.old if replay is not None and replay < EDGE_END else saved
     if replay is not None:
         label = "Trace the old word" if replay < REACH else "One rising edge" if sampling else "Both saved together"
     else:

@@ -11,6 +11,7 @@ from battery_quest.island import deck_guide, workshop_yard
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_progress import write_progress
 from battery_quest.island.signal_deck import BACK, HELP, RESET
+from battery_quest.island.swap_replay import REPLAY, SwapReplay
 from battery_quest.island.workshop_counter import DRAFT, Counter
 from battery_quest.island.workshop_digit import Digit
 from battery_quest.island.workshop_firefly import Firefly
@@ -66,6 +67,8 @@ class Workshop:
         self.unsaved = False
         self.focus = next((i for i, s in enumerate(STATIONS) if s.key not in self.badges), 0)
         self.boards = {}
+        self.replay = None
+        self.shown_capture = None
         self.page = None
         self.shown = False
 
@@ -83,6 +86,8 @@ class Workshop:
         return self.boards.get(self.page)
 
     def visit(self, page):
+        self.replay = None
+        self.shown_capture = None
         self.page = page
         self.shown = self.go_shown = False
         self.started = None
@@ -102,8 +107,21 @@ class Workshop:
         self.visit(self.page)
 
     def back(self):
-        if self.shown:
+        if not self.shown:
+            return
+        if self.replay:
+            self.toggle_replay()
+        else:
             self.visit(None if self.page == "yard" else "yard")
+
+    def toggle_replay(self):
+        """Only inspect a completed capture. Leave the next guess and Pip's clue intact."""
+        # A queued V or a click on an older receipt must not open an unseen Tick.
+        if not self.shown or not self.shown_capture or self.shown_capture is not self.board.last:
+            return
+        self.replay = None if self.replay else SwapReplay(self.game, self.shown_capture, self.back)
+        self.shown = self.go_shown = False
+        self.game.c.targets.clear()
 
     def go(self):
         if not self.go_shown:
@@ -165,11 +183,16 @@ class Workshop:
                 yield rect, pg.K_1 + i, partial(self.open_station, i)
         else:
             yield RESET, pg.K_r, self.reset
+            if self.shown_capture and self.shown_capture is self.board.last:
+                yield REPLAY, pg.K_v, self.toggle_replay
             for rect, key, action in self.board.controls():
                 yield rect, key, self.bind(action)
 
     def key(self, key):
         if not self.shown:
+            return
+        if self.replay:
+            self.replay.key(NUMPAD.get(key, key))
             return
         if key == pg.K_SPACE:
             self.reveal()
@@ -188,6 +211,9 @@ class Workshop:
         c = self.game.c
         yard = self.page == "yard"
         self.shown = True
+        if self.replay:
+            self.replay.draw()
+            return
         self.go_shown = yard or self.board.done
         completed = [station.key in self.badges for station in STATIONS]
         c.box((44, 22, 1192, 738), DEEP, EDGE)
@@ -212,7 +238,12 @@ class Workshop:
         else:
             c.button(RESET, "Reset  [R]", self.reset)
             c.text(station.title, 94, 124, 16, SUN, True)
-            c.text(station.goal, 431, 117, 21, WHITE)
+            self.shown_capture = self.board.last if isinstance(self.board, Swap) else None
+            if self.shown_capture:
+                c.text("Match both starts, 01 and 10.", 431, 116, 23, WHITE)
+                c.button(REPLAY, "Replay Tick  [V]", self.toggle_replay, GOLD, INK, picture="play")
+            else:
+                c.text(station.goal, 431, 117, 21, WHITE)
             age = None if c.reduced_motion or self.started is None else self.game.time - self.started
             if isinstance(self.board, Tower):
                 self.board.draw(c, age, self.bind, show_key=self.clue == 1 and len(self.board.route) < 5)
