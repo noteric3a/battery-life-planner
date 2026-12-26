@@ -21,7 +21,7 @@ from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
-from battery_quest.meter_bay import bench_keys, rooftop, triple_t
+from battery_quest.meter_bay import bench_keys, field_guide_art, rooftop, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -1298,44 +1298,50 @@ class MeterBay:
         x = round(c.menu.slide(c, "field guide", tabs[self.guide_mode][1].centerx))
         for i in range(3):
             c.box((x - 3 * i - 2, 264 + 3 * i, 6 * i + 4, 3), GOLD)
-        probes = ("Red first, then black. Click a hole, lead or rail label, or type +, − or a pad letter. "
-                  "W aims a tip. Use arrows for holes, Tab for pads and Enter to place. Right-click to cancel or clear.")
+        probes = ("Red first, then black", (
+            "Click a hole, lead or rail. Or type +, − or a pad letter.",
+            "W aims. Arrows move one hole. Tab finds pads. Enter places.",
+            "Right-click cancels or clears.",
+        ))
         if s.moving:
             red, black = tip_name(s.rig, s.red), tip_name(s.rig, s.black)
-            probes = (f"Red is on {red} and black is on {black}. Back at the bench, click a contact to move "
-                      f"{s.moving}. Press Esc there to keep both tips in place.")
+            probes = (f"Move {s.moving} back at the bench", (
+                f"Red is on {red}. Black is on {black}.",
+                f"Click a contact to place {s.moving}. Esc keeps both tips in place.",
+            ))
             self.motion.guide_tip(c, s.moving)
         rows = [
-            ("PROBES", probes),
-            (
-                "V",
-                "V mode. Power stays on. I put a tip at each end of the part with the circuit intact. The meter reads red relative to black.",
-            ),
-            (
-                "Ω",
-                "Power off for Ω. I let the meter send its own test current through the connected paths. OL means the path is open. 1 kΩ is 1,000 Ω.",
-            ),
-            (
-                "mA",
-                "Power off. Open the link. I put the mA meter in the gap, then switch on. Across the supply I use V. 1 mA is 0.001 A.",
-            ),
+            ("PROBES", *probes),
+            ("V", "Measure across the part", (
+                "Power on. Put one probe on each end. Keep the circuit intact.",
+                "The meter reads red minus black.",
+            )),
+            ("Ω", "Turn power off. Check all paths.", (
+                "Probe both ends. Other paths can change the reading.",
+                "The meter sends its own small test current.",
+                "OL means open. 1 kΩ = 1,000 Ω.",
+            )),
+            ("mA", "Put the meter in the gap", (
+                "Power off, open the link, then bridge the gap with the meter.",
+                "Power on to read. Use V across the supply.",
+                "1 mA = 0.001 A.",
+            )),
         ]
         if self.number >= 16:
             rows[-2:] = [
-                (
-                    "SCOPE",
-                    "Red on signal, black on ground. Freeze. Choose High, Mark time and Low to measure half a cycle. Up, M and Down do the same. M clears the mark.",
-                ),
-                (
-                    "ms/div",
-                    "Ten squares across. At 0.1 ms per square I get 1 ms on the screen. Freeze holds the trace. Resume lets me change settings.",
-                ),
+                ("SCOPE", "Read the signal against ground", (
+                    "Red to signal, black to 0 V. Freeze the trace.",
+                    "Up picks High. M marks or clears. Down picks Low.",
+                    "High to Low measures half a cycle.",
+                )),
+                ("ms/div", "Count the squares for time", (
+                    "10 squares × 0.1 ms/div = 1 ms across.",
+                    "Up and down on the grid show voltage.",
+                    "Freeze holds the trace. Resume to adjust it.",
+                )),
             ]
-        for i, (mode, text) in enumerate(rows):
-            y = 279 + i * 98
-            c.box((200, y, 878, 89), NIGHT, EDGE)
-            center(c, mode, (280, y + 44), 16, CYAN, True)
-            wrap(c, text, (365, y + 13, 688, 69), 17)
+        for i, (mode, title, lines) in enumerate(rows):
+            field_guide_art.card(c, pg.Rect(200, 279 + i * 98, 878, 89), mode, title, lines)
         bench_keys.guide(self)
 
     def draw_question(self):
