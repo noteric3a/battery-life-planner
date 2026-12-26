@@ -114,7 +114,7 @@ def sprite(pose, height, right=True, blink=False, talking=False, mood=None, voic
 def hint_pose(t, distance, walking, right, talking, height=155, *, mood=None, voice=0):
     phase = distance / 35 if walking else 5 * t
     pose = (IDLE, LEFT, IDLE, RIGHT)[int(phase) % 4]
-    speaking = talking and int(t * 7) % 2 == 1
+    speaking = mood is None and talking and int(t * 7) % 2 == 1
     image = sprite(pose, height, right, t % 3.7 > 3.54, speaking, mood, voice)
     return image, round(height * (0.07 if walking else 0.02) * abs(sin(phase)))
 

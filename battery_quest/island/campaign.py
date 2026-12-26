@@ -11,7 +11,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import selector_board
+from battery_quest.island import selector_board, supply_note
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
@@ -1391,6 +1391,8 @@ class Campaign(BoardEditor):
             self.shown_hint = self.hints
             self.hint_page = 0
         self.show_hint(f"Hint {self.hints}", self.level.hints[self.hints - 1].splitlines(), paid=True)
+        if self.hints == 2:
+            self.hint_visit.supplies = supply_note.supply_rows(ALL_LEVELS[self.number])
 
     @property
     def has_task_help(self):
@@ -1403,10 +1405,21 @@ class Campaign(BoardEditor):
             return  # A stale free button must never spend a star.
         self.shown_hint = self.hint_page = 0
         if self.ready:
-            note = "Choose Finish level to save your score. You can still edit the wiring first."
+            note = (self.meter_instruction().text if self.moving_tip is not None else
+                    "Choose Finish level to save your score. You can still edit the wiring first.")
             self.show_hint("All tasks checked", (note,))
         elif self.trial:
-            self.show_hint("Next task", (self.trial[1],))
+            self.show_hint("Next task", (self.clock_pause_reason or self.trial[1],))
+        elif not self.meter_keys_available:
+            if self.view.space or self.view.pan_button:
+                note = "Stop panning to use the meter."
+            elif self.moving is not None:
+                note = "Place the part or press Esc to put it back before measuring."
+            elif self.selected:
+                note = "Press Esc to deselect the wire before measuring."
+            else:
+                note = "Finish the wire or press Esc to cancel it. Then try the meter."
+            self.show_hint("Next reading", (note,))
         else:
             self.show_hint("Next reading", (self.meter_instruction().text,))
 
@@ -1479,7 +1492,13 @@ class Campaign(BoardEditor):
     def show_hint(self, title, lines, *, target=None, paid=False):
         """Stop panning and let the guide speak over the current board."""
         self.view.release()
-        self.hint_visit = HintVisit(self.c, self.guide, title, lines, target=target, paid=paid)
+        self.hint_visit = HintVisit(self.c, self.guide, title, lines, target=target, paid=paid,
+                                    board_help=self.mode == "play" and target is None)
+        if self.hint_visit.board_help:
+            if self.circuit.short or self.circuit.bare_leds or self.open_tips or self.red_open:
+                self.hint_visit.mood = "alert"
+            elif self.ready:
+                self.hint_visit.mood = "warm"
 
     def advance_hint(self, seconds):
         """Advance the visit and discard its click targets when the guide leaves."""

@@ -126,7 +126,9 @@ In the **Twin buoys** lesson, click a switch or press **1** for red and **2** fo
 
 **Count the gold lights** beside the center LED in **Coral fork** and **Reef lights**. Each marks a path carrying current. In the Reef lights drawing, press **T** to open the 1 kΩ branch. The pearl stays lit with one gold light beside it. Choose **Repair a board** and restore the other path. Press **B** and open the shared 100 Ω resistor to see why both paths go dark.
 
-Open **Tasks** or **Hints** to see the price before you spend a star. Choose **Get a hint** for a clue. A second hint shows which pins to connect. The guide walks in below the board, keeping your lower rails and any marked repair visible. **Pause** or **P** holds the page. Use **Back** and **Next** or the arrow keys to read at your own pace. Choose **Got it** or press **Esc** to return. If you press another key or click a visible contact during the walk away, that action works right away. A quick second click on **Got it** simply dismisses the hint. With reduced motion on, the guide waits for you to advance.
+Open **Tasks** or **Hints** to see the price before you spend a star. Choose **Get a hint** for a clue. The second hint shows one wiring example. On gate puzzles, read the red **+ 5 V** row and blue **− 0 V** row to see which pins share a rail. Each chip’s pins line up vertically.
+
+The guide speaks below the board, keeping the lower rails and marked repairs visible. **Pause** or **P** holds the page. Use **Back** and **Next** or the arrow keys to read at your own pace. Choose **Done** or press **Esc** to return. You can resume with the keyboard while the guide walks away. Clicks wait until the board reappears so a second click can’t spend another star. With reduced motion on, the guide waits for you to advance.
 
 Once the wiring works, **Task help** or **Reading help** explains the next step for free. In **Tasks**, use the left and right arrows to reread a saved tip without closing the checklist. On Drawbridge, **Find switch** brings the switch into view if you zoomed past it or left it on another board. Click the switch itself to open or close it.
 

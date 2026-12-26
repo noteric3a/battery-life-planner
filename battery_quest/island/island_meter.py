@@ -78,6 +78,8 @@ def meter_cue(g, *, local_supply=None):
     if g.circuit.error or g.number not in PROBES:
         return MeterCue(g.level.goal)
     if g.ready:
+        if g.moving_tip is not None:
+            return MeterCue("Place the probe or choose Cancel move before you finish.", control="Cancel move")
         if g.tips is not None and not g.probes[-1].accepts(g.circuit, g.tips):
             return MeterCue("Task complete. The meter now follows your probes. Explore more holes or choose Finish level.")
         return MeterCue(FINDINGS[g.number])
@@ -85,9 +87,12 @@ def meter_cue(g, *, local_supply=None):
     if target.phase is not None:
         meaning = "highest" if not g.measured else "lowest"
         if g.tips is not None:
+            if g.moving_tip is not None:
+                return MeterCue("Place the probe or choose Cancel move. Then choose Return to lab meter.",
+                                control="Cancel move")
             if g.red_open:
                 return MeterCue(open_tip_note(g) + " Choose Clear tips or Return to lab meter.", control="Clear tips")
-            if g.open_tips and g.moving_tip is None:
+            if g.open_tips:
                 return MeterCue(f"{open_tip_note(g)} Return to lab meter to {target.action.lower()}.")
             return MeterCue(f"Choose Return to lab meter. {target.action} to measure the wave’s {meaning} voltage.")
         arrow = "Up" if not g.measured else "Down"

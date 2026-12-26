@@ -198,6 +198,15 @@ def walker(c, x, t, distance, walking, right, talking, *, mood, voice):
     c.screen.blit(pg.transform.scale_by(pose, 4), (x - 224, 350))
 
 
+def speech_frame(line, characters, elapsed):
+    """Rest the mouth at punctuation and between lines."""
+    if not 0 < characters < len(line):
+        return 0
+    if any(mark in ".,!?;:…" for mark in line[max(0, characters - 5):characters]):
+        return 0
+    return 1 + int(elapsed * 8) % 2
+
+
 class Story:
     """Stage the guide and dialogue for one campaign scene."""
 
@@ -254,12 +263,7 @@ class Story:
 
     def voice(self, characters):
         """Hold the mouth on punctuation, a fully revealed line, or a reread."""
-        line = self.lines[self.page]
-        if not 0 < characters < len(line):
-            return 0
-        if any(mark in ".,!?;:…" for mark in line[max(0, characters - 5):characters]):
-            return 0
-        return 1 + int((self.g.time - self.since) * 8) % 2
+        return speech_frame(self.lines[self.page], characters, self.g.time - self.since)
 
     def step(self, offset=1):
         """Move between dialogue pages or finish after the final line."""
