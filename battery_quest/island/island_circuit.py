@@ -1037,6 +1037,11 @@ class Circuit:
         marker, advice = (move.lead.pin, move.advice) if move else trace
         return LogicFeedback(row.inputs, marker, f"Tested {inputs}.", result, advice, move)
 
+    def nano_inputs_crossed(self):
+        """Identify the two button paths at D2 and D3, independent of button states."""
+        return ("J" in self.nodes and self.nodes["I"] == self.nodes["B"]
+                and self.nodes["J"] == self.nodes["A"])
+
     def trace_mismatch(self, pin, lamp, needed):
         """Point to a suspect input or to the source of the mismatched result."""
         if (self.lesson.programmable and lamp and self.signal_source(self.nodes["I"]) == "A"
@@ -1045,8 +1050,8 @@ class Circuit:
             # Keep the player on the program choice instead of undoing good wires.
             self.program_fault = True
             return "E", f"A reaches I. {self.program} gives {PROGRAM_RULES[self.program]}. Press P to compare programs."
-        if "J" in self.nodes and self.nodes["I"] == self.nodes["B"] and self.nodes["J"] == self.nodes["A"]:
-            return "I", "MCU inputs swapped. Wire A to I and B to J. I is D2 and J is D3."
+        if self.nano_inputs_crossed():
+            return "I", "Trace one Nano input at a time. Which button reaches D2?"
         if pin in ("D1", "D0", "L1", "L0"):
             other = pin[0] + ("0" if pin[1] == "1" else "1")
             if other in self.lesson.outputs and self.crossed_pair(pin, other):

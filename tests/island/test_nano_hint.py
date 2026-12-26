@@ -1,0 +1,151 @@
+"""Teach from checked Nano pins without editing the player's circuit."""
+
+from battery_quest.common.wiring import LOWER_MINUS, hole, normalized_wire
+from battery_quest.island import nano_hint
+from battery_quest.island.island_troubleshooting import checked_contact
+from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg
+
+
+class NanoHintPlay(BoardWindowFixture):
+    def install(self, level, plan, *, spare=False, steady=False):
+        self.app.settings["reduced_motion"] = self.g.c.reduced_motion = steady
+        self.begin(level)
+        for wire in build(self.g.pins, plan, alternate=spare):
+            if wire not in self.g.wires:
+                self.link(*wire)
+
+    def link(self, a, b):
+        for end in (a, b):
+            self.use(board.point(end), delay=.07)
+        self.assertIn(normalized_wire(a, b), self.g.wires)
+
+    def check(self):
+        self.key(pg.K_RETURN, delay=.25)
+        if self.g.mode == "flow":
+            self.key(pg.K_SPACE)
+        self.assertEqual(self.g.mode, "play")
+        self.assertTrue(self.g.alert and self.g.indication)
+
+    def state(self):
+        g = self.g
+        return (g.snapshot(), g.bits.copy(), g.stage, g.past[:], g.future[:], g.hints,
+                g.best.copy(), g.view.crop.copy(), g.checked_hole, g.marked_case,
+                g.indication, g.message, g.drafts.path.read_bytes())
+
+    def explain(self, pin, choices, spoiler):
+        g = self.g
+        self.check()
+        self.assertEqual(checked_contact(g), g.pins[pin])
+        self.assertEqual(g.indication[0], board.point(g.pins[pin]))
+        self.assertNotIn(spoiler, g.message)
+        self.assertNotIn(spoiler, g.indication[2])
+        before = self.state()
+        self.key(pg.K_h, delay=.84)
+        visit = g.hint_visit
+        self.assertIsNotNone(visit)
+        self.assertEqual((visit.target, visit.page), (g.pins[pin], 0))
+        practice = visit.illustration
+        self.assertIsInstance(practice, nano_hint.NanoPractice)
+        self.assertEqual((practice.pin, practice.pins, practice.choice), (pin, choices, None))
+        self.assertEqual(len(practice.controls), len(choices))
+        self.assertEqual(len(practice.contacts), len(choices))
+        return visit, practice, before
+
+    def finish(self, before):
+        self.key(pg.K_ESCAPE, delay=.84)
+        self.assertIsNone(self.g.hint_visit)
+        self.assertEqual(self.state(), before)
+
+    def test_missing_each_power_pin_keeps_the_other_rail_and_runs_an_isolated_comparison(self):
+        for pin, remove, steady in (("G", "- G, ", False), ("V", "+ V, ", True)):
+            with self.subTest(pin=pin):
+                self.install(15, BUILDS[15].replace(remove, ""), spare=not steady, steady=steady)
+                g = self.g
+                self.assertEqual(g.circuit.controller_fault, (pin, "-" if pin == "G" else "+"))
+                self.assertIsNone(g.live.levels.get("E"))
+                self.key(pg.K_h)
+                self.assertIsNone(g.hint_visit)
+                visit, practice, before = self.explain(pin, ("V", "G"), f"Connect {pin} to")
+                correct = practice.pins.index(pin)
+                wrong = 1 - correct
+                self.player.meter_key(pg.K_RETURN)
+                self.player.meter_key(pg.K_1 + correct)
+                self.press(practice.contacts[correct].center)
+                self.release(practice.contacts[correct].center)
+                self.assertEqual(visit.page, 1)
+                self.assertIsNone(practice.choice)
+                self.frame(.04)
+                self.key(pg.K_1 + correct, repeat=True)
+                self.key(pg.K_1 + correct, mod=pg.KMOD_CTRL)
+                self.assertIsNone(practice.choice)
+                self.click(practice.contacts[wrong].center)
+                self.assertEqual((practice.choice, visit.reaction.mark), (wrong, "?"))
+                self.key((pg.K_KP1, pg.K_KP2)[correct])
+                self.assertEqual((practice.choice, practice.reply().mark), (correct, "bulb"))
+                self.assertEqual(self.state(), before)
+                self.finish(before)
+                rail = "-" if pin == "G" else "+"
+                self.link(g.pins[rail], g.pins[pin])
+                self.assertFalse(g.circuit.error)
+                self.key(pg.K_1)
+                self.assertEqual(g.live.levels["E"], 1)
+
+    def test_open_d2_and_d3_choices_follow_only_the_actual_input(self):
+        for level, pin, remove, choices in ((15, "I", "A I, ", ("E", "I")),
+                                            (16, "J", "B J, ", ("E", "J", "I"))):
+            with self.subTest(pin=pin):
+                self.install(level, BUILDS[level].replace(remove, ""), spare=True)
+                g = self.g
+                self.assertEqual(g.circuit.floating_input, pin)
+                self.assertIsNone(g.live.levels.get(pin))
+                _, practice, before = self.explain(pin, choices, "Wire A to I" if pin == "I" else "Wire B to J")
+                self.key(pg.K_RETURN)
+                self.click(practice.controls[0].center)
+                self.assertEqual((practice.choice, practice.reply().mark), (0, "?"))
+                self.click(practice.contacts[1].center)
+                self.assertEqual((practice.choice, practice.reply().mark), (1, "bulb"))
+                self.finish(before)
+                self.link(g.pins["A" if pin == "I" else "B"], g.pins[pin])
+                self.assertFalse(g.circuit.error)
+
+    def test_crossed_input_keeps_the_actual_test_case_and_both_leads(self):
+        g = self.g
+        self.install(16, BUILDS[16].replace("A I, B J", "A J, B I"), spare=True)
+        self.assertEqual(g.circuit.signal_source(g.circuit.nodes["I"]), "B")
+        visit, practice, before = self.explain("I", ("E", "J", "I"), "Wire A to I")
+        self.assertEqual(g.marked_case.pin, "I")
+        self.key(pg.K_RETURN)
+        self.key(pg.K_2)
+        self.assertEqual((practice.choice, visit.reaction.mark), (1, "?"))
+        self.click(practice.controls[2].center)
+        self.assertEqual((practice.choice, visit.reaction.mark), (2, "bulb"))
+        self.key(pg.K_LEFT)
+        self.key(pg.K_1)
+        self.assertEqual((visit.page, practice.choice), (0, 2))
+        self.finish(before)
+        self.assertTrue(g.circuit.failed_cases)
+
+    def test_wrong_feed_unpowered_rail_and_short_keep_their_own_diagnosis(self):
+        for fault in ("wrong feed", "unpowered rail", "short"):
+            with self.subTest(fault=fault):
+                self.install(15, BUILDS[15].replace("- G, ", ""))
+                g = self.g
+                if fault == "wrong feed":
+                    self.link(g.pins["+"], g.pins["G"])
+                    self.assertEqual(g.circuit.wrong_feed("G", "-"), "+")
+                elif fault == "unpowered rail":
+                    self.link(g.pins["G"], hole(0, board.RAIL_COLUMNS[2], LOWER_MINUS))
+                    self.assertEqual(g.circuit.missing_feed, "-")
+                else:
+                    self.link(g.pins["+"], g.pins["-"])
+                    self.assertTrue(g.circuit.short)
+                self.check()
+                target = g.marked_hole
+                self.assertIsNone(nano_hint.nano_at(g, target))
+                rendered = g.message + " " + g.indication[2]
+                self.assertIn({"wrong feed": "Separate", "unpowered rail": "no supply", "short": "Short"}[fault], rendered)
+                before = self.state()
+                self.key(pg.K_h, delay=.84)
+                self.assertIsNotNone(g.hint_visit)
+                self.assertNotIsInstance(g.hint_visit.illustration, nano_hint.NanoPractice)
+                self.finish(before)
