@@ -10,7 +10,7 @@ from battery_quest.common.wire_picker import WirePicker, swatches
 from battery_quest.common.wiring import WIRE_COLORS
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
-from battery_quest.island import switch_control, task_sheet, wire_controls
+from battery_quest.island import switch_control, task_meter, task_sheet, wire_controls
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import PANEL, TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
@@ -1489,11 +1489,12 @@ class BoardWorkspace:
                 rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 160))
             else:
                 # A very close zoom can put the held wire under either edge of a tall sheet.
-                rect = drawer_layout.position(self, g, LARGE, task_sheet.bounds(g, LARGE))
+                watch = "M" in g.pins
+                rect = drawer_layout.position(self, g, LARGE, task_sheet.bounds(g, LARGE), instruments=watch)
                 keep = drawer_layout.protected(self, g, LARGE)
                 expanded = rect.union(rect.move(4, 5)).collidelist(keep) == -1
                 if not expanded:
-                    rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 204))
+                    rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 204), instruments=watch)
                 self.behind_tasks = c.screen.subsurface(rect.union(rect.move(4, 5))).copy(), rect.topleft
         else:
             initial = pg.Rect(427 if sandbox else 558, 65, 830 if sandbox else 699, 132)
@@ -1553,7 +1554,9 @@ class BoardWorkspace:
                     width -= 310
                     note = ("Left / Right   •   Reread for free" if g.hints
                             else "Task help is free." if g.has_task_help else "Check is free. A hint costs one star.")
-                if c.small_window:
+                if "M" in g.pins and width >= 580:
+                    task_meter.draw(g, pg.Rect(rect.x + 20, rect.y + 153, width, 42), note, compact=True)
+                elif c.small_window:
                     board_text.show(c, (rect.x + 20, rect.y + 153, width, 42), note, FOAM, 22, rows=2)
                 else:
                     c.text(note, rect.x + 20, rect.y + 164, 16, FOAM)
