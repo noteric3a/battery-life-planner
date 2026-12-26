@@ -233,6 +233,8 @@ With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the
 
 **Try a different choice.** In a free **Explain [H]** diagram, the guide reacts to the example you pick. Read the clue in the speech bubble, then tap another option to compare. Leave the diagram and return to see the original question. You can take as long as you like. With reduced motion on, the reply and picture appear together and stay still.
 
+**Can a button send a bit?** If **Check circuit** marks the button power pin, choose **Explain [H]**. In the practice picture, toggle the supply with **1** and press or release the button with **2**. Try all four combinations. Which ones give a number, and which give a question mark? The button on your own board stays where you left it.
+
 **Check a lamp.** If **Check circuit** finds a reversed lamp or a path without a resistor, choose **Explain [H]**. Tap either drawing on page two or press **1** or **2**. Match the + and − signs to your lamp’s own pin names. Can you spot a shortcut around the resistor? The guide leaves the unsafe example switched off. **Next** takes you back to the marked contact without moving a wire or spending a star.
 
 **Is it really zero?** A **?** at a gate input means the game can’t read a bit there. If **Check circuit** marks an open input on a powered gate, choose **Explain [H]** and then **Next**. Tap **Open**, **Low** or **High** or press **1**, **2** or **3**. Watch what changes when you move the practice lead from a gap to 0 V or 5 V. The other input keeps its reading. Your real wires stay put.

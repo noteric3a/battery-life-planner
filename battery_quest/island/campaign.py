@@ -93,6 +93,7 @@ from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.open_hint import open_at
+from battery_quest.island.button_hint import button_at
 from battery_quest.island.capture_hint import capture_at
 from battery_quest.island.enable_hint import disabled_gate_at, enable_at
 from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
@@ -1375,7 +1376,7 @@ class Campaign(BoardEditor):
     def explain_fault(self):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
-            practice = (lamp_at(self, target) or open_at(self, target) or enable_at(self, target)
+            practice = (lamp_at(self, target) or button_at(self, target) or open_at(self, target) or enable_at(self, target)
                         or capture_at(self, target) or practice_at(self, target) or trace_at(self, target))
             lines = practice.lines if practice else lessons(self, target)
             self.show_hint(board.address(target), lines, target=target)
@@ -1704,6 +1705,12 @@ class Campaign(BoardEditor):
             else:
                 self.message += " Check the enable signal."
             self.describe_logic_marker(target)
+        elif target and (practice := button_at(self, target)):
+            if not practice.conflict and not self.circuit.missing_feed:
+                self.message = f"Connect {practice.power} so the button can send a signal."
+                advice = f"Which strip can supply power to {practice.power}?"
+                self._logic_check = LogicCheck(advice, f"Trace the power path for {practice.power}.")
+                self.describe_logic_marker(target)
         elif target and (practice := capture_at(self, target)):
             held = f"{practice.q} still holds {practice.saved}."
             advice = f"{held} Follow the marked {practice.d} connection."
@@ -2819,7 +2826,11 @@ class Campaign(BoardEditor):
             if self.circuit.short:
                 text, color = "Short detected. Use Check circuit.", RED
             elif clue := self.logic_check:
-                text, color = clue.summary, GOLD
+                if self.circuit.unpowered_buttons:
+                    bank = self.circuit.unpowered_buttons[0]
+                    text, color = f"{' / '.join(bank.pins)}   ·   No power", GOLD
+                else:
+                    text, color = clue.summary, GOLD
             elif self.wire_marker and self.rail_move:
                 end, target = self.rail_move
                 text, color = f"Move {board.address(end)} to {rail_name(target)}.", GOLD
