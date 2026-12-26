@@ -50,6 +50,33 @@ class CountingGuide:
         self.complete = False
         self.can_skip = True
         self.carry = None
+        self.loads = {}
+
+    def change_load(self, demo, step):
+        """Remember each valid switch choice. Use the sample only for Show me."""
+        if step > demo.step and demo.step_matched:
+            self.loads[demo.step] = "".join(str(demo.bits[p]) for p in demo.buttons)
+        if step < demo.step and step in self.loads:
+            return self.loads[step]
+        if step == 0:
+            return "00"
+        return self.loads.get(step - 1, demo.exercises[step - 1][0])
+
+    def adder_clue(self, demo):
+        """Explain the visible total without prescribing one particular switch."""
+        count = sum(demo.bits.values())
+        if demo.step == demo.last_step:
+            return "Try any load. On the board, Shift-click holds a button. Open the truth table to test a row."
+        if demo.step_matched:
+            if count == 2:
+                return "A pair! AND lights Twos. No singles are left, so XOR turns Ones off. I read 10."
+            pin = "A" if demo.bits["A"] else "B"
+            return f"{pin} alone works! XOR lights Ones. I read 01. Does the other button work on its own?"
+        if count == 0 and demo.step:
+            return "Both buttons are off. Each one adds a crate. How many do we need?"
+        if count == 2 and not demo.step:
+            return "That’s a pair. Can you leave just one crate? Watch which light changes."
+        return demo.exercises[demo.step][1]
 
     @property
     def practicing(self):

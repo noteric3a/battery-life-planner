@@ -323,10 +323,10 @@ GATE_STEPS = {
         ("111", "Add B. Two requests now. Does the storm still stop me?"),
         ("110", "Turn C off. Clear again. I’ll check the final AND."),
     ),
-    13: (
-        ("10", "Load one crate with A. I’m looking for the ones lamp."),
-        ("11", "Add B. Now I have a pair. Watch L1."),
-        ("01", "Unload A. Back to one. Which gate shows me that single crate?"),
+    CARGO_COUNT: (
+        ("10", "Each button adds one crate. Try A [1] or B [2]. Which light comes on?"),
+        ("11", "I see one crate. Can you make a pair? Watch what happens to Ones."),
+        ("01", "The pair lights Twos. Can you get just one crate again?"),
     ),
     14: (
         ("100", "Turn A on. C is at 0, so I’m listening to A."),
@@ -455,6 +455,9 @@ class Example:
     @property
     def step_matched(self):
         """A hold or flash counts only when the tick began at the intended stored value."""
+        if self.counting:
+            return (self.counting.complete and self.step < self.last_step
+                    and sum(self.bits.values()) == self.exercises[self.step][0].count("1"))
         if not self.clock_exercise or not self.clocked or self.before_tick != self.step_start:
             return False
         pattern, _ = self.exercises[self.step - self.first_exercise]
@@ -511,6 +514,10 @@ class Example:
             self.can_skip = False
             if self.index == 0:
                 self.opening_bridge = self.bridge_column
+        if self.counting:
+            self.set_inputs(map(int, self.counting.change_load(self, step)))
+            self.step = step
+            return
         self.step = step
         self.started = None
         self.signal_tip = False
@@ -538,6 +545,8 @@ class Example:
 
     def coach(self, opening):
         """Explain the current page and help a player who tries inputs out of order."""
+        if self.counting:
+            return self.counting.adder_clue(self)
         if self.index == 0 and self.bridge_column is not None and self.contact[2] != self.bridge_column:
             return f"Only column {self.bridge_column + 1} has a jumper. Try a hole there to trace all ten contacts."
         if self.index == 4:
@@ -616,11 +625,6 @@ class Example:
                     if self.bits["A"]:
                         return "Green L1 gets 1. The enabled NOT stays green and sends 0 to red L0. Try E."
                     return "A sends 0 to L1. NOT flips it to 1 for L0. Press 1 to trade places again."
-                if self.index == CARGO_COUNT:
-                    count = sum(self.bits.values())
-                    return ("The pallet is empty. Try either button to load a crate.",
-                            "One crate. XOR sends 1 to the ones light L0. Add the other crate to make a pair.",
-                            "One pair. AND lights L1 while XOR clears L0. Read the two bits as 10.")[count]
                 if not self.bits["A"]:
                     return "B picks a dock, but the call is off. Press 1 to send a call along both paths."
                 if self.bits["B"]:
@@ -706,7 +710,7 @@ class Example:
     def next_input(self):
         """Highlight an input or clock control for the current page."""
         exercise = self.step - self.first_exercise
-        if self.step_matched or self.needs_retry:
+        if self.counting or self.step_matched or self.needs_retry:
             return
         if self.powered and not self.alternate and 0 <= exercise < len(self.exercises):
             return input_action(self.bits, self.exercises[exercise][0])
@@ -719,6 +723,10 @@ class Example:
 
     def next_setting(self):
         """Describe the remaining input adjustment, or return an empty prompt."""
+        if self.counting:
+            if self.step_matched:
+                return "A pair!" if self.bits["A"] and self.bits["B"] else "One crate!"
+            return ("Load one crate", "Make a pair", "Back to one", "Try both ways")[self.step]
         if self.table_practice:
             return "Read a truth table"
         if self.level.programmable and (self.step == 0 or self.program != "Invert"):
@@ -937,6 +945,8 @@ def lesson_shortcuts(c, demo):
             action = "Adder" if counting.solved else "Check"
         elif counting.page < counting.total - 2:
             action = "Add"
+    elif counting and demo.step < demo.last_step and not demo.step_matched:
+        action = "Show"
     elif demo.index == BOOT_CAMP and not demo.powered:
         action = "Power"
     elif demo.index == 26:
@@ -1089,7 +1099,7 @@ def draw_lesson(game):
             c.button(nav.back, "< Back", game.review_counting, picture="back")
         c.button(nav.next, counting.next_label, game.advance_counting, MINT, INK)
         return
-    total = demo.last_step if "Q0" in demo.bits else demo.last_step + 1
+    total = demo.last_step if "Q0" in demo.bits or demo.counting else demo.last_step + 1
     progress = "Free play" if demo.step >= total else f"Step {demo.step + 1} of {total}"
     lesson_dialogue(c, demo.next_setting() or "Try it", demo.coach(topic(n)[2]), progress, demo.step, total,
                     matched=demo.step_matched, large=large)
@@ -1110,6 +1120,8 @@ def draw_lesson(game):
     elif demo.counting:
         c.button(nav.back, "< Back", game.review_counting, picture="back")
     label = "Go to board   >" if demo.step == demo.last_step else "Next   >"
+    if demo.counting and demo.step < demo.last_step and not demo.step_matched:
+        label = "Show me   >"
     if demo.clock_exercise and not demo.step_matched:
         c.button(nav.next, "Skip step   >", game.lesson_next)
     elif n != BOOT_CAMP or demo.powered:
