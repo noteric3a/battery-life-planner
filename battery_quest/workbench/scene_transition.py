@@ -45,6 +45,8 @@ def scene_key(app):
         return "reference", mode
     if mode == "sandbox" and game.sandbox.mode in REFERENCES:
         return "reference", game.sandbox.mode
+    if mode == "fpga" and game.deck.workshop_page:
+        return mode, game.deck.workshop_page
     if mode in ("map", "fpga"):
         return (mode,)
     if mode == "bay":
@@ -217,7 +219,11 @@ class SceneTransition:
             # These pages show the destination while the edge moves. Keep it for a quick reversal.
             if self.scene not in (("map",), ("presets",)) and self.pages.keys().isdisjoint(TINTED_PAGES):
                 self.pages.clear()
-            self.scene = self.outgoing = self.area = None
+            # A student can pick a station before the deck's wave settles.
+            # Keep that visible origin so the next FPGA page gets its own wave.
+            if not self.scene or self.scene[0] != "fpga":
+                self.scene = None
+            self.outgoing = self.area = None
 
     def turn(self, screen, area, forward):
         self.area = area.copy()

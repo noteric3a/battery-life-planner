@@ -321,6 +321,16 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 
 **Enter** advances after a win. After the fifth mission, **Replay all** starts the set again. **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
 
+**Visit Signal Yard.** Open **FPGA practice [F]** and choose **Workshop [W]**. Tap a building or press **1**, **2** or **3**. Try the stations in any order.
+
+| Station | What to try |
+| --- | --- |
+| Swap on Tick | Each chip remembers one bit at **Q**. Follow the crossed wires to the two **D** inputs. Predict the next pair and press **T**. Both chips sample at the same instant, even if you guessed wrong. |
+| Route counter | Each row is a ferry stop. Tap its two draft bits to plan the next stop. **L** loads your plan. **T** moves the ferry. Visit all four stops once and return to the start. Six different routes work. |
+| Repair the display | Use **Left** and **Right** to choose a draft digit. Tap the bars or press **1–7**. **L** changes the sign without moving the counter. **T** advances the counter and checks the displayed digit. |
+
+Pip offers three clues with **H**. **Space** reveals the full line. **R** restarts one station. **Esc** returns to the yard, then to the same Signal Deck exercise. Each station earns one badge in `fpga-workshop.json`. Badges survive a restart and are separate from campaign stars. Unfinished practice stays available for this session.
+
 **Follow the light.** Select a lamp in **Mini datasheet**. The **+** and **−** signs sit next to its real board labels. Current enters the lit LED on the **+** side (anode) and leaves on the **−** side (cathode). Press **R** to put the resistor on the other side. Watch the current reading, then press **Space** to open the switch. What changed?
 
 **Try a clock edge.** Select a mounted D flip-flop in **Mini datasheet**. The practice chip starts with the incoming D and stored Q. Click D or press **1** to change the sample. Press **T** to copy it into Q. When you switch practice chips, the new chip’s controls are visible and ready during the page turn. **Copy to practice** restores both readings. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.

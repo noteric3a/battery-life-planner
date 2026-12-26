@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import deck_board, deck_guide
 from battery_quest.island.fpga_logic import Board, PulseTrial
-from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 
 
 # Bit i is the programmed result for switch pair i, with A on the left.
@@ -20,17 +20,33 @@ TASKS = (
 )
 BACK = pg.Rect(1015, 45, 181, 45)
 RESET = pg.Rect(831, 45, 165, 45)
-HELP = NEXT = pg.Rect(981, 637, 208, 54)
+HELP = NEXT = pg.Rect(981, 604, 208, 54)
+WORKSHOP = pg.Rect(981, 675, 208, 54)
 
 
 class SignalDeck:
     """Practice lives here, independently of the breadboard, stars and undo stack."""
 
     def __init__(self):
+        self.workshop = None
         self.stage = 0
         self.drawn_stage = None
         self.next_shown = False
         self.restart()
+
+    @property
+    def workshop_page(self):
+        return self.workshop.page if self.workshop else None
+
+    def open_workshop(self, game):
+        if self.drawn_stage != self.stage:
+            return
+        if self.workshop is None:
+            from battery_quest.island.workshop import Workshop
+
+            self.workshop = Workshop(game)
+        self.drawn_stage = None
+        self.workshop.visit("yard")
 
     def restart(self):
         initial = 0 if self.editable else self.target
@@ -121,12 +137,18 @@ class SignalDeck:
         yield deck_board.TICK, pg.K_t, do("tick")
         yield RESET, pg.K_r, self.restart
         yield BACK, pg.K_ESCAPE, game.back
+        yield WORKSHOP, pg.K_w, partial(self.open_workshop, game)
         if self.done:
             yield NEXT, pg.K_RETURN, do("next")
         else:
             yield HELP, pg.K_h, do("hint")
 
     def key(self, game, code):
+        if self.workshop_page:
+            self.workshop.key(code)
+            return
+        if self.drawn_stage != self.stage:
+            return
         if code == pg.K_SPACE:
             self.revealed = True
             return
@@ -217,6 +239,9 @@ class SignalDeck:
     def draw(self, game):
         c = game.c
         c.board_buttons = True
+        if self.workshop_page:
+            self.workshop.draw()
+            return
         self.drawn_stage = self.stage
         self.next_shown = self.done
         if self.since is None:
@@ -252,18 +277,9 @@ class SignalDeck:
             center(c, f"A {focus // 2}   B {focus % 2}", (147, 681), 20, WHITE)
         else:
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
-        bubble = pg.Rect(227, 596, 732, 139)
-        c.box(bubble, "#fff6dc", SUN)
-        pg.draw.polygon(c.screen, "#fff6dc", [(209, 666), (230, 651), (230, 673)])
-        c.text("PIP", 251, 614, 16, SEA, True)
-        c.text("Mission clear!" if self.done else f"Clue {self.help_page} of 3",
-               332, 610, 18, SEA)
-        line = hints[self.help_page - 1]
-        visible = len(line) if self.revealed or c.reduced_motion else 6 + int(age * 70)
-        wrap(c, line, (251, 647, 680, 78), 21, INK, characters=visible)
-        if visible < len(line):
-            c.text("Space or tap to reveal", 716, 610, 17, SEA)
-            c.targets.append((bubble, self.reveal))
+        title = "Mission clear!" if self.done else f"Clue {self.help_page} of 3"
+        deck_guide.speech(c, title, hints[self.help_page - 1], age, self.revealed, self.reveal)
+        c.button(WORKSHOP, "Workshop  [W]", actions[tuple(WORKSHOP)], GOLD, INK)
         if self.done:
             label = "Replay all" if self.stage == len(TASKS) - 1 else "Next"
             c.button(NEXT, f"{label}  [Enter]", actions[tuple(NEXT)], MINT, INK)

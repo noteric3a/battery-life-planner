@@ -1,0 +1,238 @@
+"""Signal Yard, a side trip from the FPGA trainer with its own station badges."""
+
+import json
+from functools import partial
+from typing import NamedTuple
+
+import pygame as pg
+
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import deck_guide, workshop_yard
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from battery_quest.island.island_progress import write_progress
+from battery_quest.island.signal_deck import BACK, HELP, RESET
+from battery_quest.island.workshop_counter import DRAFT, Counter
+from battery_quest.island.workshop_digit import Digit
+from battery_quest.island.workshop_swap import Swap
+
+
+class Station(NamedTuple):
+    key: str
+    title: str
+    goal: str
+    build: type
+
+
+STATIONS = (
+    Station("fpga.swap-edge", "Swap on Tick", "Predict both bits after Tick. Try starting from 01 and 10.", Swap),
+    Station("fpga.counter-four", "Route counter", "Visit all four stops once and loop back to your start.", Counter),
+    Station("fpga.digit-decoder", "Repair the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
+)
+GO = pg.Rect(981, 675, 208, 54)
+RETRY = pg.Rect(475, 45, 312, 45)
+NUMPAD = {getattr(pg, f"K_KP{i}"): pg.K_0 + i for i in range(1, 10)}
+NUMPAD[pg.K_KP_ENTER] = pg.K_RETURN
+
+
+def read_badges(path):
+    """Leave newer or unreadable saves intact. A missing file is a new visit."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return set()
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
+        return None
+    keys = data.get("badges")
+    if isinstance(keys, list) and all(isinstance(key, str) for key in keys):
+        return set(keys)
+    return None
+
+
+class Workshop:
+    """Keep all three benches intact on a visit. Only earned badges go to disk."""
+
+    def __init__(self, game):
+        self.game = game
+        self.path = game.path.with_name("fpga-workshop.json")
+        self.badges = read_badges(self.path) or set()
+        self.unsaved = False
+        self.focus = next((i for i, s in enumerate(STATIONS) if s.key not in self.badges), 0)
+        self.boards = {}
+        self.page = None
+        self.shown = False
+
+    def save(self):
+        existing = read_badges(self.path)
+        if existing is not None:
+            self.badges.update(existing)
+            self.unsaved = not write_progress(self.path, {"version": 1, "badges": sorted(self.badges)})
+        return not self.unsaved
+
+    @property
+    def board(self):
+        return self.boards.get(self.page)
+
+    def visit(self, page):
+        self.page = page
+        self.shown = self.go_shown = False
+        self.started = None
+        self.reward_at = None
+        self.game.c.targets.clear()
+        self.say()
+
+    def open_station(self, index):
+        self.focus = index
+        station = STATIONS[index]
+        if station.key not in self.boards:
+            self.boards[station.key] = station.build()
+        self.visit(station.key)
+
+    def reset(self):
+        self.boards[self.page] = STATIONS[self.focus].build()
+        self.visit(self.page)
+
+    def back(self):
+        if self.shown:
+            self.visit(None if self.page == "yard" else "yard")
+
+    def go(self):
+        if not self.go_shown:
+            return
+        if self.page == "yard":
+            self.open_station(self.focus)
+        elif self.focus + 1 < len(STATIONS):
+            self.open_station(self.focus + 1)
+        else:
+            self.visit("yard")
+
+    def say(self, clue=0):
+        self.clue = clue
+        self.since = self.game.time
+        self.revealed = False
+
+    def help(self):
+        self.say((self.clue + 1) % 3)
+
+    def reveal(self):
+        self.revealed = True
+
+    def act(self, action):
+        """A mouse action and its keyboard counterpart use the same clock and record."""
+        if not self.shown:
+            return
+        was_done = self.board.done
+        action()
+        self.started = self.game.time
+        self.say()
+        if self.board.done and not was_done:
+            self.reward_at = self.game.time
+            if self.page not in self.badges:
+                self.badges.add(self.page)
+                self.unsaved = True
+                self.save()
+
+    def bind(self, action):
+        return partial(self.act, action)
+
+    def point(self, pos):
+        if not self.shown or self.page != "yard":
+            return
+        for i, (button, house) in enumerate(zip(workshop_yard.STOPS, workshop_yard.HOUSES, strict=True)):
+            if i != self.focus and (button.collidepoint(pos) or house.collidepoint(pos)):
+                self.focus = i
+                self.say()
+                return
+
+    def controls(self):
+        yield BACK, pg.K_ESCAPE, self.back
+        yield HELP, pg.K_h, self.help
+        if self.unsaved:
+            yield RETRY, pg.K_s, self.save
+        if self.go_shown:
+            yield GO, pg.K_RETURN, self.go
+        if self.page == "yard":
+            for i, rect in enumerate(workshop_yard.STOPS):
+                yield rect, pg.K_1 + i, partial(self.open_station, i)
+        else:
+            yield RESET, pg.K_r, self.reset
+            for rect, key, action in self.board.controls():
+                yield rect, key, self.bind(action)
+
+    def key(self, key):
+        if not self.shown:
+            return
+        if key == pg.K_SPACE:
+            self.reveal()
+            return
+        if self.page == "yard" and key in (pg.K_LEFT, pg.K_RIGHT):
+            self.focus = (self.focus + (1 if key == pg.K_RIGHT else -1)) % len(STATIONS)
+            self.say()
+            return
+        for rect, code, action in self.controls():
+            if code == NUMPAD.get(key, key):
+                self.game.c.press(rect.center)
+                action()
+                return
+
+    def draw(self):
+        c = self.game.c
+        yard = self.page == "yard"
+        self.shown = True
+        self.go_shown = yard or self.board.done
+        completed = [station.key in self.badges for station in STATIONS]
+        c.box((44, 22, 1192, 738), DEEP, EDGE)
+        c.text("Signal Yard", 82, 56, 24, SUN, True)
+        if self.unsaved:
+            c.button(RETRY, "Unsaved   Retry [S]", self.save, GOLD, INK)
+        else:
+            c.text("FPGA workshop", 395, 56, 21, FOAM)
+            reward_age = None if self.reward_at is None or c.reduced_motion else self.game.time - self.reward_at
+            workshop_yard.badges(c, completed, None if yard else self.focus, reward_age)
+        c.button(BACK, "Deck  [Esc]" if yard else "Yard  [Esc]", self.back)
+        c.box((75, 108, 1130, 46), SEA)
+        station = STATIONS[self.focus]
+        if yard:
+            center(c, f"{sum(completed)} / 3 badges", RESET.center, 20, MINT)
+            c.text("Pick a station", 94, 124, 16, SUN, True)
+            c.text("Click a stop or use Left and Right, then Enter.", 431, 117, 21, WHITE)
+            workshop_yard.draw(c, STATIONS, completed, self.focus, self.open_station)
+            mood, clues = workshop_yard.guide(self.focus, all(completed))
+            title = f"Stop {self.focus + 1}    •    {station.title}"
+            label = "Visit"
+        else:
+            c.button(RESET, "Reset  [R]", self.reset)
+            c.text(station.title, 94, 124, 16, SUN, True)
+            c.text(station.goal, 431, 117, 21, WHITE)
+            age = None if c.reduced_motion or self.started is None else self.game.time - self.started
+            self.board.draw(c, age, self.bind)
+            mood, clues = self.board.advice()
+            title = "Badge earned!" if self.board.done and mood == "cheer" else f"Clue {self.clue + 1} of 3"
+            label = "Next" if self.focus + 1 < len(STATIONS) else "Yard"
+        age = self.game.time - self.since
+        if mood == "oops":
+            self.show_reading(c, age)
+        else:
+            deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
+        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal)
+        c.button(HELP, "More help  [H]", self.help, TILE, WHITE)
+        if self.go_shown:
+            c.button(GO, f"{label}  [Enter]", self.go, MINT, INK)
+
+    def show_reading(self, c, age):
+        """Pip points at the evidence. Repeat the observed bits by the speech bubble."""
+        board = self.board
+        if isinstance(board, Swap):
+            deck_guide.hover(c, 377, age, x=1200, point="left")
+            label, bits = "You chose", board.last.guess
+        elif isinstance(board, Counter):
+            bits, _ = board.last_tick
+            deck_guide.hover(c, DRAFT[bits][0].centery, age, x=75)
+            label = "From stop"
+        else:
+            deck_guide.hover(c, 300 + 45 * board.q, age, x=1200, point="left")
+            label, bits = "Live count", board.q
+        c.box((86, 620, 122, 90), SEA, EDGE)
+        center(c, label, (147, 643), 18, FOAM)
+        center(c, f"{bits:02b}", (147, 680), 26, SUN, True)

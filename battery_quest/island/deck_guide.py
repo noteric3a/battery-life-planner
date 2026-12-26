@@ -5,6 +5,8 @@ from math import sin
 
 import pygame as pg
 
+from battery_quest.island.island_art import SEA, SUN, wrap
+
 
 INK = "#10162c"
 STEEL = "#3b5270"
@@ -159,12 +161,26 @@ def draw_guide(c, pos, mood, age, point=None):
     c.screen.blit(guide, guide.get_rect(center=pos))
 
 
-def hover(c, y, age):
-    """Point to a missed row from the gap between the switches and chip."""
+def hover(c, y, age, *, x=329, point="right"):
+    """Point to a missed row without covering the player's controls."""
     frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
     lift = 0 if c.reduced_motion else round(4 * sin(age * 6))
-    guide = pg.transform.scale(_sprite("oops", frame, "right"), (55, 52))
-    c.screen.blit(guide, guide.get_rect(center=(329, y + lift)))
+    guide = pg.transform.scale(_sprite("oops", frame, point), (55, 52))
+    c.screen.blit(guide, guide.get_rect(center=(x, y + lift)))
+
+
+def speech(c, title, line, age, revealed, reveal):
+    """Keep Pip's text still while the letters arrive on both FPGA screens."""
+    bubble = pg.Rect(227, 596, 732, 139)
+    c.box(bubble, "#fff6dc", SUN)
+    pg.draw.polygon(c.screen, "#fff6dc", [(209, 666), (230, 651), (230, 673)])
+    c.text("PIP", 251, 614, 16, SEA, True)
+    c.text(title, 332, 610, 18, SEA)
+    visible = len(line) if revealed or c.reduced_motion else 6 + int(age * 70)
+    wrap(c, line, (251, 647, 680, 78), 21, INK, characters=visible)
+    if visible < len(line):
+        c.text("Space or tap to reveal", 716, 610, 17, SEA)
+        c.targets.append((bubble, reveal))
 
 
 def pulse_clues(board, phase):

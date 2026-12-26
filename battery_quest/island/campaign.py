@@ -1754,7 +1754,10 @@ class Campaign(BoardEditor):
         elif self.mode == "map":
             self.home()
         elif self.mode == "fpga":
-            self.mode, self.deck_return = self.deck_return, None
+            if self.deck.workshop_page:
+                self.deck.workshop.back()
+            else:
+                self.mode, self.deck_return = self.deck_return, None
         elif self.mode == "clock_lab":
             self.mode = "sheet"
             self.c.targets.clear()
@@ -1824,6 +1827,8 @@ class Campaign(BoardEditor):
         if self.mode == "fpga":
             if key is not None and not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                 self.deck.key(self, key)
+            elif event.type == pg.MOUSEMOTION and self.deck.workshop_page:
+                self.deck.workshop.point(event.pos)
             elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
                 self.c.hit(event.pos)
             return
@@ -2161,11 +2166,14 @@ class Campaign(BoardEditor):
 
     def pending_progress_saves(self):
         """List failed draft and score saves with the actions to retry them."""
-        return [
+        pending = [
             (name, partial(retry_progress_save, game))
             for name, game in (("Campaign", self), ("Meter Bay", self.bay))
             if game.save_error or game.drafts.error
         ]
+        if self.deck and self.deck.workshop and self.deck.workshop.unsaved:
+            pending.append(("Signal Yard", self.deck.workshop.save))
+        return pending
 
     def retry_progress(self):
         """Retry failed writes for arrivals, campaign and lab scores, and drafts."""

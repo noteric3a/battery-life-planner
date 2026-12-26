@@ -85,7 +85,7 @@ PINOUTS = BOARDS.keys() | LOGIC.keys()
 PLAYER_FILES = (
     "signal-island.json", "signal-drafts.json", "signal-arrivals.json",
     "meter-bay.json", "meter-drafts.json", "sandbox.json", "sandbox-recent.json",
-    "breadboard.json", "settings.json",
+    "breadboard.json", "settings.json", "fpga-workshop.json",
 )
 
 
@@ -1405,7 +1405,8 @@ class Workbench:
         if game.star_book:
             return "star book"
         if game.mode == "fpga":
-            return "FPGA practice"
+            # A station sign may cover the next screen's Tick button.
+            return "FPGA practice", game.deck.workshop_page
         if game.mode == "win" or (game.mode == "bay" and game.bay.screen == "win"):
             return "victory"
         if game.mode == "story":
@@ -1506,6 +1507,9 @@ class Workbench:
         """Answer only clicks and physical edits covered by the last Settings frame."""
         if self.settings_open or not self.settings_covers:
             return False
+        if self.view == "island" and self.campaign.mode == "fpga":
+            # Wait for the visible trainer before accepting its keys or moving the train.
+            return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:
             points = (event.pos,)
         elif event.type == pg.MOUSEWHEEL:
