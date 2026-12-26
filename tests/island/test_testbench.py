@@ -80,7 +80,10 @@ class TestbenchChecks(unittest.TestCase):
         self.click(self.table()[6].center)
         self.assertEqual((g.live.inputs, g.marked_case.inputs), ("110", "110"))
         self.player.check_circuit()
-        self.assertEqual(g.message, g.circuit.failed_cases["110"].message)
+        case = g.circuit.failed_cases["110"]
+        self.assertEqual(g.message, f"{case.tested} {case.result}")
+        self.assertIn(case.clue, g.indication[2])
+        self.assertNotIn(case.advice, g.message + g.indication[2])
         self.assertEqual(g.indication[0], point(g.pins["C"]))
         self.click(self.table()[7].center)
         self.assertTrue(g.live.passed)

@@ -291,7 +291,7 @@ class LevelEntry:
             pin, bit, target = row.first_difference(level.outputs)
             self.held = f"Last test    •    {state}    •    {pin} was {bit}, needs {target}"
             if not record["hints"]:
-                goal = case.advice
+                goal = case.clue
         elif world != 3 and verb == "Resume" and record and (wiring := wiring_preview(number, record)):
             h, lamps, issue = wiring
             lights_on = {p for p, bit in lamps.items() if bit == "1"}

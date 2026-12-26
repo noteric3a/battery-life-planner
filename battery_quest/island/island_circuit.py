@@ -150,12 +150,18 @@ class LogicFeedback:
     tested: str
     result: str
     advice: str
+    clue: str
     input_move: "InputMove | None" = None
 
     @property
+    def observation(self):
+        """Report this row without suggesting a replacement connection."""
+        return f"{self.tested} {self.result}"
+
+    @property
     def message(self):
-        """Use the same diagnosis in the table and at the physical terminal."""
-        return f"{self.tested} {self.result} {self.advice}"
+        """Keep the full diagnosis for circuit checks and deliberate repairs."""
+        return f"{self.observation} {self.advice}"
 
 
 class SignalLead(NamedTuple):
@@ -1038,7 +1044,33 @@ class Circuit:
         trace = traces[pin]
         move = trace if isinstance(trace, InputMove) else None
         marker, advice = (move.lead.pin, move.advice) if move else trace
-        return LogicFeedback(row.inputs, marker, f"Tested {inputs}.", result, advice, move)
+        clue = self.trace_clue(row, marker, pin)
+        return LogicFeedback(row.inputs, marker, f"Tested {inputs}.", result, advice, clue, move)
+
+    def trace_clue(self, row, marker, output):
+        """Use the selected row's signals, even if the live board shows different bits."""
+        if self.program_fault:
+            return "A reaches the Nano. How should the program respond when A changes?"
+        if marker == "I" and self.nano_inputs_crossed():
+            return "Which button reaches I on the Nano? Follow its wire."
+        if marker not in row.levels:
+            return f"Trace the path at {marker}. Which part sends the signal?"
+        if marker in self.lesson.inputs.split():
+            return f"Tested {marker} at {row.levels[marker]}. Where does its signal go?"
+        if marker.startswith("D"):
+            return f"{marker} read {row.levels[marker]} in this test. What feeds it before Tick?"
+        if marker.startswith("L"):
+            return f"Start at {marker}. Which signal controls this light?"
+        gate = next((m for m in self.blocks if m.pins[-1] == marker), None)
+        if gate and output.startswith("L"):
+            return self.gate_clue(gate, output)
+        return f"{marker} read {row.levels[marker]} in this test. Where did that signal come from?"
+
+    @staticmethod
+    def gate_clue(gate, lamp):
+        label = gate.label.split(" • ", 1)[0]
+        inputs = " and ".join(p for p in gate.pins[:-1] if p not in ("V", "G"))
+        return f"The {label} output {gate.pins[-1]} drives lamp {lamp}. Start there and check what feeds {inputs}."
 
     def nano_inputs_crossed(self):
         """Identify the two button paths at D2 and D3, independent of button states."""
@@ -1127,9 +1159,7 @@ class Circuit:
         driver = self.sources[self.nodes[feed]]
         gate = next((block for block in self.blocks if block.pins[-1] == driver), None)
         if gate:
-            label = gate.label.split(" • ", 1)[0]
-            inputs = " and ".join(p for p in gate.pins[:-1] if p not in ("V", "G"))
-            return driver, f"The {label} output {driver} drives lamp {pin}. Start there and check what feeds {inputs}."
+            return driver, self.gate_clue(gate, pin)
         return driver, f"{driver} drives lamp {pin}. Check which signal should control the lamp."
 
     def load_pin(self, output):

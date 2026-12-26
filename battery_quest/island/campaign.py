@@ -3067,11 +3067,11 @@ class Campaign(BoardEditor):
                 text, color = self.circuit.error.split(".")[0] + ". Check wiring.", GOLD
             elif not row.passed:
                 pin, value, target = row.first_difference(self.level.outputs)
-                text = f"{pin}={value}   •   Target {target}"
+                text = f"Live {pin}={value}   •   Target {target}"
                 color = GOLD
             elif self.circuit.failed_cases:
                 matches = len(self.circuit.rows) - len(self.circuit.failed_cases)
-                result = "Next tick matches" if "Q0" in self.bits else "This row passes"
+                result = "Next tick matches" if "Q0" in self.bits else "Live row passes"
                 text, color = f"{result}   •   {matches}/{len(self.circuit.rows)} correct", GOLD
             elif self.number == 13:
                 count = int(row.actual, 2)

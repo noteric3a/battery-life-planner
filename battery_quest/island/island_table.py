@@ -348,7 +348,7 @@ def case_note(g, index, row):
     if row.passed:
         return label + "This case matches. Check the rows marked Different."
     feedback = g.circuit.failed_cases[row.inputs]
-    action = feedback.advice
+    action = feedback.clue
     if can_trace(g, row):
         if g.circuit.program_fault:
             action = f"Press Enter to try this row, then P to compare {g.program} with the other programs."
@@ -764,10 +764,10 @@ def draw_table(g):
         elif reviewed:
             failure = g.circuit.failed_cases[reviewed.inputs]
             label = "Last tick" if g.missed_tick else "Picked row"
-            note = f"{label}   •   {failure.result} {failure.advice}"
+            note = f"{label}   •   {failure.result} {failure.clue}"
         else:
             failure = g.circuit.failed_cases.get(g.live.inputs, g.circuit.logic_feedback)
-            note = failure.message
+            note = failure.observation
     elif g.circuit.bare_leds:
         pins = sorted(g.circuit.bare_leds)
         if len(pins) == 1:
