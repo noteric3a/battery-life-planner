@@ -46,6 +46,7 @@ LARGE = pg.Rect(12, 65, 1256, 619)
 TASKS = pg.Rect(784, 10, 140, 43)
 FORECAST = pg.Rect(128, 31, 155, 31)
 QUICK_EXPLAIN = pg.Rect(601, 29, 175, 33)
+PROBE_EXPLAIN = pg.Rect(478, 29, 180, 33)
 TOOLS = pg.Rect(940, 10, 96, 43)
 OPTIONS = pg.Rect(1065, 81, 178, 42)
 TRY_PROBES = pg.Rect(668, 0, 108, 28)
@@ -359,6 +360,12 @@ class BoardWorkspace:
             self.drawer_at = c.animation_time
         self.raised.clear()
 
+    def task_visible(self, item):
+        """Require the painted action, including when a compact sheet groups several buttons."""
+        return self.cover is not None and any(
+            region.native.contains(item) and self.cover.contains(region.window) for region in self.raised
+        )
+
     def tidy_available(self, g):
         """Allow the command only from the last painted, enabled Tools row."""
         return (self.drawer == "tools" and self.tidy_enabled and self.tidy_control is not None
@@ -544,9 +551,11 @@ class BoardWorkspace:
             # The board pointer can take over placement. Tool buttons keep the aim.
             self.landing_cursor = None
         if event.type == pg.KEYDOWN:
-            if (g is app.campaign and event.key == pg.K_h
-                    and (self.drawer not in (None, "tasks") or not self.drawer and self.last_drawer)):
-                return  # Only the board and the Tasks sheet offer Explain.
+            if g is app.campaign and event.key == pg.K_h:
+                if self.drawer and (self.drawer != "tasks" or not self.task_visible(EXPLAIN)):
+                    return
+                if not self.drawer and (self.last_drawer or not self.panels and self.project(EXPLAIN.center) is None):
+                    return
             if self.menu_keys.key(self, app, g, event):
                 return
             if self.part_key(app, g, event):
@@ -715,6 +724,9 @@ class BoardWorkspace:
                 self.swallow_up = event.button
                 return
             if self.drawer == "tasks" and g is app.campaign:
+                if EXPLAIN.collidepoint(target) and not self.task_visible(EXPLAIN):
+                    self.swallow_up = event.button
+                    return
                 if g.hints and any(box.collidepoint(target) for box in REVIEW):
                     # Review several saved pages in one visit to the checklist.
                     return pg.event.Event(event.type, {**event.dict, "pos": target})
@@ -1221,13 +1233,17 @@ class BoardWorkspace:
             self.forecast_badge(c, g, forecast, scene, step)
             board_text.show(c, (297, 29, 479, 35), detail, maximum=24 if c.small_window else 18, rows=2)
         elif g.tips is not None:
+            width = 532
             if self.strip.open and not (sandbox and g.save_error):
                 if len(g.tips) == 2:
                     value = g.manual_reading if sandbox else measurement(g)[2]
                     detail = f"{value}   •   Pick a color. Both probes stay in place."
                 else:
                     detail = "Choose a color for your next wire."
-            board_text.show(c, (128, 29, 532, 35), detail, maximum=24 if c.small_window else 18, rows=2)
+            elif not sandbox and self.explain_visible(c):
+                width = PROBE_EXPLAIN.left - 136
+                self.button(c, PROBE_EXPLAIN, "Explain [H] · Free", source=EXPLAIN, accent=True)
+            board_text.show(c, (128, 29, width, 35), detail, maximum=24 if c.small_window else 18, rows=2)
             self.strip.handle(c, g, self.cursor)
         elif (not sandbox and self.explain_visible(c)
               and not any(region.native == EXPLAIN for region in self.regions)):

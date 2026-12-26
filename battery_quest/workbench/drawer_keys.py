@@ -6,7 +6,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT
 from battery_quest.common.menu_motion import ease
 from battery_quest.island.island_choices import MODIFIERS
-from battery_quest.island.island_hint import HELP_BUTTON, REVIEW
+from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, REVIEW
 from battery_quest.island.island_table import TABLE_BUTTON
 from battery_quest.workbench import part_controls
 
@@ -145,9 +145,8 @@ class DrawerKeys:
             if not record:
                 return True
         item = self.focus
-        if (name == "tasks" and not sandbox and g.number and CHECKLIST.contains(item)
-                and not any(region.native.contains(item) and workspace.cover.contains(region.window)
-                            for region in workspace.raised)):
+        if (name == "tasks" and not sandbox and g.number and (CHECKLIST.contains(item) or item == EXPLAIN)
+                and not workspace.task_visible(item)):
             # F4 and Enter can arrive before the first paint, even in reduced motion.
             return True
         if item == SETTINGS:
