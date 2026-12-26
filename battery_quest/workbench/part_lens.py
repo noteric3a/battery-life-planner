@@ -51,8 +51,11 @@ def placement(ui, g, dest):
                     return rect
 
 
-def ribbon(ui):
+def ribbon(ui, g):
     """Borrow the task text on dense builds. Leave Map, Selector and the task button alone."""
+    # A warning can appear here before Check, even when hovering over a different part.
+    if g.circuit.short or g.circuit.bare_leds:
+        return
     if ui.panels:
         return dock_tasks.CURRENT
     if ui.save_status.rect or "forecast" in ui.controls:
@@ -211,7 +214,7 @@ class PartLens:
         if not self.placed:
             self.rect = placement(ui, g, dest)
             self.placed = True
-        if box := self.rect or ribbon(ui):
+        if box := self.rect or ribbon(ui, g):
             c = g.c
             original = c.screen.subsurface(box).copy()
             self.backdrop = original, box.topleft

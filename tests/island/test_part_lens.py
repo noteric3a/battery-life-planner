@@ -146,6 +146,26 @@ class PartCloseUp(BoardWindowFixture):
                 self.click(area.center)
                 self.assertEqual(g.mode, "selector")
 
+    def test_twin_buoys_keeps_live_warnings_before_check(self):
+        self.begin(4)
+        g = self.g
+        resistor = next(i for i, m in enumerate(g.level.modules) if m.ohms)
+        for fault in ("+ -", "+ A1, K1 -"):
+            with self.subTest(fault=fault):
+                plan = BUILDS[4] + ", " + fault
+                g.wires = dict.fromkeys(build(g.pins, plan, alternate=True), "Auto")
+                g.update()
+                self.assertTrue(g.circuit.short if fault == "+ -" else g.circuit.bare_leds)
+                self.assertFalse(g.alert)
+                self.move(self.ui.project(board.body(g, resistor).center))
+                self.frame(.05)
+                warning = g.c.screen.subsurface((128, 29, 648, 35))
+                before = pg.image.tobytes(warning, "RGB")
+                self.frame(.6)
+                self.assertIsNotNone(self.ui.part_lens.target)
+                self.assertIsNone(self.ui.diagram)
+                self.assertEqual(before, pg.image.tobytes(warning, "RGB"))
+
     def test_hint_freezes_the_board_without_the_close_up(self):
         self.begin(1)
         box = self.linger(1)
