@@ -8,7 +8,7 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_art import DEEP, FOAM, SUN, center
 from battery_quest.island.island_board import point
 from battery_quest.island.island_choices import MODIFIERS
-from battery_quest.meter_bay.bench_board import draw_bench, pad
+from battery_quest.meter_bay.bench_board import VOLTAGE_CARD, draw_bench, pad
 from battery_quest.meter_bay.bench_instruments import (
     GRID, MODE_KEYS, POWER_SWITCH, SCOPE_LESS, SCOPE_MORE, draw_instrument, scope_marks,
 )
@@ -64,7 +64,7 @@ def example_labels(s, page, reading):
         equation = f"{red:.2f} V  −  {black:.2f} V  =  {reading.value:.2f} V".replace("-", "−")
         if page == 1:
             return "Read across a resistor", equation, POWER_SWITCH
-        return "Swap the tips", equation, pg.Rect(278, 379, 338, 28)
+        return "Swap the tips", equation, VOLTAGE_CARD
     if s.mode == "Ω":
         if not page:
             return "Power down", "Supply off   ·   Select Ω", MODE_KEYS["Ω"]
