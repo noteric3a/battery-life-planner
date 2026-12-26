@@ -179,6 +179,7 @@ class MeterBay:
         self.focus = self.current
         self.number = None
         self.scope_cursor = self.scope_anchor = None
+        self.painted_scope = None
         self.reviewing = None
         self.screen = "bench"
         self.bench_cover = None
@@ -518,6 +519,12 @@ class MeterBay:
         s = self.displayed
         return s.mode == "Scope" and (s.frozen or s.logged)
 
+    def scope_view(self):
+        """Identify the trace that gives a graph position its sample value."""
+        if self.held_scope:
+            s = self.displayed
+            return s, s.index, s.red, s.black, s.powered, s.linked, s.frequency, s.scale
+
     def select_peak(self, index):
         """Use the exact turning point for both the arrow keys and the bench buttons."""
         if self.held_scope:
@@ -733,6 +740,7 @@ class MeterBay:
         if event.type == pg.MOUSEMOTION and self.screen == "bench" and self.game.drawn_mode != "bay":
             # The guide can still be visible, with no matching bench projection yet.
             return
+        scope_pointer = False
         if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
             self.game.pointer = event.pos
             if self.screen == "bench" and BOARD.collidepoint(event.pos):
@@ -744,8 +752,9 @@ class MeterBay:
             # Moving off the graph to read the gap, toggle Ref or visit the guide
             # must not discard the second point of a held comparison.
             x, y = event.pos
-            if (self.screen == "bench" and self.held_scope
-                    and GRID.left <= x <= GRID.right and GRID.top <= y <= GRID.bottom):
+            scope_pointer = (self.screen == "bench" and self.painted_scope is not None
+                             and self.painted_scope == self.scope_view())
+            if scope_pointer and GRID.left <= x <= GRID.right and GRID.top <= y <= GRID.bottom:
                 if self.displayed.blocked_edit or self.displayed.message == NO_PEAKS:
                     self.displayed.message = ""
                 self.scope_cursor = event.pos if self.scope_anchor and event.type == pg.MOUSEMOTION else None
@@ -783,7 +792,7 @@ class MeterBay:
             return
         if event.type != pg.MOUSEBUTTONDOWN:
             return
-        if self.screen == "bench" and event.button == 1 and self.held_scope and self.mark_time(event.pos):
+        if scope_pointer and event.button == 1 and self.mark_time(event.pos):
             return
         if self.screen == "bench" and BOARD.collidepoint(event.pos):
             s = self.session
@@ -808,6 +817,7 @@ class MeterBay:
 
     def draw(self, before_panel=None):
         """Render the current lab screen and its active controls."""
+        self.painted_scope = None
         if self.screen == "win":
             self.draw_win()
             return
@@ -837,6 +847,7 @@ class MeterBay:
         """Draw the live board and instruments underneath any pending dialogue."""
         c, s = self.c, self.displayed
         reading = s.read()
+        self.painted_scope = self.scope_view()
         self.bench_goal = s.task.goal
         if self.number == 16 and s.frozen and not s.logged and not s.guidance(reading):
             self.bench_goal = "Trace held. Choose Log reading to save it."
