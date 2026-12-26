@@ -5,7 +5,7 @@ import unittest
 from battery_quest.meter_bay import bench_demo, demo_strip
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.meter_bay import BENCH_HINT
-from battery_quest.workbench.board_workspace import BENCH_HELP, LARGE
+from battery_quest.workbench.board_workspace import BENCH_HELP, INSTRUMENT, LARGE
 from tests.meter_bay import test_meter_bay_play as play
 
 pg = play.pg
@@ -169,6 +169,23 @@ class MeterCoach(unittest.TestCase):
         self.assertEqual((s.last_choice, self.bay.screen), (1, "question"))
         self.press(pg.K_1)
         self.assertEqual((self.bay.screen, self.bay.best[17]), ("win", 3))
+
+    def test_visible_instrument_tab_is_live_as_the_guide_walks_out(self):
+        self.lab(3)
+        for key in (pg.K_b, pg.K_c, pg.K_F2):
+            self.player.key(key)
+        self.click(BENCH_HELP.center)
+        self.draw()
+        self.click(self.app.workspace.project(BENCH_HINT.center))
+        self.draw()
+        self.draw(.85)
+        v = self.player.game.hint_visit
+        self.assertTrue(v.wide)
+        self.click(v.controls[2].center)
+        self.draw(.12)
+        self.assertIsNotNone(v.exit_sprite)
+        self.click(INSTRUMENT.center)
+        self.assertTrue(self.app.workspace.panels)
 
     def test_escape_from_practice_cannot_switch_the_covered_bench(self):
         for steady in (False, True):

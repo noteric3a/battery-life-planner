@@ -247,8 +247,8 @@ class HintVisit:
             return (event.key in (pg.K_ESCAPE, self.close_key)
                     or event.key in ENTER_KEYS and self.close_key in ENTER_KEYS)
         if event.type == pg.MOUSEBUTTONDOWN:
-            if self.wide and WIDE_KEYS[0].collidepoint(event.pos):
-                return True
+            # Until the first exit frame, Pause can still cover the Meter
+            # button. After that frame, the exposed instrument is live.
             if self.exit_sprite is None or event.pos[1] >= self.floor_top or self.exit_sprite.collidepoint(event.pos):
                 return True
             # The docked help button can spend another star as soon as it reappears.
