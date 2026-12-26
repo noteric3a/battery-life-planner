@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pygame as pg
 
 from battery_quest.common import board_buttons, board_text
-from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
+from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE, font
 from battery_quest.common.wire_picker import WirePicker, swatches
 from battery_quest.common.wiring import WIRE_COLORS
 from battery_quest.island.aurora import flight_icon
@@ -26,7 +26,7 @@ from battery_quest.island.island_monitor import FLIGHT, flight_link, flight_stat
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_pulse import CLOCK_CAPTURE
 from battery_quest.island.island_route import stop_name
-from battery_quest.island.island_table import TABLE_BUTTON, reviewed_row
+from battery_quest.island.island_table import TABLE_BUTTON, can_locate, reviewed_row
 from battery_quest.island.island_tutorial import draw_link_progress
 from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
@@ -993,6 +993,7 @@ class BoardWorkspace:
 
     def header(self, c, g, sandbox):
         self.fragment(c, (15, 11, 104, 52), (10, 6))
+        detail_ink = WHITE
         local_probe = None
         remote_lamps = ()
         if sandbox:
@@ -1160,6 +1161,13 @@ class BoardWorkspace:
         elif self.landing_cursor and g.moving is not None:
             rotate = "R turns. " if g.can_rotate_resistor else ""
             detail = f"Arrows move one hole. {rotate}Enter places the part. Esc cancels."
+        elif (not sandbox and not self.drawer and not g.dock and g.level.networks
+                and not (g.alert or g.drag or g.view.pan_button or g.view.space) and can_locate(g)):
+            if g.circuit.short:
+                detail, detail_ink = "Short detected. Use Check circuit.", RED
+            elif g.circuit.unprotected:
+                pins = ", ".join(sorted(g.circuit.unprotected))
+                detail, detail_ink = f"No resistor in lamp path at {pins}. Check circuit.", RED
         long = not legend and font(15).size(detail)[0] > 648
         width = 340 if g.bits and not sandbox else 640
         if g.tips is not None:
@@ -1191,15 +1199,15 @@ class BoardWorkspace:
             board_text.show(c, (128, 28, 465, 36), detail, maximum=22 if c.small_window else 17, rows=2)
             self.button(c, QUICK_EXPLAIN, "Explain [H] · Free", source=EXPLAIN, accent=True)
         elif c.small_window:
-            board_text.show(c, (128, 29, 648, 35), detail, maximum=24, rows=2)
+            board_text.show(c, (128, 29, 648, 35), detail, detail_ink, maximum=24, rows=2)
         elif long and not sandbox and "Q0" in g.bits:
             wrap(c, detail, (128, 30, 648, 35), 14, WHITE, -1)
         elif long:
-            wrap(c, detail, (128, 25, 648, 39), 15, WHITE, 0)
+            wrap(c, detail, (128, 25, 648, 39), 15, detail_ink, 0)
         elif not sandbox and g.dock and font(19).size(detail)[0] <= 648:
             c.text(detail, 128, 31, 19, WHITE)
         else:
-            c.text(detail, 128, 33, 16 if font(16).size(detail)[0] <= 648 else 15, WHITE)
+            c.text(detail, 128, 33, 16 if font(16).size(detail)[0] <= 648 else 15, detail_ink)
         self.button(c, TASKS, task, name="tasks")
         if not sandbox:
             total = len(labels)
