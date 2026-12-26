@@ -26,6 +26,46 @@ def _trace_line(c, points, ink):
     pg.draw.lines(c.screen, ink, False, points, 4)
 
 
+def draw_pair(c, trial, age):
+    """One edge per sketch. Spacing shows order, not the player's elapsed time."""
+    c.box(CARD, DARK, EDGE)
+    for x, title, edge in ((358, "Caught", trial.caught), (770, "Missed", trial.missed)):
+        c.box((x, 190, 404, 294), DEEP, GUIDE)
+        c.box((x + 5, 195, 394, 49), SEA)
+        c.text(title, x + 15, 210, 18, SUN, True)
+        center(c, f"At Tick    A {edge.inputs >> 1}   B {edge.inputs & 1}", (x + 282, 219), 19, WHITE)
+        # The leading and trailing edges are the observed pulse enclosing the
+        # catch, or the pulse that finished before the winning Tick.
+        left, start, stop, right = x + 103, x + 144, x + 249, x + 345
+        rise = x + (194 if edge.live else 284)
+        for row, (label, _, ink) in enumerate(ROWS):
+            y = 282 + row * 64
+            c.box((x + 7, y - 28, 390, 56), DARK, GRID)
+            center(c, label.split()[0], (x + 52, y), 21, ink)
+            for bit in (0, 1):
+                c.box((left, _level(y, bit), right - left, 2), GRID)
+            if row == 0:
+                changes, value = ((start, 1), (stop, 0)), 0
+            elif row == 1:
+                changes, value = ((rise, 1), (rise + 38, 0)), 0
+            else:
+                changes, value = ((rise, edge.saved),), edge.before
+            points = [(left, _level(y, value))]
+            for at, value in changes:
+                points.extend(((at, points[-1][1]), (at, _level(y, value))))
+            _trace_line(c, [*points, (right, points[-1][1])], ink)
+        for y in range(253, 436, 10):
+            c.box((rise - 1, y, 3, 6), WHITE)
+        for y, bit, ink in ((282, edge.live, GOLD), (410, edge.saved, MINT)):
+            c.box((rise - 6, _level(y, bit) - 6, 13, 13), ink, DARK)
+            c.box((x + 357, y - 17, 32, 34), GRID, ink)
+            center(c, bit, (x + 373, y), 18, ink, True)
+        if age is not None and 0 <= age < .65 and not c.reduced_motion:
+            y = round(_level(282, edge.live) + 128 * age / .65)
+            c.box((rise - 6, y - 6, 13, 13), WHITE, DEEP)
+        center(c, f"Tick read {edge.live}    Saved {edge.saved}", (x + 202, 460), 21, WHITE)
+
+
 def _data_step(c, x, y, old, new, ink):
     edge = x + RISE
     before, after = _level(y, old), _level(y, new)

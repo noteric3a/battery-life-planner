@@ -337,6 +337,8 @@ In the next three missions, the four lamp settings form a lookup table. Click a 
 
 In **Catch the edge**, try catching a pulse and then missing one. Either switch turns **Now** on. Each move adds a column to the graph. Follow the dotted line down at each rising clock edge to see which value **Saved** copies. The graph shows the last six actions in order. Take as long as you like between moves.
 
+**Compare the two pulses.** After you finish the mission, press **V** or click **Compare**. The two drawings keep your first catch and the Tick that missed the pulse, even after those moves scroll away. Follow each dotted line from **Now** to **Saved**. Was the pulse still high when the clock rose? Press **V** again for the live graph. Flipping a switch or pressing **Tick** also brings it back.
+
 **Enter** advances after a win. After the fifth mission, **Replay all** starts the set again. **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
 
 **Visit Signal Yard.** Open **FPGA practice [F]** and choose **Workshop [W]**. Tap a building or press **1–4**. Try the stations in any order.

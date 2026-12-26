@@ -5,7 +5,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
-from battery_quest.island.deck_trace import draw_trace
+from battery_quest.island.deck_trace import draw_pair, draw_trace
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave
@@ -16,6 +16,7 @@ DARK, METAL = "#071b2c", "#9dafbb"
 SWITCHES = tuple(pg.Rect(110, 242 + 111 * i, 188, 68) for i in range(2))
 EDITS = tuple(pg.Rect(496, 232 + 63 * i, 102, 45) for i in range(4))
 CHECK = pg.Rect(102, 502, 212, 50)
+COMPARE = pg.Rect(99, 502, 228, 50)
 LOAD = pg.Rect(441, 502, 261, 50)
 TICK = pg.Rect(939, 502, 218, 50)
 SAMPLE = pg.Rect(835, 443, 236, 42)
@@ -73,6 +74,9 @@ def switch_panel(c, deck, actions, age):
         center(c, caption, (205, y + 53), 19, SUN if bit else WHITE)
     if deck.editable:
         c.button(CHECK, "Check row  [C]", actions[tuple(CHECK)], MINT, INK, muted=deck.board.dirty)
+    elif tuple(COMPARE) in actions:
+        label = "Live  [V]" if deck.pair_at is not None else "Compare  [V]"
+        c.game_button(COMPARE, label, actions[tuple(COMPARE)], GOLD, INK)
     else:
         center(c, "0 off      1 on", (205, 527), 21, WHITE)
 
@@ -215,7 +219,10 @@ def draw(game, deck, actions, focus):
     age = elapsed(deck.signal_at)
     switch_panel(c, deck, actions, age)
     if deck.trial is not None:
-        draw_trace(c, deck.trial.samples, elapsed(deck.last_sample))
+        if deck.pair_at is None:
+            draw_trace(c, deck.trial.samples, elapsed(deck.last_sample))
+        else:
+            draw_pair(c, deck.trial, elapsed(deck.pair_at))
         milestones(c, deck.trial.phase)
     else:
         lookup(c, deck, actions, elapsed(deck.loaded_at), elapsed(deck.sample_at))
