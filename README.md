@@ -233,6 +233,8 @@ With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the
 
 **Check a lamp.** If **Check circuit** finds a reversed lamp or a path without a resistor, choose **Explain [H]**. Tap either drawing on page two or press **1** or **2**. Match the + and − signs to your lamp’s own pin names. Can you spot a shortcut around the resistor? The guide leaves the unsafe example switched off. **Next** takes you back to the marked contact without moving a wire or spending a star.
 
+**Is it really zero?** A **?** at a gate input means the game can’t read a bit there. If **Check circuit** marks an open input on a powered gate, choose **Explain [H]** and then **Next**. Tap **Open**, **Low** or **High** or press **1**, **2** or **3**. Watch what changes when you move the practice lead from a gap to 0 V or 5 V. The other input keeps its reading. Your real wires stay put.
+
 **Trace a shared resistor.** In Twin buoys, both lamps can light even if they share the same resistor. If **Check circuit** marks the two lamps sharing both ends, open **Explain [H]**. For a simple split with a common resistor, the guide draws your two paths. Tap either buoy or press **1** or **2**. The gold line traces that route without switching off the other light. Which parts are on both paths?
 
 **Find a reading.** Click a reading or point to it and press **F**. The board zooms to the pin or the hole holding that probe, even on another board. The picture always points to the instrument’s own pins. Try the two halves of the bridge for F1 and F2 or the speakers for pins 3 and 6. You can keep a loose wire or a lifted probe in hand. Choose **Fit** to see the whole board again.
