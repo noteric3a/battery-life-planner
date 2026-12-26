@@ -96,6 +96,9 @@ class DigitLogic(unittest.TestCase):
         self.assertNotIn(1, d.checks)
         self.assertTrue(d.done)
         self.assertEqual(d.advice()[0], "cheer")
+        self.assertIn("Badge kept", d.advice()[1][0])
+        self.assertIn("Copied row 01", d.advice()[1][0])
+        self.assertNotIn("All four digits passed", d.advice()[1][0])
         for _ in range(4):
             d.tick()
         self.assertFalse(d.checks[1])
