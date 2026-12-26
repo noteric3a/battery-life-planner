@@ -132,7 +132,7 @@ Open **Tasks** or **Hints** to see the price before you spend a star. Choose **G
 
 **Why is the output a ?** If **Check circuit** marks a gate’s missing power or return, press **H** for a free practice copy. Press **1** for power, **2** for the return (or the NOT gate’s low enable signal) and **3** to change the sample inputs. Compare a real **0** with **?**. The practice switches leave your wiring and stored bits alone.
 
-The guide speaks below the board, keeping the lower rails and marked repairs visible. **Pause** or **P** holds the page. Use **Back** and **Next** or the arrow keys to read at your own pace. Choose **Done** or press **Esc** to return. You can resume with the keyboard while the guide walks away. Clicks wait until the board reappears so a second click can’t spend another star. With reduced motion on, the guide waits for you to advance.
+The guide speaks below the board, keeping the lower rails and marked repairs visible. **Pause** or **P** holds a timed hint. Switching windows pauses it too. Choose **Resume** when you’re ready, or use **Back** and **Next** to read at your own pace. The arrow keys work too. Choose **Done** or press **Esc** to return. With reduced motion on, the guide waits for you to advance.
 
 Once the wiring works, **Task help** or **Reading help** explains the next step for free. In **Tasks**, use the left and right arrows to reread a saved tip without closing the checklist. On Drawbridge, **Find switch** brings the switch into view if you zoomed past it or left it on another board. Click the switch itself to open or close it.
 

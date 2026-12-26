@@ -16,6 +16,7 @@ from battery_quest.common.wiring import hole
 from battery_quest.island import island_dancer
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.campaign import Campaign
+from battery_quest.island.island_hint import LEAVE_HELP
 from battery_quest.island.island_route import COVE, LAGOON, MEMORY, PIER_LABS
 
 BALLERINA = "Ballerina Coppachina"
@@ -129,7 +130,12 @@ class CoveGuideChecks(unittest.TestCase):
 
         click(1080, 484)
         self.assertEqual(len(g.hint_visit.lines), 1)
-        click(1140, 50)
+        first = g.hint_visit
+        self.assertTrue(first.paused)
+        click(1140, 50)  # Studying the board with reduced motion keeps the hint open.
+        self.assertIs(g.hint_visit, first)
+        click(*first.controls[2].center)  # Done
+        self.assertIsNone(g.hint_visit)
         click(1080, 484)
         pages = g.hint_visit.lines
         self.assertEqual(len(pages), 5)
@@ -157,7 +163,11 @@ class CoveGuideChecks(unittest.TestCase):
         click(1080, 484)
         self.assertEqual(g.mode, "play")
         self.assertEqual(g.hint_visit.lines, pages)
-        click(1140, 50)
+        click(1140, 50)  # The new console has motion on. Finish the entrance.
+        self.assertEqual(g.hint_visit.lines, pages)
+        click(*LEAVE_HELP.center)
+        g.advance(1)
+        self.assertIsNone(g.hint_visit)
         self.assertEqual((g.hints, g.rating), (2, 1))
 
     def test_lesson_scenery_follows_the_stop_and_respects_reduced_motion(self):
