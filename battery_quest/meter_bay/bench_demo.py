@@ -5,6 +5,7 @@ import pygame as pg
 from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.common.wiring import hole
+from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, FOAM, SUN, center
 from battery_quest.island.island_board import point
 from battery_quest.island.island_choices import MODIFIERS
@@ -15,6 +16,7 @@ from battery_quest.meter_bay.bench_instruments import (
 from battery_quest.meter_bay.bench_paths import TRACE
 from battery_quest.meter_bay.bench_motion import MeterMotion
 from battery_quest.meter_bay.bench_session import Experiment
+from battery_quest.meter_bay.bench_wave import AREA, WaveRuler, enlarged_wave, point_at
 from battery_quest.meter_bay.rooftop import EDGE, NIGHT, PANEL
 
 TRY = pg.Rect(538, 18, 212, 40)
@@ -22,6 +24,7 @@ HIGH = pg.Rect(TRY.left, TRY.top, 96, TRY.height)
 LOW = pg.Rect(HIGH.right + 8, TRY.top, 108, TRY.height)
 END_DEMO = pg.Rect(758, 18, 165, 40)
 PICTURES = {
+    pg.K_z: "lens",
     pg.K_UP: "up", pg.K_DOWN: "down", pg.K_s: "swap", pg.K_r: "replay", pg.K_p: "bolt", pg.K_b: "probe_black",
 }
 UNUSED = hole(0, 10, 7)
@@ -85,11 +88,10 @@ def example_labels(s, page, reading):
     if not page:
         return "Find the waveform", "Signal at A   ·   Ground on the blue rail", GRID
     if page == 1:
-        return "Zoom in", f"10 squares  ×  {s.scale:g} ms  =  {10 * s.scale:g} ms", SCOPE_LESS.union(SCOPE_MORE)
+        return "Time scale", f"10 squares  ×  {s.scale:g} ms  =  {10 * s.scale:g} ms", SCOPE_LESS.union(SCOPE_MORE)
     if page == 2:
-        period = 1000 / reading.frequency
         ruler = pg.Rect(GRID.x, GRID.bottom - 23, GRID.w, 23)
-        return "Count cycles", f"{10 * s.scale / period:g} cycles in {10 * s.scale:g} ms", ruler
+        return "Find one cycle", "Mark the start and end of one repeat", ruler
     high, low = (mark.volts for mark in scope_marks(reading, s.scale))
     return "Freeze the wave", f"{high:.2f} V  −  {low:.2f} V  =  {high - low:.2f} Vpp", GRID
 
@@ -107,13 +109,19 @@ class MeterDemo:
 
     def __init__(self, mode):
         self.mode = mode
+        self.manual_page = 2 if mode == "Scope" else None
         self.page = None
         self.motion = MeterMotion()
+        self.ruler = None
 
     def controls(self):
         """Offer a small repeatable experiment on the final page of each lesson."""
         if self.mode == "Scope":
-            if self.page == 3:
+            if self.page == 1:
+                yield TRY, pg.K_z, "Zoom out [Z]" if self.example.scale == .1 else "Zoom in [Z]"
+            elif self.page == 2:
+                yield TRY, pg.K_r, "Clear marks [R]"
+            elif self.page == 3:
                 yield HIGH, pg.K_UP, "High [Up]"
                 yield LOW, pg.K_DOWN, "Low [Down]"
         elif self.page == 2:
@@ -138,6 +146,8 @@ class MeterDemo:
                           or getattr(event, "mod", 0) & MODIFIERS):
             return False
         s = self.example
+        if self.ruler and self.ruler.event(c, event):
+            return True
         for rect, key, _ in self.controls():
             if mouse:
                 hit = rect.collidepoint(event.pos)
@@ -147,13 +157,21 @@ class MeterDemo:
                     target = pad("B") if s.black == UNUSED else UNUSED
                     hit |= pg.Vector2(point(target)).distance_to(event.pos) <= 13
                 if key in (pg.K_UP, pg.K_DOWN):
-                    hit |= scope_marks(s.read(), s.scale)[int(key == pg.K_DOWN)].hit(event.pos)
+                    mark = scope_marks(s.read(), s.scale)[int(key == pg.K_DOWN)]
+                    enlarged = point_at(mark.ms, mark.volts, s.scale)
+                    hit |= mark.hit(event.pos) or pg.Vector2(enlarged).distance_to(event.pos) <= 28
+                if key == pg.K_z:
+                    hit |= SCOPE_LESS.union(SCOPE_MORE).collidepoint(event.pos)
                 if not hit:
                     continue
             elif key != event.key:
                 continue
             c.press(rect.center)
-            if key == pg.K_s:
+            if key == pg.K_z:
+                s.cycle_scale(1 if s.scale == .1 else -1)
+            elif key == pg.K_r and self.ruler:
+                self.ruler.picked = ()
+            elif key == pg.K_s:
                 s.swap()
             elif key == pg.K_p:
                 s.power()
@@ -165,13 +183,26 @@ class MeterDemo:
             else:
                 self.cursor = scope_marks(s.read(), s.scale)[int(key == pg.K_DOWN)].pos
             return True
-        return False
+        return mouse and self.mode == "Scope" and page > 0 and AREA.collidepoint(event.pos)
+
+    def reply(self):
+        if self.ruler:
+            return self.ruler.reply()
+        if self.mode == "Scope" and self.page == 1:
+            return Reaction("Zoom changes how much time fits on the screen. Did the frequency change?", "?")
+        if self.mode == "Scope" and self.page == 3 and self.cursor:
+            high, low = scope_marks(self.example.read(), self.example.scale)
+            if self.cursor == high.pos:
+                return Reaction("That's the top of the wave. How far down is the lowest point?", "?")
+            return Reaction("There's the low point. Subtract it from the high point to find the full swing.")
 
     def draw(self, c, page, t):
         if self.page != page:
             self.example = setup_example(self.mode, page)
             self.page = page
             self.cursor = None
+            self.ruler = (WaveRuler(self.example.read(), self.example.scale)
+                          if self.mode == "Scope" and page == 2 else None)
         s = self.example
         reading = s.read()
         title, caption, focus = example_labels(s, page, reading)
@@ -193,8 +224,11 @@ class MeterDemo:
         _probe_label(c, 112, "Red", s.red, "#ffaba0")
         _probe_label(c, 314, "Black", s.black, FOAM)
         center(c, caption, (672, 113), 19, MINT)
-        self.motion.watch(c, s, cursor=self.cursor)
-        draw_bench(c, s, reading, None, None, t, motion=self.motion)
+        if self.mode == "Scope" and page > 0:
+            enlarged_wave(c, reading, s.scale, page, None if c.reduced_motion else t, self.ruler, self.cursor)
+        else:
+            self.motion.watch(c, s, cursor=self.cursor)
+            draw_bench(c, s, reading, None, None, t, motion=self.motion)
         draw_instrument(
             c, s.mode, reading, t,
             powered=s.powered, scope_unlocked=False, scale=s.scale, frozen=s.frozen,
@@ -205,3 +239,4 @@ class MeterDemo:
         self.motion.instrument(c, s)
         pg.draw.rect(c.screen, DEEP, focus.inflate(10, 10), 5, border_radius=5)
         pg.draw.rect(c.screen, GOLD, focus.inflate(8, 8), 3, border_radius=5)
+        return self.mode == "Scope" and page > 0

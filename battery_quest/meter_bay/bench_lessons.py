@@ -96,14 +96,10 @@ DMM_LESSONS = {
 }
 
 SCOPE_LESSON = (
-    "I use Scope to see how voltage changes over time. I keep the supply on, put red on signal A, "
-    "and put black on the blue − rail for my 0 V reference.",
-    "I read voltage up the screen and time to the right. One square up is 1 V. The ms/div control sets "
-    "how much time one square covers. Fewer ms/div spread the wave out.",
-    "I measure one repeat from a peak to the next peak. That time is the period. Frequency tells me "
-    "how many repeats fit in one second. Hover over the trace to read its time and voltage.",
-    "I press Freeze. Up and Down read the high and low rings. High minus low gives peak-to-peak voltage. "
-    "Log reading records the swing and frequency.",
+    "The scope shows voltage over time. I keep power on, red on signal A and black on the blue − rail.",
+    "Read voltage up and time across. Each square spans a few milliseconds or less. Try Zoom [Z].",
+    "Pick two points one full wave apart. A full repeat takes one period. Can you find two ways?",
+    "Freeze holds the wave. Tap the rings or press Up and Down. High minus low gives the full swing.",
 )
 
 

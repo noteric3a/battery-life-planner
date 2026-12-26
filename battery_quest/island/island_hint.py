@@ -121,6 +121,11 @@ class HintVisit:
         return self.reaction.line if self.reaction else self.lines[self.page]
 
     @property
+    def manual(self):
+        """Give a student as much time as needed to finish a practice task."""
+        return self.target is not None or self.page == getattr(self.illustration, "manual_page", None)
+
+    @property
     def duration(self):
         """Give longer dialogue more time and always allow at least six seconds."""
         return max(6, 2 + 0.36 * len(self.lines[self.page].split()))
@@ -139,7 +144,7 @@ class HintVisit:
         else:
             self.previous = self.page
             # A choice and Next can arrive in one frame. Slide only words the player saw.
-            self.previous_line = self.drawn_line if self.target is not None else self.lines[self.page]
+            self.previous_line = self.drawn_line if self.target is not None or self.reaction else self.lines[self.page]
             self.reaction = self.reacted_at = None
             self.turned = self.age
             self.page = max(0, self.page + offset)
@@ -166,9 +171,9 @@ class HintVisit:
         self.age += dt
         if self.leaving is not None:
             self.leaving += dt
-        elif not self.paused and self.target is None:
+        elif (not self.paused or self.manual) and self.target is None:
             self.read += dt if self.c.reduced_motion else max(0, self.age - max(before, ENTER))
-            while self.read >= self.duration:
+            while not self.manual and self.read >= self.duration:
                 extra = self.read - self.duration
                 self.step()
                 if self.leaving is not None:
@@ -221,9 +226,8 @@ class HintVisit:
         # on their first visible frame, but never while the previous board is still up.
         visible = self.target is None or self.illustrated_page == self.page
         if self.illustration and visible and not self.entering and self.illustration.event(self.c, self.page, event):
-            if self.target is not None:
-                self.reaction = self.illustration.reply()
-                self.reacted_at = self.age
+            self.reaction = self.illustration.reply()
+            self.reacted_at = self.age
             self.read = 0  # Give the player time to study a change they just made.
             return
         if event.type == pg.KEYDOWN:
@@ -232,7 +236,7 @@ class HintVisit:
             pause, back, forward = self.controls
             if event.key == pg.K_ESCAPE:
                 self.leave()
-            elif self.target is not None:
+            elif self.manual:
                 if event.key == pg.K_LEFT and self.page:
                     self.c.press(back.center)
                     self.read_next(-1)
@@ -405,7 +409,7 @@ class HintVisit:
             bar = pg.Rect(475, 723, 313, 5)
         button = c.game_button if self.illustration else c.button
         last = self.page == len(self.lines) - 1
-        if self.target is not None:
+        if self.manual:
             button(pause, "Close [Esc]", self.leave, SEA, WHITE)
             if self.page:
                 button(back, "Back [Left]", lambda: self.read_next(-1), SEA, WHITE)
