@@ -62,6 +62,18 @@ def undriven_clock_inputs(outputs, row):
     return tuple(pin for pin in outputs if pin.startswith("D") and (not row or pin not in row.levels))
 
 
+def open_memory_pin(circuit, hole):
+    """A second D can be marked only if it too lacks a driver at its own socket."""
+    if (not hole or circuit.floating_input not in ("D1", "D0") or circuit.short
+            or circuit.bare_leds or circuit.fault_wire):
+        return
+    for pin in ("D1", "D0"):
+        if circuit.pins.get(pin) == hole:
+            node = circuit.nodes[pin]
+            if node not in circuit.resistive_issues and circuit.signal_source(node) is None:
+                return pin
+
+
 def tick_error(number, circuit, sampled, bits):
     """Explain a bad sample only while its D bits and external inputs still match the board."""
     if (sampled.passed or circuit.bare_leds

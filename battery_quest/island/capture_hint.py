@@ -10,7 +10,7 @@ from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, 
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave, paused_wave
-from battery_quest.island.island_trials import undriven_clock_inputs
+from battery_quest.island.island_trials import open_memory_pin, undriven_clock_inputs
 from battery_quest.island.practice_choice import choose
 
 
@@ -24,9 +24,8 @@ STEPS = 6
 def capture_at(game, target):
     """Require a floating memory input. A connected but wrong bit is a different lesson."""
     circuit = game.circuit
-    d = circuit.floating_input
-    if (not d or circuit.fault_hole != target or game.pins.get(d) != target
-            or game.marked_case or circuit.short or circuit.bare_leds or not game.live):
+    d = open_memory_pin(circuit, target)
+    if not d or game.marked_case or not game.live:
         return
     missing = undriven_clock_inputs(game.level.outputs, game.live)
     if d not in missing:

@@ -95,3 +95,36 @@ class ClockInspectionHelp(BoardWindowFixture):
         self.key(pg.K_h)
         practice = g.hint_visit.illustration
         self.assertEqual((practice.d, practice.q), ("D1", "Q1"))
+
+    def test_inspection_follows_either_disconnected_input_and_keeps_the_actual_bits(self):
+        g = self.g
+        self.begin(43, wired=True)
+        self.use(g.input_rect(0).center)
+        self.key(pg.K_t)
+        self.assertEqual(g.memory_value(g.bits), 1)
+        self.lift_data_wire("D0")
+        self.lift_data_wire("D1")
+        self.assertEqual(g.circuit.floating_input, "D0")
+        initial = self.circuit_state()
+        for pin in ("D1", "D0", "D1"):
+            if g.indication:
+                self.key(pg.K_ESCAPE)  # Dismiss the previous repair before inspecting another chip.
+                self.assertIsNone(checked_contact(g))
+            self.hover_memory(pin)
+            self.key(pg.K_t)
+            target = g.pins[pin]
+            self.assertEqual((g.marked_hole, checked_contact(g), g.repair_socket), (target,) * 3)
+            self.assertIn("Saved pair stays 01", g.message)
+            self.assertIn(f"marked {pin}", g.indication[2])
+            self.key(pg.K_h, delay=.75)
+            visit = g.hint_visit
+            self.assertEqual((visit.target, visit.illustration.d), (target, pin))
+            self.key(pg.K_ESCAPE, delay=.8)
+            self.assertEqual(self.circuit_state(), initial)
+        g.start_at_fault(target)
+        self.assertEqual(g.start, target)
+        self.frame()
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.start)
+        self.assertEqual(checked_contact(g), target)
+        self.assertEqual(self.circuit_state(), initial)

@@ -43,6 +43,32 @@ class RepairDrafts(unittest.TestCase):
         self.assertTrue(game.circuit.short)
         game.show_map()
 
+    def test_resume_the_selected_second_memory_fault_only_if_it_is_still_open(self):
+        g = self.open_board(43)
+        g.toggle("A")
+        g.tick()
+        self.assertEqual(g.memory_value(g.bits), 1)
+        g.wires = dict.fromkeys(build(g.pins, BUILDS[43].replace("A D0, B D1, ", "")), "Auto")
+        g.update()
+        g.pause_tick("D1")
+        target = g.pins["D1"]
+        self.assertNotEqual(g.circuit.fault_hole, target)
+        self.assertEqual(g.checked_hole, target)
+        g.show_map()
+        record = g.drafts.boards[43]
+        contact, lamps, issue = wiring_preview(43, record)
+        self.assertEqual((contact, lamps), (target, {"L1": "0", "L0": "1"}))
+        self.assertIn("D1", issue)
+        restored = self.open_board(43, resume=True)
+        self.assertEqual((restored.checked_hole, restored.repair_socket), (target, target))
+        self.assertEqual(restored.bits, g.bits)
+        self.assertIn("Saved pair stays 01", restored.message)
+        restored.wires = dict.fromkeys(build(restored.pins, BUILDS[43].replace("A D0, ", "")), "Auto")
+        restored.update()
+        restored.drafts.save(restored)
+        stale = dict(restored.drafts.boards[43], checked_hole=list(target))
+        self.assertIsNone(wiring_preview(43, stale))
+
     def test_resume_the_other_end_of_a_buoy_repair_on_a_second_board(self):
         g = self.open_board(4)
         g.pages = 2
