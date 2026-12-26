@@ -5,6 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
+from battery_quest.island import row_coach
 from battery_quest.island.fixtures import capture_frame, voter
 from battery_quest.island.gate_display import gate_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -766,6 +767,10 @@ def draw_table(g):
             note = f"Return to the board and choose {g.check_caption}."
         elif g.trial:
             note = g.trial[1]
+    if rule and not running and (g.circuit.failed_cases or g.circuit.unused_output):
+        clue = row_coach.guide(c, g.number, rows, boxes, int(g.live.inputs, 2), focus)
+        if clue:
+            note = clue
     if running:
         case = rows[tested]
         verdict = "Match" if case.passed else "Different"
