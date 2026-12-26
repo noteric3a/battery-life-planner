@@ -1572,15 +1572,14 @@ class Campaign(BoardEditor):
             self.explain_clock_pause()
             return
         self.edit_tick_at = None
-        self.indication = None
         self.missed_tick = None
-        self.blocked_tick_at = None
         sampled = self.live
         pending = self.next_memory
         if pending is None:
-            self.show_fault()
-            self.blocked_tick_at = self.time
+            self.pause_tick()
             return
+        self.indication = None
+        self.blocked_tick_at = None
         old = self.memory_value(self.bits)
         self.tick_from = old
         self.bits.update(pending)
@@ -1603,6 +1602,32 @@ class Campaign(BoardEditor):
         elif problem := tick_error(self.number, self.circuit, sampled, self.bits):
             # The new row may pass even though the tick just copied a wrong D bit.
             self.missed_tick, self.message = sampled, problem
+
+    def pause_tick(self, inspected_pin=None):
+        """Keep an exposed missing D in place, with the same free explanation as Check."""
+        target = self.circuit.fault_hole
+        practice = (capture_at(self, target) if target is not None
+                    and (inspected_pin is None or self.pins.get(inspected_pin) == target) else None)
+        if (practice and self.mode == "play" and target[1] == self.page
+                and self.view.crop.collidepoint(board.point(target))):
+            if checked_contact(self) != target:
+                # The missing socket is already visible. No need to refit or reset the board.
+                self.checked_hole = target
+                self.alert = True
+                self.marked_wire = self.rail_move = None
+                self.indication = board.point(target), self.time, ""
+                self.describe_capture_marker(target, practice)
+        elif inspected_pin is None or practice:
+            self.show_fault()
+        self.blocked_tick_at = self.time
+
+    def describe_capture_marker(self, target, practice):
+        """Describe the same real held bit from either a blocked Tick or Check."""
+        held = f"{practice.q} still holds {practice.saved}."
+        advice = f"{held} Follow the marked {practice.d} connection."
+        self.message = f"{practice.check_summary} {held}"
+        self._logic_check = LogicCheck(practice.check_summary, advice)
+        self.describe_logic_marker(target)
 
     def trace_tick(self, sampled):
         """Inspect the sampled row, keeping the values now stored in the flip-flops."""
@@ -1730,11 +1755,7 @@ class Campaign(BoardEditor):
             self._logic_check = LogicCheck(practice.summary, practice.advice)
             self.describe_logic_marker(target)
         elif target and (practice := capture_at(self, target)):
-            held = f"{practice.q} still holds {practice.saved}."
-            advice = f"{held} Follow the marked {practice.d} connection."
-            self.message = f"{practice.check_summary} {held}"
-            self._logic_check = LogicCheck(practice.check_summary, advice)
-            self.describe_logic_marker(target)
+            self.describe_capture_marker(target, practice)
 
     def describe_logic_marker(self, target):
         """Keep the active marker and use the same clue when following the other end."""
@@ -2089,8 +2110,7 @@ class Campaign(BoardEditor):
                         self.c.press(self.paused_clock)
                         if (self.inspected_gate is not None
                                 and self.level.modules[self.inspected_gate].label == "D flip-flop"):
-                            # The open diagram already explains which input is missing.
-                            self.blocked_tick_at = self.time
+                            self.pause_tick(self.level.modules[self.inspected_gate].pins[0])
                         else:
                             self.tick()
             elif self.mode == "play":
