@@ -1,5 +1,9 @@
 """A visiting guide over the player's existing board or measurement bench."""
 
+from functools import cached_property
+from itertools import product
+from math import sin
+
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, WHITE, font
@@ -76,6 +80,41 @@ class HintVisit:
     @property
     def floor_top(self):
         return WIDE_BUBBLE.top - 8 if self.wide else GUIDE_SLOT.top
+
+    @cached_property
+    def pin_badge(self):
+        """Find headroom on the frozen board when both side poses are blocked."""
+        (x, y), area = self.focus
+        sizes = ((92, 78), (70, 62))
+        for distance, size, side in product((24, 36, 48, 60), sizes, (-1, 1)):
+            width, height = size
+            # Leave room for a wire crossing just outside the target ring.
+            edge = y + side * (area.radius + distance)
+            tail = pg.Rect(x - 11, min(edge, edge - side * 14), 23, 15)
+            shift = width // 2 - 16
+            for dx in (0, -shift, shift):
+                box = pg.Rect(0, 0, width, height)
+                box.center = x + dx, edge + side * (height // 2)
+                # Keep even the moving tip clear of the terminal ring.
+                if all(area.bounds.contains(rect) and rect.collidelist(area.occupied) < 0
+                       and rect.collidelist(area.traces) < 0 for rect in (tail, box)):
+                    return box, side
+
+    def hover(self, image, t):
+        box, side = self.pin_badge
+        x = self.focus[0][0]
+        y = box.bottom if side < 0 else box.top
+        bounce = round(2 * sin(6 * t))
+        for pad, ink in ((2, DEEP), (0, SUN)):
+            pg.draw.polygon(self.c.screen, ink, ((x - 9 - pad, y), (x + 9 + pad, y),
+                                                (x, y - side * (10 + pad + bounce))))
+        for inset, color in ((0, DEEP), (2, SUN), (5, SEA)):
+            frame = box.inflate(-inset * 2, -inset * 2)
+            self.c.box(frame.inflate(-8, 0), color)
+            self.c.box(frame.inflate(0, -8), color)
+        rect = image.get_rect().fit(box.inflate(-12, -12))
+        rect.y += bounce
+        self.c.screen.blit(pg.transform.scale(image, rect.size), rect)
 
     @property
     def current_line(self):
@@ -289,6 +328,10 @@ class HintVisit:
         if reacting:
             lift += round(7 * (1 - abs(elapsed / .27 - 1)))
         floor = 761
+        if self.focus and not walking and not practice_page and self.pin_badge:
+            self.hover(image, t)
+            self.dialogue(pointing=True)
+            return
         if self.wide:
             # Leave the lower power rails and every contact on the big board exposed.
             bounds = image.get_rect().fit((0, 0, 136, 87))
