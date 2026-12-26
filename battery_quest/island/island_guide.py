@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island import nano_lab, series_lesson
+from battery_quest.island import led_lab, nano_lab, series_lesson
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -869,7 +869,11 @@ def lesson_key(game, key, index, repeat):
             c.press(nav.back.center)
             game.review_counting()
     elif n <= 6:
-        pier_practice.key(c, demo, key, index, repeat)
+        if key == pg.K_c and not repeat and led_lab.available(game):
+            c.press(nav.sheet.center)
+            game.compare_current()
+        else:
+            pier_practice.key(c, demo, key, index, repeat)
     elif repeat:
         return
     elif key == pg.K_d and demo.bits:
@@ -1065,6 +1069,8 @@ def draw_lesson(game):
     lesson_shortcuts(c, demo)
     if demo.bits:
         c.button(nav.sheet, "Mini datasheet  [D]", game.datasheet, FOAM, INK, picture="book")
+    elif led_lab.available(game):
+        c.button(nav.sheet, "Current lab  [C]", game.compare_current, FOAM, INK)
     if demo.counting_active:
         counting = demo.counting
         lesson_dialogue(c, counting.heading, counting.prompt, counting.progress,
@@ -1651,6 +1657,8 @@ def draw_datasheet(game):
         c.button(clock_lab.OPEN, "Clock lab  [C]", game.compare_memory, MINT, INK)
     elif game.sheet_module.is_controller:
         c.button(nano_lab.OPEN, "Nano pin map  [N]", game.explore_nano, MINT, INK)
+    elif led_lab.available(game):
+        c.button(led_lab.OPEN, "Current lab  [C]", game.compare_current, MINT, INK)
     else:
         c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
