@@ -58,7 +58,7 @@ class DrawerKeys:
         self.pressed = None
         self.press_at = -1
 
-    def legend(self, c, keys):
+    def legend(self, c, keys, area=(128, 31, 648, 30)):
         """Separate the shortcuts, including when arrows review an earlier hint."""
         k = self.pressed
         active = None
@@ -71,7 +71,7 @@ class DrawerKeys:
                 active = "LEFT/RIGHT" if k in (pg.K_LEFT, pg.K_RIGHT) else "TAB"
             else:
                 active = "TAB/ARROWS" if keys[0][0] == "TAB/ARROWS" else "ARROWS"
-        board_text.key_row(c, (128, 31, 648, 30), keys, active, c.animation_time - self.press_at)
+        board_text.key_row(c, area, keys, active, c.animation_time - self.press_at)
 
     def select(self, c, item):
         self.focus = item
@@ -91,7 +91,9 @@ class DrawerKeys:
             self.pressed, self.press_at = k, c.animation_time
         if k in SHORTCUTS:
             handle = SHORTCUTS[k]
-            if (not repeat and not mod & MODIFIERS and handle in workspace.controls and g.mode == "play"
+            available = (handle == "tasks" and not sandbox and g.number if workspace.panels
+                         else handle in workspace.controls)
+            if (not repeat and not mod & MODIFIERS and available and g.mode == "play"
                     and not (g.drag or g.view.pan_button or g.view.space)):
                 workspace.toggle(handle, c)
                 workspace.cursor = (-1, -1)

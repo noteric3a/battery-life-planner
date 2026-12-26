@@ -13,6 +13,7 @@ from battery_quest.island.island_meter import difference, sample, volts
 from battery_quest.island.island_parts import mounted_fixture, ordered_lamps
 from battery_quest.island.island_route import difficulty, is_lab
 from battery_quest.island.island_table import TABLE_BUTTON
+from battery_quest.island.island_trials import input_action
 from battery_quest.island.pier_instruments import station_preview
 
 
@@ -125,7 +126,24 @@ def help_label(g):
     return "Review wiring   ·   Free", TILE
 
 
-def draw(g, box):
+def dock_status(g, done, total, status):
+    """Point to controls that are visible while the instruments are folded away."""
+    if not done or g.clock_pause_reason or g.moving_tip is not None:
+        return status
+    if done == total:
+        return f"All checked. Go back and choose {g.check_caption}."
+    if g.can_record:
+        return "Select the gold arrow to check this step."
+    if g.trial and (action := input_action(g.bits, g.trial[0])):
+        pin, step = action
+        if pin == "Tick":
+            inputs = "D1 and D0" if "Q1" in g.bits else "D0"
+            return f"Select the gold arrow to Tick and store {inputs}."
+        return f"Go back to the board. {step}."
+    return status
+
+
+def draw(g, box, *, docked=False):
     """Lay out controls in the order of the actual checks, with advice underneath."""
     c, x, y = g.c, box.x + 14, box.y
     labels, done = task_list(g)
@@ -148,6 +166,8 @@ def draw(g, box):
     if g.task_line and status.startswith(g.task_line):
         keys = status[len(g.task_line):].strip(" ·")
         status = f"Choose {keys}" if keys else "Tick paused" if g.clock_pause_reason else "Follow the guide below"
+    if docked:
+        status = dock_status(g, done, len(labels), status)
     if "M" in g.pins:
         task_meter.draw(g, pg.Rect(x + 250, y + 4, end - x - 262, 41), status)
     else:
@@ -155,7 +175,7 @@ def draw(g, box):
     for i, text in enumerate(labels):
         native = task_rect(i, len(labels))
         if not i:
-            rect = pg.Rect(x, y + 51, width, 61)
+            rect = pg.Rect(x, y + 51, width, 61 if count else box.h - 143)
         else:
             pitch = (width + 12) // count
             rect = pg.Rect(x + (i - 1) * pitch, y + 121, pitch - 12, 65)
@@ -173,7 +193,7 @@ def draw(g, box):
                     fixture(c, lamp, (end - 39, rect.centery), True)
                     end -= 84
         board_text.show(c, (left, rect.top + 5, end - left, rect.h - 10), text,
-                        color, 26, rows=2)
+                        color, 30 if rect.h > 70 else 26, rows=2)
 
     # The speaker and message share one line of sight with the task controls.
     bottom = box.bottom - 10

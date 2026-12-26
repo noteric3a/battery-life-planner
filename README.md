@@ -88,6 +88,8 @@ Follow the gold button below the practice board through **Aim**, **Start wire**,
 
 **Guide** or **F2** opens the library, live diagrams and detailed readings beside the board. **Big board** or **F2** brings the board back to full width. You keep your zoom, loose wire and measurements. The board pauses a resize while you hold a part or pan. If a circuit check finds a problem, the guide can open alongside the marked wire.
 
+With **Guide** open, the large row above the board shows your current task. Select **Tasks** or press **F4** to see all the steps together. Hover over a pin to see it at **2×** and find out what it does. For example, the **+** and **−** labels show where current enters and leaves a lit LED. Choose the gold arrow for the current step or press **Esc** to return to the same circuit.
+
 **Try a bridge.** In the first lesson, click a hole or use the arrow keys. The five holes on that clip turn green. Press **Space** to bridge the center gap and join all ten. Move one column sideways. Which five holes are connected now? **Enter** advances the lesson and **Backspace** returns to the previous page. **Esc** takes you straight to the board. **F10** lets you change motion settings without losing your place.
 
 Build a dock light with the shark in six short steps. Use the gold button below the board to pick up the 330 Ω resistor and then the lantern. Drag each part to free holes or click its button and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
