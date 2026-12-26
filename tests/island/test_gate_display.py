@@ -21,7 +21,7 @@ from battery_quest.island.island_drafts import fit_saved_slots, valid_slots
 from battery_quest.island.island_editor import pin_function, wire_preview
 from battery_quest.island.fixtures import CLOCK_ART, clock_frame
 from battery_quest.island.island_flow import signal_chain
-from battery_quest.island.island_parts import ENABLED, icon_state, pixel_part
+from battery_quest.island.island_parts import ENABLED, SHINE, icon_state, lettering, pixel_part
 from battery_quest.island.island_pinout import trainer_pins
 from battery_quest.island.island_pulse import CLOCK_CAPTURE, along, arc_lengths
 from battery_quest.island.island_route import SINGLE_MEMORY
@@ -1316,6 +1316,25 @@ class GateDisplayTests(unittest.TestCase):
         self.assertGreater(gate_phase(g, m), .56)
         self.app.advance(.3)
         self.assertIsNone(gate_phase(g, m))
+
+    def test_memory_case_keeps_every_name_pixel_and_both_signal_legs(self):
+        _, memory, _ = self.mounted(40, "D flip-flop")
+        for height, above in product((28, 30, 40), (False, True)):
+            with self.subTest(height=height, pins_above=above):
+                case = pg.Rect(40, 50, 83, height)
+                pin_y = case.top - 17 if above else case.bottom + 16
+                contacts = ((case.x + 16, pin_y), (case.x + 66, pin_y))
+                name = pg.Surface(case.size, pg.SRCALPHA)
+                lettering(name, "DFF", (case.w // 2, 7), SHINE, 22)
+                letters = [point for point in product(range(case.w), range(13)) if name.get_at(point).a]
+                self.assertEqual(len(letters), 104)
+                edge = 0 if above else height - 1
+                for phase in (None, .56, .73, .99):
+                    image = gate_display.gate_frame(memory, case, contacts, (False, True), (), phase)
+                    self.assertEqual(image.get_size(), case.size)
+                    self.assertTrue(all(image.get_at(point) == pg.Color(SHINE) for point in letters))
+                    self.assertEqual(image.get_at((16, edge)), pg.Color(LOW))
+                    self.assertEqual(image.get_at((66, edge)), pg.Color(HIGH))
 
     def test_one_ticket_carries_both_bits_over_the_actual_jumper(self):
         """Live bits change instantly. Slow motion reaches OR after leaving XOR."""

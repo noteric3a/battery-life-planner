@@ -1237,7 +1237,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             if m.is_controller and nano_slot(slot):
                 draw_controller(g, m, rect, contacts)
             if m.label == "D flip-flop":
-                clock_mark(g, m, rect, contacts[0][1] < rect.top)
+                clock_mark(g, m, rect)
             if (
                 m.label == "D flip-flop"
                 and g.mode == "play"
