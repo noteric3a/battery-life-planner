@@ -912,6 +912,8 @@ class Campaign(BoardEditor):
 
     def move_probes(self, index=None):
         """Select a prescribed probe pair and measure the circuit at those contacts."""
+        if not self.meter_keys_available:
+            return  # A stale button must not drop the lead or part in hand.
         self.reset_tools()
         self.c.targets.clear()
         self.probe_index = self.next_probe_index if index is None else index
@@ -2977,7 +2979,7 @@ class Campaign(BoardEditor):
                                 label += " [V]"
                             elif self.next_probe_index:
                                 label += " [Up]" if self.next_probe_index == 1 else " [Down]"
-                        c.button(self.lab_button, label, self.move_probes, *colors)
+                        c.button(self.lab_button, label, self.move_probes, *colors, muted=not self.meter_keys_available)
                 else:
                     center(c, "5 V  •  B1 top rails", (1101, 535), 16, FOAM)
                     center(c, "A is positive. K is the return.", (1101, 588), 15, MUTED)

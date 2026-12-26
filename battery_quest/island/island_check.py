@@ -124,7 +124,10 @@ def check_item(g, index):
         else:
             g.task_help()
     elif g.tips is None:
-        g.move_probes()
+        if g.probes[index].phase is not None:
+            g.scope_sample(index)
+        else:
+            g.move_probes()
     else:
         g.task_help()
 
@@ -142,6 +145,7 @@ def draw_checklist(g, *, status=None):
     c, box = g.c, CHECKLIST
     labels, done = task_list(g)
     interactive = g.mode == "play"
+    paused = 0 < done < len(g.probes) and g.tips is None and not g.meter_keys_available
     c.box(box, SEA, EDGE)
     if c.small_window:
         c.text("TASKS", 31, 80, 16, MINT, True)
@@ -154,6 +158,8 @@ def draw_checklist(g, *, status=None):
             status = "Choose a color. Esc returns to the task."
         elif g.moving_tip is not None:
             status = "Place the probe or press Esc to cancel the move"
+        elif paused:
+            status = "Finish editing before taking a reading"
         elif not done and any(stage or measured for stage, measured, _ in g.experiments.values()):
             status = "Restore the tested wiring to recover checks"
         elif not done:
@@ -193,9 +199,9 @@ def draw_checklist(g, *, status=None):
 
     def row(rect, i):
         complete, current = i < done, i == done
-        if current and interactive:
+        if current and interactive and not paused:
             c.targets.append((rect, partial(check_item, g, i)))
-        task_button.draw(g, rect, i, done)
+        task_button.draw(g, rect, i, done, enabled=not paused)
         text = labels[i]
         if not i:
             area = (rect.x + 29, rect.y + 2, rect.width - 35, rect.height - 4)

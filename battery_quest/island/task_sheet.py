@@ -25,11 +25,11 @@ def bounds(g, board):
     return pg.Rect(board.centerx - WIDTH // 2, board.top, WIDTH, height)
 
 
-def face(g, native, rect, index, done):
+def face(g, native, rect, index, done, *, enabled):
     """Use a moving arrow for the next check and a tick for completed work."""
     c = g.c
     x, y = rect.left + 23, rect.centery
-    if index == done:
+    if index == done and enabled:
         hot = native.collidepoint(g.pointer)
         board_buttons.draw(c, rect, "", hot=hot)
         pg.draw.rect(c.screen, SUN, rect.inflate(-4, -4), 2)
@@ -72,7 +72,7 @@ def step_art(g, i, box, label):
     c, right, y = g.c, box.right - 14, box.centery
     if not g.trials:
         if g.probes[i].phase is not None:
-            active = g.tips is None and g.has_task_help and i == g.measured + 1
+            active = g.tips is None and g.meter_keys_available and g.has_task_help and i == g.measured + 1
             wave(c, right, y, g.probes[i].phase, current=active)
             return label, right - 176
         image = station_preview(g.number)
@@ -153,7 +153,7 @@ def draw(g, box):
         else:
             pitch = (width + 12) // count
             rect = pg.Rect(x + (i - 1) * pitch, y + 121, pitch - 12, 65)
-        color = face(g, native, rect, i, done)
+        color = face(g, native, rect, i, done, enabled=native in buttons)
         if i == done and native in buttons:
             yield native, rect
         left, end = rect.x + 45, rect.right - 13
@@ -189,11 +189,14 @@ def draw(g, box):
     line = g.task_line
     if g.shown_hint:
         line = f"Tip {g.shown_hint}  {g.hint_page + 1}/{len(g.hint_pages)}   ·   {line}"
-    elif (g.number == 23 and g.tips is None and g.has_task_help and not g.ready
+    elif (len(g.probes) > 1 and g.tips is None and g.has_task_help and not g.ready
           and line == g.meter_instruction().text):
-        # Up and Down navigate this menu. Only the gold sample records the next reading.
-        point = "crest, the highest point" if not g.measured else "trough, the lowest point"
-        line = f"Tap the gold dot to hold the wave at its {point}. Watch the meter."
+        if not g.meter_keys_available:
+            line = "Close Tasks and finish your move. The meter will wait for you."
+        elif g.number == 23:
+            # Up and Down navigate this menu. Only the gold sample records the next reading.
+            point = "crest, the highest point" if not g.measured else "trough, the lowest point"
+            line = f"Tap the gold dot to hold the wave at its {point}. Watch the meter."
     board_text.show(c, area, line, INK, 27, rows=3)
 
     if TABLE_BUTTON in buttons:

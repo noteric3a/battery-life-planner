@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from battery_quest.common import board_text
 from battery_quest.common.console import font
+from battery_quest.common.wiring import hole
 from battery_quest.island import task_sheet
 from battery_quest.island.island_meter import sample
 from battery_quest.workbench.drawer_keys import CHECKLIST
@@ -147,6 +148,29 @@ class TaskButtonChecks(BoardWindowFixture):
         self.assertEqual((g.hint_page, g.hints), (1, 2))
         self.key(pg.K_LEFT)
         self.assertEqual((g.hint_page, g.hints), (0, 2))
+
+    def test_pending_wire_blocks_a_wave_task_until_it_is_put_down(self):
+        self.begin(23, True)
+        g = self.g
+        action, = [fn for rect, fn in g.c.targets if rect == self.current()]
+        self.use(board.point(hole(0, 25, 8)))
+        self.assertTrue(g.start)
+        before = g.start, g.snapshot(), g.drafts.path.read_bytes()
+        with patch.object(task_sheet, "wave", wraps=task_sheet.wave) as draw_wave:
+            self.key(pg.K_F4)
+        self.assertEqual([call.kwargs["current"] for call in draw_wave.call_args_list], [False, False])
+        self.assertFalse(any(CHECKLIST.contains(r) for r, _ in g.c.targets))
+        _, right, y, _ = draw_wave.call_args_list[0].args
+        self.click((right - 118, y - 16))
+        action()  # A stale button from the previous frame must also respect the edit.
+        self.assertEqual((g.probe_index, g.measured), (0, 0))
+        self.assertEqual((g.start, g.snapshot(), g.drafts.path.read_bytes()), before)
+        if self.ui.drawer:
+            self.key(pg.K_ESCAPE)
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_F4)
+        self.use(self.current().center)
+        self.assertEqual((g.probe_index, g.measured), (1, 1))
 
     def test_manual_probes_do_not_offer_the_gold_wave_shortcut(self):
         self.begin(23, True)

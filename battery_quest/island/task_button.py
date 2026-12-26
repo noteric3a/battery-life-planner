@@ -7,10 +7,10 @@ from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, SUN
 
 
-def draw(g, rect, index, done):
+def draw(g, rect, index, done, *, enabled=True):
     """Animate the cursor and check within the fixed target used by both board layouts."""
     c = g.c
-    ready = index == done and g.mode == "play"
+    ready = enabled and index == done and g.mode == "play"
     key = g.number, index
     hot = c.menu.slide(c, ("task arrow", key), int(ready and rect.collidepoint(g.pointer)))
     checked = c.menu.motion(c, ("task clear", key), int(index < done), .25).value(c.animation_time)
