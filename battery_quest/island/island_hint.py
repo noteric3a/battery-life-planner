@@ -41,6 +41,7 @@ class HintVisit:
             self.floor.fill((5, 23, 40, min(255, y * 4)), (0, y, self.floor.get_width(), 1))
         self.lines = lines
         self.illustration = None
+        self.illustrated_page = None
         self.target = target
         self.focus = None
         self.painted_page = None
@@ -83,6 +84,7 @@ class HintVisit:
     def step(self, offset=1):
         """Show another page of the same hint without charging another star."""
         self.c.targets.clear()
+        self.illustrated_page = None
         if self.page + offset >= len(self.lines):
             self.leave()
         else:
@@ -163,7 +165,10 @@ class HintVisit:
 
     def reading_event(self, event):
         """Route the live dialogue, including its isolated practice circuit."""
-        if self.illustration and not self.entering and self.illustration.event(self.c, self.page, event):
+        # The practice controls are stationary while dialogue slides in. Let them work
+        # on their first visible frame, but never while the previous board is still up.
+        visible = self.target is None or self.illustrated_page == self.page
+        if self.illustration and visible and not self.entering and self.illustration.event(self.c, self.page, event):
             self.read = 0  # Give the player time to study a change they just made.
             return
         if event.type == pg.KEYDOWN:
@@ -221,8 +226,10 @@ class HintVisit:
         triple = self.guide == triple_t.NAME
         self.shade.set_alpha(round((84 if self.wide else 145) * min(1, progress * 1.7)))
         c.screen.blit(self.shade, (0, 0))
+        practice_page = False
         if not walking and self.illustration:
-            self.illustration.draw(c, self.page, 0 if c.reduced_motion else self.read)
+            practice_page = self.illustration.draw(c, self.page, 0 if c.reduced_motion else self.read)
+            self.illustrated_page = self.page
             c.targets.clear()  # Only the dialogue controls belong to the player.
         self.floor.set_alpha(round(255 * min(1, progress * 1.7)))
         # In the short channel use only the opaque part of the floor. Otherwise
@@ -231,7 +238,7 @@ class HintVisit:
             c.screen.blit(self.floor, (0, self.floor_top), (0, 64, self.floor.get_width(), 100))
         else:
             c.screen.blit(self.floor, (0, self.floor_top))
-        if self.focus and not walking:
+        if self.focus and not walking and not practice_page:
             pos, clearance = self.focus
             gesture = {six_seven.NAME: six_seven.point_at, dancer.NAME: dancer.point_at,
                        elephant.NAME: elephant.point_at}.get(self.guide)

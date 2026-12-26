@@ -229,6 +229,8 @@ With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the
 
 **Read the station.** In Half tide, wire M to ground and watch the pointer drop. Undo and try the 5 V rail. Aim for the red mark halfway up the ruler. In Half tide and Tide sensor, each resistor shows the voltage across its ends. **OPEN** means an end is floating. **Bypass** means both ends are wired together. Click either pin name to find it on the board.
 
+**Compare three readings.** If both resistors form a divider in Half tide but M still reads 0 V or 5 V, choose **Check circuit**, then **Explain [H]**. On the second page, tap the three dots or use **1**, **2** and **3**. The red lead moves in the example while the black lead stays at ground. Your wiring stays put. Which point gives half the supply voltage? Use **Next** to find M again. This visit costs no stars.
+
 **Find a reading.** Click a reading or point to it and press **F**. The board zooms to the pin or the hole holding that probe, even on another board. The picture always points to the instrument’s own pins. Try the two halves of the bridge for F1 and F2 or the speakers for pins 3 and 6. You can keep a loose wire or a lifted probe in hand. Choose **Fit** to see the whole board again.
 
 **Take a measurement.** Press **M** or choose **Probe holes**. Click one hole for red and another for black. On the big board, read both voltages relative to ground above the circuit. Lifting one tip marks its number in gold. When it lands, a white dash moves toward the minus sign. The meter subtracts black from red. **OPEN** means a tip has no reference. Two points at the same voltage give **0.00 V**.
