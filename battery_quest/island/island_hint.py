@@ -29,7 +29,7 @@ ENTER_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
 class HintVisit:
     """Keep the board or bench visible while a guide speaks."""
 
-    def __init__(self, c, guide, title, lines, *, target=None):
+    def __init__(self, c, guide, title, lines, *, target=None, paid=False):
         """Keep camera position, probe readings and unfinished wires visible behind the guide."""
         self.c, self.guide, self.title = c, guide, title
         self.board = c.screen.copy()
@@ -44,6 +44,8 @@ class HintVisit:
         self.illustrated_page = None
         self.target = target
         self.focus = None
+        self.paid = paid
+        self.guide_restored = False
         self.painted_page = None
         self.page = 0
         self.previous = None
