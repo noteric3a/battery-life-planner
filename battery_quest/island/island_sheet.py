@@ -14,6 +14,8 @@ from battery_quest.island.island_parts import button_offset, draw_button_lock, o
 
 def sheet_keys(module):
     """Use board pin names for a chip, even if its sources have been swapped."""
+    if module.led:
+        return {"R": ("Move resistor", 0), "SPACE": ("Switch", 1)}
     if module.label == "D flip-flop":
         return {"1": (module.pins[0], 1), "T": ("Tick", 0)}
     if not (module.is_button or module.op in RULES or module.enable or module.is_controller):
@@ -46,7 +48,8 @@ def flip_pin(game, module, mask):
 
 def has_board_view(game, module):
     """Only mounted, interactive parts have signals to compare with practice."""
-    return game.sheet_return == "play" and bool(sheet_keys(module)) and module.pins[0] in game.pins
+    return (game.sheet_return == "play" and not module.led
+            and bool(sheet_keys(module)) and module.pins[0] in game.pins)
 
 
 def practice_setup(game, module):

@@ -15,7 +15,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
-from battery_quest.island import island_board
+from battery_quest.island import island_board, island_polarity
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import FERRY, point_out
 from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
@@ -4693,6 +4693,69 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(demo.powered)
         self.assertEqual((demo.bits["A"], demo.result["L"]), (0, 0))
         self.assertEqual(before, (g.snapshot(), g.bits))
+
+    def test_led_practice_compares_both_sides_and_stops_at_a_gap(self):
+        """A complete practice loop never powers the player's lamp or edits their wires."""
+        g = self.g
+        g.begin(7)
+        self.place_wires(7, alternate=True)
+        before = g.snapshot(), g.bits.copy(), len(g.past), g.hints
+        self.click((837, 35))
+        self.click((250, 292))  # Red LED
+        self.assertEqual(g.sheet_module.pins, ("L", "K"))
+
+        def reading():
+            with patch.object(island_polarity, "center", wraps=island_polarity.center) as label, \
+                    patch.object(island_polarity, "pulse", wraps=island_polarity.pulse) as flow:
+                self.app.draw()
+                words = [str(call.args[1]) for call in label.call_args_list]
+                self.assertIn("L", words)
+                self.assertIn("K", words)
+                return next(text for text in words if text.endswith(" mA")), flow.called
+
+        self.assertEqual(reading(), ("9.4 mA", True))
+        self.click((279, 466))  # Move the physical resistor to the other side.
+        self.assertFalse(g.pin_enabled)
+        self.assertEqual(reading(), ("9.4 mA", True))
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE, mod=0))
+        self.assertEqual(reading(), ("0.0 mA", False))
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_r, mod=0))
+        self.assertTrue(g.pin_enabled)
+        self.assertEqual(reading(), ("0.0 mA", False))
+        self.click((198, 466))
+        self.assertEqual(reading(), ("9.4 mA", True))
+        self.click((1100, 64))
+        self.assertEqual(g.mode, "play")
+        self.assertEqual((g.snapshot(), g.bits, len(g.past), g.hints), before)
+        self.assertFalse(g.circuit.error)
+
+    def test_numbered_lamp_practice_reduced_motion_and_part_changes(self):
+        """Red and green LEDs use their own pins and voltage drops, with static arrows."""
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        self.app.advance(.5)  # Finish click feedback from choosing Campaign in setUp.
+        g.begin(20)
+        g.teach()
+        before = g.example.bits.copy()
+        for module in (m for m in g.level.modules if m.led):
+            g.datasheet(module)
+            with patch.object(island_polarity, "center", wraps=island_polarity.center) as label:
+                self.app.draw()
+                words = [call.args[1] for call in label.call_args_list]
+                for pin in module.pins:
+                    self.assertIn(pin, words)
+                self.assertIn("9.1 mA" if module.pins[0] == "L1" else "9.4 mA", words)
+            region = self.surface.subsurface((98, 533, 614, 158))
+            still = pg.image.tobytes(region, "RGB")
+            self.app.advance(.4)
+            self.app.draw()
+            self.assertTrue(pg.image.tobytes(region, "RGB") == still)
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE, mod=0, repeat=True))
+            self.assertEqual(g.pin_setting, 0)
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE, mod=0))
+            self.assertEqual(g.pin_setting, 1)
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+            self.assertEqual((g.mode, g.example.bits), ("lesson", before))
 
     def test_every_lesson_and_reference_is_free(self):
         """Keep lessons and reference material available without spending stars."""
