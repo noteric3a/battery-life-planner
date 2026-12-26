@@ -1,5 +1,7 @@
 """A shared level preview and skippable pixel transition for the campaign maps."""
 
+from functools import cache
+
 import pygame as pg
 
 from battery_quest.common import board_text
@@ -29,6 +31,20 @@ DURATION = 0.86
 CANCEL = pg.Rect(344, 461, 166, 62)
 START_OVER = pg.Rect(524, 461, 180, 62)
 ENTER = pg.Rect(718, 461, 218, 62)
+POSTCARD = pg.Rect(298, 254, 684, 276)
+POSTCARD_ART = (266, 182)
+
+
+@cache
+def postcard_landmark(coast):
+    """Use the same local landmark players will see when they arrive."""
+    scene = scenery.landscape(coast)
+    area = pg.Rect(coast.landmark)
+    # Include more sky or shoreline to keep the wider lesson art in proportion.
+    height = round(area.w * POSTCARD_ART[1] / POSTCARD_ART[0])
+    area.inflate_ip(0, height - area.h)
+    area.clamp_ip(scene.get_rect())
+    return pg.transform.scale(scene.subsurface(area), POSTCARD_ART)
 
 
 def star_goal(score):
@@ -312,6 +328,7 @@ class LevelEntry:
         """Close the preview and start the wipe, respecting either motion preference."""
         self.game.star_book = None
         self.game.c.targets.clear()
+        self.game.c.press_point = None
         if self.game.start_voyage(self.world, self.enter, first_stop=self.first_stop):
             self.close()
             return
@@ -409,7 +426,7 @@ class LevelEntry:
                       picture="warning" if restart else "play")
 
     def draw_wipe(self, c, phase):
-        """Send a spark along a trace as staggered pixel shutters close and reopen."""
+        """Open the destination behind the staggered shutters and its postcard."""
         width, height = SIZE
         cover = min(1, min(phase, 1 - phase) / 0.36)
         scenery_image = scenery.seascape(self.coast)
@@ -421,16 +438,39 @@ class LevelEntry:
             band = pg.Rect(x, y, length, 28).clip(c.screen.get_rect())
             c.screen.blit(scenery_image, band, band)
             c.box((length - 8 if phase < 0.5 else x, y, 8, 28), self.accent)
-        if not 0.14 < phase < 0.86:
-            return
-        c.box((296, 301, 688, 182), DEEP, EDGE)
-        center(c, f"{self.coast.name}   /   {self.label}", (640, 347), 17, self.accent)
-        center(c, self.title, (640, 392), 21, WHITE, True)
-        x = 420 + round((phase - 0.14) * 440 / 0.72)
-        c.box((420, 440, 440, 4), EDGE)
-        c.box((420, 440, x - 420, 4), self.accent)
-        for node in range(420, 861, 110):
-            c.box((node - 6, 436, 12, 12), self.accent if node <= x else EDGE)
-        c.box((x - 8, 440, 16, 4), SUN)
-        c.box((x - 2, 434, 4, 16), SUN)
-        c.box((x - 3, 439, 6, 6), WHITE)
+        if phase < .96:
+            self.draw_postcard(c, phase)
+
+    def draw_postcard(self, c, phase):
+        """Carry the preview's art and stop name into the landing."""
+        arrive = min(1, phase / .18)
+        leave = max(0, (phase - .76) / .20)
+        panel = POSTCARD.move(0, round(26 * (leave**2 - (1 - arrive)**2)))
+        c.box(panel.move(0, 7).inflate(8, 8), "#061320")
+        c.box(panel, DEEP, self.accent)
+        c.box((panel.x, panel.y, panel.w, 5), self.accent)
+        art = pg.Rect(panel.x + 22, panel.y + 24, *POSTCARD_ART)
+        c.box(art.inflate(8, 8), SEA, EDGE)
+        c.screen.blit(postcard_landmark(self.coast), art)
+
+        column = panel.x + 313
+        board_text.show(c, (column, panel.y + 25, 347, 24),
+                        f"{self.coast.name}  ·  {self.label}", self.accent, maximum=20)
+        board_text.show(c, (column, panel.y + 55, 347, 61), self.title, WHITE, maximum=30, rows=2)
+        rack = pg.Rect(column, panel.y + 128, 347, 78)
+        c.box(rack, SEA, EDGE)
+        for i, (sprite, pins) in enumerate(self.icons):
+            x = rack.centerx + (2 * i - len(self.icons) + 1) * 58
+            c.screen.blit(sprite, sprite.get_rect(center=(x, rack.y + 27 if pins else rack.centery)))
+            if pins:
+                center(c, pins, (x, rack.bottom - 16), 17, self.accent)
+
+        rail = pg.Rect(panel.x + 26, panel.bottom - 32, 386, 3)
+        x = rail.x + round(rail.w * phase)
+        c.box(rail, EDGE)
+        c.box((rail.x, rail.y, x - rail.x, rail.h), self.accent)
+        for node in (rail.x, rail.x + rail.w // 2, rail.right):
+            c.box((node - 3, rail.y - 3, 8, 8), self.accent if node <= x else EDGE)
+        c.box((x - 2, rail.y - 4, 4, 11), SUN)
+        c.box((x - 4, rail.y - 1, 8, 5), WHITE)
+        board_text.show(c, (panel.x + 443, panel.bottom - 49, 217, 35), "Click or Esc to skip", MUTED, maximum=19)
