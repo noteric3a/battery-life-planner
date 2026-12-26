@@ -133,7 +133,9 @@ def trace(c, graph, reading, period, progress, timing, count, average):
         return
     if timing:
         stop = start + graph.w // 2
-        x1, x2, y = graph.x + start, graph.x + stop, graph.bottom - 4
+        # The divider output falls to 0.25 V. Keep the bracket below the grid
+        # so the highlighted trough never touches its time ruler.
+        x1, x2, y = graph.x + start, graph.x + stop, graph.bottom + 6
         for x in (x1, x2):
             for h in range(top, y - 6, 10):
                 c.box((x - 1, h, 3, 5), GOLD)
