@@ -436,7 +436,34 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 if frame:
                     for sign in (-1, 1):
                         r(12 + sign * (5 + frame), 15 + (frame % 2), 3, 1, ICE)
-    elif name in ("lantern", "pier", "post", "dock", "repeater"):
+    elif name == "post":
+        # A broad lantern head and tall cast post still read at the compact size.
+        if lit:
+            sweep = (14, 7, 9, 11, 14, 16, 18)[frame]
+            shore = min(22, 2 * sweep - 12)
+            poly(glow, (sweep, 9), (sweep + 2, 9), (shore + 3, 14), (shore, 14))
+            line(light, (sweep + 1, 9), (shore + 1, 14))
+            r(shore, 14, 4, 1, ICE)
+        panel(10, 10, 7, 7, "#496079")
+        r(11, 11, 2, 5, "#90a8b6")
+        r(15, 11, 1, 5, NAVY)
+        panel(4, 15, 19, 3, "#4d6680")
+        r(6, 16, 15, 1, GREY)
+        panel(4, 4, 19, 8, "#34506e")
+        r(5, 10, 17, 1, "#9c7652")
+        panel(6, 5, 15, 5, glass)
+        if lit:
+            r(7, 6, 13, 3, glow)
+            r(sweep, 6, 3, 3, light)
+            r(sweep, 6, 2, 1, WHITE)
+        else:
+            r(8, 6, 4, 2, "#617a96")
+            r(15, 6, 4, 2, "#617a96")
+        r(13, 6, 1, 3, NAVY)
+        poly(INK, (2, 4), (6, 2), (10, 0), (16, 0), (21, 2), (24, 4), (22, 5), (4, 5))
+        line("#8fa3b0", (6, 3), (11, 1), (16, 1), (21, 3))
+        r(11, 2, 5, 1, "#b98858")
+    elif name in ("lantern", "pier", "dock", "repeater"):
         if name == "lantern":
             line(INK, (9, 5), (9, 2), (11, 0), (15, 0), (17, 2), (17, 5), width=2)
             panel(6, 5, 15, 11, deep)
@@ -467,22 +494,11 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 for x in (4, 20):
                     r(x, 10, 3, 8, INK)
                     r(x, 11, 3, 1, WHITE)
-            if name in ("dock", "post"):
+            if name == "dock":
                 panel(6, 2, 15, 8, paint)
                 r(8, 4, 11, 4, glass)
                 r(9, 4, 7, 3, light)
-                if name == "post":
-                    poly(INK, (4, 3), (13, 0), (22, 3))
-                    if lit:
-                        # The lookout's beam sweeps the water once.
-                        x = 6 + frame * 2 if frame else 14
-                        r(8, 4, 11, 4, GOLD)
-                        r(x, 4, 3, 4, light)
-                        shore = 2 * x - 12
-                        poly(glow, (x, 8), (x + 2, 8), (shore + 3, 13), (shore, 13))
-                        line(light, (x + 1, 8), (shore + 1, 13))
-                        r(shore, 13, 4, 1, ICE)
-                elif lit:
+                if lit:
                     # Tie down both ropes at the green dock.
                     for sign in (-1, 1):
                         x = 13 + 10 * sign
@@ -1060,17 +1076,23 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
         r(3, 1, 21, 1, "#a87455")
         r(inset, 16, 27 - 2 * inset, 1, light if lit else "#85648b")
     elif name == "camera":
-        panel(2, 4, 23, 14, "#586888")
-        panel(6, 1, 10, 6, NAVY)
-        r(8, 2, 6, 1, GREY)
-        r(3, 6, 2, 10, "#343754")
-        r(19, 6, 4, 3, GOLD if lit else "#303951")
-        r(20, 7, 2, 1, WHITE if lit else GREY)
-        r(20, 12, 2, 3, "#303951")
+        # Keep the lens, grip and shutter separate even with no electrical glow.
+        panel(1, 4, 25, 14, "#53778c")
+        r(2, 5, 23, 1, "#a3c2cc")
+        r(2, 15, 23, 2, "#2c435b")
+        r(3, 6, 2, 9, "#324b66")
+        panel(7, 1, 11, 6, "#314f69")
+        r(9, 2, 7, 1, "#8fb0c0")
+        r(20, 2, 4, 2, INK)
+        r(21, 2, 2, 1, TAN if lit else GREY)
+        r(20, 7, 4, 8, "#253851")
+        for y in (8, 11, 14):
+            r(21, y, 2, 1, "#7093aa")
+        r(20, 6, 3, 2, GOLD if lit else NAVY)
         dot(12, 10, 7, INK)
-        dot(12, 10, 6, "#788cb2")
-        dot(12, 10, 5, "#272e55")
-        dot(12, 10, 4, "#393e6f")
+        dot(12, 10, 6, "#8cabbc")
+        dot(12, 10, 4, "#263c5d")
+        line("#4e6e93", (9, 7), (13, 6), (16, 10), (13, 14), (9, 12))
         aperture = (4, 2, 3, 4, 4, 4, 4)[frame]
         if lit:
             dot(12, 10, aperture, glow)
@@ -1082,8 +1104,9 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 r(x, 1, 1, 5, WHITE)
                 r(7 + frame, 13, 2, 1, light)
         else:
-            line("#566994", (9, 7), (13, 7), (15, 10), (12, 13), (9, 11))
-            r(11, 9, 2, 2, INK)
+            dot(12, 10, 2, INK)
+            r(10, 7, 3, 1, "#7ea1ba")
+            r(8, 9, 1, 3, "#5d86a7")
     elif name == "speaker":
         panel(3, 0, 21, 18, "#75516a")
         r(4, 1, 19, 1, "#bd7b70")
@@ -1105,11 +1128,15 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
         r(2, 5, 7, 1, GREY)
         poly(INK, (5, 7), (10, 5), (12, 5), (12, 15), (10, 15), (5, 13))
         poly(glow if lit else "#657a9c", (7, 8), (10, 6), (10, 14), (7, 12))
-        for j, (x, y) in enumerate(((12, 7), (16, 4), (21, 2))):
-            width = 1 + j
-            arc = ((x, y), (x + width, y + 3), (x + width, 14 - y // 2), (x, 17 - y))
+        # Keep the waves above the cathode pad in a compact mounting.
+        r(19, 2, 1, 1, INK)
+        r(4, 16, 7, 1, "#394d6f")
+        waves = (((12, 6), (14, 8), (14, 9), (12, 11)),
+                 ((15, 4), (18, 7), (18, 10), (15, 12)),
+                 ((19, 3), (23, 6), (23, 10), (19, 12)))
+        for j, arc in enumerate(waves):
             accent = frame == 0 or (frame - 1) // 2 == j
-            color = (light if accent else CYAN) if lit else "#4a6781"
+            color = (light if accent else CYAN) if lit else "#5a7891"
             line(INK, *arc, width=3)
             line(color, *arc, width=2)
         r(3, 13, 3, 1, glow if lit else "#394d6f")
