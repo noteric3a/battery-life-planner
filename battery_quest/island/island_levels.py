@@ -264,8 +264,8 @@ LESSONS = (
     passive(
         "Light the pier",
         "Light the green LED with a 330 Ω resistor in series between the top rails.",
-        "Let’s get my green lamp in service, crew. In at A, the anode. Out at K, the cathode. Give the current a "
-        "resistor along that route.",
+        "Look for the two legs on my green lamp. Current goes in at A (+) and out at K (−). "
+        "How could we protect it from too much current?",
         "I’d cast off at the top red rail, run through resistor and lamp, and come home on blue.",
         "Wire top + to R1, then R2 to A. Connect K to top −.",
         (led("A K", True), resistor),

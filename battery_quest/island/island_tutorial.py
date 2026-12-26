@@ -14,6 +14,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island import task_button
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
 from battery_quest.island.island_check import CHECKLIST, check_item
+from battery_quest.island.island_polarity import polarity_key
 
 
 @dataclass(frozen=True)
@@ -177,7 +178,7 @@ class DockGuide:
         part = g.level.modules[i]
         name = "red LED" if part.led else "330 Ω resistor"
         why = (
-            "I check the legs first. Current enters my LED at A (anode) and leaves at K (cathode)."
+            "I check the legs first. When the LED lights, current goes in at A (+) and out at K (−)."
             if part.led
             else "I read 330 Ω from these bands. I use it to limit current and protect the LED. Either end can go first."
         )
@@ -695,10 +696,11 @@ def draw_library_info(g, step):
     else:
         m = g.level.modules[i]
         c.text(m.product, 968, 245, 16, SUN, width=267)
-        text = (
-            "A   Anode, current enters\nK   Cathode, current leaves"
-            if m.led
-            else "R1 and R2 are the two ends.\nEither end can face the supply."
-        )
+        if m.led:
+            polarity_key(c, m, (1101, 297), False)
+            center(c, "In", (1017, 331), 16, FOAM)
+            center(c, "Out", (1185, 331), 16, FOAM)
+            return
+        text = "R1 and R2 are the two ends.\nEither end can face the supply."
     for line, words in enumerate(text.splitlines()):
         wrap(c, words, (968, 276 + line * 26, 265, 71), 15, MUTED, 3)

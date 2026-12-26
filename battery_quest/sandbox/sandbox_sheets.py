@@ -11,6 +11,7 @@ from battery_quest.island.gate_display import gate_frame, gate_values
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_parts import draw_live_part, pixel_part
+from battery_quest.island.island_polarity import polarity_key
 from battery_quest.island.island_pinout import (
     PAPER,
     PRINT,
@@ -210,19 +211,26 @@ def _reference(c, demo, now):
     m = demo.module
     pins = trainer_pins(m)
     c.text("Pin configuration", 332, 146, 15, RUBY, True)
-    body = pg.Rect(414, 183, 79, 108)
-    draw_pinout(c, body, pins)
-    state = int(bool(demo.row.lit)) if demo.key != "switch" else demo.switch_open
-    bits = (demo.row.levels.get("O1"), int(demo.row.inputs), demo.enabled) if m.enable else (state,)
-    sprite = pixel_part(m, bits, 1 if m.is_chip or m.ohms else 2)
-    c.screen.blit(sprite, sprite.get_rect(center=body.center))
-    c.text("Trainer pin numbers", 332, 310, 14, PRINT)
+    if m.led:
+        c.box((332, 178, 242, 141), DEEP, EDGE)
+        polarity_key(c, m, (453, 243), bool(demo.row.lit))
+        for x, label, pin in zip((369, 537), ("In", "Out"), pins, strict=True):
+            center(c, label, (x, 202), 17)
+            center(c, f"Pin {pin.number}", (x, 289), 15, FOAM)
+    else:
+        body = pg.Rect(414, 183, 79, 108)
+        draw_pinout(c, body, pins)
+        state = int(bool(demo.row.lit)) if demo.key != "switch" else demo.switch_open
+        bits = (demo.row.levels.get("O1"), int(demo.row.inputs), demo.enabled) if m.enable else (state,)
+        sprite = pixel_part(m, bits, 1 if m.is_chip or m.ohms else 2)
+        c.screen.blit(sprite, sprite.get_rect(center=body.center))
+        c.text("Trainer pin numbers", 332, 310, 14, PRINT)
     c.text("Pin functions", 584, 146, 15, RUBY, True)
     end = draw_pin_functions(c, (584, 178), 310, pins)
     if m.is_button:
         tip = "Wire VIN to the top red rail. VOUT reads 5 V when pressed and 0 V when released."
     elif m.led:
-        tip = "Connect A toward + and K toward ground. Add a resistor in series to limit current."
+        tip = "Keep a resistor in the same path as the LED. It can go on either side."
     elif m.ohms:
         tip = f"{NOTES[demo.key]} Either end can face the supply."
     elif m.enable:
@@ -421,8 +429,8 @@ def _demo(c, demo, now):
             if abs(source + (1138 - source) * progress - 1017) < 32:
                 pg.draw.circle(c.screen, SUN, (1017, y), 31, 2)
     if m.led:
-        for x, pin in zip((969, 1065), pins, strict=True):
-            center(c, pin.name, (x, y + 29), 15, FOAM)
+        for x, sign, pin in zip((969, 1065), ("+", "−"), pins, strict=True):
+            center(c, f"{sign} {pin.board}", (x, y + 29), 17, FOAM)
     elif m.ohms:
         for x, pin in zip((806, 910), pins, strict=True):
             center(c, pin.name, (x, y + 29), 15, FOAM)

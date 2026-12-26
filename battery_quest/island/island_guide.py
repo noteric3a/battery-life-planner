@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, cove_levels, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island.fixtures import capture_frame
+from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import (
@@ -37,6 +37,7 @@ from battery_quest.island.island_pinout import (
     draw_pinout,
     trainer_pins,
 )
+from battery_quest.island.island_polarity import led_practice
 from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, clock_wave, pulse, resistor_body
 from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
@@ -61,8 +62,8 @@ TOPICS = (
     ),
     (
         "LED polarity",
-        "Cast off at the anode (A), through the LED, and out at the cathode (K). I keep a resistor anywhere "
-        "along that same route so my lamp gets a manageable current.",
+        "When my lamp lights, current goes in at A (+) and out at K (−). "
+        "A resistor on either side keeps the current low enough to protect the lamp.",
         "Reverse the LED in this protected circuit. Does it still light?",
     ),
     (
@@ -1347,8 +1348,8 @@ def passive_demo(c, demo, n, phase, now):
         pose = pier_practice.position(c, demo, "polarity", alt, .42)
         arc = round(64 * pose * (1 - pose))
         travel = round(104 * pose)
-        center(c, "A", (853 + travel, 370 - arc), 18, SUN)
-        center(c, "K", (957 - travel, 370 + arc), 18, FOAM)
+        center(c, "+ A", (853 + travel, 370 - arc), 19, SUN)
+        center(c, "− K", (957 - travel, 370 + arc), 19, FOAM)
         cathode = 905 + (-32 if alt else 32)
         c.box((cathode - 2, 392, 5, 35), SUN)
         center(c, ("Forward", "Reversed")[alt], (905, 455), 16, MUTED)
@@ -1389,7 +1390,7 @@ def pin_row(module):
     if pins[0].startswith("D"):
         return module.label, pins[0], pins[1], f"Stores {pins[0]} on Tick"
     if module.led:
-        return module.label, "  ".join(pins), "–", "Anode / cathode"
+        return module.label, "  ".join(pins), "–", f"+ {pins[0]} in     − {pins[1]} out"
     if module.ohms:
         return module.label, "  ".join(pins), "–", "Limits current"
     return module.label, module.power or "–", "  ".join(pins), "Button sets 0 or 1"
@@ -1477,8 +1478,11 @@ def nano_reference(game, module, values, top, program):
 def pin_diagram(game, top):
     """Try one part in isolation without changing the lesson, board or target table."""
     c, module = game.c, game.sheet_module
+    if module.led:
+        led_practice(game, module, top)
+        return
     pins = trainer_pins(module)
-    passive = bool(module.led or module.ohms)
+    passive = bool(module.ohms)
     memory = module.label == "D flip-flop"
     buttons = module.is_button
     inputs = [p.board for p in pins if p.kind == ("Output" if buttons else "Input")]
@@ -1627,8 +1631,6 @@ def module_notes(module):
             "NAND": "Connect VCC and GND. Y is low only when both inputs are high.",
             "NOR": "Connect VCC and GND. Y is high only when both inputs are low.",
         }[module.op]
-    if module.led:
-        return "Current enters at A and leaves at K. Add a series resistor to limit the current."
     if module.ohms:
         return "A resistor limits current. Either end can face the LED."
     return f"Wire {module.power} to red +. Press for 5 V or release for 0 V. Without power the output floats."
@@ -1682,7 +1684,10 @@ def draw_datasheet(game):
     top = end + 65
     mounted = has_board_view(game, game.sheet_module)
     long_table = mounted and len(level.table) > 4
-    if game.sheet_module.is_controller:
+    if game.sheet_module.led:
+        c.text("2    LED practice", 98, end + 23, 15, RUBY, True)
+        c.text(fixture_name(game.sheet_module), 276, end + 22, 16, PRINT, width=128)
+    elif game.sheet_module.is_controller:
         c.text("2    Arduino Nano Classic", 98, end + 23, 15, RUBY, True)
     elif long_table or game.sheet_module.label == "D flip-flop":
         c.text("2    Practice", 98, end + 23, 15, RUBY, True)

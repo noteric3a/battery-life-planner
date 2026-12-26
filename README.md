@@ -303,6 +303,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Practice for free.** Open **Lesson** or **Lab drawing** to watch the whole circuit. In **Mini datasheet**, select a part and try its inputs. Practice leaves your board and score alone.
 
+**Follow the light.** Select a lamp in **Mini datasheet**. The **+** and **−** signs sit next to its real board labels. Current enters the lit LED on the **+** side (anode) and leaves on the **−** side (cathode). Press **R** to put the resistor on the other side. Watch the current reading, then press **Space** to open the switch. What changed?
+
 **Try a clock edge.** Select a mounted D flip-flop in **Mini datasheet**. The practice chip starts with the incoming D and stored Q. Click D or press **1** to change the sample. Press **T** to copy it into Q. When you switch practice chips, the new chip’s controls are visible and ready during the page turn. **Copy to practice** restores both readings. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.
 
 **Compare practice with your board.** In **Night watch**, hold A on and open **Mini datasheet**. The green NOT on the right sends 0 V. Press **E** to disable the practice gate on the left. Its output changes to **?** while the mounted gate stays green. Choose **Copy to practice** to restore its inputs. You can compare mounted buttons and logic gates this way on every board. A missing input stays marked **?** on the board.
