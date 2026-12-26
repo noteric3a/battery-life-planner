@@ -8,6 +8,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHIT
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.gate_display import gate_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
+from battery_quest.island.island_binary import CARGO_COUNT
 from battery_quest.island.island_editor import INPUT_KEYS
 from battery_quest.island.island_levels import button
 from battery_quest.island.island_parts import button_control, draw_live_part, icon, ordered_lamps, pixel_part
@@ -23,6 +24,7 @@ PRACTICE_ROWS = tuple(pg.Rect(577, 357 + i * 43, 306, 39) for i in range(4))
 PRACTICE_KEYS = tuple(pg.Rect(x - 29, 333, 58, 33) for x in (940, 1010))
 TABLE_INPUT_X = 479
 CASE_PANEL = pg.Rect(1082, 144, 184, 499)
+CARGO_CRATE = (66, 15, 30, 27)  # One crate above its pallet in the 3× L0 sprite.
 
 
 def _columns(x, pins, gap):
@@ -456,6 +458,82 @@ def draw_focused_case(g, row, live, reviewed):
     center(c, verdict, (x, 612), 18, MINT if row.passed else GOLD)
 
 
+def cargo_lamps(c, lamps, places, y, bits, goal, age):
+    """Compare the same L1 and L0 positions, with a separate mark for each mismatch."""
+    for x, lamp, bit, expected in zip(places, lamps, bits, goal, strict=True):
+        known = bit in "01"
+        bad = bit != expected
+        plate = pg.Rect(x - 41, y, 82, 63)
+        c.box(plate, "#532a44" if bad else DEEP, RED if bad else EDGE)
+        if known:
+            on = bit == "1"
+            image = pixel_part(lamp, (on, capture_frame(age) if on else 0), 2)
+            c.screen.blit(image, (x - 27, y + 1), (28, 0, 54, 36))
+        center(c, bit, (x, y + (47 if known else 31)), 22, RED if bad else SUN if bit == "1" else FOAM, True)
+        if bad:
+            c.box((plate.x + 6, plate.bottom - 4, plate.w - 12, 3), RED)
+
+
+def draw_cargo_case(g, row, live, running):
+    """Connect the selected switch pair to crates and the real two weighted lamps."""
+    c = g.c
+    lamps = ordered_lamps(g.level)
+    x = CASE_PANEL.centerx
+    places = _columns(x, lamps, 86)
+    index = int(row.inputs, 2)
+    slide = c.menu.motion(c, (g, "cargo crates"), index, .20)
+    age = c.animation_time - slide.start if slide.origin != index and not c.reduced_motion else None
+    c.box(CASE_PANEL.move(4, 5), DEEP)
+    c.box(CASE_PANEL, "#11354e", EDGE)
+    c.box((CASE_PANEL.x, CASE_PANEL.y, CASE_PANEL.w, 4), SUN)
+    center(c, "Cargo count", (x, 168), 23, SUN)
+    if running:
+        source = f"Testing {row.inputs}"
+    elif row is live:
+        source = f"{'Inputs set' if g.circuit.unpowered_buttons else 'Live row'}  {row.inputs}"
+    else:
+        source = f"Preview row  {row.inputs}"
+    center(c, source, (x, 196), 19, MINT if row is live else WHITE)
+
+    crate = pixel_part(lamps[-1], (1,), 3)
+    for pin, bit, col in zip(g.bits, row.inputs, places, strict=True):
+        c.box((col - 37, 215, 74, 84), SEA, EDGE)
+        center(c, f"{pin} = {bit}", (col, 231), 21, WHITE)
+        if bit == "1":
+            lift = 0 if age is None else round(7 * max(0, 1 - age / .20))
+            c.screen.blit(crate, (col - 15, 247 - lift), CARGO_CRATE)
+        else:
+            c.box((col - 15, 247, 30, 27), DEEP, EDGE)
+        label = "1 crate" if bit == "1" else "0 crates"
+        center(c, label, (col, 287), 16, FOAM)
+    center(c, "+", (x, 263), 20, GOLD, True)
+    count = row.inputs.count("1")
+    center(c, f"{count} {'crate' if count == 1 else 'crates'} to count", (x, 317), 19, SUN)
+    pg.draw.polygon(c.screen, SUN, ((x - 6, 333), (x + 6, 333), (x, 340)))
+
+    center(c, "Goal lamps", (x, 354), 20, FOAM)
+    for col, lamp, name in zip(places, lamps, ("Twos", "Ones"), strict=True):
+        center(c, f"{lamp.pins[0]} · {name}", (col, 381), 17, WHITE)
+    cargo_lamps(c, lamps, places, 397, row.target, row.target, age)
+    center(c, "Your board", (x, 480), 21, WHITE)
+    cargo_lamps(c, lamps, places, 498, row.actual, row.target, age)
+
+    different = [pin for pin, bit, expected in zip(g.level.outputs, row.actual, row.target, strict=True)
+                 if bit != expected]
+    if "!" in row.actual:
+        verdict = "Unsafe lamp"
+    elif "?" in row.actual:
+        verdict = "Unknown signal"
+    elif len(different) == 2:
+        verdict = "Both places differ"
+    elif different:
+        verdict = f"{different[0]} differs"
+    else:
+        verdict = "Both places match"
+    c.box((CASE_PANEL.x + 9, 584, CASE_PANEL.w - 18, 39), SEA, MINT if row.passed else RED)
+    center(c, verdict, (x, 604), 18, MINT if row.passed else RED)
+
+
 def draw_table(g):
     """Show expected and simulated outputs with feedback for the current wiring."""
     c = g.c
@@ -492,8 +570,8 @@ def draw_table(g):
         score_strip(c, rows, top, tested + 1 if running else len(rows))
     if running:
         note = "Testing every row. Your live inputs and stored bits stay in place."
-    elif g.number == 13:
-        note = "Pick a row. Read L1 then L0. Binary 01 is one crate and 10 is two."
+    elif g.number == CARGO_COUNT:
+        note = "Hover or use Up and Down to compare. Click or press Enter to try."
     elif memory:
         upcoming, note = memory_strip(g, top)
     else:
@@ -570,12 +648,17 @@ def draw_table(g):
         else:
             center(c, status, (979, y), 15, MINT if row.passed else RED)
 
-    if memory and live is not None and not running:
-        chosen = rows[focus] if focus is not None else reviewed or live
+    cargo = g.number == CARGO_COUNT
+    if cargo or (memory and live is not None and not running):
+        chosen = (rows[tested] if running else rows[focus] if focus is not None
+                  else reviewed or live or g.live)
         chosen_box = boxes[int(chosen.inputs, 2)]
         x, y = chosen_box.right + 4, chosen_box.centery
         pg.draw.polygon(c.screen, SUN, ((x, y - 8), (x + 13, y), (x, y + 8)))
-        draw_focused_case(g, chosen, live, reviewed)
+        if cargo:
+            draw_cargo_case(g, chosen, live, running)
+        else:
+            draw_focused_case(g, chosen, live, reviewed)
 
     note = g.circuit.error
     if clue := g.enable_clue:
