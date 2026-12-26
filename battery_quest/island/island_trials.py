@@ -23,7 +23,10 @@ TRIALS = {
         ("100", "Request a launch with A alone."),
         ("101", "Turn on only A and C. See C block the launch."),
     ),
-    13: (("10", "Load one crate using A alone."), ("11", "Turn both buttons on. Watch the carry light.")),
+    13: (
+        ("10", "Turn on A or B. Leave the other off."),
+        ("11", "Turn both buttons on. Watch L1 carry the pair."),
+    ),
     14: (
         ("100", "Use A alone. Select it with C off."),
         ("101", "Set A on, B off and C on. Which input reaches L?"),
@@ -82,6 +85,8 @@ def tick_error(number, circuit, sampled, bits):
 
 def input_action(bits, pattern):
     """Guide one external button at a time. Only a Tick can set stored bits."""
+    if pattern is None:
+        return  # There is no single preferred switch for this observation.
     for pin, target in zip(bits, pattern):
         if target != "-" and not pin.startswith("Q") and str(bits[pin]) != target:
             return pin, f"Turn {pin} {'on' if target == '1' else 'off'}"
@@ -232,6 +237,10 @@ def changed_combination(g):
     """Distinguish a new button combination from the starting point of the current task."""
     if not g.bits or "Q0" in g.bits:
         return False
+    if g.number == 13:
+        # Keep the first task's choice visible after an early check. Either
+        # one-crate combination is a valid starting point for the second task.
+        return g.stage == 1 and sum(g.bits.values()) != 1
     previous = g.trials[g.stage - 1][0] if g.stage else "0" * len(g.bits)
     return any(goal != "-" and str(bit) != goal for goal, bit in zip(previous, g.bits.values(), strict=True))
 
@@ -304,9 +313,18 @@ def current_trial(g):
     if "Q0" in g.bits or g.circuit.error or g.circuit.bare_leds:
         return pattern, text
     if g.can_record:
+        if g.number == 13:
+            pattern = g.live.inputs
         return pattern, f"{observation(g)} Choose Check task."
     if g.number == 3 and not g.switch_visible:
         return pattern, "Choose Find switch. " + text
+    if g.number == 13:
+        if not g.stage:
+            return None, "Turn off A or B. Leave just one on." if all(g.bits.values()) else text
+        if any(g.bits.values()):
+            _, action = input_action(g.bits, pattern)
+            text = f"{action} to load the second crate. Watch L1."
+        return pattern, text
     if changed_combination(g):
         # A table preview or a saved draft can leave different buttons held than the
         # scripted instructions assume. Follow the highlighted control in that case.
@@ -322,6 +340,8 @@ def trial_matches(g):
     # A recovery instruction can ask for different buttons from the scored observation.
     pattern, _ = g.trials[g.stage]
     state = (int(g.switch_open),) if g.number == 3 else tuple(g.bits.values())
+    if g.number == 13 and not g.stage:
+        return sum(state) == 1
     return all(p == "-" or int(p) == b for p, b in zip(pattern, state, strict=True))
 
 
