@@ -89,6 +89,7 @@ from battery_quest.island.island_stars import StarBook, draw_counter
 from battery_quest.island.island_story import Story
 from battery_quest.island.island_troubleshooting import checked_contact, lessons
 from battery_quest.island.tide_hint import practice_at
+from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
 from battery_quest.island.island_table import (
     TEST_CASE_TIME, can_locate, draw_live_inputs, draw_table, reviewed_row, table_key,
@@ -1357,7 +1358,7 @@ class Campaign(BoardEditor):
     def explain_fault(self):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
-            practice = practice_at(self, target)
+            practice = practice_at(self, target) or trace_at(self, target)
             lines = practice.lines if practice else lessons(self, target)
             self.show_hint(board.address(target), lines, target=target)
             self.hint_visit.illustration = practice

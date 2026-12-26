@@ -9,11 +9,11 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_gauges import instrument
 from battery_quest.island.island_parts import resistor
 from battery_quest.island.island_pulse import pulse, resistor_body
+from battery_quest.island.practice_choice import choose
 
 
 TAPS = tuple(pg.Rect(202, 182 + i * 133, 192, 58) for i in range(3))
 CONTACTS = tuple(pg.Rect(534, rect.centery - 23, 46, 46) for rect in TAPS)
-KEYS = ((pg.K_1, pg.K_KP1), (pg.K_2, pg.K_KP2), (pg.K_3, pg.K_KP3))
 INK_RED = "#ff7064"
 READINGS = (5.0, 2.5, 0.0)  # Each of the two equal resistors drops half the 5 V supply.
 
@@ -58,18 +58,7 @@ class TapPractice:
         return READINGS[self.tap]
 
     def event(self, c, page, event):
-        if page != 1:
-            return False
-        if event.type == pg.KEYDOWN:
-            if getattr(event, "repeat", False) or getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI):
-                return False
-            tap = next((i for i, keys in enumerate(KEYS) if event.key in keys), None)
-        elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
-            tap = next((i for i, rect in enumerate(TAPS)
-                        if rect.collidepoint(event.pos) or CONTACTS[i].collidepoint(event.pos)), None)
-        else:
-            return False
-        if tap is None:
+        if page != 1 or (tap := choose(event, TAPS, CONTACTS)) is None:
             return False
         self.tap = tap
         self.visited.add(tap)
