@@ -321,7 +321,9 @@ class Story:
         else:
             enter = {six_seven.NAME: six_seven.entrance, dancer.NAME: dancer.entrance,
                      elephant.NAME: elephant.entrance}.get(g.guide, walker)
-            enter(c, dist if right else 1280 - dist, t, dist - start, dist != stop, right, typing,
+            # Let the dancer finish her pointing gesture even on a short or skipped line.
+            pointing = g.guide == dancer.NAME and not c.reduced_motion and elapsed < 3
+            enter(c, dist if right else 1280 - dist, t, dist - start, dist != stop, right, typing or pointing,
                   **performance)
         lab = is_lab(g.number)
         name = "The ferry returns" if self.kind == "finale" else g.level.title
