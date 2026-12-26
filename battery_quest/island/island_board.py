@@ -1422,12 +1422,17 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
         visible = tuple(sorted(visible, key=flow_stage))
     elif highlight:
         visible = tuple(sorted(visible, key=lambda pair: pair[0] in highlight))
-    # Soften other routes only for a deliberate inspection or an edit. Keep
-    # crossing order, endpoint hit areas and the player's saved colors intact.
-    focus = highlight or released or g.mode == "play" and not g.dock and (
+    # A crowded build can be read one jumper at a time. The hit test still
+    # uses the same route and priority, and other tools keep their own cues.
+    follow = (hovered is not None and len(visible) >= 12 and g.mode == "play" and g.tips is None
+              and g.moving is None and g.drag is None and g.view.pan_button is None
+              and not (g.view.space or g.start or g.dock or g.alert or g.circuit.short or g.selected
+                       or g.moving_wire or marked or inks or highlight or released))
+    focus = follow or highlight or released or g.mode == "play" and not g.dock and (
         marked or g.selected or g.moving_wire or (inks and any(g.circuit.net(w[0]) in inks for w, _ in visible))
     )
     rim = MINT if released else GOLD
+    faded = set()
     for (w, path), bridges in zip(visible, wire_crossings(tuple(path for _, path in visible)), strict=True):
         col = wire_color(g, originals.get(w, w))
         active = w in highlight or w in originals or w in (g.selected, g.moving_wire, hovered)
@@ -1435,10 +1440,13 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
         connected = node in traced
         muted = focus and not (active or connected or w == marked or node in inks)
         border = GOLD if active else MINT if connected else "#6e797b"
-        # Leave a visible gap in the lower jumper, even when colors match.
-        for axis, x, y in bridges:
-            dx, dy = (0, 8) if axis else (8, 0)
-            pg.draw.line(screen, "#e9e6dc", (x - dx, y - dy), (x + dx, y + dy), 9 if muted else 15)
+        # In the background, a pale bridge would compete with the focused wire.
+        if follow and muted:
+            faded.add(w)
+        else:
+            for axis, x, y in bridges:
+                dx, dy = (0, 8) if axis else (8, 0)
+                pg.draw.line(screen, "#e9e6dc", (x - dx, y - dy), (x + dx, y + dy), 9 if muted else 15)
         if muted:
             col = pg.Color(col).lerp("#e9e6dc", .57)
             pg.draw.lines(screen, "#a3a7a7", False, path, 5)
@@ -1456,6 +1464,9 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
                 pg.draw.circle(screen, "#fff4be", p, 2)
         elif w in highlight or w in (g.selected, g.moving_wire):
             for width, ink in ((13, DEEP), (11, rim), (5, col)):
+                pg.draw.lines(screen, ink, False, path, width)
+        elif follow and w == hovered:
+            for width, ink in ((13, DEEP), (10, GOLD), (5, col)):
                 pg.draw.lines(screen, ink, False, path, width)
         elif node in inks and not (active or connected):
             for width, ink in ((11, DEEP), (9, inks[node]), (5, col)):
@@ -1479,6 +1490,9 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
                 if w in highlight:
                     pg.draw.circle(screen, DEEP, point(h), 11)
                     pg.draw.circle(screen, rim, point(h), 9)
+                elif follow and w == hovered:
+                    pg.draw.circle(screen, DEEP, point(h), 11)
+                    pg.draw.circle(screen, GOLD, point(h), 9, 2)
                 pg.draw.circle(screen, "#757f80" if muted else DEEP, point(h), 6)
                 pg.draw.circle(screen, col, point(h), 4)
     if wire_focus.glints:
@@ -1502,7 +1516,7 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
     # Let the signal remain visible at wire crossings, below the physical parts.
     if markers:
         for w, path in visible:
-            if w in markers:
+            if w in markers and w not in faded:
                 bit, progress = markers[w]
                 if w[0][1] == w[1][1] or (1 - progress) * arc_lengths(path)[-1] > 17:
                     moving_bit(screen, path, bit, progress, size=5)
