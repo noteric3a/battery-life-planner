@@ -494,7 +494,7 @@ class HintVisit:
         if self.target is not None or self.board_help:
             end = self.explain_dialogue(box, label)
             bar = pg.Rect(end + 16, box.top + 17, self.explain_text.right - end - 16, 7)
-            if self.board_help or self.settled:
+            if self.board_help:
                 self.painted_page = self.page
         elif self.wide:
             c.box((180, 692, 342, 25), DEEP)
@@ -519,6 +519,9 @@ class HintVisit:
             if self.page:
                 button(back, "Back [Left]", lambda: self.read_next(-1), SEA, WHITE)
             button(forward, "Done [Enter]" if last else "Next [Enter]", self.read_next, MINT, INK)
+            # The scope's wave ruler also waits for a manual turn, in its original layout.
+            if self.settled:
+                self.painted_page = self.page
             return
         caption = "Resume" if self.paused else "Pause"
         if self.board_help:
