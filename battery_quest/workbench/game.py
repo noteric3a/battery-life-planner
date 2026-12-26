@@ -1507,8 +1507,8 @@ class Workbench:
         """Answer only clicks and physical edits covered by the last Settings frame."""
         if self.settings_open or not self.settings_covers:
             return False
-        if self.view == "island" and self.campaign.mode == "fpga":
-            # Wait for the visible trainer before accepting its keys or moving the train.
+        if self.view == "island" and self.campaign.mode in ("fpga", "selector"):
+            # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:
             points = (event.pos,)

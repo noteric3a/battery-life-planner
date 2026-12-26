@@ -95,6 +95,24 @@ class SelectorRoundTests(BoardWindowFixture):
         self.assertEqual(g.stage, 0)
         self.assertNotIn(14, g.best)
 
+    def test_docked_button_and_settings_return_wait_for_visible_selector(self):
+        self.start()
+        self.key(pg.K_b)
+        self.key(pg.K_F2, .8)
+        self.assertTrue(self.ui.panels)
+        self.click(selector_round.SELECTOR_BUTTON.center)
+        self.assertEqual(self.g.mode, "selector")
+        self.key(pg.K_1)
+        self.key(pg.K_F10)
+        self.assertTrue(self.app.settings_open)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.player.meter_key(pg.K_RETURN)
+        self.assertFalse(self.app.settings_open)
+        self.assertEqual(self.g.stage, 0)
+        self.frame()
+        self.key(pg.K_RETURN)
+        self.assertEqual(self.g.stage, 1)
+
     def test_cancel_extra_wire_review_then_remove_lamp_and_resume(self):
         self.start()
         g = self.g

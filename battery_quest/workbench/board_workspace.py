@@ -280,7 +280,8 @@ class BoardWorkspace:
     @staticmethod
     def practice_open(owner):
         return owner is not None and owner.mode in (
-            "lesson", "lab", "controls", "sheet", "clock_lab", "nano_lab", "led_lab", "fpga", "brief", "schematic", "paths"
+            "lesson", "lab", "controls", "sheet", "clock_lab", "nano_lab", "led_lab",
+            "fpga", "brief", "schematic", "paths", "selector",
         )
 
     def can_pause(self, app):

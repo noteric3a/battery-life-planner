@@ -361,7 +361,7 @@ class LevelEntry:
         action, self.action = self.action, None
         action()
         # Timer-driven entries bypass the normal event-based autosave.
-        if self.game.mode in ("play", "story"):
+        if self.game.mode in ("play", "story", "selector"):
             self.game.drafts.save(self.game)
 
     def event(self, event):

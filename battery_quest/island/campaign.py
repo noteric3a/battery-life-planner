@@ -2652,11 +2652,7 @@ class Campaign(BoardEditor):
         lab = is_lab(i)
         tier = difficulty(i)
         c.text(f"{stop_name(i)}  ·  {tier}" if tier else stop_name(i), 135, 13, 15, FOAM)
-        if self.can_select and self.mode == "play":
-            c.text("Wiring", 135, 37, 17, SUN, True)
-            c.button(SELECTOR_BUTTON, "Selector [B]", self.open_selector, MINT, INK)
-        else:
-            c.text(self.level.title, 135, 37, 17, SUN, True, width=358)
+        c.text(self.level.title, 135, 37, 17, SUN, True, width=358)
         c.button((503, 16, 103, 40), "Story", partial(self.tell, self.teach) if lab else self.tell)
         super_hard = tier == "Super hard"
         c.button(
@@ -2851,6 +2847,9 @@ class Campaign(BoardEditor):
             noun = "wire" if count == 1 else "wires"
             if link := flight_link(self):
                 draw_flight(self, link)
+            elif self.can_select and self.mode == "play":
+                center(c, f"{count} {noun}", (1005, 439), 16, FOAM)
+                c.button(SELECTOR_BUTTON, "Selector [B]", self.open_selector, MINT, INK)
             elif self.can_explore_paths:
                 label = f"{count} {noun}"
                 if self.repair:

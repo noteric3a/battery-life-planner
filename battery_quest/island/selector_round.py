@@ -12,7 +12,7 @@ MAP = pg.Rect(62, 720, 172, 52)
 KEY = pg.Rect(246, 720, 201, 52)
 BOARD = pg.Rect(896, 720, 161, 52)
 CHECK = pg.Rect(1069, 720, 149, 52)
-SELECTOR_BUTTON = pg.Rect(279, 16, 157, 40)
+SELECTOR_BUTTON = pg.Rect(1069, 421, 179, 35)
 
 
 class SelectorRound:
