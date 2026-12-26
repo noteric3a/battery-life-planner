@@ -95,9 +95,9 @@ class RuleCases(unittest.TestCase):
         self.assertEqual(self.state(), before)
         for changed, feed, symbol, verdict in (
             (plan.replace("O L", "T L"), True, "0", "Lamp differs"),
-            (plan.replace("O L, ", ""), True, "?", "Unknown signal"),
-            (plan.replace("K R1, R2 -", "K -"), True, "!", "Unsafe lamp"),
-            (plan, False, "?", "Unknown signal"),
+            (plan.replace("O L, ", ""), True, "?", "L unknown"),
+            (plan.replace("K R1, R2 -", "K -"), True, "!", "L unsafe"),
+            (plan, False, "?", "L unknown"),
         ):
             with self.subTest(verdict=verdict, powered=feed):
                 self.open(14, changed, steady=True, feed=feed)
@@ -117,4 +117,4 @@ class RuleCases(unittest.TestCase):
                     labels = self.card()
                     self.assertIn("Inputs set  111", labels)
                     self.assertIn("No power at A B C", labels)
-                    self.assertIn("Unknown signal", labels)
+                    self.assertIn("L unknown", labels)
