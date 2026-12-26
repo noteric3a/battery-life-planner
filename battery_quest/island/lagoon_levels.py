@@ -204,9 +204,9 @@ TRIALS = {
         ("01", "Leave B on and release A. Both lights should go dark."),
     ),
     37: (
-        ("001", "Try C alone. One vote falls short."),
-        ("101", "Vote with A and C only."),
-        ("110", "Leave C off and vote with A and B. Either pair wins."),
+        ("001", "Pick just one vote from A, B or C."),
+        ("101", "Turn on C and either A or B. Leave the other vote off."),
+        ("110", "Turn on A and B. Leave C off."),
     ),
 }
 

@@ -219,8 +219,8 @@ def observation(g):
     if g.number == 37:
         votes = " and ".join(p for p, bit in g.bits.items() if bit)
         if g.is_lit("L"):
-            return f"{votes} win the vote."
-        return f"{votes} alone falls short." if votes else "No votes yet."
+            return f"{votes} win. Lamp L is lit."
+        return f"{votes} alone falls short. Lamp L is dark." if votes else "No votes yet."
     if g.number == 14:
         choice = "B" if g.bits["C"] else "A"
         return f"C picks {choice}. The sign copies {choice} = {g.bits[choice]}."
@@ -241,6 +241,9 @@ def changed_combination(g):
         # Keep the first task's choice visible after an early check. Either
         # one-crate combination is a valid starting point for the second task.
         return g.stage == 1 and sum(g.bits.values()) != 1
+    if g.number == 37:
+        # An early Check should keep the way to the required vote visible.
+        return False
     previous = g.trials[g.stage - 1][0] if g.stage else "0" * len(g.bits)
     return any(goal != "-" and str(bit) != goal for goal, bit in zip(previous, g.bits.values(), strict=True))
 
@@ -281,6 +284,23 @@ def remote_aurora_lamp_note(g, pattern):
     return f"{name} {state} {location} Tick saves {pending['Q0']}."
 
 
+def crew_vote_step(g, pattern, text):
+    """Highlight only a switch that every valid route from here needs."""
+    a, b, c = (g.bits[pin] for pin in "ABC")
+    if not g.stage:
+        votes = a + b + c
+        if votes > 1:
+            text = "Turn off two votes. Leave one on." if votes == 3 else "Turn off either vote. Leave one on."
+        return None, text
+    if g.stage == 1:
+        if c:
+            return None, "Keep C on. Turn off A or B." if a and b else "Keep C on. Turn on A or B."
+        if a != b:
+            return "--1", f"Turn on C to join {'A' if a else 'B'}."
+        return "--1", "Turn on C. Leave exactly one of A or B on." if a else "Turn on C, then A or B."
+    return pattern, text
+
+
 def current_trial(g):
     """Give the next step for the current switches, including recovery after a stray Tick."""
     if g.stage >= len(g.trials):
@@ -313,11 +333,13 @@ def current_trial(g):
     if "Q0" in g.bits or g.circuit.error or g.circuit.bare_leds:
         return pattern, text
     if g.can_record:
-        if g.number == 13:
+        if g.number in (13, 37):
             pattern = g.live.inputs
         return pattern, f"{observation(g)} Choose Check task."
     if g.number == 3 and not g.switch_visible:
         return pattern, "Choose Find switch. " + text
+    if g.number == 37:
+        return crew_vote_step(g, pattern, text)
     if g.number == 13:
         if not g.stage:
             return None, "Turn off A or B. Leave just one on." if all(g.bits.values()) else text
@@ -342,6 +364,9 @@ def trial_matches(g):
     state = (int(g.switch_open),) if g.number == 3 else tuple(g.bits.values())
     if g.number == 13 and not g.stage:
         return sum(state) == 1
+    if g.number == 37 and g.stage < 2:
+        votes = sum(state)
+        return votes == 1 if g.stage == 0 else votes == 2 and state[2] == 1
     return all(p == "-" or int(p) == b for p, b in zip(pattern, state, strict=True))
 
 

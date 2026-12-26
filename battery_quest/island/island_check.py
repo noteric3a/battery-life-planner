@@ -60,7 +60,7 @@ def trial_label(g, pattern):
     if g.number == 36:
         return {"10": "A only · L0", "11": "Both · L1", "01": "B only · Dark"}[pattern]
     if g.number == 37:
-        return {"001": "C only · 1 vote", "101": "A + C · 2 votes", "110": "A + B · 2 votes"}[pattern]
+        return {"001": "Any 1 · Dark", "101": "C + (A or B)", "110": "A + B · C off"}[pattern]
     if g.number == 14:
         return "A only · Pick A" if pattern == "100" else "A + C · Pick B"
     if g.number == 15:
@@ -158,6 +158,8 @@ def draw_checklist(g, *, status=None):
             elif g.number == 13 and g.trial and g.trial[0] is None:
                 keys = "   ·   A [1] or B [2]" if g.numbered_buttons else ""
                 status = g.trial[1] + keys
+            elif g.number == 37 and g.trial and g.trial[0] is None:
+                status = g.trial[1]
             elif g.trial and g.bits and (action := input_action(g.bits, g.trial[0])):
                 pin, step = action
                 if pin == "Tick":
