@@ -94,6 +94,21 @@ FINALE = (
     "The ferry is home. We may take our bow now, partner.",
 )
 
+# The speaker carries the intent of the line through the pauses between words.
+MOODS = {
+    0: ("warm", "alert", "warm"),
+    7: ("alert", "explain"),
+    15: ("warm", "explain"),
+    17: ("alert",),
+    20: ("warm", "explain"),
+    29: ("alert", "explain"),
+    39: ("alert", "explain"),
+    46: ("warm", "alert"),
+    48: ("alert",),
+    49: ("explain",),
+    50: ("alert", "warm"),
+}
+
 
 @cache
 def backdrop(region):
@@ -109,7 +124,7 @@ def backdrop(region):
     return image
 
 
-def shark_pose(t, distance, walking, right, talking, *, reaction=None):
+def shark_pose(t, distance, walking, right, talking, *, reaction=None, mood=None, voice=0):
     """Animate planted feet, knee bend and swing using the shark's three original shoes."""
     source = sprite(100, False)
     pose = pg.Surface((112, 80), pg.SRCALPHA)
@@ -136,7 +151,21 @@ def shark_pose(t, distance, walking, right, talking, *, reaction=None):
     body = source.subsurface((0, 0, 100, 47)).copy()
     body.fill((0, 0, 0, 0), (0, 44, 29, 3))
     body.fill((0, 0, 0, 0), (69, 41, 10, 6))
-    if talking and int(t * 7) % 3 == 1:
+    if mood and (voice or mood == "alert"):
+        # Reuse the real jaw outline. A worried mouth stays narrow; an accented
+        # syllable opens the lower jaw instead of painting over the upper lip.
+        pg.draw.polygon(
+            body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)]
+        )
+        lip = [(11, 29), (20, 30), (27, 29), (32, 27)]
+        if mood == "alert":
+            lip = [(12, 30), (21, 29), (28, 30), (32, 32)]
+        if voice:
+            pg.draw.polygon(body, "#302039", [*lip, (26, 32 + voice), (21, 32 + voice), (16, 32)])
+            if voice == 2:
+                body.fill("#ef9294", (21, 33, 5, 1))
+        pg.draw.lines(body, "#302039", False, lip, 2)
+    elif talking and mood is None and int(t * 7) % 3 == 1:
         pg.draw.polygon(
             body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)]
         )
@@ -151,6 +180,8 @@ def shark_pose(t, distance, walking, right, talking, *, reaction=None):
         pg.draw.polygon(body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)])
         pg.draw.ellipse(body, "#302039", (19, 29, 7, 6))
         body.fill("#ef7986", (21, 33, 3, 1))
+    elif mood == "alert":
+        pg.draw.lines(body, DEEP, False, [(23, 18), (27, 16), (33, 18)], 2)
     elif t % 3.3 > 3.16:
         pg.draw.rect(body, "#4c5978", (24, 19, 9, 8))
         pg.draw.lines(body, DEEP, False, [(24, 25), (28, 23), (32, 25)], 2)
@@ -160,9 +191,9 @@ def shark_pose(t, distance, walking, right, talking, *, reaction=None):
     return pose
 
 
-def walker(c, x, t, distance, walking, right, talking):
+def walker(c, x, t, distance, walking, right, talking, *, mood, voice):
     """Draw the shark's current walking or talking pose above its shadow."""
-    pose = shark_pose(t, distance, walking, right, talking)
+    pose = shark_pose(t, distance, walking, right, talking, mood=mood, voice=voice)
     pg.draw.ellipse(c.screen, "#48313a", (x - 161, 639, 322, 24))
     c.screen.blit(pg.transform.scale_by(pose, 4), (x - 224, 350))
 
@@ -213,6 +244,22 @@ class Story:
             self.revealed = True
         else:
             self.step()
+
+    @property
+    def mood(self):
+        if self.kind == "finale":
+            return "warm"
+        moods = MOODS.get(self.g.number, ())
+        return moods[self.page] if self.page < len(moods) else "explain"
+
+    def voice(self, characters):
+        """Hold the mouth on punctuation, a fully revealed line, or a reread."""
+        line = self.lines[self.page]
+        if not 0 < characters < len(line):
+            return 0
+        if any(mark in ".,!?;:…" for mark in line[max(0, characters - 5):characters]):
+            return 0
+        return 1 + int((self.g.time - self.since) * 8) % 2
 
     def step(self, offset=1):
         """Move between dialogue pages or finish after the final line."""
@@ -265,16 +312,17 @@ class Story:
         # Reverse a step from the guide's current position when the player
         # rereads a line. Never pull the guide ahead of the initial walk.
         page = c.menu.motion(c, (self, "line"), self.page, .23).value(c.animation_time)
-        dist = stop if c.reduced_motion else min(round(start + age * 420), 248 + round(33 * page))
-        talking = not c.reduced_motion and elapsed < 3
+        dist = stop if c.reduced_motion else min(round(start + age * 525), 248 + round(33 * page))
+        performance = {"mood": self.mood, "voice": self.voice(characters)}
         pair = draw_sky(g, self.page, elapsed, self.kind == "finale") if g.number in aurora_levels.STORIES else None
         if pair:
             # Start under the lamps so both mittens are visible from the first beat.
-            six_seven.signal(c, 1020, 649, 322, pair, t, talking=talking)
+            six_seven.signal(c, 1020, 649, 322, pair, t, **performance)
         else:
             enter = {six_seven.NAME: six_seven.entrance, dancer.NAME: dancer.entrance,
                      elephant.NAME: elephant.entrance}.get(g.guide, walker)
-            enter(c, dist if right else 1280 - dist, t, dist - start, dist != stop, right, talking)
+            enter(c, dist if right else 1280 - dist, t, dist - start, dist != stop, right, typing,
+                  **performance)
         lab = is_lab(g.number)
         name = "The ferry returns" if self.kind == "finale" else g.level.title
         c.box((32, 28, 560, 56), DEEP)

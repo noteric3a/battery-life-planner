@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+from battery_quest.island import island_story
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY
 from battery_quest.island.island_signals import NOT_POWER, SIGNAL_BUTTON, SIGNAL_LATCH, SIGNAL_LEAD, gate_row_rect
@@ -108,6 +109,42 @@ class LessonInputs(BoardWindowFixture):
         self.assertEqual(story.page, 2)
         self.assertLess(story.visible_characters, len(story.lines[2]))
         self.assertEqual((g.snapshot(), len(g.past), g.hints), original)
+
+    def test_story_speaker_pauses_at_punctuation_and_when_players_finish_or_reread(self):
+        g = self.g
+        g.begin(0)
+        g.tell()
+        story = g.story
+        with patch.object(island_story, "walker", wraps=island_story.walker) as draw:
+            self.frame(.105)  # The comma in "Ahoy, crew!" is already visible.
+            self.assertEqual(draw.call_args.kwargs, {"mood": "warm", "voice": 0})
+            self.frame(.31)
+            self.assertIn(draw.call_args.kwargs["voice"], (1, 2))
+            self.click(story.bubble.center, delay=.025)
+            self.assertEqual(story.page, 0)
+            self.assertEqual(draw.call_args.kwargs["voice"], 0)
+            self.key(pg.K_SPACE, delay=.3)
+            self.assertEqual(story.page, 1)
+            self.assertEqual(draw.call_args.kwargs["mood"], "alert")
+            self.key(pg.K_LEFT)
+            self.assertEqual((story.page, story.visible_characters), (0, len(story.lines[0])))
+            self.assertEqual(draw.call_args.kwargs, {"mood": "warm", "voice": 0})
+
+    def test_story_speaking_changes_pixels_and_reduced_motion_retains_the_expression(self):
+        poses = [island_story.shark_pose(1, 0, False, True, True, mood="alert", voice=voice)
+                 for voice in (0, 1, 2)]
+        self.assertEqual(len({pg.image.tobytes(pose, "RGBA") for pose in poses}), 3)
+        self.assertTrue(all(pose.get_bounding_rect() == poses[0].get_bounding_rect() for pose in poses))
+        self.app.settings["reduced_motion"] = self.g.c.reduced_motion = True
+        for stop in (0, 7, 15, 46):
+            with self.subTest(stop=stop):
+                self.g.begin(stop)
+                self.g.tell()
+                self.frame(.55)
+                before = self.pixels(self.g.c.screen.get_rect())
+                self.frame(1.37)
+                self.assertEqual(before, self.pixels(self.g.c.screen.get_rect()))
+                self.assertEqual(self.g.story.voice(self.g.story.visible_characters), 0)
 
     def test_previous_line_reverses_the_guide_at_the_current_step(self):
         g = self.g

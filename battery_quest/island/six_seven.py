@@ -32,7 +32,7 @@ def mitten(s, x, y, direction):
 
 
 @cache
-def frame(pose, right, blink, talking):
+def frame(pose, right, blink, talking, mood=None, voice=0):
     s = pg.Surface((81, 70), pg.SRCALPHA)
     oval = lambda color, *r: pg.draw.ellipse(s, color, r)
     # Each mitten can move independently. Rest both at mid-height between waves.
@@ -69,21 +69,25 @@ def frame(pose, right, blink, talking):
         oval(ICE, x - 10, 20, 21, 24)
         oval(SNOW, x - 9, 20, 19, 22)
     oval(SNOW, 27 + dx, 30, 27, 12)
+    opening = voice or 3 * int(talking)
+    smiling = (pose == CHEER and not mood) or ((pose == CHEER or mood == "warm") and not opening)
     for d in (-1, 1):
         x = 40 + d * 10 + dx
         s.fill(PEACH, (x - 3 + d * 2, 35, 6, 2))
-        if blink or pose == CHEER:
+        if blink or smiling:
             pg.draw.lines(s, INK, False, [(x - 3, 31), (x, 28), (x + 3, 31)], 2)
         else:
             s.fill(INK, (x - 2, 25, 6, 9))
             s.fill(SNOW, (x - 1, 26, 3, 3))
             s.fill(BLUE, (x, 32, 3, 1))
+            if mood == "alert":
+                pg.draw.line(s, INK, (x - 4, 24 - d), (x + 4, 24 + d), 2)
     x = 40 + dx
-    oval(INK, x - 7, 31, 15, 11 if talking else 8)
+    oval(INK, x - 7, 31, 15, 8 + opening)
     oval(GOLD, x - 6, 32, 13, 5)
     s.fill(SUN, (x - 4, 33, 6, 2))
-    if talking:
-        s.fill(ROSE, (x - 3, 39, 7, 2))
+    if opening:
+        s.fill(ROSE, (x - 3, 39 if talking else 37 + voice, 7, 2 if talking else 1))
     # Pom-pom, ribbed knit cap, and ear protectors.
     oval(INK, 18, 4, 45, 19)
     oval(RED, 20, 6, 41, 17)
@@ -103,14 +107,15 @@ def frame(pose, right, blink, talking):
 
 
 @cache
-def sprite(pose, height, right=True, blink=False, talking=False):
-    return pg.transform.scale_by(frame(pose, right, blink, talking), height / 70)
+def sprite(pose, height, right=True, blink=False, talking=False, mood=None, voice=0):
+    return pg.transform.scale_by(frame(pose, right, blink, talking, mood, voice), height / 70)
 
 
-def hint_pose(t, distance, walking, right, talking, height=155):
+def hint_pose(t, distance, walking, right, talking, height=155, *, mood=None, voice=0):
     phase = distance / 35 if walking else 5 * t
     pose = (IDLE, LEFT, IDLE, RIGHT)[int(phase) % 4]
-    image = sprite(pose, height, right, t % 3.7 > 3.54, talking and int(t * 7) % 2 == 1)
+    speaking = talking and int(t * 7) % 2 == 1
+    image = sprite(pose, height, right, t % 3.7 > 3.54, speaking, mood, voice)
     return image, round(height * (0.07 if walking else 0.02) * abs(sin(phase)))
 
 
@@ -120,15 +125,16 @@ def portrait(c, x, floor, height, t, *, right=True):
     c.screen.blit(image, image.get_rect(midbottom=(x, floor - lift)))
 
 
-def signal(c, x, floor, height, pair, t=0, *, talking=False):
+def signal(c, x, floor, height, pair, t=0, *, talking=False, mood=None, voice=0):
     """The left mitten represents L1, the right L0. Lift both together for 11."""
-    image = sprite(SIGNALS[pair], height, False, t % 3.7 > 3.54, talking and int(t * 7) % 2 == 1)
+    speaking = talking and int(t * 7) % 2 == 1
+    image = sprite(SIGNALS[pair], height, False, t % 3.7 > 3.54, speaking, mood, voice)
     pg.draw.ellipse(c.screen, INK, (x - height // 3, floor - 6, 2 * height // 3, 12))
     c.screen.blit(image, image.get_rect(midbottom=(x, floor)))
 
 
-def entrance(c, x, t, distance, walking, right, talking):
-    image, lift = hint_pose(t, distance, walking, right, talking, 322)
+def entrance(c, x, t, distance, walking, right, talking, *, mood=None, voice=0):
+    image, lift = hint_pose(t, distance, walking, right, talking and not mood, 322, mood=mood, voice=voice)
     pg.draw.ellipse(c.screen, INK, (x - 111, 638, 222, 22))
     c.screen.blit(image, image.get_rect(midbottom=(x, 649 - lift)))
 

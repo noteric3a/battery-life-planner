@@ -53,12 +53,34 @@ def _stride(t, distance, walking, talking):
     return (POINT if talking else IDLE), round(2 * sin(4 * t))
 
 
-def entrance(c, x, t, distance, walking, right, talking):
+@cache
+def story_sprite(pose, right, alert, speaking):
+    """Change the brow and jaw without obscuring the eye or the ivory tusk."""
+    if not (alert or speaking):
+        return sprite(pose, 286, right)
+    frame = poses()[pose].copy()
+    brow_x, brow_y, jaw_x, jaw_y = {
+        IDLE: (38, 17, 42, 30),
+        POINT: (36, 19, 39, 30),
+        STEP: (42, 17, 44, 29),
+    }[pose]
+    if alert:
+        pg.draw.lines(frame, "#511629", False,
+                      [(brow_x - 1, brow_y + 1), (brow_x + 2, brow_y - 1), (brow_x + 5, brow_y)])
+    if speaking:
+        frame.fill("#581931", (jaw_x, jaw_y, 3, 2))
+        frame.fill("#fa926f", (jaw_x + 1, jaw_y + 1, 2, 1))
+    width = round(286 * frame.get_width() / frame.get_height())
+    image = pg.transform.scale(frame, (width, 286))
+    return image if right else pg.transform.flip(image, True, False)
+
+
+def entrance(c, x, t, distance, walking, right, talking, *, mood=None, voice=0):
     """Walk into the clearing and raise the trunk beside the story bubble."""
     if c.reduced_motion:
         t, walking = 0, False
-    pose, lift = _stride(t, distance, walking, talking)
-    image = sprite(pose, 286, right)
+    pose, lift = _stride(t, distance, walking, talking and mood != "alert")
+    image = story_sprite(pose, right, mood == "alert", voice == 2)
     # Anchor the body, leaving extra space for the extended trunk on either side.
     sign = 1 if right else -1
     body = x - sign * 66
