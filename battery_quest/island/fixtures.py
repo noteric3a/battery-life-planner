@@ -201,7 +201,7 @@ def watch_icon(n, pin, bit):
 
 
 @cache
-def voter(pin, yes):
+def voter(pin, yes, *, tip=None):
     """Each bird raises its wing for its own vote, including a lone C."""
     s = pg.Surface((18, 16), pg.SRCALPHA)
     ink, trim = {"A": (TAN, GOLD), "B": (BLUE, CYAN), "C": (LEAF, "#86f493")}[pin]
@@ -224,10 +224,11 @@ def voter(pin, yes):
     s.fill(INK, (7, 8 - lift, 4, 2))
     s.fill(GOLD, (7, 8 - lift, 4, 1))
     s.fill(trim, (2, 10 - lift, 3, 3))
-    tip = 2 if yes else 13
+    if tip is None:
+        tip = 2 if yes else 13
     pg.draw.line(s, INK, (13, 10), (16, tip), 4)
     pg.draw.line(s, trim, (13, 10), (16, tip), 2)
-    if yes:
+    if tip == 2:
         s.fill(WHITE, (15, 1, 2, 2))
     return s
 

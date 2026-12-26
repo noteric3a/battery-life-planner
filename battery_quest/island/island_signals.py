@@ -660,12 +660,17 @@ def gate_rows(c, demo):
 def vote_demo(c, demo, phase, age):
     """Let the player try each majority without disclosing a four-gate solution."""
     count = sum(demo.bits.values())
-    voters = [pin for pin in "ABC" if demo.bits[pin]]
     for j, pin in enumerate("ABC"):
         y = 357 + 52 * j
         bit = demo.bits[pin]
         lesson_trace(c, phase, bit, 0, .3, (709, y), (740, y))
-        bird = pg.transform.scale_by(voter(pin, bit), 3)
+        pad = pg.Rect(740, y - 25, 110, 50)
+        c.targets.append((pad, partial(demo.toggle, pin)))
+        if pad.collidepoint(c.pointer):
+            c.box(pad, SEA, MINT)
+        swing = c.menu.motion(c, (demo, "wing", pin), bit, .26)
+        lift = swing.value(c.animation_time)
+        bird = pg.transform.scale_by(voter(pin, lift >= .5, tip=13 - round(11 * lift)), 3)
         c.screen.blit(bird, bird.get_rect(center=(769, y)))
         center(c, "YES" if bit else "NO", (824, y), 15, TRACE[bit], True)
         lesson_trace(c, phase, bit, .33, .55, (850, y), (873, y))
@@ -677,8 +682,6 @@ def vote_demo(c, demo, phase, age):
     lesson_trace(c, phase, on, .56, .95, (989, 409), (1032, 409))
     signal_lamp(c, demo, 1059, 409, on, phase >= .95, frame=capture_frame(age) if on else 0)
     center(c, f"L = {on}", (1059, 454), 17, TRACE[on])
-    votes = " + ".join(voters) if voters else "None"
-    center(c, f"Wings up    ·    {votes}", (848, 517), 17, WHITE)
 
 
 def gate_demo(c, demo, phase, age=None):

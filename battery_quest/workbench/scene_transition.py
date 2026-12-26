@@ -318,8 +318,11 @@ class SceneTransition:
                 old, previous = self.pages[key]
                 if old == index or previous != box:
                     continue
-                cargo_controls = (key == "lesson" and app.campaign.example.counting is not None
-                                  and (old[0] != index[0] or not app.campaign.example.counting_active))
+                demo = app.campaign.example if key == "lesson" else None
+                live_controls = demo and (
+                    demo.vote is not None or
+                    (demo.counting is not None and (old[0] != index[0] or not demo.counting_active))
+                )
                 if key == "battery":
                     old, before = old
                     index, after = index
@@ -332,7 +335,7 @@ class SceneTransition:
                     # Reveal a new sentence on clean paper, never through the previous line.
                     self.outgoing.fill(app.campaign.story.paper)
                     self.direction *= -1
-                elif (cargo_controls or scene == ("presets",) or key in TINTED_PAGES
+                elif (live_controls or scene == ("presets",) or key in TINTED_PAGES
                       or key is getattr(app.campaign, "star_book", None)):
                     # Keep the current targets and readings visible during the turn.
                     self.outgoing.fill("#102a40")

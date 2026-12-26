@@ -6,9 +6,8 @@ from math import pi, sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.island import island_elephant as elephant
 from battery_quest.island.fixtures import capture_frame
-from battery_quest.island.guide_reaction import thought
+from battery_quest.island.guide_reaction import elephant_pose
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 
@@ -161,44 +160,9 @@ def cargo_guide(c, demo, *, large=False):
         caption, mark = "Set your bits", None
     else:
         caption, mark = ("Start with 00", "A single crate", "A pair of crates", "A pair and one")[demo.page], None
-    _guide_pose(c, demo, phase, caption, mark, large, point=demo.page == 2)
+    elephant_pose(c, demo, phase, caption, mark, large, point=demo.page == 2)
     if not large:
         bit_key(c)
-
-
-def _guide_pose(c, demo, phase, caption, mark, large, *, point=False):
-    """Use the same gestures and reserved space throughout the crate lesson."""
-    x, floor, height = (559, 776, 54) if large else (313, 369, 138)
-    motion = c.menu.motion(c, (demo, "elephant"), phase)
-    age = c.animation_time - motion.start
-    active = motion.origin != motion.target and not c.reduced_motion
-    solved = mark == "bulb"
-    lift = 0
-    if mark == "?":
-        speaking = active and age < .87 and int(age * 8) % 2 == 0
-        pose = elephant.story_sprite(elephant.POINT, True, True, speaking)
-        image = pg.transform.scale(pose, (round(pose.get_width() * height / pose.get_height()), height))
-    elif solved and active and age < .56:
-        lift = round(height * .14 * sin(pi * age / .56))
-        image = elephant.sprite(elephant.LEAP, height)
-    else:
-        pose = elephant.POINT if solved or point else elephant.IDLE
-        image = elephant.sprite(pose, height)
-        if not c.reduced_motion:
-            lift = round(2 * sin(4 * age))
-    width = image.get_width() * 2 // 3
-    pg.draw.ellipse(c.screen, "#071c32", (x - width // 2, floor - 4, width, 9))
-    c.screen.blit(image, image.get_rect(midbottom=(x, floor - lift)))
-    if large:
-        badge = pg.Rect(640, 720, 227, 50)
-        c.box(badge, SEA, MINT if solved else EDGE)
-        center(c, caption, badge.center, 20, MINT if solved else WHITE)
-    if mark:
-        icon = thought(mark)
-        if large:
-            icon = pg.transform.scale(icon, (34, 34))
-        at = (615, 735) if large else (470, 241)
-        c.screen.blit(icon, icon.get_rect(center=at))
 
 
 def adder_guide(c, demo, *, large=False):
@@ -213,7 +177,7 @@ def adder_guide(c, demo, *, large=False):
         goal = demo.exercises[demo.step][0].count("1")
         caption = f"Goal  ·  {crate_count(goal)}"
         mark = "?" if abs(count - goal) > 1 or count == 2 else None
-    _guide_pose(c, demo, 3 * demo.step + count, caption, mark, large, point=bool(count))
+    elephant_pose(c, demo, 3 * demo.step + count, caption, mark, large, point=bool(count))
     if large:
         return
     center(c, "When does each light turn on?", (334, 411), 20, WHITE)
