@@ -521,6 +521,13 @@ class Experiment:
         fixed = "red" if step == "black" else "black"
         return f"{reason} Keep {fixed}. Choose Move {step}."
 
+    def scaling_trace(self, reading):
+        """Only compare time windows once the scope is on the requested signal."""
+        return bool(self.task.scale and self.mode == "Scope" and self.powered and not self.logged
+                    and not self.moving and reading and not reading.error and reading.amplitude
+                    and reading.frequency and self.matches(self.task.pair)
+                    and (not self.task.hz or self.task.hz == reading.frequency))
+
     def timebase_note(self, reading):
         """Relate the current waveform to the horizontal time scale."""
         period_ms = 1000 / reading.frequency
@@ -690,6 +697,8 @@ class Experiment:
                 steps.append("Turn power on.")
             steps.append(f"I put red on {a}, black on {b}. Black is my reference.")
             self.message = " ".join(steps)
+        elif task.scale:
+            self.message = self.scale_hint(a, b)
         else:
             steps = []
             if self.frozen:
@@ -699,10 +708,22 @@ class Experiment:
             if not self.powered:
                 steps.append("Turn power on.")
             steps.append(f"Red on {a}, black on {b}.")
-            if task.hz:
-                steps.append(f"Generator {task.hz:,} Hz.")
-            if task.scale:
-                steps.append(f"Use {task.scale:g} ms/div.")
             if task.freeze:
                 steps.append("Press Freeze.")
             self.message = " ".join(steps)
+
+    def scale_hint(self, red, black):
+        """Coach the first missing step, leaving the time setting to the student."""
+        if self.mode != "Scope":
+            return "Choose Scope. It shows how the voltage changes over time."
+        if not self.powered:
+            return "Turn the supply on so the scope can see the wave."
+        thaw = "Press Resume first. " if self.frozen else ""
+        if not self.black or not self.matches(self.task.pair):
+            return thaw + f"Check the signal first. I use red on {red} and black on {black} or a connected strip."
+        if self.task.hz and self.frequency != self.task.hz:
+            return thaw + f"Set the generator to {self.task.hz:,} Hz. That changes the wave itself."
+        if self.scale == self.task.scale:
+            return "The wave fits. Press Freeze to hold it, then log your reading."
+        return (f"ms/div means milliseconds per square. Ten squares at {self.scale:g} ms "
+                f"give me {10 * self.scale:g} ms.")

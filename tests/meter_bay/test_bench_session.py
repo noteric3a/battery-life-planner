@@ -260,7 +260,9 @@ class ExperimentTests(unittest.TestCase):
         self.assertIn("2,000", s.message)
         s.hint()
         self.assertIn("Resume", s.message)
-        self.assertIn("0.1 ms/div", s.message)
+        # Fix the generator first. Choosing the correct time base is the student's task.
+        self.assertIn("generator", s.message)
+        self.assertNotIn("ms/div", s.message)
         self.assertIn("2,000 Hz", s.message)
         self.assertEqual(s.hints, 1)
 
