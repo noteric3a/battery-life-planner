@@ -370,11 +370,13 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 | Clock tower | Set **T0 [A]** and **T1 [B]**, then press **Tick [T]**. A 0 keeps a bit and a 1 flips it. Both T flip-flops read the old bits on the same rising edge. Move one mark per Tick for a full lap in either direction. Changing a setting starts a fresh lap from the current number. |
 | Firefly grove | Press **J** or **K** to change a switch. Guess what the firefly will do, then press **Tick [T]**. The gold frame marks the next test. Try all four pairs with the light starting off and again with it on. Each pair reveals its rule after both tests. |
 
+**Replay a swap.** After a Tick in **Swap on Tick**, press **V**. Choose **From Q1 [A]** or **From Q0 [B]** to follow one wire. **C** shows both. The wires cross without joining. Step with **Left** and **Right** to see the old bits, the instant both chips read their inputs, and the pair they saved. **Esc** or **V** returns to your next guess without ticking again.
+
 Pip offers three clues with **H**. **Space** reveals the full line. **R** restarts one station. **Esc** returns to the yard, then to the same Signal Deck exercise. Each station earns one badge in `fpga-workshop.json`. Badges survive a restart and are separate from campaign stars. Unfinished practice stays available for this session.
 
 **Follow the light.** Find **+** and **−** on the lamp’s pins. The marks stay put even if you wire the lamp backwards. Hover over the lamp to see the path below the board. When it lights, current enters at **+** (anode) and leaves at **−** (cathode).
 
-**Why is it dark?** On a logic board, **0** means a real low signal. **?** means the lamp can’t read a signal yet. Hover over it for a clue, or open **Guide [F2] → Tasks [F4]** for a closer look. **1** means the lamp is lit. If you see **!**, check for a short or a missing resistor.
+**Why is it dark?** On a campaign logic lamp, **0** means a real low signal. **?** means the lamp can’t read a signal yet. Hover over it for a clue, or open **Guide [F2] → Tasks [F4]** for a closer look. **1** means the lamp is lit. If you see **!**, check for a short or a missing resistor.
 
 **Move the resistor.** Select a lamp in **Mini datasheet**. Press **R** to put the resistor on the other side of the lamp. Watch the current reading, then press **Space** to open the switch. What changed?
 

@@ -34,6 +34,8 @@ def _arm(image, side, dy, mood, frame, pointing):
         wrist = (x + (20 + sway) * side, y - (15 if mood == "cheer" else 11))
     elif mood == "think" and side == -1:
         elbow, wrist = (x - 20, y + 5), (x - 14, y + 1)
+    elif mood == "snap":
+        elbow, wrist = (x + 19 * side, y + 7), (x + 8 * side, y + 12)
     elif mood == "draft":
         elbow, wrist = (x + 20 * side, y + 4), (x + 17 * side, y + (4 if side > 0 else 8))
     elif mood == "oops":
@@ -124,6 +126,14 @@ def _expression(image, dy, mood, frame, point):
         image.fill(MINT, (26, y + 7, 4, 1))
         if mood == "inspect":
             pg.draw.rect(image, GOLD, (29, y - 4, 10, 9), 1, border_radius=2)
+    elif mood == "snap":
+        # Pip takes one picture of both inputs on the clock edge.
+        image.fill(GOLD, (19, y - 4, 19, 2))
+        if frame in (1, 2):
+            image.fill(GLASS, (19, y - 2, 18, 6))
+            image.fill(MINT, (20, y, 6, 2))
+            image.fill(MINT, (30, y, 6, 2))
+        image.fill(SHINE, (25, y + 6, 6, 2))
     elif mood == "cheer":
         image.fill(MINT, (24, y + 4, 8, 2))
         image.fill(SHINE, (25, y + 4, 6, 1))
@@ -160,7 +170,20 @@ def _sprite(mood, frame, point):
     lamp = PEACH if mood == "oops" else GOLD if mood == "cheer" or frame in (4, 5, 6) else MINT
     _chassis(image, dy, lamp)
     _expression(image, dy, mood, frame, point)
-    if mood == "draft":
+    if mood == "snap":
+        # A small instant camera, with the shutter closing once on entry.
+        image.fill(INK, (19, 36 + dy, 18, 12))
+        image.fill(GOLD, (20, 37 + dy, 16, 10))
+        image.fill(INK, (24, 38 + dy, 8, 8))
+        image.fill(TEAL, (25, 39 + dy, 6, 6))
+        image.fill(SHINE, (26, 40 + dy, 2, 2))
+        for x in (17, 34):
+            image.fill(INK, (x, 39 + dy, 5, 6))
+            image.fill(MINT, (x + 1, 40 + dy, 3, 4))
+        if frame in (1, 2):
+            image.fill(SHINE, (35, 34 + dy, 9, 3))
+            image.fill(SHINE, (38, 31 + dy, 3, 9))
+    elif mood == "draft":
         image.fill(INK, (42, 29 + dy, 10, 9))
         image.fill(GOLD, (43, 30 + dy, 8, 7))
         image.fill(BRASS, (45, 31 + dy, 4, 4))
@@ -181,6 +204,8 @@ def _sprite(mood, frame, point):
 def draw_guide(c, pos, mood, age, point=None):
     """Draw a 110×104 guide centered at pos, optionally pointing left or right."""
     frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
+    if mood == "snap" and age >= .5 and not c.reduced_motion:
+        frame = 4
     guide = _sprite(mood, frame, point)
     c.screen.blit(guide, guide.get_rect(center=pos))
 
@@ -206,7 +231,7 @@ def retry_pose(c, pos, mood, age, *, small=False):
     c.screen.blit(guide, guide.get_rect(center=pos))
 
 
-def speech(c, title, line, age, revealed, reveal):
+def speech(c, title, line, age, revealed, reveal, *, size=21):
     """Keep Pip's text still while the letters arrive on both FPGA screens."""
     bubble = pg.Rect(227, 596, 732, 139)
     c.box(bubble, "#fff6dc", SUN)
@@ -214,7 +239,7 @@ def speech(c, title, line, age, revealed, reveal):
     c.text("PIP", 251, 614, 16, SEA, True)
     c.text(title, 332, 610, 18, SEA)
     visible = len(line) if revealed or c.reduced_motion else 6 + int(age * 70)
-    wrap(c, line, (251, 647, 680, 78), 21, INK, characters=visible)
+    wrap(c, line, (251, 647, 680, 78), size, INK, characters=visible)
     if visible < len(line):
         c.text("Space or tap to reveal", 716, 610, 17, SEA)
         c.targets.append((bubble, reveal))

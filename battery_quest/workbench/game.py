@@ -1572,6 +1572,12 @@ class Workbench:
         if left_press:
             self.dismiss_up = False
             dialog = self.active_dialog()
+            # An old station control has no owner between pages. Discard
+            # its press before it can clear the previous double-click guard.
+            if (isinstance(dialog, tuple) and dialog[0] == "FPGA practice" and dialog[1] not in (None, "yard")
+                    and not self.campaign.deck.workshop.shown):
+                self.dismiss_up = True
+                return
             from_map = dialog is None and self.view == "island" and self.campaign.mode == "map"
             if self.dismiss_press:
                 pos, since, exposed, *applied_circuit = self.dismiss_press
