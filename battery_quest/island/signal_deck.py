@@ -75,6 +75,8 @@ class SignalDeck:
         self.since = self.signal_at = self.tick_at = None
         self.loaded_at = None
         self.changed_rows = 0
+        self.retry_rows = set()
+        self.retry_at = None
         self.revealed = False
 
     @property
@@ -127,6 +129,8 @@ class SignalDeck:
             self.signal_at = now
         elif name == "edit":
             board.edit(index)
+            if index == board.inputs and index in self.retry_rows:
+                self.retry_at = now
         elif name == "load" and board.dirty:
             self.changed_rows = board.active ^ board.draft
             self.signal_at = self.loaded_at = now
@@ -136,7 +140,11 @@ class SignalDeck:
                 self.sample_at = now
                 self.comparison_revealed = False
         elif name == "check" and not board.dirty:
-            board.check(self.target)
+            if board.check(self.target):
+                self.retry_rows.discard(board.inputs)
+            else:
+                self.retry_rows.add(board.inputs)
+                self.retry_at = now
         elif name == "tick":
             self.tick_at = now
             if self.trial is None:
@@ -232,7 +240,16 @@ class SignalDeck:
                 "0 means off. 1 means on. The two switches pick one of four rows.",
                 "Each row has a lamp setting. Can you find two ways to light Now?",
             )
+        row = b.inputs
+        retry = row in self.retry_rows
         if b.dirty:
+            if retry and (b.active ^ b.draft) & (1 << row):
+                draft = b.draft >> row & 1
+                return "draft", "load", (
+                    f"Draft says {draft} for this row. Now still reads {b.live}. Load to try the change.",
+                    "The Chip column still controls Now. Compare it with the Draft column on this row.",
+                    "Load copies the draft to the chip. Saved still waits for Tick.",
+                )
             return "think", "load", (
                 "Your draft changed. The chip still uses its old rule. Press Load to try your edits.",
                 "Follow the highlighted row from Draft to Chip. Which number is driving Now?",
@@ -250,14 +267,20 @@ class SignalDeck:
                 "Find the switch pair that lights Now. Which lamp will remember it?",
                 "Take a snapshot when Now is lit. Changing the weather won't change the snapshot.",
             )
-        row = b.inputs
         if row in b.tested and row not in b.matched(self.target):
-            return "oops", row, (
-                "This row missed the goal. Read the two switch positions again. Should Now be lit?",
+            a, switch_b = divmod(row, 2)
+            return "inspect", row, (
+                f"That row missed. A is {a} and B is {switch_b}. Now reads {b.live}. Does that fit the goal?",
                 ("", "Count the switches that are on. Does this pair meet the two-key rule?",
                  "Count the switches that are on. Does a pair count as a solo?",
                  "Read A as ready and B as a storm. Is the sky clear?")[self.stage],
                 "Try a change in the Draft column. Load it, then check this row again.",
+            )
+        if retry and row not in b.tested:
+            return "loaded", "check", (
+                f"Your rule is loaded. Now reads {b.live} on this row. Check it against the goal.",
+                "Read A and B again. Compare the Chip column with the light you see.",
+                "Check reads Now. Use Tick only when you want Saved to copy it.",
             )
         if self.action is None:
             return "hello", "edit", (
@@ -312,14 +335,23 @@ class SignalDeck:
     def coach(self, game, actions, mood, hints, focus):
         c = game.c
         age = game.time - self.since
+        retry_age = None if self.retry_at is None else game.time - self.retry_at
         if self.sample_at is not None:
             deck_guide.compare(c, self.last_capture, self.board, game.time - self.sample_at,
                                self.comparison_revealed, partial(self.reveal, True))
         elif isinstance(focus, int):
-            deck_guide.hover(c, deck_board.EDITS[focus].centery, age)
+            deck_guide.retry_pose(c, (329, deck_board.EDITS[focus].centery), mood,
+                                  retry_age if self.action == "check" else None, small=True)
             c.box((88, 625, 118, 82), SEA, EDGE)
             center(c, f"Row {focus + 1}", (147, 648), 19, SUN)
             center(c, f"A {focus // 2}   B {focus % 2}", (147, 681), 20, WHITE)
+        elif mood in ("draft", "loaded"):
+            pose_age = None
+            if mood == "draft" and self.action == "edit":
+                pose_age = retry_age
+            elif mood == "loaded" and self.loaded_at is not None and self.changed_rows & (1 << self.board.inputs):
+                pose_age = game.time - self.loaded_at
+            deck_guide.retry_pose(c, (147, 664), mood, pose_age)
         else:
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
         if self.sample_at is None:
