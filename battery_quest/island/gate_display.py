@@ -155,11 +155,12 @@ def moving_bit(screen, path, bit, phase, *, inset=0, stop=0, size=3):
         screen.fill(ink, (x - r, y - r, 2 * r + 1, 2 * r + 1))
 
 
-def bit_badge(face, point, value, output):
+def bit_badge(face, point, value, output, *, compact=False):
     """Repeat each bit in text so the signal remains readable without color or motion."""
     x, y = point
     color = TRACE[value]
-    box = pg.Rect(x - 6, y - 7, 13, 15)
+    half_height = 6 if compact else 7
+    box = pg.Rect(x - 6, y - half_height, 13, 2 * half_height + 1)
     face.fill(DARK, box)
     pg.draw.rect(face, color, box, 0 if output and value is not None else 1)
     ink = DARK if output and value is not None else color
@@ -281,32 +282,37 @@ def draw_controller(g, module, rect, contacts):
                 moving_bit(face, path, value, t, inset=0 if output else 10, stop=10 if output else 0, size=4)
 
 
+def inverter_rows(height, above):
+    """Separate role legends from the live path even on a legacy 28px case."""
+    slots, trace = height // 4, height // 3 - 1
+    return (slots, height - 1 - trace) if above else (height - 1 - slots, trace)
+
+
 @lru_cache(maxsize=128)
-def inverter_case(width, above, xs, values, supply):
+def inverter_case(width, above, xs, values, supply, height=42):
     """Print the four roles next to the real legs on either bank, including edge placements."""
-    face = pg.Surface((width, 42))
+    face = pg.Surface((width, height))
     enabled = all(supply)
     face.fill(DARK)
     rim = ENABLED if enabled else "#586981"
-    pg.draw.rect(face, rim, (1, 1, width - 2, 40), 2, border_radius=3)
-    face.fill("#0d463d" if enabled else "#18293e", (3, 3, width - 6, 36))
+    pg.draw.rect(face, rim, (1, 1, width - 2, height - 2), 2, border_radius=3)
+    face.fill("#0d463d" if enabled else "#18293e", (3, 3, width - 6, height - 6))
     # At the far right EN wraps to the leftmost hole. Keep the legends upright.
     shift = 10 if xs[-1] < 12 else -10 if xs[-1] > width - 12 else 0
-    y = 10 if above else 31
+    y, row = inverter_rows(height, above)
     for x, name, color in zip(xs, ("IN", "OUT", "P+", "EN"),
                               (SHINE, SHINE, "#ffae94", "#8cdeff"), strict=True):
         px = x + shift
-        face.fill(color, (x - 2, 0 if above else 39, 5, 3))
+        face.fill(color, (x - 2, 0 if above else height - 3, 5, 3))
         lettering(face, name, (px, y), color, 22 if name == "OUT" else 16)
-    row = 27 if above else 14
     mid = width // 2
-    plate = pg.Rect(mid - 17, row - 9, 35, 19)
+    plate = pg.Rect(mid - 17, row - 6, 35, 13)
     pg.draw.rect(face, rim, plate, 0 if enabled else 1, border_radius=3)
     if enabled:
-        face.fill("#edfff1", (mid - 14, row - 9, 29, 2))
+        face.fill("#edfff1", (mid - 14, row - 6, 29, 1))
     lettering(face, "NOT", (mid, row), DARK if enabled else SHINE, 27)
     for x, bit, output in ((14, values[0], False), (width - 15, values[1], True)):
-        bit_badge(face, (x, row), bit, output)
+        bit_badge(face, (x, row), bit, output, compact=True)
         left = mid + 19 if output else 22
         right = left + mid - 40
         color = TRACE[bit] if enabled and bit is not None else "#526579"
@@ -315,16 +321,16 @@ def inverter_case(width, above, xs, values, supply):
     return face
 
 
-def inverter_frame(width, above, xs, values, supply, phase):
+def inverter_frame(width, above, xs, values, supply, phase, *, height=42):
     """Follow one bit through NOT. Keep the same simple face while the player inspects it."""
-    image = inverter_case(width, above, xs, values, supply)
+    image = inverter_case(width, above, xs, values, supply, height)
     if phase is None or not 0 <= phase <= 1 or not all(supply) or None in values:
         return image
     image = image.copy()
     mid = width // 2
-    row = 27 if above else 14
+    _, row = inverter_rows(height, above)
     if .45 <= phase <= .55:
-        pg.draw.rect(image, "#f5fff0", (mid - 18, row - 10, 37, 21), 2, border_radius=3)
+        pg.draw.rect(image, "#f5fff0", (mid - 17, row - 6, 35, 13), 1, border_radius=3)
     else:
         output = phase > .55
         x = mid + 21 if output else 24
@@ -354,53 +360,62 @@ def memory_frame(size, above, xs, values, phase):
     return face
 
 
+def gate_panel(size, above):
+    """Reserve the space between the contact legends and the far rim."""
+    width, height = size
+    near = 14 if height < 34 else 18
+    return pg.Rect(3, near if above else 3, width - 6, height - near - 3)
+
+
 @lru_cache(maxsize=512)
-def diagram(label, width, above, xs, values, supply, inspect):
+def diagram(label, size, above, xs, values, supply, inspect):
     """Route the traces from the real pin columns. The bottom bank reads upright."""
-    face = pg.Surface((width, 42))
+    width, height = size
+    face = pg.Surface(size)
     tint = CHIP_COLORS[label]
     face.fill(DARK)
-    face.fill("#516781", (2, 2, width - 4, 38))
-    face.fill("#10233b", (3, 4, width - 6, 34))
-    near = 0 if above else 41
+    face.fill("#516781", (2, 2, width - 4, height - 4))
+    face.fill("#10233b", (3, 4, width - 6, height - 8))
+    near = 0 if above else height - 1
+    badge_row = 7 if height < 34 else 10
+    panel = gate_panel(size, True)
+    row = panel.centery
+    scale = 1 if height < 34 else 2
 
     def local(x, y):
-        return x, y if above else 41 - y
+        return x, y if above else height - 1 - y
 
-    face.fill(tint, (5, 39 if above else 1, width - 10, 2))
+    face.fill(tint, (5, height - 3 if above else 1, width - 10, 2))
     count = len(values)
     for j, wired in enumerate(supply):
         x = xs[count + j]
         color = ("#ff9787", "#66acff")[j] if wired else "#9c6c60"
-        pg.draw.line(face, color, (x, near), local(x, 4), 5)
+        pg.draw.line(face, color, (x, near), local(x, badge_row - 5), 5)
         if not wired:
-            face.fill("#ffb07d", (x - 1, local(x, 3)[1], 3, 2))
-    if count == 3:
-        gate_x, name_x = 65, 34
-        paths = (
-            (local(xs[0], 10), local(xs[0], 30), local(gate_x, 30)),
-            (local(xs[1], 10), local(xs[1], 22), local(gate_x, 22)),
-        )
-    else:
-        gate_x = (xs[0] + xs[1] - 30) // 2
-        name_x = (xs[0] + xs[1]) // 2
-        paths = ((local(xs[0], 10), local(xs[0], 26), local(gate_x, 26)),)
-    out = xs[count - 1]
-    paths += ((local(gate_x + 29, 26), local(out, 26), local(out, 10)),)
+            face.fill("#ffb07d", (x - 1, local(x, badge_row - 6)[1], 3, 2))
+    name_x = (xs[0] + xs[1]) // 2
+    gate_x = (xs[1] + xs[2]) // 2
+    shape = pg.transform.scale_by(symbol(label), scale)
+    gate = shape.get_rect(center=local(gate_x, row))
+    paths = tuple(
+        (local(x, badge_row), local(x, lane), local(gate.left, lane))
+        for x, lane in zip(xs[:2], (row + 2 * scale, row - 2 * scale), strict=True)
+    )
+    out = xs[2]
+    paths += ((local(gate.right - 1, row), local(out, row), local(out, badge_row)),)
     for j, (path, value) in enumerate(zip(paths, values, strict=True)):
         color = TRACE[value]
-        pg.draw.line(face, color, (xs[j], near), local(xs[j], 10), 3)
+        pg.draw.line(face, color, (xs[j], near), local(xs[j], badge_row), 3)
         if not inspect:
             pg.draw.lines(face, color if value is not None else "#4d5d77", False, path, 2)
-        bit_badge(face, local(xs[j], 10), value, j == count - 1)
-    lettering(face, label, local(name_x, 11), SHINE, 31)
-    if inspect and label != "DFF":
+        bit_badge(face, local(xs[j], badge_row), value, j == count - 1, compact=height < 34)
+    lettering(face, label, local(name_x, badge_row), SHINE, 31)
+    if inspect:
         shape = symbol(label)
-        face.blit(shape, shape.get_rect(center=local(84 if count == 3 else 13, 10)))
-    elif not inspect:
-        shape = pg.transform.scale_by(symbol(label), 2)
-        face.blit(shape, shape.get_rect(center=local(gate_x + 15, 26)))
-    return face, paths, local(gate_x + 15, 26)
+        face.blit(shape, shape.get_rect(center=local(gate_x, badge_row)))
+    else:
+        face.blit(shape, gate)
+    return face, paths, gate
 
 
 def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False):
@@ -408,23 +423,22 @@ def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False):
     above = contacts[0][1] < rect.top
     xs = tuple(x - rect.x for x, _ in contacts)
     if module.enable:
-        image = inverter_frame(rect.w, above, xs, values, supply, phase)
-        return pg.transform.scale(image, rect.size)
+        return inverter_frame(rect.w, above, xs, values, supply, phase, height=rect.h)
     if module.label == "D flip-flop":
         return memory_frame(rect.size, above, xs, values, phase)
-    image, paths, junction = diagram(chip_label(module), rect.w, above, xs, values, supply, inspect)
+    image, paths, gate = diagram(chip_label(module), rect.size, above, xs, values, supply, inspect)
     if inspect:
         image = image.copy()
         # Open just the lower half of the case. Keep all live pin badges in place.
-        network = pg.Surface((rect.w - 6, 20))
+        panel = gate_panel(rect.size, above)
+        network = pg.Surface(panel.size)
         network.fill("#10233b")
         switches(network, module, values, phase, all(supply), out=xs[len(values) - 1] - 3, above=above)
-        image.blit(network, (3, 18 if above else 4))
+        image.blit(network, panel)
     elif phase is not None and 0 <= phase <= 1:
         image = image.copy()
         if .43 <= phase <= .58 and values[-1] is not None:
-            x, y = junction
-            pg.draw.rect(image, TRACE[values[-1]], (x - 16, y - 12, 33, 24), 1, border_radius=4)
+            pg.draw.rect(image, TRACE[values[-1]], gate.inflate(3, 2), 1, border_radius=3)
         for i, (path, bit) in enumerate(zip(paths, values, strict=True)):
             output = i == len(values) - 1
             t = (phase - .56) / .44 if output else phase / .46
@@ -432,22 +446,26 @@ def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False):
                 continue
             # Stop at the rim of the number plate. Never draw over its digit.
             moving_bit(image, path, bit, t, inset=0 if output else 9, stop=9 if output else 0)
-    return image if image.get_size() == rect.size else pg.transform.scale(image, rect.size)
+    return image
 
 
 def switches(screen, module, values, phase, enabled, *, out=None, above=True, console=None):
     """Draw the same switch paths and pulses on the chip and in the magnified key."""
     tiny = out is not None
+    height = screen.get_height()
+    center_y = height // 2
+    separation = min(6, (height - 3) // 2)
 
     def line(on):
         return HIGH if on else "#50728d"
 
     def pt(x, y):
         if tiny:
-            return 6 + round((x - 973) * (out - 6) / 256), 10 + round((y - 179) / 4)
+            py = min(height - 2, max(1, center_y + round((y - 179) * separation / 22)))
+            return 6 + round((x - 973) * (out - 6) / 256), py
         return x, y
 
-    width, radius = (2, 2) if tiny else (3, 4)
+    width, radius = (2, 1 if height < 16 else 2) if tiny else (3, 4)
     rows = SWITCHES[module.op]
     pulses = []
     # Show how far supply can travel. The trainer requires every input
@@ -510,17 +528,17 @@ def switches(screen, module, values, phase, enabled, *, out=None, above=True, co
                 pulses.append(pt(*along(path, lengths, travel)[1]))
     pg.draw.line(screen, line(values[-1]), pt(1214, 179), pt(1229, 179), width)
     if tiny:
-        pg.draw.line(screen, TRACE[values[-1]], (out, 10), (out, 0 if above else 19), 2)
-        pg.draw.rect(screen, HIGH if enabled else GAP, (2, 6, 9, 9))
+        pg.draw.line(screen, TRACE[values[-1]], (out, center_y), (out, 0 if above else height - 1), 2)
+        pg.draw.rect(screen, HIGH if enabled else GAP, (2, center_y - 4, 9, 9))
         if enabled:
-            screen.fill(DARK, (4, 10, 5, 1))
-            screen.fill(DARK, (6, 8, 1, 5))
+            screen.fill(DARK, (4, center_y, 5, 1))
+            screen.fill(DARK, (6, center_y - 2, 1, 5))
         else:
-            pg.draw.line(screen, DARK, (4, 8), (8, 12))
-            pg.draw.line(screen, DARK, (4, 12), (8, 8))
+            pg.draw.line(screen, DARK, (4, center_y - 2), (8, center_y + 2))
+            pg.draw.line(screen, DARK, (4, center_y + 2), (8, center_y - 2))
     for head in pulses:
-        pg.draw.circle(screen, DARK if tiny else HIGH, head, 3 if tiny else 5)
-        pg.draw.circle(screen, WHITE, head, 2 if tiny else 3)
+        pg.draw.circle(screen, DARK if tiny else HIGH, head, radius + 1)
+        pg.draw.circle(screen, WHITE, head, min(radius, 3))
 
 
 def input_keys(g, *, clock=False):

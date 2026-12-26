@@ -21,6 +21,7 @@ from battery_quest.island.island_drafts import fit_saved_slots, valid_slots
 from battery_quest.island.island_editor import pin_function, wire_preview
 from battery_quest.island.fixtures import CLOCK_ART, clock_frame
 from battery_quest.island.island_flow import signal_chain
+from battery_quest.island.island_levels import part
 from battery_quest.island.island_parts import ENABLED, SHINE, icon_state, lettering, pixel_part
 from battery_quest.island.island_pinout import trainer_pins
 from battery_quest.island.island_pulse import CLOCK_CAPTURE, along, arc_lengths
@@ -141,6 +142,50 @@ class GateDisplayTests(unittest.TestCase):
         self.hover((32, 37))
         self.assertIsNone(self.g.inspected_gate)
         self.assertEqual(self.frame(case, .19), self.frame(case, .31))
+
+    def test_short_gate_faces_keep_their_print_and_real_leg_inks(self):
+        for name, row, legacy in product(("NOT", *SWITCHES), (0, 9), (False, True)):
+            with self.subTest(name=name, row=row, legacy=legacy):
+                module = part(name, "I O" if name == "NOT" else "A B O", name)
+                slot = (0, 28 if name == "NOT" else 15, row)
+                case = board.part_body(module, slot, compact=legacy)
+                self.assertEqual(case.h, 28 if legacy else 30)
+                contacts = tuple(map(board.point, board.module_holes(module, slot)))
+                xs = [x - case.left for x, _ in contacts]
+                above = row == 0
+                edge = 0 if above else case.h - 1
+                labels = pg.Surface(case.size, pg.SRCALPHA)
+                if name == "NOT":
+                    role_y, label_y = gate_display.inverter_rows(case.h, above)
+                    move = 10 if xs[-1] < 12 else -10 if xs[-1] > case.w - 12 else 0
+                    for x, word, ink in zip(xs, ("IN", "OUT", "P+", "EN"),
+                                            (SHINE, SHINE, "#ffae94", "#8cdeff"), strict=True):
+                        lettering(labels, word, (x + move, role_y), ink, 22 if word == "OUT" else 16)
+                    lettering(labels, name, (case.w // 2, label_y), gate_display.DARK, 27)
+                    values = 1, 0
+                    inks = SHINE, SHINE, "#ffae94", "#8cdeff"
+                    digits = (14, case.w - 15)
+                    bit_y = label_y
+                else:
+                    y = 7 if above else case.h - 8
+                    lettering(labels, name, ((xs[0] + xs[1]) // 2, y), SHINE, 31)
+                    result = int(OPERATIONS[name]((1, 0)))
+                    values = 1, 0, result
+                    inks = HIGH, LOW, gate_display.TRACE[result], "#ff9787", "#66acff"
+                    digits = xs[:3]
+                    bit_y = y
+                for i, (x, bit) in enumerate(zip(digits, values, strict=True)):
+                    ink = gate_display.DARK if i == len(values) - 1 else gate_display.TRACE[bit]
+                    lettering(labels, str(bit), (x, bit_y), ink, 6)
+                mask = pg.mask.from_surface(labels)
+                self.assertGreater(mask.count(), 60)
+                points = [p for p in product(range(case.w), range(case.h)) if mask.get_at(p)]
+                for phase, inspect in product((None, .22, .50, .78), (False, True)):
+                    face = gate_display.gate_frame(module, case, contacts, values, (True, True), phase,
+                                                   inspect=inspect)
+                    self.assertEqual(face.get_size(), case.size)
+                    self.assertTrue(all(face.get_at(p) == labels.get_at(p) for p in points))
+                    self.assertEqual([face.get_at((x, edge)) for x in xs], [pg.Color(ink) for ink in inks])
 
     def test_four_inverter_pins_and_enable_light_are_independent_of_output(self):
         """The green case survives a low output and a missing input, but never a missing feed."""
