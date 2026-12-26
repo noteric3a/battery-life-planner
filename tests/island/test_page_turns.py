@@ -287,7 +287,7 @@ class PageTurnChecks(BoardWindowFixture):
         self.key(pg.K_F5)
         self.use((849, 36), delay=.035)
         self.assertEqual((g.mode, turn.direction), ("sheet", 1))
-        self.assertNotEqual(turn.outgoing.get_alpha(), 64)
+        self.assertEqual(turn.outgoing.get_alpha(), 64)
         self.frame(.33)
         crop = pg.Rect(0, 0, 62, 54)
         crop.center = point

@@ -307,6 +307,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Practice for free.** Open **Lesson** or **Lab drawing** to watch the whole circuit. In **Mini datasheet**, select a part and try its inputs. Practice leaves your board and score alone.
 
+**Try a logic gate.** Tap each switch in **Practice gate** or press **1** and **2**. Watch the bits travel into the symbol and read the output. Try **E** on a NOT gate. A disabled output shows **?** because it has no signal. An enabled gate can send a real **0**. The gold row follows the **Board** or **Example** settings printed above the target table. With known board inputs, press **B** to copy the signals reaching the gate into practice.
+
 **Try three kinds of memory.** Select a **D flip-flop** in **Mini datasheet** and open **Clock lab [C]**. Pick a chip with the arrow keys. Change an input with **1** or **2**, then press **T** for one rising clock edge. Can you match the four lights with each chip? Watch the last five results. **R** resets just the selected chip. **Esc** leaves the lab and returns to the same practice part.
 
 The clock lab uses ideal rising-edge flip-flops and built-in status lights. The lab draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.

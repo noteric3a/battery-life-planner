@@ -517,6 +517,7 @@ class Aurora(unittest.TestCase):
         self.assertEqual((g.live.inputs, g.live.actual, g.live.target), ("1100", "0001", "0000"))
         p.click((845, 36))
         self.assertEqual((g.mode, g.pin_setting), ("sheet", 3))
+        p.app.draw()
         p.meter_key(pg.K_2)
         p.meter_key(pg.K_ESCAPE)
         self.assertEqual((g.live.inputs, g.live.actual), ("1100", "0001"))

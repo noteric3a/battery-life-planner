@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
-from battery_quest.island import aurora_levels, clock_lab, cove_levels, lagoon_levels, lesson_zoom, pier_practice
+from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -1540,12 +1540,20 @@ def pin_diagram(game, top):
     if module.is_controller:
         nano_reference(game, module, values, top, program)
         return
+    if module.op:
+        out = module.pins[-1]
+        gate_practice.draw_gate(game, top, module, bits, values[out])
+        end = draw_pin_functions(c, (467, top), 244, pins)
+        if values[out] is None:
+            c.box((467, end + 4, 244, 52), DEEP)
+            center(c, f"{out}   ?    No signal", (589, end + 30), 17, WHITE)
+        else:
+            pin_voltage(c, end + 4, {out: values[out]})
+        return
     body = pg.Rect(202, top, 158, 116)
     leads = draw_pinout(c, body, pins, levels=values)
     center(c, module.label, (body.centerx, top + (17 if memory else 24)), 15, PRINT, True)
     state = bits if buttons else (live if passive else values[module.pins[-1]],)
-    if module.enable:
-        state = (values[module.pins[-1]], bits[0], game.pin_enabled)
     if memory:
         age = None if c.reduced_motion or game.pin_tick_at is None else game.time - game.pin_tick_at
         y = body.centery
@@ -1555,9 +1563,7 @@ def pin_diagram(game, top):
         c.targets.append((pg.Rect(106, y - 19, 105, 38), change))
     else:
         draw_live_part(c, module, (281, top + 58), state, powered=not buttons or game.pin_enabled)
-    if module.enable:
-        center(c, "Enabled" if game.pin_enabled else "Disabled", (281, top + 94), 15, PRINT)
-    elif passive:
+    if passive:
         center(c, "Current flows" if live else "Open circuit", (281, top + 94), 15, PRINT)
     elif buttons:
         if len(bits) > 2:
@@ -1600,9 +1606,9 @@ def pin_diagram(game, top):
         )
     end = draw_pin_functions(c, (467, top), 244, pins)
     outputs = {p.board: values[p.board] for p in pins if p.kind == "Output"}
-    if (module.enable or buttons) and not game.pin_enabled:
+    if buttons and not game.pin_enabled:
         c.box((467, end + 4, 244, 52), DEEP)
-        name = " / ".join(module.pins) if buttons else "OUT"
+        name = " / ".join(module.pins)
         center(c, f"{name}   ?    No signal", (589, end + 30), 16, WHITE)
     elif outputs:
         pin_voltage(c, end + 4, outputs)
@@ -1620,16 +1626,10 @@ def module_notes(module):
     """Explain the displayed component's pins and behavior in beginner terms."""
     if module.label == "MCU • program":
         return "Power the Nano at 5V and GND. D4 (E) follows the selected program."
-    if module.op:
+    if module.is_controller:
         return {
             "MASK": "D4 (E) copies D2 (I) while D3 (J) is low.",
             "COPY": "Connect 5V and GND to power the Nano. D4 (E) copies D2 (I).",
-            "NOT": "Power P+ from red +. Wire EN to blue −. Green means enabled. OUT flips IN.",
-            "AND": "Connect VCC and GND. A and B must both be high to make Y high.",
-            "OR": "Connect VCC and GND. Either input high makes Y high.",
-            "XOR": "Connect VCC and GND. Y is high when A and B differ.",
-            "NAND": "Connect VCC and GND. Y is low only when both inputs are high.",
-            "NOR": "Connect VCC and GND. Y is high only when both inputs are low.",
         }[module.op]
     if module.ohms:
         return "A resistor limits current. Either end can face the LED."
@@ -1660,7 +1660,7 @@ def draw_datasheet(game):
     c.box((98, 128, 1084, 2), RUBY)
     c.text("1    Parts on the board", 98, 145, 15, RUBY, True)
     c.text("Up / Down    Select a part", 481, 145, 15, PRINT)
-    c.text("3    Target function table", 742, 145, 15, RUBY, True)
+    gate_practice.target_heading(game)
     columns = (108, 274, 401, 520)
     pin_rows = [("Module", "Input labels", "Output labels", "Function"), *map(pin_row, level.modules)]
     height = min(32, 288 // len(pin_rows))
@@ -1692,6 +1692,8 @@ def draw_datasheet(game):
         c.text(fixture_name(game.sheet_module), 276, end + 22, 16, PRINT, width=128)
     elif game.sheet_module.is_controller:
         c.text("2    Arduino Nano Classic", 98, end + 23, 15, RUBY, True)
+    elif game.sheet_module.op:
+        c.text("2    Practice gate", 98, end + 23, 15, RUBY, True)
     elif long_table or game.sheet_module.label == "D flip-flop":
         c.text("2    Practice", 98, end + 23, 15, RUBY, True)
     else:
@@ -1742,6 +1744,8 @@ def draw_datasheet(game):
     footer = "Pin numbers refer to the trainer. Board shows the label printed by each contact."
     if keys := sheet_keys(game.sheet_module):
         controls = "     ".join(f"[{key}] {pin}" for key, (pin, _) in keys.items())
+        if mounted and game.sheet_module.op and not live_nano and practice_setup(game, game.sheet_module):
+            controls += "     [B] Copy board"
         footer = f"Practice keys    {controls}      Your circuit stays unchanged."
     c.text(footer, 98, 720, 15, PRINT, width=743)
     c.box((849, 721, 21, 16), "#ffebc0")
