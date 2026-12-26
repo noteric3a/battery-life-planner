@@ -359,13 +359,13 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 
 **Enter** advances after a win. After the fifth mission, **Replay all** starts the set again. **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
 
-**Visit Signal Yard.** Open **FPGA practice [F]** and choose **Workshop [W]**. Tap a building or press **1–6**. Try the stations in any order.
+**Visit Signal Yard.** Open **FPGA practice [F]** and choose **Workshop [W]**. Rest the pointer over a building or sign, or use **Left** and **Right** to move the train. Press **H** to step through Pip’s pictures. Tap the speech bubble or press **Space** to finish a line. Previews leave your work alone. Click a station, press **1–6** or use **Enter** to visit the selected stop. Try the stations in any order.
 
 | Station | What to try |
 | --- | --- |
 | Swap on Tick | Each chip remembers one bit at **Q**. Follow the crossed wires to the two **D** inputs. Predict the next pair and press **T**. Both chips sample at the same instant, even if you guessed wrong. |
 | Route counter | Each row is a ferry stop. Tap its two draft bits to plan the next stop. **L** loads your plan. **T** moves the ferry. Visit all four stops once and return to the start. Six different routes work. |
-| Repair the display | Use **Left** and **Right** to choose a draft digit. Tap the bars or press **1–7**. **L** changes the sign without moving the counter. **T** advances the counter and checks the displayed digit. |
+| Fix the display | Use **Left** and **Right** to choose a draft digit. Tap the bars or press **1–7**. **L** changes the sign without moving the counter. **T** advances the counter and checks the displayed digit. |
 | Parcel ferry | Choose serial input **0** or **1**. On **Tick [T]**, D enters Q2 and the earlier bits move one berth toward Q0, all on the same rising edge. Either ferry can go first. Select it with **A** or **B** and **Send [P]** when its code matches the saved bits. A mismatch leaves your parcels in place. **Reset [R]** clears this practice board to `000`. |
 | Clock tower | Set **T0 [A]** and **T1 [B]**, then press **Tick [T]**. A 0 keeps a bit and a 1 flips it. Both T flip-flops read the old bits on the same rising edge. Move one mark per Tick for a full lap in either direction. Changing a setting starts a fresh lap from the current number. |
 | Firefly grove | Press **J** or **K** to change a switch. Guess what the firefly will do, then press **Tick [T]**. The gold frame marks the next test. Try all four pairs with the light starting off and again with it on. Each pair reveals its rule after both tests. |

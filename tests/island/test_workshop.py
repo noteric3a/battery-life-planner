@@ -213,8 +213,10 @@ class WorkshopJourney(unittest.TestCase):
         y = self.yard
         self.r.app.event(pg.event.Event(pg.MOUSEMOTION, pos=workshop_yard.HOUSES[1].center,
                                        rel=(30, 0), buttons=(0, 0, 0)))
+        self.frame(.08)
+        self.assertEqual(y.focus, 0)
+        self.frame(.08)
         self.assertEqual(y.focus, 1)
-        self.frame()
         self.assertEqual(self.game.c.menu.slides["yard train"].target, workshop_yard.CENTERS[1])
         self.click(workshop_yard.HOUSES[0].center)
         self.frame()

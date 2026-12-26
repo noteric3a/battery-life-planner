@@ -1409,7 +1409,11 @@ class Workbench:
             return "selector", game.ready
         if game.mode == "fpga":
             # A station sign may cover the next screen's Tick button.
-            return "FPGA practice", game.deck.workshop_page
+            page = game.deck.workshop_page
+            if page == "yard":
+                # Changing stops gives Visit a new destination in the same place.
+                return "FPGA practice", page, game.deck.workshop.focus
+            return "FPGA practice", page
         if game.mode == "win" or (game.mode == "bay" and game.bay.screen == "win"):
             return "victory"
         if game.mode == "story":
@@ -1572,19 +1576,24 @@ class Workbench:
         if left_press:
             self.dismiss_up = False
             dialog = self.active_dialog()
-            # An old station control has no owner between pages. Discard
-            # its press before it can clear the previous double-click guard.
-            if (isinstance(dialog, tuple) and dialog[0] == "FPGA practice" and dialog[1] not in (None, "yard")
-                    and not self.campaign.deck.workshop.shown):
-                self.dismiss_up = True
-                return
+            fpga_page = isinstance(dialog, tuple) and dialog[0] == "FPGA practice"
+            if fpga_page:
+                deck = self.campaign.deck
+                shown = deck.workshop.shown if dialog[1] is not None else deck.drawn_stage == deck.stage
+                # Ignore presses on the old page without discarding its repeat guard.
+                if not shown:
+                    self.dismiss_up = True
+                    return
             from_map = dialog is None and self.view == "island" and self.campaign.mode == "map"
             if self.dismiss_press:
                 pos, since, exposed, *applied_circuit = self.dismiss_press
                 # A real edit or Undo/Redo after Apply makes this a new click.
                 same_circuit = not applied_circuit or self.campaign.circuit is applied_circuit[0]
+                clicks = getattr(event, "clicks", None)
+                # A rapid FPGA repeat can drift a few physical pixels at small window sizes.
+                radius = 12 if fpga_page and (clicks is None or clicks > 1) else 5
                 if (dialog == exposed and same_circuit and self.canvas.animation_time - since < .25
-                        and pg.Vector2(pos).distance_squared_to(event.pos) <= 25):
+                        and pg.Vector2(pos).distance_squared_to(event.pos) <= radius ** 2):
                     # More than one press can queue before the first exposed frame.
                     self.dismiss_up = True
                     return

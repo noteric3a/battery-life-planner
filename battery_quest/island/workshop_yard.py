@@ -5,13 +5,15 @@ from math import cos, pi, sin
 
 import pygame as pg
 
+from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, TILE, WHITE
 from battery_quest.island.island_art import EDGE, SEA, SUN, center, star
+from battery_quest.island.yard_art import shop_sign
 
 
-CENTERS = (35, 99, 164, 235, 292, 348)
+CENTERS = (31, 94, 157, 219, 282, 345)
 CLOCK_STOP, GROVE_STOP = 4, 5
-STOPS = tuple(pg.Rect(76 + x * 3 - 82, 501, 164, 56) for x in CENTERS)
+STOPS = tuple(pg.Rect(76 + x * 3 - 85, 488, 170, 83) for x in CENTERS)
 HOUSES = tuple(pg.Rect(rect.x, top, rect.w, 459 - top)
                for rect, top in zip(STOPS, (247, 240, 223, 234, 203, 213), strict=True))
 NIGHT, SHADOW, CREAM = "#161e3d", "#2a3657", "#fff2bc"
@@ -19,32 +21,29 @@ TEAL, LIME, AMBER = "#168594", "#9df5c6", "#faa456"
 
 
 def guide(focus, complete):
-    if complete:
-        return "cheer", (
-            "All six badges! Visit any station and press Reset to try another way.",
-            "Can your ferry visit the same four stops in a different order?",
-            "Can you test the firefly switch pairs in a different order?",
-        )
-    return "hello", (
-        ("Two lights trade places on the same clock tick. Can you predict what they will show?",
-         "A bit is a single 0 or 1. Each little memory chip holds one bit.",
-         "Watch the crossed paths. Both chips read their inputs before either light changes."),
-        ("Plan a ferry route. Visit all four stops and come home. There are six ways to do it!",
-         "Two bits name a stop. For example, 01 and 10 are different places.",
-         "Each row tells the ferry where to go next. Try sketching a loop before loading the chip."),
-        ("The platform sign has broken digits. Can you repair the glowing bars so riders know their stop?",
-         "A digit is a picture made of seven bars. Each bar has its own on or off switch.",
-         "Repair the draft, then load it. Tick changes the stop and the sign follows along."),
-        ("Two ferries are waiting for their parcel codes. Can you fill the dock for each one?",
-         "The serial input holds one parcel. Three berths each save one bit.",
-         "On a shared edge D enters Q2 and the saved parcels move one berth. Try either ferry first."),
-        ("Make the clock tower count 0 through 3 and repeat. Try going up or down.",
-         "T at 0 holds its bit. T at 1 flips it when you Tick.",
-         "Both T flip-flops use the old bits on the same Tick. Both results are saved together."),
-        ("Set J and K, then Tick. Test each switch pair with the firefly starting off and starting on.",
-         "J and K choose a rule. The firefly's saved light changes only when you Tick.",
-         "Compare both starts for one pair. Does the light hold, flip, or end up the same either way?"),
+    clues = (
+        ("Two lights trade places on one Tick. Can you predict both lights?",
+         "Q shows the bit a chip remembers. D takes in the next 0 or 1.",
+         "Trace both wires. On a Tick, both chips read D before either light changes."),
+        ("Plan a ferry trip. Visit four stops once each and loop back home.",
+         "Each stop has two digits. Can you spot the difference between 01 and 10?",
+         "Pick one place to go after 00. Each row of your plan needs a next stop."),
+        ("Part of each number is wrong. Can you fix the station sign?",
+         "Each of the seven bars has a switch. Which bar turns this 6 into an 8?",
+         "Try a change on the draft sign first. Load copies your fixes to the live sign."),
+        ("Each parcel carries a 0 or a 1. Can you line up three to match a ferry code?",
+         "Each Tick brings a parcel in on the left and sends one out on the right.",
+         "Trace the 1 on a Tick. Each spot takes the parcel its neighbor had before."),
+        ("Help the tower visit 0, 1, 2 and 3 in a loop. Try counting up or down.",
+         "A Tick with T at 0 holds the old bit. With T at 1 it flips the bit.",
+         "Both chips read the old bits. What if they both flip on one Tick?"),
+        ("Try each pair of switches with the light starting off and starting on.",
+         "J and K set a rule. The light can change only when you Tick.",
+         "Try both starts with the same switches. Does the light end up the same way?"),
     )[focus]
+    if complete:
+        return "cheer", ("All six badges! Pick a station to revisit. Reset starts a fresh try.", *clues[1:])
+    return "hello", clues
 
 
 def badges(c, completed, current, age):
@@ -120,36 +119,11 @@ def _house(s, x, index):
         s.fill(dark, (x - w, 43 + row * 2, 2 * w + 1, 3))
         for j in range(-w, w - 3, 6):
             s.fill(shine if row % 3 == 0 else base, (x + j, 43 + row * 2, 5, 2))
-    s.fill(NIGHT, (x - 20, 29, 41, 32))
-    s.fill(shine, (x - 18, 31, 37, 27))
-    s.fill(SHADOW, (x - 16, 33, 33, 23))
     s.fill(NIGHT, (x - 12, 58, 25, 24))
     for j in (-10, 1):
         s.fill(dark, (x + j, 60, 10, 20))
         s.fill(shine, (x + j, 60, 10, 2))
         s.fill(CREAM, (x + j + 2, 64, 6, 6))
-    if index == 0:
-        for d, col in ((1, LIME), (-1, SUN)):
-            y = 44 - 5 * d
-            s.fill(col, (x - 10, y - 1, 21, 3))
-            pg.draw.polygon(s, col, [(x + 13*d, y), (x + 7*d, y - 5), (x + 7*d, y + 5)])
-    elif index == 1:
-        pg.draw.rect(s, CREAM, (x - 9, 38, 19, 13), 2)
-        for dx in (-9, 9):
-            for dy in (-6, 6):
-                s.fill(LIME, (x + dx - 2, 42 + dy, 5, 5))
-    elif index == 2:
-        for y in (36, 43, 50):
-            s.fill(SUN, (x - 5, y, 11, 3))
-        for dx in (-8, 6):
-            for y in (38, 46):
-                s.fill(SUN, (x + dx, y, 3, 5))
-    else:
-        pg.draw.polygon(s, "#bb7189", [(x - 13, 46), (x + 13, 46), (x + 7, 53), (x - 8, 53)])
-        s.fill(CREAM, (x - 11, 46, 22, 2))
-        for dx, color in ((-9, LIME), (-2, AMBER), (5, LIME)):
-            s.fill(color, (x + dx, 39, 5, 6))
-        s.fill(TEAL, (x - 12, 55, 22, 2))
 
 
 def _tower(s, x):
@@ -327,15 +301,30 @@ def _engine(s, x, now, moving):
     s.fill(CREAM, (x - 14 + round(2 * cos(phase)), 90 + round(2 * sin(phase)), 29, 2))
     for i in range(3):
         p = (now * .65 + i / 3) % 1
-        cx, cy = x + 13 - round(p * 12), 65 - round(15 * p)
+        cx, cy = x + 13 - round(p * 15), 66 - round(6 * p)
         if p < .85:
-            pg.draw.circle(s, "#ffe5c4", (cx, cy), 1 + round(3 * p))
+            pg.draw.circle(s, "#ffe5c4", (cx, cy), 1 + round(2 * p))
+
+
+def _sign_button(c, rect, i, title, bright, select):
+    c.button(rect, "", select, GOLD if bright else TILE)
+    pressed = c.press_point and rect.collidepoint(c.press_point)
+    depth = board_buttons.face_depth(c.press_age if pressed and not c.reduced_motion else None)
+    y = rect.centery - 1 + depth
+    c.box((rect.x + 11, y - 19, 36, 38), NIGHT, CREAM if bright else EDGE)
+    center(c, i + 1, (rect.x + 29, y + 1), 20, SUN if bright else WHITE, True)
+    first, last = title.split(" ", 1) if i == 0 else title.rsplit(" ", 1)
+    for line, dy in ((first, -15), (last, 14)):
+        center(c, line, (rect.x + 105, y + dy), 25, INK if bright else WHITE)
 
 
 def draw(c, stations, completed, focus, visit):
     scene = _coast().copy()
     now = 0 if c.reduced_motion else c.animation_time
-    position = round(c.menu.motion(c, "yard train", CENTERS[focus], .52).value(c.animation_time))
+    train = c.menu.motion(c, "yard train", CENTERS[focus], .52)
+    position = round(train.value(c.animation_time))
+    for i, x in enumerate(CENTERS[:CLOCK_STOP]):
+        shop_sign(scene, x, i, now - train.start if i == focus and not c.reduced_motion else None)
     tower_focused = focus == CLOCK_STOP
     dial = c.menu.motion(c, "yard clock", int(tower_focused))
     clock_age = now - dial.start if tower_focused and not c.reduced_motion else None
@@ -346,7 +335,7 @@ def draw(c, stations, completed, focus, visit):
     _firefly(scene, CENTERS[GROVE_STOP], fly_age)
     for i, x in enumerate(CENTERS):
         if i == focus:
-            y = (5 if i in (CLOCK_STOP, GROVE_STOP) else 17) + round(sin(now * 5))
+            y = 5 + round(sin(now * 5))
             for offset, color in ((2, NIGHT), (0, SUN)):
                 pg.draw.polygon(scene, color, [(x - 7, y + offset), (x + 7, y + offset), (x, y + 7 + offset)])
         for dx in (-27, 27):
@@ -359,8 +348,6 @@ def draw(c, stations, completed, focus, visit):
     for i, (rect, station) in enumerate(zip(STOPS, stations, strict=True)):
         select = partial(visit, i)
         c.targets.append((HOUSES[i], select))
-        bright = i == focus
         if completed[i]:
-            star(c.screen, rect.right - 18, 245, 18, 1)
-        label = "Fix display" if i == 2 else station.title
-        c.button(rect, f"[{i + 1}]  {label}", select, GOLD if bright else TILE, INK if bright else WHITE)
+            star(c.screen, rect.right - 26, 204, 18, 1)
+        _sign_button(c, rect, i, station.title, i == focus, select)

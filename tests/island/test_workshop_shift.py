@@ -154,13 +154,14 @@ class ShiftPlay(unittest.TestCase):
                 self.assertEqual(y.board.sent, {0})
                 self.assertEqual(sailing == pg.image.tobytes(self.game.c.screen.subsurface(lane), "RGB"), steady)
 
-    def test_a_quick_second_click_on_the_fourth_sign_does_not_send_a_code(self):
+    def test_a_quick_second_click_on_the_fourth_sign_does_not_advance_the_ferry(self):
         self.route.arrive()
-        overlap = workshop_yard.STOPS[3].clip(shift.SEND)
+        overlap = workshop_yard.STOPS[3].clip(shift.TICK)
         self.assertTrue(overlap)
         self.click(overlap.center)
         self.frame(.027)
         self.click(overlap.center)
+        self.assertIsNone(self.route.yard.board.last_tick)
         self.assertIsNone(self.route.yard.board.last_send)
         self.frame(.55)
         self.click(shift.SEND.center)
