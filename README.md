@@ -345,7 +345,9 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Try three kinds of memory.** Select a **D flip-flop** in **Mini datasheet** and open **Clock lab [C]**. Pick a chip with the arrow keys. Change an input with **1** or **2**, then press **T** for one rising clock edge. Can you match the four lights with each chip? Watch the last five results. **R** resets just the selected chip. **Esc** leaves the lab and returns to the same practice part.
 
-**Predict the next bit.** Press **P** in Clock lab to hide the preview. Choose the inputs, then guess **0 [3]** or **1 [4]**. Press **T** and compare your guess with the bit the chip saved. The guide explains which rule applied. A guess never changes what the chip stores. Try leaving both J and K on for two ticks. What changes the second time?
+**Predict the next bit.** Press **P** in Clock lab to hide the preview. Choose the inputs, then guess **0 [3]** or **1 [4]**. Press **T** and compare your guess with the bit the chip saved. A guess never changes what the chip stores. Try leaving both J and K on for two ticks. What changes the second time?
+
+**Replay ticks [W].** Click a column or press **Left** or **Right** to review any of your last five ticks. Read down from the inputs to the green up arrow. That’s when the chip reads its inputs and updates Q. Compare the old light, saved light, goal and guess. A check or cross in the history shows whether the saved light matched the goal. **Esc** takes you back without another tick. You can revisit the lab while the same datasheet is open. Closing the sheet ends that practice session.
 
 The clock lab uses ideal rising-edge flip-flops and built-in status lights. The lab draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.
 
