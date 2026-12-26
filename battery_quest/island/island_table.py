@@ -22,6 +22,7 @@ TEST_CASE_TIME = 0.36
 PRACTICE_ROWS = tuple(pg.Rect(577, 357 + i * 43, 306, 39) for i in range(4))
 PRACTICE_KEYS = tuple(pg.Rect(x - 29, 333, 58, 33) for x in (940, 1010))
 TABLE_INPUT_X = 479
+CASE_PANEL = pg.Rect(1082, 144, 184, 499)
 
 
 def _columns(x, pins, gap):
@@ -327,6 +328,72 @@ def case_note(g, index, row):
     return label + feedback.result + " " + action
 
 
+def case_values(c, y, title, pins, values, *, differs=()):
+    """Give each bit its own large digit and the pin name above it."""
+    x = CASE_PANEL.centerx
+    center(c, title, (x, y), 19, FOAM)
+    pitch = min(75, (CASE_PANEL.w - 16) // len(pins))
+    for col, pin, bit in zip(_columns(x, pins, pitch), pins, values, strict=True):
+        bad = pin in differs
+        color = RED if bad else SUN if bit == "1" else WHITE
+        box = pg.Rect(col - pitch // 2 + 3, y + 14, pitch - 6, 52)
+        c.box(box, "#532a44" if bad else DEEP, RED if bad else EDGE)
+        center(c, pin, (col, y + 26), 15, FOAM)
+        center(c, bit, (col, y + 49), 25, color, True)
+
+
+def draw_focused_case(g, row, live, reviewed):
+    """Explain one row's clock edge without sampling the trainer or changing its inputs."""
+    c = g.c
+    state = dict(zip(g.bits, row.inputs, strict=True))
+    switches = tuple(pin for pin in state if not pin.startswith("Q"))
+    stored = tuple(pin for pin in state if pin.startswith("Q"))
+    data = tuple("D" + pin[1:] for pin in stored)
+    actual = dict(zip(g.level.outputs, row.actual, strict=True))
+    goal = dict(zip(g.level.outputs, row.target, strict=True))
+    different = tuple(pin for pin in data if actual[pin] != goal[pin])
+    last_tick = row is reviewed and g.missed_tick is not None
+    if row is reviewed:
+        source = "Last tick" if last_tick else "Picked case"
+    elif row is live:
+        source = "Set switches" if g.circuit.unpowered_buttons else "Live row"
+    else:
+        source = "Preview only"
+    c.box(CASE_PANEL.move(4, 5), DEEP)
+    c.box(CASE_PANEL, "#11354e", EDGE)
+    c.box((CASE_PANEL.x, CASE_PANEL.y, CASE_PANEL.w, 4), SUN)
+    x = CASE_PANEL.centerx
+    center(c, f"Case {int(row.inputs, 2) + 1}", (x, 165), 22, SUN, True)
+    center(c, source, (x, 195), 22, MINT if row is live else WHITE)
+    if switches:
+        case_values(c, 225, "Switches", switches, tuple(state[p] for p in switches))
+    case_values(c, 309, "Stored before Tick", stored, tuple(state[p] for p in stored))
+    wave = (CASE_PANEL.x + 13, 388, 34, 11)
+    editing = row is live and g.editing_clock_board
+    if editing or any(actual[p] == "?" for p in data):
+        change = "Tick paused" if editing else "Tick waits"
+        paused_wave(c.screen, wave)
+    else:
+        change = "Copied D" if last_tick else "D into Q"
+        pulse = row is live and row is not reviewed and g.tick_at is not None and not c.reduced_motion
+        age = g.time - g.tick_at if pulse else None
+        clock_wave(c.screen, wave, age)
+    center(c, change, (x + 20, 395), 17, WHITE)
+    case_values(c, 421, "D at last tick" if last_tick else "Your next bits", data,
+                tuple(actual[p] for p in data), differs=different)
+    case_values(c, 505, "Goal at tick" if last_tick else "Goal next bits", data, tuple(goal[p] for p in data))
+    if "!" in row.actual:
+        verdict = "Unsafe case"
+    elif "?" in row.actual:
+        verdict = "Unknown signal"
+    elif different:
+        verdict = "Saved bits differ" if last_tick else "Next bits differ"
+    else:
+        verdict = "Matches goal" if row.passed else "Lamp result differs"
+    c.box((CASE_PANEL.x + 11, 596, CASE_PANEL.w - 22, 31), SEA, EDGE)
+    center(c, verdict, (x, 612), 18, MINT if row.passed else GOLD)
+
+
 def draw_table(g):
     """Show expected and simulated outputs with feedback for the current wiring."""
     c = g.c
@@ -434,6 +501,13 @@ def draw_table(g):
             center(c, "Waiting", (979, y), 15, MUTED)
         else:
             center(c, status, (979, y), 15, MINT if row.passed else RED)
+
+    if memory and len(rows) == 16 and live is not None and not running:
+        chosen = rows[focus] if focus is not None else reviewed or live
+        chosen_box = boxes[int(chosen.inputs, 2)]
+        x, y = chosen_box.right + 4, chosen_box.centery
+        pg.draw.polygon(c.screen, SUN, ((x, y - 8), (x + 13, y), (x, y + 8)))
+        draw_focused_case(g, chosen, live, reviewed)
 
     note = g.circuit.error
     if g.circuit.failed_cases:
