@@ -174,6 +174,7 @@ class Campaign(BoardEditor):
         self.star_book = None
         self.wire_review = None
         self.travel = None
+        self.guide_backdrop = []
         self.homecoming_map_pending = False
         self.path = Path(output_dir) / "signal-island.json"
         self.arrivals_path = self.path.with_name("signal-arrivals.json")
@@ -1316,7 +1317,7 @@ class Campaign(BoardEditor):
         if not self.missed_tick:
             self.shown_hint = self.hints
             self.hint_page = 0
-        self.show_hint(f"Hint {self.hints}", self.level.hints[self.hints - 1].splitlines())
+        self.show_hint(f"Hint {self.hints}", self.level.hints[self.hints - 1].splitlines(), paid=True)
 
     @property
     def has_task_help(self):
@@ -1366,10 +1367,10 @@ class Campaign(BoardEditor):
             self.show_hint(board.address(target), lines, target=target)
             self.hint_visit.illustration = practice
 
-    def show_hint(self, title, lines, *, target=None):
+    def show_hint(self, title, lines, *, target=None, paid=False):
         """Stop panning and let the guide speak over the current board."""
         self.view.release()
-        self.hint_visit = HintVisit(self.c, self.guide, title, lines, target=target)
+        self.hint_visit = HintVisit(self.c, self.guide, title, lines, target=target, paid=paid)
 
     def advance_hint(self, seconds):
         """Advance the visit and discard its click targets when the guide leaves."""
@@ -2065,6 +2066,11 @@ class Campaign(BoardEditor):
                 for rect, pixels in reversed(self.guide_backdrop):
                     visit.board.blit(pixels, rect)
                 visit.focus = self.view.screen(board.point(visit.target)), board.guide_clearance(self)
+            elif visit.paid and not visit.guide_restored:
+                # The first saved patch sits under the ring, which is still valid here.
+                for rect, pixels in reversed(self.guide_backdrop[1:]):
+                    visit.board.blit(pixels, rect)
+                visit.guide_restored = True
             visit.draw()
             self.c.draw_feedback()
             return
@@ -2532,7 +2538,7 @@ class Campaign(BoardEditor):
                 self.view.cursor,
                 gesture={six_seven.NAME: six_seven.point_at, dancer.NAME: dancer.point_at, elephant.NAME: elephant.point_at}.get(self.guide),
                 clearance=clearance,
-                remember=self.remember_guide if clearance and checked_contact(self) else None,
+                remember=self.remember_guide if clearance and self.alert and self.number else None,
             )
 
     def remember_guide(self, rect):

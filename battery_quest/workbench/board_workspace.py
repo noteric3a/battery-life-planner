@@ -75,6 +75,14 @@ def convert(point, source, target):
             target.y + min(target.h - 1, round((y - source.y) * target.h / source.h)))
 
 
+def board_rect(rect, dest):
+    """Scale a native board rectangle with the same rounding as its contacts."""
+    area = rect.clip(BOARD)
+    left, top = convert(area.topleft, BOARD, dest)
+    right, bottom = convert(area.bottomright, BOARD, dest)
+    return pg.Rect(left, top, right - left, bottom - top)
+
+
 @dataclass
 class Region:
     """A visible piece of the editor and its matching hit area in the window."""
@@ -158,12 +166,14 @@ class BoardWorkspace:
         c.inline_input_keys = not c.wire_keys and not (self.panels and g is app.campaign.sandbox)
         if self.active is not None and self.active is app.campaign and (visit := app.campaign.hint_visit):
             # The visit freezes the last displayed frame. Uncover the sockets below Tasks.
-            if not self.panels or visit.target is not None:
+            if not self.panels or visit.target is not None or visit.paid:
                 visit.wide = True
                 if self.behind_tasks:
                     visit.board.blit(*self.behind_tasks)
             if visit.target is not None:
                 self.focus_visit(self.active, visit)
+            elif visit.paid:
+                self.restore_paid_visit(self.active, visit)
         self.behind_tasks = None
         previous = self.active
         if g is None and previous is not None and (self.contacts.target or self.landing_cursor):
@@ -233,26 +243,34 @@ class BoardWorkspace:
         if dest == BOARD:
             return  # Campaign draws the native board without needing a projection.
 
-        def project(rect):
-            area = rect.clip(BOARD)
-            left, top = convert(area.topleft, BOARD, dest)
-            right, bottom = convert(area.bottomright, BOARD, dest)
-            return pg.Rect(left, top, right - left, bottom - top)
-
-        if self.guide_frame is not None:
-            clean = self.guide_frame.subsurface(BOARD).copy()
-            for rect, pixels in reversed(g.guide_backdrop):
-                clean.blit(pixels, rect.move(-BOARD.x, -BOARD.y))
-            clean = pg.transform.scale(clean, dest.size)
-            for rect, _ in g.guide_backdrop:
-                area = project(rect).inflate(4, 4).clip(dest)
-                visit.board.blit(clean, area, area.move(-dest.x, -dest.y))
+        self.restore_projected_guide(visit, dest, g.guide_backdrop)
         pos = convert(g.view.screen(board.point(visit.target)), BOARD, dest)
         clearance = board.guide_clearance(g)
-        occupied = [project(area) for area in clearance.occupied if area.colliderect(BOARD)]
-        traces = tuple(project(area) for area in clearance.traces if area.colliderect(BOARD))
+        occupied = [board_rect(area, dest) for area in clearance.occupied if area.colliderect(BOARD)]
+        traces = tuple(board_rect(area, dest) for area in clearance.traces if area.colliderect(BOARD))
         clearance = GuideClearance(dest, occupied, round(clearance.radius * dest.w / BOARD.w), traces)
         visit.focus = pos, clearance
+
+    def restore_paid_visit(self, g, visit):
+        """Keep the checked fault, but retire the Tasks prompt and the old guide pose."""
+        if self.behind_tasks:
+            visit.board.fill(DEEP, (128, 29, TASKS.left - 132, 36))
+        dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
+        visit.wide = dest.bottom > BOARD.bottom
+        if dest != BOARD:
+            self.restore_projected_guide(visit, dest, g.guide_backdrop[1:])
+            visit.guide_restored = True
+
+    def restore_projected_guide(self, visit, dest, backdrop):
+        """Restore the saved native pixels through the projection that made the snapshot."""
+        if self.guide_frame is not None and backdrop:
+            clean = self.guide_frame.subsurface(BOARD).copy()
+            for rect, pixels in reversed(backdrop):
+                clean.blit(pixels, rect.move(-BOARD.x, -BOARD.y))
+            clean = self.scaled_board(clean, dest.size)
+            for rect, _ in backdrop:
+                area = board_rect(rect, dest).inflate(4, 4).clip(dest)
+                visit.board.blit(clean, area, area.move(-dest.x, -dest.y))
 
     def board_frame(self):
         return pg.Rect(*(round(a + (b - a) * self.extent) for a, b in zip(BOARD, LARGE, strict=True)))
@@ -1582,13 +1600,16 @@ class BoardWorkspace:
         c.screen.blit(card, rect)
         c.screen.set_clip(clip)
 
-    def paint_board(self, screen, dest):
+    def scaled_board(self, photo, dest_size):
         """Double the pixels first so thin labels survive fractional window scaling."""
         size = 2 * BOARD.w, 2 * BOARD.h
         if self.double_size is None:
-            self.double_size = pg.Surface(size, depth=screen)
-        pg.transform.scale(self.frame.subsurface(BOARD), size, self.double_size)
-        screen.blit(pg.transform.smoothscale(self.double_size, dest.size), dest)
+            self.double_size = pg.Surface(size, depth=photo)
+        pg.transform.scale(photo, size, self.double_size)
+        return pg.transform.smoothscale(self.double_size, dest_size)
+
+    def paint_board(self, screen, dest):
+        screen.blit(self.scaled_board(self.frame.subsurface(BOARD), dest.size), dest)
 
     def slide_panels(self, c, dest):
         """Slide the guide in beside the board. Keep each moving control clickable."""
