@@ -5,7 +5,7 @@ from math import sin
 
 import pygame as pg
 
-from battery_quest.island.island_art import SEA, SUN, wrap
+from battery_quest.island.island_art import SEA, SUN, center, wrap
 
 
 INK = "#10162c"
@@ -128,6 +128,12 @@ def _expression(image, dy, mood, frame, point):
         pg.draw.lines(image, MINT, False, ((24, y + 4), (26, y + 6), (29, y + 6), (31, y + 4)))
     image.fill(PEACH, (19, y + 4, 2, 1))
     image.fill(PEACH, (35, y + 4, 2, 1))
+    if mood == "compare":
+        # The two lenses match the old and live switch cards.
+        for x, color in ((23, "#d0b2ff"), (32, MINT)):
+            pg.draw.rect(image, color, (x - 4, y - 4, 9, 9), 1, border_radius=2)
+            if frame in (0, 1, 2, 3):
+                image.fill(SHINE, (x - 3 + frame, y - 3, 2, 1))
 
 
 @lru_cache(maxsize=96)
@@ -181,6 +187,53 @@ def speech(c, title, line, age, revealed, reveal):
     if visible < len(line):
         c.text("Space or tap to reveal", 716, 610, 17, SEA)
         c.targets.append((bubble, reveal))
+
+
+def comparison_line(sample, board):
+    """Describe only the two observed inputs and readings, never the target rule."""
+    if sample.row == board.inputs:
+        if sample.saved != board.live:
+            return "Same switches, new rule. Saved still holds the old result."
+        return "These match. What could change Now without another Tick?"
+    if sample.saved == board.live:
+        return "Different switches, same light! What stayed the same?"
+    return "The switches moved. Saved remembers the light at Tick."
+
+
+def _pair(c, x, label, row, value, color, age):
+    """A and B pick one lamp value on each side of the comparison."""
+    c.box((x, 660, 335, 60), INK, color)
+    center(c, label, (x + 47, 690), 20, color)
+    for i, (name, bit) in enumerate(zip("AB", divmod(row, 2), strict=True)):
+        left = x + 112 + i * 65
+        center(c, name, (left - 15, 690), 19, SHINE)
+        c.box((left, 672, 35, 36), GOLD if bit else STEEL, GOLD if bit else EDGE)
+        center(c, bit, (left + 18, 690), 17, INK if bit else SHINE, True)
+    c.box((x + 222, 688, 28, 4), color)
+    pg.draw.polygon(c.screen, color, [(x + 255, 690), (x + 245, 681), (x + 245, 699)])
+    if age is not None and 0 <= age < .34:
+        c.box((x + 221 + round(24 * age / .34), 686, 7, 8), SHINE)
+    lamp = GOLD if value else EDGE
+    c.box((x + 267, 681, 26, 18), lamp)
+    c.box((x + 272, 676, 16, 25), lamp)
+    c.box((x + 274, 680, 6, 5), SHINE)
+    c.box((x + 270, 700, 20, 5), BRASS)
+    center(c, value, (x + 312, 690), 18, GOLD if value else SHINE, True)
+
+
+def compare(c, sample, board, age, revealed, reveal):
+    draw_guide(c, (147, 664), "compare", age, "right")
+    bubble = pg.Rect(227, 596, 732, 139)
+    c.box(bubble, "#fff6dc", SUN)
+    pg.draw.polygon(c.screen, "#fff6dc", [(209, 666), (230, 651), (230, 673)])
+    c.text("PIP", 251, 620, 16, SEA, True)
+    line = comparison_line(sample, board)
+    count = len(line) if revealed or c.reduced_motion else 6 + int(age * 70)
+    c.text(line[:count], 323, 614, 20, INK)
+    if count < len(line):
+        c.targets.append((bubble, reveal))
+    _pair(c, 250, "At Tick", sample.row, sample.saved, "#d0b2ff", None if c.reduced_motion else age)
+    _pair(c, 600, "Now", board.inputs, board.live, MINT, None if c.reduced_motion else age - .36)
 
 
 def pulse_clues(board, phase):

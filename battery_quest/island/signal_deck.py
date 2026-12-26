@@ -65,6 +65,7 @@ class SignalDeck:
         self.last_capture = None
         self.mark_sample = False
         self.sample_at = None
+        self.comparison_revealed = False
         self.sample_shown = False
         self.next_shown = False
         self.done = self.captured = False
@@ -101,8 +102,11 @@ class SignalDeck:
         if name == "sample":
             if self.sample_shown and self.last_capture is not None:
                 self.mark_sample = not self.mark_sample
-                self.sample_at = now
+                self.sample_at = now if self.mark_sample else None
+                self.comparison_revealed = False
             return
+        # The underline persists after the comparison gives way to normal guidance.
+        self.sample_at = None
         if name == "hint":
             if self.done:  # Last frame's Help button may still be under the pointer.
                 return
@@ -122,6 +126,9 @@ class SignalDeck:
             self.signal_at = self.loaded_at = now
             board.load()
             self.captured = False
+            if self.mark_sample:
+                self.sample_at = now
+                self.comparison_revealed = False
         elif name == "check" and not board.dirty:
             board.check(self.target)
         elif name == "tick":
@@ -172,7 +179,7 @@ class SignalDeck:
         if self.drawn_stage != self.stage:
             return
         if code == pg.K_SPACE:
-            self.revealed = True
+            self.reveal(self.sample_at is not None)
             return
         code = {pg.K_KP_ENTER: pg.K_RETURN, pg.K_KP1: pg.K_1, pg.K_KP2: pg.K_2,
                 pg.K_KP3: pg.K_3, pg.K_KP4: pg.K_4}.get(code, code)
@@ -253,7 +260,7 @@ class SignalDeck:
                 "Only the rows you change need a fresh check after you load.",
             )
         return "hello", "check", (
-            "Does Now match the goal for this pair? Press Check row to test it.",
+            "Does Now match the goal? Press Check row to find out.",
             "Check reads the Now lamp. Compare the switches with the highlighted row.",
             "Need a different result? Edit the draft for this pair, then load your changes.",
         )
@@ -287,21 +294,25 @@ class SignalDeck:
         c.text(title, 94, 124, 16, SUN, True)
         c.text(goal, 408, 117, 21, WHITE)
         mood, focus, hints = self.advice()
-        deck_board.draw(game, self, actions, focus)
+        deck_board.draw(game, self, actions, focus if self.sample_at is None else None)
         self.coach(game, actions, mood, hints, focus)
 
     def coach(self, game, actions, mood, hints, focus):
         c = game.c
         age = game.time - self.since
-        if isinstance(focus, int):
+        if self.sample_at is not None:
+            deck_guide.compare(c, self.last_capture, self.board, game.time - self.sample_at,
+                               self.comparison_revealed, partial(self.reveal, True))
+        elif isinstance(focus, int):
             deck_guide.hover(c, deck_board.EDITS[focus].centery, age)
             c.box((88, 625, 118, 82), SEA, EDGE)
             center(c, f"Row {focus + 1}", (147, 648), 19, SUN)
             center(c, f"A {focus // 2}   B {focus % 2}", (147, 681), 20, WHITE)
         else:
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
-        title = "Mission clear!" if self.done else f"Clue {self.help_page} of 3"
-        deck_guide.speech(c, title, hints[self.help_page - 1], age, self.revealed, self.reveal)
+        if self.sample_at is None:
+            title = "Mission clear!" if self.done else f"Clue {self.help_page} of 3"
+            deck_guide.speech(c, title, hints[self.help_page - 1], age, self.revealed, partial(self.reveal, False))
         c.button(WORKSHOP, "Workshop  [W]", actions[tuple(WORKSHOP)], GOLD, INK)
         if self.done:
             label = "Replay all" if self.stage == len(TASKS) - 1 else "Next"
@@ -309,5 +320,11 @@ class SignalDeck:
         else:
             c.button(HELP, "More help  [H]", actions[tuple(HELP)], TILE, WHITE)
 
-    def reveal(self):
-        self.revealed = True
+    def reveal(self, comparing):
+        # V can change the lesson before the previous bubble leaves the screen.
+        if comparing != (self.sample_at is not None):
+            return
+        if comparing:
+            self.comparison_revealed = True
+        else:
+            self.revealed = True
