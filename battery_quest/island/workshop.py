@@ -15,6 +15,7 @@ from battery_quest.island.workshop_counter import DRAFT, Counter
 from battery_quest.island.workshop_digit import Digit
 from battery_quest.island.workshop_shift import Shift
 from battery_quest.island.workshop_swap import Swap
+from battery_quest.island.workshop_tower import Tower
 
 
 class Station(NamedTuple):
@@ -29,6 +30,7 @@ STATIONS = (
     Station("fpga.counter-four", "Route counter", "Visit all four stops once and loop back to your start.", Counter),
     Station("fpga.digit-decoder", "Repair the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
     Station("fpga.parcel-shift", "Parcel ferry", "Shift parcels on Tick and send both ferries with their own code.", Shift),
+    Station("fpga.clock-tower", "Clock tower", "Count up or down. Finish one full lap in four Ticks.", Tower),
 )
 GO = pg.Rect(981, 675, 208, 54)
 RETRY = pg.Rect(475, 45, 312, 45)
@@ -210,7 +212,10 @@ class Workshop:
             c.text(station.title, 94, 124, 16, SUN, True)
             c.text(station.goal, 431, 117, 21, WHITE)
             age = None if c.reduced_motion or self.started is None else self.game.time - self.started
-            self.board.draw(c, age, self.bind)
+            if isinstance(self.board, Tower):
+                self.board.draw(c, age, self.bind, show_key=self.clue == 1 and len(self.board.route) < 5)
+            else:
+                self.board.draw(c, age, self.bind)
             mood, clues = self.board.advice()
             title = "Badge earned!" if self.board.done and mood == "cheer" else f"Clue {self.clue + 1} of 3"
             label = "Next" if self.focus + 1 < len(STATIONS) else "Yard"
@@ -238,6 +243,9 @@ class Workshop:
         elif isinstance(board, Shift):
             deck_guide.hover(c, 426, age, x=1200, point="left")
             label, bits, width = "You sent", board.last_send.word, 3
+        elif isinstance(board, Tower):
+            deck_guide.hover(c, 416, age, x=1192, point="left")
+            label, bits = "Clock bits", board.q
         else:
             deck_guide.hover(c, 300 + 45 * board.q, age, x=1200, point="left")
             label, bits = "Live count", board.q

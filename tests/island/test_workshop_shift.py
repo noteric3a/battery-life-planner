@@ -77,6 +77,9 @@ class ShiftPlay(unittest.TestCase):
         self.assertFalse(y.unsaved)
         self.assertIs(board.last_send, sent)
         self.key(pg.K_KP_ENTER)
+        self.assertIsInstance(y.board, workshop.Tower)
+        self.frame()
+        self.key(pg.K_ESCAPE)
         self.assertEqual(y.page, "yard")
         self.assertEqual(workshop.read_badges(y.path), {workshop.STATIONS[3].key})
 
