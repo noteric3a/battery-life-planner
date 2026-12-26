@@ -237,9 +237,9 @@ class HintVisit:
         if event.type == pg.KEYDOWN:
             if self.board_help and event.key in READ_KEYS:
                 return True
-            if self.target is None and not self.board_help and self.close_key != pg.K_ESCAPE:
-                # Done can uncover a quiz, live probes or an unlogged trace. Only
-                # an explicit Esc handoff accepts bench shortcuts before redraw.
+            if self.target is None and not self.board_help and (self.illustration or self.close_key != pg.K_ESCAPE):
+                # Esc can hand keys back to a visible bench. A practice circuit
+                # replaces that bench, so even Esc must wait for the real view.
                 return True
         if self.target is not None or self.board_help and event.type != pg.KEYDOWN:
             return self.interrupts_exit(event)

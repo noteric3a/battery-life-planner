@@ -169,3 +169,21 @@ class MeterCoach(unittest.TestCase):
         self.assertEqual((s.last_choice, self.bay.screen), (1, "question"))
         self.press(pg.K_1)
         self.assertEqual((self.bay.screen, self.bay.best[17]), ("win", 3))
+
+    def test_escape_from_practice_cannot_switch_the_covered_bench(self):
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                s = self.lab(1, steady)
+                self.bay.teach_meter("V")
+                self.draw(.04)
+                self.draw(.9)
+                self.assertIsNotNone(self.player.game.hint_visit.illustration)
+                self.assertTrue(s.powered)
+                self.press(pg.K_ESCAPE)
+                self.press(pg.K_p)
+                self.press(pg.K_a)
+                self.draw(.9)
+                self.assertIsNone(self.player.game.hint_visit)
+                self.assertEqual((s.powered, s.red), (True, None))
+                self.press(pg.K_p)
+                self.assertFalse(s.powered)
