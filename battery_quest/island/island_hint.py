@@ -1,6 +1,6 @@
 """A visiting guide over the player's existing board or measurement bench."""
 
-from functools import cached_property, partial
+from functools import cached_property
 from itertools import product
 from math import sin
 
@@ -8,7 +8,7 @@ import pygame as pg
 
 from battery_quest.common.console import INK, MINT, WHITE, font
 from battery_quest.common.menu_keys import MODIFIER_KEYS
-from battery_quest.island import six_seven, supply_note
+from battery_quest.island import guide_buttons, six_seven, supply_note
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island.guide_reaction import show_thought
@@ -30,8 +30,11 @@ WIDE_BUBBLE = pg.Rect(167, 692, 1092, 83)
 WIDE_TEXT = pg.Rect(181, 718, 808, 52)
 EXPLAIN_BOX = pg.Rect(19, 638, 1242, 134)
 EXPLAIN_KEYS = (pg.Rect(905, 647, 164, 51), pg.Rect(1081, 647, 164, 51), pg.Rect(905, 706, 340, 56))
-HELP_KEYS = (pg.Rect(985, 647, 144, 52), pg.Rect(1139, 647, 108, 52), pg.Rect(985, 709, 262, 55))
+HELP_KEYS = (pg.Rect(977, 647, 152, 52), pg.Rect(1139, 647, 108, 52), pg.Rect(977, 709, 270, 55))
+LEAVE_HELP = pg.Rect(977, 709, 70, 55)
+TURN_HELP = pg.Rect(1057, 709, 190, 55)
 ENTER_KEYS = (pg.K_RETURN, pg.K_KP_ENTER)
+READ_KEYS = (pg.K_p, pg.K_ESCAPE, pg.K_LEFT, pg.K_RIGHT, pg.K_SPACE, *ENTER_KEYS)
 
 
 class HintVisit:
@@ -89,12 +92,16 @@ class HintVisit:
 
     @property
     def explain_text(self):
-        x = self.bubble.x + 22
-        return pg.Rect(x, 682, self.controls[0].left - 18 - x, 85)
+        # Share the extra width of the Pause key between the two margins.
+        inset = 18 if self.board_help else 22
+        x = self.bubble.x + inset
+        return pg.Rect(x, 682, self.controls[0].left - (inset - 4) - x, 85)
 
     @property
     def controls(self):
         if self.board_help:
+            if len(self.lines) > 1:
+                return HELP_KEYS[0], HELP_KEYS[1], TURN_HELP
             return HELP_KEYS
         if self.target is not None:
             return EXPLAIN_KEYS
@@ -230,6 +237,10 @@ class HintVisit:
 
     def consumes_exit_input(self, event):
         """A second dismissal or a press on covered controls only finishes the exit."""
+        if self.board_help and event.type == pg.KEYDOWN and event.key in READ_KEYS:
+            # A mouse press on Done can be followed by Enter before the player
+            # sees the board. Keep the whole family of reading keys with this frame.
+            return True
         if self.target is not None or self.board_help and event.type != pg.KEYDOWN:
             return self.interrupts_exit(event)
         if event.type == pg.KEYDOWN:
@@ -257,6 +268,9 @@ class HintVisit:
 
     def reading_event(self, event):
         """Route the live dialogue, including its isolated practice circuit."""
+        if self.board_help and event.type == pg.WINDOWFOCUSLOST:
+            self.paused = True
+            return
         # The practice controls are stationary while dialogue slides in. Let them work
         # on their first visible frame, but never while the previous board is still up.
         visible = self.target is None or self.illustrated_page == self.page
@@ -298,7 +312,7 @@ class HintVisit:
                 self.age = ENTER
             elif self.bubble.collidepoint(event.pos):
                 self.c.hit(event.pos)
-            elif self.target is None:
+            elif self.target is None and not (self.board_help and self.paused):
                 self.leave()
 
     def turn(self, offset=1):
@@ -311,8 +325,14 @@ class HintVisit:
             self.step(offset)
 
     @property
+    def turn_progress(self):
+        if self.c.reduced_motion or self.previous is None:
+            return 1
+        return min(1, (self.age - self.turned) / .17)
+
+    @property
     def settled(self):
-        return self.c.reduced_motion or self.previous is None or self.age - self.turned >= .17
+        return self.turn_progress == 1
 
     @property
     def board_bounds(self):
@@ -435,9 +455,8 @@ class HintVisit:
         c = self.c
         clip = c.screen.get_clip()
         c.screen.set_clip(clip.clip(box))
-        phase = 1 if self.previous is None or c.reduced_motion else min(1, (self.age - self.turned) / .17)
         distance = box.w + 24
-        shift = round(distance * (1 - phase) ** 2)
+        shift = round(distance * (1 - self.turn_progress) ** 2)
         if self.previous is not None and self.previous > self.page:
             shift = -shift
 
@@ -473,6 +492,12 @@ class HintVisit:
         center(c, name, (left + name_width // 2, box.y + 20), size, SUN, True)
         c.box((left + name_width, box.y + 1, width, 37), SEA)
         center(c, label, (left + name_width + width // 2, box.y + 20), 22, WHITE)
+        if self.manual and len(self.lines) > 1:
+            marker = self.page
+            if not self.settled:
+                marker += (self.previous - self.page) * (1 - self.turn_progress) ** 2
+            strip = pg.Rect(left + name_width, box.y + 36, width, 6)
+            guide_buttons.steps(c, strip, len(self.lines), marker)
         self.page_text(self.explain_text, 32)
         return left + name_width + width
 
@@ -511,11 +536,25 @@ class HintVisit:
             center(c, label, (704 + width // 2, 626), 16, WHITE)
             self.page_text(TEXT_BOX, 22)
             bar = pg.Rect(475, 723, 313, 5)
-        button = c.game_button if self.illustration else c.button
         last = self.page == len(self.lines) - 1
+        if self.target is not None or self.board_help:
+            if self.manual:
+                guide_buttons.draw(c, pause, "Close", self.leave)
+                if self.settled:
+                    self.painted_page = self.page
+            else:
+                guide_buttons.draw(c, pause, "Resume" if self.paused else "Pause", self.pause)
+                if len(self.lines) > 1:
+                    guide_buttons.draw(c, LEAVE_HELP, "Close", self.leave)
+                self.timer(bar)
+            turn = self.read_next if self.manual else self.turn
+            if self.page:
+                guide_buttons.draw(c, back, "Back", lambda: turn(-1))
+            guide_buttons.draw(c, forward, "Done" if last else "Next", turn)
+            return
+
+        button = c.game_button if self.illustration else c.button
         if self.manual:
-            if self.target is not None:
-                button = partial(c.game_button, primary=True)
             button(pause, "Close [Esc]", self.leave, SEA, WHITE)
             if self.page:
                 button(back, "Back [Left]", lambda: self.read_next(-1), SEA, WHITE)
@@ -525,18 +564,15 @@ class HintVisit:
                 self.painted_page = self.page
             return
         caption = "Resume" if self.paused else "Pause"
-        if self.board_help:
-            button = partial(c.game_button, primary=True)
         button(pause, caption if self.illustration else caption + " [P]", self.pause, SEA, WHITE,
-               picture=("play" if self.paused else "pause") if self.illustration or self.board_help else None)
-        c.box(bar, "#e4d7b8")
-        bar.w = round(bar.w * (1 - self.read / self.duration))
-        c.box(bar, "#1a8d7e")
+               picture=("play" if self.paused else "pause") if self.illustration else None)
+        self.timer(bar)
         if self.page:
-            icon = self.illustration or self.board_help
-            button(back, "Back" if icon else "<  Back", lambda: self.turn(-1), SEA, WHITE,
-                   picture="back" if icon else None)
-        caption = "Got it" if last else "Next  >"
-        if self.board_help:
-            caption = "Done [Enter]" if last else "Next [Enter]"
-        button(forward, caption, self.turn, MINT, INK)
+            button(back, "Back" if self.illustration else "<  Back", lambda: self.turn(-1), SEA, WHITE,
+                   picture="back" if self.illustration else None)
+        button(forward, "Got it" if last else "Next  >", self.turn, MINT, INK)
+
+    def timer(self, bar):
+        self.c.box(bar, "#e4d7b8")
+        bar.w = round(bar.w * (1 - self.read / self.duration))
+        self.c.box(bar, "#1a8d7e")
