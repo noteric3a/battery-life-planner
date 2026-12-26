@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
-from battery_quest.island import aurora_levels, cove_levels, lagoon_levels, lesson_zoom, pier_practice
+from battery_quest.island import aurora_levels, clock_lab, cove_levels, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -1650,7 +1650,10 @@ def draw_datasheet(game):
     c.box((65, 22, 1150, 740), PAPER)
     c.box((65, 22, 1150, 8), RUBY)
     c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
-    c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
+    if game.sheet_module.label == "D flip-flop":
+        c.button(clock_lab.OPEN, "Clock lab  [C]", game.compare_memory, MINT, INK)
+    else:
+        c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
     c.text(topic(game.number)[0], 97, 81, 28, PRINT)
     wrap(c, level.goal, (478, 85, 704, 40), 16, PRINT, 2)

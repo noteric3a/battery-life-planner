@@ -303,6 +303,10 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Practice for free.** Open **Lesson** or **Lab drawing** to watch the whole circuit. In **Mini datasheet**, select a part and try its inputs. Practice leaves your board and score alone.
 
+**Try three kinds of memory.** Select a **D flip-flop** in **Mini datasheet** and open **Clock lab [C]**. Pick a chip with the arrow keys. Change an input with **1** or **2**, then press **T** for one rising clock edge. Can you match the four lights with each chip? Watch the last five results. **R** resets just the selected chip. **Esc** leaves the lab and returns to the same practice part.
+
+The clock lab uses ideal rising-edge flip-flops and built-in status lights. The lab draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.
+
 **Follow the light.** Select a lamp in **Mini datasheet**. The **+** and **−** signs sit next to its real board labels. Current enters the lit LED on the **+** side (anode) and leaves on the **−** side (cathode). Press **R** to put the resistor on the other side. Watch the current reading, then press **Space** to open the switch. What changed?
 
 **Try a clock edge.** Select a mounted D flip-flop in **Mini datasheet**. The practice chip starts with the incoming D and stored Q. Click D or press **1** to change the sample. Press **T** to copy it into Q. When you switch practice chips, the new chip’s controls are visible and ready during the page turn. **Copy to practice** restores both readings. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.
