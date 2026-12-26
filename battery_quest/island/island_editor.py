@@ -815,8 +815,8 @@ class BoardEditor:
             # Q is stored, so a preview of another memory row must not set the live bits.
             case = case or self.live
             feedback = self.circuit.failed_cases.get(case.inputs, self.circuit.logic_feedback)
-            self.message, self.alert = feedback.message, True
-            self.indicate(self.pins[feedback.pin], feedback.advice, case=feedback)
+            self.message, self.alert = feedback.observation, True
+            self.indicate(self.pins[feedback.pin], feedback.clue, case=feedback)
             if self.level.open_gates and (i := board.fault_part(self)) is not None:
                 self.inventory_page = board.card_index(self, i) // board.INVENTORY_PAGE
             return
