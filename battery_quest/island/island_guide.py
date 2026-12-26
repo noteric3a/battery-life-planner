@@ -7,6 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
+from battery_quest.island import series_lesson
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -19,7 +20,6 @@ from battery_quest.island.island_binary import (
     TWOS_BIT,
     draw_counting,
 )
-from battery_quest.island.island_branches import series_reading
 from battery_quest.island.island_circuit import FUNCTIONS, MCU_PROGRAMS, PROGRAM_RULES, programmed_output
 from battery_quest.island.island_gauges import instrument, scale_bar
 from battery_quest.island.island_levels import BOOT_CAMP
@@ -68,9 +68,9 @@ TOPICS = (
     ),
     (
         "Limiting current",
-        "I keep the lamp shipshape with a resistor in the loop. Take the volts across that resistor, divide by "
-        "its ohms, and there’s my current in amps. The same current sails through the LED.",
-        "The red LED uses 1.9 V of the 5 V supply. Add 220 Ω in series. What happens to the current?",
+        "My lamp and the resistors share the 5 V supply. Read their shares above the loop. "
+        "The same current sails through every part in series.",
+        "Add 220 Ω. Compare the two currents. Do the voltage drops change?",
     ),
     (
         "Switches in series",
@@ -1189,11 +1189,13 @@ def draw_branch(c, demo, n, alt, lane, phase, now):
     if switched:
         points.extend([(717, lane), (799, lane)])
     if n == 2:
+        base, extra = series_lesson.resistances(demo.level)
         add_resistor(751)
-        center(c, "100 Ω", (751, lane - 32), 16)
+        center(c, f"{base} Ω", (751, lane - 32), 18, series_lesson.RESISTORS)
         if alt:
             add_resistor(853)
-            center(c, "220 Ω", (853, lane - 32), 16)
+            center(c, f"{extra} Ω", (853, lane - 32), 18, series_lesson.RESISTORS)
+        center(c, "LED", (939, lane - 32), 18, series_lesson.LAMP)
     else:
         x = 744 if n == 1 else 854
         add_resistor(x)
@@ -1328,7 +1330,7 @@ def passive_demo(c, demo, n, phase, now):
     else:
         changes = {
             1: ("Reverse LED", "Flip back"),
-            2: ("Add 220 Ω", "Remove 220 Ω"),
+            2: ("Add 220 Ω [Space]", "Remove 220 Ω [Space]"),
             5: ("Try 2,000 ohms", "Try 1,000 ohms"),
             6: ("Add second path", "Use one path"),
         }
@@ -1353,20 +1355,15 @@ def passive_demo(c, demo, n, phase, now):
         cathode = 905 + (-32 if alt else 32)
         c.box((cathode - 2, 392, 5, 35), SUN)
         center(c, ("Forward", "Reversed")[alt], (905, 455), 16, MUTED)
-    if n in (2, 6):
-        if n == 2:
-            total = 100 + 220 * alt
-            led = next(m for m in demo.level.modules if m.led)
-            drop, value = series_reading(led, total)
-            limit, unit = 1000 * drop / 100, "mA"
-            center(c, f"{drop:g} V / {total} Ω", (848, 462), 17, SUN)
-        else:
-            value, limit, unit = 680 // (1 + alt), 680, "Ω"
+    if n == 2:
+        series_lesson.draw(c, demo)
+        pier_practice.contact_glint(c, demo, (821, 397, 63, 24))
+        return
+    if n == 6:
+        value = 680 // (1 + alt)
         c.box((799, 490, 303, 56), "#092a31", EDGE)
-        center(c, f"{round(value, 2):g} {unit}", (851, 518), 19, MINT)
-        scale_bar(c, (906, 512, 176, 12), pier_practice.position(c, demo, "scale", value / limit))
-        if n == 2:
-            pier_practice.contact_glint(c, demo, (821, 397, 63, 24))
+        center(c, f"{value} Ω", (851, 518), 19, MINT)
+        scale_bar(c, (906, 512, 176, 12), pier_practice.position(c, demo, "scale", value / 680))
         return
     states = ("Lamp on", "Lamp off")
     center(c, states[alt], (945, 517), 17, FOAM)
