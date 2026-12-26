@@ -2085,6 +2085,8 @@ class Campaign(BoardEditor):
                 self.deck.key(self, key)
             elif event.type == pg.MOUSEMOTION and self.deck.workshop_page:
                 self.deck.workshop.point(event.pos)
+            elif event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST) and self.deck.workshop_page == "yard":
+                self.deck.workshop.hover = None
             elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
                 self.c.hit(event.pos)
             return

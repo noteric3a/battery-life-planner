@@ -64,6 +64,33 @@ class YardSigns(unittest.TestCase):
         self.frame(.3)
         self.assertEqual(self.y.focus, 4)
 
+    def test_an_interrupted_hover_cannot_take_over_the_next_visit(self):
+        app = self.run_game.app
+        self.key(pg.K_h)
+        for reason in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST, pg.K_F10):
+            with self.subTest(reason=reason):
+                self.move(yard.HOUSES[4].center)
+                self.frame(.07)
+                if reason == pg.K_F10:
+                    self.key(pg.K_F10)
+                    self.assertTrue(app.settings_open)
+                    self.move(workshop.GO.center)
+                    self.frame(.3)
+                    self.key(pg.K_ESCAPE)
+                    self.assertFalse(app.settings_open)
+                else:
+                    app.event(pg.event.Event(reason))
+                self.frame(.3)
+                self.assertEqual((self.y.focus, self.y.clue), (0, 1))
+        self.key(pg.K_RETURN)
+        self.assertIsInstance(self.y.board, workshop.Swap)
+        self.frame()
+        self.key(pg.K_ESCAPE)
+        self.frame()
+        self.move(yard.HOUSES[4].center)
+        self.frame(.2)
+        self.assertEqual(self.y.focus, 4)
+
     def test_larger_names_and_clues_fit_at_full_size_including_after_all_badges(self):
         for i, (station, sign) in enumerate(zip(workshop.STATIONS, yard.STOPS, strict=True)):
             if i:

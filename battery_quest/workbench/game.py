@@ -397,10 +397,12 @@ class Workbench:
         return self.quit_prompt is not None
 
     def interrupt_gesture(self):
-        """Stop a physical drag whose release could be swallowed by a modal."""
+        """Stop a drag or pending preview when a modal takes the pointer."""
         if self.view == "island":
             game = self.campaign
             game.map_view.grab = None
+            if game.mode == "fpga" and game.deck.workshop_page == "yard":
+                game.deck.workshop.hover = None
             if game.mode == "bay":
                 game.bay.motion.returning = True
             editor = game.sandbox if game.mode == "sandbox" else game
