@@ -213,7 +213,8 @@ def memory_strip(g, top):
         return None, f"Choose Back to board first. {g.clock_instruction}"
     pending = g.next_memory
     if pending is None:
-        return None, f"No signal at {g.missing_data}. Tick is paused and Q holds its value."
+        held = f"Q1 Q0 stay at {g.memory_value(g.bits):02b}" if "Q1" in g.bits else f"Q0 stays at {g.bits['Q0']}"
+        return None, f"No signal at {g.missing_data}. Tick waits. {held}."
     width = len(pending)
     now, after = g.memory_value(g.bits), g.memory_value(pending)
     current = f"Q1 Q0 = {now:02b}" if width == 2 else f"Q0 = {now}"
@@ -367,6 +368,33 @@ def case_values(c, y, title, pins, values, *, differs=()):
         center(c, bit, (col, y + 49), 25, color, True)
 
 
+def case_parts(g, switches, state, actual, goal):
+    """Show the physical inputs and lamp artwork for the row being inspected."""
+    c = g.c
+    lamps = {part.pins[0]: part for part in ordered_lamps(g.level)}
+    pins = (*switches, *lamps)
+    pitch = min(78, (CASE_PANEL.w - 10) // len(pins))
+    for pin, x in zip(pins, _columns(CASE_PANEL.centerx, pins, pitch), strict=True):
+        lamp = pin in lamps
+        value = actual[pin] if lamp else state[pin]
+        powered = pin not in g.circuit.undriven_buttons
+        bad = lamp and value != goal[pin]
+        box = pg.Rect(0, 0, pitch - 3, 82)
+        box.center = x, 252
+        c.box(box, "#532a44" if bad else DEEP, RED if bad else EDGE)
+        center(c, pin, (x, 222), 16, FOAM)
+        if value in "01":
+            part = lamps.get(pin, button)
+            image = pixel_part(part, (int(value),), 2, powered=powered)
+            c.screen.blit(image, (x - 27, 232), (28, 0, 54, 36))
+            if powered:
+                center(c, "On" if value == "1" else "Off", (x, 280), 18, SUN if value == "1" else WHITE)
+            else:
+                center(c, "No +", (x, 280), 18, GOLD)
+        else:
+            state_cell(c, (x, 253), value)
+
+
 def draw_focused_case(g, row, live, reviewed):
     """Explain one row's clock edge without sampling the trainer or changing its inputs."""
     c = g.c
@@ -390,7 +418,9 @@ def draw_focused_case(g, row, live, reviewed):
     x = CASE_PANEL.centerx
     center(c, f"Case {int(row.inputs, 2) + 1}", (x, 165), 22, SUN, True)
     center(c, source, (x, 195), 22, MINT if row is live else WHITE)
-    if switches:
+    if len(g.circuit.rows) < 16:
+        case_parts(g, switches, state, actual, goal)
+    else:
         case_values(c, 225, "Switches", switches, tuple(state[p] for p in switches))
     case_values(c, 309, "Stored before Tick", stored, tuple(state[p] for p in stored))
     wave = (CASE_PANEL.x + 13, 388, 34, 11)
@@ -399,14 +429,21 @@ def draw_focused_case(g, row, live, reviewed):
         change = "Tick paused" if editing else "Tick waits"
         paused_wave(c.screen, wave)
     else:
-        change = "Copied D" if last_tick else "D into Q"
+        change = "Copied D" if last_tick else None
         pulse = row is live and row is not reviewed and g.tick_at is not None and not c.reduced_motion
         age = g.time - g.tick_at if pulse else None
         clock_wave(c.screen, wave, age)
-    center(c, change, (x + 20, 395), 17, WHITE)
-    case_values(c, 421, "D at last tick" if last_tick else "Your next bits", data,
+    if change:
+        center(c, change, (x + 20, 395), 17, WHITE)
+    else:
+        center(c, "D", (x - 16, 395), 18, WHITE, True)
+        c.box((x + 2, 393, 34, 4), MINT)
+        pg.draw.polygon(c.screen, MINT, ((x + 32, 387), (x + 44, 395), (x + 32, 403)))
+        center(c, "Q", (x + 62, 395), 18, WHITE, True)
+    next_bits = "next bit" if len(data) == 1 else "next bits"
+    case_values(c, 421, "D at last tick" if last_tick else f"Your {next_bits}", data,
                 tuple(actual[p] for p in data), differs=different)
-    case_values(c, 505, "Goal at tick" if last_tick else "Goal next bits", data, tuple(goal[p] for p in data))
+    case_values(c, 505, "Goal at tick" if last_tick else f"Goal {next_bits}", data, tuple(goal[p] for p in data))
     if "!" in row.actual:
         verdict = "Unsafe case"
     elif "?" in row.actual:
@@ -533,7 +570,7 @@ def draw_table(g):
         else:
             center(c, status, (979, y), 15, MINT if row.passed else RED)
 
-    if memory and len(rows) == 16 and live is not None and not running:
+    if memory and live is not None and not running:
         chosen = rows[focus] if focus is not None else reviewed or live
         chosen_box = boxes[int(chosen.inputs, 2)]
         x, y = chosen_box.right + 4, chosen_box.centery
@@ -557,7 +594,11 @@ def draw_table(g):
     elif g.circuit.bare_leds:
         note = "! means the LED has no series resistor. Add one on either side of the LED."
     elif any("?" in row.actual for row in rows):
-        note = "? means the output has no known value. " + note
+        pin = g.circuit.floating_input
+        if memory and pin and pin.startswith("D"):
+            note = f"? means unknown. {pin} is the next input. Trace its wire back to a signal source."
+        else:
+            note = "? means an unknown signal. " + note
     elif note and all(row.passed for row in rows):
         note = "Outputs match. " + note
     elif not note:
