@@ -34,6 +34,8 @@ def _arm(image, side, dy, mood, frame, pointing):
         wrist = (x + (20 + sway) * side, y - (15 if mood == "cheer" else 11))
     elif mood == "think" and side == -1:
         elbow, wrist = (x - 20, y + 5), (x - 14, y + 1)
+    elif mood == "draft":
+        elbow, wrist = (x + 20 * side, y + 4), (x + 17 * side, y + (4 if side > 0 else 8))
     elif mood == "oops":
         elbow, wrist = (x + 19 * side, y + 3), (x + 22 * side, y + 1)
     else:
@@ -98,7 +100,7 @@ def _expression(image, dy, mood, frame, point):
     pg.draw.rect(image, GLASS, (18, 18 + dy, 20, 15), border_radius=2)
     image.fill("#315d70", (19, 19 + dy, 7, 1))
     image.fill("#315d70", (35, 19 + dy, 2, 6))
-    look = -1 if point == "left" else 1 if point == "right" else 0
+    look = -1 if point == "left" else 1 if point == "right" or mood == "draft" else 0
     if mood == "think" and frame >= 0 and frame % 12 >= 7 and not point:
         look = 1
     y = 24 + dy
@@ -117,9 +119,11 @@ def _expression(image, dy, mood, frame, point):
         pg.draw.line(image, PEACH, (21, y - 2), (24, y - 4))
         pg.draw.line(image, PEACH, (31, y - 4), (34, y - 2))
         pg.draw.rect(image, GOLD, (26, y + 5, 4, 4), 1, border_radius=1)
-    elif mood == "think":
+    elif mood in ("think", "draft", "inspect"):
         image.fill(SHINE, (32, y - 4, 4, 1))
         image.fill(MINT, (26, y + 7, 4, 1))
+        if mood == "inspect":
+            pg.draw.rect(image, GOLD, (29, y - 4, 10, 9), 1, border_radius=2)
     elif mood == "cheer":
         image.fill(MINT, (24, y + 4, 8, 2))
         image.fill(SHINE, (25, y + 4, 6, 1))
@@ -143,6 +147,10 @@ def _sprite(mood, frame, point):
         dy = -2 if frame < 0 else (0, -1, -2, -2, -1, 0, 0, 0)[frame % 8]
     elif mood == "oops":
         dy = 1 if frame < 0 else (0, -1, 0, 1, 1, 1, 0, 0)[frame % 8]
+    elif mood in ("draft", "loaded"):
+        # Pip lifts the draft cartridge, then gives one short acknowledgement nod.
+        lift = (0, -1, -2, -2, -1, 0) if mood == "draft" else (0, -1, 1, 2, 1, 0)
+        dy = 0 if frame < 0 else lift[min(frame, len(lift) - 1)]
     else:
         dy = 0 if frame < 0 else -(frame % 12 in (4, 5, 6, 7))
     pg.draw.ellipse(image, (8, 17, 32, 105), (12 - dy, 46, 31 + 2 * dy, 5))
@@ -152,6 +160,16 @@ def _sprite(mood, frame, point):
     lamp = PEACH if mood == "oops" else GOLD if mood == "cheer" or frame in (4, 5, 6) else MINT
     _chassis(image, dy, lamp)
     _expression(image, dy, mood, frame, point)
+    if mood == "draft":
+        image.fill(INK, (42, 29 + dy, 10, 9))
+        image.fill(GOLD, (43, 30 + dy, 8, 7))
+        image.fill(BRASS, (45, 31 + dy, 4, 4))
+        image.fill(SHINE, (43, 30 + dy, 6, 1))
+    elif mood == "loaded":
+        image.fill(MINT, (7, 12 + dy, 5, 1))
+        image.fill(MINT, (9, 10 + dy, 1, 5))
+        image.fill(MINT, (44, 8 + dy, 5, 1))
+        image.fill(MINT, (46, 6 + dy, 1, 5))
     if mood == "cheer":
         for x, y in ((9, 7), (45, 6)):
             color = MINT if frame % 4 in (0, 1) else GOLD
@@ -173,6 +191,19 @@ def hover(c, y, age, *, x=329, point="right"):
     lift = 0 if c.reduced_motion else round(4 * sin(age * 6))
     guide = pg.transform.scale(_sprite("oops", frame, point), (55, 52))
     c.screen.blit(guide, guide.get_rect(center=(x, y + lift)))
+
+
+def retry_pose(c, pos, mood, age, *, small=False):
+    """Play one short expression and keep its settled shape readable."""
+    frame = -1 if c.reduced_motion or age is None else min(8, int(max(0, age) * 12))
+    # Double take first, then follow the real failed row with the amber lens.
+    if mood == "inspect" and frame in (0, 1):
+        guide = _sprite("oops", frame, None)
+    else:
+        guide = _sprite(mood, frame, "right" if mood == "inspect" else None)
+    if small:
+        guide = pg.transform.scale_by(guide, .5)
+    c.screen.blit(guide, guide.get_rect(center=pos))
 
 
 def speech(c, title, line, age, revealed, reveal):
