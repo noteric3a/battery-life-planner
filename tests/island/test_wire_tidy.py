@@ -1,0 +1,131 @@
+"""Shorten jumpers without changing the student's electrical choices."""
+
+from itertools import pairwise
+
+from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip, valid_hole
+from battery_quest.island.island_drafts import saved_wires
+from battery_quest.island.wire_tidy import route_cost
+from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
+from tests.island.test_island import build
+from tests.island.test_lagoon_levels import ALTERNATES
+
+
+class TidyWires(BoardWindowFixture):
+    def routes(self):
+        g = self.g
+        return board.wire_paths(g.level.modules, g.slots, g.page, g.wires)
+
+    def assert_same_connections(self, old):
+        g = self.g
+        reserved = set(g.pins.values()) | {h for wire in old for h in wire}
+        layout = board.wire_layout(g.level.modules, g.slots, g.page)
+        for first, after in zip(old, g.wires, strict=True):
+            self.assertEqual(old[first], g.wires[after])
+            self.assertEqual(sorted(map(strip, first)), sorted(map(strip, after)))
+            for h in set(after) - set(first):
+                self.assertTrue(valid_hole(h))
+                self.assertNotIn(h, reserved)
+                self.assertFalse(layout.covered(board.point(h)))
+                reserved.add(h)
+
+    def test_crew_vote_shortens_after_first_trial_and_undo_restores_every_end(self):
+        self.begin(37)
+        g = self.g
+        for wire in build(g.pins, ALTERNATES[37], alternate=True):
+            for h in wire:
+                self.use(board.point(h), delay=.03)
+            self.assertIn(wire, g.wires)
+        self.key(pg.K_2)
+        self.click(ui.PRIMARY.center)
+        if g.mode == "flow":
+            self.key(pg.K_SPACE)
+        self.assertEqual((g.stage, g.live.inputs), (1, "010"))
+        old, before, history = g.wires.copy(), route_cost(self.routes()), len(g.past)
+        self.click(ui.TOOLS.center)
+        self.click(self.ui.tidy_control.center)
+        self.assertIsNone(self.ui.drawer)
+        self.assertFalse(g.motion.paths or g.motion.retracting)
+        self.assert_same_connections(old)
+        self.assertEqual((g.stage, g.live.inputs, g.hints), (1, "010", 0))
+        self.assertTrue(all(row.passed for row in g.circuit.rows))
+        new = g.wires.copy()
+        after = route_cost(self.routes())
+        self.assertLess(after[0], .85 * before[0])
+        self.assertLess(after[1], before[1])
+        self.assertLess(after[2], .6 * before[2])
+        # Crossing another plug looks like a connection, even for different colors.
+        for wire, path in self.routes().items():
+            for h in {end for jumper in g.wires for end in jumper} - set(wire):
+                self.assertFalse(any(board.near_segment(board.point(h), a, b) for a, b in pairwise(path)))
+        self.assertEqual(saved_wires(g.drafts.boards[37]), new)
+        self.assertEqual(len(g.past), history + 1)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(list(g.wires.items()), list(old.items()))
+        self.assertEqual(route_cost(self.routes()), before)
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertEqual(list(g.wires.items()), list(new.items()))
+        self.key(pg.K_l, mod=pg.KMOD_CTRL)
+        self.assertEqual(len(g.past), history + 1)
+        self.assertIn("No shorter", g.input_message)
+
+    def test_bad_vote_still_fails_the_same_rows_and_keeps_custom_colors(self):
+        self.begin(37)
+        g = self.g
+        bad = ALTERNATES[37].replace("A T1", "C T1")
+        wires = build(g.pins, bad, alternate=True)
+        g.wires = {wire: ("Orange" if i % 2 else "Green") for i, wire in enumerate(wires)}
+        g.update()
+        self.assertTrue(g.circuit.error)
+        g.show_fault()
+        self.frame()
+        pattern = g.marked_case.inputs
+        old = g.wires.copy()
+        rows = [(row.inputs, row.actual) for row in g.circuit.rows]
+        self.key(pg.K_l, mod=pg.KMOD_CTRL)
+        self.assertNotEqual(g.wires, old)
+        self.assert_same_connections(old)
+        self.assertTrue(g.circuit.error)
+        self.assertTrue(g.alert and g.indication)
+        self.assertEqual(g.marked_case.inputs, pattern)
+        self.assertEqual(g.drafts.boards[37]["tested_inputs"], pattern)
+        self.assertEqual([(row.inputs, row.actual) for row in g.circuit.rows], rows)
+        self.assertEqual(saved_wires(g.drafts.boards[37]), g.wires)
+
+        # A dismissed marker from another board should not pull us back to it.
+        g.set_page(1)
+        g.wires[normalized_wire(hole(1, 2, TOP_PLUS), hole(1, 25, 2))] = "Green"
+        g.update()
+        self.assertTrue(g.tidy_wires())
+        self.assertEqual(g.page, 1)
+        self.assertFalse(g.alert or g.indication)
+
+    def test_only_current_page_changes_and_cross_board_jumpers_keep_their_sockets(self):
+        self.begin(1)
+        g = self.g
+        g.pages = 2
+        remote = normalized_wire(hole(1, 2, TOP_PLUS), hole(1, 25, 2))
+        bridge = normalized_wire(hole(0, 25, TOP_PLUS), hole(1, 25, TOP_PLUS))
+        local = normalized_wire(hole(0, 2, TOP_PLUS), hole(0, 25, 2))
+        g.wires = {remote: "Green", bridge: "Orange", local: "Red"}
+        g.update()
+        old = g.wires.copy()
+        self.assertTrue(g.tidy_wires())
+        self.assert_same_connections(old)
+        self.assertIn(bridge, g.wires)
+        self.assertIn(remote, g.wires)
+        self.assertNotIn(local, g.wires)
+
+    def test_leave_loose_ends_probes_and_already_short_jumpers_alone(self):
+        self.begin(1)
+        g = self.g
+        self.assertFalse(g.can_tidy)
+        g.wires = {normalized_wire(hole(0, 2, 0), hole(0, 3, 0)): "Red"}
+        g.update()
+        before = g.snapshot(), len(g.past)
+        self.assertFalse(g.tidy_wires())
+        g.tips = []
+        self.assertFalse(g.can_tidy)
+        g.tips = None
+        g.start = hole(0, 3, 1)
+        self.assertFalse(g.tidy_wires())
+        self.assertEqual((g.snapshot(), len(g.past)), before)

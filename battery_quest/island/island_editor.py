@@ -9,7 +9,7 @@ from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE, font, palette
 from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import board_pages, contact_bar, wire_controls
+from battery_quest.island import board_pages, contact_bar, wire_controls, wire_tidy
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_focus import GateFocus, has_diagram
 from battery_quest.island.gate_display import (
@@ -693,6 +693,40 @@ class BoardEditor:
     def replaced_wires(self, new):
         """Use the same wire order to route the preview and the actual replacement."""
         return {new if w == self.moving_wire else w: color for w, color in self.wires.items()}
+
+    @property
+    def can_tidy(self):
+        """Leave a held wire, part, probe or tutorial step alone."""
+        return (self.mode == "play" and not self.dock and self.tips is None
+                and self.moving is None and not self.start and not self.moving_wire
+                and not getattr(self, "missed_tick", None)
+                and not self.drag and not self.view.space and not self.view.pan_button
+                and any(a[1] == b[1] == self.page for a, b in self.wires))
+
+    def tidy_wires(self):
+        """Shorten the visible board in a single undoable edit."""
+        if not self.can_tidy:
+            return False
+        wires = wire_tidy.compact(self)
+        changed = len(self.wires.keys() - wires.keys())
+        if changed:
+            # A checked mistake stays checked. Rebuild its marker against the
+            # new sockets instead of pointing at the old end of a jumper.
+            case = self.marked_case
+            diagnosed = self.alert and self.indication
+            self.record()
+            self.wires = wires
+            self.reset_tools()
+            self.update()
+            if diagnosed and (case or self.circuit.error or self.circuit.short or self.circuit.bare_leds):
+                self.show_fault(case)
+            noun = "wire" if changed == 1 else "wires"
+            note = f"Tidied {changed} {noun}. Same connections. Ctrl+Z to undo."
+            self.c.targets.clear()
+        else:
+            note = "No shorter layout found on this board."
+        self.input_notice = InputNotice(self.time, note)
+        return bool(changed)
 
     def same_strip_move_break(self, target):
         """Name the end that would lose its connection to the fixed end."""
@@ -2024,6 +2058,9 @@ class BoardEditor:
                 index = int(event.key == pg.K_RIGHT)
                 self.c.press((MOVE_MARKED if self.wire_marker else WIRE_ENDS)[index].center)
                 self.move_end(wire, wire[index], marked=bool(self.wire_marker))
+        elif event.key == pg.K_l and getattr(event, "mod", 0) & pg.KMOD_CTRL:
+            if not getattr(event, "repeat", False) and not event.mod & (pg.KMOD_SHIFT | pg.KMOD_ALT | pg.KMOD_GUI):
+                self.tidy_wires()
         elif event.key in (pg.K_z, pg.K_y) and getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_GUI):
             if event.key == pg.K_y or event.mod & pg.KMOD_SHIFT:
                 self.c.press((139, 642))

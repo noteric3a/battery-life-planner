@@ -138,6 +138,8 @@ class BoardWorkspace:
         self.picker = WirePicker(COLORS)
         self.strip = WireStrip()
         self.options = OPTIONS
+        self.tidy_control = None
+        self.tidy_enabled = False
         self.menu_keys = drawer_keys.DrawerKeys()
         self.lab_help = lab_help.LabHelp()
         self.lens = ProbeLens()
@@ -319,6 +321,8 @@ class BoardWorkspace:
         self.menu_keys.focus = None
         self.menu_keys.pressed = None
         self.card_keys = False
+        self.tidy_control = None
+        self.tidy_enabled = False
         if name == "colors":
             self.picker.focus = None
         if name == "help" and self.drawer != name:
@@ -348,6 +352,22 @@ class BoardWorkspace:
             self.drawer = None if self.drawer == name else name
             self.drawer_at = c.animation_time
         self.raised.clear()
+
+    def tidy_available(self, g):
+        """Allow the command only from the last painted, enabled Tools row."""
+        return (self.drawer == "tools" and self.tidy_enabled and self.tidy_control is not None
+                and self.cover is not None and self.cover.contains(self.tidy_control) and g.can_tidy)
+
+    def use_tidy(self, app, g):
+        """Dismiss the drawer before running its reversible board action."""
+        if not self.tidy_available(g):
+            return
+        self.toggle("tools", app.canvas)
+        if g.tidy_wires():
+            if g is app.campaign:
+                g.drafts.save(g)
+            else:
+                g.autosave()
 
     def project(self, point):
         """Locate a native control for the visible pointer in a recorded playthrough."""
@@ -496,6 +516,9 @@ class BoardWorkspace:
             return
         if g is app.campaign.bay:
             return self.bench_event(g, event)
+        if (self.strip.open and event.type == pg.KEYDOWN and event.key == pg.K_l
+                and getattr(event, "mod", 0) & pg.KMOD_CTRL):
+            return  # Preserve input ownership in the docked color picker.
         if self.strip.event(self, app, g, event):
             return
         if event.type == pg.MOUSEWHEEL and not self.drawer:
@@ -611,6 +634,12 @@ class BoardWorkspace:
                 if (event.button == 1 and self.drawer == "tools" and self.cover
                         and self.cover.collidepoint(event.pos) and self.options.collidepoint(event.pos)):
                     app.toggle_settings()
+                    return
+                if (event.button == 1 and self.drawer == "tools" and self.cover
+                        and self.cover.collidepoint(event.pos) and self.tidy_control
+                        and self.tidy_control.collidepoint(event.pos)):
+                    self.swallow_up = event.button
+                    self.use_tidy(app, g)
                     return
                 for name, rect in self.controls.items():
                     if rect.collidepoint(event.pos) and event.button == 1:
@@ -1153,7 +1182,8 @@ class BoardWorkspace:
         elif not self.drawer and TASKS.collidepoint(self.cursor) and not g.drag:
             detail = "F4   Open this panel. Tab or arrows choose an action. Esc returns to the board."
         elif not self.drawer and TOOLS.collidepoint(self.cursor) and not g.drag:
-            detail = "Tools [F5]   ·   Use Tab or the arrows to choose a tool, then press Enter."
+            detail = ("Tools [F5]   ·   Tidy wires with Ctrl+L."
+                      if g.can_tidy else "Tools [F5]   ·   Use Tab or the arrows to choose a tool, then press Enter.")
         elif not self.drawer and GUIDE.collidepoint(self.cursor) and not g.drag:
             detail = "Guide [F2]   ·   Show the reference panels beside the board."
         elif not self.drawer and self.controls.get("colors") and self.controls["colors"].collidepoint(self.cursor):
@@ -1448,7 +1478,7 @@ class BoardWorkspace:
             if not sandbox and g.number:
                 self.behind_tasks = c.screen.subsurface(rect.union(rect.move(4, 5))).copy(), rect.topleft
         else:
-            initial = pg.Rect(427 if sandbox else 558, 65, 830 if sandbox else 699, 76)
+            initial = pg.Rect(427 if sandbox else 558, 65, 830 if sandbox else 699, 132)
             rect = drawer_layout.position(self, g, LARGE, initial)
             self.options = OPTIONS.move(rect.x - initial.x, rect.y - initial.y)
         progress = self.progress(c, self.drawer_at)
@@ -1511,6 +1541,13 @@ class BoardWorkspace:
         else:
             self.fragment(c, drawer_keys.tool_row(sandbox), (rect.x + 12, rect.y + 10), raised=True)
             self.button(c, self.options, "Settings   [F10]")
+            c.box((rect.x + 12, rect.y + 67, rect.w - 24, 1), FOAM)
+            self.tidy_control = pg.Rect(rect.x + 12, rect.y + 77, 222, 42)
+            self.tidy_enabled = g.can_tidy
+            self.button(c, self.tidy_control, "Tidy wires   [Ctrl+L]", muted=not self.tidy_enabled)
+            board_text.show(c, (rect.x + 250, rect.y + 72, rect.w - 262, 52),
+                            "Move wire ends to closer holes on the same strip. Undo restores the old routes.",
+                            FOAM, maximum=22 if c.small_window else 18, rows=2)
         if self.drawer in ("tasks", "tools"):
             self.menu_keys.draw(self, c)
         c.screen.set_clip(clip)
