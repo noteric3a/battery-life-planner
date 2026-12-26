@@ -27,14 +27,32 @@ SLOTS = tuple(pg.Rect(356 + 157 * i, 347, 143, 50) for i in range(3))
 CLUE = pg.Rect(977, 645, 208, 64)
 BUBBLE = pg.Rect(275, 609, 677, 135)
 DARK, BLUE, RED = "#081923", "#6dc5f2", "#ff9581"
+SUPPLY = pg.Rect(98, 261, 60, 68)
+GAP = pg.Rect(212, 250, 86, 65)
+LAMP = pg.Rect(904, 261, 116, 68)
+TOTAL = pg.Rect(127, 451, 222, 124)
+METER = pg.Rect(379, 452, 574, 120)
+READING = pg.Rect(979, 451, 180, 124)
 
 
 def available(game):
     """First lessons have no digital pin sheet. Give them the same experiment."""
+    if not any(m.led for m in game.level.modules):
+        return False
     if game.mode == "sheet":
         return bool(game.sheet_module.led or game.sheet_module.ohms)
-    return (game.mode == "lesson" and not game.example.bits
-            and any(m.led for m in game.level.modules))
+    return game.mode == "lesson" and not game.example.bits
+
+
+def focus_corners(c, area, age):
+    """Settle a light frame around the evidence without covering it."""
+    pad = round(7 * max(0, 1 - age / .32))
+    rim = area.inflate(2 * pad, 2 * pad)
+    for x, dx in ((rim.left, 14), (rim.right, -14)):
+        for y, dy in ((rim.top, 12), (rim.bottom, -12)):
+            points = ((x + dx, y), (x, y), (x, y + dy))
+            pg.draw.lines(c.screen, DARK, False, points, 6)
+            pg.draw.lines(c.screen, SUN, False, points, 3)
 
 
 class CurrentLab:
@@ -71,6 +89,7 @@ class CurrentLab:
 
     def change(self, game, action):
         self.previous = self.ma
+        was_closed = self.closed
         self.reacted = self.changed = game.time
         self.hint = 0
         self.revealed = self.celebrate = False
@@ -83,7 +102,8 @@ class CurrentLab:
 
         if not self.ohms:
             self.closed = False
-            self.message = "I opened the switch. A wire alone lets too much current through. Add a resistor first."
+            self.message = ("I opened the switch. A wire alone lets too much current through. Add a resistor first."
+                            if was_closed else "The switch stays open. Add a resistor to limit current before closing it.")
         elif not self.closed:
             self.message = "The switch is open. Current needs a complete loop. Close it to test your parts."
         elif self.in_zone:
@@ -119,6 +139,35 @@ class CurrentLab:
             )
         self.message = lines[self.hint % len(lines)]
         self.hint = self.hint % len(lines) + 1
+
+    def _focus(self, c, age):
+        """Match the clue to the real parts, readouts and switch state."""
+        values = [p.ohms for p, on in zip(PARTS, self.inserted, strict=True) if on]
+        slots = tuple(pg.Rect(rect.centerx - 64, 270, 128, 50) for rect, on in zip(SLOTS, self.inserted, strict=True)
+                      if on or not values)
+        if self.closed:
+            volts, _ = series_reading(self.lamp, self.ohms)
+            total = (" + ".join(map(str, values)) + f" = {self.ohms} Ω" if len(values) > 1
+                     else f"{self.ohms} Ω in the loop")
+            lesson = (
+                ("Read the meter", f"{self.ma:.1f} mA through the whole loop", (METER, READING)),
+                ("Add the resistors", total, (*slots, TOTAL)),
+                ("Split the supply", f"5 V = {self.lamp.profile.forward_v:g} V at LED + {volts:g} V at resistors",
+                 (SUPPLY, LAMP, *slots)),
+                ("Calculate current", f"{volts:g} V ÷ {self.ohms} Ω × 1,000 = {self.ma:.1f} mA", (TOTAL, READING)),
+            )
+        else:
+            note = f"{self.ohms} Ω in the loop. Close the switch to test." if values else "No resistor. The switch stays open."
+            lesson = (
+                ("Find the gap", "Open loop · 0.0 mA", (GAP, READING)),
+                ("Check the resistor slots", note, (*slots, TOTAL)),
+            )
+        title, reading, targets = lesson[self.hint - 1]
+        c.text(f"{self.hint}/{len(lesson)}   {title}", 110, 130, 21, SUN)
+        c.text(reading, 110, 159, 21, WHITE)
+        c.text(f"Goal {LOW:.1f} – {HIGH:.1f} mA", 566, 130, 18, MINT)
+        for area in targets:
+            focus_corners(c, area, .32 if c.reduced_motion else age)
 
     def controls(self, game):
         yield BACK, pg.K_ESCAPE, game.back
@@ -156,7 +205,8 @@ class CurrentLab:
         if len(self.lamps) > 1:
             c.button(SWAP, "Swap light  [Tab]", actions[tuple(SWAP)], TILE)
         c.box((89, 120, 1102, 76), SEA, EDGE)
-        c.text(f"Bring the current into the green band     {LOW:.1f} – {HIGH:.1f} mA", 110, 143, 22, WHITE)
+        if not self.hint:
+            c.text(f"Bring the current into the green band     {LOW:.1f} – {HIGH:.1f} mA", 110, 143, 22, WHITE)
         age = 0 if c.reduced_motion else game.time - self.changed
         for n, text in enumerate(("One part", "Two parts"), 1):
             done = n in self.solutions
@@ -168,6 +218,8 @@ class CurrentLab:
             center(c, text, (x + 108, 158), 21, INK if done else WHITE)
         self._loop(c, actions, age)
         self._meter(c, age)
+        if self.hint:
+            self._focus(c, game.time - self.reacted)
         self._guide(game, actions)
 
     def _loop(self, c, actions, age):
@@ -229,7 +281,7 @@ class CurrentLab:
         center(c, caption, (238, 559), 18, FOAM)
         x, y = 396, 507
         scale = 54
-        c.box((x - 17, 452, 574, 120), DARK, EDGE)
+        c.box(METER, DARK, EDGE)
         c.box((x, y - 10, 540, 20), TILE)
         c.box((x + round(LOW * scale), y - 10, round((HIGH - LOW) * scale), 20), MINT)
         for n in range(11):
