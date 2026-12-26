@@ -1,7 +1,10 @@
 """Teach from checked Nano pins without editing the player's circuit."""
 
+from unittest.mock import patch
+
 from battery_quest.common.wiring import LOWER_MINUS, hole, normalized_wire
 from battery_quest.island import nano_hint
+from battery_quest.island.campaign import board_text
 from battery_quest.island.island_troubleshooting import checked_contact
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg
 
@@ -63,6 +66,13 @@ class NanoHintPlay(BoardWindowFixture):
                 g = self.g
                 self.assertEqual(g.circuit.controller_fault, (pin, "-" if pin == "G" else "+"))
                 self.assertIsNone(g.live.levels.get("E"))
+                with patch.object(board_text, "show", wraps=board_text.show) as small, \
+                        patch.object(g.c, "text", wraps=g.c.text) as regular:
+                    self.frame(.2)
+                captions = [call.args[2] for call in small.call_args_list]
+                captions.extend(call.args[0] for call in regular.call_args_list)
+                self.assertIn(f"Where does {pin} lead?", captions)
+                self.assertNotIn(g.circuit.supply_step(*g.circuit.controller_fault), captions)
                 self.key(pg.K_h)
                 self.assertIsNone(g.hint_visit)
                 visit, practice, before = self.explain(pin, ("V", "G"), f"Connect {pin} to")

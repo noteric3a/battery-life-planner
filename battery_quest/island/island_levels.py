@@ -425,8 +425,8 @@ LESSONS = (
     digital(
         "Boot camp",
         "Power the Arduino Nano and make its output E mirror A on the beacon.",
-        "I connect 5V (V) and GND (G) to run the Nano. Then A has a separate entrance at D2 (I), and "
-        "I take its copy from D4 (E).",
+        "My Nano needs two power pins. Then it can read a button and send a copy to the beacon. "
+        "Open the Nano pin map from Mini datasheet.",
         "I’d like the supply pair in place before the cue. Feed PWR from the rail and bring A to D2 (I).",
         "Wire + to V, − to G and A to I. Connect E to L, K to R1 and R2 to −.",
         (button, part("MCU • copy", "V G I E", "COPY"), *light),
@@ -436,9 +436,8 @@ LESSONS = (
     ),
     digital(
         "Harbor master",
-        "Use MCU firmware E = I AND NOT J. Light L for A on and B off only.",
-        "I give I the launch cue and J the stop cue. When both arrive together, I expect the light to hold dark. "
-        "Rehearse that combination, please.",
+        "Light the harbor lamp only when A is on and B is off.",
+        "One button calls for light. The other blocks it. Try both together. Which one wins?",
         "I would set V and G first. Then give I the entrance and J the hold. Observe which cue takes precedence.",
         "Wire + to V and − to G. Wire A to I and B to J. Connect E to L, K to R1 and R2 to −.",
         (buttons, cpu, *light),
@@ -448,9 +447,8 @@ LESSONS = (
     ),
     digital(
         "Radio relay",
-        "Use the MCU and a gate. L = (A AND NOT B) OR C. The MCU computes E = I AND NOT J.",
-        "I have closed the harbor on cue B. Give the rescue crew its entrance on C, please. The beacon should "
-        "light while E is low.",
+        "Light the beacon when A is on and B is off, or any time C is on.",
+        "The rescue crew uses C. Can they turn the light on even when the Nano sends a 0?",
         "I’d like C to have an entrance of its own. Place it beside E at the two inputs of OR.",
         "Wire + to V, − to G, A to I and B to J.\n"
         "Wire E to O1 and C to O2. Connect O to L, K to R1 and R2 to −.",

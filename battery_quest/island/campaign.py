@@ -2900,7 +2900,12 @@ class Campaign(BoardEditor):
                 pin, rail = next(iter(self.circuit.gate_supply_faults.values()))
                 text, color = self.circuit.supply_step(pin, rail), GOLD
             elif self.circuit.controller_fault:
-                text, color = self.circuit.supply_step(*self.circuit.controller_fault), GOLD
+                pin, rail = self.circuit.controller_fault
+                if self.circuit.wrong_feed(pin, rail) or self.circuit.spare_rail(pin):
+                    text = self.circuit.supply_step(pin, rail)
+                else:
+                    text = f"Where does {pin} lead?"
+                color = GOLD
             elif self.circuit.enable_fault:
                 pin, source = self.circuit.enable_fault
                 state = "on" if row.levels.get(pin) == 0 else "off"
