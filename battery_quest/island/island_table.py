@@ -596,7 +596,7 @@ def draw_table(g):
     elif any("?" in row.actual for row in rows):
         pin = g.circuit.floating_input
         if memory and pin and pin.startswith("D"):
-            note = f"? means unknown. {pin} is the next input. Trace its wire back to a signal source."
+            note = f"? means unknown. {pin} is the next input. How does this pin get its signal?"
         else:
             note = "? means an unknown signal. " + note
     elif note and all(row.passed for row in rows):
