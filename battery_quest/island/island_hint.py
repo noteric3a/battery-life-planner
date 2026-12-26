@@ -54,6 +54,7 @@ class HintVisit:
         self.shade.fill("#041525")
         self.lines = lines
         self.illustration = None
+        self.reading_note = None
         self.illustrated_page = None
         self.target = target
         self.spot = target  # Paid hints can point without changing to free practice controls.
@@ -369,6 +370,9 @@ class HintVisit:
         triple = self.guide == triple_t.NAME
         self.shade.set_alpha(round((84 if self.wide else 145) * min(1, progress * 1.7)))
         c.screen.blit(self.shade, (0, 0))
+        if self.reading_note and not walking:
+            # Read-only marks stay with the recorded bench. Pause holds the ruler too.
+            self.reading_note.draw(c, self.page, self.wide, self.read)
         practice_page = False
         if not walking and self.illustration:
             practice_page = self.illustration.draw(c, self.page, 0 if c.reduced_motion else self.read)

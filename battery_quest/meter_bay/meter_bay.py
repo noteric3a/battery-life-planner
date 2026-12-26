@@ -37,6 +37,7 @@ from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_map import STOPS, draw_bay_map
 from battery_quest.meter_bay.bench_motion import MeterMotion
 from battery_quest.meter_bay.bench_session import Experiment
+from battery_quest.meter_bay.scope_note import ScopeNote
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
 
 CLEAR_TIPS = pg.Rect(18, 620, 128, 40)
@@ -135,16 +136,17 @@ class LabResume:
         return cls(progress, latest, current, tips, action)
 
 
-def scope_explanation(reading):
-    """Read back the actual swing, time and average of a recorded trace."""
+def scope_explanation(reading, saved=None):
+    """Let the student work out the high point in the meter-to-scope challenge."""
     offset, amplitude, hz = reading.value, reading.amplitude, reading.frequency
     if not amplitude or not hz:
         return (f"I see a flat line at {offset:.2f} V. The voltage holds steady, so its swing is 0 V.",)
-    return (
-        f"I read {mark_voltage(offset - amplitude)} V at the bottom and {mark_voltage(offset + amplitude)} V at the top. "
-        f"That makes {2 * amplitude:.2f} V peak to peak around a {offset:.2f} V average.",
-        f"I count {hz:,g} repeats every second. One full repeat takes {1000 / hz:g} ms.",
-    )
+    if saved and not saved.amplitude:
+        height = "Vpp measures the full swing from low to high. From the middle to the top is half that."
+    else:
+        height = (f"I see {mark_voltage(offset - amplitude)} V at the bottom and "
+                  f"{mark_voltage(offset + amplitude)} V at the top. Subtract to get Vpp.")
+    return height, f"I count {hz:,g} repeats every second. One full repeat takes {1000 / hz:g} ms."
 
 
 def scores(path):
@@ -349,8 +351,10 @@ class MeterBay:
         s.log()
         self.indication = None
         if s.logged:
-            details = scope_explanation(s.read()) if s.mode == "Scope" else ()
-            self.speak("Reading logged", *details, s.task.takeaway)
+            reading = s.read() if s.mode == "Scope" else None
+            details = scope_explanation(reading, s.saved_signal) if reading else ()
+            note = ScopeNote.record(s, reading) if reading else None
+            self.speak("Reading logged", *details, s.task.takeaway, note=note)
             return
         if s.moving or not s.black or s.mode != s.task.mode or s.matches(s.task.pair):
             return
@@ -496,9 +500,9 @@ class MeterBay:
         title, pages = ("Oscilloscope", SCOPE_LESSON) if mode == "Scope" else ("DMM", DMM_LESSONS[mode])
         self.speak(title, *pages, illustration=MeterDemo(mode))
 
-    def speak(self, title, *lines, illustration=None):
+    def speak(self, title, *lines, illustration=None, note=None):
         """Queue dialogue so the guide appears over the freshly drawn bench or notes."""
-        self.pending_dialogue = title, lines, illustration
+        self.pending_dialogue = title, lines, illustration, note
 
     def onward(self):
         """Open the next lab preview or return to the map after the last experiment."""
@@ -831,7 +835,7 @@ class MeterBay:
             if self.game.entry is None:
                 self.bench_cover = None
         if self.pending_dialogue:
-            title, lines, illustration = self.pending_dialogue
+            title, lines, illustration, note = self.pending_dialogue
             # Capture the freshly logged reading in the player's chosen layout.
             # The interactive instrument lesson still needs the full dial or scope.
             wide = self.screen == "bench" and not illustration and before_panel and before_panel(self)
@@ -839,6 +843,7 @@ class MeterBay:
             visit = self.game.hint_visit
             visit.wide = bool(wide)
             visit.illustration = illustration
+            visit.reading_note = note
             self.pending_dialogue = None
             self.motion.returning = True
             visit.draw()
