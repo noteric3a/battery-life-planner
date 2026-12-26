@@ -1,0 +1,188 @@
+"""Free short coaching uses the real sources and an isolated jumper."""
+
+from unittest import TestCase
+
+from battery_quest.common.wiring import hole, normalized_wire
+from battery_quest.island import short_hint as hint
+from battery_quest.island.island_circuit import Circuit, pin_holes
+from battery_quest.island.island_drafts import valid_slots
+from battery_quest.island.island_troubleshooting import checked_contact
+from tests.island.test_board_workspace import ALL_LEVELS, BUILDS, BoardWindowFixture, board, build, pg
+
+
+class ShortSources(TestCase):
+    def test_capture_the_pair_that_caused_the_conflict(self):
+        for n, plan, pair in (
+            (1, "+ -", ("+", "-")),
+            (3, "+ S1, S2 -", ("+", "-")),
+            (8, "A B", ("A", "B")),
+            (8, "+ A B", ("+", "A")),
+            (14, BUILDS[14] + ", P T", ("P", "T")),
+            (25, "- Z", ("-", "Z")),
+            (25, "6 Z", ("Z", "6")),
+            (44, "Q0 Q1", ("Q1", "Q0")),
+        ):
+            level = ALL_LEVELS[n]
+            pins = pin_holes(level, range(len(level.modules)))
+            for spare in (False, True):
+                with self.subTest(n=n, plan=plan, spare=spare):
+                    wires = build(pins, plan, alternate=spare)
+                    circuit = Circuit(level, pins, wires)
+                    self.assertTrue(circuit.short)
+                    self.assertEqual(circuit.short_drivers, pair)
+                    if n == 3:
+                        self.assertIsNone(Circuit(level, pins, wires, switch_open=True).short_drivers)
+                    valid = build(pins, BUILDS[n], alternate=spare)
+                    self.assertIsNone(Circuit(level, pins, valid).short_drivers)
+
+    def test_unpowered_pins_are_not_sources(self):
+        level = ALL_LEVELS[8]
+        pins = pin_holes(level, range(len(level.modules)))
+        wires = build(pins, "A B P", power_buttons=False, power_gates=False)
+        circuit = Circuit(level, pins, wires)
+        self.assertTrue(circuit.error)
+        self.assertFalse(circuit.short)
+        self.assertIsNone(circuit.short_drivers)
+
+
+class ShortWalk(BoardWindowFixture):
+    def state(self):
+        g = self.g
+        return (g.snapshot(), g.bits.copy(), g.stage, g.hints, g.best.copy(), g.past[:], g.future[:],
+                g.page, g.view.crop.copy(), g.marked_wire, g.indication, g.drafts.path.read_bytes())
+
+    def link(self, a, b):
+        for h in (a, b):
+            self.use(board.point(h), delay=.06)
+        self.assertIn(normalized_wire(a, b), self.g.wires)
+
+    def explain(self):
+        g = self.g
+        target = checked_contact(g)
+        self.assertIsNotNone(target)
+        before = self.state()
+        self.key(pg.K_h, .85)
+        visit = g.hint_visit
+        self.assertEqual(visit.target, target)
+        self.assertFalse(visit.paid)
+        self.assertIsInstance(visit.illustration, hint.ShortPractice)
+        return visit, before
+
+    def test_compare_all_holes_against_real_strips_and_repair_without_a_star(self):
+        self.begin(4, wired=True)
+        g = self.g
+        self.link(g.pins["+"], hole(0, 10, 0))
+        self.link(g.pins["-"], hole(0, 10, 4))
+        self.key(pg.K_RETURN)
+        visit, before = self.explain()
+        model = visit.illustration
+        self.assertEqual(model.labels, ("+", "−"))
+        self.assertEqual(visit.target, hole(0, 10, 4))
+        self.assertEqual(len(model.neighbors), 4)
+        self.player.meter_key(pg.K_RETURN)
+        self.player.meter_key(pg.K_2)
+        self.frame()
+        self.key(pg.K_2, repeat=True)
+        self.key(pg.K_3, mod=pg.KMOD_CTRL)
+        self.assertEqual((visit.page, model.choice, model.found), (1, 0, set()))
+
+        level = ALL_LEVELS[1]
+        pins = pin_holes(level, (None, None))
+        for i in (1, 0, 2):
+            if i == 1:
+                self.click(hint.CONTACTS[i].center, delay=.12)
+                self.assertNotIn(model.tip(g.c), [hint.socket(h) for h in hint.ENDS])
+                self.frame()
+            elif i == 0:
+                self.click(hint.CONTROLS[i].center)
+            else:
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+                self.key(pg.K_KP3, delay=.02)
+            self.assertEqual(model.tip(g.c), hint.socket(hint.ENDS[i]))
+            trial = Circuit(level, pins, [(pins["+"], hint.FIXED), (pins["-"], hint.ENDS[i])])
+            self.assertEqual(model.joined, bool(trial.short))
+        self.assertEqual(model.found, {1, 2})
+        self.assertEqual(visit.reaction.mark, "bulb")
+        self.key(pg.K_RETURN)
+        self.assertEqual(visit.page, 2)
+        self.key(pg.K_LEFT)
+        self.assertEqual((model.choice, model.found), (2, {1, 2}))
+        self.key(pg.K_ESCAPE, .8)
+        self.assertEqual(before, self.state())
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertFalse(g.circuit.short)
+        self.assertEqual(g.hints, 0)
+        self.assertTrue(g.is_lit("A1") and g.is_lit("A2"))
+
+    def test_marker_can_be_a_verified_common_feed_instead_of_the_first_collision(self):
+        self.begin(25, wired=True)
+        g = self.g
+        common = hole(0, 27, 5)
+        self.link(g.pins["+"], common)
+        for row, other in ((7, 0), (9, 1)):
+            self.link(hole(0, 27, row), hole(0, g.pins["Z"][2], other))
+        self.key(pg.K_RETURN)
+        self.assertNotEqual(g.circuit.fault_wire, g.marked_wire)
+        for expected in (common, g.pins["+"]):
+            visit, before = self.explain()
+            self.assertEqual(visit.target, expected)
+            self.assertEqual(visit.illustration.labels, ("+", "Z"))
+            self.key(pg.K_ESCAPE, .9)
+            self.assertEqual(before, self.state())
+            self.key(pg.K_TAB)
+
+    def test_guide_keeps_the_highlighted_holes_clear_by_the_upper_rail(self):
+        self.begin(1)
+        g = self.g
+        g.slots = [(0, 7, 6) if m.led else (0, 22, 4) for m in g.level.modules]
+        self.assertTrue(valid_slots(g.level, g.slots, 1))
+        g.update()
+        self.frame()
+        self.link(g.pins["R2"], g.pins["A"])
+        self.link(g.pins["R1"], hole(0, 21, -2))
+        self.link(hole(0, 9, -1), hole(0, 20, 0))
+        self.key(pg.K_RETURN)
+        visit, _ = self.explain()
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.assertEqual(visit.page, 2)
+        rings = visit.illustration.rings
+        self.assertTrue(rings)
+        self.assertTrue(all(ring in visit.pointing_area.traces for ring in rings))
+        if visit.pin_badge:
+            self.assertEqual(visit.pin_badge[0].collidelist(rings), -1)
+
+    def test_two_flip_flops_can_share_a_strip_without_a_jumper(self):
+        self.begin(49)
+        g = self.g
+        g.slots = [(0, 7, 0), (0, 7, 3), 2, 3, 4, 5, 6]
+        self.assertTrue(valid_slots(g.level, g.slots, 1))
+        g.update()
+        self.frame()
+        self.key(pg.K_RETURN)
+        visit, before = self.explain()
+        self.assertEqual(visit.illustration.labels, ("Q1", "Q0"))
+        self.assertIsNone(g.marked_wire)
+        self.assertIn("without a wire", visit.lines[2])
+        self.key(pg.K_ESCAPE, .9)
+        self.assertEqual(before, self.state())
+
+    def test_closed_switch_and_output_conflicts_with_no_supply_claim(self):
+        for n, plan, labels in ((3, "+ S1, S2 -", ("+", "−")), (8, "A B", ("A", "B"))):
+            self.begin(n)
+            g = self.g
+            for a, b in build(g.pins, plan):
+                self.link(a, b)
+            self.key(pg.K_RETURN)
+            visit, before = self.explain()
+            self.assertEqual(visit.illustration.labels, labels)
+            if n == 3:
+                self.assertIn("closed switch", visit.lines[2])
+                self.assertIsNone(g.marked_wire)
+            else:
+                self.assertIn("A and B", visit.lines[0])
+                self.assertNotIn("−", visit.lines[0])
+            self.key(pg.K_RETURN)
+            self.key(pg.K_3)
+            self.key(pg.K_ESCAPE, .9)
+            self.assertEqual(before, self.state())

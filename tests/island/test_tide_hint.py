@@ -4,7 +4,7 @@ import unittest
 
 import pygame as pg
 
-from battery_quest.island import island_board as board, tide_hint
+from battery_quest.island import island_board as board, short_hint, tide_hint
 from battery_quest.island.island_meter import tip_to_ground
 from battery_quest.island.island_pulse import along, arc_lengths
 from tests.island import test_campaign as play
@@ -164,9 +164,19 @@ class TideHintPlay(unittest.TestCase):
         self.assertEqual(self.board_state(), baseline)
         self.finish_repair(bad_wire, "T2")
 
+    def test_rail_short_takes_priority_over_meter_practice(self):
+        self.start_level("+ R1, R2 T1, T2 -, + -")
+        self.player.check_circuit()
+        self.frame()
+        self.key(pg.K_h)
+        visit = self.game.hint_visit
+        self.assertIsNotNone(visit)
+        self.assertIsInstance(visit.illustration, short_hint.ShortPractice)
+        self.assertEqual(visit.illustration.labels, ("+", "−"))
+
     def test_open_divider_and_unconnected_meter_keep_their_own_explanation(self):
         g = self.game
-        for plan in ("+ R1, R2 T1, T2 -", "+ R1, R2 T1, M +", "+ R1, R2 T1, T2 -, + -"):
+        for plan in ("+ R1, R2 T1, T2 -", "+ R1, R2 T1, M +"):
             with self.subTest(plan=plan):
                 self.start_level(plan)
                 self.player.check_circuit()
