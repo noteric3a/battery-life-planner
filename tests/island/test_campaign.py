@@ -15,7 +15,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
-from battery_quest.island import island_board, island_polarity
+from battery_quest.island import island_board, island_polarity, route_guide
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import FERRY, point_out
 from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
@@ -4875,7 +4875,10 @@ class CampaignChecks(unittest.TestCase):
                     for target, _ in GATE_STEPS[n]:
                         for j, (pin, bit) in enumerate(zip(demo.bits, target, strict=True)):
                             if int(bit) != demo.bits[pin]:
-                                self.click((653, 409 + (2 * j - len(target) + 1) * 26))
+                                if n == 14:
+                                    self.click(route_guide.CONTROLS[pin].center)
+                                else:
+                                    self.click((653, 409 + (2 * j - len(target) + 1) * 26))
                         self.app.draw()
                         a, b, *other = map(int, target)
                         if n == 13:

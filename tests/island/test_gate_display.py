@@ -1172,14 +1172,12 @@ class GateDisplayTests(unittest.TestCase):
                     target = int(a + b + c >= 2) if n == 37 else (b if c else a)
                     self.assertEqual(demo.result, {"L": target})
                     area = pg.Rect(559, 308, 578, 269)
-                    self.assertEqual(self.frame(area, .12) == self.frame(area, .65), still)
+                    # The selector pulses on a changed route, never on the initial 000.
+                    static = still or (n == 14 and not (a or b or c))
+                    self.assertEqual(self.frame(area, .12) == self.frame(area, .65), static)
                     self.key(pg.K_e)
-                    if n == 37:
-                        self.assertTrue(demo.powered)
-                    else:
-                        self.assertIsNone(demo.result["L"])
-                        self.key(pg.K_e)
-                        self.assertEqual(demo.result["L"], target)
+                    self.assertTrue(demo.powered)
+                    self.assertEqual(demo.result["L"], target)
                 self.key(pg.K_ESCAPE)
                 self.assertEqual((g.snapshot(), g.bits, len(g.past), g.hints), before)
 

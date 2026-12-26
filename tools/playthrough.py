@@ -1238,14 +1238,12 @@ class Run:
                             self.key((pg.K_1, pg.K_2, pg.K_3)[j])
                     self.wait(2.7)
                     assert "".join(map(str, demo.result.values())) == self.g.level.table[int(pattern, 2)]
-                    if i == 14 and pattern == "111":
-                        # C is still high. T stays live, but P and the final OR lose an input.
-                        self.key(pg.K_e)
-                        self.wait(2.75)
-                        assert demo.result["L"] is None
-                        self.key(pg.K_e)
-                        self.wait(2.65)
-                        assert demo.result["L"] == 1
+                    if i == 14 and pattern == "101":
+                        # B is selected. Changes to A must leave the output alone.
+                        for _ in range(2):
+                            self.key(pg.K_1)
+                            self.wait(1.5)
+                            assert demo.result["L"] == demo.bits["B"] == 0
                     if i == 36 and pattern == "11":
                         # EN on one branch cannot stop a call on the other.
                         self.key(pg.K_e)

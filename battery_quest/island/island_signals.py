@@ -35,10 +35,8 @@ PAIR_ENABLE = pg.Rect(808, 473, 194, 36)
 STORM_ENABLE = pg.Rect(823, 494, 176, 36)
 BEACON_ENABLE = pg.Rect(859, 494, 149, 36)
 CHANNEL_ENABLE = STORM_ENABLE.move(0, 7)
-ROUTE_ENABLE = pg.Rect(804, 504, 149, 35)
 ENABLE_CONTROLS = {
     7: NOT_POWER, 31: RELAY_ENABLE, 12: STORM_ENABLE, 35: BEACON_ENABLE, 36: CHANNEL_ENABLE,
-    14: ROUTE_ENABLE,
     **dict.fromkeys(INVERTER_PAIRS, PAIR_ENABLE),
 }
 SIGNAL_BUTTON = pg.Rect(627, 385, 48, 48)
@@ -62,42 +60,6 @@ def signal_lamp(c, demo, x, y, on, flash, pin="L", *, dim=False, frame=0, paths=
         image = image.copy()
         image.fill("#beae91", special_flags=pg.BLEND_RGB_MULT)
     c.screen.blit(image, image.get_rect(center=(x, y)))
-
-
-def route_demo(c, demo, phase, age):
-    """C drives one AND directly and the other through the enabled four-pin NOT."""
-    a, b, select = (demo.bits[pin] for pin in "ABC")
-    inv = 1 - select if demo.powered else None
-    p = a & inv if inv is not None else None
-    t, output = select & b, demo.result["L"]
-    gates = {m.pins[-1]: m for m in demo.level.modules if m.op}
-    send = partial(lesson_trace, c, phase)
-    send(a, 0, .36, (709, 357), (727, 357), (727, 385), (858, 385), (858, 375))
-    send(b, 0, .36, (709, 409), (908, 409), (908, 438))
-    send(select, 0, .05, (709, 461), (720, 461))
-    send(select, .05, .36, (720, 461), (720, 423), (858, 423), (858, 438))
-    send(select, .05, .1, (720, 461), (729, 461))
-    pg.draw.circle(c.screen, TRACE[select], (720, 461), 4)
-    pg.draw.line(c.screen, DEEP, (842, 452), (842, 396), 9)
-    send(inv, .23, .36, (836, 461), (842, 461), (842, 396), (908, 396), (908, 375))
-    send(p, .58, .74, (958, 375), (958, 386), (979, 386), (979, 449), (1003, 449), (1003, 435))
-    send(t, .58, .74, (958, 438), (958, 426), (969, 426), (969, 462), (1053, 462), (1053, 435))
-    send(output, .9, .99, (1103, 435), (1103, 498), (1083, 498))
-    practice_inverter(c, demo, ROUTE_ENABLE, 729, 447, (select, inv), (phase - .1) / .13, state_x=992)
-    stage = (phase - .36) / .22
-    practice_chip(c, gates["P"], 846, 333, (a, inv, p), stage)
-    practice_chip(c, gates["T"], 846, 438, (select, b, t), stage, pins_above=True)
-    practice_chip(c, gates["O"], 991, 393, (p, t, output), (phase - .74) / .16)
-    center(c, "Select", (650, 501), 15, FOAM)
-    center(c, "N = NOT C", (782, 434), 14, WHITE)
-    center(c, "P = A AND N", (908, 320), 15, MINT if not select else WHITE)
-    center(c, "T = C AND B", (908, 490), 15, MINT if select else WHITE)
-    center(c, "O = P OR T", (1053, 377), 15, WHITE)
-    choice = "B" if select else "A"
-    center(c, f"C picks {choice}", (1053, 338), 15, MINT, True)
-    signal_lamp(c, demo, 1056, 498, output == 1, False, dim=output is None,
-                frame=capture_frame(age) if output else 0)
-    center(c, f"L = {output if output is not None else '?'}", (1056, 528), 16, TRACE[output])
 
 
 def practice_button(buttons, pin):
@@ -165,8 +127,6 @@ def digital_demo(c, demo, n, phase, *, age=None):
         storm_demo(c, demo, phase, age)
     elif n in DUAL_LAMPS:
         dual_demo(c, demo, n, phase, age)
-    elif n == 14:
-        route_demo(c, demo, phase, age)
     elif n == 37:
         vote_demo(c, demo, phase, age)
     else:

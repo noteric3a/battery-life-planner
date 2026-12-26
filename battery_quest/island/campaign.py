@@ -2044,6 +2044,8 @@ class Campaign(BoardEditor):
             elif self.mode == "map":
                 self.map_key(event)
             elif self.mode == "sheet":
+                if self.number == 14 and self.sheet_return == "lesson":
+                    return  # The selector key has no editable gate pins.
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     if event.key == pg.K_n and self.sheet_module.is_controller:
                         self.c.press(nano_lab.OPEN.center)

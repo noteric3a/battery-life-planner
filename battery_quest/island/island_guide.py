@@ -141,9 +141,8 @@ TOPICS = (
     ),
     (
         "A multiplexer",
-        "Two channels. I want one at a time. C at 0 picks A. C at 1 picks B. What if I turn the other channel "
-        "up? The one I picked should stay the same.",
-        "Make A and B different. Toggle C to switch channels.",
+        "A and B are inputs. C is the selector. It picks which input the output copies.",
+        "Change C to switch between A and B.",
     ),
     (
         "Power and input",
@@ -325,10 +324,8 @@ GATE_STEPS = {
         ("01", "The pair lights Twos. Can you get just one crate again?"),
     ),
     14: (
-        ("100", "Turn A on. C is at 0, so I’m listening to A."),
-        ("101", "Turn C on. Now I’m listening to B. What happens to A’s signal?"),
-        ("111", "Turn B on. I’ll follow that lower path to the lamp."),
-        ("011", "Switch A off. I’m still listening to B. Does the lamp change?"),
+        ("100", "Turn A on. C is at 0, so the lamp copies A."),
+        ("101", "Turn C on. Now the lamp copies B."),
     ),
     BOOT_CAMP: (
         ("1", "Please press A. I send D2 a 5 V cue and follow its copy to D4."),
@@ -730,7 +727,9 @@ class Example:
             return "Follow the signal"
         if self.index == 31 and not self.powered:
             return "Enable second NOT"
-        if self.index in (*INVERTER_PAIRS, *DUAL_LAMPS, 12, 14):
+        if self.index == 14:
+            return self.next_input[1] if self.next_input else f"C picks {route_guide.selected(self)}"
+        if self.index in (*INVERTER_PAIRS, *DUAL_LAMPS, 12):
             if not self.powered:
                 return "Enable NOT"
             if self.next_input is None:
@@ -776,7 +775,7 @@ class Example:
         """Look up the output bits for the current inputs and stored state."""
         if self.index == 26 and self.alternate:
             return {"L": None}
-        if self.index in (7, BOOT_CAMP, 12, 14, *INVERTER_PAIRS) and not self.powered:
+        if self.index in (7, BOOT_CAMP, 12, *INVERTER_PAIRS) and not self.powered:
             return {"L": None}
         if self.index == 31 and not self.powered:
             return {"L": 1 - self.bits["A"], "L1": None}
@@ -907,6 +906,8 @@ def lesson_key(game, key, index, repeat):
         pin = demo.buttons[index]
         if demo.table_practice:
             control = PRACTICE_KEYS[index]
+        elif n == 14:
+            control = route_guide.CONTROLS[pin]
         elif n in (7, 26):
             control = NOT_INPUT if n == 7 else SIGNAL_LATCH
         else:
@@ -1053,6 +1054,9 @@ def experiment(game):
         demo.started = game.now
     elapsed = game.now - demo.started
     phase = (elapsed / 2.6) % 1
+    if n == 14:
+        route_guide.circuit(c, demo)
+        return
     if demo.bits:
         age = elapsed if not c.reduced_motion else None
         if demo.table_practice:
@@ -1084,7 +1088,8 @@ def draw_lesson(game):
         guide_intro(game)
     lesson_shortcuts(c, demo)
     if demo.bits:
-        c.button(nav.sheet, "Mini datasheet  [D]", game.datasheet, FOAM, INK, picture="book")
+        label = "Selector key  [D]" if n == 14 else "Mini datasheet  [D]"
+        c.button(nav.sheet, label, game.datasheet, FOAM, INK, picture="book")
     elif led_lab.available(game):
         c.button(nav.sheet, "Current lab  [C]", game.compare_current, FOAM, INK)
     if demo.counting_active:
@@ -1102,7 +1107,8 @@ def draw_lesson(game):
             c.button(nav.back, "< Back", game.review_counting, picture="back")
         c.button(nav.next, counting.next_label, game.advance_counting, MINT, INK)
         return
-    total = demo.last_step if "Q0" in demo.bits or demo.counting or demo.vote else demo.last_step + 1
+    free_play = n == 14 or "Q0" in demo.bits or demo.counting or demo.vote
+    total = demo.last_step if free_play else demo.last_step + 1
     progress = "Free play" if demo.step >= total else f"Step {demo.step + 1} of {total}"
     lesson_dialogue(c, demo.next_setting() or "Try it", demo.coach(topic(n)[2]), progress, demo.step, total,
                     matched=demo.step_matched, large=large)
@@ -1674,6 +1680,11 @@ def practice_area(level):
 
 def draw_datasheet(game):
     """A single page for the current challenge, independent of the live test."""
+    if game.number == 14 and game.sheet_return == "lesson":
+        from battery_quest.island import route_reference
+
+        route_reference.draw(game)
+        return
     c, level = game.c, game.level
     c.board_buttons = True
     c.box((65, 22, 1150, 740), PAPER)

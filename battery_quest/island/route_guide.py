@@ -1,13 +1,22 @@
-"""Guide a player from two inputs to one live lamp in Choose a route."""
+"""A two-input selector. C chooses a path even when it carries a zero."""
 
+from functools import partial
 from math import pi, sin
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, MINT, WHITE
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.contact_motion import along, arc_lengths
 from battery_quest.island import guide_reaction, island_elephant
+from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
+from battery_quest.island.island_signals import prompt_ring, signal_lamp
+
+CONTROLS = {
+    "A": pg.Rect(586, 341, 134, 48),
+    "B": pg.Rect(586, 421, 134, 48),
+    "C": pg.Rect(769, 511, 146, 48),
+}
 
 
 def selected(demo):
@@ -15,106 +24,117 @@ def selected(demo):
 
 
 def prompt(demo):
-    """Ask about the current experiment without prescribing breadboard wiring."""
-    if not demo.powered:
-        return "EN is open. The lamp has no reading (?). Use Enable [E] to get the signal back."
+    """Keep the question about the current selection, including out-of-order taps."""
     choice = selected(demo)
-    other = "A" if choice == "B" else "B"
     if demo.step == demo.last_step:
-        return f"C picks {choice}. Can you change {other} without changing the lamp?"
-    action = demo.next_input
-    if action:
-        pin, instruction = action
+        other = "B" if choice == "A" else "A"
+        return f"Try changing {other}. Does the output change?"
+    if demo.next_input:
+        pin, _ = demo.next_input
         if pin == "C":
-            return f"{instruction}. Watch which input reaches the lamp."
-        if demo.step == 1 and demo.bits["A"] == demo.bits["B"]:
-            return f"{instruction}. Use different input values so you can see C change the lamp."
-        if pin == choice:
-            return f"{instruction}. C picks {choice}. What will the lamp show?"
-        if demo.step == 3:
-            return f"{instruction}. C still picks {choice}. Will the lamp change?"
-        return f"{instruction} to get ready. The lamp still follows {choice}."
-    value = demo.result["L"]
-    if demo.step == 3:
-        return f"A is off. The lamp still shows {value} because C picks B. Choose Next."
-    return f"C picks {choice}. The lamp shows {value}, just like {choice}. Choose Next."
+            return "Watch the gold path. Which input will reach the lamp?"
+        if pin != choice:
+            return f"C picks {choice}. Changing {pin} won’t change the lamp."
+        return f"C picks {choice}. Watch the lamp copy {choice}."
+    return f"The lamp copies {choice}. Both are {demo.result['L']}. Choose Next."
 
 
-def changed(c, demo, key, value):
-    """Play a single visual response to a newly painted input value."""
-    slide = c.menu.motion(c, (demo, "route guide", key), value, .44)
+def changed(c, demo, pin):
+    """Play one response to a changed bit. Reduced motion always shows the final state."""
+    slide = c.menu.motion(c, (demo, "selector", pin), demo.bits[pin], .46)
     if slide.origin == slide.target:
         return 1.0
     return min(1.0, (c.animation_time - slide.start) / slide.duration)
 
 
-def lamp_ink(value):
-    return GOLD if value is None else MINT if value else FOAM
+def symbol(c, x, y, select):
+    """Draw a two-to-one multiplexer, with the selector entering from below."""
+    corners = ((x - 73, y - 83), (x + 73, y - 45), (x + 73, y + 45), (x - 73, y + 83))
+    pg.draw.polygon(c.screen, "#071829", [(u + 4, v + 5) for u, v in corners])
+    pg.draw.polygon(c.screen, "#123b4b", corners)
+    pg.draw.lines(c.screen, FOAM, True, corners, 4)
+    for index, dy in enumerate((-40, 40)):
+        active = index == select
+        ink = GOLD if active else "#7794a6"
+        pg.draw.line(c.screen, ink, (x - 73, y + dy), (x - 37, y + dy), 5)
+        center(c, str(index), (x - 53, y + dy // 2), 15, GOLD if active else FOAM, True)
+        c.box((x - 42, y + dy - 5, 11, 11), ink)
+    lift = 40 if select else -40
+    path = ((x - 37, y + lift), (x + 35, y), (x + 73, y))
+    pg.draw.lines(c.screen, GOLD, False, path, 5)
+    pg.draw.circle(c.screen, GOLD, path[1], 7)
+    pg.draw.circle(c.screen, DEEP, path[1], 3)
+    c.box((x - 5, y + 59, 11, 11), MINT)
+
+
+def circuit(c, demo):
+    """Show two clickable inputs, one selector and one output in both zoom sizes."""
+    picked, select = selected(demo), demo.bits["C"]
+    value = demo.result["L"]
+    travel = min(changed(c, demo, "C"), changed(c, demo, picked))
+    center(c, "Inputs", (653, 323), 18, FOAM)
+    for pin in ("A", "B"):
+        rect = CONTROLS[pin]
+        ink = GOLD if pin == picked else "#7794a6"
+        pg.draw.line(c.screen, ink, rect.midright, (769, rect.centery), 5)
+    symbol(c, 842, 405, select)
+    pg.draw.line(c.screen, MINT, (842, 469), CONTROLS["C"].midtop, 4)
+    center(c, "Selector", (670, 535), 18, MINT, True)
+    pg.draw.line(c.screen, GOLD, (915, 405), (994, 405), 5)
+    pg.draw.polygon(c.screen, GOLD, ((979, 395), (996, 405), (979, 415)))
+    if travel < 1:
+        y = CONTROLS[picked].centery
+        path = ((720, y), (805, y), (877, 405), (988, 405))
+        lengths = arc_lengths(path)
+        _, (x, y) = along(path, lengths, lengths[-1] * travel)
+        c.box((x - 6, y - 6, 13, 13), DEEP)
+        c.box((x - 4, y - 4, 9, 9), WHITE)
+
+    ink = MINT if value else FOAM
+    c.box((1002, 340, 118, 130), SEA, ink)
+    center(c, "Output", (1061, 358), 18, WHITE)
+    signal_lamp(c, demo, 1061, 402, value == 1, False,
+                frame=capture_frame(travel * .72) if value else 0)
+    center(c, f"{value}  {'On' if value else 'Off'}", (1061, 447), 16, ink, True)
+    action = demo.next_input
+    for index, (pin, rect) in enumerate(CONTROLS.items(), 1):
+        bit = demo.bits[pin]
+        c.button(rect, f"{pin} = {bit}   [{index}]", partial(demo.toggle, pin),
+                 MINT if bit else TILE, INK if bit else WHITE, picture="high" if bit else "low")
+        prompt_ring(c, demo, rect, bool(action and action[0] == pin))
 
 
 def draw(c, demo, *, large=False):
-    """Show the chosen path independently of its bit, and the actual lamp reading."""
-    choice, value = selected(demo), demo.result["L"]
-    other = "A" if choice == "B" else "B"
-    color = lamp_ink(value)
-    light = "?" if value is None else str(value)
-    ages = {pin: changed(c, demo, pin, bit) for pin, bit in demo.bits.items()}
-    enabled = changed(c, demo, "EN", int(demo.powered))
-    traveling = min(ages["C"], ages[choice], enabled)
-    reaction = min(traveling, ages[other])
+    """Give the guide one visual key instead of a second circuit."""
+    choice = selected(demo)
+    ages = {pin: changed(c, demo, pin) for pin in demo.bits}
+    reaction = min(ages.values())
+    pose = island_elephant.POINT if reaction < 1 or c.reduced_motion else island_elephant.IDLE
     if large:
-        # Leave the zoom diagram, shortcut rail, and navigation at their normal positions.
         c.box((478, 724, 394, 44), SEA, EDGE)
-        center(c, f"C = {demo.bits['C']} picks {choice}", (572, 746), 20, GOLD)
-        c.box((665, 733, 2, 26), EDGE)
-        center(c, f"Lamp {light}", (728, 738 if value is None else 746), 20, color)
-        if value is None:
-            center(c, "EN open", (728, 757), 15, WHITE)
-        if reaction < 1:
-            pg.draw.rect(c.screen, color, (478, 724, 394, 44), 2)
-        pose = island_elephant.POINT if reaction < 1 else island_elephant.IDLE
+        center(c, f"C = {demo.bits['C']} picks {choice}", (634, 746), 19, GOLD, True)
         image = island_elephant.sprite(pose, 58)
         c.screen.blit(image, image.get_rect(midbottom=(825, 767)))
         return
 
-    pose = island_elephant.POINT if reaction < 1 or (c.reduced_motion and demo.powered) else island_elephant.IDLE
     lift = round(6 * sin(pi * reaction))
     pg.draw.ellipse(c.screen, DEEP, (285, 361, 98, 12))
     image = island_elephant.sprite(pose, 150)
     c.screen.blit(image, image.get_rect(midbottom=(334, 369 - lift)))
     if reaction < 1:
-        mark = "!" if value is None else "?" if ages[other] < traveling else "bulb"
-        image = guide_reaction.thought(mark)
+        image = guide_reaction.thought("bulb" if demo.result["L"] else "?")
         c.screen.blit(image, image.get_rect(center=(445, 271 - lift)))
 
     c.box((142, 391, 385, 189), DEEP, EDGE)
-    heading = f"C = {demo.bits['C']} picks {choice}"
-    center(c, heading, (334, 412), 20, GOLD, True)
-    c.box((387, 441, 121, 88), SEA, color)
-    center(c, "LAMP", (447, 454), 14, FOAM, True)
-    center(c, light, (447, 481), 28, color, True)
-    label = "EN open" if value is None else "Lit" if value else "Dark"
-    center(c, label, (447, 513), 18, WHITE)
-    for pin, y in (("A", 459), ("B", 511)):
-        picked = pin == choice
-        accent = GOLD if picked else FOAM
-        c.box((160, y - 19, 94, 38), SEA, accent)
-        center(c, f"{pin} = {demo.bits[pin]}", (207, y), 18, accent)
-        pg.draw.line(c.screen, accent if picked else EDGE, (255, y), (311, y), 4)
-        if ages[pin] < 1:
-            inset = round(9 + 21 * ages[pin])
-            c.box((160 + inset, y + 17, 94 - 2 * inset, 4), WHITE)
-        if picked:
-            points = ((255, y), (345, y), (345, 485), (386, 485))
-            if demo.powered:
-                pg.draw.lines(c.screen, GOLD, False, points, 4)
-                if traveling < 1:
-                    lengths = arc_lengths(points)
-                    _, (x, ty) = along(points, lengths, lengths[-1] * traveling)
-                    c.box((x - 4, ty - 4, 8, 8), WHITE)
-            else:
-                c.box((308, y - 4, 8, 8), GOLD)
-                pg.draw.lines(c.screen, FOAM, False, ((357, 476), (367, 485), (386, 485)), 3)
-        else:
-            c.box((307, y - 4, 8, 8), EDGE)
-    center(c, "C = 0 picks A   /   C = 1 picks B", (334, 554), 18, FOAM)
+    center(c, "C picks one input", (334, 421), 18, WHITE, True)
+    for index, pin in enumerate("AB"):
+        y = 476 + 58 * index
+        active = choice == pin
+        ink = GOLD if active else FOAM
+        c.box((167, y - 23, 335, 46), SEA if active else DEEP, ink if active else EDGE)
+        center(c, f"C = {index}", (253, y), 19, ink, True)
+        pg.draw.line(c.screen, ink, (315, y), (360, y), 4)
+        pg.draw.polygon(c.screen, ink, ((354, y - 8), (366, y), (354, y + 8)))
+        center(c, pin, (415, y), 20, ink, True)
+        if active:
+            pg.draw.polygon(c.screen, GOLD, ((181, y - 8), (192, y), (181, y + 8)))
