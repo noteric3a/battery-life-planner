@@ -39,6 +39,7 @@ from battery_quest.meter_bay.bench_motion import MeterMotion
 from battery_quest.meter_bay.bench_session import Experiment
 from battery_quest.meter_bay.scope_note import ScopeNote
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
+from battery_quest.meter_bay.time_window import TimeWindow
 
 CLEAR_TIPS = pg.Rect(18, 620, 128, 40)
 SWAP_TIPS = pg.Rect(154, 620, 132, 40)
@@ -187,6 +188,7 @@ class MeterBay:
         self.bench_cover = None
         self.guide_mode = "V"
         self.pending_dialogue = None
+        self.time_window = None
         self.save_error = ""
         self.pending_wins = {}
         self.victory = VictoryMenu(self)
@@ -490,9 +492,14 @@ class MeterBay:
         # The probes may have changed since the free button was drawn.
         if self.session.logged or caption != self.hint_caption():
             return
-        self.session.hint()
+        s = self.session
+        s.hint()
         self.indication = None
-        self.speak("Hint", self.session.message)
+        window = TimeWindow.current(s, s.read()) if s.task.scale else None
+        if window and window.scale != window.target:
+            self.speak("Hint", s.message, window.clue, note=window)
+        else:
+            self.speak("Hint", s.message)
 
     def teach_meter(self, mode):
         """Let Triple T introduce or replay the selected instrument guide."""
@@ -852,6 +859,8 @@ class MeterBay:
         """Draw the live board and instruments underneath any pending dialogue."""
         c, s = self.c, self.displayed
         reading = s.read()
+        self.motion.watch(c, s, anchor=self.scope_anchor, cursor=self.scope_cursor)
+        self.time_window = TimeWindow.current(s, reading)
         self.painted_scope = self.scope_view()
         self.bench_goal = s.task.goal
         if self.number == 16 and s.frozen and not s.logged and not s.guidance(reading):
@@ -867,8 +876,12 @@ class MeterBay:
         c.text(s.lab.title, 451, 25, 20, SUN, True)
         c.button(FIELD_GUIDE, "Field guide F1", self.guide, picture="book")
         c.box((18, 78, 905, 70), PANEL, EDGE)
-        center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
-        c.box((137, 93, 2, 40), EDGE)
+        if self.time_window:
+            center(c, f"{s.index + 1}/{len(s.lab.tasks)}", (59, 113), 16, MINT, True)
+            c.box((99, 93, 2, 40), EDGE)
+        else:
+            center(c, f"{s.index + 1} / {len(s.lab.tasks)}", (80, 113), 16, MINT, True)
+            c.box((137, 93, 2, 40), EDGE)
         if s.logged:
             title = s.lab.question.labels[s.index] if s.lab.question else MODES.get(s.mode, "Oscilloscope")
             c.text(f"Recorded   ·   {title}", 158, 86, 17, MINT)
@@ -887,11 +900,13 @@ class MeterBay:
                 c.text(f"Red {red}", 751, 89, 15, "#ffaba0")
                 c.text(f"Black {black}", 828, 89, 15, FOAM)
                 c.text(s.history[-1], 690, 113, 18, WHITE)
-            height = 25 if font(18).size(self.bench_goal)[0] <= width else 54
-            wrap(c, self.bench_goal, (158, 113 - height // 2, width, height), 18)
+            if self.time_window:
+                self.time_window.header(c, (110, 81, width + 56, 64), self.motion)
+            else:
+                height = 25 if font(18).size(self.bench_goal)[0] <= width else 54
+                wrap(c, self.bench_goal, (158, 113 - height // 2, width, height), 18)
         pair = comparison(s, reading)
         reference = pair if self.show_reference else None
-        self.motion.watch(c, s, anchor=self.scope_anchor, cursor=self.scope_cursor)
         target = self.aim.target or bench_keys.hovered_pad(self)
         hover = point(target) if target else self.game.pointer
         legend = draw_bench(c, s, reading, s.next_pad(), hover, self.game.now, motion=self.motion,
@@ -1199,8 +1214,11 @@ class MeterBay:
             pg.draw.rect(c.screen, GOLD, focus.inflate(6, 6), 2, border_radius=4)
         self.bench_note = text, color
         compact, compact_color = text, color
-        self.compact_instrument_focus = False
-        if text.startswith("Press Resume first. "):
+        self.compact_instrument_focus = s.mode == "Scope" and focus in (SCOPE_LESS, SCOPE_MORE, SCOPE_FREEZE)
+        if (self.time_window and s.scale != s.task.scale
+                and (not s.message or s.blocked_edit or s.message == s.guidance(reading))):
+            compact = self.time_window.shortcut
+        elif text.startswith("Press Resume first. "):
             compact = text.replace("Press Resume first. ", "Press Space or open Scope [F2] and choose Resume. ", 1)
         elif gap and not s.message and self.last_choice is None and (s.logged or not s.guidance(reading)):
             compact, compact_color = f"{gap}. Open Scope [F2] to inspect.", GOLD
@@ -1218,7 +1236,10 @@ class MeterBay:
             elif focus == SCOPE_FREEZE and not s.frozen:
                 compact = "Open Scope [F2] to see the trace, then choose Freeze. Or press Space."
         self.compact_bench_note = compact, compact_color
-        wrap(c, text, (35, 711, 867, 51), 17, color)
+        if self.time_window and c.small_window:
+            board_text.show(c, (35, 713, 867, 51), text, color, 26, rows=2)
+        else:
+            wrap(c, text, (35, 711, 867, 51), 17, color)
 
     def aim_note(self, s, target):
         """Describe the target, independently of the live measurement and task solution."""

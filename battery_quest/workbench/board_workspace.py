@@ -1894,9 +1894,13 @@ class BoardWorkspace:
             task = bay.bench_goal if not s.logged else "Recorded   ·   " + s.history[s.index]
             if c.small_window:
                 board_text.show(c, (130, 30, 198, 27), s.lab.title, SUN, 21)
-                board_text.show(c, (338, 6, 564, 53), task, maximum=24, rows=2)
             else:
                 c.text(s.lab.title, 130, 31, 16, SUN, width=198)
+            if bay.time_window:
+                bay.time_window.header(c, (338, 2, 564, 60), bay.motion)
+            elif c.small_window:
+                board_text.show(c, (338, 6, 564, 53), task, maximum=24, rows=2)
+            else:
                 wrap(c, task, (338, 10, 564, 48), 16, WHITE, 3)
             self.fragment(c, POWER_SWITCH.inflate(10, 10), (911, 9))
             self.button(c, INSTRUMENT, "Scope   F2" if s.mode == "Scope" else "Meter   F2",
@@ -1911,7 +1915,9 @@ class BoardWorkspace:
             elif bay.compact_instrument_focus:
                 pg.draw.rect(c.screen, GOLD, INSTRUMENT.inflate(6, 6), 2, border_radius=4)
             note = (18, 736, 580 if aiming else 703, 46)
-            if c.small_window:
+            if bay.time_window and not self.drawer and not bay.drafts.error:
+                board_text.show(c, note, text, color, 27, rows=2)
+            elif c.small_window:
                 board_text.show(c, note, text, color, rows=2)
             else:
                 wrap(c, text, note, 16, color, 2)
