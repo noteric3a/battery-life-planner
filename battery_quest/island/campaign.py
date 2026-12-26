@@ -96,7 +96,7 @@ from battery_quest.island.capture_hint import capture_at
 from battery_quest.island.enable_hint import enable_at
 from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
 from battery_quest.island.island_table import (
-    TEST_CASE_TIME, can_locate, draw_live_inputs, draw_table, reviewed_row, table_key,
+    TABLE_BUTTON, TEST_CASE_TIME, can_locate, draw_live_inputs, draw_table, reviewed_row, table_key,
 )
 from battery_quest.island.island_travel import HOSTS, Voyage, read_arrivals
 from battery_quest.island.island_trim import shorter_route
@@ -2844,7 +2844,7 @@ class Campaign(BoardEditor):
             else:
                 c.text(text, 955, 559, 15, color, width=296)
             c.button(
-                (956, 587, 290, 34), "Testbench" if difficulty(self.number) else "Truth table  /  live test",
+                TABLE_BUTTON, "Testbench" if difficulty(self.number) else "Truth table  /  live test",
                 self.open_reference,
             )
         self.draw_check_button((940, 649, 322, 48), self.check_caption)
