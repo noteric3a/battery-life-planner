@@ -151,8 +151,8 @@ def draw_checklist(g, *, status=None):
         elif not done:
             status = "Place the parts, then connect the pins" if g.installing else "Click the goal to check your wiring"
         elif done < len(labels):
-            if g.number in PAIR_GOALS:
-                status = "After Tick   ·   L1 then L0   ·   Click the arrow"
+            if g.clock_pause_reason:
+                status = g.clock_pause_reason
             elif g.can_record:
                 status = "Ready   ·   Click the gold arrow or press Enter"
             elif g.number == 13 and g.trial and g.trial[0] is None:
@@ -163,7 +163,9 @@ def draw_checklist(g, *, status=None):
             elif g.trial and g.bits and (action := input_action(g.bits, g.trial[0])):
                 pin, step = action
                 if pin == "Tick":
-                    status = "Click Tick or the gold arrow to take a sample"
+                    tick = "Click Tick or press T" if g.tick_key else "Click Tick"
+                    inputs = "D1 and D0" if "Q1" in g.bits else "D0"
+                    status = f"{tick} to sample {inputs}"
                 elif pin in g.numbered_buttons:
                     key = g.numbered_buttons.index(pin) + 1
                     status = f"{step}   ·   Click {pin} or press {key}"

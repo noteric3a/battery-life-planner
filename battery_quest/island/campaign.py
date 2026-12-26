@@ -1578,7 +1578,14 @@ class Campaign(BoardEditor):
     @property
     def clock_instruction(self):
         """Explain how to get back to the clock without destroying the pending edit."""
-        if not self.editing_clock_board or (self.edit_tick_at is None and self.mode != "table"):
+        if self.edit_tick_at is None and self.mode != "table":
+            return ""
+        return self.clock_pause_reason
+
+    @property
+    def clock_pause_reason(self):
+        """Keep task and guide directions usable even before the player tries Tick."""
+        if "Q0" not in self.bits or not self.editing_clock_board:
             return ""
         if self.view.pan_button or self.view.space:
             return "Stop panning to use Tick."
@@ -2768,7 +2775,7 @@ class Campaign(BoardEditor):
         text = step.tip if step else self.speech()
         if (self.trial and not self.circuit.error and not self.circuit.bare_leds
                 and not self.shown_hint and self.tips is None):
-            text = self.trial[1]
+            text = self.clock_pause_reason or self.trial[1]
         if cue:
             text = cue.text
         if self.comparing_wave and not self.shown_hint:
@@ -3101,7 +3108,7 @@ class Campaign(BoardEditor):
                 text = f"Meter task   {self.measured + 1} / {len(self.probes) - 1}"
         elif self.trial and not self.circuit.error:
             if "Q0" in self.bits:
-                text = next_step or "Follow the highlighted task"
+                text = "Tick paused" if self.editing_clock_board else next_step or "Follow the highlighted task"
             elif self.can_record:
                 text = "Click Check task or press Enter"
             else:
