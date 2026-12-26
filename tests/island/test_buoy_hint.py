@@ -5,7 +5,7 @@ import unittest
 import pygame as pg
 
 from battery_quest.common.wiring import strip
-from battery_quest.island import buoy_hint, island_board as board
+from battery_quest.island import buoy_hint, island_board as board, lamp_hint
 from battery_quest.island.island_branches import measured_paths
 from battery_quest.island.island_pulse import along, arc_lengths
 from tests.island import test_campaign as play
@@ -216,6 +216,10 @@ class BuoyHintPlay(unittest.TestCase):
                 self.assertTrue(g.circuit.error)
                 self.key(pg.K_h)
                 if visit := g.hint_visit:
-                    self.assertIsNone(visit.illustration)
+                    if g.circuit.bare_leds:
+                        self.assertIsInstance(visit.illustration, lamp_hint.LampTrace)
+                        self.assertTrue(visit.illustration.protection)
+                    else:
+                        self.assertIsNone(visit.illustration)
                     self.key(pg.K_ESCAPE)
                     self.frame(.8)

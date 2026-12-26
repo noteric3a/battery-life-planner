@@ -221,6 +221,7 @@ class Circuit:
         self.contacts = contacts
         self.fault_hole = None
         self.fault_wire = None
+        self.reversed_led = None
         self.floating_input = None
         self.missing_feed = None
         self.shared_return = ()
@@ -280,6 +281,7 @@ class Circuit:
         if self.bare_leds:
             self.fault_hole = pins[min(self.bare_leds)]
             self.fault_wire = None
+            self.reversed_led = None
             self.floating_input = None
             self.missing_feed = None
             self.unused_output = None
@@ -684,6 +686,7 @@ class Circuit:
 
     def polarity_error(self, led):
         """Highlight the reversed LED and explain which leg should receive current."""
+        self.reversed_led = led
         a, k = led.pins
         name = fixture_name(led) if led.fixture else led.label
         return self.pin_error(a, f"{name} is reversed. Swap the leads so current enters {a} and leaves {k}.")
