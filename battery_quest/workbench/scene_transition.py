@@ -240,12 +240,13 @@ class SceneTransition:
                 self.outgoing = self.area = None
             elif "reference" in screens:
                 self.turn(c.screen, c.screen.get_rect(), scene[0] == "reference")
-                returning_to_wire = (
-                    self.scene == ("reference", "sheet") and scene[0] == "play"
-                    and app.campaign.mode == "play" and app.campaign.start is not None
+                campaign_sheet_turn = (
+                    scene == ("reference", "sheet") and app.campaign.mode == "sheet"
+                    or self.scene == ("reference", "sheet") and scene[0] in ("play", "lesson")
+                    and app.campaign.mode == scene[0]
                 )
                 returning_to_drawbridge = self.scene == ("reference", "schematic") and scene == ("play", 3)
-                if (returning_to_wire or returning_to_drawbridge or fpga_practice
+                if (campaign_sheet_turn or returning_to_drawbridge or fpga_practice
                         or ("reference", "pin map") in (self.scene, scene)):
                     # Keep the live contacts and controls visible through the turn.
                     self.outgoing.fill("#102a40")

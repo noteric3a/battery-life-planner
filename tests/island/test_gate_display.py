@@ -296,6 +296,7 @@ class GateDisplayTests(unittest.TestCase):
         self.key(pg.K_1)
         self.player.click((837, 35))
         self.assertEqual((g.pin_setting, g.pin_enabled), (1, True))
+        self.app.draw()
         before = g.snapshot(), g.bits.copy(), len(g.past)
         self.key(pg.K_e, repeat=True)
         self.key(pg.K_1, pg.KMOD_CTRL)
@@ -2054,6 +2055,7 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual((g.pin_setting, g.pin_stored), (0, 1))
         future, paused = memory_forecast(g)
         self.assertEqual((future.inputs, future.actual, paused), ("0110", "1010", ""))
+        self.app.draw()
         self.key(pg.K_t, repeat=True)
         self.key(pg.K_t, mod=pg.KMOD_CTRL)
         self.assertEqual(g.pin_stored, 1)
@@ -2090,6 +2092,7 @@ class GateDisplayTests(unittest.TestCase):
         self.assertIsNone(practice_setup(g, g.sheet_module))
         self.assertEqual(g.pin_stored, 1)
         self.assertEqual(memory_forecast(g), (None, "No signal at D0"))
+        self.app.draw()
         self.key(pg.K_t)
         self.assertEqual(g.pin_stored, 0)
         g.select_pin_demo(next(m for m in g.level.modules if m.pins[0] == "D1"))
@@ -2108,6 +2111,7 @@ class GateDisplayTests(unittest.TestCase):
             self.assertEqual((g.pin_setting, g.pin_stored), (1, 0))
             future, _ = memory_forecast(g)
             self.assertEqual(future.actual, "10" if n == 41 else "01")
+            self.app.draw()
             for still in (False, True):
                 self.app.settings["reduced_motion"] = g.c.reduced_motion = still
                 self.key(pg.K_t)
@@ -2157,6 +2161,7 @@ class GateDisplayTests(unittest.TestCase):
         note = nano_path(g, module, *gate_values(g, module))
         self.assertIn("no output", note)
         self.assertIn("Wire G", note)
+        self.app.draw()
         self.key(pg.K_1)
         self.assertIsNone(g.live.levels.get("E"))
         self.key(pg.K_ESCAPE)
@@ -2180,6 +2185,7 @@ class GateDisplayTests(unittest.TestCase):
         self.player.click((845, 36))
         self.assertEqual((g.bits, g.pin_setting), ({"A": 0, "B": 1}, 2))
         self.assertIn("B feeds I", nano_path(g, module, *gate_values(g, module)))
+        self.app.draw()
         self.key(pg.K_1)
         self.assertEqual(g.pin_setting, 0)
         self.player.click((539, 510))  # D3 in the practice column

@@ -51,7 +51,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island import clock_lab, lesson_zoom
+from battery_quest.island import clock_lab, gate_practice, lesson_zoom
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -1795,6 +1795,11 @@ class Campaign(BoardEditor):
         if (self.mode != self.drawn_mode and "clock_lab" in (self.mode, self.drawn_mode)
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN)):
             return  # Keep a queued Tick on the screen where the player pressed it.
+        if event.type == pg.KEYDOWN and (
+            self.mode == "sheet" and self.drawn_mode in ("play", "lesson")
+            or self.drawn_mode == "sheet" and self.mode in ("play", "lesson")
+        ):
+            return  # Wait for the new owner of the input shortcuts to appear.
         key = event.key if event.type == pg.KEYDOWN else None
         if key == pg.K_ESCAPE and self.mode == "map" and self.map_preview_drawn and self.entry is None:
             return  # Escape still belongs to the level preview until the map is visible.
@@ -1903,6 +1908,11 @@ class Campaign(BoardEditor):
                         self.c.press(clock_lab.OPEN.center)
                         self.compare_memory()
                         return
+                    module = self.sheet_module
+                    gate = module.op and not module.is_controller
+                    if event.key == pg.K_b and gate and practice_setup(self, module) is not None:
+                        self.select_pin_demo(module)
+                        return
                     if event.key in (pg.K_DOWN, pg.K_UP):
                         modules = self.level.modules
                         index = modules.index(self.sheet_module) + (1 if event.key == pg.K_DOWN else -1)
@@ -1913,7 +1923,11 @@ class Campaign(BoardEditor):
                     if control := sheet_keys(self.sheet_module).get(key):
                         height = min(32, 288 // (1 + len(self.level.modules)))
                         y = 211 + (1 + len(self.level.modules)) * height
-                        self.c.press((631 if control[1] else 503, y))
+                        if gate and control[1]:
+                            rects = gate_practice.input_rects(y + 34, module)
+                            self.c.press(rects[int(key) - 1].center)
+                        else:
+                            self.c.press((631 if control[1] else 503, y))
                         flip_pin(self, self.sheet_module, control[1])
             elif self.mode == "lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
