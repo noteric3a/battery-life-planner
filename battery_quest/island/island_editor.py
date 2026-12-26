@@ -222,7 +222,7 @@ def mounted_tip(g, m):
         if g.circuit.short:
             return f"{positions}   •   Check the wiring conflict first."
         if m in g.circuit.unpowered_buttons:
-            return f"{positions}   •   No signal. {g.circuit.supply_step(m.power, '+')}"
+            return f"{positions}   •   No signal. {g.power_note(m.power, '+')}"
         return f"{positions}   •   Shift-click a button on the board to hold or release it."
     if not (m.enable or m.op in SWITCHES):
         return part_tip(m, g.circuit)
@@ -237,7 +237,7 @@ def mounted_tip(g, m):
         return (f"NOT   •   {state}   •   IN {m.pins[0]} = {bits[0]}   •   OUT {m.pins[-1]} = {bits[1]}"
                 f"   •   {m.power} {power}   •   EN {m.enable} = {en}")
     readings = "   ".join(f"{p} = {'?' if v is None else v}" for p, v in zip(m.pins, values, strict=True))
-    detail = next((g.circuit.supply_step(p, rail) for (p, rail), ok in zip(m.supply, supply, strict=True)
+    detail = next((g.power_note(p, rail) for (p, rail), ok in zip(m.supply, supply, strict=True)
                    if not ok), "")
     if not detail:
         missing = [p for p, v in zip(m.pins, values, strict=True) if v is None and p != m.pins[-1]]
@@ -1486,12 +1486,16 @@ class BoardEditor:
             return
         self.reset_tools()
 
+    def power_note(self, pin, rail):
+        """Give direct wiring advice in free play. Campaign can offer a clue instead."""
+        return self.circuit.supply_step(pin, rail)
+
     def pin_readout(self, pin):
         """Describe the known live signal at a named terminal."""
         if self.live and pin in self.live.levels:
             return "1 High" if self.live.levels[pin] else "0 Low"
         if self.live and (button := self.circuit.idle_button(pin)):
-            return f"No signal from {button[0]}. " + self.circuit.supply_step(button[1], "+")
+            return f"No signal from {button[0]}. " + self.power_note(button[1], "+")
         if self.live and not self.circuit.short:
             for part in self.circuit.parts:
                 if (part.enable or part.op in SWITCHES) and pin in part.terminals:
@@ -1627,7 +1631,7 @@ class BoardEditor:
             target = self.button_rail(h)
             state = f"{pin} has no power." if unavailable else f"{pin} {'held' if self.bits[pin] else 'released'}. No signal."
             page = f" {power} is on B{h[1] + 1}." if h[1] != self.page else ""
-            self.input_notice = InputNotice(self.time, f"{state}{page} {self.circuit.supply_step(power, '+')}", h, target)
+            self.input_notice = InputNotice(self.time, f"{state}{page} {self.power_note(power, '+')}", h, target)
         elif unavailable:
             action = "release" if self.bits[pin] else "hold"
             self.input_notice = InputNotice(self.time, f"Key paused. Click {pin} to {action} it while wiring.")
@@ -1678,8 +1682,8 @@ class BoardEditor:
             action = f"Click or press {keys.index(pin) + 1}" if pin in keys else "Click"
             verb = "release" if self.bits[pin] else "hold"
             if power := self.button_power(pin):
-                step = self.circuit.supply_step(power, "+") if power in self.pins else "Place the button first."
-                return f"{pin} has no power. {step} {action} to {verb} {pin}."
+                step = self.power_note(power, "+") if power in self.pins else "Place the button first."
+                return f"{pin} has no power. {step} Holding {pin} won't send a signal."
             return f"{pin} sends {self.bits[pin]}. {action} to {verb} {pin}."
 
     def track_gate(self, hovered_part, contact=None):
@@ -1848,7 +1852,7 @@ class BoardEditor:
                 if module.is_controller:
                     if rail := self.circuit.required_rails.get(pin):
                         detail = ("Connected" if self.circuit.nodes[pin] == self.circuit.nodes[rail]
-                                  else self.circuit.supply_step(pin, rail))
+                                  else self.power_note(pin, rail))
                     elif pin == "E":
                         detail = ("Check 5V and GND" if self.circuit.controller_fault
                                   else f"Output = {levels.get(pin, '?')}")
@@ -1936,7 +1940,7 @@ class BoardEditor:
             status = f"Button {pin} is {state}. Shift-click to {action} it."
             if pin in self.circuit.undriven_buttons:
                 power = next(m.power for m in self.circuit.unpowered_buttons if pin in m.pins)
-                status = f"{pin} is {state} without power. Shift-click to {action}. " + self.circuit.supply_step(power, "+")
+                status = f"{pin} is {state} without power. Shift-click to {action}. " + self.power_note(power, "+")
             elif self.tips is None:
                 status += " Click or drag to move it."
         elif not self.start and self.moving is None and self.moving_tip is None and not hover_target[1]:

@@ -97,6 +97,7 @@ from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.pair_hint import pair_at
 from battery_quest.island.open_hint import open_at
 from battery_quest.island.button_hint import button_at
+from battery_quest.island.power_hint import power_at, power_clue
 from battery_quest.island.nano_hint import nano_at
 from battery_quest.island.rail_hint import rail_at
 from battery_quest.island.probe_hint import ProbeGuide, open_contact
@@ -216,6 +217,7 @@ class Campaign(BoardEditor):
         self.sandbox_return = None
         self._logic_check = None
         self.enable_clue = None
+        self.power_clue = None
         if sandbox_entry and self.path.with_name("sandbox.json").is_file():
             self.prepare_logic_board()
         self.show_map()
@@ -1015,6 +1017,7 @@ class Campaign(BoardEditor):
         self.pins = pin_holes(self.level, self.slots)
         self.circuit = self.evaluate_wiring(self.wires)
         self.enable_clue = self.enable_diagnosis()
+        self.power_clue = power_clue(self)
         self.bridge_bypass = self.number == 24 and joined_taps(self.circuit)
         self.branch_picture = branch_picture(self.number, self.circuit)
         self.first_path = first_path(self.number, self.circuit)
@@ -1320,8 +1323,18 @@ class Campaign(BoardEditor):
         """Split the selected hint into individually reviewable wiring steps."""
         return self.level.hints[self.shown_hint - 1].splitlines() if self.shown_hint else ()
 
+    def power_note(self, pin, rail):
+        """Describe the fault on hover. Find and Move can still point to the exact repair."""
+        if self.circuit.wrong_feed(pin, rail):
+            return self.circuit.supply_step(pin, rail)
+        if self.circuit.spare_rail(pin):
+            return f"{pin} reaches an unpowered row."
+        return f"Check power at {pin}." if rail == "+" else f"Check the return at {pin}."
+
     def speech(self):
         """Choose the current hint, instrument guidance or level dialogue for the footer."""
+        if self.shown_hint == 1 and self.power_clue:
+            return self.power_clue.follow_up
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
         if self.tips is not None:
@@ -1368,6 +1381,8 @@ class Campaign(BoardEditor):
             if "3" in self.amplifier.feedback:
                 return "Pin 6 feeds back to the plus input. Pin 3 needs its own signal from the divider."
         if self.number:
+            if self.power_clue:
+                return self.power_clue.question
             return self.level.dialogue
         return self.dock.next_step().tip
 
@@ -1390,7 +1405,14 @@ class Campaign(BoardEditor):
         if not self.missed_tick:
             self.shown_hint = self.hints
             self.hint_page = 0
-        self.show_hint(f"Hint {self.hints}", self.level.hints[self.hints - 1].splitlines(), paid=True)
+        clue = self.power_clue if self.hints == 1 else None
+        lines = (clue.question, clue.follow_up) if clue else self.level.hints[self.hints - 1].splitlines()
+        self.show_hint(f"Hint {self.hints}", lines, paid=True)
+        if clue:
+            # A paid visit keeps its own timer and controls. Never pan away from a held wire.
+            h = self.pins[clue.pin]
+            if h[1] == self.page and self.view.crop.collidepoint(board.point(h)):
+                self.hint_visit.spot = h
         if self.hints == 2:
             self.hint_visit.supplies = supply_note.supply_rows(ALL_LEVELS[self.number])
 
@@ -1457,7 +1479,7 @@ class Campaign(BoardEditor):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
             practice = (short_at(self, target) or lamp_at(self, target)
-                        or rail_at(self, target) or button_at(self, target)
+                        or rail_at(self, target) or button_at(self, target) or power_at(self, target)
                         or nano_at(self, target) or open_at(self, target) or enable_at(self, target)
                         or capture_at(self, target) or pair_at(self, target)
                         or practice_at(self, target) or trace_at(self, target) or row_at(self, target))
@@ -1848,7 +1870,7 @@ class Campaign(BoardEditor):
                 advice = f"Which strip can supply power to {practice.power}?"
                 self._logic_check = LogicCheck(advice, f"Trace the power path for {practice.power}.")
                 self.describe_logic_marker(target)
-        elif target and not self.marked_case and (practice := nano_at(self, target)):
+        elif target and not self.marked_case and (practice := power_at(self, target) or nano_at(self, target)):
             self.message = practice.summary
             self._logic_check = LogicCheck(practice.summary, practice.advice)
             self.describe_logic_marker(target)
@@ -2326,12 +2348,12 @@ class Campaign(BoardEditor):
             return
         if self.hint_visit:
             visit = self.hint_visit
-            if visit.target is not None and visit.focus is None:
+            if visit.spot is not None and visit.focus is None:
                 # The native board also renders independently of BoardWorkspace, including in replays.
                 for rect, pixels in reversed(self.guide_backdrop):
                     visit.board.blit(pixels, rect)
-                visit.focus = self.view.screen(board.point(visit.target)), board.guide_clearance(self)
-            elif visit.paid and not visit.guide_restored:
+                visit.focus = self.view.screen(board.point(visit.spot)), board.guide_clearance(self)
+            elif visit.paid and visit.spot is None and not visit.guide_restored:
                 # The first saved patch sits under the ring, which is still valid here.
                 for rect, pixels in reversed(self.guide_backdrop[1:]):
                     visit.board.blit(pixels, rect)
@@ -2893,7 +2915,7 @@ class Campaign(BoardEditor):
         if self.indication:
             text = self.indication[2]
         if self.shown_hint:
-            text = self.hint_pages[self.hint_page]
+            text = self.speech()
         left = 184 if artist else 164
         right = 871
         if self.missed_tick and self.can_inspect and not self.shown_hint:
@@ -3053,19 +3075,8 @@ class Campaign(BoardEditor):
                 text, color = "Add a series resistor at " + min(self.circuit.bare_leds) + ".", RED
             elif self.installing:
                 text = "Finish placing the parts." if self.inputs_placed else "Place the input buttons."
-            elif self.circuit.unpowered_buttons:
-                pin = self.circuit.unpowered_buttons[0].power
-                text, color = self.circuit.supply_step(pin, "+"), GOLD
-            elif self.circuit.gate_supply_faults:
-                pin, rail = next(iter(self.circuit.gate_supply_faults.values()))
-                text, color = self.circuit.supply_step(pin, rail), GOLD
-            elif self.circuit.controller_fault:
-                pin, rail = self.circuit.controller_fault
-                if self.circuit.wrong_feed(pin, rail) or self.circuit.spare_rail(pin):
-                    text = self.circuit.supply_step(pin, rail)
-                else:
-                    text = f"Where does {pin} lead?"
-                color = GOLD
+            elif self.power_clue and not self.enable_clue:
+                text, color = self.power_clue.summary, GOLD
             elif self.circuit.enable_fault:
                 pin, source = self.circuit.enable_fault
                 state = "on" if row.levels.get(pin) == 0 else "off"

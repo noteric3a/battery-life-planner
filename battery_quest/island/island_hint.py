@@ -56,6 +56,7 @@ class HintVisit:
         self.illustration = None
         self.illustrated_page = None
         self.target = target
+        self.spot = target  # Paid hints can point without changing to free practice controls.
         self.focus = None
         self.paid = paid
         self.guide_restored = False

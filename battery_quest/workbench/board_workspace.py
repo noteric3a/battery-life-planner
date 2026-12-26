@@ -175,7 +175,7 @@ class BoardWorkspace:
                 visit.wide = True
                 if self.behind_tasks:
                     visit.board.blit(*self.behind_tasks)
-            if visit.target is not None:
+            if visit.spot is not None:
                 self.focus_visit(self.active, visit)
             elif visit.board_help:
                 self.restore_board_visit(self.active, visit)
@@ -254,7 +254,7 @@ class BoardWorkspace:
             # board and project every highlight into its new position at 1:1 scale.
             visit.board_source = dest
             dest = dest.move(0, 6 - dest.top)
-        pos = convert(g.view.screen(board.point(visit.target)), BOARD, dest)
+        pos = convert(g.view.screen(board.point(visit.spot)), BOARD, dest)
         clearance = board.guide_clearance(g)
         occupied = [board_rect(area, dest) for area in clearance.occupied if area.colliderect(BOARD)]
         traces = tuple(board_rect(area, dest) for area in clearance.traces if area.colliderect(BOARD))
