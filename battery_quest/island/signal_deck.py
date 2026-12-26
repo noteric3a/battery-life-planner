@@ -1,6 +1,7 @@
 """Short exercises on an ideal two-input FPGA trainer."""
 
 from functools import partial
+from typing import NamedTuple
 
 import pygame as pg
 
@@ -22,6 +23,14 @@ BACK = pg.Rect(1015, 45, 181, 45)
 RESET = pg.Rect(831, 45, 165, 45)
 HELP = NEXT = pg.Rect(981, 604, 208, 54)
 WORKSHOP = pg.Rect(981, 675, 208, 54)
+
+
+class EdgeSample(NamedTuple):
+    """The real row and latch values at the most recent Tick."""
+
+    row: int
+    previous: int
+    saved: int
 
 
 class SignalDeck:
@@ -53,6 +62,10 @@ class SignalDeck:
         self.board = Board(active=initial, draft=initial)
         self.trial = PulseTrial() if self.stage == 4 else None
         self.last_sample = None
+        self.last_capture = None
+        self.mark_sample = False
+        self.sample_at = None
+        self.sample_shown = False
         self.next_shown = False
         self.done = self.captured = False
         self.action = None
@@ -85,6 +98,11 @@ class SignalDeck:
                 self.restart()
                 game.c.targets.clear()
             return
+        if name == "sample":
+            if self.sample_shown and self.last_capture is not None:
+                self.mark_sample = not self.mark_sample
+                self.sample_at = now
+            return
         if name == "hint":
             if self.done:  # Last frame's Help button may still be under the pointer.
                 return
@@ -108,6 +126,8 @@ class SignalDeck:
             board.check(self.target)
         elif name == "tick":
             self.tick_at = now
+            if self.trial is None:
+                self.last_capture = EdgeSample(board.inputs, board.q, board.live)
             board.tick()
             self.captured = self.verified and bool(board.q)
         # Once earned, the badge stays while students experiment on this board.
@@ -135,6 +155,8 @@ class SignalDeck:
             yield deck_board.LOAD, pg.K_l, do("load")
             yield deck_board.CHECK, pg.K_c, do("check")
         yield deck_board.TICK, pg.K_t, do("tick")
+        if self.sample_shown:
+            yield deck_board.SAMPLE, pg.K_v, do("sample")
         yield RESET, pg.K_r, self.restart
         yield BACK, pg.K_ESCAPE, game.back
         yield WORKSHOP, pg.K_w, partial(self.open_workshop, game)
@@ -178,7 +200,7 @@ class SignalDeck:
                 return "think", "switch", (
                     "Saved is lit. Can you turn Now off without another tick?",
                     "Look at the four rows. Which switch pair gives a dark lamp?",
-                    "The switches move Now. Only Tick can change Saved.",
+                    "Mark the sampled row to see where Saved got its bit. The switches still control Now.",
                 )
             if b.live:
                 return "hello", "tick", (
@@ -244,6 +266,7 @@ class SignalDeck:
             return
         self.drawn_stage = self.stage
         self.next_shown = self.done
+        self.sample_shown = self.last_capture is not None
         if self.since is None:
             self.since = game.time
         actions = {tuple(rect): action for rect, _, action in self.controls(game)}

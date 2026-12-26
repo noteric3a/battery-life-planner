@@ -327,6 +327,8 @@ The clock lab uses ideal rising-edge flip-flops and built-in status lights. The 
 
 **Program a chip with Pip.** Select **FPGA practice [F]** from the story map or Clock lab. In **Signal deck**, flip **A** or **B** and watch the highlighted row. **Now** follows that row. **Tick [T]** copies Now to **Saved** on the clock’s rising edge. Can you get the two lights to disagree?
 
+**Which row did Tick read?** In the first four missions, click the card below **Saved** or press **V** after a Tick. Violet lines mark the A and B values at that moment. The green outline follows your switches now. Even if you load a different rule, the card remembers what happened until you tick again.
+
 In the next three missions, the four lamp settings form a lookup table. Click a **Draft** button or press **1** through **4** to edit a row. **Load [L]** copies the draft into the chip. Flip the switches to visit each pair and **Check row [C]** in any order. Only changed rows need a new check. Pip points out a mismatch and **H** cycles through three clues. Press **Space** or tap the speech bubble to finish a line.
 
 In **Catch the edge**, try catching a pulse and then missing one. Either switch turns **Now** on. Each move adds a column to the graph. Follow the dotted line down at each rising clock edge to see which value **Saved** copies. The graph shows the last six actions in order. Take as long as you like between moves.
