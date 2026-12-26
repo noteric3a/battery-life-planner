@@ -55,7 +55,7 @@ def trial_label(g, pattern):
     if g.number == 35:
         return "A on · Green L1" if pattern == "1" else "A off · Red L0"
     if g.number == 13:
-        return "A only · 1 crate" if pattern == "10" else "Both · 2 crates"
+        return "A or B · 1 crate" if pattern == "10" else "Both · 2 crates"
     if g.number == 36:
         return {"10": "A only · L0", "11": "Both · L1", "01": "B only · Dark"}[pattern]
     if g.number == 37:
@@ -154,6 +154,9 @@ def draw_checklist(g, *, status=None):
                 status = "After Tick   ·   L1 then L0   ·   Click the arrow"
             elif g.can_record:
                 status = "Ready   ·   Click the gold arrow or press Enter"
+            elif g.number == 13 and g.trial and g.trial[0] is None:
+                keys = "   ·   A [1] or B [2]" if g.numbered_buttons else ""
+                status = g.trial[1] + keys
             elif g.trial and g.bits and (action := input_action(g.bits, g.trial[0])):
                 pin, step = action
                 if pin == "Tick":
