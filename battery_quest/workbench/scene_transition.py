@@ -15,7 +15,7 @@ ROW_HEIGHT = 12
 CREST = (0, 8, 16, 28, 36, 36, 28, 20, 12, 4, 0, -8, -16, -24, -28, -28, -20, -12, -4)
 CREST_PAD = max(abs(offset) for offset in CREST)
 CAMPAIGN_SCENES = {"brief", "lab", "lesson", "play", "sandbox", "selector", "story", "win"}
-REFERENCES = {"sheet", "clock_lab", "nano_lab", "led_lab", "schematic", "controls", "gates", "firmware", "paths"}
+REFERENCES = {"sheet", "clock_lab", "nano_lab", "led_lab", "tick_replay", "schematic", "controls", "gates", "firmware", "paths"}
 SKIP_EVENTS = {pg.KEYDOWN, pg.TEXTINPUT, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.DROPFILE}
 TINTED_PAGES = {
     "world", "recorded readings", "catalog", "saved builds", "table",
@@ -277,7 +277,8 @@ class SceneTransition:
             elif "reference" in screens:
                 self.turn(c.screen, c.screen.get_rect(), scene[0] == "reference")
                 campaign_sheet_turn = (
-                    scene in (("reference", "nano_lab"), ("reference", "led_lab"))
+                    scene in (("reference", "nano_lab"), ("reference", "led_lab"), ("reference", "tick_replay"))
+                    or self.scene == ("reference", "tick_replay") and scene[0] == "play"
                     or self.scene == ("reference", "led_lab") and scene[0] == "lesson"
                     or scene == ("reference", "sheet") and app.campaign.mode == "sheet"
                     or self.scene == ("reference", "sheet") and scene[0] in ("play", "lesson", "selector")
