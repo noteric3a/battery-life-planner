@@ -428,7 +428,9 @@ class GateDisplayTests(unittest.TestCase):
         self.assertNotIn("N", g.live.levels)
         self.player.check_circuit()
         self.assertEqual(g.page, 1)
-        self.assertIn("Link B2 top − to B1 top −", g.message)
+        self.assertIn("Link B2 top − to B1 top −", g.circuit.error)
+        self.assertIn("B2 top − has no supply", g.message)
+        self.assertNotIn("B1 top −", g.message)
         self.assertIsNone(g.wire_marker)
         self.assertEqual(g.indication[0], board.point(loose))
         self.player.click(board.RAIL_PADS[-1].center)
@@ -1568,7 +1570,7 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual((g.bits["Q0"], g.stage), (0, 2))
         self.assertTrue(g.ready)
 
-    def test_tick_key_needs_a_visible_control_and_no_edit_or_open_overlay(self):
+    def test_tick_key_needs_a_visible_control_and_no_edit_or_help_overlay(self):
         _, _, case = self.mounted(41, "D flip-flop")
         g = self.g
         self.hover((412, 65))
@@ -1583,7 +1585,7 @@ class GateDisplayTests(unittest.TestCase):
             self.key(pg.K_t)
             self.assertIsNone(g.tick_at)
             self.frame(case, .1)
-        for mode in (g.open_reference, g.controls, g.teach):
+        for mode in (g.controls, g.teach):
             mode()
             self.frame(case, .4)
             self.key(pg.K_t)
@@ -1596,6 +1598,20 @@ class GateDisplayTests(unittest.TestCase):
         self.key(pg.K_t)
         self.assertIsNone(g.tick_at)
         self.frame(case, .4)
+        self.key(pg.K_t)
+        self.assertEqual(g.bits["Q0"], 1)
+
+    def test_table_tick_only_works_while_its_own_clock_is_visible(self):
+        _, _, case = self.mounted(41, "D flip-flop")
+        g = self.g
+        self.hover((412, 65))
+        g.open_reference()
+        self.key(pg.K_t)
+        self.assertIsNone(g.tick_at)
+        self.frame(case, .4)
+        self.key(pg.K_t)
+        self.assertEqual(g.bits["Q0"], 1)
+        self.key(pg.K_ESCAPE)
         self.key(pg.K_t)
         self.assertEqual(g.bits["Q0"], 1)
 

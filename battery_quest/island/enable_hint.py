@@ -17,10 +17,10 @@ ENABLE_Y, DATA_Y = 386, 317
 POWER_INK = "#ff9a86"
 
 
-def enable_at(game, target):
-    """Explain only Check's own active-low fault on a gate with real power."""
+def disabled_gate_at(game, target):
+    """Identify the powered NOT at Check's marker even if IN is also open."""
     circuit, pins = game.circuit, game.pins
-    if (circuit.fault_hole != target or game.marked_case or circuit.short or circuit.bare_leds
+    if (not target or circuit.fault_hole != target or circuit.short or circuit.bare_leds
             or circuit.gate_supply_faults or circuit.unpowered_buttons or not game.live):
         return
     matches = []
@@ -39,6 +39,15 @@ def enable_at(game, target):
     gate = matches[0]
     if circuit.nodes.get(gate.power) != circuit.nodes.get("+"):
         return
+    if any(row.levels.get(gate.enable) != 0 for row in circuit.rows):
+        return gate
+
+
+def enable_at(game, target):
+    """Only offer the practice when a real test row can supply its input."""
+    if game.marked_case or not (gate := disabled_gate_at(game, target)):
+        return
+    circuit = game.circuit
     # A button can enable the chip in the live row but disable it during Check.
     for row in (game.live, *circuit.rows):
         signal, en = (row.levels.get(pin) for pin in (gate.pins[0], gate.enable))
@@ -65,13 +74,6 @@ class EnablePractice:
             "Try EN Low, EN High, and Flip IN. When can OUT send a bit?",
             f"Back on your board, follow {gate.enable} from the marker. What voltage enables NOT?",
         )
-
-    @property
-    def check_summary(self):
-        pin = f"{self.gate.enable} (EN)"
-        if self.en is None:
-            return f"No signal at {pin}. Output unknown."
-        return f"NOT disabled in a test. {pin} goes high."
 
     @property
     def output(self):

@@ -330,7 +330,7 @@ LESSONS = (
     digital(
         "Night watch",
         "Enable NOT. Light L when A is off and turn L off when A is on.",
-        "I wire N+ to red + for power and N− to blue − to enable NOT. The gate stays green as A flips the lamp.",
+        "N+ powers the gate. N− lets it send a signal. Can you keep the gate green as A flips the lamp?",
         "Green means enabled. On this NOT, N1 is IN and N is OUT. Try A on. Watch OUT drop to 0.",
         "Wire A to N1 and N to L. Connect K to R1 and R2 to top −.",
         (button, inv, *light),

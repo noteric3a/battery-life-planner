@@ -94,7 +94,7 @@ from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.open_hint import open_at
 from battery_quest.island.capture_hint import capture_at
-from battery_quest.island.enable_hint import enable_at
+from battery_quest.island.enable_hint import disabled_gate_at, enable_at
 from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
 from battery_quest.island.island_table import (
     TABLE_BUTTON, TEST_CASE_TIME, can_locate, draw_live_inputs, draw_table, reviewed_row, table_key,
@@ -1385,15 +1385,19 @@ class Campaign(BoardEditor):
         """Cache the wiring fault, independent of the switch position on display."""
         if not self.level.table or not self.circuit.fault_hole:
             return
-        practice = enable_at(self, self.circuit.fault_hole)
-        if practice:
-            pin = practice.gate.enable
+        gate = disabled_gate_at(self, self.circuit.fault_hole)
+        if gate:
+            pin = gate.enable
+            if any(row.levels.get(pin) == 1 for row in self.circuit.rows):
+                summary = f"NOT disabled in a test. {pin} (EN) goes high."
+            else:
+                summary = f"No signal at {pin} (EN). Output unknown."
             tied_high = self.circuit.signal_source(self.circuit.nodes[pin]) == "+"
             if tied_high:
                 advice = f"Separate {pin} from red + before reconnecting."
             else:
                 advice = f"Follow the marked {pin} connection to see what EN receives."
-            return LogicCheck(practice.check_summary, advice, practice.gate, tied_high)
+            return LogicCheck(summary, advice, gate, tied_high)
 
     @property
     def logic_check(self):
@@ -1695,6 +1699,10 @@ class Campaign(BoardEditor):
             self.message = self.enable_clue.summary
             if self.enable_clue.tied_high:
                 self.message += " " + self.enable_clue.advice
+            elif self.circuit.missing_feed == "-":
+                self.message = f"{rail_name(target)} has no supply. Check the enable signal."
+            else:
+                self.message += " Check the enable signal."
             self.describe_logic_marker(target)
         elif target and (practice := capture_at(self, target)):
             held = f"{practice.q} still holds {practice.saved}."
@@ -1706,7 +1714,10 @@ class Campaign(BoardEditor):
     def describe_logic_marker(self, target):
         """Keep the active marker and use the same clue when following the other end."""
         point, at, _ = self.indication
-        self.indication = (point, at, f"{board.address(target)}   •   {self._logic_check.advice}")
+        advice = self._logic_check.advice
+        if self._logic_check.tied_high and self.rail_move:
+            advice = f"Keep {self._logic_check.gate.enable} in place. {advice}"
+        self.indication = (point, at, f"{board.address(target)}   •   {advice}")
 
     @property
     def reviewed_hole(self):

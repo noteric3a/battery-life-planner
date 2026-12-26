@@ -252,7 +252,7 @@ def part_tip(m, circuit=None):
         source = None
         if circuit and not circuit.short and m.enable in circuit.nodes:
             source = circuit.signal_source(circuit.nodes[m.enable])
-        control = f"from {source}" if source and source not in ("+", "-") else "to blue −"
+        control = f"from {source}" if source and source not in ("+", "-") else "on at 0 V"
         return (f"NOT   •   IN {m.pins[0]}   •   OUT {m.pins[-1]}   •   "
                 f"P+ {m.power} to red +   •   EN {m.enable} {control}")
     if m.led and m.fixture:
