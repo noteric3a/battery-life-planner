@@ -13,11 +13,11 @@ from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import (
     CARGO_COUNT,
-    COUNTING_INTRO,
     COUNTING_TITLE,
     CountingGuide,
     ONES_BIT,
     TWOS_BIT,
+    cargo_guide,
     draw_counting,
 )
 from battery_quest.island.island_circuit import FUNCTIONS, MCU_PROGRAMS, PROGRAM_RULES, programmed_output
@@ -1016,7 +1016,7 @@ def guide_intro(game):
     c, n, demo = game.c, game.number, game.example
     title, words, _ = topic(n)
     if demo.counting_active:
-        title, words = COUNTING_TITLE, COUNTING_INTRO
+        title = COUNTING_TITLE
     coast = game.coast
     lesson_frame(c, (104, 74, 1072, 636), coast)
     c.text(game.guide.upper(), 142, 111, 16, coast.accent, True)
@@ -1030,8 +1030,11 @@ def guide_intro(game):
     c.text(title, 142, 161, 23, SUN, True)
     pennant(c, coast, 1136, 171)
     dock_view(c, coast, (142, 201, 385, 181), game.now)
-    game.portrait(334, 369)
-    wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
+    if demo.counting_active:
+        cargo_guide(c, demo.counting)
+    else:
+        game.portrait(334, 369)
+        wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
 
 
 def experiment(game):
@@ -1078,6 +1081,8 @@ def draw_lesson(game):
         lesson_zoom.button(c, demo)
         with lesson_zoom.circuit(c, demo):
             draw_counting(c, counting, demo.level)
+        if large:
+            cargo_guide(c, counting, large=True)
         if counting.can_skip:
             skip_button(c, game.back, nav.skip)
         if counting.page:

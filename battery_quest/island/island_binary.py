@@ -1,21 +1,21 @@
 """The Cargo Count guide introduces place value before showing the gates."""
 
 from functools import partial
+from math import pi, sin
 
 import pygame as pg
 
-from battery_quest.common.console import INK, MINT, TILE, WHITE
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import island_elephant as elephant
 from battery_quest.island.fixtures import capture_frame
+from battery_quest.island.guide_reaction import thought
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 
 CARGO_COUNT = 13
 
 COUNTING_TITLE = "Counting in binary"
-COUNTING_INTRO = (
-    "Two digits. That’s all I get in binary. 0 is dark, 1 is lit. Each digit is a bit. "
-    "I count pairs of crates on the left and singles on the right. Ready to try it?"
-)
+RESPONSES = ("No crates yet", "One short", "That's two!", "One extra")
 COUNT_STEPS = (
     ("Start at zero", "Empty basket. Two dark lamps. I read 00. What if I add one crate?"),
     ("Count one", "One crate. I light the ones lamp. I read twos first, then ones. That’s 01."),
@@ -69,6 +69,8 @@ class CountingGuide:
     @property
     def heading(self):
         """Label the current action in the guide's dialogue."""
+        if self.practicing and self.checked:
+            return RESPONSES[self.answer]
         return "Show two crates" if self.practicing else COUNT_STEPS[self.page][0]
 
     @property
@@ -117,6 +119,73 @@ class CountingGuide:
         """Change one practice bit and ask the player to check it again."""
         self.answer ^= weight
         self.checked = False
+
+
+def cargo_guide(c, demo, *, large=False):
+    """Keep the same reaction through zoom. The drawing owns no hit targets."""
+    checked = demo.practicing and demo.checked
+    x, floor, height = (559, 776, 54) if large else (313, 369, 138)
+    phase = demo.page if not checked else demo.total + demo.answer
+    motion = c.menu.motion(c, (demo, "elephant"), phase)
+    age = c.animation_time - motion.start
+    active = motion.origin != motion.target and not c.reduced_motion
+    if checked:
+        if demo.solved:
+            caption, mark = "Ready for gates!", "bulb"
+        else:
+            caption, mark = "Compare the pallets", "?"
+    elif demo.practicing:
+        caption, mark = "Set your bits", None
+    else:
+        caption, mark = ("Start with 00", "A single crate", "A pair of crates", "A pair and one")[demo.page], None
+
+    lift = 0
+    if checked and not demo.solved:
+        speaking = active and age < .87 and int(age * 8) % 2 == 0
+        pose = elephant.story_sprite(elephant.POINT, True, True, speaking)
+        image = pg.transform.scale(pose, (round(pose.get_width() * height / pose.get_height()), height))
+    elif checked and active and age < .56:
+        lift = round(height * .14 * sin(pi * age / .56))
+        image = elephant.sprite(elephant.LEAP, height)
+    else:
+        pose = elephant.POINT if demo.solved or demo.page == 2 else elephant.IDLE
+        image = elephant.sprite(pose, height)
+        if not c.reduced_motion:
+            lift = round(2 * sin(4 * age))
+    width = image.get_width() * 2 // 3
+    pg.draw.ellipse(c.screen, "#071c32", (x - width // 2, floor - 4, width, 9))
+    c.screen.blit(image, image.get_rect(midbottom=(x, floor - lift)))
+    if large:
+        badge = pg.Rect(640, 720, 227, 50)
+        c.box(badge, SEA, MINT if demo.solved else EDGE)
+        center(c, caption, badge.center, 20, MINT if demo.solved else WHITE)
+    if mark:
+        icon = thought(mark)
+        if large:
+            icon = pg.transform.scale(icon, (34, 34))
+        at = (615, 735) if large else (470, 241)
+        c.screen.blit(icon, icon.get_rect(center=at))
+    if not large:
+        bit_key(c)
+
+
+def bit_key(c):
+    """Explain light state and place value independently of the player's answer."""
+    center(c, "Each light shows one bit", (334, 416), 21, WHITE)
+    c.box((143, 439, 382, 46), SEA, EDGE)
+    for x, on in ((251, False), (417, True)):
+        ink = GOLD if on else FOAM
+        pg.draw.circle(c.screen, ink, (x - 58, 460), 13)
+        pg.draw.circle(c.screen, WHITE if on else DEEP, (x - 58, 460), 9)
+        c.box((x - 65, 473, 14, 5), ink)
+        center(c, "1 = on" if on else "0 = off", (x + 21, 462), 22, ink)
+    center(c, "Read the left light first", (334, 506), 20, WHITE)
+    for x, place in ((235, "Twos"), (433, "Ones")):
+        c.box((x - 92, 529, 184, 46), SEA, EDGE)
+        if place == "Twos":
+            _loose_crate(c, x - 65, 551)
+        _loose_crate(c, x - 36, 551)
+        center(c, place, (x + 38, 552), 21, WHITE)
 
 
 def draw_counting(c, demo, level):
