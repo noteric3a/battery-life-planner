@@ -51,17 +51,31 @@ class Board:
         return {row for row in self.tested if not (different & (1 << row))}
 
 
+@dataclass(frozen=True)
+class PulseEdge:
+    """A single observed rising edge, kept even when the plot scrolls past it."""
+
+    inputs: int
+    live: int
+    before: int
+    saved: int
+
+
 @dataclass
 class PulseTrial:
     """Compare a caught pulse with one entirely between rising clock edges."""
 
     phase: str = "catch"
     samples: list[tuple[str, int, int]] = field(default_factory=lambda: [("Start", 0, 0)])
+    caught: PulseEdge | None = None
+    missed: PulseEdge | None = None
 
     def observe(self, action: str, board: Board) -> None:
         """Record the real circuit after each switch or tick, independent of paint time."""
         self.samples.append((action, board.live, board.q))
         del self.samples[:-7]  # Six visible actions and the state entering the graph.
+        if self.phase == "catch" and action == "Tick" and board.q and self.caught is None:
+            self.caught = PulseEdge(board.inputs, board.live, self.samples[-2][2], board.q)
         if self.phase == "catch" and board.q and not board.live:
             self.phase = "clear"
         elif self.phase == "clear" and action == "Tick" and not board.live:
@@ -70,3 +84,5 @@ class PulseTrial:
             self.phase = "sample"
         elif self.phase == "sample" and action == "Tick":
             self.phase = "clear" if board.q else "won"
+            if self.phase == "won":
+                self.missed = PulseEdge(board.inputs, board.live, self.samples[-2][2], board.q)

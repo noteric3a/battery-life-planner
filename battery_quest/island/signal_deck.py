@@ -61,6 +61,7 @@ class SignalDeck:
         initial = 0 if self.editable else self.target
         self.board = Board(active=initial, draft=initial)
         self.trial = PulseTrial() if self.stage == 4 else None
+        self.pair_at = None
         self.last_sample = None
         self.last_capture = None
         self.mark_sample = False
@@ -116,6 +117,11 @@ class SignalDeck:
             self.action = name
         self.since = now
         self.revealed = False
+        if name == "pair":
+            if self.trial and self.done and self.next_shown:
+                self.pair_at = now if self.pair_at is None else None
+            return
+        self.pair_at = None
         if name == "switch":
             board.flip(index)
             self.signal_at = now
@@ -164,6 +170,8 @@ class SignalDeck:
         yield deck_board.TICK, pg.K_t, do("tick")
         if self.sample_shown:
             yield deck_board.SAMPLE, pg.K_v, do("sample")
+        if self.trial and self.done and self.next_shown:
+            yield deck_board.COMPARE, pg.K_v, do("pair")
         yield RESET, pg.K_r, self.restart
         yield BACK, pg.K_ESCAPE, game.back
         yield WORKSHOP, pg.K_w, partial(self.open_workshop, game)
@@ -192,13 +200,17 @@ class SignalDeck:
     def advice(self):
         """Give a short observation and two more clues, always about the current board."""
         b = self.board
+        if self.pair_at is not None:
+            return "think", None, (
+                "Follow each dotted line. Was Now still high when the clock rose? Try a switch to go live again.",
+            )
         if self.done:
             return "cheer", None, ((
                 "You made the lights disagree! Now follows the switches. Saved remembers the last tick.",
                 "Both keys together light the lamp. You just built an AND gate!",
                 "Exactly one input. That's XOR! You changed the rule without moving a wire.",
                 "Your launch signal survived the storm! Next, see what can slip between ticks.",
-                "You caught one pulse and missed another! Saved only sees Now when the clock rises.",
+                "You caught one pulse and missed another! Choose Compare to see what each Tick saved.",
             )[self.stage],)
         if self.trial is not None:
             return deck_guide.pulse_clues(b, self.trial.phase)
