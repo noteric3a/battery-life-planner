@@ -71,6 +71,7 @@ class ClockLab:
     def __init__(self):
         self.chips = [Register(kind) for kind in KINDS]
         self.index = 0
+        self.painted_index = None
         self.last_tick = None
         self.predicting = False
         self.prediction_painted = False
@@ -79,8 +80,15 @@ class ClockLab:
     def chip(self):
         return self.chips[self.index]
 
-    def select(self, index):
-        self.index = index % len(KINDS)
+    def select(self, game, index):
+        index %= len(KINDS)
+        if index != self.index:
+            # The old chip's controls can still be under the pointer until draw.
+            stale = [rect for rect, _, _ in self.chip_controls(game)]
+            stale.extend(clock_prediction.GUESSES)
+            game.c.targets[:] = [(rect, action) for rect, action in game.c.targets if rect not in stale]
+            self.painted_index = None
+        self.index = index
         self.last_tick = None
         self.prediction_painted = False
 
@@ -116,15 +124,19 @@ class ClockLab:
             for bit, rect in enumerate(clock_prediction.GUESSES):
                 yield rect, pg.K_3 + bit, partial(self.choose_guess, bit)
 
-    def controls(self, game):
-        for i, tab in enumerate(TABS):
-            direction = (i - self.index) % len(TABS)
-            yield tab, (None, pg.K_RIGHT, pg.K_LEFT)[direction], partial(self.select, i)
+    def chip_controls(self, game):
         for i in range(len(self.chip.kind)):
             y = 304 if len(self.chip.kind) == 1 else 268 + i * 74
             yield pg.Rect(135, y, 214, 51), (pg.K_1, pg.K_2)[i], partial(self.toggle, i)
         yield TICK, pg.K_t, partial(self.tick, game)
         yield RESTART, pg.K_r, self.restart
+
+    def controls(self, game, *, keyboard=False):
+        for i, tab in enumerate(TABS):
+            direction = (i - self.index) % len(TABS)
+            yield tab, (None, pg.K_RIGHT, pg.K_LEFT)[direction], partial(self.select, game, i)
+        if not keyboard or self.painted_index == self.index:
+            yield from self.chip_controls(game)
         yield BACK, pg.K_ESCAPE, game.back
 
     def key(self, game, code):
@@ -133,7 +145,7 @@ class ClockLab:
             game.open_deck()
             return
         code = {pg.K_KP1: pg.K_1, pg.K_KP2: pg.K_2, pg.K_KP3: pg.K_3, pg.K_KP4: pg.K_4}.get(code, code)
-        for rect, key, action in chain(self.controls(game), self.prediction_controls()):
+        for rect, key, action in chain(self.controls(game, keyboard=True), self.prediction_controls()):
             if code == key:
                 game.c.press(rect.center)
                 action()
@@ -201,6 +213,7 @@ class ClockLab:
             center(c, f"{value}     {text}", (1065, y + 16), 18, INK if active else WHITE)
         self.pattern(c, chip, age)
         self.coach(game, chip, age)
+        self.painted_index = self.index
         self.prediction_painted = self.predicting
 
     def pattern(self, c, chip, age):

@@ -112,6 +112,7 @@ class FPGAEntry(unittest.TestCase):
         self.frame()
         self.assertEqual(g.mode, "clock_lab")
         self.click(clock_lab.TABS[2].center)
+        self.frame()
         self.key(pg.K_1)
         self.key(pg.K_t)
         self.frame()
