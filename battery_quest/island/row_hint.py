@@ -33,9 +33,13 @@ class RowPractice:
         self.inputs = level.inputs.split()
         self.rows = {r.inputs: r for r in circuit.rows}
         self.checked = self.preview = self.rows[case.inputs]
-        self.output = self.checked.first_difference(level.outputs)[0]
-        self.column = level.outputs.index(self.output)
-        self.lamp = next((m for m in circuit.parts if m.led and m.pins[0] == self.output), None)
+        self.outputs = level.outputs
+        self.lamps = {m.pins[0]: m for m in circuit.parts if m.led}
+        first = self.checked.first_difference(self.outputs)[0]
+        self.column = self.initial = self.outputs.index(first)
+        n = len(self.outputs)
+        self.tabs = tuple(pg.Rect(646 + (2 * i - n) * 76, 504, 140, 60)
+                          for i in range(n)) if n > 1 else ()
         count = len(self.inputs)
         pitch = min(136, 436 // count)
         self.controls = tuple(pg.Rect(412 + (2 * i - count) * pitch // 2 + 5, 347, pitch - 10, 133)
@@ -57,20 +61,47 @@ class RowPractice:
             clue = f"Start at {case.pin}. Which signal reaches it? Try tracing the path backwards."
         else:
             clue = f"Look at {case.pin}. Which signal reaches it? When should {self.output} change?"
-        self.lines = (case.result, f"{prompt}. Does {self.output} change with the goal?", clue)
+        question = "Which outputs match below?" if self.tabs else f"Does {self.output} change with the goal?"
+        self.lines = (case.result, f"{prompt}. {question}", clue)
+
+    @property
+    def output(self):
+        return self.outputs[self.column]
+
+    @property
+    def lamp(self):
+        return self.lamps.get(self.output)
+
+    @property
+    def matches(self):
+        return tuple(a == b for a, b in zip(self.preview.actual, self.preview.target, strict=True))
 
     def event(self, c, page, event):
         if page != 1:
             return False
+        keydown = event.type == pg.KEYDOWN
+        mods = getattr(event, "mod", 0)
+        if keydown and (getattr(event, "repeat", False) or mods & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI)):
+            return False
+        click = event.type == pg.MOUSEBUTTONDOWN and event.button == 1
+        tab = None
+        if click:
+            tab = next((i for i, rect in enumerate(self.tabs) if rect.collidepoint(event.pos)), None)
+        elif self.tabs and keydown and event.key == pg.K_TAB:
+            step = -1 if mods & pg.KMOD_SHIFT else 1
+            tab = (self.column + step) % len(self.tabs)
+        if tab is not None:
+            self.column = tab
+            c.press(self.tabs[tab].center)
+            return True
         index = choose(event, self.controls)
         if index is not None:
             bits = self.preview.inputs
             key = bits[:index] + ("0" if bits[index] == "1" else "1") + bits[index + 1:]
             button = self.controls[index]
-        elif ((event.type == pg.KEYDOWN and event.key == pg.K_r and not getattr(event, "repeat", False)
-               and not getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI))
-              or (event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and RESET.collidepoint(event.pos))):
+        elif (keydown and event.key == pg.K_r) or (click and RESET.collidepoint(event.pos)):
             key, button = self.checked.inputs, RESET
+            self.column = self.initial
         else:
             return False
         self.previous, self.preview = self.preview, self.rows[key]
@@ -82,13 +113,20 @@ class RowPractice:
         """Compare the two visible rows, including after a series of changes."""
         before, after, j = self.checked, self.preview, self.column
         changes = [pin for pin, a, b in zip(self.inputs, before.inputs, after.inputs, strict=True) if a != b]
-        if not changes:
-            return Reaction("Both rows show the original test again. Try changing just one bit.", "?")
         actual, goal = after.actual[j], after.target[j]
         if actual == "!":
             return Reaction(f"{self.output} is unsafe here. The game keeps the light off to protect it.", "!")
         if actual == "?":
             return Reaction(f"{self.output} has no reading here. A missing reading is different from 0.", "?")
+        if self.tabs and actual == goal:
+            if after.passed:
+                return Reaction("This row matches. Which output differs in the top row?")
+            other = after.first_difference(self.outputs)[0]
+            return Reaction(f"{self.output} matches on the bottom row. Look at {other}. What’s different?", "?")
+        if not changes:
+            if self.tabs:
+                return Reaction(f"{self.output} differs in this test. What happens if you change just one bit?", "?")
+            return Reaction("Both rows show the original test again. Try changing just one bit.", "?")
         if len(changes) > 1:
             result = "matches" if actual == goal else "differs from"
             return Reaction(f"{len(changes)} bits changed. {self.output} {result} the goal below. Try switching just one back.", "?")
@@ -108,9 +146,16 @@ class RowPractice:
         elapsed = None if c.reduced_motion or self.changed is None else c.animation_time - self.changed
         c.box((53, 51, 1174, 533), DEEP, MINT)
         c.box((61, 59, 1158, 517), SEA, EDGE)
-        c.text("Spot the change", 94, 92, 25, SUN, True)
+        keys = "1" if len(self.inputs) == 1 else f"1–{len(self.inputs)}"
+        prompt = f"Tap a bit or press {keys}"
+        hint = "Q = saved bit. Preview only. No Tick." if self.memory else "Preview only. Your board stays put."
+        top = 16 if self.tabs else 0
+        c.text("Spot the change", 94, 92 - top, 25, SUN, True)
         subject = fixture_name(self.lamp) if self.lamp else "Memory input"
-        center(c, f"{self.output}   /   {subject}", (730, 106), 29, WHITE)
+        center(c, f"{self.output}   /   {subject}", (730, 106 - top), 29, WHITE)
+        if self.tabs:
+            c.text(prompt, 94, 109, 24, WHITE)
+            center(c, hint, (730, 123), 22, FOAM)
         c.game_button(RESET, "Reset [R]", None, TILE, WHITE, primary=True)
         c.box((88, 145, 1104, 3), EDGE)
         for x, heading in ((749, f"Your {self.output}"), (957, "Goal"), (1130, "Match?")):
@@ -140,15 +185,28 @@ class RowPractice:
             match = row.actual[self.column] == row.target[self.column]
             draw_match(c, 1130, y, match, elapsed if i else None)
 
-        keys = "1" if len(self.inputs) == 1 else f"1–{len(self.inputs)}"
+        if self.tabs:
+            self.draw_outputs(c)
+            return True
         if self.selector:
             selector = self.preview.levels["C"]
             hint = f"Preview    •    C = {selector} picks {'B' if selector else 'A'} for the goal."
-        else:
-            hint = "Q = saved bit. Preview only. No Tick." if self.memory else "Preview only. Your board stays put."
-        c.text(f"Tap a bit or press {keys}", 97, 518, 25, WHITE)
+        c.text(prompt, 97, 518, 25, WHITE)
         center(c, hint, (916, 533), 24, FOAM)
         return True
+
+    def draw_outputs(self, c):
+        """Keep every Try result visible while the two large readings follow one pin."""
+        matches = self.matches
+        center(c, "Try matches", (159, 534), 23, SUN)
+        center(c, f"{sum(matches)} / {len(matches)}", (282, 534), 27, WHITE)
+        center(c, "Next output [Tab]", (1080, 534), 24, WHITE)
+        for pin, button, match in zip(self.outputs, self.tabs, matches, strict=True):
+            selected = pin == self.output
+            c.game_button(button, "", None, GOLD if selected else TILE)
+            x, y = button.center
+            center(c, pin, (x - 24, y), 24, INK if selected else WHITE, True)
+            badge(c, x + 34, y, match, 5)
 
 
 def draw_input(c, x, y, bit, saved, elapsed):
@@ -203,12 +261,16 @@ def draw_reading(c, lamp, x, y, row, bit, age):
 
 def draw_match(c, x, y, match, age):
     """A match refers only to this output on this row, never to the whole solution."""
-    tint = MINT if match else RED
     rise = 0 if age is None else max(0, round(7 * (1 - abs(age / .15 - 1))))
-    y -= rise
-    pg.draw.circle(c.screen, tint, (x, y), 32)
+    badge(c, x, y - rise, match, 8)
+
+
+def badge(c, x, y, match, unit):
+    pg.draw.circle(c.screen, MINT if match else RED, (x, y), unit * 4)
+    d = round(unit * 1.6)
     if match:
-        pg.draw.lines(c.screen, INK, False, ((x - 17, y), (x - 4, y + 13), (x + 17, y - 12)), 8)
+        pg.draw.lines(c.screen, INK, False, ((x - 2 * unit, y), (x - unit // 2, y + d),
+                                           (x + 2 * unit, y - d)), unit)
     else:
         for sign in (-1, 1):
-            pg.draw.line(c.screen, INK, (x - 13, y + sign * 13), (x + 13, y - sign * 13), 8)
+            pg.draw.line(c.screen, INK, (x - d, y + sign * d), (x + d, y - sign * d), unit)
