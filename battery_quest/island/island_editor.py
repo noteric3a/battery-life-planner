@@ -1723,7 +1723,7 @@ class BoardEditor:
             else:
                 switch_view(self, module, self.inspect_pin)
 
-    def draw_toolbar(self, hover_target, focus=None, card=None, placement=None):
+    def draw_toolbar(self, hover_target, focus=None, card=None, placement=None, *, replay=None):
         """Draw the active wiring or meter tools and the current interaction prompt."""
         c = self.c
         self.drew_meter = self.tips is not None
@@ -2029,6 +2029,11 @@ class BoardEditor:
             width = 566
             if contact_bar.AIM[pg.K_w].collidepoint(c.contact_pointer):
                 status = "Arrows move one hole. Tab jumps to the next pin. Enter places. Esc cancels."
+        if replay and width >= 566 and not c.keyboard_contact:
+            from battery_quest.island.tick_replay import BOARD
+
+            c.button(BOARD, "Replay Tick [V]", replay, FOAM, INK, picture="play")
+            width = BOARD.left - 42
         if c.small_window:
             board_text.show(c, (32, 676, width, 38), status, color, rows=2)
             return

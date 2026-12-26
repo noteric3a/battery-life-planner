@@ -54,7 +54,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island import clock_lab, gate_practice, led_lab, lesson_zoom, nano_lab
+from battery_quest.island import clock_lab, gate_practice, led_lab, lesson_zoom, nano_lab, tick_replay
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -776,6 +776,13 @@ class Campaign(BoardEditor):
             self.mode = "clock_lab"
             self.c.targets.clear()
 
+    def replay_tick(self):
+        """Replay the last real edge without ticking the board or its practice copy."""
+        if self.mode == self.drawn_mode and tick_replay.available(self):
+            self.replay = tick_replay.Replay(self)
+            self.mode = "tick_replay"
+            self.c.targets.clear()
+
     def open_deck(self):
         """Visit the FPGA trainer without leaving the current map or clock practice."""
         if (self.mode not in ("map", "clock_lab") or self.mode != self.drawn_mode
@@ -990,6 +997,7 @@ class Campaign(BoardEditor):
         self.pier_checked = False
         self.missed_tick = None
         self.tick_at = None
+        self.last_sample = None
         self.blocked_tick_at = None
         self.edit_tick_at = None
         self.tick_key_target = None
@@ -1625,6 +1633,7 @@ class Campaign(BoardEditor):
         self.indication = None
         self.blocked_tick_at = None
         old = self.memory_value(self.bits)
+        self.last_sample = tick_replay.read(self)
         self.tick_from = old
         self.bits.update(pending)
         self.tick_at = self.time
@@ -1943,6 +1952,9 @@ class Campaign(BoardEditor):
                 self.mode, self.deck_return = self.deck_return, None
         elif self.mode == "led_lab":
             self.mode = self.led_lab.origin
+        elif self.mode == "tick_replay":
+            self.mode = self.replay.origin
+            self.c.targets.clear()
         elif self.mode in ("clock_lab", "nano_lab"):
             self.mode = "sheet"
             self.c.targets.clear()
@@ -1977,7 +1989,7 @@ class Campaign(BoardEditor):
         """Dispatch player input and autosave changes to unfinished levels."""
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
-        if (self.mode != self.drawn_mode and {"fpga", "selector"}.intersection((self.mode, self.drawn_mode))
+        if (self.mode != self.drawn_mode and {"fpga", "selector", "tick_replay"}.intersection((self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
         if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab", "led_lab"}.intersection((self.mode, self.drawn_mode))
@@ -2101,6 +2113,10 @@ class Campaign(BoardEditor):
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.clock_lab.key(self, event.key)
                 return
+            if self.mode == "tick_replay":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.replay.key(self, event.key)
+                return
             if event.key == pg.K_ESCAPE or (
                 self.mode in ("sheet", "controls") and event.key in (pg.K_RETURN, pg.K_KP_ENTER)
             ):
@@ -2111,6 +2127,10 @@ class Campaign(BoardEditor):
                 if self.number == 14 and self.sheet_return in ("lesson", "selector"):
                     return  # The selector key has no editable gate pins.
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    if event.key == pg.K_v and tick_replay.available(self):
+                        self.c.press(tick_replay.OPEN.center)
+                        self.replay_tick()
+                        return
                     if event.key == pg.K_n and self.sheet_module.is_controller:
                         self.c.press(nano_lab.OPEN.center)
                         self.explore_nano()
@@ -2181,6 +2201,9 @@ class Campaign(BoardEditor):
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     if self.gate_focus.shortcut(self) is not None:
                         self.gate_focus.practice(self)
+            elif self.mode == "play" and event.key == pg.K_v and tick_replay.available(self):
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.replay_tick()
             elif self.mode == "play" and self.number == 3 and INPUT_KEYS.get(event.key) == 0:
                 if (self.drawn_mode != "schematic" and not getattr(event, "repeat", False)
                         and not getattr(event, "mod", 0) & MODIFIERS):
@@ -2303,7 +2326,7 @@ class Campaign(BoardEditor):
             self.wire_review.draw()
         elif self.mode == "fpga":
             self.deck.draw(self)
-        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "led_lab", "schematic", "controls",
+        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "led_lab", "tick_replay", "schematic", "controls",
                            "brief", "gates", "firmware", "paths"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
@@ -2318,6 +2341,8 @@ class Campaign(BoardEditor):
                 draw_datasheet(self)
             elif self.mode == "clock_lab":
                 self.clock_lab.draw(self)
+            elif self.mode == "tick_replay":
+                self.replay.draw(self)
             elif self.mode == "nano_lab":
                 self.nano_lab.draw(self)
             elif self.mode == "led_lab":
@@ -2770,7 +2795,8 @@ class Campaign(BoardEditor):
             focus = "Clear tips"
         elif not focus and self.tips and self.open_tips:
             focus = self.probe_focus
-        self.draw_toolbar(hover_target, focus, card, placement)
+        replay = self.replay_tick if tick_replay.available(self) else None
+        self.draw_toolbar(hover_target, focus, card, placement, replay=replay)
         c = self.c
         c.box((18, 723, 905, 51), SEA, EDGE)
         artist = {six_seven.NAME: six_seven, dancer.NAME: dancer, elephant.NAME: elephant}.get(self.guide)

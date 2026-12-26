@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
-from battery_quest.island import channel_guide, crew_vote, led_lab, nano_lab, route_guide, series_lesson
+from battery_quest.island import channel_guide, crew_vote, led_lab, nano_lab, route_guide, series_lesson, tick_replay
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -1710,7 +1710,11 @@ def draw_datasheet(game):
     c.board_buttons = True
     c.box((65, 22, 1150, 740), PAPER)
     c.box((65, 22, 1150, 8), RUBY)
-    c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
+    if tick_replay.available(game):
+        c.text("SIGNAL ISLAND    /    PARTS", 98, 48, 15, RUBY, True)
+        c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
+    else:
+        c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
     if game.sheet_module.label == "D flip-flop":
         c.button(clock_lab.OPEN, "Clock lab  [C]", game.compare_memory, MINT, INK)
     elif game.sheet_module.is_controller:
