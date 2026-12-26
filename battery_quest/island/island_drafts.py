@@ -352,6 +352,8 @@ def capture(g):
         "practiced": bool(g.dock and g.dock.practiced),
         "practice": practice,
     }
+    if g.number == 14 and g.selector is not None:
+        data["selector"] = True
     if g.extra_gates:
         data["gates"] = list(g.extra_gates)
     if g.marked_case and ((g.alert and g.indication) or g.selected or g.moving_wire):

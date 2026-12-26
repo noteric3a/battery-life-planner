@@ -411,10 +411,9 @@ LESSONS = (
     ),
     digital(
         "Choose a route",
-        "Build a selector. L follows A when C is 0 and B when C is 1.",
+        "Choose which input the lamp copies. C = 0 picks A. C = 1 picks B.",
         "What does C pick? At 0 I get A. At 1 I get B. I want to try it with A and B different so I can see the change.",
-        "I’ll pair A with NOT C and B with C. AND checks each pair. OR gives me the one answer I can send to the "
-        "speaker.",
+        "Try A on and B off. When you switch C, does the lamp change from copying A to copying B?",
         "Wire C to N1. Connect A to P1, N to P2, B to T1 and C to T2.\n"
         "Wire P to O1 and T to O2. Connect O to L, K to R1 and R2 to −.",
         (three, inv, both, part("AND", "T1 T2 T", "AND"), either, *light),

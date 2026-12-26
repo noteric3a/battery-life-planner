@@ -64,7 +64,7 @@ SCENES = (
         "One crate. Two crates. I’ve only got two little lamps. What if I count pairs and singles separately?",
     ),
     (
-        "I hear both captains. On one speaker. What if C picks one voice at a time?",
+        "A and B are sending signals to one lamp. Let’s use C to pick which signal gets through.",
         f"I’ve got a test for our clear channel. I’ll call {dancer.NAME}. She’s taking the next watch.",
     ),
     (

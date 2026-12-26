@@ -14,7 +14,7 @@ ROW_HEIGHT = 12
 # The crest repeats in stepped bands to match the island scenery.
 CREST = (0, 8, 16, 28, 36, 36, 28, 20, 12, 4, 0, -8, -16, -24, -28, -28, -20, -12, -4)
 CREST_PAD = max(abs(offset) for offset in CREST)
-CAMPAIGN_SCENES = {"brief", "lab", "lesson", "play", "sandbox", "story", "win"}
+CAMPAIGN_SCENES = {"brief", "lab", "lesson", "play", "sandbox", "selector", "story", "win"}
 REFERENCES = {"sheet", "clock_lab", "nano_lab", "led_lab", "schematic", "controls", "gates", "firmware", "paths"}
 SKIP_EVENTS = {pg.KEYDOWN, pg.TEXTINPUT, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.DROPFILE}
 TINTED_PAGES = {
@@ -280,7 +280,7 @@ class SceneTransition:
                     scene in (("reference", "nano_lab"), ("reference", "led_lab"))
                     or self.scene == ("reference", "led_lab") and scene[0] == "lesson"
                     or scene == ("reference", "sheet") and app.campaign.mode == "sheet"
-                    or self.scene == ("reference", "sheet") and scene[0] in ("play", "lesson")
+                    or self.scene == ("reference", "sheet") and scene[0] in ("play", "lesson", "selector")
                     and app.campaign.mode == scene[0]
                 )
                 returning_to_drawbridge = self.scene == ("reference", "schematic") and scene == ("play", 3)
@@ -299,7 +299,8 @@ class SceneTransition:
                     and (scene[2], self.scene[2]) in (("bench", "guide"), ("guide", "bench"), ("bench", "question"))
                 )
                 opening_bay_question = scene[0] == "bay" and scene[2] == "question"
-                if finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question or fpga_practice or screens in (
+                keep_visible = finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question
+                if keep_visible or fpga_practice or "selector" in screens or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),

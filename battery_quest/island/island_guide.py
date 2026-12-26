@@ -1680,7 +1680,7 @@ def practice_area(level):
 
 def draw_datasheet(game):
     """A single page for the current challenge, independent of the live test."""
-    if game.number == 14 and game.sheet_return == "lesson":
+    if game.number == 14 and game.sheet_return in ("lesson", "selector"):
         from battery_quest.island import route_reference
 
         route_reference.draw(game)
