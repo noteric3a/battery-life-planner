@@ -7,6 +7,7 @@ from battery_quest.common.console import GOLD, INK, MINT
 from battery_quest.common.menu_motion import ease
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.island.island_hint import HELP_BUTTON, REVIEW
+from battery_quest.island.island_table import TABLE_BUTTON
 from battery_quest.workbench import part_controls
 
 SHORTCUTS = {pg.K_F4: "tasks", pg.K_F5: "tools"}
@@ -41,8 +42,10 @@ def actions(c, name, sandbox):
         return [*sorted(tools, key=lambda r: r.x), SETTINGS]
     goals = [r for r, _ in c.targets if CHECKLIST.contains(r) or SPEECH.contains(r)]
     goals.sort(key=lambda r: (r.y, r.x))
-    if not sandbox and any(r == HELP_BUTTON for r, _ in c.targets):
-        goals.append(HELP_BUTTON)
+    if not sandbox:
+        for button in (TABLE_BUTTON, HELP_BUTTON):
+            if any(r == button for r, _ in c.targets):
+                goals.append(button)
     return goals
 
 
@@ -50,7 +53,7 @@ class DrawerKeys:
     def __init__(self):
         self.focus = None
         self.changed = -1
-        self.hint_shown = False
+        self.action_shown = False
         self.pressed = None
         self.press_at = -1
 
@@ -72,7 +75,7 @@ class DrawerKeys:
     def select(self, c, item):
         self.focus = item
         self.changed = c.animation_time
-        self.hint_shown = False
+        self.action_shown = False
 
     def key(self, workspace, app, g, event):
         k, mod = event.key, getattr(event, "mod", 0)
@@ -142,7 +145,7 @@ class DrawerKeys:
         elif item in REVIEW:
             c.hit(item.center)
             g.drafts.save(g)
-        elif item != HELP_BUTTON or self.hint_shown:
+        elif item not in (TABLE_BUTTON, HELP_BUTTON) or self.action_shown:
             workspace.toggle(name, c)
             part_controls.select_at(app, item.center)
         return True
@@ -160,5 +163,5 @@ class DrawerKeys:
             focus.center = pos
         highlight(c, focus, self.changed)
         # Input can arrive in a batch before the first draw, even in steady mode.
-        if self.focus == HELP_BUTTON and workspace.progress(c, workspace.drawer_at) == 1:
-            self.hint_shown = True
+        if self.focus in (TABLE_BUTTON, HELP_BUTTON) and workspace.progress(c, workspace.drawer_at) == 1:
+            self.action_shown = True

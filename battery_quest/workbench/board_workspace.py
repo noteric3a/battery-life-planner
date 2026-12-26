@@ -26,7 +26,7 @@ from battery_quest.island.island_monitor import FLIGHT, flight_link, flight_stat
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_pulse import CLOCK_CAPTURE
 from battery_quest.island.island_route import stop_name
-from battery_quest.island.island_table import reviewed_row
+from battery_quest.island.island_table import TABLE_BUTTON, reviewed_row
 from battery_quest.island.island_tutorial import draw_link_progress
 from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
@@ -683,8 +683,9 @@ class BoardWorkspace:
                 if g.hints and any(box.collidepoint(target) for box in REVIEW):
                     # Review several saved pages in one visit to the checklist.
                     return pg.event.Event(event.type, {**event.dict, "pos": target})
-                if HELP_BUTTON.collidepoint(target) and self.progress(c, self.drawer_at) < 1:
-                    # A click through an opening drawer can never buy a hint.
+                if (any(r.collidepoint(target) for r in (TABLE_BUTTON, HELP_BUTTON))
+                        and self.progress(c, self.drawer_at) < 1):
+                    # Wait for the bottom row before changing screens or spending a star.
                     self.swallow_up = event.button
                     return
             if self.drawer == "parts" and event.button in (1, 3):
@@ -1485,8 +1486,14 @@ class BoardWorkspace:
                 note = ("Use the left and right arrows to reread your saved hints for free." if g.hints
                         else "Task help is free." if g.has_task_help
                         else "Check circuit is free. A hint costs one star for this attempt.")
+                width = rect.w - 342
+                if any(box == TABLE_BUTTON for box, _ in c.targets):
+                    self.fragment(c, TABLE_BUTTON.inflate(4, 6), (rect.right - 620, rect.y + 152), raised=True)
+                    width -= 310
+                    note = ("Left / Right   •   Reread for free" if g.hints
+                            else "Task help is free." if g.has_task_help else "Check is free. A hint costs one star.")
                 if c.small_window:
-                    board_text.show(c, (rect.x + 20, rect.y + 153, rect.w - 342, 42), note, FOAM, 22, rows=2)
+                    board_text.show(c, (rect.x + 20, rect.y + 153, width, 42), note, FOAM, 22, rows=2)
                 else:
                     c.text(note, rect.x + 20, rect.y + 164, 16, FOAM)
                 if any(box == HELP_BUTTON for box, _ in c.targets):

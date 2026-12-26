@@ -16,6 +16,7 @@ from battery_quest.island.island_signals import signal_path
 from battery_quest.island.island_trials import input_action
 
 LIVE_ROW = "#155756"
+TABLE_BUTTON = pg.Rect(956, 587, 290, 34)
 TEST_CASE_TIME = 0.36
 PRACTICE_ROWS = tuple(pg.Rect(577, 357 + i * 43, 306, 39) for i in range(4))
 PRACTICE_KEYS = tuple(pg.Rect(x - 29, 333, 58, 33) for x in (940, 1010))

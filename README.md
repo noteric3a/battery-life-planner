@@ -447,7 +447,7 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 ![Two keys after recording the open lock. Two mint checks are filled in. The gold arrow marks A on and B off.](assets/task-arrow.png)
 
-**Test a button combination.** Open **Truth table / live test** or **Testbench** to compare the target with your board. Choose **Run all cases** or press Space to check every combination without changing your settings. A **?** means the signal is missing. A **!** marks an LED path without a series resistor.
+**Test a button combination.** On the large board, open **Tasks [F4]**. Choose **Truth table / live test** or **Testbench** to compare the target with your board. You can also use Tab and Enter. Choose **Run all cases** or press Space to check every combination without changing your settings. A **?** means the signal is missing. A **!** marks an LED path without a series resistor.
 
 **Trace a mismatch.** Hover over a row or use Up and Down. Click or press Enter to try the buttons together. For a wrong signal, follow the orange ring and the outline along the connected wires. If your current row passes but another fails, choose **Try tested inputs** after checking the circuit to reproduce it.
 
