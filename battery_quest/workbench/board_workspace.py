@@ -10,7 +10,7 @@ from battery_quest.common.wire_picker import WirePicker, swatches
 from battery_quest.common.wiring import WIRE_COLORS
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
-from battery_quest.island import switch_control, wire_controls
+from battery_quest.island import switch_control, task_sheet, wire_controls
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import PANEL, TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
@@ -1484,9 +1484,16 @@ class BoardWorkspace:
         elif self.drawer == "parts":
             rect, pieces = self.parts_tray(g, sandbox)
         elif self.drawer == "tasks":
-            height = 204 if not sandbox and g.number else 160
-            rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, height))
-            if not sandbox and g.number:
+            expanded = False
+            if sandbox or not g.number:
+                rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 160))
+            else:
+                # A very close zoom can put the held wire under either edge of a tall sheet.
+                rect = drawer_layout.position(self, g, LARGE, task_sheet.bounds(g, LARGE))
+                keep = drawer_layout.protected(self, g, LARGE)
+                expanded = rect.union(rect.move(4, 5)).collidelist(keep) == -1
+                if not expanded:
+                    rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 204))
                 self.behind_tasks = c.screen.subsurface(rect.union(rect.move(4, 5))).copy(), rect.topleft
         else:
             initial = pg.Rect(427 if sandbox else 558, 65, 830 if sandbox else 699, 132)
@@ -1530,6 +1537,9 @@ class BoardWorkspace:
                 c.screen.blit(self.frame, (rect.x + 314, rect.y + 13), (950, 63, 302, 23))
             else:
                 c.text("Point to a card to find its part.", rect.x + 320, rect.y + 15, 15, FOAM)
+        elif self.drawer == "tasks" and expanded:
+            for native, face in task_sheet.draw(g, rect):
+                self.raised.append(Region(native, face))
         elif self.drawer == "tasks":
             self.fragment(c, drawer_keys.CHECKLIST, (rect.x + 13, rect.y + 10), raised=True)
             self.fragment(c, drawer_keys.SPEECH, (rect.x + 13, rect.y + 92), raised=True)

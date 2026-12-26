@@ -124,9 +124,20 @@ def check_item(g, index):
         else:
             g.task_help()
     elif g.tips is None:
-        g.move_probes()
+        if g.probes[index].phase is not None:
+            g.scope_sample(index)
+        else:
+            g.move_probes()
     else:
         g.task_help()
+
+
+def task_rect(index, count):
+    """The editor owns one click target even when the drawer shows a larger face."""
+    if not index:
+        return pg.Rect(29, 100, 491 if count > 1 else 884, 44)
+    row, column = divmod(index - 1, 2)
+    return pg.Rect(525 + 193 * column, 100 + 22 * row, 190, 21)
 
 
 def draw_checklist(g, *, status=None):
@@ -134,6 +145,7 @@ def draw_checklist(g, *, status=None):
     c, box = g.c, CHECKLIST
     labels, done = task_list(g)
     interactive = g.mode == "play"
+    paused = 0 < done < len(g.probes) and g.tips is None and not g.meter_keys_available
     c.box(box, SEA, EDGE)
     if c.small_window:
         c.text("TASKS", 31, 80, 16, MINT, True)
@@ -146,6 +158,8 @@ def draw_checklist(g, *, status=None):
             status = "Choose a color. Esc returns to the task."
         elif g.moving_tip is not None:
             status = "Place the probe or press Esc to cancel the move"
+        elif paused:
+            status = "Finish editing before taking a reading"
         elif not done and any(stage or measured for stage, measured, _ in g.experiments.values()):
             status = "Restore the tested wiring to recover checks"
         elif not done:
@@ -185,9 +199,9 @@ def draw_checklist(g, *, status=None):
 
     def row(rect, i):
         complete, current = i < done, i == done
-        if current and interactive:
+        if current and interactive and not paused:
             c.targets.append((rect, partial(check_item, g, i)))
-        task_button.draw(g, rect, i, done)
+        task_button.draw(g, rect, i, done, enabled=not paused)
         text = labels[i]
         if not i:
             area = (rect.x + 29, rect.y + 2, rect.width - 35, rect.height - 4)
@@ -212,11 +226,9 @@ def draw_checklist(g, *, status=None):
             else:
                 c.text(text, rect.x + 29, rect.y + 2, 14, color, width=width)
 
-    row(pg.Rect(29, 100, 491 if len(labels) > 1 else 884, 44), 0)
-    for i in range(1, len(labels)):
-        x = 525 + 193 * ((i - 1) % 2)
-        y = 100 + 22 * ((i - 1) // 2)
-        row(pg.Rect(x, y, 190, 21), i)
+    for i in range(len(labels)):
+        row(task_rect(i, len(labels)), i)
+    return status
 
 
 def follow_page(flow, phase, current):

@@ -145,6 +145,11 @@ class DrawerKeys:
             if not record:
                 return True
         item = self.focus
+        if (name == "tasks" and not sandbox and g.number and CHECKLIST.contains(item)
+                and not any(region.native.contains(item) and workspace.cover.contains(region.window)
+                            for region in workspace.raised)):
+            # F4 and Enter can arrive before the first paint, even in reduced motion.
+            return True
         if item == SETTINGS:
             app.toggle_settings()
         elif item == TIDY:
@@ -170,8 +175,10 @@ class DrawerKeys:
             pos = workspace.project(self.focus.center)
             if pos is None:
                 return
-            focus = self.focus.copy()
-            focus.center = pos
+            focus = next((r.window for r in workspace.raised if r.native == self.focus), None)
+            if focus is None:
+                focus = self.focus.copy()
+                focus.center = pos
         highlight(c, focus, self.changed)
         # Input can arrive in a batch before the first draw, even in steady mode.
         if self.focus in (TABLE_BUTTON, HELP_BUTTON) and workspace.progress(c, workspace.drawer_at) == 1:
