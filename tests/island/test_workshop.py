@@ -129,6 +129,12 @@ class WorkshopJourney(unittest.TestCase):
         self.frame()
         self.key(pg.K_RETURN)
         self.frame()
+        self.assertIsInstance(y.board, workshop.Shift)
+        self.keys("1t0t1tpb1tp")
+        self.assertTrue(y.board.done)
+        self.frame()
+        self.key(pg.K_RETURN)
+        self.frame()
         self.assertEqual(y.page, "yard")
         badges = {s.key for s in workshop.STATIONS}
         self.assertEqual(workshop.read_badges(y.path), badges)
@@ -254,17 +260,18 @@ class WorkshopJourney(unittest.TestCase):
         self.assertTrue(y.board.done)
         self.assertEqual(workshop.read_badges(y.path), {"fpga.swap-edge"})
 
-    def test_double_click_on_station_sign_never_clocks_the_digit_underneath(self):
+    def test_double_click_on_station_sign_never_loads_the_digit_underneath(self):
         self.arrive()
-        pos = workshop_yard.STOPS[2].center
-        self.assertTrue(workshop_digit.TICK.collidepoint(pos))
+        overlap = workshop_yard.STOPS[2].clip(workshop_digit.LOAD)
+        self.assertTrue(overlap)
+        pos = overlap.center
         self.click(pos)
         self.frame(.027)
         self.click(pos)
         display = self.yard.board
-        self.assertEqual((display.q, display.checks), (0, {}))
-        self.click(workshop_digit.TICK.center)
-        self.assertEqual((display.q, display.checks), (1, {1: False}))
+        self.assertIsNone(display.action)
+        self.click(workshop_digit.LOAD.center)
+        self.assertEqual(display.action, "load")
 
     def test_incompatible_or_unreadable_badges_survive_a_win_and_retry(self):
         self.arrive()

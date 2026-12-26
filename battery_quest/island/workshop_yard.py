@@ -9,9 +9,9 @@ from battery_quest.common.console import GOLD, INK, TILE, WHITE
 from battery_quest.island.island_art import EDGE, SEA, SUN, center, star
 
 
-CENTERS = (64, 188, 312)
-STOPS = tuple(pg.Rect(76 + x * 3 - 163, 501, 326, 56) for x in CENTERS)
-HOUSES = tuple(pg.Rect(rect.centerx - 138, 247, 276, 205) for rect in STOPS)
+CENTERS = (48, 141, 235, 328)
+STOPS = tuple(pg.Rect(76 + x * 3 - 126, 501, 252, 56) for x in CENTERS)
+HOUSES = tuple(pg.Rect(rect.centerx - 132, 247, 264, 205) for rect in STOPS)
 NIGHT, SHADOW, CREAM = "#161e3d", "#2a3657", "#fff2bc"
 TEAL, LIME, AMBER = "#168594", "#9df5c6", "#faa456"
 
@@ -19,7 +19,7 @@ TEAL, LIME, AMBER = "#168594", "#9df5c6", "#faa456"
 def guide(focus, complete):
     if complete:
         return "cheer", (
-            "All three badges! The yard is running. Visit a station and use Reset to try another way.",
+            "All four badges! The yard is running. Visit a station and use Reset to try another way.",
             "Can your ferry visit the same four stops in a different order?",
             "The chip remembers two bits. A separate pattern of bars turns those bits into a number.",
         )
@@ -33,13 +33,16 @@ def guide(focus, complete):
         ("The platform sign has broken digits. Can you repair the glowing bars so riders know their stop?",
          "A digit is a picture made of seven bars. Each bar has its own on or off switch.",
          "Repair the draft, then load it. Tick changes the stop and the sign follows along."),
+        ("Two ferries are waiting for their parcel codes. Can you fill the dock for each one?",
+         "The serial input holds one parcel. Three berths each save one bit.",
+         "On a shared edge D enters Q2 and the saved parcels move one berth. Try either ferry first."),
     )[focus]
 
 
 def badges(c, completed, current, age):
     for i, earned in enumerate(completed):
-        x = 624 + i * 66
-        c.box((x - 26, 48, 52, 38), SEA, SUN if i == current else EDGE)
+        x = 604 + i * 59
+        c.box((x - 24, 48, 48, 38), SEA, SUN if i == current else EDGE)
         if earned:
             star(c.screen, x, 66, 16, 1)
             if i == current and age is not None and 0 <= age < .65:
@@ -65,10 +68,11 @@ def _tree(s, x, y, size):
 
 
 def _house(s, x, index):
-    """Tile roofs, lit workshop windows and the signs for swapping, routing and counting."""
+    """Tile roofs and distinct lit signs identify the island workshops."""
     dark, base, shine = (("#8d3748", "#d84d4c", "#ff9257"),
                          ("#224668", "#217580", "#5ad4ac"),
-                         ("#433464", "#77589d", "#c991da"))[index]
+                         ("#433464", "#77589d", "#c991da"),
+                         ("#5e4a35", "#a66c45", "#f1c771"))[index]
     for dx in (-29, 19):
         s.fill(NIGHT, (x + dx, 41, 10, 15))
         s.fill("#9d5752", (x + dx + 2, 43, 6, 12))
@@ -105,12 +109,18 @@ def _house(s, x, index):
         for dx in (-9, 9):
             for dy in (-6, 6):
                 s.fill(LIME, (x + dx - 2, 42 + dy, 5, 5))
-    else:
+    elif index == 2:
         for y in (36, 43, 50):
             s.fill(SUN, (x - 5, y, 11, 3))
         for dx in (-8, 6):
             for y in (38, 46):
                 s.fill(SUN, (x + dx, y, 3, 5))
+    else:
+        pg.draw.polygon(s, "#bb7189", [(x - 13, 46), (x + 13, 46), (x + 7, 53), (x - 8, 53)])
+        s.fill(CREAM, (x - 11, 46, 22, 2))
+        for dx, color in ((-9, LIME), (-2, AMBER), (5, LIME)):
+            s.fill(color, (x + dx, 39, 5, 6))
+        s.fill(TEAL, (x - 12, 55, 22, 2))
 
 
 @cache
@@ -197,5 +207,5 @@ def draw(c, stations, completed, focus, visit):
         c.targets.append((HOUSES[i], select))
         bright = i == focus
         if completed[i]:
-            star(c.screen, rect.centerx + 95, 245, 20, 1)
+            star(c.screen, rect.centerx + 91, 245, 20, 1)
         c.button(rect, f"[{i + 1}]  {station.title}", select, GOLD if bright else TILE, INK if bright else WHITE)

@@ -1,0 +1,164 @@
+"""Exercise the parcel register at the clock edge and through Signal Yard."""
+
+import json
+import unittest
+from unittest.mock import patch
+
+from battery_quest.island import signal_deck, workshop, workshop_shift as shift, workshop_yard
+from tests.island import test_workshop as journey
+
+pg = journey.pg
+
+
+class ShiftModel(unittest.TestCase):
+    def test_each_stage_copies_the_previous_value_on_the_same_edge(self):
+        for before in range(8):
+            for serial in (0, 1):
+                with self.subTest(before=before, serial=serial):
+                    board = shift.Shift()
+                    for bit in reversed(shift.bits(before)):
+                        board.set_input(bit)
+                        board.tick()
+                    self.assertEqual(board.saved, before)
+                    board.set_input(serial)
+                    self.assertEqual(board.saved, before)
+                    board.tick()
+                    old_high, old_middle, _ = shift.bits(before)
+                    self.assertEqual(shift.bits(board.saved), (serial, old_high, old_middle))
+                    self.assertEqual(board.last_tick, (serial, before, board.saved))
+
+
+class ShiftPlay(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        journey.WorkshopJourney.setUpClass()
+        cls.addClassCleanup(journey.WorkshopJourney.doClassCleanups)
+
+    def setUp(self):
+        self.route = journey.WorkshopJourney()
+        self.addCleanup(self.route.doCleanups)
+        self.route.setUp()
+        self.game = self.route.game
+        self.frame, self.click, self.key, self.keys = self.route.frame, self.route.click, self.route.key, self.route.keys
+
+    def test_keyboard_recovers_from_wrong_dispatch_and_can_ship_pier_first(self):
+        self.route.arrive()
+        y = self.route.yard
+        self.key(pg.K_KP4)
+        self.keys("1tp")
+        board = y.board
+        self.assertEqual((board.serial, board.saved, board.last_send), (0, 0, None))
+        self.frame()
+        self.key(pg.K_KP1)
+        self.assertEqual(board.saved, 0)
+        self.key(pg.K_t, repeat=True)
+        self.key(pg.K_t, mod=pg.KMOD_CTRL)
+        self.assertEqual(board.saved, 0)
+        self.keys("tp")
+        self.assertEqual(board.last_send, (0, 0b100, "mismatch"))
+        self.assertEqual((board.saved, board.sent), (0b100, set()))
+        self.assertFalse(y.path.exists())
+        self.keys("h")
+        self.key(pg.K_SPACE)
+        self.assertEqual((y.clue, y.revealed), (1, True))
+        self.key(pg.K_KP0)
+        self.keys("t1tp")
+        self.assertEqual((board.saved, board.sent), (0b101, {0}))
+        with patch.object(workshop, "write_progress", return_value=False):
+            self.keys("btp")
+        self.assertEqual((board.saved, board.sent), (0b110, {0, 1}))
+        self.assertTrue(board.done)
+        self.assertTrue(y.unsaved)
+        self.key(pg.K_KP_ENTER)
+        self.assertIs(y.board, board)
+        self.frame()
+        sent = board.last_send
+        self.key(pg.K_s)
+        self.assertFalse(y.unsaved)
+        self.assertIs(board.last_send, sent)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(y.page, "yard")
+        self.assertEqual(workshop.read_badges(y.path), {workshop.STATIONS[3].key})
+
+    def test_pointer_ships_reef_first_and_preserves_an_older_three_badge_save(self):
+        g = self.game
+        g.c.reduced_motion = self.route.r.app.settings["reduced_motion"] = True
+        path = g.path.with_name("fpga-workshop.json")
+        old = {s.key for s in workshop.STATIONS[:3]} | {"another.badge"}
+        legacy = json.dumps({"version": 1, "badges": sorted(old)}).encode()
+        path.write_bytes(legacy)
+        self.key(pg.K_f)
+        self.frame()
+        self.click(signal_deck.WORKSHOP.center)
+        self.frame()
+        y = g.deck.workshop
+        self.assertEqual(y.focus, 3)
+        self.assertEqual(path.read_bytes(), legacy)
+        self.click(workshop_yard.HOUSES[3].center)
+        self.frame()
+        board = y.board
+        self.click(shift.FERRIES[1].center)
+        self.click(shift.INPUTS[1].center)
+        self.click(shift.TICK.center)
+        self.click(shift.TICK.center)
+        self.click(shift.SEND.center)
+        self.assertEqual((board.saved, board.sent), (0b110, {1}))
+        self.click(shift.SEND.center)
+        self.assertEqual(board.last_send.result, "already")
+        self.assertEqual(path.read_bytes(), legacy)
+        self.key(pg.K_ESCAPE)
+        self.frame()
+        self.click(workshop_yard.STOPS[3].center)
+        self.frame()
+        self.assertIs(y.board, board)
+        self.click(shift.FERRIES[0].center)
+        self.click(shift.INPUTS[0].center)
+        self.click(shift.TICK.center)
+        self.click(shift.INPUTS[1].center)
+        self.click(shift.TICK.center)
+        self.click(shift.SEND.center)
+        self.assertEqual((board.saved, board.sent), (0b101, {0, 1}))
+        self.assertEqual(workshop.read_badges(path), old | {workshop.STATIONS[3].key})
+        self.key(pg.K_r)
+        self.frame()
+        self.assertEqual((y.board.saved, y.board.serial, y.board.sent), (0, 0, set()))
+        self.assertEqual(workshop.read_badges(path), old | {workshop.STATIONS[3].key})
+
+    def test_clock_motion_shows_in_flight_parcels_or_the_settled_equivalent(self):
+        self.route.arrive()
+        y = self.route.yard
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                self.game.c.reduced_motion = self.route.r.app.settings["reduced_motion"] = steady
+                if y.page == "yard":
+                    self.key(pg.K_4)
+                else:
+                    self.key(pg.K_r)
+                self.frame(.7)
+                self.keys("1t")
+                self.frame(.15)
+                pos = pg.Rect(100, 293, 709, 67)
+                pixels = lambda: pg.image.tobytes(self.game.c.screen.subsurface(pos), "RGB")
+                during = pixels()
+                self.frame(.6)
+                self.assertEqual(y.board.saved, 0b100)
+                self.assertEqual(during == pixels(), steady)
+                self.keys("0t1tp")
+                self.frame(.14)
+                lane = pg.Rect(875, 446, 277, 26)
+                sailing = pg.image.tobytes(self.game.c.screen.subsurface(lane), "RGB")
+                self.frame(.65)
+                self.assertEqual(y.board.sent, {0})
+                self.assertEqual(sailing == pg.image.tobytes(self.game.c.screen.subsurface(lane), "RGB"), steady)
+
+    def test_a_quick_second_click_on_the_fourth_sign_does_not_send_a_code(self):
+        self.route.arrive()
+        overlap = workshop_yard.STOPS[3].clip(shift.SEND)
+        self.assertTrue(overlap)
+        self.click(overlap.center)
+        self.frame(.027)
+        self.click(overlap.center)
+        self.assertIsNone(self.route.yard.board.last_send)
+        self.frame(.55)
+        self.click(shift.SEND.center)
+        self.assertEqual(self.route.yard.board.last_send, (0, 0b000, "mismatch"))

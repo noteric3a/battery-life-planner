@@ -13,6 +13,7 @@ from battery_quest.island.island_progress import write_progress
 from battery_quest.island.signal_deck import BACK, HELP, RESET
 from battery_quest.island.workshop_counter import DRAFT, Counter
 from battery_quest.island.workshop_digit import Digit
+from battery_quest.island.workshop_shift import Shift
 from battery_quest.island.workshop_swap import Swap
 
 
@@ -27,10 +28,11 @@ STATIONS = (
     Station("fpga.swap-edge", "Swap on Tick", "Predict both bits after Tick. Try starting from 01 and 10.", Swap),
     Station("fpga.counter-four", "Route counter", "Visit all four stops once and loop back to your start.", Counter),
     Station("fpga.digit-decoder", "Repair the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
+    Station("fpga.parcel-shift", "Parcel ferry", "Shift parcels on Tick and send both ferries with their own code.", Shift),
 )
 GO = pg.Rect(981, 675, 208, 54)
 RETRY = pg.Rect(475, 45, 312, 45)
-NUMPAD = {getattr(pg, f"K_KP{i}"): pg.K_0 + i for i in range(1, 10)}
+NUMPAD = {getattr(pg, f"K_KP{i}"): pg.K_0 + i for i in range(10)}
 NUMPAD[pg.K_KP_ENTER] = pg.K_RETURN
 
 
@@ -51,7 +53,7 @@ def read_badges(path):
 
 
 class Workshop:
-    """Keep all three benches intact on a visit. Only earned badges go to disk."""
+    """Keep each bench intact on a visit. Only earned badges go to disk."""
 
     def __init__(self, game):
         self.game = game
@@ -196,7 +198,7 @@ class Workshop:
         c.box((75, 108, 1130, 46), SEA)
         station = STATIONS[self.focus]
         if yard:
-            center(c, f"{sum(completed)} / 3 badges", RESET.center, 20, MINT)
+            center(c, f"{sum(completed)} / {len(STATIONS)} badges", RESET.center, 20, MINT)
             c.text("Pick a station", 94, 124, 16, SUN, True)
             c.text("Click a stop or use Left and Right, then Enter.", 431, 117, 21, WHITE)
             workshop_yard.draw(c, STATIONS, completed, self.focus, self.open_station)
@@ -225,6 +227,7 @@ class Workshop:
     def show_reading(self, c, age):
         """Pip points at the evidence. Repeat the observed bits by the speech bubble."""
         board = self.board
+        width = 2
         if isinstance(board, Swap):
             deck_guide.hover(c, 377, age, x=1200, point="left")
             label, bits = "You chose", board.last.guess
@@ -232,9 +235,12 @@ class Workshop:
             bits, _ = board.last_tick
             deck_guide.hover(c, DRAFT[bits][0].centery, age, x=75)
             label = "From stop"
+        elif isinstance(board, Shift):
+            deck_guide.hover(c, 426, age, x=1200, point="left")
+            label, bits, width = "You sent", board.last_send.word, 3
         else:
             deck_guide.hover(c, 300 + 45 * board.q, age, x=1200, point="left")
             label, bits = "Live count", board.q
         c.box((86, 620, 122, 90), SEA, EDGE)
         center(c, label, (147, 643), 18, FOAM)
-        center(c, f"{bits:02b}", (147, 680), 26, SUN, True)
+        center(c, f"{bits:0{width}b}", (147, 680), 26, SUN, True)
