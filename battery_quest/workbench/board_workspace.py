@@ -16,7 +16,7 @@ from battery_quest.island.gate_display import PANEL, TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
-from battery_quest.island.island_check import flow_action, task_list
+from battery_quest.island.island_check import flow_action, task_list, trace_explanation, trace_lamp_strip
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY, contact_label
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.island.island_gauges import measurement
@@ -1659,26 +1659,44 @@ class BoardWorkspace:
             self.fragment(c, (18, 631, 905, 78), (18, 694))
             back = pg.Rect(18, 16, 98, 40)
         else:
-            self.fragment(c, (18, 635, 905, 48), (18, 688))
-            result = g.flow_summary if c.reduced_motion else ""
-            if not result and fraction == 1 and not (g.circuit.error or g.circuit.bare_leds):
-                lamps = []
-                for part in ordered_lamps(g.level):
-                    pin = part.pins[0]
-                    if pin in g.pins:
-                        name = fixture_name(part) or part.label
-                        status = "ON" if g.is_lit(pin) else "OFF"
-                        lamps.append(f"{name} {pin} {status} (Board {g.pins[pin][1] + 1})")
-                result = " · ".join(lamps)
-            if result:
-                c.box((18, 736, 905, 39), SEA, EDGE)
-                board_text.show(c, (40, 737, 861, 38), result, MINT, 24, rows=2)
-            else:
-                self.fragment(c, (18, 699, 905, 39), (18, 736))
+            self.campaign_trace_footer(c, g, fraction)
             back = pg.Rect(940, 712, 322, 51)
         self.button(c, QUICK, "Back to probes" if g.tips is not None else "Back to wiring", source=back)
         self.button(c, PRIMARY, f"{flow_action(c)}   [Space]", source=RUN if sandbox else CHECK, accent=True)
         self.frame = None
+
+    def campaign_trace_footer(self, c, g, fraction):
+        lamps = [part for part in ordered_lamps(g.level) if part.pins[0] in g.pins]
+        if not lamps:
+            self.fragment(c, (18, 635, 905, 48), (18, 688))
+            self.fragment(c, (18, 699, 905, 39), (18, 736))
+            return
+
+        c.text(trace_explanation(g), 24, 44, 17, FOAM, width=1180)
+        outcomes = []
+        for i, lamp in enumerate(lamps):
+            rect = pg.Rect(18 + i * 458, 688, 447, 52)
+            outcomes.append(trace_lamp_strip(g, lamp, rect))
+
+        result = g.flow_summary if c.reduced_motion else ""
+        if not result and fraction == 1 and not (g.circuit.error or g.circuit.bare_leds):
+            labels = []
+            for lamp, status in zip(lamps, outcomes, strict=True):
+                name, pin = fixture_name(lamp) or lamp.label, lamp.pins[0]
+                labels.append(f"{name} {pin} {status} (Board {g.pins[pin][1] + 1})")
+            result = " · ".join(labels)
+        ink = MINT
+        if not result and "Unsafe" in outcomes:
+            result = "Unsafe means the lamp has no protection. Is there a path around its resistor?"
+            ink = RED
+        elif not result and "Unknown" in outcomes:
+            result = "Unknown means I can’t read a signal yet. Follow that lamp’s path back one step."
+            ink = FOAM
+        if result:
+            c.box((18, 742, 905, 39), SEA, EDGE)
+            board_text.show(c, (40, 743, 861, 38), result, ink, 24, rows=2)
+        else:
+            self.fragment(c, (18, 639, 905, 36), (18, 744))
 
     @staticmethod
     def progress(c, since):
