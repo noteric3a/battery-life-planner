@@ -176,6 +176,71 @@ class ShortWalk(BoardWindowFixture):
         self.assertEqual(g.circuit.short_drivers, ("+", "-"))
         self.assertEqual(g.circuit.nodes["+"], g.circuit.nodes["-"])
         self.assertIsNone(visit.illustration.closeup)
+        model = visit.illustration
+        self.assertTrue(model.power_rows)
+        self.assertEqual(model.fixed, hole(0, 4, LOWER_PLUS))
+        self.assertEqual([end[3] for end in model.ends], [LOWER_PLUS, LOWER_MINUS, 9])
+        self.key(pg.K_RETURN)
+        self.assertIn("star", visit.current_line)
+        for i in (1, 0, 2):
+            self.assertEqual(model.contacts[i].center, rail_practice.socket(model.ends[i]))
+            self.click(model.contacts[i].center)
+            self.assertEqual((model.choice, model.joined), (i, i == 0))
+        self.assertEqual(model.found, {1, 2})
+        self.key(pg.K_RETURN)
+        self.assertIn("long row", visit.current_line)
+        self.assertEqual(model.row_detail.target, visit.target)
+        self.assertIn(model.row_detail.box, visit.pointing_area.traces)
+
+    def test_same_wire_has_a_row_at_one_end_and_a_column_at_the_other(self):
+        self.begin(1, wired=True)
+        g = self.g
+        rail = hole(0, 27, TOP_MINUS)
+        column = hole(0, 10, 4)
+        self.link(hole(0, 2, TOP_PLUS), hole(0, 10, 0))
+        self.link(column, rail)
+        self.key(pg.K_RETURN)
+        seen = set()
+        for n in range(2):
+            visit, before = self.explain()
+            seen.add(visit.target)
+            model = visit.illustration
+            self.assertIsNone(model.closeup)
+            self.assertEqual(model.power_rows, visit.target == rail)
+            self.key(pg.K_RETURN)
+            self.key(pg.K_KP3)
+            self.assertEqual(model.choice, 2)
+            self.key(pg.K_RETURN)
+            if visit.target == rail:
+                self.assertEqual(model.ends[2][3], 0)
+                self.assertEqual(tuple(model.row_detail.columns), (24, 25, 26, 27, 28))
+                self.assertIn("long row", visit.current_line)
+            else:
+                self.assertIsNone(model.row_detail)
+                self.assertEqual(model.ends, hint.ENDS)
+                self.assertNotIn("long row", visit.current_line)
+            self.key(pg.K_ESCAPE, .8)
+            self.assertEqual(self.state(), before)
+            if not n:
+                self.key(pg.K_TAB)
+        self.assertEqual(seen, {column, rail})
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertTrue(g.is_lit("A") and not g.circuit.short)
+
+    def test_local_rail_detail_keeps_missing_and_end_sockets_in_place(self):
+        self.begin(1)
+        g = self.g
+        for row in (TOP_MINUS, TOP_PLUS, LOWER_MINUS, LOWER_PLUS):
+            for col in board.RAIL_COLUMNS:
+                target = hole(0, col, row)
+                detail = hint.RowDetail(g, target)
+                self.assertIn(col, detail.columns)
+                self.assertEqual(len(detail.columns), 5)
+                self.assertGreaterEqual(detail.columns[0], 0)
+                self.assertLessEqual(detail.columns[-1], board.RAIL_COLUMNS[-1])
+                if col == 4:
+                    self.assertIn(5, detail.columns)
+                    self.assertNotIn(5, board.RAIL_COLUMNS)
 
     def test_compare_all_holes_against_real_strips_and_repair_without_a_star(self):
         self.begin(4, wired=True)

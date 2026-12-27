@@ -1,4 +1,4 @@
-"""Show both ends of one real jumper across the two source strips."""
+"""Enlarge a real supply jumper or the strip beneath a marked rail socket."""
 
 import math
 
@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common.button_art import icon
 from battery_quest.common.console import GOLD, INK, WHITE
-from battery_quest.common.wiring import strip
+from battery_quest.common.wiring import LOWER_PLUS, TOP_PLUS, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, SEA, SUN, center
 
@@ -39,6 +39,63 @@ def placement(area, anchor):
                 box = pg.Rect(x, y, width, height)
                 if space.contains(box) and box.collidelist(band) < 0:
                     return box
+
+
+def frame(c, box, title):
+    for pad, color in ((0, DEEP), (4, SUN), (7, SEA)):
+        pg.draw.rect(c.screen, color, box.inflate(-2 * pad, -2 * pad), border_radius=11)
+    lens = pg.transform.scale_by(icon("lens"), 2)
+    c.screen.blit(lens, (box.centerx - 130, box.y + 12))
+    center(c, title, (box.centerx + 28, box.y + 32), 24, SUN, True)
+    face = box.inflate(-26, -24)
+    face.top += 45
+    face.h -= 45
+    pg.draw.rect(c.screen, "#f2efe3", face, border_radius=6)
+    return face
+
+
+def marker(c, pos, elapsed):
+    # Match the guide's marker. No animated current flows through a short.
+    amplitude = 0 if c.reduced_motion else round(2 * math.sin(8 * elapsed))
+    for radius, ink in ((24, DEEP), (21, "#ff643d"), (18, GOLD)):
+        pg.draw.circle(c.screen, ink, pos, radius + amplitude, 3)
+
+
+class RowDetail:
+    """Show continuous metal under the missing sockets between groups of five."""
+
+    def __init__(self, game, target):
+        self.target = target
+        self.x = game.view.screen(board.point(target))[0]
+        first = max(0, min(target[2] - 2, board.RAIL_COLUMNS[-1] - 4))
+        self.columns = range(first, first + 5)
+        self.box = None
+
+    def reserve(self, area):
+        x = area.bounds.x + round((self.x - board.BOARD.x) * area.bounds.w / board.BOARD.w)
+        self.box = placement(area, x)
+        return area._replace(traces=area.traces + (self.box,)) if self.box else area
+
+    def draw(self, c, elapsed):
+        if not self.box:
+            return
+        face = frame(c, self.box, "Your row")
+        plus = self.target[3] in (TOP_PLUS, LOWER_PLUS)
+        ink = "#bf3939" if plus else "#2064ac"
+        left, right, y = face.left + 70, face.right - 34, face.centery - 14
+        c.box((face.left + 14, y - 3, 29, 7), ink)
+        if plus:
+            c.box((face.left + 25, y - 14, 7, 29), ink)
+        c.box((left - 18, y - 17, right - left + 36, 35), "#86745c")
+        c.box((left - 18, y - 13, right - left + 36, 27), "#e6c284")
+        for i, col in enumerate(self.columns):
+            if col not in board.RAIL_COLUMNS:
+                continue
+            x = left + round(i * (right - left) / 4)
+            c.box((x - 10, y - 10, 21, 21), INK)
+            if col == self.target[2]:
+                marker(c, (x, y), elapsed)
+        center(c, "One metal strip", (face.centerx, face.bottom - 23), 24, INK)
 
 
 class RailCloseup:
@@ -84,17 +141,8 @@ class RailCloseup:
                     c.box((x - 1, y - 6, 3, 13), WHITE)
         if not self.box:
             return
-        box = self.box
         screen = c.screen
-        for pad, color in ((0, DEEP), (4, SUN), (7, SEA)):
-            pg.draw.rect(screen, color, box.inflate(-2 * pad, -2 * pad), border_radius=11)
-        lens = pg.transform.scale_by(icon("lens"), 2)
-        screen.blit(lens, (box.centerx - 130, box.y + 12))
-        center(c, "Your wire", (box.centerx + 28, box.y + 32), 24, SUN, True)
-        face = box.inflate(-26, -24)
-        face.top += 45
-        face.h -= 45
-        pg.draw.rect(screen, "#f2efe3", face, border_radius=6)
+        face = frame(c, self.box, "Your wire")
         ends = self.contacts()
         for i, (_, y) in enumerate(ends):
             ink = "#bf3939" if i == 0 else "#2064ac"
@@ -119,7 +167,4 @@ class RailCloseup:
             pg.draw.circle(screen, INK, point, 15)
             pg.draw.circle(screen, self.color, point, 11)
             pg.draw.circle(screen, WHITE, point, 4)
-        # Match the guide's marker. No animated current flows through a short.
-        amplitude = 0 if c.reduced_motion else round(2 * math.sin(8 * elapsed))
-        for radius, ink in ((24, DEEP), (21, "#ff643d"), (18, GOLD)):
-            pg.draw.circle(screen, ink, ends[self.focus], radius + amplitude, 3)
+        marker(c, ends[self.focus], elapsed)
