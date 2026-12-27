@@ -109,6 +109,7 @@ class EnableHintPlay(unittest.TestCase):
         play.connect("+ N-", alternate=True)
         visit, practice, baseline = self.lesson()
         self.assertNotEqual(visit.target, g.pins["N-"])
+        self.assertIsNone(visit.gate_map)
         self.assertEqual(strip(visit.target), strip(g.pins["N-"]))
         self.assertIn(visit.target, g.circuit.fault_wire)
         self.assertEqual(g.wire_marker, g.circuit.fault_wire)
@@ -139,6 +140,31 @@ class EnableHintPlay(unittest.TestCase):
             self.assertIn("Separate N- from red +", g.indication[2])
             self.assertNotIn("then click", g.indication[2])
 
+    def test_zoom_compares_direct_enable_with_the_live_switch_position(self):
+        for lead, live in (("+ N-", 1), ("A N-", 0)):
+            with self.subTest(lead=lead):
+                self.start()
+                play, g = self.play, self.game
+                play.connect(lead)
+                visit, practice, baseline = self.lesson()
+                self.assertEqual((visit.target, practice.en), (g.pins["N-"], 1))
+                self.assertEqual(g.live.levels["N-"], live)
+                play.frame(.8)
+                play.key(pg.K_RETURN)
+                play.frame()
+                play.key(pg.K_1)  # Only the example enables the NOT.
+                play.key(pg.K_RETURN)
+                play.frame()
+                play.key(pg.K_z)
+                play.frame()
+                self.assertEqual(visit.zoomed, live == 1)
+                if live:
+                    self.assertEqual(visit.gate_map.pins, ("N1", "N+", "N", "N-"))
+                    self.assertEqual(visit.gate_map.readings, {"N1": 0, "N+": 1, "N": None, "N-": 1})
+                play.key(pg.K_ESCAPE)
+                play.frame(.8)
+                self.assertEqual(play.state(), baseline)
+
     def test_check_can_mark_an_enable_branch_while_its_live_row_is_enabled(self):
         gate = self.start()
         play, g = self.play, self.game
@@ -150,6 +176,7 @@ class EnableHintPlay(unittest.TestCase):
         self.assertEqual((practice.en, practice.data, practice.output), (1, 1, None))
         self.assertIn("in a test", visit.lines[0])
         self.assertIn("A=1", visit.lines[0])
+        self.assertIsNone(visit.gate_map)  # The real enabled gate is not the failed test row.
         play.key(pg.K_ESCAPE)
         play.frame(.73)
         self.assertEqual(play.state(), baseline)

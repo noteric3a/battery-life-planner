@@ -15,7 +15,7 @@ from battery_quest.island.guide_reaction import reply_pose, show_thought
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, point_out, wrap
 from battery_quest.island.island_story import shark_pose, speech_frame
 from battery_quest.island.strip_guide import StripGuide
-from battery_quest.island.strip_zoom import StripZoom
+from battery_quest.island.strip_zoom import ContactZoom
 from battery_quest.meter_bay import triple_t
 
 ENTER, LEAVE = 0.68, 0.56
@@ -59,6 +59,7 @@ class HintVisit:
         self.shade.fill("#041525")
         self.lines = lines
         self.illustration = None
+        self.gate_map = None
         self.zoom_view = None
         self.reading_note = None
         self.illustrated_page = None
@@ -105,10 +106,10 @@ class HintVisit:
 
     @property
     def can_zoom(self):
-        """A packed board can have a real strip with no space for its inset."""
+        """Compare the real marked contact on the last page of a free explanation."""
+        strip = isinstance(self.illustration, StripGuide) and self.illustration.detail is not None
         return (self.target is not None and not self.paid and self.focus is not None
-                and self.page == len(self.lines) - 1 and isinstance(self.illustration, StripGuide)
-                and self.illustration.detail is not None)
+                and self.page == len(self.lines) - 1 and (strip or self.gate_map is not None))
 
     @property
     def zoomed(self):
@@ -118,7 +119,7 @@ class HintVisit:
         if self.can_zoom and self.illustrated_page == self.page:
             self.c.targets.clear()
             self.painted_page = self.illustrated_page = None
-            self.zoom_view = None if self.zoomed else StripZoom(self)
+            self.zoom_view = None if self.zoomed else ContactZoom(self)
 
     @property
     def controls(self):

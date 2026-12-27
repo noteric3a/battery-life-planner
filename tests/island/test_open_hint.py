@@ -116,6 +116,34 @@ class OpenHintPlay(unittest.TestCase):
         self.assertEqual(gate_values(g, gate), ((0, 0, 0), (True, True)))
         self.assertFalse(g.circuit.error)
 
+    def test_zoom_shows_the_real_open_input_after_trying_a_practice_bit(self):
+        for steady in (False, True):
+            self.start(8, "A P1, P L, K R1, R2 -", steady=steady, alternate=steady)
+            visit, before = self.open_visit()
+            self.frame(.85)
+            self.key(pg.K_RETURN)
+            self.frame()
+            self.key(pg.K_3)
+            self.assertEqual(visit.illustration.bit, 1)
+            self.key(pg.K_z)
+            self.assertFalse(visit.zoomed)
+            self.key(pg.K_RETURN)
+            self.frame(.025)
+            self.key(pg.K_z)
+            self.frame()
+            self.assertTrue(visit.zoomed)
+            pins = visit.gate_map
+            self.assertEqual(pins.pin, "P2")
+            self.assertEqual(pins.pins, ("P1", "P+", "P2", "P-", "P"))
+            self.assertEqual(pins.readings, {"P1": 0, "P+": 1, "P2": None, "P-": 0, "P": None})
+            self.assertEqual(visit.zoom_view.address, board.address(self.game.pins["P2"]))
+            self.key(pg.K_LEFT)
+            self.frame()
+            self.assertEqual((visit.page, visit.zoomed, visit.illustration.bit), (1, False, 1))
+            self.key(pg.K_ESCAPE)
+            self.frame(.8)
+            self.assertEqual(self.state(), before)
+
     def test_enabled_not_can_invert_a_real_low_but_has_no_output_for_open(self):
         gate = self.start(7, "N L, K R1, R2 -", steady=True)
         g = self.game
