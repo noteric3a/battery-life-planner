@@ -20,18 +20,31 @@ class Key(NamedTuple):
     tint: str
 
 
+UNSAFE = Key("!", "Unsafe", "A lamp has a path without a resistor.", "#ff9883")
+GATE_OFF = Key("?", "Gate off", "EN is high. This NOT gate sends no signal.", SUN)
+MISSING = Key("?", "Missing", "Go back to wiring and open Parts.", SUN)
+UNKNOWN = Key("?", "Unknown", "A signal is missing. A 0 would mean low.", SUN)
+
+
+def replay_warning(g):
+    """Keep Guide's question and the illustrated key on the same fault."""
+    row = g.live
+    if (row or g.circuit).unprotected:
+        return UNSAFE
+    if row and replay_gates.disabled(g, row):
+        return GATE_OFF
+    if any(m.led and m.pins[0] not in g.circuit.pins for m in g.circuit.lesson.modules):
+        return MISSING
+    if row and replay_gates.incomplete(g, row):
+        return UNKNOWN
+
+
 def replay_key(g):
     """Use the current row and actual component crossings, including reversed resistors."""
+    if warning := replay_warning(g):
+        return warning
     row = g.live
     flow = g.flow
-    if (row or g.circuit).unprotected:
-        return Key("!", "Unsafe", "A lamp has a path without a resistor.", "#ff9883")
-    if row and replay_gates.disabled(g, row):
-        return Key("?", "Gate off", "EN is high. This NOT gate sends no signal.", SUN)
-    if any(m.led and m.pins[0] not in g.circuit.pins for m in g.circuit.lesson.modules):
-        return Key("?", "Missing", "Go back to wiring and open Parts.", SUN)
-    if row and replay_gates.incomplete(g, row):
-        return Key("?", "Unknown", "A signal is missing. A 0 would mean low.", SUN)
     if flow.output:
         return Key("feedback", "Feedback", "Pin 3 reads voltage. Pin 6 feeds back to pin 2.", PURPLE)
     # High-impedance inputs can see a high through a resistor with no current.

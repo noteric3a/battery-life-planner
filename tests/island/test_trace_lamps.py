@@ -151,8 +151,20 @@ class TraceLamps(BoardWindowFixture):
         self.assertIn(g.flow_summary, copy)
         self.assertIn("(Board 1)", g.flow_summary)
         self.assertIn("(Board 2)", g.flow_summary)
+        self.key(pg.K_p)
+        self.key(pg.K_F2)
+        labels = self.guide_labels()
+        first, second = labels.index("Pin A1"), labels.index("Pin A2")
+        self.assertEqual(labels[first + 1], "Board 1")
+        self.assertEqual(labels[second + 1], "Board 2")
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.page, g.snapshot()), before)
+
+    def guide_labels(self):
+        self.assertEqual(self.g.c.replay_layout, "guide")
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.app.draw()
+        return [call.args[2] for call in labels.call_args_list if 950 <= pg.Rect(call.args[1]).x]
 
     def partial_check(self, level, absent, plan, *, steady=False, high=()):
         g = self.g
@@ -187,6 +199,9 @@ class TraceLamps(BoardWindowFixture):
             self.assertIn("Pin A2  ·  In Parts", tags)
             self.key(pg.K_F2)
             self.assertIn("Look for Starboard buoy in Parts.", [call.args[2] for call in labels.call_args_list])
+        guide = self.guide_labels()
+        self.assertEqual(guide[guide.index("Pin A2") + 1], "In Parts")
+        self.assertEqual(guide.count("Board 1"), 1)
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), g.stage, g.hints), before)
         g.place_all()
@@ -219,6 +234,44 @@ class TraceLamps(BoardWindowFixture):
         self.assertEqual(replay_key(g).title, "Unsafe")
         self.assertEqual([check.trace_lamp_state(g, lamp)[1] for lamp in ordered_lamps(g.level)],
                          ["Unsafe", "Missing"])
+        self.key(pg.K_F2)
+        self.assertIn("Can current reach a light without a resistor?", self.guide_labels())
+
+    def test_saved_bits_stay_in_q_order_when_lamps_are_crossed_and_inputs_change(self):
+        # The player saved B, then flipped both switches. Only the lamps are swapped.
+        crossed = "A D0, B D1, Q1 L0, K0 R1, R2 -, Q0 L1, K1 U1, U2 -"
+        g = self.partial_check(43, set(), crossed, steady=True, high=("B",))
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_t, .8)
+        self.key(pg.K_1)
+        self.key(pg.K_2)
+        self.assertEqual(g.bits, {"A": 1, "B": 0, "Q1": 1, "Q0": 0})
+        before = g.snapshot(), g.bits.copy(), g.stage, g.hints
+        self.key(pg.K_RETURN, .02)
+        self.key(pg.K_p)
+        self.key(pg.K_F2)
+        labels = self.guide_labels()
+        start = labels.index("Saved")
+        self.assertEqual(labels[start + 1:start + 5], ["Q1", "1", "Q0", "0"])
+        self.assertEqual(self.read(0), ["OFF", "ON"])
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints), before)
+
+    def test_flash_can_be_on_with_zero_saved_and_does_not_reveal_the_next_value(self):
+        self.partial_check(46, set(), BUILDS[46], steady=True, high=("A",))
+        self.key(pg.K_F2)
+        labels = self.guide_labels()
+        start = labels.index("Saved")
+        self.assertEqual(labels[start + 1:start + 4], ["Q0", "0", "Will Q0 change on the next Tick?"])
+        self.assertEqual(self.read(0), ["ON"])
+
+    def test_open_memory_input_keeps_fault_guidance_ahead_of_saved_bits(self):
+        g = self.partial_check(43, set(), BUILDS[43].replace("B D1, ", ""), high=("A",))
+        self.key(pg.K_F2)
+        self.assertEqual(replay_key(g).title, "Unknown")
+        labels = self.guide_labels()
+        self.assertIn("A signal is missing. Can you trace it back one step?", labels)
+        self.assertNotIn("Saved", labels)
 
     def test_single_light_uses_the_spare_width_without_increasing_board_overlap(self):
         self.begin(7, wired=True)
