@@ -58,7 +58,7 @@ from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PR
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
-from battery_quest.island import board_pages, contact_bar, island_polarity, switch_control
+from battery_quest.island import board_pages, contact_bar, gate_lab, island_polarity, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -2639,8 +2639,23 @@ class Run:
                 assert not g.pin_enabled and g.live.levels["N"] == 0
                 self.click((1067, 476), 1.45, .75)
                 assert g.pin_enabled and g.pin_setting == 1
-                self.video.mark("Night watch • Which side needs the resistor?")
                 before = g.snapshot(), g.bits.copy(), g.past[:], g.drafts.path.read_bytes()
+                self.video.mark("Night watch • Is a zero the same as no signal?")
+                self.window_click(gate_lab.OPEN.center, 3.2, .7)
+                assert g.mode == "gate_lab" and g.gate_lab.seen == {1: 0}
+                self.window_click(gate_lab.ENABLE.center, 3.4, .7)
+                assert not g.pin_enabled and g.live.levels["N"] == 0
+                self.key(pg.K_1)
+                self.wait(2.3)
+                assert not g.pin_setting and g.gate_lab.seen == {1: 0}
+                self.key(pg.K_e)
+                self.wait(3.2)
+                assert g.gate_lab.seen == {1: 0, 0: 1}
+                self.window_click(gate_lab.COPY.center, 3.1, .7)
+                self.key(pg.K_ESCAPE)
+                self.wait(.8)
+                assert g.mode == "sheet" and g.pin_enabled and g.pin_setting == 1
+                self.video.mark("Night watch • Which side needs the resistor?")
                 self.key(pg.K_DOWN)
                 self.wait(3.4)
                 assert g.sheet_module.led and g.pin_enabled and not g.pin_setting
@@ -2674,6 +2689,22 @@ class Run:
                 self.key(pg.K_ESCAPE)
                 self.wait(.6)
                 assert g.mode == "play" and g.bits["A"] == 1
+            if i == 8 and stage == 0:
+                self.video.mark("Two keys • Discover the four AND results")
+                before = g.snapshot(), g.bits.copy(), g.past[:], g.drafts.path.read_bytes()
+                self.click((839, 36), 1.5, .55)
+                self.key(pg.K_g)
+                self.wait(3.2)
+                assert g.mode == "gate_lab" and g.sheet_module.op == "AND"
+                for setting in (0, 2, 1, 3):
+                    if setting != g.pin_setting:
+                        self.window_click(gate_lab.rows(g.sheet_module)[setting].center, 2.9, .55)
+                assert g.gate_lab.seen == {0: 0, 1: 0, 2: 0, 3: 1}
+                self.key(pg.K_ESCAPE)
+                self.wait(1.25)
+                self.key(pg.K_ESCAPE)
+                self.wait(.6)
+                assert g.mode == "play" and before == (g.snapshot(), g.bits, g.past, g.drafts.path.read_bytes())
             if i in SINGLE_MEMORY:
                 predicted = g.next_memory["Q0"]
                 if i == 41 and stage == 1:

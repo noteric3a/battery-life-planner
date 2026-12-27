@@ -1427,6 +1427,9 @@ class Workbench:
         if game.mode == "lesson":
             # Zoom changes the hit areas. Moving to another step does not.
             return "lesson", game.example, game.example.controls
+        if game.mode == "gate_lab":
+            # Back uncovers the sheet's own Back button under the same pointer.
+            return "gate lab"
         if game.mode == "bay" and game.bay.screen == "guide":
             return "field guide"
         if game.mode == "bay" and game.bay.screen == "question":

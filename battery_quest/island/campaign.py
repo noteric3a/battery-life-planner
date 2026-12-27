@@ -56,7 +56,7 @@ from battery_quest.island.island_drafts import Drafts, capture
 from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
-from battery_quest.island import clock_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
+from battery_quest.island import clock_lab, gate_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -753,6 +753,7 @@ class Campaign(BoardEditor):
         )
         self.sheet_return = self.mode
         self.clock_lab = None
+        self.gate_rows = {}
         self.select_pin_demo(module)
         self.mode = "sheet"
         self.c.targets.clear()
@@ -762,6 +763,15 @@ class Campaign(BoardEditor):
         if self.mode == self.drawn_mode and led_lab.available(self):
             self.led_lab = led_lab.CurrentLab(self)
             self.mode = "led_lab"
+            self.c.targets.clear()
+
+    def explore_gate(self):
+        """Keep discoveries for each chip until this datasheet is closed."""
+        module = self.sheet_module
+        if (self.mode == self.drawn_mode == "sheet" and module is self.drawn_sheet_module
+                and gate_lab.available(self)):
+            self.gate_lab = gate_lab.GateLab(self, self.gate_rows.setdefault(module, {}))
+            self.mode = "gate_lab"
             self.c.targets.clear()
 
     def explore_nano(self):
@@ -2054,7 +2064,7 @@ class Campaign(BoardEditor):
         elif self.mode == "tick_replay":
             self.mode = self.replay.origin
             self.c.targets.clear()
-        elif self.mode in ("clock_lab", "nano_lab", "memory_rows"):
+        elif self.mode in ("clock_lab", "gate_lab", "nano_lab", "memory_rows"):
             self.mode = "sheet"
             self.c.targets.clear()
         elif self.mode == "sheet":
@@ -2090,7 +2100,8 @@ class Campaign(BoardEditor):
             return  # The old crop is still visible. Enter must not wire an unseen pin.
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
-        if (self.mode != self.drawn_mode and {"fpga", "selector", "tick_replay", "memory_rows"}.intersection((self.mode, self.drawn_mode))
+        if (self.mode != self.drawn_mode
+                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab"}.intersection((self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
         if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab", "led_lab"}.intersection((self.mode, self.drawn_mode))
@@ -2208,6 +2219,10 @@ class Campaign(BoardEditor):
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.led_lab.key(self, event.key)
                 return
+            if self.mode == "gate_lab":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.gate_lab.key(self, event.key, INPUT_KEYS.get(event.key))
+                return
             if self.mode == "nano_lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.nano_lab.key(self, event.key)
@@ -2250,6 +2265,10 @@ class Campaign(BoardEditor):
                     module = self.sheet_module
                     if module is not self.drawn_sheet_module:
                         return  # The other part's practice controls still own the painted row.
+                    if event.key == pg.K_g and gate_lab.available(self):
+                        self.c.press(gate_lab.OPEN.center)
+                        self.explore_gate()
+                        return
                     if event.key == pg.K_n and module.is_controller:
                         self.c.press(nano_lab.OPEN.center)
                         self.explore_nano()
@@ -2449,7 +2468,7 @@ class Campaign(BoardEditor):
             self.wire_review.draw()
         elif self.mode == "fpga":
             self.deck.draw(self)
-        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
+        elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "gate_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
                            "schematic", "controls", "brief", "gates", "firmware", "paths"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
@@ -2465,6 +2484,8 @@ class Campaign(BoardEditor):
                 self.drawn_sheet_module = self.sheet_module
             elif self.mode == "memory_rows":
                 self.memory_rows.draw(self)
+            elif self.mode == "gate_lab":
+                self.gate_lab.draw(self)
             elif self.mode == "clock_lab":
                 self.clock_lab.draw(self)
             elif self.mode == "tick_replay":

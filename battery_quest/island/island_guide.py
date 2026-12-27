@@ -8,7 +8,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
-from battery_quest.island import memory_sheet
+from battery_quest.island import gate_lab, memory_sheet
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -1705,6 +1705,8 @@ def draw_datasheet(game):
         clock_control(c, clock_lab.OPEN, "Clock lab", game.compare_memory, "C", MINT, 24)
     elif game.sheet_module.is_controller:
         c.button(nano_lab.OPEN, "Nano pin map  [N]", game.explore_nano, MINT, INK)
+    elif gate_lab.available(game):
+        clock_control(c, gate_lab.OPEN, "Gate lab", game.explore_gate, "G", MINT, 24)
     elif led_lab.available(game):
         clock_control(c, led_lab.OPEN, "Current lab", game.compare_current, "C", MINT, 23)
     else:

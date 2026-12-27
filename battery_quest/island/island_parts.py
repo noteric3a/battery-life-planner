@@ -145,6 +145,38 @@ def symbol(label):
     return s
 
 
+@cache
+def lab_symbol(label, enabled):
+    """Larger pixel gates with separate XOR arcs and centered inversion bubbles."""
+    art = pg.Surface((45, 33), pg.SRCALPHA)
+    ink = pg.Color(CHIP_COLORS[label])
+    light, shade = ink.lerp(WHITE, .6), ink.lerp(DEEP, .5)
+    for y in ((16,) if label == "NOT" else (10, 22)):
+        art.fill(ink, (0, y - 1, 17, 3))
+    art.fill(ink, (27, 15, 18, 3))
+    if label == "NOT":
+        top = [(8, 1), (31, 16)]
+    elif label in ("AND", "NAND"):
+        top = [(8, 3), (20, 3), (25, 5), (29, 9), (31, 14), (31, 16)]
+    else:
+        x = 11 if label == "XOR" else 6
+        top = [(x + 5, 16), (x + 4, 10), (x, 3), (15, 4), (22, 6), (27, 10), (31, 16)]
+        if label == "XOR":
+            pg.draw.lines(art, ink, False, [(4, 3), (8, 10), (9, 16), (8, 22), (4, 29)], 2)
+    bottom = [(x, 32 - y) for x, y in reversed(top)]
+    pg.draw.polygon(art, ink, top + bottom)
+    pg.draw.lines(art, light, False, top, 2)
+    pg.draw.lines(art, shade, False, bottom, 2)
+    if label in ("NOT", "NAND", "NOR"):
+        for r, color in ((5, ink), (3, DEEP)):
+            pg.draw.polygon(art, color, [(35 + dx, 16 + dy) for dx, dy in (
+                (-r, -1), (-1, -r), (1, -r), (r, -1), (r, 1), (1, r), (-1, r), (-r, 1))])
+        art.fill(light, (34, 11, 3, 2))
+    if not enabled:
+        art.set_alpha(95)
+    return pg.transform.scale_by(art, 4)
+
+
 def chip_label(m):
     """Choose the short marking that fits on this chip package."""
     return m.op or {"D flip-flop": "DFF", "Op-amp": "AMP"}[m.label]
