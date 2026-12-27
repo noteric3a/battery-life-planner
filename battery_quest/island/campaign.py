@@ -813,6 +813,7 @@ class Campaign(BoardEditor):
         """Start practice with the mounted part's values when they can be reproduced."""
         if self.sheet_module is not module:
             self.drawn_sheet_module = None
+            self.c.targets.clear()  # A second click must not activate the old part's Copy button.
         self.sheet_module = module
         self.pin_setting, self.pin_enabled = practice_setup(self, module) or (0, True)
         # An open D lead stops the clock without clearing the stored Q.
@@ -2228,7 +2229,6 @@ class Campaign(BoardEditor):
                         modules = self.level.modules
                         index = modules.index(self.sheet_module) + (1 if event.key == pg.K_DOWN else -1)
                         self.select_pin_demo(modules[index % len(modules)])
-                        self.c.targets.clear()
                         return
                     module = self.sheet_module
                     if module is not self.drawn_sheet_module:

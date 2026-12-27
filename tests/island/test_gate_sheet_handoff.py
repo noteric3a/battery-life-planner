@@ -44,18 +44,23 @@ class GateSheetHandoff(BoardWindowFixture):
                 self.assertEqual((g.pin_setting, g.pin_stored), (1, 0))
 
                 # A genuine mouse row change has the same boundary. After paint, repeat clicks work.
+                self.frame()
+                y = island_guide.practice_area(g.level).top + 29
+                copy = (371, y)
+                self.assertTrue(any(rect.collidepoint(copy) for rect, _ in g.c.targets))
                 height = min(32, 288 // (len(g.level.modules) + 1))
                 first = next(i for i, part in enumerate(g.level.modules) if part.pins[0] == "D0")
                 row = (235, 180 + (first + 1) * height + height // 2)
                 self.press(row)
                 self.release(row)
+                self.press(copy)
+                self.release(copy)
                 self.assertEqual(g.sheet_module.pins, ("D0", "Q0"))
                 read(pg.K_1)
                 read(pg.K_t)
                 self.assertEqual((g.pin_setting, g.pin_stored, g.pin_tick_at), (1, 1, None))
 
                 self.frame(.032)
-                y = island_guide.practice_area(g.level).top + 29
                 for x in (633, 503, 633):
                     self.press((x, y))
                     self.release((x, y))
