@@ -163,6 +163,7 @@ class Workbench:
         self.clean_design = None
         self.campaign = None
         self.workspace = None
+        self.before_tidy_flip = []
         self.planner = None
         self.transition = None
 
@@ -177,10 +178,19 @@ class Workbench:
 
     def present(self, seconds):
         """Use the same scene transitions in the game window and the playthrough."""
+        editor = self.workspace and self.workspace.active
+        tidying = getattr(editor, "tidy_pending_paint", False)
         if self.transition:
             self.transition.draw(self, seconds)
         else:
             self.draw()
+        if tidying and not editor.tidy_pending_paint:
+            # Even while the new board is being drawn the window shows the old
+            # one. Keep these events ahead of fresh input on the next frame.
+            for event in pg.event.get():
+                if event.type == pg.MOUSEBUTTONDOWN:
+                    event = pg.event.Event(event.type, {**event.dict, "before_tidy_flip": True})
+                self.before_tidy_flip.append(event)
 
     def launch(self):
         """Show the menu once and open Campaign directly on later launches."""
@@ -1555,6 +1565,9 @@ class Workbench:
 
     def poll_input(self):
         """Handle presses against the board that was visible when they arrived."""
+        for event in self.before_tidy_flip:
+            self.event(event)
+        self.before_tidy_flip.clear()
         for event in pg.event.get():
             self.event(event)
         # Tidy can take a noticeable fraction of a second. Pick up events queued

@@ -85,6 +85,28 @@ class TidyHandoff(BoardWindowFixture):
             self.app.poll_input()
             self.assertEqual(g.wires, tidied)
 
+    def test_press_during_redraw_cannot_cut_the_new_wire_before_display_flip(self):
+        self.begin(8, wired=True)
+        g = self.g
+        point = (706, 475)
+        pos = self.ui.project(point)
+        tidy = pg.event.Event(pg.KEYDOWN, key=pg.K_l, mod=pg.KMOD_CTRL)
+        press = pg.event.Event(pg.MOUSEBUTTONDOWN, pos=pos, button=3)
+        release = pg.event.Event(pg.MOUSEBUTTONUP, pos=pos, button=3)
+        aim = pg.event.Event(pg.KEYDOWN, key=pg.K_w, mod=0)
+        batches = [[tidy], [], [press, release, aim], [], [press, release]]
+        with patch("pygame.event.get", side_effect=batches):
+            self.app.poll_input()
+            tidied = g.wires.copy()
+            self.app.present(.04)
+            self.app.poll_input()
+            self.assertEqual(g.wires, tidied)
+            self.assertIsNotNone(self.ui.contacts.target)
+            self.player.meter_key(pg.K_ESCAPE)
+            del tidied[board.wire_at(g, point)]
+            self.app.poll_input()
+            self.assertEqual(g.wires, tidied)
+
     def test_sandbox_only_blocks_presses_until_the_new_board_is_painted(self):
         self.g.open_logic_board()
         self.frame()
