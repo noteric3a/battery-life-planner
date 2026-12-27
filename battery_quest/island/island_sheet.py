@@ -65,7 +65,7 @@ def has_board_view(game, module):
 
 
 def practice_setup(game, module):
-    """Copy known inputs in pin order, keeping lesson and board signals separate."""
+    """Start with known inputs in pin order. An unresolved Enable starts practice off."""
     if module.is_controller and game.sheet_return == "lesson":
         bits = game.example.bits
         data = bits["A"]
@@ -87,6 +87,14 @@ def practice_setup(game, module):
             return None
         enabled = all(supply)
     return int("".join(map(str, bits)), 2), enabled
+
+
+def gate_copy_setup(game, module):
+    """Only offer a direct match when every control has a real level to copy."""
+    setup = practice_setup(game, module)
+    if setup and module.enable and (not game.live or game.live.levels.get(module.enable) is None):
+        return None
+    return setup
 
 
 def gate_readout(game, module, values, supply):
@@ -288,7 +296,7 @@ def draw_gate_key(c, module, top):
     c.box((961, top + 28, 2, 78), RULE)
 
 
-def _open_pin(circuit, pin):
+def open_pin(circuit, pin):
     """A connected but unpowered source can also leave Enable without a level."""
     return circuit.pin_counts[circuit.nodes[pin]] == 1
 
@@ -303,7 +311,7 @@ def _gate_board_status(circuit, module, values, enable):
             return f"Wrong feed at {pin}"
         return f"No {'5' if rail == '+' else '0'} V at {pin}"
     if module.enable and enable is None:
-        return f"{module.enable} open" if _open_pin(circuit, module.enable) else f"No signal at {module.enable}"
+        return f"{module.enable} open" if open_pin(circuit, module.enable) else f"No signal at {module.enable}"
     if module.enable and enable == 1:
         return "NOT disabled"
     for pin, value in zip(module.pins[:-1], values[:-1], strict=True):
@@ -314,7 +322,7 @@ def _gate_board_status(circuit, module, values, enable):
 
 def draw_board_view(game, module, start):
     """Keep the real chip readings separate from the controls on its practice copy."""
-    c, circuit = game.c, game.circuit
+    c = game.c
     panel = pg.Rect(742, start, 440, 746 - start)
     if not has_board_view(game, module):
         c.box(panel, TINT, RULE)
@@ -326,6 +334,7 @@ def draw_board_view(game, module, start):
         show(c, (754, start + 90, 416, 33), note, PRINT, 22, centered=True)
         return
 
+    circuit = game.circuit
     page = game.pins[module.pins[0]][1] + 1
     values, supply = gate_values(game, module)
     if circuit.short:
@@ -346,7 +355,7 @@ def draw_board_view(game, module, start):
         if circuit.short or not supply[0]:
             state = "Conflict" if circuit.short else "No power"
         elif enable is None:
-            state = "Open" if _open_pin(circuit, module.enable) else source_caption(circuit, module.enable)
+            state = "Open" if open_pin(circuit, module.enable) else source_caption(circuit, module.enable)
         else:
             state = "Disabled" if enable else "Enabled"
         rows.append((module.enable, enable, state))

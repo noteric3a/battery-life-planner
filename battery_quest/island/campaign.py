@@ -113,7 +113,7 @@ from battery_quest.island.capture_hint import capture_at
 from battery_quest.island.memory_closeup import memory_map
 from battery_quest.island.enable_hint import disabled_gate_at, enable_at
 from battery_quest.island.gate_closeup import gate_map
-from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
+from battery_quest.island.island_sheet import flip_pin, gate_copy_setup, has_board_view, practice_setup, sheet_keys
 from battery_quest.island.island_table import (
     TABLE_BUTTON, TEST_CASE_TIME, can_locate, draw_live_inputs, draw_table, reviewed_row, table_key,
 )
@@ -810,7 +810,7 @@ class Campaign(BoardEditor):
         module = self.sheet_module
         if (self.mode == self.drawn_mode == "sheet" and module is self.drawn_sheet_module
                 and module.op and not module.is_controller):
-            setup = practice_setup(self, module)
+            setup = gate_copy_setup(self, module)
             if setup is not None and setup != (self.pin_setting, self.pin_enabled):
                 self.select_pin_demo(module)
 

@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from battery_quest.common.wiring import strip
-from battery_quest.island import gate_practice, island_guide, island_sheet
+from battery_quest.island import gate_lab, gate_practice, island_guide, island_sheet
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_sheet import has_board_view
 from tests.island.test_board_workspace import BoardWindowFixture, BUILDS, board, build, pg
@@ -125,14 +125,26 @@ class GateControls(BoardWindowFixture):
         self.assertEqual(gate_values(g, module), ((1, None), (True, False)))
         self.assertEqual(g.circuit.idle_button(module.enable), ("A", "PWR"))
         before = self.board_state()
-        self.show_gate(module)
-        with patch.object(island_sheet, "show", wraps=island_sheet.show) as text:
+        top = self.show_gate(module)
+        with (patch.object(island_sheet, "show", wraps=island_sheet.show) as text,
+              patch.object(gate_practice, "center", wraps=gate_practice.center) as practice):
             self.frame()
+        self.assertNotIn("Same inputs", [call.args[1] for call in practice.call_args_list])
         lines = [call.args[2] for call in text.call_args_list]
         self.assertIn("A no power", lines)
         self.assertIn("No signal at N-", lines)
         self.assertNotIn("Open", lines)
         self.assertNotIn("Disabled", lines)
+        self.key(pg.K_e)
+        self.assertFalse(self.copy_visible(top))
+        self.key(pg.K_b)
+        self.assertTrue(g.pin_enabled)
+        self.click(gate_lab.OPEN.center)
+        self.assertEqual(g.mode, "gate_lab")
+        self.assertNotIn(gate_lab.COPY, [rect for rect, _ in g.c.targets])
+        self.key(pg.K_b)
+        self.assertTrue(g.pin_enabled)
+        self.key(pg.K_ESCAPE)
         self.key(pg.K_ESCAPE)
         self.assertEqual(self.board_state(), before)
 

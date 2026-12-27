@@ -12,7 +12,7 @@ from battery_quest.island.guide_buttons import keycap
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import ENABLED, lab_symbol
 from battery_quest.island.island_pinout import PRINT, RUBY
-from battery_quest.island.island_sheet import flip_pin, next_inputs, practice_setup
+from battery_quest.island.island_sheet import flip_pin, gate_copy_setup, next_inputs
 
 
 RULES = {
@@ -94,7 +94,7 @@ def draw_switch(game, rect, pin, key, value, mask):
 def draw_controls(game, top, module, count):
     c = game.c
     center(c, f"Try {module.op}", (200, top - 32), 23, RUBY, True)
-    setup = practice_setup(game, module)
+    setup = gate_copy_setup(game, module)
     if setup and setup != (game.pin_setting, game.pin_enabled):
         control(c, copy_rect(top), "Copy inputs", game.copy_gate, "B", MINT, 24)
     else:
