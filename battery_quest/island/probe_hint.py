@@ -3,7 +3,7 @@
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center
@@ -11,6 +11,7 @@ from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_levels import Lesson
 from battery_quest.island.island_meter import Probe, difference, lead_voltages, open_tip_note
 from battery_quest.island.practice_choice import choose, draw_choice
+from battery_quest.island.rail_closeup import ColumnDetail, RowDetail
 from battery_quest.island.strip_guide import StripGuide
 
 GROUND, TEST = hole(0, 0, TOP_MINUS), hole(0, 3, 3)
@@ -53,15 +54,22 @@ class ProbeGuide(StripGuide):
         super().__init__(game, target)
         self.index = game.tips.index(target)
         color = PROBES[self.index][0].lower()
+        if strip(target)[0] == "bus":
+            self.detail = RowDetail(game, target, open_probe=PROBES[self.index])
+            where = "This row has no supply."
+        else:
+            self.detail = ColumnDetail(game, target, open_probe=PROBES[self.index])
+            where = f"{self.detail.span} share a strip."
         if game.number == 23 and game.has_task_help and not game.ready:
             action = "Clear tips" if len(game.tips) == 1 else f"Move {color}"
             clue = f"Try {action} for another hole. Return to lab meter for the wave."
         elif len(game.tips) == 1:
-            clue = "Trace the strip under red. Use Clear tips to try a different hole."
+            clue = f"Use Clear tips to try another strip. {where}"
         elif len(game.open_tips) == 2:
-            clue = f"Both tips need a voltage. Try Move {color}. What can you measure now?"
+            clue = f"Try Move {color} on another strip. Both tips need a known voltage."
         else:
-            clue = f"Trace this strip. Try Move {color} to test another hole. Keep the other tip."
+            other = PROBES[1 - self.index][0].lower()
+            clue = f"Keep {other} still. Try Move {color}. {where}"
         intro = open_tip_note(game)
         self.lines = (
             intro + (" Its voltage is unknown." if len(game.open_tips) < 2 else ""),
@@ -106,8 +114,7 @@ class ProbeGuide(StripGuide):
         return round(x - 120 * t * (1 - t)), round(y)
 
     def draw(self, c, page, age):
-        if page == 2:
-            self.show_strip(c)
+        self.show_strip(c, page)
         if page != 1:
             self.changed = None
             return False

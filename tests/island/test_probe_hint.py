@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from battery_quest.common.wiring import LOWER_PLUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire
-from battery_quest.island import probe_hint as hint
+from battery_quest.island import probe_hint as hint, rail_closeup
 from battery_quest.island.island_gauges import measurement
 from battery_quest.island.island_hint import EXPLAIN
 from battery_quest.island.island_troubleshooting import explain_label, review_target
@@ -25,6 +25,21 @@ class ProbeGuideChecks(BoardWindowFixture):
         self.move(corner)
         self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=4))
         self.frame()
+
+    def assert_open_picture(self, visit, target, index):
+        picture = visit.illustration.detail
+        self.assertEqual(visit.page, 2)
+        self.assertEqual((picture.target, picture.open_probe), (target, hint.PROBES[index]))
+        self.assertIn(picture.box, visit.pointing_area.traces)
+        self.assertFalse(picture.box.collidepoint(visit.focus[0]))
+        self.assertLess(picture.box.collidelist(visit.illustration.rings), 0)
+        with patch.object(rail_closeup, "center", wraps=rail_closeup.center) as paint:
+            self.frame(.55)
+        labels = [call.args[1] for call in paint.call_args_list]
+        name, _, sign = hint.PROBES[index]
+        self.assertIn(f"{name} {sign}", labels)
+        self.assertIn("OPEN", labels)
+        self.assertNotIn("0.00 V", labels)
 
     def test_find_black_releases_aim_and_does_not_start_a_new_pair(self):
         self.begin(22, True)
@@ -162,9 +177,22 @@ class ProbeGuideChecks(BoardWindowFixture):
             self.click(visit.controls[2].center)
             self.assertTrue(demo.rings)
             self.assertIn("Move black", visit.current_line)
+            self.assertIn("F30 to J30", visit.current_line)
+            self.assertEqual((demo.detail.target, demo.detail.open_probe), (loose, hint.PROBES[1]))
             self.key(pg.K_LEFT)
             self.assertEqual(visit.page, 1)
             self.key(pg.K_ESCAPE, .8)
+            self.assertEqual(self.state(), before)
+            # On the busy divider, Guide always has room for the cutaway.
+            self.key(pg.K_F2)
+            self.key(pg.K_h, .86)
+            self.key(pg.K_RETURN)
+            self.key(pg.K_2)
+            self.assertEqual(g.hint_visit.illustration.signal, (0, 0))
+            self.key(pg.K_RETURN)
+            self.assert_open_picture(g.hint_visit, loose, 1)
+            self.key(pg.K_ESCAPE, .8)
+            self.key(pg.K_F2)
             self.assertEqual(self.state(), before)
             self.key(pg.K_TAB)
             self.assertIsNone(hint.open_contact(g))
@@ -200,12 +228,17 @@ class ProbeGuideChecks(BoardWindowFixture):
         self.assertIn("higher", visit.current_line)
         self.key(pg.K_RETURN)
         self.assertIn("Clear tips", visit.current_line)
+        self.assert_open_picture(visit, first, 0)
         self.key(pg.K_RETURN, .75)
         self.assertEqual(self.state(), before)
         self.use(board.point(hole(0, 7, LOWER_PLUS)))
         self.assertEqual(g.open_tips, (0, 1))
         self.key(pg.K_h, .86)
         self.assertIn("share a strip", g.hint_visit.current_line)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_2)
+        self.key(pg.K_RETURN)
+        self.assert_open_picture(g.hint_visit, first, 0)
         self.key(pg.K_ESCAPE, .8)
         self.assertEqual((g.hints, g.shown_hint), (1, 1))
 

@@ -71,10 +71,24 @@ class StripDetail:
 
     vertical = False
 
-    def __init__(self, game, target):
+    def __init__(self, game, target, *, open_probe=None):
         self.target = target
+        self.open_probe = open_probe
         self.point = game.view.screen(board.point(target))
         self.box = None
+
+    def probe_badge(self, c, x, y, *, stacked):
+        """Match the two practice leads, but show the reading on the actual board."""
+        name, ink, sign = self.open_probe
+        for offset, text, fill, color in (
+            (-1, f"{name} {sign}", ink, WHITE),
+            (1, "OPEN", "#093037", SUN),
+        ):
+            pos = (x, y + 19 * offset) if stacked else (x + 57 * offset, y)
+            rect = pg.Rect(0, 0, 108, 34)
+            rect.center = pos
+            pg.draw.rect(c.screen, fill, rect, border_radius=5)
+            center(c, text, pos, 25, color)
 
     def reserve(self, area):
         bounds = area.bounds
@@ -91,8 +105,8 @@ class ColumnDetail(StripDetail):
 
     vertical = True
 
-    def __init__(self, game, target):
-        super().__init__(game, target)
+    def __init__(self, game, target, *, open_probe=None):
+        super().__init__(game, target, open_probe=open_probe)
         first = 5 * (target[3] // 5)
         self.rows = range(first, first + 5)
         self.opened = None
@@ -141,8 +155,11 @@ class ColumnDetail(StripDetail):
                 title = f"{ROWS[self.target[3]]}{self.target[2] + 1}"
             center(c, title, (label, band.centery - 43), 21, SEA, True)
         mid = band.centery + (20 if beside else 0)
-        center(c, "5 holes", (label, mid - 19), 28, INK)
-        center(c, "1 strip", (label, mid + 19), 28, INK)
+        if self.open_probe:
+            self.probe_badge(c, label, mid, stacked=True)
+        else:
+            center(c, "5 holes", (label, mid - 19), 28, INK)
+            center(c, "1 strip", (label, mid + 19), 28, INK)
         r = 7 if beside else 10
         for i, row in enumerate(self.rows):
             y = top + round(i * (bottom - top) / 4)
@@ -155,8 +172,8 @@ class ColumnDetail(StripDetail):
 class RowDetail(StripDetail):
     """Show continuous metal under the missing sockets between groups of five."""
 
-    def __init__(self, game, target):
-        super().__init__(game, target)
+    def __init__(self, game, target, *, open_probe=None):
+        super().__init__(game, target, open_probe=open_probe)
         first = max(0, min(target[2] - 2, board.RAIL_COLUMNS[-1] - 4))
         self.columns = range(first, first + 5)
 
@@ -179,7 +196,10 @@ class RowDetail(StripDetail):
             c.box((x - 10, y - 10, 21, 21), INK)
             if col == self.target[2]:
                 marker(c, (x, y), elapsed)
-        center(c, "One metal strip", (face.centerx, face.bottom - 23), 24, INK)
+        if self.open_probe:
+            self.probe_badge(c, face.centerx, face.bottom - 22, stacked=False)
+        else:
+            center(c, "One metal strip", (face.centerx, face.bottom - 23), 24, INK)
 
 
 class RailCloseup:

@@ -6,6 +6,7 @@ from battery_quest.common.console import MINT
 from battery_quest.common.wiring import hole, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP
+from battery_quest.island.rail_closeup import ColumnDetail
 
 
 class StripGuide:
@@ -15,6 +16,7 @@ class StripGuide:
         # into either the Wide or Docked layout.
         self.neighbors = []
         self.rings = []
+        self.detail = None
         for _, _, col, row in board.CONTACTS:
             h = hole(game.page, col, row)
             if h != target and strip(h) == group and game.view.crop.collidepoint(board.point(h)):
@@ -32,10 +34,18 @@ class StripGuide:
             if (bounds.contains(area) and area.collidelist(clearance.occupied) < 0
                     and area.collidelist(clearance.traces) < 0):
                 self.rings.append(area)
-        return clearance._replace(traces=clearance.traces + tuple(self.rings))
+        area = clearance._replace(traces=clearance.traces + tuple(self.rings))
+        return self.detail.reserve(area) if self.detail else area
 
-    def show_strip(self, c):
+    def show_strip(self, c, page):
+        """Return from the independent practice board to the original marked hole."""
+        if page != 2:
+            if isinstance(self.detail, ColumnDetail):
+                self.detail.opened = None
+            return
         for ring in self.rings:
             radius = ring.w // 2
             pg.draw.circle(c.screen, DEEP, ring.center, radius, 5)
             pg.draw.circle(c.screen, MINT, ring.center, radius - 2, 3)
+        if self.detail:
+            self.detail.draw(c, c.animation_time)
