@@ -97,6 +97,12 @@ class ColumnDetail(StripDetail):
         self.rows = range(first, first + 5)
         self.opened = None
 
+    @property
+    def span(self):
+        """Keep the spoken addresses and the five drawn contacts in sync."""
+        col = self.target[2] + 1
+        return f"{ROWS[self.rows[0]]}{col} to {ROWS[self.rows[-1]]}{col}"
+
     def draw(self, c, elapsed):
         if not self.box:
             return
