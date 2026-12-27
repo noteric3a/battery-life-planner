@@ -13,8 +13,9 @@ from battery_quest.island.island_art import SEA
 @cache
 def keycap(name, small=False):
     """Keep the shortcut visually separate from the action it triggers."""
-    if name in ("Left", "Up", "Down"):
-        image = pg.transform.scale_by(icon("back" if name == "Left" else name.lower()), 1.5)
+    if name in ("Left", "Right", "Up", "Down"):
+        symbol = {"Left": "back", "Right": "forward"}.get(name, name.lower())
+        image = pg.transform.scale_by(icon(symbol), 1.5)
     else:
         image = pg.transform.scale_by(letters(name.upper(), INK, False, 2, True), 1.2 if small else 1.5)
     cap = pg.Surface((image.get_width() + 14, 32), pg.SRCALPHA)

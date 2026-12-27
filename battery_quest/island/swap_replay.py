@@ -7,6 +7,7 @@ import pygame as pg
 from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.island import deck_guide
+from battery_quest.island.clock_art import control
 from battery_quest.island.deck_board import DARK, METAL, PCB, SILK, TRACK
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
@@ -96,7 +97,7 @@ class SwapReplay:
         c.text("Tick replay", 76, 54, 24, SUN, True)
         center(c, "Your guess", (556, 68), 25, FOAM)
         word(c, self.capture.guess, 694, 68)
-        c.button(CLOSE, "Close  [Esc]", self.close, picture="back")
+        control(c, CLOSE, "Close", self.close, "Esc")
         for i, rect in enumerate(STEPS):
             tab(c, rect, TITLES[i], partial(self.select, i), self.step == i)
 
@@ -118,9 +119,9 @@ class SwapReplay:
         deck_guide.draw_guide(c, (147, 664), mood, age)
         deck_guide.speech(c, f"Last Tick   ·   {self.step + 1} of 3", self.explain(), age,
                           self.revealed, self.reveal, size=24)
-        c.button(PREV, "Back  [Left]", partial(self.select, max(0, self.step - 1)), muted=self.step == 0)
-        c.button(NEXT, "Again [Right]" if self.step == 2 else "Next [Right]",
-                 partial(self.select, (self.step + 1) % 3), MINT, INK, picture="play")
+        control(c, PREV, "Back", partial(self.select, self.step - 1) if self.step else None, "Left")
+        control(c, NEXT, "Again" if self.step == 2 else "Next",
+                partial(self.select, (self.step + 1) % 3), "Right", MINT)
 
 
 def tab(c, rect, label, action, chosen):

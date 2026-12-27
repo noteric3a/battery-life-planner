@@ -8,7 +8,9 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import deck_guide, workshop_yard, yard_preview
+from battery_quest.island.clock_art import control
 from battery_quest.island.ferry_trial import TEST_RUN, RouteTrial
+from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_progress import write_progress
 from battery_quest.island.signal_deck import BACK, HELP, RESET
@@ -29,7 +31,7 @@ class Station(NamedTuple):
 
 
 STATIONS = (
-    Station("fpga.swap-edge", "Swap on Tick", "Predict both bits after Tick. Try starting from 01 and 10.", Swap),
+    Station("fpga.swap-edge", "Swap on Tick", "Pick the next pair. Try both starting pairs, 01 and 10.", Swap),
     Station("fpga.counter-four", "Route counter", "Visit all four stops once and loop back to your start.", Counter),
     Station("fpga.digit-decoder", "Fix the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
     Station("fpga.parcel-shift", "Parcel ferry", "Shift parcels on Tick and send both ferries with their own code.", Shift),
@@ -237,7 +239,7 @@ class Workshop:
             c.text("FPGA workshop", 395, 56, 21, FOAM)
             reward_age = None if self.reward_at is None or c.reduced_motion else self.game.time - self.reward_at
             workshop_yard.badges(c, completed, None if yard else self.focus, reward_age)
-        c.button(BACK, "Deck  [Esc]" if yard else "Yard  [Esc]", self.back)
+        control(c, BACK, "Deck" if yard else "Yard", self.back, "Esc")
         c.box((75, 108, 1130, 46), SEA)
         if yard:
             self.draw_yard(c, completed)
@@ -264,12 +266,15 @@ class Workshop:
 
     def draw_station(self, c):
         station = STATIONS[self.focus]
-        c.button(RESET, "Reset  [R]", self.reset)
-        c.text(station.title, 94, 124, 16, SUN, True)
-        self.shown_capture = self.board.last if isinstance(self.board, Swap) else None
+        control(c, RESET, "Reset", self.reset, "R")
+        swap = isinstance(self.board, Swap)
+        c.text(station.title, 94, 121, 19 if swap else 16, SUN, True)
+        self.shown_capture = self.board.last if swap else None
         if self.shown_capture:
-            c.text("Match both starts, 01 and 10.", 431, 116, 23, WHITE)
-            c.button(REPLAY, "Replay Tick  [V]", self.toggle_replay, GOLD, INK, picture="play")
+            c.text("Match both starts, 01 and 10.", 390, 115, 25, WHITE)
+            control(c, REPLAY, "Replay Tick", self.toggle_replay, "V", GOLD)
+        elif swap:
+            c.text(station.goal, 390, 115, 25, WHITE)
         elif isinstance(self.board, Counter):
             c.text("Visit all four stops, then return home.", 398, 115, 24, WHITE)
             c.button(TEST_RUN, "Test run  [V]", self.toggle_replay, GOLD, INK, picture="play")
@@ -285,16 +290,22 @@ class Workshop:
         label = "Next" if self.focus + 1 < len(STATIONS) else "Yard"
         age = self.game.time - self.since
         ferry = isinstance(self.board, Counter)
-        if mood == "oops":
+        if mood == "trace":
+            q = self.board.focus
+            c.box((78, 613, 125, 103), SEA, EDGE)
+            center(c, f"Q{q}", (140, 640), 25, FOAM, True)
+            bit = self.board.saved >> q & 1
+            center(c, bit, (140, 687), 34, TRACE[bit], True)
+        elif mood == "oops":
             self.show_reading(c, age)
         else:
             if ferry and mood == "think":
                 mood = "draft" if self.board.dirty else "loaded" if self.board.action == "load" else "skipper"
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
-        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal, size=26 if ferry else 21)
-        c.button(HELP, "More help  [H]", self.help, TILE, WHITE)
+        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal, size=26 if ferry or swap else 21)
+        control(c, HELP, "More help", self.help, "H")
         if self.go_shown:
-            c.button(GO, f"{label}  [Enter]", self.go, MINT, INK)
+            control(c, GO, label, self.go, "Enter", MINT)
 
     def show_reading(self, c, age):
         """Pip points at the evidence. Repeat the observed bits by the speech bubble."""
