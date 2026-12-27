@@ -25,7 +25,8 @@ from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import (
-    capture_hint, lamp_hint, lesson_zoom, open_hint, probe_hint, probe_practice, short_hint, wire_practice,
+    capture_display, capture_hint, capture_pair, lamp_hint, lesson_zoom, nano_hint, nano_lab, nano_sheet, open_hint,
+    probe_hint, probe_practice, short_hint, wire_practice,
 )
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
@@ -1797,6 +1798,7 @@ class Run:
                 self.click(board.point(g.pins["-"]), .65, 1.25)
                 assert g.can_explore_paths and g.is_lit("A")
                 self.inspect_bridge()
+                self.inspect_shared_row()
             elif i == 2:
                 # A glowing sailboat with just 100 Ω still draws too much for the goal.
                 self.wait(1.3)
@@ -1857,6 +1859,7 @@ class Run:
                 self.check()
                 self.wait(2.25)
                 assert g.circuit.controller_fault == ("G", "-")
+                self.trace_nano_pin("G")
                 self.click(board.point(g.pins["-"]), .8)
                 self.find_nano("G", zoom=True)
                 assert g.start == g.pins["-"]
@@ -1872,6 +1875,7 @@ class Run:
                 assert g.marked_case.pin == "I" and g.live.actual == "0"
                 self.click((640, 692), 2.1)
                 assert g.live.actual == "1"
+                self.trace_nano_pin("I")
                 self.find_nano("I")
                 self.find_nano("J")
                 self.key(pg.K_ESCAPE)
@@ -1973,6 +1977,7 @@ class Run:
                 assert g.next_memory == {"Q0": 0} and not g.hints
                 assert not self.app.workspace or not self.app.workspace.panels
             elif i == 43:
+                self.compare_memory_pair()
                 # Two chips accidentally sample A. Correct only the second wire and keep the stored pair.
                 for pin in ("A", "D1"):
                     self.click(board.point(g.pins[pin]), .6, .6)
@@ -2162,11 +2167,117 @@ class Run:
         self.click((820, 694), 2.1, .85)
         assert g.snapshot() == original and g.is_lit("A")
 
+    def inspect_shared_row(self):
+        """Two wires can meet through a column even though their plugs are apart."""
+        g = self.g
+        original = g.snapshot()
+        self.video.mark("Light the pier • Can two wires meet under the holes?")
+        negative = hole(0, 1, TOP_MINUS)
+        for h in (hole(0, 2, TOP_PLUS), hole(0, 10, 0), hole(0, 10, 4), negative):
+            self.click(board.point(h), .8, .6)
+        self.check()
+        self.wait(2.05)
+        if checked_contact(g) != negative:
+            self.key(pg.K_TAB)
+            self.wait(1.65)
+        assert g.circuit.short and checked_contact(g) == negative
+        before = g.snapshot(), g.past[:], g.drafts.path.read_bytes()
+        self.click(EXPLAIN.center, 3.75, .75)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.target == negative
+        self.window_click(visit.controls[2].center, 3.6, .6)
+        practice = visit.illustration
+        assert practice.power_rows and practice.row_detail and practice.joined
+        self.window_click(practice.contacts[1].center, 2.75, .65)
+        assert not practice.joined and practice.found == {1}
+        self.window_click(visit.controls[2].center, 3.6, .55)
+        row = self.compare_contact(visit, "Zoom • Follow the blue row across the gaps")
+        assert row.target == negative and row.columns == practice.row_detail.columns
+        self.window_click(visit.controls[2].center, 1.3, .55)
+        assert before == (g.snapshot(), g.past, g.drafts.path.read_bytes())
+        for _ in range(2):
+            self.click((55, 641), 1.35, .55)
+            assert g.is_lit("A") and not g.circuit.short
+        assert g.snapshot() == original and not g.hints
+
+    def board_state(self):
+        """Practice must leave the player's circuit, readings, history and saved work intact."""
+        g = self.g
+        return (g.snapshot(), g.bits.copy(), g.stage, g.hints, g.past[:], g.future[:], g.page,
+                g.view.crop.copy(), g.marked_case, g.live.levels.copy(), g.drafts.path.read_bytes())
+
+    def trace_nano_pin(self, pin):
+        """Compare two real header positions, then match the marked socket to the close-up."""
+        g = self.g
+        before = self.board_state()
+        if pin == "G":
+            self.video.mark("Boot camp • Which pin is the way back?")
+            other, readings = "V", {"V": 1, "G": None}
+        else:
+            self.video.mark("Harbor master • Which button reaches the input?")
+            assert g.marked_case.inputs == g.live.inputs == "01"
+            assert g.circuit.signal_source(g.circuit.nodes["I"]) == "B"
+            other, readings = "J", {"E": 1, "J": 0, "I": 1}
+        self.click(EXPLAIN.center, 3.8, .8)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.target == g.pins[pin]
+        self.window_click(visit.controls[2].center, 3.5, .6)
+        practice = visit.illustration
+        assert isinstance(practice, nano_hint.NanoPractice) and practice.pin == pin
+        for name, reaction in ((other, "?"), (pin, "bulb")):
+            index = practice.pins.index(name)
+            self.window_click(practice.contacts[index].center, 3.55, .7)
+            assert practice.choice == index and visit.reaction.mark == reaction
+        self.window_click(visit.controls[2].center, 3.4, .6)
+        title = "Find the missing ground" if pin == "G" else "Follow B to the crossed input"
+        view = self.compare_contact(visit, f"Zoom • {title}")
+        assert view.pin == pin and view.readings == readings
+        self.window_click(visit.controls[2].center, 1.55, .55)
+        assert not g.hint_visit and checked_contact(g) == g.pins[pin]
+        assert self.board_state() == before
+
+    def compare_nano(self):
+        """Keep a real lamp on while the student blocks a copy and disconnects its supply."""
+        g = self.g
+        before = self.board_state()
+        assert g.live.inputs == "10" and g.is_lit("L")
+        self.video.mark("Harbor master • Block the copy and watch the real lamp")
+        self.hover(g.view.screen(board.point(g.pins["I"])), .55)
+        self.wait(1.6)
+        assert PRACTICE in (r for r, _ in g.c.targets)
+        self.click(PRACTICE.center, 3.6, .8)
+        assert g.mode == "sheet" and g.sheet_module.op == "MASK" and g.pin_setting == 2
+        top = practice_area(g.level).top + 64
+        self.window_click(nano_sheet.card(top, "J").center, 3.8, .7)
+        assert g.pin_setting == 3 and g.live.levels["E"] == 1 and g.is_lit("L")
+        self.window_click(nano_sheet.copy_button(top).center, 2.6, .65)
+        assert g.pin_setting == 2
+
+        self.video.mark("Nano pin map • Is zero the same as no signal?")
+        self.point_at(nano_lab.OPEN.center, .85)
+        self.key(pg.K_n)
+        self.wait(3.7)
+        lab = g.nano_lab
+        assert g.mode == "nano_lab" and lab.mounted and not lab.practice
+        self.window_click(nano_lab.TRY.center, 3.6, .7)
+        assert lab.practice and lab.readings(g)["E"] == 1
+        for pin, value in (("J", 0), ("G", None), ("G", 0)):
+            self.window_click(nano_lab.CARDS[pin].center, 3.7, .75)
+            assert lab.readings(g)["E"] == value and g.is_lit("L")
+        assert lab.finished
+        self.window_click(nano_lab.BOARD.center, 3.1, .6)
+        assert not lab.practice and lab.readings(g)["E"] == 1
+        self.window_click(nano_lab.BACK.center, 1.9, .5)
+        assert g.mode == "sheet" and g.pin_setting == 2
+        self.key(pg.K_ESCAPE)
+        self.wait(1.4)
+        assert g.mode == "play" and self.board_state() == before
+
     def find_checked_pin(self):
         """Lose the checked mark, find it and try a Tick on the guide's separate chip."""
         g = self.g
         target = g.pins["D0"]
-        before = g.snapshot(), g.bits.copy(), g.hints, g.past[:], g.future[:], g.drafts.path.read_bytes()
+        before = self.board_state()
         self.video.mark("Freeze frame • Find the missing pin")
         self.frame_board(True)
         self.hover((55, 572), .8)
@@ -2186,17 +2297,57 @@ class Run:
         assert visit and not visit.paid and visit.target == target
         self.window_click(visit.controls[2].center, 3.25, .5)
         assert visit.page == 1
+        practice = visit.illustration
+        self.window_click(capture_hint.TICK.center, 3.2, .6)
+        assert practice.history[-1].action == "Paused" and practice.saved == 0
         for button in (capture_hint.CHOICES[2], capture_hint.TICK, capture_hint.CHOICES[1]):
-            self.window_click(button.center, 2.1, .48)
-        assert (visit.illustration.data, visit.illustration.saved) == (0, 1)
+            self.window_click(button.center, 3.1, .55)
+        assert (practice.data, practice.saved) == (0, 1)
+        self.video.mark("Freeze frame • Which move changed the saved bit?")
+        history = practice.history[:]
+        self.window_click(capture_display.REVIEW.center, 3.2, .7)
+        assert practice.review == 4 and history[4].action == "Set 0"
+        column = capture_display.COLUMN
+        self.window_click(column.move(3 * column.width, 0).center, 3.65, .65)
+        assert practice.review == 3 and history[3].action == "Tick" and practice.history == history
         self.window_click(visit.controls[2].center, 3.6, .6)
-        assert visit.page == 2
+        pins = self.compare_contact(visit, "Zoom • What did the real chip keep?")
+        assert pins.pin == "D0" and pins.readings == {"D0": None, "Q0": 0}
         self.window_click(visit.controls[2].center, 1.45, .5)
         assert not g.hint_visit and g.view.crop == crop and checked_contact(g) == target
-        assert before == (g.snapshot(), g.bits, g.hints, g.past, g.future, g.drafts.path.read_bytes())
         self.video.mark("Freeze frame • Return to the real chip")
         self.click((829, 694), 1.25, .6)
-        assert g.view.crop == board.BOARD
+        assert g.view.crop == board.BOARD and self.board_state() == before
+
+    def compare_memory_pair(self):
+        """A ready input waits for its neighbor in the game's shared Tick exercise."""
+        g = self.g
+        self.video.mark("Duet • Can one chip save a bit while the other waits?")
+        self.key(pg.K_t)
+        self.wait(2.65)
+        assert g.next_memory is None and checked_contact(g) == g.pins["D1"]
+        before = self.board_state()
+        self.click(EXPLAIN.center, 3.8, .7)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.target == g.pins["D1"]
+        self.window_click(visit.controls[2].center, 3.6, .6)
+        practice = visit.illustration
+        left, right = practice.cells
+        assert (left.data, right.data) == (None, 0)
+        self.window_click(capture_pair.BUTTONS[5].center, 3.2, .65)
+        self.window_click(capture_hint.TICK.center, 3.5, .6)
+        assert right.data == 1 and right.history[-1].action == "Paused"
+        assert (left.saved, right.saved) == (0, 0)
+        self.window_click(capture_pair.BUTTONS[1].center, 3.2, .65)
+        self.window_click(capture_hint.TICK.center, 3.6, .7)
+        assert (left.saved, right.saved) == (0, 1)
+        self.window_click(visit.controls[2].center, 3.45, .65)
+        pins = self.compare_contact(visit, "Zoom • Read both chips before repairing D1")
+        assert pins.pin == "D1" and pins.readings == {"D1": None, "Q1": 0, "D0": 0, "Q0": 0}
+        self.window_click(visit.controls[2].center, 1.65, .6)
+        assert not g.hint_visit and self.board_state() == before
+        self.key(pg.K_ESCAPE)
+        self.wait(.8)
 
     def find_memory(self, pin, *, zoom=False):
         """Use the card's input or stored value to trace the corresponding wire."""
@@ -2646,6 +2797,8 @@ class Run:
                             self.click((983 + j*76, 532), 1.5 if show else .45)
             if i in COVE:
                 # The muted radio can still receive C independently of D4.
+                if i == 16 and stage == 0:
+                    self.compare_nano()
                 pin = {15: "IE", 38: "EE", 16: "EJ", 17: "EO"}[i][stage]
                 zoom = (i, stage) in ((15, 0), (16, 1), (17, 1))
                 self.find_nano(pin, zoom=zoom)

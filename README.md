@@ -28,7 +28,11 @@ Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm
 
 The current full playthrough covers the Sandbox battery test, tutorial, 45 story levels, five Pier Labs, 20 Meter Bay labs, Clock Lab and FPGA practice. Use the MP4 chapter menu or its matching Markdown file to find a stop.
 
-For a closer look at the wiring, find the two **Zoom** chapters. At the pier, follow both plugs on one jumper. At Balance bridge, compare a zero in the practice circuit with **OPEN** on the real board. Look for the matching rings in each picture.
+For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At Balance bridge, compare a zero in the practice circuit with **OPEN** on the real board. Look for the matching rings in each picture.
+
+In **Boot camp**, spot the missing ground. In **Harbor master**, follow two crossed wires and try the Nano pin map. Can you get the practice output to show **1**, **0** and **?** while the real lamp stays on?
+
+In **Freeze frame**, watch the saved bit as the input changes. Pick an earlier move to see what the last Tick copied. In **Duet**, try a Tick with one missing input, then watch both practice chips save their bits together.
 
 The [Aurora Atoll chapter list](docs/aurora-playthrough.md) and the [original 40-level guide](docs/signal-island-walkthrough.md) give times for older recordings.
 
