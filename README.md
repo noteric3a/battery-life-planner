@@ -311,6 +311,8 @@ Choose **Next** to return to your real probe. Where there’s room, a close-up s
 
 **Follow a practice Tick.** Choose **0** or **1** and watch the blue input pin. The gold pin shows the saved bit. Predict what will happen, then press **Tick [T]**. Read the newest column under the green heading from top to bottom. The arrow shows when the chip copied the input. Two pause bars mean the chip kept its old bit. The chart keeps the last six moves.
 
+**Review a move.** Click any filled column to read your guide’s explanation. The gold arrows point to the input, the clock and the result. The green heading stays on the newest move. **R** starts there and steps back through the chart. **Shift+R** goes forward. Choose an input or press **Tick** to continue from the current practice values.
+
 **Spot the change.** After a failed logic test, open **Explain [H]** and choose **Next**. In **Spot the change**, the top row keeps the failed test. Tap a bit in **Try** or press its number. Gold borders show what you changed. Compare your lamp or memory input with the goal. A check mark means that one output matches for those settings. Purple Q chips let you try other saved bits without ticking the real board. **R** resets the example.
 
 If there’s more than one output, look below **Try**. Each button shows a check or a cross for that row. **1 / 2** means one of the two matches. Tap a button or press **Tab** to compare that output on both rows. **Shift+Tab** goes back. The gold button shows which output you’re looking at. **R** returns to the first mismatch. Even if every output matches in **Try**, your original test and wires stay as you left them.

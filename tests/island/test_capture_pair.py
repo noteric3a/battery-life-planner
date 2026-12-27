@@ -5,7 +5,7 @@ from itertools import product
 
 import pygame as pg
 
-from battery_quest.island import capture_hint, capture_pair, island_board as board, island_hint
+from battery_quest.island import capture_display, capture_hint, capture_pair, island_board as board, island_hint
 from tests.island import test_capture_hint as play
 
 
@@ -153,6 +153,31 @@ class PairedCaptureTests(unittest.TestCase):
         self.assertEqual(circuit.nodes["D0"], circuit.nodes["D1"])
         self.assertFalse(pins.isolated)
         self.assertIn("both inputs", pins.note)
+
+    def test_review_reads_both_old_bits_even_when_the_marked_pin_is_the_second_lane(self):
+        lab, visit, copy, before = self.start(["D0"], True)
+        self.assertEqual(copy.d, "D0")
+        for key in (pg.K_5, pg.K_t, pg.K_4, pg.K_t, pg.K_6, pg.K_2, pg.K_t):
+            lab.key(key)
+        lab.frame()
+        self.assertEqual(tuple(cell.saved for cell in copy.cells), (0, 1))
+        first = capture_display.COLUMN
+        lab.key(pg.K_r, mod=pg.KMOD_SHIFT)
+        self.assertEqual(copy.review, 0)
+        self.assertIn("from 01 to 10", visit.current_line)
+        lab.queued_click(first.move(2 * first.w, 0).center)
+        self.assertIn("D0", visit.current_line)
+        self.assertIn("kept 10", visit.current_line)
+        lab.key(pg.K_r)
+        self.assertIn("D0 was open", visit.current_line)
+        lab.key(pg.K_r, mod=pg.KMOD_SHIFT)
+        self.assertEqual(copy.review, 2)
+        lab.key(pg.K_t)
+        lab.frame()
+        self.assertIsNone(copy.review)
+        self.assertIn("already matched 01", visit.current_line)
+        self.assertEqual(tuple(cell.saved for cell in copy.cells), (0, 1))
+        lab.close(before)
 
     def test_all_pairs_and_bounded_history_match_the_visible_clock(self):
         for still in (True, False):

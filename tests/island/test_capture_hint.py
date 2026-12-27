@@ -5,7 +5,7 @@ import unittest
 import pygame as pg
 
 from battery_quest.common.wiring import strip
-from battery_quest.island import capture_hint, island_board as board
+from battery_quest.island import capture_display, capture_hint, island_board as board
 from battery_quest.island.island_pulse import along, arc_lengths
 from battery_quest.island.island_troubleshooting import checked_contact
 from tests.island import test_campaign as play
@@ -157,6 +157,51 @@ class CaptureHintPlay(unittest.TestCase):
         self.key(pg.K_1)
         self.key(pg.K_t)
         self.assertEqual(self.game.bits["Q0"], 1)
+
+    def test_review_reads_a_scrolled_tick_without_replaying_or_changing_the_copy(self):
+        self.start(40)
+        self.remove_at("D0")
+        self.key(pg.K_t)
+        self.frame()
+        visit, copy, before = self.explain("D0", 0)
+        self.frame(.8)
+        self.key(pg.K_RETURN)
+        self.frame()
+        first = capture_display.COLUMN
+        self.queued_click(first.move(first.w, 0).center)
+        self.assertIsNone(copy.review)
+        self.key(pg.K_r)
+        self.assertEqual(copy.review, 0)
+        self.assertIn("start", visit.current_line)
+
+        for key in (pg.K_3, pg.K_t, pg.K_1, pg.K_t, pg.K_2, pg.K_t, pg.K_t):
+            self.key(key)
+        # Neither keyboard nor pointer should see the new table until it is drawn.
+        self.key(pg.K_r)
+        self.queued_click(first.center)
+        self.assertIsNone(copy.review)
+        self.frame(1)
+        record = self.history(copy), copy.previous, copy.changed
+        self.queued_click(first.center)
+        self.assertEqual(copy.review, 0)
+        self.assertIn("Q0 went from 0 to 1", visit.current_line)
+        self.frame(.4)
+        self.queued_click(capture_display.REVIEW.center)
+        self.assertEqual(copy.review, 5)
+        self.assertIn("already held 0", visit.current_line)
+        self.key(pg.K_r, repeat=True)
+        self.key(pg.K_r, mod=pg.KMOD_CTRL)
+        self.assertEqual(copy.review, 5)
+        self.key(pg.K_r, mod=pg.KMOD_SHIFT)
+        self.assertEqual(copy.review, 0)
+        self.assertEqual((self.history(copy), copy.previous, copy.changed), record)
+        self.assertEqual((copy.data, copy.saved), (0, 0))
+        self.key(pg.K_RETURN)
+        self.frame()
+        self.key(pg.K_LEFT)
+        self.frame()
+        self.assertIsNone(copy.review)
+        self.close(before)
 
     def test_paused_live_tick_explains_a_high_saved_bit_on_either_register(self):
         cases = ((40, "D0", "A D0", pg.K_1), (43, "D1", "B D1", pg.K_2))
