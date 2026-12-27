@@ -16,7 +16,7 @@ from battery_quest.island.island_check import flow_action
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_editor import local_pin
 from battery_quest.island.island_parts import ENABLED, button_control, pixel_part
-from battery_quest.sandbox import live_gate, part_examples
+from battery_quest.sandbox import live_gate, part_examples, pin_guide
 from battery_quest.sandbox.sandbox_circuit import BUTTONS, CATALOG, next_id
 
 # Lamps beside current limiters, then signal sources and their gates.
@@ -221,6 +221,7 @@ def draw_library(g, probe_issue=None):
     assist = playing and hint and g.indication and g.tips is None
     enable_focus = None
     diagram = None
+    clue = None
     roles = g.circuit.inverter_controls()
     enable_tip = measured_enable(g)
     disabled = probe_issue.enable if probe_issue else g.circuit.disabled_by_button if g.tips is None else None
@@ -245,6 +246,8 @@ def draw_library(g, probe_issue=None):
             note = "The wrong rail is still attached. Press X to move the other end of the wire."
         else:
             note = f"Press J to aim at {rail_name(target)}. Enter moves the wire. Esc keeps the old connection."
+    elif clue := pin_guide.read(g):
+        pin_guide.draw(c, g.pins, clue)
     elif power_fault:
         title, note = "Power the button", g.circuit.error
     elif gate_fault:
@@ -407,7 +410,7 @@ def draw_library(g, probe_issue=None):
         )
     if diagram:
         live_gate.draw(c, diagram)
-    elif not focus:
+    elif not focus and not clue:
         c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
         wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
