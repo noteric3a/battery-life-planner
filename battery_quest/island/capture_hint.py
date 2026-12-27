@@ -3,7 +3,7 @@
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, TILE, WHITE
-from battery_quest.island import capture_display, capture_pair
+from battery_quest.island import capture_display, capture_pair, capture_review
 from battery_quest.island.bit_trace import Step
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.guide_reaction import Reaction
@@ -71,6 +71,8 @@ class CapturePractice(PracticeBit):
         super().__init__(d, q, None, saved)
         self.peer = peer
         self.changed = None
+        self.review = self.reviewed_at = None
+        self.chart_visible = False
         self.lines = capture_pair.prompts(self) if peer else (
             f"{d} is a memory input. It has no signal. {q} still holds {saved} from before.",
             f"Try Set {1 - saved}. Which changes first, the input {d} or the saved bit {q}?",
@@ -92,6 +94,12 @@ class CapturePractice(PracticeBit):
     def event(self, c, page, event):
         if page != 1:
             return False
+        if self.chart_visible:
+            move = capture_review.choose_move(c, event, len(self.history), self.review)
+            if move is not None:
+                self.review = move
+                self.reviewed_at = c.animation_time
+                return True
         index = choose(event, capture_pair.BUTTONS) if self.peer else choose(event, CHOICES, SOCKETS)
         if index is not None:
             row, option = divmod(index, 3)
@@ -108,11 +116,15 @@ class CapturePractice(PracticeBit):
             return False
         for cell in self.cells:
             cell.record(action)
+        self.review = None
+        self.chart_visible = False  # A queued click must not read a column that just scrolled away.
         self.changed = c.animation_time
         c.press(button.center)
         return True
 
     def reply(self):
+        if self.review is not None:
+            return capture_review.explain(self.cells, self.review)
         if self.peer:
             return capture_pair.reply(self.cells)
         action = self.history[-1].action
@@ -130,14 +142,18 @@ class CapturePractice(PracticeBit):
 
     def draw(self, c, page, age):
         if page != 1:
+            self.chart_visible = False
+            self.review = None
             return False
         elapsed = None if c.reduced_motion or self.changed is None else c.animation_time - self.changed
-        capture_display.frame(c, self.peer is not None)
+        capture_display.frame(c, self.peer is not None, self.review, len(self.history))
         if self.peer:
             capture_pair.draw(c, self.cells, TICK, elapsed)
         else:
             self.chip(c, elapsed)
-        capture_display.history(c, self.cells, elapsed)
+        since = None if c.reduced_motion or self.review is None else c.animation_time - self.reviewed_at
+        capture_display.history(c, self.cells, elapsed, self.review, since)
+        self.chart_visible = True
         return True
 
     def chip(self, c, age):

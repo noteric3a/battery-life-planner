@@ -7,6 +7,18 @@ from battery_quest.island.bit_trace import draw_bit
 from battery_quest.island.gate_display import GAP, TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave, paused_wave
+from battery_quest.island.practice_choice import draw_choice
+
+
+REVIEW = pg.Rect(1002, 25, 230, 64)
+COLUMN = pg.Rect(232, 352, 166, 208)
+
+
+def column_at(pos, count):
+    """Only the visible moves are interactive. The key and empty chart are not."""
+    i = int((pos[0] - COLUMN.x) // COLUMN.width)
+    if 0 <= i < count and COLUMN.top <= pos[1] < COLUMN.bottom:
+        return i
 
 
 def panel(c, rect, fill, rim=EDGE):
@@ -15,14 +27,18 @@ def panel(c, rect, fill, rim=EDGE):
     pg.draw.rect(c.screen, rim, rect, 3)
 
 
-def frame(c, paired):
+def frame(c, paired, review, count):
     c.screen.fill(DEEP)
     panel(c, (20, 12, 1240, 574), DEEP, MINT)
     panel(c, (28, 20, 1224, 558), SEA)
     title = "One clock, two bits" if paired else "Hold a bit"
     c.text(title, 48, 36, 26, SUN, True)
-    center(c, "Practice   •   Your board stays put", (970, 48), 29, WHITE)
-    c.box((48, 76, 1184, 3), EDGE)
+    center(c, "Practice copy" if review is None else "Practice now", (776, 48), 30, WHITE)
+    label = "Review"
+    if review is not None and count > 1:
+        label = "Earlier" if review else "Latest"
+    draw_choice(c, REVIEW, "R", label, FOAM)
+    c.box((48, 76, 932, 3), EDGE)
 
 
 def pin(c, x, y, name, bit):
@@ -33,15 +49,15 @@ def pin(c, x, y, name, bit):
     center(c, "?" if bit is None else bit, (x + 44, y + 2), 42, GAP if bit is None else TRACE[bit], True)
 
 
-def history(c, cells, age):
+def history(c, cells, age, review=None, review_age=None):
     """A single clock row keeps both chips aligned, including after the sixth move."""
     first = cells[0]
     paired = len(cells) == 2
     count = len(first.history)
-    width = 166
+    width = COLUMN.width
     panel(c, (48, 348, 1184, 216), DEEP)
     left = "Moves" if first.previous is None else f"Last {count}"
-    center(c, left, (140, 373), 29, SUN)
+    center(c, left if review is None else "Review", (140, 373), 29, SUN)
     for y, label in ((425, "D1   D0" if paired else first.d + " in"), (478, "Tick"),
                      (530, "Q1   Q0" if paired else first.q + " saved")):
         center(c, label, (140, y), 29, WHITE)
@@ -50,11 +66,11 @@ def history(c, cells, age):
 
     before = first.previous
     for i, steps in enumerate(zip(*(cell.history for cell in cells), strict=True)):
-        x = 232 + i * width
+        x = COLUMN.x + i * width
         last = i == count - 1
         step = steps[0]
         if last:
-            panel(c, (x, 352, width, 208), SEA, MINT)
+            panel(c, COLUMN.move(i * width, 0), SEA, MINT)
             c.box((x, 352, width, 42), MINT)
         else:
             c.box((x, 352, 2, 208), EDGE)
@@ -75,6 +91,22 @@ def history(c, cells, age):
             draw_bit(c, x, 425, width, before.data if before else None, step.data, size=28)
             draw_bit(c, x, 530, width, before.saved if before else None, step.saved, size=28)
         before = step
+    hover = column_at(c.pointer, count)
+    if hover is not None and hover != review:
+        pg.draw.rect(c.screen, WHITE, COLUMN.move(hover * width, 0), 3)
+    if review is not None:
+        follow(c, review, review_age)
+
+
+def follow(c, index, age):
+    """Read down the chosen move, leaving the new-move header and clock traces intact."""
+    box = COLUMN.move(index * COLUMN.width, 0)
+    pg.draw.rect(c.screen, SUN, box, 5)
+    # These page markers sit beside the data, clock and saved result.
+    for row, y in enumerate((425, 478, 530)):
+        if age is None or age >= .81 or row == int(age / .27):
+            x = box.left + 7
+            pg.draw.polygon(c.screen, SUN, ((x, y - 9), (x + 12, y), (x, y + 9)))
 
 
 def key(c, paired):

@@ -3,7 +3,8 @@
 from unittest.mock import patch
 
 from battery_quest.common.console import GOLD, MINT
-from battery_quest.island import capture_hint, capture_pair, lamp_hint, practice_choice, probe_hint, short_hint
+from battery_quest.island import capture_display, capture_hint, capture_pair
+from battery_quest.island import lamp_hint, practice_choice, probe_hint, short_hint
 from battery_quest.island.island_pulse import CLOCK_RISE
 from tests.island.test_board_workspace import BoardWindowFixture, pg
 
@@ -17,6 +18,7 @@ class PracticeChoices(BoardWindowFixture):
             (probe_hint.CONTROLS[0], 1, "+5 V rail", "rail-5"),
             (probe_hint.CONTROLS[2], 3, "Free strip", "free-strip"),
             (capture_hint.TICK, "T", "Tick", "clock-edge"),
+            (capture_display.REVIEW, "R", "Earlier", None),
             (capture_pair.BUTTONS[3], 4, "Open", None),
             (capture_pair.BUTTONS[4], 5, "0", None),
         )
@@ -80,7 +82,7 @@ class PracticeChoices(BoardWindowFixture):
 
     def test_memory_controls_have_room_at_half_size(self):
         for buttons in (capture_hint.CHOICES + capture_hint.SOCKETS, capture_pair.BUTTONS):
-            controls = buttons + (capture_hint.TICK,)
+            controls = buttons + (capture_hint.TICK, capture_display.REVIEW)
             for rect in controls:
                 with self.subTest(control=rect):
                     self.assertGreaterEqual(min(rect.size) // 2, 32)
