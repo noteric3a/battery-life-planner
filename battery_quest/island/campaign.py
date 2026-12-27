@@ -3367,6 +3367,8 @@ class Campaign(BoardEditor):
         keys = self.numbered_buttons
         key_tip = "Keys   " + "   ·   ".join(f"{j} for {pin}" for j, pin in enumerate(keys, 1)) if keys else ""
         if self.ready:
+            if self.dock and (self.start or self.moving is not None or c.keyboard_contact):
+                return  # The active tutorial tool already shows what Enter does.
             tip = (
                 "Tasks complete"
                 if self.trials or self.number in PROBES

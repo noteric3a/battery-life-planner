@@ -10,6 +10,7 @@ from battery_quest.island.wire_controls import contact_label, local_pin
 
 
 AIM = {pg.K_w: pg.Rect(608, 678, 124, 34)}
+FIND = pg.Rect(409, 678, 57, 34)
 KEYS = {
     pg.K_LEFT: pg.Rect(25, 678, 34, 34), pg.K_UP: pg.Rect(67, 678, 34, 34),
     pg.K_DOWN: pg.Rect(109, 678, 34, 34), pg.K_RIGHT: pg.Rect(151, 678, 34, 34),
@@ -28,17 +29,19 @@ def offer(g):
 def buttons(g, *, occupied=False, primary=pg.K_RETURN):
     """Move the faces without moving a target or turning a hover into a board edit."""
     c = g.c
-    c.contact_buttons = KEYS
-    for key, box in KEYS.items():
+    c.contact_buttons = {**KEYS, pg.K_j: FIND} if primary == pg.K_j else KEYS
+    for key, box in c.contact_buttons.items():
         color = GOLD if key == primary else TILE
         age = g.time - g.motion.key_at if key == g.motion.contact_button else -1
-        board_buttons.draw(c, box, CAPTIONS.get(key, ""), color, INK if key == primary else WHITE,
+        board_buttons.draw(c, box, "Find J" if key == pg.K_j else CAPTIONS.get(key, ""),
+                           color, INK if key == primary else WHITE,
                            picture=ARROWS.get(key), hot=box.collidepoint(c.contact_pointer),
                            age=age, muted=key == pg.K_RETURN and occupied)
 
 
 def show(g, width, text, color=WHITE, *, brief=None):
-    start = KEYS[pg.K_ESCAPE].right + 14
+    edge = FIND.right if pg.K_j in g.c.contact_buttons else KEYS[pg.K_ESCAPE].right
+    start = edge + 14
     available = width + 30 - start
     if brief and not board_text.split(" ".join(text.split()), font(16), available):
         text = brief
@@ -50,13 +53,19 @@ def aimed(g, status, width, action):
     c, h = g.c, g.c.keyboard_contact
     occupied = g.tips is not None and g.occupied_tip(h)
     check_first = g.dock and g.tips is None and not g.start and (g.circuit.short or g.circuit.fault_wire)
-    buttons(g, occupied=occupied, primary=pg.K_ESCAPE if check_first else pg.K_RETURN)
+    step = g.dock.next_step() if g.dock and g.start == h else None
+    primary = pg.K_ESCAPE if check_first else (step.held_key if step else None) or pg.K_RETURN
+    buttons(g, occupied=occupied, primary=primary)
     if g.input_message:
         show(g, width, g.input_message, GOLD)
     elif occupied:
         show(g, width, f"{board.address(h)}   •   A probe is here. Choose another hole.", GOLD)
     elif check_first:
         show(g, width, f"Esc ends Aim   •   {board.address(h)}", GOLD)
+    elif step and primary == pg.K_j and (pin := g.dock.aim_pin(step)):
+        show(g, width, f"Find {contact_label(g.pins, g.pins[pin])}", GOLD)
+    elif step and step.held_key is not None:
+        show(g, width, step.action, MINT)
     elif KEYS[pg.K_ESCAPE].collidepoint(c.contact_pointer):
         text = "Cancel move" if g.moving_tip is not None else "Keep wire" if g.moving_wire else (
             "Let go" if g.start else "Stop aiming")
@@ -78,10 +87,17 @@ def aimed(g, status, width, action):
 
 def preview(g, end, advice, *, prefer_advice=False):
     """Keep warnings readable, even on a cross-board move or a short."""
-    buttons(g)
+    step = g.dock.next_step() if g.dock else None
+    primary = (step.held_key if step else None) or pg.K_RETURN
+    buttons(g, primary=primary)
     notice = g.input_message
     if notice and (not advice or not (prefer_advice or g.wire_preview_notice)):
         show(g, 704, notice, GOLD)
+    elif primary == pg.K_j:
+        warning = advice or "These pins need to stay separate."
+        show(g, 704, warning.split(". ", 1)[0].rstrip(".") + ".", GOLD)
+    elif primary == pg.K_ESCAPE:
+        show(g, 704, "Esc lets go. The board stays as it is.", GOLD)
     elif advice:
         show(g, 704, advice.replace("Click to", "Enter to").replace("Click the original end", "Enter on this end"), GOLD)
     else:

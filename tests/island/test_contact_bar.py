@@ -1,5 +1,8 @@
 """Point at the visible socket controls, including the small window and a docked guide."""
 
+from unittest.mock import patch
+
+from battery_quest.island import campaign
 from battery_quest.island import contact_bar
 from battery_quest.island.island_editor import MOVE_TIP
 from battery_quest.island.island_gauges import measurement
@@ -17,6 +20,63 @@ class ContactBarChecks(BoardWindowFixture):
         self.click(pos, delay)
         if repeat:
             self.click(pos, delay)
+
+    def test_tutorial_find_redirects_a_held_wire_without_placing_it(self):
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.begin(0)
+                g = self.g
+                g.dock.prepare_wiring()
+                self.frame()
+                if guide:
+                    self.key(pg.K_F2)
+                self.key(pg.K_j)
+                self.key(pg.K_RETURN)
+                self.assertEqual(g.start, g.pins["+"])
+                self.assertIn(pg.K_j, g.c.contact_buttons)
+                self.key(pg.K_DOWN)
+                self.assertEqual(self.ui.contacts.target, g.pins["-"])
+                step = g.dock.next_step()
+                self.assertEqual(step.held_key, pg.K_j)
+                self.assertIn(step.pin, ("R1", "R2", "A"))
+                before = g.snapshot(), g.past.copy()
+                # A click can arrive after the pointer reaches the footer but before the next draw.
+                pos = self.ui.project(contact_bar.FIND.center)
+                self.move(pos)
+                self.click(pos, delay=.35)
+                end = self.ui.contacts.target
+                self.assertEqual(end, g.pins[step.pin])
+                self.assertEqual((g.snapshot(), g.past), before)
+                self.assertEqual(g.start, g.pins["+"])
+                self.key(pg.K_RETURN)
+                self.assertEqual(set(g.wires), {normalized_wire(g.pins["+"], end)})
+                self.assertFalse(g.circuit.short)
+
+    def test_tutorial_guide_only_prompts_enter_to_check_when_aim_is_off(self):
+        self.begin(0)
+        g = self.g
+        g.dock.prepare_wiring()
+        self.frame()
+        self.key(pg.K_F2)
+        for pin in ("+", "R1", "R2", "A", "K", "-"):
+            self.use(board.point(g.pins[pin]))
+        self.assertTrue(g.ready)
+
+        def shows_check_prompt():
+            with patch.object(campaign, "center", wraps=campaign.center) as center:
+                self.frame()
+            return any(call.args[1] == "Press Enter to test your circuit" for call in center.call_args_list)
+
+        self.assertTrue(shows_check_prompt())
+        self.move(self.ui.project(board.point(g.pins["A"])))
+        self.key(pg.K_w)
+        self.assertEqual(g.c.keyboard_contact, g.pins["A"])
+        self.assertFalse(shows_check_prompt())
+        self.key(pg.K_RETURN)
+        self.assertTrue(g.start)
+        self.assertFalse(shows_check_prompt())
+        self.key(pg.K_ESCAPE)
+        self.assertTrue(shows_check_prompt())
 
     def test_keyboard_motion_between_rapid_taps_connects_the_new_target(self):
         self.begin(7)

@@ -191,6 +191,10 @@ class ContactCursor:
             return False
         if (key == pg.K_w) != (self.target is None):
             return True
+        if key == pg.K_j:
+            if g.dock and g.start and g.dock.next_step().held_key == pg.K_j:
+                app.workspace.find_dock_pin(app, g)
+            return True
         if key == pg.K_RETURN:
             # A double click must not drop a wire or start a fresh probe pair.
             # A different contact is immediately usable, even after a keyboard step.
