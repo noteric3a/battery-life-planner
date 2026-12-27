@@ -13,6 +13,7 @@ from battery_quest.island.island_circuit import is_vertical
 from battery_quest.island.island_levels import Module
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_story import shark_pose, speech_frame
+from battery_quest.sandbox import supply_guide
 
 
 class Cue(NamedTuple):
@@ -61,6 +62,8 @@ def instruction(g, preview):
     if g.start:
         if g.moving_wire:
             return Cue("Pick a new hole for the gold end. The blue ring stays put.")
+        if warning := g.wiring_circuit.supply_caution(g.start):
+            return Cue(f"{warning.title}. Esc cancels this wire.", "blocked")
         return Cue("Choose a second pin or hole to finish the wire. Esc cancels.")
     if g.circuit.short:
         a, b = g.circuit.short_drivers
@@ -80,7 +83,8 @@ def instruction(g, preview):
 
 def portrait(c, cue):
     """React once when the message changes. Leave all words visible from frame one."""
-    motion = c.menu.motion(c, ("logic-guide", cue), 1)
+    story = (cue.line, cue.picture) if isinstance(cue, supply_guide.Guide) else cue
+    motion = c.menu.motion(c, ("logic-guide", story), 1)
     age = c.animation_time - motion.start
     t = 0 if c.reduced_motion else c.animation_time
     talking = not c.reduced_motion and age < min(2.4, len(cue.line) / 32)
@@ -148,7 +152,10 @@ def symbol(c, cue):
 def draw(c, cue, *, narrow=False):
     portrait(c, cue)
     x = 142
-    if cue.picture == "supply":
+    if isinstance(cue, supply_guide.Guide):
+        supply_guide.draw_route(c, cue)
+        x = 480
+    elif cue.picture == "supply":
         supply(c)
         x = 342
     elif cue.picture:
