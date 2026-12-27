@@ -283,7 +283,8 @@ assert "pygame" not in sys.modules
                     self.assertEqual(circuit.fault_hole, pins["V"])
                     self.assertIsNotNone(circuit.fault_wire)
                     self.assertIn("power is reversed", circuit.error)
-                    self.assertIn("V to the top + rail and G to the top − rail", circuit.error)
+                    self.assertIn("Remove both power leads", circuit.error)
+                    self.assertNotIn("top", circuit.error)
                     self.assertFalse(any("E" in row.levels for row in circuit.rows))
                     for pin, lead in (("V", "+ V, "), ("G", "- G, ")):
                         plan = BUILDS[index].replace(lead, "")

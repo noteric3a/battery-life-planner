@@ -405,6 +405,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Read the Nano.** In **Boot camp** practice, press **Enter** for power and **1** to change A. Follow the moving bit through D2 (I) to the processor and back out through D4 (E). When A sends 0, the beacon goes dark and the Nano stays powered.
 
+**Check the two power pins.** Look just above **V** and **G** on the Nano. A check mark means that pin has the right supply. A **?** means the supply is missing. A red **×** means the wire leads to the wrong source. Trace and remove that connection before adding a wire. If both pins show **!**, use **Check circuit** to find the conflict. An open row has no reading. **0 V** is a real reading.
+
 **Find a pin.** When **Explain [H]** points to a Nano pin, choose **Next**. The gold box shows which row the game enlarged. A button like **I / D2** gives two names for one pin. **I** is the game label and **D2** is the name on the Nano. Tap a ring, its letter or the matching button to see what that pin does. You can also use the number on the button.
 
 On the last page, choose **Zoom [Z]**. Match the ring on your board to the ring on **Nano now**. Read the value below the pin name. **?** means unknown. **0** is a real signal. Zoom shows your current button settings, even if **Check** tried a different combination. Choose **Board [Z]** to return to your board view.

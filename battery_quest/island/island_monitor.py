@@ -13,7 +13,7 @@ from battery_quest.island.fixtures import fixture_name, harbor_icon, input_icon,
 from battery_quest.island.gate_display import TRACE, gate_values
 from battery_quest.island.island_art import DEEP, FOAM, center
 from battery_quest.island.island_meter import divider_drops, tip_to_ground
-from battery_quest.island.island_nano import NANO_NAMES
+from battery_quest.island.island_nano import NANO_NAMES, power_status
 from battery_quest.island.island_parts import icon_state, ordered_lamps, pixel_part
 from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, PAIR_MEMORY, SINGLE_MEMORY, region
 from battery_quest.island.pier_instruments import station, station_values
@@ -274,19 +274,20 @@ def nano_cells(g):
 def nano_reading(g, module, pin):
     """Read connected sources, including swapped inputs and missing feeds."""
     circuit = g.circuit
+    if circuit.short:
+        return "Conflict", RED
     if pin in ("V", "G"):
-        rail = circuit.required_rails[pin]
-        sign = "+" if rail == "+" else "−"
-        if circuit.nodes[pin] == circuit.nodes[rail]:
-            return f"{sign} OK", MINT
-        if circuit.wrong_feed(pin, rail):
-            return f"Fix {sign}", RED
-        return f"Wire {sign}", GOLD
+        state = power_status(circuit, pin)
+        color = MINT if state in ("5 V", "0 V") else RED if state == "Wrong" else GOLD
+        return state, color
     values, supply = gate_values(g, module)
     if pin == module.pins[-1]:
         if not all(supply):
             if module.is_controller:
-                return "Need V" if not supply[0] else "Need G", GOLD
+                pin, rail = circuit.controller_fault
+                if circuit.wrong_feed(pin, rail):
+                    return f"Check {pin}", RED
+                return f"Need {pin}", GOLD
             return "Need +" if not supply[0] else "Need −", GOLD
         source = "Out" if module.is_controller else pin
     else:

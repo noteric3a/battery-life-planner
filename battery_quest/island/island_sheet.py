@@ -131,9 +131,8 @@ def nano_path(game, module, values, supply):
     circuit = game.circuit
     if circuit.short:
         return "Clear the wiring conflict before reading the Nano."
-    for pin, rail, ok in zip("VG", "+-", supply, strict=True):
-        if not ok:
-            return f"D4 (E) has no output. {circuit.supply_step(pin, rail)}"
+    if not all(supply):
+        return f"D4 (E) has no output. {game.power_note(*circuit.controller_fault)}"
     inputs = module.pins[2:-1]
     for pin, bit in zip(inputs, values[2:-1], strict=True):
         if bit is None:

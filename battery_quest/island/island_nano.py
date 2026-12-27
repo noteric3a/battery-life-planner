@@ -35,3 +35,15 @@ def nano_holes(slot):
     """Return the breadboard holes for the signal and power pins used by a level."""
     header = locations(NANO, nano_anchor(slot))
     return {alias: header[pin.key] for alias, pin in NANO_HEADER.items()}
+
+
+def power_status(circuit, pin):
+    """Report actual supply connections. A logic high is not a power supply."""
+    if circuit.short:
+        return "Conflict"
+    rail = circuit.required_rails[pin]
+    if circuit.nodes[pin] == circuit.nodes[rail]:
+        return "5 V" if pin == "V" else "0 V"
+    if circuit.wrong_feed(pin, rail):
+        return "Wrong"
+    return "Row off" if circuit.spare_rail(pin) else "Open"
