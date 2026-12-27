@@ -306,6 +306,7 @@ class BoardEditor:
         self.motion = EditMotion()
         self.short_result = None
         self.input_notice = None
+        self.tidy_pending_paint = False
         self.probe_pause = None
         self.page_edge = None
         self.pointer = (-1, -1)
@@ -329,6 +330,11 @@ class BoardEditor:
 
     def accept_event(self, event):
         """Ignore clicks through a closing dialog and abandon interrupted drags."""
+        if (self.mode == "play" and event.type == pg.MOUSEBUTTONDOWN
+                and (self.tidy_pending_paint or getattr(event, "before_tidy_flip", False))
+                and (event.button == 3 or event.button == 1 and not self.view.space)
+                and board.BOARD.collidepoint(event.pos)):
+            return False  # The player pressed on the previous routing.
         self.gate_focus.release_on_move(self, event)
         if event.type == pg.MOUSEBUTTONDOWN or event.type == pg.KEYDOWN and not getattr(event, "repeat", False):
             self.probe_pause = None
@@ -728,6 +734,7 @@ class BoardEditor:
                 self.show_fault(case)
             noun = "wire" if changed == 1 else "wires"
             note = f"Tidied {changed} {noun}. Same connections. Ctrl+Z to undo."
+            self.tidy_pending_paint = True
             self.c.targets.clear()
         else:
             note = "No shorter layout found on this board."
