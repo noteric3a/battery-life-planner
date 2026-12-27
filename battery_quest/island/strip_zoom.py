@@ -1,13 +1,16 @@
-"""Compare a marked socket on the frozen board with its strip or gate."""
+"""Compare a marked socket on the frozen board with its strip or component."""
 
 from copy import copy
 
 import pygame as pg
 
-from battery_quest.common.console import WHITE
+from battery_quest.common.console import MINT, WHITE
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, center
 from battery_quest.island.rail_closeup import ColumnDetail, RailCloseup, frame, marker
+
+
+PHOTO_SIZE = (567, 444)
 
 
 class ContactZoom:
@@ -16,12 +19,14 @@ class ContactZoom:
     def __init__(self, visit):
         self.since = visit.age
         self.address = board.address(visit.target)
-        self.gate_map = visit.gate_map
-        source = self.gate_map or visit.illustration
-        x, y = board.point(visit.target)
-        self.photo = pg.transform.scale_by(source.photo, 3)
-        self.focus = ((x - source.crop.left) * 3 + 1, (y - source.crop.top) * 3 + 1)
-        if self.gate_map:
+        self.part_map = visit.part_map
+        source = self.part_map or visit.illustration
+        self.photo = pg.transform.scale(source.photo, PHOTO_SIZE)
+        self.focus = project(source.crop, board.point(visit.target))
+        self.strip_end = None
+        if point := getattr(source, "strip_end", None):
+            self.strip_end = project(source.crop, point)[1]
+        if self.part_map:
             return
         self.detail = copy(visit.illustration.detail)
         if isinstance(self.detail, ColumnDetail):
@@ -43,10 +48,13 @@ class ContactZoom:
         c.screen.blit(self.photo, photo)
         clip = c.screen.get_clip()
         c.screen.set_clip(clip.clip(face))
-        marker(c, (photo.x + self.focus[0], photo.y + self.focus[1]), elapsed, 41)
+        x, y = photo.x + self.focus[0], photo.y + self.focus[1]
+        if self.strip_end is not None:
+            outline_strip(c, x, y, photo.y + self.strip_end, elapsed)
+        marker(c, (x, y), elapsed, 41)
         c.screen.set_clip(clip)
-        if self.gate_map:
-            self.gate_map.draw(c, elapsed, lift)
+        if self.part_map:
+            self.part_map.draw(c, elapsed, lift)
             return
         canvas = copy(c)
         canvas.screen = self.diagram
@@ -54,3 +62,19 @@ class ContactZoom:
         diagram = pg.transform.scale_by(self.diagram, 1.5 if isinstance(self.detail, ColumnDetail) else 1.65)
         c.screen.blit(diagram, diagram.get_rect(center=(939, 277 + lift)))
         center(c, "Both rings mark the same hole.", (640, 579 + lift), 33, WHITE)
+
+
+def project(crop, point):
+    """Aim at the center of the source pixel even when the lamp needs a wider view."""
+    x, y = point
+    width, height = PHOTO_SIZE
+    return int((x - crop.x + .5) * width / crop.w), int((y - crop.y + .5) * height / crop.h)
+
+
+def outline_strip(c, x, start, end, elapsed):
+    """Reveal the shared column without touching the holes on either side."""
+    progress = 1 if c.reduced_motion else min(1, max(0, (elapsed - .15) / .38))
+    stop = round(start + (end - start) * progress)
+    box = pg.Rect(x - 43, min(start, stop) - 43, 87, abs(stop - start) + 87)
+    pg.draw.rect(c.screen, DEEP, box, 8, border_radius=14)
+    pg.draw.rect(c.screen, MINT, box.inflate(-4, -4), 4, border_radius=12)

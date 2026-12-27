@@ -109,7 +109,7 @@ class EnableHintPlay(unittest.TestCase):
         play.connect("+ N-", alternate=True)
         visit, practice, baseline = self.lesson()
         self.assertNotEqual(visit.target, g.pins["N-"])
-        self.assertIsNone(visit.gate_map)
+        self.assertIsNone(visit.part_map)
         self.assertEqual(strip(visit.target), strip(g.pins["N-"]))
         self.assertIn(visit.target, g.circuit.fault_wire)
         self.assertEqual(g.wire_marker, g.circuit.fault_wire)
@@ -159,8 +159,8 @@ class EnableHintPlay(unittest.TestCase):
                 play.frame()
                 self.assertEqual(visit.zoomed, live == 1)
                 if live:
-                    self.assertEqual(visit.gate_map.pins, ("N1", "N+", "N", "N-"))
-                    self.assertEqual(visit.gate_map.readings, {"N1": 0, "N+": 1, "N": None, "N-": 1})
+                    self.assertEqual(visit.part_map.pins, ("N1", "N+", "N", "N-"))
+                    self.assertEqual(visit.part_map.readings, {"N1": 0, "N+": 1, "N": None, "N-": 1})
                 play.key(pg.K_ESCAPE)
                 play.frame(.8)
                 self.assertEqual(play.state(), baseline)
@@ -176,7 +176,7 @@ class EnableHintPlay(unittest.TestCase):
         self.assertEqual((practice.en, practice.data, practice.output), (1, 1, None))
         self.assertIn("in a test", visit.lines[0])
         self.assertIn("A=1", visit.lines[0])
-        self.assertIsNone(visit.gate_map)  # The real enabled gate is not the failed test row.
+        self.assertIsNone(visit.part_map)  # The real enabled gate is not the failed test row.
         play.key(pg.K_ESCAPE)
         play.frame(.73)
         self.assertEqual(play.state(), baseline)

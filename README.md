@@ -313,7 +313,9 @@ If there’s more than one output, look below **Try**. Each button shows a check
 
 **Can a button send a bit?** If **Check circuit** marks the button power pin, choose **Explain [H]**. In the practice picture, toggle the supply with **1** and press or release the button with **2**. Try all four combinations. Which ones give a number, and which give a question mark? The button on your own board stays where you left it.
 
-**Check a lamp.** If **Check circuit** finds a reversed lamp or a path without a resistor, choose **Explain [H]**. Tap either drawing on page two or press **1** or **2**. Match the + and − signs to your lamp’s own pin names. Can you spot a shortcut around the resistor? The guide leaves the unsafe example switched off. **Next** takes you back to the marked contact without moving a wire or spending a star.
+**Check a lamp.** If **Check circuit** finds a reversed lamp or a path without a resistor, choose **Explain [H]**. Try the two directions with **1** and **2**, or compare the three resistor paths with **1**, **2** and **3**. Can you spot a shortcut around the resistor? The guide leaves the unsafe example switched off.
+
+Choose **Next**. When **Zoom [Z]** appears, use it to see your lamp beside its **+** and **−** legs. Match the letters and hole numbers. A mint outline groups a spare hole with the lamp leg on its metal strip. **Board [Z]** brings the whole view back without moving any wires or spending a star.
 
 **Is it really zero?** If **Check circuit** marks an open input on a powered gate, choose **Explain [H]** and then **Next**. Try **Open**, **Low** and **High** with keys **1**, **2** and **3**. Look at **Output**. A **0** means the gate sends a low signal. A **?** has a clue underneath. If it says **Check O2**, follow O2 back to its source. A wire can be in place while the gate feeding it still needs a signal. Your real wires stay put.
 

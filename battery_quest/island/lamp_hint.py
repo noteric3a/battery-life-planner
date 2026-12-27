@@ -61,6 +61,7 @@ class LampTrace:
     def __init__(self, lamp, *, protection, example=""):
         self.lamp = lamp
         self.protection = protection
+        self.example = example
         self.selection = 0
         self.since = None
         name = fixture_name(lamp) if lamp.fixture else lamp.label
@@ -71,13 +72,13 @@ class LampTrace:
             self.lines = (
                 f"{warning} Too much current can damage it.",
                 "Try all three paths. In which one could current go around the resistor?",
-                f"Follow {a} and {k} on your board. Does every path through the light also go through a resistor?",
+                f"Trace {a} and {k}. Can current skip the resistor?",
             )
         else:
             self.lines = (
                 f"{name} is wired backwards. Look for its two legs, {a} and {k}.",
                 "The circles show the power supply. Which row matches the + and − on the lamp?",
-                f"Follow the strip at {a} and its wires. Which side of the circuit do they lead to?",
+                f"Follow the strip at {a}. Which side of the circuit reaches it?",
             )
 
     def reply(self):

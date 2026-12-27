@@ -79,7 +79,7 @@ class PracticeReadings(unittest.TestCase):
             self.play.frame()
             visit = self.play.game.hint_visit
             self.assertTrue(visit.zoomed)
-            self.assertTrue(all(visit.gate_map.readings[pin] is None for pin in ("P1", "P2", "P")))
+            self.assertTrue(all(visit.part_map.readings[pin] is None for pin in ("P1", "P2", "P")))
             self.play.key(pg.K_4)
             self.play.key(pg.K_LEFT)
             self.play.frame()

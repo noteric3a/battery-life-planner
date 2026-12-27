@@ -7,6 +7,7 @@ import pygame as pg
 
 from battery_quest.common.console import WHITE, font
 from battery_quest.island import island_board as board, island_polarity as polarity, lamp_hint
+from battery_quest.island.island_hint import STRIP_ZOOM
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import along, arc_lengths
@@ -193,6 +194,35 @@ class LampHintPlay(unittest.TestCase):
         self.assertIn("In this row", visit.current_line)
         self.dismiss(before)
 
+    def test_zoom_pairs_the_real_reversed_buoy_with_its_own_two_legs(self):
+        self.start_level(4, "+ R1 T1, R2 A1, T2 K2, K1 A2 -", spare=True)
+        visit, baseline = self.open_visit(self.check(), "A2", protection=False)
+        self.frame(.8)
+        self.key(pg.K_RETURN)
+        self.frame()
+        self.key(pg.K_2)
+        self.key(pg.K_z)
+        self.assertFalse(visit.zoomed)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_z)
+        self.assertFalse(visit.zoomed)
+        self.frame()
+        self.player.click(STRIP_ZOOM.center)
+        self.frame()
+        self.assertTrue(visit.zoomed)
+        pins = visit.part_map
+        self.assertEqual(pins.pin, "A2")
+        self.assertFalse(pins.spare)
+        self.assertEqual(pins.holes, {pin: self.game.pins[pin] for pin in ("A2", "K2")})
+        for contact in pins.holes.values():
+            self.assertTrue(pins.crop.collidepoint(board.point(contact)))
+        self.assertFalse(self.game.is_lit("A2"))
+        self.key(pg.K_LEFT)
+        self.frame()
+        self.assertFalse(visit.zoomed)
+        self.assertEqual((visit.page, visit.illustration.selection), (1, 1))
+        self.dismiss(baseline)
+
     def test_leg_plates_leave_room_for_each_fixture_and_its_whole_name(self):
         for level in ALL_LEVELS:
             for lamp in level.modules:
@@ -228,9 +258,51 @@ class LampHintPlay(unittest.TestCase):
                 self.frame()
                 self.player.click(lamp_hint.EXAMPLES[1].center)
                 self.assertEqual(visit.illustration.selection, 1)
+                self.key(pg.K_RETURN)
+                self.frame()
+                self.key(pg.K_z)
+                self.frame()
+                self.assertTrue(visit.zoomed)
+                pins = visit.part_map
+                self.assertEqual(pins.pin, leg)
+                self.assertEqual(pins.spare, target != g.pins[leg])
+                self.assertEqual(visit.zoom_view.address, board.address(target))
+                self.assertTrue(pins.crop.collidepoint(board.point(target)))
+                self.assertEqual(pins.holes[leg], g.pins[leg])
                 self.dismiss(baseline)
                 self.repair(correct, spare=spare)
                 self.assertTrue(g.is_lit("A"))
+
+    def test_zoom_keeps_the_whole_moved_lamp_and_the_spare_hole_four_rows_away(self):
+        g = self.game
+        self.start_level(1, "")
+        index = next(i for i, part in enumerate(g.level.modules) if part.led)
+        self.player.click(board.body(g, index).center, button=3)
+        self.frame(.5)
+        self.player.click(board.card(g, index).center)
+        self.frame(.5)
+        self.player.click(board.block((0, 28, 5)).center)
+        self.frame(.5)
+        self.assertEqual(board.address(g.pins["K"]), "B1 / F30")
+        for wire in play.build(g.pins, "+ A, K -, + R1, R2 -", alternate=True):
+            self.connect(wire)
+        target = self.check()
+        self.assertEqual(board.address(target), "B1 / J30")
+        visit, baseline = self.open_visit(target, "A", protection=True)
+        self.frame(.8)
+        for key in (pg.K_RETURN, pg.K_RETURN, pg.K_z):
+            self.key(key)
+            self.frame()
+        self.assertTrue(visit.zoomed)
+        crop = visit.part_map.crop
+        self.assertTrue(crop.contains(board.mounted_area(g, index)))
+        self.assertTrue(crop.contains(pg.Rect(board.point(target), (1, 1)).inflate(36, 36)))
+        zoom = visit.zoom_view
+        self.assertLess(zoom.strip_end, zoom.focus[1])
+        for point, y in ((target, zoom.focus[1]), (g.pins["K"], zoom.strip_end)):
+            source = pg.Vector2(board.point(point)) - crop.topleft
+            self.assertEqual(zoom.photo.get_at((zoom.focus[0], y)), visit.part_map.photo.get_at(source))
+        self.dismiss(baseline)
 
     def test_dark_logic_row_can_still_have_an_unprotected_path(self):
         g = self.game
@@ -247,6 +319,14 @@ class LampHintPlay(unittest.TestCase):
         self.frame()
         self.key(pg.K_2)
         self.assertEqual(visit.illustration.selection, 1)
+        self.assertFalse(g.is_lit("L"))
+        self.key(pg.K_RETURN)
+        self.frame()
+        self.key(pg.K_z)
+        self.frame()
+        self.assertTrue(visit.zoomed)
+        self.assertEqual(visit.part_map.pin, "L")
+        self.assertIn("A=1, B=1", visit.part_map.note)
         self.assertFalse(g.is_lit("L"))
         self.dismiss(baseline)
         self.repair("A P1, B P2, P L, K R1, R2 -")
