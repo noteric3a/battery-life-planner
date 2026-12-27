@@ -9,7 +9,7 @@ from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE, font, palette
 from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import board_pages, contact_bar, wire_controls, wire_tidy
+from battery_quest.island import board_pages, contact_bar, short_result, wire_controls, wire_tidy
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_focus import GateFocus, has_diagram
 from battery_quest.island.gate_display import (
@@ -304,6 +304,7 @@ class BoardEditor:
         """Initialize the board viewport, editing tools and transient feedback state."""
         self.view = BoardView()
         self.motion = EditMotion()
+        self.short_result = None
         self.input_notice = None
         self.probe_pause = None
         self.page_edge = None
@@ -445,6 +446,7 @@ class BoardEditor:
 
     def reset_tools(self, *, keep_inspection=False):
         """Cancel pending edits, probes and fault highlights without changing the build."""
+        self.short_result = None
         self.page_edge = None
         self.input_notice = None
         if not keep_inspection:
@@ -486,6 +488,7 @@ class BoardEditor:
         """Switch boards or create the next page with its own independent supply rails."""
         if not 0 <= page <= self.pages or page == self.page:
             return
+        self.short_result = None
         self.page_edge = None
         self.indication = None
         self.alert = False
@@ -539,6 +542,7 @@ class BoardEditor:
         """Delete an existing jumper as an undoable edit and recompute the circuit."""
         if wire in self.wires:
             marked = wire == self.wire_marker
+            before = self.circuit
             self.record()
             del self.wires[wire]
             self.reset_tools()
@@ -546,6 +550,7 @@ class BoardEditor:
             if marked:
                 a, b = (contact_label(self.pins, h) for h in wire)
                 self.message = f"Removed the wire between {a} and {b}. Undo restores it."
+            self.short_result = short_result.after_edit(self, before)
 
     def remove_displayed_wire(self, wire):
         """Ignore stale delete actions if the indicated or selected wire has changed."""
@@ -1784,9 +1789,9 @@ class BoardEditor:
                 palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
         board_pages.draw(self, tool)
         lamp = None
-        status = "Click two pins or holes to wire. Right-click a wire to remove it."
-        if self.message:
-            status = self.message
+        idle = self.message or "Click two pins or holes to wire. Right-click a wire to remove it."
+        status = idle
+        probe_status = None
         if self.start:
             origin = contact_label(self.pins, self.start)
             status = f"From {origin}    •    Pick another pin or hole. Esc cancels. Use < or > to cross boards."
@@ -1915,6 +1920,12 @@ class BoardEditor:
             elif self.tips:
                 positions = (f"{name}  {board.address(h)}" for name, h in zip(("Red", "Black"), self.tips))
                 status = "    •    ".join((*positions, prompt))
+                # A floating probe automatically outlines Move red/black. Keep that
+                # outline and the meter visible, but yield to actual probe interactions.
+                if (len(self.tips) == 2 and self.moving_tip is None and not hover_target[1]
+                        and focus in (None, "Move red", "Move black")
+                        and not any(r.collidepoint(self.pointer) for r in (*MOVE_TIP, CLEAR_TIPS, SWAP_TIPS))):
+                    probe_status = status
             else:
                 status = prompt + "    •    Esc returns to wiring."
             if focus == "Clear tips" and len(self.tips) == 1:
@@ -1971,6 +1982,9 @@ class BoardEditor:
             self.view.controls(c, highlight_fit=focus == "Fit")
             if not self.alert and not self.message and pg.Rect(745, 680, 172, 29).collidepoint(self.pointer):
                 status = "Scroll to zoom. Drag with the middle button or Space to pan. Fit resets the view."
+                # Undo can return Zoom beneath the stationary pointer that clicked Remove.
+                if self.short_result and self.pointer == self.short_result.pointer:
+                    idle = status
         if self.alert and self.indication and (feedback := self.marked_case):
             if self.live.inputs != feedback.inputs:
                 width = 506
@@ -2048,6 +2062,10 @@ class BoardEditor:
             width = BOARD.left - 42
         if lamp and not status:
             board.draw_led_direction(self, lamp, width)
+            return
+        # Keep the existing socket, tool and probe instructions whenever the player needs them.
+        if (self.short_result and not self.alert and not self.input_message and self.mode == "play"
+                and status in (idle, probe_status) and short_result.draw(self, width)):
             return
         if c.small_window:
             board_text.show(c, (32, 676, width, 38), status, color, rows=2)

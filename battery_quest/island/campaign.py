@@ -12,7 +12,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import selector_board, supply_note
+from battery_quest.island import selector_board, short_result, supply_note
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
@@ -1093,6 +1093,7 @@ class Campaign(BoardEditor):
             self.input_notice = InputNotice(self.time, self.message)
             return
         probes = self.tips
+        before = self.circuit
         self.reset_tools()
         if self.dock and redo and (practice := self.dock.practice_edit()) and practice[0]:
             self.dock.practiced = True
@@ -1112,6 +1113,7 @@ class Campaign(BoardEditor):
             self.program, = options
         self.update()
         self.restore_tips(probes)
+        self.short_result = short_result.after_edit(self, before)
 
     @property
     def placement_paused(self):
@@ -1630,6 +1632,7 @@ class Campaign(BoardEditor):
 
     def inputs_changed(self):
         """Clear feedback from the previous live input setting."""
+        self.short_result = None
         self.signal_at = self.time
         refresh_fixture_flashes(self)
         self.missed_tick = None
