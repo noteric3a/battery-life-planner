@@ -254,6 +254,19 @@ def _firefly(lit, feather, blink, cheering):
     return image
 
 
+def specimen(c, x, y, lit, age):
+    """Draw a recorded start or result in the field book, with one flap on replay."""
+    motion = not c.reduced_motion and age is not None and .51 <= age < 1.11
+    progress = (age - .51) / .60 if motion else 0
+    lift = round(10 * sin(pi * progress))
+    wing = (1 + int(8 * progress)) % 4
+    if lit:
+        halo = pg.transform.scale_by(_radiance(), 1.8)
+        c.screen.blit(halo, halo.get_rect(center=(x + 36, y + 11 - lift)))
+    sprite = pg.transform.scale_by(_firefly(bool(lit), wing, .3 < progress < .5, motion), 2)
+    c.screen.blit(sprite, sprite.get_rect(center=(x, y - lift)))
+
+
 def _spark(surface, x, y, ink):
     surface.fill(ink, (x - 2, y, 5, 1))
     surface.fill(ink, (x, y - 2, 1, 5))
