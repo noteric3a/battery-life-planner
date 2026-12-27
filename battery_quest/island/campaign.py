@@ -97,6 +97,7 @@ from battery_quest.island.island_story import Story
 from battery_quest.island.island_troubleshooting import checked_contact, lessons, review_button, review_target
 from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.buoy_hint import trace_at
+from battery_quest.island.lamp_closeup import lamp_map
 from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.pair_hint import pair_at
 from battery_quest.island.open_hint import open_at
@@ -1549,7 +1550,7 @@ class Campaign(BoardEditor):
             lines = practice.lines if practice else lessons(self, target)
             self.show_hint(board.address(target), lines, target=target)
             self.hint_visit.illustration = practice
-            self.hint_visit.gate_map = gate_map(self, target, practice)
+            self.hint_visit.part_map = gate_map(self, target, practice) or lamp_map(self, target, practice)
 
     def enable_diagnosis(self):
         """Cache the wiring fault, independent of the switch position on display."""

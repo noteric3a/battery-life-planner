@@ -47,7 +47,7 @@ class PowerHintPlay(BoardWindowFixture):
                 self.assertTrue(visit.can_zoom)
                 self.key(pg.K_z)
                 self.assertTrue(visit.zoomed)
-                pins = visit.gate_map
+                pins = visit.part_map
                 self.assertEqual((pins.pin, pins.roles[pin], pins.readings[pin]), (pin, role, None))
                 self.assertIsNone(pins.readings[visit.illustration.gate.pins[-1]])
                 self.key(pg.K_z)
@@ -71,10 +71,10 @@ class PowerHintPlay(BoardWindowFixture):
                 self.frame()
                 self.assertEqual(g.live.levels[other], bit)
                 visit = self.check_and_open()
-                self.assertEqual(visit.gate_map.pin, missing[0])
-                self.assertEqual(visit.gate_map.readings[other], bit)
+                self.assertEqual(visit.part_map.pin, missing[0])
+                self.assertEqual(visit.part_map.readings[other], bit)
                 self.assertIsNone(visit.illustration.output)
-                self.assertEqual(visit.gate_map.external, other == "N")
+                self.assertEqual(visit.part_map.external, other == "N")
                 self.key(pg.K_ESCAPE, delay=.8)
 
     def test_each_operation_matches_the_board_with_both_paths_closed(self):
@@ -96,8 +96,8 @@ class PowerHintPlay(BoardWindowFixture):
                 visit = self.check_and_open()
                 practice = visit.illustration
                 self.assertEqual((practice.gate, visit.target), (gate, g.pins[omitted]))
-                self.assertEqual(visit.gate_map.pin, omitted)
-                self.assertIsNone(visit.gate_map.readings[omitted])
+                self.assertEqual(visit.part_map.pin, omitted)
+                self.assertIsNone(visit.part_map.readings[omitted])
                 self.assertNotIn("top ", g.message + g.indication[2])
                 self.assertIsNone(practice.output)
                 self.key(pg.K_RETURN)

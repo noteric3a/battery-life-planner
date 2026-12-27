@@ -132,7 +132,7 @@ class OpenHintPlay(unittest.TestCase):
             self.key(pg.K_z)
             self.frame()
             self.assertTrue(visit.zoomed)
-            pins = visit.gate_map
+            pins = visit.part_map
             self.assertEqual(pins.pin, "P2")
             self.assertEqual(pins.pins, ("P1", "P+", "P2", "P-", "P"))
             self.assertEqual(pins.readings, {"P1": 0, "P+": 1, "P2": None, "P-": 0, "P": None})

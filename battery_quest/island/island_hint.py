@@ -59,7 +59,7 @@ class HintVisit:
         self.shade.fill("#041525")
         self.lines = lines
         self.illustration = None
-        self.gate_map = None
+        self.part_map = None
         self.zoom_view = None
         self.reading_note = None
         self.illustrated_page = None
@@ -109,7 +109,7 @@ class HintVisit:
         """Compare the real marked contact on the last page of a free explanation."""
         strip = isinstance(self.illustration, StripGuide) and self.illustration.detail is not None
         return (self.target is not None and not self.paid and self.focus is not None
-                and self.page == len(self.lines) - 1 and (strip or self.gate_map is not None))
+                and self.page == len(self.lines) - 1 and (strip or self.part_map is not None))
 
     @property
     def zoomed(self):
