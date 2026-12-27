@@ -17,6 +17,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideCle
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
 from battery_quest.island.island_check import flow_action, task_list, trace_lamp_strip
+from battery_quest.island import replay_controls
 from battery_quest.island.trace_key import draw_replay_key
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY, contact_label
 from battery_quest.island.island_choices import MODIFIERS
@@ -1761,10 +1762,15 @@ class BoardWorkspace:
         y = 18 if lamps else 32
         center(c, "Circuit check", (155, y), 20, SUN, True)
         label = "Logic board" if sandbox else g.level.title
-        c.text(f"{label}     •     B{g.page + 1}/{g.pages}", 314, y - 10, 17, WHITE, width=435)
-        c.box((760, y - 6, 398, 11), SEA)
-        c.box((760, y - 6, round(398 * fraction), 11), MINT)
-        center(c, f"{int(100 * fraction)}%", (1215, y), 18, MINT)
+        if g.flow_paused and not c.reduced_motion:
+            label = "Left / Right to step"
+        board_text.show(c, (304, y - 14, 298, 28), f"{label}   •   B{g.page + 1}/{g.pages}", WHITE, 18)
+        tint = SUN if g.flow_paused else MINT
+        c.box((616, y - 6, 156, 11), SEA)
+        c.box((616, y - 6, round(156 * fraction), 11), tint)
+        state = "Paused   " if g.flow_paused else ""
+        board_text.show(c, (774, y - 14, 154, 28), f"{state}{int(100 * fraction)}%", tint, 21, centered=True)
+        self.fragment(c, replay_controls.BAR, (938, 4))
         self.paint_board(c.screen, LARGE)
         if sandbox:
             self.fragment(c, (18, 631, 905, 78), (18, 694))
@@ -1782,7 +1788,7 @@ class BoardWorkspace:
             self.fragment(c, (18, 699, 905, 39), (18, 736))
             return
 
-        draw_replay_key(g, pg.Rect(22, 34, 1236, 28))
+        draw_replay_key(g, pg.Rect(22, 34, 901, 28))
         outcomes = []
         for i, lamp in enumerate(lamps):
             rect = pg.Rect(18 + i * 458, 688, 447, 48)

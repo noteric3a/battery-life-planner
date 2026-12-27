@@ -35,10 +35,25 @@ class Flow:
         last_wire = max((stage for _, stage in self.wires.values()), default=0)
         return 1 + max(last_wire, max(self.strips.values(), default=0))
 
+    def wire_duration(self, stage):
+        """Reserve the end of a stage for the component it feeds."""
+        return 1 - PART_TIME if stage + 1 in self.parts.values() else 1
+
     def wire_progress(self, phase, stage):
         """Scale jumper travel to leave time for the following component animation."""
-        duration = 1 - PART_TIME if stage + 1 in self.parts.values() else 1
-        return (phase - stage) / duration
+        return (phase - stage) / self.wire_duration(stage)
+
+    def stops(self):
+        """Inspect each wire and part in flight, including both sides of a board hop."""
+        hops = {stage for (a, b), (_, stage) in self.wires.items() if a[1] != b[1]}
+        yield 0
+        for stage in range(self.stages):
+            travel = self.wire_duration(stage)
+            for fraction in ((.25, .75) if stage in hops else (.5,)):
+                yield stage + travel * fraction
+            if travel < 1:
+                yield stage + 1 - PART_TIME / 2
+        yield self.stages
 
 
 def _route(links, start, end):

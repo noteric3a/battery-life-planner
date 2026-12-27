@@ -13,6 +13,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, 
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_controls import draw_controls
 from battery_quest.island.island_editor import INPUT_KEYS, BoardEditor, InputNotice
+from battery_quest.island import replay_controls
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_parts import icon, pixel_part
 from battery_quest.island.island_scenery import PIER, seascape
@@ -945,8 +946,6 @@ class Sandbox(BoardEditor):
     def event(self, event):
         """Dispatch sandbox input and autosave changes after actionable events."""
         if event.type == pg.KEYDOWN:
-            if event.key == pg.K_ESCAPE and self.mode == "play" and self.drawn_mode == "flow":
-                return  # The last painted replay still owns Escape until the board draws.
             if self.switch_press is not None and (event.key in INPUT_KEYS or event.key == pg.K_t):
                 return
             # Let navigation set the first highlight. The choice must be drawn before it can change the build.
@@ -997,7 +996,7 @@ class Sandbox(BoardEditor):
             elif self.input_keys_available and plain and event.key == pg.K_t and self.truth_inputs:
                 self.c.press(TRUTH.center)
                 self.show_truth_table()
-            elif self.mode == "flow" and event.key in (pg.K_SPACE, pg.K_RETURN):
+            elif self.mode == "flow" and event.key in (pg.K_SPACE, pg.K_RETURN, pg.K_KP_ENTER):
                 self.resolve_check()
             elif self.mode == "play" and event.key == pg.K_d and plain:
                 self.inspect_part()
@@ -1051,10 +1050,10 @@ class Sandbox(BoardEditor):
         pg.draw.circle(c.screen, color, (143, 50), 4)
         c.text(status, 156, 41, 15, color)
         if flowing:
-            legend = (
-                "Space shows the result   •   Esc returns" if c.reduced_motion else "Space skips playback   •   Esc stops"
-            )
-            center(c, legend, (721, 35), 17, FOAM)
+            center(c, "Space shows the result" if c.reduced_motion else "Space skips playback",
+                   (457, 23), 19, WHITE)
+            center(c, "Esc returns to editing", (457, 48), 18, FOAM)
+            replay_controls.draw(self)
         else:
             measuring = self.tips is not None
             c.button((313, 16, 124, 40), "Recent   [B]", self.open_recent, TILE, MINT)
@@ -1083,10 +1082,11 @@ class Sandbox(BoardEditor):
         shark(c, 78, 140, 77, self.now)
         if flowing:
             fraction = min(1, self.flow_phase / self.flow.stages)
-            c.text("Tracing your circuit", 146, 86, 18, WHITE)
+            status = "Paused" if c.reduced_motion else "Paused · Arrows step through the circuit"
+            c.text(status if self.flow_paused else "Tracing your circuit", 146, 86, 18, WHITE)
             c.text(f"{int(100 * fraction)}%", 846, 86, 17, SUN)
             c.box((146, 119, 750, 10), DEEP)
-            c.box((146, 119, int(750 * fraction), 10), MINT)
+            c.box((146, 119, int(750 * fraction), 10), SUN if self.flow_paused else MINT)
         elif self.tips is not None:
             draw_meter(self)
         elif self.can_retest:

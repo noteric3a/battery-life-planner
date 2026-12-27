@@ -58,7 +58,7 @@ def draw_legend(g, top, *, sandbox=False):
     digital = g.bits or g.circuit.blocks
     divider = g.flow.output
     c.screen.blit(spark(YELLOW, 8), (30, top - 1))
-    label = "Path" if digital else "Input divider" if divider else "Current"
+    label = "Input divider" if divider else "Path" if digital or c.reduced_motion else "Current"
     board_text.show(c, (77, top, 182, 36), label, SUN, 24)
     if digital:
         for x, bit, name, tint in ((172, "1", "High", YELLOW), (310, "0", "Low", CYAN)):
@@ -119,7 +119,7 @@ def draw_replay_key(g, area):
     key = replay_key(g)
     badge = pg.Rect(area.x, area.y, 174, area.h)
     c.box(badge, key.tint)
-    age = g.time - g.flow_started
+    age = g.flow_elapsed
     frame = int(age * 7) % 3 if key.icon == "heat" else 0
     image = icon(key.icon, key.tint, frame)
     c.screen.blit(image, image.get_rect(center=(badge.left + 26, badge.centery)))

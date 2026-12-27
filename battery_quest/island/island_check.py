@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island import task_button
+from battery_quest.island import replay_controls, task_button
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
@@ -192,8 +192,10 @@ def draw_checklist(g, *, status=None):
         else:
             status = "Goal met · Choose Check circuit"
     if status:
-        if c.small_window:
-            board_text.show(c, (279, 77, 630 if interactive else 465, 21), status, FOAM, 20)
+        if not interactive:
+            board_text.show(c, (340, 77, 404, 22), status, FOAM, 20)
+        elif c.small_window:
+            board_text.show(c, (279, 77, 630, 21), status, FOAM, 20)
         else:
             c.text(status, 525, 82, 14, FOAM, width=383)
 
@@ -325,13 +327,16 @@ def draw_flow(g):
     c.board_buttons = True
     progress = min(1, g.flow_phase / g.flow.stages)
     c.text("Circuit check", 23, 29, 22, SUN, True)
-    c.text(g.level.title, 350, 27, 20, WHITE, width=395)
-    center(c, f"Board {g.page + 1} / {g.pages}", (851, 40), 17, FOAM)
+    board_text.show(c, (302, 6, 278, 29), g.level.title, WHITE, 21, centered=True)
+    center(c, f"Board {g.page + 1} / {g.pages}", (441, 49), 18, FOAM)
+    replay_controls.draw(g)
     amp = bool(g.flow.output)
     label = "Following signals" if g.bits or amp else "Tracing current"
+    if g.flow_paused:
+        label = "Paused" if c.reduced_motion else "Paused · Left / Right to step"
     draw_checklist(g, status=f"{label}   {int(progress * 100)}%")
     c.box((760, 88, 147, 5), DEEP)
-    c.box((760, 88, int(147 * progress), 5), MINT)
+    c.box((760, 88, int(147 * progress), 5), SUN if g.flow_paused else MINT)
     draw_board(g, ())
 
     c.box((18, 624, 905, 139), SEA, EDGE)

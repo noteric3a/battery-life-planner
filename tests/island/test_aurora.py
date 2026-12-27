@@ -239,7 +239,10 @@ class Aurora(unittest.TestCase):
         g.set_page(0)
         p.click((1100, 676))
         self.assertEqual((g.mode, g.page, g.is_lit("L")), ("flow", 0, False))
-        p.app.advance(.83)
+        p.app.advance(3.95)
+        self.assertEqual((g.mode, g.page), ("flow", 0))
+        p.app.advance(.1)
+        p.app.draw()
         self.assertEqual((g.mode, g.page), ("play", 0))
 
         p.meter_key(pg.K_1)
@@ -253,7 +256,7 @@ class Aurora(unittest.TestCase):
                 p.app.draw()
                 p.meter_key(pg.K_ESCAPE)
             else:
-                p.app.advance(.83)
+                p.app.advance(4.05)
             self.assertEqual((g.mode, g.page), ("play", 0))
             self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints), before)
 
