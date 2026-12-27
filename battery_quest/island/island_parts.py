@@ -356,6 +356,14 @@ def switches(s, bits, powered=True, travel=()):
         stamp(s, str(int(value)) if powered else "?", x - 1, y - 2, DARK if powered else GOLD)
 
 
+@lru_cache(maxsize=16)
+def practice_cap(value, powered, depth):
+    """Enlarge the same button face and collar used on the board."""
+    cap = pg.Surface((54, 18), pg.SRCALPHA)
+    switches(cap, (value,), powered, (depth,))
+    return pg.transform.scale_by(cap.subsurface((19, 0, 16, 18)), 7)
+
+
 def slider(s, opened, offset, pressed=False):
     """The track changes color immediately while the ridged handle slides."""
     s.fill(DARK, (9, 2, 36, 15))

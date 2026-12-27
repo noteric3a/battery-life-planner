@@ -132,6 +132,8 @@ In **Drawbridge**, choose **Open switch** above **Check circuit**. The little go
 
 **Did the short clear?** After removing a wire, look below the board. A gap between + and − means the short cleared. If a line still joins them, use **Check circuit** again to find another connection. A lamp can still be dark after a short clears. Check its path through the resistor. **Undo** and **Redo** let you compare the results.
 
+**Two button signals** appears in **Explain** after a check finds two powered button outputs sharing a wire or strip. Try the big buttons or their usual number keys. Can you get 5 V on just the left, then just the right? Even when both readings match, one button can change on its own. Keep their outputs apart. **Done** takes you back to the marked spot with your real buttons and wires untouched.
+
 **Switch paused** keeps the current repair in view. If the game marks a wire joining the red and blue rails, choose **Remove wire**. Both completed checks return if that was the only change. If the switch itself joined the rails, open it to break the connection. **Resume** shows the bridge, switch position and number of tasks checked.
 
 In the **Drawbridge** schematic, click the lever or press **1** to open the switch. Watch the bridge lamp go dark and the current stop. Press **Enter** to return to your own switch position.

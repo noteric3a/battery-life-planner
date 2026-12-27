@@ -1788,6 +1788,7 @@ class Run:
                 self.click(board.point(g.pins["B"]), .63)
                 self.click(board.point(g.pins["P2"]), 1.3, .9)
                 assert g.live.levels["P2"] == g.live.levels["P"] == 0
+                self.compare_button_outputs()
             elif i == 13:
                 self.repair_cargo()
             elif i == 15:
@@ -1977,6 +1978,39 @@ class Run:
             assert g.comparing_wave and not g.measured
             self.hover((450, 62), .5)
         self.wait(.65)
+
+    def compare_button_outputs(self):
+        """See both possible disagreements, then repair the real lead."""
+        g = self.g
+        original = g.snapshot(), g.bits.copy(), g.stage, g.hints
+        ends = g.pins["A"], g.pins["B"]
+        self.video.mark("Two keys • Why outputs stay apart")
+        for end in ends:
+            self.click(board.point(end), .82, .55)
+        self.check()
+        self.wait(1.5)
+        assert g.circuit.short and g.wire_marker == normalized_wire(*ends)
+        before = g.snapshot(), g.bits.copy(), g.past[:], g.drafts.path.read_bytes()
+        self.click(EXPLAIN.center, 3.9, .6)
+        visit = g.hint_visit
+        assert visit and visit.target in ends and not visit.paid
+        self.window_click(visit.controls[2].center, 3.7, .55)
+        pair = visit.illustration.signals
+        assert pair.pins == ("A", "B") and pair.bits == (1, 0)
+        self.window_click(pair.contacts[0].center, 2.9, .5)
+        assert pair.bits == (0, 0)
+        self.window_click(pair.controls[1].center, 3.2, .5)
+        assert pair.bits == (0, 1) and pair.seen == {(0, 1), (1, 0)}
+        self.window_click(pair.contacts[0].center, 3.1, .5)
+        assert pair.bits == (1, 1)
+        self.window_click(visit.controls[2].center, 3.7, .55)
+        assert visit.page == 2
+        self.window_click(visit.controls[2].center, 1.3, .55)
+        assert not g.hint_visit and g.circuit.short
+        assert before == (g.snapshot(), g.bits, g.past, g.drafts.path.read_bytes())
+        self.click((820, 694), 2.3, .75)
+        assert not g.circuit.short and g.short_result.title == "Conflict cleared"
+        assert original == (g.snapshot(), g.bits, g.stage, g.hints)
 
     def inspect_bridge(self):
         """Trace a single jumper across the power rows, then relight the pier."""
