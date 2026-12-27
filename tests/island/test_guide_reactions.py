@@ -5,8 +5,11 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from battery_quest.island import buoy_hint, lamp_hint, open_hint, tide_hint
-from battery_quest.island.guide_reaction import GLYPHS, Reaction
+from battery_quest.island import buoy_hint, island_dancer, island_elephant, island_hint
+from battery_quest.island import lamp_hint, open_hint, six_seven, tide_hint
+from battery_quest.island.guide_reaction import GLYPHS, Reaction, reply_pose
+from battery_quest.island.island_art import GUIDE
+from battery_quest.meter_bay import triple_t
 from tests.island import test_lamp_hint as play
 
 
@@ -109,6 +112,49 @@ class GuideReactions(unittest.TestCase):
         self.key(pg.K_ESCAPE)
         self.frame(.8)
         self.assertIsNone(self.game.hint_visit)
+        self.assertEqual(self.board_state(), self.before)
+
+    def test_each_guide_expresses_the_choice_even_without_the_thought_bubble(self):
+        def portrait(mark, age, steady):
+            image, lift = reply_pose(guide, Reaction("What changed? Try another one.", mark), age, steady)
+            # Compare the faces and gestures at the small window scale, excluding text and icons.
+            frame = pg.Surface((104, 84), pg.SRCALPHA)
+            bounds = image.get_rect().fit((0, 0, 93, 64))
+            bounds.midbottom = (52, 80 - lift // 2)
+            frame.blit(pg.transform.scale(image, bounds.size), bounds)
+            return pg.image.tobytes(frame, "RGBA")
+
+        for guide in (GUIDE, island_elephant.NAME, island_dancer.NAME, six_seven.NAME, triple_t.NAME):
+            for steady in (False, True):
+                with self.subTest(guide=guide, steady=steady):
+                    for age in (.04, .24, .9, 4):
+                        self.assertEqual(len({portrait(mark, age, steady) for mark in GLYPHS}), 3)
+                    for mark in GLYPHS:
+                        held = portrait(mark, 4, steady)
+                        self.assertEqual(held, portrait(mark, 42, steady))
+                        self.assertEqual(held == portrait(mark, .24, steady), steady)
+
+    def test_a_new_press_restarts_speech_after_an_idle_page_then_settles(self):
+        self.open_practice(False, 8, "A P1, P L, K R1, R2 -", open_hint.OpenPractice,
+                           open_hint.SOURCES[2].center)
+        self.frame(50)
+        self.key(pg.K_3)
+        self.reply(r"P2")
+        area = pg.Rect(0, 636, 190, 141)
+
+        def face(delay):
+            with patch.object(island_hint, "show_thought"):
+                self.frame(delay)
+            return pg.image.tobytes(self.game.c.screen.subsurface(area), "RGB")
+
+        gesture = face(.24)
+        rest = face(3)
+        self.assertNotEqual(gesture, rest)
+        self.assertEqual(rest, face(30))
+        self.key(pg.K_3, repeat=True)
+        self.assertEqual(rest, face(.24))
+        self.key(pg.K_3)
+        self.assertEqual(gesture, face(.24))
         self.assertEqual(self.board_state(), self.before)
 
     def test_reversed_lamp_describes_the_current_direction(self):

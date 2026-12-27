@@ -44,6 +44,36 @@ def hint_pose(t, distance, walking, right, talking):
     return _sprite(pose, 156, right), lift
 
 
+@cache
+def reply_sprite(mood, accent, voice):
+    """Use the tutorial's 40 by 60 grid for the eyes, brow and moving mouth."""
+    if mood == "warm" and accent:
+        return _sprite("jump", 156, True)
+    pose = "point" if mood == "alert" else "wave"
+    face = pg.transform.scale(tutorial_sprite(pose, left=False), (40, 60))
+    ink, shine = "#391f1d", "#ffe4a0"
+    if mood == "warm":
+        for x in (14, 22):
+            face.fill("#bf6e27", (x - 3, 10, 6, 5))
+            pg.draw.lines(face, ink, False, [(x - 3, 13), (x, 10), (x + 2, 13)], 2)
+    elif mood == "alert":
+        for x in (15, 23):
+            pg.draw.lines(face, ink, False, [(x - 3, 8), (x, 6), (x + 3, 8)])
+    else:
+        pg.draw.lines(face, ink, False, [(11, 8), (14, 6), (17, 7)], 2)
+        if accent:
+            face.fill(shine, (14, 11, 2, 2))
+    if mood != "warm" or voice:
+        face.fill("#b86020", (16, 20, 8, 5))
+        if not voice and mood == "alert":
+            face.fill(ink, (16, 21, 7, 2))
+        else:
+            pg.draw.ellipse(face, ink, (17, 20, 6, 3 + voice))
+            if voice == 2:
+                face.fill("#fc8561", (19, 23, 3, 1))
+    return pg.transform.scale(face, (104, 156))
+
+
 def celebrate(c, lift):
     """Jump to greet each earned star and wave when the results settle."""
     image = _sprite("jump" if lift > 8 else "wave", 242, True)

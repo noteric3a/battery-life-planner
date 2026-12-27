@@ -75,6 +75,40 @@ def story_sprite(pose, right, alert, speaking):
     return image if right else pg.transform.flip(image, True, False)
 
 
+@cache
+def reply_sprite(mood, accent, voice):
+    """Curl the trunk for a question, point out a warning, or brighten at a discovery."""
+    if mood == "warm" and accent:
+        # Leave the raised trunk just to the left of the thought bubble.
+        leap = poses()[LEAP]
+        frame = pg.Surface((leap.get_width() + 4, leap.get_height()), pg.SRCALPHA)
+        frame.blit(leap, (0, 0))
+        return frame
+    pose = POINT if mood == "alert" else IDLE
+    frame = poses()[pose].copy()
+    ink = "#501528"
+    if mood == "warm":
+        for x, y in ((40, 22), (49, 21)):
+            frame.fill("#d71936", (x - 3, y - 3, 7, 7))
+            pg.draw.lines(frame, ink, False, [(x - 3, y + 1), (x, y - 2), (x + 3, y + 1)], 2)
+        frame.fill("#ff906d", (36, 26, 4, 2))
+    elif mood == "alert":
+        for x in (39, 47):
+            pg.draw.lines(frame, ink, False, [(x - 3, 17), (x, 15), (x + 3, 17)], 2)
+            frame.fill("#fffce3", (x, 21, 2, 2))
+    else:
+        pg.draw.lines(frame, ink, False, [(36, 17), (39, 14), (43, 15)], 2)
+        if accent:
+            frame.fill("#fffce3", (40, 21, 2, 2))
+    # Leave the tusk to the right of the moving jaw.
+    x = 40 if pose == POINT else 42
+    if voice or mood == "curious":
+        pg.draw.ellipse(frame, ink, (x - 1, 29, 4, 3 + voice))
+        if voice == 2:
+            frame.fill("#ff9073", (x, 32, 2, 1))
+    return frame
+
+
 def entrance(c, x, t, distance, walking, right, talking, *, mood=None, voice=0):
     """Walk into the clearing and raise the trunk beside the story bubble."""
     if c.reduced_motion:

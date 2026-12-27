@@ -65,6 +65,15 @@ def expression(pose, mood, voice):
     return face
 
 
+@cache
+def reply_sprite(pose, mood, voice):
+    """Use the same 64-pixel stage for a planted foot and a leap."""
+    frame = expression(pose, mood, voice)
+    stage = pg.Surface((48, 64), pg.SRCALPHA)
+    stage.blit(frame, frame.get_rect(midtop=(24, 0)))
+    return stage
+
+
 def hint_pose(t, distance, walking, right, talking, height=155, *, mood=None, voice=0):
     """Choose a step, leap or pointing pose for a guide entrance."""
     pose, lift = IDLE, 0

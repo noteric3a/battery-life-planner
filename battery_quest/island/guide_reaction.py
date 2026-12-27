@@ -12,11 +12,41 @@ from battery_quest.island import island_elephant as elephant
 from battery_quest.island.aurora_levels import PAIR_GOALS
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_story import shark_pose, speech_frame
+from battery_quest.meter_bay import triple_t
 
 
 class Reaction(NamedTuple):
     line: str
     mark: str = "bulb"
+
+
+def reply_pose(guide, reaction, elapsed, reduced_motion):
+    """Read a choice once, then hold the expression until the student moves on."""
+    mood = {"?": "curious", "!": "alert", "bulb": "warm"}[reaction.mark]
+    # A player can wait on this page indefinitely. Time the next gesture
+    # from the accepted input, independently of the page and its read timer.
+    t = 0 if reduced_motion else min(elapsed, 2.8)
+    speaking = max(0, t - .12)
+    voice = speech_frame(reaction.line, int(speaking * 34), speaking) if t < 2.8 else 0
+    accent = .1 <= t < .5
+    lift = round(4 * sin(pi * t / .6)) if t < .6 else 0
+    if guide == elephant.NAME:
+        image = elephant.reply_sprite(mood, accent, voice)
+    elif guide == island_dancer.NAME:
+        pose = {"curious": island_dancer.IDLE, "alert": island_dancer.POINT, "warm": island_dancer.STEP}[mood]
+        if mood == "warm" and accent:
+            pose = island_dancer.LEAP
+        # Keep the cup the same size when she pulls her feet up for the leap.
+        image = island_dancer.reply_sprite(pose, mood, voice)
+    elif guide == six_seven.NAME:
+        # Keep mitten pairs reserved for the actual two-bit displays.
+        pose = six_seven.POINT if mood == "alert" else six_seven.IDLE
+        image = six_seven.sprite(pose, 155, blink=mood == "warm", mood=mood, voice=voice)
+    elif guide == triple_t.NAME:
+        image = triple_t.reply_sprite(mood, accent, voice)
+    else:
+        image = shark_pose(t, 0, False, True, False, reaction=reaction.mark, mood=mood, voice=voice)
+    return image, lift
 
 
 GLYPHS = {
@@ -45,12 +75,14 @@ def thought(mark):
 
 def show_thought(c, reaction, wide, age, *, bench=False):
     """Keep the reply beside the guide, clear of the circuit drawing and controls."""
-    x, y = (185, 650) if wide else (231, 619)
+    # The wide layout has just enough room for a vertical trail next to
+    # an outstretched trunk. On the bench the trail angles toward the hand.
+    x, y, trail = (190, 650, (-1, -5)) if wide else (237, 619, (-8, -17))
     if bench:
-        x, y = 163, 640
+        x, y, trail = 181, 640, (-21, -30)
     if not c.reduced_motion and age < .36:
-        y += round(6 * (1 - abs(age / .18 - 1)))
-    for dx, dy, r in ((-25, 25, 5), (-36, 32, 3)):
+        y -= round(5 * (1 - abs(age / .18 - 1)))
+    for dx, dy, r in ((trail[0], 31, 4), (trail[1], 42, 2)):
         pg.draw.circle(c.screen, DEEP, (x + dx, y + dy), r + 2)
         pg.draw.circle(c.screen, "#bedfea", (x + dx, y + dy), r)
     image = thought(reaction.mark)
