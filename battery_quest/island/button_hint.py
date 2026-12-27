@@ -6,7 +6,7 @@ from battery_quest.common.console import GOLD, MINT, TILE, WHITE
 from battery_quest.island.gate_display import TRACE, moving_bit
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_parts import switches
+from battery_quest.island.island_parts import practice_cap
 from battery_quest.island.practice_choice import choose, draw_choice
 
 CONTROLS = (pg.Rect(165, 365, 250, 53), pg.Rect(515, 365, 250, 53))
@@ -132,9 +132,7 @@ class ButtonPractice:
         depth = 2 * int(self.pressed)
         if self.moved == 1 and elapsed is not None and elapsed < .14:
             depth = round(2 - depth + (2 * depth - 2) * elapsed / .14)
-        cap = pg.Surface((54, 18), pg.SRCALPHA)
-        switches(cap, (self.pressed,), self.powered, (depth,))
-        face = pg.transform.scale_by(cap.subsurface((19, 0, 16, 18)), 7)
+        face = practice_cap(self.pressed, self.powered, depth)
         c.screen.blit(face, (584, 207))
         center(c, "Down" if self.pressed else "Up", (640, 346), 24, WHITE)
 

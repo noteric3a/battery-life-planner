@@ -1,10 +1,10 @@
-"""A power-off cutaway of long power rows or five-hole strips."""
+"""Compare two isolated button signals or inspect the metal under the board."""
 
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.wiring import hole, strip
-from battery_quest.island import rail_practice
+from battery_quest.island import button_pair, rail_practice
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.practice_choice import choose, draw_choice
@@ -48,6 +48,7 @@ class ShortPractice(StripGuide):
     def __init__(self, game, target, wire):
         super().__init__(game, target)
         self.closeup = direct_wire(game, wire, target)
+        self.signals = button_pair.comparison(game)
         if self.closeup:
             self.fixed, self.ends, self.contacts = rail_practice.FIXED, rail_practice.ENDS, rail_practice.CONTACTS
             task = "Which two spots are on a different strip from the star? Tap 1, 2 or 3."
@@ -73,6 +74,11 @@ class ShortPractice(StripGuide):
             clue = "This long row shares one metal strip. Follow its wires. Where do the two paths meet?"
         else:
             clue = "Back at the marker, which wires share this strip? Follow them to see where they lead."
+        if self.signals:
+            intro, task = self.signals.intro, self.signals.task
+            self.contacts = self.signals.contacts
+            if circuit.fault_wire:
+                clue = f"Trace the wires from {a} and {b}. Where do their paths meet?"
         self.lines = intro, task, clue
         self.choice = 0
         self.found = set()
@@ -84,6 +90,8 @@ class ShortPractice(StripGuide):
         return strip(self.ends[self.choice]) == strip(self.fixed)
 
     def event(self, c, page, event):
+        if self.signals:
+            return page == 1 and self.signals.event(c, event)
         if page != 1 or (index := choose(event, CONTROLS, self.contacts)) is None:
             return False
         self.origin = self.tip(c)
@@ -95,6 +103,8 @@ class ShortPractice(StripGuide):
         return True
 
     def reply(self):
+        if self.signals:
+            return self.signals.reply()
         if self.closeup:
             return rail_practice.reply(self.choice, self.found)
         if self.joined:
@@ -124,6 +134,9 @@ class ShortPractice(StripGuide):
         if page != 1:
             self.changed = None
             return False
+        if self.signals:
+            self.signals.draw(c)
+            return True
         c.box((105, 74, 1070, 487), DEEP, MINT)
         c.box((113, 82, 1054, 471), SEA, EDGE)
         c.text("Under the power rows" if self.closeup else "Under the breadboard", 147, 106, 22, SUN, True)
