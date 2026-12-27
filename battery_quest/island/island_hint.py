@@ -14,6 +14,8 @@ from battery_quest.island import island_elephant as elephant
 from battery_quest.island.guide_reaction import reply_pose, show_thought
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, point_out, wrap
 from battery_quest.island.island_story import shark_pose, speech_frame
+from battery_quest.island.strip_guide import StripGuide
+from battery_quest.island.strip_zoom import StripZoom
 from battery_quest.meter_bay import triple_t
 
 ENTER, LEAVE = 0.68, 0.56
@@ -31,6 +33,8 @@ WIDE_TEXT = pg.Rect(147, 695, 778, 77)
 WIDE_KEYS = (pg.Rect(1118, 6, 152, 52), pg.Rect(938, 702, 108, 63), pg.Rect(1057, 702, 190, 63))
 EXPLAIN_BOX = pg.Rect(19, 638, 1242, 134)
 EXPLAIN_KEYS = (pg.Rect(905, 647, 164, 51), pg.Rect(1081, 647, 164, 51), pg.Rect(905, 706, 340, 56))
+STRIP_ZOOM = pg.Rect(905, 706, 164, 56)
+STRIP_DONE = pg.Rect(1081, 706, 164, 56)
 HELP_KEYS = (pg.Rect(977, 647, 152, 52), pg.Rect(1139, 647, 108, 52), pg.Rect(977, 709, 270, 55))
 LEAVE_HELP = pg.Rect(977, 709, 70, 55)
 TURN_HELP = pg.Rect(1057, 709, 190, 55)
@@ -55,6 +59,7 @@ class HintVisit:
         self.shade.fill("#041525")
         self.lines = lines
         self.illustration = None
+        self.zoom_view = None
         self.reading_note = None
         self.illustrated_page = None
         self.target = target
@@ -99,12 +104,31 @@ class HintVisit:
         return pg.Rect(x, 682, self.controls[0].left - (inset - 4) - x, 85)
 
     @property
+    def can_zoom(self):
+        """A packed board can have a real strip with no space for its inset."""
+        return (self.target is not None and not self.paid and self.focus is not None
+                and self.page == len(self.lines) - 1 and isinstance(self.illustration, StripGuide)
+                and self.illustration.detail is not None)
+
+    @property
+    def zoomed(self):
+        return self.zoom_view is not None
+
+    def toggle_zoom(self):
+        if self.can_zoom and self.illustrated_page == self.page:
+            self.c.targets.clear()
+            self.painted_page = self.illustrated_page = None
+            self.zoom_view = None if self.zoomed else StripZoom(self)
+
+    @property
     def controls(self):
         if self.board_help:
             if len(self.lines) > 1:
                 return HELP_KEYS[0], HELP_KEYS[1], TURN_HELP
             return HELP_KEYS
         if self.target is not None:
+            if self.can_zoom:
+                return EXPLAIN_KEYS[0], EXPLAIN_KEYS[1], STRIP_DONE
             return EXPLAIN_KEYS
         return WIDE_KEYS if self.wide else HELP_KEYS
 
@@ -178,6 +202,7 @@ class HintVisit:
     def step(self, offset=1):
         """Show another page of the same hint without charging another star."""
         self.c.targets.clear()
+        self.zoom_view = None
         self.painted_page = None
         self.illustrated_page = None
         if self.page + offset >= len(self.lines):
@@ -200,6 +225,7 @@ class HintVisit:
     def leave(self):
         """Retire the dialogue controls before the guide turns toward the exit."""
         self.c.targets.clear()
+        self.zoom_view = None
         self.leaving = LEAVE * (1 - self.age / ENTER) if self.entering else 0
 
     def pause(self):
@@ -289,6 +315,9 @@ class HintVisit:
             pause, back, forward = self.controls
             if event.key == pg.K_ESCAPE:
                 self.leave()
+            elif event.key == pg.K_z and self.can_zoom and self.illustrated_page == self.page:
+                self.c.press(STRIP_ZOOM.center)
+                self.toggle_zoom()
             elif self.manual:
                 if event.key == pg.K_LEFT and self.page:
                     self.c.press(back.center)
@@ -375,7 +404,11 @@ class HintVisit:
             # Read-only marks stay with the recorded bench. Pause holds the ruler too.
             self.reading_note.draw(c, self.page, self.wide, self.read)
         practice_page = False
-        if not walking and self.illustration:
+        if not walking and self.zoomed:
+            self.zoom_view.draw(c, self.age)
+            self.illustrated_page = self.page
+            practice_page = True
+        elif not walking and self.illustration:
             practice_page = self.illustration.draw(c, self.page, 0 if c.reduced_motion else self.read)
             self.illustrated_page = self.page
             c.targets.clear()  # Only the dialogue controls belong to the player.
@@ -544,6 +577,8 @@ class HintVisit:
         turn = self.read_next if self.manual else self.turn
         if self.page:
             guide_buttons.draw(c, back, "Back", lambda: turn(-1))
+        if self.can_zoom:
+            guide_buttons.draw(c, STRIP_ZOOM, "Board" if self.zoomed else "Zoom", self.toggle_zoom)
         guide_buttons.draw(c, forward, "Done" if last else "Next", turn)
 
     def timer(self, bar):

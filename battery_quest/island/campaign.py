@@ -1573,8 +1573,8 @@ class Campaign(BoardEditor):
         if self.mode == "play" and self.alert and self.indication and self.checked_hole:
             return self._logic_check
 
-    def tidy_hint_board(self):
-        """Take one clean picture without changing the live editor or its input guards."""
+    def hint_board(self, *, crop=None):
+        """Capture the clean board at the current zoom or a region of the original wiring."""
         preview = copy(self)
         preview.c = copy(self.c)
         preview.c.targets = []
@@ -1584,6 +1584,8 @@ class Campaign(BoardEditor):
         preview.pointer = (-1, -1)
         preview.input_notice = None
         board.draw_board(preview, (), inventory_hover=False)
+        if crop is not None:
+            return preview.c.screen.subsurface(crop).copy()
         preview.view.draw(preview.c.screen)
         return preview.c.screen.subsurface(board.BOARD)
 
@@ -1593,7 +1595,7 @@ class Campaign(BoardEditor):
         self.hint_visit = HintVisit(self.c, self.guide, title, lines, target=target, paid=paid,
                                     board_help=self.mode == "play" and target is None)
         if self.mode == "play" and (self.tidy_visible or self.tidy_pending_paint):
-            self.hint_visit.clean_board = self.tidy_hint_board()
+            self.hint_visit.clean_board = self.hint_board()
         if self.hint_visit.board_help:
             if self.circuit.short or self.circuit.bare_leds or self.open_tips or self.red_open:
                 self.hint_visit.mood = "alert"

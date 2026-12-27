@@ -17,6 +17,12 @@ class StripGuide:
         self.neighbors = []
         self.rings = []
         self.detail = None
+        # Save the original board pixels before the camera cuts off a socket
+        # at the edge of a zoomed view. Only this small region is retained.
+        self.crop = pg.Rect(0, 0, 189, 148)
+        self.crop.center = board.point(target)
+        self.crop.clamp_ip(board.BOARD)
+        self.photo = game.hint_board(crop=self.crop)
         for _, _, col, row in board.CONTACTS:
             h = hole(game.page, col, row)
             if h != target and strip(h) == group and game.view.crop.collidepoint(board.point(h)):

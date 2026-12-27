@@ -5,7 +5,7 @@ from unittest.mock import patch
 from battery_quest.common.wiring import LOWER_PLUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire
 from battery_quest.island import probe_hint as hint, rail_closeup
 from battery_quest.island.island_gauges import measurement
-from battery_quest.island.island_hint import EXPLAIN
+from battery_quest.island.island_hint import EXPLAIN, STRIP_ZOOM
 from battery_quest.island.island_troubleshooting import explain_label, review_target
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg
 
@@ -89,6 +89,44 @@ class ProbeGuideChecks(BoardWindowFixture):
         self.use(EXPLAIN.center)
         self.assertEqual((g.hint_visit.target, g.hint_visit.paid), (target, False))
         self.assertEqual((g.tips, g.red_open, g.hints), ([target], True, 0))
+
+    def test_closeup_includes_the_entire_socket_at_the_camera_edge(self):
+        self.begin(22)
+        g = self.g
+        g.wires = dict.fromkeys(build(g.pins, BUILDS[22]), "Auto")
+        g.update()
+        self.frame()
+        self.key(pg.K_m)
+        loose = hole(0, 29, 8)
+        for tip in (g.pins["M"], loose):
+            self.use(board.point(tip))
+        x, y = board.point(loose)
+        g.view.change(4)
+        g.view.crop.bottomright = x + 4, y + 4
+        self.frame()
+        before = self.state()
+        # Include the black probe's outline, most of which is beyond the crop.
+        area = pg.Rect(x - 14, y - 14, 29, 29)
+        self.assertFalse(g.view.crop.contains(area))
+        expected = pg.transform.scale_by(g.hint_board(crop=area), 3)
+        self.key(pg.K_h, .85)
+        visit = g.hint_visit
+        self.assertEqual(visit.target, loose)
+        self.key(pg.K_RETURN)
+        self.player.meter_key(pg.K_RETURN)
+        self.player.meter_key(pg.K_z)
+        self.frame(.025)
+        self.assertFalse(visit.zoomed)
+        self.assertFalse(visit.settled)
+        # The Zoom button works as soon as it appears, even as the words slide in.
+        self.click(STRIP_ZOOM.center)
+        zoom = visit.zoom_view
+        self.assertTrue(visit.zoomed)
+        actual = zoom.photo.subsurface(expected.get_rect(center=zoom.focus))
+        self.assertEqual(pg.image.tobytes(actual, "RGB"), pg.image.tobytes(expected, "RGB"))
+        self.click(visit.controls[2].center, .8)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual(self.state(), before)
 
     def test_two_open_tips_prefer_visible_black_over_hidden_red(self):
         self.begin(5)
@@ -179,7 +217,18 @@ class ProbeGuideChecks(BoardWindowFixture):
             self.assertIn("Move black", visit.current_line)
             self.assertIn("F30 to J30", visit.current_line)
             self.assertEqual((demo.detail.target, demo.detail.open_probe), (loose, hint.PROBES[1]))
+            # The example can read zero. The magnified board still has an OPEN black tip.
+            self.click(STRIP_ZOOM.center)
+            self.assertTrue(visit.zoomed)
+            with patch.object(rail_closeup, "center", wraps=rail_closeup.center) as paint:
+                self.frame(.6)
+            labels = [call.args[1] for call in paint.call_args_list]
+            self.assertIn("Black −", labels)
+            self.assertIn("OPEN", labels)
+            self.assertNotIn("0.00 V", labels)
+            self.assertEqual(self.state(), before)
             self.key(pg.K_LEFT)
+            self.assertFalse(visit.zoomed)
             self.assertEqual(visit.page, 1)
             self.key(pg.K_ESCAPE, .8)
             self.assertEqual(self.state(), before)

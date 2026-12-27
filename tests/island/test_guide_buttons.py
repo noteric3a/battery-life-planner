@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from battery_quest.common.wiring import TOP_PLUS, hole
 from battery_quest.island import guide_buttons
-from battery_quest.island.island_hint import EXPLAIN_KEYS, HELP_KEYS, LEAVE_HELP, TURN_HELP
+from battery_quest.island.island_hint import EXPLAIN_KEYS, HELP_KEYS, LEAVE_HELP, STRIP_DONE, STRIP_ZOOM, TURN_HELP
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 
 
@@ -24,7 +24,7 @@ class GuideButtons(BoardWindowFixture):
         for close, back, forward in (EXPLAIN_KEYS, HELP_KEYS, (*HELP_KEYS[:2], TURN_HELP)):
             keys = ((back, "Back"), (forward, "Next"), (forward, "Done"))
             if close == EXPLAIN_KEYS[0]:
-                keys += ((close, "Close"),)
+                keys += ((close, "Close"), (STRIP_ZOOM, "Zoom"), (STRIP_ZOOM, "Board"), (STRIP_DONE, "Done"))
             else:
                 keys += ((close, "Pause"), (close, "Resume"), (LEAVE_HELP, "Close"))
             for rect, label in keys:
