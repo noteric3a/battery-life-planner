@@ -5,6 +5,7 @@ from unittest.mock import patch
 from battery_quest.common.wiring import LOWER_MINUS, hole, normalized_wire
 from battery_quest.island import nano_hint
 from battery_quest.island.campaign import board_text
+from battery_quest.island.island_parts import nano_face, nano_pad
 from battery_quest.island.island_troubleshooting import checked_contact
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg
 
@@ -58,6 +59,38 @@ class NanoHintPlay(BoardWindowFixture):
         self.key(pg.K_ESCAPE, delay=.84)
         self.assertIsNone(self.g.hint_visit)
         self.assertEqual(self.state(), before)
+
+    def test_detail_uses_the_real_holes_and_letters_without_joining_adjacent_targets(self):
+        for n, pin, remove, names in ((15, "G", "- G, ", ("V", "G")),
+                                      (15, "I", "A I, ", ("E", "I")),
+                                      (16, "J", "B J, ", ("E", "J", "I"))):
+            with self.subTest(pin=pin):
+                self.install(n, BUILDS[n].replace(remove, ""), spare=True, steady=True)
+                visit, practice, before = self.explain(pin, names, "Wire A to I")
+                self.key(pg.K_RETURN)
+                header = practice.header
+                original = nano_face(not practice.power)
+                self.assertTrue(original.get_rect().contains(header.crop))
+                if len(names) == 2:
+                    first, last = header.contacts
+                    self.click(((first.centerx + last.centerx) // 2, first.centery))
+                    self.assertIsNone(practice.choice)
+                for i, alias in enumerate(names):
+                    pad = header.contacts[i]
+                    self.assertGreaterEqual(min(pad.size) // 2, 44)
+                    self.assertGreaterEqual(header.controls[i].h // 2, 36)
+                    self.assertEqual(header.targets[i].collidelistall(header.targets), [i])
+                    self.assertTrue(header.view.contains(header.targets[i]))
+                    self.click(header.tags[i].center)
+                    self.assertEqual(practice.choice, i)
+                    self.assertEqual(visit.reaction.mark, "bulb" if alias == pin else "?")
+                    # A leader line or highlight must leave the actual hole visible.
+                    x, y = nano_pad(original.get_rect(), alias)
+                    source = original.subsurface((x - 3, y - 3, 7, 7))
+                    expected = pg.transform.scale_by(source, 6)
+                    seen = self.g.c.screen.subsurface(expected.get_rect(center=pad.center))
+                    self.assertEqual(pg.image.tobytes(seen, "RGB"), pg.image.tobytes(expected, "RGB"))
+                self.finish(before)
 
     def test_missing_each_power_pin_keeps_the_other_rail_and_runs_an_isolated_comparison(self):
         for pin, remove, steady in (("G", "- G, ", False), ("V", "+ V, ", True)):

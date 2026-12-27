@@ -270,9 +270,14 @@ def chip_face(label, active, size, *, amp=None, phase=None):
 
 
 @cache
-def nano_image(size, powered):
+def nano_face(powered):
     """Render the same Nano board used by the hardware workbench, with USB at the left."""
-    return pg.transform.scale(pg.transform.rotate(board_art(NANO, powered), 90), size)
+    return pg.transform.rotate(board_art(NANO, powered), 90)
+
+
+@cache
+def nano_image(size, powered):
+    return pg.transform.scale(nano_face(powered), size)
 
 
 def nano_pad(rect, alias):
