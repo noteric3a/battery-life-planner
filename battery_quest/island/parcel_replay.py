@@ -55,10 +55,15 @@ class ParcelReplay:
         self.tag = None if source is None else self.step - source
         self.select(self.step)
 
-    def follow_painted(self, step, source):
-        """A click on an old crate must never tag a different arrival on the next screen."""
-        if self.step == step:
-            self.follow(source)
+    def on_this_tick(self, action, value):
+        """Crates and relative controls belong to the Tick the player actually saw."""
+        painted = self.step
+
+        def press():
+            if self.step == painted:
+                action(value)
+
+        return press
 
     def reveal(self):
         self.revealed = True
@@ -120,8 +125,8 @@ class ParcelReplay:
                 c.box((x + 2, 692 + lift, 7, 3), WHITE)
         deck_guide.speech(c, f"Tick {self.first + self.step}   ·   Replay", message, age,
                           self.revealed, self.reveal, size=26)
-        prev = partial(self.select, self.step - 1) if self.step else None
-        following = partial(self.select, self.step + 1) if self.step + 1 < len(self.history) else None
+        prev = self.on_this_tick(self.select, self.step - 1) if self.step else None
+        following = self.on_this_tick(self.select, self.step + 1) if self.step + 1 < len(self.history) else None
         control(c, PREV, "Earlier", prev, "Left")
         control(c, NEXT, "Later", following, "Right", MINT if following else TILE)
 
@@ -144,12 +149,12 @@ class ParcelReplay:
         center(c, f"{edge.after:03b}", (142, 518), 26, SUN, True)
         center(c, "One Tick", (161, 341), 23, MINT)
         clock_wave(c.screen, (99, 369, 124, 34), motion)
-        control(c, AGAIN, "Again", partial(self.select, self.step), "Enter", size=25)
+        control(c, AGAIN, "Again", self.on_this_tick(self.select, self.step), "Enter", size=25)
         focus = self.source
         progress = .5 if motion is None else min(1, max(0, motion / 1.1))
         for i, (start, end) in enumerate(zip(BEFORE, AFTER, strict=True)):
             picked = focus == i
-            follow = partial(self.follow_painted, self.step, i)
+            follow = self.on_this_tick(self.follow, i)
             dock(c, start, SLOTS[i], before[i], picked, follow)
             dock(c, end, SLOTS[i+1], after[i], picked, follow)
             track(c, start.midbottom, end.midtop, before[i], progress, picked, focus in range(4))

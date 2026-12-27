@@ -104,6 +104,26 @@ class ParcelJourney(unittest.TestCase):
         self.key(pg.K_t)
         self.assertEqual((b.saved, b.ticks), (3, 9))
 
+    def test_relative_buttons_stay_with_their_painted_tick_after_a_tab_jump(self):
+        for _ in range(5):
+            self.key(pg.K_t)
+        self.frame()
+        self.key(pg.K_v)
+        self.frame(.5)
+        p = self.yard.replay
+        self.assertEqual((p.first, p.step), (2, 3))
+        for step, stale in ((0, replay.PREV), (3, replay.NEXT), (1, replay.AGAIN)):
+            self.click(replay.TABS[step].center)
+            self.key(pg.K_SPACE)
+            self.click(stale.center)
+            self.assertEqual((p.step, p.revealed), (step, True))
+            self.frame(.25)
+        self.click(replay.NEXT.center)
+        self.assertEqual((p.step, p.revealed), (2, False))
+        self.key(pg.K_LEFT)
+        self.key(pg.K_LEFT)
+        self.assertEqual(p.step, 0)
+
     def test_every_rendered_snapshot_uses_the_recorded_bits_and_exit(self):
         b = self.board
         for old in range(8):
