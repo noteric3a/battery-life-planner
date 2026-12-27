@@ -86,6 +86,68 @@ class NanoMap(BoardWindowFixture):
         self.assertEqual(demo.readings(g)["J"], 1)
         self.assertEqual(self.state(), before)
 
+    def test_only_the_visible_pads_and_cards_toggle_the_copy_and_credit_survives_review(self):
+        g = self.circuit(16)
+        before = self.state()
+        demo = self.enter()
+        self.click(lab.TRY.center)
+        for pin, pad in demo.pads.items():
+            self.assertEqual(pad.center, lab.nano_pad(lab.NANO, pin))
+            self.assertEqual(pad.collidelistall(list(demo.pads.values())), [demo.pins.index(pin)])
+            self.assertTrue(g.c.screen.get_at(pad.topleft) in (pg.Color(lab.EDGE), pg.Color(lab.WHITE)))
+            self.assertGreaterEqual(lab.CARDS[pin].height, 88)
+        for pin in "EJI":
+            pad = demo.pads[pin]
+            self.click((pad.centerx, pad.bottom + 2))
+            self.click((pad.right, pad.centery))
+        self.assertEqual((demo.setting, demo.seen), (0, {0}))
+        self.click(demo.pads["I"].center)
+        self.assertEqual(demo.readings(g)["E"], 1)
+        self.click(lab.CARDS["G"].center)
+        self.assertTrue(demo.finished and demo.celebrating)
+        self.click(lab.NEXT.center)
+        self.assertFalse(demo.celebrating)
+        self.assertTrue(demo.finished)
+        self.assertIn("paused", demo.line(g, demo.readings(g)))
+        self.click(lab.BOARD.center)
+        self.assertEqual(demo.readings(g)["G"], 0)
+        self.click(lab.TRY.center)
+        self.assertTrue(demo.finished)
+        self.assertIsNone(demo.readings(g)["G"])
+        self.click(lab.BACK.center)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.state(), before)
+
+    def test_fixed_block_input_has_no_button_and_stays_on_its_rail(self):
+        for rail, voltage, bit in (("+", "5 V", 1), ("-", "0 V", 0)):
+            g = self.circuit(16, omit="J")
+            g.wires[g.pins["J"], g.pins[rail]] = "Auto"
+            g.update()
+            for signal in (0, 1):
+                demo = self.enter()
+                self.key(pg.K_2)
+                values = demo.readings(g)
+                self.assertEqual((values["I"], values["J"], values["E"]), (signal, bit, signal if not bit else 0))
+                self.assertIn(f"{voltage} feeds D3", demo.line(g, values))
+                self.key(pg.K_ESCAPE)
+                self.key(pg.K_ESCAPE)
+                self.key(pg.K_1)
+
+    def test_unrelated_output_conflict_pauses_readings_without_accusing_either_power_pin(self):
+        g = self.circuit(16)
+        g.wires[g.pins["A"], g.pins["B"]] = "Auto"
+        g.update()
+        demo = self.enter()
+        self.assertEqual(demo.conflict, ("A", "B"))
+        self.assertFalse(demo.faults)
+        self.assertEqual(set(demo.readings(g).values()), {None})
+        self.assertIn("A and B", demo.line(g, demo.readings(g)))
+        self.key(pg.K_p)
+        self.assertIsNone(demo.conflict)
+        self.assertEqual(demo.readings(g)["E"], 0)
+        self.key(pg.K_b)
+        self.assertEqual(demo.conflict, ("A", "B"))
+
     def test_each_practice_program_matches_the_loaded_program_and_has_reachable_goals(self):
         g = self.circuit(38)
         for program in MCU_PROGRAMS:
@@ -116,6 +178,7 @@ class NanoMap(BoardWindowFixture):
             values = demo.readings(g)
             self.assertIsNone(values["E"])
             self.assertIsNone(values["G"])
+            self.assertEqual(demo.faults, {"G": "Wrong feed"} if source == "+" else {})
             self.assertIn({"+": "wrong", "spare": "return", "short": "conflict"}[source], demo.line(g, values))
             self.key(pg.K_ESCAPE)
             self.key(pg.K_ESCAPE)

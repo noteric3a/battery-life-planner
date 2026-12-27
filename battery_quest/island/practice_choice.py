@@ -42,19 +42,20 @@ def emblem(name):
     return pg.transform.scale_by(icon(name), 1.5)
 
 
-def draw_choice(c, rect, key, label, fill=TILE, *, contact=None, picture=None):
+def draw_choice(c, rect, key, label, fill=TILE, *, contact=None, picture=None, action=None):
     """Light the same key from either hit area. Hover never changes the selected signal."""
     hot = rect.collidepoint(c.pointer) or (contact is not None and contact.collidepoint(c.pointer))
-    c.game_button(rect, "", None, fill, hot=hot)
+    c.game_button(rect, "", action, fill, hot=hot)
     pressed = not c.reduced_motion and c.press_point and rect.collidepoint(c.press_point)
     y = rect.centery - 2 + board_buttons.face_depth(c.press_age if pressed else None)
     ink = WHITE if fill == TILE else board_buttons.NAVY
     area = rect.inflate(-20, 0)
     if label:
         cap = keycap(str(key))
-        c.screen.blit(cap, cap.get_rect(center=(area.left + 15, y)))
-        area.left += 40
-        area.width -= 40
+        width = max(30, cap.get_width())
+        c.screen.blit(cap, cap.get_rect(center=(area.left + width // 2, y)))
+        area.left += width + 10
+        area.width -= width + 10
     badge = emblem(picture) if picture else None
     extra = badge.get_width() + 10 if badge else 0
     word = caption(label or str(key), ink, area.width - extra)
