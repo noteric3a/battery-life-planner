@@ -153,15 +153,17 @@ class Counter:
     def draw(self, c, age, bind=lambda action: action):
         if c.reduced_motion:
             age = None
+        origin = self.last_tick[0] if self.action == "tick" else None
         actions = {tuple(rect): bind(action) for rect, _, action in self.controls()}
         c.box((75, 166, 1130, 412), "#0e464b", MINT)
         c.box((79, 170, 1122, 404), "#0e464b", "#26706d")
-        self.draw_table(c, age, actions)
+        self.draw_table(c, age, actions, origin)
         ferry_harbor.draw(c, self, age, tuple(dict.fromkeys(self.route)))
-        self.draw_trip(c, age)
+        self.draw_trip(c)
+        self.draw_clock(c, age, origin)
         _button(c, TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
 
-    def draw_table(self, c, age, actions):
+    def draw_table(self, c, age, actions, origin):
         c.box((90, 180, 515, 386), DEEP, EDGE)
         c.box((98, 186, 499, 36), SEA)
         for x, label, ink in ((154, "From", WHITE), (330, "Draft", SUN), (538, "On chip", MINT)):
@@ -183,17 +185,31 @@ class Counter:
                 c.box((451, y + dy, 24, 4), FOAM if same else SUN)
             if not same:
                 pg.draw.line(c.screen, SUN, (454, y + 12), (472, y - 13), 4)
-            c.box((485, y - 22, 105, 45), DEEP, MINT if here else EDGE)
-            center(c, word(self.active[row]), (538, y + 1), 27, MINT if here else FOAM, True)
-            if self.action == "load" and row in self.changed_rows and age is not None and age < .42:
-                x = 409 + round(162 * age / .42)
-                c.box((x, y + 24, 14, 3), MINT)
+            read = row == origin
+            wrote = self.action == "load" and row in self.changed_rows
+            flash = age is not None and 0 <= age < .36
+            fill = DEEP
+            if flash and read:
+                fill = "#594527"
+            elif flash and wrote:
+                fill = "#22645d"
+            c.box((485, y - 22, 105, 45), fill, MINT if here else EDGE)
+            center(c, word(self.active[row]), (538, y - 2), 27, SUN if read else MINT if here else FOAM, True)
+            if read or wrote:
+                # Bracket the pair as one word. The mint row arrow still marks where the ferry is now.
+                color = SUN if read else MINT
+                pg.draw.lines(c.screen, color, False,
+                              [(510, y + 13), (510, y + 17), (565, y + 17), (565, y + 13)], 3)
+            if wrote and flash:
+                # A write moves into each changed cell together on Load.
+                x = 437 + round(46 * age / .36)
+                pg.draw.polygon(c.screen, MINT, [(x, y + 19), (x, y + 27), (x + 9, y + 23)])
         if self.dirty:
             _button(c, LOAD, "Load draft onto chip  [L]", actions[tuple(LOAD)], GOLD, INK)
         else:
             _button(c, LOAD, "Draft loaded  [L]", actions[tuple(LOAD)], TILE, WHITE)
 
-    def draw_trip(self, c, age):
+    def draw_trip(self, c):
         for index, rect in enumerate(TRIP):
             x = rect.centerx
             present = index < len(self.route)
@@ -213,11 +229,19 @@ class Counter:
                 c.box((x - 12, 463, 24, 4), EDGE)
             if index < 4:
                 pg.draw.polygon(c.screen, FOAM, [(x + 54, 443), (x + 54, 457), (x + 63, 450)])
+
+    def draw_clock(self, c, age, origin):
         c.box((620, 498, 333, 59), DEEP, EDGE)
-        for x, label, value, color in ((689, "Here", self.q, WHITE), (880, "Next", self.sampled, MINT)):
-            center(c, label, (x - 31, 527), 21, color)
-            center(c, word(value), (x + 31, 528), 25, color, True)
-        clock_wave(c.screen, (759, 516, 51, 20), age if self.action == "tick" else None)
+        for x, label, value, color in ((668, "From", origin, SUN), (786, "Here", self.q, WHITE),
+                                       (905, "Next", self.sampled, MINT)):
+            c.box((x - 39, 503, 78, 49), SEA if value is not None else DEEP, color if value is not None else EDGE)
+            center(c, label, (x, 514), 19, color if value is not None else FOAM)
+            if value is None:
+                c.box((x - 10, 536, 20, 3), EDGE)
+            else:
+                center(c, word(value), (x, 536), 25, color, True)
+        clock_wave(c.screen, (712, 518, 32, 15), age if origin is not None else None)
+        pg.draw.polygon(c.screen, MINT, [(840, 521), (840, 533), (851, 527)])
 
 
 def _face(c, rect, action, fill):
