@@ -1355,7 +1355,8 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             fixture_faces[i] = art, image
         elif not m.fixture and g.is_lit(m.pins[0]):
             x, y = body(g, i).center
-            draw_led_flame(screen, (x, y - 4), m.profile.art, None if c.reduced_motion else g.now)
+            instant = g.flow_elapsed if g.mode == "flow" else g.now
+            draw_led_flame(screen, (x, y - 4), m.profile.art, None if c.reduced_motion else instant)
     if g.mode == "flow":
         draw_strip_flow(g, point)
     if g.mode == "play":

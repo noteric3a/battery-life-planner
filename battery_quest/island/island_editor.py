@@ -9,6 +9,7 @@ from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE, font, palette
 from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
+from battery_quest.island import replay_controls
 from battery_quest.island import board_pages, contact_bar, short_result, wire_controls, wire_tidy
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_focus import HOVER_DELAY, GateFocus, contact_part, has_diagram
@@ -340,6 +341,7 @@ class BoardEditor:
         self.signal_at = 0
         self.drew_meter = False
         self.switch_press = None
+        self.paused_elapsed = None
 
     def controls(self):
         """Start a fresh practice loop without taking ownership of the editor tools."""
@@ -352,6 +354,8 @@ class BoardEditor:
 
     def accept_event(self, event):
         """Ignore clicks through a closing dialog and abandon interrupted drags."""
+        if event.type == pg.KEYDOWN and replay_controls.key(self, event):
+            return False
         if (self.mode == "play" and event.type == pg.MOUSEBUTTONDOWN
                 and (self.tidy_pending_paint or getattr(event, "before_tidy_flip", False))
                 and (event.button == 3 or event.button == 1 and not self.view.space)
@@ -1234,10 +1238,11 @@ class BoardEditor:
             self.resolve_check()
             return
         self.mode = "flow"
+        self.paused_elapsed = None
+        self.drawn_pause = None
         self.origin_page = self.page
         self.flow_started = self.time
         self.flow_duration = min(6.0, max(2.4, 0.9 * self.flow.stages))
-        self.flow_hold = .8
         self.flow_summary = ""
         if self.c.reduced_motion:
             # The static trace can show the whole lit result when it fits on one board.
@@ -1246,32 +1251,67 @@ class BoardEditor:
             if len(pages) == 1:
                 self.page, = pages
             elif pages:
-                self.flow_hold = 2.4
                 self.flow_summary = lit_lamp_summary(self.level, lit_pages)
         else:
             self.page = follow_page(self.flow, self.flow_phase, self.page)
+
+    @property
+    def flow_paused(self):
+        return self.paused_elapsed is not None
+
+    @property
+    def flow_elapsed(self):
+        """Keep the replay clock independent of the live circuit and menu clocks."""
+        return self.paused_elapsed if self.flow_paused else self.time - self.flow_started
+
+    def toggle_flow(self):
+        """Only act on the Pause or Resume control the player has actually seen."""
+        if self.mode != "flow" or self.drawn_pause != self.flow_paused:
+            return
+        if self.flow_paused:
+            self.flow_started = self.time - self.paused_elapsed
+            self.paused_elapsed = None
+        else:
+            self.paused_elapsed = self.flow_elapsed
+
+    def step_flow(self, direction):
+        """Move the playhead only. Never remeasure a probe or run a new trial."""
+        if self.mode != "flow" or self.c.reduced_motion:
+            return
+        phase = min(self.flow_phase, self.flow.stages)
+        if (direction < 0 and phase <= 0) or (direction > 0 and phase >= self.flow.stages):
+            return
+        stops = tuple(self.flow.stops())
+        if direction < 0:
+            phase = next((p for p in reversed(stops) if p < phase - 1e-6), 0)
+        else:
+            phase = next((p for p in stops if p > phase + 1e-6), self.flow.stages)
+        self.paused_elapsed = phase / self.flow.stages * self.flow_duration
+        self.page = follow_page(self.flow, phase, self.page)
 
     @property
     def flow_phase(self):
         """Convert elapsed animation time to a fractional circuit stage."""
         if self.c.reduced_motion:
             return self.flow.stages
-        return (self.time - self.flow_started) * self.flow.stages / self.flow_duration
+        return self.flow_elapsed / self.flow_duration * self.flow.stages
 
     def advance(self, seconds):
         """Tick the editor clock and resolve the circuit check when playback finishes."""
         self.time += seconds
-        if self.mode != "flow":
+        if self.mode != "flow" or self.flow_paused:
             return
         self.page = follow_page(self.flow, self.flow_phase, self.page)
-        duration = self.flow_hold if self.c.reduced_motion else self.flow_duration + .8
-        if self.time - self.flow_started >= duration:
+        # A steady check needs time to read the explanation and reach Pause.
+        duration = 4.0 if self.c.reduced_motion else self.flow_duration + .8
+        if self.flow_elapsed >= duration:
             self.resolve_check()
 
     def stop_check(self):
         """Return to the original board page after interrupting a current trace."""
         if self.mode == "flow":
             self.page = self.origin_page
+            self.paused_elapsed = None
         self.return_to_board()
 
     def toggle_meter(self):

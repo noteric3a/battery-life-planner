@@ -196,6 +196,10 @@ ICONS = {
     "play": (
         "..kk.....", "..kwk....", "..kwwk...", "..kwwwk..", "..kwwwwk.",
         "..kaawk..", "..kaak...", "..kbk....", "..kk....."),
+    "step-next": (
+        "kk.......kkkk", "kwkk.....kwwk", "kwwwkk...kyyk", "kwwwwwkk.kyyk",
+        "kwwwwwwk.kyyk", "kwwwwwwwkkyyk", "kaaaaaak.kyyk", "kaaaaakk.kyyk",
+        "kaaakk...kyok", "kbkk.....kook", "kk.......kkkk"),
     "pause": (
         "kkkk.kkkk", "kwwk.kwwk", "kwyk.kwyk", "kyyk.kyyk", "kyyk.kyyk",
         "kyyk.kyyk", "kyok.kyok", "kook.kook", "kkkk.kkkk"),
@@ -254,6 +258,8 @@ def icon(name, muted=False):
         return input_key(number, level == "high")
     if name == "redo":
         return pg.transform.flip(icon("undo", muted), True, False)
+    if name == "step-back":
+        return pg.transform.flip(icon("step-next", muted), True, False)
     if name == "lift-right":
         return pg.transform.flip(icon("lift-left", muted), True, False)
     if name in ("up", "down", "forward"):

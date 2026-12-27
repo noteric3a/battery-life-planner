@@ -124,6 +124,7 @@ class CampaignChecks(unittest.TestCase):
             self.app.advance(0.35)
             self.app.draw()
             self.app.advance(10)
+            self.app.draw()  # Show the result before sending any further shortcuts.
         self.assertNotEqual(self.g.mode, "flow")
 
     def check_circuit(self):
@@ -613,7 +614,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.snapshot(), before)
         self.assertFalse(g.path.exists())
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+        self.assertEqual(g.mode, "play")  # The departing frame still owns Enter.
+        self.app.draw()
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))
         self.assertEqual(g.mode, "flow")
+        self.app.draw()
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE))
         self.assertEqual(g.mode, "win")
         self.assertEqual(g.best[1], 3)
@@ -661,7 +667,10 @@ class CampaignChecks(unittest.TestCase):
         g.c.reduced_motion = True
         g.check()
         self.assertTrue(g.is_lit("A"))
-        self.app.advance(0.85)
+        self.app.advance(3.95)
+        self.assertEqual(g.mode, "flow")
+        self.assertFalse(g.path.exists())
+        self.app.advance(.1)
         self.assertEqual(g.mode, "win")
         self.assertEqual(g.best[1], 3)
 
@@ -3499,6 +3508,7 @@ class CampaignChecks(unittest.TestCase):
         before = s.snapshot(), len(s.past)
         self.click(sandbox_library.RUN.center)
         self.assertFalse(s.flow.leds)
+        self.app.draw()
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_SPACE, mod=0))
         self.assertIn("3.90 V", s.indication[2])
         self.click(sandbox_library.PROBE_LED.center)
@@ -4355,6 +4365,8 @@ class CampaignChecks(unittest.TestCase):
         self.app.draw()
         self.assertTrue(s.is_lit("A1"))
         self.app.advance(1)
+        self.assertEqual(s.mode, "flow")
+        self.app.advance(3.05)
         self.assertEqual(s.mode, "play")
         self.click((855, 35))
         self.click((630, 450))
