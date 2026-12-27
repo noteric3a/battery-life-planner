@@ -191,6 +191,17 @@ class CaptureHintPlay(unittest.TestCase):
                 self.player.click(capture_hint.TICK.center)
                 self.assertEqual((practice.data, practice.saved), (0, 0))
                 self.assertEqual(g.bits, held)
+                self.key(pg.K_RETURN)
+                self.frame()
+                self.key(pg.K_z)
+                self.frame()
+                self.assertTrue(visit.zoomed)
+                pins = visit.part_map
+                self.assertEqual(pins.pin, d)
+                self.assertEqual((pins.readings[d], pins.readings[q]), (None, 1))
+                if d == "D1":
+                    self.assertEqual((pins.readings["D0"], pins.readings["Q0"]), (1, 0))
+                self.assertEqual(g.bits, held)
                 self.close(baseline)
                 self.connect(repair, spare=True)
                 self.blank_pointer()
@@ -218,6 +229,7 @@ class CaptureHintPlay(unittest.TestCase):
         self.key(pg.K_h)
         self.assertIsNotNone(g.hint_visit)
         self.assertNotIsInstance(g.hint_visit.illustration, capture_hint.CapturePractice)
+        self.assertIsNone(g.hint_visit.part_map)
         self.assertEqual(g.bits["Q0"], 1)
 
     def test_missing_source_power_and_a_held_edit_do_not_offer_capture_practice(self):

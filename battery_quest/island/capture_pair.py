@@ -20,7 +20,7 @@ def prompts(marked):
     return (
         f"{opening} The game pauses Tick. Both Q pins keep their saved bits.",
         "Try Tick with a ? showing. Then give both inputs a 0 or 1 and try Tick again.",
-        f"Back on your board, {marked.q} still holds {marked.saved}. Where does the path to {marked.d} stop?",
+        f"{marked.q} still holds {marked.saved}. Where does the path to {marked.d} stop?",
     )
 
 
