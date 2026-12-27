@@ -5,8 +5,9 @@ from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.island import deck_board, deck_guide
+from battery_quest.island.clock_art import control
 from battery_quest.island.fpga_logic import Board, PulseTrial
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 
@@ -61,6 +62,7 @@ class SignalDeck:
         self.workshop.visit("yard")
 
     def restart(self):
+        self.drawn_stage = None
         initial = 0 if self.editable else self.target
         self.board = Board(active=initial, draft=initial)
         self.trial = PulseTrial() if self.stage == 4 else None
@@ -94,11 +96,24 @@ class SignalDeck:
     def verified(self):
         return len(self.board.matched(self.target)) == 4
 
+    @property
+    def pairs(self):
+        """Only the lookup table has row selectors. The timing plot records individual moves."""
+        if self.trial:
+            return ()
+        return deck_board.PAIRS if self.editable else deck_board.WIDE_PAIRS
+
     def act(self, game, name, index=None):
         if self.drawn_stage != self.stage:
             return  # Wait for the next mission's switches and instructions to appear.
         board = self.board
         now = game.time
+        if name == "reset":
+            self.restart()
+            game.c.targets.clear()
+            return
+        if name == "row" and not self.pairs:
+            return
         if name == "next":
             if self.done and self.next_shown:
                 self.stage = (self.stage + 1) % len(TASKS)
@@ -122,13 +137,18 @@ class SignalDeck:
             self.action = name
         self.since = now
         self.revealed = False
-        if name == "pair":
+        if name == "compare_edges":
             if self.trial and self.done and self.next_shown:
                 self.pair_at = now if self.pair_at is None else None
             return
         self.pair_at = None
         if name == "switch":
             board.flip(index)
+            self.signal_at = now
+        elif name == "row":
+            # A selects the high bit and B the low bit. Settle both switches
+            # before observing the row, without loading, checking or clocking.
+            board.inputs = index
             self.signal_at = now
         elif name == "edit":
             board.edit(index)
@@ -173,6 +193,11 @@ class SignalDeck:
 
         for i, rect in enumerate(deck_board.SWITCHES):
             yield rect, (pg.K_a, pg.K_b)[i], do("switch", i)
+        for i, rect in enumerate(self.pairs):
+            yield rect, None, do("row", i)
+        if self.pairs:
+            yield deck_board.UP, pg.K_UP, partial(self.step_row, game, -1)
+            yield deck_board.DOWN, pg.K_DOWN, partial(self.step_row, game, 1)
         if self.editable:
             for row, rect in enumerate(deck_board.EDITS):
                 yield rect, pg.K_1 + row, do("edit", row)
@@ -182,14 +207,18 @@ class SignalDeck:
         if self.sample_shown:
             yield deck_board.SAMPLE, pg.K_v, do("sample")
         if self.trial and self.done and self.next_shown:
-            yield deck_board.COMPARE, pg.K_v, do("pair")
-        yield RESET, pg.K_r, self.restart
+            yield deck_board.COMPARE, pg.K_v, do("compare_edges")
+        yield RESET, pg.K_r, do("reset")
         yield BACK, pg.K_ESCAPE, game.back
         yield WORKSHOP, pg.K_w, partial(self.open_workshop, game)
         if self.done:
             yield NEXT, pg.K_RETURN, do("next")
         else:
             yield HELP, pg.K_h, do("hint")
+
+    def step_row(self, game, direction):
+        """Read the live switches on every press, including two before the next frame."""
+        self.act(game, "row", (self.board.inputs + direction) % 4)
 
     def key(self, game, code):
         if self.workshop_page:
@@ -220,7 +249,7 @@ class SignalDeck:
                 "You made the lights disagree! Now follows the switches. Saved remembers the last tick.",
                 "Both keys together light the lamp. You just built an AND gate!",
                 "Exactly one input. That's XOR! You changed the rule without moving a wire.",
-                "Your launch signal survived the storm! Next, see what can slip between ticks.",
+                "The storm turned Now off. Saved kept the launch signal from the last Tick!",
                 "You caught one pulse and missed another! Choose Compare to see what each Tick saved.",
             )[self.stage],)
         if self.trial is not None:
@@ -230,7 +259,8 @@ class SignalDeck:
                 return "think", "switch", (
                     "Saved is lit. Can you turn Now off without another tick?",
                     "Look at the four rows. Which switch pair gives a dark lamp?",
-                    "Mark the sampled row to see where Saved got its bit. The switches still control Now.",
+                    "The purple line marks the pair at Tick. Which pair is bright now?" if self.mark_sample else
+                    "Press Compare to find the row Saved came from. The switches still control Now.",
                 )
             if b.live:
                 return "hello", "tick", (
@@ -239,13 +269,19 @@ class SignalDeck:
                     "Tick copies Now into Saved. What will happen if you move a switch afterward?",
                 )
             return "hello", "switch", (
-                "I'm Pip! This FPGA is a chip you can program. Flip A or B and follow the bright row.",
-                "0 means off. 1 means on. The two switches pick one of four rows.",
+                "I'm Pip! This FPGA is a chip you can program. Flip A or B to pick a row.",
+                "0 means off. 1 means on. Tap an A/B pair to set both switches.",
                 "Each row has a lamp setting. Can you find two ways to light Now?",
             )
         row = b.inputs
         retry = row in self.retry_rows
         if b.dirty:
+            if self.action == "check":
+                return "draft", "load", (
+                    "I haven't checked this row yet. Your changes are still in Draft.",
+                    "Now reads the Chip column. Do Draft and Chip match on every row?",
+                    "Load draft updates the chip. Then you can check a row.",
+                )
             if retry and (b.active ^ b.draft) & (1 << row):
                 draft = b.draft >> row & 1
                 return "draft", "load", (
@@ -289,7 +325,7 @@ class SignalDeck:
             return "hello", "edit", (
                 "Make your own rule! Pick a Draft button or press 1 to 4. Load your changes onto the chip.",
                 "A and B pick a row. The chip looks up the lamp setting there. That's a lookup table.",
-                "Flip the switches and use Check row on all four pairs. You choose the order.",
+                "Tap each A/B pair and use Check row. You choose the order.",
             )
         if row in b.tested:
             return "cheer", "switch", (
@@ -325,12 +361,12 @@ class SignalDeck:
             center(c, str(i + 1), (x, 67), 17, INK if earned else WHITE, True)
         marker = round(c.menu.slide(c, "deck mission", 498 + self.stage * 66))
         c.box((marker - 22, 89, 44, 4), GOLD)
-        c.button(RESET, "Reset  [R]", self.restart)
-        c.button(BACK, "Back  [Esc]", game.back)
+        control(c, RESET, "Reset", actions[tuple(RESET)], "R")
+        control(c, BACK, "Back", game.back, "Esc")
         title, goal, _ = TASKS[self.stage]
         c.box((75, 108, 1130, 46), SEA)
-        c.text(title, 94, 124, 16, SUN, True)
-        c.text(goal, 408, 117, 21, WHITE)
+        c.text(title, 94, 121, 18, SUN, True)
+        c.text(goal, 408, 115, 24, WHITE)
         mood, focus, hints = self.advice()
         deck_board.draw(game, self, actions, focus if self.sample_at is None else None)
         self.coach(game, actions, mood, hints, focus)
@@ -355,17 +391,22 @@ class SignalDeck:
             elif mood == "loaded" and self.loaded_at is not None and self.changed_rows & (1 << self.board.inputs):
                 pose_age = game.time - self.loaded_at
             deck_guide.retry_pose(c, (147, 664), mood, pose_age)
+        elif self.action in ("row", "switch") and self.pairs and self.help_page == 1 and not self.done:
+            deck_guide.show_pair(c, self.board.inputs, age)
+        elif self.action == "tick" and self.pairs and self.help_page == 1 and not self.done:
+            deck_guide.draw_guide(c, (147, 664), "snap", age)
         else:
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
         if self.sample_at is None:
             title = "Mission clear!" if self.done else f"Clue {self.help_page} of 3"
-            deck_guide.speech(c, title, hints[self.help_page - 1], age, self.revealed, partial(self.reveal, False))
-        c.button(WORKSHOP, "Workshop  [W]", actions[tuple(WORKSHOP)], GOLD, INK)
+            deck_guide.speech(c, title, hints[self.help_page - 1], age, self.revealed, partial(self.reveal, False), size=27)
+        control(c, WORKSHOP, "Workshop", actions[tuple(WORKSHOP)], "W", GOLD)
         if self.done:
-            label = "Replay all" if self.stage == len(TASKS) - 1 else "Next"
-            c.button(NEXT, f"{label}  [Enter]", actions[tuple(NEXT)], MINT, INK)
+            replay = self.stage == len(TASKS) - 1
+            control(c, NEXT, "Replay all" if replay else "Next", actions[tuple(NEXT)], "Enter",
+                    MINT, size=19 if replay else 26)
         else:
-            c.button(HELP, "More help  [H]", actions[tuple(HELP)], TILE, WHITE)
+            control(c, HELP, "More help", actions[tuple(HELP)], "H")
 
     def reveal(self, comparing):
         # V can change the lesson before the previous bubble leaves the screen.
