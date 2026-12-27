@@ -1,7 +1,8 @@
-"""Play every scored challenge from a temporary profile using real UI events.
+"""Play every scored challenge and the digital practice labs with real UI events.
 
 Run with no arguments for verification only. Pass --video PATH.mp4 to capture
 the game surface (requires imageio-ffmpeg in the developer environment).
+Use --fpga for just the Signal Deck and Signal Yard chapters.
 No desktop capture, audio device, player's save or pre-awarded stars are used.
 """
 
@@ -80,6 +81,7 @@ from battery_quest.workbench.preset_picker import PRESET_PAGE
 from battery_quest.workbench.runtime_controls import PACKS, PLAY, POINT, SPEED
 from tests.island.test_island import BUILDS, build
 from tests.meter_bay.test_meter_bay_play import ANSWERS, BUTTONS, LAB_RUNS, LOG_OR_NEXT
+from tools.practice_playthrough import PracticeTour
 
 FPS = 15
 
@@ -119,19 +121,20 @@ class Capture:
             pg.draw.polygon(frame, "#101330", outline, 2)
         self.encoder.stdin.write(pg.image.tobytes(frame, "RGB"))
 
-    def finish(self):
+    def finish(self, title="Signal Island • Full playthrough"):
         if not self.encoder:
             return
         self.encoder.stdin.close()
         if self.encoder.wait():
             raise RuntimeError("Error encoding gameplay")
-        metadata = [";FFMETADATA1", "title=Signal Island • Full playthrough"]
-        index = ["# Signal Island playthrough", "", "Silent, automated playthrough using a new profile.", ""]
-        for j, (start, title) in enumerate(self.chapters):
+        metadata = [";FFMETADATA1", f"title={title}"]
+        index = [f"# {title}", "", "Silent, automated playthrough using a new profile.", ""]
+        for j, (start, chapter) in enumerate(self.chapters):
             end = self.chapters[j+1][0] if j+1 < len(self.chapters) else self.frames
-            metadata.extend(("[CHAPTER]", f"TIMEBASE=1/{FPS}", f"START={start}", f"END={end}", f"title={title}"))
+            metadata.extend(("[CHAPTER]", f"TIMEBASE=1/{FPS}", f"START={start}", f"END={end}", f"title={chapter}"))
             t = start // FPS
-            index.append(f"- `{t // 60:02d}:{t % 60:02d}`  {title}")
+            hours = f"{t // 3600}:" if self.frames >= 3600 * FPS else ""
+            index.append(f"- `{hours}{t // 60 % 60:02d}:{t % 60:02d}`  {chapter}")
         meta = self.scratch / "chapters.txt"
         meta.write_text("\n".join(metadata) + "\n", encoding="utf8")
         ready = self.scratch / "complete.mp4"
@@ -2557,6 +2560,8 @@ class Run:
                 assert g.pin_stored == 0 and g.live.actual == "0110"
                 self.click((368, 465), 1.2)
                 assert g.pin_stored == 1
+                PracticeTour(self, FPS).clock_lab()
+                self.video.mark(f"{stop_name(i)} • Return to {g.level.title}")
                 self.click((1100, 63), .65)
                 assert g.mode == "play" and g.stage == stage and g.live.actual == "0110"
                 # Both L1 pictures find the same lamp even while its saved value is zero.
@@ -3246,6 +3251,16 @@ class Run:
         self.key(pg.K_ESCAPE)
         self.wait(3)
 
+    def fpga_only(self):
+        """Record a shorter standalone tour starting at Home, on a new profile."""
+        self.app.attach_window()
+        self.video.mark("Home • Open the campaign map")
+        self.wait(1.2)
+        self.window_click(HOME_KEYS[pg.K_RETURN].center, 1.6)
+        self.g = self.app.campaign
+        PracticeTour(self, FPS).play()
+        self.video.finish("Signal Island • FPGA practice and Signal Yard")
+
     def run(self):
         self.app.attach_window()
         self.intro()
@@ -3260,6 +3275,7 @@ class Run:
         assert self.g.mode == "map"
         assert sum(progress(self.g.path).values()) == TOTAL_STARS
         self.wait(2)
+        PracticeTour(self, FPS).play()
         self.labs()
         self.video.mark("All challenges complete")
         self.click((910, 34))
@@ -3278,11 +3294,15 @@ class Run:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--video", type=Path)
+    parser.add_argument("--fpga", action="store_true", help="Play only the five FPGA missions and six workshops")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=args.video.parent if args.video else None) as temp:
         run = Run(Path(temp), args.video)
         try:
-            run.run()
+            if args.fpga:
+                run.fpga_only()
+            else:
+                run.run()
         finally:
             proc = run.video.encoder
             if proc and proc.poll() is None:

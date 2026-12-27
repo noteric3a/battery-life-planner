@@ -28,6 +28,20 @@ Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm
 
 The [full playthrough](docs/aurora-playthrough.md) covers the Sandbox battery test, tutorial, and all 70 challenges. The [earlier edition](docs/signal-island-walkthrough.md) covers the original 40 story levels and labs.
 
+<details>
+<summary>Record a walkthrough from a fresh profile</summary>
+
+From the repository folder, use the game’s Python environment and run `python -m pip install imageio-ffmpeg` once. Choose a new filename for each recording. Each command writes a silent movie and a matching Markdown chapter list.
+
+| To watch | Command |
+| --- | --- |
+| Five Signal Deck missions and all six Signal Yard workshops | `python -m tools.playthrough --fpga --video practice.mp4` |
+| The full game, including Clock Lab during Duet and FPGA practice after the story | `python -m tools.playthrough --video island.mp4` |
+
+Both routes use a fresh temporary profile. To check a route without making a movie, leave off `--video` and the filename. This check only needs the game dependencies.
+
+</details>
+
 Choose **Campaign** on the home screen, then select the tutorial marker on the pier. Tralalero Tralala, a shark in three blue sneakers, needs your help bringing a ferry home. On the practice board, click a hole to see its five connected contacts. Choose **Bridge gap** to join both sides of that column, then try a neighboring column.
 
 **See the circuit up close.** In any story lesson, click **Zoom** or press **Z**. The holes, switches, gates and labels double in size. Try a connection or flip a switch in this view. Press **Z** or **Esc** to bring the guide back with the same circuit and step.
@@ -379,6 +393,14 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 **Replay a swap.** After a Tick in **Swap on Tick**, press **V**. Choose **From Q1 [A]** or **From Q0 [B]** to follow one wire. **C** shows both. The wires cross without joining. Step with **Left** and **Right** to see the old bits, the instant both chips read their inputs, and the pair they saved. **Esc** or **V** returns to your next guess without ticking again.
 
 **Test a route.** In **Route counter**, press **V** to try both plans before loading. Two practice ferries start at your current stop. The top one follows the chip and the bottom one follows your draft. Press **T** or **Right** for one Tick, **Left** to review a previous step and **R** to restart both practice trips. **Esc** or **V** returns to your real ferry. Practice leaves your trip and badge unchanged.
+
+**Zoom in on a digit.** In **Fix the display**, press **V**. Choose a number with **Left** or **Right**. Tap a bar to change it in your draft. Press **Esc** to go back. The live sign stays the same until you press **L**.
+
+**Follow one parcel.** After a Tick in **Parcel ferry**, press **V**. Click a parcel or press **Tab** to tag it. Use **Left** and **Right** to follow it through the recorded Ticks. Can you spot your parcel when two carry the same number? Press **C** to show all four paths.
+
+**Predict the next stop.** After a Tick in **Clock tower**, press **V**. Step through **Before → One Tick → Predict next** with **Right**. Pick a number from **0–3**. Try another guess or go back with **Esc**. The clock hand stays where you left it.
+
+**Compare the two starting lights.** Press **V** in **Firefly grove**. Choose a switch pair with **Left** or **Right**. **A** selects a light that started off and **B** selects one that started on. Replay a test you’ve done or flag a blank box to try in the grove. Only a real Tick fills it in.
 
 Pip offers three clues with **H**. **Space** reveals the full line. **R** restarts one station. **Esc** returns to the yard, then to the same Signal Deck exercise. Each station earns one badge in `fpga-workshop.json`. Badges survive a restart and are separate from campaign stars. Unfinished practice stays available for this session.
 
