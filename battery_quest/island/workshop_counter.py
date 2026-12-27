@@ -8,13 +8,15 @@ from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import ferry_harbor
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_pulse import clock_wave
+from battery_quest.island.island_pulse import CLOCK_RISE_TIME, clock_wave
 
 
 DRAFT = tuple(tuple(pg.Rect(x, 228 + 67 * row, 103, 55) for x in (221, 336)) for row in range(4))
 LOAD = pg.Rect(100, 498, 495, 59)
 TICK = pg.Rect(966, 498, 221, 59)
 TRIP = tuple(pg.Rect(621 + 116 * index, 413, 102, 74) for index in range(5))
+READ_COLOR = "#594527"
+CAPTURE_COLOR = "#22645d"
 
 
 def word(value):
@@ -141,7 +143,7 @@ class Counter:
             old, new = self.last_tick
             return "think", (
                 f"Row {word(old)} brought us to {word(new)}. Which row will we read now?",
-                "Here is the saved pair, Q. Next is the pair ready at the inputs, D.",
+                "Saved is Q, your current stop. Next is D, ready for another Tick.",
                 "A stop can lead to only one place. Watch for a short loop.",
             )
         return "think", (
@@ -154,27 +156,34 @@ class Counter:
         if c.reduced_motion:
             age = None
         origin = self.last_tick[0] if self.action == "tick" else None
+        landing = origin is not None and age is not None and CLOCK_RISE_TIME <= age < ferry_harbor.ARRIVAL
         actions = {tuple(rect): bind(action) for rect, _, action in self.controls()}
         c.box((75, 166, 1130, 412), "#0e464b", MINT)
         c.box((79, 170, 1122, 404), "#0e464b", "#26706d")
         self.draw_table(c, age, actions, origin)
         ferry_harbor.draw(c, self, age, tuple(dict.fromkeys(self.route)))
-        self.draw_trip(c)
-        self.draw_clock(c, age, origin)
+        self.draw_trip(c, origin is not None, landing)
+        self.draw_clock(c, age, origin, landing)
         _button(c, TICK, "Tick  [T]", actions[tuple(TICK)], MINT, INK)
 
     def draw_table(self, c, age, actions, origin):
         c.box((90, 180, 515, 386), DEEP, EDGE)
         c.box((98, 186, 499, 36), SEA)
-        for x, label, ink in ((154, "From", WHITE), (330, "Draft", SUN), (538, "On chip", MINT)):
+        for x, label, ink in ((154, "Row", WHITE), (330, "Draft", SUN), (538, "On chip", MINT)):
             center(c, label, (x, 204), 24, ink)
         for row, buttons in enumerate(DRAFT):
             y = buttons[0].centery
             here = self.q == row
+            read = row == origin
+            rising = read and age is not None and 0 <= age < CLOCK_RISE_TIME
             c.box((98, y - 30, 499, 61), "#205262" if here else "#142d43", MINT if here else EDGE)
             if here:
                 pg.draw.polygon(c.screen, MINT, [(106, y - 10), (106, y + 10), (119, y)])
-            center(c, word(row), (157, y + 1), 27, WHITE, True)
+            if rising:
+                c.box((123, y - 23, 68, 49), READ_COLOR)
+            center(c, word(row), (157, y + 1), 27, SUN if read else WHITE, True)
+            if read:
+                _pair_bracket(c, 157, y + 21, SUN)
             for column, rect in enumerate(buttons):
                 bit = self.draft[row] >> (1 - column) & 1
                 _bit_button(c, rect, 2 * row + column + 1, bit, actions[tuple(rect)])
@@ -185,21 +194,18 @@ class Counter:
                 c.box((451, y + dy, 24, 4), FOAM if same else SUN)
             if not same:
                 pg.draw.line(c.screen, SUN, (454, y + 12), (472, y - 13), 4)
-            read = row == origin
             wrote = self.action == "load" and row in self.changed_rows
             flash = age is not None and 0 <= age < .36
             fill = DEEP
-            if flash and read:
-                fill = "#594527"
+            if rising:
+                fill = READ_COLOR
             elif flash and wrote:
-                fill = "#22645d"
+                fill = CAPTURE_COLOR
             c.box((485, y - 22, 105, 45), fill, MINT if here else EDGE)
             center(c, word(self.active[row]), (538, y - 2), 27, SUN if read else MINT if here else FOAM, True)
             if read or wrote:
                 # Bracket the pair as one word. The mint row arrow still marks where the ferry is now.
-                color = SUN if read else MINT
-                pg.draw.lines(c.screen, color, False,
-                              [(510, y + 13), (510, y + 17), (565, y + 17), (565, y + 13)], 3)
+                _pair_bracket(c, 538, y + 17, SUN if read else MINT)
             if wrote and flash:
                 # A write moves into each changed cell together on Load.
                 x = 437 + round(46 * age / .36)
@@ -209,11 +215,13 @@ class Counter:
         else:
             _button(c, LOAD, "Draft loaded  [L]", actions[tuple(LOAD)], TILE, WHITE)
 
-    def draw_trip(self, c):
+    def draw_trip(self, c, clocked, landing):
         for index, rect in enumerate(TRIP):
             x = rect.centerx
             present = index < len(self.route)
             last = index == len(self.route) - 1
+            read = clocked and index == len(self.route) - 2
+            saved = clocked and last
             early = last and self.repeated and not self.closed
             color = SUN if early else MINT if present else FOAM
             label = ("Start", "1", "2", "3", "4")[index]
@@ -221,27 +229,39 @@ class Counter:
                 label = "Again"
             elif self.closed and last:
                 label = "Home"
-            c.box(rect, SEA if present else DEEP, color if last else EDGE)
+            fill = CAPTURE_COLOR if landing and saved else SEA if present else DEEP
+            c.box(rect, fill, color if last else EDGE)
             center(c, label, (x, 431), 21, color)
             if present:
-                center(c, word(self.route[index]), (x, 465), 24, color, True)
+                ink = SUN if read else MINT if saved else color
+                center(c, word(self.route[index]), (x, 465), 27 if read or saved else 24, ink, True)
+                if read or saved:
+                    _pair_bracket(c, x, 481, ink)
             else:
                 c.box((x - 12, 463, 24, 4), EDGE)
             if index < 4:
                 pg.draw.polygon(c.screen, FOAM, [(x + 54, 443), (x + 54, 457), (x + 63, 450)])
 
-    def draw_clock(self, c, age, origin):
+    def draw_clock(self, c, age, origin, landing):
         c.box((620, 498, 333, 59), DEEP, EDGE)
-        for x, label, value, color in ((668, "From", origin, SUN), (786, "Here", self.q, WHITE),
-                                       (905, "Next", self.sampled, MINT)):
-            c.box((x - 39, 503, 78, 49), SEA if value is not None else DEEP, color if value is not None else EDGE)
+        for x, label, value, color in ((668, "Row", origin, SUN), (786, "Saved", self.q, MINT),
+                                       (905, "Next", self.sampled, FOAM)):
+            saved = label == "Saved"
+            fill = CAPTURE_COLOR if landing and saved else SEA if value is not None else DEEP
+            c.box((x - 39, 503, 78, 49), fill, color if value is not None else EDGE)
             center(c, label, (x, 514), 19, color if value is not None else FOAM)
             if value is None:
                 c.box((x - 10, 536, 20, 3), EDGE)
             else:
                 center(c, word(value), (x, 536), 25, color, True)
         clock_wave(c.screen, (712, 518, 32, 15), age if origin is not None else None)
-        pg.draw.polygon(c.screen, MINT, [(840, 521), (840, 533), (851, 527)])
+        pg.draw.polygon(c.screen, FOAM, [(840, 521), (840, 533), (851, 527)])
+
+
+def _pair_bracket(c, x, bottom, color):
+    """Mark the two digits as the same sampled or saved word."""
+    pg.draw.lines(c.screen, color, False,
+                  ((x - 27, bottom - 4), (x - 27, bottom), (x + 27, bottom), (x + 27, bottom - 4)), 3)
 
 
 def _face(c, rect, action, fill):
