@@ -17,9 +17,9 @@ def readout(g, module):
     pending = g.next_memory
     paused = pending is None or g.editing_clock_board or bool(g.circuit.short)
     if paused:
-        # An open pin on the *other* chip stops this one too.
+        # A missing signal on the other chip stops this one too, even with a wire attached.
         other = g.missing_data if incoming is not None and pending is None else ""
-        label = f"{other} open" if other else "Paused"
+        label = f"No {other} signal" if other else "Paused"
     else:
         label = "Tick" if g.tick_at is None else f"Read {g.bits[q]}"
     return source, incoming, g.bits[q], paused, label
@@ -50,7 +50,7 @@ def draw(g, module, box):
     if not small:
         if g.circuit.short:
             source = "Short"
-        space = 145 if full else 116
+        space = 145 if full else 104
         size = 24 if full else 22
         while size > 15 and font(size).size(source)[0] > space - 8:
             size -= 1
@@ -64,12 +64,14 @@ def draw(g, module, box):
     when = g.blocked_tick_at if paused else g.tick_at
     age = None if c.reduced_motion or when is None else g.time - when
     wave = paused_wave if paused else clock_wave
-    w = 60 if full else 44
+    w = 60 if full else 36 if paused else 44
     x = left.right + (7 if small else 12)
     wave(c.screen, (x, mid - 6, w, 14), age)
     x += w + 7
     if not small:
         size = 23 if full else 19
+        while size > 15 and font(size).size(label)[0] > right.left - x - 6:
+            size -= 1
         width = font(size).size(label)[0]
         center(c, label, (x + width // 2, mid), size, CASE_TRACE if paused else MINT)
         x += width + 9

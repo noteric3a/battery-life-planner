@@ -5,7 +5,7 @@ from unittest.mock import patch
 from battery_quest.common.wiring import hole
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.workbench import memory_readout
-from tests.island.test_board_workspace import BoardWindowFixture, board, build, pg, ui
+from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg, ui
 
 
 class MemoryReadoutChecks(BoardWindowFixture):
@@ -86,9 +86,21 @@ class MemoryReadoutChecks(BoardWindowFixture):
             self.key(pg.K_t)
             labels = self.captions()
         self.assertTrue(pause.called)
-        self.assertIn("D1 open", labels)
+        self.assertIn("No D1 signal", labels)
         self.assertIn("Q0=1", labels)
         self.assertEqual(g.memory_value(g.bits), 3)
+        self.assertIsNone(g.next_memory)
+
+    def test_unpowered_gate_is_not_mistaken_for_an_unwired_pin(self):
+        self.begin(44)
+        g = self.g
+        for wire in build(g.pins, BUILDS[44] + ", - X-", alternate=True, power_gates=False):
+            for h in wire:
+                self.use(board.point(h))
+        self.assertEqual(g.circuit.nodes["D0"], g.circuit.nodes["X"])
+        self.assertNotEqual(g.circuit.nodes["X+"], g.circuit.nodes["+"])
+        self.inspect("D1")
+        self.assertIn("No D0 signal", self.captions())
         self.assertIsNone(g.next_memory)
 
     def test_short_pauses_the_wave_without_faking_a_new_value(self):

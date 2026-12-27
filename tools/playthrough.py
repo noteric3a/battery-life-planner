@@ -2618,6 +2618,9 @@ class Run:
                 self.video.mark(f"{stop_name(i)} • Return to {g.level.title}")
                 self.click((1100, 63), .65)
                 assert g.mode == "play" and g.stage == stage and g.live.actual == "0110"
+                # Leave the pinned chip so Guide shows its two lamp pictures again.
+                self.hover((1254, 138), .75)
+                assert g.inspected_gate is None and pair_window(g)
                 # Both L1 pictures find the same lamp even while its saved value is zero.
                 after = tick_panel(pair_window(g), 1)
                 self.click(lamp_cell(after, 2, 0).center, 1.45, .9)
