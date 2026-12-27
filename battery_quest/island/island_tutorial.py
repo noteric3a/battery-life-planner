@@ -327,6 +327,8 @@ class DockGuide:
     def board_instruction(self, step):
         """Fit the current action above the large board. Find works with either input."""
         g = self.g
+        action = step.action.replace("a hole on the top red + rail", "a top red + hole")
+        action = action.replace("a hole on the top blue − rail", "a top blue − hole")
         if step.title == "Pick a part":
             name = "330 Ω resistor" if g.level.modules[g.slots.index(None)].ohms else "lantern"
             return f"Pick the {name} below, then click a free spot."
@@ -340,7 +342,7 @@ class DockGuide:
                 return f"Point to {step.pin} or use Find [J] to trace the connected holes."
             return step.action + " J finds it."
         if step.held_key is not None:
-            return step.action
+            return action
         if h := g.c.keyboard_contact:
             if step.link and not step.conflict and (pin := self.aim_pin(step)):
                 if g.circuit.net(h) == g.circuit.nodes[pin]:
@@ -348,7 +350,7 @@ class DockGuide:
                     return f"Click the marked hole or press Enter to {verb}."
                 label = {"+": "the red + rail", "-": "the blue − rail"}.get(pin, pin)
                 return f"Find {label} [J]. Click or press Enter."
-        return step.action
+        return action
 
     def preview_contact(self):
         """Follow Aim when the pointer moves to an on-screen key."""
@@ -569,7 +571,7 @@ class DockGuide:
                     return replace(step, action=step.action + " Find [J] aims there.", held_key=pg.K_j)
                 return replace(step, held_key=pg.K_ESCAPE)
             return step
-        names = {"+": "the top red + rail", "-": "the top blue − rail"}
+        names = {"+": "a hole on the top red + rail", "-": "a hole on the top blue − rail"}
         origin = names.get(a, a)
         dest = names.get(b, b)
         first = "−" if a == "-" else a
