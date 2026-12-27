@@ -8,7 +8,7 @@ from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import mounted_fixture, ordered_lamps
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 ROWS = tuple(pg.Rect(136, 160 + 181 * i, 1008, 165) for i in range(2))
@@ -117,17 +117,17 @@ class PairReadings:
             c.box(row, DEEP)
             frame = GOLD if active else WHITE if row.collidepoint(c.pointer) else EDGE
             pg.draw.rect(c.screen, frame, row, 4 if active else 2)
-            title = "[1] Your settings" if i == 0 else "[2] Compare"
-            c.game_button(OPTIONS[i], title, None, GOLD if active else TILE, INK if active else WHITE)
+            title = "Your settings" if i == 0 else "Compare"
+            draw_choice(c, OPTIONS[i], i + 1, title, GOLD if active else TILE, contact=row)
             for pos, (name, bit) in enumerate(zip(self.inputs, self.readings[i].inputs, strict=True)):
                 x = round(OPTIONS[i].centerx + (pos - (len(self.inputs) - 1) / 2) * 69)
                 changed = bit != self.readings[1 - i].inputs[pos]
-                center(c, name, (x, row.y + 91), 20, SUN if changed else FOAM)
+                center(c, name, (x, row.y + 88), 24, SUN if changed else FOAM)
                 box = pg.Rect(x - 26, row.y + 108, 52, 39)
                 c.box(box, MINT if bit == "1" else SEA)
                 if changed:
                     pg.draw.rect(c.screen, GOLD, box, 3)
-                center(c, bit, box.center, 18, INK if bit == "1" else WHITE, True)
+                center(c, bit, box.center, 22, INK if bit == "1" else WHITE, True)
             for j, lamp in enumerate(self.lamps):
                 show_lamp(c, lamp, self.values[i][j], row.x + 495 + 333 * j, row.centery, motion)
         center(c, "Tap a row or press 1 or 2", (640, 528), 20, WHITE)
@@ -138,7 +138,7 @@ def show_lamp(c, lamp, bit, x, y, age):
     lit = bit == "1"
     ink = CORAL if bit == "?" else MINT if lit else FOAM
     c.box((x - 159, y - 65, 318, 130), SEA, EDGE)
-    center(c, f"{lamp.pins[0]}   {fixture_name(lamp)}", (x, y - 43), 21, WHITE)
+    center(c, f"{lamp.pins[0]}   {fixture_name(lamp)}", (x, y - 43), 24, WHITE)
     art = mounted_fixture(lamp, (lit, capture_frame(age) if lit else 0, None, bit == "?"), (135, 90))
     c.screen.blit(art, art.get_rect(center=(x - 80, y + 17)))
     c.box((x + 8, y - 18, 134, 72), DEEP, ink)

@@ -9,7 +9,7 @@ from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_branches import measured_paths
 from battery_quest.island.island_parts import pixel_part
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 LANES = tuple(pg.Rect(346 + 303 * i, 475, 282, 53) for i in range(2))
@@ -85,9 +85,9 @@ class BuoyTrace:
             sprite = pixel_part(part, (True, frame), 4)
             c.screen.blit(sprite, sprite.get_rect(center=rect.center))
             for pin, x in zip(part.pins, (rect.x + 32, rect.right - 32), strict=True):
-                center(c, pin, (x, rect.centery - 31), 19, WHITE)
-            label = ("[1] Red buoy", "[2] Green buoy")[i]
-            c.game_button(LANES[i], label, None, GOLD if active else TILE, INK if active else WHITE)
+                center(c, pin, (x, rect.centery - 31), 26, WHITE)
+            label = ("Red buoy", "Green buoy")[i]
+            draw_choice(c, LANES[i], i + 1, label, GOLD if active else TILE, contact=rect)
         return True
 
     def paths(self, c, elapsed):
@@ -108,8 +108,8 @@ class BuoyTrace:
                 x = left + round((right - left) * (i + .5) / len(parts))
                 image = pixel_part(part, (), 2)
                 c.screen.blit(image, image.get_rect(center=(x, Y)))
-                center(c, f"{part.ohms:g} Ω", (x, Y - 42), 20, WHITE)
-                center(c, " / ".join(part.pins), (x, Y + 41), 18, FOAM)
+                center(c, f"{part.ohms:g} Ω", (x, Y - 42), 25, WHITE)
+                center(c, " / ".join(part.pins), (x, Y + 41), 24, FOAM)
         if elapsed is not None:
             lengths = arc_lengths(path)
             _, (x, y) = along(path, lengths, 30 + (elapsed % 2.4) / 2.4 * (lengths[-1] - 60))

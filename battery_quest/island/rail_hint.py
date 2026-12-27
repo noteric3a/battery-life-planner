@@ -7,7 +7,7 @@ from battery_quest.common.wiring import LOWER_PLUS, TOP_PLUS, hole, strip
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center
 from battery_quest.island.island_circuit import rail_name
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 POINTS = ((340, 400), (640, 303), (940, 400))
 CONTROLS = tuple(pg.Rect(x - 124, 477, 248, 55) for x, _ in POINTS)
@@ -95,19 +95,19 @@ class RailPractice:
             plus = self.positive if y == 207 else self.printed_plus
             center(c, "+" if plus else "−", (264, y), 36, "#932e38" if plus else "#195985")
             c.box((164, y - 23, 81, 49), INK, DEEP)
-            center(c, "DC" if y == 207 else self.pin, (205, y), 16, WHITE, True)
+            center(c, "DC" if y == 207 else self.pin, (205, y), 21, WHITE, True)
             c.box((1003, y - 25, 109, 50), ink if connected else "#874209", DEEP)
-            center(c, label, (1057, y), 19, WHITE, True)
+            center(c, label, (1057, y), 22, WHITE, True)
         self._metal(c, [(640, y) for y in range(259, 348, 22)], live if self.choice == 1 else None)
         center(c, "One short strip", (838, 288), 22, INK)
-        center(c, "5 holes", (838, 320), 20, INK)
+        center(c, "5 holes", (838, 320), 25, INK)
         self._jumper(c, linked)
         for i, ((x, y), rect, name) in enumerate(zip(POINTS, CONTROLS, ("Left", "Middle", "Right"), strict=True)):
             active = i == self.choice
             pg.draw.circle(c.screen, DEEP, (x, y), 18, 4)
             pg.draw.circle(c.screen, GOLD if active else WHITE, (x, y), 14, 4)
-            center(c, i + 1, (x + 36, y) if i == 1 else (x, y + 34), 16, INK, True)
-            c.game_button(rect, f"[{i + 1}]   {name}", None, GOLD if active else MINT, INK)
+            center(c, i + 1, (x + 36, y) if i == 1 else (x, y + 34), 23, INK, True)
+            draw_choice(c, rect, i + 1, name, GOLD if active else MINT, contact=CONTACTS[i])
         return True
 
     @staticmethod

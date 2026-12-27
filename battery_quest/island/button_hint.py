@@ -2,12 +2,12 @@
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.console import GOLD, MINT, TILE, WHITE
 from battery_quest.island.gate_display import TRACE, moving_bit
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import switches
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 CONTROLS = (pg.Rect(165, 365, 250, 53), pg.Rect(515, 365, 250, 53))
 CONTACTS = (pg.Rect(168, 213, 244, 135), pg.Rect(566, 209, 148, 144))
@@ -96,13 +96,14 @@ class ButtonPractice:
         c.box((141, 155, 999, 3), EDGE)
         for x, title in ((290, "Power"), (640, f"Button {self.pin}"), (990, "Signal")):
             c.box((x - 145, 174, 290, 260), DEEP, EDGE)
-            center(c, title, (x, 197), 17, FOAM, True)
+            center(c, title, (x, 197), 21, FOAM, True)
         self._source(c, elapsed)
         self._cap(c, elapsed)
         self._signal(c, elapsed)
         labels = ("Turn off" if self.powered else "Turn on", "Release" if self.pressed else "Press")
         for n, (rect, title) in enumerate(zip(CONTROLS, labels, strict=True)):
-            c.game_button(rect, f"[{n + 1}]   {title}", None, GOLD if n == 0 else MINT, INK)
+            picture = "bolt" if n == 0 else "up" if self.pressed else "down"
+            draw_choice(c, rect, n + 1, title, GOLD if n == 0 else MINT, contact=CONTACTS[n], picture=picture)
         self._record(c)
         return True
 
@@ -124,8 +125,8 @@ class ButtonPractice:
             pg.draw.circle(c.screen, SUN, (394, 286), 13 + round(44 * elapsed), 2)
         if self.powered and self.moved == 0 and elapsed is not None and .16 <= elapsed < .39:
             moving_bit(c.screen, lead, 1, (elapsed - .16) / .23, inset=12, size=7)
-        center(c, self.power, (465, 258), 16, WHITE, True)
-        center(c, "ON" if self.powered else "OFF", (290, 338), 18, MINT if self.powered else GOLD, True)
+        center(c, self.power, (465, 258), 21, WHITE, True)
+        center(c, "ON" if self.powered else "OFF", (290, 338), 22, MINT if self.powered else GOLD, True)
 
     def _cap(self, c, elapsed):
         depth = 2 * int(self.pressed)
@@ -135,7 +136,7 @@ class ButtonPractice:
         switches(cap, (self.pressed,), self.powered, (depth,))
         face = pg.transform.scale_by(cap.subsurface((19, 0, 16, 18)), 7)
         c.screen.blit(face, (584, 207))
-        center(c, "Down" if self.pressed else "Up", (640, 345), 18, WHITE)
+        center(c, "Down" if self.pressed else "Up", (640, 346), 24, WHITE)
 
     def _signal(self, c, elapsed):
         value = self.bit
@@ -149,23 +150,23 @@ class ButtonPractice:
             start = .39 if self.moved == 0 else .14
             if elapsed is not None and start <= elapsed < start + .34:
                 moving_bit(c.screen, path, value, (elapsed - start) / .34, size=8)
-        center(c, self.pin, (815, 258), 16, WHITE, True)
+        center(c, self.pin, (815, 258), 22, WHITE, True)
         c.box((919, 226, 142, 119), SEA, color)
         center(c, "?" if value is None else str(value), (990, 286), 47, color, True)
         label = {None: "No signal", 0: "Low   ·   0 V", 1: "High   ·   5 V"}[value]
         center(c, label, (990, 390), 24, WHITE)
 
     def _record(self, c):
-        center(c, "Try all four", (240, 475), 21, WHITE)
+        center(c, "Try all four", (240, 475), 26, WHITE)
         center(c, f"{len(self.seen)} / 4", (240, 513), 20, SUN, True)
         for i in range(4):
             on, down = state = (bool(i // 2), bool(i % 2))
             x = 346 + i * 199
             c.box((x, 454, 185, 78), TILE if state == self.state else DEEP, SUN if state == self.state else EDGE)
-            center(c, "Power on" if on else "Power off", (x + 64, 477), 18, FOAM)
-            center(c, "Down" if down else "Up", (x + 64, 508), 18, WHITE)
+            center(c, "Power on" if on else "Power off", (x + 68, 476), 24, FOAM)
+            center(c, "Down" if down else "Up", (x + 68, 508), 25, WHITE)
             if state in self.seen:
                 value = int(down) if on else None
-                center(c, "?" if value is None else str(value), (x + 148, 494), 22, TRACE[value], True)
+                center(c, "?" if value is None else str(value), (x + 154, 494), 26, TRACE[value], True)
             else:
-                c.box((x + 136, 492, 24, 4), EDGE)
+                c.box((x + 142, 492, 24, 4), EDGE)

@@ -4,13 +4,13 @@ from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, WHITE
+from battery_quest.common.console import GOLD, MINT, WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.gate_display import TRACE, gate_values, moving_bit
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import symbol
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 class PowerClue(NamedTuple):
@@ -83,7 +83,7 @@ def power_at(g, target):
 # The two switches sit on separate paths. The input samples never power the chip.
 Y = (207, 481)
 BUTTONS = (pg.Rect(143, 173, 272, 68), pg.Rect(143, 447, 272, 68), pg.Rect(143, 310, 272, 68))
-SWITCHES = (pg.Rect(475, 164, 119, 75), pg.Rect(475, 438, 119, 75), pg.Rect(458, 269, 144, 150))
+SWITCHES = (pg.Rect(475, 164, 119, 75), pg.Rect(475, 438, 119, 75), pg.Rect(438, 269, 164, 150))
 
 
 class PowerPractice:
@@ -152,7 +152,7 @@ class PowerPractice:
         label = "Power" if i == 0 else ("EN low" if self.gate.enable else "Return")
         color = "#ff9980" if i == 0 else "#75cdff"
         pin = self.gate.supply[i][0]
-        c.game_button(BUTTONS[i], f"[{i + 1}]  {label}", None, MINT if enabled else GOLD, INK, primary=True)
+        draw_choice(c, BUTTONS[i], i + 1, label, MINT if enabled else GOLD, contact=SWITCHES[i])
         tint = color if enabled else TRACE[None]
         pg.draw.line(c.screen, color, (415, y), (496, y), 6)
         pg.draw.lines(c.screen, tint, False, [(571, y), (769, y), (769, 258 if not i else 430)], 6)
@@ -173,7 +173,7 @@ class PowerPractice:
         out = self.output
         powered = out is not None
         gate = self.gate
-        c.game_button(BUTTONS[2], "[3]  Change", None, FOAM, INK, primary=True)
+        draw_choice(c, BUTTONS[2], 3, "Change", FOAM, contact=SWITCHES[2], picture="swap")
         center(c, "Sample inputs" if len(self.bits) == 2 else "Sample input", (280, 283), 24, WHITE)
         c.box((655, 251, 228, 186), DEEP, MINT if powered else EDGE)
         center(c, gate.op, (769, 282), 21, WHITE, True)
@@ -186,7 +186,7 @@ class PowerPractice:
             pg.draw.circle(c.screen, MINT, lamp, 11 + round(20 * (since - .36)), 2)
         pg.draw.circle(c.screen, MINT if powered else EDGE, lamp, 8)
         pg.draw.circle(c.screen, WHITE if powered else DEEP, (690, 414), 3)
-        center(c, "ACTIVE" if powered else "IDLE", (783, 416), 16, MINT if powered else TRACE[None], True)
+        center(c, "ACTIVE" if powered else "IDLE", (783, 416), 22, MINT if powered else TRACE[None], True)
         centers = ((344, 344),) if len(self.bits) == 1 else ((303, 324), (385, 364))
         for pin, bit, (start, y) in zip(gate.pins[:-1], self.bits, centers, strict=True):
             pos = ((580, start), (618, start), (618, y), (696, y))

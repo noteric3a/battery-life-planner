@@ -6,7 +6,7 @@ from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.wiring import hole, strip
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 from battery_quest.island.strip_guide import StripGuide
 
 
@@ -198,9 +198,7 @@ class ShortPractice(StripGuide):
         center(c, "Move the gold end", (954, 378), 22, SUN)
         for i, rect in enumerate(CONTROLS):
             active = i == self.choice
-            hot = rect.collidepoint(c.pointer) or CONTACTS[i].collidepoint(c.pointer)
-            c.game_button(rect, str(i + 1), None, GOLD if active else TILE, INK if active else WHITE,
-                          primary=True, hot=hot)
+            draw_choice(c, rect, i + 1, "", GOLD if active else TILE, contact=CONTACTS[i])
             if i in self.found and not (active and moving):
                 x, y = rect.right - 10, rect.top + 6
                 pg.draw.circle(c.screen, INK, (x, y), 14)

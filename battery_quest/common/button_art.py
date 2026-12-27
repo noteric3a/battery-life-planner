@@ -73,6 +73,18 @@ def letters(label, ink, shadow, gap, compact):
 PALETTE = dict(k="#0c1b37", w="#fff9df", a="#a2f8ff", b="#399bd2", t="#23749d",
                m="#61f1b3", g="#169568", y="#ffe165", o="#fa923c", r="#ed525c", p="#ab94ed")
 ICONS = {
+    "clock-edge": (
+        "....kkk.....", "...kkmkk....", "..kkmmmkkkkk", "..kmmmmmmmmm",
+        "..kkkmkkkkkk", "....kmk.....", "kkkkkmk.....", "mmmmmmk.....", "kkkkkkk....."),
+    "rail-5": (
+        "kkkkkkkkkkkkkk", "kwwwwwwwwwwwwk", "krrrrrrrrrrrrk", "krkkrrkkrrkkrk",
+        "krkkrrkkrrkkrk", "kooooooooooook", "kkkkkkkkkkkkkk"),
+    "rail-0": (
+        "kkkkkkkkkkkkkk", "kaaaaaaaaaaaak", "kbbbbbbbbbbbbk", "kbkkbbkkbbkkbk",
+        "kbkkbbkkbbkkbk", "kttttttttttttk", "kkkkkkkkkkkkkk"),
+    "free-strip": (
+        "kkkkkk", "kwyyok", "kykkok", "kyyyok", "kykkok",
+        "kyyyok", "kykkok", "kyyyok", "kkkkkk"),
     "lift-left": (
         ".kkkkkkkkk.", "kwwwwwwwwwk", "kawwkwwwwak", "kawkkwwwwak", "kakkkkkkkak",
         "kawkkwwwwak", "kaawkwwaaak", "ktttttttttk", ".kkkkkkkkk."),
