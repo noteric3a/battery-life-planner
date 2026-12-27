@@ -92,6 +92,17 @@ class LedHint(NamedTuple):
     count: int
 
 
+class Caution(NamedTuple):
+    """Show the same finding beside the part, the loose wire and the checked pin."""
+
+    title: str
+    line: str
+
+    @property
+    def message(self):
+        return f"{self.title}. {self.line}"
+
+
 class ProbeIssue(NamedTuple):
     """A missing reference may call for a probe move or a change of input."""
 
@@ -128,9 +139,10 @@ class TruthSample(NamedTuple):
 class SandboxCircuit(Circuit):
     """Simulate just the chosen inputs, without a target layout or a score."""
 
-    def __init__(self, level, pins, wires, switch_open=False, bits=None):
+    def __init__(self, level, pins, wires, switch_open=False, bits=None, *, _preview=False):
         """Build the sandbox nets with the current input bits and switch continuity."""
         self.inputs = {p: (bits or {}).get(p, 0) for p in level.inputs.split() if p in pins}
+        self._supply_checks = None
         self.enable_sources = {}
         self.held_enable = None
         self.switch_open = switch_open
@@ -146,6 +158,77 @@ class SandboxCircuit(Circuit):
                 source = self.signal_source(self.nodes[gate.enable])
                 if source in self.inputs:
                     self.enable_buttons[gate.pins[-1]] = source
+        # Only a fully solved snapshot offers advice. A preview must never preview itself.
+        if not _preview:
+            self._supply_checks = {}
+            if self.error and (warning := self.supply_caution(self.fault_hole)):
+                self.error = warning.message
+
+    def supply_caution(self, contact):
+        """Check once per connected group, including other pads sharing its supply."""
+        if not contact or self._supply_checks is None or self.short:
+            return
+        node = self.net(contact)
+        if node in self.sources:
+            return
+        if node not in self._supply_checks:
+            feeds = [(part, pin, rail) for part in self.parts for pin, rail in part.supply if self.nodes[pin] == node]
+            if feeds and self.bare_leds:
+                self._supply_checks[node] = self.lamp_caution
+            elif feeds:
+                self._supply_checks[node] = self.check_feed(contact, feeds)
+            else:
+                self._supply_checks[node] = None
+        return self._supply_checks[node]
+
+    @property
+    def lamp_caution(self):
+        if self.bare_leds:
+            return Caution(f"Protect LED {min(self.bare_leds)}", "Add a resistor in its path.")
+
+    def check_feed(self, contact, feeds):
+        """Ask what connecting this supply would do, without changing any live wire."""
+        # EN can intentionally share a fixed supply. Only suggest a low EN on its own.
+        rails = {rail for part, pin, rail in feeds if pin != part.enable}
+        if len(rails) > 1:
+            return Caution("Mixed supplies", "Keep power and ground apart.")
+        for part, pin, _ in feeds:
+            output = part.pins[-1]
+            if self.nodes[output] == self.nodes[pin]:
+                return Caution(f"{output} meets {pin}", "Keep the output separate.")
+            for driver in self.lesson.drivers:
+                if driver != output and self.nodes.get(driver) == self.nodes[output]:
+                    other = {"+": "5 V", "-": "0 V"}.get(driver, driver)
+                    return Caution(f"{output} meets {other}", "Keep sources apart.")
+        if not any(m.led for m in self.parts):
+            return
+        target = self.pins[next(iter(rails), "-")]
+        trial = SandboxCircuit(self.lesson, self.pins, (*self.wires, (contact, target)),
+                               self.switch_open, self.inputs, _preview=True)
+        if trial.short:
+            return Caution("Check the wires", "Keep sources apart.")
+        unsafe = trial.unsafe_setting()
+        if trial.bare_leds or unsafe:
+            lamp = min(trial.bare_leds) if trial.bare_leds else unsafe[0]
+            return Caution(f"Check LED {lamp}", "Is there a resistor in its path?")
+
+    def supply_target(self, contact):
+        """Withhold automatic Aim and gold rail markers, never block manual wiring."""
+        target = super().supply_target(contact)
+        if target and not self.supply_caution(contact):
+            return target
+
+    def supply_step(self, pin, rail):
+        if warning := self.supply_caution(self.pins.get(pin)):
+            return warning.message
+        return super().supply_step(pin, rail)
+
+    def supply_error(self, pin, rail, message):
+        """Diagnose the bad lead first. Recheck the new supply when the lead is lifted."""
+        note = super().supply_error(pin, rail, message)
+        if self.wrong_feed(pin, rail):
+            return self.supply_step(pin, rail)
+        return note
 
     def inverter_outputs(self, row, *, enable_bit):
         """The case follows EN, even with a low output or a missing input."""
