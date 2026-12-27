@@ -10,7 +10,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import clock_art, clock_prediction, clock_trace
 from battery_quest.island.clock_art import control
-from battery_quest.island.fpga_logic import jk_sample
+from battery_quest.island.fpga_logic import sample_bit
 from battery_quest.island.gate_display import HIGH, LOW, capture_phase, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_levels import diode
@@ -46,11 +46,7 @@ class Register:
 
     @property
     def sampled(self):
-        if self.kind == "D":
-            return self.inputs
-        if self.kind == "T":
-            return self.q ^ self.inputs
-        return jk_sample(self.inputs, self.q)
+        return sample_bit(self.kind, self.inputs, self.q)
 
     @property
     def done(self):
