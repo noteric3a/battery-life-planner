@@ -10,6 +10,7 @@ from math import inf
 import pygame as pg
 
 WIRE_CLEARANCE = 6
+BADGE_RADIUS = 12
 BADGE_CLEARANCE = 15
 TRACK_SPACING = 10
 TURN_COST = 38
@@ -99,12 +100,13 @@ class WireTraffic:
 class WireLayout:
     """Keep wire strokes and off-board badges outside the installed footprints."""
 
-    def __init__(self, board, footprints, header_pins=(), contacts=()):
+    def __init__(self, board, footprints, header_pins=(), contacts=(), *, badge_art=()):
         self.header_pins = header_pins
         self.bounds = board.inflate(-20, -20)
         self.badge_bounds = board.inflate(-2 * BADGE_CLEARANCE, -2 * BADGE_CLEARANCE)
         self.blocks = tuple(rect.inflate(2 * WIRE_CLEARANCE, 2 * WIRE_CLEARANCE) for rect in footprints)
-        self.badge_blocks = tuple(rect.inflate(2 * BADGE_CLEARANCE, 2 * BADGE_CLEARANCE) for rect in footprints)
+        self.badge_blocks = tuple(rect.inflate(2 * BADGE_CLEARANCE, 2 * BADGE_CLEARANCE)
+                                  for rect in (*footprints, *badge_art))
         self.contacts = contacts
         rows = (defaultdict(set), defaultdict(set))
         for x, y in contacts:
@@ -136,12 +138,13 @@ class WireLayout:
             for rect in self.blocks
         )
 
+    @lru_cache(maxsize=32768)
     def badge_fits(self, pos):
         """Leave room for the badge, including its selection outline."""
         return (
             self.badge_bounds.collidepoint(pos)
             and not any(rect.collidepoint(pos) for rect in self.badge_blocks)
-            and all((x - pos[0]) ** 2 + (y - pos[1]) ** 2 > 10**2 for x, y in self.contacts)
+            and all((x - pos[0]) ** 2 + (y - pos[1]) ** 2 >= (BADGE_RADIUS + 1)**2 for x, y in self.contacts)
         )
 
     @cached_property

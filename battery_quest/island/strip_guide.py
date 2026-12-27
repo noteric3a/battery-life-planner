@@ -21,11 +21,28 @@ class ContactPhoto:
         self.crop.center = board.point(target)
         # Show both outer sockets even when the ring is on A, E, F or J.
         # The middle of a five-hole strip is C or H, never the center gap.
-        if strip(target)[0] == "strip":
+        column = strip(target)[0] == "strip"
+        if column:
             _, page, col, row = target
             self.crop.centery = board.point(hole(page, col, 2 if row < 5 else 7))[1]
+        if (wire := game.wire_marker) and target in wire and wire[0][1] != wire[1][1]:
+            pos = board.paths(game, page=target[1])[wire][-1]
+            self.include_number(pos, column)
         self.crop.clamp_ip(board.BOARD)
         self.photo = game.hint_board(crop=self.crop, page=target[1])
+
+    def include_number(self, pos, column):
+        """Keep the marked jumper's number, ring and all five sockets in view."""
+        badge = board.wire_badge_face().get_rect(center=pos).inflate(6, 6)
+        if self.crop.contains(badge):
+            return
+        focus = pg.Rect(self.crop.center, (1, 1)).inflate(30, 130 if column else 30)
+        bounds = focus.union(badge)
+        # Slide first. Widen the shot only when a part forced a longer route.
+        scale = max(1, bounds.w / self.crop.w, bounds.h / self.crop.h)
+        self.crop.inflate_ip(round(self.crop.w * (scale - 1)), round(self.crop.h * (scale - 1)))
+        self.crop.x = max(bounds.right - self.crop.w, min(self.crop.x, bounds.x))
+        self.crop.y = max(bounds.bottom - self.crop.h, min(self.crop.y, bounds.y))
 
 
 class StripGuide(ContactPhoto):

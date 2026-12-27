@@ -10,6 +10,7 @@ from battery_quest.island import board_pages, island_hint, rail_practice, short_
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_drafts import valid_slots
 from battery_quest.island.island_troubleshooting import checked_contact
+from battery_quest.island.strip_guide import ContactPhoto
 from tests.island.test_board_workspace import ALL_LEVELS, BUILDS, BoardWindowFixture, board, build, pg
 
 
@@ -510,6 +511,28 @@ class ShortWalk(BoardWindowFixture):
         self.key(pg.K_ESCAPE, .9)
         self.assertEqual(before, self.state())
 
+    def test_remote_number_fits_beside_all_five_holes_on_a_packed_strip(self):
+        self.begin(50)
+        g = self.g
+        self.use(board_pages.ADD.center)
+        self.key(pg.K_PAGEUP)
+        for near in (hole(0, 0, 9), hole(0, 16, 2)):
+            # One jumper must go beyond the usual crop. The other used to
+            # land on a part that took the click instead of changing boards.
+            far = hole(1, 10, 2)
+            g.connect(near)
+            g.connect(far)
+            wire = (near, far)
+            g.alert = True
+            g.indicate(near, "Follow the wire.", wire=wire)
+            photo = ContactPhoto(g, near)
+            pos = board.paths(g)[wire][-1]
+            self.assertEqual(board.target_at(g, pos), (None, wire))
+            self.assertTrue(photo.crop.contains(board.wire_badge_face().get_rect(center=pos).inflate(4, 4)))
+            for h in board.CONTACTS:
+                if strip(h) == strip(near):
+                    self.assertTrue(photo.crop.contains(pg.Rect(board.point(h), (1, 1)).inflate(26, 26)))
+
     def test_other_end_reveals_the_remote_column_without_moving_the_board_or_the_mark(self):
         self.begin(1, wired=True)
         g = self.g
@@ -547,6 +570,9 @@ class ShortWalk(BoardWindowFixture):
         self.assertEqual((closeup.address, closeup.detail.span), ("B2 / E11", "A11 to E11"))
         self.assertEqual((visit.target, closeup.detail.target), (top, end))
         self.assertEqual(set(closeup.detail.sockets.plugs), {hole(1, 10, 0), end})
+        for wire, path in board.paths(g, page=1).items():
+            if wire[0][1] != wire[1][1]:
+                self.assertTrue(closeup.other_end.crop.contains(board.wire_badge_face().get_rect(center=path[-1])))
         for row in range(5):
             contact = pg.Rect(board.point(hole(1, 10, row)), (1, 1)).inflate(26, 26)
             self.assertTrue(closeup.other_end.crop.contains(contact))

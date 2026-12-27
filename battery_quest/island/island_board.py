@@ -2,6 +2,7 @@
 
 from functools import cache, lru_cache, partial
 from itertools import pairwise
+from math import dist
 from typing import NamedTuple
 
 import pygame as pg
@@ -58,7 +59,7 @@ from battery_quest.island.island_pulse import (
     pulse,
     resistor_body,
 )
-from battery_quest.island.island_wire_layout import WireLayout, WireTraffic, corners, segment
+from battery_quest.island.island_wire_layout import BADGE_RADIUS, WireLayout, WireTraffic, corners, segment
 from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, xy
 
 BOARD = pg.Rect(18, 162, 905, 446)
@@ -577,7 +578,8 @@ def _wire_layout(parts):
         for module, slot in parts if nano_slot(slot)
         for h in module_holes(module, slot)
     )
-    return WireLayout(BOARD, rectangles, header_pins, tuple(p for p, _, _ in dots()))
+    return WireLayout(BOARD, rectangles, header_pins, tuple(p for p, _, _ in dots()),
+                      badge_art=fixture_areas(parts).values())
 
 
 # Tuck the number into the margin on the same side as its rail. A normal
@@ -587,34 +589,58 @@ RAIL_EXITS = {
     for row, dy in ((TOP_PLUS, -14), (TOP_MINUS, 21), (LOWER_PLUS, -16), (LOWER_MINUS, 6))
 }
 PAD_CLEARANCE = tuple(area.inflate(28, 28) for area in RAIL_PADS.values())
+STRIP_MID = {
+    point(hole(0, 0, row))[1]: point(hole(0, 0, 2 if row < 5 else 7))[1]
+    for row in range(10)
+}
+LAST_COLUMN = point(hole(0, COLUMNS - 1, 0))[0]
+
+
+def badge_routes(start):
+    """Aim between four holes, keeping the number in the five-hole close-up."""
+    x, y = start
+    if y in RAIL_EXITS:
+        # Even a packed rail must leave on its own side. Try the nearest gaps first.
+        for length in range(13, 180, 25):
+            for dx in (length, -length):
+                if x + dx >= TERMINAL_X + 26:
+                    yield start, (x + dx, y), (x + dx, y + RAIL_EXITS[y])
+        return
+
+    mid = STRIP_MID.get(y, y)  # A controller header can start between rows.
+    toward = 1 if mid > y else -1
+    # Leave the printed row letters beyond the last column visible.
+    horizontal = (-1, 1) if x == LAST_COLUMN else (1, -1)
+    sides = tuple((dx, dy) for dy in (toward, -toward) for dx in horizontal)
+    # Socket pitch is 25 px. A half-pitch turn, then another pitch, keeps
+    # the disk off the plug and the short leg away from neighboring holes.
+    for dx, dy in sides:
+        if abs(y + dy * 13 - mid) < 60:
+            yield start, (x, y + dy * 13), (x + dx * 37, y + dy * 13)
+        if abs(y + dy * 37 - mid) < 60:
+            yield start, (x + dx * 13, y), (x + dx * 13, y + dy * 37)
+
+    # Get past a labeled pin and its padding (18 px) before turning.
+    for reach, across in ((37, 13), (37, 37), (62, 13), (37, 62)):
+        for dx, dy in sides:
+            u, v = x + dx * 19, y + dy * 19
+            yield start, (x, v), (x + dx * across, v), (x + dx * across, y + dy * reach)
+            yield start, (u, y), (u, y + dy * across), (x + dx * reach, y + dy * across)
+
+    # On very tight boards a direct exit into the center gap or a longer
+    # run beside the part can be the only space for a readable number.
+    for dy in (28, -28):
+        yield start, (x, y + dy)
+    for length in (37, 62):
+        for dx, dy in sides:
+            yield start, (x + dx * length, y), (x + dx * length, y + dy * 13)
+            yield start, (x, y + dy * length), (x + dx * 13, y + dy * length)
 
 
 def wire_stub(start, layout, traffic):
-    """Find an exposed spot for the badge of a jumper to another board."""
-    x, y = start
-    direction = 1 if BOARD.centery < y < BOARD.bottom - 39 or y < BOARD.top + 39 else -1
-    default = (start, (x + 13, y), (x + 13, y + direction * 28))
-    if y in RAIL_EXITS:
-        candidates = tuple(
-            (start, (x + dx, y), (x + dx, y + RAIL_EXITS[y]))
-            for length in (13, 38, 63, 88, 113)
-            for dx in (length, -length)
-            if x + dx >= TERMINAL_X + 26
-        )
-    else:
-        candidates = (default,)
-        candidates += tuple(
-            (start, (x + dx * length, y + dy * length))
-            for length in (28, 42, 56)
-            for dx, dy in ((0, direction), (1, 0), (-1, 0), (0, -direction))
-        )
-        candidates += tuple(
-            (start, (x + dx, y), (x + dx, y + dy))
-            for dx in (-13, 25, -25, 37, -37)
-            for dy in (direction * 28, -direction * 28)
-        )
-    best, score = None, float("inf")
-    for path in candidates:
+    """Keep board numbers separately clickable before minimizing line overlap."""
+    best = score = None
+    for path in badge_routes(start):
         pos = path[-1]
         if (
             any(area.collidepoint(pos) for area in PAD_CLEARANCE)
@@ -623,14 +649,13 @@ def wire_stub(start, layout, traffic):
             or not all(layout.straight_clear(a, b) for a, b in pairwise(path))
         ):
             continue
-        cost = sum(traffic.cost(a, b) for a, b in pairwise(path))
-        cost += 500 * sum(box.inflate(24, 24).collidepoint(pos) for box in traffic.badges)
-        # Candidate order favors a short exit on the nearest side.
-        if cost < score:
-            best, score = path, cost
-        if not cost:
-            break
-    return best or default
+        overlap = sum(dist(pos, box.center) < 2 * BADGE_RADIUS for box in traffic.badges)
+        cost = sum(traffic.cost(a, b, (start,)) for a, b in pairwise(path))
+        if not overlap and not cost:
+            return path
+        if score is None or (overlap, cost) < score:
+            best, score = path, (overlap, cost)
+    return best or next(badge_routes(start))
 
 
 @lru_cache(maxsize=4096)
@@ -656,12 +681,18 @@ def _wire_path(wire, page, layout, traffic):
     return before + path + after
 
 
-@cache
-def wire_badge_face():
-    """Share the numbered disk's visible pixels with its click target."""
-    radius = 12
+@lru_cache(maxsize=128)
+def wire_badge_face(number=None):
+    """Keep large pixel digits inside the same round click target at every zoom."""
+    radius = BADGE_RADIUS
     face = pg.Surface((2 * radius, 2 * radius), pg.SRCALPHA)
     pg.draw.circle(face, INK, (radius, radius), radius)
+    if number is not None:
+        label = (font(16, True) if number < 10 else font(14)).render(str(number), True, WHITE)
+        label = label.subsurface(label.get_bounding_rect())
+        if label.get_width() > 18:
+            label = pg.transform.smoothscale(label, (18, label.get_height()))
+        face.blit(label, label.get_rect(center=(radius, radius)))
     return face
 
 
@@ -1739,9 +1770,8 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
                 wire_end_rim(screen, path[-1], other, g.moving_end)
             elif w in highlight or w in (g.selected, g.moving_wire, hovered):
                 pg.draw.circle(screen, FOAM if g.selected and w != g.selected else rim, path[-1], 14)
-            face = wire_badge_face()
+            face = wire_badge_face(other[1] + 1)
             screen.blit(face, face.get_rect(center=path[-1]))
-            center(c, str(other[1] + 1), path[-1], 14)
 
 
 @lru_cache(maxsize=128)
