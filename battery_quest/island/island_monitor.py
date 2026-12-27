@@ -294,7 +294,7 @@ def nano_reading(g, module, pin, *, detail=False):
         source = "Out" if module.is_controller else pin
     else:
         if button := circuit.idle_button(pin):
-            return (f"? {button[0]} has no power" if detail else f"{button[0]} idle"), GOLD
+            return (f"? {button[0]} has no power" if detail else f"{button[0]} = ?"), GOLD
         source = circuit.signal_source(circuit.nodes[pin])
         if not source:
             return ("? Open" if detail else "Open"), FOAM
