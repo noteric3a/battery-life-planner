@@ -7,9 +7,9 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import deck_guide
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_pulse import clock_wave
+from battery_quest.island.island_pulse import CLOCK_RISE_TIME, clock_wave
 from battery_quest.island.signal_deck import BACK
-from battery_quest.island.workshop_counter import word
+from battery_quest.island.workshop_counter import CAPTURE_COLOR, READ_COLOR, pair_bracket, word
 
 
 TEST_RUN = pg.Rect(925, 108, 271, 45)
@@ -17,6 +17,7 @@ RESTART = pg.Rect(759, 45, 231, 45)
 PREVIOUS = pg.Rect(981, 604, 208, 54)
 STEP = pg.Rect(981, 675, 208, 54)
 DOCKS = (395, 568, 741, 914, 1087)
+SAIL_TIME = .52
 
 
 def _loop(trip):
@@ -160,13 +161,16 @@ def _lane(c, y, title, trip, color, age, split):
     c.box((88, y + 14, 206, 168), DEEP, EDGE)
     center(c, title, (191, y + 45), 23, color, True)
     step = len(trip) - 1
-    label = f"From {word(trip[-2])}" if step else "Start"
-    if step == 4:
-        label = "Full loop!" if _loop(trip) else "Check path"
-    center(c, label, (191, y + 96), 24, WHITE)
-    if 0 < step < 4:
-        center(c, "to", (144, y + 140), 24, WHITE)
-    center(c, word(trip[-1]), (211 if 0 < step < 4 else 191, y + 141), 32, color, True)
+    if step:
+        if step == 4:
+            label = "Full loop!" if _loop(trip) else "Check path"
+            center(c, label, (191, y + 77), 23, WHITE)
+        elif trip[-2] == trip[-1]:
+            center(c, "Same stop", (191, y + 77), 23, WHITE)
+        _last_move(c, y, *trip[-2:], color, age)
+    else:
+        center(c, "Start", (191, y + 96), 24, WHITE)
+        center(c, word(trip[0]), (191, y + 141), 32, color, True)
     for n, x in enumerate(DOCKS):
         seen = n <= step
         here = n == step
@@ -180,7 +184,10 @@ def _lane(c, y, title, trip, color, age, split):
             pulse = age if here else None
             _split_corners(c.screen, slot.inflate(-10, -10), pulse)
         if seen:
-            center(c, word(trip[n]), (x, y + 88), 31, color if here else WHITE, True)
+            read = n == step - 1
+            center(c, word(trip[n]), (x, y + 88), 31, SUN if read else color if here else WHITE, True)
+            if read:
+                pair_bracket(c, x, y + 109, SUN)
         else:
             c.box((x - 16, y + 85, 32, 4), EDGE)
         c.box((x - 45, y + 126, 90, 5), "#bb8155" if seen else EDGE)
@@ -189,11 +196,28 @@ def _lane(c, y, title, trip, color, age, split):
     for x in range(315, 1165, 52):
         c.box((x, y + 165, 32, 3), EDGE)
         c.box((x + 22, y + 173, 18, 3), EDGE)
-    phase = min(1, max(0, age / .52)) if age is not None else 1
+    phase = min(1, max(0, age / SAIL_TIME)) if age is not None else 1
     travel = phase * phase * (3 - 2 * phase)
     moved = step > 0 and trip[-1] != trip[-2]
     x = round(DOCKS[step] - 173 * (1 - travel)) if moved else DOCKS[step]
     _boat(c, x, y + 163 - round(6 * sin(phase * pi)), color)
+
+
+def _last_move(c, y, row, saved, color, age):
+    """Show the two-bit address and the saved pair for this ferry's last Tick."""
+    read_flash = age is not None and 0 <= age < CLOCK_RISE_TIME
+    save_flash = age is not None and CLOCK_RISE_TIME <= age < SAIL_TIME
+    saved_fill = CAPTURE_COLOR if color == MINT else READ_COLOR
+    for x, label, value, ink, fill in (
+        (140, "Row", row, SUN, READ_COLOR if read_flash else SEA),
+        (242, "Saved", saved, color, saved_fill if save_flash else SEA),
+    ):
+        c.box((x - 41, y + 94, 82, 78), fill, EDGE)
+        center(c, label, (x, y + 110), 21, ink)
+        center(c, word(value), (x, y + 143), 30, ink, True)
+        pair_bracket(c, x, y + 165, ink)
+    pg.draw.line(c.screen, FOAM, (184, y + 143), (195, y + 143), 3)
+    pg.draw.polygon(c.screen, FOAM, ((193, y + 137), (200, y + 143), (193, y + 149)))
 
 
 def _split_corners(screen, rect, age):

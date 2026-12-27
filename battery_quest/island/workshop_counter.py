@@ -183,7 +183,7 @@ class Counter:
                 c.box((123, y - 23, 68, 49), READ_COLOR)
             center(c, word(row), (157, y + 1), 27, SUN if read else WHITE, True)
             if read:
-                _pair_bracket(c, 157, y + 21, SUN)
+                pair_bracket(c, 157, y + 21, SUN)
             for column, rect in enumerate(buttons):
                 bit = self.draft[row] >> (1 - column) & 1
                 _bit_button(c, rect, 2 * row + column + 1, bit, actions[tuple(rect)])
@@ -205,7 +205,7 @@ class Counter:
             center(c, word(self.active[row]), (538, y - 2), 27, SUN if read else MINT if here else FOAM, True)
             if read or wrote:
                 # Bracket the pair as one word. The mint row arrow still marks where the ferry is now.
-                _pair_bracket(c, 538, y + 17, SUN if read else MINT)
+                pair_bracket(c, 538, y + 17, SUN if read else MINT)
             if wrote and flash:
                 # A write moves into each changed cell together on Load.
                 x = 437 + round(46 * age / .36)
@@ -236,7 +236,7 @@ class Counter:
                 ink = SUN if read else MINT if saved else color
                 center(c, word(self.route[index]), (x, 465), 27 if read or saved else 24, ink, True)
                 if read or saved:
-                    _pair_bracket(c, x, 481, ink)
+                    pair_bracket(c, x, 481, ink)
             else:
                 c.box((x - 12, 463, 24, 4), EDGE)
             if index < 4:
@@ -258,7 +258,7 @@ class Counter:
         pg.draw.polygon(c.screen, FOAM, [(840, 521), (840, 533), (851, 527)])
 
 
-def _pair_bracket(c, x, bottom, color):
+def pair_bracket(c, x, bottom, color):
     """Mark the two digits as the same sampled or saved word."""
     pg.draw.lines(c.screen, color, False,
                   ((x - 27, bottom - 4), (x - 27, bottom), (x + 27, bottom), (x + 27, bottom - 4)), 3)

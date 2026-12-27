@@ -172,6 +172,7 @@ class TrialJourney(unittest.TestCase):
 
     def test_both_ships_animate_only_forward_and_with_motion_enabled(self):
         area = pg.Rect(75, 170, 1130, 407)
+        read, saved = (103, 267), (205, 267)
 
         def sample(dt):
             self.frame(dt)
@@ -182,12 +183,53 @@ class TrialJourney(unittest.TestCase):
             self.key(pg.K_v)
             self.frame(.5)
             self.key(pg.K_t)
-            self.assertEqual(sample(.07) == sample(.23), steady)
+            edge = sample(.07)
+            self.assertEqual(self.c.screen.get_at(read), pg.Color(trial.SEA if steady else trial.READ_COLOR))
+            self.assertEqual(self.c.screen.get_at(saved), pg.Color(trial.SEA))
+            self.assertEqual(edge == sample(.23), steady)
+            self.assertEqual(self.c.screen.get_at(read), pg.Color(trial.SEA))
+            self.assertEqual(self.c.screen.get_at(saved), pg.Color(trial.SEA if steady else trial.CAPTURE_COLOR))
             self.key(pg.K_LEFT)
             self.assertEqual(sample(.07), sample(.23))
             self.key(pg.K_ESCAPE)
             self.frame(.5)
         self.assertFalse(self.y.path.exists())
+
+    def test_last_tick_shows_each_departure_when_both_ferries_finish_at_the_same_stop(self):
+        # Both plans repeat 00 too early, but they get there from different rows.
+        for key in (pg.K_2, pg.K_l, pg.K_1, pg.K_2):
+            self.key(key)
+        before = self.snapshot()
+        self.key(pg.K_v)
+        self.frame(.5)
+
+        def labels():
+            with patch.object(trial, "center", wraps=trial.center) as text:
+                self.frame(.56)
+            return {pos: label for _, label, pos, *_ in (call.args for call in text.call_args_list)}
+
+        for _ in range(4):
+            self.key(pg.K_t)
+            self.frame(.55)
+        seen = labels()
+        self.assertEqual(self.y.replay.trips, ((0, 1, 0, 1, 0), (0, 2, 0, 2, 0)))
+        self.assertEqual((seen[140, 313], seen[242, 313]), ("01", "00"))
+        self.assertEqual((seen[140, 524], seen[242, 524]), ("10", "00"))
+        self.assertEqual((seen[191, 247], seen[191, 458]), ("Check path", "Check path"))
+        self.key(pg.K_LEFT)
+        seen = labels()
+        self.assertEqual((seen[140, 313], seen[242, 313]), ("00", "01"))
+        self.assertEqual((seen[140, 524], seen[242, 524]), ("00", "10"))
+        for _ in range(3):
+            self.key(pg.K_LEFT)
+            self.frame(.5)
+        self.assertEqual(labels()[191, 266], "Start")
+        self.assertNotIn((140, 313), labels())
+        self.key(pg.K_t)
+        self.frame(.5)
+        self.key(pg.K_r)
+        self.assertNotIn((242, 524), labels())
+        self.assertEqual(self.snapshot(), before)
 
     def test_both_split_marks_survive_reunion_and_clear_when_the_tick_leaves_the_history(self):
         # The two routes visit the ports in opposite order and rejoin at 10 and 00.
