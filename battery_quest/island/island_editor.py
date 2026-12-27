@@ -1537,6 +1537,10 @@ class BoardEditor:
 
     def pin_readout(self, pin):
         """Describe the known live signal at a named terminal."""
+        if "Q0" in self.bits and pin.startswith(("D", "Q")):
+            for module in self.circuit.parts:
+                if module.label == "D flip-flop" and pin in module.pins:
+                    return self.memory_readout(module, pin)
         if pin in NANO_NAMES:
             for module in self.circuit.parts:
                 if module.is_controller and pin in module.pins:
@@ -1552,6 +1556,25 @@ class BoardEditor:
                         return "No power" if pin == part.power else "No ground"
                     return "?  No signal"
         return ""
+
+    def memory_readout(self, module, pin):
+        """Separate the live data pin from the stored bit, including a paused pair."""
+        d, q = module.pins
+        pending = self.next_memory
+        if pin == q:
+            saved = self.bits[q]
+            if self.circuit.short:
+                return f"Conflict · Saved {saved}"
+            after = "Tick paused" if pending is None else f"Next {pending[q]}"
+            return f"Saved {saved} · {after}"
+        if self.circuit.short:
+            return "? Conflict"
+        if button := self.circuit.idle_button(d):
+            return f"? {button[0]} has no power"
+        data = self.live.levels.get(d) if self.live else None
+        if data is None:
+            return "? No signal · Tick paused"
+        return f"{data} now · Tick paused" if pending is None else f"{data} now · Tick saves it"
 
     @staticmethod
     def pin_names(names):

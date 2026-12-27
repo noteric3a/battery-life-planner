@@ -1401,7 +1401,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             pg.draw.rect(screen, "#e99413", highlight.inflate(1, 7), 2, border_radius=5)
         contacts = [point(g.pins[p]) for p in m.terminals]
         if m.is_chip:
-            face = None
+            face = phase = None
             if m.label == "Op-amp":
                 animate = g.amplifier.following and g.mode == "play" and not c.reduced_motion
                 phase = int(g.now * 9) % 15 if animate else None
@@ -1409,7 +1409,8 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
             elif not m.is_controller:
                 values, supply_ok = gate_values(g, m)
                 saved = g.bits[m.pins[1]] if m.label == "D flip-flop" else None
-                face = gate_frame(m, rect, contacts, values, supply_ok, gate_phase(g, m),
+                phase = gate_phase(g, m)
+                face = gate_frame(m, rect, contacts, values, supply_ok, phase,
                                   inspect=i == g.inspected_gate, saved=saved)
             draw_chip(screen, m, contacts, rect, icon_state(g, m)[0], face=face)
             if m.is_controller and nano_slot(slot):
@@ -1417,20 +1418,16 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
                 draw_controller(g, m, rect, contacts)
             if m.label == "D flip-flop":
                 clock_mark(g, m, rect)
-            if (
-                m.label == "D flip-flop"
-                and g.mode == "play"
-                and not c.reduced_motion
-                and g.tick_at is not None
-                and 0 <= g.time - g.tick_at < CLOCK_CAPTURE
-            ):
+            if m.label == "D flip-flop" and g.mode == "play" and phase is not None:
                 # Every register samples the same edge, including bits that held.
                 pg.draw.rect(screen, CLOCK_RISE, rect.inflate(4, 4), 3, border_radius=5)
                 if g.bits[m.pins[-1]]:
-                    # Keep the sampled high pulse on the frame, clear of D and Q.
-                    row = rect.bottom if contacts[0][1] < rect.top else rect.top
-                    pulse(screen, [(rect.centerx, row), (contacts[1][0], row)],
-                          (g.time - g.tick_at) / CLOCK_CAPTURE, YELLOW, radius=4)
+                    # Run the high pulse along the rim without covering the stored digit.
+                    row = rect.bottom - 1 if contacts[0][1] < rect.top else rect.top - 2
+                    progress = (g.time - g.tick_at) / CLOCK_CAPTURE
+                    x = rect.centerx + round((contacts[1][0] - rect.centerx) * progress)
+                    screen.fill(YELLOW, (x - 5, row, 11, 3))
+                    screen.fill(WHITE, (x - 2, row + 1, 5, 1))
             continue
         ends = [rect.center] * len(contacts)
         if m.power:

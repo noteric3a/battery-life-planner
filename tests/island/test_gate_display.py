@@ -1402,6 +1402,73 @@ class GateDisplayTests(unittest.TestCase):
                     self.assertEqual(image.get_at((16, edge)), pg.Color(LOW))
                     self.assertEqual(image.get_at((66, edge)), pg.Color(HIGH))
 
+    def test_memory_windows_keep_saved_data_separate_from_unknown_pins_at_every_height(self):
+        for height, above in product((28, 30, 40), (False, True)):
+            row = height // 2 + 5
+            side = min(row, height - 11)
+            areas = (pg.Rect(6, side - 7, 12, 15), pg.Rect(43, row - 5, 9, 11), pg.Rect(64, side - 7, 12, 15))
+
+            def windows(d, saved, q, phase=None):
+                image = gate_display.memory_frame((83, height), above, (16, 66), (d, q), phase, saved)
+                return tuple(pg.image.tobytes(image.subsurface(area), "RGB") for area in areas)
+
+            with self.subTest(height=height, above=above):
+                low, high = windows(0, 0, 0), windows(1, 1, 1)
+                fault = windows(None, 1, None)
+                self.assertEqual(fault[1], high[1])
+                self.assertNotEqual(low[1], high[1])
+                for i in (0, 2):
+                    self.assertEqual(len({low[i], high[i], fault[i]}), 3)
+                for phase in (.56, .68, .73, .9, .99):
+                    self.assertEqual(windows(0, 1, 1, phase), (low[0], high[1], high[2]))
+                    self.assertEqual(windows(1, 0, 0, phase), (high[0], low[1], low[2]))
+
+    def test_fixing_crossed_data_changes_the_next_pair_without_rewriting_the_saved_pair(self):
+        self.mounted(43, "D flip-flop")
+        g = self.g
+        correct = g.wires.copy()
+        crossed = BUILDS[43].replace("A D0, B D1", "A D1, B D0")
+        g.wires = dict.fromkeys(build(g.pins, crossed, alternate=True), "Auto")
+        g.update()
+        g.toggle("A")
+        g.tick()
+        self.assertEqual((g.bits["Q1"], g.bits["Q0"]), (1, 0))
+        g.wires = correct
+        g.update()
+        self.assertEqual(g.pin_readout("Q1"), "Saved 1 · Next 0")
+        self.assertEqual(g.pin_readout("Q0"), "Saved 0 · Next 1")
+        g.tick()
+        self.assertEqual((g.bits["Q1"], g.bits["Q0"]), (0, 1))
+        g.remove(next(w for w in g.wires if g.pins["D1"] in w))
+        self.assertEqual(g.pin_readout("D0"), "1 now · Tick paused")
+        self.assertEqual(g.pin_readout("Q0"), "Saved 1 · Tick paused")
+
+    def test_blocked_tick_interrupts_a_recent_capture_without_replacing_it(self):
+        _, memory, rect = self.mounted(18, "D flip-flop")
+        g = self.g
+        # A drives enable, so releasing the low enable leaves D without a signal.
+        plan = "A N-, - N1, N D0, Q0 L, K R1, R2 -"
+        g.wires = dict.fromkeys(build(g.pins, plan, alternate=True), "Auto")
+        g.update()
+        self.hover(rect.center)
+        self.frame(rect, .5)
+        self.key(pg.K_t)
+        self.frame(rect, .06)
+        saved = g.last_sample, g.tick_at
+        self.assertIsNotNone(gate_phase(g, memory))
+        self.key(pg.K_1)
+        self.frame(rect, .04)
+        self.assertIsNone(g.next_memory)
+        self.key(pg.K_t)
+        self.frame(rect, .04)
+        self.assertIsNotNone(g.blocked_tick_at)
+        self.assertIsNone(gate_phase(g, memory))
+        self.assertEqual((g.last_sample, g.tick_at), saved)
+        self.assertEqual(g.pin_readout("Q0"), "Saved 1 · Tick paused")
+        self.assertIn("? No signal", g.pin_readout("D0"))
+        self.key(pg.K_1)
+        self.assertIsNone(gate_phase(g, memory))
+
     def test_one_ticket_carries_both_bits_over_the_actual_jumper(self):
         """Live bits change instantly. Slow motion reaches OR after leaving XOR."""
         _, xor, _ = self.mounted(28, "XOR")
@@ -1939,6 +2006,8 @@ class GateDisplayTests(unittest.TestCase):
             self.assertEqual(g.inspected_gate, i)
             inspector, = (c for c in cells.call_args_list if c.kwargs.get("inspector"))
             self.assertEqual(inspector.kwargs["saved"], g.bits[q])
+            self.assertEqual(g.pin_readout(q), f"Conflict · Saved {g.bits[q]}")
+            self.assertEqual(g.pin_readout(d), "? Conflict")
             self.assertEqual(inspector.args[4], (None, None))  # The leads still have no valid reading.
             mounted = [c.kwargs["saved"] for c in cells.call_args_list if c.kwargs.get("mounted")]
             self.assertCountEqual(mounted, [0, 1])
