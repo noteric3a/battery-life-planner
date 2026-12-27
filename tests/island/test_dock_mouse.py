@@ -42,8 +42,9 @@ class DockMouseTests(unittest.TestCase):
         self.click(block(8).center)
         self.click((52, 641))  # Undo
         self.click((132, 641))  # Redo
-        self.click(point(hole(0, 18, 0)))
-        self.assertIn("Right-click", g.dock.next_step().action)
+        loose = hole(0, 18, 0)
+        self.click(point(loose))
+        self.assertEqual(g.start, loose)
         self.click(point(g.pins["A"]), 3)
         self.assertIsNone(g.start)
         self.assertFalse(g.wires)
