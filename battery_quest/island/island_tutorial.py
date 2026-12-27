@@ -544,10 +544,10 @@ class DockGuide:
         if g.start and source != g.circuit.nodes[a]:
             if option:
                 return option
-            if spare:
-                return Step(5, "Spare strip", "You can use this strip as a stop on the way.",
+            if spare or source not in g.circuit.nodes.values():
+                return Step(5, "Spare strip", "Click a second pin or hole to connect. This strip can extend the route.",
                             "A later jumper can extend the path from a hole on that strip.",
-                            "Choose a gold ring for a shorter route.", held_key=pg.K_RETURN)
+                            "Choose a gold ring for a shorter route.", held_key=pg.K_RETURN if spare else None)
             return Step(
                 5,
                 "Let go",
