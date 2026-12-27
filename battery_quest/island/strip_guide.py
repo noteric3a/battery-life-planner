@@ -6,7 +6,7 @@ from battery_quest.common.console import MINT
 from battery_quest.common.wiring import hole, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP
-from battery_quest.island.rail_closeup import ColumnDetail
+from battery_quest.island.rail_closeup import StripDetail
 
 
 class StripGuide:
@@ -46,7 +46,7 @@ class StripGuide:
     def show_strip(self, c, page):
         """Return from the independent practice board to the original marked hole."""
         if page != 2:
-            if isinstance(self.detail, ColumnDetail):
+            if isinstance(self.detail, StripDetail):
                 self.detail.opened = None
             return
         for ring in self.rings:

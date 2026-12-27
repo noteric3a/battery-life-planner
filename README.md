@@ -136,6 +136,8 @@ If the lamp is missing a resistor in its path, **Explain** lets you compare thre
 
 **Which rows meet?** If **Check circuit** marks a short, open **Explain [H]**. When the marker points to a long power row, try the example with the power off. Tap **1**, **2** or **3** to move the gold dot. Which two spots sit on a different strip of metal from the star? Look closely at the blank between groups of holes.
 
+Find the brackets on the long strip. The larger picture below shows those same holes. The metal underneath connects all 25 holes in this row, even across the gaps between groups. Choose **Zoom [Z]** to compare the marked hole with your board.
+
 Choose **Next** to return to your wiring. Where there’s room, **Your row** magnifies the metal under the marked hole. If one wire joins the top + and − rows on Board 1, **Your wire** shows both plugs in the wire’s color. Close the guide and use **Tab** on the big board or **Find** in the side panel to inspect the other end.
 
 If it lands in a column, the guide names the five holes that share one metal strip. For example, **A17 to E17** connect above the center gap. **F17 to J17** connect below it.

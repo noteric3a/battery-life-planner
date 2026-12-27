@@ -22,10 +22,12 @@ def direct_wire(game, wire, target):
         return RailCloseup(game, (plus, minus), target, board.wire_color(game, wire))
 
 
-def placement(area, anchor, *, vertical=False):
+def placement(area, anchor, *, vertical=False, whole_row=False):
     """Use the empty Guide sidebar first. On Big board find room between real traces."""
     bounds = area.bounds
     if bounds.right <= board.BOARD.right:
+        if whole_row:
+            return pg.Rect(948, 252, 308, 252)
         return pg.Rect(948, 176, 308, 350) if vertical else pg.Rect(948, 270, 308, 216)
     obstacles = (*area.occupied, *area.traces)
     # Stay between the rails and leave room for the guide beside the marker.
@@ -34,6 +36,8 @@ def placement(area, anchor, *, vertical=False):
     # landscape version with the heading next to the holes.
     sizes = ((344, 350), (302, 326), (426, 216), (378, 216), (276, 252)) if vertical else (
         (462, 204), (356, 178))
+    if whole_row:
+        sizes = ((552, 250), (462, 230), (370, 216), *sizes)
     for width, height in sizes:
         for y in range(space.bottom - height, space.top - 1, -14):
             band = [r for r in obstacles if r.bottom > y and r.top < y + height]
@@ -77,12 +81,21 @@ class StripDetail:
     """Reserve the diagram before the guide chooses where to stand."""
 
     vertical = False
+    whole_row = False
 
     def __init__(self, game, target, *, open_probe=None):
         self.target = target
         self.open_probe = open_probe
         self.point = game.view.screen(board.point(target))
         self.box = None
+        self.opened = None
+
+    def reveal(self, c, elapsed):
+        """Expose the metal under every socket together, without simulating current."""
+        if self.opened is None:
+            self.opened = elapsed
+        phase = 1 if c.reduced_motion else max(0, min(1, (elapsed - self.opened) / .42))
+        return phase * phase * (3 - 2 * phase)
 
     def probe_badge(self, c, x, y, *, stacked):
         """Match the two practice leads, but show the reading on the actual board."""
@@ -103,7 +116,8 @@ class StripDetail:
         y = bounds.y + round((self.point[1] - board.BOARD.y) * bounds.h / board.BOARD.h)
         pad = 2 * (area.radius + 12)
         ring = pg.Rect(x, y, 1, 1).inflate(pad, pad)
-        self.box = placement(area._replace(traces=area.traces + (ring,)), x, vertical=self.vertical)
+        self.box = placement(area._replace(traces=area.traces + (ring,)), x,
+                             vertical=self.vertical, whole_row=self.whole_row)
         return area._replace(traces=area.traces + (self.box,)) if self.box else area
 
 
@@ -116,7 +130,6 @@ class ColumnDetail(StripDetail):
         super().__init__(game, target, open_probe=open_probe)
         first = 5 * (target[3] // 5)
         self.rows = range(first, first + 5)
-        self.opened = None
 
     @property
     def span(self):
@@ -146,10 +159,7 @@ class ColumnDetail(StripDetail):
         x = band.x + 79
         margin = 22 if beside else 30
         top, bottom = band.top + margin, band.bottom - margin
-        if self.opened is None:
-            self.opened = elapsed
-        phase = 1 if c.reduced_motion else max(0, min(1, (elapsed - self.opened) / .42))
-        reveal = round(22 * phase * phase * (3 - 2 * phase))
+        reveal = round(22 * self.reveal(c, elapsed))
         for radius, color in ((22, "#87683d"), (18, "#efc47c")):
             width = min(radius, reveal)
             if width:
@@ -179,6 +189,8 @@ class ColumnDetail(StripDetail):
 class RowDetail(StripDetail):
     """Show continuous metal under the missing sockets between groups of five."""
 
+    whole_row = True
+
     def __init__(self, game, target, *, open_probe=None):
         super().__init__(game, target, open_probe=open_probe)
         first = max(0, min(target[2] - 2, board.RAIL_COLUMNS[-1] - 4))
@@ -187,15 +199,18 @@ class RowDetail(StripDetail):
     def draw(self, c, elapsed):
         if not self.box:
             return
-        face = frame(c, self.box, "Your row")
+        # On the shortest card, give the heading's space to the diagram.
+        face = frame(c, self.box, "Your row" if self.box.h >= 204 else None)
         plus = self.target[3] in (TOP_PLUS, LOWER_PLUS)
         ink = "#bf3939" if plus else "#2064ac"
-        left, right, y = face.left + 70, face.right - 34, face.centery - 14
+        phase = self.reveal(c, elapsed)
+        left, right = face.left + 70, face.right - 34
+        y = min(face.centery + 2, face.bottom - 72)
+        self.overview(c, face, phase, (left - 18, right + 18, y - 17))
         c.box((face.left + 14, y - 3, 29, 7), ink)
         if plus:
             c.box((face.left + 25, y - 14, 7, 29), ink)
-        c.box((left - 18, y - 17, right - left + 36, 35), "#86745c")
-        c.box((left - 18, y - 13, right - left + 36, 27), "#e6c284")
+        self.band(c, left - 18, right + 18, y, 17, phase)
         for i, col in enumerate(self.columns):
             if col not in board.RAIL_COLUMNS:
                 continue
@@ -206,7 +221,36 @@ class RowDetail(StripDetail):
         if self.open_probe:
             self.probe_badge(c, face.centerx, face.bottom - 22, stacked=False)
         else:
-            center(c, "One metal strip", (face.centerx, face.bottom - 23), 24, INK)
+            center(c, f"{len(board.RAIL_COLUMNS)} holes · 1 strip", (face.centerx, face.bottom - 23), 28, INK)
+
+    @staticmethod
+    def band(c, left, right, y, radius, phase):
+        height = round(radius * phase)
+        for r, color in ((height, "#87683d"), (height - 3, "#efc47c")):
+            if r > 0:
+                c.box((left, y - r, right - left, 2 * r + 1), color)
+
+    def overview(self, c, face, phase, enlarged):
+        """Keep the gaps at their board positions and frame the five pitches enlarged below."""
+        first, last = board.RAIL_COLUMNS[0], board.RAIL_COLUMNS[-1]
+        pitch = (face.w - 34) / (last - first + 1)
+        y = face.top + 20
+        start = face.left + 17
+        x = start + round((self.columns.start - first) * pitch)
+        window = pg.Rect(x, y - 13, round(len(self.columns) * pitch), 27)
+        left, right, bottom = enlarged
+        pg.draw.polygon(c.screen, "#cddcde", (window.bottomleft, window.bottomright,
+                                             (right, bottom), (left, bottom)))
+        self.band(c, start, face.right - 17, y, 10, phase)
+        r = round(pitch * .28)
+        for col in board.RAIL_COLUMNS:
+            cx = start + round((col - first + .5) * pitch)
+            c.box((cx - r, y - r, 2 * r + 1, 2 * r + 1), INK)
+        # Keep the brackets off the holes, even on a half-size display.
+        for sign in (-1, 1):
+            inner, outer = y + sign * 8, y + sign * 14
+            pg.draw.lines(c.screen, SEA, False, ((window.left, inner), (window.left, outer),
+                                                 (window.right, outer), (window.right, inner)), 3)
 
 
 class RailCloseup:

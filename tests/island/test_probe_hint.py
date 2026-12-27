@@ -15,6 +15,25 @@ class ProbeGuideChecks(BoardWindowFixture):
         super().setUp()
         self.enterContext(patch.object(pg.display, "get_window_size", return_value=(640, 480)))
 
+    def test_open_badge_never_covers_the_pulsing_socket_on_a_crowded_board(self):
+        self.begin(24)
+        c = self.g.c
+        elapsed = .196  # Largest radius.
+        reference = pg.Surface((64, 64))
+        with patch.object(c, "screen", reference):
+            rail_closeup.marker(c, (32, 32), elapsed)
+
+        def rim(surface):
+            return pg.mask.from_threshold(surface, pg.Color("#ff643d"), (1, 1, 1, 255)).count()
+
+        self.assertGreater(rim(reference), 0)
+        for size in ((356, 178), (462, 204), (308, 252), (356, 232)):
+            for col in (0, 4, 6, 28):
+                detail = hint.RowDetail(self.g, hole(0, col, LOWER_PLUS), open_probe=hint.PROBES[1])
+                detail.box = pg.Rect((0, 0), size)
+                detail.draw(c, elapsed)
+                self.assertEqual(rim(c.screen.subsurface(detail.box)), rim(reference), (size, col))
+
     def state(self, *, allow_pan=False):
         g = self.g
         return (g.snapshot(), tuple(g.tips), g.manual_reading, g.open_tips, g.measured, g.probe_index,
