@@ -11,6 +11,7 @@ LOW_TRACE = "#697783"
 OUTLINE = {YELLOW: "#924808", CYAN: "#075383", PURPLE: "#59238c"}
 CLOCK_RISE = "#75efc3"
 CLOCK_CAPTURE = 0.45
+CLOCK_RISE_TIME = 0.17
 
 
 def draw_strip_flow(game, point):
@@ -64,7 +65,7 @@ def clock_wave(screen, box, age=None):
     if age is None or not 0 <= age < 0.76:
         return
     # Mark the rising edge and high plateau. The falling edge returns to the still trace.
-    for i, (start, end) in enumerate(((0, 0.17), (0.17, 0.60)), 1):
+    for i, (start, end) in enumerate(((0, CLOCK_RISE_TIME), (CLOCK_RISE_TIME, 0.60)), 1):
         a, b = points[i : i + 2]
         head = pg.Vector2(a).lerp(b, min(1, (age - start) / (end - start)))
         pg.draw.line(screen, CLOCK_RISE if i == 1 else YELLOW, a, head, 3)

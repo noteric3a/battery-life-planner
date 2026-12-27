@@ -155,6 +155,14 @@ class CounterFrame(unittest.TestCase):
         self.assertNotEqual(self.render(counter, .05), self.render(counter, .25))
         self.assertEqual(counter.route, route_before)
         self.assertEqual((counter.q, counter.sampled), (1, 2))
+        read_box = (126, route.DRAFT[0][0].centery - 20)
+        saved_box = (route.TRIP[1].left + 5, route.TRIP[1].top + 5)
+        self.render(counter, .05)
+        self.assertEqual(self.surface.get_at(read_box), pg.Color(route.READ_COLOR))
+        self.assertNotEqual(self.surface.get_at(saved_box), pg.Color(route.CAPTURE_COLOR))
+        self.render(counter, .25)
+        self.assertNotEqual(self.surface.get_at(read_box), pg.Color(route.READ_COLOR))
+        self.assertEqual(self.surface.get_at(saved_box), pg.Color(route.CAPTURE_COLOR))
         for rect in (pg.Rect(0, 0, 1280, 166), pg.Rect(0, 578, 1280, 202),
                      pg.Rect(0, 166, 75, 412), pg.Rect(1205, 166, 75, 412)):
             self.assertEqual(pg.image.tobytes(self.surface.subsurface(rect), "RGB"),
@@ -163,20 +171,30 @@ class CounterFrame(unittest.TestCase):
 
     def test_tick_marks_the_chip_row_it_read_even_when_the_ferry_stays_put(self):
         counter = route.Counter()
-        program(counter, (1, 2, 0, 3))
+        program(counter, (1, 2, 2, 3))
         counter.edit(0, 0)
+        counter.edit(0, 1)
         counter.tick()
         with patch.object(route, "center", wraps=route.center) as label:
             self.render(counter, None)
             for x, word in ((668, "00"), (786, "01"), (905, "10")):
                 self.assertTrue(any(call.args[1:3] == (word, (x, 536)) for call in label.call_args_list))
+        self.assertEqual(counter.draft[0], counter.sampled)
+        self.assertEqual(counter.active[0], counter.q)
         row_y = route.DRAFT[0][0].centery
         bracket = (538, row_y + 17)
-        self.assertEqual(self.surface.get_at(bracket), pg.Color(route.SUN))
+        address = (157, row_y + 21)
+        departed = (route.TRIP[0].centerx, 481)
+        arrived = (route.TRIP[1].centerx, 481)
+        for point in (address, bracket, departed):
+            self.assertEqual(self.surface.get_at(point), pg.Color(route.SUN))
+        self.assertEqual(self.surface.get_at(arrived), pg.Color(route.MINT))
         self.assertEqual(self.surface.get_at((110, route.DRAFT[1][0].centery)), pg.Color(route.MINT))
         counter.edit(1, 0)
         self.render(counter, .05)
-        self.assertNotEqual(self.surface.get_at(bracket), pg.Color(route.SUN))
+        for point in (address, bracket, departed):
+            self.assertNotEqual(self.surface.get_at(point), pg.Color(route.SUN))
+        self.assertNotEqual(self.surface.get_at(arrived), pg.Color(route.MINT))
         counter.load()
         self.render(counter, .05)
         self.assertEqual(counter.q, 1)
@@ -185,10 +203,11 @@ class CounterFrame(unittest.TestCase):
         self.assertEqual(counter.q, 0)
         counter.tick()
         counter.tick()
-        self.assertEqual(counter.last_tick, (3, 3))
+        self.assertEqual(counter.last_tick, (2, 2))
         self.render(counter, None)
-        row_y = route.DRAFT[3][0].centery
+        row_y = route.DRAFT[2][0].centery
         self.assertEqual(self.surface.get_at((538, row_y + 17)), pg.Color(route.SUN))
+        self.assertEqual(self.surface.get_at((157, row_y + 21)), pg.Color(route.SUN))
         self.assertEqual(self.surface.get_at((110, row_y)), pg.Color(route.MINT))
         self.c.reduced_motion = True
         self.assertEqual(self.render(counter, .05), self.render(counter, .25))
