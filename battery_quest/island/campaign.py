@@ -2981,7 +2981,8 @@ class Campaign(BoardEditor):
             self.task_status = draw_checklist(self)
         hover_target = board.target_at(self, self.pointer)
         lamp = board.lamp_at(self)
-        placement = board.draw_board(self, targets, hover_target, lamp=lamp, conflict=bool(step and step.conflict))
+        conflict = bool(step and step.conflict) or self.pier_preview_conflict(hover_target[0])
+        placement = board.draw_board(self, targets, hover_target, lamp=lamp, conflict=conflict)
         if (self.number == 3 and self.has_task_help and self.trial and not self.can_record
                 and self.switch_visible and self.moving is None and not self.start):
             pg.draw.rect(c.screen, "#0b8675", self.switch_body.inflate(6, 6), 2, border_radius=4)

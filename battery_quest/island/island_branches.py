@@ -412,6 +412,14 @@ def pier_links(circuit, start=None, end=None):
     return series_links(circuit, circuit.lesson.networks, start, end, partial_only=True)
 
 
+def pier_wire_conflict(circuit, start=None, end=None):
+    """Warn while a proposed lead would rule out every remaining series path."""
+    if not (start and end and {"A", "K", "R1", "R2"} <= circuit.nodes.keys()):
+        return False
+    links = series_links(circuit, circuit.lesson.networks, start, end)
+    return bool(links and links.conflict and not all(links.joined))
+
+
 def series_links(circuit, layouts, start=None, end=None, *, partial_only=False):
     """Find a valid path through one LED and its resistor, in either order."""
     if circuit.short:

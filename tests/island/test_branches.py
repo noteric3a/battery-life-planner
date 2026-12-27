@@ -1,7 +1,7 @@
 """Compare the player's lamp preview with a disconnected resistor on a real board."""
 
 import unittest
-from itertools import combinations
+from itertools import combinations, permutations
 
 import pygame as pg
 
@@ -9,7 +9,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island.island_board import point
 from battery_quest.island.island_branches import (
     BACK, EXPLORE, RESTORE, THREE, TOGGLE, branch_picture, buoy_split, first_path, insertion_wire,
-    last_series_gap, pier_gap, pier_links, series_reading,
+    last_series_gap, pier_gap, pier_links, pier_wire_conflict, series_reading,
 )
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_editor import MOVE_MARKED
@@ -216,6 +216,51 @@ class LampPaths(unittest.TestCase):
         self.assertEqual(preview.preview, 1)
         self.assertFalse(preview.reversible)
         self.assertEqual(preview.pairs[1], ("K", "R2"))
+
+    def test_pier_warns_on_the_first_wire_before_the_partial_diagram_appears(self):
+        c = self.circuit(1, "")
+        self.assertIsNone(pier_links(c))
+        self.assertFalse(pier_wire_conflict(c))
+        self.assertFalse(pier_wire_conflict(c, c.pins["K"]))
+        for lead, rail in (("K", "+"), ("A", "-")):
+            a, b = c.pins[lead], c.pins[rail]
+            self.assertTrue(pier_wire_conflict(c, a, b))
+            self.assertTrue(pier_wire_conflict(c, b, a))
+        self.assertFalse(c.wires)
+
+    def test_pier_accepts_every_link_order_at_pins_or_spare_holes(self):
+        for layout in ALL_LEVELS[1].networks:
+            plan = ", ".join(" ".join(group) for group in layout)
+            for alternate in (False, True):
+                full = self.circuit(1, plan, alternate)
+                for order in permutations(full.wires):
+                    with self.subTest(plan=plan, order=order):
+                        for i, (a, b) in enumerate(order):
+                            c = Circuit(full.lesson, full.pins, order[:i])
+                            self.assertFalse(pier_wire_conflict(c, a, b))
+                            self.assertFalse(pier_wire_conflict(c, b, a))
+                            self.assertEqual(c.wires, order[:i])
+
+    def test_pier_conflict_follows_the_net_after_the_led_is_connected_first(self):
+        c = self.circuit(1, "+ A")
+        pins = c.pins
+        self.assertTrue(pier_wire_conflict(c, pins["R2"], pins["+"]))
+        spare, neighbor = hole(1, 14, 5), hole(1, 14, 9)
+        self.assertFalse(pier_wire_conflict(c, pins["R2"], spare))
+        via = Circuit(c.lesson, pins, [*c.wires, normalized_wire(pins["R2"], spare)])
+        self.assertTrue(pier_wire_conflict(via, neighbor, pins["+"]))
+        self.assertFalse(pier_wire_conflict(via, neighbor, pins["K"]))
+        self.assertFalse(pier_wire_conflict(via, neighbor, pins["R2"]))
+
+    def test_pier_suppresses_route_advice_without_an_open_viable_loop(self):
+        lesson = ALL_LEVELS[1]
+        for slots in ((None, None), (0, None), (None, 1)):
+            c = Circuit(lesson, pin_holes(lesson, slots), [])
+            self.assertFalse(pier_wire_conflict(c, c.pins["+"], c.pins["-"]))
+        for plan in ("+ K", "+ -", "+ A, K -", "+ A, K R1, R2 -"):
+            with self.subTest(plan=plan):
+                c = self.circuit(1, plan)
+                self.assertFalse(pier_wire_conflict(c, c.pins["A"], c.pins["-"]))
 
     def test_pier_repair_preserves_a_resistor_already_connected_on_either_side(self):
         for plan, pin in (("+ A R1, K -", "A"), ("+ A, - K R2", "K")):

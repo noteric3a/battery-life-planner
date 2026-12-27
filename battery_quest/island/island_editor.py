@@ -17,6 +17,7 @@ from battery_quest.island.gate_display import (
     PANEL, SWITCHES, gate_buttons, gate_values, inverter_status, inverter_view, memory_view, source_caption, switch_view,
 )
 from battery_quest.island.island_art import EDGE, FOAM, SEA, center, wrap
+from battery_quest.island.island_branches import pier_wire_conflict
 from battery_quest.island.island_check import follow_page, lit_lamp_summary
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_flow import trace
@@ -175,6 +176,8 @@ def draw_jumper_preview(game, end):
             advice = f"Same strip. This move breaks the link to {disconnected}. Esc keeps the wire."
     if not advice and (dock := getattr(game, "dock", None)):
         advice = dock.preview(end)
+    if not advice and game.pier_preview_conflict(end):
+        advice = "Keep these holes apart. Try another contact."
     if c.keyboard_contact:
         contact_bar.preview(game, end, advice, prefer_advice=disconnected is not None)
         return
@@ -646,6 +649,12 @@ class BoardEditor:
     def wiring_circuit(self):
         """Preview a replacement without counting the connection it would replace."""
         return self.wire_trial if self.moving_wire else self.circuit
+
+    def pier_preview_conflict(self, end):
+        """Keep the contact bar and the first scored pier board in agreement."""
+        return (getattr(self, "number", None) == 1 and not self.alert and self.tips is None
+                and end not in (self.moving_wire or ())
+                and pier_wire_conflict(self.wiring_circuit, self.start, end))
 
     def move_end(self, wire, end, *, marked=False):
         """Hold the opposite contact. The original wire stays connected until the drop."""
