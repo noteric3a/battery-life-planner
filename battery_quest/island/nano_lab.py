@@ -80,7 +80,8 @@ class PinLab:
                 if not self.board_conflict and game.circuit.wrong_feed(pin, rail):
                     self.board_faults[pin] = "Wrong feed"
             values = self.readings(game)
-            self.focus = next((p for p in self.pins if values[p] is None), "I")
+            # Resolve a wrong source before investigating a second, open pin.
+            self.focus = next(iter(self.board_faults), None) or next((p for p in self.pins if values[p] is None), "I")
 
     @property
     def faults(self):

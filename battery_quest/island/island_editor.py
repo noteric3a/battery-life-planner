@@ -268,7 +268,11 @@ def part_tip(m, circuit=None):
         return "Meter   •   M reads voltage to ground. Choose Probe holes to measure between two points."
     if m.is_controller:
         data = "D2 (I) in" if m.op == "COPY" else "D2 (I) in, D3 (J) block"
-        return f"Nano   •   {data}, D4 (E) out   •   5V (V) to +, GND (G) to −."
+        if circuit and circuit.short:
+            return "Nano   •   Check the wiring conflict before reading the pins."
+        if circuit and circuit.controller_fault and circuit.wrong_feed(*circuit.controller_fault):
+            return f"Nano   •   {circuit.supply_step(*circuit.controller_fault)}"
+        return f"Nano   •   {data}, D4 (E) out   •   Power in at 5V (V), back through GND (G)."
     if m.label == "D flip-flop":
         return f"Memory   •   Tick copies {m.pins[0]} into {m.pins[1]}. Between ticks, {m.pins[1]} holds its value."
     if m.ohms:

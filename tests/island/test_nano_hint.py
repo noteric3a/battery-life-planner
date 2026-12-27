@@ -3,8 +3,9 @@
 from unittest.mock import patch
 
 from battery_quest.common.wiring import LOWER_MINUS, hole, normalized_wire
-from battery_quest.island import nano_hint
+from battery_quest.island import gate_display, island_monitor, island_sheet, nano_hint
 from battery_quest.island.campaign import board_text
+from battery_quest.island.island_editor import part_tip
 from battery_quest.island.island_hint import STRIP_ZOOM
 from battery_quest.island.island_parts import nano_face, nano_pad
 from battery_quest.island.island_troubleshooting import checked_contact
@@ -100,13 +101,21 @@ class NanoHintPlay(BoardWindowFixture):
                 g = self.g
                 self.assertEqual(g.circuit.controller_fault, (pin, "-" if pin == "G" else "+"))
                 self.assertIsNone(g.live.levels.get("E"))
-                with patch.object(board_text, "show", wraps=board_text.show) as small, \
-                        patch.object(g.c, "text", wraps=g.c.text) as regular:
+                with (patch.object(board_text, "show", wraps=board_text.show) as small,
+                      patch.object(g.c, "text", wraps=g.c.text) as regular,
+                      patch.object(gate_display, "center", wraps=gate_display.center) as chip):
                     self.frame(.2)
                 captions = [call.args[2] for call in small.call_args_list]
                 captions.extend(call.args[0] for call in regular.call_args_list)
                 self.assertIn(f"Where does {pin} lead?", captions)
                 self.assertNotIn(g.circuit.supply_step(*g.circuit.controller_fault), captions)
+                module = next(m for m in g.level.modules if m.is_controller)
+                labels = [call.args[1] for call in chip.call_args_list]
+                self.assertIn(f"Check {pin}", labels)
+                self.assertIn("?", labels)
+                self.assertEqual(island_monitor.nano_reading(g, module, pin)[0], "Open")
+                for text in (*labels, part_tip(module, g.circuit)):
+                    self.assertNotRegex(str(text), r"to [−+]")
                 self.key(pg.K_h)
                 self.assertIsNone(g.hint_visit)
                 visit, practice, before = self.explain(pin, ("V", "G"), f"Connect {pin} to")
@@ -135,6 +144,65 @@ class NanoHintPlay(BoardWindowFixture):
                 self.assertFalse(g.circuit.error)
                 self.key(pg.K_1)
                 self.assertEqual(g.live.levels["E"], 1)
+
+    def test_wrong_ground_beats_open_power_until_the_wire_is_removed(self):
+        g = self.g
+        self.install(16, BUILDS[16].replace("+ V, - G, ", ""), spare=True)
+        module = next(m for m in g.level.modules if m.is_controller)
+        self.link(g.pins["+"], g.pins["G"])
+        self.assertFalse(g.circuit.short)
+        self.assertEqual(g.circuit.controller_fault, ("G", "-"))
+        self.assertEqual(g.circuit.fault_wire, normalized_wire(g.pins["+"], g.pins["G"]))
+        self.assertEqual([island_monitor.nano_reading(g, module, p)[0] for p in "VGE"],
+                         ["Open", "Wrong", "Check G"])
+        for note in (g.circuit.error, part_tip(module, g.circuit),
+                     island_sheet.nano_path(g, module, *gate_display.gate_values(g, module))):
+            self.assertIn("Separate G", note)
+            self.assertNotIn("Connect", note)
+        before = self.state()
+        g.datasheet(module)
+        self.frame()
+        self.key(pg.K_n)
+        self.assertEqual(g.nano_lab.focus, "G")
+        self.assertIn("wrong source", g.nano_lab.line(g, g.nano_lab.readings(g)))
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.state(), before)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.circuit.controller_fault, ("V", "+"))
+        self.link(g.pins["-"], g.pins["G"])
+        self.link(g.pins["+"], g.pins["V"])
+        self.assertFalse(g.circuit.error)
+        self.assertTrue(all(row.passed for row in g.circuit.rows))
+        self.key(pg.K_1)
+        self.assertTrue(g.is_lit("L"))
+
+    def test_free_row_loses_its_question_only_when_powered_and_conflict_overrides_both(self):
+        g = self.g
+        self.install(15, BUILDS[15].replace("- G, ", ""), steady=True)
+        module = next(m for m in g.level.modules if m.is_controller)
+        lower = hole(0, 1, LOWER_MINUS)
+        self.link(g.pins["G"], lower)
+
+        def readings():
+            return [island_monitor.nano_reading(g, module, p)[0] for p in "VGE"]
+
+        self.assertEqual(readings(), ["5 V", "Row off", "Need G"])
+        self.assertEqual(g.circuit.fault_hole, lower)
+        self.assertNotIn("top", g.circuit.error)
+        self.link(g.pins["-"], lower)
+        self.assertEqual(readings(), ["5 V", "0 V", "Out = 0"])
+        self.assertFalse(g.circuit.error)
+        self.link(g.pins["+"], lower)
+        self.assertTrue(g.circuit.short)
+        self.assertEqual(readings(), ["Conflict"] * 3)
+        with patch.object(gate_display, "center", wraps=gate_display.center) as chip:
+            self.frame()
+        labels = [call.args[1] for call in chip.call_args_list]
+        self.assertIn("Conflict", labels)
+        self.assertEqual(labels.count("!"), 2)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(readings(), ["5 V", "0 V", "Out = 0"])
 
     def test_open_d2_and_d3_choices_follow_only_the_actual_input(self):
         for level, pin, remove, choices in ((15, "I", "A I, ", ("E", "I")),

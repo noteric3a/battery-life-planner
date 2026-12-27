@@ -256,10 +256,6 @@ class Circuit:
             for pin, rail in ((("V", "+"), ("G", "-")) if part.is_controller else part.supply)
             if pin in pins and pin != part.enable
         }
-        self.controller_fault = next(
-            ((p, r) for p, r in self.required_rails.items() if p in ("V", "G") and self.nodes[p] != self.nodes[r]),
-            None,
-        )
         self.unpowered_buttons = tuple(
             m for m in self.parts if m.is_button and self.nodes.get(m.power) != self.nodes["+"]
         )
@@ -356,6 +352,19 @@ class Circuit:
         self.fault_hole = self.pins[pin]
         return message
 
+    @cached_property
+    def controller_fault(self):
+        """Flag an existing wrong connection before inviting a missing power lead."""
+        missing = None
+        for pin in ("V", "G"):
+            rail = self.required_rails.get(pin)
+            if rail and self.nodes[pin] != self.nodes[rail]:
+                if self.wrong_feed(pin, rail):
+                    return pin, rail
+                if missing is None:
+                    missing = pin, rail
+        return missing
+
     def wrong_feed(self, pin, rail):
         """Find an existing source that must be separated before adding a supply lead."""
         node = self.nodes.get(pin)
@@ -442,6 +451,8 @@ class Circuit:
         if h and not self.wrong_feed(pin, rail):
             self.fault_hole = h
             self.missing_feed = rail
+            if pin in ("V", "G") and pin in self.required_rails:
+                return f"{pin} reaches an unpowered row. Which rows have a reading?"
             return f"{pin} has no supply. {self.supply_step(pin, rail)}"
 
     def supply_error(self, pin, rail, message):
@@ -463,6 +474,8 @@ class Circuit:
             )
         else:
             self.fault_hole = self.pins[pin]
+        if pin in ("V", "G") and pin in self.required_rails:
+            return self.supply_step(pin, rail)
         color = "red +" if rail == "+" else "blue −"
         return f"{self.supply_step(pin, rail)} Connect {pin} to {color}."
 
@@ -1222,7 +1235,7 @@ class Circuit:
             note = self.supply_error(p, rail, f"Nano power missing at {p}. Trace both power pins.")
             if self.nodes.get("V") == self.nodes["-"] and self.nodes.get("G") == self.nodes["+"]:
                 return self.pin_error(
-                    "V", "MCU power is reversed. Swap the leads. V to the top + rail and G to the top − rail."
+                    "V", "Nano power is reversed. Remove both power leads before reconnecting V and G."
                 )
             return note
         logic_pins = [p for m in self.parts if not m.profile for p in m.pins]

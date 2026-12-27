@@ -8,7 +8,7 @@ from battery_quest.common.console import MINT, WHITE, font
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_circuit import PROGRAM_RULES
 from battery_quest.island.island_flow import PART_TIME, signal_chain
-from battery_quest.island.island_nano import NANO
+from battery_quest.island.island_nano import NANO, power_status
 from battery_quest.island.island_parts import CHIP_COLORS, DARK, ENABLED, SHINE, chip_label, lettering, symbol
 from battery_quest.island.island_pulse import CLOCK_CAPTURE, CLOCK_RISE, along, arc_lengths, clock_wave, paused_wave
 from battery_quest.planner.breadboard import BOARDS
@@ -250,36 +250,63 @@ def storage_cell(screen, middle, left, right, values, phase, *, large=False, mou
         moving_bit(screen, out, stored, (phase - .56) / .44, size=5 if large else 3, stop=0 if large else 4)
 
 
+def power_badge(g, pin, point):
+    """Show a check, a question or a fault above the actual V or G socket."""
+    status = power_status(g.circuit, pin)
+    screen = g.c.screen
+    x, y = point[0], point[1] - 28
+    box = pg.Rect(x - 23, y - 12, 46, 24)
+    good = status in ("5 V", "0 V")
+    color = MINT if good else GAP if status in ("Wrong", "Conflict") else HIGH
+    pg.draw.rect(screen, DARK, box, border_radius=4)
+    pg.draw.rect(screen, color, box, 2, border_radius=4)
+    center(g.c, pin, (x - 10, y), 18, SHINE, True)
+    if good:
+        pg.draw.lines(screen, color, False, ((x + 2, y), (x + 7, y + 5), (x + 16, y - 5)), 4)
+    elif status == "Wrong":
+        for dy in (-6, 6):
+            pg.draw.line(screen, color, (x + 3, y + dy), (x + 15, y - dy), 4)
+    else:
+        center(g.c, "!" if status == "Conflict" else "?", (x + 10, y), 18, color, True)
+
+
 def draw_controller(g, module, rect, contacts):
     """Follow D2 and D3 through the Nano program to D4, below the real header pads."""
     face = g.c.screen.subsurface(rect)
     values, supply = gate_values(g, module)
     bits = dict(zip(module.pins, values, strict=True))
     xs = {pin: x - rect.x for pin, (x, _) in zip(module.pins, contacts, strict=True)}
+    fault = g.circuit.controller_fault
     if g.circuit.short:
-        rule = "Check wiring"
-    elif g.circuit.controller_fault and g.circuit.wrong_feed(*g.circuit.controller_fault):
-        rule = f"Check {g.circuit.controller_fault[0]} wire"
-    elif not all(supply):
-        rule = "   ".join(hint for hint, ok in zip(("V to +", "G to −"), supply) if not ok)
+        rule = "Conflict"
+    elif fault and g.circuit.wrong_feed(*fault):
+        rule = f"Wrong {fault[0]} wire"
+    elif not any(supply):
+        rule = "No power"
+    elif fault:
+        rule = f"Check {fault[0]}"
     elif module.op == "MASK":
         rule = "E = I AND NOT J"
     else:
         program = g.circuit.program if g.level.programmable else "Copy"
         rule = PROGRAM_RULES[program]
-    tint = MINT if all(supply) else "#ffb07d"
-    face.fill(DARK, (64, 22, 148, 23))
-    pg.draw.rect(face, tint, (65, 23, 146, 21), 1)
-    face.fill(tint, (71, 30, 7, 7))
-    center(g.c, rule, (rect.x + 144, rect.y + 33), 15, SHINE)
+    tint = MINT if all(supply) else GAP
+    plate = pg.Rect(45, 19, 174, 25)
+    face.fill(DARK, plate)
+    pg.draw.rect(face, tint, plate, 2)
+    size = 21 if font(21).size(rule)[0] <= plate.w - 10 else 18
+    center(g.c, rule, (rect.x + plate.centerx, rect.y + plate.centery), size, SHINE)
 
     # Leave the reset switch and both power pads clear. The input paths end at
     # separate processor pins, and the output path runs in the other direction.
     # Replace the workbench's serial activity indicators with live GPIO traces.
     face.fill(BOARDS[NANO]["color"], (274, 27, 33, 110))
     phase = gate_phase(g, module)
-    if phase is not None and .43 <= phase <= .58 and bits["E"] is not None:
-        pg.draw.lines(face, TRACE[bits["E"]], True, ((158, 47), (196, 85), (158, 123), (120, 85)), 3)
+    if phase is not None and 0 <= phase <= 1 and bits["E"] is not None:
+        # The highlight crosses the program as the input reaches the processor.
+        face.fill(SHINE, (plate.x + round(phase * (plate.w - 20)), plate.bottom - 2, 20, 2))
+        if .43 <= phase <= .58:
+            pg.draw.lines(face, TRACE[bits["E"]], True, ((158, 47), (196, 85), (158, 123), (120, 85)), 3)
     paths = {
         "I": ((xs["I"], 51), (xs["I"], 92), (266, 114), (204, 114), (183, 93)),
         "E": ((181, 72), (192, 61), (228, 61), (xs["E"], 51)),

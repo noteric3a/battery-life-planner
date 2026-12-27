@@ -2231,7 +2231,7 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual(sheet_keys(module), {"1": ("I", 1)})
         note = nano_path(g, module, *gate_values(g, module))
         self.assertIn("no output", note)
-        self.assertIn("Wire G", note)
+        self.assertIn("Check the return at G", note)
         self.app.draw()
         self.key(pg.K_1)
         self.assertIsNone(g.live.levels.get("E"))
@@ -2358,15 +2358,15 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual((read("I"), read("J"), read("E")), ("Open", "B idle", "Need G"))
         g.wires[normalized_wire(g.pins["G"], g.pins["+"])] = "Auto"
         g.update()
-        self.assertEqual(read("G"), "Fix −")
+        self.assertEqual((read("G"), read("E")), ("Wrong", "Check G"))
         g.remove(next(w for w in g.wires if g.pins["G"] in w))
-        self.assertEqual(read("G"), "Wire −")
+        self.assertEqual(read("G"), "Open")
         self.player.click(board.point(g.pins["-"]))
         cell = next(rect for _, pin, rect in island_monitor.nano_cells(g) if pin == "G")
         self.player.click(cell.center)
         self.assertEqual((g.start, g.view.framed), (g.pins["-"], i))
         self.player.click(g.view.screen(board.point(g.pins["G"])))
-        self.assertEqual(read("G"), "− OK")
+        self.assertEqual(read("G"), "0 V")
 
     def test_curtain_has_an_independent_preview_and_no_hidden_readings(self):
         g = self.g
@@ -2500,7 +2500,8 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual(gate_values(g, module), ((1, None, 0, None), (True, False)))
         with patch.object(gate_display, "center", wraps=gate_display.center) as draw:
             self.assertEqual(self.frame(rect, .21), self.frame(rect, .67))
-        self.assertTrue(any(call.args[1] == "G to −" for call in draw.call_args_list))
+        self.assertIn("Check G", [call.args[1] for call in draw.call_args_list])
+        self.assertNotIn("G to −", [call.args[1] for call in draw.call_args_list])
         _, module, rect = self.mounted(16, "MCU • mask")
         g.c.reduced_motion = True
         g.toggle("A")

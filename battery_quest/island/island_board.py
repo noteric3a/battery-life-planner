@@ -18,8 +18,8 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, GuideClearanc
 from battery_quest.island.probe_motion import TIP_COLORS
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import (
-    SWITCHES, TRACE, clock_mark, draw_controller, gate_frame, gate_phase, gate_values, moving_bit, signal_inks, signal_markers,
-    signal_nodes, source_caption, storage_cell,
+    SWITCHES, TRACE, clock_mark, draw_controller, gate_frame, gate_phase, gate_values, moving_bit, power_badge,
+    signal_inks, signal_markers, signal_nodes, source_caption, storage_cell,
 )
 from battery_quest.island.island_circuit import RESISTOR_SPAN, SLOTS, bay, is_vertical, module_holes, placement
 from battery_quest.island.island_flow import PART_TIME
@@ -1385,6 +1385,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     supply = g.circuit.required_rails | {m.enable: "-" for m in g.circuit.parts if m.enable}
     flow_rows = {}
     meters = []
+    full_nano = False
     for i, slot in enumerate(g.slots):
         if not on_page(slot, page):
             continue
@@ -1412,6 +1413,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
                                   inspect=i == g.inspected_gate, saved=saved)
             draw_chip(screen, m, contacts, rect, icon_state(g, m)[0], face=face)
             if m.is_controller and nano_slot(slot):
+                full_nano = True
                 draw_controller(g, m, rect, contacts)
             if m.label == "D flip-flop":
                 clock_mark(g, m, rect)
@@ -1510,7 +1512,9 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         label = NANO_NAMES[pin] if pin in controller_pins else pin
         name = pin_text(label)
         screen.blit(name, name.get_rect(center=pt))
-        if pin in controller_pins:
+        if full_nano and pin in ("V", "G"):
+            power_badge(g, pin, pt)
+        elif pin in controller_pins:
             inward = 1 if h[3] < 5 else -1
             center(c, pin, (pt[0], pt[1] + inward * 22), 13, WHITE)
     if g.start and not g.moving_wire and g.start[1] == page:
