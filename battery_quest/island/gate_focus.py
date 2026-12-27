@@ -159,7 +159,7 @@ class GateFocus:
         i = self.target(g)
         # While aiming, leave room for the pin reading beside the arrow keys.
         # D still opens the datasheet for the part under the socket cursor.
-        if i is None or (g.c.keyboard_contact and (self.module.is_controller or self.module.label == "D flip-flop")):
+        if i is None or g.c.keyboard_contact:
             return 704
         m = self.module
         label = "Try Nano [D]" if m.is_controller else f"Try {chip_label(m)} {m.pins[-1]} [D]"

@@ -156,12 +156,11 @@ def moving_bit(screen, path, bit, phase, *, inset=0, stop=0, size=3):
         screen.fill(ink, (x - r, y - r, 2 * r + 1, 2 * r + 1))
 
 
-def bit_badge(face, point, value, output, *, compact=False):
-    """Repeat each bit in text so the signal remains readable without color or motion."""
+def bit_badge(face, point, value, output):
+    """Small saved bit in the practice and inspection diagrams."""
     x, y = point
     color = TRACE[value]
-    half_height = 6 if compact else 7
-    box = pg.Rect(x - 6, y - half_height, 13, 2 * half_height + 1)
+    box = pg.Rect(x - 6, y - 7, 13, 15)
     face.fill(DARK, box)
     pg.draw.rect(face, color, box, 0 if output and value is not None else 1)
     ink = DARK if output and value is not None else color
@@ -174,6 +173,18 @@ def bit_ink(value, ink, width, height):
     glyph = pg.Surface((3, 5), pg.SRCALPHA)
     stamp(glyph, "?" if value is None else str(int(value)), 0, 0, ink)
     return pg.transform.scale(glyph, (width, height))
+
+
+def signal_window(face, center, bit, output, *, width=17, compact=False):
+    """Outline inputs, fill driven outputs and keep an unknown pin distinct from zero."""
+    window = pg.Rect(0, 0, width, 13 if compact else 19)
+    window.center = center
+    ink = SHINE if bit is None else TRACE[bit]
+    filled = output and bit is not None
+    face.fill(DARK, window)
+    pg.draw.rect(face, ink, window, 0 if filled else 1)
+    glyph = bit_ink(bit, DARK if filled else ink, 12, 10 if compact else 15)
+    face.blit(glyph, glyph.get_rect(center=center))
 
 
 def clock_mark(g, module, rect):
@@ -417,9 +428,9 @@ def inverter_case(width, above, xs, values, supply, height=42):
         face.fill("#edfff1", (mid - 14, row - 6, 29, 1))
     lettering(face, "NOT", (mid, row), DARK if enabled else SHINE, 27)
     for x, bit, output in ((14, values[0], False), (width - 15, values[1], True)):
-        bit_badge(face, (x, row), bit, output, compact=True)
-        left = mid + 19 if output else 22
-        right = left + mid - 40
+        signal_window(face, (x, row), bit, output, compact=height < 34)
+        left = mid + 19 if output else 24
+        right = width - 25 if output else mid - 19
         color = TRACE[bit] if enabled and bit is not None else "#526579"
         face.fill(color, (left, row - 1, right - left, 3))
         pg.draw.polygon(face, color, ((right - 5, row - 4), (right, row), (right - 5, row + 4)))
@@ -438,9 +449,9 @@ def inverter_frame(width, above, xs, values, supply, phase, *, height=42):
         pg.draw.rect(image, "#f5fff0", (mid - 17, row - 6, 35, 13), 1, border_radius=3)
     else:
         output = phase > .55
-        x = mid + 21 if output else 24
+        start, end = (mid + 21, width - 27) if output else (26, mid - 21)
         progress = (phase - .55) / .45 if output else phase / .45
-        moving_bit(image, ((x, row), (x + mid - 44, row)), values[int(output)], progress)
+        moving_bit(image, ((start, row), (end, row)), values[int(output)], progress)
     return image
 
 
@@ -462,21 +473,15 @@ def memory_frame(size, above, xs, values, phase, saved=None):
     storage_cell(face, (middle, row), (xs[0], row), (xs[1], row), values, phase, mounted=True, saved=saved)
     for i, (x, bit) in enumerate(zip(xs, values, strict=True)):
         # Shift outward within each lead, making room for the clock and the stored bit.
-        window = pg.Rect(0, 0, 19, 19)
-        window.center = x + (4 if i else -4), min(row, height - 11)
-        ink = SHINE if bit is None else TRACE[bit]
-        filled = i == 1 and bit is not None
-        face.fill(DARK, window)
-        pg.draw.rect(face, ink, window, 0 if filled else 1)
-        glyph = bit_ink(bit, DARK if filled else ink, 12, 15)
-        face.blit(glyph, glyph.get_rect(center=window.center))
+        center = x + (4 if i else -4), min(row, height - 11)
+        signal_window(face, center, bit, i == 1, width=19)
     return face
 
 
 def gate_panel(size, above):
     """Reserve the space between the contact legends and the far rim."""
     width, height = size
-    near = 14 if height < 34 else 18
+    near = 14 if height < 34 else 20
     return pg.Rect(3, near if above else 3, width - 6, height - near - 3)
 
 
@@ -520,8 +525,9 @@ def diagram(label, size, above, xs, values, supply, inspect):
         color = TRACE[value]
         pg.draw.line(face, color, (xs[j], near), local(xs[j], badge_row), 3)
         if not inspect:
-            pg.draw.lines(face, color if value is not None else "#4d5d77", False, path, 2)
-        bit_badge(face, local(xs[j], badge_row), value, j == count - 1, compact=height < 34)
+            trace = color if all(supply) and value is not None else "#4d5d77"
+            pg.draw.lines(face, trace, False, path, 2)
+        signal_window(face, local(xs[j], badge_row), value, j == count - 1, compact=height < 34)
     lettering(face, label, local(name_x, badge_row), SHINE, 31)
     if inspect:
         shape = symbol(label)
@@ -548,7 +554,7 @@ def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False, 
         network.fill("#10233b")
         switches(network, module, values, phase, all(supply), out=xs[len(values) - 1] - 3, above=above)
         image.blit(network, panel)
-    elif phase is not None and 0 <= phase <= 1:
+    elif all(supply) and phase is not None and 0 <= phase <= 1:
         image = image.copy()
         if .43 <= phase <= .58 and values[-1] is not None:
             pg.draw.rect(image, TRACE[values[-1]], gate.inflate(3, 2), 1, border_radius=3)
@@ -557,8 +563,9 @@ def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False, 
             t = (phase - .56) / .44 if output else phase / .46
             if bit is None or not 0 <= t <= 1:
                 continue
-            # Stop at the rim of the number plate. Never draw over its digit.
-            moving_bit(image, path, bit, t, inset=0 if output else 9, stop=9 if output else 0)
+            # Leave the full three-pixel spark radius outside the live reading.
+            clearance = 10 if rect.h < 34 else 13
+            moving_bit(image, path, bit, t, inset=0 if output else clearance, stop=clearance if output else 0)
     return image
 
 

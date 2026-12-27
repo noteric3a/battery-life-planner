@@ -43,7 +43,7 @@ def power_status(circuit, pin):
         return "Conflict"
     rail = circuit.required_rails[pin]
     if circuit.nodes[pin] == circuit.nodes[rail]:
-        return "5 V" if pin == "V" else "0 V"
+        return "5 V" if rail == "+" else "0 V"
     if circuit.wrong_feed(pin, rail):
         return "Wrong"
     return "Row off" if circuit.spare_rail(pin) else "Open"
