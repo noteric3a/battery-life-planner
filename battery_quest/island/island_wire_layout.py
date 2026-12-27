@@ -14,7 +14,9 @@ BADGE_CLEARANCE = 15
 TRACK_SPACING = 10
 TURN_COST = 38
 ROUTE_CROSSING_COST = 94
-TIP_PASS_COST = 230
+# A false junction is more confusing than an extra trip around the board.
+# Keep this finite so a crowded or older layout can always be drawn.
+TIP_PASS_COST = 5000
 INLINE_HOLE_COST = 13
 
 
@@ -53,9 +55,11 @@ class WireTraffic:
         for a, b in pairwise(path):
             axis, track, low, high = segment(a, b)
             self.tracks[axis][track].append((low, high))
-        for x, y in (path[:1] if badge else (path[0], path[-1])):
-            self.tips[0][y].add(x)
-            self.tips[1][x].add(y)
+        for tip in (path[:1] if badge else (path[0], path[-1])):
+            # A stroke beside the socket center can still cover the round plug.
+            for offset in range(-WIRE_CLEARANCE, WIRE_CLEARANCE + 1):
+                self.tips[0][tip[1] + offset].add(tip)
+                self.tips[1][tip[0] + offset].add(tip)
         if badge:
             size = BADGE_CLEARANCE * 2
             box = pg.Rect(0, 0, size, size)
@@ -80,10 +84,9 @@ class WireTraffic:
         for across in perpendicular[bisect_right(perpendicular, low):bisect_right(perpendicular, high)]:
             penalty += crossing * sum(start < track < end for start, end in self.tracks[1 - axis][across])
         if terminals and (tips := self.tips[axis].get(track)):
-            # The new wire may intentionally share its own sockets with earlier wires.
-            shared = {p[axis] for p in terminals if p[1 - axis] == track}
+            # Include bends that turn just before a plug, but allow genuine joins.
             for tip in tips:
-                if (low < tip < high or tip == b[axis]) and tip not in shared:
+                if low - WIRE_CLEARANCE <= tip[axis] <= high + WIRE_CLEARANCE and tip not in terminals:
                     penalty += TIP_PASS_COST
         return penalty + 300 * sum(bool(box.clipline(a, b)) for box in self.badges)
 
@@ -102,8 +105,18 @@ class WireLayout:
         for x, y in contacts:
             rows[0][y].add(x)
             rows[1][x].add(y)
-        self.contact_tracks = tuple({track: sorted(values) for track, values in lines.items()} for lines in rows)
         self.hole_axes = tuple(set(lines) for lines in reversed(rows))
+        # Keep the open holes readable, including along the edge of a part
+        # where a lane can miss the hole center by only one or two pixels.
+        # Header exits need the wider part clearance. On open boards the
+        # four-pixel picking radius still leaves room beside the pin labels.
+        radius = WIRE_CLEARANCE if header_pins else 4
+        self.contact_tracks = ({}, {})
+        for tracks, lines in zip(self.contact_tracks, rows):
+            for track, values in lines.items():
+                sockets = sorted(values)
+                for delta in range(-radius, radius + 1):
+                    tracks[track + delta] = sockets
 
     @lru_cache(maxsize=32768)
     def covered(self, point):
@@ -159,7 +172,14 @@ class WireLayout:
                 )
                 if left <= coordinate <= right
             }
-            tracks.append(gaps | edges | {left, right})
+            lanes = gaps | edges | {left, right}
+            # Let jumpers run side by side in wide margins around large chips.
+            # Only add lanes with a full gap to the next lane and any socket.
+            for a, b in pairwise(sorted(lanes)):
+                for lane in range(a + TRACK_SPACING, b - TRACK_SPACING + 1, TRACK_SPACING):
+                    if all(abs(lane - h) >= TRACK_SPACING for h in self.hole_axes[axis]):
+                        lanes.add(lane)
+            tracks.append(lanes)
         return tracks
 
     def route(self, start, end, traffic):

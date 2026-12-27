@@ -2449,6 +2449,14 @@ class Run:
             self.wait(2.15)
             assert not g.stage and "Change A" in g.message
         if i == 50:
+            if self.app.workspace:
+                self.video.mark("Aurora launch • Untangle the wiring without ticking the clock")
+                self.frame_board(True)
+                before, held = g.wires.copy(), g.live.inputs
+                self.wait(1.75)
+                self.window_click(TOOLS.center, 1.45)
+                self.window_click(self.app.workspace.tidy_control.center, 3.25, .65)
+                assert g.wires != before and g.live.inputs == held and not g.circuit.error
             # Compare a storm, no request and a clear request without ticking either stored bit.
             self.frame_board(True)
             held = g.memory_value(g.bits)

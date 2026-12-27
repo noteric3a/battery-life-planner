@@ -41,8 +41,22 @@ def route_cost(routes):
     return length, turns, crossings, penalty
 
 
-def compact(g):
-    """Keep every jumper on exactly the same pair of strips, in its original order."""
+def covered_plugs(g, routes):
+    """Track each false junction by visible wire order and physical socket."""
+    plugs = {h: board.point(h) for wire in routes for h in wire if h[1] == g.page}
+    return {
+        (index, h)
+        for index, (wire, path) in enumerate(routes.items())
+        for h, pos in plugs.items()
+        if h not in wire and (
+            board.badge_at(g, wire, pos, path)
+            or any(board.near_segment(pos, a, b) for a, b in pairwise(path))
+        )
+    }
+
+
+def _proposal(g, old, keep):
+    """Keep the first visible leads in place and tuck the remaining ones around them."""
     page = g.page
     layout = board.wire_layout(g.level.modules, g.slots, page)
     fixtures = board.fixture_areas(board.page_parts(g.level.modules, g.slots, page))
@@ -81,6 +95,10 @@ def compact(g):
         if page not in (a[1], b[1]):
             proposed[wire] = ink
             continue
+        if len(routes) < keep:
+            proposed[wire] = ink
+            routes.append((wire, old[wire]))
+            continue
         if a[1] == b[1] and strip(a) != strip(b):
             # Keep the original plug when moving it saves only one column.
             x, y = min(product(options(a), options(b)), key=lambda pair:
@@ -90,11 +108,26 @@ def compact(g):
         proposed[wire] = ink
         routes.append((wire, board.next_wire_path(wire, page, layout, tuple(routes))))
 
-    if proposed == g.wires:
-        return g.wires
-    old = board.wire_paths(g.level.modules, g.slots, page, g.wires)
+    return proposed, dict(routes)
+
+
+def compact(g):
+    """Keep every jumper on exactly the same pair of strips, in its original order."""
+    old = board.wire_paths(g.level.modules, g.slots, g.page, g.wires)
     length, turns, crossings, traffic = route_cost(old)
-    shorter, bends, bridges, overlap = route_cost(dict(routes))
-    if shorter < length and bends <= turns and bridges <= crossings and overlap <= traffic:
-        return proposed
+    # Moving an early lead can force every later one to detour. If that happens,
+    # make one smaller attempt with the first half of the routes held steady.
+    keep = len(old) // 2
+    for fixed in (0, keep):
+        proposed, new = _proposal(g, old, fixed)
+        if proposed == g.wires:
+            break
+        shorter, bends, bridges, overlap = route_cost(new)
+        # A later plug can land under an earlier wire even if the whole board
+        # has fewer crossings. Never trade one hidden plug for a different one.
+        if (shorter < length and bends <= turns and bridges <= crossings and overlap <= traffic
+                and covered_plugs(g, new) <= covered_plugs(g, old)):
+            return proposed
+        if tuple(old)[:keep] == tuple(new)[:keep]:
+            break
     return g.wires
