@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common.console import MINT, WHITE
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, center
-from battery_quest.island.rail_closeup import ColumnDetail, RailCloseup, frame, marker
+from battery_quest.island.rail_closeup import ColumnDetail, RailCloseup, StripDetail, frame, marker
 
 
 PHOTO_SIZE = (567, 444)
@@ -29,9 +29,10 @@ class ContactZoom:
         if self.part_map:
             return
         self.detail = copy(visit.illustration.detail)
+        if isinstance(self.detail, StripDetail):
+            self.detail.opened = 0
         if isinstance(self.detail, ColumnDetail):
             self.detail.box = pg.Rect(0, 0, 340, 350)
-            self.detail.opened = 0
         else:
             self.detail.box = pg.Rect(0, 0, 356, 232)
             if isinstance(self.detail, RailCloseup):

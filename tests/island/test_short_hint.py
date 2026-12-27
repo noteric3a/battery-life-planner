@@ -386,6 +386,75 @@ class ShortWalk(BoardWindowFixture):
                     self.assertIn(5, detail.columns)
                     self.assertNotIn(5, board.RAIL_COLUMNS)
 
+    def test_power_row_overview_shows_every_hole_and_four_gaps_at_half_size(self):
+        self.begin(1)
+        c = self.g.c
+        for size in ((308, 252), (356, 178), (462, 204), (370, 216), (462, 230), (356, 232), (552, 250)):
+            for col in board.RAIL_COLUMNS:
+                row = hint.RowDetail(self.g, hole(0, col, TOP_MINUS))
+                row.box = pg.Rect((0, 0), size)
+                row.opened = 0
+                row.draw(c, 1)
+                small = pg.transform.scale_by(c.screen.subsurface(row.box), .5)
+                y = (32 if size[1] == 178 else 77) // 2
+                # Count distinct dark runs as a student sees them. The focus
+                # brackets must not fuse two holes, or look like extra ones.
+                dark = [small.get_at((x, y)).r < 80 for x in range(13, small.get_width() - 13)]
+                holes = [i for i, on in enumerate(dark) if on and (not i or not dark[i - 1])]
+                self.assertEqual(len(holes), 25, (size, col))
+                pitch = (holes[-1] - holes[0]) / 28
+                gaps = [i for i, (a, b) in enumerate(zip(holes, holes[1:]), 1) if b - a > 1.5 * pitch]
+                self.assertEqual(gaps, [5, 10, 15, 20])
+
+    def test_long_row_opens_all_groups_together_and_keeps_the_marked_section(self):
+        self.begin(1, wired=True)
+        g = self.g
+        self.link(hole(0, 2, TOP_PLUS), hole(0, 10, 0))
+        target = hole(0, 4, TOP_MINUS)
+        self.link(hole(0, 10, 4), target)
+        self.key(pg.K_RETURN)
+        if checked_contact(g) != target:
+            self.key(pg.K_TAB)
+        for steady in (False, True):
+            self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+            if steady:
+                self.key(pg.K_F2)
+            visit, before = self.explain()
+            self.key(pg.K_RETURN)
+            self.key(pg.K_RETURN)
+            row = visit.illustration.row_detail
+            self.assertEqual(row.target, target)
+            self.assertIn(5, row.columns)
+            self.assertNotIn(5, board.RAIL_COLUMNS)
+            self.assertIn(row.box, visit.pointing_area.traces)
+            self.assertLess(row.box.collidelist(visit.pointing_area.occupied), 0)
+
+            def strip_pixels():
+                image = g.c.screen.subsurface(row.box)
+                return pg.mask.from_threshold(image, pg.Color("#efc47c"), (1, 1, 1, 255)).count()
+
+            first = strip_pixels()
+            self.frame(.21)
+            half = strip_pixels()
+            self.frame(.4)
+            full = strip_pixels()
+            self.assertGreater(full, 0)
+            if steady:
+                self.assertEqual((first, half), (full, full))
+            else:
+                self.assertLess(first, half)
+                self.assertLess(half, full)
+            self.key(pg.K_z)
+            self.frame(.6)
+            self.assertTrue(visit.zoomed)
+            self.assertEqual(visit.zoom_view.detail.columns, row.columns)
+            self.assertEqual(visit.zoom_view.detail.target, target)
+            self.key(pg.K_LEFT)
+            self.key(pg.K_RETURN)
+            self.assertEqual(strip_pixels(), first)
+            self.key(pg.K_ESCAPE, .8)
+            self.assertEqual(self.state(), before)
+
     def test_compare_all_holes_against_real_strips_and_repair_without_a_star(self):
         self.begin(4, wired=True)
         g = self.g

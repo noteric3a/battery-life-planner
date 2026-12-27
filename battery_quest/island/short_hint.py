@@ -88,7 +88,7 @@ class ShortPractice(StripGuide):
         elif self.closeup:
             clue = "Follow the marked wire from + to −. Does it pass through a resistor?"
         else:
-            clue = "This long row shares one metal strip. Follow its wires. Where do the two paths meet?"
+            clue = "This long row is one strip. Where do the wires meet?"
         self.lines = intro, task, clue
         self.choice = 0
         self.found = set()
