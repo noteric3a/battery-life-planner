@@ -69,6 +69,30 @@ class PicturePickerPlay(BoardWindowFixture):
         self.key(pg.K_g)
         self.assertEqual(g.mode, "gate_lab")
 
+    def test_settings_must_uncover_the_chosen_part_before_enter_can_select_it(self):
+        self.begin(43)
+        g = self.g
+        chip = next(m for m in g.level.modules if m.pins[0] == "D0")
+        g.datasheet(chip)
+        self.frame()
+        self.key(pg.K_t)
+        steps = list(g.pin_steps)
+        self.key(pg.K_F3)
+        self.key(pg.K_RIGHT)
+        index = g.part_picker.focus
+        self.key(pg.K_F10)
+        self.assertTrue(self.app.settings_open)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.player.meter_key(pg.K_KP_ENTER)
+        self.assertFalse(self.app.settings_open)
+        self.assertEqual(g.mode, "part_picker")
+        self.assertIs(g.sheet_module, chip)
+        self.assertEqual(list(g.pin_steps), steps)
+        self.frame()
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(g.mode, "sheet")
+        self.assertIs(g.sheet_module, g.level.modules[index])
+
     def test_same_card_keeps_tick_history_and_another_chip_reads_its_own_bit(self):
         self.begin(43)
         g = self.g
