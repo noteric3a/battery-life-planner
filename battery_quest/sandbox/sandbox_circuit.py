@@ -330,7 +330,7 @@ class SandboxCircuit(Circuit):
                     )
 
     def unsafe_setting(self):
-        """Look for a missing resistor masked by the current inputs, only on Run."""
+        """Look for a missing resistor masked by the current inputs."""
         if not self.inputs or self.bare_leds or not any(m.led for m in self.parts):
             return None
         for row in self.input_rows():
