@@ -14,6 +14,7 @@ from battery_quest.island.ferry_trial import TEST_RUN, RouteTrial
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_progress import write_progress
+from battery_quest.island.parcel_replay import ParcelReplay
 from battery_quest.island.signal_deck import BACK, HELP, RESET
 from battery_quest.island.swap_replay import REPLAY, SwapReplay
 from battery_quest.island.workshop_counter import DRAFT, TRIP, Counter
@@ -35,7 +36,7 @@ STATIONS = (
     Station("fpga.swap-edge", "Swap on Tick", "Pick the next pair. Try both starting pairs, 01 and 10.", Swap),
     Station("fpga.counter-four", "Route counter", "Visit all four stops once and loop back to your start.", Counter),
     Station("fpga.digit-decoder", "Fix the display", "Load your edits. Tick to test all four.", Digit),
-    Station("fpga.parcel-shift", "Parcel ferry", "Shift parcels on Tick and send both ferries with their own code.", Shift),
+    Station("fpga.parcel-shift", "Parcel ferry", "Match each code and send both ferries.", Shift),
     Station("fpga.clock-tower", "Clock tower", "Count up or down. Finish one full lap in four Ticks.", Tower),
     Station("fpga.firefly", "Firefly grove", "Try each switch pair starting with the light off and on.", Firefly),
 )
@@ -92,6 +93,7 @@ class Workshop:
     def visit(self, page):
         self.replay = None
         self.shown_capture = None
+        self.shown_dispatch = None
         self.page = page
         self.shown = self.go_shown = False
         self.started = None
@@ -118,6 +120,13 @@ class Workshop:
         else:
             self.visit(None if self.page == "yard" else "yard")
 
+    @property
+    def capture(self):
+        if isinstance(self.board, Swap):
+            return self.board.last
+        if isinstance(self.board, Shift):
+            return self.board.last_tick
+
     def toggle_replay(self):
         """Pause the clock for a replay, practice run or close look at a draft."""
         if not self.shown:
@@ -131,10 +140,13 @@ class Workshop:
             self.replay = DigitZoom(self.game, self.board, self.back)
         elif isinstance(self.board, Counter):
             self.replay = RouteTrial(self.game, self.board, self.back)
-        elif self.shown_capture and self.shown_capture is self.board.last:
-            self.replay = SwapReplay(self.game, self.shown_capture, self.back)
+        elif self.shown_capture and self.shown_capture is self.capture:
+            if isinstance(self.board, Shift):
+                self.replay = ParcelReplay(self.game, self.board.history, self.board.ticks, self.back)
+            else:
+                self.replay = SwapReplay(self.game, self.shown_capture, self.back)
         else:
-            # A queued V must never open an unseen Swap capture.
+            # A queued V must never open an unseen clock edge.
             return
         self.shown = self.go_shown = False
         self.game.c.targets.clear()
@@ -165,11 +177,16 @@ class Workshop:
         """A mouse action and its keyboard counterpart use the same clock and record."""
         if not self.shown:
             return
-        was_done = self.board.done
+        board = self.board
+        # An immediate second Send must not replace a departure before its first frame.
+        if (isinstance(board, Shift) and action == board.send and board.action == "send"
+                and board.last_send.result == "sent" and board.last_send is not self.shown_dispatch):
+            return
+        was_done = board.done
         action()
         self.started = self.game.time
         self.say()
-        if self.board.done and not was_done:
+        if board.done and not was_done:
             self.reward_at = self.game.time
             if self.page not in self.badges:
                 self.badges.add(self.page)
@@ -206,7 +223,7 @@ class Workshop:
                 yield TEST_RUN, pg.K_v, self.toggle_replay
             elif isinstance(self.board, Digit):
                 yield ZOOM, pg.K_v, self.toggle_replay
-            elif self.shown_capture and self.shown_capture is self.board.last:
+            elif self.shown_capture and self.shown_capture is self.capture:
                 yield REPLAY, pg.K_v, self.toggle_replay
             for rect, key, action in self.board.controls():
                 yield rect, key, self.bind(action)
@@ -277,12 +294,14 @@ class Workshop:
         control(c, RESET, "Reset", self.reset, "R")
         swap = isinstance(self.board, Swap)
         digit = isinstance(self.board, Digit)
-        c.text(station.title, 94, 121, 19 if swap or digit else 16, SUN, True)
-        self.shown_capture = self.board.last if swap else None
+        shift = isinstance(self.board, Shift)
+        c.text(station.title, 94, 121, 19 if swap or digit or shift else 16, SUN, True)
+        self.shown_capture = self.capture
+        self.shown_dispatch = self.board.last_send if shift else None
         if self.shown_capture:
-            c.text("Match both starts, 01 and 10.", 390, 115, 25, WHITE)
-            control(c, REPLAY, "Replay Tick", self.toggle_replay, "V", GOLD)
-        elif swap:
+            c.text(station.goal if shift else "Match both starts, 01 and 10.", 390, 115, 25, WHITE)
+            control(c, REPLAY, "Replay" if shift else "Replay Tick", self.toggle_replay, "V", GOLD)
+        elif swap or shift:
             c.text(station.goal, 390, 115, 25, WHITE)
         elif digit:
             c.text(station.goal, 422, 115, 24, WHITE)
@@ -317,7 +336,7 @@ class Workshop:
                 mood = "draft" if self.board.dirty else "loaded" if self.board.action == "load" else "compare"
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
         deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal,
-                          size=26 if ferry or swap or digit else 21)
+                          size=26 if ferry or swap or digit or shift else 21)
         control(c, HELP, "More help", self.help, "H")
         if self.go_shown:
             control(c, GO, label, self.go, "Enter", MINT)
@@ -342,8 +361,10 @@ class Workshop:
             pg.draw.rect(c.screen, SUN, (x, y - 29, span, 59), 3)
             label, bits = "From", old
         elif isinstance(board, Shift):
-            deck_guide.hover(c, 426, age, x=1200, point="left")
-            label, bits, width = "You sent", board.last_send.word, 3
+            y = (384, 282, 526)[self.clue] if board.ready is not None else (384, 425, 384)[self.clue]
+            deck_guide.hover(c, y, age, x=1206, point="left", scale=.67,
+                             mood=("oops", "lens", "think")[self.clue])
+            label, bits, width = "Tried", board.last_send.word, 3
         elif isinstance(board, Tower):
             deck_guide.hover(c, 416, age, x=1192, point="left")
             label, bits = "Clock bits", board.q

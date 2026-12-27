@@ -1,20 +1,25 @@
 """Parcel ferry, a three-stage serial register on a shared rising edge."""
 
 from functools import cache, partial
+from math import pi, sin
 from typing import NamedTuple
 
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.island import guide_buttons
+from battery_quest.island.clock_art import control
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave
 
 
-INPUTS = tuple(pg.Rect(109 + 113 * bit, 504, 104, 49) for bit in (0, 1))
-TICK = pg.Rect(596, 504, 216, 49)
-FERRIES = tuple(pg.Rect(859, 240 + 67 * i, 309, 51) for i in range(2))
-SEND = pg.Rect(859, 497, 309, 56)
+INPUTS = tuple(pg.Rect(203 + 111 * bit, 490, 100, 66) for bit in (0, 1))
+TICK = pg.Rect(586, 490, 229, 66)
+FERRIES = tuple(pg.Rect(853, 224 + 66 * i, 322, 59) for i in range(2))
+SEND = pg.Rect(853, 498, 322, 59)
 TARGETS = (0b101, 0b110)
+# Sending both from reset takes at least four rising edges, in either order.
+SHORTEST = 4
 NAMES = ("Pier ferry", "Reef ferry")
 SCENE = pg.Rect(90, 182, 738, 288)
 BERTHS = (24, 78, 132, 186, 232)
@@ -45,7 +50,19 @@ class Shift:
     def __init__(self):
         self.serial = self.saved = self.ferry = 0
         self.sent = set()
-        self.last_tick = self.last_send = self.action = None
+        self.last_send = self.action = None
+        self.history = ()
+        self.ticks = 0
+        self.finished_in = None
+
+    @property
+    def last_tick(self):
+        return self.history[-1] if self.history else None
+
+    @property
+    def ready(self):
+        """Only a ferry still at the dock can make use of this word."""
+        return next((i for i, code in enumerate(TARGETS) if code == self.saved and i not in self.sent), None)
 
     @property
     def done(self):
@@ -63,7 +80,9 @@ class Shift:
         before = self.saved
         # Each berth samples its upstream value from before the same rising edge.
         self.saved = self.serial << 2 | before >> 1
-        self.last_tick = Transfer(self.serial, before, self.saved)
+        # Four edges cover a parcel from entering Q2 to leaving Q0.
+        self.history = (*self.history[-3:], Transfer(self.serial, before, self.saved))
+        self.ticks += 1
         self.action = "tick"
 
     def send(self):
@@ -71,6 +90,8 @@ class Shift:
             result = "already"
         elif self.saved == TARGETS[self.ferry]:
             self.sent.add(self.ferry)
+            if self.done:
+                self.finished_in = self.ticks
             result = "sent"
         else:
             result = "mismatch"
@@ -86,19 +107,58 @@ class Shift:
         yield SEND, pg.K_p, self.send
 
     def advice(self):
-        direction = "D enters Q2 on Tick. Where do the old Q2 and Q1 go on that same edge?"
-        prediction = "Which bit in the target has to travel farthest? Work from the bits already on the dock."
-        if self.action == "send" and self.last_send.result == "mismatch":
-            return "oops", ("That ferry needs a different code. The saved parcels stay put. Try another Tick.", direction, prediction)
         if self.done:
-            return "cheer", ("Both ferries sailed. One shared edge moved every parcel by exactly one berth.",
-                             "The serial input changes one at a time. All three saved bits update together.",
-                             "Reset and send the ferries in the other order. Can you use fewer Ticks?")
-        if self.action == "send" and self.last_send.result != "mismatch":
-            return "think", ("That ferry is sent. Choose the other ferry and keep working from the current code.", direction, prediction)
+            best = self.finished_in == SHORTEST
+            return "cheer", (
+                f"Both ferries sailed in {self.finished_in} Ticks! " + (
+                    "You found the shortest route!" if best else "You can reuse bits between ferries."
+                ),
+                "Replay a Tick. Can you follow one parcel all the way to the exit?",
+                "Reset keeps your badge. " + (
+                    "Can the other ferry sail first in four Ticks too?" if best else "Can you send both in four Ticks?"
+                ),
+            )
+        failed = self.action == "send" and self.last_send.result == "mismatch"
+        if self.ready == self.ferry:
+            return "skipper", (
+                "All three saved bits match! Send the code before you move the parcels.",
+                "D waits on the left. Only the three saved boxes count for Send.",
+                "Send checks the saved bits and leaves them in place.",
+            )
+        if self.ready is not None:
+            return ("oops" if failed else "compare"), (
+                "Hold that code! Could it fit the other ferry?",
+                "Read Saved from left to right. Check both ferry codes for the same pattern.",
+                "Switching ferries keeps all three bits. Send tests the one you select.",
+            )
+        direction = "On one Tick, each box copies its left neighbor. The last parcel drops out."
+        prediction = "Which parcel has to travel the farthest to reach the end of the code?"
+        if self.ferry in self.sent:
+            return "skipper", (
+                "That ferry has sailed. Select the one still waiting.",
+                "Your saved parcels stay here. Can you reuse any of them?",
+                direction,
+            )
+        if failed:
+            return "oops", (
+                "This code didn't fit. Compare the marked bits with the selected ferry.",
+                direction, prediction,
+            )
         if self.action == "tick":
-            return "think", ("Compare the saved code with the selected ferry. If it matches, choose Send.", direction, prediction)
-        return "hello", ("Choose a parcel for D. It waits until Tick. Match all three saved bits to a ferry's code.", direction, prediction)
+            return "think", (
+                "What just moved? Open Replay and follow one parcel from the top row.",
+                direction, prediction,
+            )
+        if self.action == "input":
+            return "think", (
+                f"D is set to {self.serial}. It waits here until Tick. Which box will copy it?",
+                direction, prediction,
+            )
+        return "hello", (
+            "Pick 0 or 1 for D. Tick moves the parcels one spot to the right.",
+            "Match the three saved bits to a ferry code, then press Send.",
+            prediction,
+        )
 
     def draw(self, c, age, bind=lambda action: action):
         c.box((75, 166, 1130, 412), DEEP, EDGE)
@@ -106,12 +166,14 @@ class Shift:
         self.draw_deck(c, motion)
         self.draw_manifest(c, motion, bind)
         c.box((90, 482, 738, 81), SEA, EDGE)
-        c.text("Set serial input D", 109, 486, 15, FOAM)
+        center(c, "Set D", (147, 523), 25, WHITE)
         for bit, rect in enumerate(INPUTS):
             selected = bit == self.serial
-            c.button(rect, f"{bit}  [{bit}]", bind(partial(self.set_input, bit)), GOLD if selected else TILE, INK if selected else WHITE)
-        clock_wave(c.screen, (372, 510, 163, 35), motion if self.action == "tick" else None)
-        c.button(TICK, "Tick  [T]", bind(self.tick), MINT, INK)
+            c.game_button(rect, "", bind(partial(self.set_input, bit)), GOLD if selected else TILE)
+            box = c.button_face(rect)
+            center(c, bit, (box.centerx, box.centery - 1), 32, INK if selected else WHITE, True)
+        clock_wave(c.screen, (435, 508, 129, 31), motion if self.action == "tick" else None)
+        control(c, TICK, "Tick", bind(self.tick), "T", MINT, 31)
 
     def draw_deck(self, c, motion):
         scene = harbor().copy()
@@ -122,95 +184,127 @@ class Shift:
             t = motion / TRAVEL
             progress = t * t * (3 - 2 * t)
             before = self.last_tick.before
+            # The switch still drives D while a copy travels to Q2.
+            parcel(scene, BERTHS[0], 49, self.serial)
             for i, bit in enumerate((self.last_tick.serial, *bits(before))):
                 a, b = BERTHS[i:i + 2]
                 x = a + round((b - a) * progress)
-                y = 49 - round(25 * t * (1 - t))
+                y = 49 - round(9 * sin(pi * t))
                 parcel(scene, x, y, bit)
         else:
-            for x, bit in zip(BERTHS[:4], (self.serial, *bits(self.saved)), strict=True):
+            lift = 0
+            if self.action == "input" and motion is not None and motion < .28:
+                lift = round(6 * sin(pi * motion / .28))
+            parcel(scene, BERTHS[0], 49 - lift, self.serial)
+            for x, bit in zip(BERTHS[1:4], bits(self.saved), strict=True):
                 parcel(scene, x, 49, bit)
         c.screen.blit(pg.transform.scale_by(scene, 3), SCENE)
         pg.draw.rect(c.screen, EDGE, SCENE, 2)
-        c.text("Serial parcel lane", 107, 192, 17, SUN, True)
-        for x, label in zip(BERTHS[:4], ("Input D", "Q2", "Q1", "Q0"), strict=True):
-            center(c, label, (SCENE.x + x * 3, 248), 17 if x == BERTHS[0] else 22, WHITE, True)
-        center(c, "Exit", (SCENE.x + BERTHS[-1] * 3, 248), 17, FOAM)
+        c.text(f"Ticks  {self.ticks}", 109, 191, 21, SUN, True)
+        for x, label in zip(BERTHS, ("D", "Q2", "Q1", "Q0", "Exit"), strict=True):
+            mid = SCENE.x + x * 3
+            c.box((mid - 38, 228, 76, 39), INK_BLUE)
+            center(c, label, (mid, 248), 24, FOAM if label == "Exit" else WHITE, label != "Exit")
         for x, bit in zip(BERTHS[1:4], bits(self.saved), strict=True):
             label = pg.Rect(0, 0, 77, 41)
             label.center = (SCENE.x + x * 3, 397)
             c.box(label, DEEP, MINT if sailing else EDGE)
             center(c, bit, label.center, 27, BIT_INK[bit], True)
-        center(c, f"D = {self.serial}", (SCENE.x + BERTHS[0] * 3, 397), 19, WHITE)
+        center(c, f"D = {self.serial}", (SCENE.x + BERTHS[0] * 3, 397), 25, WHITE)
         edge = self.last_tick
-        receipt = ("Board reset to 000. Setting D leaves the saved bits as they are." if edge is None
-                   else f"Last rising edge   ·   D = {edge.serial}   ·   {edge.before:03b} to {edge.after:03b}")
-        center(c, receipt, (SCENE.centerx, 448), 21, WHITE)
+        receipt = ("Set D, then Tick to move one spot." if edge is None
+                   else f"Last Tick    D = {edge.serial}     ·     {edge.before:03b} to {edge.after:03b}")
+        center(c, receipt, (SCENE.centerx, 448), 25, WHITE)
 
     def draw_manifest(self, c, motion, bind):
+        """Line up the two ferry codes and the saved bits so each column can be compared."""
         c.box((843, 182, 342, 381), SEA, EDGE)
-        c.text("Ferry codes", 859, 198, 19, SUN, True)
-        c.text(f"{len(self.sent)}/{len(TARGETS)} sent", 1094, 200, 21, MINT)
+        c.text("Ferries", 858, 194, 21, SUN, True)
+        center(c, f"{len(self.sent)}/2 sent", (1114, 203), 23, MINT)
         for i, (rect, name, target) in enumerate(zip(FERRIES, NAMES, TARGETS, strict=True)):
             active = i == self.ferry
-            c.button(rect, f"{name} [{chr(65 + i)}]    {target:03b}", bind(partial(self.select, i)),
-                     GOLD if active else TILE, INK if active else WHITE)
+            c.game_button(rect, "", bind(partial(self.select, i)), GOLD if active else TILE)
+            y = c.button_face(rect).centery - 1
+            cap = guide_buttons.keycap("AB"[i])
+            c.screen.blit(cap, cap.get_rect(center=(rect.x + 26, y)))
+            center(c, name.split()[0], (945, y), 26, INK if active else WHITE)
+            draw_word(c, target, y)
             if i in self.sent:
-                c.box((rect.right - 37, rect.centery - 10, 18, 18), DEEP)
-                pg.draw.lines(c.screen, MINT, False, [(rect.right - 33, rect.centery),
-                              (rect.right - 29, rect.centery + 4), (rect.right - 23, rect.centery - 4)], 3)
-        message, ink = "Send compares the saved code.", FOAM
-        if self.action == "send":
-            if self.last_send.result == "mismatch":
-                message, ink = "Code mismatch. Saved bits kept.", RED
-            elif self.last_send.result == "already":
-                message, ink = f"{NAMES[self.ferry]} already sent.", MINT
-            else:
-                message, ink = f"{NAMES[self.ferry]} sent!", MINT
-        c.box((859, 377, 309, 104), DEEP, ink if self.action == "send" else EDGE)
-        center(c, f"Saved {self.saved:03b}   ·   Target {TARGETS[self.ferry]:03b}", (1013, 402), 22, WHITE)
-        center(c, message, (1013, 430), 19, ink)
-        self.draw_dispatch(c, motion)
-        c.button(SEND, "Send saved code  [P]", bind(self.send))
+                c.box((1138, y - 14, 28, 28), INK_BLUE)
+                pg.draw.lines(c.screen, MINT, False, ((1143, y), (1150, y + 7), (1161, y - 7)), 4)
 
-    def draw_dispatch(self, c, motion):
+        sent = self.ferry in self.sent
+        failed = self.action == "send" and self.last_send.result == "mismatch"
+        ready = self.ready == self.ferry
+        frame = RED if failed else MINT if ready or sent else EDGE
+        c.box((853, 356, 322, 133), DEEP, frame)
+        center(c, "Saved", (925, 382), 26, WHITE)
+        draw_word(c, self.saved, 382, TARGETS[self.ferry] if failed else None)
+        message, ink = "Compare the codes", FOAM
+        if failed:
+            message, ink = "Code mismatch", RED
+        elif sent:
+            message, ink = f"{NAMES[self.ferry]} sent!", MINT
+        elif ready:
+            message, ink = "Ready to sail", MINT
+        center(c, message, (1014, 424), 23, ink)
+        self.draw_dispatch(c, motion, failed)
+        control(c, SEND, "Send code", bind(self.send), "P", MINT if ready else TILE, 28)
+
+    def draw_dispatch(self, c, motion, failed):
         """The selected ferry either sails or waits at a visible stop marker."""
-        lane = pg.Rect(875, 446, 277, 26)
+        lane = pg.Rect(864, 442, 300, 39)
         c.box(lane, "#274a60")
         for x in range(lane.x + 6, lane.right - 12, 19):
             c.box((x, lane.bottom - 6, 11, 2), "#4b8190")
-        left, right, water = lane.x + 24, lane.right - 43, lane.y + 19
+        left, right, water = lane.x + 35, lane.right - 61, lane.y + 32
         sent = self.ferry in self.sent
-        failed = self.action == "send" and self.last_send.result == "mismatch"
         if sent:
             fraction = 1.0
             if self.action == "send" and self.last_send.result == "sent" and motion is not None:
-                fraction = min(1, motion / .65)
+                fraction = min(1, motion / .82)
             boat = left + round((right - left) * fraction)
-            for i in range(1, 4):
-                x = boat - 17 - (7 + round(8 * fraction)) * i
+            for i in range(1, 5):
+                x = boat - 22 - (8 + round(8 * fraction)) * i
                 if x >= lane.left + 3:
-                    c.box((x, water + i % 2, 8, 2), WAKE)
-        elif failed and motion is not None and motion < .18:
-            boat = left + (3 if int(motion * 24) % 2 else -3)
+                    c.box((x, water + i % 2 * 2, 10, 3), WAKE)
+        elif failed and motion is not None and motion < .30:
+            boat = left + round(5 * sin(motion * 42))
         else:
             boat = left
+        if self.action == "select" and motion is not None and motion < .32:
+            water -= round(4 * sin(pi * motion / .32))
         hull = ("#ffb76c", "#e9a9c5")[self.ferry]
-        pg.draw.polygon(c.screen, INK_BLUE, [(boat - 18, water - 9), (boat + 18, water - 9),
-                                            (boat + 12, water + 2), (boat - 12, water + 2)])
-        pg.draw.polygon(c.screen, hull, [(boat - 16, water - 7), (boat + 16, water - 7),
-                                       (boat + 11, water), (boat - 10, water)])
-        c.box((boat - 7, water - 17, 12, 10), hull)
-        c.box((boat - 5, water - 15, 7, 4), DEEP)
-        mark = lane.right - 15
+        pg.draw.polygon(c.screen, INK_BLUE, ((boat - 30, water - 14), (boat + 30, water - 14),
+                                            (boat + 20, water + 3), (boat - 20, water + 3)))
+        pg.draw.polygon(c.screen, hull, ((boat - 26, water - 11), (boat + 25, water - 11),
+                                        (boat + 18, water), (boat - 18, water)))
+        c.box((boat - 15, water - 24, 30, 12), hull)
+        c.box((boat - 18, water - 27, 36, 4), WHITE)
+        for dx in (-11, -2, 7):
+            c.box((boat + dx, water - 21, 5, 6), DEEP)
+        c.box((boat - 21, water - 8, 41, 3), WHITE)
+        mark = lane.right - 16
         if sent:
-            pg.draw.lines(c.screen, MINT, False, [(mark - 5, water - 9), (mark - 1, water - 5),
-                                                 (mark + 6, water - 13)], 3)
+            pg.draw.lines(c.screen, MINT, False, [(mark - 9, water - 13), (mark - 3, water - 7),
+                                                 (mark + 8, water - 21)], 4)
         elif failed:
-            for dy in (-5, 5):
-                pg.draw.line(c.screen, RED, (mark - 5, water - 9 + dy), (mark + 5, water - 9 - dy), 3)
+            for dy in (-8, 8):
+                pg.draw.line(c.screen, RED, (mark - 8, water - 14 + dy), (mark + 8, water - 14 - dy), 4)
         else:
-            c.box((mark - 1, water - 15, 3, 13), FOAM)
+            c.box((mark - 2, water - 25, 4, 21), FOAM)
+
+
+def draw_word(c, word, y, compare=None):
+    for i, value in enumerate(bits(word)):
+        x = 1019 + i * 44
+        wrong = compare is not None and value != bits(compare)[i]
+        tile = pg.Rect(x - 19, y - 19, 39, 39)
+        c.box(tile, INK_BLUE, RED if wrong else EDGE)
+        center(c, value, (x, y), 24, BIT_INK[value], True)
+        if wrong:
+            pg.draw.rect(c.screen, RED, tile, 3)
+            c.box((x - 12, tile.bottom + 1, 24, 4), RED)
 
 
 def bits(word):
