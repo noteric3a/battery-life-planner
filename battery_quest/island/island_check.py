@@ -6,16 +6,16 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island import replay_controls, replay_gates, replay_guide, task_button
+from battery_quest.island import replay_controls, replay_gates, replay_guide, task_button, trace_key
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
 from battery_quest.island.island_board import draw_board
 from battery_quest.island.island_gauges import instrument, measurement
 from battery_quest.island.island_parts import draw_live_part, icon_state, mounted_fixture, ordered_lamps
+from battery_quest.island.island_pulse import CYAN, YELLOW
 from battery_quest.island.island_trim import PREVIEW
 from battery_quest.island.island_trials import input_action
-from battery_quest.island.trace_key import draw_legend, draw_replay_key
 
 CHECKLIST = pg.Rect(18, 75, 905, 73)
 
@@ -294,18 +294,24 @@ def trace_lamp_track(c, rect, portion, status, ink):
         pg.draw.circle(c.screen, WHITE, (rect.x + end, rect.centery), 3)
 
 
+def lamp_location(g, pin):
+    return f"Board {g.pins[pin][1] + 1}" if pin in g.pins else "In Parts"
+
+
 def trace_lamp(g, lamp, y):
     """Follow the same arrival time, picture and direction as the mounted lamp."""
     c, pin = g.c, lamp.pins[0]
     state, status, ink, portion = trace_lamp_state(g, lamp)
     card = pg.Rect(953, y, 296, 108)
     c.box(card, DEEP, ink if status != "OFF" else EDGE)
-    trace_lamp_picture(c, lamp, state, (1015, y + 48), (108, 72))
-    c.text(fixture_name(lamp) or lamp.label, 1076, y + 16, 20, WHITE, width=162)
-    c.box((1076, y + 49, 56, 34), SEA, EDGE)
-    center(c, pin, (1104, y + 66), 20, FOAM)
-    center(c, status, (1186, y + 66), 20, ink)
-    trace_lamp_track(c, pg.Rect(969, y + 93, 264, 4), portion, status, ink)
+    trace_lamp_picture(c, lamp, state, (1011, y + 48), (108, 72))
+    board_text.show(c, (1069, y + 6, 174, 28), fixture_name(lamp) or lamp.label, WHITE, 26, centered=True)
+    tag = pg.Rect(1069, y + 36, 78, 27)
+    c.box(tag, SEA)
+    board_text.show(c, tag, f"Pin {pin}", FOAM, 22, centered=True)
+    board_text.show(c, (1151, tag.y, 93, tag.h), lamp_location(g, pin), FOAM, 22, centered=True)
+    center(c, status, (1156, y + 75), 26, ink)
+    trace_lamp_track(c, pg.Rect(969, y + 97, 264, 4), portion, status, ink)
 
 
 def trace_lamp_strip(g, lamp, rect):
@@ -315,7 +321,7 @@ def trace_lamp_strip(g, lamp, rect):
     c.box(rect, SEA, ink if status != "OFF" else EDGE)
     trace_lamp_picture(c, lamp, state, (rect.x + 52, rect.centery), (66, 44))
     name = fixture_name(lamp) or lamp.label
-    page = f"Board {g.pins[pin][1] + 1}" if pin in g.pins else "In Parts"
+    page = lamp_location(g, pin)
     x, y = rect.x + 104, rect.y
     if rect.w > 500:
         board_text.show(c, (x, y + 4, 194, 40), name, WHITE, 28)
@@ -333,6 +339,49 @@ def trace_lamp_strip(g, lamp, rect):
         track = pg.Rect(rect.right - 125, rect.bottom - 13, 114, 4)
     trace_lamp_track(c, track, portion, status, ink)
     return status
+
+
+def draw_saved_bits(g):
+    """Show the register independently of the switches and of what the lamps are wired to."""
+    c = g.c
+    pins = [pin for pin in ("Q1", "Q0") if pin in g.bits]
+    x = 1101 - (91 + len(pins) * 94) // 2
+    board_text.show(c, (x, 256, 86, 41), "Saved", WHITE, 25)
+    for i, pin in enumerate(pins):
+        value = g.bits[pin] if pin in g.pins else "?"
+        tile = pg.Rect(x + 91 + 94 * i, 256, 88, 41)
+        c.box(tile, DEEP)
+        board_text.show(c, (tile.x, tile.y, 47, tile.h), pin, WHITE, 25, centered=True)
+        digit = pg.Rect(tile.x + 47, tile.y + 3, 37, 35)
+        c.box(digit, {1: YELLOW, 0: CYAN, "?": WHITE}[value])
+        board_text.show(c, digit, str(value), INK, 30, centered=True)
+    question = "Will either bit change on Tick?" if len(pins) == 2 else "Will Q0 change on the next Tick?"
+    board_text.show(c, (958, 302, 286, 80), question, WHITE, 26, rows=2, centered=True)
+
+
+def draw_lamp_tip(g, lamps):
+    c = g.c
+    warning = trace_key.replay_warning(g)
+    if warning is trace_key.UNSAFE:
+        tip = "Can current reach a light without a resistor?"
+    elif warning is trace_key.GATE_OFF:
+        tip = "Check EN. Is the NOT gate switched on?"
+    elif warning is trace_key.MISSING:
+        missing = [lamp for lamp in lamps if lamp.pins[0] not in g.pins]
+        name = fixture_name(missing[0]) or missing[0].label
+        tip = f"Look for {name} in Parts." if len(missing) == 1 else "Look in Parts for both lights."
+    elif warning is trace_key.UNKNOWN:
+        tip = "A signal is missing. Can you trace it back one step?"
+    elif "Q0" in g.bits:
+        draw_saved_bits(g)
+        return
+    elif not c.reduced_motion and any(g.flow_phase < arrival for arrival in g.flow.leds.values()):
+        tip = "Follow the gold dot. When does the light turn on?"
+    elif g.bits:
+        tip = "What changes if you flip one input?"
+    else:
+        tip = "A light needs a complete path through a resistor."
+    board_text.show(c, (960, 264, 282, 122), tip, WHITE, 26, rows=3, centered=True)
 
 
 def draw_flow(g):
@@ -365,24 +414,12 @@ def draw_flow(g):
     draw_board(g, ())
 
     c.box((18, 624, 905, 139), SEA, EDGE)
-    draw_legend(g, 639)
-    draw_replay_key(g, pg.Rect(34, 700, 871, 36))
+    trace_key.draw_legend(g, 639)
+    trace_key.draw_replay_key(g, pg.Rect(34, 700, 871, 36))
 
     c.box((940, 16, 322, 621), SEA, EDGE)
     lamps = ordered_lamps(g.level)
-    missing = [lamp for lamp in lamps if lamp.pins[0] not in g.pins]
     if lamps:
-        tip = "Watch the trace. Each gold dot shows how far I’ve followed a path to its light."
-        if (g.live or g.circuit).unprotected:
-            tip = "Unsafe means the lamp has no protection. Is there a path around its resistor?"
-        elif missing:
-            name = fixture_name(missing[0]) or missing[0].label
-            tip = f"Look for {name} in Parts." if len(missing) == 1 else "Look in Parts for both lights."
-        elif g.live and "?" in g.live.actual:
-            tip = "Unknown means I can’t read a signal yet. Follow that lamp’s path back one step."
-        elif c.reduced_motion or not g.flow.leds:
-            tip = ("These lights show the current inputs. I’ll check every input combination."
-                   if g.bits else "A light needs a complete path through a resistor.")
         for i, m in enumerate(lamps):
             trace_lamp(g, m, 396 + 119 * i)
     else:
@@ -398,8 +435,8 @@ def draw_flow(g):
         else:
             g.portrait(1101, 195)
             center(c, g.guide, (1101, 232), 15, SUN, True)
-            if missing:
-                board_text.show(c, (960, 264, 282, 122), tip, WHITE, 26, rows=3, centered=True)
+            if lamps:
+                draw_lamp_tip(g, lamps)
             else:
                 wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), flow_action(c), g.resolve_check, MINT, INK)
