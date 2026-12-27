@@ -300,7 +300,7 @@ class BoardWorkspace:
         if self.behind_tasks and not self.panels:
             visit.board.fill(DEEP, (128, 29, TASKS.left - 132, 36))
         visit.wide = dest.bottom > BOARD.bottom
-        if visit.wide:
+        if visit.wide or visit.board_source is not None:
             visit.board_source = dest
         if dest != BOARD and visit.paid:
             self.restore_projected_guide(visit, dest, g.guide_backdrop[1:])

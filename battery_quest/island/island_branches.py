@@ -436,14 +436,14 @@ def pier_wire_conflict(circuit, start=None, end=None):
 
 
 def series_links(circuit, layouts, start=None, end=None, *, partial_only=False):
-    """Find a valid path through one LED and its resistor, in either order."""
+    """Find a compatible series layout through the lesson's parts."""
     if circuit.short:
         return
     nodes = circuit.nodes
     choices = []
     for pairs in layouts:
         nets = [{nodes[p], nodes[q]} for p, q in pairs]
-        # Each of the three intended links has to be separate from the other two.
+        # The intended junctions have to stay on separate nets.
         if len(set.union(*nets)) != sum(map(len, nets)):
             continue
         joined = tuple(len(pair) == 1 for pair in nets)
