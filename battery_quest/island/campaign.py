@@ -1,6 +1,7 @@
 """Signal Island. A standalone breadboarding campaign inside the planner's game loop."""
 
 import json
+from collections import deque
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
@@ -18,6 +19,7 @@ from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_GOALS, capture_note
+from battery_quest.island.bit_trace import Step
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
 from battery_quest.island.island_art import (
@@ -778,6 +780,15 @@ class Campaign(BoardEditor):
             self.mode = "memory_rows"
             self.c.targets.clear()
 
+    def copy_memory(self):
+        """A queued copy must still belong to this chip and change a reading."""
+        module = self.sheet_module
+        if self.mode != "sheet" or module is not self.drawn_sheet_module or module.label != "D flip-flop":
+            return
+        setup = practice_setup(self, module)
+        if setup and (setup[0], self.bits[module.pins[1]]) != (self.pin_setting, self.pin_stored):
+            self.select_pin_demo(module)
+
     def compare_memory(self):
         """Open the separate clock trainer while retaining both practice and real bits."""
         if self.mode == "sheet" and self.sheet_module.label == "D flip-flop":
@@ -821,6 +832,9 @@ class Campaign(BoardEditor):
         self.pin_stored = self.bits[module.pins[1]] if mounted_memory else 0
         self.pin_started = self.now
         self.pin_tick_at = None
+        if module.label == "D flip-flop":
+            # Keep the move just before the visible four to join the first traces.
+            self.pin_steps = deque([Step("Start", self.pin_setting, self.pin_stored)], maxlen=5)
 
     @property
     def can_repair(self):
@@ -2246,6 +2260,13 @@ class Campaign(BoardEditor):
                                 break
                         return
                     gate = module.op and not module.is_controller
+                    if event.key == pg.K_b and module.label == "D flip-flop":
+                        for rect, action in self.c.targets:
+                            if action == self.copy_memory:
+                                self.c.press(rect.center)
+                                action()
+                                break
+                        return
                     if event.key == pg.K_b and gate and practice_setup(self, module) is not None:
                         self.select_pin_demo(module)
                         return

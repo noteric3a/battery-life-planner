@@ -1,11 +1,10 @@
 """Try a clock edge on an isolated copy of the marked memory circuit."""
 
-from typing import NamedTuple
-
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, TILE, WHITE
 from battery_quest.island import capture_pair
+from battery_quest.island.bit_trace import Step, draw_bit
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
@@ -46,12 +45,6 @@ def tick_pressed(event):
         return (event.key == pg.K_t and not getattr(event, "repeat", False)
                 and not getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI))
     return event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and TICK.collidepoint(event.pos)
-
-
-class Step(NamedTuple):
-    action: str
-    data: int | None
-    saved: int
 
 
 class PracticeBit:
@@ -231,21 +224,3 @@ def trace_key(c):
     c.text("0   Low", 914, 437, 25, TRACE[0])
     clock_wave(c.screen, (789, 478, 92, 21))
     c.text("Copy now", 914, 477, 25, WHITE)
-
-
-def draw_bit(c, x, y, width, previous, bit):
-    """Break the trace at unknown samples. Label both heights for color-independent reading."""
-    edge = x + width // 4
-    mark = x + width * 2 // 3
-    if previous is not None:
-        start = y + (9 if previous == 0 else -9)
-        pg.draw.line(c.screen, TRACE[previous], (x, start), (edge, start), 3)
-    if bit is None:
-        center(c, "?", (mark, y), 22, FOAM, True)
-        return
-    end = y + (9 if bit == 0 else -9)
-    if previous is not None:
-        pg.draw.line(c.screen, TRACE[bit], (edge, start), (edge, end), 3)
-    pg.draw.line(c.screen, TRACE[bit], (edge, end), (x + width, end), 3)
-    c.box((mark - 17, end - 15, 34, 30), DEEP)
-    center(c, bit, (mark, end), 22, TRACE[bit], True)

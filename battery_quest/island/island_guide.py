@@ -8,9 +8,9 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
+from battery_quest.island import memory_sheet
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame, fixture_name
-from battery_quest.island.gate_display import capture_phase, storage_cell
 from battery_quest.island.guide_reaction import lesson_pose
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import (
@@ -42,7 +42,7 @@ from battery_quest.island.island_pinout import (
     trainer_pins,
 )
 from battery_quest.island.island_polarity import led_practice
-from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, clock_wave, pulse, resistor_body
+from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, pulse, resistor_body
 from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
 from battery_quest.island.island_sheet import draw_board_view, flip_pin, has_board_view, practice_setup, sheet_keys
@@ -1517,9 +1517,11 @@ def pin_diagram(game, top):
     if module.led:
         led_practice(game, module, top)
         return
+    if module.label == "D flip-flop":
+        memory_sheet.draw(game, top)
+        return
     pins = trainer_pins(module)
     passive = bool(module.ohms)
-    memory = module.label == "D flip-flop"
     buttons = module.is_button
     inputs = [p.board for p in pins if p.kind == ("Output" if buttons else "Input")]
     bits = tuple((game.pin_setting >> i) & 1 for i in reversed(range(len(inputs))))
@@ -1531,8 +1533,6 @@ def pin_diagram(game, top):
         values[module.pins[-1]] = (
             programmed_output(program, bits[0]) if program else int(FUNCTIONS[module.op](bits))
         )
-    if memory:
-        values[module.pins[-1]] = game.pin_stored
     live = not passive or game.pin_setting == 0
     phase = ((game.now - game.pin_started) / 2.4) % 1
 
@@ -1544,13 +1544,11 @@ def pin_diagram(game, top):
         game.pin_started = game.now
 
     toggle_feed = partial(flip_pin, game, module, 0)
-    if not module.is_controller and has_board_view(game, module) and (memory or len(game.level.table) > 4):
+    if not module.is_controller and has_board_view(game, module) and len(game.level.table) > 4:
         setup = practice_setup(game, module)
         if setup is None:
-            label = f"Sample {module.pins[0]}" if memory else "Sample inputs"
-            center(c, label, (369, top - 33), 15, PRINT)
-        elif (setup != (game.pin_setting, game.pin_enabled)
-              or (memory and game.pin_stored != game.bits[module.pins[1]])):
+            center(c, "Sample inputs", (369, top - 33), 15, PRINT)
+        elif setup != (game.pin_setting, game.pin_enabled):
             c.button((293, top - 51, 157, 33), "Copy to practice", partial(game.select_pin_demo, module), SEA)
         else:
             center(c, "Inputs copied", (369, top - 33), 15, PRINT)
@@ -1559,10 +1557,6 @@ def pin_diagram(game, top):
         label = "Open path" if live else "Close path"
     elif buttons and len(inputs) == 1:
         label = "Toggle button"
-    if memory:
-        d, q = module.pins
-        label = f"Toggle {d}"
-        c.button((463, top - 51, 81, 33), "Tick", toggle_feed, GOLD, INK)
     if buttons:
         if not game.pin_enabled:
             values.update(dict.fromkeys(module.pins))
@@ -1588,17 +1582,9 @@ def pin_diagram(game, top):
         return
     body = pg.Rect(202, top, 158, 116)
     leads = draw_pinout(c, body, pins, levels=values)
-    center(c, module.label, (body.centerx, top + (17 if memory else 24)), 15, PRINT, True)
+    center(c, module.label, (body.centerx, top + 24), 15, PRINT, True)
     state = bits if buttons else (live if passive else values[module.pins[-1]],)
-    if memory:
-        age = None if c.reduced_motion or game.pin_tick_at is None else game.time - game.pin_tick_at
-        y = body.centery
-        c.box((214, y - 24, 135, 51), DEEP)
-        storage_cell(c.screen, body.center, (214, y), (348, y), (values[d], values[q]), capture_phase(age), large=True)
-        center(c, f"{q} holds {values[q]}", (body.centerx, top + 99), 15, PRINT)
-        c.targets.append((pg.Rect(106, y - 19, 105, 38), change))
-    else:
-        draw_live_part(c, module, (281, top + 58), state, powered=not buttons or game.pin_enabled)
+    draw_live_part(c, module, (281, top + 58), state, powered=not buttons or game.pin_enabled)
     if passive:
         center(c, "Current flows" if live else "Open circuit", (281, top + 94), 15, PRINT)
     elif buttons:
@@ -1623,8 +1609,7 @@ def pin_diagram(game, top):
             if game.pin_enabled and any(bits):
                 pulse(c.screen, lead, phase, YELLOW, steady=c.reduced_motion, radius=5)
         elif values.get(pin.board):
-            # Q holds its stored value independently of D until the player ticks.
-            stage = phase if buttons or memory else phase * 2 - int(pin.kind == "Output")
+            stage = phase if buttons else phase * 2 - int(pin.kind == "Output")
             pulse(c.screen, lead, stage, steady=c.reduced_motion, radius=5)
     if passive and live:
         # Draw after both leads so the moving dot stays visible on its way out.
@@ -1649,12 +1634,6 @@ def pin_diagram(game, top):
     elif outputs:
         pin_voltage(c, end + 4, outputs)
     note_top = top + 124
-    if memory:
-        c.box((98, note_top, 613, 32), DEEP, EDGE)
-        clock_wave(c.screen, (110, note_top + 8, 76, 15), age)
-        action = f"stays at {values[q]}" if values[d] == values[q] else f"changes from {values[q]} to {values[d]}"
-        center(c, f"On Tick, {q} copies {d} and {action}.", (448, note_top + 16), 16, MINT)
-        return
     wrap(c, module_notes(module), (98, note_top, 350 if outputs else 613, 704 - note_top), 15, PRINT, 2)
 
 
@@ -1699,7 +1678,7 @@ def draw_datasheet(game):
     if tick_replay.available(game):
         c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
     if game.sheet_module.label == "D flip-flop":
-        c.button(clock_lab.OPEN, "Clock lab  [C]", game.compare_memory, MINT, INK)
+        clock_control(c, clock_lab.OPEN, "Clock lab", game.compare_memory, "C", MINT, 24)
     elif game.sheet_module.is_controller:
         c.button(nano_lab.OPEN, "Nano pin map  [N]", game.explore_nano, MINT, INK)
     elif led_lab.available(game):
@@ -1796,12 +1775,17 @@ def draw_datasheet(game):
     draw_board_view(game)
     c.box((98, 704, 1084, 2), RUBY)
     footer = "Pin numbers refer to the trainer. Board shows the label printed by each contact."
-    if keys := sheet_keys(game.sheet_module):
+    size = 15
+    if game.sheet_module.label == "D flip-flop":
+        d, q = game.sheet_module.pins
+        footer = f"Pin 1    D = {d}    Input       Pin 2    Q = {q}    Saved       Practice only"
+        size = 20
+    elif keys := sheet_keys(game.sheet_module):
         controls = "     ".join(f"[{key}] {pin}" for key, (pin, _) in keys.items())
         if mounted and game.sheet_module.op and not live_nano and practice_setup(game, game.sheet_module):
             controls += "     [B] Copy board"
         footer = f"Practice keys    {controls}      Your circuit stays unchanged."
-    c.text(footer, 98, 720, 15, PRINT, width=743)
+    c.text(footer, 98, 735 - size, size, PRINT, width=743)
     c.box((849, 721, 21, 16), "#ffebc0")
     source = "example" if game.sheet_return == "lesson" else "board"
     c.text(f"Highlighted row follows the {source}", 882, 719, 15, PRINT)
