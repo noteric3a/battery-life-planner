@@ -34,6 +34,8 @@ def _arm(image, side, dy, mood, frame, pointing):
         sway = 0 if frame < 0 else (0, 1, 2, 1, 0, -1, -2, -1)[frame % 8]
         elbow = (x + 18 * side, y - 6)
         wrist = (x + (20 + sway) * side, y - (15 if mood == "cheer" else 11))
+    elif mood == "lantern" and side == 1:
+        elbow, wrist = (x + 18, y + 1), (x + 18, y - 8)
     elif mood == "watch" and side == 1:
         elbow, wrist = (x + 18, y + 4), (x + 18, y - 3)
     elif mood == "think" and side == -1:
@@ -132,6 +134,11 @@ def _expression(image, dy, mood, frame, point):
         image.fill(MINT, (26, y + 7, 4, 1))
         if mood == "inspect":
             pg.draw.rect(image, GOLD, (29, y - 4, 10, 9), 1, border_radius=2)
+    elif mood == "lantern":
+        # Catch a warm reflection in Pip's eyes as the lantern rises.
+        for x in (23, 32):
+            image.fill(GOLD, (x + 1, y, 2, 2))
+        pg.draw.lines(image, SHINE, False, ((24, y + 4), (27, y + 6), (31, y + 4)), 2)
     elif mood == "skipper":
         # A wink as the ferry flag goes up.
         if frame in (2, 3, 4):
@@ -195,6 +202,19 @@ def _sprite(mood, frame, point):
         image.fill(SHINE, (cx - 2 + gaze, cy - 3, 3, 2))
         image.fill(SHINE, (cx - 5, cy - 6, 4, 2))
         image.fill(SHINE, (cx - 6, cy - 4, 2, 3))
+    elif mood == "lantern":
+        # A brass handle keeps the lamp attached as it swings from Pip's glove.
+        swing = 0 if frame < 0 else (0, 1, 2, 2, 1, 0, -1, -2, -2, -1, 0, 0)[frame % 12]
+        x, y = 46 + swing, 35 + dy
+        pg.draw.lines(image, BRASS, False, ((x - 5, y - 6), (46, 21 + dy), (x + 5, y - 6)), 2)
+        image.fill(INK, (x - 6, y - 8, 13, 17))
+        image.fill(BRASS, (x - 5, y - 7, 11, 15))
+        image.fill(GOLD, (x - 4, y - 5, 9, 11))
+        image.fill("#fff3b0", (x - 3, y - 4, 7, 8))
+        image.fill(SHINE, (x - 1, y - 3, 3, 6))
+        if frame in (1, 2, 5, 6):
+            image.fill(GOLD, (46, y - 21, 1, 5))
+            image.fill(SHINE, (44, y - 19, 5, 1))
     elif mood == "watch":
         # Pip raises a pocket watch. The hand sweeps once, then rests.
         x, y = 46, 19 + dy

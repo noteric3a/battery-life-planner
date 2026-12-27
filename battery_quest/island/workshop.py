@@ -11,6 +11,7 @@ from battery_quest.island import deck_guide, workshop_yard, yard_preview
 from battery_quest.island.clock_art import control
 from battery_quest.island.digit_zoom import ZOOM, DigitZoom
 from battery_quest.island.ferry_trial import TEST_RUN, RouteTrial
+from battery_quest.island.firefly_book import FieldBook
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_progress import write_progress
@@ -39,7 +40,7 @@ STATIONS = (
     Station("fpga.digit-decoder", "Fix the display", "Load your edits. Tick to test all four.", Digit),
     Station("fpga.parcel-shift", "Parcel ferry", "Match each code and send both ferries.", Shift),
     Station("fpga.clock-tower", "Clock tower", "Count up or down. One lap in 4 Ticks.", Tower),
-    Station("fpga.firefly", "Firefly grove", "Try each switch pair starting with the light off and on.", Firefly),
+    Station("fpga.firefly", "Firefly grove", "Try each pair from both off and on.", Firefly),
 )
 GO = pg.Rect(981, 675, 208, 54)
 RETRY = pg.Rect(475, 45, 312, 45)
@@ -95,6 +96,7 @@ class Workshop:
         self.replay = None
         self.shown_capture = None
         self.shown_dispatch = None
+        self.book_ready = False
         self.page = page
         self.shown = self.go_shown = False
         self.started = None
@@ -135,7 +137,7 @@ class Workshop:
         if not self.shown:
             return
         if self.replay:
-            if isinstance(self.replay, DigitZoom) and self.replay.changed:
+            if isinstance(self.replay, (DigitZoom, FieldBook)) and self.replay.changed:
                 self.started = None
                 self.say()
             self.replay = None
@@ -143,6 +145,8 @@ class Workshop:
             self.replay = DigitZoom(self.game, self.board, self.back)
         elif isinstance(self.board, Counter):
             self.replay = RouteTrial(self.game, self.board, self.back)
+        elif isinstance(self.board, Firefly) and self.book_ready:
+            self.replay = FieldBook(self.game, self.board, self.back)
         elif self.shown_capture and self.shown_capture is self.capture:
             if isinstance(self.board, Shift):
                 self.replay = ParcelReplay(self.game, self.board.history, self.board.ticks, self.back)
@@ -189,6 +193,7 @@ class Workshop:
             return
         was_done = board.done
         action()
+        self.book_ready = False
         self.started = self.game.time
         self.say()
         if board.done and not was_done:
@@ -228,6 +233,8 @@ class Workshop:
                 yield TEST_RUN, pg.K_v, self.toggle_replay
             elif isinstance(self.board, Digit):
                 yield ZOOM, pg.K_v, self.toggle_replay
+            elif isinstance(self.board, Firefly):
+                yield REPLAY, pg.K_v, self.toggle_replay
             elif self.shown_capture and self.shown_capture is self.capture:
                 yield REPLAY, pg.K_v, self.toggle_replay
             for rect, key, action in self.board.controls():
@@ -301,7 +308,9 @@ class Workshop:
         digit = isinstance(self.board, Digit)
         shift = isinstance(self.board, Shift)
         tower = isinstance(self.board, Tower)
-        c.text(station.title, 94, 121, 19 if swap or digit or shift or tower else 16, SUN, True)
+        firefly = isinstance(self.board, Firefly)
+        self.book_ready = firefly
+        c.text(station.title, 94, 121, 16 if isinstance(self.board, Counter) else 19, SUN, True)
         self.shown_capture = self.capture
         self.shown_dispatch = self.board.last_send if shift else None
         if self.shown_capture:
@@ -309,6 +318,9 @@ class Workshop:
             control(c, REPLAY, "Replay Tick" if swap else "Replay", self.toggle_replay, "V", GOLD)
         elif swap or shift or tower:
             c.text(station.goal, 390, 115, 25, WHITE)
+        elif firefly:
+            c.text(station.goal, 393, 115, 25, WHITE)
+            control(c, REPLAY, "Field book", self.toggle_replay, "V", GOLD)
         elif digit:
             c.text(station.goal, 422, 115, 24, WHITE)
             control(c, ZOOM, f"Zoom {self.board.zoom_row}", self.toggle_replay, "V", GOLD)
@@ -333,6 +345,8 @@ class Workshop:
             center(c, f"Q{q}", (140, 640), 25, FOAM, True)
             bit = self.board.saved >> q & 1
             center(c, bit, (140, 687), 34, TRACE[bit], True)
+        elif firefly and mood == "flag":
+            self.board.show_flag(c, self.clue, age)
         elif mood == "oops":
             self.show_reading(c, age)
         else:
@@ -341,8 +355,7 @@ class Workshop:
             if digit and mood == "think":
                 mood = "draft" if self.board.dirty else "loaded" if self.board.action == "load" else "compare"
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
-        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal,
-                          size=26 if ferry or swap or digit or shift or tower else 21)
+        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal, size=26)
         control(c, HELP, "More help", self.help, "H")
         if self.go_shown:
             control(c, GO, label, self.go, "Enter", MINT)
@@ -377,8 +390,8 @@ class Workshop:
                              point="left", mood=("oops", "lens", "think")[self.clue])
             label, bits = "Before", board.last.before
         elif isinstance(board, Firefly):
-            deck_guide.hover(c, board.row_y(board.last.inputs), age, x=1197, point="left")
-            label, bits, width = "Started at", board.last.before, 1
+            deck_guide.hover(c, board.row_y(board.last.inputs), age, x=1214, point="left", scale=.76)
+            label, bits, width = "Before", board.last.before, 1
         else:
             row = LOADED_ROWS[board.q]
             deck_guide.hover(c, row.centery, age, x=1206, point="left", scale=.66)
