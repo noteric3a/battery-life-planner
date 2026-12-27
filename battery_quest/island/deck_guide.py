@@ -34,6 +34,8 @@ def _arm(image, side, dy, mood, frame, pointing):
         sway = 0 if frame < 0 else (0, 1, 2, 1, 0, -1, -2, -1)[frame % 8]
         elbow = (x + 18 * side, y - 6)
         wrist = (x + (20 + sway) * side, y - (15 if mood == "cheer" else 11))
+    elif mood == "watch" and side == 1:
+        elbow, wrist = (x + 18, y + 4), (x + 18, y - 3)
     elif mood == "think" and side == -1:
         elbow, wrist = (x - 20, y + 5), (x - 14, y + 1)
     elif mood == "porter":
@@ -193,6 +195,15 @@ def _sprite(mood, frame, point):
         image.fill(SHINE, (cx - 2 + gaze, cy - 3, 3, 2))
         image.fill(SHINE, (cx - 5, cy - 6, 4, 2))
         image.fill(SHINE, (cx - 6, cy - 4, 2, 3))
+    elif mood == "watch":
+        # Pip raises a pocket watch. The hand sweeps once, then rests.
+        x, y = 46, 19 + dy
+        image.fill(GOLD, (x - 2, y - 10, 5, 3))
+        for radius, ink in ((9, INK), (8, GOLD), (6, GLASS)):
+            pg.draw.circle(image, ink, (x, y), radius)
+        tip = (4, 0) if frame < 0 or frame >= 3 else ((0, -4), (2, -4), (4, -2))[frame]
+        pg.draw.line(image, SHINE, (x, y), (x + tip[0], y + tip[1]), 2)
+        image.fill(MINT, (x - 1, y - 1, 2, 2))
     elif mood in ("skipper", "porter"):
         # A white captain's cap with a brass badge and a small waving pennant.
         pg.draw.polygon(image, SHINE, [(12, 7 + dy), (27, 3 + dy), (43, 7 + dy),
@@ -238,7 +249,7 @@ def _sprite(mood, frame, point):
 def draw_guide(c, pos, mood, age, point=None):
     """Draw a 110×104 guide centered at pos, optionally pointing left or right."""
     frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
-    if mood == "snap" and age >= .5 and not c.reduced_motion:
+    if mood in ("snap", "watch") and age >= .5 and not c.reduced_motion:
         frame = 4
     guide = _sprite(mood, frame, point)
     c.screen.blit(guide, guide.get_rect(center=pos))
