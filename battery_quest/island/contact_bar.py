@@ -60,7 +60,7 @@ def aimed(g, status, width, action):
             "Let go" if g.start else "Stop aiming")
         show(g, width, f"Esc   •   {text}", MINT)
     elif width < 550:
-        # A practice button sits beside the focused gate.
+        # A supply shortcut can share the row with an in-progress wire.
         name = local_pin(g.pins, h) or board.address(h)
         show(g, width, f"{name}   •   {action}")
     elif g.start:

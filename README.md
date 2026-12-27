@@ -381,6 +381,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Try the lock.** In **Two keys**, click a row or use **Up** and **Down** to move the gold arrow. Press **1** for A or **2** for B. Each 1 closes one switch in the AND gate. When the gold path reaches L, the padlock opens. On the next page, the rows sit side by side. Use **Left** and **Right** to compare them. Practice leaves your wiring and inputs alone.
 
+**Read a gate.** The outlined boxes show the inputs. Look for the output in the filled box on the right. A **?** means the signal is unknown. Point at a round pin or use **Aim [W]** to read it. A button can send a **1** to an input. The power pin needs the **5 V rail**.
+
 **Follow the switches.** Hover over a gate or one of its pins on **Big board**. Read the inputs, gate and output above the wires. Try **Guide [F2]** for a larger view with labels on each switch. Press **F2** again to return.
 
 **Spot the missing input.** In **Two keys**, turn A on and hover over AND before you connect B to P2. If the gate has power, gold reaches the gap. The orange square and **?** mark the missing input. Connect B with its button up. Now P2 reads **0** and the raised switch blocks the path. Turn B on to complete the gold path. A cross at the start of the path means you should check the gate’s supply leads.

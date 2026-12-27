@@ -21,7 +21,7 @@ from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_monitor import nano_reading
 from battery_quest.island.island_motion import EditMotion
-from battery_quest.island.island_nano import NANO_NAMES
+from battery_quest.island.island_nano import NANO_NAMES, power_status
 from battery_quest.island.island_pinout import trainer_pins
 from battery_quest.island.island_route import COVE
 from battery_quest.island.island_view import BoardView
@@ -1545,17 +1545,42 @@ class BoardEditor:
             for module in self.circuit.parts:
                 if module.is_controller and pin in module.pins:
                     return nano_reading(self, module, pin, detail=True)[0]
+        gate = next((m for m in self.circuit.blocks if (m.enable or m.op in SWITCHES) and pin in m.terminals), None)
+        if gate and (status := self.gate_pin_status(gate, pin)):
+            return status
         if self.live and pin in self.live.levels:
             return "1 High" if self.live.levels[pin] else "0 Low"
         if self.live and (button := self.circuit.idle_button(pin)):
             return f"No signal from {button[0]}. " + self.power_note(button[1], "+")
-        if self.live and not self.circuit.short:
-            for part in self.circuit.parts:
-                if (part.enable or part.op in SWITCHES) and pin in part.terminals:
-                    if pin in (part.power, part.ground):
-                        return "No power" if pin == part.power else "No ground"
-                    return "?  No signal"
-        return ""
+        return "? No signal" if gate else ""
+
+    def gate_pin_status(self, gate, pin):
+        """A button can drive EN low, but never substitutes for a supply rail."""
+        if self.circuit.short:
+            return "Conflict"
+        if pin in self.circuit.required_rails:
+            state = power_status(self.circuit, pin)
+            if state == "Open":
+                return "No power" if pin == gate.power else "No ground"
+            if state in ("5 V", "0 V"):
+                return state + " rail"
+            return "Wrong source" if state == "Wrong" else state
+        if pin == gate.enable and self.live and pin in self.live.levels:
+            _, supply = gate_values(self, gate)
+            return f"{self.live.levels[pin]} · {inverter_status(self, gate, supply)}"
+        if pin == gate.pins[-1]:
+            _, supply = gate_values(self, gate)
+            if all(supply):
+                return
+            # Another source may still drive this socket while the chip is off.
+            value = self.live.levels.get(pin) if self.live else None
+            state = "No power" if not supply[0] else "No ground"
+            if supply[0] and gate.enable:
+                state = "Disabled" if self.live and gate.enable in self.live.levels else "EN unknown"
+            if value is None:
+                return "? " + state
+            signal = "1 High" if value else "0 Low"
+            return f"{signal} · {state}"
 
     def memory_readout(self, module, pin):
         """Separate the live data pin from the stored bit, including a paused pair."""

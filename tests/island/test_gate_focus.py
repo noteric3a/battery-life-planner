@@ -20,13 +20,10 @@ class GateFocusChecks(BoardWindowFixture):
         self.assertTrue(any(r == PRACTICE for r, _ in g.c.targets))
         return i
 
-    def test_aim_keeps_the_current_input_and_saved_bit_readable_after_feedback(self):
-        self.begin(19, True)
+    def check_aim_readings(self, readings):
         g = self.g
-        self.key(pg.K_1)
-        self.key(pg.K_t)
         before = g.snapshot(), g.bits.copy(), g.last_sample, len(g.past)
-        for pin, note in (("D0", "0 now"), ("Q0", "Saved 1 · Next 0")):
+        for pin, note in readings:
             i = self.inspect(g, pin)
             self.assertIn(note, g.pin_readout(pin))
             self.key(pg.K_w)
@@ -42,6 +39,21 @@ class GateFocusChecks(BoardWindowFixture):
                 self.key(pg.K_ESCAPE)
             self.assertEqual((g.snapshot(), g.bits, g.last_sample, len(g.past)), before)
             self.key(pg.K_F2, .7)
+
+    def test_aim_keeps_the_current_input_and_saved_bit_readable_after_feedback(self):
+        self.begin(19, True)
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.check_aim_readings((("D0", "0 now"), ("Q0", "Saved 1 · Next 0")))
+
+    def test_aim_reads_gate_signals_and_supplies_beside_the_wire_action(self):
+        for number, readings in (
+            (7, (("N-", "0 · Enabled"), ("N", "0 Low"))),
+            (8, (("P+", "5 V rail"), ("P-", "0 V rail"), ("P1", "1 High"), ("P", "0 Low"))),
+        ):
+            self.begin(number, True)
+            self.key(pg.K_1)
+            self.check_aim_readings(readings)
 
     def sandbox(self, example=None):
         self.g.open_logic_board()

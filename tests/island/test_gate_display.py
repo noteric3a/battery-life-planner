@@ -23,7 +23,7 @@ from battery_quest.island.island_editor import pin_function, wire_preview
 from battery_quest.island.fixtures import CLOCK_ART, clock_frame
 from battery_quest.island.island_flow import signal_chain
 from battery_quest.island.island_levels import part
-from battery_quest.island.island_parts import ENABLED, SHINE, icon_state, lettering, pixel_part
+from battery_quest.island.island_parts import ENABLED, SHINE, icon_state, lettering, pixel_part, stamp
 from battery_quest.island.island_pinout import trainer_pins
 from battery_quest.island.island_pulse import CLOCK_CAPTURE, along, arc_lengths
 from battery_quest.island.island_route import SINGLE_MEMORY
@@ -177,7 +177,9 @@ class GateDisplayTests(unittest.TestCase):
                     bit_y = y
                 for i, (x, bit) in enumerate(zip(digits, values, strict=True)):
                     ink = gate_display.DARK if i == len(values) - 1 else gate_display.TRACE[bit]
-                    lettering(labels, str(bit), (x, bit_y), ink, 6)
+                    glyph = pg.Surface((3, 5), pg.SRCALPHA)
+                    stamp(glyph, str(bit), 0, 0, ink)
+                    labels.blit(pg.transform.scale(glyph, (12, 10)), (x - 6, bit_y - 5))
                 mask = pg.mask.from_surface(labels)
                 self.assertGreater(mask.count(), 60)
                 points = [p for p in product(range(case.w), range(case.h)) if mask.get_at(p)]
@@ -187,6 +189,39 @@ class GateDisplayTests(unittest.TestCase):
                     self.assertEqual(face.get_size(), case.size)
                     self.assertTrue(all(face.get_at(p) == labels.get_at(p) for p in points))
                     self.assertEqual([face.get_at((x, edge)) for x in xs], [pg.Color(ink) for ink in inks])
+
+    def test_live_windows_keep_every_pixel_clear_of_the_switches_and_moving_bits(self):
+        for op, row, old in product(("NOT", *SWITCHES), (0, 4, 5, 9), (False, True)):
+            m = part(op, "I O" if op == "NOT" else "A B O", op)
+            slot = (0, 28 if m.enable else 15, row)
+            case = board.part_body(m, slot, compact=old)
+            contacts = tuple(map(board.point, board.module_holes(m, slot)))
+            h = 10 if case.h < 34 else 15
+            if m.enable:
+                xs = (14, case.w - 15)
+                _, y = gate_display.inverter_rows(case.h, row < 5)
+            else:
+                xs = tuple(x - case.left for x, _ in contacts[:3])
+                y = 7 if h == 10 else 10
+                if row >= 5:
+                    y = case.h - 1 - y
+            for value in (0, 1, None):
+                inputs = (value,) if m.enable else (value, value)
+                output = None if value is None else int(OPERATIONS[op](inputs))
+                values = (*inputs, output)
+                expected = []
+                for i, bit in enumerate(values):
+                    filled = i == len(inputs) and bit is not None
+                    ink = SHINE if bit is None else gate_display.TRACE[bit]
+                    digit = pg.Surface((3, 5))
+                    digit.fill(ink if filled else gate_display.DARK)
+                    stamp(digit, "?" if bit is None else str(bit), 0, 0, gate_display.DARK if filled else ink)
+                    expected.append(pg.image.tobytes(pg.transform.scale(digit, (12, h)), "RGB"))
+                for phase, inspect in product((None, 0, .22, .5, .78, 1), (False, True)):
+                    face = gate_display.gate_frame(m, case, contacts, values, (True, True), phase, inspect=inspect)
+                    for x, digit in zip(xs, expected, strict=True):
+                        actual = face.subsurface((x - 6, y - h // 2, 12, h))
+                        self.assertEqual(pg.image.tobytes(actual, "RGB"), digit, (op, row, old, values, phase, inspect))
 
     def test_four_inverter_pins_and_enable_light_are_independent_of_output(self):
         """The green case survives a low output and a missing input, but never a missing feed."""
@@ -578,6 +613,65 @@ class GateDisplayTests(unittest.TestCase):
                 self.assertIn("No power", [call.args[1] for call in labels.call_args_list])
                 self.assertEqual(static, self.frame(case, .42))
                 self.assertNotEqual(self.player.surface.get_at((984, 179)), pg.Color(HIGH))
+
+    def test_signal_high_cannot_power_a_gate_and_a_missing_return_stops_internal_motion(self):
+        for number, op, plan in ((7, "NOT", "A N1 N+, N R2, R1 L, K -"),
+                                 (8, "AND", "B P1, A P2 P+, P R2, R1 L, K -, P- -")):
+            _, gate, case = self.mounted(number, op)
+            g = self.g
+            g.wires = dict.fromkeys(build(g.pins, plan, alternate=True), "Auto")
+            g.update()
+            g.toggle("A")
+            self.assertEqual(g.live.levels[gate.power], 1)
+            self.assertEqual(g.pin_readout(gate.power), "Wrong source")
+            self.assertEqual(g.pin_readout(gate.pins[-1]), "? No power")
+            self.assertEqual(g.pin_readout(gate.pins[-2]), "1 High")
+            self.hover((22, 25))
+            self.assertEqual(self.frame(case, .04), self.frame(case, .31))
+        _, gate, case = self.mounted(8, "AND")
+        g.remove(next(w for w in g.wires if g.pins[gate.ground] in w))
+        self.assertEqual(g.pin_readout(gate.power), "5 V rail")
+        self.assertEqual(g.pin_readout(gate.ground), "No ground")
+        self.assertEqual(g.pin_readout("P"), "? No ground")
+        self.hover((22, 25))
+        with patch.object(gate_display, "moving_bit") as pulse:
+            self.frame(case, .22)
+            pulse.assert_not_called()
+            g.history()
+            self.frame(case, .22)
+            pulse.assert_called()
+        self.assertEqual(g.pin_readout(gate.ground), "0 V rail")
+
+    def test_unpowered_output_socket_can_still_be_driven_by_a_button(self):
+        _, gate, _ = self.mounted(8, "AND")
+        g = self.g
+        for feed, reason in (("P- -", "No power"), ("P+ +", "No ground")):
+            plan = f"+ PWR, A P1 P, B P2, P L, K R1, R2 -, {feed}"
+            g.wires = dict.fromkeys(build(g.pins, plan, power_gates=False), "Auto")
+            g.update()
+            self.assertFalse(g.circuit.short)
+            for value, reading in ((0, "0 Low"), (1, "1 High")):
+                self.assertEqual(g.live.levels["P"], value)
+                self.assertIsNone(gate_values(g, gate)[0][-1])
+                self.assertEqual(g.pin_readout("P"), f"{reading} · {reason}")
+                g.toggle("A")
+
+    def test_gate_enable_distinguishes_high_from_a_connected_but_unknown_signal(self):
+        self.mounted(31, "NOT")
+        g = self.g
+        plan = "A F1, N F-, F L, K R1, R2 -, N L1, K1 U1, U2 -"
+        g.wires = dict.fromkeys(build(g.pins, plan, alternate=True), "Auto")
+        g.update()
+        self.assertEqual(g.circuit.nodes["N"], g.circuit.nodes["F-"])
+        self.assertEqual(g.pin_readout("F-"), "? No signal")
+        self.assertEqual(g.pin_readout("F"), "? EN unknown")
+        g.wires = dict.fromkeys(build(g.pins, plan + ", A N1", alternate=True), "Auto")
+        g.update()
+        self.assertEqual(g.pin_readout("F-"), "1 · Disabled")
+        self.assertEqual(g.pin_readout("F"), "? Disabled")
+        g.toggle("A")
+        self.assertEqual(g.pin_readout("F-"), "0 · Enabled")
+        self.assertEqual(g.pin_readout("F"), "0 Low")
 
     def test_number_keys_follow_the_checklist_and_pause_while_wiring(self):
         i, m, case = self.mounted(8, "AND")

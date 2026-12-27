@@ -150,7 +150,7 @@ class WireStrip(WirePicker):
         cursor = workspace.cursor
         # The Try button remains live beside the gate. Share the actual painted
         # bounds with the hit test so the legend never intercepts that click.
-        self.legend.width = 496 if g.gate_focus.target(g) is not None else 700
+        self.legend.width = 496 if g.gate_focus.shows_practice(g) else 716
         legend = self.legend.copy()
         c.box(legend, SEA)
         if not self.open:
