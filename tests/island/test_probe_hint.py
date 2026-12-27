@@ -6,6 +6,7 @@ from battery_quest.common.wiring import LOWER_PLUS, TOP_MINUS, TOP_PLUS, hole, n
 from battery_quest.island import probe_hint as hint
 from battery_quest.island.island_gauges import measurement
 from battery_quest.island.island_hint import EXPLAIN
+from battery_quest.island.island_troubleshooting import explain_label, review_target
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg
 
 
@@ -14,11 +15,108 @@ class ProbeGuideChecks(BoardWindowFixture):
         super().setUp()
         self.enterContext(patch.object(pg.display, "get_window_size", return_value=(640, 480)))
 
-    def state(self):
+    def state(self, *, allow_pan=False):
         g = self.g
         return (g.snapshot(), tuple(g.tips), g.manual_reading, g.open_tips, g.measured, g.probe_index,
                 g.hints, g.shown_hint, g.hint_page, g.past[:], g.future[:], g.best.copy(),
-                g.page, g.view.crop.copy(), g.drafts.path.read_bytes())
+                g.page, g.view.zoom if allow_pan else g.view.crop.copy(), g.drafts.path.read_bytes())
+
+    def zoom_at(self, corner):
+        self.move(corner)
+        self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=4))
+        self.frame()
+
+    def test_find_black_releases_aim_and_does_not_start_a_new_pair(self):
+        self.begin(22, True)
+        g = self.g
+        self.key(pg.K_m)
+        black = hole(0, 29, 8)
+        for tip in (g.pins["M"], black):
+            self.use(board.point(tip))
+        self.zoom_at(self.ui.board_frame().inflate(-46, -46).topleft)
+        self.key(pg.K_w)
+        self.assertIsNotNone(self.ui.contacts.target)
+        self.assertEqual(explain_label(g), "Find black")
+        self.assertIsNone(hint.open_contact(g))
+        before = self.state(allow_pan=True)
+        for key in (pg.K_h, pg.K_RETURN, pg.K_TAB, pg.K_s, pg.K_h):
+            self.player.meter_key(key)
+        self.frame(.6)
+        self.assertIsNone(self.ui.contacts.target)
+        self.assertIsNone(g.hint_visit)
+        self.assertIsNone(g.moving_tip)
+        self.assertEqual((hint.open_contact(g), explain_label(g)), (black, "Explain"))
+        self.key(pg.K_h, .86)
+        self.assertEqual((g.hint_visit.target, g.hint_visit.illustration.index), (black, 1))
+        self.key(pg.K_ESCAPE, .8)
+        self.assertEqual(self.state(allow_pan=True), before)
+        self.key(pg.K_TAB)
+        self.assertEqual(g.moving_tip, 1)
+        self.assertIsNone(review_target(g))
+
+    def test_find_red_from_tasks_preserves_the_open_rail_at_current_zoom(self):
+        self.begin(5)
+        g = self.g
+        g.c.reduced_motion = True
+        self.key(pg.K_F2)
+        self.key(pg.K_m)
+        target = hole(0, 8, LOWER_PLUS)
+        self.use(board.point(target))
+        self.zoom_at(self.ui.board_frame().inflate(-46, -46).topright)
+        self.key(pg.K_F4)
+        self.assertEqual(explain_label(g), "Find red")
+        zoom = g.view.zoom
+        self.use(EXPLAIN.center)
+        self.assertIsNone(self.ui.drawer)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual((hint.open_contact(g), g.view.zoom), (target, zoom))
+        self.assertIsNone(g.motion.destination)
+        self.use(EXPLAIN.center)
+        self.assertEqual((g.hint_visit.target, g.hint_visit.paid), (target, False))
+        self.assertEqual((g.tips, g.red_open, g.hints), ([target], True, 0))
+
+    def test_two_open_tips_prefer_visible_black_over_hidden_red(self):
+        self.begin(5)
+        g = self.g
+        self.key(pg.K_m)
+        red, black = hole(0, 29, 8), hole(0, 1, 1)
+        for tip in (red, black):
+            self.use(board.point(tip))
+        self.assertEqual(g.open_tips, (0, 1))
+        self.zoom_at(self.ui.board_frame().inflate(-46, -46).topleft)
+        self.assertEqual((review_target(g), explain_label(g)), (black, "Explain"))
+        self.key(pg.K_h, .82)
+        self.assertEqual(g.hint_visit.target, black)
+        self.key(pg.K_ESCAPE, .8)
+        g.view.reveal(board.point(hole(0, 15, 9)))
+        self.frame()
+        self.assertEqual((review_target(g), explain_label(g)), (red, "Find red"))
+        self.assertIsNone(hint.open_contact(g))
+        self.key(pg.K_h)
+        self.assertEqual((hint.open_contact(g), g.tips), (red, [red, black]))
+
+    def test_queued_find_cannot_follow_an_old_color_lifted_or_cleared_tip(self):
+        self.begin(22, True)
+        g = self.g
+        self.key(pg.K_m)
+        loose = hole(0, 29, 8)
+        for tip in (g.pins["M"], loose):
+            self.use(board.point(tip))
+        self.zoom_at(self.ui.board_frame().inflate(-46, -46).topleft)
+        crop = g.view.crop.copy()
+        for command in (pg.K_s, pg.K_TAB, pg.K_BACKSPACE):
+            self.assertEqual(review_target(g), loose)
+            self.player.meter_key(command)
+            self.player.meter_key(pg.K_h)
+            self.frame()
+            self.assertEqual(g.view.crop, crop)
+            self.assertIsNone(g.hint_visit)
+            if command == pg.K_s:
+                self.assertEqual(explain_label(g), "Find red")
+            else:
+                self.assertIsNone(review_target(g))
+            if command == pg.K_TAB:
+                self.key(pg.K_ESCAPE)
 
     def test_black_tip_practice_is_separate_then_finish_with_two_real_routes(self):
         for alternate in (False, True):
@@ -189,6 +287,7 @@ class ProbeGuideChecks(BoardWindowFixture):
         self.frame()
         self.assertEqual(g.open_tips, (0,))
         self.assertIsNone(hint.open_contact(g))
+        self.assertIsNone(review_target(g))
         g.set_page(1)
         self.frame()
         self.key(pg.K_h, .82)
@@ -205,6 +304,7 @@ class ProbeGuideChecks(BoardWindowFixture):
         self.assertEqual(measurement(g)[2], "0.00 V")
         self.assertTrue(g.ready)
         self.assertIsNone(hint.open_contact(g))
+        self.assertIsNone(review_target(g))
         g.touch_meter(hole(0, 29, 9))
         g.touch_meter(g.pins["-"])
         self.frame()
@@ -214,3 +314,4 @@ class ProbeGuideChecks(BoardWindowFixture):
         self.frame()
         self.assertTrue(g.circuit.short)
         self.assertIsNone(hint.open_contact(g))
+        self.assertIsNone(review_target(g))
