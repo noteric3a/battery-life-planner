@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 from battery_quest.common.wiring import hole
+from battery_quest.island.gate_display import gate_phase
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.workbench import memory_readout
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg, ui
@@ -68,6 +69,26 @@ class MemoryReadoutChecks(BoardWindowFixture):
         self.assertTrue(self.ui.panels)
         self.assertIsNone(self.ui.diagram)
         self.assertIs(g.level.modules[g.inspected_gate], part)
+
+    def test_switch_stops_capture_on_both_chip_and_header_even_in_one_frame(self):
+        self.begin(19, True)
+        g = self.g
+        self.key(pg.K_1)
+        part = self.inspect()
+        for delay in (.08, 0):
+            with self.subTest(delay=delay), patch.object(memory_readout, "moving_bit") as bit:
+                self.player.meter_key(pg.K_t)
+                history = g.tick_at, g.last_sample
+                self.assertIsNotNone(gate_phase(g, part))
+                if delay:
+                    self.frame(delay)
+                    bit.assert_called()
+                    bit.reset_mock()
+                self.key(pg.K_1, delay=.06)
+                self.assertEqual((g.tick_at, g.last_sample), history)
+                self.assertIn("Read 1", self.captions())
+                bit.assert_not_called()
+                self.assertIsNone(gate_phase(g, part))
 
     def test_one_open_input_stops_both_without_erasing_held_data(self):
         self.begin(43, True)

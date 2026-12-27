@@ -1,5 +1,8 @@
 """Carry a real chip into Guide and a safe practice copy without changing the build."""
 
+from unittest.mock import patch
+
+from battery_quest.common import board_text
 from battery_quest.island.gate_focus import PRACTICE, SHEET
 from battery_quest.island.island_monitor import FLIGHT, pair_window, relay_cells
 from battery_quest.sandbox.sandbox_sheets import ENABLE, RESTORE, part_rect, truth_rect
@@ -16,6 +19,29 @@ class GateFocusChecks(BoardWindowFixture):
         self.assertEqual(g.inspected_gate, i)
         self.assertTrue(any(r == PRACTICE for r, _ in g.c.targets))
         return i
+
+    def test_aim_keeps_the_current_input_and_saved_bit_readable_after_feedback(self):
+        self.begin(19, True)
+        g = self.g
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        before = g.snapshot(), g.bits.copy(), g.last_sample, len(g.past)
+        for pin, note in (("D0", "0 now"), ("Q0", "Saved 1 · Next 0")):
+            i = self.inspect(g, pin)
+            self.assertIn(note, g.pin_readout(pin))
+            self.key(pg.K_w)
+            with patch.object(board_text, "show", wraps=board_text.show) as rows:
+                self.frame(.5)
+            self.assertEqual(self.ui.contacts.target, g.pins[pin])
+            self.assertTrue(any(note in call.args[2] and "Start wire" in call.args[2]
+                                for call in rows.call_args_list))
+            self.key(pg.K_d)
+            self.assertEqual((g.mode, g.sheet_module), ("sheet", g.level.modules[i]))
+            self.key(pg.K_ESCAPE)
+            if self.ui.contacts.target:
+                self.key(pg.K_ESCAPE)
+            self.assertEqual((g.snapshot(), g.bits, g.last_sample, len(g.past)), before)
+            self.key(pg.K_F2, .7)
 
     def sandbox(self, example=None):
         self.g.open_logic_board()

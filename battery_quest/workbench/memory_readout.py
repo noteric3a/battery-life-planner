@@ -61,7 +61,7 @@ def draw(g, module, box):
     tag(c, left, d, incoming, g.inspect_pin == d)
     tag(c, right, q, saved, g.inspect_pin == q)
 
-    when = g.blocked_tick_at if paused else g.tick_at
+    when = g.blocked_tick_at if paused else g.tick_pulse_at
     age = None if c.reduced_motion or when is None else g.time - when
     wave = paused_wave if paused else clock_wave
     w = 60 if full else 36 if paused else 44

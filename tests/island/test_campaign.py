@@ -5097,22 +5097,29 @@ class CampaignChecks(unittest.TestCase):
         cases = [island_board.body(g, i).inflate(4, 4) for i, part in enumerate(g.level.modules)
                  if part.label == "D flip-flop"]
         self.assertEqual(len(cases), 2)
-        with (
-            patch.object(island_board, "pulse", wraps=island_board.pulse) as marker,
-            patch.object(pg.draw, "rect", wraps=pg.draw.rect) as rect,
-        ):
+        def lit_rims():
+            # The high pulse starts on the frame opposite the contacts, clear of the digits.
+            high = []
+            for i, part in enumerate(g.level.modules):
+                if part.label == "D flip-flop":
+                    body = island_board.body(g, i)
+                    above = point(g.pins[part.pins[0]])[1] < body.top
+                    y = body.bottom - 1 if above else body.top - 2
+                    if g.c.screen.get_at((body.centerx, y)) == pg.Color(YELLOW):
+                        high.append(part.pins[1])
+            return high
+
+        with patch.object(pg.draw, "rect", wraps=pg.draw.rect) as rect:
             self.app.draw()
             # Each chip highlights its whole case and the storage cell on its own face.
             edges = [call.args for call in rect.call_args_list if call.args[1] == CLOCK_RISE]
             self.assertCountEqual([box for surface, _, box, _ in edges if surface is g.c.screen], cases)
             self.assertEqual(sum(surface is not g.c.screen for surface, *_ in edges), 2)
-            marker.assert_called_once()
-            self.assertEqual(marker.call_args.args[3], YELLOW)
-            marker.reset_mock()
+            self.assertEqual(lit_rims(), ["Q1"])
             rect.reset_mock()
             self.app.advance(0.7)
             self.app.draw()
-            marker.assert_not_called()
+            self.assertFalse(lit_rims())
             self.assertFalse(any(call.args[1] == CLOCK_RISE for call in rect.call_args_list))
         self.assertEqual(g.memory_value(g.bits), 2)
 

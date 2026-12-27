@@ -62,7 +62,7 @@ def gate_buttons(g):
 def layer_age(g, chain, output):
     """The stored bits leave Q first. Parallel gates can then run together."""
     age = g.now - g.signal_at
-    if getattr(g, "tick_at", None) == g.signal_at:
+    if getattr(g, "tick_pulse_at", None) is not None:
         age -= CLOCK_CAPTURE
     if output not in chain.layers:
         return age % PERIOD if age >= 0 else None
@@ -82,7 +82,8 @@ def gate_phase(g, module):
     if g.c.reduced_motion:
         return None
     if module.label == "D flip-flop":
-        return capture_phase(g.time - g.tick_at if g.tick_at is not None else None)
+        when = g.tick_pulse_at
+        return capture_phase(g.time - when if when is not None else None)
     if g.mode == "flow":
         power = "V" if module.is_controller else module.power
         stage = g.flow.parts.get((power, module.pins[-1]))
@@ -167,6 +168,14 @@ def bit_badge(face, point, value, output, *, compact=False):
     lettering(face, "?" if value is None else str(int(value)), (x, y), ink, 6)
 
 
+@lru_cache(maxsize=24)
+def bit_ink(value, ink, width, height):
+    """Use the same three-column pixel digits on the bit windows and memory cell."""
+    glyph = pg.Surface((3, 5), pg.SRCALPHA)
+    stamp(glyph, "?" if value is None else str(int(value)), 0, 0, ink)
+    return pg.transform.scale(glyph, (width, height))
+
+
 def clock_mark(g, module, rect):
     """Show each chip's own change in its upper-left status space."""
     if g.mode != "play":
@@ -176,13 +185,17 @@ def clock_mark(g, module, rect):
     if when is None:
         return
     screen = g.c.screen
-    phase = 1 if g.c.reduced_motion else min(1, max(0, (g.time - when) / .23))
-    x, y = rect.left + 7, rect.top + 8
+    settled = g.c.reduced_motion or (not paused and g.tick_pulse_at is None)
+    phase = 1 if settled else min(1, max(0, (g.time - when) / .23))
+    # The 28px case has eight rows above the D window. Keep the clock cue inside them.
+    compact = rect.height < 40
+    x, y = rect.left + 7, rect.top + (4 if compact else 8)
+    radius = 3 if compact else 4
     if paused:
         # A missing D stops the whole pair, including a chip with a valid input.
         gap = 3 + round(3 * (1 - phase))
         for dx in (-gap, gap):
-            screen.fill(CASE_TRACE, (x + dx - 1, y - 4, 3, 8))
+            screen.fill(CASE_TRACE, (x + dx - 1, y - radius, 3, 2 * radius))
         return
     pin = module.pins[-1]
     value = g.bits[pin]
@@ -193,10 +206,43 @@ def clock_mark(g, module, rect):
             screen.fill(TRACE[value], (x - half, y + dy, half * 2 + 1, 2))
     else:
         direction = -1 if value else 1
-        y -= direction * round(2 * (1 - phase))
-        screen.fill(TRACE[value], (x - 1, y - 4, 3, 9))
+        if not compact:
+            y -= direction * round(2 * (1 - phase))
+        screen.fill(TRACE[value], (x - 1, y - radius, 3, 2 * radius + 1))
         for j in range(4):
-            screen.fill(TRACE[value], (x - j - 1, y + direction * (4 - j), 2 * j + 3, 1))
+            screen.fill(TRACE[value], (x - j - 1, y + direction * (radius - j), 2 * j + 3, 1))
+
+
+def mounted_cell(face, middle, left, right, values, saved, phase):
+    """Keep the stored bit visible even if a short leaves the Q pin unreadable."""
+    x, y = middle
+    d, q = values
+    # On the shortest case the first twelve rows are reserved for the DFF label.
+    h = min(10, y - 12)
+    box = pg.Rect(x - 13, y - h, 27, 2 * h + 1)
+    rim = CLOCK_RISE if phase is not None else CHIP_COLORS["DFF"]
+    face.fill(DARK, box)
+    pg.draw.rect(face, rim, box, 2 if h == 10 else 1)
+    pg.draw.line(face, TRACE[d], left, (box.left - 1, y), 2)
+    pg.draw.line(face, TRACE[q], (box.right, y), right, 2)
+    glyph = bit_ink(saved, TRACE[saved], 9, min(15, box.h - 4))
+    face.blit(glyph, glyph.get_rect(center=(x + 6, y)))
+
+    # The clock has its own step and triangle, separate from the signal path.
+    cx, bottom = x - 6, y + h
+    pg.draw.lines(face, rim, False, ((cx - 3, bottom), (cx, bottom - 3), (cx + 3, bottom)), 1)
+    step = ((cx - 4, y + 2), (cx, y + 2), (cx, y - 4), (cx + 4, y - 4))
+    pg.draw.lines(face, "#94aaca" if phase is None else rim, False, step, 2)
+    if phase is None:
+        return
+    # Feedback can already have changed D. Light the rising edge, then send Q only.
+    if phase < .73:
+        rise = round(6 * (phase - .56) / .17)
+        face.fill(SHINE, (cx - 1, y + 1 - rise, 3, 3))
+    elif q is not None:
+        head = box.right + 1 + round(3 * (phase - .73) / .27)
+        face.fill(TRACE[q], (head - 1, y - 2, 3, 5))
+        face.fill(SHINE if q else DARK, (head, y - 1, 1, 3))
 
 
 def storage_cell(screen, middle, left, right, values, phase, *, large=False, mounted=False, inspector=False,
@@ -206,12 +252,12 @@ def storage_cell(screen, middle, left, right, values, phase, *, large=False, mou
     # A wiring conflict can invalidate the output lead without erasing the register.
     if saved is None:
         saved = stored
+    if mounted:
+        mounted_cell(screen, middle, left, right, values, saved, phase)
+        return
     x, y = middle
     if inspector:
         w, h, depth = 32, 19, 6
-    elif mounted:
-        # Reserve the first twelve rows for the printed DFF name on short cases.
-        w, h, depth = 12, min(8, y - 12), 3
     else:
         w, h, depth = (26, 18, 6) if large else (11, 9, 3)
     stroke = 3 if large else 2
@@ -226,24 +272,21 @@ def storage_cell(screen, middle, left, right, values, phase, *, large=False, mou
     pg.draw.lines(screen, TRACE[incoming], False, (left, (left[0], y), (box.left - 1, y)), stroke)
     out = ((x + w + 2, y), (right[0], y), right)
     pg.draw.lines(screen, TRACE[stored], False, out, stroke)
-    if mounted or inspector:
+    if inspector:
         # Keep the clock step inside the latch and separate from either data trace.
-        start = box.left + (6 if inspector else 3)
-        span, lift = (7, 7) if inspector else (3, 4)
+        start = box.left + 6
+        span, lift = 7, 7
         edge = ((start, y + lift), (start + span, y + lift),
                 (start + span, y - lift), (start + 2 * span, y - lift))
-        pg.draw.lines(screen, tint if phase is not None else "#7998bd", False, edge, 2 if inspector else 1)
+        pg.draw.lines(screen, tint if phase is not None else "#7998bd", False, edge, 2)
         if phase is not None and phase < .73:
-            size = 2 if inspector else 1
-            screen.fill(SHINE, (start + span - size, y - lift - size, size * 2 + 1, size * 2 + 1))
+            screen.fill(SHINE, (start + span - 2, y - lift - 2, 5, 5))
     if large:
         pg.draw.line(screen, tint, (rise, bottom), (rise, bottom + 6), stroke)
         plate = pg.Surface((15, 17))
         plate.fill(DARK)
         bit_badge(plate, (7, 8), saved, True)
         screen.blit(pg.transform.scale_by(plate, 2), (x - 3 if inspector else x - 10, y - 17))
-    elif mounted:
-        lettering(screen, "?" if saved is None else str(int(saved)), (x + 5, y), TRACE[saved], 6)
     else:
         bit_badge(screen, (x + 3, y), saved, True)
     if phase is not None and stored is not None:
@@ -281,9 +324,7 @@ def nano_signal(pin, value):
     glyph = pg.Surface((3, 5), pg.SRCALPHA)
     stamp(glyph, pin, 0, 0)
     tile.blit(pg.transform.scale_by(glyph, 3), (6, 2))
-    glyph.fill((0, 0, 0, 0))
-    stamp(glyph, "?" if value is None else str(int(value)), 0, 0, DARK if output else ink)
-    tile.blit(pg.transform.scale_by(glyph, (4, 3)), (5, 23))
+    tile.blit(bit_ink(value, DARK if output else ink, 12, 15), (5, 23))
     return tile
 
 
@@ -420,7 +461,15 @@ def memory_frame(size, above, xs, values, phase, saved=None):
         pg.draw.line(face, TRACE[bit], (x, edge), (x, row), 3)
     storage_cell(face, (middle, row), (xs[0], row), (xs[1], row), values, phase, mounted=True, saved=saved)
     for i, (x, bit) in enumerate(zip(xs, values, strict=True)):
-        bit_badge(face, (x, row), bit, i == 1)
+        # Shift outward within each lead, making room for the clock and the stored bit.
+        window = pg.Rect(0, 0, 19, 19)
+        window.center = x + (4 if i else -4), min(row, height - 11)
+        ink = SHINE if bit is None else TRACE[bit]
+        filled = i == 1 and bit is not None
+        face.fill(DARK, window)
+        pg.draw.rect(face, ink, window, 0 if filled else 1)
+        glyph = bit_ink(bit, DARK if filled else ink, 12, 15)
+        face.blit(glyph, glyph.get_rect(center=window.center))
     return face
 
 
@@ -657,7 +706,7 @@ def memory_view(g, module):
     storage_cell(c.screen, (1101, 106), (1040, 106), (1161, 106), values, phase,
                  large=True, inspector=True, saved=g.bits[q])
     pending = g.next_memory
-    wave, when = (paused_wave, g.blocked_tick_at) if pending is None else (clock_wave, g.tick_at)
+    wave, when = (paused_wave, g.blocked_tick_at) if pending is None else (clock_wave, g.tick_pulse_at)
     wave(c.screen, (1064, 135, 74, 12), None if c.reduced_motion or when is None else g.time - when)
     if pending is None:
         status, status_ink = "Clock paused", CASE_TRACE
