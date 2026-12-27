@@ -87,6 +87,53 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_safe_passage_previews_the_resistance_in_the_path_without_connecting_it(self):
+        for resistor, ohms, guide in (("R", 100, False), ("S", 220, True)):
+            with self.subTest(ohms=ohms, guide=guide):
+                self.begin(2)
+                g = self.g
+                g.c.reduced_motion = guide
+                if guide:
+                    self.key(pg.K_F2)
+
+                def footer():
+                    with (
+                        patch.object(g.c, "text", wraps=g.c.text) as text,
+                        patch.object(board_text, "show", wraps=board_text.show) as scaled,
+                        patch.object(board, "draw_loose_wire", wraps=board.draw_loose_wire) as route,
+                    ):
+                        self.frame()
+                    labels = [call.args[0] for call in text.call_args_list if 675 <= call.args[2] < 715]
+                    labels.extend(call.args[2] for call in scaled.call_args_list if 675 <= pg.Rect(call.args[1]).y < 715)
+                    return " ".join(labels), route.call_args.args[2]
+
+                first, second, ground = (g.pins[pin] for pin in (resistor + "1", resistor + "2", "-"))
+                self.move(self.ui.project(board.point(first)))
+                if guide:
+                    self.key(pg.K_w)
+                self.assertIn(f"{ohms} Ω resistor", footer()[0])
+                if guide:
+                    self.key(pg.K_ESCAPE)
+                for pin in ("+", "A", "K", resistor + "1", resistor + "2"):
+                    self.use(board.point(g.pins[pin]))
+
+                before = g.snapshot(), g.past.copy(), self.ui.board_frame()
+                self.move(self.ui.project(board.point(ground)))
+                if guide:
+                    self.key(pg.K_w)
+                    self.assertEqual(g.c.keyboard_contact, ground)
+                label, rejected = footer()
+                self.assertIn(f"Would light with {ohms} Ω. Goal is 320 Ω.", label)
+                self.assertFalse(rejected or g.circuit.lit)
+                self.assertEqual(g.start, second)
+                self.assertEqual((g.snapshot(), g.past, self.ui.board_frame()), before)
+                if guide:
+                    self.key(pg.K_RETURN)
+                else:
+                    self.use(board.point(ground))
+                self.assertTrue(g.is_lit("A"))
+                self.assertFalse(g.ready)
+
     def test_pier_wire_warning_marks_the_live_preview_and_leaves_the_choice_open(self):
         for guide in (False, True):
             with self.subTest(guide=guide):

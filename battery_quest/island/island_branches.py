@@ -11,6 +11,7 @@ from battery_quest.island import drawing_motion
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_circuit import Circuit
 from battery_quest.island.island_flow import lamp_routes
+from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_levels import Module
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import along, arc_lengths
@@ -142,6 +143,20 @@ def first_path(number, circuit):
         if not circuit.open_groups(nodes):
             return
     return route
+
+
+def safe_passage_preview(circuit, start, end):
+    """Read the resistance if this wire would light the lamp using only one resistor."""
+    if (circuit.lesson is not ALL_LEVELS[2] or circuit.short or circuit.lit or not (start and end)
+            or len(circuit.parts) != len(circuit.lesson.modules)):
+        return
+    proposed = {circuit.net(start), circuit.net(end)}
+    if len(proposed) != 2 or not proposed.issubset(circuit.nodes.values()):
+        return
+    wires = (*circuit.wires, normalized_wire(start, end))
+    trial = Circuit(circuit.lesson, circuit.pins, wires)
+    if not trial.fault_wire and (route := first_path(2, trial)):
+        return sum(part.ohms for part in route.components)
 
 
 def series_reading(led, ohms):

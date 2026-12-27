@@ -17,7 +17,7 @@ from battery_quest.island.gate_display import (
     PANEL, SWITCHES, gate_buttons, gate_values, inverter_status, inverter_view, memory_view, source_caption, switch_view,
 )
 from battery_quest.island.island_art import EDGE, FOAM, SEA, center, wrap
-from battery_quest.island.island_branches import pier_wire_conflict
+from battery_quest.island.island_branches import pier_wire_conflict, safe_passage_preview
 from battery_quest.island.island_check import follow_page, lit_lamp_summary
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_flow import trace
@@ -146,6 +146,8 @@ def pin_function(circuit, pin):
     for m in circuit.parts:
         if pin not in m.terminals:
             continue
+        if m.ohms:
+            return m.product
         if m.label == "Op-amp":
             return {"2": "Inverting input", "3": "Noninverting input", "4": "−5 V supply",
                     "6": "Signal out", "7": "+5 V supply"}.get(pin, "NC · Leave open")
@@ -178,6 +180,9 @@ def draw_jumper_preview(game, end):
         advice = dock.preview(end)
     if not advice and game.pier_preview_conflict(end):
         advice = "Keep these holes apart. Try another contact."
+    if not advice and (ohms := safe_passage_preview(circuit, start, end)) is not None:
+        goal = sum(part.ohms for part in circuit.lesson.modules)
+        advice = f"Would light with {ohms:g} Ω. Goal is {goal:g} Ω."
     if c.keyboard_contact:
         contact_bar.preview(game, end, advice, prefer_advice=disconnected is not None)
         return
@@ -2009,7 +2014,11 @@ class BoardEditor:
                 if pin in names:
                     names.remove(pin)
                     status += f"    •    {pin}  {pin_function(self.circuit, pin)}"
-                if names or not (pin or rail):
+                # Keep the rating in Aim's two lines when a resistor shares a busy strip.
+                if (c.keyboard_contact and pin and len(names) >= 5
+                        and any(m.ohms and pin in m.pins for m in self.circuit.parts)):
+                    status += f"    •    {len(names)} other pins"
+                elif names or not (pin or rail):
                     status += "    •    " + (
                         self.pin_names(names) or ("No pins connected" if wire else "Free strip")
                     )

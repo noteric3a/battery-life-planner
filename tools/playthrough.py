@@ -31,7 +31,7 @@ from battery_quest.island import (
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
-from battery_quest.island.island_branches import EXPLORE, RESTORE, pier_links
+from battery_quest.island.island_branches import EXPLORE, RESTORE, pier_links, safe_passage_preview
 from battery_quest.island.island_choices import GATE_ROWS, PROGRAM_ROWS
 from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END
@@ -1799,6 +1799,10 @@ class Run:
                     if i == 1 and g.start and g.pins["-"] in wire:
                         assert pier_links(g.circuit, g.start, h).conflict
                         lead = 2
+                    if i == 2 and g.start and g.pins["-"] in wire:
+                        self.video.mark("Safe passage • Compare the proposed path with 320 Ω")
+                        assert safe_passage_preview(g.wiring_circuit, g.start, h) == 100
+                        lead = 2.3
                     if i == 0 and g.start:
                         if g.start == g.pins["-"]:
                             # Preview a short on the return wire, then finish safely at K.
