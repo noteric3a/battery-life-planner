@@ -1,12 +1,13 @@
 """Walkthrough, history and handoff checks on the live Clock Lab controls."""
 
+from copy import deepcopy
 from itertools import product
 import unittest
 from unittest.mock import patch
 
 from tests.island import test_clock_prediction as prediction
 from battery_quest.common.console import font
-from battery_quest.island import clock_art, clock_lab, clock_trace
+from battery_quest.island import clock_art, clock_copy, clock_lab, clock_trace
 
 pg = prediction.pg
 
@@ -58,6 +59,80 @@ class ClockTracePlay(unittest.TestCase):
         p.setUp()
         self.key, self.click, self.frame = p.key, p.click, p.frame
         self.game, self.app = p.game, p.app
+
+    def test_pick_each_saved_tick_after_rollover_and_try_a_copy_without_clocking_the_lab(self):
+        lab = self.player.enter()
+        g = self.game
+        self.key(pg.K_RIGHT)
+        self.frame()
+        self.key(pg.K_p)
+        self.frame()
+        self.key(pg.K_1)  # T = 1 alternates Q, so several cells look alike.
+        for _ in range(7):
+            self.key(pg.K_t)
+        self.key(pg.K_4)  # Leave a prediction waiting on the real chip.
+        self.frame()
+        self.assertEqual([s.number for s in lab.chip.samples], [3, 4, 5, 6, 7])
+        before = deepcopy(lab.chips), lab.last_tick, g.snapshot(), g.drafts.path.read_bytes()
+        for i, sample in enumerate(lab.chip.samples):
+            pos = clock_trace.HISTORY_CELLS[i].center
+            title = f"Tick {sample.number}"
+            with (patch.object(pg.mouse, "get_pos", return_value=pos),
+                  patch.object(clock_lab, "center", wraps=clock_lab.center) as labels):
+                self.frame()
+            self.assertIn(f"Replay {title}", [call.args[1] for call in labels.call_args_list])
+            self.click(pos)
+            with patch.object(clock_trace, "center", wraps=clock_trace.center) as labels:
+                self.frame()
+            self.assertEqual(lab.replay.index, i, title)
+            self.assertIn((title, (151, 514)), [call.args[1:3] for call in labels.call_args_list])
+            self.click(clock_copy.OPEN.center)
+            with patch.object(clock_copy, "center", wraps=clock_copy.center) as labels:
+                self.frame()
+            self.assertTrue(any(str(call.args[1]).endswith(title) for call in labels.call_args_list))
+            trial = lab.replay.trial
+            self.assertEqual(trial.sample, sample)
+            self.key(pg.K_1)  # T = 0 keeps this Tick's old Q.
+            self.key(pg.K_t)
+            self.assertEqual(trial.result, sample.edge.before)
+            self.key(pg.K_ESCAPE)
+            self.frame()
+            self.assertEqual(lab.replay.index, i)
+            self.key(pg.K_ESCAPE)
+            self.frame()
+            self.assertIsNone(lab.replay)
+            self.assertEqual((lab.chips, lab.last_tick, g.snapshot(), g.drafts.path.read_bytes()), before)
+
+    def test_replay_shortcut_header_and_unused_results_open_the_latest_tick(self):
+        lab = self.player.enter(steady=True)
+        self.key(pg.K_t)
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.frame()
+        cells = clock_trace.HISTORY_CELLS
+        for pos, index in ((None, 1), ((1056, 516), 1), (cells[-1].center, 1), (cells[0].center, 0)):
+            with self.subTest(pos=pos):
+                if pos is None:
+                    self.key(pg.K_w)
+                else:
+                    self.click(pos)
+                self.frame()
+                self.assertEqual(lab.replay.index, index)
+                self.key(pg.K_ESCAPE)
+                self.frame()
+
+    def test_a_tick_before_repaint_keeps_the_clicked_sample_or_ignores_an_evicted_one(self):
+        lab = self.player.enter()
+        for _ in range(5):
+            self.key(pg.K_t)
+        self.frame()
+        second = lab.chip.samples[1]
+        self.key(pg.K_t)
+        # Hit the still-visible cells without drawing the new five first.
+        self.game.c.hit(clock_trace.HISTORY_CELLS[0].center)
+        self.assertIsNone(lab.replay)
+        self.game.c.hit(clock_trace.HISTORY_CELLS[1].center)
+        self.assertIs(lab.replay.samples[lab.replay.index], second)
 
     def test_review_misses_cannot_tick_the_chip_or_change_a_new_guess(self):
         lab = self.player.enter()

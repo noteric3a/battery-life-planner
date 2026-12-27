@@ -96,8 +96,10 @@ class PracticeTour:
             assert all(chip.done for chip in lab.chips)
 
             history = deepcopy(lab.chips)
-            self.use(clock_trace.OPEN, 2.5)
-            for index, value in enumerate((2, 0, 1, 3)):
+            first = lab.chip.samples[0]
+            self.use(clock_trace.HISTORY_TARGETS[0], 4.55)
+            assert lab.replay.index == 0 and lab.replay.samples[0] is first and first.edge.inputs == 2
+            for index, value in enumerate((0, 1, 3), 1):
                 self.use(clock_trace.COLUMNS[index], 2.05)
                 assert lab.replay.index == index and lab.replay.samples[index].edge.inputs == value
             self.run.video.mark("Clock Lab • What if the JK switches changed?")

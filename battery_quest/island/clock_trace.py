@@ -15,6 +15,8 @@ from battery_quest.island.island_levels import diode
 from battery_quest.island.island_parts import pixel_part
 
 OPEN = pg.Rect(909, 495, 295, 88)
+HISTORY_CELLS = tuple(pg.Rect(925 + 55 * i, 535, 42, 38) for i in range(5))
+HISTORY_TARGETS = tuple(cell.inflate(12, 10) for cell in HISTORY_CELLS)
 BACK = pg.Rect(1009, 41, 213, 58)
 PREV = pg.Rect(597, 41, 188, 58)
 NEXT = pg.Rect(801, 41, 192, 58)
@@ -54,13 +56,13 @@ def lesson(sample):
 class Replay:
     """Show switch snapshots only at the edge. Q holds between edges."""
 
-    def __init__(self, chip, now):
+    def __init__(self, chip, now, *, index=None):
         self.kind = chip.kind
         self.samples = tuple(chip.samples)
         self.trial = None
         self.switching = False
         self.painted = None
-        self.select(now, len(self.samples) - 1)
+        self.select(now, len(self.samples) - 1 if index is None else index)
 
     def select(self, now, index):
         self.index = index
