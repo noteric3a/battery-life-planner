@@ -69,6 +69,13 @@ class ExplainSize(BoardWindowFixture):
                 self.assertEqual(visit.page, 1)
                 self.click(forward.center)
                 self.assertEqual(visit.page, 2)
+                detail = visit.illustration.closeup
+                self.assertEqual(detail.ends, (g.pins["+"], g.pins["-"]))
+                top, bottom = detail.contacts()
+                self.assertEqual(top[0], bottom[0])
+                self.assertGreaterEqual(bottom[1] - top[1], 60)
+                self.assertTrue(bounds.contains(detail.box))
+                self.assertFalse(detail.box.colliderect(badge))
                 self.assertTrue(visit.illustration.rings)
                 self.assertTrue(all(bounds.contains(r) for r in visit.illustration.rings))
                 self.assertEqual(self.text_rows(visit, True), [32, 32])

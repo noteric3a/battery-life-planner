@@ -24,7 +24,7 @@ import pygame as pg
 from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import capture_hint, lesson_zoom, probe_practice, wire_practice
+from battery_quest.island import capture_hint, lesson_zoom, probe_practice, short_hint, wire_practice
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
@@ -1739,6 +1739,7 @@ class Run:
                 self.click(board.point(g.pins["R2"]), .55, .55)
                 self.click(board.point(g.pins["-"]), .65, 1.25)
                 assert g.can_explore_paths and g.is_lit("A")
+                self.inspect_bridge()
             elif i == 2:
                 # A glowing sailboat with just 100 Ω still draws too much for the goal.
                 self.wait(1.3)
@@ -1976,6 +1977,34 @@ class Run:
             assert g.comparing_wave and not g.measured
             self.hover((450, 62), .5)
         self.wait(.65)
+
+    def inspect_bridge(self):
+        """Trace a single jumper across the power rows, then relight the pier."""
+        g = self.g
+        original = g.snapshot()
+        ends = (hole(0, 14, TOP_PLUS), hole(0, 14, TOP_MINUS))
+        self.video.mark("Light the pier • Which rows meet?")
+        for h in ends:
+            self.click(board.point(h), .82, .75)
+        self.check()
+        self.wait(1.8)
+        assert g.circuit.short and g.wire_marker == normalized_wire(*ends)
+        before = g.snapshot(), g.past[:], g.drafts.path.read_bytes()
+        self.click(EXPLAIN.center, 4.2, .6)
+        visit = g.hint_visit
+        assert visit and visit.target in ends and not visit.paid
+        self.window_click(visit.controls[2].center, 3.7, .55)
+        for i in (1, 2):
+            self.window_click(short_hint.CONTROLS[i].center, 2.65, .5)
+        assert visit.illustration.found == {1, 2}
+        self.window_click(visit.controls[2].center, 4.3, .6)
+        detail = visit.illustration.closeup
+        assert visit.page == 2 and detail.box and detail.ends == ends
+        self.window_click(visit.controls[2].center, 1.3, .6)
+        assert not g.hint_visit and not g.hints and g.circuit.short
+        assert before == (g.snapshot(), g.past, g.drafts.path.read_bytes())
+        self.click((820, 694), 2.1, .85)
+        assert g.snapshot() == original and g.is_lit("A")
 
     def find_checked_pin(self):
         """Lose the checked mark, find it and try a Tick on the guide's separate chip."""

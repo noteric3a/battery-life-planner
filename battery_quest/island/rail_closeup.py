@@ -1,0 +1,125 @@
+"""Show both ends of one real jumper across the two source strips."""
+
+import math
+
+import pygame as pg
+
+from battery_quest.common.button_art import icon
+from battery_quest.common.console import GOLD, INK, WHITE
+from battery_quest.common.wiring import strip
+from battery_quest.island import island_board as board
+from battery_quest.island.island_art import DEEP, SEA, SUN, center
+
+
+def direct_wire(game, wire, target):
+    """Use physical strips. A short merges electrical nodes even across several boards."""
+    if not wire or wire not in game.wires or set(game.circuit.short_drivers) != {"+", "-"}:
+        return
+    ends = {strip(h): h for h in wire}
+    plus, minus = (ends.get(strip(game.pins[p])) for p in ("+", "-"))
+    if plus and minus:
+        return RailCloseup(game, (plus, minus), target, board.wire_color(game, wire))
+
+
+def placement(area, anchor):
+    """Use the empty Guide sidebar first. On Big board find room between real traces."""
+    bounds = area.bounds
+    if bounds.right <= board.BOARD.right:
+        return pg.Rect(948, 270, 308, 216)
+    obstacles = (*area.occupied, *area.traces)
+    # Stay between the rails and leave room for the guide beside the marker.
+    space = bounds.inflate(-30, -180)
+    for width, height in ((462, 204), (356, 178)):
+        for y in range(space.bottom - height, space.top - 1, -14):
+            band = [r for r in obstacles if r.bottom > y and r.top < y + height]
+            left = max(space.x, min(anchor - width // 2, space.right - width))
+            xs = [left, space.x, space.right - width]
+            xs.extend(edge for r in band for edge in (r.right, r.left - width))
+            for x in sorted(xs, key=lambda edge: abs(edge - left)):
+                box = pg.Rect(x, y, width, height)
+                if space.contains(box) and box.collidelist(band) < 0:
+                    return box
+
+
+class RailCloseup:
+    """A schematic of the marked wire, preserving its color, row order and left/right orientation."""
+
+    def __init__(self, game, ends, target, color):
+        self.ends = ends
+        self.focus = ends.index(target)
+        self.color = color
+        self.points = tuple(game.view.screen(board.point(h)) for h in ends)
+        self.box = None
+        self.marks = ()
+
+    def reserve(self, area):
+        bounds = area.bounds
+        self.marks = tuple((bounds.x + round((x - board.BOARD.x) * bounds.w / board.BOARD.w),
+                            bounds.y + round((y - board.BOARD.y) * bounds.h / board.BOARD.h))
+                           for x, y in self.points)
+        self.bounds = bounds
+        self.box = placement(area, self.marks[self.focus][0])
+        if self.box:
+            return area._replace(traces=area.traces + (self.box,))
+        return area
+
+    def column(self, offset):
+        return self.box.centerx + 17 + offset * ((self.box.w - 144) // 4)
+
+    def contacts(self):
+        """Show up to five holes. Compress only spans too long to fit."""
+        top, bottom = self.ends
+        delta = max(-4, min(4, bottom[2] - top[2]))
+        start = -(delta // 2)
+        return (self.column(start), self.box.y + 91), (self.column(start + delta), self.box.bottom - 45)
+
+    def draw(self, c, elapsed):
+        # Mark only visible plugs. A zoomed-out-of-view end belongs in the diagram alone.
+        for i, (x, y) in enumerate(self.marks):
+            dot = pg.Rect(x - 8, y - 8, 17, 17)
+            if self.bounds.contains(dot):
+                c.box(dot, DEEP)
+                c.box((x - 6, y - 1, 13, 3), WHITE)
+                if i == 0:
+                    c.box((x - 1, y - 6, 3, 13), WHITE)
+        if not self.box:
+            return
+        box = self.box
+        screen = c.screen
+        for pad, color in ((0, DEEP), (4, SUN), (7, SEA)):
+            pg.draw.rect(screen, color, box.inflate(-2 * pad, -2 * pad), border_radius=11)
+        lens = pg.transform.scale_by(icon("lens"), 2)
+        screen.blit(lens, (box.centerx - 130, box.y + 12))
+        center(c, "Your wire", (box.centerx + 28, box.y + 32), 24, SUN, True)
+        face = box.inflate(-26, -24)
+        face.top += 45
+        face.h -= 45
+        pg.draw.rect(screen, "#f2efe3", face, border_radius=6)
+        ends = self.contacts()
+        for i, (_, y) in enumerate(ends):
+            ink = "#bf3939" if i == 0 else "#2064ac"
+            left = face.left + 31
+            c.box((left - 15, y - 3, 31, 7), ink)
+            if i == 0:
+                c.box((left - 3, y - 15, 7, 31), ink)
+            c.box((left + 27, y - 4, face.right - left - 43, 9), ink)
+            for col in range(-2, 3):
+                cx = self.column(col)
+                c.box((cx - 10, y - 10, 21, 22), "#a59b8a")
+                c.box((cx - 8, y - 8, 17, 17), INK)
+
+        a, b = ends
+        mid = (a[1] + b[1]) // 2
+        path = (a, b) if a[0] == b[0] else (a, (a[0], mid), (b[0], mid), b)
+        for width, ink in ((22, "#722331"), (16, "#ffec99"), (9, self.color)):
+            pg.draw.lines(screen, ink, False, path, width)
+            for bend in path[1:-1]:
+                pg.draw.circle(screen, ink, bend, width // 2)
+        for point in ends:
+            pg.draw.circle(screen, INK, point, 15)
+            pg.draw.circle(screen, self.color, point, 11)
+            pg.draw.circle(screen, WHITE, point, 4)
+        # Match the guide's marker. No animated current flows through a short.
+        amplitude = 0 if c.reduced_motion else round(2 * math.sin(8 * elapsed))
+        for radius, ink in ((24, DEEP), (21, "#ff643d"), (18, GOLD)):
+            pg.draw.circle(screen, ink, ends[self.focus], radius + amplitude, 3)

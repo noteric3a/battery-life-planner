@@ -2,7 +2,7 @@
 
 from unittest import TestCase
 
-from battery_quest.common.wiring import hole, normalized_wire
+from battery_quest.common.wiring import LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire
 from battery_quest.island import short_hint as hint
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_drafts import valid_slots
@@ -68,6 +68,66 @@ class ShortWalk(BoardWindowFixture):
         self.assertIsInstance(visit.illustration, hint.ShortPractice)
         return visit, before
 
+    def test_lens_matches_the_chosen_color_and_either_end_of_a_direct_wire(self):
+        self.begin(1, wired=True)
+        g = self.g
+        self.key(pg.K_c)
+        self.key(pg.K_6)
+        # Leftmost first in the saved pair, positive first in the picture.
+        positive, negative = hole(0, 27, TOP_PLUS), hole(0, 3, TOP_MINUS)
+        self.link(positive, negative)
+        self.key(pg.K_RETURN)
+        seen = set()
+        for steady in (False, True):
+            self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+            visit, before = self.explain()
+            self.key(pg.K_RETURN)
+            self.key(pg.K_3)
+            self.key(pg.K_RETURN)
+            detail = visit.illustration.closeup
+            self.assertEqual(detail.ends, (positive, negative))
+            self.assertEqual(detail.ends[detail.focus], visit.target)
+            self.assertEqual(detail.marks[detail.focus], visit.focus[0])
+            self.assertEqual(detail.color, WIRE_COLORS["Violet"])
+            seen.add(visit.target)
+            self.assertIn(detail.box, visit.pointing_area.traces)
+            self.assertFalse(detail.box.colliderect(visit.bubble))
+            self.assertLess(detail.box.collidelist(visit.pointing_area.occupied), 0)
+            a, b = detail.contacts()
+            self.assertGreater(a[0], b[0])
+            self.assertLess(a[1], b[1])
+            frames = set()
+            for _ in range(6):
+                self.frame(.09)
+                screen = g.c.screen
+                frames.add(pg.image.tobytes(screen.subsurface(detail.box), "RGB"))
+                for x, y in (a, b):
+                    self.assertEqual(screen.get_at((x + 8, y)), pg.Color(detail.color))
+            self.assertEqual(len(frames) == 1, steady)
+            self.click(a)
+            self.assertEqual(visit.page, 2)
+            self.key(pg.K_LEFT)
+            self.assertEqual(visit.illustration.found, {2})
+            self.key(pg.K_ESCAPE, .8)
+            self.assertEqual(self.state(), before)
+            self.key(pg.K_TAB)
+        self.assertEqual(seen, {positive, negative})
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertTrue(g.is_lit("A"))
+
+    def test_other_connected_rails_do_not_claim_a_single_wire_joins_the_sources(self):
+        self.begin(1)
+        g = self.g
+        plus, minus = hole(0, 8, LOWER_PLUS), hole(0, 12, LOWER_MINUS)
+        self.link(g.pins["+"], plus)
+        self.link(g.pins["-"], minus)
+        self.link(plus, minus)
+        self.key(pg.K_RETURN)
+        visit, _ = self.explain()
+        self.assertEqual(g.circuit.short_drivers, ("+", "-"))
+        self.assertEqual(g.circuit.nodes["+"], g.circuit.nodes["-"])
+        self.assertIsNone(visit.illustration.closeup)
+
     def test_compare_all_holes_against_real_strips_and_repair_without_a_star(self):
         self.begin(4, wired=True)
         g = self.g
@@ -78,6 +138,7 @@ class ShortWalk(BoardWindowFixture):
         model = visit.illustration
         self.assertEqual(model.labels, ("+", "−"))
         self.assertEqual(visit.target, hole(0, 10, 4))
+        self.assertIsNone(model.closeup)
         self.assertEqual(len(model.neighbors), 4)
         self.player.meter_key(pg.K_RETURN)
         self.player.meter_key(pg.K_2)
@@ -176,6 +237,7 @@ class ShortWalk(BoardWindowFixture):
             self.key(pg.K_RETURN)
             visit, before = self.explain()
             self.assertEqual(visit.illustration.labels, labels)
+            self.assertIsNone(visit.illustration.closeup)
             if n == 3:
                 self.assertIn("closed switch", visit.lines[2])
                 self.assertIsNone(g.marked_wire)
