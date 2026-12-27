@@ -49,6 +49,15 @@ class WireScoring(unittest.TestCase):
         self.assertGreater(traffic.cost(start, tip, (start, (55, 30))), join)
         self.assertGreater(traffic.cost((25, 40), (55, 40), ((25, 40), (55, 40))), join)
 
+    def test_turning_two_pixels_short_still_covers_the_plug(self):
+        traffic = WireTraffic()
+        traffic.add(((606, 214), (615, 214), (615, 281)))
+        # The elbow avoids the center but still catches clicks on the socket.
+        start, corner, end = (550, 214), (604, 214), (604, 268)
+        for a, b in pairwise((start, corner, end)):
+            self.assertTrue(board.near_segment((606, 214), a, b))
+            self.assertGreater(traffic.cost(a, b, (start, end)), traffic.cost(a, b))
+
     def test_a_long_row_of_open_sockets_uses_the_gap_but_near_sockets_can_join_directly(self):
         contacts = tuple((x, y) for x in range(50, 151, 20) for y in (64, 80, 96))
         layout = WireLayout(pg.Rect(0, 0, 240, 180), (), contacts=contacts)

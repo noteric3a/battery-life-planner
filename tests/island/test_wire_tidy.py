@@ -6,7 +6,7 @@ from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip, 
 from battery_quest.island.island_drafts import saved_wires
 from battery_quest.island.wire_tidy import route_cost
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
-from tests.island.test_island import build
+from tests.island.test_island import BUILDS, build
 from tests.island.test_lagoon_levels import ALTERNATES
 
 
@@ -67,6 +67,34 @@ class TidyWires(BoardWindowFixture):
         self.key(pg.K_l, mod=pg.KMOD_CTRL)
         self.assertEqual(len(g.past), history + 1)
         self.assertIn("No shorter", g.input_message)
+
+    def test_crowded_controller_builds_get_shorter_without_covering_other_plugs(self):
+        # On Lighthouse, moving the earliest leads used to hide different plugs
+        # even when the total count stayed the same. Also try the outer sockets.
+        for number in (20, 50):
+            self.begin(number)
+            g = self.g
+            for alternate in (False, True):
+                with self.subTest(level=number, alternate=alternate):
+                    old = dict.fromkeys(build(g.pins, BUILDS[number], alternate), "Green")
+                    g.wires = old.copy()
+                    g.update()
+                    rows = g.circuit.rows
+                    before = route_cost(self.routes())
+                    self.assertTrue(g.tidy_wires())
+                    self.assert_same_connections(old)
+                    self.assertEqual(g.circuit.rows, rows)
+                    routes = self.routes()
+                    after = route_cost(routes)
+                    self.assertLess(after[0], before[0])
+                    self.assertLess(after[1], before[1])
+                    self.assertLess(after[2], before[2])
+                    self.assertLess(after[3], before[3])
+                    plugs = {h for wire in routes for h in wire}
+                    for wire, path in routes.items():
+                        for h in plugs.difference(wire):
+                            self.assertFalse(any(board.near_segment(board.point(h), a, b)
+                                                 for a, b in pairwise(path)), (h, wire))
 
     def test_bad_vote_still_fails_the_same_rows_and_keeps_custom_colors(self):
         self.begin(37)
