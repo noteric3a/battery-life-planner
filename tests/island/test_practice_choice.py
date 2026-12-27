@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.island import capture_hint, capture_pair, lamp_hint, practice_choice, probe_hint, short_hint
+from battery_quest.island.island_pulse import CLOCK_RISE
 from tests.island.test_board_workspace import BoardWindowFixture, pg
 
 
@@ -76,6 +77,35 @@ class PracticeChoices(BoardWindowFixture):
                     self.assertIsNone(practice.cells[1 - row].data)
                     self.assertEqual([cell.saved for cell in practice.cells], [0, 1])
                     self.assertEqual(c.press_point, button.center)
+
+    def test_memory_controls_have_room_at_half_size(self):
+        for buttons in (capture_hint.CHOICES + capture_hint.SOCKETS, capture_pair.BUTTONS):
+            controls = buttons + (capture_hint.TICK,)
+            for rect in controls:
+                with self.subTest(control=rect):
+                    self.assertGreaterEqual(min(rect.size) // 2, 32)
+                    self.assertEqual(rect.inflate(8, 8).collidelistall(controls), [controls.index(rect)])
+
+    def test_last_six_moves_keep_paused_and_real_edges_separate_at_half_size(self):
+        c = self.g.c
+        c.reduced_motion = True
+        # Each sequence scrolls Start away. The two-bit copy waits for D0 as well.
+        for paired, moves in ((False, "t3t1t2t"), (True, "t3t6t4t5t")):
+            peer = capture_hint.PracticeBit("D0", "Q0", None, 1) if paired else None
+            practice = capture_hint.CapturePractice("D1", "Q1", 0, peer)
+            for key in moves:
+                event = pg.event.Event(pg.KEYDOWN, key=pg.key.key_code(key))
+                self.assertTrue(practice.event(c, 1, event))
+            practice.draw(c, 1, 0)
+            small = pg.transform.scale(c.screen, (640, 392))
+            self.assertEqual(len(practice.history), 6)
+            self.assertIsNotNone(practice.previous)
+            for i, step in enumerate(practice.history):
+                with self.subTest(paired=paired, column=i, step=step):
+                    # A real edge has a green upstroke in its clock row, even with motion off.
+                    clock = small.subsurface((116 + 83 * i, 229, 83, 19))
+                    rise = pg.mask.from_threshold(clock, pg.Color(CLOCK_RISE), (1, 1, 1, 255))
+                    self.assertEqual(rise.count() > 0, step.action == "Tick")
 
     def test_steady_keeps_the_link_without_a_press_bounce(self):
         c = self.g.c

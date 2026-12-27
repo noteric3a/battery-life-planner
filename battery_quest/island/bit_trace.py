@@ -14,7 +14,7 @@ class Step(NamedTuple):
     saved: int
 
 
-def draw_bit(c, x, y, width, previous, bit):
+def draw_bit(c, x, y, width, previous, bit, *, size=22):
     """Break the trace at unknown samples. Label both heights for color-independent reading."""
     edge = x + width // 4
     mark = x + width * 2 // 3
@@ -22,11 +22,13 @@ def draw_bit(c, x, y, width, previous, bit):
         start = y + (9 if previous == 0 else -9)
         pg.draw.line(c.screen, TRACE[previous], (x, start), (edge, start), 3)
     if bit is None:
-        center(c, "?", (mark, y), 22, FOAM, True)
+        center(c, "?", (mark, y), size, FOAM, True)
         return
     end = y + (9 if bit == 0 else -9)
     if previous is not None:
         pg.draw.line(c.screen, TRACE[bit], (edge, start), (edge, end), 3)
     pg.draw.line(c.screen, TRACE[bit], (edge, end), (x + width, end), 3)
-    c.box((mark - 17, end - 15, 34, 30), DEEP)
-    center(c, bit, (mark, end), 22, TRACE[bit], True)
+    label = pg.Rect(0, 0, size + 12, size + 8)
+    label.center = mark, end
+    c.box(label, DEEP)
+    center(c, bit, (mark, end), size, TRACE[bit], True)
