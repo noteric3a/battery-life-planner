@@ -1,4 +1,4 @@
-"""Short, free coaching for a failed campaign check."""
+"""Free coaching for a failed campaign check or an open meter probe."""
 
 import pygame as pg
 
@@ -6,6 +6,7 @@ from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import INK, MINT
 from battery_quest.island import guide_buttons, island_board as board
 from battery_quest.island.island_hint import EXPLAIN
+from battery_quest.island.probe_hint import PROBES, open_contact
 
 
 def marked_contact(game):
@@ -25,10 +26,20 @@ def checked_contact(game):
         return target
 
 
+def review_target(game):
+    """Use the active tool to choose the contact for Find or Explain."""
+    if game.tips is not None:
+        return open_contact(game, include_hidden=True)
+    return marked_contact(game)
+
+
 def explain_label(game):
-    """Name the exact pin or hole. A spare hole can share a strip with a pin."""
-    target = marked_contact(game)
-    if target and not game.view.crop.collidepoint(game.indication[0]):
+    """Name the probe by color or the exact checked pin or hole."""
+    target = review_target(game)
+    if target and not game.view.crop.collidepoint(board.point(target)):
+        if game.tips:
+            color = PROBES[game.tips.index(target)][0]
+            return f"Find {color.lower()}"
         address = board.address(target).partition(" / ")[2]
         pin = next((name for name, h in game.pins.items() if h == target), address)
         return f"Find {pin}"

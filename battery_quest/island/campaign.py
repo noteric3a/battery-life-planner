@@ -90,7 +90,7 @@ from battery_quest.island.island_route import (
 )
 from battery_quest.island.island_stars import StarBook, draw_counter
 from battery_quest.island.island_story import Story
-from battery_quest.island.island_troubleshooting import checked_contact, lessons, marked_contact, review_button
+from battery_quest.island.island_troubleshooting import checked_contact, lessons, review_button, review_target
 from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.lamp_hint import lamp_at
@@ -100,7 +100,7 @@ from battery_quest.island.button_hint import button_at
 from battery_quest.island.power_hint import power_at, power_clue
 from battery_quest.island.nano_hint import nano_at
 from battery_quest.island.rail_hint import rail_at
-from battery_quest.island.probe_hint import ProbeGuide, open_contact
+from battery_quest.island.probe_hint import ProbeGuide
 from battery_quest.island.row_hint import row_at
 from battery_quest.island.short_hint import short_at
 from battery_quest.island.capture_hint import capture_at
@@ -1471,19 +1471,11 @@ class Campaign(BoardEditor):
             if self.view.crop.collidepoint(point) and board.target_at(self, point)[0] == h:
                 return h
 
-    def explain_probe(self, target, tips, crop, circuit):
-        """Do not freeze a previous pair of probes when Swap and H arrive together."""
-        if (self.drawn_mode != "play" or self.circuit is not circuit or self.tips != tips
-                or self.view.crop != crop or open_contact(self) != target):
-            return
-        practice = ProbeGuide(self, target)
-        self.show_hint(board.address(target), practice.lines, target=target)
-        self.hint_visit.illustration = practice
-
-    def review_mark(self, target, crop, circuit):
-        """Honor the painted Find or Explain button only on the board that offered it."""
+    def review_contact(self, target, crop, circuit, tips):
+        """Recheck the painted contact and probe colors before moving the camera or explaining."""
         if (self.drawn_mode != "play" or self.circuit is not circuit or self.view.crop != crop
-                or marked_contact(self) != target or self.view.space or not self.can_preview_board):
+                or self.tips != tips or self.view.space or not self.can_preview_board
+                or review_target(self) != target):
             return
         if not crop.collidepoint(board.point(target)):
             self.gate_focus.clear()
@@ -1494,8 +1486,12 @@ class Campaign(BoardEditor):
             # Explain freezes the last frame. Wait for the new crop to be painted.
             self.find_pending = target
             self.c.targets.clear()
-            return
-        self.explain_fault()
+        elif tips:
+            practice = ProbeGuide(self, target)
+            self.show_hint(board.address(target), practice.lines, target=target)
+            self.hint_visit.illustration = practice
+        else:
+            self.explain_fault()
 
     def waiting_for_find(self, event):
         """Wait for the new camera position before accepting another board gesture."""
@@ -2971,9 +2967,9 @@ class Campaign(BoardEditor):
                 button = "Trace last tick   ·   Free"
             c.button(self.trace_tick_button, button, partial(self.trace_tick, self.missed_tick), GOLD, INK)
             right = self.trace_tick_button.left - 10
-        elif (probe := open_contact(self)) or (target := marked_contact(self)):
-            action = (partial(self.explain_probe, probe, self.tips[:], self.view.crop.copy(), self.circuit)
-                      if probe else partial(self.review_mark, target, self.view.crop.copy(), self.circuit))
+        elif target := review_target(self):
+            tips = self.tips[:] if self.tips else None
+            action = partial(self.review_contact, target, self.view.crop.copy(), self.circuit, tips)
             review_button(self, EXPLAIN, action=action)
             right = EXPLAIN.left - 10
         # Wide Tasks reflows this exact message, including probe and repair warnings.

@@ -29,15 +29,21 @@ def socket(h):
 CONTACTS = tuple(pg.Rect(socket(h), (1, 1)).inflate(68, 68) for h in ENDS)
 
 
-def open_contact(g):
-    """Use a visible, parked probe. A lifted tip still holds its previous sample."""
+def open_contact(g, *, include_hidden=False):
+    """Prefer a visible, parked tip. Find can also recover one outside this board's crop."""
     if (g.mode != "play" or not g.number or not g.tips or g.circuit.short
             or g.moving_tip is not None or not g.meter_keys_available):
         return
+    first = None
     for i in ((0,) if g.red_open else g.open_tips):
         h = g.tips[i]
-        if h[1] == g.page and g.view.crop.collidepoint(board.point(h)):
+        if h[1] != g.page:
+            continue
+        if g.view.crop.collidepoint(board.point(h)):
             return h
+        if include_hidden and first is None:
+            first = h
+    return first
 
 
 class ProbeGuide(StripGuide):

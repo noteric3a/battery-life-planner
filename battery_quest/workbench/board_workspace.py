@@ -210,8 +210,13 @@ class BoardWorkspace:
                 self.contacts.clear(c)
             elif not self.drawer:
                 if g is app.campaign and g.find_pending:
-                    # Follow the mark instead of panning back to the old Aim socket.
-                    self.contacts.aim(app, g, g.find_pending)
+                    # A parked probe is already in use. Aiming there would arm
+                    # Enter to replace both probes with a fresh red tip.
+                    if g.tips:
+                        self.contacts.clear(c)
+                        g.pointer = g.view.cursor = (-1, -1)
+                    else:
+                        self.contacts.aim(app, g, g.find_pending)
                 else:
                     self.contacts.restore(g)
         c.keyboard_placement = bool(self.landing_cursor and g is not None and g is not app.campaign.bay and g.moving is not None)
