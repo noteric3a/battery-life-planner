@@ -1,10 +1,13 @@
 """Live signal paths inside the mounted gate trainers."""
 
 from functools import lru_cache
+from itertools import combinations
 
 import pygame as pg
 
+from battery_quest.common.board_text import show
 from battery_quest.common.console import MINT, WHITE, font
+from battery_quest.common.wiring import normalized_wire
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_circuit import PROGRAM_RULES
 from battery_quest.island.island_flow import PART_TIME, signal_chain
@@ -52,6 +55,38 @@ def gate_values(g, module):
     if not all(supply):
         values = (*values[:-1], None)
     return values, supply
+
+
+def open_gate_rails(module, supply):
+    """List the fixed supply pads that lack their rail. NOT's EN is a signal."""
+    return tuple((pin, rail) for (pin, rail), ok in zip(module.supply, supply)
+                 if not ok and pin != module.enable)
+
+
+def rail_caption(pin, rail):
+    """Pair a gate terminal with the voltage printed on the breadboard."""
+    return f"{pin.replace('-', '−')} to {'5 V' if rail == '+' else '0 V'}"
+
+
+@lru_cache(maxsize=24)
+def gate_feed_warning(circuit, evaluate, missing):
+    """Check enough of the proposed feed to catch a dormant output or bare lamp."""
+    if not missing:
+        return
+    if circuit.bare_leds:
+        return "Protect the lamp with a resistor before adding power."
+    for pin, _ in missing:
+        if warning := circuit.supply_caution(circuit.pins[pin]):
+            return warning.message
+    leads = tuple(normalized_wire(circuit.pins[pin], circuit.pins[rail]) for pin, rail in missing)
+    # Either lead can also power another part on the same breadboard strip.
+    for count in range(1, len(leads) + 1):
+        for add in combinations(leads, count):
+            trial = evaluate((*circuit.wires, *add))
+            if trial.short:
+                return "Adding power would join conflicting sources. Separate them first."
+            if trial.bare_leds:
+                return "Protect the lamp with a resistor before adding power."
 
 
 def gate_buttons(g):
@@ -778,6 +813,9 @@ def inverter_view(g, module, focus=None):
     control = source if source not in ("+", "-") else None
     buttons = gate_buttons(g) if not g.circuit.short else ()
     color = ENABLED if enabled else FOAM
+    risk = None
+    if not supply[0] and not g.circuit.short and not g.circuit.wrong_feed(module.power, "+"):
+        risk = gate_feed_warning(g.circuit, g.evaluate_wiring, ((module.power, "+"),))
     c.box(PANEL, SEA, color)
     c.text("NOT", 956, 31, 17, color, True)
     c.box((1126, 27, 120, 25), color if enabled else DEEP, color)
@@ -806,8 +844,12 @@ def inverter_view(g, module, focus=None):
             state = "High (1)"
         elif not i and g.circuit.wrong_feed(pin, "+"):
             state = "Wrong feed"
+        elif not i and risk:
+            state = "Check wiring"
+        elif not i and not supply[i]:
+            state = rail_caption(pin, "+")
         elif not supply[i] and (checked or getattr(g, "power_clue", None)):
-            state = "No signal" if i else "No power"
+            state = "No signal"
         elif not supply[i]:
             state = f"Wire to {goal}"
         else:
@@ -816,7 +858,7 @@ def inverter_view(g, module, focus=None):
     if g.circuit.short:
         note = "Choose Check circuit to find the conflict."
     elif not supply[0]:
-        note = g.power_note(module.power, "+")
+        note = risk or g.power_note(module.power, "+")
     elif idle_enable:
         note = g.power_note(idle_enable[1], "+")
     elif checked:
@@ -859,14 +901,27 @@ def switch_view(g, module, focus=None):
     c.box(PANEL, SEA, CHIP_COLORS[label])
     c.text(label, 956, 30, 17, CHIP_COLORS[label], True)
     c.text("Switch model", 1136, 30, 15, FOAM)
-    if focus and focus in (module.power, module.ground):
-        power = focus == module.power
-        role = "Power" if power else "Ground"
-        voltage = "5 V" if power else "0 V"
-        state = f"{voltage} connected" if supply[0 if power else 1] else f"Needs {voltage}"
-        if g.circuit.short:
-            state = "Conflict"
-        c.text(f"{role}  {focus}   •   {state}", 956, 54, 15, HIGH)
+    missing_rails = open_gate_rails(module, supply)
+    wrong = [pin.replace("-", "−") for pin, rail in missing_rails
+             if not g.circuit.short and g.circuit.wrong_feed(pin, rail)]
+    risk = None
+    if missing_rails and not (g.circuit.short or wrong):
+        risk = gate_feed_warning(g.circuit, g.evaluate_wiring, missing_rails)
+    if g.circuit.short:
+        caption = "Short circuit"
+    elif wrong:
+        caption = "Wrong feed at " + " and ".join(wrong)
+    elif risk:
+        caption = "Check wiring before adding power"
+    elif missing_rails:
+        caption = " · ".join(rail_caption(pin, rail) for pin, rail in missing_rails)
+    elif focus in (module.power, module.ground):
+        voltage = "5 V" if focus == module.power else "0 V"
+        caption = f"{focus.replace('-', '−')} connected to {voltage}"
+    else:
+        caption = None
+    if caption:
+        show(c, (956, 49, 290, 25), caption, HIGH, 23)
     else:
         c.text(RULES[label], 956, 54, 16, WHITE)
     enabled = all(supply) and not g.circuit.short
@@ -902,8 +957,7 @@ def switch_view(g, module, focus=None):
             return
         note = "A switch closes when its input matches its label. A complete gold path makes 1."
     elif not enabled:
-        missing = [(pin, rail) for (pin, rail), ok in zip(module.supply, supply) if not ok]
-        note = " ".join(g.power_note(pin, rail) for pin, rail in missing)
+        note = risk or " ".join(g.power_note(pin, rail) for pin, rail in missing_rails)
     else:
         missing = [pin for pin, value in zip(module.pins[:-1], values[:-1]) if value is None]
         idle = dict(pair for pin in missing if (pair := g.circuit.idle_button(pin)))
