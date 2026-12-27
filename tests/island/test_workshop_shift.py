@@ -5,6 +5,7 @@ import unittest
 from itertools import product
 from unittest.mock import patch
 
+from battery_quest.common.console import RED
 from battery_quest.island import signal_deck, workshop, workshop_shift as shift, workshop_yard
 from tests.island import test_workshop as journey
 
@@ -71,6 +72,25 @@ class ShiftModel(unittest.TestCase):
                     old_high, old_middle, _ = shift.bits(before)
                     self.assertEqual(shift.bits(board.saved), (serial, old_high, old_middle))
                     self.assertEqual(board.last_tick, (serial, before, board.saved))
+
+    def test_mismatch_expires_once_the_saved_word_or_ferry_changes(self):
+        board = shift.Shift()
+        board.send()
+        board.set_input(0)
+        board.tick()
+        board.select(0)
+        self.assertEqual(board.mismatched_bits, 0b101)
+        board.select(1)
+        board.select(0)
+        self.assertEqual(board.mismatched_bits, 0)
+        board.send()
+        rejected = board.last_send
+        for bit in (1, 0, 0, 0):
+            board.set_input(bit)
+            board.tick()
+            self.assertEqual(board.mismatched_bits, 0)
+        self.assertEqual(board.saved, 0)
+        self.assertIs(board.last_send, rejected)
 
 
 class ShiftPlay(unittest.TestCase):
@@ -217,3 +237,43 @@ class ShiftPlay(unittest.TestCase):
         self.frame(.55)
         self.click(shift.SEND.center)
         self.assertEqual(self.route.yard.board.last_send, (0, 0b000, "mismatch"))
+
+    def test_d_changes_leave_the_same_saved_bits_marked_without_repeating_the_shake(self):
+        self.route.arrive()
+        self.key(pg.K_4)
+        self.frame(.55)
+        y = self.route.yard
+        screen = self.game.c.screen
+        dock = pg.Rect(864, 442, 300, 39)
+        for steady in (False, True):
+            self.game.c.reduced_motion = self.route.r.app.settings["reduced_motion"] = steady
+            self.key(pg.K_r)
+            self.frame()
+            board = y.board
+            self.key(pg.K_p)
+            self.frame(.06)
+            self.assertEqual(board.mismatched_bits, 0b101)
+            self.key(pg.K_1)
+            self.frame(.06)
+            self.assertEqual((board.serial, board.saved, board.mismatched_bits), (1, 0, 0b101))
+            self.assertEqual(board.advice()[0], "think")
+            self.assertIn("marked Saved bits", board.advice()[1][0])
+            still = pg.image.tobytes(screen.subsurface(dock), "RGB")
+            self.frame(.08)
+            self.assertEqual(pg.image.tobytes(screen.subsurface(dock), "RGB"), still)
+
+            def marked():
+                deck = tuple(screen.get_at((shift.SCENE.x + x * 3, 377)) == pg.Color(RED)
+                             for x in shift.BERTHS[1:4])
+                manifest = tuple(screen.get_at((1019 + 44 * i, 363)) == pg.Color(RED) for i in range(3))
+                return deck, manifest
+
+            self.assertEqual(marked(), ((True, False, True),) * 2)
+            self.key(pg.K_t)
+            self.frame(.08)
+            self.assertEqual((board.saved, board.mismatched_bits), (0b100, 0))
+            self.assertEqual(marked(), ((False, False, False),) * 2)
+            self.key(pg.K_p)
+            self.frame(.06)
+            self.assertEqual(marked(), ((False, False, True),) * 2)
+            self.assertFalse(y.path.exists())
