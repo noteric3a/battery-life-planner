@@ -1,7 +1,7 @@
 """The FPGA practice bench's small, pixel-art lab assistant."""
 
 from functools import lru_cache
-from math import sin
+from math import pi, sin
 
 import pygame as pg
 
@@ -28,6 +28,8 @@ def _arm(image, side, dy, mood, frame, pointing):
     raised = mood == "cheer" or mood in ("hello", "skipper") and side == 1
     if pointing:
         elbow, wrist = (x + 19 * side, y - 3), (x + 20 * side, y - 6)
+    elif mood == "pair":
+        elbow, wrist = (x + 21 * side, y - 7), (x + 21 * side, y - 19)
     elif raised:
         sway = 0 if frame < 0 else (0, 1, 2, 1, 0, -1, -2, -1)[frame % 8]
         elbow = (x + 18 * side, y - 6)
@@ -105,7 +107,7 @@ def _expression(image, dy, mood, frame, point):
     look = -1 if point == "left" else 1 if point == "right" or mood == "draft" else 0
     if mood == "think" and frame >= 0 and frame % 12 >= 7 and not point:
         look = 1
-    y = 24 + dy
+    y = (22 if mood == "pair" else 24) + dy
     blink = frame in (17, 18) and mood in ("hello", "think", "skipper")
     for x in (23 + look, 32 + look):
         if mood == "cheer":
@@ -226,6 +228,18 @@ def draw_guide(c, pos, mood, age, point=None):
     c.screen.blit(guide, guide.get_rect(center=pos))
 
 
+def show_pair(c, row, age):
+    """Pip holds up the actual A/B pattern in the same order as the four row buttons."""
+    lift = 0 if c.reduced_motion else round(8 * sin(min(1, age / .36) * pi))
+    draw_guide(c, (139, 691 - lift), "pair", age)
+    for i, bit in enumerate(divmod(row, 2)):
+        x, y = 100 + 78 * i, 623 - lift
+        c.box((x - 3, y + 14, 6, 24), STEEL)
+        c.box((x - 35, y - 20, 70, 40), GOLD if bit else GLASS, BRASS if bit else EDGE)
+        center(c, "AB"[i], (x - 16, y), 24, INK if bit else SHINE)
+        center(c, bit, (x + 15, y + 1), 21, INK if bit else SHINE, True)
+
+
 def hover(c, y, age, *, x=329, point="right", scale=.5):
     """Point to a missed row without covering the player's controls."""
     frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
@@ -252,12 +266,12 @@ def speech(c, title, line, age, revealed, reveal, *, size=21):
     bubble = pg.Rect(227, 596, 732, 139)
     c.box(bubble, "#fff6dc", SUN)
     pg.draw.polygon(c.screen, "#fff6dc", [(209, 666), (230, 651), (230, 673)])
-    c.text("PIP", 251, 614, 16, SEA, True)
-    c.text(title, 332, 610, 18, SEA)
+    c.text("PIP", 251, 611, 19, SEA, True)
+    c.text(title, 332, 606, 22, SEA)
     visible = len(line) if revealed or c.reduced_motion else 6 + int(age * 70)
-    wrap(c, line, (251, 647, 680, 78), size, INK, characters=visible, dialogue=size >= 26)
+    wrap(c, line, (251, 638, 685, 94), size, INK, gap=3, characters=visible, dialogue=size >= 26)
     if visible < len(line):
-        c.text("Space or tap to reveal", 716, 610, 17, SEA)
+        c.text("Space or tap to reveal", 697, 608, 20, SEA)
         c.targets.append((bubble, reveal))
 
 
@@ -298,10 +312,10 @@ def compare(c, sample, board, age, revealed, reveal):
     bubble = pg.Rect(227, 596, 732, 139)
     c.box(bubble, "#fff6dc", SUN)
     pg.draw.polygon(c.screen, "#fff6dc", [(209, 666), (230, 651), (230, 673)])
-    c.text("PIP", 251, 620, 16, SEA, True)
+    c.text("PIP", 246, 619, 19, SEA, True)
     line = comparison_line(sample, board)
     count = len(line) if revealed or c.reduced_motion else 6 + int(age * 70)
-    c.text(line[:count], 323, 614, 20, INK)
+    wrap(c, line, (320, 599, 621, 60), 24, INK, 1, characters=count, dialogue=True)
     if count < len(line):
         c.targets.append((bubble, reveal))
     _pair(c, 250, "At Tick", sample.row, sample.saved, "#d0b2ff", None if c.reduced_motion else age)

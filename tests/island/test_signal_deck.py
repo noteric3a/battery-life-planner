@@ -169,9 +169,10 @@ class SignalDeckPlay(unittest.TestCase):
         self.assertEqual((self.deck.board.live, self.deck.board.q), (0, 1))
         self.next_mission(4)
         self.miss_pulse(capture_row=1, pulse_row=2)
-        with patch.object(self.game.c, "button", wraps=self.game.c.button) as buttons:
+        with patch.object(signal_deck, "control", wraps=signal_deck.control) as buttons:
             self.frame()
-        self.assertIn("Replay all  [Enter]", [call.args[1] for call in buttons.call_args_list])
+        self.assertIn((signal_deck.NEXT, "Replay all", "Enter"),
+                      [(call.args[1], call.args[2], call.args[4]) for call in buttons.call_args_list])
         self.next_mission(0)
         self.use(signal_deck.BACK, pg.K_ESCAPE)
         self.assertEqual(self.game.mode, "map")
