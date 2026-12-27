@@ -1427,6 +1427,8 @@ class Workbench:
         if game.mode == "lesson":
             # Zoom changes the hit areas. Moving to another step does not.
             return "lesson", game.example, game.example.controls
+        if game.mode == "part_picker":
+            return "part picker", game.part_picker.page
         if game.mode == "gate_lab":
             # Back uncovers the sheet's own Back button under the same pointer.
             return "gate lab"
@@ -1520,7 +1522,7 @@ class Workbench:
         """Answer only clicks and physical edits covered by the last Settings frame."""
         if self.settings_open or not self.settings_covers:
             return False
-        if self.view == "island" and self.campaign.mode in ("fpga", "selector"):
+        if self.view == "island" and self.campaign.mode in ("fpga", "selector", "part_picker"):
             # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:

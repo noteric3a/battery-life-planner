@@ -146,6 +146,8 @@ In the **Drawbridge** schematic, click the lever or press **1** to open the swit
 
 In the **Twin buoys** lesson, click a switch or press **1** for red and **2** for green. Open both paths and close just one. Watch which buoy lights up and follow its current back to the blue rail. The two switches are for practice. On the board, connect each buoy through its own resistor. The first working branch stays visible while you wire the other one.
 
+**Which part am I looking at?** In the **Mini datasheet**, open **Choose a part [F3]**. Match the picture and the letters on your board. If two AND gates look alike, check the output letter. On a lamp, **+** and **−** mark the two legs. Click a card or use the arrows and **Enter**. **Esc** takes you back to the same experiment. Choosing a different part starts its own practice example.
+
 **Does it matter which side the resistor goes on?** Select a lamp in a logic or memory level’s **Mini datasheet**. Look for its **+** and **−** legs. The practice diagram uses a separate 5 V loop, so the light can be on here while it’s dark on your board. Click the striped resistor or press **R** to move it. Compare the current in milliamps (mA). Click the switch or press **Space** to open a gap. What happens to the reading?
 
 **Which way does the resistor go?** Pick a striped resistor in the **Mini datasheet**. This practice loop has no lamp. Click the resistor or press **R** to swap its ends. Watch the current, then click the red **+** or press **1** to halve the supply from 5 V to 2.5 V. Which change makes the current smaller? Open the switch with **Space** to see what a gap does. Your breadboard stays as you left it.

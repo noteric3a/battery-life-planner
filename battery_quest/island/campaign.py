@@ -14,7 +14,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
-from battery_quest.island import six_seven, switch_control
+from battery_quest.island import part_picker, six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -57,7 +57,7 @@ from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNot
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
 from battery_quest.island import clock_lab, gate_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
-from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key
+from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key, practice_area
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, MOORING_REPAIR, REPAIRS
@@ -757,6 +757,14 @@ class Campaign(BoardEditor):
         self.select_pin_demo(module)
         self.mode = "sheet"
         self.c.targets.clear()
+
+    def choose_part(self):
+        """Browse this sheet's physical copies without resetting the practice part."""
+        if (self.mode == self.drawn_mode == "sheet" and self.drawn_sheet_module is self.sheet_module
+                and not (self.number == 14 and self.sheet_return in ("lesson", "selector"))):
+            self.part_picker = part_picker.PartPicker(self)
+            self.mode = "part_picker"
+            self.c.targets.clear()
 
     def compare_current(self):
         """Keep the original experiment intact while trying a separate LED loop."""
@@ -2064,7 +2072,7 @@ class Campaign(BoardEditor):
         elif self.mode == "tick_replay":
             self.mode = self.replay.origin
             self.c.targets.clear()
-        elif self.mode in ("clock_lab", "gate_lab", "nano_lab", "memory_rows"):
+        elif self.mode in ("clock_lab", "gate_lab", "nano_lab", "memory_rows", "part_picker"):
             self.mode = "sheet"
             self.c.targets.clear()
         elif self.mode == "sheet":
@@ -2101,7 +2109,8 @@ class Campaign(BoardEditor):
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
-                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab"}.intersection((self.mode, self.drawn_mode))
+                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab", "part_picker"}.intersection(
+                    (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
         if (self.mode != self.drawn_mode and {"clock_lab", "nano_lab", "led_lab"}.intersection((self.mode, self.drawn_mode))
@@ -2219,6 +2228,10 @@ class Campaign(BoardEditor):
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.led_lab.key(self, event.key)
                 return
+            if self.mode == "part_picker":
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.part_picker.key(self, event.key)
+                return
             if self.mode == "gate_lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.gate_lab.key(self, event.key, INPUT_KEYS.get(event.key))
@@ -2265,6 +2278,10 @@ class Campaign(BoardEditor):
                     module = self.sheet_module
                     if module is not self.drawn_sheet_module:
                         return  # The other part's practice controls still own the painted row.
+                    if event.key == pg.K_F3:
+                        self.c.press(part_picker.OPEN.center)
+                        self.choose_part()
+                        return
                     if event.key == pg.K_g and gate_lab.available(self):
                         self.c.press(gate_lab.OPEN.center)
                         self.explore_gate()
@@ -2297,8 +2314,7 @@ class Campaign(BoardEditor):
                         if module.led or module.ohms:
                             self.c.press(island_polarity.practice_button(module, control[1]).center)
                         else:
-                            count = 1 + len(self.level.modules)
-                            y = 211 + count * min(32, 288 // count)
+                            y = practice_area(self.level).top + 30
                             if gate and control[1]:
                                 rects = gate_practice.input_rects(y + 34, module)
                                 self.c.press(rects[int(key) - 1].center)
@@ -2469,7 +2485,7 @@ class Campaign(BoardEditor):
         elif self.mode == "fpga":
             self.deck.draw(self)
         elif self.mode in ("lesson", "lab", "sheet", "clock_lab", "gate_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
-                           "schematic", "controls", "brief", "gates", "firmware", "paths"):
+                           "schematic", "controls", "brief", "gates", "firmware", "paths", "part_picker"):
             self.c.screen.blit(scenery.seascape(self.coast), (0, 0))
             if self.mode in ("brief", "paths"):
                 self.preview.draw(self)
@@ -2482,6 +2498,8 @@ class Campaign(BoardEditor):
             elif self.mode == "sheet":
                 draw_datasheet(self)
                 self.drawn_sheet_module = self.sheet_module
+            elif self.mode == "part_picker":
+                self.part_picker.draw(self)
             elif self.mode == "memory_rows":
                 self.memory_rows.draw(self)
             elif self.mode == "gate_lab":

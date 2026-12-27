@@ -16,7 +16,7 @@ CREST = (0, 8, 16, 28, 36, 36, 28, 20, 12, 4, 0, -8, -16, -24, -28, -28, -20, -1
 CREST_PAD = max(abs(offset) for offset in CREST)
 CAMPAIGN_SCENES = {"brief", "lab", "lesson", "play", "sandbox", "selector", "story", "win"}
 REFERENCES = {"sheet", "clock_lab", "gate_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
-              "schematic", "controls", "gates", "firmware", "paths"}
+              "schematic", "controls", "gates", "firmware", "paths", "part_picker"}
 SKIP_EVENTS = {pg.KEYDOWN, pg.TEXTINPUT, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.DROPFILE}
 TINTED_PAGES = {
     "world", "recorded readings", "catalog", "saved builds", "table",
@@ -142,6 +142,8 @@ def visible_pages(app, scene):
                     yield "inventory", g.inventory_page, cards
                 elif workspace.panels and not workspace.drawer and g.inspected_gate is None:
                     yield "inventory", g.inventory_page, pg.Rect(952, 88, 297, 174)
+        elif owner is g and owner.mode == "part_picker":
+            yield "inventory", g.part_picker.page, pg.Rect(70, 113, 1140, 552)
         elif owner.mode == "sheet":
             if owner is g:
                 from battery_quest.island.island_guide import practice_area
@@ -279,7 +281,7 @@ class SceneTransition:
                 self.turn(c.screen, c.screen.get_rect(), scene[0] == "reference")
                 campaign_sheet_turn = (
                     scene in (("reference", "nano_lab"), ("reference", "led_lab"), ("reference", "tick_replay"),
-                              ("reference", "memory_rows"), ("reference", "gate_lab"))
+                              ("reference", "memory_rows"), ("reference", "gate_lab"), ("reference", "part_picker"))
                     or self.scene == ("reference", "tick_replay") and scene[0] == "play"
                     or self.scene == ("reference", "led_lab") and scene[0] == "lesson"
                     or scene == ("reference", "sheet") and app.campaign.mode == "sheet"
