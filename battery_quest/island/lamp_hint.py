@@ -9,7 +9,7 @@ from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_levels import resistor
 from battery_quest.island.island_parts import pixel_part
-from battery_quest.island.island_polarity import PIN_BLUE, PIN_RED, PRACTICE_SPACING, polarity_key
+from battery_quest.island.island_polarity import PRACTICE_SPACING, polarity_key, supply
 from battery_quest.island.island_pulse import YELLOW, pulse, resistor_body
 from battery_quest.island.practice_choice import choose, draw_choice
 
@@ -19,16 +19,6 @@ EXAMPLES = tuple(pg.Rect(76, 151 + 155 * i, 1128, 142) for i in range(2))
 SERIES_PATHS = tuple(pg.Rect(76, 147 + 132 * i, 1128, 123) for i in range(3))
 SERIES_BUTTONS = tuple(pg.Rect(90, row.y + 14, 292, 56) for row in SERIES_PATHS)
 CORAL = "#ff9183"
-
-
-def supply(c, x, y, positive):
-    """Use round ends and voltage labels to separate the supply from fixed LED markings."""
-    pg.draw.circle(c.screen, WHITE, (x, y), 28)
-    pg.draw.circle(c.screen, PIN_RED if positive else PIN_BLUE, (x, y), 25)
-    c.box((x - 14, y - 3, 28, 6), WHITE)
-    if positive:
-        c.box((x - 3, y - 14, 6, 28), WHITE)
-    center(c, "5 V" if positive else "0 V", (x, y + 43), 24, WHITE)
 
 
 def trace(c, left, right, rx, y, elapsed, period):

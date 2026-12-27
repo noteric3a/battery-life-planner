@@ -12,7 +12,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import selector_board, short_result, supply_note
+from battery_quest.island import island_polarity, selector_board, short_result, supply_note
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
@@ -2275,13 +2275,17 @@ class Campaign(BoardEditor):
                         return
                     key = str(INPUT_KEYS[event.key] + 1) if event.key in INPUT_KEYS else pg.key.name(event.key).upper()
                     if control := sheet_keys(module).get(key):
-                        height = min(32, 288 // (1 + len(self.level.modules)))
-                        y = 211 + (1 + len(self.level.modules)) * height
-                        if gate and control[1]:
-                            rects = gate_practice.input_rects(y + 34, module)
-                            self.c.press(rects[int(key) - 1].center)
+                        if module.led:
+                            button = island_polarity.SWITCH if control[1] else island_polarity.MOVE_RESISTOR
+                            self.c.press(button.center)
                         else:
-                            self.c.press((631 if control[1] else 503, y))
+                            count = 1 + len(self.level.modules)
+                            y = 211 + count * min(32, 288 // count)
+                            if gate and control[1]:
+                                rects = gate_practice.input_rects(y + 34, module)
+                                self.c.press(rects[int(key) - 1].center)
+                            else:
+                                self.c.press((631 if control[1] else 503, y))
                         flip_pin(self, module, control[1])
             elif self.mode == "lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
