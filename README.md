@@ -444,7 +444,9 @@ On the full-size board in **Cargo count**, try **Select L1 wire** and then **Mov
 
 **Watch the clock.** In the Memory Stage lessons, use **1** for A and **2** for B. Try changing D and watch Q hold its value. Click **Tick** or press **T** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Both flip-flops in a two-bit circuit copy D into Q at the same instant. If you go a step too far, **R** retries the current practice step. **Backspace** returns to the previous one. Your actual build stays put.
 
-**See what was stored.** Each **DFF** chip holds a bit at Q. On the big board, compare **Stored** with **Next**. Tick copies D into Q on every connected chip at once. A rising arrow means 0 changed to 1. A falling arrow means 1 changed to 0. An equals sign confirms a tick that held the same value. Hover over a chip to compare **Last Tick** and **Next Tick**. In **Backbeat**, the green NOT immediately prepares the opposite bit at D. The drum follows Q.
+**Follow one bit.** On the big board, hover over a **DFF** chip or either pin. Read the strip above the wires from left to right. **From A** tells you where the signal starts. **D** shows the input now. **Q** shows the bit the chip remembers. Try **Backbeat**. After Tick you can see **D0=0**, **Read 1** and **Q0=1** together. The clock read 1 before the NOT gate flipped the input back to 0. The drum follows Q.
+
+**Compare both chips.** Tick copies D into Q on both chips at once. Look at **Stored** and **Next**. A rising arrow on a chip means 0 changed to 1. A falling arrow means 1 changed to 0. An equals sign means the bit stayed the same. Press **F2** while pointing at the chip to compare **Last Tick** and **Next Tick** in Guide.
 
 **Replay a Tick.** After a board Tick, choose **Replay Tick [V]** below the board or in **Mini datasheet**. Use **1**, **2** and **3** to see what Q held before, what D sent when the clock rose, and what is waiting now. **Enter** steps through the pictures. Click the speech bubble to finish the line. **Esc** returns to the same board or practice chip. Replay never sends a second clock pulse.
 
