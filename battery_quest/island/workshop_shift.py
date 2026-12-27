@@ -51,6 +51,7 @@ class Shift:
         self.serial = self.saved = self.ferry = 0
         self.sent = set()
         self.last_send = self.action = None
+        self.mismatched_bits = 0
         self.history = ()
         self.ticks = 0
         self.finished_in = None
@@ -73,6 +74,8 @@ class Shift:
         self.action = "input"
 
     def select(self, ferry):
+        if ferry != self.ferry:
+            self.mismatched_bits = 0
         self.ferry = ferry
         self.action = "select"
 
@@ -80,6 +83,8 @@ class Shift:
         before = self.saved
         # Each berth samples its upstream value from before the same rising edge.
         self.saved = self.serial << 2 | before >> 1
+        if self.saved != before:
+            self.mismatched_bits = 0
         # Four edges cover a parcel from entering Q2 to leaving Q0.
         self.history = (*self.history[-3:], Transfer(self.serial, before, self.saved))
         self.ticks += 1
@@ -96,6 +101,7 @@ class Shift:
         else:
             result = "mismatch"
         self.last_send = Dispatch(self.ferry, self.saved, result)
+        self.mismatched_bits = self.saved ^ TARGETS[self.ferry] if result == "mismatch" else 0
         self.action = "send"
 
     def controls(self):
@@ -118,7 +124,7 @@ class Shift:
                     "Can the other ferry sail first in four Ticks too?" if best else "Can you send both in four Ticks?"
                 ),
             )
-        failed = self.action == "send" and self.last_send.result == "mismatch"
+        failed = self.action == "send" and bool(self.mismatched_bits)
         if self.ready == self.ferry:
             return "skipper", (
                 "All three saved bits match! Send the code before you move the parcels.",
@@ -146,14 +152,18 @@ class Shift:
             )
         if self.action == "tick":
             return "think", (
+                "The saved code stayed the same. These marks still apply." if self.mismatched_bits else
                 "What just moved? Open Replay and follow one parcel from the top row.",
                 direction, prediction,
             )
         if self.action == "input":
             return "think", (
+                f"D is {self.serial} and waits for Tick. The marked Saved bits still differ." if self.mismatched_bits else
                 f"D is set to {self.serial}. It waits here until Tick. Which box will copy it?",
                 direction, prediction,
             )
+        if self.mismatched_bits:
+            return "think", ("Compare the marked saved bits with this ferry's code.", direction, prediction)
         return "hello", (
             "Pick 0 or 1 for D. Tick moves the parcels one spot to the right.",
             "Match the three saved bits to a ferry code, then press Send.",
@@ -205,11 +215,13 @@ class Shift:
             mid = SCENE.x + x * 3
             c.box((mid - 38, 228, 76, 39), INK_BLUE)
             center(c, label, (mid, 248), 24, FOAM if label == "Exit" else WHITE, label != "Exit")
-        for x, bit in zip(BERTHS[1:4], bits(self.saved), strict=True):
+        for x, bit, wrong in zip(BERTHS[1:4], bits(self.saved), bits(self.mismatched_bits), strict=True):
             label = pg.Rect(0, 0, 77, 41)
             label.center = (SCENE.x + x * 3, 397)
             c.box(label, DEEP, MINT if sailing else EDGE)
             center(c, bit, label.center, 27, BIT_INK[bit], True)
+            if wrong:
+                mark_mismatch(c, label)
         center(c, f"D = {self.serial}", (SCENE.x + BERTHS[0] * 3, 397), 25, WHITE)
         edge = self.last_tick
         receipt = ("Set D, then Tick to move one spot." if edge is None
@@ -234,7 +246,7 @@ class Shift:
                 pg.draw.lines(c.screen, MINT, False, ((1143, y), (1150, y + 7), (1161, y - 7)), 4)
 
         sent = self.ferry in self.sent
-        failed = self.action == "send" and self.last_send.result == "mismatch"
+        failed = bool(self.mismatched_bits)
         ready = self.ready == self.ferry
         frame = RED if failed else MINT if ready or sent else EDGE
         c.box((853, 356, 322, 133), DEEP, frame)
@@ -268,7 +280,7 @@ class Shift:
                 x = boat - 22 - (8 + round(8 * fraction)) * i
                 if x >= lane.left + 3:
                     c.box((x, water + i % 2 * 2, 10, 3), WAKE)
-        elif failed and motion is not None and motion < .30:
+        elif failed and self.action == "send" and motion is not None and motion < .30:
             boat = left + round(5 * sin(motion * 42))
         else:
             boat = left
@@ -303,8 +315,13 @@ def draw_word(c, word, y, compare=None):
         c.box(tile, INK_BLUE, RED if wrong else EDGE)
         center(c, value, (x, y), 24, BIT_INK[value], True)
         if wrong:
-            pg.draw.rect(c.screen, RED, tile, 3)
-            c.box((x - 12, tile.bottom + 1, 24, 4), RED)
+            mark_mismatch(c, tile)
+
+
+def mark_mismatch(c, tile):
+    """Link the same incorrect saved bit in the register and the ferry's code."""
+    pg.draw.rect(c.screen, RED, tile, 3)
+    c.box((tile.centerx - 12, tile.bottom + 1, 24, 4), RED)
 
 
 def bits(word):
