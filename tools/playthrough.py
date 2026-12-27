@@ -61,7 +61,8 @@ from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PR
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
-from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, island_polarity, part_picker, switch_control
+from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
+from battery_quest.island import part_picker, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -2892,10 +2893,12 @@ class Run:
                 # Compare the green low output with a floating practice gate.
                 self.click((839, 36), 2.45, .55)
                 assert g.mode == "sheet" and g.pin_enabled and g.pin_setting == 1
-                self.key(pg.K_e)
-                self.wait(2.5)
+                top = practice_area(g.level).top + 64
+                self.window_click(gate_practice.enable_rect(top, g.sheet_module).center, 2.5, .65)
                 assert not g.pin_enabled and g.live.levels["N"] == 0
-                self.click((1067, 476), 1.45, .75)
+                copy = gate_practice.copy_rect(top)
+                assert (copy, g.copy_gate) in g.c.targets
+                self.window_click(copy.center, 1.45, .75)
                 assert g.pin_enabled and g.pin_setting == 1
                 before = g.snapshot(), g.bits.copy(), g.past[:], g.drafts.path.read_bytes()
                 self.video.mark("Night watch • Is a zero the same as no signal?")

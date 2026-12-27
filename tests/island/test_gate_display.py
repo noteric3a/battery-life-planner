@@ -10,7 +10,8 @@ import pygame as pg
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island import (
-    gate_display, island_board as board, island_elephant, island_gauges, island_guide, island_monitor, nano_sheet, six_seven,
+    gate_display, gate_practice, island_board as board, island_elephant, island_gauges, island_guide, island_monitor,
+    nano_sheet, six_seven,
 )
 from battery_quest.island.gate_display import (
     CHIP_TIME, HIGH, LOW, PERIOD, SWITCHES, gate_phase, gate_values, signal_inks, signal_markers,
@@ -277,15 +278,17 @@ class GateDisplayTests(unittest.TestCase):
         before = g.snapshot(), g.bits.copy(), len(g.past)
         self.player.click((837, 35))
         self.assertEqual(g.sheet_module, gate)
-        self.player.click((497, 367))
-        self.player.click((624, 367))
+        top = island_guide.practice_area(g.level).top + 64
+        enable = gate_practice.enable_rect(top, gate)
+        self.player.click(enable.center)
+        self.player.click(gate_practice.next_rect(top).center)
         self.assertEqual((g.pin_enabled, g.pin_setting), (False, 1))
-        with patch("battery_quest.island.island_guide.pin_voltage") as voltage:
+        with patch.object(gate_practice, "draw_output", wraps=gate_practice.draw_output) as voltage:
             self.app.draw()
-            voltage.assert_not_called()
-            self.player.click((497, 367))
+            self.assertEqual(voltage.call_args.args[2:4], ("N", None))
+            self.player.click(enable.center)
             self.app.draw()
-            self.assertEqual(voltage.call_args.args[2], {"N": 0})
+            self.assertEqual(voltage.call_args.args[2:4], ("N", 0))
         self.player.click((1100, 64))
         self.assertEqual((g.snapshot(), g.bits, len(g.past)), before)
         self.assertEqual(gate_values(g, gate), ((0, 1), (True, True)))
@@ -305,7 +308,8 @@ class GateDisplayTests(unittest.TestCase):
         self.key(pg.K_KP1)
         self.assertEqual((g.pin_setting, g.pin_enabled), (0, False))
         self.assertIn("0 V", gate_readout(g, gate, *gate_values(g, gate)))
-        self.player.click((1064, 477))
+        top = island_guide.practice_area(g.level).top + 64
+        self.player.click(gate_practice.copy_rect(top).center)
         self.assertEqual((g.pin_setting, g.pin_enabled), (1, True))
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), g.bits, len(g.past)), before)
@@ -337,7 +341,7 @@ class GateDisplayTests(unittest.TestCase):
         self.key(pg.K_2)
         self.player.click((837, 35))
         self.assertEqual(g.pin_setting, 3)
-        chip = pg.Rect(840, 539, 244, 82)
+        chip = pg.Rect(746, 568, 238, 116)
         self.assertNotEqual(self.frame(chip, .12), self.frame(chip, .46))
         g.c.reduced_motion = True
         self.assertEqual(self.frame(chip, .13), self.frame(chip, .48))
@@ -370,7 +374,7 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual((g.sheet_module.pins[0], g.pin_setting), ("P1", 2))
         self.player.click((245, 432))
         self.assertEqual((g.sheet_module.pins[0], g.pin_setting), ("T1", 3))
-        chip = pg.Rect(750, 576, 243, 110)
+        chip = pg.Rect(746, 626, 238, 116)
         self.assertNotEqual(self.frame(chip, .12), self.frame(chip, .55))
         self.app.settings["reduced_motion"] = g.c.reduced_motion = True
         self.assertEqual(self.frame(chip, .15), self.frame(chip, .48))
@@ -383,7 +387,8 @@ class GateDisplayTests(unittest.TestCase):
         self.key(pg.K_1)
         self.assertEqual((g.pin_setting, g.pin_enabled), (0, False))
         self.assertEqual(self.frame(chip, .4), board_face)
-        self.player.click((365, 499))
+        top = island_guide.practice_area(g.level).top + 64
+        self.player.click(gate_practice.copy_rect(top).center)
         self.assertEqual((g.pin_setting, g.pin_enabled), (1, True))
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), g.bits, len(g.past)), before)

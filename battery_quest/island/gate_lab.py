@@ -15,7 +15,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_circuit import FUNCTIONS
 from battery_quest.island.island_parts import CHIP_COLORS, ENABLED, lab_symbol
 from battery_quest.island.island_pinout import trainer_pins
-from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup
+from battery_quest.island.island_sheet import flip_pin, gate_copy_setup, has_board_view, open_pin
 
 
 OPEN = pg.Rect(772, 40, 228, 44)
@@ -95,7 +95,7 @@ class GateLab:
         if game.mode != "gate_lab" or game.gate_lab is not self:
             return
         if action == "copy":
-            if practice_setup(game, m) is None:
+            if gate_copy_setup(game, m) is None:
                 return
             game.select_pin_demo(m)
         elif action == "row":
@@ -117,7 +117,7 @@ class GateLab:
             game.back()
         elif key == pg.K_SPACE:
             self.reveal()
-        elif key == pg.K_b and practice_setup(game, m) is not None:
+        elif key == pg.K_b and gate_copy_setup(game, m) is not None:
             c.press(COPY.center)
             self.change(game, "copy")
         elif key == pg.K_e and m.enable:
@@ -342,9 +342,10 @@ def comparison(game, module):
         if conflict:
             caption = "Conflict"
         elif pin == module.enable:
-            caption = {0: "EN low", 1: "EN high", None: "EN unknown"}[bit]
-            if bit is None and not game.circuit.signal_source(game.circuit.nodes[pin]):
-                caption = "EN open"
+            if bit is None:
+                caption = "EN open" if open_pin(game.circuit, pin) else source_caption(game.circuit, pin)
+            else:
+                caption = "EN high" if bit else "EN low"
         elif i < len(values) - 1:
             caption = source_caption(game.circuit, pin)
         elif not supply[0]:
@@ -356,7 +357,7 @@ def comparison(game, module):
         else:
             caption = "No signal" if bit is None else f"Output   {5 * bit} V"
         center(c, caption, (x, 553), 23, FOAM)
-    if practice_setup(game, module) is not None:
+    if gate_copy_setup(game, module) is not None:
         control(c, COPY, "Copy", partial(game.gate_lab.change, game, "copy"), "B", MINT, 27)
     else:
         center(c, "Check wires", COPY.center, 24, SUN)

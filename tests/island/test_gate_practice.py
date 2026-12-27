@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pygame as pg
 
 from battery_quest.common.console import font
-from battery_quest.island import gate_practice, island_board as board, island_guide as guide
+from battery_quest.island import gate_practice, island_board as board, island_guide as guide, island_sheet
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_pulse import along, arc_lengths
 from battery_quest.island.island_sheet import practice_setup
@@ -68,17 +68,15 @@ class GatePracticePlay(unittest.TestCase):
         g = self.game
         with (patch.object(gate_practice, "draw_gate", wraps=gate_practice.draw_gate) as trainer,
               patch.object(gate_practice, "center", wraps=gate_practice.center) as captions,
-              patch.object(guide, "pin_voltage", wraps=guide.pin_voltage) as voltage,
               patch.object(g.c, "box", wraps=g.c.box) as boxes):
             self.frame()
         self.assertEqual(gate_practice.row_label(g), row)
         self.assertIn(row, [call.args[1] for call in captions.call_args_list])
         trainer.assert_called_once()
         self.assertEqual(trainer.call_args.args[2:], (g.sheet_module, inputs, output))
-        if output is None:
-            voltage.assert_not_called()
-        else:
-            self.assertEqual(voltage.call_args.args[2], {g.sheet_module.pins[-1]: output})
+        card = [call.args[1] for call in captions.call_args_list if call.args[2][0] == 613]
+        label = {None: "No signal", 0: "Low   0 V", 1: "High   5 V"}[output]
+        self.assertEqual(card, [f"{g.sheet_module.pins[-1]} out", "?" if output is None else output, label])
         highlights = [call.args[0] for call in boxes.call_args_list if len(call.args) > 1
                       and isinstance(call.args[0], tuple) and len(call.args[0]) == 4
                       and call.args[0][0] == 742 and call.args[0][2] == 440 and call.args[1] == "#ffebc0"]
@@ -111,7 +109,8 @@ class GatePracticePlay(unittest.TestCase):
         self.assertEqual(self.readout(row, (1, 1), 1), highlight)
         self.assertEqual(gate_values(self.game, self.game.sheet_module)[0], (0, 0, 0))
         self.assertEqual(self.board_state(), baseline)
-        self.player.click((1064, 477))  # Copy to practice on the mounted chip card.
+        top = guide.practice_area(self.game.level).top + 64
+        self.player.click(gate_practice.copy_rect(top).center)
         self.readout(row, (0, 0), 0)
         self.key(pg.K_ESCAPE)
         self.assertEqual(self.game.mode, "play")
@@ -149,9 +148,9 @@ class GatePracticePlay(unittest.TestCase):
         self.open_sheet("AND")
         self.assertIsNone(practice_setup(g, g.sheet_module))
         self.assertEqual(gate_values(g, g.sheet_module)[0], (None, 0, None))
-        with patch.object(g.c, "text", wraps=g.c.text) as board_text:
+        with patch.object(island_sheet, "show", wraps=island_sheet.show) as board_text:
             self.assertEqual(self.readout(row, (0, 0), 0), highlight)
-        self.assertIn("P1 has no signal", " ".join(str(call.args[0]) for call in board_text.call_args_list))
+        self.assertIn("P1 has no signal", " ".join(str(call.args[2]) for call in board_text.call_args_list))
         self.key(pg.K_1)
         self.key(pg.K_b)
         self.readout(row, (1, 0), 0)

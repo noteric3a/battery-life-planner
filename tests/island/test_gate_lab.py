@@ -219,8 +219,10 @@ class GateLabPlay(BoardWindowFixture):
                 self.assertFalse(g.gate_lab.seen)
                 self.key(pg.K_e)
                 self.assertEqual(g.gate_lab.seen, {0: 1})
+                self.assertEqual(gate_lab.COPY in [rect for rect, _ in g.c.targets], bool(enable))
                 self.key(pg.K_b)
-                self.assertFalse(g.pin_enabled)
+                # A known high can be copied. An open EN has no level to copy.
+                self.assertEqual(g.pin_enabled, not enable)
                 self.key(pg.K_ESCAPE)
                 self.key(pg.K_ESCAPE)
 

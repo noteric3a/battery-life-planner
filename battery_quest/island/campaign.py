@@ -113,7 +113,7 @@ from battery_quest.island.capture_hint import capture_at
 from battery_quest.island.memory_closeup import memory_map
 from battery_quest.island.enable_hint import disabled_gate_at, enable_at
 from battery_quest.island.gate_closeup import gate_map
-from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup, sheet_keys
+from battery_quest.island.island_sheet import flip_pin, gate_copy_setup, has_board_view, practice_setup, sheet_keys
 from battery_quest.island.island_table import (
     TABLE_BUTTON, TEST_CASE_TIME, can_locate, draw_live_inputs, draw_table, reviewed_row, table_key,
 )
@@ -803,6 +803,15 @@ class Campaign(BoardEditor):
                 and module.is_controller and has_board_view(self, module)):
             setup = practice_setup(self, module)
             if setup and setup[0] != self.pin_setting:
+                self.select_pin_demo(module)
+
+    def copy_gate(self):
+        """Copy the displayed gate's known inputs and enable state into practice."""
+        module = self.sheet_module
+        if (self.mode == self.drawn_mode == "sheet" and module is self.drawn_sheet_module
+                and module.op and not module.is_controller):
+            setup = gate_copy_setup(self, module)
+            if setup is not None and setup != (self.pin_setting, self.pin_enabled):
                 self.select_pin_demo(module)
 
     def open_memory_row(self, row=None):
@@ -2335,16 +2344,12 @@ class Campaign(BoardEditor):
                                 break
                         return
                     gate = module.op and not module.is_controller
-                    if event.key == pg.K_b and (module.is_controller or module.label == "D flip-flop"):
-                        copy_action = self.copy_nano if module.is_controller else self.copy_memory
+                    if event.key == pg.K_b:
                         for rect, action in self.c.targets:
-                            if action == copy_action:
+                            if action in (self.copy_gate, self.copy_nano, self.copy_memory):
                                 self.c.press(rect.center)
                                 action()
                                 break
-                        return
-                    if event.key == pg.K_b and gate and practice_setup(self, module) is not None:
-                        self.select_pin_demo(module)
                         return
                     key = str(INPUT_KEYS[event.key] + 1) if event.key in INPUT_KEYS else pg.key.name(event.key).upper()
                     if control := sheet_keys(module).get(key):
@@ -2358,13 +2363,14 @@ class Campaign(BoardEditor):
                             rect = (button_sheet.cards(top, module)[int(key) - 1] if control[1]
                                     else button_sheet.power(top))
                             self.c.press(rect.center)
+                        elif gate:
+                            top = practice_area(self.level).top + 64
+                            rect = (gate_practice.input_rects(top, module)[int(key) - 1] if control[1]
+                                    else gate_practice.enable_rect(top, module))
+                            self.c.press(rect.center)
                         else:
                             y = practice_area(self.level).top + 30
-                            if gate and control[1]:
-                                rects = gate_practice.input_rects(y + 34, module)
-                                self.c.press(rects[int(key) - 1].center)
-                            else:
-                                self.c.press((631 if control[1] else 503, y))
+                            self.c.press((631 if control[1] else 503, y))
                         flip_pin(self, module, control[1])
             elif self.mode == "lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
