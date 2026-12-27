@@ -7,7 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pygame as pg
+
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole
+from battery_quest.island import island_board as board
 from battery_quest.island.campaign import Campaign
 from battery_quest.island.island_board import block, footprint, part_at, paths, point, target_at, wire_at, wire_path, wire_paths
 from battery_quest.sandbox.sandbox import Sandbox
@@ -137,6 +140,40 @@ class BoardHitTests(unittest.TestCase):
             game.handle_board(point(game.pins[pin]), 1)
             self.assertEqual(game.start, game.pins[pin])
             game.reset_tools()
+
+    def test_open_board_numbers_leave_the_socket_grid_and_row_letters_clear(self):
+        disk = pg.mask.from_surface(board.wire_badge_face())
+        socket = pg.mask.Mask((8, 8), True)
+        for h in board.CONTACTS:
+            if h[3] not in range(10):
+                continue
+            route = wire_path((h, hole(1, 10, 0)), 0)
+            x, y = route[-1]
+            if h[2] in (0, 29):
+                self.assertLess(abs(x - board.BOARD.centerx), abs(route[0][0] - board.BOARD.centerx))
+            for (u, v), _, _ in board.dots():
+                self.assertIsNone(disk.overlap(socket, (u - x + 8, v - y + 8)), (h, route, (u, v)))
+
+    @patch("pygame.key.get_mods", return_value=0)
+    def test_five_adjacent_supply_jumpers_each_keep_their_own_destination(self, _mods):
+        game = Campaign(self.canvas, self.folder, None)
+        game.begin(1)
+        for row, first in ((TOP_PLUS, 0), (LOWER_MINUS, 24)):
+            for i, page in enumerate((1, 2, 1, 1, 2)):
+                game.set_page(page)
+                game.connect(hole(0, first + i, row))
+                game.connect(hole(page, 2 * i, 0 if row == TOP_PLUS else 9))
+        game.set_page(0)
+        routes = paths(game)
+        self.assertEqual(len(routes), 10)
+        for wire, route in routes.items():
+            x, y = route[-1]
+            for dx in (-10, 0, 10):
+                self.assertEqual(target_at(game, (x + dx, y)), (None, wire))
+            game.handle_board((x, y), 1)
+            self.assertEqual((game.page, game.selected), (wire[1][1], wire))
+            game.set_page(0)
+        self.assertEqual(paths(game), routes)
 
     @patch("pygame.key.get_mods", return_value=0)
     def test_follow_supply_badges_without_hiding_the_other_rail(self, _mods):
