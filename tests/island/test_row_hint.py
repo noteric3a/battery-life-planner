@@ -53,6 +53,33 @@ class RowHintPlay(BoardWindowFixture):
         self.assertIsNone(self.g.hint_visit)
         self.assertEqual(self.state(), self.before)
 
+    def test_first_page_shows_tested_inputs_separately_from_the_live_board(self):
+        self.install(8, "A P1 P2, P L, K R1, R2 -")
+        g = self.g
+        self.check()
+        self.assertEqual((g.live.inputs, g.marked_case.inputs), ("00", "10"))
+        before = self.state()
+        with patch.object(row_hint.board_text, "show", wraps=row_hint.board_text.show) as text:
+            self.key(pg.K_h, .85)
+        model = g.hint_visit.illustration
+        self.assertEqual((model.on_board, model.checked.inputs), ("00", "10"))
+        labels = [call.args[2] for call in text.call_args_list]
+        self.assertIn("Board now", labels)
+        self.assertIn("Tested L", labels)
+        self.assertIn("1 On", labels)
+        self.assertIn("0 Off", labels)
+        self.key(pg.K_ESCAPE, .85)
+        self.assertEqual(self.state(), before)
+        g.try_inputs("10")
+        self.frame()
+        self.assertEqual(g.live.inputs, "10")
+        self.assertTrue(g.is_lit("L"))
+        with patch.object(row_hint.board_text, "show", wraps=row_hint.board_text.show) as text:
+            self.key(pg.K_h, .85)
+        self.assertIsNone(g.hint_visit.illustration.on_board)
+        self.assertFalse(any(call.args[2] == "Board now" for call in text.call_args_list))
+        self.assertEqual(g.live.inputs, "10")
+
     def test_quiet_water_keeps_the_original_failure_and_repairs_the_real_wire(self):
         self.install(30, BUILDS[30].replace("C P2", "B P2"))
         g = self.g
@@ -136,6 +163,13 @@ class RowHintPlay(BoardWindowFixture):
         self.assertEqual((model.output, model.lamp.fixture), ("L0", "crate"))
         self.assertEqual((model.checked.inputs, model.preview.inputs), ("10", "11"))
         self.assertIn("L0 stayed at 1", self.g.hint_visit.current_line)
+        with patch.object(row_hint, "draw_tested_result", wraps=row_hint.draw_tested_result) as readings:
+            self.key(pg.K_LEFT)
+        self.assertEqual([call.args[2] for call in readings.call_args_list], ["Tested L1", "Goal"])
+        self.assertEqual([call.args[5] for call in readings.call_args_list],
+                         [model.checked.actual[model.initial], model.checked.target[model.initial]])
+        self.assertEqual((model.output, model.preview.inputs), ("L0", "11"))
+        self.key(pg.K_RETURN)
         with patch.object(row_hint, "draw_match", wraps=row_hint.draw_match) as marks:
             self.frame()
         self.assertEqual([call.args[3] for call in marks.call_args_list], [True, False])

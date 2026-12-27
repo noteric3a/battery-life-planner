@@ -514,7 +514,12 @@ class HintVisit:
             shift = -shift
 
         def draw(line, x, page):
-            if self.supplies and page == 0:
+            evidence = getattr(self.illustration, "draw_tested_row", None)
+            if page == 0 and evidence:
+                since = None if c.reduced_motion or self.page != 0 else self.age - (
+                    self.turned if self.previous is not None else ENTER)
+                evidence(c, box.move(x - box.left, 0), since)
+            elif self.supplies and page == 0:
                 since = self.age - (self.turned if self.previous is not None else ENTER)
                 supply_note.draw(c, self.supplies, box.move(x - box.left, 0), since if self.page == 0 else -1)
             elif font(size).size(line)[0] <= box.width:
