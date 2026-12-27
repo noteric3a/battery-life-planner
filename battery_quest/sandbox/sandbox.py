@@ -18,7 +18,7 @@ from battery_quest.island.island_flow import trace
 from battery_quest.island.island_parts import icon, pixel_part
 from battery_quest.island.island_scenery import PIER, seascape
 from battery_quest.island.trace_key import draw_legend, draw_replay_key
-from battery_quest.sandbox import sandbox_guide, sandbox_save
+from battery_quest.sandbox import sandbox_guide, sandbox_save, supply_guide
 from battery_quest.sandbox.sandbox_builds import PER_PAGE, draw_builds, preview, recent_key
 from battery_quest.sandbox.sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
 from battery_quest.sandbox.sandbox_library import (
@@ -1090,6 +1090,8 @@ class Sandbox(BoardEditor):
                     INK if mode == "examples" else WHITE,
                 )
         preview = board.placement_preview(self, self.preview_part())
+        hover_target = board.target_at(self, self.pointer)
+        lead = supply_guide.read(self, hover_target[0])
         c.box((18, 75, 905, 73), SEA, EDGE)
         if flowing:
             shark(c, 78, 140, 77, self.now)
@@ -1111,8 +1113,7 @@ class Sandbox(BoardEditor):
             shark(c, 78, 140, 77, self.now)
             wrap(c, self.save_error, (142, 88, 762, 52), 17, RED, 4)
         else:
-            sandbox_guide.draw(c, sandbox_guide.instruction(self, preview))
-        hover_target = board.target_at(self, self.pointer)
+            sandbox_guide.draw(c, lead or sandbox_guide.instruction(self, preview))
         choice = self.part_choice(self.pointer) if playing else None
         placement = board.draw_board(self, (), hover_target, inventory_hover=False, preview=preview,
                                      library_target=choice.target if choice else None)
@@ -1198,7 +1199,7 @@ class Sandbox(BoardEditor):
                 SUN if self.wire_marker else RED if self.circuit.short or self.circuit.bare_leds else WHITE,
                 width=578,
             )
-        draw_library(self, probe_issue)
+        draw_library(self, probe_issue, lead)
         self.inspect_gate()
         if not flowing:
             self.view.draw(c.screen)
