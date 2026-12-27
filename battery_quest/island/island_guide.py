@@ -1514,9 +1514,6 @@ def nano_reference(game, module, values, top, program):
 def pin_diagram(game, top):
     """Try one part in isolation without changing the lesson, board or target table."""
     c, module = game.c, game.sheet_module
-    if module.label == "D flip-flop":
-        memory_sheet.draw(game, top)
-        return
     pins = trainer_pins(module)
     buttons = module.is_button
     inputs = [p.board for p in pins if p.kind == ("Output" if buttons else "Input")]
@@ -1702,7 +1699,7 @@ def draw_datasheet(game):
     if tick_replay.available(game):
         c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
     if game.sheet_module.label == "D flip-flop":
-        clock_control(c, clock_lab.OPEN, "Clock lab", game.compare_memory, "C", MINT, 24)
+        clock_control(c, clock_lab.OPEN, "Clock lab", game.compare_memory, "C", MINT, 26)
     elif game.sheet_module.is_controller:
         c.button(nano_lab.OPEN, "Nano pin map  [N]", game.explore_nano, MINT, INK)
     elif gate_lab.available(game):
@@ -1729,6 +1726,9 @@ def draw_datasheet(game):
         if j:
             module = level.modules[j - 1]
             rect = pg.Rect(98, y, 614, height)
+            if module.label == "D flip-flop":
+                d, q = module.pins
+                row = (f"D flip-flop    {q}", f"{d}   Pin 1", f"{q}   Pin 2", row[3])
             # Only Copy should restart the selected chip's trace.
             if module is not game.sheet_module or module.label != "D flip-flop":
                 c.targets.append((rect, partial(game.select_pin_demo, module)))
@@ -1746,6 +1746,10 @@ def draw_datasheet(game):
     top = end + 65
     mounted = has_board_view(game, game.sheet_module)
     long_table = mounted and len(level.table) > 4
+    if game.sheet_module.label == "D flip-flop":
+        bottom = target_table(game, explore, wide=True)
+        memory_sheet.draw(game, top, bottom + 10)
+        return
     if game.sheet_module.led or game.sheet_module.ohms:
         bottom = target_table(game, explore, wide=True)
         draw = led_practice if game.sheet_module.led else resistor_practice
@@ -1755,7 +1759,7 @@ def draw_datasheet(game):
         c.text("2    Arduino Nano Classic", 98, end + 23, 15, RUBY, True)
     elif game.sheet_module.op:
         c.text("2    Practice gate", 98, end + 23, 15, RUBY, True)
-    elif long_table or game.sheet_module.label == "D flip-flop":
+    elif long_table:
         c.text("2    Practice", 98, end + 23, 15, RUBY, True)
     else:
         c.text("2    Pin configuration", 98, end + 23, 15, RUBY, True)
@@ -1777,17 +1781,12 @@ def draw_datasheet(game):
     draw_board_view(game)
     c.box((98, 704, 1084, 2), RUBY)
     footer = "Pin numbers refer to the trainer. Board shows the label printed by each contact."
-    size = 15
-    if game.sheet_module.label == "D flip-flop":
-        d, q = game.sheet_module.pins
-        footer = f"Pin 1    D = {d}    Input       Pin 2    Q = {q}    Saved       Practice only"
-        size = 20
-    elif keys := sheet_keys(game.sheet_module):
+    if keys := sheet_keys(game.sheet_module):
         controls = "     ".join(f"[{key}] {pin}" for key, (pin, _) in keys.items())
         if mounted and game.sheet_module.op and not live_nano and practice_setup(game, game.sheet_module):
             controls += "     [B] Copy board"
         footer = f"Practice keys    {controls}      Your circuit stays unchanged."
-    c.text(footer, 98, 735 - size, size, PRINT, width=743)
+    c.text(footer, 98, 720, 15, PRINT, width=743)
     c.box((849, 721, 21, 16), "#ffebc0")
     source = "example" if game.sheet_return == "lesson" else "board"
     c.text(f"Highlighted row follows the {source}", 882, 719, 15, PRINT)

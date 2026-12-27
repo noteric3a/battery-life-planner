@@ -208,8 +208,8 @@ def memory_forecast(game):
     return game.row_for({**game.bits, **pending}), ""
 
 
-def draw_memory_result(game, module):
-    """Keep a real Tick preview beside the practice chip, even for a 16-row table."""
+def draw_memory_result(game, module, top):
+    """Read both real registers from one clock edge, independent of practice."""
     c, circuit = game.c, game.circuit
     d, q = module.pins
     row = None if circuit.short else game.live
@@ -217,63 +217,63 @@ def draw_memory_result(game, module):
     data = row.levels.get(d) if row else None
     driver = circuit.signal_source(circuit.nodes[d]) if row else None
     feed = f"{driver} to {d}" if driver else d
-    large = len(game.level.table) <= 4
-    top = 451 if large else 574
     page = game.pins[d][1] + 1
-    c.box((742, top, 440, 690 - top), DEEP, EDGE)
-    c.box((744, top + 2, 436, 31), SEA)
-    center(c, f"Board B{page}", (804, top + 17), 15, WHITE, True)
-    center(c, f"{feed} = {data if data is not None else '?'}", (951, top + 17), 16, WHITE)
-    goal = row.target[game.level.outputs.index(d)] if row else None
-    wrong = data is not None and str(data) != goal
-    status = f"{d} needs {goal}" if wrong else f"{q} holds {game.bits[q]}"
-    center(c, status, (1100, top + 17), 16, GOLD if wrong else FOAM)
+    c.box((742, top, 440, 744 - top), DEEP, EDGE)
+    c.box((744, top + 2, 436, 43), MINT)
+    center(c, f"Your board B{page}", (867, top + 23), 17, INK, True)
+    center(c, f"{feed} = {data if data is not None else '?'}", (1082, top + 23), 23, INK)
 
     lamps = ordered_lamps(game.level)
-    registers = [p for p in game.bits if p.startswith("Q")]
-    y = top + (106 if large else 75)
+    registers = [p for p in game.level.inputs.split() if p.startswith("Q")]
+    lamp_top, lamp_bottom = top + 120, 645
+    y = (lamp_top + lamp_bottom) // 2
+    scale = 4 if len(lamps) == 1 and lamp_bottom - lamp_top >= 72 else 3
     if not paused:
-        pg.draw.polygon(c.screen, GOLD, ((957, y - 8), (969, y), (957, y + 8)))
+        pg.draw.polygon(c.screen, GOLD, ((955, y - 12), (971, y), (955, y + 12)))
     for i, (reading, bits) in enumerate(((row, game.bits), (future, game.next_memory))):
         x = 853 + i * 218
         if i and paused:
-            center(c, "Tick paused", (x, top + (77 if large else 58)), 15, GOLD, True)
-            center(c, paused, (x, top + (110 if large else 87)), 15, WHITE)
+            center(c, "Tick paused", (x, top + 81), 23, GOLD)
+            if circuit.short:
+                center(c, paused, (x, top + 120), 21, WHITE)
+            else:
+                center(c, "No signal at", (x, top + 119), 22, WHITE)
+                center(c, game.missing_data, (x, top + 151), 23, WHITE)
             continue
-        stored = "".join(str(bits[p]) for p in registers)
-        name = "Q" if len(registers) == 2 else "Q0"
-        label, ink = ("After Tick", FOAM) if i else ("Now", MINT)
-        center(c, f"{label}    {name} = {stored}", (x, top + (57 if large else 48)), 15, ink, True)
+        center(c, "After Tick" if i else "Now", (x, top + 68), 23, FOAM if i else MINT)
+        for j, name in enumerate(registers):
+            cx = x + (2 * j - len(registers) + 1) * 51
+            center(c, f"{name}={bits[name]}", (cx, top + 103), 24, GOLD if name == q else WHITE)
         for j, lamp in enumerate(lamps):
             pin = lamp.pins[0]
             value = reading.actual[game.level.outputs.index(pin)] if reading else "?"
-            cx = x + (2 * j - len(lamps) + 1) * 52
+            cx = x + (2 * j - len(lamps) + 1) * 51
             if value in "01":
-                art = pixel_part(lamp, (value == "1",), 3 if large else 2)
+                art = pixel_part(lamp, (value == "1",), scale)
                 c.screen.blit(art, art.get_rect(center=(cx, y)))
             else:
-                center(c, value, (cx, y), 20, GOLD, True)
-            center(c, f"{pin} = {value}", (cx, top + (151 if large else 102)), 16, GOLD if value == "1" else WHITE)
-    if not large:
-        return
+                center(c, value, (cx, y), 23, GOLD, True)
+            center(c, f"{pin}={value}", (cx, 658), 22, GOLD if value == "1" else WHITE)
+
     if circuit.short:
-        note = "Choose Check circuit to find the conflict. The stored bits stay put."
+        note = "Use Check circuit to find the conflict. The stored bits stay put."
     elif paused:
-        note = "Every D input needs a signal. A ? on the board means the value is unknown."
+        note = "Every D pin needs a signal before the board can save."
         if idle := circuit.idle_button(d):
             note = f"{idle[0]} has no power. " + game.power_note(idle[1], "+")
     elif circuit.bare_leds:
         note = "Check the lamp resistor before testing the output."
     elif not row.passed:
         pin, bit, target = row.first_difference(game.level.outputs)
-        note = f"Your board shows {pin} = {bit}. The highlighted row asks for {pin} = {target}."
+        note = f"Your board shows {pin} = {bit}. The highlighted row asks for {target}."
     elif (after := future.levels.get(d)) is not None and after != data:
-        note = f"After Tick, feedback changes {d} to {after}. The practice chip keeps its input fixed."
+        note = f"After a board Tick, {d} changes to {after}. Practice keeps its input."
     elif len(registers) == 2:
-        note = "Read Q1 first, then Q0. One Tick on the board stores both D inputs together."
+        note = f"On the board, {q} copies {d}. Both chips save on the same Tick."
     else:
-        note = f"The board keeps {q} at {game.bits[q]} until you press Tick there."
-    wrap(c, note, (756, 628, 412, 53), 16, WHITE, 3)
+        note = f"On your board, {q} stays at {game.bits[q]} while you practice."
+    c.box((744, 680, 436, 62), SEA)
+    wrap(c, note, (755, 685, 414, 56), 21, WHITE, 2)
 
 
 def draw_mounted_gate(game, module, values, supply, x, y):
@@ -365,9 +365,6 @@ def draw_board_view(game):
         return
     if module.is_controller:
         draw_nano_result(game, module)
-        return
-    if module.label == "D flip-flop":
-        draw_memory_result(game, module)
         return
     page = game.pins[module.pins[0]][1] + 1
     if len(game.level.table) > 4:

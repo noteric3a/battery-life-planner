@@ -440,7 +440,9 @@ Pip offers three clues with **H**. **Space** reveals the full line. **R** restar
 
 **Try a clock edge.** Choose a D flip-flop in **Mini datasheet**. **D** is the incoming bit. **Q** is the bit the chip remembers. Click D or press **1**, press **Tick [T]**, then flip D again. Which number stayed put? Read the last four moves from left to right. Each up arrow shows when Q copied D. Hover over an earlier column to see both numbers at that moment.
 
-**Compare with the real lamps.** Practice leaves your board alone. **Copy [B]** starts a fresh trace with the board’s D and Q when they differ from practice. **Sample D** means the chip has no input to copy from the board. Check **Now** and **After Tick** for the real lamps. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.
+**Compare the same chip.** On the left, follow the arrow from D1 to Q1. **Tick [T]** only changes the practice chip. On the right, find Q1 in gold under **Your board**. Compare **Now** with **After Tick** to predict the next real lights. In a lesson, the right side shows **Next practice Tick** instead.
+
+**Try the board’s values.** **Copy [B]** starts a fresh trace when the board’s D or Q differs from practice. **Sample D** means the chip has no input to copy. In **Duet**, the board stores both bits together. A missing D signal pauses both. In **Backbeat**, the board feeds the opposite bit back to D after each Tick, while the practice input stays where you set it.
 
 **Compare practice with your board.** In **Night watch**, hold A on and open **Mini datasheet**. The green NOT on the right sends 0 V. Press **E** to disable the practice gate on the left. Its output changes to **?** while the mounted gate stays green. Choose **Copy to practice** to restore its inputs. You can compare mounted buttons and logic gates this way on every board. A missing input stays marked **?** on the board.
 

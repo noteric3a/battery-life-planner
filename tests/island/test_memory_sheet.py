@@ -3,7 +3,8 @@
 import unittest
 from unittest.mock import patch
 
-from battery_quest.island import island_guide, memory_sheet
+from battery_quest.common.wiring import strip
+from battery_quest.island import island_guide, island_sheet, memory_rows, memory_sheet
 from tests.island import test_clock_prediction as prediction
 
 pg = prediction.pg
@@ -37,6 +38,98 @@ class MemorySheetPlay(unittest.TestCase):
         g = self.g
         return (g.snapshot(), g.bits.copy(), tuple(g.past), tuple(g.future), g.hints, g.stage,
                 g.drafts.path.read_bytes())
+
+    def test_two_banks_of_eight_keep_the_selected_chip_and_every_target(self):
+        self.enter(43, steady=True)
+        g = self.g
+        before = self.board()
+        self.key(pg.K_DOWN)
+        self.frame()
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.frame()
+        self.assertEqual(g.sheet_module.pins, ("D1", "Q1"))
+        steps = list(g.pin_steps)
+        for i in range(16):
+            rect = pg.Rect(742 + 226 * (i // 8), 211 + 28 * (i % 8), 214, 28)
+            self.assertIn(rect, [area for area, _ in g.c.targets])
+            self.click(rect.center)
+            self.frame()
+            self.assertEqual((g.mode, g.memory_rows.row), ("memory_rows", i))
+            self.key(pg.K_t)
+            self.frame()
+            self.click(memory_rows.BACK.center)
+            self.frame()
+            self.assertEqual((g.mode, g.sheet_module.pins), ("sheet", ("D1", "Q1")))
+            self.assertEqual(list(g.pin_steps), steps)
+        self.assertEqual(self.board(), before)
+
+    def test_real_forecast_highlights_the_selected_bit_and_ignores_a_practice_tick(self):
+        self.enter(43)
+        g = self.g
+        self.key(pg.K_DOWN)
+        self.frame()
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.assertEqual(g.pin_stored, 1)
+        with (patch.object(island_sheet, "center", wraps=island_sheet.center) as board,
+              patch.object(memory_sheet, "center", wraps=memory_sheet.center) as practice):
+            self.frame()
+        labels = [c.args[1] for c in board.call_args_list]
+        self.assertIn("Your board B1", labels)
+        self.assertIn("After Tick", labels)
+        selected = [c.args[1] for c in board.call_args_list
+                    if c.args[1].startswith("Q") and c.args[4] == island_sheet.GOLD]
+        self.assertEqual(selected, ["Q1=0", "Q1=0"])
+        self.assertEqual(labels.count("Q0=0"), 2)
+        self.assertIn("Tick copied 1. Q1 went from 0 to 1.", [c.args[1] for c in practice.call_args_list])
+
+    def test_both_missing_inputs_pause_the_real_forecast_and_keep_practice_available(self):
+        self.enter(43)
+        g = self.g
+        self.key(pg.K_ESCAPE)
+        self.frame()
+        for pin in ("D1", "D0"):
+            g.remove(next(w for w in g.wires if strip(g.pins[pin]) in map(strip, w)))
+        before = self.board()
+        g.datasheet(next(m for m in g.level.modules if m.pins[0] == "D1"))
+        self.frame()
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        with patch.object(island_sheet, "center", wraps=island_sheet.center) as paint:
+            self.frame()
+        labels = [c.args[1] for c in paint.call_args_list]
+        self.assertIn("Tick paused", labels)
+        self.assertIn("D1 and D0", labels)
+        self.assertNotIn("After Tick", labels)
+        self.assertEqual((g.pin_stored, g.next_memory), (1, None))
+        self.assertEqual(self.board(), before)
+
+    def test_lesson_predicts_the_next_sample_even_when_data_changes_after_a_tick(self):
+        g = self.g
+        g.begin(40)
+        self.player.route.p.place_wires(40, alternate=True)
+        g.teach()
+        self.frame()
+        self.key(pg.K_d)
+        self.frame()
+        chip = next(m for m in g.level.modules if m.label == "D flip-flop")
+        g.select_pin_demo(chip)
+        self.frame()
+        before = self.board(), g.example.bits.copy()
+        for _ in range(2):
+            self.key(pg.K_t)
+            self.key(pg.K_1)
+            with (patch.object(memory_sheet, "center", wraps=memory_sheet.center) as paint,
+                  patch.object(memory_sheet, "draw_memory_result") as mounted):
+                self.frame()
+            mounted.assert_not_called()
+            labels = [c.args[1] for c in paint.call_args_list]
+            self.assertIn("Next practice Tick", labels)
+            self.assertNotEqual(g.pin_setting, g.pin_stored)
+            self.assertEqual([s for s in labels if str(s).startswith("Q0=")],
+                             [f"Q0={g.pin_stored}", f"Q0={g.pin_setting}"])
+        self.assertEqual((self.board(), g.example.bits), before)
 
     def test_fast_changes_hold_the_sample_and_hover_reads_history(self):
         self.enter()

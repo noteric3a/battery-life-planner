@@ -19,7 +19,7 @@ from battery_quest.island.island_pulse import clock_wave
 
 KINDS = ("D", "T", "JK")
 TARGET = (1, 1, 0, 1)
-OPEN = pg.Rect(805, 43, 195, 39)
+OPEN = pg.Rect(772, 34, 228, 45)
 FPGA = pg.Rect(780, 41, 210, 58)
 BACK = pg.Rect(1009, 41, 213, 58)
 TICK = pg.Rect(135, 411, 214, 52)

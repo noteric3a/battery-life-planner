@@ -2770,6 +2770,7 @@ class Run:
                     self.frame_board(False)
                     self.wait(2.1)
                 # Clock a copy of D0 while both real lights still show 01.
+                self.video.mark("Duet • One practice chip, two real lights")
                 self.click((844, 36), 2.3)
                 assert g.mode == "sheet" and (g.pin_setting, g.pin_stored) == (0, 1)
                 self.click((501, 465), 2.25)
@@ -2781,6 +2782,15 @@ class Run:
                 assert (g.pin_setting, g.pin_stored) == (1, 0) and g.live.actual == "0110"
                 self.click((368, 465), 1.7)
                 assert list(g.pin_steps) == [("Start", 0, 1)]
+                # Try the other chip. On the actual board both bits would change together.
+                self.click((229, 292), 2.4)
+                assert g.sheet_module.pins == ("D1", "Q1") and (g.pin_setting, g.pin_stored) == (1, 0)
+                self.hover((801, 581), 1.35)
+                self.hover((1020, 581), 1.35)
+                self.click((501, 465), 2.55)
+                assert g.pin_stored == 1 and (g.memory_value(g.bits), g.memory_value(g.next_memory)) == (1, 2)
+                self.click((229, 260), 1.6)
+                assert g.sheet_module.pins == ("D0", "Q0") and (g.pin_setting, g.pin_stored) == (0, 1)
                 PracticeTour(self, FPS).clock_lab()
                 self.video.mark(f"{stop_name(i)} • Return to {g.level.title}")
                 self.click((1100, 63), .65)
