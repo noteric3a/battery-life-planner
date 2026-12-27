@@ -6,11 +6,11 @@ from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole
 from battery_quest.island import island_board as board
 from battery_quest.island.guide_reaction import Reaction
-from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_levels import Lesson
 from battery_quest.island.island_meter import Probe, difference, lead_voltages, open_tip_note
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 from battery_quest.island.strip_guide import StripGuide
 
 GROUND, TEST = hole(0, 0, TOP_MINUS), hole(0, 3, 3)
@@ -119,11 +119,11 @@ class ProbeGuide(StripGuide):
         moving = tip != socket(ENDS[self.choice])
         self.diagram(c, tip, moving)
         self.meter(c, moving)
-        for i, (rect, label) in enumerate(zip(CONTROLS, ("+5 V rail", "0 V rail", "Free strip"), strict=True)):
+        labels = (("+5 V rail", "rail-5"), ("0 V rail", "rail-0"), ("Free strip", "free-strip"))
+        for i, (label, picture) in enumerate(labels):
             active = i == self.choice
-            hot = rect.collidepoint(c.pointer) or CONTACTS[i].collidepoint(c.pointer)
-            c.game_button(rect, f"[{i + 1}]   {label}", None, GOLD if active else TILE,
-                          INK if active else WHITE, hot=hot, primary=True)
+            draw_choice(c, CONTROLS[i], i + 1, label, GOLD if active else TILE,
+                        contact=CONTACTS[i], picture=picture)
         return True
 
     @staticmethod

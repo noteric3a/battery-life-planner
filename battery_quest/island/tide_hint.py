@@ -10,7 +10,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_gauges import instrument
 from battery_quest.island.island_parts import resistor
 from battery_quest.island.island_pulse import pulse, resistor_body
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 TAPS = tuple(pg.Rect(202, 182 + i * 133, 192, 58) for i in range(3))
@@ -86,10 +86,9 @@ class TapPractice:
             selected = i == self.tap
             # HintVisit dispatches taps itself, separately from the speech controls.
             label = ("Top", "Middle", "Bottom")[i]
-            c.game_button(rect, f"[{i + 1}]  {label}", None,
-                          GOLD if selected else TILE, INK if selected else WHITE)
+            draw_choice(c, rect, i + 1, label, GOLD if selected else TILE, contact=CONTACTS[i])
             value = f"{READINGS[i]:.1f} V" if i in self.visited else "?"
-            center(c, value, (rect.centerx, rect.bottom + 20), 20, MINT if selected else FOAM)
+            center(c, value, (rect.centerx, rect.bottom + 20), 26, MINT if selected else FOAM)
         y = TAPS[self.tap].centery
         pg.draw.polygon(c.screen, GOLD, ((407, y - 10), (407, y + 10), (421, y)))
         self.divider(c)
@@ -104,14 +103,14 @@ class TapPractice:
         for y in ((top + mid) // 2, (mid + low) // 2):
             image = resistor_sprite()
             c.screen.blit(image, image.get_rect(center=(x, y)))
-            center(c, "1 kΩ", (487, y), 20, WHITE)
+            center(c, "1 kΩ", (487, y), 26, WHITE)
             path.extend(resistor_body(x, y, 37, vertical=True))
         path.append((x, low))
         if not c.reduced_motion:
             pulse(c.screen, path, (c.animation_time % 2.6) / 2.6, radius=6,
                   resistors=((1, 2), (3, 4)))
         for i, rect in enumerate(TAPS):
-            center(c, ("5 V", "", "0 V")[i], (487, rect.centery), 22, SUN if not i else FOAM)
+            center(c, ("5 V", "", "0 V")[i], (487, rect.centery), 26, SUN if not i else FOAM)
             pos = (x, rect.centery)
             pg.draw.circle(c.screen, GOLD if self.tap == i else WHITE, pos, 11)
             pg.draw.circle(c.screen, DEEP, pos, 6)
@@ -132,8 +131,8 @@ class TapPractice:
             pg.draw.lines(c.screen, DEEP, False, path, 10)
             pg.draw.lines(c.screen, ink, False, path, 5)
         c.box((585, y - 18, 44, 36), INK_RED, WHITE)
-        center(c, "M", (607, y + 1), 18, INK, True)
-        center(c, "0 V", (663, low + 46), 18, FOAM)
+        center(c, "M", (607, y + 1), 23, INK, True)
+        center(c, "0 V", (663, low + 46), 25, FOAM)
         instrument(c, (769, 283, 288, 122), "M to ground", self.volts, f"{self.volts:.2f} V", leads_left=True)
         center(c, "Voltage", (916, 241), 20, WHITE, True)
-        center(c, "Black stays at 0 V", (916, 447), 20, FOAM)
+        center(c, "Black stays at 0 V", (916, 447), 26, FOAM)

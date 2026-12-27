@@ -2,13 +2,13 @@
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.common.console import GOLD, MINT, RED, TILE, WHITE
 from battery_quest.common.wiring import strip
 from battery_quest.island.gate_display import TRACE, moving_bit
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import CHIP_COLORS, ENABLED, symbol
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 OPTIONS = tuple(pg.Rect(148, 188 + 106 * i, 249, 64) for i in range(3))
@@ -115,24 +115,24 @@ class EnablePractice:
         c.text("Practice only  /  Your board stays put", 739, 114, 20, WHITE)
         c.box((141, 155, 999, 3), EDGE)
         c.box((413, 173, 720, 356), "#0e3b45", EDGE)
-        for i, (button, title) in enumerate(zip(OPTIONS, ("EN Low  ·  0 V", "EN High  ·  5 V", "Flip IN"), strict=True)):
-            chosen = i == self.en
-            c.game_button(button, f"[{i + 1}]   {title}", None, GOLD if chosen else TILE, INK if chosen else WHITE)
         self._wires(c, elapsed)
         self._gate(c, elapsed)
+        for i, title in enumerate(("EN Low · 0 V", "EN High · 5 V", "Flip IN")):
+            draw_choice(c, OPTIONS[i], i + 1, title, GOLD if i == self.en else TILE,
+                        contact=SOURCES[i], picture="swap" if i == 2 else None)
         return True
 
     def _wires(self, c, elapsed):
         for i, source in enumerate(SOURCES[:2]):
             c.box(source, DEEP, MINT if i == self.en else EDGE)
             c.box(source.inflate(-8, -8), "#1e6693" if not i else "#a8444b")
-            center(c, f"{5 * i} V", source.center, 18, WHITE, True)
+            center(c, f"{5 * i} V", source.center, 22, WHITE, True)
             pg.draw.circle(c.screen, TRACE[i] if i == self.en else EDGE, source.midright, 6)
         data = self.gate.pins[0]
         port = SOURCES[2]
         c.box(port, DEEP, TRACE[self.data])
-        center(c, f"{data} (IN)", (port.centerx, 306), 17, WHITE)
-        center(c, self.data, (port.centerx, 326), 18, TRACE[self.data], True)
+        center(c, f"{data} (IN)", (port.centerx, 304), 21, WHITE)
+        center(c, self.data, (port.centerx, 329), 20, TRACE[self.data], True)
         data_path = (port.midright, (756, DATA_Y))
         _lead(c, data_path, TRACE[self.data])
 
@@ -155,7 +155,7 @@ class EnablePractice:
             moving_bit(c.screen, data_path, self.data, elapsed / .34, size=5)
         c.box((595, 348, 126, 34), DEEP, TRACE[self.en])
         mark = "?" if self.en is None else self.en
-        center(c, f"{self.gate.enable} (EN)  {mark}", (658, 365), 17, WHITE)
+        center(c, f"{self.gate.enable} (EN)  {mark}", (658, 365), 20, WHITE)
 
     def _gate(self, c, elapsed):
         enabled = self.en == 0
@@ -163,11 +163,11 @@ class EnablePractice:
         c.box((735, 233, 185, 179), DEEP, color)
         c.box((740, 238, 175, 169), "#081e2d", EDGE)
         c.box((745, 244, 165, 27), SEA)
-        center(c, "NOT", (827, 258), 17, CHIP_COLORS["NOT"], True)
+        center(c, "NOT", (827, 258), 21, CHIP_COLORS["NOT"], True)
         power = self.gate.power
         _lead(c, ((826, 225), (826, 244)), POWER_INK)
         c.box((726, 187, 202, 38), DEEP, POWER_INK)
-        center(c, f"Power  {power}   5 V", (827, 205), 19, WHITE)
+        center(c, f"Power  {power}   5 V", (827, 205), 22, WHITE)
         art = pg.transform.scale_by(symbol("NOT"), 8)
         if not enabled:
             art.set_alpha(115)
@@ -179,7 +179,7 @@ class EnablePractice:
             _lead(c, ((735, ENABLE_Y), (768, ENABLE_Y)), TRACE[self.en])
         pg.draw.circle(c.screen, color, (786, ENABLE_Y), 7)
         state = {None: "Waiting", 0: "Enabled", 1: "Disabled"}[self.en]
-        center(c, state, (852, ENABLE_Y), 19, WHITE)
+        center(c, state, (852, ENABLE_Y), 23, WHITE)
         out = self.output
         if out is None:
             _dashes(c, 884, 928, DATA_Y)
@@ -190,11 +190,11 @@ class EnablePractice:
             if elapsed is not None and .4 <= elapsed < .78:
                 moving_bit(c.screen, path, out, (elapsed - .4) / .38, size=6)
         c.box((965, 253, 149, 111), DEEP, TRACE[out])
-        center(c, f"Output  {self.gate.pins[-1]}", (1039, 273), 19, WHITE)
+        center(c, f"Output  {self.gate.pins[-1]}", (1039, 273), 24, WHITE)
         center(c, "?" if out is None else out, (1039, 306), 26, TRACE[out], True)
-        status = "Unknown" if self.en is None else "Disconnected"
+        status = "Unknown" if self.en is None else "No signal"
         center(c, status if out is None else f"{5 * out} V  ·  {'High' if out else 'Low'}",
-               (1039, 345), 17, WHITE)
+               (1039, 345), 23, WHITE)
         note = {None: "EN is open. Give it a 0 or 1 to see what OUT does.",
                 0: "EN is low. The powered gate sends the opposite of IN.",
                 1: "EN is high. The powered gate stops driving OUT."}[self.en]

@@ -2,15 +2,16 @@
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.console import GOLD, MINT, TILE, WHITE
 from battery_quest.island.gate_display import GAP, TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave, paused_wave
+from battery_quest.island.practice_choice import draw_choice
 
 
 LANES = (208, 295)
-BUTTONS = tuple(pg.Rect(132 + i * 116, y - 27, 106, 54) for y in LANES for i in range(3))
+BUTTONS = tuple(pg.Rect(x, y - 27, w, 54) for y in LANES for x, w in ((132, 136), (280, 89), (381, 89)))
 
 
 def prompts(marked):
@@ -43,10 +44,10 @@ def draw(c, cells, tick, age):
     c.text("One clock, two bits", 138, 103, 21, SUN, True)
     c.text("Practice copy   •   Your board stays put", 730, 102, 21, WHITE)
     for x, label in ((301, "Try a value"), (557, "Input"), (827, "Saved")):
-        center(c, label, (x, 152), 20, FOAM)
+        center(c, label, (x, 152), 25, FOAM)
     for row, cell in enumerate(cells):
         lane(c, row, cell, age)
-    c.game_button(tick, "Tick [T]", None, MINT, INK, primary=True)
+    draw_choice(c, tick, "T", "Tick", MINT, picture="clock-edge")
     action = cells[0].history[-1].action
     waiting = any(cell.data is None for cell in cells)
     wave = (tick.left + 21, 287, tick.width - 42, 24)
@@ -59,7 +60,7 @@ def draw(c, cells, tick, age):
     else:
         c.box((wave[0], 310, wave[2], 3), EDGE)
         caption = "Ready"
-    center(c, caption, (tick.centerx, 168), 20, GAP if waiting else MINT)
+    center(c, caption, (tick.centerx, 168), 25, GAP if waiting else MINT)
     history(c, cells, age)
 
 
@@ -69,7 +70,7 @@ def lane(c, row, cell, age):
         index = row * 3 + i
         picked = cell.data == (None, 0, 1)[i]
         fill = (GAP if i == 0 else GOLD) if picked else TILE
-        c.game_button(BUTTONS[index], f"[{index + 1}] {label}", None, fill, INK if picked else WHITE, primary=True)
+        draw_choice(c, BUTTONS[index], index + 1, label, fill)
     action = cell.history[-1].action
     copying = action == "Tick"
     phase = capture_phase(age) if copying else None
@@ -91,14 +92,14 @@ def history(c, cells, age):
     """One column per move, with the same rising edge for both stored bits."""
     c.box((132, 355, 1017, 183), DEEP, EDGE)
     for y, label in ((377, "Moves"), (416, "D1   D0"), (462, "Tick"), (507, "Q1   Q0")):
-        center(c, label, (208, y), 20, SUN if y == 377 else WHITE)
+        center(c, label, (208, y), 24, SUN if y == 377 else WHITE)
     count = len(cells[0].history)
     if count <= 3:
         c.box((750, 373, 370, 148), SEA, EDGE)
         paused_wave(c.screen, (773, 401, 92, 22))
         clock_wave(c.screen, (773, 466, 92, 22))
-        c.text("Wait for both", 890, 400, 21, FOAM)
-        c.text("Copy together", 890, 464, 21, MINT)
+        c.text("Wait for both", 890, 396, 26, FOAM)
+        c.text("Copy together", 890, 460, 26, MINT)
     for i, pair in enumerate(zip(cells[0].history, cells[1].history, strict=True)):
         x = 290 + i * 142
         last = i == count - 1
@@ -107,7 +108,7 @@ def history(c, cells, age):
         else:
             c.box((x, 360, 2, 173), EDGE)
         action = pair[0].action
-        center(c, action, (x + 71, 378), 19, MINT if last else FOAM)
+        center(c, action, (x + 71, 377), 24, MINT if last else FOAM)
         if action in ("Tick", "Paused"):
             draw_wave = clock_wave if action == "Tick" else paused_wave
             draw_wave(c.screen, (x, 452, 142, 20), age if last else None)
@@ -118,4 +119,4 @@ def history(c, cells, age):
                 col = x + 46 + 50 * j
                 ink = GAP if bit is None else TRACE[bit]
                 c.box((col - 18, y - 16, 36, 32), DEEP, ink)
-                center(c, "?" if bit is None else bit, (col, y), 18, ink, True)
+                center(c, "?" if bit is None else bit, (col, y), 22, ink, True)

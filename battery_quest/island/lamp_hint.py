@@ -11,13 +11,13 @@ from battery_quest.island.island_levels import resistor
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_polarity import polarity_key
 from battery_quest.island.island_pulse import YELLOW, pulse, resistor_body
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 CHOICES = tuple(pg.Rect(346 + 303 * i, 475, 282, 53) for i in range(2))
 EXAMPLES = tuple(pg.Rect(136, 151 + 155 * i, 1008, 142) for i in range(2))
 SERIES_PATHS = tuple(pg.Rect(136, 147 + 132 * i, 1008, 123) for i in range(3))
-SERIES_BUTTONS = tuple(pg.Rect(155, row.y + 19, 226, 49) for row in SERIES_PATHS)
+SERIES_BUTTONS = tuple(pg.Rect(146, row.y + 19, 264, 49) for row in SERIES_PATHS)
 CORAL = "#ff9183"
 
 
@@ -113,8 +113,7 @@ class LampTrace:
             pg.draw.rect(c.screen, edge, rect, 3 if active else 2)
             center(c, str(i + 1), (179, rect.centery), 23, GOLD if active else FOAM, True)
             self.polarity_path(c, rect.centery, bool(i), elapsed if active else None)
-            c.game_button(CHOICES[i], f"[{i + 1}] {labels[i]}", None,
-                          GOLD if active else TILE, INK if active else WHITE, primary=True)
+            draw_choice(c, CHOICES[i], i + 1, labels[i], GOLD if active else TILE, contact=rect)
         return True
 
     def series_row(self, c, index, row, elapsed):
@@ -124,11 +123,10 @@ class LampTrace:
         edge = GOLD if active else WHITE if row.collidepoint(c.pointer) else EDGE
         pg.draw.rect(c.screen, edge, row, 3 if active else 2)
         label = ("Bypass", "Resistor first", "Lamp first")[index]
-        c.game_button(SERIES_BUTTONS[index], f"[{index + 1}] {label}", None,
-                      GOLD if active else TILE, INK if active else WHITE)
+        draw_choice(c, SERIES_BUTTONS[index], index + 1, label, GOLD if active else TILE, contact=row)
         protected = index != 0
         note = "Power off for safety" if not protected else "Lights up   •   One path"
-        center(c, note, (268, row.y + 94), 20, MINT if protected else CORAL)
+        center(c, note, (SERIES_BUTTONS[index].centerx, row.y + 94), 20, MINT if protected else CORAL)
 
         left, right, y = 440, 1090, row.centery + 4
         rx, lx = (866, 619) if index == 2 else (643, 863)
@@ -138,7 +136,7 @@ class LampTrace:
             self.shortcut(c, left, right, rx, y)
         sprite = pixel_part(resistor, (), 3)
         c.screen.blit(sprite, sprite.get_rect(center=(rx, y)))
-        center(c, "Resistor", (rx, y + 36), 20, WHITE)
+        center(c, "Resistor", (rx, y + 36), 25, WHITE)
         if protected:
             if elapsed is None:
                 for a, b in ((left + 28, left + 58), (right - 70, right - 32)):
@@ -153,7 +151,7 @@ class LampTrace:
             c.box((x - 8, y - 2, 16, 4), INK)
             if positive:
                 c.box((x - 2, y - 8, 4, 16), INK)
-            center(c, "5 V" if positive else "0 V", (x, y + 36), 20, WHITE)
+            center(c, "5 V" if positive else "0 V", (x, y + 36), 24, WHITE)
 
     @staticmethod
     def shortcut(c, left, right, rx, y):
@@ -179,7 +177,7 @@ class LampTrace:
         pg.draw.line(c.screen, ink, (left, y), (right, y), 5)
         sprite = pixel_part(resistor, (), 3)
         c.screen.blit(sprite, sprite.get_rect(center=(rx, y)))
-        center(c, "Resistor", (rx, y + 43), 20, WHITE)
+        center(c, "Resistor", (rx, y + 43), 25, WHITE)
         if lit:
             if elapsed is None:
                 for a, b in ((288, 334), (793, 825)):
@@ -199,10 +197,10 @@ class LampTrace:
         for x, positive in ((left, lit), (right, not lit)):
             pg.draw.circle(c.screen, CORAL if positive else FOAM, (x, y), 25)
             center(c, "+" if positive else "−", (x, y - 2), 31, INK)
-            center(c, "5 V" if positive else "0 V", (x, y + 43), 19, WHITE)
+            center(c, "5 V" if positive else "0 V", (x, y + 43), 24, WHITE)
         if lit:
             note = "Lights up", f"In at {self.lamp.pins[0]}"
         else:
             note = "Stays dark", f"+ meets {self.lamp.pins[1]}"
         center(c, note[0], (1011, y - 17), 24, MINT if lit else CORAL)
-        center(c, note[1], (1011, y + 17), 20, WHITE)
+        center(c, note[1], (1011, y + 17), 24, WHITE)

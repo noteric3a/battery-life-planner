@@ -4,14 +4,14 @@ from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.console import GOLD, MINT, TILE, WHITE
 from battery_quest.island import capture_pair
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave, paused_wave
 from battery_quest.island.island_trials import open_memory_pin, undriven_clock_inputs
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 CHOICES = tuple(pg.Rect(138, 150 + i * 64, 176, 54) for i in range(3))
@@ -154,9 +154,7 @@ class CapturePractice(PracticeBit):
         action = self.history[-1].action
         selected = (None, 0, 1).index(self.data)
         for i, (button, socket) in enumerate(zip(CHOICES, SOCKETS, strict=True)):
-            hot = selected == i
-            c.game_button(button, f"[{i + 1}] {ACTIONS[i]}", None,
-                          GOLD if hot else TILE, INK if hot else WHITE, primary=True)
+            draw_choice(c, button, i + 1, ACTIONS[i], GOLD if selected == i else TILE, contact=socket)
             pg.draw.circle(c.screen, WHITE if socket.collidepoint(c.pointer) else EDGE, socket.center, 9)
             pg.draw.circle(c.screen, DEEP, socket.center, 5)
         # The selected practice lead is physically separated from the input when open.
@@ -172,7 +170,7 @@ class CapturePractice(PracticeBit):
                 c.box((x, y, 20, 16), FOAM, DEEP)
         c.box((418, 157, 488, 168), DEEP, EDGE)
         c.box((424, 163, 476, 156), "#132743", "#637491")
-        center(c, "D flip-flop", (662, 184), 17, "#c997f5", True)
+        center(c, "D flip-flop", (662, 182), 21, "#c997f5", True)
 
         # Copy immediately at Tick and let the captured bit travel toward the saved output.
         phase = capture_phase(age) if action == "Tick" else None
@@ -182,22 +180,22 @@ class CapturePractice(PracticeBit):
         for x, pin, value, name in ((493, self.d, self.data, "Input"), (831, self.q, self.saved, "Saved")):
             c.box((x - 50, 198, 100, 74), DEEP, TRACE[value])
             center(c, f"{pin} = {'?' if value is None else value}", (x, 233), 25, TRACE[value])
-            center(c, name, (x, 293), 20, WHITE)
+            center(c, name, (x, 293), 26, WHITE)
         if self.data is None:
             paused_wave(c.screen, (608, 275, 108, 23), age)
         elif action == "Tick":
             clock_wave(c.screen, (608, 275, 108, 23), age)
         else:
             c.box((608, 297, 108, 3), EDGE)
-        c.game_button(TICK, "Tick [T]", None, MINT, INK, primary=True)
+        draw_choice(c, TICK, "T", "Tick", MINT, picture="clock-edge")
         note = {"Start": "Needs a bit", "Open": "Needs a bit", "Paused": "Clock paused", "Tick": "Copied"}
-        center(c, note.get(action, "Ready"), (TICK.centerx, 295), 21, FOAM if self.data is None else MINT)
+        center(c, note.get(action, "Ready"), (TICK.centerx, 295), 25, FOAM if self.data is None else MINT)
 
     def trace(self, c, age):
         """Align each change of Q with a rising edge. Time here is measured in player moves."""
         c.box((132, 355, 1017, 183), DEEP, EDGE)
         for y, name in ((376, "Moves"), (416, self.d + " in"), (462, "Tick"), (508, self.q + " saved")):
-            center(c, name, (208, y), 20, SUN if y == 376 else WHITE)
+            center(c, name, (208, y), 25, SUN if y == 376 else WHITE)
         if len(self.history) <= 3:
             trace_key(c)
         before = self.previous
@@ -209,7 +207,7 @@ class CapturePractice(PracticeBit):
                 c.box((x, 360, width, 173), SEA, MINT)
             else:
                 c.box((x, 360, 2, 173), EDGE)
-            center(c, step.action, (x + width // 2, 378), 19, MINT if last else FOAM)
+            center(c, step.action, (x + width // 2, 377), 24, MINT if last else FOAM)
             if step.action == "Tick":
                 clock_wave(c.screen, (x, 452, width, 20), age if last else None)
             elif step.action == "Paused":
@@ -225,14 +223,14 @@ class CapturePractice(PracticeBit):
 def trace_key(c):
     """Use the empty end of the chart to teach its symbols before the first few moves."""
     c.box((759, 371, 365, 150), SEA, EDGE)
-    center(c, "Read the lines", (942, 395), 20, SUN)
+    center(c, "Read the lines", (942, 395), 25, SUN)
     c.box((789, 448, 45, 4), TRACE[0])
     c.box((833, 422, 4, 30), FOAM)
     c.box((836, 422, 45, 4), TRACE[1])
-    c.text("1   High", 914, 411, 20, TRACE[1])
-    c.text("0   Low", 914, 438, 20, TRACE[0])
+    c.text("1   High", 914, 407, 25, TRACE[1])
+    c.text("0   Low", 914, 437, 25, TRACE[0])
     clock_wave(c.screen, (789, 478, 92, 21))
-    c.text("Arrow   •   Copy now", 914, 476, 19, WHITE)
+    c.text("Copy now", 914, 477, 25, WHITE)
 
 
 def draw_bit(c, x, y, width, previous, bit):
@@ -249,5 +247,5 @@ def draw_bit(c, x, y, width, previous, bit):
     if previous is not None:
         pg.draw.line(c.screen, TRACE[bit], (edge, start), (edge, end), 3)
     pg.draw.line(c.screen, TRACE[bit], (edge, end), (x + width, end), 3)
-    c.box((mark - 14, end - 13, 28, 26), DEEP)
-    center(c, bit, (mark, end), 17, TRACE[bit], True)
+    c.box((mark - 17, end - 15, 34, 30), DEEP)
+    center(c, bit, (mark, end), 22, TRACE[bit], True)

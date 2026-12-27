@@ -2,12 +2,12 @@
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, WHITE
+from battery_quest.common.console import GOLD, MINT, WHITE
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center
 from battery_quest.island.island_nano import NANO_NAMES
 from battery_quest.island.island_parts import nano_image, nano_pad
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 ROLES = {
     "V": ("+", "Power"), "G": ("−", "Ground"),
@@ -131,5 +131,5 @@ class NanoPractice:
                 elapsed = c.animation_time - self.changed
                 if elapsed < .4:
                     pg.draw.circle(c.screen, SUN, end, 18 + round(elapsed * 9), 3)
-            c.game_button(rect, f"[{i + 1}]   {pin}  /  {NANO_NAMES[pin]}", None, color, INK)
+            draw_choice(c, rect, i + 1, f"{pin} / {NANO_NAMES[pin]}", color, contact=contact)
         return True

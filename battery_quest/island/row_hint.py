@@ -5,10 +5,11 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.fixtures import capture_frame, flash_state
+from battery_quest.island.guide_buttons import keycap
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import mounted_fixture
-from battery_quest.island.practice_choice import choose
+from battery_quest.island.practice_choice import choose, draw_choice
 
 
 RESET = pg.Rect(981, 77, 210, 56)
@@ -156,7 +157,7 @@ class RowPractice:
         if self.tabs:
             c.text(prompt, 94, 109, 24, WHITE)
             center(c, hint, (730, 123), 22, FOAM)
-        c.game_button(RESET, "Reset [R]", None, TILE, WHITE, primary=True)
+        draw_choice(c, RESET, "R", "Reset", picture="undo")
         c.box((88, 145, 1104, 3), EDGE)
         for x, heading in ((749, f"Your {self.output}"), (957, "Goal"), (1130, "Match?")):
             center(c, heading, (x, 179), 22, WHITE, True)
@@ -175,7 +176,8 @@ class RowPractice:
                     c.game_button(button, "", None, TILE)
                     if row.inputs[j] != self.checked.inputs[j]:
                         pg.draw.rect(c.screen, GOLD, button.inflate(-4, -4), 3)
-                    center(c, f"[{j + 1}]", (x, y + 40), 19, WHITE, True)
+                    cap = keycap(str(j + 1))
+                    c.screen.blit(cap, cap.get_rect(center=(x, y + 40)))
                 phase = elapsed if i and self.previous and row.inputs[j] != self.previous.inputs[j] else None
                 draw_input(c, x, y - 14 if i else y, row.inputs[j], saved, phase)
             for x, field in ((749, "actual"), (957, "target")):
