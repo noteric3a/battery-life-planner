@@ -10,7 +10,7 @@ from battery_quest.island.bit_trace import Step
 from battery_quest.island.gate_display import PERIOD, RULES, TRACE, gate_frame, gate_values, source_caption
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_nano import NANO_NAMES
-from battery_quest.island.island_parts import button_offset, draw_button_lock, ordered_lamps, pixel_part
+from battery_quest.island.island_parts import ordered_lamps, pixel_part
 
 
 def sheet_keys(module):
@@ -32,6 +32,13 @@ def sheet_keys(module):
     elif module.is_button:
         keys["P"] = ("Power", 0)
     return keys
+
+
+def next_inputs(game, module, count):
+    """Cycle the selected practice inputs even when their supply is disconnected."""
+    if game.sheet_module is module:
+        game.pin_setting = (game.pin_setting + 1) % (1 << count)
+        game.pin_started = game.now
 
 
 def flip_pin(game, module, mask):
@@ -298,19 +305,6 @@ def draw_mounted_gate(game, module, values, supply, x, y):
         center(c, pin, (px, edge + 18 * dy), 16, WHITE)
 
 
-def draw_mounted_buttons(game, module, powered, x, y):
-    """A lock shows the held position independently of the voltage at the terminal."""
-    c = game.c
-    bits = tuple(game.bits[p] for p in module.pins)
-    sprite = pixel_part(module, bits, 4, powered=powered)
-    c.screen.blit(sprite, sprite.get_rect(center=(x, y)))
-    for i, (pin, bit) in enumerate(zip(module.pins, bits, strict=True)):
-        px = x + 4 * button_offset(i, len(bits))
-        if bit:
-            draw_button_lock(c.screen, pg.Rect(px - 31, y - 32, 62, 64))
-        center(c, f"{pin}   {bit * 5} V" if powered else f"{pin}   ?", (px, y + 50), 16, WHITE)
-
-
 def draw_compact_part(game, module, page):
     """Fit the real chip, drivers and output below all eight or sixteen target rows."""
     c, circuit = game.c, game.circuit
@@ -323,17 +317,6 @@ def draw_compact_part(game, module, page):
         c.box((1041, y - 10, 23, 21), color)
         center(c, bit if bit is not None else "?", (1052, y), 16, INK)
         center(c, label, (1120, y), 15)
-
-    if module.is_button:
-        powered = not circuit.short and module not in circuit.unpowered_buttons
-        draw_mounted_buttons(game, module, powered, 870, 622)
-        state = "Conflict" if circuit.short else f"{module.power}  {'5 V' if powered else 'off'}"
-        center(c, f"B{page}   •   {state}", (1089, 590), 16, WHITE if powered else GOLD)
-        for i, pin in enumerate(module.pins):
-            y = 646 + (2 * i - len(module.pins) + 1) * 13
-            bit = game.bits[pin]
-            reading(y, pin, bit if powered else None, "Held" if bit else "Released")
-        return
 
     values, supply = gate_values(game, module)
     draw_mounted_gate(game, module, values, supply, 870, 632)
@@ -381,14 +364,7 @@ def draw_board_view(game):
         center(c, label, (1082, 478), 16, FOAM if setup[1] else GOLD)
     else:
         c.button((995, 460, 171, 35), "Copy to practice", partial(game.select_pin_demo, module), MINT, INK)
-    if module.is_button:
-        powered = bool(setup and setup[1])
-        draw_mounted_buttons(game, module, powered, 962, 556)
-        note = "Shift-click on the board to hold or release a button. A gold lock means held."
-        if not powered:
-            note = "Check the wiring conflict." if game.circuit.short else game.power_note(module.power, "+")
-    else:
-        values, supply = gate_values(game, module)
-        draw_mounted_gate(game, module, values, supply, 962, 565)
-        note = gate_readout(game, module, values, supply)
+    values, supply = gate_values(game, module)
+    draw_mounted_gate(game, module, values, supply, 962, 565)
+    note = gate_readout(game, module, values, supply)
     wrap(c, note, (758, 634, 408, 46), 16, WHITE, 3)

@@ -15,7 +15,8 @@ import pygame as pg
 from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
-from battery_quest.island import island_board, island_polarity, route_guide, selector_round
+from battery_quest.island import button_sheet, island_board, island_polarity, route_guide, selector_round
+from battery_quest.island.gate_display import TRACE
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import FERRY, point_out
 from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
@@ -1312,32 +1313,34 @@ class CampaignChecks(unittest.TestCase):
         before = g.snapshot(), g.bits.copy(), g.example.bits.copy()
         rows = len(g.level.modules) + 1
         top = 180 + rows * min(32, 288 // rows) + 65
-        high, low = (641, top + 86), (641, top + 104)
-        with patch.object(g.c, "text", wraps=g.c.text) as text:
+        card, = button_sheet.cards(top, g.sheet_module)
+        low, high = [(r.x + 6, r.y + 6) for r in button_sheet.levels(card)]
+        self.assertLess(high[1], low[1])
+        with patch.object(button_sheet, "center", wraps=button_sheet.center) as text:
             self.app.draw()
-        labels = [str(call.args[0]) for call in text.call_args_list]
+        labels = [str(call.args[1]) for call in text.call_args_list]
         rows = {tuple(labels[i : i + 4]) for i in range(len(labels) - 3)}
         self.assertIn(("1", "VIN", "PWR", "5 V supply"), rows)
         self.assertIn(("2", "VOUT", "A", "Signal out"), rows)
-        self.assertEqual(self.surface.get_at(low), pg.Color(LOW_TRACE))
-        self.assertNotEqual(self.surface.get_at(high), pg.Color(YELLOW))
+        self.assertEqual(self.surface.get_at(low), pg.Color(TRACE[0]))
+        self.assertNotEqual(self.surface.get_at(high), pg.Color(TRACE[1]))
         self.click((281, top + 58))
         self.app.draw()
-        self.assertEqual(self.surface.get_at(high), pg.Color(YELLOW))
-        self.assertNotEqual(self.surface.get_at(low), pg.Color(LOW_TRACE))
+        self.assertEqual(self.surface.get_at(high), pg.Color(TRACE[1]))
+        self.assertNotEqual(self.surface.get_at(low), pg.Color(TRACE[0]))
         self.click((500, top - 34))
-        with patch("battery_quest.island.island_guide.center") as text:
+        with patch.object(button_sheet, "center", wraps=button_sheet.center) as text:
             self.app.draw()
         self.assertEqual((g.pin_setting, g.pin_enabled), (1, False))
         self.assertTrue(any("No signal" in str(call.args[1]) for call in text.call_args_list))
-        self.assertNotEqual(self.surface.get_at(high), pg.Color(YELLOW))
-        self.assertNotEqual(self.surface.get_at(low), pg.Color(LOW_TRACE))
+        self.assertNotEqual(self.surface.get_at(high), pg.Color(TRACE[1]))
+        self.assertNotEqual(self.surface.get_at(low), pg.Color(TRACE[0]))
         self.click((500, top - 34))
         self.app.draw()
-        self.assertEqual(self.surface.get_at(high), pg.Color(YELLOW))
+        self.assertEqual(self.surface.get_at(high), pg.Color(TRACE[1]))
         self.click((633, top - 34))
         self.app.draw()
-        self.assertEqual(self.surface.get_at(low), pg.Color(LOW_TRACE))
+        self.assertEqual(self.surface.get_at(low), pg.Color(TRACE[0]))
         self.assertEqual((g.snapshot(), g.bits, g.example.bits), before)
 
     def test_scope_reads_the_source_separately_from_the_mixer(self):

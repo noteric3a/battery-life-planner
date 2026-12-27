@@ -33,7 +33,7 @@ from battery_quest.island.island_choices import GATE_ROWS, PROGRAM_ROWS
 from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END
 from battery_quest.island.island_entry import CANCEL, ENTER
-from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES
+from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES, practice_area
 from battery_quest.island.island_hint import EXPLAIN
 from battery_quest.island.island_lab_view import (
     AMPLIFIER, BRIDGE_CENTER, BRIDGE_LINKS, BRIDGE_LOAD, MIXER_CASES, REEF_LINK, SCOPE_LIVE,
@@ -58,7 +58,7 @@ from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PR
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
-from battery_quest.island import board_pages, contact_bar, gate_lab, island_polarity, part_picker, switch_control
+from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, island_polarity, part_picker, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -2716,6 +2716,24 @@ class Run:
                 assert not g.gate_lab.inspecting and g.pin_setting == 3
                 self.key(pg.K_ESCAPE)
                 self.wait(1.25)
+                self.video.mark("Two keys • A low signal and a missing signal")
+                self.window_click(part_picker.OPEN.center, 1.65, .55)
+                self.window_click(dict(g.part_picker.cards())[0].center, 2, .7)
+                assert g.mode == "sheet" and g.sheet_module.pins == ("A", "B") and g.pin_enabled
+                top = practice_area(g.level).top + 64
+                a, b = button_sheet.cards(top, g.sheet_module)
+                if not g.pin_setting & 2:
+                    self.window_click(a.center, 1.6, .5)
+                if g.pin_setting & 1:
+                    self.window_click(b.center, 2.3, .5)
+                assert g.pin_setting == 2
+                self.window_click(button_sheet.power(top).center, 2.9, .7)
+                assert not g.pin_enabled and g.pin_setting == 2
+                self.window_click(b.center, 2.15, .55)
+                assert not g.pin_enabled and g.pin_setting == 3
+                self.key(pg.K_p)
+                self.wait(3.1)
+                assert g.pin_enabled and g.pin_setting == 3
                 self.key(pg.K_ESCAPE)
                 self.wait(.6)
                 assert g.mode == "play" and before == (g.snapshot(), g.bits, g.past, g.drafts.path.read_bytes())

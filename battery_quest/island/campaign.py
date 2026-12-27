@@ -14,7 +14,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
-from battery_quest.island import part_picker, six_seven, switch_control
+from battery_quest.island import button_sheet, part_picker, six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -2313,6 +2313,11 @@ class Campaign(BoardEditor):
                     if control := sheet_keys(module).get(key):
                         if module.led or module.ohms:
                             self.c.press(island_polarity.practice_button(module, control[1]).center)
+                        elif module.is_button:
+                            top = practice_area(self.level).top + 64
+                            rect = (button_sheet.cards(top, module)[int(key) - 1] if control[1]
+                                    else button_sheet.power(top))
+                            self.c.press(rect.center)
                         else:
                             y = practice_area(self.level).top + 30
                             if gate and control[1]:
