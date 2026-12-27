@@ -310,6 +310,15 @@ class Circuit:
         return min(self.lesson.par + sum(m.optional for m in self.parts), required)
 
     def conflicting_lead(self, layouts):
+        """Remember the conflicting jumper selected by the wiring check."""
+        found = self.find_conflicting_lead(layouts)
+        if found:
+            hole, wire = found
+            if wire:
+                self.fault_wire = wire
+            return hole
+
+    def find_conflicting_lead(self, layouts):
         """Find the first jumper that makes every candidate pin grouping impossible.
 
         Replay the player's leads in order. One named terminal per joined strip
@@ -324,7 +333,7 @@ class Circuit:
                 other = terminal[group]
                 layouts = [layout for layout in layouts if layout[pin] == layout[other]]
                 if not layouts:
-                    return self.pins[pin]
+                    return self.pins[pin], None
             else:
                 terminal[group] = pin
         links = Connections()
@@ -343,9 +352,7 @@ class Circuit:
             layouts = [layout for layout in layouts if layout[x] == layout[y]]
             if not layouts:
                 # A closed switch can complete the short without being a removable jumper.
-                if index < len(self.wires):
-                    self.fault_wire = (a, b)
-                return b
+                return b, (a, b) if index < len(self.wires) else None
 
     def pin_error(self, pin, message):
         """Mark the socket to highlight alongside an explanation of the fault."""
@@ -415,6 +422,10 @@ class Circuit:
 
     def supply_caution(self, contact):
         """Free builds can have another source on a part that hasn't powered up yet."""
+        return None
+
+    def output_caution(self, start, end):
+        """Free builds can join outputs before their power or ground is wired."""
         return None
 
     def supply_target(self, contact):

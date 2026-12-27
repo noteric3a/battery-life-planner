@@ -83,6 +83,8 @@ def wire_preview(circuit, start, end):
         if circuit.net(other) in (plus, minus) or strip(other)[0] == "bus":
             if warning := circuit.supply_caution(contact):
                 return warning.message
+    if caution := circuit.output_caution(start, end):
+        return caution.message
     if "4" in circuit.nodes:
         negative = circuit.nodes.get("Z")
         if {a, b} in ({circuit.nodes["4"], plus}, {circuit.nodes["4"], minus}):

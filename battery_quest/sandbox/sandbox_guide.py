@@ -52,7 +52,19 @@ def placement_tip(g, preview):
     return Cue(f"This fits. {action} to place it. Esc cancels.", "fits")
 
 
-def instruction(g, preview):
+def output_hint(g, end):
+    """Follow a prospective conflict or the actual one marked by Run."""
+    if g.mode == "play" and not g.circuit.bare_leds:
+        if g.start and not g.alert and g.tips is None:
+            trial = g.wiring_circuit
+            if not trial.supply_caution(g.start) and not trial.supply_caution(end):
+                return trial.crossed_outputs(g.start, end)
+        elif g.alert and g.indication and (conflict := g.circuit.wired_output_conflict):
+            if g.message == conflict.caution.message:
+                return conflict
+
+
+def instruction(g, preview, conflict=None):
     if g.indication:
         return Cue(g.indication[2])
     if g.moving is not None:
@@ -60,6 +72,8 @@ def instruction(g, preview):
     if g.selected and not (g.alert or g.wire_marker):
         return Cue(g.selected_tip())
     if g.start:
+        if conflict:
+            return Cue(conflict.caution.message, "blocked")
         if g.moving_wire:
             return Cue("Pick a new hole for the gold end. The blue ring stays put.")
         if warning := g.wiring_circuit.supply_caution(g.start):
@@ -163,3 +177,23 @@ def draw(c, cue, *, narrow=False):
         x = 250 if cue.gap else 216
     right = 492 if narrow else 907
     board_text.show(c, (x, 81, right - x, 60), cue.line, WHITE, 28, rows=2)
+
+
+def draw_output_conflict(c, conflict, checked, wire, probing):
+    """Keep the output name visible while the player traces the conflict."""
+    volts = {"+": "5 V", "-": "0 V"}
+    for x, pin in zip((952, 1114), conflict, strict=True):
+        c.box((x, 452, 136, 53), DEEP)
+        label = volts.get(pin, pin)
+        role = "Supply row" if pin in volts else "Signal out"
+        center(c, label, (x + 68, 467), 25, SUN)
+        center(c, role, (x + 68, 493), 21, WHITE)
+    pg.draw.line(c.screen, RED, (1094, 472), (1108, 486), 4)
+    pg.draw.line(c.screen, RED, (1094, 486), (1108, 472), 4)
+    note = "Where should this wire go?"
+    if checked:
+        if wire:
+            note = "Remove wire keeps the probes." if probing else "Choose an end to move."
+        else:
+            note = "Separate the marked contacts."
+    board_text.show(c, (952, 511, 298, 28), note, WHITE, 24, centered=True)

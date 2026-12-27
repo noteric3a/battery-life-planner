@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import short_result
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, point_out, shark, wrap
@@ -325,10 +325,22 @@ class Sandbox(BoardEditor):
     def show_fault(self, case=None):
         """A marked short can be repaired from the toolbar while the meter stays connected."""
         probes = self.tips
-        super().show_fault(case)
+        if (conflict := self.circuit.wired_output_conflict) and not self.circuit.bare_leds:
+            self.reset_tools()
+            self.message = conflict.caution.message
+            self.alert = True
+            h, wire = self.circuit.output_repair(conflict)
+            if wire:
+                self.mark_jumper(wire, h)
+            else:
+                same_clip = strip(self.pins[conflict.first]) == strip(self.pins[conflict.second])
+                step = "Move one part to a free strip." if same_clip else "Open the switch to separate them."
+                self.indicate(h, step)
+        else:
+            super().show_fault(case)
         if lead := self.circuit.bare_lamp_lead():
             self.mark_jumper(*lead)
-        if self.wire_marker and (self.circuit.short or self.circuit.bare_leds):
+        if self.wire_marker and (self.circuit.short or self.circuit.bare_leds or conflict):
             self.restore_tips(probes)
 
     def remove_displayed_wire(self, wire):
@@ -1092,6 +1104,7 @@ class Sandbox(BoardEditor):
         preview = board.placement_preview(self, self.preview_part())
         hover_target = board.target_at(self, self.pointer)
         lead = supply_guide.read(self, hover_target[0])
+        output_hint = sandbox_guide.output_hint(self, hover_target[0])
         c.box((18, 75, 905, 73), SEA, EDGE)
         if flowing:
             shark(c, 78, 140, 77, self.now)
@@ -1113,7 +1126,7 @@ class Sandbox(BoardEditor):
             shark(c, 78, 140, 77, self.now)
             wrap(c, self.save_error, (142, 88, 762, 52), 17, RED, 4)
         else:
-            sandbox_guide.draw(c, lead or sandbox_guide.instruction(self, preview))
+            sandbox_guide.draw(c, lead or sandbox_guide.instruction(self, preview, output_hint))
         choice = self.part_choice(self.pointer) if playing else None
         placement = board.draw_board(self, (), hover_target, inventory_hover=False, preview=preview,
                                      library_target=choice.target if choice else None)
@@ -1199,7 +1212,7 @@ class Sandbox(BoardEditor):
                 SUN if self.wire_marker else RED if self.circuit.short or self.circuit.bare_leds else WHITE,
                 width=578,
             )
-        draw_library(self, probe_issue, lead)
+        draw_library(self, probe_issue, lead, output_hint)
         self.inspect_gate()
         if not flowing:
             self.view.draw(c.screen)
