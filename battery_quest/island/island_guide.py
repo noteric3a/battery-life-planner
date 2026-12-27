@@ -1703,7 +1703,9 @@ def draw_datasheet(game):
         if j:
             module = level.modules[j - 1]
             rect = pg.Rect(98, y, 614, height)
-            c.targets.append((rect, partial(game.select_pin_demo, module)))
+            # Only Copy should restart the selected chip's trace.
+            if module is not game.sheet_module or module.label != "D flip-flop":
+                c.targets.append((rect, partial(game.select_pin_demo, module)))
             if module is game.sheet_module:
                 c.box(rect, "#d5ebf4")
             elif rect.collidepoint(game.pointer):

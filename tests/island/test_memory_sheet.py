@@ -99,6 +99,10 @@ class MemorySheetPlay(unittest.TestCase):
         self.key(pg.K_t)
         self.frame()
         steps = tuple(g.pin_steps)
+        # Clicking the highlighted D0 row again isn't a request to copy the real board.
+        self.click((405, 260))
+        self.assertEqual(tuple(g.pin_steps), steps)
+        self.assertEqual((g.pin_setting, g.pin_stored), (1, 1))
         for key, mode in ((pg.K_c, "clock_lab"), (pg.K_z, "memory_rows")):
             self.key(key)
             self.frame()
