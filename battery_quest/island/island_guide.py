@@ -8,7 +8,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
-from battery_quest.island import gate_lab, memory_sheet
+from battery_quest.island import gate_lab, memory_sheet, part_picker
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -1625,8 +1625,8 @@ def module_notes(module):
 
 def practice_area(level):
     """Turn both the practice diagram and the readings beside it, below the pin list."""
-    count = 1 + len(level.modules)
-    top = 180 + count * min(32, 288 // count)
+    count, height = part_picker.table_size(level)
+    top = 180 + count * height
     return pg.Rect(88, top + 1, 1104, 750 - top)
 
 
@@ -1712,25 +1712,30 @@ def draw_datasheet(game):
     c.text(topic(game.number)[0], 97, 81, 28, PRINT)
     wrap(c, level.goal, (478, 85, 704, 40), 16, PRINT, 2)
     c.box((98, 128, 1084, 2), RUBY)
-    c.text("1    Parts on the board", 98, 145, 15, RUBY, True)
-    c.text("Up / Down    Select a part", 481, 145, 15, PRINT)
+    clock_control(c, part_picker.OPEN, "Choose a part", game.choose_part, "F3", FOAM, 25)
+    index = level.modules.index(game.sheet_module)
+    start = index // part_picker.PER_PAGE * part_picker.PER_PAGE
+    page = level.modules[start:start + part_picker.PER_PAGE]
+    caption = "Up / Down    Select a part" if len(page) == len(level.modules) else (
+        f"Parts {start + 1}–{start + len(page)} of {len(level.modules)}")
+    center(c, caption, (560, 155), 19, PRINT)
     gate_practice.target_heading(game)
-    columns = (108, 274, 401, 520)
-    pin_rows = [("Module", "Input labels", "Output labels", "Function"), *map(pin_row, level.modules)]
-    height = min(32, 288 // len(pin_rows))
-    cursor = 180 + (1 + level.modules.index(game.sheet_module)) * height
+    columns = (108, 243, 447, 532)
+    pin_rows = [("Part", "Inputs", "Outputs", "Function"), *map(pin_row, page)]
+    _, height = part_picker.table_size(level)
+    cursor = 180 + (1 + index - start) * height
     cursor = round(c.menu.slide(c, "practice part row", cursor))
     for j, row in enumerate(pin_rows):
         y = 180 + j * height
         c.box((98, y, 614, height), PRINT if not j else (TINT if j % 2 else PAPER))
         if j:
-            module = level.modules[j - 1]
+            module = page[j - 1]
             rect = pg.Rect(98, y, 614, height)
             if module.label == "D flip-flop":
                 d, q = module.pins
                 row = (f"D flip-flop    {q}", f"{d}   Pin 1", f"{q}   Pin 2", row[3])
-            # Only Copy should restart the selected chip's trace.
-            if module is not game.sheet_module or module.label != "D flip-flop":
+            # Only Copy should restart the selected experiment.
+            if module is not game.sheet_module:
                 c.targets.append((rect, partial(game.select_pin_demo, module)))
             if module is game.sheet_module:
                 c.box(rect, "#d5ebf4")

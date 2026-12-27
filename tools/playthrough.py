@@ -58,7 +58,7 @@ from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PR
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
-from battery_quest.island import board_pages, contact_bar, gate_lab, island_polarity, switch_control
+from battery_quest.island import board_pages, contact_bar, gate_lab, island_polarity, part_picker, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -2783,7 +2783,13 @@ class Run:
                 self.click((368, 465), 1.7)
                 assert list(g.pin_steps) == [("Start", 0, 1)]
                 # Try the other chip. On the actual board both bits would change together.
-                self.click((229, 292), 2.4)
+                self.video.mark("Duet • Choose a part by its picture and pin labels")
+                self.window_click(part_picker.OPEN.center, 2.5, .7)
+                assert g.mode == "part_picker" and list(g.pin_steps) == [("Start", 0, 1)]
+                second = next(rect for index, rect in g.part_picker.cards()
+                              if g.level.modules[index].pins == ("D1", "Q1"))
+                self.window_click(second.center, 2.4, 1.2)
+                assert g.mode == "sheet"
                 assert g.sheet_module.pins == ("D1", "Q1") and (g.pin_setting, g.pin_stored) == (1, 0)
                 self.hover((801, 581), 1.35)
                 self.hover((1020, 581), 1.35)
