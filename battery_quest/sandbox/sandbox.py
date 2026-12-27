@@ -1097,7 +1097,9 @@ class Sandbox(BoardEditor):
             c.button(self.retest_button, "Measure again   [V]", self.retest, FOAM, INK)
         else:
             tip = "Drag a part from the library to start a new circuit."
-            if self.keys or self.wires:
+            if self.selected and not (self.alert or self.wire_marker):
+                tip = self.selected_tip()
+            elif self.keys or self.wires:
                 tip = "Board 1 supplies 5 V and ground on its top rails. Click two contacts to wire them. Hover over a pin to see its voltage."
             if self.pending:
                 tip = "Move over the holes to preview the pins. Green fits, red overlaps. Click to place or press Esc."

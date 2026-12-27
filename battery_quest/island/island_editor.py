@@ -34,7 +34,7 @@ from battery_quest.island.wire_controls import contact_label, local_pin, move_la
 ROTATE_RESISTOR = pg.Rect(606, 679, 123, 30)
 FIND_SUPPLY = pg.Rect(604, 679, 127, 30)
 FIND_POWER = pg.Rect(350, 678, 161, 34)
-FIND_END = pg.Rect(25, 679, 109, 30)
+FIND_END = pg.Rect(25, 676, 109, 37)
 CLEAR_WIRES = pg.Rect(195, 625, 78, 35)
 WIRE_ENDS = (pg.Rect(367, 676, 170, 37), pg.Rect(545, 676, 168, 37))
 MOVE_MARKED = tuple(pg.Rect(r.x, 622, r.w, 41) for r in WIRE_ENDS)
@@ -978,45 +978,51 @@ class BoardEditor:
         else:
             wrap(self.c, message, (32, 677, width, 36), 14, RED, 0)
 
+    def selected_tip(self):
+        """Explain the next action without recommending a repair."""
+        if CLEAR_WIRES.collidepoint(self.pointer):
+            return "Clear takes out every wire. Undo brings them back."
+        if end := self.preview_end:
+            address = board.address(end)
+            if end[1] != self.page:
+                return f"Click to go to {address} and lift that end."
+            if not self.view.crop.collidepoint(board.point(end)):
+                return f"Click to bring {address} into view and lift that end."
+            return f"Click to lift the end at {address}. Then pick a new hole."
+        escape = "Esc returns to the test." if self.marked_case else "Esc deselects."
+        if self.located_end in self.selected:
+            return f"Tab finds the other end. {escape}"
+        if self.selected[0][1] != self.selected[1][1]:
+            return f"Click the number on the wire to follow it. {escape}"
+        return f"Tab finds each end. Left or Right lifts one. {escape}"
+
     def draw_move_ends(self, wire):
         """Offer the two physical contacts, including spare holes and off-board endpoints."""
         c = self.c
-        caption = "Choose an end to move."
-        tip = "Recolor or Esc to deselect."
-        if self.located_end in wire:
-            caption = contact_label(self.pins, self.located_end)
-            tip = "Find again for the other end."
-        elif wire[0][1] != wire[1][1]:
-            tip = "Click a number to follow."
+        caption = None
         suggested = None
         lead = self.marked_case and self.circuit.case_wire(self.marked_case)
         if lead and not self.located_end:
-            tip = "Esc returns to the test."
+            caption = "Pick an end"
             if self.circuit.crossed_leads(self.marked_case, wire, lead.hole):
                 caption = f"Move {lead.pin} to swap ends."
                 suggested = lead.hole
             elif self.circuit.suspect_inputs == [lead.pin]:
                 caption = f"Keep {lead.pin}. Move the other end."
                 suggested = lead.fixed
-        if self.preview_end:
-            caption = "Gold moves. Blue stays."
-            if self.preview_end[1] != self.page:
-                tip = f"Move will take you to B{self.preview_end[1] + 1}."
-            elif not self.view.crop.collidepoint(board.point(self.preview_end)):
-                tip = "Move brings it into view."
-            else:
-                tip = "Choose a new hole next."
-        if CLEAR_WIRES.collidepoint(self.pointer):
-            caption = "Clear removes every wire."
-            tip = "Undo brings them all back."
         c.button(FIND_END, "Find   [Tab]", partial(self.find_end, wire), TILE, FOAM)
         x = FIND_END.right + 10
         width = WIRE_ENDS[0].left - x - 6
+        area = pg.Rect(x, 676, width, 38)
         if notice := self.input_message:
-            board_text.show(c, (x, 676, width, 38), notice, GOLD, maximum=20, rows=2)
+            board_text.show(c, area, notice, GOLD, maximum=20, rows=2)
+        elif CLEAR_WIRES.collidepoint(self.pointer):
+            board_text.show(c, area, "Clears ALL wires", GOLD, 24, centered=True)
+        elif caption and not self.preview_end:
+            board_text.show(c, (x, 676, width, 19), caption, MINT, 20, centered=True)
+            board_text.show(c, (x, 695, width, 19), "Esc returns to test", WHITE, 19, centered=True)
         else:
-            c.text(caption, x, 677, 14, MINT, width=width)
-            c.text(tip, x, 694, 14, WHITE, width=width)
+            wire_controls.end_preview(self, wire, area)
         self.move_buttons(wire, suggested=suggested)
 
     @property
@@ -2108,7 +2114,7 @@ class BoardEditor:
                 if self.tips is not None:
                     pg.draw.rect(c.screen, GOLD, rect.inflate(4, 2), 2, border_radius=4)
                 return
-            c.button((724, 679, 194, 30), "Remove wire", remove)
+            c.button(wire_controls.REMOVE_MARKED, "Remove wire", remove)
             if not self.dock:
                 self.draw_move_ends(wire)
                 return

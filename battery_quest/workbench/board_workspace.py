@@ -1242,7 +1242,7 @@ class BoardWorkspace:
         elif g.start and g.alert and g.indication:
             detail = g.indication[2]
         elif g.selected and not g.dock:
-            detail = "Tab finds each end. Left or Right lifts the matching end. Esc deselects."
+            detail = g.selected_tip()
         elif not sandbox and g.alert and g.indication and g.marked_case:
             detail = g.indication[2]
         elif not sandbox and g.alert and g.blocked_tick_at is not None:

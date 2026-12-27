@@ -1453,6 +1453,8 @@ class Campaign(BoardEditor):
         if self.number:
             if self.power_clue:
                 return self.power_clue.question
+            if self.selected and not (self.dock or self.wire_marker or self.alert):
+                return self.selected_tip()
             return self.level.dialogue
         return self.dock.next_step().tip
 
