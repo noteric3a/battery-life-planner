@@ -26,7 +26,11 @@ Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm
 
 ## Signal Island
 
-The [full playthrough](docs/aurora-playthrough.md) covers the Sandbox battery test, tutorial, and all 70 challenges. The [earlier edition](docs/signal-island-walkthrough.md) covers the original 40 story levels and labs.
+The current full playthrough covers the Sandbox battery test, tutorial, 45 story levels, five Pier Labs, 20 Meter Bay labs, Clock Lab and FPGA practice. Use the MP4 chapter menu or its matching Markdown file to find a stop.
+
+For a closer look at the wiring, find the two **Zoom** chapters. At the pier, follow both plugs on one jumper. At Balance bridge, compare a zero in the practice circuit with **OPEN** on the real board. Look for the matching rings in each picture.
+
+The [Aurora Atoll chapter list](docs/aurora-playthrough.md) and the [original 40-level guide](docs/signal-island-walkthrough.md) give times for older recordings.
 
 <details>
 <summary>Record a walkthrough from a fresh profile</summary>

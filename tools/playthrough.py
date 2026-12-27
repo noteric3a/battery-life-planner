@@ -24,7 +24,7 @@ import pygame as pg
 from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import capture_hint, lamp_hint, lesson_zoom, probe_practice, short_hint, wire_practice
+from battery_quest.island import capture_hint, lamp_hint, lesson_zoom, probe_hint, probe_practice, short_hint, wire_practice
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
@@ -34,7 +34,7 @@ from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END
 from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES, practice_area
-from battery_quest.island.island_hint import EXPLAIN
+from battery_quest.island.island_hint import EXPLAIN, STRIP_ZOOM
 from battery_quest.island.island_lab_view import (
     AMPLIFIER, BRIDGE_CENTER, BRIDGE_LINKS, BRIDGE_LOAD, MIXER_CASES, REEF_LINK, SCOPE_LIVE,
     TIDE_BRANCH, TIDE_WIRE,
@@ -1323,6 +1323,22 @@ class Run:
                 self.click(LESSON_SKIP.center)
         assert self.g.mode == "play", (i, self.g.mode)
 
+    def compare_strip(self, visit, chapter):
+        """Show the actual contact beside its diagram, then return to the same clue."""
+        g = self.g
+        assert g.hint_visit is visit and visit.can_zoom and not visit.zoomed
+        assert visit.painted_page == visit.page and STRIP_ZOOM in (r for r, _ in g.c.targets)
+        before = visit.page, visit.current_line, visit.illustration.choice, g.page, g.view.crop.copy(), g.view.zoom
+        self.video.mark(chapter)
+        self.window_click(STRIP_ZOOM.center, 4.8, .75)
+        closeup = visit.zoom_view
+        assert closeup and closeup.address == board.address(visit.target)
+        assert visit.illustrated_page == visit.page and STRIP_ZOOM in (r for r, _ in g.c.targets)
+        self.window_click(STRIP_ZOOM.center, 1.8, .6)
+        assert g.hint_visit is visit and not visit.zoomed and visit.painted_page == visit.page
+        assert before == (visit.page, visit.current_line, visit.illustration.choice, g.page, g.view.crop, g.view.zoom)
+        return closeup.detail
+
     def explain_open_probe(self):
         """Compare a known zero with the parked tip on an isolated power row."""
         g = self.g
@@ -1342,6 +1358,9 @@ class Run:
         self.window_click(visit.controls[2].center, 4.25, .55)
         detail = visit.illustration.detail
         assert visit.page == 2 and detail.box and detail.target == g.tips[1]
+        enlarged = self.compare_strip(visit, "Zoom • Find the black probe on the free row")
+        assert enlarged.target == g.tips[1] and enlarged.open_probe == probe_hint.PROBES[1]
+        assert visit.illustration.signal == (0, 0) and g.open_tips == (1,) and g.manual_reading is None
         self.window_click(visit.controls[2].center, 1.7, .55)
         assert not g.hint_visit and not g.measured and g.manual_reading is None and g.open_tips == (1,)
         assert before == (g.snapshot(), tuple(g.tips), g.drafts.path.read_bytes(), len(g.past), g.hints)
@@ -2093,6 +2112,9 @@ class Run:
         self.window_click(visit.controls[2].center, 4.3, .6)
         detail = visit.illustration.closeup
         assert visit.page == 2 and detail.box and detail.ends == ends
+        enlarged = self.compare_strip(visit, "Zoom • Trace both ends of the pier jumper")
+        assert enlarged.ends == ends and enlarged.ends[enlarged.focus] == visit.target
+        assert enlarged.color == board.wire_color(g, g.wire_marker) and g.circuit.short
         self.window_click(visit.controls[2].center, 1.3, .6)
         assert not g.hint_visit and not g.hints and g.circuit.short
         assert before == (g.snapshot(), g.past, g.drafts.path.read_bytes())
