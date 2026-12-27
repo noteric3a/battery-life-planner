@@ -402,7 +402,7 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 
 **Follow one parcel.** After a Tick in **Parcel ferry**, press **V**. Click a parcel or press **Tab** to tag it. Use **Left** and **Right** to follow it through the recorded Ticks. Can you spot your parcel when two carry the same number? Press **C** to show all four paths.
 
-**Predict the next stop.** After a Tick in **Clock tower**, press **V**. Step through **Before → One Tick → Predict next** with **Right**. Pick a number from **0–3**. Try another guess or go back with **Esc**. The clock hand stays where you left it.
+**Predict the next stop.** After a Tick in **Clock tower**, press **V**. If the hand stays put, skips a mark or turns back, you can also click **Last Tick**. The two arrows show which windows held or flipped. **More help [H]** highlights what to check. In Replay, step through **Before → One Tick → Predict next** with **Right**. Pick a number from **0–3**. Try another guess or go back with **Esc**. The clock hand stays where you left it.
 
 **Compare the two starting lights.** Press **V** in **Firefly grove**. Choose a switch pair with **Left** or **Right**. **A** selects a light that started off and **B** selects one that started on. Replay a test you’ve done or flag a blank box to try in the grove. Only a real Tick fills it in.
 

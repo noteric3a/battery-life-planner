@@ -24,7 +24,7 @@ from battery_quest.island.workshop_digit import LOADED_ROWS, Digit
 from battery_quest.island.workshop_firefly import Firefly
 from battery_quest.island.workshop_shift import Shift
 from battery_quest.island.workshop_swap import Swap
-from battery_quest.island.workshop_tower import Tower
+from battery_quest.island.workshop_tower import Tower, arrow
 
 
 class Station(NamedTuple):
@@ -315,7 +315,7 @@ class Workshop:
         self.shown_dispatch = self.board.last_send if shift else None
         if self.shown_capture:
             c.text("Match both starts, 01 and 10." if swap else station.goal, 390, 115, 25, WHITE)
-            control(c, REPLAY, "Replay Tick" if swap else "Replay", self.toggle_replay, "V", GOLD)
+            control(c, REPLAY, "Replay Tick" if swap or tower else "Replay", self.toggle_replay, "V", GOLD)
         elif swap or shift or tower:
             c.text(station.goal, 390, 115, 25, WHITE)
         elif firefly:
@@ -331,7 +331,7 @@ class Workshop:
             c.text(station.goal, 431, 117, 21, WHITE)
         age = None if c.reduced_motion or self.started is None else self.game.time - self.started
         if tower:
-            self.board.draw(c, age, self.bind, show_key=self.clue == 1 and len(self.board.route) < 5)
+            self.board.draw(c, age, self.bind, clue=self.clue, replay=self.toggle_replay)
         else:
             self.board.draw(c, age, self.bind)
         mood, clues = self.board.advice()
@@ -385,10 +385,13 @@ class Workshop:
                              mood=("oops", "lens", "think")[self.clue])
             label, bits, width = "Tried", board.last_send.word, 3
         elif isinstance(board, Tower):
-            deck_guide.hover(c, (428, 428, 132)[self.clue], age, x=1225 if self.clue == 2 else 1208,
-                             scale=.55 if self.clue == 2 else .68,
-                             point="left", mood=("oops", "lens", "think")[self.clue])
-            label, bits = "Before", board.last.before
+            # Keep the pair beside Pip even while the player reads the second and third clues.
+            center(c, f"{board.last.before:02b}", (98, 616), 24, WHITE, True)
+            arrow(c.screen, 144, 616, MINT)
+            center(c, f"{board.last.after:02b}", (190, 616), 24, MINT, True)
+            deck_guide.hover(c, 692, age, x=143, scale=1.13, point="right",
+                             mood=("oops", "lens", "think")[self.clue])
+            return
         elif isinstance(board, Firefly):
             deck_guide.hover(c, board.row_y(board.last.inputs), age, x=1214, point="left", scale=.76)
             label, bits, width = "Before", board.last.before, 1

@@ -79,6 +79,47 @@ class TowerReplayChecks(unittest.TestCase):
         self.assertIsNone(y.board.reading)
         self.assertIsNone(y.replay)
 
+    def test_last_tick_strip_keeps_the_same_miss_through_all_clues_and_replay(self):
+        for code, miss in ((None, "hold"), (pg.K_b, "skip"), (pg.K_a, "reverse")):
+            if code:
+                self.key(code)
+            self.key(pg.K_t)
+            if miss == "reverse":
+                self.key(pg.K_t)
+            self.frame(.6)
+            self.assertEqual(self.board.miss, miss)
+            previous = self.board.reading
+            for clue in range(3):
+                self.assertEqual(self.yard.clue, clue)
+                self.assertIs(self.board.reading, previous)
+                before = self.live()
+                self.click(tower.LAST.center)
+                self.key(pg.K_t)
+                self.frame(.6)
+                self.assertIs(self.yard.replay.recorded, previous.edge)
+                self.key(pg.K_ESCAPE)
+                self.key(pg.K_t)
+                self.frame(.6)
+                self.assertEqual(self.live(), before)
+                self.key(pg.K_h)
+                self.frame(.6)
+
+    def test_click_on_old_strip_cannot_open_an_unseen_recording_or_rule(self):
+        self.key(pg.K_t)
+        self.frame()
+        self.key(pg.K_t)
+        self.click(tower.LAST.center)
+        self.assertIsNone(self.yard.replay)
+        self.frame()
+        self.key(pg.K_a)
+        self.click(tower.LAST.center)
+        self.assertIsNone(self.yard.replay)
+        self.frame()
+        self.assertNotIn(tower.LAST, [rect for rect, _ in self.r.game.c.targets])
+        self.key(pg.K_v)
+        self.assertEqual(self.yard.replay.recorded, tower.Edge(0, 0, 0))
+        self.assertEqual(self.yard.replay.upcoming, tower.Edge(0, 1, 1))
+
     def test_rule_edit_preserves_real_old_source_but_predicts_with_current_rule(self):
         b, y = self.board, self.yard
         for key in "abbbtbbb":
