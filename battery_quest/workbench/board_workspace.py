@@ -30,7 +30,7 @@ from battery_quest.island.island_pulse import CLOCK_CAPTURE
 from battery_quest.island.island_route import stop_name
 from battery_quest.island.island_table import TABLE_BUTTON, can_locate, reviewed_row
 from battery_quest.island.island_troubleshooting import review_button
-from battery_quest.island.island_tutorial import draw_link_progress
+from battery_quest.island.island_tutorial import draw_dock_portrait, draw_link_progress
 from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
 from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READING, MeterBay
@@ -60,6 +60,7 @@ OPTIONS = pg.Rect(1065, 81, 178, 42)
 TRY_PROBES = pg.Rect(668, 0, 108, 28)
 PARTS = pg.Rect(1052, 10, 96, 43)
 GUIDE = pg.Rect(1164, 10, 104, 43)
+DOCK_PORTRAIT = pg.Rect(708, 4, 68, 56)
 REPLAY_GUIDE = pg.Rect(14, 8, 166, 48)
 COLOR = pg.Rect(285, 737, 220, 36)
 COLORS = pg.Rect(274, 568, 473, 115)
@@ -1316,8 +1317,12 @@ class BoardWorkspace:
             elif g.circuit.unprotected:
                 pins = ", ".join(sorted(g.circuit.unprotected))
                 detail, detail_ink = f"No resistor in lamp path at {pins}. Check circuit.", RED
-        long = not legend and font(15).size(detail)[0] > 648
+        portrait = not sandbox and g.dock and not self.drawer and not legend and g.tips is None
+        detail_width = DOCK_PORTRAIT.left - 138 if portrait else 648
+        long = not legend and font(15).size(detail)[0] > detail_width
         width = 340 if not sandbox and (g.bits or mounted_meter) else 640
+        if portrait:
+            width = min(width, detail_width)
         if g.tips is not None:
             width = 274
             self.probe_header(c, g, sandbox)
@@ -1363,6 +1368,9 @@ class BoardWorkspace:
             board_text.show(c, (128, 28, QUICK_EXPLAIN.left - 136, 36), detail, detail_ink,
                             maximum=22 if c.small_window else 17, rows=2)
             self.button(c, QUICK_EXPLAIN, "Selector [B]", source=SELECTOR_BUTTON, accent=True)
+        elif portrait:
+            board_text.show(c, (128, 27, detail_width, 36), detail, detail_ink,
+                            maximum=23 if c.small_window else 19, rows=2)
         elif c.small_window:
             board_text.show(c, (128, 29, 648, 35), detail, detail_ink, maximum=24, rows=2)
         elif long and not sandbox and "Q0" in g.bits:
@@ -1373,6 +1381,8 @@ class BoardWorkspace:
             c.text(detail, 128, 31, 19, WHITE)
         else:
             c.text(detail, 128, 33, 16 if font(16).size(detail)[0] <= 648 else 15, detail_ink)
+        if portrait:
+            draw_dock_portrait(g, DOCK_PORTRAIT)
         self.button(c, TASKS, task, name="tasks")
         if not sandbox:
             if not g.dock:
