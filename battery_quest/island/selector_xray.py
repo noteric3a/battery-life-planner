@@ -81,7 +81,7 @@ def gate(c, x, y, name, bit, color):
     center(c, bit, (x - 2, y + 9), 15, TRACE[bit], True)
 
 
-def draw(c, x, y, bits, signals, scan, travel, *, paper=False):
+def draw(c, x, y, bits, signals, scan, *, ages=None, paper=False):
     """Gold follows the selected data. Mint carries C and its inverse."""
     a, b, select = bits
     panel = FACE.move(x, y)
@@ -108,12 +108,15 @@ def draw(c, x, y, bits, signals, scan, travel, *, paper=False):
     direct = wire(MINT, (-101, 22), (-15, 22))
     pg.draw.circle(c.screen, MINT, (x - 101, y + 22), 5)
     inverse = wire(MINT, (-35, -20), (-15, -20))
-    if travel < .23:
-        moving_bit(c.screen, selector, select, travel / .23, size=4)
-    elif travel < .42:
-        moving_bit(c.screen, direct, select, (travel - .23) / .19, size=4)
-        if travel >= .33:
-            moving_bit(c.screen, inverse, signals.inverted, (travel - .33) / .09, size=4)
+    # Reveal traces the whole diagram once. After that, only C can replay the control lines.
+    inputs = tuple(min(scan, ages[pin]) for pin in "AB") if ages else (scan, scan)
+    control = min(scan, ages["C"]) if ages else scan
+    if control < .23:
+        moving_bit(c.screen, selector, select, control / .23, size=4)
+    elif control < .42:
+        moving_bit(c.screen, direct, select, (control - .23) / .19, size=4)
+        if control >= .33:
+            moving_bit(c.screen, inverse, signals.inverted, (control - .33) / .09, size=4)
     triangle = ((x - 84, y - 35), (x - 43, y - 20), (x - 84, y - 5))
     pg.draw.polygon(c.screen, "#164f54", triangle)
     pg.draw.lines(c.screen, MINT, True, triangle, 2)
@@ -122,6 +125,9 @@ def draw(c, x, y, bits, signals, scan, travel, *, paper=False):
     center(c, "NOT", (x - 63, y + 8), 16, WHITE)
     center(c, signals.inverted, (x - 71, y - 20), 14, TRACE[signals.inverted], True)
     join = 97 if paper else 104
+    # The selected route follows its input or a new choice. A change on the
+    # other input reaches its own AND but cannot restart the trip to the lamp.
+    travel = min(control, inputs[select])
     for index, direction in enumerate((-1, 1)):
         ink = GOLD if index == select else QUIET
         end = 31 * direction
@@ -129,9 +135,10 @@ def draw(c, x, y, bits, signals, scan, travel, *, paper=False):
         outgoing = wire(ink, (43, end), (60, end), (60, 11 * direction), (join - 22, 11 * direction))
         bit = (signals.upper, signals.lower)[index]
         gate(c, x + 14, y + end, "AND", bit, ink)
-        if 0 <= travel < .42:
-            moving_bit(c.screen, incoming, (a, b)[index], travel / .42, size=5)
-        elif .42 <= travel < .8:
+        approach = travel if index == select else inputs[index]
+        if 0 <= approach < .42:
+            moving_bit(c.screen, incoming, (a, b)[index], approach / .42, size=5)
+        elif index == select and .42 <= travel < .8:
             moving_bit(c.screen, outgoing, bit, (travel - .42) / .38, size=5)
     gate(c, x + join, y, "OR", signals.output, GOLD)
     end = 142 if paper else 155
@@ -140,7 +147,7 @@ def draw(c, x, y, bits, signals, scan, travel, *, paper=False):
         pg.draw.polygon(c.screen, GOLD, ((x + 130, y - 6), (x + end, y), (x + 130, y + 6)))
     if .8 <= travel < 1:
         moving_bit(c.screen, result, signals.output, (travel - .8) / .2, size=4)
-    center(c, f"C = {select}", (x - 57, y + 60), 17, MINT)
+    center(c, f"{'BA'[select]} stops", (x - 57, y + 60), 17, WHITE)
     center(c, f"{'AB'[select]} passes", (x + 84, y + 68), 17, GOLD)
     if scan < 1:
         px = panel.left + round((panel.w - 3) * scan)
