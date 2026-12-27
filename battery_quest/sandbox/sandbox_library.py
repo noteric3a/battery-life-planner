@@ -16,7 +16,7 @@ from battery_quest.island.island_check import flow_action
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_editor import local_pin
 from battery_quest.island.island_parts import ENABLED, button_control, pixel_part
-from battery_quest.sandbox import part_examples
+from battery_quest.sandbox import live_gate, part_examples
 from battery_quest.sandbox.sandbox_circuit import BUTTONS, CATALOG, next_id
 
 # Lamps beside current limiters, then signal sources and their gates.
@@ -220,6 +220,7 @@ def draw_library(g, probe_issue=None):
     has_inputs = bool(g.bits) or "switch" in g.keys
     assist = playing and hint and g.indication and g.tips is None
     enable_focus = None
+    diagram = None
     roles = g.circuit.inverter_controls()
     enable_tip = measured_enable(g)
     disabled = probe_issue.enable if probe_issue else g.circuit.disabled_by_button if g.tips is None else None
@@ -309,6 +310,9 @@ def draw_library(g, probe_issue=None):
             missing = [pin for pin in gate.pins[:-1] if pin not in g.live.levels]
             note = f"Check the input at {' and '.join(missing)}." if missing else "Check the gate wiring."
             note += " Run circuit points to the first fault."
+    elif not enable_tip and (diagram := live_gate.read(g)):
+        if diagram.bit is None:
+            enable_focus = diagram.inputs[1].source
     elif disabled:
         output, enable_focus = disabled
         title = "NOT is off"
@@ -401,7 +405,9 @@ def draw_library(g, probe_issue=None):
             "Light an LED",
             "Connect top + to a resistor, then to the LED’s A pin. Wire K to top −.",
         )
-    if not focus:
+    if diagram:
+        live_gate.draw(c, diagram)
+    elif not focus:
         c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
         wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
