@@ -3,7 +3,7 @@
 from unittest import TestCase
 
 from battery_quest.common.wiring import LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire
-from battery_quest.island import short_hint as hint
+from battery_quest.island import rail_practice, short_hint as hint
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_drafts import valid_slots
 from battery_quest.island.island_troubleshooting import checked_contact
@@ -112,6 +112,55 @@ class ShortWalk(BoardWindowFixture):
             self.assertEqual(self.state(), before)
             self.key(pg.K_TAB)
         self.assertEqual(seen, {positive, negative})
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertTrue(g.is_lit("A"))
+
+    def test_power_row_practice_uses_the_real_gap_and_an_isolated_pair_of_markers(self):
+        self.begin(1, wired=True)
+        g = self.g
+        self.link(hole(0, 3, TOP_MINUS), hole(0, 8, TOP_PLUS))
+        self.key(pg.K_RETURN)
+        visit, before = self.explain()
+        practice = visit.illustration
+        self.player.meter_key(pg.K_RETURN)
+        self.player.meter_key(pg.K_2)
+        self.frame()
+        self.assertEqual((visit.page, practice.choice, practice.found), (1, 0, set()))
+        self.assertEqual(practice.fixed, hole(0, 4, TOP_PLUS))
+        self.assertIn("star", visit.current_line)
+        gap = hole(0, 5, TOP_PLUS)
+        self.assertNotIn(gap, board.CONTACTS)
+        level = ALL_LEVELS[1]
+        pins = pin_holes(level, (None, None))
+        for i, row in ((1, TOP_MINUS), (0, TOP_PLUS), (2, 0)):
+            h = hole(0, 6, row)
+            self.assertIn(h, board.CONTACTS)
+            self.assertEqual(practice.ends[i], h)
+            rect = practice.contacts[i]
+            self.assertEqual(rect.center, rail_practice.socket(h))
+            self.assertFalse(any(rect.colliderect(other) for other in practice.contacts if other is not rect))
+            if i == 1:
+                self.click(rect.center, delay=.12)
+                self.assertNotIn(practice.tip(g.c), [r.center for r in practice.contacts])
+                self.frame()
+                self.click(rail_practice.socket(gap))
+            elif i == 0:
+                self.key(pg.K_KP1)
+                self.assertEqual(practice.found, {1})
+                self.assertIn("blank", visit.reaction.line)
+            else:
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+                self.click(rect.center, delay=.02)
+            self.assertEqual((practice.choice, practice.tip(g.c)), (i, rect.center))
+            trial = Circuit(level, pins, [(pins["+"], practice.fixed), (pins["-"], h)])
+            self.assertEqual(practice.joined, bool(trial.short))
+        self.assertEqual(practice.found, {1, 2})
+        self.assertEqual(visit.reaction.mark, "bulb")
+        self.key(pg.K_RETURN)
+        self.key(pg.K_LEFT)
+        self.assertEqual((practice.choice, practice.found), (2, {1, 2}))
+        self.key(pg.K_ESCAPE, .8)
+        self.assertEqual(before, self.state())
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
         self.assertTrue(g.is_lit("A"))
 

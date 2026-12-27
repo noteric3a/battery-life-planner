@@ -120,7 +120,9 @@ The LED lights up as soon as the circuit works. Choose **Check circuit** to watc
 
 In **Light the pier**, the lamp and the 330 Ω resistor need to share one path. If you connect both lamp legs straight to the rails, the picture shows the shortcut. **Check circuit** can find a wire to lift. If the resistor also has its own path between the rails, check again after lifting the first wire.
 
-**Which rows meet?** If **Check circuit** marks a short, open **Explain [H]**. Can you find two ways to separate the ends on the practice board? Choose **Next** to return to your wiring. When the marked wire joins the top + and − rows on Board 1, a close-up shows both plugs in your wire color wherever there’s room. The ring matches the end your guide is pointing to. Close the guide and press **Tab** to inspect the other end. Practice keeps your board and stars intact.
+**Which rows meet?** If **Check circuit** marks a short, open **Explain [H]**. When the wire joins the top + and − rows on Board 1, you can peek under the power rows with the power off. Tap **1**, **2** or **3** to move the gold dot. Which two spots sit on a different strip of metal from the star? Look closely at the blank between groups of holes.
+
+Choose **Next** to return to your wiring. A close-up shows both plugs of that wire in its original color wherever there’s room. The ring matches the end your guide is pointing to. Close the guide and press **Tab** to inspect the other end. For other shorts, try separating two ends on the five-hole strips. Practice keeps your board and stars intact.
 
 In **Safe passage**, try **Add 220 Ω** in the lesson. The sailboat’s red LED leaves 3.1 V across the resistors. Adding the second resistor changes the current from 31 mA to 9.69 mA. On the board, a glowing sailboat can still be missing a resistor. Choose **Check circuit** to see which wire to move. Choose **Move** at either end. **Find** locates the missing resistor while you hold the wire, even on another board. After the first click, use **Find** to locate either side of the last gap.
 
