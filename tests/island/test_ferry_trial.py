@@ -60,14 +60,18 @@ class TwoPracticeFerries(unittest.TestCase):
         page = trial.RouteTrial(SimpleNamespace(time=0), board, None)
         for _ in range(3):
             page.advance()
-        self.assertEqual(page.trips[0], page.trips[1])
+            self.assertEqual(page.trips[0], page.trips[1])
+            self.assertIsNone(page.first_split)
         page.advance()
         self.assertIn("Only the chip", page.explain()[1])
         self.assertEqual(page.trips, ((0, 1, 2, 3, 0), (0, 1, 2, 3, 1)))
+        self.assertEqual(page.first_split, 4)
         page.previous()
         self.assertEqual(page.trips[0], page.trips[1])
+        self.assertIsNone(page.first_split)
         page.advance()
         self.assertTrue(trial._loop(page.trips[0]))
+        self.assertEqual(page.first_split, 4)
 
     def test_dirty_tick_speaks_about_the_observation_even_when_the_live_plan_wins(self):
         board = counter.Counter()
@@ -184,6 +188,40 @@ class TrialJourney(unittest.TestCase):
             self.key(pg.K_ESCAPE)
             self.frame(.5)
         self.assertFalse(self.y.path.exists())
+
+    def test_both_split_marks_survive_reunion_and_clear_when_the_tick_leaves_the_history(self):
+        # The two routes visit the ports in opposite order and rejoin at 10 and 00.
+        for key in (pg.K_2, pg.K_3, pg.K_5, pg.K_6, pg.K_l, pg.K_1, pg.K_3, pg.K_5, pg.K_7):
+            self.key(key)
+        before = self.snapshot()
+        self.key(pg.K_v)
+        self.frame(.5)
+        page = self.y.replay
+        x = trial.DOCKS[1] - 48
+        corners = ((x, 228), (x, 439))
+
+        def marked():
+            return [self.c.screen.get_at(pos) == pg.Color(trial.SUN) for pos in corners]
+
+        self.assertEqual(marked(), [False, False])
+        for expected in (False, True, False, True):
+            self.key(pg.K_t)
+            self.frame(.6)
+            self.assertEqual(page.trips[0][-1] == page.trips[1][-1], expected)
+            self.assertEqual(page.first_split, 1)
+            self.assertEqual(marked(), [True, True])
+        self.assertTrue(all(trial._loop(path) for path in page.trips))
+        for _ in range(4):
+            self.key(pg.K_LEFT)
+            self.frame(.4)
+        self.assertEqual(marked(), [False, False])
+        self.key(pg.K_t)
+        self.frame(.5)
+        self.assertEqual(marked(), [True, True])
+        self.key(pg.K_r)
+        self.frame(.5)
+        self.assertEqual(marked(), [False, False])
+        self.assertEqual(self.snapshot(), before)
 
     def test_first_hint_shows_the_repeat_before_pip_points_out_the_departure_row(self):
         for key in (pg.K_1, pg.K_l, pg.K_t, pg.K_t):
