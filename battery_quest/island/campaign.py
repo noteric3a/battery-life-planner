@@ -29,6 +29,7 @@ from battery_quest.island.island_art import (
     FOAM,
     GUIDE,
     SEA,
+    GuideClearance,
     SCHEMATIC_BACK,
     STOPS,
     SUN,
@@ -3005,6 +3006,13 @@ class Campaign(BoardEditor):
                     return
                 clearance = board.guide_clearance(self)
                 target = self.view.screen(target)
+            elif target[0] >= board.BOARD.right:
+                # In Wide the parts tray is tucked away. Keep its pointing art out
+                # of the board crop, where it would otherwise cover rail contacts.
+                bounds = c.screen.get_rect()
+                bounds.width -= board.BOARD.right
+                bounds.left = board.BOARD.right
+                clearance = GuideClearance(bounds, [], 17)
             point_out(
                 c,
                 target,
