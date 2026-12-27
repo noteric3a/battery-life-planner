@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from battery_quest.common.wiring import LOWER_PLUS, hole
 from battery_quest.island import island_guide, nano_lab as lab, nano_sheet
+from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_circuit import MCU_PROGRAMS, programmed_output
 from tests.island.test_board_workspace import BoardWindowFixture, BUILDS, board, build, pg
 
@@ -32,6 +33,118 @@ class NanoMap(BoardWindowFixture):
         self.click(lab.OPEN.center)
         self.assertEqual(g.mode, "nano_lab")
         return g.nano_lab
+
+    def test_direct_practice_from_each_header_uses_the_physical_nano_without_waiting(self):
+        for number in (15, 17):
+            g = self.circuit(number)
+            index = next(i for i, m in enumerate(g.level.modules) if m.is_controller)
+            nano = g.level.modules[index]
+            for guide in (False, True):
+                if guide:
+                    self.key(pg.K_F2)
+                before = self.state()
+                for pin in (None, *nano.terminals):
+                    with self.subTest(number=number, guide=guide, pin=pin):
+                        point = board.point(g.pins[pin]) if pin else board.body(g, index).center
+                        self.move(self.ui.project(g.view.screen(point)))
+                        self.player.meter_key(pg.K_d)
+                        self.assertEqual(g.mode, "sheet")
+                        self.assertIs(g.sheet_module, nano)
+                        self.player.meter_key(pg.K_n)
+                        self.frame()
+                        self.assertEqual(g.mode, "sheet")
+                        self.key(pg.K_1)
+                        self.key(pg.K_n)
+                        self.assertIs(g.nano_lab.module, nano)
+                        self.key(pg.K_ESCAPE)
+                        self.key(pg.K_ESCAPE)
+                        self.assertEqual((g.mode, self.ui.panels, self.state()), ("play", guide, before))
+                if guide:
+                    self.key(pg.K_F2)
+
+    def test_try_nano_dwell_and_handoff_to_a_neighbor_keep_the_live_monitor(self):
+        g = self.circuit(17)
+        nano = next(i for i, m in enumerate(g.level.modules) if m.is_controller)
+        gate = next(m for m in g.level.modules if m.op == "OR")
+        before = self.state()
+        self.move(self.ui.project(board.body(g, nano).center))
+        self.frame(.02)
+        self.assertNotIn(PRACTICE, [r for r, _ in g.c.targets])
+        self.frame(.4)
+        self.assertIn(PRACTICE, [r for r, _ in g.c.targets])
+        self.assertIsNone(g.inspected_gate)
+        self.move(self.ui.project(PRACTICE.center))
+        self.frame(.3)
+        self.use(PRACTICE.center)
+        self.assertIs(g.sheet_module, g.level.modules[nano])
+        self.key(pg.K_ESCAPE)
+        self.move(self.ui.project(board.point(g.pins["J"])))
+        self.frame(.02)
+        self.frame(.4)
+        self.assertIn(PRACTICE, [r for r, _ in g.c.targets])
+        self.move(self.ui.project(board.point(g.pins[gate.pins[0]])))
+        self.frame(.07)
+        self.assertNotIn(PRACTICE, [r for r, _ in g.c.targets])
+        self.key(pg.K_d)
+        self.assertIs(g.sheet_module, gate)
+        self.key(pg.K_ESCAPE)
+        self.move(self.ui.project(board.point(g.pins["V"])))
+        self.key(pg.K_d)
+        self.assertIs(g.sheet_module, g.level.modules[nano])
+        self.key(pg.K_ESCAPE)
+        self.assertFalse(g.gate_focus.pinned)
+        self.assertEqual(self.state(), before)
+
+    def test_shortcut_waits_for_the_board_and_leaves_a_loose_lead_alone(self):
+        g = self.circuit(15, omit="G")
+        pin = self.ui.project(board.point(g.pins["G"]))
+        self.move(pin)
+        self.key(pg.K_F1)
+        self.player.meter_key(pg.K_ESCAPE)
+        self.assertEqual((g.mode, g.drawn_mode), ("play", "controls"))
+        self.key(pg.K_d)
+        self.assertEqual(g.mode, "play")
+        self.move(pin)
+        self.key(pg.K_d)
+        self.assertEqual(g.mode, "sheet")
+        self.key(pg.K_ESCAPE)
+        self.use(board.point(g.pins["-"]))
+        before = self.state()
+        self.move(pin)
+        self.frame(.05)
+        self.frame(.5)
+        self.assertNotIn(PRACTICE, [r for r, _ in g.c.targets])
+        self.key(pg.K_d)
+        self.assertEqual((g.mode, self.state()), ("play", before))
+        self.click(pin)
+        self.assertEqual(g.live.levels["E"], 0)
+
+    def test_settings_cover_blocks_only_hidden_nano_shortcuts_on_the_second_board(self):
+        self.begin(16)
+        g = self.g
+        index = next(i for i, m in enumerate(g.level.modules) if m.is_controller)
+        g.set_page(1)
+        g.slots[index] = max(board.positions(g.level.modules[index], 1), key=lambda s: s[1])
+        g.update()
+        self.frame()
+        body = board.body(g, index)
+        for covered, x in ((True, body.centerx), (False, body.left + 10)):
+            point = self.ui.project((x, body.centery))
+            self.move(point)
+            self.key(pg.K_F10)
+            self.assertEqual(any(r.collidepoint(point) for r in self.app.settings_covers), covered)
+            self.player.meter_key(pg.K_ESCAPE)
+            self.player.meter_key(pg.K_d)
+            if covered:
+                self.assertEqual(g.mode, "play")
+                self.frame()
+                self.move(point)
+                self.player.meter_key(pg.K_d)
+            self.assertEqual(g.mode, "sheet")
+            self.assertIs(g.sheet_module, g.level.modules[index])
+            self.frame()
+            self.key(pg.K_ESCAPE)
+            self.assertEqual(g.page, 1)
 
     def test_sheet_keys_press_the_corresponding_switch_and_only_copy_painted_inputs(self):
         g = self.circuit(16, swap=True)

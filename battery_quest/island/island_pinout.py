@@ -36,7 +36,7 @@ def trainer_pins(module):
             (vcc, NANO_NAMES[vcc], "Power", "5 V supply"),
             (ground, NANO_NAMES[ground], "Ground", "0 V return"),
             (data, NANO_NAMES[data], "Input", "Data input"),
-            *((pin, NANO_NAMES[pin], "Input", "Inhibit") for pin in inhibit),
+            *((pin, NANO_NAMES[pin], "Input", "Block input") for pin in inhibit),
             (output, NANO_NAMES[output], "Output", "Signal out"),
         ]
     elif module.enable:
