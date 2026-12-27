@@ -33,8 +33,8 @@ FIND_SUPPLY = pg.Rect(604, 679, 127, 30)
 FIND_POWER = pg.Rect(350, 678, 161, 34)
 FIND_END = pg.Rect(25, 679, 109, 30)
 CLEAR_WIRES = pg.Rect(195, 625, 78, 35)
-WIRE_ENDS = (pg.Rect(367, 679, 170, 30), pg.Rect(545, 679, 168, 30))
-MOVE_MARKED = tuple(pg.Rect(r.x, 625, r.w, 35) for r in WIRE_ENDS)
+WIRE_ENDS = (pg.Rect(367, 676, 170, 37), pg.Rect(545, 676, 168, 37))
+MOVE_MARKED = tuple(pg.Rect(r.x, 622, r.w, 41) for r in WIRE_ENDS)
 CLEAR_TIPS = pg.Rect(185, 625, 117, 35)
 SWAP_TIPS = pg.Rect(314, 625, 117, 35)
 MOVE_TIP = (pg.Rect(443, 625, 136, 35), pg.Rect(585, 625, 136, 35))
@@ -885,7 +885,7 @@ class BoardEditor:
     def mark_jumper(self, wire, h):
         """Keep the directions relative to the highlighted end of the jumper."""
         self.rail_move = self.rail_repair(wire)
-        advice = "Choose Remove marked wire below the board. Undo puts it back."
+        advice = "Remove wire lifts the marked wire. Undo puts it back."
         if self.rail_move:
             end, target = self.rail_move
             keep = wire[1] if wire[0] == end else wire[0]
@@ -895,9 +895,9 @@ class BoardEditor:
             advice = f"Keep {name} in place. Choose {move_label(self.pins, wire, end)}, then click {self.supply_name(target)}."
         elif wire[0][1] != wire[1][1]:
             other = next(end for end in wire if end[1] != h[1])
-            advice = f"Other end at {contact_label(self.pins, other)}. Choose Remove marked wire. Undo puts it back."
+            advice = f"Other end at {contact_label(self.pins, other)}. Remove wire lifts both ends. Undo puts it back."
         elif not self.dock and not self.circuit.short:
-            advice = "Move changes one end. Remove marked wire lifts both. Undo restores it."
+            advice = "Move changes one end. Remove wire lifts both. Undo restores it."
         self.indicate(h, advice, wire=wire)
 
     def draw_marked_ends(self, wire):
@@ -909,7 +909,7 @@ class BoardEditor:
             if font(14).size(label)[0] > rect.w - 10:
                 label = "Find " + board.address(h)
             colors = (GOLD, INK) if visible else (TILE, FOAM)
-            self.c.button(rect, label, partial(self.find_marked_end, wire, h), *colors)
+            wire_controls.repair_key(self.c, rect, label, partial(self.find_marked_end, wire, h), *colors, end=h)
         width = WIRE_ENDS[0].left - 40
         if notice := self.input_message:
             board_text.show(self.c, (32, 676, width, 38), notice, GOLD, maximum=17, rows=2)
@@ -920,11 +920,11 @@ class BoardEditor:
             first, stop, second = message.partition(separator)
             cause = first + stop.rstrip()
             if stop and all(font(14).size(line)[0] <= width for line in (cause, second)):
-                self.c.text(cause, 32, 677, 14, RED)
-                self.c.text(second, 32, 694, 14, WHITE)
+                board_text.show(self.c, (32, 676, width, 18), cause, RED, 20)
+                board_text.show(self.c, (32, 695, width, 18), second, WHITE, 20)
                 return
         if font(14).size(message)[0] <= width:
-            self.c.text(message, 32, 685, 14, RED)
+            board_text.show(self.c, (32, 677, width, 36), message, RED, 22)
         else:
             wrap(self.c, message, (32, 677, width, 36), 14, RED, 0)
 
@@ -994,8 +994,8 @@ class BoardEditor:
             colors = (MINT, INK) if recommended else (TILE, MINT if marked else FOAM)
             if self.preview_end == end or (not self.preview_end and self.located_end == end):
                 colors = GOLD, INK
-            self.c.button(rect, label, partial(self.move_end, wire, end, marked=marked), *colors,
-                          picture=("lift-left", "lift-right")[i])
+            wire_controls.repair_key(self.c, rect, label, partial(self.move_end, wire, end, marked=marked), *colors,
+                                     end=end, picture=("lift-left", "lift-right")[i])
 
     @property
     def wire_marker(self):
@@ -1954,14 +1954,16 @@ class BoardEditor:
         c.box((18, 675, 905, 40), SEA, EDGE)
         width = self.gate_focus.draw(self)
         if wire := self.wire_marker or self.selected:
-            label = "Remove marked wire" if self.wire_marker else "Remove wire"
-            c.button((724, 679, 194, 30), label, partial(self.remove_displayed_wire, wire))
             width = 684
+            remove = partial(self.remove_displayed_wire, wire)
             if self.wire_marker:
+                rect = wire_controls.REMOVE_MARKED
+                wire_controls.repair_key(c, rect, "Remove wire", remove, wire_color=board.wire_color(self, wire))
                 self.draw_marked_ends(wire)
                 if self.tips is not None:
-                    pg.draw.rect(c.screen, GOLD, (721, 676, 200, 36), 2, border_radius=4)
+                    pg.draw.rect(c.screen, GOLD, rect.inflate(4, 2), 2, border_radius=4)
                 return
+            c.button((724, 679, 194, 30), "Remove wire", remove)
             if not self.dock:
                 self.draw_move_ends(wire)
                 return

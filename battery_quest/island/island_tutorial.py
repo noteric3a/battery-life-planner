@@ -15,6 +15,7 @@ from battery_quest.island import task_button
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
 from battery_quest.island.island_check import CHECKLIST, check_item
 from battery_quest.island.island_polarity import polarity_key
+from battery_quest.island.wire_controls import REMOVE_MARKED
 
 
 @dataclass(frozen=True)
@@ -403,7 +404,7 @@ class DockGuide:
                     else "Choose Check circuit to mark the conflicting jumper.",
                     why,
                     "Check circuit is free. You can fix one jumper without clearing the board.",
-                    pg.Rect(724, 679, 194, 30) if marked else pg.Rect(940, 649, 322, 48),
+                    REMOVE_MARKED if marked else pg.Rect(940, 649, 322, 48),
                 )
             return Step(
                 5,

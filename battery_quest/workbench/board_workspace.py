@@ -1184,7 +1184,7 @@ class BoardWorkspace:
             if last:
                 detail = f"Last reading   •   {last}   •   {detail}"
         elif g.wire_marker and g.tips is not None:
-            detail = "Find either end below. Remove marked wire keeps both probes in place."
+            detail = "Find either end below. Remove wire keeps both probes in place."
         elif g.wire_marker and not g.dock:
             detail = g.indication[2]
         elif not sandbox and g.guided_gap and not (g.alert or g.selected or g.moving_wire) and any(
