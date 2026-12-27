@@ -100,6 +100,7 @@ from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.lamp_closeup import lamp_map
 from battery_quest.island.lamp_hint import lamp_at
+from battery_quest.island.pier_paid_hint import pier_hint
 from battery_quest.island.pair_hint import pair_at
 from battery_quest.island.open_hint import open_at
 from battery_quest.island.button_hint import button_at
@@ -1399,7 +1400,12 @@ class Campaign(BoardEditor):
     @property
     def hint_pages(self):
         """Split the selected hint into individually reviewable wiring steps."""
-        return self.level.hints[self.shown_hint - 1].splitlines() if self.shown_hint else ()
+        return self.paid_hint_pages(self.shown_hint) if self.shown_hint else ()
+
+    def paid_hint_pages(self, number):
+        if self.number == 1:
+            return pier_hint(self.circuit, number).lines
+        return self.level.hints[number - 1].splitlines()
 
     def power_note(self, pin, rail):
         """Describe the fault on hover. Find and Move can still point to the exact repair."""
@@ -1472,8 +1478,8 @@ class Campaign(BoardEditor):
         """Cycle through the original dialogue and previously unlocked hint pages."""
         # Include the original dialogue, then each page of hints already purchased.
         pages = [(0, 0)]
-        for tip, text in enumerate(self.level.hints[: self.hints], 1):
-            pages.extend((tip, page) for page, _ in enumerate(text.splitlines()))
+        for tip in range(1, self.hints + 1):
+            pages.extend((tip, page) for page, _ in enumerate(self.paid_hint_pages(tip)))
         i = pages.index((self.shown_hint, self.hint_page))
         self.shown_hint, self.hint_page = pages[(i + direction) % len(pages)]
 
@@ -1487,6 +1493,17 @@ class Campaign(BoardEditor):
         if not self.missed_tick:
             self.shown_hint = self.hints
             self.hint_page = 0
+        if self.number == 1:
+            hint = pier_hint(self.circuit, self.hints)
+            self.show_hint(f"Hint {self.hints}", hint.lines, paid=True)
+            visit = self.hint_visit
+            visit.wait_for_input = True
+            visit.illustration = hint
+            if self.alert and self.indication and hint.joined is None:
+                h = self.marked_end or self.circuit.fault_hole
+                if h is not None and h[1] == self.page and self.view.crop.collidepoint(board.point(h)):
+                    visit.spot = h
+            return
         clue = self.power_clue if self.hints == 1 else None
         lines = (clue.question, clue.follow_up) if clue else self.level.hints[self.hints - 1].splitlines()
         self.show_hint(f"Hint {self.hints}", lines, paid=True)
@@ -3046,6 +3063,7 @@ class Campaign(BoardEditor):
         c = self.c
         c.box((18, 723, 905, 51), SEA, EDGE)
         artist = {six_seven.NAME: six_seven, dancer.NAME: dancer, elephant.NAME: elephant}.get(self.guide)
+        tip_pages = len(self.hint_pages)
         if self.hints:
             c.button(REVIEW[0], "<", lambda: self.review(-1))
             c.button(REVIEW[1], ">", lambda: self.review(1))
@@ -3057,8 +3075,8 @@ class Campaign(BoardEditor):
             c.screen.blit(image, image.get_rect(center=(41, 748)))
         if self.shown_hint:
             label = f"Tip {self.shown_hint}"
-            if len(self.hint_pages) > 1:
-                label += f"   {self.hint_page + 1}/{len(self.hint_pages)}"
+            if tip_pages > 1:
+                label += f"   {self.hint_page + 1}/{tip_pages}"
             center(c, label, (115, 748), 15, SUN, True)
         else:
             for line, name in enumerate(self.guide.split()):
@@ -3107,6 +3125,8 @@ class Campaign(BoardEditor):
         if self.shown_hint:
             text = self.speech()
         left = 184 if artist else 164
+        if tip_pages > 1:
+            left = max(178, left)
         right = 871
         if self.missed_tick and self.can_inspect and not self.shown_hint:
             pin, _, _ = self.missed_tick.first_difference(self.level.outputs)

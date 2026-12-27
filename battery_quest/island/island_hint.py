@@ -53,6 +53,7 @@ class HintVisit:
         self.clean_board = None
         self.board_help = board_help
         self.mood = "explain"
+        self.wait_for_input = False
         self.supplies = ()
         self.board_source = None
         self.pointing = False
@@ -198,7 +199,8 @@ class HintVisit:
     @property
     def manual(self):
         """Give a student as much time as needed to finish a practice task."""
-        return self.target is not None or self.page == getattr(self.illustration, "manual_page", None)
+        return (self.wait_for_input or self.target is not None
+                or self.page == getattr(self.illustration, "manual_page", None))
 
     @property
     def duration(self):
@@ -361,10 +363,10 @@ class HintVisit:
                 self.c.hit(event.pos)
             elif self.bubble.collidepoint(event.pos) or self.controls[0].collidepoint(event.pos):
                 self.c.hit(event.pos)
-            elif self.target is None and self.illustration:
-                if self.illustration.exit_button.collidepoint(event.pos):
+            elif self.target is None and (exit_button := getattr(self.illustration, "exit_button", None)):
+                if exit_button.collidepoint(event.pos):
                     self.leave()
-            elif self.target is None and not self.paused:
+            elif self.target is None and not (self.paused or self.manual or self.illustration):
                 self.leave()
 
     def turn(self, offset=1):
