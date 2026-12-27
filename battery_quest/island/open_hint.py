@@ -15,6 +15,9 @@ from battery_quest.island.practice_choice import choose, draw_choice
 
 OPTIONS = tuple(pg.Rect(147, 190 + 106 * i, 234, 67) for i in range(3))
 SOURCES = tuple(pg.Rect(429, rect.centery - 23, 103, 46) for rect in OPTIONS)
+TRY_OTHER = pg.Rect(569, 411, 242, 60)
+OTHER_PAD = pg.Rect(570, 319, 126, 45)
+OTHER_CHOICES = tuple(pg.Rect(838 + 97 * i, 415, 66, 54) for i in range(3))
 VALUES = (None, 0, 1)
 CHOICES = ("Open", "Low  ·  0 V", "High  ·  5 V")
 SILK_TEXT = "#c1e2e4"
@@ -37,16 +40,21 @@ def open_at(game, target):
 
 
 class OpenPractice:
-    """Move a lead on a powered copy. Keep any other input as observed."""
+    """Move a lead on a powered copy. A known second input stays fixed."""
 
     def __init__(self, gate, index, values):
         self.gate, self.index, self.values = gate, index, values
-        self.choice = 0
+        self.choice = self.other_choice = 0
+        self.can_try_other = len(values) == 2 and values[1 - index] is None
+        self.tried_other = False
         self.changed = None
         self.visible = False
+        task = f"Try Open, Low and High. Which two give {self.pin} a 0 or a 1?"
+        if self.can_try_other:
+            task = f"Pick Low or High for {self.pin}. Use Try {gate.pins[1 - index]} to test the other input on this copy."
         self.lines = (
             f"{self.pin} has no signal. Look for where its connection stops on your board.",
-            f"Try Open, Low and High. Which two give {self.pin} a 0 or a 1?",
+            task,
             f"Back on your board, follow the strip at {self.pin}. Where should its signal come from?",
         )
 
@@ -59,11 +67,25 @@ class OpenPractice:
         return VALUES[self.choice]
 
     @property
+    def other_bit(self):
+        if len(self.values) == 2:
+            return VALUES[self.other_choice] if self.can_try_other else self.values[1 - self.index]
+
+    @property
     def output(self):
-        bits = self.values[:self.index] + (self.bit,) + self.values[self.index + 1:]
+        bits = list(self.values)
+        bits[self.index] = self.bit
+        if self.can_try_other:
+            bits[1 - self.index] = self.other_bit
         return None if None in bits else int(OPERATIONS[self.gate.op](bits))
 
     def reply(self):
+        if self.tried_other:
+            other = self.gate.pins[1 - self.index]
+            if self.other_bit is None:
+                return Reaction(f"We reset {other}. What does the ? at the output tell us?", "?")
+            if self.bit is None:
+                return Reaction(f"On our copy, {other} has a {self.other_bit}. What does {self.pin} still need?", "?")
         if self.bit is None:
             return Reaction(f"There's a gap at {self.pin}. The ? means we can't read a 0 or a 1 there.", "?")
         output = self.gate.pins[-1]
@@ -73,15 +95,27 @@ class OpenPractice:
         if self.output is None:
             return Reaction(f"{self.pin} gets {self.bit}. What does the ? at {other} tell us?", "?")
         op = self.gate.op
-        return Reaction(f"{self.pin} gets {self.bit}. With {other} at {self.values[1 - self.index]}, "
+        return Reaction(f"{self.pin} gets {self.bit}. With {other} at {self.other_bit}, "
                         f"{output} is {self.output}. {op} gives {OPERATIONS_HELP[op]}.")
 
     def event(self, c, page, event):
-        if page != 1 or (choice := choose(event, OPTIONS, SOURCES)) is None:
+        if page != 1:
             return False
-        self.choice = choice
+        choice = choose(event, OPTIONS, SOURCES)
+        if choice is not None:
+            self.choice = choice
+            button = OPTIONS[choice]
+        elif self.can_try_other and choose(event, (TRY_OTHER,), (OTHER_PAD,), numbers=(4,)) is not None:
+            self.other_choice = (self.other_choice + 1) % len(VALUES)
+            button = TRY_OTHER
+        elif self.can_try_other and (pick := choose(event, OTHER_CHOICES, numbers=())) is not None:
+            self.other_choice = pick
+            button = OTHER_CHOICES[pick]
+        else:
+            return False
+        self.tried_other = choice is None
         self.changed = c.animation_time
-        c.press(OPTIONS[choice].center)
+        c.press(button.center)
         return True
 
     def draw(self, c, page, age):
@@ -121,24 +155,25 @@ class OpenPractice:
             pg.draw.circle(c.screen, EDGE, free, 8, 3)
             pg.draw.circle(c.screen, DEEP, end, 10)
             pg.draw.circle(c.screen, color, end, 8, 3)
-            if elapsed is not None and elapsed < .34:
+            if not self.tried_other and elapsed is not None and elapsed < .34:
                 pg.draw.circle(c.screen, SUN, end, round(20 + 19 * elapsed), 2)
         else:
             path = (source, (553, source[1]), (553, y), (736, y))
             _lead(c, path, color)
-            if elapsed is not None and elapsed < .39:
+            if not self.tried_other and elapsed is not None and elapsed < .39:
                 moving_bit(c.screen, path, self.bit, elapsed / .39, stop=10, size=6)
         c.box((586, y - 46, 133, 35), DEEP, color)
         center(c, f"{self.pin}   {_bit_mark(self.bit)}", (652, y - 28), 24, WHITE)
         other = None
         note_other = "IN and OUT use separate contacts"
         if dual:
-            other = self.values[1 - self.index]
+            other = self.other_bit
             other_name = self.gate.pins[1 - self.index]
             note_other = f"{other_name} also needs a signal" if other is None else f"{other_name} stays at {other}"
             _reading_lead(c, (660, 341), (736, 341), other)
-            c.box((578, 324, 103, 34), DEEP, TRACE[other])
-            center(c, f"{other_name}   {_bit_mark(other)}", (629, 341), 23, WHITE)
+            pad = OTHER_PAD if self.can_try_other else pg.Rect(578, 324, 103, 34)
+            c.box(pad, DEEP, TRACE[other])
+            center(c, f"{other_name}   {_bit_mark(other)}", pad.center, 23, WHITE)
         power = "Enabled  ·  EN at 0 V" if self.gate.enable else "Powered"
         c.box((726, 187, 241, 37), DEEP, EDGE)
         pg.draw.circle(c.screen, ENABLED, (746, 205), 6)
@@ -152,6 +187,8 @@ class OpenPractice:
         _reading_lead(c, (736, y), (757, y), self.bit)
         if dual:
             _reading_lead(c, (736, 341), (757, 341), other)
+            if self.tried_other and other is not None and elapsed is not None and elapsed < .39:
+                moving_bit(c.screen, (OTHER_PAD.midright, (757, 341)), other, elapsed / .39, inset=6, size=6)
         out = self.output
         path = ((904, 320), (963, 320))
         _reading_lead(c, *path, out)
@@ -163,16 +200,28 @@ class OpenPractice:
         if dual and other is None:
             cause = "Check both" if self.bit is None else f"Check {other_name}"
         draw_output(c, self.gate.pins[-1], out, cause, elapsed, arrival=.74)
+        if self.can_try_other:
+            draw_choice(c, TRY_OTHER, 4, f"Try {other_name}", MINT, contact=OTHER_PAD)
+            self._choices(c)
+            center(c, f"Choose a value for {other_name}. Tap ? to reset it.", (772, 498), 23, WHITE)
+            return
         center(c, note_other, (838, 428), 23, SILK_TEXT)
         note = {
             None: "The gap leaves the input without a bit.",
             0: "A connected 0 V lead gives the gate a real zero.",
             1: "A connected 5 V lead gives the gate a real one.",
         }[self.bit]
-        if dual and self.bit is not None and out is None:
-            note = "This input has a bit. The other input still has no signal."
         c.box((420, 472, 703, 43), DEEP, EDGE)
         center(c, note, (772, 494), 20, WHITE)
+
+    def _choices(self, c):
+        """Show the cycle and its current position even with motion turned off."""
+        for i, (rect, bit) in enumerate(zip(OTHER_CHOICES, VALUES, strict=True)):
+            if i:
+                x, y = rect.left - 8, rect.centery - 2
+                pg.draw.line(c.screen, EDGE, (x - 16, y), (x, y), 3)
+                pg.draw.polygon(c.screen, WHITE, ((x - 7, y - 6), (x + 1, y), (x - 7, y + 6)))
+            draw_choice(c, rect, _bit_mark(bit), "", TRACE[bit] if i == self.other_choice else TILE)
 
 
 def _bit_mark(bit):
