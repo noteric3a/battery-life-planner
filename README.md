@@ -403,7 +403,9 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 On the last page, choose **Zoom [Z]**. Match the ring on your board to the ring on **Nano now**. Read the value below the pin name. **?** means unknown. **0** is a real signal. Zoom shows your current button settings, even if **Check** tried a different combination. Choose **Board [Z]** to return to your board view.
 
-**Explore the Nano pin map.** Select the Nano on the **Mini datasheet** and press **N**. Follow each line to the real header. On **Your board [B]**, click a pin or use the left and right arrows to read about that connection. In **Practice [P]**, try to collect the readings shown under E. Press **1** for input I, **2** for the optional block input J, or **V** and **G** for the two practice power leads. The trainer pauses its test signals if you disconnect either lead. A question mark means no known signal. Press **Esc** to return to the same sheet. Practice leaves the wiring and loaded program alone.
+**Explore the Nano pin map.** Select the Nano on the **Mini datasheet** and press **N**. In **Board [B]**, tap a pin or use the left and right arrows to read about its connection. An open switch in the power diagram shows a missing supply path. A red X flags a wrong source. If two signals conflict, the map names them and pauses its readings.
+
+In **Practice [P]**, collect the readings under E. Gold marks the current reading. Green marks each one you found. Press **1** for input I, **2** for the optional block input J, or **V** and **G** for the two power leads. Disconnecting either lead pauses the test signals. A question mark means unknown. Try the large pin cards or their matching pads. Practice leaves your wiring and program alone. **Esc** returns to the same sheet.
 
 **Find a pin.** On the Clockwork Hall boards at levels 27–31, connect 5V (V) to + and GND (G) to −. Point at a reading below the parts to trace its wire. Click it or press **F** to zoom in, even with a wire in hand. **Fit** shows the whole board again. In **Harbor master**, check which button actually feeds D2 (I) and D3 (J). A stop on J blocks a request on I.
 
