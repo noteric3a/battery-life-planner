@@ -1501,12 +1501,18 @@ class Workbench:
             return self.workspace.board_projection(self)
 
     def settings_key_targets(self, event):
-        """Resolve the physical targets of actions that can edit the exposed board."""
+        """Resolve physical targets for board edits and pointed practice shortcuts."""
         key = event.key
         if self.view != "editor":
             if key in (pg.K_RETURN, pg.K_KP_ENTER) and self.workspace:
                 if (socket := self.workspace.aimed_socket(self)) is not None:
                     yield socket
+            elif key == pg.K_d and self.view == "island" and self.workspace and self.campaign.mode == "play":
+                g = self.campaign
+                if g.view.crop.collidepoint(g.pointer):
+                    point = self.workspace.project(g.view.screen(g.pointer))
+                    if point is not None:
+                        yield point
             return
         if self.active_dialog() not in (None, "placement") or self.search.is_focused or self.lesson:
             return
@@ -1529,7 +1535,7 @@ class Workbench:
                     yield bench.camera.screen(bench.rect(ref).center)
 
     def settings_cover_input(self, event):
-        """Answer only clicks and physical edits covered by the last Settings frame."""
+        """Block clicks and board shortcuts covered by the last Settings frame."""
         if self.settings_open or not self.settings_covers:
             return False
         if self.view == "island" and self.campaign.mode in ("fpga", "selector", "part_picker"):

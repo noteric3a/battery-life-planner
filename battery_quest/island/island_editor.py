@@ -11,7 +11,7 @@ from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import board_pages, contact_bar, short_result, wire_controls, wire_tidy
 from battery_quest.island.fixtures import fixture_name
-from battery_quest.island.gate_focus import GateFocus, has_diagram
+from battery_quest.island.gate_focus import HOVER_DELAY, GateFocus, contact_part, has_diagram
 from battery_quest.island.gate_display import (
     PANEL, SWITCHES, gate_buttons, gate_values, inverter_status, inverter_view, memory_view, source_caption, switch_view,
 )
@@ -267,7 +267,7 @@ def part_tip(m, circuit=None):
     if m.label == "Meter":
         return "Meter   •   M reads voltage to ground. Choose Probe holes to measure between two points."
     if m.is_controller:
-        data = "D2 (I) in" if m.op == "COPY" else "D2 (I) in, D3 (J) inhibit"
+        data = "D2 (I) in" if m.op == "COPY" else "D2 (I) in, D3 (J) block"
         return f"Nano   •   {data}, D4 (E) out   •   5V (V) to +, GND (G) to −."
     if m.label == "D flip-flop":
         return f"Memory   •   Tick copies {m.pins[0]} into {m.pins[1]}. Between ticks, {m.pins[1]} holds its value."
@@ -1555,7 +1555,7 @@ class BoardEditor:
     @property
     def inspected_gate(self):
         """Wait for a deliberate hover before opening the switch diagram."""
-        if self.inspecting is not None and self.can_inspect and self.time - self.inspect_since >= .32:
+        if self.inspecting is not None and self.can_inspect and self.time - self.inspect_since >= HOVER_DELAY:
             return self.inspecting
 
     @property
@@ -1729,19 +1729,17 @@ class BoardEditor:
         """Keep the model open on the way to the live buttons, never over the library."""
         if self.gate_focus.follow(self):
             return
-        i = hovered_part
+        i, pin = hovered_part, None
         self.inspect_pin = None
-        if contact and self.can_inspect:
-            # Inspect the socket without treating it as a draggable part.
-            for j, m in enumerate(self.level.modules):
-                if has_diagram(m):
-                    pin = next((p for p in m.terminals if self.pins.get(p) == contact), None)
-                    if pin:
-                        i, self.inspect_pin = j, pin
-                        break
+        if i is None and contact and self.can_inspect:
+            i, pin = contact_part(self, contact)
+        if i is not None and self.level.modules[i].is_controller:
+            self.gate_focus.nano(self, i)
+            return
         if not self.can_inspect:
             self.inspecting = None
         elif i is not None and has_diagram(self.level.modules[i]):
+            self.inspect_pin = pin
             if self.inspecting != i:
                 self.inspecting = i
                 self.inspect_since = self.time
@@ -1752,7 +1750,7 @@ class BoardEditor:
             self.inspect_until = self.time + .65
         elif self.time > self.inspect_until or not pg.Rect(18, 292, 1244, 316).collidepoint(self.pointer):
             self.inspecting = None
-        self.gate_focus.observe(self)
+        self.gate_focus.observe(self, i)
 
     def inspect_gate(self, *, library_bottom=PANEL.bottom):
         """Mirror the mounted chip's switches or storage cell at a comfortable reading size."""
