@@ -2,7 +2,9 @@
 
 from unittest import TestCase
 
-from battery_quest.common.wiring import LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire
+from battery_quest.common.wiring import (
+    LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip,
+)
 from battery_quest.island import rail_practice, short_hint as hint
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_drafts import valid_slots
@@ -212,11 +214,19 @@ class ShortWalk(BoardWindowFixture):
             self.assertEqual(model.choice, 2)
             self.key(pg.K_RETURN)
             if visit.target == rail:
+                self.assertIsNone(model.column_detail)
                 self.assertEqual(model.ends[2][3], 0)
                 self.assertEqual(tuple(model.row_detail.columns), (24, 25, 26, 27, 28))
                 self.assertIn("long row", visit.current_line)
             else:
                 self.assertIsNone(model.row_detail)
+                detail = model.column_detail
+                self.assertEqual(detail.target, column)
+                self.assertEqual(tuple(detail.rows), (0, 1, 2, 3, 4))
+                self.assertIn(detail.box, visit.pointing_area.traces)
+                self.assertFalse(detail.box.colliderect(visit.bubble))
+                self.assertFalse(detail.box.collidepoint(visit.focus[0]))
+                self.assertEqual(detail.box.collidelist(model.rings), -1)
                 self.assertEqual(model.ends, hint.ENDS)
                 self.assertNotIn("long row", visit.current_line)
             self.key(pg.K_ESCAPE, .8)
@@ -226,6 +236,58 @@ class ShortWalk(BoardWindowFixture):
         self.assertEqual(seen, {column, rail})
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
         self.assertTrue(g.is_lit("A") and not g.circuit.short)
+
+    def test_column_detail_stops_at_the_center_gap_on_either_side(self):
+        self.begin(1)
+        for col in (0, 10, 29):
+            for row in range(10):
+                target = hole(0, col, row)
+                detail = hint.ColumnDetail(self.g, target)
+                expected = [r for r in range(10) if strip(hole(0, col, r)) == strip(target)]
+                self.assertEqual(list(detail.rows), expected)
+
+    def test_lower_column_reveals_metal_together_and_stays_still_with_reduced_motion(self):
+        self.begin(1, wired=True)
+        g = self.g
+        self.link(hole(0, 2, TOP_PLUS), hole(0, 10, 5))
+        target = hole(0, 10, 9)
+        self.link(target, hole(0, 27, TOP_MINUS))
+        self.key(pg.K_RETURN)
+        if checked_contact(g) != target:
+            self.key(pg.K_TAB)
+        for steady in (False, True):
+            self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+            if steady:
+                self.key(pg.K_F2)
+            visit, before = self.explain()
+            self.key(pg.K_RETURN)
+            self.key(pg.K_RETURN)
+            detail = visit.illustration.column_detail
+            self.assertEqual(detail.target, target)
+            self.assertIn(detail.box, visit.pointing_area.traces)
+            self.assertLess(detail.box.collidelist(visit.focus[1].traces), 0)
+            self.assertLess(detail.box.collidelist(visit.pointing_area.occupied), 0)
+
+            def brass():
+                card = g.c.screen.subsurface(detail.box)
+                return pg.mask.from_threshold(card, pg.Color("#efc47c"), (1, 1, 1, 255)).count()
+
+            start = brass()
+            self.frame(.21)
+            middle = brass()
+            self.frame(.4)
+            end = brass()
+            self.assertGreater(end, 0)
+            if steady:
+                self.assertEqual((start, middle), (end, end))
+            else:
+                self.assertLess(start, middle)
+                self.assertLess(middle, end)
+            self.key(pg.K_LEFT)
+            self.key(pg.K_RETURN)
+            self.assertEqual(brass(), start)
+            self.key(pg.K_ESCAPE, .8)
+            self.assertEqual(self.state(), before)
 
     def test_local_rail_detail_keeps_missing_and_end_sockets_in_place(self):
         self.begin(1)

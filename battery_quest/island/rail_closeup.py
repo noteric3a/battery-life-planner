@@ -1,4 +1,4 @@
-"""Enlarge a real supply jumper or the strip beneath a marked rail socket."""
+"""Enlarge a real supply jumper or the metal beneath a marked socket."""
 
 import math
 
@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common.button_art import icon
 from battery_quest.common.console import GOLD, INK, WHITE
-from battery_quest.common.wiring import LOWER_PLUS, TOP_PLUS, strip
+from battery_quest.common.wiring import LOWER_PLUS, ROWS, TOP_PLUS, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, SEA, SUN, center
 
@@ -21,15 +21,19 @@ def direct_wire(game, wire, target):
         return RailCloseup(game, (plus, minus), target, board.wire_color(game, wire))
 
 
-def placement(area, anchor):
+def placement(area, anchor, *, vertical=False):
     """Use the empty Guide sidebar first. On Big board find room between real traces."""
     bounds = area.bounds
     if bounds.right <= board.BOARD.right:
-        return pg.Rect(948, 270, 308, 216)
+        return pg.Rect(948, 176, 308, 350) if vertical else pg.Rect(948, 270, 308, 216)
     obstacles = (*area.occupied, *area.traces)
     # Stay between the rails and leave room for the guide beside the marker.
     space = bounds.inflate(-30, -180)
-    for width, height in ((462, 204), (356, 178)):
+    # Leave one clear socket pitch beside the pulsing ring, even in the
+    # landscape version with the heading next to the holes.
+    sizes = ((344, 350), (302, 326), (426, 216), (378, 216), (276, 252)) if vertical else (
+        (462, 204), (356, 178))
+    for width, height in sizes:
         for y in range(space.bottom - height, space.top - 1, -14):
             band = [r for r in obstacles if r.bottom > y and r.top < y + height]
             left = max(space.x, min(anchor - width // 2, space.right - width))
@@ -41,40 +45,114 @@ def placement(area, anchor):
                     return box
 
 
-def frame(c, box, title):
+def frame(c, box, title=None):
     for pad, color in ((0, DEEP), (4, SUN), (7, SEA)):
         pg.draw.rect(c.screen, color, box.inflate(-2 * pad, -2 * pad), border_radius=11)
-    lens = pg.transform.scale_by(icon("lens"), 2)
-    c.screen.blit(lens, (box.centerx - 130, box.y + 12))
-    center(c, title, (box.centerx + 28, box.y + 32), 24, SUN, True)
     face = box.inflate(-26, -24)
-    face.top += 45
-    face.h -= 45
+    if title:
+        lens = pg.transform.scale_by(icon("lens"), 2)
+        c.screen.blit(lens, (box.centerx - 130, box.y + 12))
+        center(c, title, (box.centerx + 28, box.y + 32), 24, SUN, True)
+        face.top += 45
+        face.h -= 45
     pg.draw.rect(c.screen, "#f2efe3", face, border_radius=6)
     return face
 
 
-def marker(c, pos, elapsed):
+def marker(c, pos, elapsed, radius=24):
     # Match the guide's marker. No animated current flows through a short.
     amplitude = 0 if c.reduced_motion else round(2 * math.sin(8 * elapsed))
-    for radius, ink in ((24, DEEP), (21, "#ff643d"), (18, GOLD)):
-        pg.draw.circle(c.screen, ink, pos, radius + amplitude, 3)
+    for inset, ink in ((0, DEEP), (3, "#ff643d"), (6, GOLD)):
+        pg.draw.circle(c.screen, ink, pos, radius - inset + amplitude, 3)
 
 
-class RowDetail:
-    """Show continuous metal under the missing sockets between groups of five."""
+class StripDetail:
+    """Reserve the diagram before the guide chooses where to stand."""
+
+    vertical = False
 
     def __init__(self, game, target):
         self.target = target
-        self.x = game.view.screen(board.point(target))[0]
-        first = max(0, min(target[2] - 2, board.RAIL_COLUMNS[-1] - 4))
-        self.columns = range(first, first + 5)
+        self.point = game.view.screen(board.point(target))
         self.box = None
 
     def reserve(self, area):
-        x = area.bounds.x + round((self.x - board.BOARD.x) * area.bounds.w / board.BOARD.w)
-        self.box = placement(area, x)
+        bounds = area.bounds
+        x = bounds.x + round((self.point[0] - board.BOARD.x) * bounds.w / board.BOARD.w)
+        y = bounds.y + round((self.point[1] - board.BOARD.y) * bounds.h / board.BOARD.h)
+        pad = 2 * (area.radius + 12)
+        ring = pg.Rect(x, y, 1, 1).inflate(pad, pad)
+        self.box = placement(area._replace(traces=area.traces + (ring,)), x, vertical=self.vertical)
         return area._replace(traces=area.traces + (self.box,)) if self.box else area
+
+
+class ColumnDetail(StripDetail):
+    """Show only the five holes on this side of the center gap, in board order."""
+
+    vertical = True
+
+    def __init__(self, game, target):
+        super().__init__(game, target)
+        first = 5 * (target[3] // 5)
+        self.rows = range(first, first + 5)
+        self.opened = None
+
+    def draw(self, c, elapsed):
+        if not self.box:
+            return
+        beside = self.box.w > self.box.h
+        title = f"Column {self.target[2] + 1}"
+        face = frame(c, self.box, None if beside else title)
+        gap = pg.Rect(face.x, face.y, face.w, 35 if beside else 43)
+        if self.rows.start == 0:
+            gap.bottom = face.bottom
+        band = face.copy()
+        band.height -= gap.height
+        if self.rows.start:
+            band.top = gap.bottom
+        for dy, color in ((0, "#968d81"), (5, "#ccc7bb")):
+            c.box((gap.x, gap.y + dy, gap.w, gap.h - dy), color)
+        center(c, "Center gap", gap.center, 25, INK)
+
+        # Open the cutaway across all five holes together. No current animation
+        # should run along a shorted strip.
+        x = band.x + 79
+        margin = 22 if beside else 30
+        top, bottom = band.top + margin, band.bottom - margin
+        if self.opened is None:
+            self.opened = elapsed
+        phase = 1 if c.reduced_motion else max(0, min(1, (elapsed - self.opened) / .42))
+        reveal = round(22 * phase * phase * (3 - 2 * phase))
+        for radius, color in ((22, "#87683d"), (18, "#efc47c")):
+            width = min(radius, reveal)
+            if width:
+                c.box((x - width, top - 20, 2 * width + 1, bottom - top + 41), color)
+        bracket = ((x + 39, top), (x + 51, top), (x + 51, bottom), (x + 39, bottom))
+        pg.draw.lines(c.screen, SEA, False, bracket, 4)
+        label = (x + 51 + band.right) // 2
+        if beside:
+            if self.box.w < 350:
+                title = f"{ROWS[self.target[3]]}{self.target[2] + 1}"
+            center(c, title, (label, band.centery - 43), 21, SEA, True)
+        mid = band.centery + (20 if beside else 0)
+        center(c, "5 holes", (label, mid - 19), 28, INK)
+        center(c, "1 strip", (label, mid + 19), 28, INK)
+        r = 7 if beside else 10
+        for i, row in enumerate(self.rows):
+            y = top + round(i * (bottom - top) / 4)
+            center(c, ROWS[row], (band.x + 26, y), 21 if beside else 24, INK, True)
+            c.box((x - r, y - r, 2 * r + 1, 2 * r + 1), INK)
+            if row == self.target[3]:
+                marker(c, (x, y), elapsed, 18 if beside else 24)
+
+
+class RowDetail(StripDetail):
+    """Show continuous metal under the missing sockets between groups of five."""
+
+    def __init__(self, game, target):
+        super().__init__(game, target)
+        first = max(0, min(target[2] - 2, board.RAIL_COLUMNS[-1] - 4))
+        self.columns = range(first, first + 5)
 
     def draw(self, c, elapsed):
         if not self.box:
