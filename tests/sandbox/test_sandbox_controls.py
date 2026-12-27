@@ -355,11 +355,14 @@ class SandboxControls(unittest.TestCase):
         self.key(pg.K_ESCAPE)
         self.key(pg.K_t)
         self.key(pg.K_HOME)
-        with patch.object(s.c, "text", wraps=s.c.text) as text:
+        with (
+            patch.object(s.c, "text", wraps=s.c.text) as text,
+            patch.object(library.board_text, "show", wraps=library.board_text.show) as captions,
+        ):
             self.app.draw()
-        labels = [call.args[0] for call in text.call_args_list]
-        self.assertIn("Enable", labels)
-        self.assertTrue(any("O1 sends 0 to EN" in line for line in labels))
+        self.assertIn("Enable", [call.args[0] for call in text.call_args_list])
+        notes = [call.args[2] for call in captions.call_args_list]
+        self.assertTrue(any("O1 sends 0 to EN" in line and "O2 send 1" in line for line in notes))
         self.key(pg.K_RETURN)
         self.assertEqual((s.wires, s.tips), saved)
         self.assertEqual(s.manual_reading, "5.00 V")

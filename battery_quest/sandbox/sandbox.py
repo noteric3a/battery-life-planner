@@ -776,7 +776,18 @@ class Sandbox(BoardEditor):
             return
         if control := self.circuit.disabled_by_button:
             output, button = control
-            self.message = f"{button} is 1. NOT is off and {output} is floating. Click {button} to enable it."
+            for pin in self.circuit.probed_inverters(self.tips):
+                if pin in self.circuit.disabled and self.circuit.enable_buttons.get(pin) == button:
+                    output = pin
+                    break
+            volts = self.circuit.row_voltage(self.live, self.pins[output])
+            if volts == "FLOAT":
+                state = f"{output} has no fixed voltage."
+            elif volts == "—":
+                state = f"Check {output}."
+            else:
+                state = f"{output} to ground {volts}."
+            self.message = f"NOT is off. {state} Try {button}."
         elif self.circuit.held_enable:
             self.message = self.circuit.error
         elif self.circuit.error:
@@ -1147,8 +1158,11 @@ class Sandbox(BoardEditor):
                 else:
                     note = "Press M to fix the wiring, then V to retest these holes."
             elif probe_issue:
-                note = ("A disabled output has no fixed voltage. Keep the probes here." if probe_issue.enable
-                        else "Only the top rails on board 1 supply 5 V and ground.")
+                if probe_issue.enable:
+                    pin = probe_issue.downstream or probe_issue.enable[0]
+                    note = f"{pin} has no fixed voltage. Keep the probes here."
+                else:
+                    note = "Only the top rails on board 1 supply 5 V and ground."
             elif self.manual_reading and self.manual_reading.endswith(" V"):
                 if self.manual_reading.removeprefix(LED_ESTIMATE).startswith("-"):
                     note = "Black is at a higher voltage than red. Press S to swap tips."

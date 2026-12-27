@@ -752,6 +752,8 @@ When leaving an edited battery board, choose **Save & leave** to keep the new de
 
 On a NOT gate, **EN = 0** lets the gate flip the input. **EN = 1** switches the output driver **OFF**. The gap in the diagram means the gate has stopped setting the voltage. The meter shows **FLOAT** if nothing else sets it. A resistor connected to a supply rail can still hold that point at a fixed voltage.
 
+**Compare two rows.** In **Try NOT**, press **T** for the truth table. Use **Up** and **Down** to move the gold frame. Follow the connection from EN through NOT to the output. The diagram reads the named output **to ground**. The meter column always compares **red minus black**. Try swapping the probes on the board and opening the table again. Which reading changes?
+
 **Explore a part.** Open **Datasheets** in the Parts library, right-click a library card, or point at a placed part and press **D** to see its exact pin labels. Each page has a separate working example. Toggle the switch to break the current path, compare LED colors and resistor values, or choose a truth table row to try a gate. Gold marks current or a high signal. Low signals stay still at 0 V. Press **Esc** to return to your build with your wires and probes in place.
 
 **Experiment with a copy.** When the gate has a known supply and input values, the example copies those inputs from your board. Otherwise it starts with sample values. Press **1** or **2** to flip an input, **E** to toggle a NOT gate’s enable, or **C** to restore the copied inputs when available. **Left** and **Right** try different truth table rows. **Up** and **Down** select a part. Try **AND** with one input high, then turn the other one on and watch the signal reach the LED.
