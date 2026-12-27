@@ -1406,7 +1406,9 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
                 face = chip_face("AMP", None, rect.size, amp=g.amplifier, phase=phase)
             elif not m.is_controller:
                 values, supply_ok = gate_values(g, m)
-                face = gate_frame(m, rect, contacts, values, supply_ok, gate_phase(g, m), inspect=i == g.inspected_gate)
+                saved = g.bits[m.pins[1]] if m.label == "D flip-flop" else None
+                face = gate_frame(m, rect, contacts, values, supply_ok, gate_phase(g, m),
+                                  inspect=i == g.inspected_gate, saved=saved)
             draw_chip(screen, m, contacts, rect, icon_state(g, m)[0], face=face)
             if m.is_controller and nano_slot(slot):
                 draw_controller(g, m, rect, contacts)
@@ -2002,7 +2004,8 @@ def draw_memory_card(g, i, area, remaining, marked):
     y = area.centery - 8
     if single:
         values = tuple(levels.get(p) for p in g.level.modules[i].pins) if not remaining else (None, None)
-        storage_cell(c.screen, (x, y), (x - 26, y), (x + 26, y), values, None)
+        saved = None if remaining else g.bits[g.level.modules[i].pins[1]]
+        storage_cell(c.screen, (x, y), (x - 26, y), (x + 26, y), values, None, saved=saved)
         name = "D flip-flop"
     else:
         image = pg.transform.scale_by(symbol("DFF"), 2)
@@ -2015,7 +2018,7 @@ def draw_memory_card(g, i, area, remaining, marked):
         selected = j == focus[0] if focus else j in (g.moving, marked, g.view.framed)
         c.box(rect, DEEP if placed else TILE, GOLD if selected else MINT if placed else EDGE)
         for pin, y in zip(g.level.modules[j].pins, (rect.centery - 9, rect.centery + 9), strict=True):
-            value = levels.get(pin) if placed else None
+            value = g.bits.get(pin, levels.get(pin)) if placed else None
             active = focus and focus[1] == pin
             center(c, pin, (rect.left + 14, y), 14, GOLD if active else WHITE if placed else FOAM)
             bit = str(value) if value is not None else "?" if placed else "–"

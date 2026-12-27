@@ -199,9 +199,13 @@ def clock_mark(g, module, rect):
             screen.fill(TRACE[value], (x - j - 1, y + direction * (4 - j), 2 * j + 3, 1))
 
 
-def storage_cell(screen, middle, left, right, values, phase, *, large=False, mounted=False, inspector=False):
+def storage_cell(screen, middle, left, right, values, phase, *, large=False, mounted=False, inspector=False,
+                 saved=None):
     """D stops at the sampling edge. The value traveling out of the cell is the captured Q."""
     incoming, stored = values
+    # A wiring conflict can invalidate the output lead without erasing the register.
+    if saved is None:
+        saved = stored
     x, y = middle
     if inspector:
         w, h, depth = 32, 19, 6
@@ -236,12 +240,12 @@ def storage_cell(screen, middle, left, right, values, phase, *, large=False, mou
         pg.draw.line(screen, tint, (rise, bottom), (rise, bottom + 6), stroke)
         plate = pg.Surface((15, 17))
         plate.fill(DARK)
-        bit_badge(plate, (7, 8), stored, True)
+        bit_badge(plate, (7, 8), saved, True)
         screen.blit(pg.transform.scale_by(plate, 2), (x - 3 if inspector else x - 10, y - 17))
     elif mounted:
-        lettering(screen, "?" if stored is None else str(int(stored)), (x + 5, y), TRACE[stored], 6)
+        lettering(screen, "?" if saved is None else str(int(saved)), (x + 5, y), TRACE[saved], 6)
     else:
-        bit_badge(screen, (x + 3, y), stored, True)
+        bit_badge(screen, (x + 3, y), saved, True)
     if phase is not None and stored is not None:
         moving_bit(screen, out, stored, (phase - .56) / .44, size=5 if large else 3, stop=0 if large else 4)
 
@@ -355,7 +359,7 @@ def inverter_frame(width, above, xs, values, supply, phase, *, height=42):
     return image
 
 
-def memory_frame(size, above, xs, values, phase):
+def memory_frame(size, above, xs, values, phase, saved=None):
     """Draw the label, storage cell and two signal paths at the case's real size."""
     width, height = size
     face = pg.Surface(size)
@@ -370,7 +374,7 @@ def memory_frame(size, above, xs, values, phase):
     edge = 0 if above else height - 1
     for x, bit in zip(xs, values, strict=True):
         pg.draw.line(face, TRACE[bit], (x, edge), (x, row), 3)
-    storage_cell(face, (middle, row), (xs[0], row), (xs[1], row), values, phase, mounted=True)
+    storage_cell(face, (middle, row), (xs[0], row), (xs[1], row), values, phase, mounted=True, saved=saved)
     for i, (x, bit) in enumerate(zip(xs, values, strict=True)):
         bit_badge(face, (x, row), bit, i == 1)
     return face
@@ -434,14 +438,14 @@ def diagram(label, size, above, xs, values, supply, inspect):
     return face, paths, gate
 
 
-def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False):
+def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False, saved=None):
     """Follow the inputs into the symbol, then carry the resolved bit to its pin."""
     above = contacts[0][1] < rect.top
     xs = tuple(x - rect.x for x, _ in contacts)
     if module.enable:
         return inverter_frame(rect.w, above, xs, values, supply, phase, height=rect.h)
     if module.label == "D flip-flop":
-        return memory_frame(rect.size, above, xs, values, phase)
+        return memory_frame(rect.size, above, xs, values, phase, saved)
     image, paths, gate = diagram(chip_label(module), rect.size, above, xs, values, supply, inspect)
     if inspect:
         image = image.copy()
@@ -602,7 +606,8 @@ def memory_view(g, module):
     c.text("Memory", 1177, 30, 15, FOAM)
     c.text(f"Tick captures {d} and updates {q}.", 956, 54, 16, WHITE)
     phase = gate_phase(g, module)
-    storage_cell(c.screen, (1101, 106), (1040, 106), (1161, 106), values, phase, large=True, inspector=True)
+    storage_cell(c.screen, (1101, 106), (1040, 106), (1161, 106), values, phase,
+                 large=True, inspector=True, saved=g.bits[q])
     pending = g.next_memory
     wave, when = (paused_wave, g.blocked_tick_at) if pending is None else (clock_wave, g.tick_at)
     wave(c.screen, (1064, 135, 74, 12), None if c.reduced_motion or when is None else g.time - when)
@@ -614,7 +619,7 @@ def memory_view(g, module):
         status, status_ink = "Rising edge", MINT
     center(c, status, (1101, 158), 15, status_ink)
     readouts = ((952, "Incoming", d, values[0], source_caption(g.circuit, d)),
-                (1159, "Saved", q, values[1], "Until Tick"))
+                (1159, "Saved", q, g.bits[q], "Until Tick"))
     for x, title, pin, value, detail in readouts:
         c.box((x, 77, 91, 75), DEEP, TRACE[value])
         center(c, title, (x + 45, 89), 16, FOAM)
@@ -623,7 +628,7 @@ def memory_view(g, module):
 
     if pending is None:
         if g.circuit.short:
-            note = "Choose Check circuit to find the conflict. The clock is paused."
+            note = "Short circuit. The pins have no valid reading. Q keeps its bit. Choose Check circuit."
         elif button := g.circuit.idle_button(d):
             note = f"{d} is wired to {button[0]}. " + g.power_note(button[1], "+") + " The stored bits stay put."
         else:
