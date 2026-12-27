@@ -148,6 +148,8 @@ In the **Twin buoys** lesson, click a switch or press **1** for red and **2** fo
 
 **Does it matter which side the resistor goes on?** Select a lamp in a logic or memory level’s **Mini datasheet**. Look for its **+** and **−** legs. The practice diagram uses a separate 5 V loop, so the light can be on here while it’s dark on your board. Click the striped resistor or press **R** to move it. Compare the current in milliamps (mA). Click the switch or press **Space** to open a gap. What happens to the reading?
 
+**Which way does the resistor go?** Pick a striped resistor in the **Mini datasheet**. This practice loop has no lamp. Click the resistor or press **R** to swap its ends. Watch the current, then click the red **+** or press **1** to halve the supply from 5 V to 2.5 V. Which change makes the current smaller? Open the switch with **Space** to see what a gap does. Your breadboard stays as you left it.
+
 **Try the Current lab [C]** from a Pier lesson with a light, or select a lamp or resistor in a Mini datasheet. Aim for the green band first with one resistor and then with two. Tap a numbered value or press **1**, **2** or **3** to swap a wire for a resistor. The meter uses the selected LED's typical voltage drop in a separate 5 V loop. If you remove every resistor, the practice switch opens. Add one before pressing **S** to close the switch.
 
 **H** explains the reading one step at a time. **Tab** changes the lamp when two are available. **R** resets this activity. **Esc** returns to the same lesson or part sheet without changing your build.
