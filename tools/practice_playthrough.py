@@ -39,10 +39,10 @@ class PracticeTour:
             self.cursor = tuple(round(x) for x in start.lerp(pos, t * t * (3 - 2 * t)))
             self.run.point_at(self.cursor, 1 / self.fps)
 
-    def use(self, rect, read=1.65):
+    def use(self, rect, read=1.65, *, lead=.13):
         assert any(area == rect for area, _ in self.game.c.targets), (self.game.mode, rect)
         self.move(rect.center, .38)
-        self.run.window_click(self.cursor, pause=.2, lead=.13)
+        self.run.window_click(self.cursor, pause=.2, lead=lead)
         self.run.wait(read, cursor=self.cursor)
 
     def pause(self, seconds):
@@ -57,7 +57,7 @@ class PracticeTour:
         with patch.object(pg.mouse, "get_pos", lambda: self.cursor):
             self.run.video.mark("FPGA practice • Find the trainer on the map")
             self.run.wait(1.5)
-            self.use(FPGA_MAP, .6)
+            self.use(FPGA_MAP, .6, lead=1.65)
             assert g.mode == "fpga" and g.deck_return == "map"
             self.deck = g.deck
             self.missions()

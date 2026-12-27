@@ -62,7 +62,7 @@ from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, rev
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
-from battery_quest.island import part_picker, switch_control
+from battery_quest.island import part_picker, replay_gates, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -74,7 +74,8 @@ from battery_quest.planner.breadboard import load_catalog
 from battery_quest.sandbox import sandbox_builds, sandbox_library
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.workbench.board_workspace import (
-    BENCH_HELP, BENCH_HINT, BIG_BENCH, COLOR, EXTRA, FORECAST, HELP_BUTTON, INSTRUMENT, PARTS, RESUME_AIM, TASKS, TOOLS,
+    BENCH_HELP, BENCH_HINT, BIG_BENCH, COLOR, EXTRA, FORECAST, HELP_BUTTON, INSTRUMENT, PARTS, REPLAY_GUIDE, RESUME_AIM,
+    TASKS, TOOLS,
 )
 from battery_quest.workbench import planner_window as planner
 from battery_quest.workbench.library_keys import BUTTONS as PART_KEYS
@@ -427,7 +428,7 @@ class Run:
             self.click(point, 1.15)
         assert all(self.app.guide_inputs)
         self.click((130, 91))
-        self.video.mark("Sandbox • battery test and NOT with enable")
+        self.video.mark("Sandbox • Find and place parts")
         self.click((640, 580), 1.1)
         if self.app.planner:
             self.turn_parts_pages()
@@ -484,6 +485,7 @@ class Run:
             self.wait(.42)
             self.preview_pack()
             self.preview_import()
+        self.video.mark("Sandbox • Wire the guided build")
         self.click(planner.GUIDE.center if self.app.planner else (1030, 72), .8)
         assert self.app.lesson
         guide = self.app.lesson
@@ -531,6 +533,7 @@ class Run:
         self.wait(1.3)
         if self.app.planner:
             # Preview a link between the two positive supplies, then leave them separate.
+            self.video.mark("Sandbox • Check a wire before joining two boards")
             saved = bench.layout.wires.copy()
             self.point_at(bench.camera.screen(bench.point(hole(1, 0, TOP_PLUS))), .6)
             self.key(pg.K_w)
@@ -593,6 +596,7 @@ class Run:
             self.key(pg.K_ESCAPE)
             self.wait(.5)
             assert bench.layout.wires == saved and not bench.pending
+        self.video.mark("Sandbox • Read the battery graph and compare packs")
         self.click(planner.TEST.center if self.app.planner else (885, 610), 1)
         assert self.app.view == "graph", self.app.error
         self.click(PLAY.center, .78)
@@ -637,6 +641,7 @@ class Run:
             assert self.app.running and not self.app.quit_open and self.app.pending_quit_saves()
         self.click(planner.SAVE.center if self.app.planner else (485, 130), .95)
         assert not self.app.pending_quit_saves()
+        self.video.mark("Logic board • Try NOT with enable")
         self.logic_demo()
         if self.app.planner:
             written = self.app.save_path.read_bytes()
@@ -659,6 +664,7 @@ class Run:
             self.click((1200, 130))
         assert self.app.view == "home", self.app.view
         # Reopen the same free build directly from Home. Compare the saved low and high readings.
+        self.video.mark("Logic board • Compare the saved meter readings")
         self.wait(1.65)
         self.key(pg.K_l)
         self.wait(1.2)
@@ -2191,6 +2197,8 @@ class Run:
         assert practice.power_rows and practice.row_detail and practice.joined
         self.window_click(practice.contacts[1].center, 2.75, .65)
         assert not practice.joined and practice.found == {1}
+        self.window_click(practice.contacts[2].center, 3.15, .65)
+        assert not practice.joined and practice.found == {1, 2}
         self.window_click(visit.controls[2].center, 3.6, .55)
         row = self.compare_contact(visit, "Zoom • Follow the blue row across the gaps")
         assert row.target == negative and row.columns == practice.row_detail.columns
@@ -2527,14 +2535,74 @@ class Run:
         assert g.preview.current.caption(21, g.preview.opened) == "570 Ω"
         self.key(pg.K_ESCAPE)
 
-    def check(self, *, keyboard=False):
+    def follow_gate(self, pin):
+        """Inspect a low output by hand and a high output as the trace crosses it."""
+        g = self.g
+        before = g.snapshot(), g.bits.copy(), g.stage, g.hints
+        gate, = g.circuit.blocks
+        assert gate.pins[-1] == pin and g.mode == "flow" and not self.app.workspace.panels
+        if pin == "N":
+            # There is no high pulse through NOT on this row. Tab can still read its pins.
+            assert g.live.levels["N1"] == 1 and g.live.levels["N"] == 0
+            self.wait(.9)
+            self.key(pg.K_p)
+            self.wait(1.8)
+            assert g.flow_paused and not replay_gates.focus(g)
+            self.key(pg.K_TAB)
+        else:
+            assert tuple(g.live.levels[p] for p in gate.pins) == (1, 1, 1)
+            # Stop on the wire, then use the next real step inside AND.
+            arrival = g.flow.parts[gate.power, pin]
+            self.wait((arrival - .5) * g.flow_duration / g.flow.stages - g.flow_elapsed)
+            self.key(pg.K_RIGHT)
+        self.wait(2.1)
+        assert g.flow_paused and replay_gates.focus(g) == gate
+        phase = g.flow_phase
+        self.window_click(REPLAY_GUIDE.center, 5.2, .65)
+        assert g.c.replay_layout == "guide" and replay_gates.focus(g) == gate and g.flow_phase == phase
+        assert before == (g.snapshot(), g.bits, g.stage, g.hints)
+        self.key(pg.K_p)
+        self.wait(.32)
+        assert not g.flow_paused
+
+    def compare_saved_lights(self):
+        """Let the player compare the two saved notes with the next chord before Tick."""
+        g = self.g
+        self.video.mark("Duet • What stays lit before the next Tick?")
+        before = g.snapshot(), g.bits.copy(), g.stage, g.hints, g.drafts.path.read_bytes()
+        assert g.live.actual == "0110" and not self.app.workspace.panels
+        self.key(pg.K_RETURN)
+        self.wait(.25)
+        assert g.mode == "flow" and set(g.flow.leds) == {"L0"}
+        self.wait(g.flow.leds["L0"] * g.flow_duration / g.flow.stages + .3 - g.flow_elapsed)
+        self.key(pg.K_p)
+        self.wait(1.8)
+        assert g.flow_paused and g.is_lit("L0") and not g.is_lit("L1")
+        self.key(pg.K_F2)
+        self.wait(5.6)
+        assert g.c.replay_layout == "guide" and (g.memory_value(g.bits), g.memory_value(g.next_memory)) == (1, 2)
+        self.key(pg.K_ESCAPE)
+        self.wait(.85)
+        assert g.mode == "play" and self.app.workspace.panels
+        assert before == (g.snapshot(), g.bits, g.stage, g.hints, g.drafts.path.read_bytes())
+
+    def check(self, *, keyboard=False, inspect=None):
+        if inspect:
+            self.video.mark("Night watch • Pause and press Tab to read NOT" if inspect == "N"
+                            else "Two keys • Step into AND and open Guide")
         if keyboard:
             self.key(pg.K_RETURN)
             self.wait(.23)
         else:
             self.click((1100, 676))
+        if inspect:
+            self.follow_gate(inspect)
         if self.g.mode == "flow":
-            self.wait((self.g.flow_duration + .88) / 1.8, speed=1.8)
+            if inspect:
+                self.wait(self.g.flow_duration + 1.45 - self.g.flow_elapsed)
+                self.frame_board(True)
+            else:
+                self.wait((self.g.flow_duration + .88) / 1.8, speed=1.8)
         assert self.g.mode != "flow"
 
     def compare_shorter_wire(self):
@@ -2668,11 +2736,29 @@ class Run:
             assert g.live.actual == output and g.can_record
             self.window_click(selector_round.CHECK.center, 2.1, .5)
             assert g.stage == stage
-        # A is unselected. Switch it twice before trying the other input.
-        for key, expected in ((pg.K_1, "0"), (pg.K_1, "0"), (pg.K_2, "1")):
-            self.key(key)
+        # Keep the scored lesson simple. A can change without affecting B's path.
+        for _ in range(2):
+            self.key(pg.K_1)
             self.wait(1.6)
-            assert g.live.actual == expected
+            assert g.live.actual == "0"
+        self.video.mark("Choose a route • Hover to see inside the selector")
+        demo = g.selector
+        assert g.ready and not demo.xray_pinned
+        at = lesson_zoom.point(demo, (816, 405))
+        # Use the same pointer for SDL's hover test and the recorded cursor.
+        with patch.object(pg.mouse, "get_pos", return_value=at):
+            self.point_at(at, .4)
+            self.wait(3.8, cursor=at)
+            assert g.c.menu.slides[demo, "mux x-ray"].target
+            self.key(pg.K_x)
+        self.wait(.95)
+        assert demo.xray_pinned
+        for pin, picked, output in (("C", "A", 1), ("C", "B", 0), ("B", "B", 1)):
+            self.window_click(lesson_zoom.point(demo, route_guide.CONTROLS[pin].center), 3.25, .65)
+            assert route_guide.selected(demo) == picked and int(g.live.actual) == output
+            assert selector_xray.live(g) == selector_xray.example(*(g.bits[p] for p in "ABC"))
+        self.window_click(lesson_zoom.point(demo, route_guide.XRAY.center), 2.1, .55)
+        assert not demo.xray_pinned and not g.c.menu.slides[demo, "mux x-ray"].target
         self.window_click(selector_round.CHECK.center, 2.7, .55)
         assert g.mode == "win" and g.best[14] == 3
         self.click((751, 619))
@@ -3046,7 +3132,7 @@ class Run:
                     self.wait(2.8)
                     assert g.inspect_pin == "D0" and (g.live.levels["D0"], g.bits["Q0"]) == (0, 1)
                     assert self.app.workspace.diagram.bottom <= self.app.workspace.board_frame().top
-                    self.frame_board(False)
+                    self.compare_saved_lights()
                     self.wait(2.1)
                 # Clock a copy of D0 while both real lights still show 01.
                 self.video.mark("Duet • One practice chip, two real lights")
@@ -3126,7 +3212,8 @@ class Run:
             elif "Q0" in g.bits:
                 self.click((1141, 532), 1.3)
             else:
-                self.check(keyboard=i in (26, 12))
+                inspect = {7: "N", 8: "P"}.get(i) if self.app.workspace and stage == 0 else None
+                self.check(keyboard=i in (26, 12), inspect=inspect)
             assert g.stage == stage + 1, (i, g.stage, g.message)
         if i == 45:
             # Show the full two-bit wrap before finishing.
@@ -3817,6 +3904,9 @@ class Run:
 
 
 def main():
+    # Redirected Windows logs can otherwise fail midway through a chapter title such as + and −.
+    if sys.platform == "win32" and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--video", type=Path)
     parser.add_argument("--fpga", action="store_true", help="Play only the five FPGA missions and six workshops")
