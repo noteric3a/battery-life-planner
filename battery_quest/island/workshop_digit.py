@@ -6,6 +6,8 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.common.contact_motion import along, arc_lengths
+from battery_quest.island import guide_buttons
+from battery_quest.island.clock_art import control
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave
 from battery_quest.meter_bay.bench_instruments import DIGITS
@@ -15,20 +17,21 @@ SEGMENTS = "abcdefg"
 GOALS = tuple(sum(1 << SEGMENTS.index(bar) for bar in DIGITS[str(n)]) for n in range(4))
 # One bad segment per row. Some bars are missing and some are extra.
 START = tuple(mask ^ (1 << SEGMENTS.index(bar)) for mask, bar in zip(GOALS, "eaaf", strict=True))
-ROWS = tuple(pg.Rect(123 + 146 * n, 232, 134, 48) for n in range(4))
-LOAD = pg.Rect(509, 516, 196, 45)
-TICK = pg.Rect(955, 516, 201, 45)
+ROWS = tuple(pg.Rect(106 + 146 * n, 184, 136, 58) for n in range(4))
+ARROWS = (pg.Rect(519, 439, 65, 50), pg.Rect(596, 439, 65, 50))
+LOAD = pg.Rect(441, 508, 238, 55)
+TICK = pg.Rect(949, 508, 218, 55)
 
 SHAPES = (
-    (39, 0, 124, 33), (165, 25, 36, 66), (165, 111, 36, 66), (39, 170, 124, 33),
-    (0, 111, 36, 66), (0, 25, 36, 66), (39, 85, 124, 33),
+    (47, 0, 146, 40), (197, 25, 43, 82), (197, 121, 43, 82), (47, 188, 146, 40),
+    (0, 121, 43, 82), (0, 25, 43, 82), (47, 94, 146, 40),
 )
-BARS = tuple(pg.Rect(*shape).move(265, 293) for shape in SHAPES)
-LIVE_BARS = tuple(pg.Rect(*shape).move(783, 270) for shape in SHAPES)
+BARS = tuple(pg.Rect(shape).move(246, 260) for shape in SHAPES)
+LIVE_BARS = tuple(pg.Rect(shape).move(722, 257) for shape in SHAPES)
 MINI_BARS = ((5, 1, 15, 3), (20, 4, 4, 9), (20, 16, 4, 9), (5, 25, 15, 3),
              (1, 16, 4, 9), (1, 4, 4, 9), (5, 13, 15, 3))
-LIVE_SIGN = pg.Rect(766, 257, 230, 231)
-LOADED_ROWS = tuple(pg.Rect(1024, 283 + row * 45, 130, 35) for row in range(4))
+LIVE_SIGN = pg.Rect(711, 246, 262, 250)
+LOADED_ROWS = tuple(pg.Rect(1008, 267 + row * 59, 158, 50) for row in range(4))
 PCB, TRACE, GLASS, DIM = "#10454b", "#2b6768", "#081a2a", "#234556"
 COPY_LINE, READ_LINE = "#997341", "#59b29d"
 KEYS = tuple((pg.K_1 + n, pg.K_KP1 + n, pg.K_a + n) for n in range(7))
@@ -49,7 +52,8 @@ def draw_segment(c, rect, *, lit, live, focused=False, flash=False):
     points = segment_points(rect)
     bright = MINT if live else GOLD
     pg.draw.polygon(c.screen, bright if lit else DIM, points)
-    pg.draw.polygon(c.screen, WHITE if focused or flash else bright if lit else "#416775", points, 4 if flash else 2)
+    pg.draw.polygon(c.screen, WHITE if focused or flash else bright if lit else "#568592", points,
+                    8 if flash else 5 if focused else 2)
     if lit:
         # A bevel and a bright face also distinguish a lit segment without its hue.
         shade = "#208b82" if live else "#c46934"
@@ -58,13 +62,13 @@ def draw_segment(c, rect, *, lit, live, focused=False, flash=False):
 
 
 def check_mark(c, x, y, good):
-    badge = pg.Rect(x - 13, y - 13, 27, 27)
+    badge = pg.Rect(x - 17, y - 17, 35, 35)
     c.box(badge, GLASS, MINT if good else RED if good is False else EDGE)
     if good:
-        pg.draw.lines(c.screen, MINT, False, ((x - 7, y), (x - 2, y + 5), (x + 7, y - 5)), 3)
+        pg.draw.lines(c.screen, MINT, False, ((x - 10, y), (x - 3, y + 7), (x + 10, y - 8)), 5)
     elif good is False:
-        for dy in (-5, 5):
-            pg.draw.line(c.screen, RED, (x - 5, y - dy), (x + 5, y + dy), 3)
+        for dy in (-8, 8):
+            pg.draw.line(c.screen, RED, (x - 8, y - dy), (x + 8, y + dy), 5)
     else:
         c.box((x - 5, y - 1, 10, 2), FOAM)
 
@@ -72,15 +76,43 @@ def check_mark(c, x, y, good):
 def loaded_digit(c, x, y, mask):
     """Show the seven bits actually stored for this row, including extra bars."""
     for i, shape in enumerate(MINI_BARS):
-        c.box(pg.Rect(shape).move(x - 12, y - 14), MINT if mask & (1 << i) else DIM)
+        c.box(pg.Rect(*(round(n * 1.4) for n in shape)).move(x - 17, y - 20), MINT if mask & (1 << i) else DIM)
 
 
 def trace_pulse(c, path, age, duration, ink):
     if age is not None and 0 <= age < duration:
         lengths = arc_lengths(path)
         _, (x, y) = along(path, lengths, lengths[-1] * age / duration)
-        c.box((x - 3, y - 3, 7, 7), ink)
-        c.box((x - 1, y - 1, 3, 3), WHITE)
+        c.box((x - 5, y - 5, 11, 11), ink)
+        c.box((x - 2, y - 2, 5, 5), WHITE)
+
+
+def pencil(c, x, y):
+    for i in range(5):
+        xx, yy = x + 3 * i, y - 3 * i
+        c.box((xx - 5, yy - 5, 11, 11), INK)
+    for i, color in enumerate((WHITE, "#ffab54", GOLD, GOLD, RED)):
+        c.box((x + 3 * i - 3, y - 3 * i - 3, 7, 7), color)
+
+
+def target(c, pos, number, *, zoom=False):
+    """A printed numeral leaves the choice of segments to the player."""
+    x, y = pos
+    box = pg.Rect(0, 0, 190 if zoom else 119, 172 if zoom else 146)
+    box.center = pos
+    c.box(box, SEA, EDGE)
+    center(c, "Target", (x, box.top + 27), 25, FOAM)
+    center(c, number, (x, y + 22), 87 if zoom else 67, WHITE, True)
+
+
+def sign(c, rect, rim):
+    """Screws and a recessed face surround the seven lenses."""
+    c.box(rect, "#213855", rim)
+    c.box(rect.inflate(-10, -10), GLASS, TRACE)
+    for x in (rect.left + 9, rect.right - 9):
+        for y in (rect.top + 9, rect.bottom - 9):
+            c.box((x - 5, y - 5, 10, 10), EDGE, INK)
+            c.box((x - 3, y - 1, 6, 2), FOAM)
 
 
 class Digit:
@@ -104,9 +136,17 @@ class Digit:
     def live(self):
         return self.active[self.q]
 
+    @property
+    def zoom_row(self):
+        """A failed Tick offers a shortcut to the row it actually tested."""
+        return self.q if self.action == "tick" and not self.checks[self.q] else self.preview
+
     def select(self, row):
         self.preview = row
         self.action = "row"
+
+    def step(self, direction):
+        self.select((self.preview + direction) % len(ROWS))
 
     def toggle(self, index):
         self.draft[self.preview] ^= 1 << index
@@ -132,66 +172,75 @@ class Digit:
         self.done |= len(self.checks) == 4 and all(self.checks.values())
         self.action = "tick"
 
-    def controls(self):
-        for row, rect in enumerate(ROWS):
+    def editor_controls(self, rows, bars):
+        for row, rect in enumerate(rows):
             key = (None, pg.K_RIGHT, None, pg.K_LEFT)[(row - self.preview) % 4]
             yield rect, key, partial(self.select, row)
-        for index, (rect, aliases) in enumerate(zip(BARS, KEYS, strict=True)):
+        for index, (rect, aliases) in enumerate(zip(bars, KEYS, strict=True)):
             for key in aliases:
                 yield rect, key, partial(self.toggle, index)
+
+    def controls(self):
+        yield from self.editor_controls(ROWS, BARS)
         yield LOAD, pg.K_l, self.load
         yield TICK, pg.K_t, self.tick
 
     def advice(self):
-        if self.done and not self.dirty and len(self.checks) == 4 and all(self.checks.values()):
+        row = f"{self.q:02b}"
+        if self.done and not self.dirty and all(self.checks.values()) and len(self.checks) == 4:
             return "cheer", (
-                "All four digits passed! This sign follows its own counter from 0 to 3 and back to 0.",
-                "The counter saves a number. The decoder turns that number into lit bars.",
-                "Try changing one draft row. What stays the same until you Load?",
+                "All four digits passed! The sign counts up to 3 and starts over at 0.",
+                "Q stores the count. The chip uses that number to pick a pattern of bars.",
+                "Try changing a draft. What stays the same until you Load?",
             )
         if self.action == "tick" and not self.checks[self.q]:
+            if self.draft[self.q] != self.live:
+                return "oops", (
+                    f"Tick tested the old bars in row {row}. Your changes are waiting for Load.",
+                    f"Zoom {self.q} shows both copies. Which version do you want on the sign?",
+                    "Load copies every changed row. Tick around to this count to test it again.",
+                )
             return "oops", (
-                f"The loaded sign at count {self.q} looks wrong. Check the draft for row {self.q:02b}.",
-                "Compare the shape with the target beside the draft. Look for a gap or an extra stroke.",
-                "After your repair, Load and Tick around until the sign reaches that count again.",
+                f"Row {row} should show {self.q}. Choose Zoom {self.q} to see its draft.",
+                f"Compare the shape in Zoom {self.q} with the target. Is there a gap or an extra bar?",
+                "Load your edits, then Tick back to this count to test the sign again.",
             )
         if self.action == "tick":
-            next_step = "Load when your draft is ready." if self.dirty else "Each row needs its own check mark."
             return "think", (
-                f"Tick moved Q to {self.q:02b}. The decoder read that loaded row. {next_step}",
-                "The saved bits pick the live row. You can edit any draft row without moving the count.",
-                "If a row fails, change its draft, Load, and then test that count again.",
+                f"Tick moved Q to {row}. The sign shows {self.q} and earned a check!",
+                "A check belongs to the bars on the chip. Editing a draft leaves those bars alone.",
+                "Tick advances one step. After 3 comes 0.",
             )
         if self.dirty:
             return "think", (
-                "The draft changed. Load copies it into the decoder. The sign uses the row picked by Q.",
-                "Load replaces bar patterns. It leaves the saved count where it is.",
-                "After loading, Tick until the counter reaches a row you want to test.",
+                "The pencil marks an edit. Load copies all your edits to the chip.",
+                "Q picks the live digit. Loading a different row leaves the sign alone.",
+                "Tick moves to the next row and checks the bars on the chip.",
             )
         if self.action == "load":
             if not self.copied_rows:
-                note = f"The draft is already loaded. Q still selects row {self.q:02b}."
+                note = f"The draft is already loaded. Q still selects {row}."
             elif self.q in self.copied_rows:
-                note = f"{self.copy_receipt()}. Q stayed at {self.q:02b}. The sign reads its new bars."
+                note = f"{self.copy_receipt()}. Q stayed at {row}. The sign reads its new bars."
             else:
-                note = f"{self.copy_receipt()}. Q still selects {self.q:02b}, so the sign stayed the same."
+                note = f"{self.copy_receipt()}. Q still selects {row}, so the sign stayed the same."
             if self.done:
                 note = f"Badge kept! {note}"
             return ("cheer" if self.done else "think"), (
                 note,
-                "Only changed rows need another check. Tick advances Q and checks the row it selects.",
-                "The counter wraps from 3 back to 0. You can test the rows in that order.",
+                "Only changed rows need a new check. Tick moves Q and tests the next row.",
+                "Count from 0 to 3 and back to 0. Each stop needs a check.",
             )
         if self.checks:
             return "think", (
-                "Tick checks the next loaded digit. Each row needs its own check mark.",
-                "The saved bits pick the live row. You can edit any draft row without moving the count.",
-                "If a row fails, select it, change its bars, Load, and then test that count again.",
+                "Each row needs a check. Tap bars to fix a draft, then Load it.",
+                "Q picks the sign on the right. Your draft can show a different row.",
+                "Tick tests the next row on the chip. After 3 comes 0.",
             )
         return "hello", (
-            "Some bars are wrong. Select a draft row and tap its bars to match the target digit.",
-            "Pick a bar with the mouse, press 1 to 7, or use the letters A to G.",
-            "Load your edits. This sign uses its own counter. Tick moves from 0 to 3 and around again.",
+            f"Can you make a {self.preview}? Tap bars on the draft to turn them on or off.",
+            "Choose a row with the arrows. Zoom shows that row beside its copy on the chip.",
+            "Use Load to copy your edits. Tick visits the next row and tests its sign.",
         )
 
     def copy_receipt(self):
@@ -214,81 +263,98 @@ class Digit:
                 c.box((x - 3, y - 1, 6, 2), FOAM)
         self.draw_editor(c, age, bind)
         self.draw_live(c, age)
-        status = "Draft changes waiting" if self.dirty else "Decoder loaded"
+        status = "Edits waiting" if self.dirty else "Draft on chip"
         if self.action == "load":
             status = self.copy_receipt()
             self.draw_copy(c, age)
-        c.text(status, 125, 530, 22, SUN if self.dirty or self.action == "load" and self.copied_rows else FOAM)
-        c.button(LOAD, "Load draft [L]", bind(self.load), GOLD if self.dirty else TILE,
-                 INK if self.dirty else WHITE)
-        clock_wave(c.screen, (779, 527, 143, 23), age if self.action == "tick" else None)
-        c.button(TICK, "Tick [T]", bind(self.tick), MINT, INK)
+        center(c, status, (263, 535), 25, SUN if self.dirty or self.action == "load" else FOAM)
+        control(c, LOAD, "Load draft", bind(self.load), "L", GOLD if self.dirty else TILE, 27)
+        clock_wave(c.screen, (751, 521, 159, 28), age if self.action == "tick" else None)
+        control(c, TICK, "Tick", bind(self.tick), "T", MINT, 30)
 
-    def draw_editor(self, c, age, bind):
-        c.box((102, 185, 625, 321), DEEP, TRACE)
-        c.text("Draft digits", 125, 199, 24, SUN, True)
-        c.text("Choose a row [Left/Right]", 465, 202, 18, FOAM)
-        for index, rect in enumerate(ROWS):
+    def draw_rows(self, c, rows, age, bind):
+        """A pencil means pending edits, independent of the chip's test results."""
+        for index, rect in enumerate(rows):
             active = self.preview == index
-            c.button(rect, f"{index:02b}  ·  {index}", bind(partial(self.select, index)),
-                     GOLD if active else TILE, INK if active else WHITE)
-            if self.action == "load" and index in self.copied_rows:
-                for x in (rect.left + 6, rect.right - 13):
-                    c.box((x, rect.top - 5, 7, 2), GOLD)
+            c.game_button(rect, "", bind(partial(self.select, index)), GOLD if active else TILE)
+            face = c.button_face(rect)
+            x, y = face.centerx - 6, face.centery - 2
+            ink = INK if active else WHITE
+            center(c, f"{index:02b}", (x - 34, y), 24, ink)
+            c.box((x - 11, y - 2, 15, 4), ink)
+            pg.draw.polygon(c.screen, ink, ((x + 11, y), (x + 3, y - 7), (x + 3, y + 7)))
+            center(c, index, (x + 32, y), 24, ink, True)
+            if self.active[index] != self.draft[index]:
+                pencil(c, face.right - 23, y + 8)
             if active and self.action == "row" and age is not None and age < .24:
                 spread = round((rect.w - 20) * age / .24)
                 c.box((rect.x + 10, rect.y + 6, max(8, spread), 3), WHITE)
-        # Show a printed numeral and let the learner find the bars that match it.
-        c.box((124, 314, 110, 127), SEA, EDGE)
-        center(c, "Target", (178, 335), 20, FOAM)
-        center(c, self.preview, (178, 388), 60, WHITE, True)
-        c.box((247, 286, 237, 213), GLASS, TRACE)
-        for index, (bar, rect) in enumerate(zip(SEGMENTS, BARS, strict=True)):
+
+    def draw_arrows(self, c, arrows, bind):
+        for rect, name, direction in zip(arrows, ("Left", "Right"), (-1, 1), strict=True):
+            c.game_button(rect, "", bind(partial(self.step, direction)))
+            cap = guide_buttons.keycap(name)
+            c.screen.blit(cap, cap.get_rect(center=c.button_face(rect).move(0, -2).center))
+
+    def draw_bars(self, c, bars, age, bind, *, zoom=False, focus=None):
+        for index, rect in enumerate(bars):
             lit = bool(self.draft[self.preview] & (1 << index))
             tap = self.action == "bar" and self.edited == index and age is not None and age < .25
-            draw_segment(c, rect, lit=lit, live=False, focused=rect.collidepoint(c.pointer) or tap,
-                         flash=tap and age < .12)
+            focused = index == focus if zoom else rect.collidepoint(c.pointer)
+            draw_segment(c, rect, lit=lit, live=False, focused=focused or tap, flash=tap and age < .12)
             color = INK if lit else WHITE
-            if rect.w < rect.h:
-                center(c, bar.upper(), (rect.centerx, rect.centery - 10), 17, color, True)
-                center(c, index + 1, (rect.centerx, rect.centery + 10), 17, color, True)
+            letter = SEGMENTS[index].upper()
+            if zoom and rect.w < rect.h:
+                center(c, letter, (rect.centerx, rect.centery - 16), 25, color, True)
+                center(c, index + 1, (rect.centerx, rect.centery + 16), 25, color)
             else:
-                center(c, f"{bar.upper()} {index + 1}", rect.center, 17, color, True)
+                label = f"{letter}  {index + 1}" if zoom else letter
+                center(c, label, rect.center, 26 if zoom else 22, color, True)
             toggle = bind(partial(self.toggle, index))
             c.targets.append((rect, partial(self.toggle_painted, self.preview, toggle)))
-        center(c, "Tap a bar", (598, 367), 24, WHITE, True)
-        center(c, "1–7 or A–G", (598, 400), 20, FOAM)
+
+    def draw_editor(self, c, age, bind):
+        c.box((96, 177, 593, 325), DEEP, TRACE)
+        self.draw_rows(c, ROWS, age, bind)
+        target(c, (168, 354), self.preview)
+        sign(c, pg.Rect(235, 249, 262, 250), TRACE)
+        self.draw_bars(c, BARS, age, bind)
+        center(c, "Draft", (590, 280), 23, SUN, True)
+        center(c, "Tap a bar", (590, 321), 25, WHITE)
+        center(c, "A–G or 1–7", (590, 355), 22, FOAM)
+        c.box((520, 385, 144, 2), TRACE)
+        center(c, "Pick a row", (590, 417), 23, WHITE)
+        self.draw_arrows(c, ARROWS, bind)
 
     def draw_live(self, c, age):
-        c.box((747, 185, 432, 321), DEEP, TRACE)
-        c.text("Live sign", 772, 199, 24, MINT, True)
-        c.box((1002, 196, 150, 37), SEA, MINT)
-        center(c, f"Q = {self.q:02b}", (1077, 214), 22, WHITE, True)
+        c.box((701, 177, 483, 325), DEEP, TRACE)
+        center(c, "Live sign", (842, 211), 23, MINT, True)
+        c.box((1008, 186, 158, 42), SEA, MINT)
+        center(c, f"Q = {self.q:02b}", (1087, 207), 23, WHITE, True)
         read_age = age if self.action == "tick" else None
         show_copy = self.action == "load" and self.q in self.copied_rows
         border = GOLD if show_copy else MINT if read_age is not None and .22 <= read_age < .50 else TRACE
-        c.box(LIVE_SIGN, GLASS, border)
+        sign(c, LIVE_SIGN, border)
         for index, rect in enumerate(LIVE_BARS):
             draw_segment(c, rect, lit=bool(self.live & (1 << index)), live=True)
-        center(c, "Loaded rows", (1088, 263), 18, WHITE)
-        center(c, "Tick checks", (1088, 477), 17, FOAM)
+        center(c, "On chip", (1087, 247), 23, WHITE)
         for row, rect in enumerate(LOADED_ROWS):
             y = rect.centery
             current = row == self.q
             copied = self.action == "load" and row in self.copied_rows
             c.box(rect, "#174d50" if current else SEA, GOLD if copied else MINT if current else EDGE)
-            center(c, f"{row:02b}", (1048, y), 18, MINT if current else WHITE)
-            loaded_digit(c, 1083, y, self.active[row])
-            check_mark(c, 1128, y, self.checks.get(row))
+            center(c, f"{row:02b}", (1039, y), 25, MINT if current else WHITE)
+            loaded_digit(c, 1087, y, self.active[row])
+            check_mark(c, 1137, y, self.checks.get(row))
 
-        # Q addresses the highlighted row; its loaded bits drive the sign.
+        # Q addresses the highlighted row. Its loaded bits drive the sign.
         x, y = LOADED_ROWS[self.q].midleft
-        address = ((1077, 233), (1077, 243), (1011, 243), (1011, y), (x, y))
+        address = ((1008, 207), (988, 207), (988, y - 6), (x, y - 6))
         read = ((x, y + 7), (LIVE_SIGN.right + 1, y + 7))
-        pg.draw.lines(c.screen, READ_LINE, False, address, 2)
-        pg.draw.line(c.screen, MINT, *read, 2)
+        pg.draw.lines(c.screen, READ_LINE, False, address, 4)
+        pg.draw.line(c.screen, MINT, *read, 4)
         end, cy = read[-1]
-        pg.draw.polygon(c.screen, MINT, ((end + 7, cy - 5), (end, cy), (end + 7, cy + 5)))
+        pg.draw.polygon(c.screen, MINT, ((end + 12, cy - 8), (end, cy), (end + 12, cy + 8)))
         trace_pulse(c, address, read_age, .23, MINT)
         if read_age is not None:
             trace_pulse(c, read, read_age - .23, .14, MINT)
@@ -297,7 +363,7 @@ class Digit:
         """Show Load writing masks to the rows that changed, apart from the Q trace."""
         if not self.copied_rows:
             return
-        trunk_x = 1166
+        trunk_x = 1178
         path_start = (LOAD.midbottom, (LOAD.centerx, 569), (trunk_x, 569))
         for row in self.copied_rows:
             x, y = LOADED_ROWS[row].midright

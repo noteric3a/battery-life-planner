@@ -9,6 +9,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import deck_guide, workshop_yard, yard_preview
 from battery_quest.island.clock_art import control
+from battery_quest.island.digit_zoom import ZOOM, DigitZoom
 from battery_quest.island.ferry_trial import TEST_RUN, RouteTrial
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
@@ -16,7 +17,7 @@ from battery_quest.island.island_progress import write_progress
 from battery_quest.island.signal_deck import BACK, HELP, RESET
 from battery_quest.island.swap_replay import REPLAY, SwapReplay
 from battery_quest.island.workshop_counter import DRAFT, TRIP, Counter
-from battery_quest.island.workshop_digit import Digit
+from battery_quest.island.workshop_digit import LOADED_ROWS, Digit
 from battery_quest.island.workshop_firefly import Firefly
 from battery_quest.island.workshop_shift import Shift
 from battery_quest.island.workshop_swap import Swap
@@ -33,7 +34,7 @@ class Station(NamedTuple):
 STATIONS = (
     Station("fpga.swap-edge", "Swap on Tick", "Pick the next pair. Try both starting pairs, 01 and 10.", Swap),
     Station("fpga.counter-four", "Route counter", "Visit all four stops once and loop back to your start.", Counter),
-    Station("fpga.digit-decoder", "Fix the display", "Fix the four digits. Load them and Tick to test each one.", Digit),
+    Station("fpga.digit-decoder", "Fix the display", "Load your edits. Tick to test all four.", Digit),
     Station("fpga.parcel-shift", "Parcel ferry", "Shift parcels on Tick and send both ferries with their own code.", Shift),
     Station("fpga.clock-tower", "Clock tower", "Count up or down. Finish one full lap in four Ticks.", Tower),
     Station("fpga.firefly", "Firefly grove", "Try each switch pair starting with the light off and on.", Firefly),
@@ -118,11 +119,16 @@ class Workshop:
             self.visit(None if self.page == "yard" else "yard")
 
     def toggle_replay(self):
-        """Pause the station without replacing a draft, prediction or hint."""
+        """Pause the clock for a replay, practice run or close look at a draft."""
         if not self.shown:
             return
         if self.replay:
+            if isinstance(self.replay, DigitZoom) and self.replay.changed:
+                self.started = None
+                self.say()
             self.replay = None
+        elif isinstance(self.board, Digit):
+            self.replay = DigitZoom(self.game, self.board, self.back)
         elif isinstance(self.board, Counter):
             self.replay = RouteTrial(self.game, self.board, self.back)
         elif self.shown_capture and self.shown_capture is self.board.last:
@@ -198,6 +204,8 @@ class Workshop:
             yield RESET, pg.K_r, self.reset
             if isinstance(self.board, Counter):
                 yield TEST_RUN, pg.K_v, self.toggle_replay
+            elif isinstance(self.board, Digit):
+                yield ZOOM, pg.K_v, self.toggle_replay
             elif self.shown_capture and self.shown_capture is self.board.last:
                 yield REPLAY, pg.K_v, self.toggle_replay
             for rect, key, action in self.board.controls():
@@ -268,13 +276,17 @@ class Workshop:
         station = STATIONS[self.focus]
         control(c, RESET, "Reset", self.reset, "R")
         swap = isinstance(self.board, Swap)
-        c.text(station.title, 94, 121, 19 if swap else 16, SUN, True)
+        digit = isinstance(self.board, Digit)
+        c.text(station.title, 94, 121, 19 if swap or digit else 16, SUN, True)
         self.shown_capture = self.board.last if swap else None
         if self.shown_capture:
             c.text("Match both starts, 01 and 10.", 390, 115, 25, WHITE)
             control(c, REPLAY, "Replay Tick", self.toggle_replay, "V", GOLD)
         elif swap:
             c.text(station.goal, 390, 115, 25, WHITE)
+        elif digit:
+            c.text(station.goal, 422, 115, 24, WHITE)
+            control(c, ZOOM, f"Zoom {self.board.zoom_row}", self.toggle_replay, "V", GOLD)
         elif isinstance(self.board, Counter):
             c.text("Visit all four stops, then return home.", 398, 115, 24, WHITE)
             c.button(TEST_RUN, "Test run  [V]", self.toggle_replay, GOLD, INK, picture="play")
@@ -301,8 +313,11 @@ class Workshop:
         else:
             if ferry and mood == "think":
                 mood = "draft" if self.board.dirty else "loaded" if self.board.action == "load" else "skipper"
+            if digit and mood == "think":
+                mood = "draft" if self.board.dirty else "loaded" if self.board.action == "load" else "compare"
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
-        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal, size=26 if ferry or swap else 21)
+        deck_guide.speech(c, title, clues[self.clue], age, self.revealed, self.reveal,
+                          size=26 if ferry or swap or digit else 21)
         control(c, HELP, "More help", self.help, "H")
         if self.go_shown:
             control(c, GO, label, self.go, "Enter", MINT)
@@ -336,8 +351,10 @@ class Workshop:
             deck_guide.hover(c, board.row_y(board.last.inputs), age, x=1197, point="left")
             label, bits, width = "Started at", board.last.before, 1
         else:
-            deck_guide.hover(c, 300 + 45 * board.q, age, x=1200, point="left")
-            label, bits = "Live count", board.q
+            row = LOADED_ROWS[board.q]
+            deck_guide.hover(c, row.centery, age, x=1206, point="left", scale=.66)
+            pg.draw.rect(c.screen, SUN, row.inflate(5, 5), 3)
+            label, bits = "Tested", board.q
         c.box((86, 620, 122, 90), SEA, EDGE)
         center(c, label, (147, 643), 18, FOAM)
         center(c, f"{bits:0{width}b}", (147, 680), 26, SUN, True)

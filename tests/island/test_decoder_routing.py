@@ -74,7 +74,10 @@ class DecoderRouting(unittest.TestCase):
         self.assertEqual(self.route.map_state(), saved_campaign)
 
     def test_copy_and_read_pulse_only_when_motion_is_enabled(self):
-        area = pg.Rect(997, 239, 173, 247)
+        # Watch only the traces on opposite sides of the loaded rows.
+        row = digit.LOADED_ROWS[1]
+        copying_path = pg.Rect(row.right, row.top, 18, digit.LOADED_ROWS[-1].bottom - row.top)
+        reading_path = pg.Rect(digit.LIVE_SIGN.right, 205, row.left - digit.LIVE_SIGN.right, row.bottom - 205)
         for steady in (False, True):
             with self.subTest(steady=steady):
                 if self.game.mode == "fpga":
@@ -93,16 +96,16 @@ class DecoderRouting(unittest.TestCase):
                 self.frame()
                 self.key(pg.K_l)
                 self.frame(.40)
-                copying = self.pixels(area)
+                copying = self.pixels(copying_path)
                 self.frame(.60)
-                self.assertEqual(copying == self.pixels(area), steady)
+                self.assertEqual(copying == self.pixels(copying_path), steady)
                 self.key(pg.K_l)
                 self.frame(.35)
                 self.assertEqual(d.copied_rows, ())
                 self.assertIn("already loaded", d.advice()[1][0])
                 self.key(pg.K_t)
                 self.frame(.14)
-                reading = self.pixels(area)
+                reading = self.pixels(reading_path)
                 self.frame(.60)
-                self.assertEqual(reading == self.pixels(area), steady)
+                self.assertEqual(reading == self.pixels(reading_path), steady)
                 self.assertEqual(d.checks, {1: True})

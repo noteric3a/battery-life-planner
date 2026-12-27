@@ -178,7 +178,20 @@ def _sprite(mood, frame, point):
     lamp = PEACH if mood == "oops" else GOLD if mood == "cheer" or frame in (4, 5, 6) else MINT
     _chassis(image, dy, lamp)
     _expression(image, dy, mood, frame, point)
-    if mood == "skipper":
+    if mood == "lens":
+        # Raise a hand lens, then glance between the draft and the stored sign.
+        lift = 0 if frame < 0 else max(0, 4 - frame)
+        gaze = 0 if frame < 0 else (-1, 0, 1, 0)[(frame // 6) % 4]
+        cx, cy = 33 + lift * 2, 24 + dy + lift
+        for ink, width in ((INK, 6), (BRASS, 4), (GOLD, 2)):
+            pg.draw.line(image, ink, (cx + 4, cy + 4), (47, 36 + dy), width)
+        for radius, ink in ((10, INK), (9, GOLD), (7, GLASS)):
+            pg.draw.circle(image, ink, (cx, cy), radius)
+        image.fill(MINT, (cx - 3 + gaze, cy - 3, 6, 7))
+        image.fill(SHINE, (cx - 2 + gaze, cy - 3, 3, 2))
+        image.fill(SHINE, (cx - 5, cy - 6, 4, 2))
+        image.fill(SHINE, (cx - 6, cy - 4, 2, 3))
+    elif mood == "skipper":
         # A white captain's cap with a brass badge and a small waving pennant.
         pg.draw.polygon(image, SHINE, [(12, 7 + dy), (27, 3 + dy), (43, 7 + dy),
                                       (40, 14 + dy), (16, 14 + dy)])
