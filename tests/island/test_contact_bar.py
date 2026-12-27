@@ -18,6 +18,34 @@ class ContactBarChecks(BoardWindowFixture):
         if repeat:
             self.click(pos, delay)
 
+    def test_tutorial_find_redirects_a_held_wire_without_placing_it(self):
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.begin(0)
+                g = self.g
+                g.dock.prepare_wiring()
+                self.frame()
+                if guide:
+                    self.key(pg.K_F2)
+                self.key(pg.K_j)
+                self.key(pg.K_RETURN)
+                self.assertEqual(g.start, g.pins["+"])
+                self.assertIn(pg.K_j, g.c.contact_buttons)
+                self.key(pg.K_DOWN)
+                self.assertEqual(self.ui.contacts.target, g.pins["-"])
+                step = g.dock.next_step()
+                self.assertEqual(step.held_key, pg.K_j)
+                self.assertIn(step.pin, ("R1", "R2", "A"))
+                before = g.snapshot(), g.past.copy()
+                self.tap(pg.K_j, delay=.35)
+                end = self.ui.contacts.target
+                self.assertEqual(end, g.pins[step.pin])
+                self.assertEqual((g.snapshot(), g.past), before)
+                self.assertEqual(g.start, g.pins["+"])
+                self.key(pg.K_RETURN)
+                self.assertEqual(set(g.wires), {normalized_wire(g.pins["+"], end)})
+                self.assertFalse(g.circuit.short)
+
     def test_keyboard_motion_between_rapid_taps_connects_the_new_target(self):
         self.begin(7)
         self.tap(pg.K_w)

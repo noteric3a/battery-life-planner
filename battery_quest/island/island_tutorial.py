@@ -1,6 +1,6 @@
 """Hands-on coaching for the dock. The player's board drives the next instruction."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from itertools import chain
 from math import sin
@@ -9,7 +9,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, MINT, MUTED, RED, WHITE
-from battery_quest.common.wiring import strip
+from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import task_button
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
@@ -32,6 +32,7 @@ class Step:
     contact: tuple | None = None  # A reachable hole on the same net, possibly on another board.
     link: tuple = ()  # The chosen connection, in click order.
     conflict: str = ""  # A named contact that would rule out every valid loop.
+    held_key: int | None = None
 
 
 def loop_options(game):
@@ -64,13 +65,14 @@ def missing_pairs(game):
     return min(compatible_paths(game), key=len, default=())
 
 
-def next_pair(game, missing):
-    """Choose an unfinished connection, favoring the player's current starting net."""
+def next_pair(game, missing, alternatives=()):
+    """Find a compatible connection from the held end before suggesting a fresh jumper."""
     if game.start:
         source = game.circuit.net(game.start)
-        for a, b in missing:
-            if source in (game.circuit.nodes[a], game.circuit.nodes[b]):
-                return (a, b) if game.circuit.nodes[a] == source else (b, a)
+        for path in alternatives or (missing,):
+            for a, b in path:
+                if source in (game.circuit.nodes[a], game.circuit.nodes[b]):
+                    return (a, b) if game.circuit.nodes[a] == source else (b, a)
     return missing[0]
 
 
@@ -261,7 +263,7 @@ class DockGuide:
                 "Right-click a wire to remove it. If it overlaps a hole, Shift-click the wire and press Delete.",
                 pg.Rect(384, 627, 339, 30),
             )
-        if g.ready:
+        if g.ready and not g.start:
             return Step(
                 6,
                 "Light on!",
@@ -327,6 +329,8 @@ class DockGuide:
             if step.pin:
                 return f"Point to {step.pin} or use Find [J] to trace the connected holes."
             return step.action + " J finds it."
+        if step.held_key is not None:
+            return step.action
         if h := g.c.keyboard_contact:
             if step.number == 6:
                 return "Lamp on! Click Check circuit, or press Esc and then Enter."
@@ -382,13 +386,29 @@ class DockGuide:
             return
         circuit = g.circuit
         source, dest = circuit.net(g.start), circuit.net(end)
-        if source not in circuit.nodes.values():
-            return "You started on an empty strip. Press Esc and start at a gold ring."
-        if dest not in circuit.nodes.values():
-            return "That strip is empty. Try a gold ring to save a wire."
+        if source not in circuit.nodes.values() or dest not in circuit.nodes.values():
+            return "Spare strip. You can extend the route with another jumper."
         if matching_pair(circuit, paths, source, dest):
             return
         return "These pins need to stay separate. Try a gold ring or press Esc."
+
+    def held_option(self, end):
+        """Describe what clicking a reused or already connected contact will do."""
+        g = self.g
+        if end == g.start:
+            return Step(5, "Same socket", "Click again or press Enter to let go at this socket.",
+                        "The loose end is back where it started. The circuit stays as it was.",
+                        "Choose another hole to place the loose end.", held_key=pg.K_RETURN)
+        if normalized_wire(g.start, end) in g.wires:
+            action = ("Click or press Enter to select the existing wire." if g.c.keyboard_contact
+                      else "Click to select the existing wire.")
+            return Step(5, "Existing wire", action,
+                        "These two holes already have a jumper. Selecting it adds no wire.",
+                        "Select it to recolor it or see its two ends.", held_key=pg.K_RETURN)
+        if g.circuit.net(g.start) == g.circuit.net(end):
+            return Step(5, "Already connected", "These holes already connect. You can use another hole.",
+                        "A strip or jumper already joins these holes. One path is enough here.",
+                        "Press Esc to let go, or choose another hole.", held_key=pg.K_RETURN)
 
     def wiring(self):
         """Guide one missing connection at a time from either end of the jumper."""
@@ -396,7 +416,15 @@ class DockGuide:
         paths = compatible_paths(g)
         missing = min(paths, key=len, default=())
         shared = self.shared_pins()
+        end, _ = board.target_at(g, g.pointer) if g.start and not g.indication else (None, None)
+        option = self.held_option(end) if end and (end != g.start or g.c.keyboard_contact) else None
         if not missing:
+            if option:
+                return option
+            if g.ready and g.start:
+                return Step(5, "Let go", "Press Esc to let go and check the finished loop.",
+                            "The lantern already has a path through the resistor.",
+                            "An unfinished wire won't change the circuit.", held_key=pg.K_ESCAPE)
             check = ("Press Esc, then Enter to check the circuit." if g.c.keyboard_contact or g.start
                      else "Check circuit [Enter] to see what needs repair.")
             if strip(g.pins["R1"]) == strip(g.pins["R2"]):
@@ -431,38 +459,68 @@ class DockGuide:
                 "Hover over a hole to trace its connections. Undo removes your last change without clearing the whole board.",
                 pg.Rect(940, 649, 322, 48),
             )
-        pair = next_pair(g, missing)
+        pair = next_pair(g, missing, sorted(paths, key=len))
         contact = None
         conflict = ""
-        if g.start and not g.indication:
-            end, _ = board.target_at(g, g.pointer)
-            if end:
-                source, node = g.circuit.net(g.start), g.circuit.net(end)
-                if valid := matching_pair(g.circuit, paths, source, node):
-                    pair, contact = valid, end
-                elif node != source:
-                    # Prefer the hovered pin. A prior jumper may already tie it to a supply.
-                    names = g.circuit.probe(end)
-                    conflict = next((p for p in names if strip(g.pins[p]) == strip(end)), names[0] if names else "")
+        spare = False
+        source = g.circuit.net(g.start) if g.start else None
+        if end and end != g.start and not option:
+            node = g.circuit.net(end)
+            if valid := matching_pair(g.circuit, paths, source, node):
+                pair, contact = valid, end
+            else:
+                pins = g.circuit.nodes.values()
+                spare = source not in pins or node not in pins
+                # Prefer the hovered pin. A prior jumper may already tie it to a supply.
+                names = g.circuit.probe(end)
+                local = next((p for p in names if strip(g.pins[p]) == strip(end)), names[0] if names else "")
+                conflict = next((p for p in names if g.pins[p] == end), local)
+                if spare:
+                    conflict = ""
         a, b = pair
-        if g.start and g.circuit.net(g.start) != g.circuit.nodes[a]:
+        if g.start and source != g.circuit.nodes[a]:
+            if option:
+                return option
+            if spare:
+                return Step(5, "Spare strip", "You can use this strip as a stop on the way.",
+                            "A later jumper can extend the path from a hole on that strip.",
+                            "Choose a gold ring for a shorter route.", held_key=pg.K_RETURN)
             return Step(
                 5,
                 "Let go",
-                "Right-click the board or press Esc to cancel the loose wire. Then start again at a gold ring.",
+                "Press Esc to let go. Start again at a gold ring." if g.c.keyboard_contact
+                else "Right-click to let go. Start again at a gold ring.",
                 "The first click starts a jumper. Your second click sets its other end.",
                 "You can start at either end. An unfinished wire won't change the circuit.",
+                held_key=pg.K_ESCAPE if end else None,
             )
         target = b if g.start else a
+        if option:
+            if option.title == "Same socket" and g.can_frame and not g.view.space:
+                return replace(option, title="Finish this wire",
+                               action="Use Find [J] for the other end, or Enter to let go here.",
+                               held_key=pg.K_j, pin=target, link=pair)
+            return replace(option, pin=target, link=pair)
         if not contact and g.pins[target][1] != g.page:
-            return self.change_board(target, 5, pair, conflict)
+            step = self.change_board(target, 5, pair, conflict)
+            if conflict:
+                if self.aim_pin(step):
+                    return replace(step, action=step.action + " Find [J] aims there.", held_key=pg.K_j)
+                return replace(step, held_key=pg.K_ESCAPE)
+            return step
         names = {"+": "a hole on the top red + rail", "-": "a hole on the top blue − rail"}
         origin = names.get(a, a)
         dest = names.get(b, b)
         first = "−" if a == "-" else a
+        find = g.can_frame and not g.view.space and not g.moving_wire
         if conflict:
             other = "−" if conflict == "-" else conflict
-            action = f"Keep {first} and {other} separate. Move the loose end to {dest}."
+            name = {"+": "the + rail", "-": "the − rail"}.get(target, target)
+            choice = f"Find {name} [J]." if find and g.c.keyboard_contact else f"Move the loose end to {dest}."
+            action = f"Keep {first} and {other} apart. {choice}"
+        elif spare:
+            action = ("You can use this spare strip. Find [J] shows a direct link." if find
+                      else "You can use this spare strip as a stop on the way.")
         elif contact and strip(contact) != strip(g.pins[target]):
             action = f"This hole already leads to {b}. Click here to finish the jumper."
         elif g.start:
@@ -499,6 +557,7 @@ class DockGuide:
             contact=contact,
             link=pair,
             conflict=conflict,
+            held_key=(pg.K_j if find else pg.K_ESCAPE) if conflict else pg.K_RETURN if spare else None,
         )
 
 
