@@ -25,17 +25,16 @@ def offer(g):
     board_buttons.draw(c, rect, "Aim [W]", picture="aim", hot=rect.collidepoint(c.contact_pointer))
 
 
-def buttons(g, *, occupied=False):
+def buttons(g, *, occupied=False, primary=pg.K_RETURN):
     """Move the faces without moving a target or turning a hover into a board edit."""
     c = g.c
     c.contact_buttons = KEYS
     for key, box in KEYS.items():
-        submit = key == pg.K_RETURN
-        color = GOLD if submit else TILE
+        color = GOLD if key == primary else TILE
         age = g.time - g.motion.key_at if key == g.motion.contact_button else -1
-        board_buttons.draw(c, box, CAPTIONS.get(key, ""), color, INK if submit else WHITE,
+        board_buttons.draw(c, box, CAPTIONS.get(key, ""), color, INK if key == primary else WHITE,
                            picture=ARROWS.get(key), hot=box.collidepoint(c.contact_pointer),
-                           age=age, muted=submit and occupied)
+                           age=age, muted=key == pg.K_RETURN and occupied)
 
 
 def show(g, width, text, color=WHITE, *, brief=None):
@@ -50,11 +49,14 @@ def aimed(g, status, width, action):
     """Keep the action and the name of its physical contact together."""
     c, h = g.c, g.c.keyboard_contact
     occupied = g.tips is not None and g.occupied_tip(h)
-    buttons(g, occupied=occupied)
+    check_first = g.dock and g.tips is None and not g.start and (g.circuit.short or g.circuit.fault_wire)
+    buttons(g, occupied=occupied, primary=pg.K_ESCAPE if check_first else pg.K_RETURN)
     if g.input_message:
         show(g, width, g.input_message, GOLD)
     elif occupied:
         show(g, width, f"{board.address(h)}   •   A probe is here. Choose another hole.", GOLD)
+    elif check_first:
+        show(g, width, f"Esc ends Aim   •   {board.address(h)}", GOLD)
     elif KEYS[pg.K_ESCAPE].collidepoint(c.contact_pointer):
         text = "Cancel move" if g.moving_tip is not None else "Keep wire" if g.moving_wire else (
             "Let go" if g.start else "Stop aiming")
