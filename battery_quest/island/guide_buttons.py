@@ -37,6 +37,8 @@ def artwork(label, width):
         if width < 190:
             return pg.transform.scale_by(word, scale), keycap("Enter", True)
         return pg.transform.scale_by(picture, scale), pg.transform.scale_by(word, scale), keycap("Enter", width < 260)
+    if label == "Other end":
+        return pg.transform.scale_by(letters("OTHER END", WHITE, False, 2, True), 1.5), keycap("Tab")
     if label in ("Zoom", "Board"):
         word = pg.transform.scale_by(letters(label.upper(), WHITE, False, 2, True), 1.5)
         return icon("lens" if label == "Zoom" else "back"), word, keycap("Z")

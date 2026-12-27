@@ -22,6 +22,7 @@ ENTER, LEAVE = 0.68, 0.56
 PAID_HINT = "Get a hint   •   Costs 1 star"
 HELP_BUTTON = pg.Rect(956, 465, 290, 36)
 EXPLAIN = pg.Rect(665, 728, 197, 39)
+OTHER_END = pg.Rect(916, 564, 322, 58)
 REVIEW = (pg.Rect(25, 730, 31, 34), pg.Rect(879, 730, 31, 34))
 # Keep Meter Bay's probes fixed, including during the walk back to the bench.
 GUIDE_SLOT = pg.Rect(0, 608, 181, 170)
@@ -121,6 +122,13 @@ class HintVisit:
             self.painted_page = self.illustrated_page = None
             self.zoom_view = None if self.zoomed else ContactZoom(self)
 
+    def swap_end(self):
+        """Flip the two frozen pictures without changing the selected hole on the board."""
+        if self.zoomed and self.zoom_view.other_end and self.illustrated_page == self.page:
+            self.c.targets.clear()
+            self.painted_page = self.illustrated_page = None
+            self.zoom_view.swap(self.age)
+
     @property
     def controls(self):
         if self.board_help:
@@ -183,6 +191,8 @@ class HintVisit:
 
     @property
     def current_line(self):
+        if self.zoomed and self.zoom_view.swapped:
+            return self.illustration.other_clue
         return self.reaction.line if self.reaction else self.lines[self.page]
 
     @property
@@ -319,6 +329,9 @@ class HintVisit:
             elif event.key == pg.K_z and self.can_zoom and self.illustrated_page == self.page:
                 self.c.press(STRIP_ZOOM.center)
                 self.toggle_zoom()
+            elif event.key == pg.K_TAB and self.zoomed and self.zoom_view.other_end and visible:
+                self.c.press(OTHER_END.center)
+                self.swap_end()
             elif self.manual:
                 if event.key == pg.K_LEFT and self.page:
                     self.c.press(back.center)
@@ -344,6 +357,8 @@ class HintVisit:
         elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
             if self.entering:
                 self.age = ENTER
+            elif self.zoomed and self.zoom_view.other_end and OTHER_END.collidepoint(event.pos):
+                self.c.hit(event.pos)
             elif self.bubble.collidepoint(event.pos) or self.controls[0].collidepoint(event.pos):
                 self.c.hit(event.pos)
             elif self.target is None and self.illustration:
@@ -407,6 +422,8 @@ class HintVisit:
         practice_page = False
         if not walking and self.zoomed:
             self.zoom_view.draw(c, self.age)
+            if self.zoom_view.other_end:
+                guide_buttons.draw(c, OTHER_END, "Other end", self.swap_end)
             self.illustrated_page = self.page
             practice_page = True
         elif not walking and self.illustration:
@@ -550,6 +567,8 @@ class HintVisit:
                 pg.draw.polygon(c.screen, ink, [(box.x + 4, y - 16 - extra), (box.x - 22 - extra, y),
                                                 (box.x + 4, y + 16 + extra)])
         label = "Example" if self.supplies and self.page == 0 else self.title
+        if self.zoomed and self.zoom_view.swapped:
+            label = self.zoom_view.address
         if len(self.lines) > 1:
             label += f"  ·  {self.page + 1} / {len(self.lines)}"
         if self.wide and self.target is None and not self.board_help:

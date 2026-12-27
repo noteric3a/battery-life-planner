@@ -1600,9 +1600,11 @@ class Campaign(BoardEditor):
         if self.mode == "play" and self.alert and self.indication and self.checked_hole:
             return self._logic_check
 
-    def hint_board(self, *, crop=None):
+    def hint_board(self, *, crop=None, page=None):
         """Capture the clean board at the current zoom or a region of the original wiring."""
         preview = copy(self)
+        if page is not None:
+            preview.page = page
         preview.c = copy(self.c)
         preview.c.targets = []
         preview.c.screen = pg.Surface(board.BOARD.bottomright, depth=self.c.screen)
