@@ -317,6 +317,8 @@ If there’s more than one output, look below **Try**. Each button shows a check
 
 **Is it really zero?** If **Check circuit** marks an open input on a powered gate, choose **Explain [H]** and then **Next**. Try **Open**, **Low** and **High** with keys **1**, **2** and **3**. Look at **Output**. A **0** means the gate sends a low signal. A **?** has a clue underneath. If it says **Check O2**, follow O2 back to its source. A wire can be in place while the gate feeding it still needs a signal. Your real wires stay put.
 
+**What if both inputs show ?** Pick **Low** or **High** for the first input. Tap **0** or **1** for the other input, or press **4** to cycle through the choices. Tap **?** to reset that input. These choices only affect the practice copy. Choose **Next** and **Zoom [Z]** to compare it with your board.
+
 **Why is NOT quiet?** When **Check circuit** marks the enable connection on a powered NOT gate, choose **Explain [H]**. On the practice chip, press **1** for EN Low and **2** for EN High. Use **3** to flip the input. The green dot means the gate is enabled. Compare a real 0 V at the output with a disconnected output. Which one can send a bit to the next chip?
 
 **Trace a shared resistor.** In Twin buoys, both lamps can light even if they share the same resistor. If **Check circuit** marks the two lamps sharing both ends, open **Explain [H]**. For a simple split with a common resistor, the guide draws your two paths. Tap either buoy or press **1** or **2**. The gold line traces that route without switching off the other light. Which parts are on both paths?
