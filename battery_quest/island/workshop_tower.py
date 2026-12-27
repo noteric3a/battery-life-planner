@@ -6,14 +6,15 @@ from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.console import GOLD, INK, MINT, WHITE
+from battery_quest.island.clock_art import control
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave
 
 
-T0 = pg.Rect(496, 308, 232, 54)
-T1 = pg.Rect(496, 232, 232, 54)
-TICK = pg.Rect(958, 491, 205, 55)
+T0 = pg.Rect(488, 313, 255, 64)
+T1 = pg.Rect(488, 234, 255, 64)
+TICK = pg.Rect(966, 483, 207, 70)
 SOURCES = ("0", "1", "Q0", "NOT Q0")
 BRASS = "#eb9950"
 NIGHT = "#132345"
@@ -26,25 +27,45 @@ class Edge(NamedTuple):
     inputs: int
     after: int
 
+    @classmethod
+    def sample(cls, before, t0, t1):
+        # Both chips use the same old Q0, even through NOT. A 1 toggles its bit.
+        low = before & 1
+        inputs = ((0, 1, low, 1 - low)[t1] << 1) | t0
+        return cls(before, inputs, before ^ inputs)
+
+
+class Reading(NamedTuple):
+    edge: Edge
+    source: int
+    upcoming: Edge
+    next_source: int
+
 
 class Tower:
     def __init__(self):
         self.t0 = self.t1 = self.q = 0
         self.route = [0]
         self.last = self.miss = None
+        self.reading = None
         self.restarted = False
         self.done = False
 
     @property
+    def upcoming(self):
+        return Edge.sample(self.q, self.t0, self.t1)
+
+    @property
     def inputs(self):
-        low = self.q & 1
-        high_input = (0, 1, low, 1 - low)[self.t1]
-        return (high_input << 1) | self.t0
+        return self.upcoming.inputs
 
     def edit(self):
         self.restarted = self.restarted or self.last is not None
         self.route = [self.q]
         self.last = self.miss = None
+        if self.reading:
+            # Preserve the actual Tick and rule. Only the practice inputs change.
+            self.reading = self.reading._replace(upcoming=self.upcoming, next_source=self.t1)
 
     def low(self):
         self.t0 ^= 1
@@ -55,10 +76,9 @@ class Tower:
         self.edit()
 
     def tick(self):
-        # Both T inputs sample the same old Q, including feedback through NOT.
-        before, inputs = self.q, self.inputs
-        self.q = before ^ inputs
-        self.last = Edge(before, inputs, self.q)
+        self.last = self.upcoming
+        before, self.q = self.last.before, self.last.after
+        self.reading = Reading(self.last, self.t1, self.upcoming, self.t1)
         self.restarted = False
         step = (self.q - before) % 4
         if step in (0, 2):
@@ -78,69 +98,70 @@ class Tower:
         yield TICK, pg.K_t, self.tick
 
     def advice(self):
-        compare = "Read the pairs below the chips. Which window changes every step from 0 to 1 to 2?"
-        sample = "Both chips read the old bits together. NOT Q0 means the opposite of the right window."
+        compare = "Read the pairs from 0 to 1 to 2. Which window changes every time?"
+        sample = "Q0 is the right window. NOT Q0 gives the opposite bit."
         if self.miss:
             why = {
-                "hold": "The hand stayed still. Which chips had a 0 at Tick? A 0 tells a chip to hold.",
-                "skip": "The hand jumped two marks. Compare the right window before and after that Tick.",
-                "reverse": "Back where we started! Which chip should sometimes hold and sometimes flip?",
+                "hold": "No movement. At Tick, which chips got a 0 and kept their bits?",
+                "skip": "We skipped a mark! Check the right window before and after.",
+                "reverse": "We turned back! Which window needs to flip only sometimes?",
             }[self.miss]
-            return "oops", (why, compare, sample)
+            return "oops", (why, compare, "Try Replay. Both chips read their rules before either window changes.")
         if len(self.route) == 5:
-            return "cheer", ("One lap! Both chips shared a Tick, even when only one window changed.",
-                             "Compare the last Tick with the next one. Which input follows a window?",
+            return "cheer", ("One lap! Both chips read together, even when only one bit flips.",
+                             "Try Replay. Can you predict the next mark?",
                              "Can you turn the clock the other way? Your badge is safe.")
         if self.last:
-            return "think", ("One mark per Tick. Keep the same direction all the way around.", compare, sample)
+            return "think", ("One mark per Tick. Keep going in the same direction.", compare, sample)
         if self.restarted:
-            return "think", (f"New rule, fresh lap from {self.q}. The windows keep their bits until you Tick.", compare, sample)
-        return "hello", ("A picks from two rules and B from four. At Tick, 0 holds its bit and 1 flips it.",
-                         compare, sample)
+            return "think", (f"New rule, fresh lap from {self.q}. Both bits stay put until Tick.", compare, sample)
+        return "hello", ("Tap a rule to change it. On Tick, 0 keeps a bit and 1 flips it.", compare, sample)
 
     def draw(self, c, age, bind=lambda action: action, *, show_key=False):
         motion = age if self.last and not c.reduced_motion else None
         c.box((75, 166, 1130, 412), DEEP, EDGE)
         draw_clock(c, self.q, self.last, motion)
-        c.box((474, 182, 714, 198), SEA, EDGE)
-        for title, x in (("Set a rule", 612), ("Next Tick", 875), ("Saved", 1084)):
-            center(c, title, (x, 205), 20, FOAM)
+        c.box((474, 182, 714, 208), SEA, EDGE)
+        for title, x in (("Pick a rule", 614), ("Next Tick", 874), ("Saved now", 1092)):
+            center(c, title, (x, 206), 26, FOAM)
+        inputs = self.inputs
         for i, rect, key, action, source in (
             (1, T1, "B", self.high, SOURCES[self.t1]),
             (0, T0, "A", self.low, str(self.t0)),
         ):
-            c.button(rect, f"T{i} = {source}   [{key}]", bind(action), TILE, WHITE)
-            chip(c, rect.centery, i, self.inputs >> i & 1, self.q >> i & 1)
-        c.box((474, 391, 714, 54), SEA, EDGE)
-        if self.last and not show_key:
-            e = self.last
-            center(c, "Last Tick", (554, 418), 21, SUN)
-            center(c, f"T1 T0 = {e.inputs:02b}", (718, 418), 21, WHITE)
-            center(c, f"{e.before:02b}", (893, 418), 23, WHITE, True)
-            arrow(c.screen, 951, 418, MINT)
+            control(c, rect, f"T{i} = {source}", bind(action), key, size=27)
+            chip(c, rect.centery, i, inputs >> i & 1, self.q >> i & 1)
+        c.box((474, 398, 714, 62), SEA, EDGE)
+        if self.reading and not show_key:
+            e = self.reading.edge
+            center(c, "Last Tick", (553, 429), 25, SUN)
+            result = ("Both held", "Q0 flipped", "Q1 flipped", "Both flipped")[e.inputs]
+            center(c, result, (742, 429), 26, WHITE)
+            center(c, f"{e.before:02b}", (900, 429), 27, WHITE, True)
+            arrow(c.screen, 964, 429, MINT)
             if motion is not None and 0 <= motion < .32:
-                c.box((930 + round(32 * motion / .32), 414, 8, 8), WHITE)
-            center(c, f"{e.after:02b}", (1010, 418), 23, MINT, True)
-            center(c, f"= {e.after}", (1100, 418), 24, SUN)
+                c.box((943 + round(32 * motion / .32), 425, 8, 8), WHITE)
+            center(c, f"{e.after:02b}", (1028, 429), 27, MINT, True)
+            center(c, f"= {e.after}", (1122, 429), 27, SUN)
         else:
-            center(c, "Windows", (550, 418), 20, SUN)
+            center(c, "Windows", (545, 429), 24, SUN)
             for value in range(4):
-                rect = pg.Rect(629 + value * 133, 397, 122, 41)
+                rect = pg.Rect(613 + value * 141, 405, 134, 48)
                 selected = value == self.q
                 c.box(rect, GOLD if selected else DEEP)
-                center(c, f"{value:02b} = {value}", rect.center, 21, INK if selected else WHITE)
-        c.box((474, 456, 714, 107), SEA, EDGE)
-        center(c, f"Lap     {len(self.route) - 1} / 4", (662, 478), 19, FOAM)
+                center(c, f"{value:02b} = {value}", rect.center, 26, INK if selected else WHITE)
+        c.box((474, 468, 714, 98), SEA, EDGE)
+        center(c, f"Lap   {len(self.route) - 1} / 4", (662, 488), 24, FOAM)
         for i in range(5):
-            x = 525 + 68 * i
+            x = 523 + 70 * i
             current = i == len(self.route) - 1
             if i:
-                pg.draw.line(c.screen, MINT if i < len(self.route) else EDGE, (x - 44, 524), (x - 23, 524), 4)
-            c.box((x - 23, 501, 46, 46), GOLD if current else DEEP, MINT if i < len(self.route) else EDGE)
+                pg.draw.line(c.screen, MINT if i < len(self.route) else EDGE, (x - 44, 532), (x - 25, 532), 4)
+            c.box((x - 26, 506, 52, 52), GOLD if current else DEEP, MINT if i < len(self.route) else EDGE)
             if i < len(self.route):
-                center(c, self.route[i], (x, 524), 21, INK if current else WHITE, True)
-        clock_wave(c.screen, (845, 502, 87, 32), motion)
-        c.button(TICK, "Tick  [T]", bind(self.tick), MINT, INK)
+                center(c, self.route[i], (x, 532), 26, INK if current else WHITE, True)
+        clock_wave(c.screen, (851, 502, 87, 32), motion)
+        control(c, TICK, "Tick", bind(self.tick), "T", MINT, size=30)
 
 
 def arrow(screen, x, y, color):
@@ -150,14 +171,15 @@ def arrow(screen, x, y, color):
 
 def chip(c, y, i, t, q):
     color = GOLD if t else FOAM
-    arrow(c.screen, 760, y, color)
+    arrow(c.screen, 767, y, color)
     for x in range(817, 957, 32):
         pg.draw.rect(c.screen, FOAM, (x, y - 31, 12, 62))
-    c.box((790, y - 25, 174, 50), NIGHT, color)
-    center(c, f"{t}   {'Flip' if t else 'Hold'}", (877, y), 22, color)
-    arrow(c.screen, 994, y, MINT if q else FOAM)
-    c.box((1023, y - 25, 132, 50), GOLD if q else DEEP, BRASS if q else EDGE)
-    center(c, f"Q{i} = {q}", (1089, y), 22, INK if q else WHITE)
+    c.box((790, y - 26, 174, 52), NIGHT, color)
+    center(c, f"{t}   {'Flip' if t else 'Hold'}", (877, y), 28, color)
+    # The live window is still holding its bit, even if a flip is queued.
+    c.box((988, y - 28, 4, 56), EDGE)
+    c.box((1019, y - 29, 147, 58), GOLD if q else DEEP, BRASS if q else EDGE)
+    center(c, f"Q{i} = {q}", (1092, y), 28, INK if q else WHITE)
 
 
 @cache
@@ -225,6 +247,6 @@ def draw_clock(c, q, last, age):
         center(c, i, (273 + dx, 359 + dy), 26, SUN if q == i else WHITE, True)
     for index, x in ((1, 222), (0, 327)):
         bit = q >> index & 1
-        center(c, f"Q{index}", (x - 18, 521), 18, INK if bit else FOAM)
-        center(c, bit, (x + 16, 521), 25, INK if bit else WHITE, True)
+        center(c, f"Q{index}", (x - 17, 521), 23, INK if bit else FOAM)
+        center(c, bit, (x + 20, 521), 28, INK if bit else WHITE, True)
     pg.draw.rect(c.screen, EDGE, (90, 182, 369, 378), 2)
