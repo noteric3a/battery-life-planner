@@ -14,6 +14,7 @@ from battery_quest.common.wiring import (
     COLUMNS, LOWER_MINUS, LOWER_PLUS, ROWS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, outline, strip,
     valid_hole,
 )
+from battery_quest.island import replay_gates
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, GuideClearance, center
 from battery_quest.island.probe_motion import TIP_COLORS
 from battery_quest.island.fixtures import fixture_name
@@ -1387,6 +1388,12 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     flow_rows = {}
     meters = []
     full_nano = False
+    if g.mode == "flow" and g.flow_paused:
+        # Draw behind every mounted part, including the short 28px cases.
+        gates = replay_gates.choices(g)
+        selected = replay_gates.focus(g)
+        for gate in gates:
+            replay_gates.mark(g, gate, body(g, g.level.modules.index(gate)), selected)
     for i, slot in enumerate(g.slots):
         if not on_page(slot, page):
             continue

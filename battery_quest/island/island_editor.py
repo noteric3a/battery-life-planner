@@ -342,6 +342,7 @@ class BoardEditor:
         self.drew_meter = False
         self.switch_press = None
         self.paused_elapsed = None
+        self.replay_gate = None
 
     def controls(self):
         """Start a fresh practice loop without taking ownership of the editor tools."""
@@ -1239,6 +1240,7 @@ class BoardEditor:
             return
         self.mode = "flow"
         self.paused_elapsed = None
+        self.replay_gate = None
         self.drawn_pause = None
         self.origin_page = self.page
         self.flow_started = self.time
@@ -1269,6 +1271,7 @@ class BoardEditor:
         if self.mode != "flow" or self.drawn_pause != self.flow_paused:
             return
         if self.flow_paused:
+            self.replay_gate = None
             self.flow_started = self.time - self.paused_elapsed
             self.paused_elapsed = None
         else:
@@ -1287,6 +1290,8 @@ class BoardEditor:
         else:
             phase = next((p for p in stops if p > phase + 1e-6), self.flow.stages)
         self.paused_elapsed = phase / self.flow.stages * self.flow_duration
+        self.drawn_pause = None  # Wait until this stage and its gates are visible.
+        self.replay_gate = None
         self.page = follow_page(self.flow, phase, self.page)
 
     @property
@@ -1312,6 +1317,7 @@ class BoardEditor:
         if self.mode == "flow":
             self.page = self.origin_page
             self.paused_elapsed = None
+            self.replay_gate = None
         self.return_to_board()
 
     def toggle_meter(self):
