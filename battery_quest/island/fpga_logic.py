@@ -35,8 +35,19 @@ class Board:
         return (self.active >> self.inputs) & 1
 
     @property
+    def draft_changes(self) -> int:
+        """Bit mask of rows whose draft and programmed outputs differ."""
+        return self.active ^ self.draft
+
+    @property
     def dirty(self) -> bool:
-        return self.draft != self.active
+        return bool(self.draft_changes)
+
+    @property
+    def checks_to_clear(self) -> set[int]:
+        """Previously checked rows that would lose their result on Load."""
+        changed = self.draft_changes
+        return {row for row in self.tested if changed & (1 << row)}
 
     def flip(self, index: int) -> None:
         """Toggle input 0 (A) or input 1 (B)."""
@@ -48,8 +59,7 @@ class Board:
 
     def load(self) -> None:
         """Program the draft and retain checks for rows whose output stayed the same."""
-        changed = self.active ^ self.draft
-        self.tested = {row for row in self.tested if not (changed & (1 << row))}
+        self.tested = self.tested - self.checks_to_clear
         self.active = self.draft
 
     def tick(self) -> None:

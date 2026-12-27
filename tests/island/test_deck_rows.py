@@ -3,6 +3,7 @@
 from unittest import TestCase
 from unittest.mock import patch
 
+from battery_quest.common.console import GOLD
 from battery_quest.island import deck_board as ui, deck_guide, signal_deck
 from tests.island import test_signal_deck as play
 
@@ -82,6 +83,52 @@ class SelectRows(TestCase):
             self.assertFalse(d.retry_rows)
             p.use(signal_deck.BACK, pg.K_ESCAPE)
             self.assertEqual(p.map_state(), before)
+
+    def test_load_marks_and_clears_only_checks_for_changed_values(self):
+        for steady in (False, True):
+            p = self.open(steady)
+            p.freeze_light(1)
+            d, b = p.deck, p.deck.board
+            p.edit(0)
+            p.load()
+            p.check(0)
+            p.tick()
+            p.check(1)
+            p.check(2)
+            p.edit(3)
+            for row, line in ((0, "Load keeps this X."), (1, "Load keeps this checkmark."),
+                              (3, "This row is unchecked.")):
+                p.check(row)
+                self.assertTrue(d.advice()[2][0].startswith(line))
+                self.assertEqual(b.tested, {0, 1, 2})
+            self.assertFalse(b.checks_to_clear)
+            p.edit(0, 1)
+            p.check(0)
+            self.assertTrue(d.advice()[2][0].startswith("The X is for the chip."))
+            p.check(1)
+            self.assertTrue(d.advice()[2][0].startswith("The checkmark is for the chip."))
+            self.assertEqual(b.checks_to_clear, {0, 1})
+
+            def gold_corner(row):
+                return p.game.c.screen.get_at((714, ui.EDITS[row].centery - 12)) == pg.Color(GOLD)
+
+            self.assertTrue(gold_corner(0))
+            self.assertTrue(gold_corner(1))
+            self.assertFalse(gold_corner(2))
+            self.assertFalse(gold_corner(3))
+            p.edit(1)
+            self.assertFalse(gold_corner(1))
+            p.key(pg.K_l)
+            p.frame(.04)
+            self.assertEqual((b.tested, d.cleared_checks), ({1, 2}, {0}))
+            self.assertEqual(gold_corner(0), not steady)
+            p.frame(.4)
+            self.assertFalse(gold_corner(0))
+            self.assertEqual((d.last_capture, b.q), ((0, 0, 1), 1))
+            self.assertEqual(b.matched(d.target), {1, 2})
+            p.check(3)
+            p.check(0)
+            self.assertTrue(d.done)
 
     def test_row_steps_follow_real_switches_and_never_write_the_timing_plot(self):
         p = self.open()
