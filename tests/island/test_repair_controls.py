@@ -17,6 +17,57 @@ class RepairControls(BoardWindowFixture):
         self.frame(12)
         self.frame()
 
+    def test_tutorial_aim_short_needs_check_before_delete_can_remove_it(self):
+        self.begin(0)
+        g = self.g
+        g.dock.prepare_wiring()
+        self.frame()
+        for key in (pg.K_j, pg.K_RETURN, pg.K_TAB, pg.K_RETURN):
+            self.key(key)
+        wire, = g.wires
+        self.assertTrue(g.circuit.short)
+        self.assertTrue(self.ui.contacts.target)
+        self.assertIn("Esc, then Enter", g.dock.board_instruction(g.dock.next_step()))
+        self.key(pg.K_DELETE)
+        self.assertIn(wire, g.wires)
+        self.key(pg.K_ESCAPE)
+        self.player.meter_key(pg.K_RETURN)
+        self.player.meter_key(pg.K_DELETE)
+        self.assertIn(wire, g.wires)
+        self.frame(12)
+        self.assertEqual(g.wire_marker, wire)
+        before = g.snapshot(), g.past.copy(), g.drafts.path.read_bytes()
+        for kwargs in ({"repeat": True}, {"mod": pg.KMOD_CTRL}, {"mod": pg.KMOD_SHIFT}):
+            self.key(pg.K_DELETE, **kwargs)
+        self.assertEqual((g.snapshot(), g.past, g.drafts.path.read_bytes()), before)
+        self.key(pg.K_DELETE)
+        self.assertFalse(g.wires or g.circuit.short)
+        self.assertEqual(g.slots, before[0][1])
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.snapshot(), before[0])
+        self.assertTrue(g.circuit.short)
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertFalse(g.wires or g.circuit.short)
+
+    def test_tutorial_delete_preserves_the_correct_jumper_and_only_removes_the_marked_wire(self):
+        self.begin(0)
+        g = self.g
+        g.dock.prepare_wiring()
+        self.frame()
+        for name in ("+", "R2", "A", "K"):
+            self.use(board.point(g.pins[name]))
+        good = normalized_wire(g.pins["+"], g.pins["R2"])
+        bad = normalized_wire(g.pins["A"], g.pins["K"])
+        self.assertEqual(set(g.wires), {good, bad})
+        self.check_wiring()
+        self.assertEqual(g.wire_marker, bad)
+        self.key(pg.K_DELETE)
+        self.assertEqual(set(g.wires), {good})
+        for name in ("R1", "A", "K", "-"):
+            self.use(board.point(g.pins[name]))
+        self.assertTrue(g.is_lit("A"))
+        self.assertEqual(g.dock.progress(g.dock.next_step()), ("Links   3/3", 3, 3))
+
     def test_hover_lifts_only_the_matching_plug_and_reverses_without_an_edit(self):
         self.begin(1, True)
         g = self.g

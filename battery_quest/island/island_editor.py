@@ -340,6 +340,7 @@ class BoardEditor:
         self.short_result = None
         self.input_notice = None
         self.drawn_power = None
+        self.drawn_dock_repair = None
         self.tidy_pending_paint = False
         self.tidy_visible = False
         self.probe_pause = None
@@ -1896,6 +1897,7 @@ class BoardEditor:
         """Draw the active wiring or meter tools and the current interaction prompt."""
         c = self.c
         self.drew_meter = self.tips is not None
+        self.drawn_dock_repair = None
 
         def tool(rect, label, action, *colors, shortcut="", suffix="", muted=False):
             """Match the gold probe guidance to the control the player can use next."""
@@ -2124,7 +2126,11 @@ class BoardEditor:
             remove = partial(self.remove_displayed_wire, wire)
             if self.wire_marker:
                 rect = wire_controls.REMOVE_MARKED
-                wire_controls.repair_key(c, rect, "Remove wire", remove, wire_color=board.wire_color(self, wire))
+                label = "Remove wire"
+                if self.dock:
+                    self.drawn_dock_repair = (self.circuit, wire)
+                    label = "Remove [Del]"
+                wire_controls.repair_key(c, rect, label, remove, wire_color=board.wire_color(self, wire))
                 self.draw_marked_ends(wire)
                 if self.tips is not None:
                     pg.draw.rect(c.screen, GOLD, rect.inflate(4, 2), 2, border_radius=4)
@@ -2273,6 +2279,16 @@ class BoardEditor:
             modifiers = pg.KMOD_CTRL | pg.KMOD_SHIFT | pg.KMOD_ALT | pg.KMOD_GUI
             if self.meter_keys_available and not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & modifiers:
                 self.meter_key(event.key)
+        elif event.key == pg.K_DELETE and self.dock and (wire := self.wire_marker):
+            # Delete uses the same jumper that was shown on the Remove button.
+            if (self.drawn_mode == "play" and self.drawn_dock_repair == (self.circuit, wire)
+                    and not (self.start or self.drag or self.moving is not None or self.moving_tip is not None
+                             or self.view.space or self.view.pan_button)
+                    and not getattr(event, "repeat", False)
+                    and not getattr(event, "mod", 0) & (pg.KMOD_CTRL | pg.KMOD_SHIFT | pg.KMOD_ALT | pg.KMOD_GUI)
+                    and any(rect == wire_controls.REMOVE_MARKED for rect, _ in self.c.targets)):
+                self.c.press(wire_controls.REMOVE_MARKED.center)
+                self.remove_displayed_wire(wire)
         elif event.key in (pg.K_DELETE, pg.K_BACKSPACE):
             if self.moving is not None:
                 self.put_back(self.moving)
