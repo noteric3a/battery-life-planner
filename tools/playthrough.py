@@ -1839,9 +1839,23 @@ class Run:
                 self.resume_board("Sailboat on", "Missing 220 Ω")
                 assert g.first_path and g.pins["A"] in g.wire_marker
                 self.wait(1.3)
+                self.video.mark("Safe passage • Why the lamp goes dark during the repair")
+                saved = g.snapshot(), g.past.copy(), g.wire_marker, g.hints
+                self.key(pg.K_h)
+                self.wait(4.85)
+                visit = g.hint_visit
+                assert not visit.paid and visit.page == 0 and "100 Ω" in visit.current_line
+                for page, pause in ((1, 4.55), (2, 4.65)):
+                    self.key(pg.K_RETURN)
+                    self.wait(pause)
+                    assert visit.painted_page == page
+                assert "while an end is open" in visit.current_line
+                self.key(pg.K_ESCAPE)
+                self.wait(.95)
+                assert g.hint_visit is None and (g.snapshot(), g.past, g.wire_marker, g.hints) == saved
                 self.click(MOVE_MARKED[g.wire_marker.index(g.pins["A"])].center, 1.55, .65)
                 self.click(board.point(g.pins["S1"]), 1.6, 1.1)
-                assert g.series_gap == ("S2", "A")
+                assert g.series_gap == ("S2", "A") and not g.is_lit("A")
                 self.click(board.point(g.pins["S2"]), .75)
                 self.click((1176, 569), 1.25, .65)
                 assert g.start == g.pins["S2"] and g.view.zoom > 1
