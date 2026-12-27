@@ -240,6 +240,7 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
                 status = "Already placed" if focus == "switch" else "Part limit reached"
         part_examples.draw(c, focus, status=status)
     elif g.rail_move and (g.wire_marker or g.moving_wire):
+        output_hint = None
         end, target = g.rail_move
         title = "Move the supply end"
         if g.wire_marker:

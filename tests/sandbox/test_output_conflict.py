@@ -108,3 +108,18 @@ class OutputRepair(BoardWindowFixture):
         self.use(REMOVE_MARKED.center)
         self.assertEqual(s.tips, tips)
         self.assertFalse(s.wires)
+
+    def test_moving_the_wrong_end_keeps_the_supply_repair_in_view(self):
+        s = self.s
+        self.wire("A+", "-")
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        fault = s.wire_marker
+        self.assertTrue(fault and s.rail_move)
+        self.use(MOVE_MARKED[fault.index(s.pins["A+"])].center)
+        self.assertTrue(s.wrong_supply_end)
+        self.move(self.socket("A"))
+        with patch.object(s.c, "text", wraps=s.c.text) as text:
+            self.frame()
+        self.assertIn("Move the supply end", [call.args[0] for call in text.call_args_list])
+        self.assertIn("A meets 0 V", s.wiring_circuit.output_caution(s.start, s.pins["A"]).message)
