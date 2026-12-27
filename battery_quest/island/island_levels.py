@@ -266,8 +266,8 @@ LESSONS = (
         "Light the green LED with a 330 Ω resistor in series between the top rails.",
         "Look for the two legs on my green lamp. Current goes in at A (+) and out at K (−). "
         "How could we protect it from too much current?",
-        "I’d cast off at the top red rail, run through resistor and lamp, and come home on blue.",
-        "Wire top + to R1, then R2 to A. Connect K to top −.",
+        "Trace one loop from red to blue. It needs both the lamp and resistor, in either order.",
+        "Look for the lamp’s + and − legs. The resistor works either way.",
         (led("A K", True), resistor),
         LED_PATHS,
         (r,),
