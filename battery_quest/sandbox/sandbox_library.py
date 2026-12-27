@@ -524,14 +524,15 @@ def visible_outputs(g):
 
 def inverter_table(g):
     """Keep both page arrows under the pointer when the NOT column scrolls away."""
-    return any(name == "NOT" for _, name in g.truth_outputs)
+    return any(row.not_volts for row in g.samples)
 
 
 def truth_layout(g):
     """Share the table bounds with the page turn, excluding the meter and arrows."""
     rows = g.samples[TRUTH_ROWS * g.row_page : TRUTH_ROWS * (g.row_page + 1)]
-    pitch = 30 if len(rows) == TRUTH_ROWS else 43
-    height = 239 + len(rows) * pitch + (48 if inverter_table(g) else 0)
+    illustrate = inverter_table(g)
+    pitch = 30 if len(rows) == TRUTH_ROWS else 54 if illustrate else 43
+    height = 239 + len(rows) * pitch + (48 if illustrate else 0)
     top = (784 - height) // 2
     return rows, pitch, pg.Rect(166, top, 948, height)
 
