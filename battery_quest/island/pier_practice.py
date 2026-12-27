@@ -2,8 +2,7 @@
 
 import pygame as pg
 
-from battery_quest.common.button_art import letters
-from battery_quest.common.console import GOLD, INK, MINT, WHITE, font
+from battery_quest.common.console import GOLD, INK, MINT
 from battery_quest.common.wiring import hole
 from battery_quest.island import lesson_zoom
 from battery_quest.island.island_art import DEEP, FOAM, SUN
@@ -67,23 +66,7 @@ def shortcuts(c, demo):
     large = demo.controls is lesson_zoom.LARGE
     options.append(("BACKSPACE", "Back") if demo.step else ("ESC", "Zoom out" if large else "Skip"))
     options.append(("ENTER", "Build" if demo.step == demo.last_step else "Next"))
-    if large:
-        lesson_zoom.shortcuts(c, demo, options)
-    else:
-        key_strip(c, options)
-
-
-def key_strip(c, options, x=848, y=597):
-    """Align real actions and their keyboard equivalents under the example."""
-    keys = [(letters(k, INK, False, 1, 1), label, GOLD if k == "ENTER" else FOAM) for k, label in options]
-    widths = [im.get_width() + 18 + font(14).size(label)[0] for im, label, _ in keys]
-    x -= (sum(widths) + 16 * (len(keys) - 1)) // 2
-    for (image, label, color), width in zip(keys, widths, strict=True):
-        rect = image.get_rect(midleft=(x + 5, y))
-        c.box(rect.inflate(10, 4), color)
-        c.screen.blit(image, rect)
-        c.text(label, rect.right + 12, y - 9, 14, WHITE)
-        x += width + 16
+    lesson_zoom.shortcuts(c, demo, options)
 
 
 def position(c, demo, item, target, duration=.26):

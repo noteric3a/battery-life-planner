@@ -266,15 +266,7 @@ class Campaign(BoardEditor):
         return WORLD_GUIDES[self.active_world]
 
     def portrait(self, x, floor, *, on_map=False, height=150):
-        """Draw the guide at floor height with the appropriate map or lesson scale."""
-        if not on_map and self.mode == "lesson" and self.number in PAIR_GOALS:
-            pair = self.example.stored
-            six_seven.signal(self.c, x, floor, 150, pair)
-            for j, bit in enumerate(pair):
-                cx, y = x + (2 * j - 1) * 133, floor - (86 if bit == "1" else 50)
-                self.c.box((cx - 37, y - 14, 74, 28), DEEP, SUN if bit == "1" else FOAM)
-                center(self.c, f"L{1 - j} = {bit}", (cx, y), 15, SUN if bit == "1" else FOAM)
-            return
+        """Draw the guide at floor height with the appropriate map or panel scale."""
         guide_portrait(self.c, self.guide, x, floor, 144 if on_map else height, self.now, right=not on_map)
 
     def visit(self, region, *, stop=None):

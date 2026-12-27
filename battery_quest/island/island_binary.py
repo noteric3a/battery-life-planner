@@ -114,10 +114,10 @@ class CountingGuide:
     def next_label(self):
         """Name the action that actually happens on the current page."""
         if self.solved:
-            return "See the adder   >"
+            return "See the adder"
         if self.practicing:
             return "Check answer"
-        return "Try it   >" if self.page == len(COUNT_STEPS) - 1 else "Add a crate   +"
+        return "Try it" if self.page == len(COUNT_STEPS) - 1 else "Add a crate"
 
     def advance(self):
         """Add a crate, start practice, check the answer or open the adder."""

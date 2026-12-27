@@ -355,7 +355,7 @@ class LessonInputs(BoardWindowFixture):
         for steady in (False, True):
             self.g.c.reduced_motion = steady
             self.lesson(8)
-            rail = (997, 243, 100, 4)
+            rail = (1054, 181, 126, 5)
             start = self.pixels(rail)
             self.click(LESSON_NEXT.center, delay=.015)
             self.frame(.034)
