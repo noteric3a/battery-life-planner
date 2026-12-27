@@ -5,6 +5,7 @@ from unittest.mock import patch
 from battery_quest.common.wiring import LOWER_MINUS, hole, normalized_wire
 from battery_quest.island import nano_hint
 from battery_quest.island.campaign import board_text
+from battery_quest.island.island_hint import STRIP_ZOOM
 from battery_quest.island.island_parts import nano_face, nano_pad
 from battery_quest.island.island_troubleshooting import checked_contact
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg
@@ -152,6 +153,47 @@ class NanoHintPlay(BoardWindowFixture):
                 self.finish(before)
                 self.link(g.pins["A" if pin == "I" else "B"], g.pins[pin])
                 self.assertFalse(g.circuit.error)
+
+    def test_zoom_follows_the_checked_pin_and_distinguishes_unknown_from_zero(self):
+        for n, pin, remove, expected in (
+                (15, "V", "+ V, ", {"V": None, "G": 0}),
+                (15, "G", "- G, ", {"V": 1, "G": None}),
+                (15, "I", "A I, ", {"E": None, "I": None}),
+                (16, "J", "B J, ", {"E": None, "J": None, "I": 0})):
+            with self.subTest(pin=pin):
+                self.install(n, BUILDS[n].replace(remove, ""), spare=True, steady=pin in ("V", "J"))
+                visit, practice, before = self.explain(pin, tuple(expected), "Wire A to I")
+                self.key(pg.K_RETURN)
+                wrong = next(i for i, name in enumerate(practice.pins) if name != pin)
+                self.click(practice.contacts[wrong].center)
+                self.assertEqual(visit.reaction.mark, "?")
+                self.player.meter_key(pg.K_RETURN)
+                self.player.meter_key(pg.K_z)
+                self.assertFalse(visit.zoomed)
+                self.frame(.3)
+                self.click(STRIP_ZOOM.center)
+                self.assertTrue(visit.zoomed)
+                view = visit.zoom_view.part_map
+                self.assertEqual((view.pin, view.pins, view.readings), (pin, tuple(expected), expected))
+                self.assertTrue(board.BOARD.contains(view.crop))
+                for name in expected:
+                    self.assertTrue(view.crop.collidepoint(board.point(self.g.pins[name])))
+                self.key(pg.K_z)
+                self.assertFalse(visit.zoomed)
+                self.finish(before)
+
+    def test_zoom_uses_current_buttons_even_when_check_tried_a_different_row(self):
+        self.install(16, BUILDS[16].replace("A I, B J", "A J, B I"))
+        visit, _, before = self.explain("I", ("E", "J", "I"), "Wire A to I")
+        self.assertEqual(self.g.marked_case.inputs, "01")
+        self.assertEqual(self.g.bits, {"A": 0, "B": 0})
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_z)
+        view = visit.zoom_view.part_map
+        self.assertEqual(view.readings, {"E": 0, "J": 0, "I": 0})
+        self.assertIn("A = 0 and B = 0", view.note)
+        self.finish(before)
 
     def test_crossed_input_keeps_the_actual_test_case_and_both_leads(self):
         g = self.g
