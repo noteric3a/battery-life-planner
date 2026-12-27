@@ -1444,23 +1444,22 @@ class Run:
         if i == 0:
             assert not g.installing and not g.wires and not g.past
             self.video.mark("First wire • Pick a contact, then connect the loose end")
-            self.click(board.point(g.pins["+"]), .5)
-            assert g.start == g.pins["+"] and not g.wires
-            self.hover(board.point(g.pins["-"]), 2.6)
-            assert g.dock.next_step().conflict == "-" and not g.wires and not g.circuit.short
-            self.click(board.point(g.pins["R1"]), 1.5, 1.15)
-            assert len(g.wires) == len(g.past) == 1
+            self.click(board.point(g.pins["+"]), 1.8, 1)
+            assert g.start == g.pins["+"] and not g.wires and not g.past
+            self.click(board.point(g.pins["R1"]), 2.1, 1.65)
+            first = normalized_wire(g.pins["+"], g.pins["R1"])
+            assert not g.start and list(g.wires) == [first] and len(g.past) == 1
             self.video.mark("First wire • Find and remove a crossed connection")
-            # Add a crossed connection to practice finding and removing it.
-            self.click(board.point(g.pins["+"]), .5)
-            self.click(board.point(g.pins["K"]), 1.45, 1.75)
+            # Start at the lamp so its polarity warning is visible before the mistake.
+            self.click(board.point(g.pins["K"]), .9)
+            self.click(board.point(g.pins["+"]), 1.45, 1.75)
             self.check()
             assert g.wire_marker and len(g.wires) == 2
             self.wait(2.1)
             self.click(WIRE_ENDS[0].center, 1.45)
             assert g.indication[0] == board.point(g.pins["+"]) and len(g.wires) == 2
             self.click((820, 694), 1.3)
-            assert len(g.wires) == 1 and not g.installing
+            assert list(g.wires) == [first] and not g.installing
         elif i == 1 and self.app.workspace:
             # Browse the two pictures, then place both parts without a pointer.
             self.frame_board(True)
@@ -1791,6 +1790,10 @@ class Run:
                         assert pier_links(g.circuit, g.start, h).conflict
                         lead = 2
                     if i == 0 and g.start:
+                        if g.start == g.pins["-"]:
+                            # Preview a short on the return wire, then finish safely at K.
+                            self.hover(board.point(g.pins["+"]), 2.6)
+                            assert g.dock.next_step().conflict == "+" and not g.circuit.short and wire not in g.wires
                         lead = 1.4
                     self.click(board.point(h), pause, lead)
                 assert wire in g.wires, (i, wire, g.message)

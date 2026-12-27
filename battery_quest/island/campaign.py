@@ -3228,14 +3228,6 @@ class Campaign(BoardEditor):
             elif (self.number == 1 and self.moving is None
                   and (links := pier_links(self.wiring_circuit, self.start, hover))):
                 draw_pier_links(self, links)
-            elif self.number:
-                wrap(
-                    c,
-                    "The top rails on B1 supply power. Five holes in each column share a strip. The middle gap separates the two sides.",
-                    (956, 518, 290, 105),
-                    16,
-                    MUTED,
-                )
         else:
             next_step = draw_live_inputs(self, 956, self.input_y)
             row = self.live

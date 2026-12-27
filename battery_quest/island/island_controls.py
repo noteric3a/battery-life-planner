@@ -54,7 +54,7 @@ def draw_controls(g, *, sandbox=False):
             close_up += " Up holds the crest. Down holds the trough."
         elif not sandbox and len(g.probes) > 1:
             close_up += " V takes the next lab reading."
-    connect = "Click both ends, or press W and use Tab for pins, arrows for holes and Enter to pick. Esc cancels."
+    connect = "Click two pins or holes to wire. Aim [W]: Tab for pins, arrows for holes, Enter to pick. Esc cancels."
     if sandbox:
         connect += " T opens the truth table. Choose a row with Up or Down and press Enter."
     else:
@@ -70,9 +70,9 @@ def draw_controls(g, *, sandbox=False):
     if sandbox or g.level.table:
         boards += "Join matching rail labels across boards. Find 5 V or Find 0 V reveals a hidden supply."
     else:
-        boards += "Click a rail label on the right, switch boards, then click the other end."
-    edit = ("Click a wire or both ends to recolor or remove it. On a selected or marked wire, choose Move, "
-            "then click a new hole. Esc cancels. Undo restores the wire.")
+        boards += "Switch boards while holding a wire. Each five-hole strip ends at the center gap."
+    edit = ("Right-click a wire to remove it. Click it or both ends to select it. Choose Move, then pick a new hole. "
+            "Esc cancels. Undo restores the wire.")
     if not sandbox and not g.number:
         edit = ("Click a wire or click its two ends again. Pick a color or choose Remove wire. "
                 "Esc brings back the zoom buttons. Undo reverses an edit.")

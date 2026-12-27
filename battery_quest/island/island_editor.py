@@ -1964,9 +1964,12 @@ class BoardEditor:
         probe_status = None
         if self.start:
             origin = contact_label(self.pins, self.start)
-            status = f"From {origin}    •    Pick another pin or hole. Esc cancels. Use < or > to cross boards."
-            if self.view.crop != board.BOARD:
+            if self.dock:
+                status = f"From {origin}"
+            elif self.view.crop != board.BOARD:
                 status = f"From {origin}    •    Middle-drag to pan or click Fit. Then pick the other end."
+            else:
+                status = f"From {origin}    •    Pick another pin or hole. Esc cancels."
         if self.selected and self.dock:
             status = "Wire selected. Choose a color, press Delete to remove it or Esc to deselect."
             if self.selected[0][1] != self.selected[1][1]:
@@ -1978,10 +1981,6 @@ class BoardEditor:
             status = "Move over the holes. Green means it fits. Click to place or Esc to cancel."
         if self.alert and self.message:
             status = self.message
-        if self.installing and not (self.message or self.start or self.selected or self.moving is not None):
-            status = "Pick a part from the library and place it on any free spot."
-            if self.dock:
-                status = "Hover over a part to see its pins. Open Controls for an illustrated guide."
         if not self.alert and not self.start and not self.selected and self.moving is None:
             h, wire = hover_target
             idx = board.part_at(self, self.pointer)

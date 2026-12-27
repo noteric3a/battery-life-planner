@@ -165,7 +165,10 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     """Render draggable components, input controls and the run or skip action."""
     c = g.c
     playing = g.mode != "flow"
-    c.box((940, 16, 322, 527), SEA, EDGE)
+    focus = (card_key(g.pointer) or g.pending) if playing else None
+    # Let the diagram open beneath the last card without moving any part or button.
+    compact = g.can_try_example and not focus
+    c.box((940, 16, 322, 432 if compact else 527), SEA, EDGE)
     c.text("Parts library", 954, 28, 15, MINT, True)
     if playing:
         c.button(DATASHEETS, "Datasheets", g.open_sheet, FOAM, INK)
@@ -182,13 +185,10 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     c.box((1048, 301, 107 if playing else 200, 1), EDGE)
     if playing:
         center(c, f"{len(g.circuit.blocks)} placed", (1204, 301), 15, FOAM)
-    focus = g.pending if playing else None
     for key, part in CATALOG.items():
         rect = card(key)
         selected = playing and key == g.pending
         hover = playing and rect.collidepoint(g.pointer)
-        if hover:
-            focus = key
         full = next_id(g.keys, g.ids, key) is None
         paused = (full or g.placement_paused) and (not g.can_frame or key not in g.keys)
         lift = part_tile(c, rect, 57, active=selected or hover, full=full, paused=paused)
@@ -205,7 +205,8 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
         if playing:
             c.targets.append((rect, partial(g.add_part, key)))
 
-    c.box((954, 448, 294, 1), EDGE)
+    if not compact:
+        c.box((954, 448, 294, 1), EDGE)
     warning = playing and g.alert and g.indication
     lamp = g.circuit.first_lamp if playing else None
     links = drops = None
@@ -534,8 +535,6 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
             center(c, note, (1101, y + 9), 15, FOAM)
         elif c.wire_keys:
             c.text("Numbers choose a wire color.", 954, y, 15, FOAM)
-        elif not keys:
-            c.text("Shift-click on board to hold or release.", 954, y, 14, FOAM)
     if playing:
         g.draw_check_button(RUN, "Run circuit")
     else:
