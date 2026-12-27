@@ -90,7 +90,7 @@ class SmallBoardChecks(BoardWindowFixture):
         self.assertIsNone(w.drawer)
         self.assertFalse(g.bits["B"])
 
-    def test_gate_grows_without_displacing_buttons_or_pins_even_with_the_cursor_above_it(self):
+    def test_gate_readout_keeps_its_place_outside_the_grid_across_resizes(self):
         self.begin(8, True)
         g, w = self.g, self.ui
         contact = w.project(board.point(g.pins["P1"]))
@@ -98,11 +98,12 @@ class SmallBoardChecks(BoardWindowFixture):
         self.frame(.03)
         self.frame(.61)
         self.assertIsNotNone(w.diagram)
-        zoomed = w.diagram.w * w.diagram.h
+        strip = w.diagram.copy()
+        self.assertLessEqual(strip.bottom, ui.LARGE.top)
         self.assertFalse(w.diagram.inflate(68, 68).collidepoint(contact))
         self.size.return_value = (1280, 784)
         self.frame()
-        self.assertGreater(zoomed, w.diagram.w * w.diagram.h)
+        self.assertEqual(strip, w.diagram)
         self.assertEqual(contact, w.project(board.point(g.pins["P1"])))
         self.size.return_value = (640, 392)
         self.frame()
@@ -121,10 +122,7 @@ class SmallBoardChecks(BoardWindowFixture):
             self.frame(.61)
             self.assertEqual(g.inspected_gate, i)
             self.assertIsNotNone(w.diagram)
-            if part.label == "D flip-flop":
-                self.assertLessEqual(w.diagram.bottom, ui.LARGE.top)
-            else:
-                self.assertTrue(ui.LARGE.contains(w.diagram))
+            self.assertLessEqual(w.diagram.bottom, ui.LARGE.top)
             for pin, h in g.pins.items():
                 self.assertFalse(w.diagram.inflate(46, 46).collidepoint(w.project(board.point(h))), (part, pin))
             for pad in board.RAIL_PADS.values():

@@ -319,7 +319,9 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Try the lock.** In **Two keys**, click a row or use **Up** and **Down** to move the gold arrow. Press **1** for A or **2** for B. Each 1 closes one switch in the AND gate. When the gold path reaches L, the padlock opens. On the next page, the rows sit side by side. Use **Left** and **Right** to compare them. Practice leaves your wiring and inputs alone.
 
-**Spot the missing input.** In **Two keys**, turn A on and hover over AND before you connect B to P2. If the gate has power, gold reaches the gap. The orange square and **?** mark the missing input. Connect B with its button up. Now P2 reads **0** and the raised switch blocks the path. Turn B on to complete the gold path. If you see **No power** and a cross, check the gate’s supply leads first.
+**Follow the switches.** Hover over a gate or one of its pins on **Big board**. Read the inputs, gate and output above the wires. Try **Guide [F2]** for a larger view with labels on each switch. Press **F2** again to return.
+
+**Spot the missing input.** In **Two keys**, turn A on and hover over AND before you connect B to P2. If the gate has power, gold reaches the gap. The orange square and **?** mark the missing input. Connect B with its button up. Now P2 reads **0** and the raised switch blocks the path. Turn B on to complete the gold path. A cross at the start of the path means you should check the gate’s supply leads.
 
 **Follow two gates.** In **One ticket**, press **1** and **2** to make a tie. XOR sends 0. Press **3** to let the crew open boarding through OR. In **Quiet water**, turn on the lookout with **3**. Either motor stops the light. The lesson uses the same gates as the board, with numbered buttons and a picture for each input.
 

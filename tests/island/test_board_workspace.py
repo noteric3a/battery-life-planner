@@ -3313,10 +3313,7 @@ class BoardWindowChecks(BoardWindowFixture):
             self.assertEqual(g.inspected_gate, i)
             diagram = self.ui.diagram
             self.assertIsNotNone(diagram)
-            if part.label == "D flip-flop":
-                self.assertLessEqual(diagram.bottom, ui.LARGE.top)
-            else:
-                self.assertTrue(ui.LARGE.contains(diagram))
+            self.assertLessEqual(diagram.bottom, ui.LARGE.top)
             for pin, h in g.pins.items():
                 pos = self.ui.project(board.point(h))
                 self.assertFalse(diagram.inflate(46, 46).collidepoint(pos), (part, pin))

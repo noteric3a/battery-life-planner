@@ -2294,6 +2294,8 @@ class Run:
             self.hover(g.view.screen(center), .38)
             self.wait(2.35)
             assert g.inspected_gate == j
+            if self.app.workspace:
+                assert self.app.workspace.diagram.bottom <= self.app.workspace.board_frame().top
         return j
 
     def restore_comet(self):

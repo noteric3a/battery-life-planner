@@ -12,7 +12,7 @@ from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
 from battery_quest.island import switch_control, task_meter, task_sheet, wire_controls
 from battery_quest.island.fixtures import fixture_name
-from battery_quest.island.gate_display import PANEL, TRACE
+from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
@@ -38,6 +38,7 @@ from battery_quest.sandbox.sandbox_library import NOTES, RUN, button_rect, card 
 from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
 from battery_quest.workbench.bench_motion import crosshair
 from battery_quest.workbench.contact_controls import ContactCursor
+from battery_quest.workbench.gate_readout import draw as draw_gate_signal
 from battery_quest.workbench.memory_readout import draw as draw_memory_signal
 from battery_quest.workbench.part_lens import PartLens
 from battery_quest.workbench.probe_lens import ProbeLens
@@ -1690,55 +1691,6 @@ class BoardWorkspace:
                 closing.fill(SEA, lab_help.hint_rect(rect).move(-rect.x, -rect.y).inflate(8, 8))
             self.last_drawer = closing, rect, upward
 
-    def place_diagram(self, g, dest):
-        """Try the tall card, then lay its rows side by side over free holes."""
-        chip = g.level.modules[g.inspected_gate]
-        # Keep the original glyphs and live traces at native resolution. Only
-        # remove empty margins when moving a diagram into a horizontal strip.
-        if chip.enable:
-            cuts = (((26, 55), (61, 129)), ((130, 194),), ((194, 291),))
-        else:
-            cuts = (((25, 119),), ((119, 217),), ((217, 291),))
-        width = PANEL.w - 18
-        rows = [[pg.Rect(PANEL.x + 9, a, width, b - a) for a, b in group] for group in cuts]
-        spread = (width * len(rows) + 4, max(sum(r.h for r in group) for group in rows) + 2)
-        cursor = convert(g.view.cursor, BOARD, dest) if self.contacts.target else self.cursor
-        keep = [pg.Rect(cursor, (1, 1)).inflate(68, 68)]
-        for i, slot in enumerate(g.slots):
-            if board.on_page(slot, g.page):
-                area = board.mounted_area(g, i).clip(g.view.crop)
-                if area.w and area.h:
-                    keep.append(self.project_area(g, dest, area))
-        for pad in board.RAIL_PADS.values():
-            area = pad.clip(g.view.crop)
-            if area.w and area.h:
-                keep.append(self.project_area(g, dest, area))
-        for sign in ("+", "-"):
-            location = board.point(g.pins[sign])
-            if not g.page and g.view.crop.collidepoint(location):
-                keep.append(self.project_area(g, dest, pg.Rect(location, (1, 1)).inflate(28, 28)))
-        bounds = dest.inflate(-12, -2)
-        # At half size the text is only seven pixels tall. Try larger cards
-        # and ribbons first, still avoiding the same physical parts and cursor.
-        scales = (1.5, 1.35, 1.2, 1.1, 1) if g.c.small_window else (1,)
-        choices = ((scale, size, slices) for scale in scales for size, slices in ((PANEL.size, ()), (spread, rows)))
-        for scale, size, slices in choices:
-            w, h = round(size[0] * scale), round(size[1] * scale)
-            if w > bounds.w or h > bounds.h:
-                continue
-            xs = [bounds.left, bounds.right - w, bounds.centerx - w // 2]
-            ys = [bounds.top, bounds.bottom - h]
-            # A free rectangle can slide until it touches the edge or a part.
-            xs.extend(edge for r in keep for edge in (r.right, r.left - w) if bounds.left < edge < bounds.right - w)
-            ys.extend(edge for r in keep for edge in (r.bottom, r.top - h) if bounds.top < edge < bounds.bottom - h)
-            for y in dict.fromkeys(ys):
-                for x in dict.fromkeys(xs):
-                    rect = pg.Rect(x, y, w, h)
-                    if rect.collidelist(keep) == -1:
-                        return rect, slices
-        # Keep every socket clickable even in a densely packed custom sandbox.
-        return None, ()
-
     @staticmethod
     def project_area(g, dest, area, *, margin=8):
         """Scale a board region and reserve a border in screen pixels."""
@@ -1746,59 +1698,24 @@ class BoardWorkspace:
         b = convert(g.view.screen(area.bottomright), BOARD, dest)
         return pg.Rect(a, (b[0] - a[0], b[1] - a[1])).inflate(2 * margin, 2 * margin)
 
-    def draw_diagram(self, c, g, dest):
+    def draw_diagram(self, g, sandbox):
+        """Read a chip without hiding a wire or blocking the player's next click."""
         chip = g.level.modules[g.inspected_gate]
-        if chip.label == "D flip-flop":
-            # Never cover a memory input or its source, even on a packed two-chip board.
-            if g.missed_tick or g.clock_instruction or g.circuit.bare_leds:
-                if self.save_status.rect:
-                    return  # Preserve both the warning and the save retry.
-                box = pg.Rect(126, 1, 290, 26)
-            elif flight_link(g, expanded=True):
-                box = pg.Rect(297, 29, 479, 35)
-            elif any(r.window == QUICK_EXPLAIN for r in self.regions):
-                box = pg.Rect(128, 28, 454, 36)
-            else:
-                box = pg.Rect(128, 29, 648, 35)
-            self.diagram = draw_memory_signal(g, chip, box)
-            return
-        rect, rows = self.place_diagram(g, dest)
-        if not rect:
-            self.button(c, GUIDE, "Gate", name="guide", accent=True, picture="parts")
-            return
-        self.diagram = rect
-        # Open once on the deliberate hover. Moving among pins of the same
-        # part updates the values in place instead of restarting the reveal.
-        clip = c.screen.get_clip()
-        phase = self.progress(c, c.animation_time - max(0, g.time - g.inspect_since - .32))
-        if phase < 1:
-            if rows:
-                c.screen.set_clip((rect.x, rect.y, max(1, round((rect.w + 4) * phase)), rect.h + 4))
-            else:
-                c.screen.set_clip((rect.x, rect.y, rect.w + 4, max(1, round((rect.h + 4) * phase))))
-        c.box(rect.move(4, 4), "#061626")
-        if not rows:
-            card = self.frame.subsurface(PANEL)
+        memory = chip.label == "D flip-flop"
+        if (g.circuit.bare_leds or g.wire_marker
+                or not sandbox and (g.missed_tick or g.clock_instruction or g.guided_gap
+                                    or not memory and g.circuit.short)):
+            if self.save_status.rect:
+                return  # Preserve both the warning and the save retry.
+            box = pg.Rect(126, 1, 290, 26)
+        elif not sandbox and flight_link(g, expanded=True):
+            box = pg.Rect(297, 29, 479, 35)
+        elif any(r.window == QUICK_EXPLAIN for r in self.regions):
+            box = pg.Rect(128, 28, 454, 36)
         else:
-            width = rows[0][0].w
-            height = max(sum(r.h for r in group) for group in rows) + 2
-            card = pg.Surface((width * len(rows) + 4, height), depth=self.frame)
-            card.fill(SEA)
-            pg.draw.rect(card, self.frame.get_at(PANEL.topleft), card.get_rect(), 1)
-            for j, group in enumerate(rows):
-                x = 2 + j * width
-                y = (height - sum(row.h for row in group)) // 2
-                for row in group:
-                    card.blit(self.frame, (x, y), row)
-                    y += row.h
-                if j:
-                    card.fill(EDGE, (x, 9, 1, height - 18))
-        if rect.size != card.get_size():
-            # Keep the thin lines in the actual moving diagram crisp as it grows.
-            doubled = pg.transform.scale_by(card, 2)
-            card = pg.transform.smoothscale(doubled, rect.size)
-        c.screen.blit(card, rect)
-        c.screen.set_clip(clip)
+            box = pg.Rect(128, 29, 648, 35)
+        renderer = draw_memory_signal if memory else draw_gate_signal
+        self.diagram = renderer(g, chip, box)
 
     def scaled_board(self, photo, dest_size):
         """Double the pixels first so thin labels survive fractional window scaling."""
@@ -2111,7 +2028,7 @@ class BoardWorkspace:
                 text = f"{origin}{label} {contact_label(g.pins, target)}"
                 c.text(text, 200, 699, 16 if font(16).size(text)[0] <= 526 else 14, GOLD, width=526)
             if g.inspected_gate is not None and not self.drawer:
-                self.draw_diagram(c, g, dest)
+                self.draw_diagram(g, sandbox)
             elif not sandbox:
                 self.diagram = self.part_lens.draw(self, g, dest)
             self.draw_drawer(c, g, sandbox)

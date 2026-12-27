@@ -469,12 +469,12 @@ def gate_frame(module, rect, contacts, values, supply, phase, *, inspect=False, 
     return image
 
 
-def switches(screen, module, values, phase, enabled, *, out=None, above=True, console=None):
+def switches(screen, module, values, phase, enabled, *, out=None, above=True, console=None, inline=False):
     """Draw the same switch paths and pulses on the chip and in the magnified key."""
     tiny = out is not None
     height = screen.get_height()
     center_y = height // 2
-    separation = min(6, (height - 3) // 2)
+    separation = 8 if inline else min(6, (height - 3) // 2)
 
     def line(on):
         return HIGH if on else "#50728d"
@@ -486,6 +486,8 @@ def switches(screen, module, values, phase, enabled, *, out=None, above=True, co
         return x, y
 
     width, radius = (2, 1 if height < 16 else 2) if tiny else (3, 4)
+    if inline:
+        width = radius = 3
     rows = SWITCHES[module.op]
     pulses = []
     # Show how far supply can travel. The trainer requires every input
@@ -506,11 +508,12 @@ def switches(screen, module, values, phase, enabled, *, out=None, above=True, co
             if missing:
                 # A gap is unknown. A raised blade is a known, open switch.
                 end = a
-                r = 2 if tiny else 5
+                r = 2 if tiny and not inline else 5
                 cx, cy = pt(mid, y)
-                pg.draw.rect(screen, GAP, (cx - r, cy - r, 2 * r + 1, 2 * r + 1), 1 if tiny else 2)
+                pg.draw.rect(screen, GAP, (cx - r, cy - r, 2 * r + 1, 2 * r + 1), 1 if r == 2 else 2)
             else:
-                end = b if closed else (b[0] - 3, y - (14 if tiny else 10))
+                lift = 20 if inline else 14 if tiny else 10
+                end = b if closed else (b[0] - 3, y - lift)
                 pg.draw.line(screen, line(active), pt(*a), pt(*end), width)
             if active:
                 path.append(a)
@@ -548,7 +551,8 @@ def switches(screen, module, values, phase, enabled, *, out=None, above=True, co
                 pulses.append(pt(*along(path, lengths, travel)[1]))
     pg.draw.line(screen, line(values[-1]), pt(1214, 179), pt(1229, 179), width)
     if tiny:
-        pg.draw.line(screen, TRACE[values[-1]], (out, center_y), (out, 0 if above else height - 1), 2)
+        if not inline:
+            pg.draw.line(screen, TRACE[values[-1]], (out, center_y), (out, 0 if above else height - 1), 2)
         pg.draw.rect(screen, HIGH if enabled else GAP, (2, center_y - 4, 9, 9))
         if enabled:
             screen.fill(DARK, (4, center_y, 5, 1))
