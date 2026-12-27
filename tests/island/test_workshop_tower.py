@@ -53,11 +53,26 @@ class TowerLogic(unittest.TestCase):
         board.tick()
         self.assertEqual((board.miss, board.route), ("reverse", [1, 2]))
         reverse = board.advice()
-        self.assertEqual(len({tips[0] for mood, tips in (hold, skip, reverse) if mood == "oops"}), 3)
+        for n in range(3):
+            self.assertEqual(len({tips[n] for mood, tips in (hold, skip, reverse) if mood == "oops"}), 3)
+        self.assertIn("Both windows flipped", reverse[1][1])
+        self.assertIn("Q0 stayed at 0", skip[1][1])
         self.assertFalse(board.done)
         board.high()
         self.assertEqual((board.q, board.route, board.last, board.miss), (2, [2], None, None))
         self.assertIn("fresh lap from 2", board.advice()[1][0])
+
+    def test_reversal_can_also_come_from_flipping_just_the_right_window(self):
+        for start in range(4):
+            board = Tower()
+            board.q = start
+            board.low()
+            board.tick()
+            board.tick()
+            self.assertEqual((board.miss, board.q), ("reverse", start))
+            _, (path, changes, _) = board.advice()
+            self.assertIn(f"from {start} to {start ^ 1}", path)
+            self.assertIn("Only Q0 flipped", changes)
 
     def test_next_tick_input_can_differ_from_the_one_just_sampled(self):
         board = Tower()

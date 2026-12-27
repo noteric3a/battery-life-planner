@@ -6,7 +6,8 @@ from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, WHITE
+from battery_quest.common import board_buttons
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island.clock_art import control
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_pulse import clock_wave
@@ -15,6 +16,7 @@ from battery_quest.island.island_pulse import clock_wave
 T0 = pg.Rect(488, 313, 255, 64)
 T1 = pg.Rect(488, 234, 255, 64)
 TICK = pg.Rect(966, 483, 207, 70)
+LAST = pg.Rect(474, 398, 714, 62)
 SOURCES = ("0", "1", "Q0", "NOT Q0")
 BRASS = "#eb9950"
 NIGHT = "#132345"
@@ -101,12 +103,25 @@ class Tower:
         compare = "Read the pairs from 0 to 1 to 2. Which window changes every time?"
         sample = "Q0 is the right window. NOT Q0 gives the opposite bit."
         if self.miss:
-            why = {
-                "hold": "No movement. At Tick, which chips got a 0 and kept their bits?",
-                "skip": "We skipped a mark! Check the right window before and after.",
-                "reverse": "We turned back! Which window needs to flip only sometimes?",
-            }[self.miss]
-            return "oops", (why, compare, "Try Replay. Both chips read their rules before either window changes.")
+            old, new = self.last.before, self.last.after
+            if self.miss == "hold":
+                return "oops", (
+                    f"Still on {old}! Look at Last Tick. Did either window change?",
+                    "Both windows held. What did each chip read at the arrow?",
+                    "Tap Last Tick to replay it. What makes a window flip?",
+                )
+            if self.miss == "skip":
+                return "oops", (
+                    f"We jumped from {old} to {new}! Check the right window, Q0.",
+                    f"Q1 flipped, but Q0 stayed at {old & 1}. Compare the two arrows.",
+                    "Tap Last Tick. Which window changes on every single step?",
+                )
+            turn = "Both windows flipped." if self.last.inputs == 3 else "Only Q0 flipped."
+            return "oops", (
+                f"Back to {new}! We went from {new} to {old} and straight back.",
+                f"{turn} Should Q1 always do the same thing?",
+                "Tap Last Tick. Does Q1 need to flip at every mark?",
+            )
         if len(self.route) == 5:
             return "cheer", ("One lap! Both chips read together, even when only one bit flips.",
                              "Try Replay. Can you predict the next mark?",
@@ -117,7 +132,7 @@ class Tower:
             return "think", (f"New rule, fresh lap from {self.q}. Both bits stay put until Tick.", compare, sample)
         return "hello", ("Tap a rule to change it. On Tick, 0 keeps a bit and 1 flips it.", compare, sample)
 
-    def draw(self, c, age, bind=lambda action: action, *, show_key=False):
+    def draw(self, c, age, bind=lambda action: action, *, clue=0, replay=None):
         motion = age if self.last and not c.reduced_motion else None
         c.box((75, 166, 1130, 412), DEEP, EDGE)
         draw_clock(c, self.q, self.last, motion)
@@ -131,8 +146,10 @@ class Tower:
         ):
             control(c, rect, f"T{i} = {source}", bind(action), key, size=27)
             chip(c, rect.centery, i, inputs >> i & 1, self.q >> i & 1)
-        c.box((474, 398, 714, 62), SEA, EDGE)
-        if self.reading and not show_key:
+        c.box(LAST, SEA, EDGE)
+        if self.miss:
+            last_tick(c, self.last, motion, replay, clue)
+        elif self.reading and (clue != 1 or len(self.route) == 5):
             e = self.reading.edge
             center(c, "Last Tick", (553, 429), 25, SUN)
             result = ("Both held", "Q0 flipped", "Q1 flipped", "Both flipped")[e.inputs]
@@ -162,6 +179,34 @@ class Tower:
                 center(c, self.route[i], (x, 532), 26, INK if current else WHITE, True)
         clock_wave(c.screen, (851, 502, 87, 32), motion)
         control(c, TICK, "Tick", bind(self.tick), "T", MINT, size=30)
+
+
+def last_tick(c, edge, age, replay, clue):
+    """Keep the actual sampled changes separate from the live next-Tick inputs."""
+    y = LAST.centery
+    if replay:
+        c.game_button(LAST, "", replay, TILE)
+        pressed = not c.reduced_motion and c.press_point and LAST.collidepoint(c.press_point)
+        y += board_buttons.face_depth(c.press_age if pressed else None) - 2
+    center(c, "Last Tick", (553, y), 26, SUN)
+    # A skip leaves the right window in place. A reversal needs a look at the left.
+    focus = {0: (1, 0), 2: (0,)}.get(edge.inputs, (1,))
+    for bit, x in ((1, 759), (0, 1034)):
+        flipped = edge.inputs >> bit & 1
+        accent = GOLD if flipped else FOAM
+        badge = pg.Rect(x - 132, y - 22, 262, 44)
+        c.box(badge, NIGHT)
+        if clue == 1 and bit in focus:
+            pg.draw.rect(c.screen, SUN, badge, 3)
+        center(c, f"Q{bit}", (x - 102, y), 26)
+        center(c, edge.before >> bit & 1, (x - 55, y), 24, WHITE, True)
+        arrow(c.screen, x - 18, y, accent)
+        if age is not None and 0 <= age < .32:
+            c.box((x - 39 + round(32 * age / .32), y - 4, 8, 8), WHITE)
+        center(c, edge.after >> bit & 1, (x + 20, y), 24, MINT, True)
+        center(c, "Flip" if flipped else "Hold", (x + 81, y), 26, accent)
+    if clue == 2:
+        pg.draw.rect(c.screen, SUN, LAST.inflate(4, 4), 3)
 
 
 def arrow(screen, x, y, color):

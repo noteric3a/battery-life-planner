@@ -334,6 +334,16 @@ class PracticeTour:
         assert board.sent == {0, 1} and board.finished_in == 4
 
     def tower(self, board):
+        # The idle clock is a chance to inspect two holds without advancing the lap.
+        self.use(workshop_tower.TICK, 2.6)
+        assert board.miss == "hold"
+        for _ in range(2):
+            self.use(signal_deck.HELP, 2.6)
+        self.use(workshop_tower.LAST, 2.6)
+        assert self.yard.replay.recorded == board.last == (0, 0, 0)
+        self.use(tower_replay.NEXT, 2.6)
+        self.use(tower_replay.CLOSE)
+        assert not self.yard.replay and board.route == [0]
         self.use(workshop_tower.T0)
         self.use(workshop_tower.T1)
         self.use(workshop_tower.T1)
