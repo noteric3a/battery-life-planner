@@ -115,7 +115,7 @@ def face_depth(age, active=False, muted=False):
 
 
 def draw(c, rect, label, fill=TILE, ink=WHITE, *, picture=None, fold=0, swatch=None,
-         hot=None, age=None, primary=False, active=False, progress=False, muted=False):
+         hot=None, age=None, primary=False, active=False, progress=False, muted=False, shortcut=None):
     """Frame a game action. Icons yield space to instructions, never the reverse."""
     if hot is None:
         hot = rect.collidepoint(c.pointer)
@@ -191,13 +191,20 @@ def draw(c, rect, label, fill=TILE, ink=WHITE, *, picture=None, fold=0, swatch=N
             c.box((x + dx, y - 6, 1, 12), mix(swatch, WHITE, .48))
         section.x += 28
         section.width -= 28
-    if primary and rect.w >= 220:
+    if primary and rect.w >= 220 and not shortcut:
         shift = round(4 * hover)
         for dx in (0, 9):
             x = rect.right - 36 + dx + shift
             for i in range(5):
                 c.box((x + 3 * (2 - abs(2 - i)), y - 7 + i * 3, 5, 3), ink)
         section.width -= 24
+    if shortcut and not muted:
+        key = font(17).render(shortcut, True, WHITE)
+        cap = key.get_rect(midright=(section.right - 12, y)).inflate(12, 5)
+        c.box(cap, NAVY)
+        c.box((cap.x + 3, cap.y + 2, cap.w - 6, 2), "#6f91ae")
+        c.screen.blit(key, key.get_rect(center=cap.center))
+        section.width = cap.left - section.x - 8
     gap = 8 if rect.w >= 135 else 4
     space = (emblem.get_width() + gap) if emblem else 0
     text = caption(label, ink, section.width - space, rect.h, shadow, primary)

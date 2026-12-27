@@ -137,8 +137,8 @@ class DrawerKeys:
         if repeat:
             return True
         if self.focus not in items:
-            # The ready row advertises Enter. Honor it after opening Tasks with
-            # the mouse too. Never infer a hint purchase or discard a loose end.
+            # A ready task can be accepted after opening Tasks with the mouse too.
+            # Never infer a hint purchase or discard a loose end.
             record = (self.focus is None and k in part_controls.ACCEPT and name == "tasks"
                       and not sandbox and CHECKLIST.contains(items[0]) and g.can_record
                       and not g.input_pause and g.tips is None and not workspace.contacts.target

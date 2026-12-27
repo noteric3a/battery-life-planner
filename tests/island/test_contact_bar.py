@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from battery_quest.island import campaign
+from battery_quest.common import board_buttons
 from battery_quest.island import contact_bar
 from battery_quest.island.island_editor import MOVE_TIP
 from battery_quest.island.island_gauges import measurement
@@ -20,6 +20,12 @@ class ContactBarChecks(BoardWindowFixture):
         self.click(pos, delay)
         if repeat:
             self.click(pos, delay)
+
+    def shows_check_shortcut(self, label="Check circuit"):
+        with patch.object(board_buttons, "draw", wraps=board_buttons.draw) as draw:
+            self.frame()
+        return any(call.kwargs.get("shortcut") == "Enter" for call in draw.call_args_list
+                   if call.args[2].removesuffix("   >") == label)
 
     def test_tutorial_find_redirects_a_held_wire_without_placing_it(self):
         for guide in (False, True):
@@ -52,7 +58,7 @@ class ContactBarChecks(BoardWindowFixture):
                 self.assertEqual(set(g.wires), {normalized_wire(g.pins["+"], end)})
                 self.assertFalse(g.circuit.short)
 
-    def test_tutorial_guide_only_prompts_enter_to_check_when_aim_is_off(self):
+    def test_tutorial_guide_only_offers_check_shortcut_when_aim_is_off(self):
         self.begin(0)
         g = self.g
         g.dock.prepare_wiring()
@@ -62,21 +68,39 @@ class ContactBarChecks(BoardWindowFixture):
             self.use(board.point(g.pins[pin]))
         self.assertTrue(g.ready)
 
-        def shows_check_prompt():
-            with patch.object(campaign, "center", wraps=campaign.center) as center:
-                self.frame()
-            return any(call.args[1] == "Press Enter to test your circuit" for call in center.call_args_list)
-
-        self.assertTrue(shows_check_prompt())
+        self.assertTrue(self.shows_check_shortcut())
         self.move(self.ui.project(board.point(g.pins["A"])))
         self.key(pg.K_w)
         self.assertEqual(g.c.keyboard_contact, g.pins["A"])
-        self.assertFalse(shows_check_prompt())
+        self.assertFalse(self.shows_check_shortcut())
         self.key(pg.K_RETURN)
         self.assertTrue(g.start)
-        self.assertFalse(shows_check_prompt())
+        self.assertFalse(self.shows_check_shortcut())
         self.key(pg.K_ESCAPE)
-        self.assertTrue(shows_check_prompt())
+        self.assertTrue(self.shows_check_shortcut())
+
+    def test_pier_check_shortcut_tracks_aim_and_an_open_drawer(self):
+        self.begin(1, True)
+        g = self.g
+        self.assertTrue(self.shows_check_shortcut())
+        self.key(pg.K_F3)
+        self.assertEqual(self.ui.drawer, "parts")
+        self.assertFalse(self.shows_check_shortcut())
+        self.key(pg.K_ESCAPE)
+        self.assertTrue(self.shows_check_shortcut())
+        self.key(pg.K_F2)
+        self.move(self.ui.project(board.point(g.pins["-"])))
+        self.key(pg.K_w)
+        self.assertEqual(self.ui.contacts.target, g.pins["-"])
+        self.assertFalse(self.shows_check_shortcut())
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.start, g.pins["-"])
+        self.assertEqual(g.mode, "play")
+        self.assertFalse(self.shows_check_shortcut())
+        self.key(pg.K_ESCAPE)
+        self.assertTrue(self.shows_check_shortcut())
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.mode, "flow")
 
     def test_keyboard_motion_between_rapid_taps_connects_the_new_target(self):
         self.begin(7)

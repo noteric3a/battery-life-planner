@@ -1398,12 +1398,21 @@ class BoardEditor:
         """Show when an edit must finish before this circuit can run."""
         return self.moving_tip is not None
 
+    @property
+    def check_shortcut(self):
+        """Advertise Enter only when it can check the displayed board itself."""
+        c = self.c
+        if (self.mode == "play" and not self.check_paused and self.moving is None
+                and not (c.keyboard_contact or self.start or self.drag or self.view.space or self.view.pan_button
+                         or c.wire_keys or c.board_drawer_open)):
+            return "Enter"
+
     def draw_check_button(self, rect, label):
         """Keep a paused check visible so the player can ask how to resume."""
         if self.check_paused:
             self.c.game_button(rect, label, self.check, picture="pause", muted=True)
         else:
-            self.c.button(rect, label + "   >", self.check, MINT, INK)
+            self.c.button(rect, label + "   >", self.check, MINT, INK, shortcut=self.check_shortcut)
 
     def draw_probe_pause(self, width):
         """Point to Cancel move without covering either probe or its voltage."""

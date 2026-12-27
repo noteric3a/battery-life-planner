@@ -53,14 +53,18 @@ def aimed(g, status, width, action):
     c, h = g.c, g.c.keyboard_contact
     occupied = g.tips is not None and g.occupied_tip(h)
     check_first = g.dock and g.tips is None and not g.start and (g.circuit.short or g.circuit.fault_wire)
+    # Gate and memory contacts retain their live reading beside the wire action.
+    release_for_check = (not (g.dock or g.bits) and g.tips is None and not g.start
+                         and not (c.board_drawer_open or c.wire_keys or g.check_paused)
+                         and (getattr(g, "ready", False) or getattr(g, "can_record", False)))
     step = g.dock.next_step() if g.dock and g.start == h else None
-    primary = pg.K_ESCAPE if check_first else (step.held_key if step else None) or pg.K_RETURN
+    primary = pg.K_ESCAPE if check_first or release_for_check else (step.held_key if step else None) or pg.K_RETURN
     buttons(g, occupied=occupied, primary=primary)
     if g.input_message:
         show(g, width, g.input_message, GOLD)
     elif occupied:
         show(g, width, f"{board.address(h)}   •   A probe is here. Choose another hole.", GOLD)
-    elif check_first:
+    elif check_first or release_for_check:
         show(g, width, f"Esc ends Aim   •   {board.address(h)}", GOLD)
     elif step and primary == pg.K_j and (pin := g.dock.aim_pin(step)):
         show(g, width, f"Find {contact_label(g.pins, g.pins[pin])}", GOLD)
