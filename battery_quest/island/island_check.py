@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island import replay_controls, replay_gates, task_button
+from battery_quest.island import replay_controls, replay_gates, replay_guide, task_button
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
@@ -347,8 +347,6 @@ def draw_flow(g):
     draw_replay_key(g, pg.Rect(34, 700, 871, 36))
 
     c.box((940, 16, 322, 621), SEA, EDGE)
-    g.portrait(1101, 195)
-    center(c, g.guide, (1101, 232), 15, SUN, True)
     lamps = ordered_lamps(g.level)
     if lamps:
         tip = "Watch the trace. Each gold dot shows how far I’ve followed a path to its light."
@@ -367,7 +365,12 @@ def draw_flow(g):
             tip = "Pin 3 senses the input. Pin 6 drives the load and feeds back to pin 2. This follower keeps the same voltage."
         # The trace freezes both displays at the instant the player pressed Check.
         instrument(c, (956, 417, 290, 108 if g.number == 5 else 64), *measurement(g))
-    wrap(c, tip, (963, 273, 276, 118), 17)
+    if gate := replay_gates.focus(g):
+        replay_guide.draw(g, gate)
+    else:
+        g.portrait(1101, 195)
+        center(c, g.guide, (1101, 232), 15, SUN, True)
+        wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), flow_action(c), g.resolve_check, MINT, INK)
     c.button((940, 712, 322, 51), "Back to probes" if g.tips is not None else "Back to wiring", g.stop_check, TILE, WHITE)
 
