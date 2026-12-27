@@ -546,8 +546,8 @@ class DockGuide:
                 return option
             if spare or source not in g.circuit.nodes.values():
                 return Step(5, "Spare strip", "Click a second pin or hole to connect. This strip can extend the route.",
-                            "A later jumper can extend the path from a hole on that strip.",
-                            "Choose a gold ring for a shorter route.", held_key=pg.K_RETURN if spare else None)
+                            "The holes on this strip already join under the board.",
+                            "Use another hole on this strip for your next wire.", held_key=pg.K_RETURN if spare else None)
             return Step(
                 5,
                 "Let go",
