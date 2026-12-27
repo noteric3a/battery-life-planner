@@ -45,6 +45,7 @@ class HintVisit:
         """Keep camera position, probe readings and unfinished wires visible behind the guide."""
         self.c, self.guide, self.title = c, guide, title
         self.board = c.screen.copy()
+        self.clean_board = None
         self.board_help = board_help
         self.mood = "explain"
         self.supplies = ()
