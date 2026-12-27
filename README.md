@@ -744,6 +744,8 @@ When leaving an edited battery board, choose **Save & leave** to keep the new de
 
 **Preview a part.** Point to a card or browse **Parts** with the arrow keys. Look for the square **+ A** and **− K** signs on the LED examples. Compare the red and green diagrams to see where the resistor can go. For a gate, read each group from left to right. The digits before the arrow are the inputs and the colored square gives the output. The examples assume the gate has power. They leave your build and probes alone.
 
+**Find a missing pin.** Place a gate in Guide view and move off the cards. A gold **?** shows one pin to check. The picture turns with the part. Match the address to your board. **B1 / D14** means board 1, row D, column 14. On a NOT gate, **EN** turns the gate on when it gets 0. **IN** is the bit to flip.
+
 **Follow your own signal.** In Guide view, wire a gate and move the pointer off the cards. The **LIVE** diagram shows which button, rail or other gate feeds each input. Follow the two lines to the result. If your board has several gates, put the red probe on the output you want and black on ground. Try changing just one input. Does the output change too?
 
 On a NOT gate, **EN = 0** lets the gate flip the input. **EN = 1** switches the output driver **OFF**. The gap in the diagram means the gate has stopped setting the voltage. The meter shows **FLOAT** if nothing else sets it. A resistor connected to a supply rail can still hold that point at a fixed voltage.
