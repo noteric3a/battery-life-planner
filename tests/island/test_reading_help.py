@@ -140,6 +140,9 @@ class ReadingHelp(BoardWindowFixture):
             self.assertIn(draw.call_args.kwargs["voice"], (1, 2))
             self.key(pg.K_p)
             self.assertEqual(draw.call_args.kwargs["voice"], 0)
+            read = self.g.hint_visit.read
+            self.frame(.3)
+            self.assertEqual(self.g.hint_visit.read, read)
             self.assertTrue(self.g.circuit.short)
 
     def test_reduced_motion_keeps_both_the_examples_and_the_guide_still(self):

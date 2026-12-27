@@ -251,7 +251,7 @@ class HintVisit:
         self.age += dt
         if self.leaving is not None:
             self.leaving += dt
-        elif (not self.paused or self.manual) and self.target is None:
+        elif self.target is None and (not self.paused or (self.manual and not self.wait_for_input)):
             self.read += dt if self.c.reduced_motion else max(0, self.age - max(before, ENTER))
             while not self.manual and self.read >= self.duration:
                 extra = self.read - self.duration
@@ -334,6 +334,8 @@ class HintVisit:
             elif event.key == pg.K_TAB and self.zoomed and self.zoom_view.other_end and visible:
                 self.c.press(OTHER_END.center)
                 self.swap_end()
+            elif event.key == pg.K_p and self.wait_for_input:
+                self.pause()
             elif self.manual:
                 if event.key == pg.K_LEFT and self.page:
                     self.c.press(back.center)

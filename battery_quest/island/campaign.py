@@ -1499,10 +1499,6 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.alert and self.indication and hint.joined is None:
-                h = self.marked_end or self.circuit.fault_hole
-                if h is not None and h[1] == self.page and self.view.crop.collidepoint(board.point(h)):
-                    visit.spot = h
             return
         clue = self.power_clue if self.hints == 1 else None
         lines = (clue.question, clue.follow_up) if clue else self.level.hints[self.hints - 1].splitlines()
