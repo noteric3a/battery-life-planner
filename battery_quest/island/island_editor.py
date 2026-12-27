@@ -1570,12 +1570,17 @@ class BoardEditor:
             return f"{self.live.levels[pin]} · {inverter_status(self, gate, supply)}"
         if pin == gate.pins[-1]:
             _, supply = gate_values(self, gate)
-            if not supply[0]:
-                return "? No power"
-            if not supply[1]:
-                if gate.enable:
-                    return "? Disabled" if self.live and gate.enable in self.live.levels else "? EN unknown"
-                return "? No ground"
+            if all(supply):
+                return
+            # Another source may still drive this socket while the chip is off.
+            value = self.live.levels.get(pin) if self.live else None
+            state = "No power" if not supply[0] else "No ground"
+            if supply[0] and gate.enable:
+                state = "Disabled" if self.live and gate.enable in self.live.levels else "EN unknown"
+            if value is None:
+                return "? " + state
+            signal = "1 High" if value else "0 Low"
+            return f"{signal} · {state}"
 
     def memory_readout(self, module, pin):
         """Separate the live data pin from the stored bit, including a paused pair."""

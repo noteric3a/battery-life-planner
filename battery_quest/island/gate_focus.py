@@ -154,12 +154,14 @@ class GateFocus:
             return None
         return self.target(g)
 
+    def shows_practice(self, g):
+        # Aim uses the whole row for the pin reading. The color picker replaces
+        # that reading with its own legend, leaving room to click Try again.
+        return (not g.c.keyboard_contact or g.c.wire_keys) and self.target(g) is not None
+
     def draw(self, g):
         """Return the text width remaining beside the fixed practice key."""
-        i = self.target(g)
-        # While aiming, leave room for the pin reading beside the arrow keys.
-        # D still opens the datasheet for the part under the socket cursor.
-        if i is None or g.c.keyboard_contact:
+        if not self.shows_practice(g):
             return 704
         m = self.module
         label = "Try Nano [D]" if m.is_controller else f"Try {chip_label(m)} {m.pins[-1]} [D]"

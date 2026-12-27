@@ -642,6 +642,20 @@ class GateDisplayTests(unittest.TestCase):
             pulse.assert_called()
         self.assertEqual(g.pin_readout(gate.ground), "0 V rail")
 
+    def test_unpowered_output_socket_can_still_be_driven_by_a_button(self):
+        _, gate, _ = self.mounted(8, "AND")
+        g = self.g
+        for feed, reason in (("P- -", "No power"), ("P+ +", "No ground")):
+            plan = f"+ PWR, A P1 P, B P2, P L, K R1, R2 -, {feed}"
+            g.wires = dict.fromkeys(build(g.pins, plan, power_gates=False), "Auto")
+            g.update()
+            self.assertFalse(g.circuit.short)
+            for value, reading in ((0, "0 Low"), (1, "1 High")):
+                self.assertEqual(g.live.levels["P"], value)
+                self.assertIsNone(gate_values(g, gate)[0][-1])
+                self.assertEqual(g.pin_readout("P"), f"{reading} · {reason}")
+                g.toggle("A")
+
     def test_gate_enable_distinguishes_high_from_a_connected_but_unknown_signal(self):
         self.mounted(31, "NOT")
         g = self.g
