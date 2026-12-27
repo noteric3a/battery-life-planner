@@ -14,6 +14,7 @@ from battery_quest.island.island_parts import mounted_fixture, ordered_lamps
 from battery_quest.island.island_route import difficulty, is_lab
 from battery_quest.island.island_table import TABLE_BUTTON
 from battery_quest.island.island_trials import input_action
+from battery_quest.island.island_troubleshooting import review_button
 from battery_quest.island.pier_instruments import station_preview
 
 
@@ -156,7 +157,9 @@ def draw(g, box, *, docked=False):
     end = right
     if EXPLAIN in buttons:
         end -= 284
-        yield action(g, EXPLAIN, pg.Rect(end, y + 5, 284, 40), "Explain [H]   ·   Free", MINT)
+        rect = pg.Rect(end, y + 5, 284, 40)
+        review_button(g, rect, hot=EXPLAIN.collidepoint(g.pointer))
+        yield EXPLAIN, rect
     elif g.trace_tick_button in buttons:
         end -= 284
         caption = f"Find unused {g.circuit.unused_output}" if g.circuit.unused_output else "Trace last tick"

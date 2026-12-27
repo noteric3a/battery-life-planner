@@ -259,6 +259,8 @@ With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the
 
 **Compare three readings.** If both resistors form a divider in Half tide but M still reads 0 V or 5 V, choose **Check circuit**, then **Explain [H]**. On the second page, tap the three dots or use **1**, **2** and **3**. The red lead moves in the example while the black lead stays at ground. Your wiring stays put. Which point gives half the supply voltage? Use **Next** to find M again. This visit costs no stars.
 
+**Lost the ring while zooming?** If **Check circuit** marked a pin or hole that’s now offscreen, press **H** or tap **Find** on the board or in **Tasks [F4]**. The button names the spot, such as **Find D0**. The ring comes back into view at your current zoom. If you’re using **Aim**, the cursor follows it. Once you see **Explain**, press **H** again for a closer look with your guide. Both steps are free and leave your wires in place.
+
 **Try a different choice.** In a free **Explain [H]** diagram, the guide reacts to the example you pick. Read the clue in the speech bubble, then tap another option to compare. Leave the diagram and return to see the original question. You can take as long as you like. With reduced motion on, the reply and picture appear together and stay still.
 
 **Spot the change.** After a failed logic test, open **Explain [H]** and choose **Next**. In **Spot the change**, the top row keeps the failed test. Tap a bit in **Try** or press its number. Gold borders show what you changed. Compare your lamp or memory input with the goal. A check mark means that one output matches for those settings. Purple Q chips let you try other saved bits without ticking the real board. **R** resets the example.

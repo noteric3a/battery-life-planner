@@ -23,7 +23,7 @@ import pygame as pg
 from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import lesson_zoom, probe_practice, wire_practice
+from battery_quest.island import capture_hint, lesson_zoom, probe_practice, wire_practice
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
@@ -33,6 +33,7 @@ from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END
 from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES
+from battery_quest.island.island_hint import EXPLAIN
 from battery_quest.island.island_lab_view import (
     AMPLIFIER, BRIDGE_CENTER, BRIDGE_LINKS, BRIDGE_LOAD, MIXER_CASES, REEF_LINK, SCOPE_LIVE,
     TIDE_BRANCH, TIDE_WIRE,
@@ -55,6 +56,7 @@ from battery_quest.island.island_stars import BOOK_KEYS, COUNTER, TABS
 from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PREV, ROWS_AREA as BOOK_ROWS
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
+from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
 from battery_quest.island import board_pages, contact_bar, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
@@ -1889,6 +1891,7 @@ class Run:
                 self.check()
                 self.wait(2.2)
                 assert g.next_memory is None and g.marked_hole == g.pins["D0"]
+                self.find_checked_pin()
                 self.key(pg.K_ESCAPE)
                 self.click(board.point(g.pins["A"]), .8)
                 self.find_memory("D0", zoom=True)
@@ -1972,6 +1975,42 @@ class Run:
             assert g.comparing_wave and not g.measured
             self.hover((450, 62), .5)
         self.wait(.65)
+
+    def find_checked_pin(self):
+        """Lose the checked mark, find it and try a Tick on the guide's separate chip."""
+        g = self.g
+        target = g.pins["D0"]
+        before = g.snapshot(), g.bits.copy(), g.hints, g.past[:], g.future[:], g.drafts.path.read_bytes()
+        self.video.mark("Freeze frame • Find the missing pin")
+        self.frame_board(True)
+        self.hover((55, 572), .8)
+        for _ in range(4):
+            self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=1))
+            self.wait(.28)
+        assert marked_contact(g) == target and checked_contact(g) is None
+        zoom = g.view.zoom
+        self.wait(1.25)
+        self.window_click(TASKS.center, 2.1, .55)
+        self.click(EXPLAIN.center, 2.3, .85)
+        assert checked_contact(g) == target and not g.start and not g.hint_visit and g.view.zoom == zoom
+        crop = g.view.crop.copy()
+        self.video.mark("Freeze frame • Test a copy with the guide")
+        self.click(EXPLAIN.center, 3.9, .85)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.target == target
+        self.window_click(visit.controls[2].center, 3.25, .5)
+        assert visit.page == 1
+        for button in (capture_hint.CHOICES[2], capture_hint.TICK, capture_hint.CHOICES[1]):
+            self.window_click(button.center, 2.1, .48)
+        assert (visit.illustration.data, visit.illustration.saved) == (0, 1)
+        self.window_click(visit.controls[2].center, 3.6, .6)
+        assert visit.page == 2
+        self.window_click(visit.controls[2].center, 1.45, .5)
+        assert not g.hint_visit and g.view.crop == crop and checked_contact(g) == target
+        assert before == (g.snapshot(), g.bits, g.hints, g.past, g.future, g.drafts.path.read_bytes())
+        self.video.mark("Freeze frame • Return to the real chip")
+        self.click((829, 694), 1.25, .6)
+        assert g.view.crop == board.BOARD
 
     def find_memory(self, pin, *, zoom=False):
         """Use the card's input or stored value to trace the corresponding wire."""

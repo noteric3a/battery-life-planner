@@ -1,17 +1,57 @@
 """Short, free coaching for a failed campaign check."""
 
-from battery_quest.island import island_board as board
+import pygame as pg
+
+from battery_quest.common import board_buttons, board_text
+from battery_quest.common.console import INK, MINT
+from battery_quest.island import guide_buttons, island_board as board
+from battery_quest.island.island_hint import EXPLAIN
 
 
-def checked_contact(game):
-    """Keep the explanation tied to the actual marked connection."""
+def marked_contact(game):
+    """A checked contact on this board stays marked when the camera moves."""
     if (game.mode != "play" or not game.number or not game.alert or not game.indication
             or game.missed_tick or game.start or game.moving is not None or game.tips is not None):
         return
     target = game.reviewed_hole or (game.marked_hole if game.marked_case or game.pier_checked else None)
-    if (target and game.page == target[1] and game.indication[0] == board.point(target)
-            and game.view.crop.collidepoint(game.indication[0])):
+    if target and game.page == target[1] and game.indication[0] == board.point(target):
         return target
+
+
+def checked_contact(game):
+    """A guide can only point at a contact inside the painted board."""
+    target = marked_contact(game)
+    if target and game.view.crop.collidepoint(game.indication[0]):
+        return target
+
+
+def explain_label(game):
+    """Name the exact pin or hole. A spare hole can share a strip with a pin."""
+    target = marked_contact(game)
+    if target and not game.view.crop.collidepoint(game.indication[0]):
+        address = board.address(target).partition(" / ")[2]
+        pin = next((name for name, h in game.pins.items() if h == target), address)
+        return f"Find {pin}"
+    return "Explain"
+
+
+def review_button(game, rect, *, action=None, hot=None):
+    """Keep the H key and the free label legible on all three board layouts."""
+    c = game.c
+    pressed = c.press_point and EXPLAIN.collidepoint(c.press_point)
+    age = c.press_age if pressed else -1
+    if action is not None:
+        c.game_button(EXPLAIN, "", action, MINT, INK)
+    else:
+        board_buttons.draw(c, rect, "", MINT, INK, hot=hot, age=age)
+    depth = board_buttons.face_depth(None if c.reduced_motion else age)
+    area = rect.inflate(-16, -10).move(0, depth - 1)
+    cap = guide_buttons.keycap("H")
+    if cap.get_height() > area.h:
+        cap = pg.transform.scale_by(cap, area.h / cap.get_height())
+    c.screen.blit(cap, cap.get_rect(midright=area.midright))
+    area.width -= cap.get_width() + 4
+    board_text.show(c, area, f"{explain_label(game)} · Free", INK, 24, centered=True)
 
 
 def lessons(game, target):
