@@ -174,12 +174,13 @@ def shark_pose(t, distance, walking, right, talking, *, reaction=None, mood=None
         body.fill("#4c5978", (24, 19, 9, 8))
         pg.draw.lines(body, DEEP, False, [(24, 24), (28, 20), (32, 24)], 2)
         body.fill("#f09688", (31, 26, 3, 1))
-    elif reaction:
-        # Lift one brow and purse the mouth while following a gap or a shortcut.
+    elif reaction == "?":
+        # A questioning eyebrow and a small round mouth between syllables.
         pg.draw.lines(body, DEEP, False, [(23, 18), (27, 15), (32, 16)], 2)
-        pg.draw.polygon(body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)])
-        pg.draw.ellipse(body, "#302039", (19, 29, 7, 6))
-        body.fill("#ef7986", (21, 33, 3, 1))
+        if not voice:
+            pg.draw.polygon(body, "#e2e2eb", [(10, 29), (29, 28), (33, 26), (32, 34), (25, 39), (20, 39), (15, 35)])
+            pg.draw.ellipse(body, "#302039", (19, 29, 7, 6))
+            body.fill("#ef7986", (21, 33, 3, 1))
     elif mood == "alert":
         pg.draw.lines(body, DEEP, False, [(23, 18), (27, 16), (33, 18)], 2)
     elif t % 3.3 > 3.16:

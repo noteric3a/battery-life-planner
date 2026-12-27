@@ -11,7 +11,7 @@ from battery_quest.common.menu_keys import MODIFIER_KEYS
 from battery_quest.island import guide_buttons, six_seven, supply_note
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
-from battery_quest.island.guide_reaction import show_thought
+from battery_quest.island.guide_reaction import reply_pose, show_thought
 from battery_quest.island.island_art import DEEP, SEA, SUN, center, point_out, wrap
 from battery_quest.island.island_story import shark_pose, speech_frame
 from battery_quest.meter_bay import triple_t
@@ -397,8 +397,7 @@ class HintVisit:
         elapsed = self.age - self.reacted_at if reaction else 0
         if practice_page and self.manual:
             # Free explanations wait for the student. Let the guide rest between replies.
-            talking = talking and (elapsed if reaction else self.age - self.turned) < 2.4
-        reacting = reaction and not c.reduced_motion and elapsed < .54
+            talking = talking and self.age - self.turned < 2.4
         performance = {}
         if self.board_help and not triple:
             # Show all the words immediately. Match the story's jaw and brow to the reading timer.
@@ -406,19 +405,14 @@ class HintVisit:
             voice = speech_frame(self.current_line, characters, self.read) if talking else 0
             performance = dict(mood=self.mood, voice=voice)
         artist = {elephant.NAME: elephant, dancer.NAME: dancer, triple_t.NAME: triple_t, six_seven.NAME: six_seven}.get(self.guide)
-        if reacting and artist is six_seven:
-            image, lift = six_seven.sprite(six_seven.POINT, 155, talking=True), 0
+        if reaction:
+            image, lift = reply_pose(self.guide, reaction, elapsed, c.reduced_motion or self.paused)
         elif artist:
-            if reacting and elapsed < .13:
-                talking = False
             image, lift = artist.hint_pose(t, distance, walking, not exiting, talking, **performance)
         else:
-            pose = shark_pose(t, distance * 1.6, walking, not exiting, talking,
-                              reaction=reaction.mark if reacting else None, **performance)
+            pose = shark_pose(t, distance * 1.6, walking, not exiting, talking, **performance)
             image = pg.transform.scale_by(pose, 2.1)
             lift = -6
-        if reacting:
-            lift += round(7 * (1 - abs(elapsed / .27 - 1)))
         if self.focus and not walking and not practice_page and self.pin_badge:
             self.hover(image, t)
             self.dialogue(pointing=True)
@@ -429,6 +423,8 @@ class HintVisit:
             bounds = image.get_rect().fit((0, 0, *slot))
             image = pg.transform.scale(image, bounds.size)
             home = 103 if self.wide else 122
+            if practice_page and self.wide:
+                home = 95  # Keep the full-size pose clear of the thought bubble.
             x = round(home * (2 * progress - 1))
             lift = max(-4, min(4, lift))
             floor = 771
