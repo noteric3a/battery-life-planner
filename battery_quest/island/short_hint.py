@@ -1,13 +1,15 @@
-"""A power-off cutaway of the metal that joins five breadboard holes."""
+"""A power-off cutaway of long power rows or five-hole strips."""
 
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.wiring import hole, strip
+from battery_quest.island import rail_practice
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.practice_choice import choose, draw_choice
 from battery_quest.island.rail_closeup import direct_wire
+from battery_quest.island.rail_practice import AQUA, METAL
 from battery_quest.island.strip_guide import StripGuide
 
 
@@ -15,8 +17,6 @@ FIXED = hole(0, 1, 0)
 ENDS = (hole(0, 1, 4), hole(0, 3, 4), hole(0, 1, 5))
 CONTROLS = tuple(pg.Rect(799 + 110 * i, 407, 96, 54) for i in range(3))
 CORAL = "#ff9477"
-AQUA = "#42cecc"
-METAL = "#c4a87c"
 
 
 def socket(h):
@@ -43,11 +43,17 @@ def short_at(game, target):
 
 
 class ShortPractice(StripGuide):
-    """Keep the original board frozen while the player tries an isolated jumper."""
+    """Keep the original board frozen while the player compares strips."""
 
     def __init__(self, game, target, wire):
         super().__init__(game, target)
         self.closeup = direct_wire(game, wire, target)
+        if self.closeup:
+            self.fixed, self.ends, self.contacts = rail_practice.FIXED, rail_practice.ENDS, rail_practice.CONTACTS
+            task = "Which two spots are on a different strip from the star? Tap 1, 2 or 3."
+        else:
+            self.fixed, self.ends, self.contacts = FIXED, ENDS, CONTACTS
+            task = "Tap a hole or press 1, 2 or 3. Can you put the ends on different strips in two ways?"
         circuit = game.circuit
         a, b = circuit.short_drivers
         self.labels = tuple("−" if pin == "-" else pin for pin in (a, b))
@@ -67,22 +73,18 @@ class ShortPractice(StripGuide):
             clue = "This long row shares one metal strip. Follow its wires. Where do the two paths meet?"
         else:
             clue = "Back at the marker, which wires share this strip? Follow them to see where they lead."
-        self.lines = (
-            intro,
-            "Tap a hole or press 1, 2 or 3. Can you put the ends on different strips in two ways?",
-            clue,
-        )
+        self.lines = intro, task, clue
         self.choice = 0
         self.found = set()
         self.changed = None
-        self.origin = socket(ENDS[0])
+        self.origin = self.contacts[0].center
 
     @property
     def joined(self):
-        return strip(ENDS[self.choice]) == strip(FIXED)
+        return strip(self.ends[self.choice]) == strip(self.fixed)
 
     def event(self, c, page, event):
-        if page != 1 or (index := choose(event, CONTROLS, CONTACTS)) is None:
+        if page != 1 or (index := choose(event, CONTROLS, self.contacts)) is None:
             return False
         self.origin = self.tip(c)
         self.choice = index
@@ -93,6 +95,8 @@ class ShortPractice(StripGuide):
         return True
 
     def reply(self):
+        if self.closeup:
+            return rail_practice.reply(self.choice, self.found)
         if self.joined:
             return Reaction("Two different holes, one piece of metal. Trace the strip between the ends.", "!")
         result = "A different column has its own strip." if self.choice == 1 else "The metal stops at the center gap."
@@ -101,7 +105,7 @@ class ShortPractice(StripGuide):
         return Reaction(f"{result} Where else could you put the gold end?", "?")
 
     def tip(self, c):
-        dest = socket(ENDS[self.choice])
+        dest = self.contacts[self.choice].center
         if c.reduced_motion or self.changed is None:
             return dest
         progress = min(1, max(0, (c.animation_time - self.changed) / .3))
@@ -122,7 +126,7 @@ class ShortPractice(StripGuide):
             return False
         c.box((105, 74, 1070, 487), DEEP, MINT)
         c.box((113, 82, 1054, 471), SEA, EDGE)
-        c.text("Under the breadboard", 147, 106, 22, SUN, True)
+        c.text("Under the power rows" if self.closeup else "Under the breadboard", 147, 106, 22, SUN, True)
         c.box((804, 96, 325, 44), DEEP, EDGE)
         for x in (830, 868):
             pg.draw.circle(c.screen, FOAM, (x, 123), 5)
@@ -130,7 +134,7 @@ class ShortPractice(StripGuide):
         center(c, "Practice  /  Power off", (997, 118), 21)
         c.box((142, 151, 995, 3), EDGE)
         tip = self.tip(c)
-        moving = tip != socket(ENDS[self.choice])
+        moving = tip != self.contacts[self.choice].center
         self.cutaway(c, tip, moving)
         self.result(c, moving)
         return True
@@ -139,11 +143,28 @@ class ShortPractice(StripGuide):
         pg.draw.rect(c.screen, "#948f81", (142, 171, 608, 356), border_radius=11)
         pg.draw.rect(c.screen, "#f2efe3", (142, 171, 608, 349), border_radius=11)
         c.box((151, 173, 590, 4), WHITE)
+        active = strip(self.ends[self.choice]) if not moving else None
+        if self.closeup:
+            rail_practice.cutaway(c, active)
+        else:
+            self.columns(c, tip, active)
+        for i, rect in enumerate(self.contacts):
+            selected = not moving and self.choice == i
+            if rect.collidepoint(c.pointer) or CONTROLS[i].collidepoint(c.pointer):
+                pg.draw.circle(c.screen, INK, rect.center, 28)
+                pg.draw.circle(c.screen, AQUA, rect.center, 26)
+            pg.draw.circle(c.screen, INK, rect.center, 23)
+            pg.draw.circle(c.screen, GOLD if selected else WHITE, rect.center, 19)
+            center(c, i + 1, rect.center, 24 if self.closeup else 20, INK, True)
+        if moving:
+            pg.draw.circle(c.screen, INK, tip, 11)
+            pg.draw.circle(c.screen, GOLD, tip, 7)
+
+    def columns(self, c, tip, active):
         c.box((151, 331, 590, 40), "#cfcabc")
         c.box((151, 331, 590, 5), "#aba798")
         c.box((151, 370, 590, 4), WHITE)
         center(c, "GAP", (208, 352), 18, INK, True)
-        active = strip(ENDS[self.choice]) if not moving else None
         for col in range(5):
             for first in (0, 5):
                 top = hole(0, col, first)
@@ -176,42 +197,42 @@ class ShortPractice(StripGuide):
             center(c, label, pos, 27, INK)
         pg.draw.circle(c.screen, INK, fixed, 13)
         pg.draw.circle(c.screen, AQUA, fixed, 8)
-        for i, rect in enumerate(CONTACTS):
-            selected = not moving and self.choice == i
-            if rect.collidepoint(c.pointer) or CONTROLS[i].collidepoint(c.pointer):
-                pg.draw.circle(c.screen, INK, rect.center, 28)
-                pg.draw.circle(c.screen, AQUA, rect.center, 26)
-            pg.draw.circle(c.screen, INK, rect.center, 23)
-            pg.draw.circle(c.screen, GOLD if selected else WHITE, rect.center, 19)
-            center(c, i + 1, rect.center, 20, INK, True)
-        if moving:
-            pg.draw.circle(c.screen, INK, tip, 11)
-            pg.draw.circle(c.screen, GOLD, tip, 7)
 
     def result(self, c, moving):
         c.box((771, 171, 366, 356), DEEP, EDGE)
-        color = FOAM if moving else CORAL if self.joined else MINT
-        status = "Moving" if moving else "Joined" if self.joined else "Separate"
+        if moving:
+            status, color = "Moving", FOAM
+        elif self.joined:
+            status, color = ("Same strip", AQUA) if self.closeup else ("Joined", CORAL)
+        else:
+            status, color = "Separate", MINT
         center(c, status, (954, 212), 23, color, True)
-        for x, ink, label in zip((836, 1072), (AQUA, GOLD), self.labels, strict=True):
-            pg.draw.circle(c.screen, ink, (x, 268), 24)
-            center(c, label, (x, 268), 22, INK)
+        if self.closeup:
+            rail_practice.star(c, (836, 268))
+            pg.draw.circle(c.screen, GOLD, (1072, 268), 24)
+            center(c, self.choice + 1, (1072, 268), 22, INK, True)
+        else:
+            for x, ink, label in zip((836, 1072), (AQUA, GOLD), self.labels, strict=True):
+                pg.draw.circle(c.screen, ink, (x, 268), 24)
+                center(c, label, (x, 268), 22, INK)
         if not moving:
             if self.joined:
                 c.box((860, 264, 189, 9), color)
             else:
                 for x in (860, 976):
                     c.box((x, 264, 73, 9), color)
-            reason = ("One metal strip", "Different columns", "Across the gap")[self.choice]
-            center(c, reason, (954, 322), 22, WHITE)
+            reasons = ("One long row", "Two long rows", "Five-hole strip") if self.closeup else (
+                "One metal strip", "Different columns", "Across the gap")
+            center(c, reasons[self.choice], (954, 322), 24, WHITE)
         c.box((796, 348, 316, 2), EDGE)
-        center(c, "Move the gold end", (954, 378), 22, SUN)
+        center(c, "Move the gold dot" if self.closeup else "Move the gold end", (954, 378), 24, SUN)
         for i, rect in enumerate(CONTROLS):
             active = i == self.choice
-            draw_choice(c, rect, i + 1, "", GOLD if active else TILE, contact=CONTACTS[i])
+            draw_choice(c, rect, i + 1, "", GOLD if active else TILE, contact=self.contacts[i])
             if i in self.found and not (active and moving):
                 x, y = rect.right - 10, rect.top + 6
                 pg.draw.circle(c.screen, INK, (x, y), 14)
                 pg.draw.circle(c.screen, MINT, (x, y), 11)
                 pg.draw.lines(c.screen, INK, False, ((x - 6, y), (x - 2, y + 4), (x + 6, y - 5)), 3)
-        center(c, f"{len(self.found)} / 2 ways found", (954, 495), 21, MINT if len(self.found) == 2 else FOAM)
+        noun = "spots" if self.closeup else "ways"
+        center(c, f"{len(self.found)} / 2 {noun} found", (954, 495), 24, MINT if len(self.found) == 2 else FOAM)

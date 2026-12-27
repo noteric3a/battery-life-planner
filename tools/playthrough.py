@@ -1994,9 +1994,14 @@ class Run:
         visit = g.hint_visit
         assert visit and visit.target in ends and not visit.paid
         self.window_click(visit.controls[2].center, 3.7, .55)
-        for i in (1, 2):
-            self.window_click(short_hint.CONTROLS[i].center, 2.65, .5)
-        assert visit.illustration.found == {1, 2}
+        practice = visit.illustration
+        assert practice.closeup and practice.joined
+        self.window_click(practice.contacts[0].center, 2.9, .5)
+        assert practice.joined and not practice.found
+        self.window_click(practice.contacts[1].center, 3.2, .5)
+        assert not practice.joined and practice.found == {1}
+        self.window_click(short_hint.CONTROLS[2].center, 2.9, .5)
+        assert practice.found == {1, 2}
         self.window_click(visit.controls[2].center, 4.3, .6)
         detail = visit.illustration.closeup
         assert visit.page == 2 and detail.box and detail.ends == ends

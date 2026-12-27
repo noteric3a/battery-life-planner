@@ -67,6 +67,10 @@ class ExplainSize(BoardWindowFixture):
                 self.click(forward.center)
                 self.assertFalse(visit.pointing)
                 self.assertEqual(visit.page, 1)
+                self.assertEqual(self.text_rows(visit, False), [32, 32])
+                for choice in (pg.K_1, pg.K_2, pg.K_3, pg.K_2):
+                    self.key(choice)
+                    self.assertGreaterEqual(min(self.text_rows(visit, False)), 30)
                 self.click(forward.center)
                 self.assertEqual(visit.page, 2)
                 detail = visit.illustration.closeup
