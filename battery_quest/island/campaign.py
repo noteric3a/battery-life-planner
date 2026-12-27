@@ -805,6 +805,15 @@ class Campaign(BoardEditor):
             if setup and setup[0] != self.pin_setting:
                 self.select_pin_demo(module)
 
+    def copy_gate(self):
+        """Copy the displayed gate's known inputs and enable state into practice."""
+        module = self.sheet_module
+        if (self.mode == self.drawn_mode == "sheet" and module is self.drawn_sheet_module
+                and module.op and not module.is_controller):
+            setup = practice_setup(self, module)
+            if setup is not None and setup != (self.pin_setting, self.pin_enabled):
+                self.select_pin_demo(module)
+
     def open_memory_row(self, row=None):
         """Follow the highlighted target or a specific row, independent of practice and wiring."""
         if self.mode == self.drawn_mode == "sheet" and memory_rows.available(self.level):
@@ -2335,16 +2344,12 @@ class Campaign(BoardEditor):
                                 break
                         return
                     gate = module.op and not module.is_controller
-                    if event.key == pg.K_b and (module.is_controller or module.label == "D flip-flop"):
-                        copy_action = self.copy_nano if module.is_controller else self.copy_memory
+                    if event.key == pg.K_b:
                         for rect, action in self.c.targets:
-                            if action == copy_action:
+                            if action in (self.copy_gate, self.copy_nano, self.copy_memory):
                                 self.c.press(rect.center)
                                 action()
                                 break
-                        return
-                    if event.key == pg.K_b and gate and practice_setup(self, module) is not None:
-                        self.select_pin_demo(module)
                         return
                     key = str(INPUT_KEYS[event.key] + 1) if event.key in INPUT_KEYS else pg.key.name(event.key).upper()
                     if control := sheet_keys(module).get(key):
@@ -2358,13 +2363,14 @@ class Campaign(BoardEditor):
                             rect = (button_sheet.cards(top, module)[int(key) - 1] if control[1]
                                     else button_sheet.power(top))
                             self.c.press(rect.center)
+                        elif gate:
+                            top = practice_area(self.level).top + 64
+                            rect = (gate_practice.input_rects(top, module)[int(key) - 1] if control[1]
+                                    else gate_practice.enable_rect(top, module))
+                            self.c.press(rect.center)
                         else:
                             y = practice_area(self.level).top + 30
-                            if gate and control[1]:
-                                rects = gate_practice.input_rects(y + 34, module)
-                                self.c.press(rects[int(key) - 1].center)
-                            else:
-                                self.c.press((631 if control[1] else 503, y))
+                            self.c.press((631 if control[1] else 503, y))
                         flip_pin(self, module, control[1])
             elif self.mode == "lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:

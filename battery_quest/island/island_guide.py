@@ -8,7 +8,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
-from battery_quest.island import button_sheet, gate_lab, memory_sheet, nano_sheet, part_picker
+from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, part_picker
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -34,14 +34,12 @@ from battery_quest.island.island_pinout import (
     RUBY,
     RULE,
     TINT,
-    draw_pin_functions,
     trainer_pins,
 )
 from battery_quest.island.island_polarity import led_practice, resistor_practice
-from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, pulse
+from battery_quest.island.island_pulse import YELLOW, pulse
 from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
-from battery_quest.island.island_sheet import draw_board_view, flip_pin, has_board_view, next_inputs, practice_setup, sheet_keys
 from battery_quest.island.island_signals import (
     ENABLE_CONTROLS, MOORING_JUMPER, NANO_SUPPLY, NOT_INPUT, PROGRAM_BUTTONS, SIGNAL_LATCH,
     SIGNAL_LEAD, digital_demo, gate_row_rect, practice_button, prompt_ring, signal_lamp,
@@ -1428,34 +1426,7 @@ def pin_row(module):
     return module.label, module.power or "–", "  ".join(pins), "Button sets 0 or 1"
 
 
-def pin_voltage(c, top, outputs):
-    """Show the trainer's 5 V and 0 V logic levels on separate rows."""
-    c.box((467, top, 244, 52), DEEP, EDGE)
-    c.text("Output voltage", 480, top, 14, WHITE)
-    rows = {1: top + 25, 0: top + 43}
-    left, right = 586, 686
-    for bit, label, volts, color in ((1, "HIGH", "5 V", YELLOW), (0, "LOW", "0 V", MUTED)):
-        y = rows[bit]
-        c.text(f"{bit}  {label}", 480, y - 8, 14, color)
-        c.text(volts, 552, y - 8, 14, FOAM)
-        for x in range(left, 702, 8):
-            c.box((x, y, 4, 2), EDGE)
-    spacing = (right - left) / len(outputs)
-    for i, (pin, bit) in enumerate(outputs.items()):
-        x = round(left + (i + 0.5) * spacing)
-        color = YELLOW if bit else LOW_TRACE
-        center(c, pin, (x, top + 9), 14, WHITE)
-        pg.draw.line(c.screen, EDGE, (x, rows[1]), (x, rows[0]), 2)
-        for y in rows.values():
-            c.box((x - 3, y - 3, 7, 7), EDGE)
-        y = rows[bit]
-        lead = round(spacing * 0.39)
-        pg.draw.line(c.screen, color, (x - lead, y), (x + lead, y), 3)
-        c.box((x - 9, y - 8, 19, 17), color)
-        center(c, bit, (x, y), 14, INK if bit else WHITE)
-
-
-def pin_diagram(game, top):
+def pin_diagram(game, top, bottom):
     """Try one part in isolation without changing the lesson, board or target table."""
     c, module = game.c, game.sheet_module
     pins = trainer_pins(module)
@@ -1469,35 +1440,12 @@ def pin_diagram(game, top):
         programmed_output(program, bits[0]) if program else int(FUNCTIONS[module.op](bits))
     )
     if module.is_controller:
-        bottom = target_table(game, memory_rows.available(game.level), wide=True)
         nano_sheet.draw(game, top, max(345, bottom + 6), values, program)
         return
-    change = partial(next_inputs, game, module, len(inputs))
-
-    toggle_feed = partial(flip_pin, game, module, 0)
-    if has_board_view(game, module) and len(game.level.table) > 4:
-        setup = practice_setup(game, module)
-        if setup is None:
-            center(c, "Sample inputs", (369, top - 33), 15, PRINT)
-        elif setup != (game.pin_setting, game.pin_enabled):
-            c.button((293, top - 51, 157, 33), "Copy to practice", partial(game.select_pin_demo, module), SEA)
-        else:
-            center(c, "Inputs copied", (369, top - 33), 15, PRINT)
-    label = "Next input"
-    if module.enable:
-        if not game.pin_enabled:
-            values[module.pins[-1]] = None
-        c.button((453, top - 51, 94, 33), "Disable" if game.pin_enabled else "Enable", toggle_feed)
-        label = "Flip input"
-    c.button((558, top - 51, 151, 33), label, change, SEA, WHITE)
-    out = module.pins[-1]
-    gate_practice.draw_gate(game, top, module, bits, values[out])
-    end = draw_pin_functions(c, (467, top), 244, pins)
-    if values[out] is None:
-        c.box((467, end + 4, 244, 52), DEEP)
-        center(c, f"{out}   ?    No signal", (589, end + 30), 17, WHITE)
-    else:
-        pin_voltage(c, end + 4, {out: values[out]})
+    output = None if module.enable and not game.pin_enabled else values[module.pins[-1]]
+    gate_practice.draw_gate(game, top, module, bits, output)
+    island_sheet.draw_gate_key(c, module, bottom + 6)
+    island_sheet.draw_board_view(game, module, bottom + 119)
 
 
 def practice_area(level):
@@ -1507,18 +1455,17 @@ def practice_area(level):
     return pg.Rect(88, top + 1, 1104, 750 - top)
 
 
-def target_table(game, explore, *, wide=False, mounted=False):
+def target_table(game, explore):
     """Keep each real target index accessible, even with a wide practice loop below it."""
     c, level = game.c, game.level
     inputs = level.inputs.split()
     settings = game.example.bits if game.sheet_return == "lesson" else game.bits
     current = "".join(str(settings[k]) for k in inputs)
     labels = [*inputs, *level.outputs]
-    rows = min(8, len(level.table)) if wide else len(level.table)
+    rows = min(8, len(level.table))
     banks = len(level.table) // rows
     width = (440 + 12) // banks - 12
-    available = 328 if mounted else 409
-    step = min(41, (224 if wide else available) // rows)
+    step = min(41, 224 // rows)
     w = width / len(labels)
     bottom = 211 + step * rows
     for bank in range(banks):
@@ -1526,7 +1473,7 @@ def target_table(game, explore, *, wide=False, mounted=False):
         divider = left + round(w * len(inputs))
         c.box((left, 180, width, 31), PRINT)
         for j, text in enumerate(labels):
-            center(c, text, (left + round((j + .5) * w), 195), 18 if wide and banks == 1 else 15, WHITE)
+            center(c, text, (left + round((j + .5) * w), 195), 18 if banks == 1 else 15, WHITE)
         for i in range(rows):
             index = bank * rows + i
             y = 211 + step * i
@@ -1541,18 +1488,17 @@ def target_table(game, explore, *, wide=False, mounted=False):
                 if target.collidepoint(game.pointer):
                     pg.draw.rect(c.screen, EDGE, target, 2)
             for j, bit in enumerate(bits + level.table[index]):
-                center(c, bit, (left + round((j + .5) * w), y + step // 2), 19 if wide else 16,
+                center(c, bit, (left + round((j + .5) * w), y + step // 2), 19,
                        PRINT if j < len(inputs) else RUBY)
         c.box((divider, 211, 2, bottom - 211), RULE)
         c.box((left, bottom, width, 1), RULE)
-    if wide:
-        note = "Black = inputs   Red = goals   0 low   1 high"
-        if explore:
-            note = "Tap a row. Red = lamps and bits to save."
-        if game.number == 13:
-            note = "Read L1 then L0. 10 means two crates."
-        c.text(note, 742, bottom + 7, 18, PRINT)
-        bottom += 33
+    note = "Black = inputs   Red = goals   0 low   1 high"
+    if explore:
+        note = "Tap a row. Red = lamps and bits to save."
+    if game.number == 13:
+        note = "Read L1 then L0. 10 means two crates."
+    c.text(note, 742, bottom + 7, 18, PRINT)
+    bottom += 33
     return bottom
 
 
@@ -1626,44 +1572,12 @@ def draw_datasheet(game):
     end = practice_area(level).top - 1
     c.box((98, end, 614, 1), RULE)
     top = end + 65
-    mounted = has_board_view(game, game.sheet_module)
-    long_table = mounted and len(level.table) > 4
+    bottom = target_table(game, explore)
     if game.sheet_module.is_button or game.sheet_module.label == "D flip-flop":
-        bottom = target_table(game, explore, wide=True)
         sheet = button_sheet if game.sheet_module.is_button else memory_sheet
         sheet.draw(game, top, bottom + 10)
-        return
-    if game.sheet_module.led or game.sheet_module.ohms:
-        bottom = target_table(game, explore, wide=True)
+    elif game.sheet_module.led or game.sheet_module.ohms:
         draw = led_practice if game.sheet_module.led else resistor_practice
         draw(game, game.sheet_module, max(end, bottom) + 10)
-        return
-    if game.sheet_module.is_controller:
-        pin_diagram(game, top)
-        return
-
-    c.text("2    Practice gate", 98, end + 23, 15, RUBY, True)
-    pin_diagram(game, top)
-    end_table = target_table(game, explore, mounted=mounted)
-    note = "Black shows button settings. Red shows the expected outputs. 0 is low and 1 is high."
-    if explore:
-        note = "Click a row to try it. Red shows the targets."
-        if not long_table:
-            note = "Click a row to try it. Black shows inputs and saved Q. Red shows lights and D, the bits to save."
-    elif long_table:
-        note = "Black shows inputs. Red shows the targets."
-    elif game.number == 13:
-        note = "Read L1 first, then L0. L1 counts twos and L0 counts ones. Binary 10 means two crates."
-    wrap(c, note, (742, end_table + 11, 440, 80), 15, PRINT, 3)
-    draw_board_view(game)
-    c.box((98, 704, 1084, 2), RUBY)
-    footer = "Pin numbers refer to the trainer. Board shows the label printed by each contact."
-    if keys := sheet_keys(game.sheet_module):
-        controls = "     ".join(f"[{key}] {pin}" for key, (pin, _) in keys.items())
-        if mounted and game.sheet_module.op and practice_setup(game, game.sheet_module):
-            controls += "     [B] Copy board"
-        footer = f"Practice keys    {controls}      Your circuit stays unchanged."
-    c.text(footer, 98, 720, 15, PRINT, width=743)
-    c.box((849, 721, 21, 16), "#ffebc0")
-    source = "example" if game.sheet_return == "lesson" else "board"
-    c.text(f"Highlighted row follows the {source}", 882, 719, 15, PRINT)
+    else:
+        pin_diagram(game, top, bottom)

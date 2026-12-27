@@ -186,6 +186,8 @@ In the **Twin buoys** lesson, click a switch or press **1** for red and **2** fo
 
 Open **Tasks** or **Hints** to see the price before you spend a star. Choose **Get a hint** for a clue. The second hint shows one wiring example. On gate puzzles, read the red **+ 5 V** row and blue **− 0 V** row to see which pins share a rail. Each chip’s pins line up vertically.
 
+**Try a gate on the Mini datasheet.** Tap the large switches on the left or press **1** and **2** to change the practice inputs. For NOT, **E** turns the gate on or off. Follow the colored lines to the output. **0** means the gate sends 0 V. **?** means it sends no signal. Compare that result with the real chip on the right. When **Copy inputs [B]** appears, it brings the board’s inputs and enable setting into practice. Your wiring stays put.
+
 **Want a closer look at a gate?** Select it in **Mini datasheet** and open **Gate lab [G]**. Try **1** or **2** to flip an input. Guess the output before you tap another row or use **Up** and **Down**. A dash means you haven't tried that row yet. On a NOT gate, press **E** to compare an output of **0** with **?** when the gate is off. The bottom strip shows the real signals on a mounted gate. Use **Copy [B]** when available to try those inputs in practice. **Esc** brings your practice inputs back to the sheet. Your wiring and saved bits stay put.
 
 **What happens inside?** Hover over a two-input gate in **Gate lab** for a peek. Click the gate or press **X** to keep the switch model open while you change inputs. Match a switch's label to close it. Can you trace a gold path from **1** to the output? If every gold path has a gap, the gate sends **0** through the blue path. That's a real 0 V signal. Press **X** again to return to the symbol.

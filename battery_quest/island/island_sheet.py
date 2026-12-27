@@ -1,16 +1,16 @@
 """Compare a mounted logic part with an isolated copy on the Mini datasheet."""
 
-from functools import partial
-
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, RED, WHITE
+from battery_quest.common.board_text import show
+from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.island import island_board as board
 from battery_quest.island.bit_trace import Step
 from battery_quest.island.gate_display import PERIOD, RULES, TRACE, gate_frame, gate_values, source_caption
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_nano import NANO_NAMES
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
+from battery_quest.island.island_pinout import PAPER, PRINT, RUBY, RULE, TINT, trainer_pins
 
 
 def sheet_keys(module):
@@ -92,18 +92,19 @@ def practice_setup(game, module):
 def gate_readout(game, module, values, supply):
     """Explain a missing source, an open enable or the actual voltage leaving a gate."""
     if game.circuit.short:
-        return "Check the wiring conflict on the board first."
+        return "Use Check circuit to find where the signals meet."
     if module in game.circuit.gate_supply_faults:
         pin, rail = game.circuit.gate_supply_faults[module]
-        return game.power_note(pin, rail)
+        if game.circuit.wrong_feed(pin, rail):
+            return f"Check the source already connected to {pin}."
+        if module.enable:
+            return f"Check {pin}. NOT needs 5 V."
+        return f"Check {pin}. The gate needs both 5 V and 0 V."
     out = module.pins[-1]
     if module.enable and not supply[1]:
-        source = game.circuit.signal_source(game.circuit.nodes[module.enable])
-        if source == "+":
-            return f"{out} is floating. Move {module.enable} (EN) from red + to blue −."
-        if source:
-            return f"{out} is floating. {source} must send 0 to {module.enable} (EN) to enable NOT."
-        return f"{module.enable} open. {out} is floating. " + game.circuit.supply_step(module.enable, "-")
+        if button := game.circuit.idle_button(module.enable):
+            return f"Button {button[0]} needs power to send a signal to {module.enable}."
+        return f"Enable ({module.enable}) turns NOT on at 0 and off at 1."
     for pin, bit in zip(module.pins[:-1], values[:-1], strict=True):
         if bit is None:
             if module.enable:
@@ -264,63 +265,104 @@ def draw_mounted_gate(game, module, values, supply, x, y):
         center(c, pin, (px, edge + 18 * dy), 16, WHITE)
 
 
-def draw_compact_part(game, module, page):
-    """Fit the real chip, drivers and output below all eight or sixteen target rows."""
-    c, circuit = game.c, game.circuit
-    c.box((742, 574, 440, 116), DEEP, EDGE)
-    c.box((998, 576, 182, 28), SEA)
+def draw_gate_key(c, module, top):
+    """Match the trainer's numbered pins to the names printed on this board."""
+    roles = {"Power": "+5 V", "Ground": "0 V", "Enable": "0 = on", "Input": "In", "Output": "Out"}
+    pins = trainer_pins(module)
+    feeds = tuple(pin for pin in pins if pin.kind in ("Power", "Ground", "Enable"))
+    signals = tuple(pin for pin in pins if pin.kind in ("Input", "Output"))
+    c.box((742, top, 440, 108), PAPER, RULE)
+    c.box((742, top, 440, 28), PRINT)
+    for x, group in ((742, feeds), (962, signals)):
+        columns = ((x + 4, 85), (x + 91, 51), (x + 145, 71))
+        for (left, width), label in zip(columns, ("Pin", "Board", "Role"), strict=True):
+            show(c, (left, top + 1, width, 26), label, WHITE, 21, centered=True)
+        for i, pin in enumerate(group):
+            y = top + 28 + i * 78 // len(group)
+            height = top + 28 + (i + 1) * 78 // len(group) - y
+            if i % 2 == 0:
+                c.box((x + 1, y, 218, height), TINT)
+            color = RUBY if pin.kind == "Power" else "#205383" if pin.kind in ("Ground", "Enable") else PRINT
+            for (left, width), label in zip(columns, (f"{pin.number} {pin.name}", pin.board, roles[pin.kind]), strict=True):
+                show(c, (left, y, width, height), label, color, 22, centered=True)
+    c.box((961, top + 28, 2, 78), RULE)
 
-    def reading(y, pin, bit, label):
-        center(c, pin, (1019, y), 16)
-        color = TRACE[bit] if bit is not None else GOLD
-        c.box((1041, y - 10, 23, 21), color)
-        center(c, bit if bit is not None else "?", (1052, y), 16, INK)
-        center(c, label, (1120, y), 15)
 
-    values, supply = gate_values(game, module)
-    draw_mounted_gate(game, module, values, supply, 870, 632)
-    center(c, f"Board B{page}   •   {module.label}", (1089, 590), 16)
-    for i, pin in enumerate(module.pins[:-1]):
-        reading(618 + 26 * i, pin, values[i], source_caption(circuit, pin))
-    if module.enable:
-        bit = game.live.levels.get(module.enable) if game.live and not circuit.short else None
-        label = "Enabled" if all(supply) else "No power" if not supply[0] else "Disabled"
-        reading(644, module.enable, bit, label)
-    out, bit = module.pins[-1], values[-1]
+def _open_pin(circuit, pin):
+    """A connected but unpowered source can also leave Enable without a level."""
+    return circuit.pin_counts[circuit.nodes[pin]] == 1
+
+
+def _gate_board_status(circuit, module, values, enable):
+    """Describe the actual limiting condition in the live panel's header."""
     if circuit.short:
-        result = "Wiring conflict"
-    elif module in circuit.gate_supply_faults:
+        return "Wiring conflict"
+    if module in circuit.gate_supply_faults:
         pin, rail = circuit.gate_supply_faults[module]
-        result = f"{pin} needs " + ("red +" if rail == "+" else "blue −")
-    elif bit is None:
-        result = f"{out}   ?   No signal"
-    else:
-        result = f"{out}  =  {bit}     •     {bit * 5} V"
-    c.box((998, 659, 182, 29), SEA)
-    center(c, result, (1089, 673), 16, TRACE[bit] if bit is not None else GOLD)
+        if circuit.wrong_feed(pin, rail):
+            return f"Wrong feed at {pin}"
+        return f"No {'5' if rail == '+' else '0'} V at {pin}"
+    if module.enable and enable is None:
+        return f"{module.enable} open" if _open_pin(circuit, module.enable) else f"No signal at {module.enable}"
+    if module.enable and enable == 1:
+        return "NOT disabled"
+    for pin, value in zip(module.pins[:-1], values[:-1], strict=True):
+        if value is None:
+            return f"No signal at {pin}"
+    return "No output signal" if values[-1] is None else ""
 
 
-def draw_board_view(game):
-    """Keep the mounted signals visible while the independent practice part changes."""
-    c, module = game.c, game.sheet_module
+def draw_board_view(game, module, start):
+    """Keep the real chip readings separate from the controls on its practice copy."""
+    c, circuit = game.c, game.circuit
+    panel = pg.Rect(742, start, 440, 746 - start)
     if not has_board_view(game, module):
+        c.box(panel, TINT, RULE)
+        c.box((744, start + 2, 436, 34), PAPER)
+        show(c, (754, start + 2, 416, 34), "Practice only", PRINT, 26, centered=True)
+        note = ("The highlighted row follows the lesson." if game.sheet_return == "lesson"
+                else "Place this gate to see its board readings here.")
+        show(c, (754, start + 56, 416, 32), "Try your own inputs on the left.", PRINT, 24, centered=True)
+        show(c, (754, start + 90, 416, 33), note, PRINT, 22, centered=True)
         return
+
     page = game.pins[module.pins[0]][1] + 1
-    if len(game.level.table) > 4:
-        draw_compact_part(game, module, page)
-        return
-    c.box((742, 451, 440, 237), DEEP, EDGE)
-    c.box((744, 453, 436, 49), SEA)
-    c.text(f"Your board    •    B{page}", 758, 469, 17, WHITE)
-    setup = practice_setup(game, module)
-    if setup is None:
-        center(c, "Check wiring", (1082, 478), 16, GOLD)
-    elif setup == (game.pin_setting, game.pin_enabled):
-        label = "Inputs copied" if setup[1] else "Disabled" if module.enable else "No power"
-        center(c, label, (1082, 478), 16, FOAM if setup[1] else GOLD)
-    else:
-        c.button((995, 460, 171, 35), "Copy to practice", partial(game.select_pin_demo, module), MINT, INK)
     values, supply = gate_values(game, module)
-    draw_mounted_gate(game, module, values, supply, 962, 565)
-    note = gate_readout(game, module, values, supply)
-    wrap(c, note, (758, 634, 408, 46), 16, WHITE, 3)
+    if circuit.short:
+        values = (None,) * len(values)
+    enable = game.live.levels.get(module.enable) if module.enable and game.live and not circuit.short else None
+    issue = _gate_board_status(circuit, module, values, enable)
+    c.box(panel, DEEP, EDGE)
+    c.box((744, start + 2, 436, 34), SEA)
+    title = f"Board B{page}  ·  {module.op}"
+    show(c, (752, start + 2, 172 if issue else 420, 34), title, FOAM, 25, centered=True)
+    if issue:
+        show(c, (934, start + 2, 237, 34), issue, GOLD, 23, centered=True)
+
+    draw_mounted_gate(game, module, values, supply, 865, start + 91)
+    rows = [(pin, value, source_caption(circuit, pin))
+            for pin, value in zip(module.pins[:-1], values[:-1], strict=True)]
+    if module.enable:
+        if circuit.short or not supply[0]:
+            state = "Conflict" if circuit.short else "No power"
+        elif enable is None:
+            state = "Open" if _open_pin(circuit, module.enable) else source_caption(circuit, module.enable)
+        else:
+            state = "Disabled" if enable else "Enabled"
+        rows.append((module.enable, enable, state))
+    output = values[-1]
+    rows.append((module.pins[-1], output, "No signal" if output is None else f"Out {output * 5} V"))
+    for i, (pin, value, label) in enumerate(rows):
+        y = start + 48 + 33 * i
+        color = TRACE[value]
+        if i == len(rows) - 1:
+            c.box((986, y - 2, 191, 30), SEA)
+        show(c, (987, y, 49, 26), pin, WHITE, 23, centered=True)
+        c.box((1040, y, 28, 26), color)
+        center(c, "?" if value is None else value, (1054, y + 13), 22, INK)
+        show(c, (1074, y, 100, 26), label, WHITE, 22, centered=True)
+
+    if panel.h >= 198:
+        c.box((744, start + 151, 436, panel.h - 153), SEA)
+        show(c, (753, start + 153, 418, panel.h - 157), gate_readout(game, module, values, supply),
+             WHITE, 23, rows=3, centered=True)

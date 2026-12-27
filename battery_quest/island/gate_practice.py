@@ -4,12 +4,15 @@ from functools import partial
 
 import pygame as pg
 
+from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
+from battery_quest.island.clock_art import control
 from battery_quest.island.gate_display import TRACE, moving_bit
+from battery_quest.island.guide_buttons import keycap
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_parts import CHIP_COLORS, ENABLED, symbol
+from battery_quest.island.island_parts import ENABLED, lab_symbol
 from battery_quest.island.island_pinout import PRINT, RUBY
-from battery_quest.island.island_sheet import flip_pin
+from battery_quest.island.island_sheet import flip_pin, next_inputs, practice_setup
 
 
 RULES = {
@@ -41,83 +44,123 @@ def target_heading(game):
     center(c, label, ((left + 1187) // 2, 155), 16, PRINT)
 
 
-def height(top):
-    return min(236, 699 - top)
+def copy_rect(top):
+    return pg.Rect(318, top - 58, 212, 52)
+
+
+def next_rect(top):
+    return pg.Rect(538, top - 58, 174, 52)
+
+
+def middle(top):
+    """The last 42 pixels are reserved for the rule, even with ten parts above us."""
+    return (top + 704) // 2
 
 
 def input_rects(top, module):
-    """Leave room below the diagram for its rule even on the longest part lists."""
-    h = height(top)
-    middle = top + h // 2
-    half = min(31, (h - 76) // 4)
-    offsets = (0,) if module.enable else (-half - 5, half + 5)
-    return tuple(pg.Rect(110, middle + offset - half, 110, 2 * half) for offset in offsets)
+    """Put Enable in the second switch position on the single-input NOT."""
+    y = middle(top)
+    height = min(99, y - top - 12)
+    first = pg.Rect(110, y - height - 5, 182, height)
+    return (first,) if module.enable else (first, first.move(0, height + 10))
+
+
+def enable_rect(top, module):
+    first, = input_rects(top, module)
+    return first.move(0, first.height + 10)
+
+
+def draw_switch(game, rect, pin, key, value, mask):
+    c, module = game.c, game.sheet_module
+    c.game_button(rect, "", partial(flip_pin, game, module, mask), TILE)
+    pressed = not c.reduced_motion and c.press_point and rect.collidepoint(c.press_point)
+    y = rect.y + rect.h // 4 + board_buttons.face_depth(c.press_age if pressed else None)
+    cap = keycap(key)
+    c.screen.blit(cap, cap.get_rect(midleft=(rect.x + 10, y + 1)))
+    center(c, pin, (rect.x + 70, y + 1), 21, WHITE, True)
+    center(c, "In" if mask else "Enable", (rect.x + 133, y), 21, FOAM)
+
+    y += rect.h * 9 // 20
+    if not mask:
+        center(c, "0 V   •   On" if value else "Off", (rect.centerx, y), 23, MINT if value else GOLD)
+        return
+    track = pg.Rect(rect.x + 21, y - 16, 139, 32)
+    pg.draw.rect(c.screen, DEEP, track, border_radius=6)
+    x = track.x + 26 + round(c.menu.slide(c, ("gate bit", module, key), value * 87))
+    pg.draw.rect(c.screen, TRACE[value], (x - 23, y - 14, 46, 28), border_radius=4)
+    center(c, value, (x, y), 20, INK, True)
+
+
+def draw_controls(game, top, module, count):
+    c = game.c
+    center(c, f"Try {module.op}", (200, top - 32), 23, RUBY, True)
+    setup = practice_setup(game, module)
+    if setup and setup != (game.pin_setting, game.pin_enabled):
+        control(c, copy_rect(top), "Copy inputs", game.copy_gate, "B", MINT, 24)
+    else:
+        label = "Same inputs" if setup else "Practice only"
+        center(c, label, copy_rect(top).center, 23, PRINT)
+    label = "Flip input" if module.enable else "Next input"
+    control(c, next_rect(top), label, partial(next_inputs, game, module, count), size=24)
+
+
+def draw_output(c, case, pin, output, age):
+    """A disconnected output is neither a low nor a high voltage."""
+    y = case.centery
+    card = pg.Rect(526, y - 72, 174, 144)
+    c.box(card, SEA, TRACE[output])
+    center(c, f"{pin} out", (card.centerx, y - 48), 22, WHITE, True)
+    center(c, "?" if output is None else output, card.center, 36, TRACE[output], True)
+    if output is None:
+        for x in range(case.right, card.left - 6, 14):
+            c.box((x, y - 2, 8, 4), TRACE[None])
+        caption = "No signal"
+    else:
+        path = case.midright, card.midleft
+        pg.draw.lines(c.screen, TRACE[output], False, path, 5)
+        if age is not None and .82 <= age < 1.45:
+            moving_bit(c.screen, path, output, (age - .82) / .63, size=8)
+        caption = "High   5 V" if output else "Low   0 V"
+    center(c, caption, (card.centerx, y + 49), 24, WHITE)
 
 
 def draw_gate(game, top, module, bits, output):
-    """Explain a powered, isolated part. Only practice state changes when tapped."""
+    """Compare a powered practice copy with the mounted gate without touching the wires."""
     c = game.c
-    h = height(top)
-    y = top + h // 2
-    name = module.op
-    c.box((98, top, 355, h), DEEP, EDGE)
-    c.box((99, top + 1, 353, 30), SEA)
-    center(c, "Tap input", (165, top + 16), 17, WHITE)
-    center(c, name, (286, top + 17), 16, CHIP_COLORS[name], True)
-    center(c, "Output", (404, top + 16), 17, WHITE)
+    draw_controls(game, top, module, len(bits))
+    c.box((98, top, 614, 746 - top), DEEP, EDGE)
+    y = middle(top)
     age = None if c.reduced_motion else (game.now - game.pin_started) % 2
-    glyph = pg.transform.scale_by(symbol(name), 5)
-    case = glyph.get_rect(center=(286, y))
+    glyph = pg.transform.scale_by(lab_symbol(module.op, output is not None), .5)
+    case = glyph.get_rect(center=(405, y))
     for i, (rect, bit) in enumerate(zip(input_rects(top, module), bits, strict=True)):
         mask = 1 << (len(bits) - i - 1)
-        c.button(rect, "", partial(flip_pin, game, module, mask), GOLD if bit else TILE)
-        center(c, module.pins[i], (rect.x + 29, rect.centery), 18, INK if bit else WHITE)
-        track = rect.move(55, 0)
-        c.box((track.x, track.centery - 15, 46, 30), DEEP, EDGE)
-        x = round(c.menu.slide(c, ("gate bit", module, i), track.x + 14 + 18 * bit))
-        c.box((x - 11, track.centery - 12, 22, 24), TRACE[bit])
-        center(c, bit, (x, track.centery + 1), 16, INK, True)
-        entry = y if module.enable else y - 10 + 20 * i
-        path = (rect.midright, (234, rect.centery), (234, entry), (case.left, entry))
-        pg.draw.lines(c.screen, TRACE[bit], False, path, 4)
+        draw_switch(game, rect, module.pins[i], str(i + 1), bit, mask)
+        entry = y if module.enable else y - 12 + 24 * i
+        path = (rect.midright, (320, rect.centery), (320, entry), (case.left, entry))
+        pg.draw.lines(c.screen, TRACE[bit], False, path, 5)
         if age is not None and age < .63:
-            moving_bit(c.screen, path, bit, age / .63, size=5)
+            moving_bit(c.screen, path, bit, age / .63, size=8)
+
+    c.box((330, y - 82, 150, 34), "#ac3040")
+    center(c, f"{module.power}    +5 V", (405, y - 65), 23, WHITE)
     if module.enable:
-        # A low enable turns on this particular inverter. A disabled output is unknown.
+        rect = enable_rect(top, module)
+        draw_switch(game, rect, module.enable, "E", game.pin_enabled, 0)
         if game.pin_enabled:
-            pg.draw.rect(c.screen, ENABLED, case.inflate(12, 10), 3, border_radius=6)
+            path = (rect.midright, (320, rect.centery), (320, y + 62), (405, y + 62), case.midbottom)
+            pg.draw.lines(c.screen, TRACE[0], False, path, 4)
+            pg.draw.rect(c.screen, ENABLED, case.inflate(16, 14), 4, border_radius=7)
+            rule = "Enabled • 0 becomes 1, 1 becomes 0"
         else:
-            glyph.set_alpha(100)
+            rule = "Disabled • No signal at the output"
+    else:
+        c.box((330, y + 48, 150, 34), "#205383")
+        center(c, f"{module.ground}    0 V", (405, y + 65), 23, WHITE)
+        rule = RULES[module.op]
     c.screen.blit(glyph, case)
     if age is not None and .63 <= age < .82 and output is not None:
-        pg.draw.rect(c.screen, TRACE[output], case.inflate(18, 16), 2, border_radius=6)
-    color = TRACE[output]
-    indicator = pg.Rect(360, y - 26, 81, 52)
-    c.box(indicator, SEA, color)
-    center(c, module.pins[-1], (indicator.centerx, y - 12), 17)
-    center(c, "?" if output is None else output, (indicator.centerx, y + 12), 19, color, True)
-    path = (case.midright, indicator.midleft)
-    if output is None:
-        for x in range(case.right, indicator.left - 4, 10):
-            c.box((x, y - 2, 6, 4), color)
-    else:
-        pg.draw.line(c.screen, color, *path, 4)
-        if age is not None and .82 <= age < 1.45:
-            moving_bit(c.screen, path, output, (age - .82) / .63, size=5)
-    if module.enable:
-        rule = "Enabled • 0 becomes 1, 1 becomes 0" if game.pin_enabled else "Disabled • No signal at the output"
-    else:
-        rule = RULES[name]
-    c.box((99, top + h - 30, 353, 29), SEA)
-    center(c, rule, (276, top + h - 16), 16, SUN if output is None else MINT)
-    # The introductory boards leave enough room to connect supply names to rail colors.
-    if h >= 220:
-        for i, (name, label) in enumerate(((module.power, "5 V"), (module.enable or module.ground, "0 V"))):
-            x, cy = 526 + i * 126, top + 202
-            ink = "#b63548" if not i else "#1e66a0"
-            if i and module.enable and not game.pin_enabled:
-                ink, label = TILE, "off"
-            c.box((x - 59, cy - 18, 117, 36), ink)
-            center(c, f"{name}   {label}", (x, cy), 17)
-        if module.enable:
-            center(c, "0 V at EN turns this gate on.", (589, top + 164), 16, PRINT)
+        pg.draw.rect(c.screen, TRACE[output], case.inflate(22, 20), 3, border_radius=6)
+    draw_output(c, case, module.pins[-1], output, age)
+    c.box((100, 704, 610, 40), SEA)
+    center(c, rule, (405, 724), 25, SUN if output is None else MINT)
