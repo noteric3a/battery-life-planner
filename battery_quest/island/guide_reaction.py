@@ -7,8 +7,11 @@ from typing import NamedTuple
 import pygame as pg
 
 from battery_quest.common.console import MINT, WHITE
+from battery_quest.island import island_dancer, six_seven
 from battery_quest.island import island_elephant as elephant
-from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center
+from battery_quest.island.aurora_levels import PAIR_GOALS
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from battery_quest.island.island_story import shark_pose, speech_frame
 
 
 class Reaction(NamedTuple):
@@ -52,6 +55,42 @@ def show_thought(c, reaction, wide, age, *, bench=False):
         pg.draw.circle(c.screen, "#bedfea", (x + dx, y + dy), r)
     image = thought(reaction.mark)
     c.screen.blit(image, image.get_rect(center=(x, y)))
+
+
+def lesson_pose(game, prompt, large):
+    """Speak once per new instruction without holding up a switch or restarting on zoom."""
+    c, demo = game.c, game.example
+    cue = c.menu.motion(c, (demo, demo.step, prompt), 1)
+    if large and demo.index == 7:
+        return  # Two truth rows and stacked keys use the whole footer.
+    x, floor, height = (787, 775, 58) if large else (302, 349, 182)
+    age = c.animation_time - cue.start
+    talking = not c.reduced_motion and age < min(2.4, len(prompt) / 32)
+    voice = speech_frame(prompt, int(age * 32), age) if talking else 0
+    mood = "warm" if demo.step_matched else "alert" if demo.needs_retry else "explain"
+    t = 0 if c.reduced_motion else game.now
+    if demo.step_matched and not c.reduced_motion and age < .46:
+        floor -= round(height * .06 * sin(pi * age / .46))
+    if demo.index in PAIR_GOALS:
+        pair = demo.stored
+        six_seven.signal(c, x, floor, height, pair, t, mood=mood, voice=voice)
+        if not large:
+            for j, bit in enumerate(pair):
+                cx = x + (2 * j - 1) * 164
+                y = floor - (104 if bit == "1" else 61)
+                ink = SUN if bit == "1" else FOAM
+                c.box((cx - 49, y - 18, 98, 36), DEEP, ink)
+                center(c, f"L{1 - j} = {bit}", (cx, y), 22, ink)
+        return
+    artist = {elephant.NAME: elephant, island_dancer.NAME: island_dancer, six_seven.NAME: six_seven}.get(game.guide)
+    if artist:
+        pose, lift = artist.hint_pose(t, 0, False, True, talking, mood=mood, voice=voice)
+    else:
+        pose = shark_pose(t, 0, False, True, talking, mood=mood, voice=voice)
+        lift = -height // 10
+    image = pg.transform.scale_by(pose, height / pose.get_height())
+    pg.draw.ellipse(c.screen, DEEP, (x - height // 2, floor - 5, height, 10))
+    c.screen.blit(image, image.get_rect(midbottom=(x, floor - lift)))
 
 
 def elephant_pose(c, demo, phase, caption, mark, large, *, point=False):

@@ -6,8 +6,10 @@ from typing import NamedTuple
 
 import pygame as pg
 
-from battery_quest.common.button_art import letters
-from battery_quest.common.console import GOLD, INK, MINT, WHITE, font
+from battery_quest.common import board_buttons
+from battery_quest.common.button_art import icon, letters
+from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
+from battery_quest.island.guide_buttons import keycap
 from battery_quest.island.island_art import DEEP, FOAM
 
 
@@ -23,13 +25,13 @@ class Controls(NamedTuple):
 
 
 GUIDE = Controls(
-    pg.Rect(977, 92, 160, 46), pg.Rect(142, 653, 192, 34),
-    pg.Rect(352, 653, 175, 34), pg.Rect(559, 621, 198, 49),
-    pg.Rect(851, 621, 108, 49), pg.Rect(975, 621, 162, 49),
+    pg.Rect(986, 71, 218, 58), pg.Rect(76, 628, 218, 60),
+    pg.Rect(310, 628, 218, 60), pg.Rect(559, 628, 238, 60),
+    pg.Rect(813, 628, 136, 60), pg.Rect(965, 628, 239, 60),
 )
 LARGE = Controls(
-    pg.Rect(1010, 19, 189, 56), pg.Rect(62, 720, 192, 52),
-    pg.Rect(478, 720, 183, 52), pg.Rect(266, 720, 198, 52),
+    pg.Rect(1005, 23, 199, 56), pg.Rect(62, 720, 192, 52),
+    pg.Rect(478, 720, 202, 52), pg.Rect(266, 720, 198, 52),
     pg.Rect(894, 720, 108, 52), pg.Rect(1014, 720, 204, 52),
 )
 DIAGRAM = pg.Rect(559, 308, 578, 269)
@@ -99,11 +101,40 @@ def circuit(c, demo):
             pg.draw.lines(c.screen, GOLD if large else MINT, False, pts, 3)
 
 
+@lru_cache(maxsize=64)
+def artwork(label, width, ink, key, picture):
+    """Use whole pixel strokes. Keep the shortcut even on the smaller buttons."""
+    word = letters(label.upper(), ink, False, 2, True)
+    parts = [pg.transform.scale_by(word, 2 if label == "Next" else 1.5)]
+    if key:
+        parts.append(keycap(key))
+    if sum(i.get_width() + 8 for i in parts) > width - 12:
+        parts[0] = font(22).render(label, True, ink)
+    if picture:
+        badge = pg.transform.scale_by(icon(picture), 1.5)
+        if sum(i.get_width() + 8 for i in parts) + badge.get_width() <= width - 20:
+            parts.insert(0, badge)
+    return parts
+
+
+def action(c, rect, label, callback, fill=TILE, *, key=None, picture=None):
+    """Move the legend, icon and key together as the face depresses."""
+    c.game_button(rect, "", callback, fill)
+    pressed = not c.reduced_motion and c.press_point and rect.collidepoint(c.press_point)
+    depth = board_buttons.face_depth(c.press_age if pressed else None)
+    parts = artwork(label, rect.w, WHITE if fill == TILE else INK, key, picture)
+    width = sum(i.get_width() for i in parts) + 8 * (len(parts) - 1)
+    x = rect.centerx - width // 2
+    for image in parts:
+        c.screen.blit(image, image.get_rect(midleft=(x, rect.centery - 2 + depth)))
+        x += image.get_width() + 8
+
+
 def button(c, demo):
-    """Use a persistent lens icon in both views."""
+    """Keep the same keyboard shortcut in both views."""
     enlarged = demo.controls is LARGE
-    label = "Zoom out [Z]" if enlarged else "Zoom [Z]"
-    c.button(demo.controls.zoom, label, lambda: toggle(c, demo), FOAM, INK, picture="lens", active=enlarged)
+    action(c, demo.controls.zoom, "Zoom out" if enlarged else "Zoom", lambda: toggle(c, demo),
+           FOAM, key="Z", picture="lens")
 
 
 @lru_cache(maxsize=48)
@@ -123,8 +154,9 @@ def shortcut(name, label, stacked):
 
 def shortcuts(c, demo, options):
     """The extra NOT truth rows leave room for the shortcuts between the footer buttons."""
-    stacked = demo.index == 7
-    x, y, gap = (679, 746, 10) if stacked else (640, 686, 30)
+    large = demo.controls is LARGE
+    stacked = large and demo.index == 7
+    x, y, gap = (679, 746, 10) if stacked else (640, 686 if large else 728, 30)
     pairs = [shortcut(key, label, stacked) for key, label in options]
     x -= (sum(pair.get_width() for pair in pairs) + gap * (len(pairs) - 1)) // 2
     for pair in pairs:

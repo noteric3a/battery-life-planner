@@ -11,6 +11,7 @@ from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows,
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.gate_display import capture_phase, storage_cell
+from battery_quest.island.guide_reaction import lesson_pose
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import (
     CARGO_COUNT,
@@ -574,9 +575,9 @@ class Example:
             return nano_result(self.index, self.bits)
         if self.index == 7:
             if not self.powered:
-                return "Power is connected. Click Enable to wire N− to blue −. Watch the gate light up green."
+                return "Click Enable to wire N− to blue −. Watch the gate glow green."
             if self.step == 0 or self.step == 1 and self.bits["A"]:
-                return "Try A both ways. The lamp changes, but the gate stays green while it’s enabled."
+                return "Try A both ways. The lamp flips. The enabled gate stays green."
         if self.index == 28 and self.next_input is None:
             one = self.bits["A"] != self.bits["B"]
             if self.bits["C"]:
@@ -969,67 +970,45 @@ def lesson_shortcuts(c, demo):
     large = demo.controls is lesson_zoom.LARGE
     options.append(("BACKSPACE", "Back") if back else ("ESC", "Zoom out" if large else "Exit"))
     options.append(("ENTER", action))
+    lesson_zoom.shortcuts(c, demo, options)
+
+
+def lesson_dialogue(c, heading, prompt, progress, step, total, *, matched=False, large=False, inverter=False):
+    """Leave the full instruction on screen while the guide speaks and the student experiments."""
     if large:
-        lesson_zoom.shortcuts(c, demo, options)
-    elif demo.index == 7:
-        # The inverter's two truth rows occupy the usual strip.
-        pier_practice.key_strip(c, options, 334, 610)
+        bubble = pg.Rect(62, 5, 1156, 83 if inverter else 102)
     else:
-        pier_practice.key_strip(c, options)
-
-
-def skip_button(c, back, rect):
-    """Draw the compact lesson bypass with a small pixel expression."""
-    if rect == lesson_zoom.LARGE.skip:
-        c.button(rect, "Skip lesson", back, picture="speed")
-        return
-    # A pixel face avoids missing emoji glyphs in SDL's platform fonts.
-    c.button(rect, "", back)
-    x, y = c.button_face(rect).center
-    center(c, "I already know this", (x - 13, y), 15)
-    x += 75
-    for w, h in ((18, 10), (14, 16), (10, 18)):
-        c.box((x - w // 2, y - h // 2, w, h), GOLD)
-    for dx in (-6, 1):
-        c.box((x + dx, y - 4, 5, 2), INK)
-        c.box((x + dx, y - 2, 2, 2), INK)
-    c.box((x - 3, y + 3, 6, 2), INK)
-    c.box((x - 5, y + 5, 2, 2), INK)
-    c.box((x + 3, y + 5, 2, 2), INK)
-
-
-def lesson_dialogue(c, heading, prompt, progress, step, total, *, matched=False, large=False):
-    """Float the guide's instruction above the diagram without covering its controls."""
-    bubble = pg.Rect(62, 7, 1156, 80) if large else pg.Rect(559, 204, 578, 96)
+        bubble = pg.Rect(559, 144, 645, 151)
     for extra, ink in ((4, DEEP), (2, "#d6934c"), (0, "#fff8df")):
         pg.draw.rect(c.screen, ink, bubble.inflate(2 * extra, 2 * extra), border_radius=9)
         if not large:
-            tail = [(563, 242 - extra), (538 - extra, 261), (563, 267 + extra)]
+            tail = [(563, 207 - extra), (535 - extra, 236), (563, 245 + extra)]
             pg.draw.polygon(c.screen, ink, tail)
-    x, y = (78, 13) if large else (579, 217)
-    c.box((x, y + 2, 25, 25), "#885328")
-    c.box((x, y, 25, 25), MINT if matched else GOLD)
+    x = bubble.left + 18
+    y = bubble.top + (6 if large else 12)
+    c.box((x, y + 2, 26, 26), "#885328")
+    c.box((x, y, 26, 26), MINT if matched else GOLD)
     if matched:
         pg.draw.lines(c.screen, INK, False, ((x + 5, y + 12), (x + 10, y + 17), (x + 20, y + 7)), 4)
     else:
         c.box((x + 11, y + 5, 4, 9), INK)
         c.box((x + 11, y + 16, 4, 4), INK)
-    c.text(heading, x + 39, y + 3, 21 if large else 18, INK, True)
-    rail = 904 if large else 1047
-    center(c, progress, (rail, y + (9 if large else 12)), 18 if large else 16, "#704624")
-    # Keep this rail entirely inside the step label's column.
+    c.text(heading, x + 39, y + 2, 21, INK, True)
+    rail = 909 if large else 1117
+    center(c, progress, (rail, y + 10), 22, "#704624")
     count = min(total, step + 1)
     filled = c.menu.slide(c, "lesson progress", count / total) * total
-    span = 98 // total
+    span = 126 // total
     for i in range(total):
-        box = pg.Rect(rail - total * span // 2 + i * span, y + (23 if large else 26), span - 3, 4)
+        box = pg.Rect(rail - total * span // 2 + i * span, y + 25, span - 3, 5)
         c.box(box, "#dfcfac")
         box.w = round(box.w * max(0, min(1, filled - i)))
         c.box(box, "#147566" if matched or i < step else "#cb7534")
     if large:
-        wrap(c, prompt, (78, 40, 916, 46), 21, INK, 2)
+        box = (x, 40, 912, bubble.bottom - 41)
     else:
-        wrap(c, prompt, (579, 251, 537, 45), 17, INK, 3)
+        box = (x, 189, 609, 101)
+    wrap(c, prompt, box, 27, INK, 2, dialogue=True)
 
 
 def guide_intro(game):
@@ -1039,18 +1018,18 @@ def guide_intro(game):
     if demo.counting_active:
         title = COUNTING_TITLE
     coast = game.coast
-    lesson_frame(c, (104, 74, 1072, 636), coast)
-    c.text(game.guide.upper(), 142, 111, 16, coast.accent, True)
-    label = (
-        f"Level {display_number(n)}    /    {game.level.title}"
-        if n
-        else f"Tutorial    /    {game.level.title}"
-    )
-    c.text(label, 487, 108, 17, FOAM)
-    c.text("No star cost", 839, 108, 16, SUN)
-    c.text(title, 142, 161, 23, SUN, True)
-    pennant(c, coast, 1136, 171)
-    dock_view(c, coast, (142, 201, 385, 181), game.now)
+    lesson_frame(c, (40, 15, 1200, 746), coast)
+    c.text(game.guide.upper(), 76, 44, 19, coast.accent, True)
+    level = f"Level {display_number(n)}" if n else "Tutorial"
+    c.text(f"{level}   /   {game.level.title}", 496, 38, 22, FOAM)
+    center(c, "No star cost", (1095, 49), 21, SUN)
+    c.text(title, 76, 90, 24, SUN, True)
+    pennant(c, coast, 948, 101)
+    if demo.counting or demo.vote or n in (14, 36):
+        dock_view(c, coast, (142, 157, 385, 225), game.now)
+    else:
+        dock_view(c, coast, (76, 144, 451, 220), game.now)
+        wrap(c, words, (76, 380, 451, 231), 26, WHITE, 3, dialogue=True)
     if demo.counting_active:
         cargo_guide(c, demo.counting)
     elif demo.counting:
@@ -1059,9 +1038,6 @@ def guide_intro(game):
         route_guide.draw(c, demo)
     elif demo.vote:
         crew_vote.vote_guide(c, demo)
-    else:
-        game.portrait(334, 369)
-        wrap(c, words, (142, 396, 385, 186), 19, WHITE, 6)
 
 
 def experiment(game):
@@ -1110,10 +1086,10 @@ def draw_lesson(game):
         guide_intro(game)
     lesson_shortcuts(c, demo)
     if demo.bits:
-        label = "Selector key  [D]" if n == 14 else "Mini datasheet  [D]"
-        c.button(nav.sheet, label, game.datasheet, FOAM, INK, picture="book")
+        label = "Selector key" if n == 14 else "Datasheet"
+        lesson_zoom.action(c, nav.sheet, label, game.datasheet, FOAM, key="D", picture="book")
     elif led_lab.available(game):
-        c.button(nav.sheet, "Current lab  [C]", game.compare_current, FOAM, INK)
+        lesson_zoom.action(c, nav.sheet, "Current lab", game.compare_current, FOAM, key="C", picture="book")
     if demo.counting_active:
         counting = demo.counting
         lesson_dialogue(c, counting.heading, counting.prompt, counting.progress,
@@ -1124,16 +1100,17 @@ def draw_lesson(game):
         if large:
             cargo_guide(c, counting, large=True)
         if counting.can_skip:
-            skip_button(c, game.back, nav.skip)
+            lesson_zoom.action(c, nav.skip, "Skip lesson", game.back, picture="speed")
         if counting.page:
-            c.button(nav.back, "< Back", game.review_counting, picture="back")
-        c.button(nav.next, counting.next_label, game.advance_counting, MINT, INK)
+            lesson_zoom.action(c, nav.back, "Back", game.review_counting, picture="back")
+        lesson_zoom.action(c, nav.next, counting.next_label, game.advance_counting, MINT, picture="forward")
         return
     free_play = n in (14, 36) or "Q0" in demo.bits or demo.counting or demo.vote
     total = demo.last_step if free_play else demo.last_step + 1
     progress = "Free play" if demo.step >= total else f"Step {demo.step + 1} of {total}"
-    lesson_dialogue(c, demo.next_setting() or "Try it", demo.coach(topic(n)[2]), progress, demo.step, total,
-                    matched=demo.step_matched, large=large)
+    prompt = demo.coach(topic(n)[2])
+    lesson_dialogue(c, demo.next_setting() or "Try it", prompt, progress, demo.step, total,
+                    matched=demo.step_matched, large=large, inverter=n == 7)
     lesson_zoom.button(c, demo)
     with lesson_zoom.circuit(c, demo) as area:
         c.box(area, DEEP, EDGE)
@@ -1144,25 +1121,27 @@ def draw_lesson(game):
         route_guide.draw(c, demo, large=True)
     elif large and demo.vote:
         crew_vote.vote_guide(c, demo, large=True)
+    if not (demo.counting or demo.vote or n in (14, 36)):
+        lesson_pose(game, prompt, large)
     if demo.can_skip and demo.counting is None:
-        skip_button(c, game.back, nav.skip)
+        lesson_zoom.action(c, nav.skip, "Skip lesson", game.back, picture="speed")
     elif demo.clock_exercise:
-        c.button(nav.skip, "Exit practice", game.back)
+        lesson_zoom.action(c, nav.skip, "Exit practice", game.back)
     if demo.clock_exercise:
-        c.button(nav.retry, "Retry step  [R]", partial(game.lesson_step, demo.step),
-                 GOLD if demo.needs_retry else TILE, INK if demo.needs_retry else WHITE, picture="replay")
+        lesson_zoom.action(c, nav.retry, "Retry step", partial(game.lesson_step, demo.step),
+                           GOLD if demo.needs_retry else TILE, key="R")
         prompt_ring(c, demo, nav.retry, demo.needs_retry, GOLD)
     if demo.step:
-        c.button(nav.back, "< Back", partial(game.lesson_step, demo.step - 1), picture="back")
+        lesson_zoom.action(c, nav.back, "Back", partial(game.lesson_step, demo.step - 1), picture="back")
     elif demo.counting:
-        c.button(nav.back, "< Back", game.review_counting, picture="back")
-    label = "Go to board   >" if demo.step == demo.last_step else "Next   >"
+        lesson_zoom.action(c, nav.back, "Back", game.review_counting, picture="back")
+    label = "Go to board" if demo.step == demo.last_step else "Next"
     if (demo.counting or demo.vote) and demo.step < demo.last_step and not demo.step_matched:
-        label = "Show me   >"
+        label = "Show me"
     if demo.clock_exercise and not demo.step_matched:
-        c.button(nav.next, "Skip step   >", game.lesson_next)
+        lesson_zoom.action(c, nav.next, "Skip step", game.lesson_next, picture="forward")
     elif n != BOOT_CAMP or demo.powered:
-        c.button(nav.next, label, game.lesson_next, MINT, INK)
+        lesson_zoom.action(c, nav.next, label, game.lesson_next, MINT, picture="forward")
 
 
 def resistor(x, y, vertical=False):
