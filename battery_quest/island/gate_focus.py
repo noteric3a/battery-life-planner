@@ -157,7 +157,9 @@ class GateFocus:
     def draw(self, g):
         """Return the text width remaining beside the fixed practice key."""
         i = self.target(g)
-        if i is None:
+        # While aiming, leave room for the pin reading beside the arrow keys.
+        # The D shortcut still opens the Nano under the socket cursor.
+        if i is None or (self.module.is_controller and g.c.keyboard_contact):
             return 704
         m = self.module
         label = "Try Nano [D]" if m.is_controller else f"Try {chip_label(m)} {m.pins[-1]} [D]"

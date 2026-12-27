@@ -271,20 +271,22 @@ def nano_cells(g):
                          for j, (i, p) in enumerate(signals))
 
 
-def nano_reading(g, module, pin):
-    """Read connected sources, including swapped inputs and missing feeds."""
+def nano_reading(g, module, pin, *, detail=False):
+    """The footer lists connected pins separately, so use its space to explain the value."""
     circuit = g.circuit
     if circuit.short:
         return "Conflict", RED
     if pin in ("V", "G"):
         state = power_status(circuit, pin)
         color = MINT if state in ("5 V", "0 V") else RED if state == "Wrong" else GOLD
-        return state, color
+        return ("Wrong source" if detail and state == "Wrong" else state), color
     values, supply = gate_values(g, module)
     if pin == module.pins[-1]:
         if not all(supply):
             if module.is_controller:
                 pin, rail = circuit.controller_fault
+                if detail:
+                    return f"? Check {pin}", GOLD
                 if circuit.wrong_feed(pin, rail):
                     return f"Check {pin}", RED
                 return f"Need {pin}", GOLD
@@ -292,11 +294,13 @@ def nano_reading(g, module, pin):
         source = "Out" if module.is_controller else pin
     else:
         if button := circuit.idle_button(pin):
-            return f"{button[0]} idle", GOLD
+            return (f"? {button[0]} has no power" if detail else f"{button[0]} = ?"), GOLD
         source = circuit.signal_source(circuit.nodes[pin])
         if not source:
-            return "Open", FOAM
+            return ("? Open" if detail else "Open"), FOAM
     bit = values[module.pins.index(pin)]
+    if detail:
+        return {0: "0 Low", 1: "1 High", None: "? Unknown"}[bit], TRACE[bit]
     return f"{source} = {bit if bit is not None else '?'}", TRACE[bit]
 
 

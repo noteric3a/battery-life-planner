@@ -1514,7 +1514,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         screen.blit(name, name.get_rect(center=pt))
         if full_nano and pin in ("V", "G"):
             power_badge(g, pin, pt)
-        elif pin in controller_pins:
+        elif pin in controller_pins and not full_nano:
             inward = 1 if h[3] < 5 else -1
             center(c, pin, (pt[0], pt[1] + inward * 22), 13, WHITE)
     if g.start and not g.moving_wire and g.start[1] == page:

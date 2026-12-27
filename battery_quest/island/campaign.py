@@ -707,6 +707,8 @@ class Campaign(BoardEditor):
 
     def choose_program(self, program):
         """Load a program as an undoable board edit and recompute every output case."""
+        # Keep the picker click off the Nano. The chip animates the new program.
+        self.c.press_point = None
         self.return_to_board()
         if program == self.program:
             return
