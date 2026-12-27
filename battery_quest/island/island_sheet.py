@@ -6,6 +6,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, RED, WHITE
 from battery_quest.island import island_board as board
+from battery_quest.island.bit_trace import Step
 from battery_quest.island.gate_display import PERIOD, RULES, TRACE, gate_frame, gate_values, source_caption
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_nano import NANO_NAMES
@@ -43,6 +44,8 @@ def flip_pin(game, module, mask):
         game.pin_tick_at = game.time
     else:
         game.pin_enabled = not game.pin_enabled
+    if module.label == "D flip-flop":
+        game.pin_steps.append(Step("Change" if mask else "Tick", game.pin_setting, game.pin_stored))
     game.pin_started = game.now
 
 

@@ -14,6 +14,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 os.environ.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PYGAME_HIDE_SUPPORT_PROMPT="1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -2595,10 +2596,15 @@ class Run:
                 # Clock a copy of D0 while both real lights still show 01.
                 self.click((844, 36), 2.3)
                 assert g.mode == "sheet" and (g.pin_setting, g.pin_stored) == (0, 1)
-                self.click((501, 465), 1.75)
-                assert g.pin_stored == 0 and g.live.actual == "0110"
-                self.click((368, 465), 1.2)
-                assert g.pin_stored == 1
+                self.click((501, 465), 2.25)
+                self.click((633, 465), 2)
+                assert list(g.pin_steps) == [("Start", 0, 1), ("Tick", 0, 0), ("Change", 1, 0)]
+                # Keep the dummy display's hover and the recorded pointer on the same column.
+                with patch.object(pg.mouse, "get_pos", return_value=(560, 575)):
+                    self.hover((560, 575), 2.25)
+                assert (g.pin_setting, g.pin_stored) == (1, 0) and g.live.actual == "0110"
+                self.click((368, 465), 1.7)
+                assert list(g.pin_steps) == [("Start", 0, 1)]
                 PracticeTour(self, FPS).clock_lab()
                 self.video.mark(f"{stop_name(i)} • Return to {g.level.title}")
                 self.click((1100, 63), .65)
