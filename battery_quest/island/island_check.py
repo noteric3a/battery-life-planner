@@ -13,9 +13,9 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, 
 from battery_quest.island.island_board import draw_board
 from battery_quest.island.island_gauges import instrument, measurement
 from battery_quest.island.island_parts import draw_live_part, icon_state, mounted_fixture, ordered_lamps
-from battery_quest.island.island_pulse import PURPLE, YELLOW, spark
 from battery_quest.island.island_trim import PREVIEW
 from battery_quest.island.island_trials import input_action
+from battery_quest.island.trace_key import draw_legend, draw_replay_key
 
 CHECKLIST = pg.Rect(18, 75, 905, 73)
 
@@ -319,17 +319,6 @@ def trace_lamp_strip(g, lamp, rect):
     return status
 
 
-def trace_explanation(g):
-    """Describe the illustration in the same terms beside either board layout."""
-    if g.c.reduced_motion:
-        return "Active paths are highlighted while reduced motion is on."
-    if g.flow.output:
-        return "The colors show signal paths. The input pins sense voltage and draw no current in this model."
-    if any(m.ohms for m in g.level.modules):
-        return "Orange shows energy turning into heat. The same current enters and leaves the resistor."
-    return "The trace slows things down so you can follow each connection."
-
-
 def draw_flow(g):
     """Show the current trace's progress and a way back to circuit editing."""
     c = g.c
@@ -346,15 +335,8 @@ def draw_flow(g):
     draw_board(g, ())
 
     c.box((18, 624, 905, 139), SEA, EDGE)
-    c.screen.blit(spark(YELLOW), (30, 642))
-    c.text("Current or logic 1" if g.bits else "Input divider" if amp else "Current", 80, 649, 18, SUN)
-    if g.bits:
-        c.text("Cyan 0 · Low at 0 V", 302, 649, 18, FOAM)
-        c.text("     ".join(f"{pin} = {value}" for pin, value in g.bits.items()), 525, 649, 18)
-    if amp:
-        c.screen.blit(spark(PURPLE), (294, 642))
-        c.text("Op-amp output and feedback", 344, 649, 18, PURPLE)
-    c.text(trace_explanation(g), 40, 705, 17, MUTED)
+    draw_legend(g, 639)
+    draw_replay_key(g, pg.Rect(34, 700, 871, 36))
 
     c.box((940, 16, 322, 621), SEA, EDGE)
     g.portrait(1101, 195)

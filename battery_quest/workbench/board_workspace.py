@@ -16,7 +16,8 @@ from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
-from battery_quest.island.island_check import flow_action, task_list, trace_explanation, trace_lamp_strip
+from battery_quest.island.island_check import flow_action, task_list, trace_lamp_strip
+from battery_quest.island.trace_key import draw_replay_key
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY, contact_label
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.island.island_gauges import measurement
@@ -1756,31 +1757,32 @@ class BoardWorkspace:
         self.frame = c.screen.copy()
         c.screen.fill(DEEP)
         fraction = min(1, g.flow_phase / g.flow.stages)
-        center(c, "Circuit check", (155, 31), 20, SUN, True)
+        lamps = [] if sandbox else [m for m in ordered_lamps(g.level) if m.pins[0] in g.pins]
+        y = 18 if lamps else 32
+        center(c, "Circuit check", (155, y), 20, SUN, True)
         label = "Logic board" if sandbox else g.level.title
-        c.text(f"{label}     •     B{g.page + 1}/{g.pages}", 314, 22, 17, WHITE, width=435)
-        c.box((760, 27, 398, 11), SEA)
-        c.box((760, 27, round(398 * fraction), 11), MINT)
-        center(c, f"{int(100 * fraction)}%", (1215, 32), 18, MINT)
+        c.text(f"{label}     •     B{g.page + 1}/{g.pages}", 314, y - 10, 17, WHITE, width=435)
+        c.box((760, y - 6, 398, 11), SEA)
+        c.box((760, y - 6, round(398 * fraction), 11), MINT)
+        center(c, f"{int(100 * fraction)}%", (1215, y), 18, MINT)
         self.paint_board(c.screen, LARGE)
         if sandbox:
             self.fragment(c, (18, 631, 905, 78), (18, 694))
             back = pg.Rect(18, 16, 98, 40)
         else:
-            self.campaign_trace_footer(c, g, fraction)
+            self.campaign_trace_footer(c, g, fraction, lamps)
             back = pg.Rect(940, 712, 322, 51)
         self.button(c, QUICK, "Back to probes" if g.tips is not None else "Back to wiring", source=back)
         self.button(c, PRIMARY, f"{flow_action(c)}   [Space]", source=RUN if sandbox else CHECK, accent=True)
         self.frame = None
 
-    def campaign_trace_footer(self, c, g, fraction):
-        lamps = [part for part in ordered_lamps(g.level) if part.pins[0] in g.pins]
+    def campaign_trace_footer(self, c, g, fraction, lamps):
         if not lamps:
             self.fragment(c, (18, 635, 905, 48), (18, 688))
             self.fragment(c, (18, 699, 905, 39), (18, 736))
             return
 
-        c.text(trace_explanation(g), 24, 44, 17, FOAM, width=1180)
+        draw_replay_key(g, pg.Rect(22, 34, 1236, 28))
         outcomes = []
         for i, lamp in enumerate(lamps):
             rect = pg.Rect(18 + i * 458, 688, 447, 48)

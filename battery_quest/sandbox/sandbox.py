@@ -16,6 +16,7 @@ from battery_quest.island.island_editor import INPUT_KEYS, BoardEditor, InputNot
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_parts import icon, pixel_part
 from battery_quest.island.island_scenery import PIER, seascape
+from battery_quest.island.trace_key import draw_legend, draw_replay_key
 from battery_quest.sandbox import sandbox_save
 from battery_quest.sandbox.sandbox_builds import PER_PAGE, draw_builds, preview, recent_key
 from battery_quest.sandbox.sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
@@ -1129,19 +1130,11 @@ class Sandbox(BoardEditor):
             self.draw_toolbar(hover_target, focus=probe_issue.move if probe_issue else None, placement=placement)
         else:
             c.box((18, 625, 905, 90), SEA, EDGE)
-            center(
-                c,
-                "Gold shows current or logic 1. Cyan means 0. Orange shows resistor heat.",
-                (470, 656),
-                17,
-                SUN,
-            )
+            draw_replay_key(self, pg.Rect(34, 633, 871, 33))
             if c.reduced_motion and self.flow_summary:
                 board_text.show(c, (40, 670, 861, 38), self.flow_summary, MINT, 24, rows=2, centered=True)
             else:
-                cue = ("Press Esc to return to editing." if c.reduced_motion else
-                       "Press Esc to stop the replay and edit the board.")
-                center(c, cue, (470, 685), 16, FOAM)
+                draw_legend(self, 670, sandbox=True)
         c.box((18, 723, 905, 51), SEA, EDGE)
         lamps = [m.pins[0] for m in self.level.modules if m.led]
         lit = sum(self.is_lit(p) for p in lamps)

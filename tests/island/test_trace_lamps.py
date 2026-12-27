@@ -6,6 +6,7 @@ from battery_quest.common import board_text
 from battery_quest.island import board_pages
 from battery_quest.island import island_check as check
 from battery_quest.island.island_binary import CARGO_COUNT
+from battery_quest.island.trace_key import replay_key
 from battery_quest.workbench import board_workspace as workspace
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg
 from tests.island.test_island import BUILDS, build
@@ -61,6 +62,7 @@ class TraceLamps(BoardWindowFixture):
                 self.g.check()
                 self.assertEqual(self.g.mode, "flow")
                 self.assertEqual(self.read(0), ["OFF", status])
+                self.assertEqual(replay_key(self.g).title, status)
                 self.assertEqual(self.read(self.g.flow.stages), ["OFF", status])
                 self.g.stop_check()
                 self.frame()
