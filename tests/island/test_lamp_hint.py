@@ -7,7 +7,7 @@ import pygame as pg
 
 from battery_quest.common.console import WHITE, font
 from battery_quest.island import island_board as board, island_polarity as polarity, lamp_hint
-from battery_quest.island.island_editor import MOVE_MARKED
+from battery_quest.island.island_editor import CLEAR_WIRES, MOVE_MARKED
 from battery_quest.island.island_hint import HELP_BUTTON, REVIEW, STRIP_ZOOM
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_parts import pixel_part
@@ -124,6 +124,7 @@ class LampHintPlay(unittest.TestCase):
     def paid_pier_hint(self, number, *, joined):
         g = self.game
         before = g.snapshot(), g.past.copy(), g.marked_wire
+        rating = max(1, g.rating - (number - g.hints))
         self.player.click(HELP_BUTTON.center)
         self.frame(.8)
         visit = g.hint_visit
@@ -131,7 +132,13 @@ class LampHintPlay(unittest.TestCase):
         self.assertEqual((visit.title, len(visit.lines)), (f"Hint {number}", 2))
         self.assertEqual(visit.illustration.joined, joined)
         self.assertEqual(tuple(visit.lines), tuple(g.hint_pages))
-        self.assertNotRegex(" ".join(visit.lines), r"\bR[12]\b|Wire top|Connect K to")
+        self.assertNotRegex(" ".join(visit.lines), r"\b[RS][12]\b|Wire top|Connect K to")
+        if g.number == 2:
+            self.assertEqual(visit.board_bounds, board.BOARD)
+            sidebar = g.c.screen.subsurface(pg.Rect(947, 506, 310, 115))
+            plain = sidebar.copy()
+            plain.fill(sidebar.get_at((0, 0)))
+            self.assertEqual(pg.image.tobytes(sidebar, "RGB"), pg.image.tobytes(plain, "RGB"))
         for page, line in enumerate(visit.lines):
             self.frame(20)
             self.assertIs(g.hint_visit, visit)
@@ -140,7 +147,7 @@ class LampHintPlay(unittest.TestCase):
             self.frame(.8)
         self.assertIsNone(g.hint_visit)
         self.assertEqual((g.snapshot(), g.past, g.marked_wire), before)
-        self.assertEqual((g.hints, g.rating), (number, 3 - number))
+        self.assertEqual((g.hints, g.rating), (number, rating))
         return visit.lines
 
     def test_pier_hints_follow_both_orders_and_review_the_current_loop_after_edits(self):
@@ -311,6 +318,85 @@ class LampHintPlay(unittest.TestCase):
                         plate = pg.Rect(0, 0, 102, 64)
                         plate.center = art.get_rect().centerx + side * polarity.PRACTICE_SPACING, 36
                         self.assertFalse(plate.colliderect(body), (lamp.fixture, frame, side))
+
+    def test_safe_passage_paid_hints_match_the_checked_loop_and_notice_a_new_short(self):
+        g = self.game
+        cases = (
+            ("+ A, K R2, R1 -", 100, 220, "+ R1", False),
+            ("+ A, K S2, S1 -", 220, 100, "+ S1", True),
+        )
+        for plan, present, missing, short, spare in cases:
+            with self.subTest(present=present):
+                self.start_level(2, plan, spare=spare, steady=spare)
+                self.assertTrue(g.is_lit("A"))
+                self.check()
+                repair = g.pier_fix
+                self.assertEqual(repair.insert.ohms, missing)
+                for number in (1, 2):
+                    pages = self.paid_pier_hint(number, joined=None)
+                    self.assertIn(f"{present} Ω", pages[0])
+                    self.assertIn("320 Ω", pages[0])
+                    self.assertIn(f"{missing} Ω", pages[1])
+                    self.assertEqual(g.pier_fix, repair)
+
+                # Try the old + to R1 instruction and its mirror with the other resistor.
+                self.connect(play.build(g.pins, short, alternate=spare)[0])
+                self.assertTrue(g.circuit.short)
+                self.assertIn("power rails", g.hint_pages[0])
+                self.assertIn("Check circuit", g.hint_pages[1])
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.frame()
+                self.assertEqual(g.hint_pages, pages)
+
+    def test_safe_passage_paid_gap_survives_reopening_clear_and_undo(self):
+        self.start_level(2, "R1 A, K -, R2 S1", spare=True)
+        for number in (1, 2):
+            pages = self.paid_pier_hint(number, joined=3)
+            self.assertIn("1 gap left", pages[1])
+        self.player.click(REVIEW[1].center)
+        self.frame()
+        before = self.game.snapshot()
+        g = self.player.reopen_island()
+        self.app, self.game = self.player.app, g
+        g.begin(2)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual((g.snapshot(), g.hints, g.shown_hint, g.hint_page), (before, 2, 2, 1))
+        self.assertEqual(g.speech(), pages[1])
+
+        self.player.click(CLEAR_WIRES.center)
+        self.assertIn("4 gaps left", g.speech())
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.frame()
+        self.assertEqual((g.snapshot(), g.speech()), (before, pages[1]))
+        self.connect(play.build(g.pins, "+ R1")[0])
+        self.assertEqual(g.circuit.bare_leds, {"A"})
+        self.assertIn("Check circuit", g.speech())
+        self.assertNotIn("gap", g.speech())
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.frame()
+        self.assertEqual((g.snapshot(), g.speech()), (before, pages[1]))
+        self.connect(play.build(g.pins, "+ S2", alternate=True)[0])
+        self.assertTrue(g.ready and g.is_lit("A"))
+        self.assertIn("loop is closed", g.hint_pages[0])
+        self.assertIn("Check circuit", g.speech())
+        self.player.check_circuit()
+        self.assertEqual((g.mode, g.hints, g.rating), ("win", 2, 1))
+
+    def test_safe_passage_paid_hint_sees_a_reversed_lamp_before_counting_links(self):
+        self.start_level(2, "+ R1, R2 S1, S2 K, A -")
+        self.assertIsNotNone(self.game.circuit.reversed_led)
+        lines = self.paid_pier_hint(1, joined=None)
+        self.assertIn("backwards", lines[0])
+        self.assertIn("Check circuit", lines[1])
+
+    def test_safe_passage_paid_hint_explains_the_lit_parallel_path(self):
+        self.start_level(2, "+ A, K S2, S1 -, R2 S2, R1 S1")
+        self.assertTrue(self.game.is_lit("A"))
+        self.assertFalse(self.game.ready)
+        lines = self.paid_pier_hint(1, joined=None)
+        self.assertIn("The lamp lights", lines[0])
+        self.assertIn("share one path", lines[0])
+        self.assertNotIn("gap", lines[1])
 
     def test_safe_passage_explains_the_actual_missing_resistor_before_a_free_repair(self):
         g = self.game

@@ -277,8 +277,8 @@ LESSONS = (
         "Give the red LED 320 Ω of series resistance using both resistors.",
         "Two resistors aboard the same loop! I get the same current through both, and their resistance adds up "
         "to my 320 Ω.",
-        "I need the full 320 Ω along my route. Lay the 100 Ω and 220 Ω parts end to end.",
-        "Wire + to R1 and R2 to S1. Connect S2 to A and K to −.",
+        "Both resistors belong in the lamp’s loop. Their values add up to 320 Ω.",
+        "Look for the two sets of stripes. Trace one path through both resistors and the lamp.",
         (resistance("R1 R2", 100), resistance("S1 S2", 220), diode),
         series,
         (r, s),

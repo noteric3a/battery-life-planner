@@ -58,20 +58,7 @@ class SeriesRepairGuide:
 
     def compare(self, c):
         """Match the color bands and show how the two values add up."""
-        center(c, "Compare the resistors", (640, 142), 31, SUN, True)
-        for x, part, label, value in (
-            (305, self.resistor, "In the loop", self.resistor.ohms),
-            (640, self.missing, "To add", self.missing.ohms),
-            (975, None, "Goal", self.goal),
-        ):
-            c.box((x - 121, 205, 242, 269), DEEP, GOLD if part == self.missing else EDGE)
-            center(c, label, (x, 253), 29, GOLD if part == self.missing else WHITE)
-            if part:
-                image = pg.transform.scale_by(miniature(part, True, False), 3)
-                c.screen.blit(image, image.get_rect(center=(x, 331)))
-            center(c, f"{value:g} Ω", (x, 419 if part else 342), 36, MINT if part is None else WHITE, True)
-        center(c, "+", (472, 332), 42, SUN, True)
-        center(c, "=", (807, 332), 42, SUN, True)
+        compare_resistors(c, self.resistor, self.missing, "To add")
 
     def path(self, c, y, *, closed):
         """Illustrate an open end and a completed path without board coordinates."""
@@ -98,3 +85,21 @@ class SeriesRepairGuide:
                 center(c, f"{part.ohms:g} Ω", (x, y + 45), 25, GOLD if part == self.missing else WHITE)
         supply(c, left, y, True)
         supply(c, right, y, False)
+
+
+def compare_resistors(c, resistor, other, other_label):
+    """Show the resistor in the circuit and the part that completes the target value."""
+    center(c, "Compare the resistors", (640, 142), 31, SUN, True)
+    for x, part, label, value in (
+        (305, resistor, "In the loop", resistor.ohms),
+        (640, other, other_label, other.ohms),
+        (975, None, "Goal", resistor.ohms + other.ohms),
+    ):
+        c.box((x - 121, 205, 242, 269), DEEP, GOLD if part == other else EDGE)
+        center(c, label, (x, 253), 29, GOLD if part == other else WHITE)
+        if part:
+            image = pg.transform.scale_by(miniature(part, True, False), 3)
+            c.screen.blit(image, image.get_rect(center=(x, 331)))
+        center(c, f"{value:g} Ω", (x, 419 if part else 342), 36, MINT if part is None else WHITE, True)
+    center(c, "+", (472, 332), 42, SUN, True)
+    center(c, "=", (807, 332), 42, SUN, True)

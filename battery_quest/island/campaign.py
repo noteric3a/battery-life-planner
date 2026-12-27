@@ -1403,8 +1403,8 @@ class Campaign(BoardEditor):
         return self.paid_hint_pages(self.shown_hint) if self.shown_hint else ()
 
     def paid_hint_pages(self, number):
-        if self.number == 1:
-            return pier_hint(self.circuit, number).lines
+        if self.number in (1, 2):
+            return pier_hint(self, number).lines
         return self.level.hints[number - 1].splitlines()
 
     def power_note(self, pin, rail):
@@ -1493,12 +1493,15 @@ class Campaign(BoardEditor):
         if not self.missed_tick:
             self.shown_hint = self.hints
             self.hint_page = 0
-        if self.number == 1:
-            hint = pier_hint(self.circuit, self.hints)
+        if self.number in (1, 2):
+            hint = pier_hint(self, self.hints)
             self.show_hint(f"Hint {self.hints}", hint.lines, paid=True)
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
+            if self.number == 2:
+                # The Guide sidebar can name the exact missing connection.
+                visit.board_source = board.BOARD
             return
         clue = self.power_clue if self.hints == 1 else None
         lines = (clue.question, clue.follow_up) if clue else self.level.hints[self.hints - 1].splitlines()

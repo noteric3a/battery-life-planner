@@ -393,7 +393,7 @@ class HintVisit:
         if self.focus:
             return self.pointing_area.bounds
         if self.board_source:
-            return self.board_source.move(0, 6 - self.board_source.top)
+            return self.board_source.move(0, 6 - self.board_source.top) if self.wide else self.board_source
 
     def draw(self):
         """Walk in from the left, speak at the board edge, then turn and retrace the path."""
