@@ -35,6 +35,48 @@ class PowerHintPlay(BoardWindowFixture):
         return (g.snapshot(), g.bits.copy(), g.stage, g.hints, g.indication, g.view.crop.copy(),
                 g.past.copy(), g.future.copy(), g.drafts.path.read_bytes())
 
+    def test_zoom_tells_enable_from_power_and_return(self):
+        for number, pin, role in ((7, "N-", "EN"), (7, "N+", "+"), (8, "P-", "-")):
+            with self.subTest(pin=pin):
+                self.setup_fault(number, pin)
+                visit = self.check_and_open()
+                before = self.state()
+                self.key(pg.K_RETURN)
+                self.key(pg.K_1)
+                self.key(pg.K_RETURN)
+                self.assertTrue(visit.can_zoom)
+                self.key(pg.K_z)
+                self.assertTrue(visit.zoomed)
+                pins = visit.gate_map
+                self.assertEqual((pins.pin, pins.roles[pin], pins.readings[pin]), (pin, role, None))
+                self.assertIsNone(pins.readings[visit.illustration.gate.pins[-1]])
+                self.key(pg.K_z)
+                self.assertFalse(visit.zoomed)
+                self.key(pg.K_RETURN, delay=.8)
+                self.assertIsNone(self.g.hint_visit)
+                self.assertEqual(self.state(), before)
+
+    def test_zoom_reads_wrong_rail_and_external_output_even_while_gate_cannot_drive(self):
+        for number, missing, lead, other, bit in (
+            (8, ("P+", "P-"), "+ P-", "P-", 1),
+            (7, ("N+",), "+ N", "N", 1),
+            (7, ("N+",), "A N", "N", 0),
+        ):
+            with self.subTest(lead=lead):
+                self.setup_fault(number, *missing, alternate=True)
+                g = self.g
+                extra = build(g.pins, lead, power_buttons=False, power_gates=False)
+                g.wires.update(dict.fromkeys(extra, "Auto"))
+                g.update()
+                self.frame()
+                self.assertEqual(g.live.levels[other], bit)
+                visit = self.check_and_open()
+                self.assertEqual(visit.gate_map.pin, missing[0])
+                self.assertEqual(visit.gate_map.readings[other], bit)
+                self.assertIsNone(visit.illustration.output)
+                self.assertEqual(visit.gate_map.external, other == "N")
+                self.key(pg.K_ESCAPE, delay=.8)
+
     def test_each_operation_matches_the_board_with_both_paths_closed(self):
         seen = set()
         for n in (7, 8, 9, 10, 29, 30):
@@ -54,6 +96,8 @@ class PowerHintPlay(BoardWindowFixture):
                 visit = self.check_and_open()
                 practice = visit.illustration
                 self.assertEqual((practice.gate, visit.target), (gate, g.pins[omitted]))
+                self.assertEqual(visit.gate_map.pin, omitted)
+                self.assertIsNone(visit.gate_map.readings[omitted])
                 self.assertNotIn("top ", g.message + g.indication[2])
                 self.assertIsNone(practice.output)
                 self.key(pg.K_RETURN)
