@@ -9,7 +9,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island.island_board import point
 from battery_quest.island.island_branches import (
     BACK, EXPLORE, RESTORE, THREE, TOGGLE, branch_picture, buoy_split, first_path, insertion_wire,
-    last_series_gap, pier_gap, pier_links, pier_wire_conflict, series_reading,
+    last_series_gap, pier_gap, pier_links, pier_wire_conflict, safe_passage_preview, series_reading,
 )
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_editor import MOVE_MARKED
@@ -148,6 +148,50 @@ class LampPaths(unittest.TestCase):
                 fixed = [w for w in c.wires if w != wire]
                 fixed.extend((normalized_wire(left, a), normalized_wire(right, b)))
                 self.assertFalse(Circuit(c.lesson, c.pins, fixed).error)
+
+    def test_safe_passage_previews_the_resistor_that_would_light_the_lamp(self):
+        for name, ohms in (("R", 100), ("S", 220)):
+            for a, b in permutations((name + "1", name + "2")):
+                for plan in (f"+ {a}, {b} A, K -", f"+ A, K {a}, {b} -"):
+                    for alternate in (False, True):
+                        lit = self.circuit(2, plan, alternate)
+                        self.assertEqual(lit.lit, {"A"})
+                        for wire in lit.wires:
+                            with self.subTest(plan=plan, wire=wire):
+                                remaining = tuple(w for w in lit.wires if w != wire)
+                                c = Circuit(lit.lesson, lit.pins, remaining)
+                                self.assertEqual(safe_passage_preview(c, *wire), ohms)
+                                self.assertEqual(safe_passage_preview(c, *wire[::-1]), ohms)
+                                self.assertEqual(c.wires, remaining)
+                                self.assertFalse(c.lit)
+
+    def test_safe_passage_follows_a_detour_on_another_board(self):
+        c = self.circuit(2, "+ A, S1 -")
+        loose = hole(1, 14, 5)
+        neighbor = hole(1, 14, 9)
+        via = Circuit(c.lesson, c.pins, [*c.wires, normalized_wire(c.pins["K"], loose)])
+        self.assertIsNone(safe_passage_preview(c, neighbor, c.pins["S2"]))
+        self.assertEqual(safe_passage_preview(via, neighbor, c.pins["S2"]), 220)
+        self.assertIsNone(safe_passage_preview(via, neighbor, c.pins["K"]))
+        self.assertIsNone(safe_passage_preview(via, loose, c.pins["K"]))
+
+    def test_safe_passage_skips_open_unsafe_and_two_resistor_paths(self):
+        for plan, lead in (
+            ("+ R1", "R2 A"), ("+ A", "K -"), ("+ R1, R2 A", "+ -"),
+            ("+ R1, R2 K", "A -"), ("+ A, K R1, R2 -", "S1 +"),
+            ("+ R1, R2 S1, S2 A", "K -"), ("+ R1 S1, R2 S2 A", "K -"),
+            ("+ R1, R2 A, S1 S2", "K -"),  # A bypassed resistor needs its own warning.
+        ):
+            with self.subTest(plan=plan, lead=lead):
+                c = self.circuit(2, plan)
+                self.assertIsNone(safe_passage_preview(c, *build(c.pins, lead)[0]))
+
+    def test_safe_passage_requires_all_three_parts_in_the_right_lesson(self):
+        for number, slots in ((2, (0, None, 2)), (3, (0, 1, 2))):
+            lesson = ALL_LEVELS[number]
+            pins = pin_holes(lesson, slots)
+            c = Circuit(lesson, pins, build(pins, "+ R1, R2 A"))
+            self.assertIsNone(safe_passage_preview(c, pins["K"], pins["-"]))
 
     def test_only_an_independent_protected_buoy_counts_as_a_first_path(self):
         for plan in ("+ A1, K1 R1, R2 -", "+ R2, R1 A2, K2 -"):
