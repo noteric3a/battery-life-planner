@@ -2654,6 +2654,22 @@ class Run:
                 self.key(pg.K_SPACE)
                 self.wait(3)
                 assert not g.pin_setting and not g.is_lit("L")
+                self.video.mark("Night watch • Flip the resistor or halve the voltage?")
+                self.key(pg.K_DOWN)
+                self.wait(3.2)
+                assert g.sheet_module.ohms == 330 and g.pin_enabled and not g.pin_setting
+                self.window_click(island_polarity.FLIP.center, 3.2, .7)
+                assert not g.pin_enabled and not g.pin_setting
+                self.window_click(island_polarity.VOLTAGE.center, 5.1, .7)
+                assert not g.pin_enabled and g.pin_setting == 2
+                self.window_click(island_polarity.SWITCH.center, 2.8, .7)
+                assert g.pin_setting == 3
+                self.key(pg.K_1)
+                self.wait(2)
+                assert g.pin_setting == 1
+                self.key(pg.K_SPACE)
+                self.wait(2.8)
+                assert not g.pin_setting and not g.is_lit("L")
                 assert before == (g.snapshot(), g.bits, g.past, g.drafts.path.read_bytes())
                 self.key(pg.K_ESCAPE)
                 self.wait(.6)

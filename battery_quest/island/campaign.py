@@ -2275,9 +2275,8 @@ class Campaign(BoardEditor):
                         return
                     key = str(INPUT_KEYS[event.key] + 1) if event.key in INPUT_KEYS else pg.key.name(event.key).upper()
                     if control := sheet_keys(module).get(key):
-                        if module.led:
-                            button = island_polarity.SWITCH if control[1] else island_polarity.MOVE_RESISTOR
-                            self.c.press(button.center)
+                        if module.led or module.ohms:
+                            self.c.press(island_polarity.practice_button(module, control[1]).center)
                         else:
                             count = 1 + len(self.level.modules)
                             y = 211 + count * min(32, 288 // count)

@@ -41,8 +41,8 @@ from battery_quest.island.island_pinout import (
     draw_pinout,
     trainer_pins,
 )
-from battery_quest.island.island_polarity import led_practice
-from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, pulse, resistor_body
+from battery_quest.island.island_polarity import led_practice, resistor_practice
+from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, pulse
 from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, display_number
 from battery_quest.island.island_scenery import dock_view, lesson_frame, pennant
 from battery_quest.island.island_sheet import draw_board_view, flip_pin, has_board_view, practice_setup, sheet_keys
@@ -1518,7 +1518,6 @@ def pin_diagram(game, top):
         memory_sheet.draw(game, top)
         return
     pins = trainer_pins(module)
-    passive = bool(module.ohms)
     buttons = module.is_button
     inputs = [p.board for p in pins if p.kind == ("Output" if buttons else "Input")]
     bits = tuple((game.pin_setting >> i) & 1 for i in reversed(range(len(inputs))))
@@ -1530,14 +1529,13 @@ def pin_diagram(game, top):
         values[module.pins[-1]] = (
             programmed_output(program, bits[0]) if program else int(FUNCTIONS[module.op](bits))
         )
-    live = not passive or game.pin_setting == 0
     phase = ((game.now - game.pin_started) / 2.4) % 1
 
     def change():
         """Update a practice input only while its component sheet is still selected."""
         if game.sheet_module is not module:
             return
-        game.pin_setting = (game.pin_setting + 1) % (2 if passive else 2 ** len(inputs))
+        game.pin_setting = (game.pin_setting + 1) % (2 ** len(inputs))
         game.pin_started = game.now
 
     toggle_feed = partial(flip_pin, game, module, 0)
@@ -1550,9 +1548,7 @@ def pin_diagram(game, top):
         else:
             center(c, "Inputs copied", (369, top - 33), 15, PRINT)
     label = "Next input"
-    if passive:
-        label = "Open path" if live else "Close path"
-    elif buttons and len(inputs) == 1:
+    if buttons and len(inputs) == 1:
         label = "Toggle button"
     if buttons:
         if not game.pin_enabled:
@@ -1580,11 +1576,9 @@ def pin_diagram(game, top):
     body = pg.Rect(202, top, 158, 116)
     leads = draw_pinout(c, body, pins, levels=values)
     center(c, module.label, (body.centerx, top + 24), 15, PRINT, True)
-    state = bits if buttons else (live if passive else values[module.pins[-1]],)
+    state = bits if buttons else (values[module.pins[-1]],)
     draw_live_part(c, module, (281, top + 58), state, powered=not buttons or game.pin_enabled)
-    if passive:
-        center(c, "Current flows" if live else "Open circuit", (281, top + 94), 15, PRINT)
-    elif buttons:
+    if buttons:
         if len(bits) > 2:
             held = " ".join(pin for pin, bit in zip(module.pins, bits, strict=True) if bit)
             states = f"Held    {held}" if held else "All released"
@@ -1608,20 +1602,6 @@ def pin_diagram(game, top):
         elif values.get(pin.board):
             stage = phase if buttons else phase * 2 - int(pin.kind == "Output")
             pulse(c.screen, lead, stage, steady=c.reduced_motion, radius=5)
-    if passive and live:
-        # Draw after both leads so the moving dot stays visible on its way out.
-        left, right = (leads[p] for p in module.pins)
-        path = list(right) if c.reduced_motion else [left[0], right[-1]]
-        if module.ohms and not c.reduced_motion:
-            path[1:1] = resistor_body(body.centerx, body.centery)
-        pulse(
-            c.screen,
-            path,
-            phase,
-            steady=c.reduced_motion,
-            radius=6,
-            resistors=((1, 2),) if module.ohms else (),
-        )
     end = draw_pin_functions(c, (467, top), 244, pins)
     outputs = {p.board: values[p.board] for p in pins if p.kind == "Output"}
     if buttons and not game.pin_enabled:
@@ -1643,8 +1623,6 @@ def module_notes(module):
             "MASK": "D4 (E) copies D2 (I) while D3 (J) is low.",
             "COPY": "Connect 5V and GND to power the Nano. D4 (E) copies D2 (I).",
         }[module.op]
-    if module.ohms:
-        return "A resistor limits current. Either end can face the LED."
     return f"Wire {module.power} to red +. Press for 5 V or release for 0 V. Without power the output floats."
 
 
@@ -1655,18 +1633,18 @@ def practice_area(level):
     return pg.Rect(88, top + 1, 1104, 750 - top)
 
 
-def target_table(game, explore, *, led=False, mounted=False):
-    """Keep each real target index accessible, even with the wide LED practice below it."""
+def target_table(game, explore, *, wide=False, mounted=False):
+    """Keep each real target index accessible, even with a wide practice loop below it."""
     c, level = game.c, game.level
     inputs = level.inputs.split()
     settings = game.example.bits if game.sheet_return == "lesson" else game.bits
     current = "".join(str(settings[k]) for k in inputs)
     labels = [*inputs, *level.outputs]
-    rows = min(8, len(level.table)) if led else len(level.table)
+    rows = min(8, len(level.table)) if wide else len(level.table)
     banks = len(level.table) // rows
     width = (440 + 12) // banks - 12
     available = 328 if mounted else 409
-    step = min(41, (224 if led else available) // rows)
+    step = min(41, (224 if wide else available) // rows)
     w = width / len(labels)
     bottom = 211 + step * rows
     for bank in range(banks):
@@ -1674,7 +1652,7 @@ def target_table(game, explore, *, led=False, mounted=False):
         divider = left + round(w * len(inputs))
         c.box((left, 180, width, 31), PRINT)
         for j, text in enumerate(labels):
-            center(c, text, (left + round((j + .5) * w), 195), 18 if led and banks == 1 else 15, WHITE)
+            center(c, text, (left + round((j + .5) * w), 195), 18 if wide and banks == 1 else 15, WHITE)
         for i in range(rows):
             index = bank * rows + i
             y = 211 + step * i
@@ -1689,11 +1667,11 @@ def target_table(game, explore, *, led=False, mounted=False):
                 if target.collidepoint(game.pointer):
                     pg.draw.rect(c.screen, EDGE, target, 2)
             for j, bit in enumerate(bits + level.table[index]):
-                center(c, bit, (left + round((j + .5) * w), y + step // 2), 19 if led else 16,
+                center(c, bit, (left + round((j + .5) * w), y + step // 2), 19 if wide else 16,
                        PRINT if j < len(inputs) else RUBY)
         c.box((divider, 211, 2, bottom - 211), RULE)
         c.box((left, bottom, width, 1), RULE)
-    if led:
+    if wide:
         note = "Black = inputs   Red = goals   0 low   1 high"
         if explore:
             note = "Tap a row. Red = lamps and bits to save."
@@ -1766,9 +1744,10 @@ def draw_datasheet(game):
     top = end + 65
     mounted = has_board_view(game, game.sheet_module)
     long_table = mounted and len(level.table) > 4
-    if game.sheet_module.led:
-        bottom = target_table(game, explore, led=True)
-        led_practice(game, game.sheet_module, max(end, bottom) + 10)
+    if game.sheet_module.led or game.sheet_module.ohms:
+        bottom = target_table(game, explore, wide=True)
+        draw = led_practice if game.sheet_module.led else resistor_practice
+        draw(game, game.sheet_module, max(end, bottom) + 10)
         return
     if game.sheet_module.is_controller:
         c.text("2    Arduino Nano Classic", 98, end + 23, 15, RUBY, True)
