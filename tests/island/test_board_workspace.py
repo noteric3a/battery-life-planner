@@ -87,6 +87,23 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_missing_part_cue_leaves_wide_rail_pixels_clear(self):
+        g = self.g
+        for level in (1, 9):
+            g.begin(level)
+            self.frame()
+            g.c.reduced_motion = True
+            frame = self.ui.board_frame()
+            before = pg.image.tobytes(g.c.screen.subsurface(frame), "RGB")
+            self.key(pg.K_RETURN)
+            self.frame(10)
+            self.assertTrue(g.installing and g.alert and g.indication)
+            self.assertGreaterEqual(g.indication[0][0], board.BOARD.right)
+            self.assertEqual(frame, self.ui.board_frame())
+            self.assertEqual(pg.image.tobytes(g.c.screen.subsurface(frame), "RGB"), before)
+            self.click(ui.PARTS.center)
+            self.assertEqual(self.ui.drawer, "parts")
+
     def test_campaign_missing_link_keeps_wide_and_explain_until_the_repair(self):
         self.begin(1, wired=True)
         g = self.g
