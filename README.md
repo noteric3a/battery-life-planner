@@ -411,7 +411,9 @@ In **Practice [P]**, collect the readings under E. Gold marks the current readin
 
 **Program the exit sign.** In the lesson, press **P** to cycle through Copy, Invert and Always on. Press **1** to try each with A on or off. Your practice choices leave the board unchanged. On the board, **P** opens Program MCU. Compare the two sign pictures in each row, then click a row or use the arrow keys and Enter to load it. If Check circuit says A reaches I, compare the programs before moving any wires. Undo restores the previous program.
 
-**Check the Nano header.** Open **Mini datasheet** with the Nano on the board. Compare **Practice** with **Board B1** or the page where you put the Nano. D2 reads I, D3 reads J when the program uses it, and D4 sends E. Click the practice readings or press **1** and **2** to change I and J. **Copy to practice** restores the connected inputs. In **Exit sign**, compare the lamp on the board with the target. In **Radio relay**, see how the OR gate can light the lamp even when E is low.
+**Check the Nano header.** Open **Mini datasheet** with the Nano on the board. Compare **Practice** with **Board B1** or the page where you put the Nano. Press **1** or tap **I / D2** to change the practice input. When the Nano has a block switch, use **2** or **J / D3**. Watch the signal travel to the Nano and the result leave **E / D4**.
+
+**Next input** cycles through the combinations. **Copy board [B]** appears when the mounted Nano has power and known inputs that differ from practice. It copies those inputs into practice. Your wires and program stay the same. In **Exit sign**, compare the lamp on the board with the target. In **Radio relay**, see how the OR gate can light the lamp even when E is low.
 
 **Compare the two stages.** In **Curtain call**, try Start, Stop and Clear with **1**, **2** and **3**. A stop holds the curtain shut even with a clear stage. In **Radio relay**, C has a separate path to the radio. Set A and B to 1, watch D4 stay at 0, then press **3** to send a rescue call.
 
