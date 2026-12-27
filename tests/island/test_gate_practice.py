@@ -135,6 +135,9 @@ class GatePracticePlay(unittest.TestCase):
         self.key(pg.K_UP)
         self.assertTrue(g.sheet_module.is_button)
         self.key(pg.K_1)
+        self.assertEqual(g.pin_setting, 1)  # The button row has not appeared yet.
+        self.frame()
+        self.key(pg.K_1)
         self.key(pg.K_b)
         self.assertEqual(g.pin_setting, 3)
         self.key(pg.K_ESCAPE)

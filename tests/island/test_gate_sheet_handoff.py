@@ -10,6 +10,63 @@ class GateSheetHandoff(BoardWindowFixture):
         self.app.advance(delay)
         self.app.present(delay)
 
+    def test_memory_practice_waits_for_the_selected_row_to_paint(self):
+        self.begin(43, wired=True)
+        g = self.g
+        self.key(pg.K_1)
+        self.key(pg.K_2)
+        self.key(pg.K_t)
+        self.assertEqual((g.bits["Q1"], g.bits["Q0"]), (1, 1))
+        board = g.snapshot(), g.bits.copy(), g.past[:], g.future[:], g.hints
+        self.key(pg.K_F2)
+        for steady in (False, True):
+            with self.subTest(steady=steady):
+                if g.mode == "sheet":
+                    self.key(pg.K_ESCAPE)
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+                self.use(SHEET.center)
+                self.assertEqual(g.sheet_module.pins, ("D0", "Q0"))
+                read = self.player.meter_key
+
+                # Two deliberate navigation keys are fine. The new practice inputs are still hidden.
+                read(pg.K_UP)
+                read(pg.K_DOWN)
+                read(pg.K_DOWN)
+                self.assertEqual(g.sheet_module.pins, ("D1", "Q1"))
+                read(pg.K_KP1)
+                read(pg.K_t)
+                self.assertEqual((g.pin_setting, g.pin_stored, g.pin_tick_at), (1, 1, None))
+
+                self.frame(.032)
+                read(pg.K_KP1)
+                read(pg.K_t)
+                read(pg.K_1)
+                self.assertEqual((g.pin_setting, g.pin_stored), (1, 0))
+
+                # A genuine mouse row change has the same boundary. After paint, repeat clicks work.
+                self.frame()
+                y = island_guide.practice_area(g.level).top + 29
+                copy = (371, y)
+                self.assertTrue(any(rect.collidepoint(copy) for rect, _ in g.c.targets))
+                height = min(32, 288 // (len(g.level.modules) + 1))
+                first = next(i for i, part in enumerate(g.level.modules) if part.pins[0] == "D0")
+                row = (235, 180 + (first + 1) * height + height // 2)
+                self.press(row)
+                self.release(row)
+                self.press(copy)
+                self.release(copy)
+                self.assertEqual(g.sheet_module.pins, ("D0", "Q0"))
+                read(pg.K_1)
+                read(pg.K_t)
+                self.assertEqual((g.pin_setting, g.pin_stored, g.pin_tick_at), (1, 1, None))
+
+                self.frame(.032)
+                for x in (633, 503, 633):
+                    self.press((x, y))
+                    self.release((x, y))
+                self.assertEqual((g.pin_setting, g.pin_stored), (1, 0))
+                self.assertEqual((g.snapshot(), g.bits, g.past, g.future, g.hints), board)
+
     def test_practice_and_board_need_their_first_frame_before_shared_keys(self):
         self.begin(8, wired=True)
         self.key(pg.K_F2)

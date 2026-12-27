@@ -196,6 +196,7 @@ class Campaign(BoardEditor):
         self.travel = None
         self.guide_backdrop = []
         self.find_pending = None
+        self.sheet_module = self.drawn_sheet_module = None
         self.homecoming_map_pending = False
         self.path = Path(output_dir) / "signal-island.json"
         self.arrivals_path = self.path.with_name("signal-arrivals.json")
@@ -810,6 +811,9 @@ class Campaign(BoardEditor):
 
     def select_pin_demo(self, module):
         """Start practice with the mounted part's values when they can be reproduced."""
+        if self.sheet_module is not module:
+            self.drawn_sheet_module = None
+            self.c.targets.clear()  # A second click must not activate the old part's Copy button.
         self.sheet_module = module
         self.pin_setting, self.pin_enabled = practice_setup(self, module) or (0, True)
         # An open D lead stops the clock without clearing the stored Q.
@@ -2221,11 +2225,18 @@ class Campaign(BoardEditor):
                         self.c.press(tick_replay.OPEN.center)
                         self.replay_tick()
                         return
-                    if event.key == pg.K_n and self.sheet_module.is_controller:
+                    if event.key in (pg.K_DOWN, pg.K_UP):
+                        modules = self.level.modules
+                        index = modules.index(self.sheet_module) + (1 if event.key == pg.K_DOWN else -1)
+                        self.select_pin_demo(modules[index % len(modules)])
+                        return
+                    module = self.sheet_module
+                    if module is not self.drawn_sheet_module:
+                        return  # The other part's practice controls still own the painted row.
+                    if event.key == pg.K_n and module.is_controller:
                         self.c.press(nano_lab.OPEN.center)
                         self.explore_nano()
                         return
-                    module = self.sheet_module
                     if event.key == pg.K_c:
                         # The same key opens different labs. Wait for that part's button.
                         for rect, action in self.c.targets:
@@ -2238,14 +2249,8 @@ class Campaign(BoardEditor):
                     if event.key == pg.K_b and gate and practice_setup(self, module) is not None:
                         self.select_pin_demo(module)
                         return
-                    if event.key in (pg.K_DOWN, pg.K_UP):
-                        modules = self.level.modules
-                        index = modules.index(self.sheet_module) + (1 if event.key == pg.K_DOWN else -1)
-                        self.select_pin_demo(modules[index % len(modules)])
-                        self.c.targets.clear()
-                        return
                     key = str(INPUT_KEYS[event.key] + 1) if event.key in INPUT_KEYS else pg.key.name(event.key).upper()
-                    if control := sheet_keys(self.sheet_module).get(key):
+                    if control := sheet_keys(module).get(key):
                         height = min(32, 288 // (1 + len(self.level.modules)))
                         y = 211 + (1 + len(self.level.modules)) * height
                         if gate and control[1]:
@@ -2253,7 +2258,7 @@ class Campaign(BoardEditor):
                             self.c.press(rects[int(key) - 1].center)
                         else:
                             self.c.press((631 if control[1] else 503, y))
-                        flip_pin(self, self.sheet_module, control[1])
+                        flip_pin(self, module, control[1])
             elif self.mode == "lab":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     lab_key(self, event.key, INPUT_KEYS.get(event.key))
@@ -2430,6 +2435,7 @@ class Campaign(BoardEditor):
                 draw_lab(self)
             elif self.mode == "sheet":
                 draw_datasheet(self)
+                self.drawn_sheet_module = self.sheet_module
             elif self.mode == "memory_rows":
                 self.memory_rows.draw(self)
             elif self.mode == "clock_lab":
