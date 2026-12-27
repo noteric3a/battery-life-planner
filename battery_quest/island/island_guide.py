@@ -10,7 +10,7 @@ from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_pra
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
 from battery_quest.island import memory_sheet
 from battery_quest.island.clock_art import control as clock_control
-from battery_quest.island.fixtures import capture_frame, fixture_name
+from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_binary import (
@@ -1514,9 +1514,6 @@ def nano_reference(game, module, values, top, program):
 def pin_diagram(game, top):
     """Try one part in isolation without changing the lesson, board or target table."""
     c, module = game.c, game.sheet_module
-    if module.led:
-        led_practice(game, module, top)
-        return
     if module.label == "D flip-flop":
         memory_sheet.draw(game, top)
         return
@@ -1652,10 +1649,59 @@ def module_notes(module):
 
 
 def practice_area(level):
-    """The example sits below the fixed pin list and beside the target table."""
+    """Turn both the practice diagram and the readings beside it, below the pin list."""
     count = 1 + len(level.modules)
     top = 180 + count * min(32, 288 // count)
-    return pg.Rect(88, top + 1, 638, 750 - top)
+    return pg.Rect(88, top + 1, 1104, 750 - top)
+
+
+def target_table(game, explore, *, led=False, mounted=False):
+    """Keep each real target index accessible, even with the wide LED practice below it."""
+    c, level = game.c, game.level
+    inputs = level.inputs.split()
+    settings = game.example.bits if game.sheet_return == "lesson" else game.bits
+    current = "".join(str(settings[k]) for k in inputs)
+    labels = [*inputs, *level.outputs]
+    rows = min(8, len(level.table)) if led else len(level.table)
+    banks = len(level.table) // rows
+    width = (440 + 12) // banks - 12
+    available = 328 if mounted else 409
+    step = min(41, (224 if led else available) // rows)
+    w = width / len(labels)
+    bottom = 211 + step * rows
+    for bank in range(banks):
+        left = 742 + bank * (width + 12)
+        divider = left + round(w * len(inputs))
+        c.box((left, 180, width, 31), PRINT)
+        for j, text in enumerate(labels):
+            center(c, text, (left + round((j + .5) * w), 195), 18 if led and banks == 1 else 15, WHITE)
+        for i in range(rows):
+            index = bank * rows + i
+            y = 211 + step * i
+            bits = f"{index:0{len(inputs)}b}"
+            c.box((left, y, width, step), TINT if i % 2 == 0 else PAPER)
+            if bits == current:
+                c.box((left, y, width, step), "#ffebc0")
+                c.box((left, y, 5, step), RUBY)
+            if explore:
+                target = pg.Rect(left, y, width, step)
+                c.targets.append((target, partial(game.open_memory_row, index)))
+                if target.collidepoint(game.pointer):
+                    pg.draw.rect(c.screen, EDGE, target, 2)
+            for j, bit in enumerate(bits + level.table[index]):
+                center(c, bit, (left + round((j + .5) * w), y + step // 2), 19 if led else 16,
+                       PRINT if j < len(inputs) else RUBY)
+        c.box((divider, 211, 2, bottom - 211), RULE)
+        c.box((left, bottom, width, 1), RULE)
+    if led:
+        note = "Black = inputs   Red = goals   0 low   1 high"
+        if explore:
+            note = "Tap a row. Red = lamps and bits to save."
+        if game.number == 13:
+            note = "Read L1 then L0. 10 means two crates."
+        c.text(note, 742, bottom + 7, 18, PRINT)
+        bottom += 33
+    return bottom
 
 
 def draw_datasheet(game):
@@ -1682,7 +1728,7 @@ def draw_datasheet(game):
     elif game.sheet_module.is_controller:
         c.button(nano_lab.OPEN, "Nano pin map  [N]", game.explore_nano, MINT, INK)
     elif led_lab.available(game):
-        c.button(led_lab.OPEN, "Current lab  [C]", game.compare_current, MINT, INK)
+        clock_control(c, led_lab.OPEN, "Current lab", game.compare_current, "C", MINT, 23)
     else:
         c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
@@ -1721,9 +1767,10 @@ def draw_datasheet(game):
     mounted = has_board_view(game, game.sheet_module)
     long_table = mounted and len(level.table) > 4
     if game.sheet_module.led:
-        c.text("2    LED practice", 98, end + 23, 15, RUBY, True)
-        c.text(fixture_name(game.sheet_module), 276, end + 22, 16, PRINT, width=128)
-    elif game.sheet_module.is_controller:
+        bottom = target_table(game, explore, led=True)
+        led_practice(game, game.sheet_module, max(end, bottom) + 10)
+        return
+    if game.sheet_module.is_controller:
         c.text("2    Arduino Nano Classic", 98, end + 23, 15, RUBY, True)
     elif game.sheet_module.op:
         c.text("2    Practice gate", 98, end + 23, 15, RUBY, True)
@@ -1734,36 +1781,8 @@ def draw_datasheet(game):
         c.text("Practice only", 334, end + 23, 15, PRINT)
     pin_diagram(game, top)
 
-    inputs = level.inputs.split()
-    settings = game.example.bits if game.sheet_return == "lesson" else game.bits
-    current = "".join(str(settings[k]) for k in inputs)
-    labels = [*inputs, *level.outputs]
+    end_table = target_table(game, explore, mounted=mounted)
     live_nano = mounted and game.sheet_module.is_controller
-    step = min(41, (328 if mounted else 409) // len(level.table))
-    w = 440 / len(labels)
-    divider = 742 + round(w * len(inputs))
-    c.box((742, 180, 440, 31), PRINT)
-    for j, text in enumerate(labels):
-        center(c, text, (742 + round((j + 0.5) * w), 195), 15, WHITE)
-    for index, row in enumerate(level.table):
-        y = 211 + step * index
-        bits = f"{index:0{len(inputs)}b}"
-        c.box((742, y, 440, step), TINT if index % 2 == 0 else PAPER)
-        if bits == current:
-            c.box((742, y, 440, step), "#ffebc0")
-            c.box((742, y, 5, step), RUBY)
-        if explore:
-            target = pg.Rect(742, y, 440, step)
-            c.targets.append((target, partial(game.open_memory_row, index)))
-            if target.collidepoint(c.pointer):
-                pg.draw.rect(c.screen, EDGE, target, 2)
-        for j, bit in enumerate(bits + row):
-            center(
-                c, bit, (742 + round((j + 0.5) * w), y + step // 2), 16, PRINT if j < len(inputs) else RUBY
-            )
-    end_table = 211 + step * len(level.table)
-    c.box((divider, 211, 2, end_table - 211), RULE)
-    c.box((742, end_table, 440, 1), RULE)
     note = "Black shows button settings. Red shows the expected outputs. 0 is low and 1 is high."
     if explore:
         note = "Click a row to try it. Red shows the targets."

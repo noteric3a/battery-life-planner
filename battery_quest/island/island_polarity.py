@@ -4,8 +4,9 @@ from functools import partial
 
 import pygame as pg
 
-from battery_quest.common.console import GOLD, INK, MINT, WHITE
-from battery_quest.island.fixtures import capture_frame
+from battery_quest.common.console import GOLD, MINT, WHITE
+from battery_quest.island.clock_art import control
+from battery_quest.island.fixtures import capture_frame, fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_branches import series_reading
 from battery_quest.island.island_levels import resistor
@@ -16,6 +17,8 @@ from battery_quest.island.island_sheet import flip_pin
 
 PRACTICE_SPACING = 108
 PIN_RED, PIN_BLUE = "#b63548", "#1e66a0"
+MOVE_RESISTOR = pg.Rect(543, 672, 278, 64)
+SWITCH = pg.Rect(836, 672, 328, 64)
 
 
 def practice_pin(c, pos, name, positive, head):
@@ -66,62 +69,91 @@ def polarity_key(c, module, pos, lit, *, large=False, frame=0, practice=False, h
         center(c, name, (cx + 10, y), 18, WHITE)
 
 
+def supply(c, x, y, positive):
+    """Round supply contacts stay distinct from rectangular lamp legs."""
+    pg.draw.circle(c.screen, WHITE, (x, y), 28)
+    pg.draw.circle(c.screen, PIN_RED if positive else PIN_BLUE, (x, y), 25)
+    c.box((x - 14, y - 3, 28, 6), WHITE)
+    if positive:
+        c.box((x - 3, y - 14, 6, 28), WHITE)
+    center(c, "5 V" if positive else "0 V", (x, y + 43), 24, WHITE)
+
+
 def led_practice(game, module, top):
-    """Try both orders of the same protected series loop, independent of the build."""
+    """One isolated loop, with both controls in the same place on every sheet."""
     c = game.c
-    closed = not game.pin_setting
-    before = game.pin_enabled
+    closed, before = not game.pin_setting, game.pin_enabled
     move = partial(flip_pin, game, module, 0)
     toggle = partial(flip_pin, game, module, 1)
-    c.button((411, top - 51, 136, 33), "Move resistor", move, GOLD, INK)
-    c.button((558, top - 51, 151, 33), "Open switch" if closed else "Close switch", toggle, SEA)
-    c.box((98, top, 614, 158), DEEP, EDGE)
-    y = top + 61
-    rx = 279 if before else 601
-    ink = YELLOW if closed else LOW_TRACE
-    pg.draw.line(c.screen, ink, (128, y), (179, y), 3)
-    pg.draw.line(c.screen, ink, (217, y), (680, y), 3)
-    lift = c.menu.slide(c, ("practice switch", module), 0 if closed else 20)
-    # On closing, show contact immediately. The current must never cross a visible gap.
-    pg.draw.line(c.screen, WHITE, (179, y), (217, y if closed else y - 6 - round(lift)), 4)
-    for x in (179, 217):
-        pg.draw.circle(c.screen, WHITE, (x, y), 6)
-        pg.draw.circle(c.screen, DEEP, (x, y), 3)
-    for x, label in ((128, "5 V"), (680, "0 V")):
-        pg.draw.circle(c.screen, SEA, (x, y), 21)
-        center(c, label, (x, y), 16)
-    center(c, "Closed" if closed else "Open", (198, y + 39), 16, MINT if closed else SUN)
-    c.targets.append((pg.Rect(164, y - 30, 68, 80), toggle))
-    position = c.menu.slide(c, ("practice resistor", module), rx)
-    if abs(position - rx) > 1:
-        pad = round(abs(position - rx) / 42)
-        pg.draw.rect(c.screen, GOLD, (rx - 29 - pad, y - 12 - pad, 58 + 2 * pad, 24 + 2 * pad), 2, 4)
-    part = pixel_part(resistor)
-    c.screen.blit(part, part.get_rect(center=(rx, y)))
-    center(c, f"{resistor.ohms} Ω", (rx, y + 39), 16, FOAM)
-    c.targets.append((pg.Rect(rx - 37, y - 22, 74, 71), move))
-    for x, text in ((352, "In"), (528, "Out")):
-        center(c, text, (x, y - 37), 17)
-    center(c, "Anode", (352, y + 39), 16, FOAM)
-    center(c, "Cathode", (528, y + 39), 16, FOAM)
-    age = game.now - game.pin_started
-    if closed:
-        phase = (age / 2.4) % 1
-        if c.reduced_motion:
-            pulse(c.screen, [(222, y), (246, y)], 0, steady=True)
-            pulse(c.screen, [(632, y), (656, y)], 0, steady=True)
-        else:
-            path = [(150, y), *resistor_body(rx, y, 18), (657, y)]
-            pulse(c.screen, path, phase, radius=6, resistors=((1, 2),))
-    frame = capture_frame(age) if closed and not c.reduced_motion else 0
-    polarity_key(c, module, (440, y), closed, large=True, frame=frame)
     ma = series_reading(module, resistor.ohms)[1] if closed else 0
-    c.box((100, top + 120, 610, 36), SEA)
-    center(c, f"{ma:.1f} mA", (172, top + 138), 18, MINT if closed else WHITE)
+    panel = pg.Rect(98, top, 1084, 750 - top)
+    c.box(panel, DEEP)
+    c.box((98, top, 1084, 54), SEA)
+    c.text("2  " + fixture_name(module), 120, top + 16, 21, SUN, True)
+    center(c, "LED practice   •   Board unchanged", (600, top + 27), 21, WHITE)
+    center(c, "Lamp on" if closed else "Lamp off", (876, top + 27), 26, MINT if closed else FOAM)
+    c.box((965, top + 5, 196, 44), DEEP)
+    center(c, f"{ma:.1f} mA", (1063, top + 27), 31, MINT if closed else WHITE)
+
+    y = (top + 54 + 654) // 2
+    left, right, lamp = 145, 1135, 651
+    rx = 361 if before else 936
+    ink = YELLOW if closed else LOW_TRACE
+    pg.draw.line(c.screen, ink, (left, y), (201, y), 5)
+    pg.draw.line(c.screen, ink, (259, y), (right, y), 5)
+    lift = c.menu.slide(c, ("practice switch", module), 0 if closed else 23)
+    # The loop conducts only once the switch visibly touches both contacts.
+    tip = (259, y) if closed else (250, y - 16 - round(lift))
+    pg.draw.line(c.screen, WHITE, (201, y), tip, 6)
+    for x in (201, 259):
+        pg.draw.circle(c.screen, WHITE, (x, y), 9)
+        pg.draw.circle(c.screen, DEEP, (x, y), 4)
+    supply(c, left, y, True)
+    supply(c, right, y, False)
+    center(c, "Closed" if closed else "Open", (230, y + 43), 23, MINT if closed else SUN)
+    lever = pg.Rect(181, y - 63, 96, 126)
+    c.targets.append((lever, toggle))
+    if lever.collidepoint(c.pointer) or SWITCH.collidepoint(c.pointer):
+        pg.draw.rect(c.screen, MINT, (184, y - 50, 92, 70), 3, 5)
+
+    part = pixel_part(resistor, (), 3)
+    c.screen.blit(part, part.get_rect(center=(rx, y)))
+    center(c, f"{resistor.ohms} Ω", (rx, y + 43), 24, FOAM)
+    component = pg.Rect(rx - 83, y - 63, 166, 126)
+    c.targets.append((component, move))
+    # Seat the resistor immediately. Only the frame travels with the move.
+    position = c.menu.slide(c, ("practice resistor", module), rx)
+    if abs(position - rx) > 1 or component.collidepoint(c.pointer) or MOVE_RESISTOR.collidepoint(c.pointer):
+        pad = round(abs(position - rx) / 52)
+        rim = pg.Rect(rx - 65, y - 22, 130, 44).inflate(2 * pad, 2 * pad)
+        pg.draw.rect(c.screen, GOLD, rim, 3, 5)
+    age = game.now - game.pin_started
+    head = None
+    if closed:
+        if c.reduced_motion:
+            for x in (469, 1057):
+                pulse(c.screen, [(x - 14, y), (x + 14, y)], 0, steady=True)
+        else:
+            phase = (age / 2.4) % 1
+            path = [(273, y), *resistor_body(rx, y, 55), (1099, y)]
+            pulse(c.screen, path, phase, resistors=((1, 2),))
+            head = path[0][0] + (path[-1][0] - path[0][0]) * phase
+    frame = capture_frame(age) if closed and not c.reduced_motion else 0
+    polarity_key(c, module, (lamp, y), closed, frame=frame, practice=True, head=head)
+    for dx, name, direction in ((-PRACTICE_SPACING, "Anode", "In"), (PRACTICE_SPACING, "Cathode", "Out")):
+        center(c, name, (lamp + dx, y + 45), 24, FOAM)
+        if closed:
+            center(c, direction, (lamp + dx, y - 43), 23, MINT)
+
+    c.box((98, 658, 1084, 92), SEA)
     if not closed:
-        note = "The gap stops current through the whole loop."
+        lines = "The switch is open.", "The gap stops the current."
     elif before:
-        note = "Move the resistor. Does the current change?"
+        lines = "Try moving the resistor.", "Does the current change?"
     else:
-        note = "Same current! Both parts share one path."
-    center(c, note, (467, top + 138), 16)
+        lines = "Same current!", "Both parts share one path."
+    c.text(lines[0], 120, 671, 26, WHITE)
+    c.text(lines[1], 120, 707, 24, FOAM)
+    control(c, MOVE_RESISTOR, "Move resistor", move, "R", GOLD, 25)
+    control(c, SWITCH, "Open switch" if closed else "Close switch", toggle, "Space", MINT, 25)
+    pg.draw.rect(c.screen, EDGE, panel, 2)
