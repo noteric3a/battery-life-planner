@@ -87,6 +87,47 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_pier_wire_warning_marks_the_live_preview_and_leaves_the_choice_open(self):
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.begin(1)
+                g = self.g
+                g.c.reduced_motion = guide
+                if guide:
+                    self.key(pg.K_F2)
+
+                def preview(pin):
+                    self.move(self.ui.project(board.point(g.pins[pin])))
+                    with (
+                        patch.object(g.c, "text", wraps=g.c.text) as text,
+                        patch.object(board_text, "show", wraps=board_text.show) as scaled,
+                        patch.object(board, "draw_loose_wire", wraps=board.draw_loose_wire) as route,
+                    ):
+                        self.frame()
+                    captions = [call.args[0] for call in text.call_args_list]
+                    captions.extend(call.args[2] for call in scaled.call_args_list)
+                    return captions, route.call_args.args[2]
+
+                self.use(board.point(g.pins["K"]))
+                before = g.snapshot(), g.past.copy(), self.ui.board_frame()
+                watch, marked = preview("+")
+                self.assertIn("Keep these holes apart. Try another contact.", watch)
+                self.assertTrue(marked)
+                self.assertFalse(preview("-")[1])
+                self.assertEqual((g.snapshot(), g.past, self.ui.board_frame()), before)
+
+                # Commit the mistake, undo it, then check the other safety message.
+                self.use(board.point(g.pins["+"]))
+                self.assertIn(normalized_wire(g.pins["K"], g.pins["+"]), g.wires)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertFalse(g.wires)
+                for pin in ("+", "A", "K"):
+                    self.use(board.point(g.pins[pin]))
+                watch, marked = preview("-")
+                self.assertIn("This would power the LED without a resistor.", " ".join(watch))
+                self.assertTrue(marked)
+                self.assertFalse(preview("R2")[1])
+
     def test_missing_part_cue_leaves_wide_rail_pixels_clear(self):
         g = self.g
         for level in (1, 9):

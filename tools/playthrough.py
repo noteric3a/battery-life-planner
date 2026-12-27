@@ -1537,6 +1537,16 @@ class Run:
                 assert g.ink == "Auto" and self.app.workspace.picker.focus == 5
                 self.click((412, 642), .65)
                 assert g.ink == "Auto" and not self.app.workspace.drawer
+                self.video.mark("Light the pier • Compare two contacts before wiring")
+                saved = g.snapshot(), g.past.copy(), g.hints
+                self.click(board.point(g.pins["K"]), .65)
+                self.hover(board.point(g.pins["+"]), 2.3)
+                assert g.pier_preview_conflict(g.pins["+"])
+                self.hover(board.point(g.pins["R1"]), 1.55)
+                assert not g.pier_preview_conflict(g.pins["R1"])
+                self.key(pg.K_ESCAPE)
+                self.wait(.5)
+                assert not g.start and (g.snapshot(), g.past, g.hints) == saved
         if i == 4:
             # Identify the first branch before wiring, then follow the other in the live view.
             port = next(j for j, m in enumerate(g.level.modules) if m.fixture == "port")
