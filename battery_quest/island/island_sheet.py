@@ -164,47 +164,6 @@ def nano_path(game, module, values, supply):
     return f"{route} {feeds}".strip()
 
 
-def draw_nano_result(game, module):
-    """Contrast this row's real outputs with its goal, independent of practice."""
-    c, row = game.c, game.live
-    values, supply = gate_values(game, module)
-    output = values[-1]
-    large = len(game.level.table) <= 4
-    top = 451 if large else 606
-    c.box((742, top, 440, 688 - top), DEEP, EDGE)
-    c.box((744, top + 2, 436, 32), SEA)
-    c.text(f"Board   E = {output if output is not None else '?'}", 757, top + 8, 16, WHITE)
-    labels = game.level.outputs
-    actual = row.actual if row and not game.circuit.short else "?" * len(labels)
-    index = int("".join(str(game.bits[p]) for p in game.level.inputs.split()), 2)
-    target = game.level.table[index]
-    note = nano_path(game, module, values, supply)
-    if large:
-        passed = sum(r.passed for r in game.circuit.rows)
-        total = len(game.level.table)
-        label = f"{passed} / {total} rows match" if actual == target else "Compare this row"
-        center(c, label, (1073, top + 18), 16, MINT if passed == total else GOLD)
-        lamp = ordered_lamps(game.level)[0]
-        for x, label, bit in ((856, "Your lamp", actual), (1068, "Target", target)):
-            center(c, label, (x, 510), 16, FOAM)
-            if bit in "01":
-                art = pixel_part(lamp, (bit == "1",), 4)
-                c.screen.blit(art, art.get_rect(center=(x, 559)))
-            else:
-                center(c, bit, (x, 559), 32, GOLD, True)
-            state = {"0": "0   OFF", "1": "1   ON", "?": "Unknown", "!": "Check resistor"}[bit]
-            center(c, f"{labels[0]}   {state}", (x, 609), 17, WHITE if bit in "01" else GOLD)
-    else:
-        for i, (pin, bit, goal) in enumerate(zip(labels, actual, target, strict=True)):
-            x = 890 + round(282 * (i + .5) / len(labels))
-            center(c, f"{pin} = {bit}", (x, top + 18), 16, MINT if bit == goal else RED)
-        if row and not game.circuit.short and not row.passed:
-            pin, bit, goal = row.first_difference(labels)
-            if bit in "01":
-                note = f"{pin} needs {goal}. " + note
-    wrap(c, note, (756, 633 if large else 643, 412, 43), 16, WHITE, 2)
-
-
 def memory_forecast(game):
     """Use one real row for all D pins. Never substitute targets for missing signals."""
     if game.circuit.short:
@@ -345,9 +304,6 @@ def draw_board_view(game):
     """Keep the mounted signals visible while the independent practice part changes."""
     c, module = game.c, game.sheet_module
     if not has_board_view(game, module):
-        return
-    if module.is_controller:
-        draw_nano_result(game, module)
         return
     page = game.pins[module.pins[0]][1] + 1
     if len(game.level.table) > 4:

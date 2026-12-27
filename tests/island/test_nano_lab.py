@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from battery_quest.common.wiring import LOWER_PLUS, hole
-from battery_quest.island import nano_lab as lab
+from battery_quest.island import island_guide, nano_lab as lab, nano_sheet
 from battery_quest.island.island_circuit import MCU_PROGRAMS, programmed_output
 from tests.island.test_board_workspace import BoardWindowFixture, BUILDS, board, build, pg
 
@@ -32,6 +32,58 @@ class NanoMap(BoardWindowFixture):
         self.click(lab.OPEN.center)
         self.assertEqual(g.mode, "nano_lab")
         return g.nano_lab
+
+    def test_sheet_keys_press_the_corresponding_switch_and_only_copy_painted_inputs(self):
+        g = self.circuit(16, swap=True)
+        self.key(pg.K_1)
+        before = self.state()
+        g.datasheet(next(m for m in g.level.modules if m.is_controller))
+        self.frame()
+        top = island_guide.practice_area(g.level).top + 64
+        copy = nano_sheet.copy_button(top)
+        self.assertEqual(g.pin_setting, 1)  # I sees B off, J sees A on.
+        self.assertNotIn(copy, [r for r, _ in g.c.targets])
+        self.player.meter_key(pg.K_KP1)
+        self.assertEqual(g.c.press_point, nano_sheet.card(top, "I").center)
+        self.player.meter_key(pg.K_b)
+        self.assertEqual(g.pin_setting, 3)  # Copy has not appeared yet.
+        self.frame()
+        self.assertIn((copy, g.copy_nano), g.c.targets)
+        self.key(pg.K_b, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.pin_setting, 3)
+        self.key(pg.K_b)
+        self.assertEqual(g.pin_setting, 1)
+        self.player.meter_key(pg.K_2)
+        self.assertEqual(g.c.press_point, nano_sheet.card(top, "J").center)
+        self.frame()
+        self.assertEqual(g.pin_setting, 0)
+        self.click(nano_sheet.advance(top).center)
+        self.assertEqual(g.pin_setting, 1)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.state(), before)
+
+    def test_sheet_experiments_have_large_separate_targets_even_without_a_supply(self):
+        for number in (15, 16, 17, 20, 38, 39, 42, 48, 50):
+            with self.subTest(number=number):
+                g = self.circuit(number, omit="G")
+                module = next(m for m in g.level.modules if m.is_controller)
+                g.datasheet(module)
+                self.frame()
+                top = island_guide.practice_area(g.level).top + 64
+                self.assertEqual(g.pin_setting, 0)
+                rects = [r for r, _ in g.c.targets]
+                for pin in module.pins[2:-1]:
+                    card = nano_sheet.card(top, pin)
+                    self.assertGreaterEqual(card.w // 2, 90)
+                    self.assertGreaterEqual(card.h // 2, 38)
+                    self.assertEqual([r for r in rects if card.colliderect(r)], [card])
+                    self.click(card.center)
+                self.assertEqual(g.pin_setting, 3 if "J" in module.pins else 1)
+                self.assertNotIn(nano_sheet.copy_button(top), [r for r, _ in g.c.targets])
+                self.key(pg.K_b)
+                self.assertEqual(g.pin_setting, 3 if "J" in module.pins else 1)
+                self.assertIsNone(g.live.levels.get("E"))
+                self.key(pg.K_ESCAPE)
 
     def test_missing_ground_can_be_explored_while_holding_the_real_lead(self):
         g = self.circuit(15, omit="G")

@@ -15,7 +15,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
-from battery_quest.island import button_sheet, part_picker, six_seven, switch_control
+from battery_quest.island import button_sheet, nano_sheet, part_picker, six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -790,10 +790,20 @@ class Campaign(BoardEditor):
 
     def explore_nano(self):
         """Keep the current sheet and its practice settings while visiting the pin map."""
-        if self.mode == "sheet" and self.sheet_module.is_controller:
+        if (self.mode == self.drawn_mode == "sheet" and self.sheet_module is self.drawn_sheet_module
+                and self.sheet_module.is_controller):
             self.nano_lab = nano_lab.PinLab(self)
             self.mode = "nano_lab"
             self.c.targets.clear()
+
+    def copy_nano(self):
+        """Only copy a known input word from the displayed, mounted Nano."""
+        module = self.sheet_module
+        if (self.mode == self.drawn_mode == "sheet" and module is self.drawn_sheet_module
+                and module.is_controller and has_board_view(self, module)):
+            setup = practice_setup(self, module)
+            if setup and setup[0] != self.pin_setting:
+                self.select_pin_demo(module)
 
     def open_memory_row(self, row=None):
         """Follow the highlighted target or a specific row, independent of practice and wiring."""
@@ -2325,9 +2335,10 @@ class Campaign(BoardEditor):
                                 break
                         return
                     gate = module.op and not module.is_controller
-                    if event.key == pg.K_b and module.label == "D flip-flop":
+                    if event.key == pg.K_b and (module.is_controller or module.label == "D flip-flop"):
+                        copy_action = self.copy_nano if module.is_controller else self.copy_memory
                         for rect, action in self.c.targets:
-                            if action == self.copy_memory:
+                            if action == copy_action:
                                 self.c.press(rect.center)
                                 action()
                                 break
@@ -2339,6 +2350,9 @@ class Campaign(BoardEditor):
                     if control := sheet_keys(module).get(key):
                         if module.led or module.ohms:
                             self.c.press(island_polarity.practice_button(module, control[1]).center)
+                        elif module.is_controller:
+                            rect = nano_sheet.card(practice_area(self.level).top + 64, control[0])
+                            self.c.press(rect.center)
                         elif module.is_button:
                             top = practice_area(self.level).top + 64
                             rect = (button_sheet.cards(top, module)[int(key) - 1] if control[1]

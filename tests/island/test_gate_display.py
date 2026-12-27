@@ -10,7 +10,7 @@ import pygame as pg
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island import (
-    gate_display, island_board as board, island_elephant, island_gauges, island_monitor, six_seven,
+    gate_display, island_board as board, island_elephant, island_gauges, island_guide, island_monitor, nano_sheet, six_seven,
 )
 from battery_quest.island.gate_display import (
     CHIP_TIME, HIGH, LOW, PERIOD, SWITCHES, gate_phase, gate_values, signal_inks, signal_markers,
@@ -2254,9 +2254,10 @@ class GateDisplayTests(unittest.TestCase):
         self.app.draw()
         self.key(pg.K_1)
         self.assertEqual(g.pin_setting, 0)
-        self.player.click((539, 510))  # D3 in the practice column
+        top = island_guide.practice_area(g.level).top + 64
+        self.player.click(nano_sheet.card(top, "J").center)  # D3 in the practice diagram
         self.assertEqual(g.pin_setting, 1)
-        self.player.click((435, 365))
+        self.player.click(nano_sheet.copy_button(top).center)
         self.assertEqual(g.pin_setting, 2)
         self.key(pg.K_KP2)
         self.assertEqual(g.pin_setting, 3)

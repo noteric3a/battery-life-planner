@@ -91,7 +91,7 @@ class RowPlay(unittest.TestCase):
         self.assertEqual(g.mode, "sheet")
         before = g.example.bits.copy(), g.snapshot(), g.pin_setting, g.pin_stored, g.drafts.path.read_bytes()
         # Deliberately choose A=1, B=0, Q=00, independently of the highlighted row.
-        self.click((775, 211 + 8 * 25 + 11))
+        self.click((1075, 225))  # First row in the right bank of the Nano sheet.
         self.key(pg.K_t)
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.mode, g.memory_rows.row), ("memory_rows", 8))
@@ -124,6 +124,24 @@ class RowPlay(unittest.TestCase):
         self.frame()
         self.key(pg.K_ESCAPE)
         self.assertEqual(g.mode, "lesson")
+
+    def test_both_nano_table_banks_open_each_displayed_input_and_memory_pair(self):
+        g = self.g
+        for number in (20, 50):
+            g.begin(number)
+            g.datasheet(next(m for m in g.level.modules if m.is_controller))
+            self.frame()
+            for index in range(16):
+                with self.subTest(number=number, index=index):
+                    x = 849 if index < 8 else 1075
+                    self.click((x, 225 + 28 * (index % 8)))
+                    self.assertEqual((g.mode, g.memory_rows.row), ("memory_rows", index))
+                    self.frame()
+                    self.key(pg.K_ESCAPE)
+                    self.frame()
+                    self.assertEqual(g.mode, "sheet")
+            self.key(pg.K_ESCAPE)
+            self.frame()
 
     def test_real_sheet_with_a_missing_wire_keeps_board_and_practice_separate(self):
         g = self.g

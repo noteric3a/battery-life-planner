@@ -8,7 +8,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
-from battery_quest.island import button_sheet, gate_lab, memory_sheet, part_picker
+from battery_quest.island import button_sheet, gate_lab, memory_sheet, nano_sheet, part_picker
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -24,12 +24,9 @@ from battery_quest.island.island_binary import (
     cargo_guide,
     draw_counting,
 )
-from battery_quest.island.island_circuit import FUNCTIONS, MCU_PROGRAMS, PROGRAM_RULES, programmed_output
+from battery_quest.island.island_circuit import FUNCTIONS, MCU_PROGRAMS, programmed_output
 from battery_quest.island.island_gauges import instrument, scale_bar
 from battery_quest.island.island_levels import BOOT_CAMP
-from battery_quest.island.island_monitor import nano_reading
-from battery_quest.island.island_nano import NANO_NAMES
-from battery_quest.island.island_parts import nano_image, nano_pad
 from battery_quest.island.island_parts import resistor as draw_resistor
 from battery_quest.island.island_pinout import (
     PAPER,
@@ -1458,58 +1455,6 @@ def pin_voltage(c, top, outputs):
         center(c, bit, (x, y), 14, INK if bit else WHITE)
 
 
-def nano_reference(game, module, values, top, program):
-    """Keep the powered example and the real input sources in separate columns."""
-    c = game.c
-    mounted = has_board_view(game, module)
-    if mounted and (setup := practice_setup(game, module)) and setup[0] != game.pin_setting:
-        c.button((381, top - 51, 166, 33), "Copy to practice", partial(game.select_pin_demo, module), SEA)
-    board = pg.Rect(98, top + 24, 258, 104)
-    c.screen.blit(nano_image(board.size, True), board)
-    center(c, "Practice Nano", (board.centerx, top + 9), 16, PRINT, True)
-    c.box((368, top, 344, 24), PRINT)
-    page = game.pins["V"][1] + 1 if mounted else None
-    last = f"Board B{page}" if mounted else "Function"
-    for x, word in ((402, "Header"), (464, "Pin"), (538, "Practice"), (651, last)):
-        center(c, word, (x, top + 12), 15, WHITE)
-    names = {"V": "Power", "G": "Ground", "I": "Input", "J": "Inhibit", "E": "Output"}
-    for j, pin in enumerate(module.pins):
-        y = top + 24 + j * 23
-        bit = values.get(pin)
-        color = RUBY if pin == "V" else "#76e9b6" if bit else PRINT
-        x, py = nano_pad(board, pin)
-        pg.draw.circle(c.screen, PAPER, (x, py), 7)
-        pg.draw.circle(c.screen, color, (x, py), 5)
-        alias_y = py + (17 if py < board.centery else -17)
-        c.box((x - 7, alias_y - 9, 14, 18), DEEP)
-        center(c, pin, (x, alias_y), 14, WHITE)
-        c.box((368, y, 344, 23), TINT if j % 2 == 0 else PAPER)
-        center(c, NANO_NAMES[pin], (402, y + 12), 15, RUBY if pin == "V" else PRINT)
-        center(c, pin, (464, y + 12), 15, PRINT)
-        reading = {"V": "5 V", "G": "0 V"}.get(pin, f"{bit}  {'High' if bit else 'Low'}")
-        if pin in ("I", "J"):
-            cell = pg.Rect(494, y + 1, 88, 21)
-            mask = 1 << (len(module.pins) - 2 - j)
-            c.box(cell, SEA if not cell.collidepoint(game.pointer) else PRINT)
-            c.targets.append((cell, partial(flip_pin, game, module, mask)))
-            center(c, reading, cell.center, 15, WHITE)
-        else:
-            center(c, reading, (538, y + 12), 15, PRINT)
-        if mounted:
-            c.box((591, y, 121, 23), DEEP if j % 2 == 0 else SEA)
-            text, ink = ("Conflict", GOLD) if game.circuit.short else nano_reading(game, module, pin)
-            center(c, text, (651, y + 12), 15, ink)
-        else:
-            center(c, names[pin], (651, y + 12), 15, PRINT)
-    note = module_notes(module)
-    if program:
-        source = "Lesson" if game.sheet_return == "lesson" else "Loaded"
-        note = f"{source} program    {program}    •    {PROGRAM_RULES[program]}"
-    elif game.sheet_return == "lesson" and game.number == BOOT_CAMP and not game.example.powered:
-        note = "Practice assumes power. Connect both supply leads back in the lesson."
-    c.text(note, 98, top + 145, 15, PRINT, width=614)
-
-
 def pin_diagram(game, top):
     """Try one part in isolation without changing the lesson, board or target table."""
     c, module = game.c, game.sheet_module
@@ -1523,10 +1468,14 @@ def pin_diagram(game, top):
     values[module.pins[-1]] = (
         programmed_output(program, bits[0]) if program else int(FUNCTIONS[module.op](bits))
     )
+    if module.is_controller:
+        bottom = target_table(game, memory_rows.available(game.level), wide=True)
+        nano_sheet.draw(game, top, max(345, bottom + 6), values, program)
+        return
     change = partial(next_inputs, game, module, len(inputs))
 
     toggle_feed = partial(flip_pin, game, module, 0)
-    if not module.is_controller and has_board_view(game, module) and len(game.level.table) > 4:
+    if has_board_view(game, module) and len(game.level.table) > 4:
         setup = practice_setup(game, module)
         if setup is None:
             center(c, "Sample inputs", (369, top - 33), 15, PRINT)
@@ -1541,9 +1490,6 @@ def pin_diagram(game, top):
         c.button((453, top - 51, 94, 33), "Disable" if game.pin_enabled else "Enable", toggle_feed)
         label = "Flip input"
     c.button((558, top - 51, 151, 33), label, change, SEA, WHITE)
-    if module.is_controller:
-        nano_reference(game, module, values, top, program)
-        return
     out = module.pins[-1]
     gate_practice.draw_gate(game, top, module, bits, values[out])
     end = draw_pin_functions(c, (467, top), 244, pins)
@@ -1552,16 +1498,6 @@ def pin_diagram(game, top):
         center(c, f"{out}   ?    No signal", (589, end + 30), 17, WHITE)
     else:
         pin_voltage(c, end + 4, {out: values[out]})
-
-
-def module_notes(module):
-    """Explain the displayed component's pins and behavior in beginner terms."""
-    if module.label == "MCU • program":
-        return "Power the Nano at 5V and GND. D4 (E) follows the selected program."
-    return {
-        "MASK": "D4 (E) copies D2 (I) while D3 (J) is low.",
-        "COPY": "Connect 5V and GND to power the Nano. D4 (E) copies D2 (I).",
-    }[module.op]
 
 
 def practice_area(level):
@@ -1642,7 +1578,7 @@ def draw_datasheet(game):
     if game.sheet_module.label == "D flip-flop":
         clock_control(c, clock_lab.OPEN, "Clock lab", game.compare_memory, "C", MINT, 26)
     elif game.sheet_module.is_controller:
-        c.button(nano_lab.OPEN, "Nano pin map  [N]", game.explore_nano, MINT, INK)
+        clock_control(c, nano_lab.OPEN, "Nano pin map", game.explore_nano, "N", MINT, 23)
     elif gate_lab.available(game):
         clock_control(c, gate_lab.OPEN, "Gate lab", game.explore_gate, "G", MINT, 24)
     elif led_lab.available(game):
@@ -1703,29 +1639,28 @@ def draw_datasheet(game):
         draw(game, game.sheet_module, max(end, bottom) + 10)
         return
     if game.sheet_module.is_controller:
-        c.text("2    Arduino Nano Classic", 98, end + 23, 15, RUBY, True)
-    else:
-        c.text("2    Practice gate", 98, end + 23, 15, RUBY, True)
-    pin_diagram(game, top)
+        pin_diagram(game, top)
+        return
 
+    c.text("2    Practice gate", 98, end + 23, 15, RUBY, True)
+    pin_diagram(game, top)
     end_table = target_table(game, explore, mounted=mounted)
-    live_nano = mounted and game.sheet_module.is_controller
     note = "Black shows button settings. Red shows the expected outputs. 0 is low and 1 is high."
     if explore:
         note = "Click a row to try it. Red shows the targets."
-        if not long_table or live_nano:
+        if not long_table:
             note = "Click a row to try it. Black shows inputs and saved Q. Red shows lights and D, the bits to save."
-    elif long_table and not live_nano:
+    elif long_table:
         note = "Black shows inputs. Red shows the targets."
     elif game.number == 13:
         note = "Read L1 first, then L0. L1 counts twos and L0 counts ones. Binary 10 means two crates."
-    wrap(c, note, (742, end_table + 11, 440, 56 if live_nano else 80), 15, PRINT, 3)
+    wrap(c, note, (742, end_table + 11, 440, 80), 15, PRINT, 3)
     draw_board_view(game)
     c.box((98, 704, 1084, 2), RUBY)
     footer = "Pin numbers refer to the trainer. Board shows the label printed by each contact."
     if keys := sheet_keys(game.sheet_module):
         controls = "     ".join(f"[{key}] {pin}" for key, (pin, _) in keys.items())
-        if mounted and game.sheet_module.op and not live_nano and practice_setup(game, game.sheet_module):
+        if mounted and game.sheet_module.op and practice_setup(game, game.sheet_module):
             controls += "     [B] Copy board"
         footer = f"Practice keys    {controls}      Your circuit stays unchanged."
     c.text(footer, 98, 720, 15, PRINT, width=743)
