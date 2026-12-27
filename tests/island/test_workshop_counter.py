@@ -2,6 +2,7 @@
 
 from itertools import permutations, product
 import unittest
+from unittest.mock import patch
 
 import pygame as pg
 
@@ -159,6 +160,38 @@ class CounterFrame(unittest.TestCase):
             self.assertEqual(pg.image.tobytes(self.surface.subsurface(rect), "RGB"),
                              bytes((26, 8, 23)) * rect.width * rect.height)
         self.assertTrue(all(pg.Rect(75, 166, 1130, 412).contains(rect) for rect, _ in self.c.targets))
+
+    def test_tick_marks_the_chip_row_it_read_even_when_the_ferry_stays_put(self):
+        counter = route.Counter()
+        program(counter, (1, 2, 0, 3))
+        counter.edit(0, 0)
+        counter.tick()
+        with patch.object(route, "center", wraps=route.center) as label:
+            self.render(counter, None)
+            for x, word in ((668, "00"), (786, "01"), (905, "10")):
+                self.assertTrue(any(call.args[1:3] == (word, (x, 536)) for call in label.call_args_list))
+        row_y = route.DRAFT[0][0].centery
+        bracket = (538, row_y + 17)
+        self.assertEqual(self.surface.get_at(bracket), pg.Color(route.SUN))
+        self.assertEqual(self.surface.get_at((110, route.DRAFT[1][0].centery)), pg.Color(route.MINT))
+        counter.edit(1, 0)
+        self.render(counter, .05)
+        self.assertNotEqual(self.surface.get_at(bracket), pg.Color(route.SUN))
+        counter.load()
+        self.render(counter, .05)
+        self.assertEqual(counter.q, 1)
+        self.assertEqual(self.surface.get_at(bracket), pg.Color(route.MINT))
+        counter.tick()
+        self.assertEqual(counter.q, 0)
+        counter.tick()
+        counter.tick()
+        self.assertEqual(counter.last_tick, (3, 3))
+        self.render(counter, None)
+        row_y = route.DRAFT[3][0].centery
+        self.assertEqual(self.surface.get_at((538, row_y + 17)), pg.Color(route.SUN))
+        self.assertEqual(self.surface.get_at((110, row_y)), pg.Color(route.MINT))
+        self.c.reduced_motion = True
+        self.assertEqual(self.render(counter, .05), self.render(counter, .25))
 
     def test_clues_fit_for_draft_wrong_return_and_complete_states(self):
         counter = route.Counter()
