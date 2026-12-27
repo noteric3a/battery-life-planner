@@ -24,7 +24,9 @@ import pygame as pg
 from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import capture_hint, lamp_hint, lesson_zoom, probe_hint, probe_practice, short_hint, wire_practice
+from battery_quest.island import (
+    capture_hint, lamp_hint, lesson_zoom, open_hint, probe_hint, probe_practice, short_hint, wire_practice,
+)
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
@@ -1323,12 +1325,12 @@ class Run:
                 self.click(LESSON_SKIP.center)
         assert self.g.mode == "play", (i, self.g.mode)
 
-    def compare_strip(self, visit, chapter):
+    def compare_contact(self, visit, chapter):
         """Show the actual contact beside its diagram, then return to the same clue."""
         g = self.g
         assert g.hint_visit is visit and visit.can_zoom and not visit.zoomed
         assert visit.painted_page == visit.page and STRIP_ZOOM in (r for r, _ in g.c.targets)
-        before = visit.page, visit.current_line, visit.illustration.choice, g.page, g.view.crop.copy(), g.view.zoom
+        before = visit.page, visit.current_line, visit.target, g.page, g.view.crop.copy(), g.view.zoom
         self.video.mark(chapter)
         self.window_click(STRIP_ZOOM.center, 4.8, .75)
         closeup = visit.zoom_view
@@ -1336,8 +1338,8 @@ class Run:
         assert visit.illustrated_page == visit.page and STRIP_ZOOM in (r for r, _ in g.c.targets)
         self.window_click(STRIP_ZOOM.center, 1.8, .6)
         assert g.hint_visit is visit and not visit.zoomed and visit.painted_page == visit.page
-        assert before == (visit.page, visit.current_line, visit.illustration.choice, g.page, g.view.crop, g.view.zoom)
-        return closeup.detail
+        assert before == (visit.page, visit.current_line, visit.target, g.page, g.view.crop, g.view.zoom)
+        return closeup.part_map or closeup.detail
 
     def explain_open_probe(self):
         """Compare a known zero with the parked tip on an isolated power row."""
@@ -1358,8 +1360,9 @@ class Run:
         self.window_click(visit.controls[2].center, 4.25, .55)
         detail = visit.illustration.detail
         assert visit.page == 2 and detail.box and detail.target == g.tips[1]
-        enlarged = self.compare_strip(visit, "Zoom • Find the black probe on the free row")
+        enlarged = self.compare_contact(visit, "Zoom • Find the black probe on the free row")
         assert enlarged.target == g.tips[1] and enlarged.open_probe == probe_hint.PROBES[1]
+        assert visit.illustration.choice == 1
         assert visit.illustration.signal == (0, 0) and g.open_tips == (1,) and g.manual_reading is None
         self.window_click(visit.controls[2].center, 1.7, .55)
         assert not g.hint_visit and not g.measured and g.manual_reading is None and g.open_tips == (1,)
@@ -1672,8 +1675,8 @@ class Run:
                 if i == 7 and g.pins["N"] in wire:
                     # Power the gate before asking the moon to follow it.
                     continue
-                if i == 8 and g.pins["P2"] in wire:
-                    # Show why a missing input is different from a connected 0.
+                if i == 8 and any(g.pins[p] in wire for p in ("P1", "P2")):
+                    # Try both inputs on the practice copy before connecting either one.
                     continue
                 if i == 40 and g.pins["D0"] in wire:
                     continue
@@ -1833,6 +1836,10 @@ class Run:
                 self.click((830, 694), 1.45)
                 assert g.is_lit("L") and not g.circuit.error
             elif i == 8:
+                self.compare_gate_inputs()
+                self.video.mark("Two keys • Connect one input at a time")
+                self.click(board.point(g.pins["A"]), .65)
+                self.click(board.point(g.pins["P1"]), 1.6, .8)
                 self.click((983, 532), .85)
                 chip = next(j for j, m in enumerate(g.level.modules) if m.op == "AND")
                 self.hover(board.point(g.pins["P2"]), .42)
@@ -2033,6 +2040,36 @@ class Run:
             self.hover((450, 62), .5)
         self.wait(.65)
 
+    def compare_gate_inputs(self):
+        """Follow the character from two open contacts to a working example and back."""
+        g = self.g
+        self.video.mark("Two keys • What does the question mark mean?")
+        self.check()
+        self.wait(1.9)
+        assert g.circuit.floating_input == "P1"
+        before = g.snapshot(), g.bits.copy(), g.stage, g.hints, g.past[:], g.drafts.path.read_bytes()
+        self.click(EXPLAIN.center, 4, .65)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.target == g.pins["P1"]
+        self.window_click(visit.controls[2].center, 3.8, .55)
+        practice = visit.illustration
+        assert isinstance(practice, open_hint.OpenPractice) and practice.values == (None, None)
+        assert (practice.bit, practice.other_bit, practice.output) == (None, None, None)
+        self.window_click(open_hint.OPTIONS[2].center, 3.4, .6)
+        assert practice.bit == 1 and practice.other_bit is None and practice.output is None
+        self.video.mark("Two keys • Try 0 and 1 on the second input")
+        self.window_click(open_hint.TRY_OTHER.center, 3.8, .7)
+        assert (practice.bit, practice.other_bit, practice.output) == (1, 0, 0)
+        self.window_click(open_hint.OTHER_CHOICES[2].center, 3.8, .6)
+        assert (practice.bit, practice.other_bit, practice.output) == (1, 1, 1)
+        self.window_click(visit.controls[2].center, 3.8, .55)
+        pins = self.compare_contact(visit, "Zoom • Compare the real AND gate with the copy")
+        assert pins.pin == "P1" and all(pins.readings[p] is None for p in ("P1", "P2", "P"))
+        assert (practice.bit, practice.other_bit, practice.output) == (1, 1, 1)
+        self.window_click(visit.controls[2].center, 1.3, .55)
+        assert not g.hint_visit and g.circuit.floating_input == "P1"
+        assert before == (g.snapshot(), g.bits, g.stage, g.hints, g.past, g.drafts.path.read_bytes())
+
     def compare_button_outputs(self):
         """See both possible disagreements, then repair the real lead."""
         g = self.g
@@ -2080,7 +2117,10 @@ class Run:
             self.window_click(row.center, 3.6, .5)
             assert visit.illustration.selection == i
         self.window_click(visit.controls[2].center, 4.4, .55)
-        assert visit.page == 2
+        assert visit.page == 2 and visit.target == g.pins["K"]
+        lamp = self.compare_contact(visit, "Zoom • Match the pier light to its + and − legs")
+        assert lamp.pin == "K" and lamp.holes == {p: g.pins[p] for p in ("A", "K")}
+        assert visit.illustration.selection == 2 and g.circuit.bare_leds
         self.window_click(visit.controls[2].center, 1.3, .55)
         assert not g.hint_visit and not g.hints and g.circuit.bare_leds
         assert before == (g.snapshot(), g.wire_marker, g.past, g.drafts.path.read_bytes())
@@ -2112,7 +2152,8 @@ class Run:
         self.window_click(visit.controls[2].center, 4.3, .6)
         detail = visit.illustration.closeup
         assert visit.page == 2 and detail.box and detail.ends == ends
-        enlarged = self.compare_strip(visit, "Zoom • Trace both ends of the pier jumper")
+        enlarged = self.compare_contact(visit, "Zoom • Trace both ends of the pier jumper")
+        assert practice.choice == 2
         assert enlarged.ends == ends and enlarged.ends[enlarged.focus] == visit.target
         assert enlarged.color == board.wire_color(g, g.wire_marker) and g.circuit.short
         self.window_click(visit.controls[2].center, 1.3, .6)
