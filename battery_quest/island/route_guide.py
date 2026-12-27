@@ -13,6 +13,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
 from battery_quest.island.island_signals import prompt_ring, signal_lamp
 
 XRAY = pg.Rect(947, 511, 173, 48)
+SELECTOR_CENTER = (842, 405)
 CONTROLS = {
     "A": pg.Rect(586, 341, 134, 48),
     "B": pg.Rect(586, 421, 134, 48),
@@ -25,8 +26,9 @@ def selected(demo):
 
 
 def toggle_xray(c, demo):
-    """Let pointer and keyboard users keep the gates visible while editing inputs."""
+    """Pin the diagram or hide it until the pointer leaves."""
     demo.xray_pinned = not demo.xray_pinned
+    demo.xray_wait_for_leave = not demo.xray_pinned
     c.press(lesson_zoom.point(demo, XRAY.center))
 
 
@@ -85,7 +87,10 @@ def circuit(c, demo):
         rect = CONTROLS[pin]
         ink = GOLD if pin == picked else "#7794a6"
         pg.draw.line(c.screen, ink, rect.midright, (769, rect.centery), 5)
-    scan = selector_xray.reveal(c, demo, 842, 405, demo.xray_pinned)
+    x, y = SELECTOR_CENTER
+    if demo.xray_wait_for_leave and not selector_xray.FACE.move(x, y).collidepoint(c.pointer):
+        demo.xray_wait_for_leave = False
+    scan = selector_xray.reveal(c, demo, x, y, demo.xray_pinned, allow_hover=not demo.xray_wait_for_leave)
     pg.draw.line(c.screen, MINT, (842, 469), CONTROLS["C"].midtop, 4)
     center(c, "Selector", (670, 535), 18, MINT, True)
     pg.draw.line(c.screen, GOLD, (915, 405), (994, 405), 5)
@@ -93,9 +98,9 @@ def circuit(c, demo):
     if scan is not None:
         bits = (demo.bits["A"], demo.bits["B"], select)
         gates = selector_xray.live(demo.game) if hasattr(demo, "game") else selector_xray.example(*bits)
-        selector_xray.draw(c, 842, 405, bits, gates, scan, ages=ages)
+        selector_xray.draw(c, x, y, bits, gates, scan, ages=ages)
     else:
-        symbol(c, 842, 405, select)
+        symbol(c, x, y, select)
     if scan is None and travel < 1:
         y = CONTROLS[picked].centery
         path = ((720, y), (805, y), (877, 405), (988, 405))
@@ -110,7 +115,12 @@ def circuit(c, demo):
     signal_lamp(c, demo, 1061, 402, value == 1, False,
                 frame=capture_frame(travel * .72) if value else 0)
     center(c, f"{value}  {'On' if value else 'Off'}", (1061, 447), 16, ink, True)
-    c.button(XRAY, "Hide [X]" if demo.xray_pinned else "X-ray [X]", partial(toggle_xray, c, demo),
+    caption = "X-ray [X]"
+    if demo.xray_pinned:
+        caption = "Hide [X]"
+    elif scan is not None:
+        caption = "Pin [X]"
+    c.button(XRAY, caption, partial(toggle_xray, c, demo),
              MINT if demo.xray_pinned else TILE, INK if demo.xray_pinned else WHITE, picture="lens")
     action = demo.next_input
     for index, (pin, rect) in enumerate(CONTROLS.items(), 1):

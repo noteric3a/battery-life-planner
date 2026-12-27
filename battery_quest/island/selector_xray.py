@@ -51,14 +51,14 @@ GLASS = "#0b2436"
 RIM = "#65ccca"
 
 
-def reveal(c, key, x, y, pinned=False):
+def reveal(c, key, x, y, pinned=False, *, allow_hover=True):
     """Enter on the sloping body. Keep it open while tracing the wider cutaway."""
     dx, dy = c.pointer[0] - x, c.pointer[1] - y
     inside = abs(dx) <= 75 and abs(dy) <= 66 - 38 * dx / 146
     tag = (key, "mux x-ray")
     previous = c.menu.last_slides.get(tag)
     tracing = previous and previous.target and FACE.collidepoint(dx, dy)
-    active = pinned or inside or bool(tracing)
+    active = pinned or (allow_hover and (inside or bool(tracing)))
     slide = c.menu.motion(c, tag, int(active), .28)
     if active:
         if c.reduced_motion or slide.target == slide.origin:
