@@ -126,15 +126,17 @@ def comparison(game, top, focus):
             reading = f"{5 * held} V" if powered else "?"
             ink = TRACE[held] if powered else SUN
         else:
-            reading = "5 V" if powered else "?"
-            ink = WHITE if powered else SUN
+            # VIN can be tied to ground even though this bank cannot drive its outputs.
+            supply = game.live.levels.get(module.power) if game.live and not game.circuit.short else None
+            reading = f"{5 * supply} V" if supply is not None else "?"
+            ink = WHITE if supply is not None else SUN
         center(c, reading, (1132, y), 24, ink)
     if not mounted:
         note = f"{module.power} goes to the red + row."
     elif not setup:
         note = "Check the wiring conflict."
-    elif not setup[1]:
-        note = f"Check {module.power}. No button signal."
+    elif not powered:
+        note = game.power_note(module.power, "+")
     else:
         note = "Practice keeps your board as it is."
     center(c, note, (962, 716), 22, WHITE)

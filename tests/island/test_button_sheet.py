@@ -5,7 +5,7 @@ from unittest.mock import patch
 from battery_quest.common.wiring import normalized_wire
 from battery_quest.island import button_sheet, island_guide
 from battery_quest.island.gate_display import TRACE
-from tests.island.test_board_workspace import BoardWindowFixture, pg
+from tests.island.test_board_workspace import BoardWindowFixture, board, pg
 
 
 class ButtonPractice(BoardWindowFixture):
@@ -94,6 +94,25 @@ class ButtonPractice(BoardWindowFixture):
         self.assertIn("Held", real)
         self.assertEqual(real.count("?"), 2)
         self.assertNotIn("0 V", real)
+        self.assertEqual(self.state(), before)
+
+    def test_grounded_power_pin_reads_zero_but_neither_button_can_drive(self):
+        self.begin(8)
+        g = self.g
+        for pin in ("-", "PWR"):
+            self.use(board.point(g.pins[pin]))
+        self.assertFalse(g.circuit.short)
+        self.assertEqual(g.live.levels["PWR"], 0)
+        before = self.state()
+        self.open_bank()
+        self.check_lanes((None, None))
+        with patch.object(button_sheet, "center", wraps=button_sheet.center) as labels:
+            self.frame()
+        readings = [call.args[1] for call in labels.call_args_list if call.args[2][0] == 1132]
+        self.assertEqual(readings, ["0 V", "?", "?"])
+        self.assertIn(g.power_note("PWR", "+"), [call.args[1] for call in labels.call_args_list])
+        self.key(pg.K_p)
+        self.check_lanes((0, 0))
         self.assertEqual(self.state(), before)
 
     def test_all_sets_are_reachable_in_lesson_with_static_reduced_motion(self):
