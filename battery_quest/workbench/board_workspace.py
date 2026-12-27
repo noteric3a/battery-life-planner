@@ -59,6 +59,7 @@ OPTIONS = pg.Rect(1065, 81, 178, 42)
 TRY_PROBES = pg.Rect(668, 0, 108, 28)
 PARTS = pg.Rect(1052, 10, 96, 43)
 GUIDE = pg.Rect(1164, 10, 104, 43)
+REPLAY_GUIDE = pg.Rect(14, 8, 166, 48)
 COLOR = pg.Rect(285, 737, 220, 36)
 COLORS = pg.Rect(274, 568, 473, 115)
 EXTRA = pg.Rect(517, 737, 204, 36)
@@ -168,6 +169,7 @@ class BoardWorkspace:
         # breadboard visible even while editor() blocks all board gestures.
         c.board_buttons = app.view == "editor"
         c.small_window = board_text.small_window(c.screen)
+        c.replay_layout = None
         # The wire palette owns the digits. The docked Sandbox has a second
         # row of numbered buttons, so it only needs the lamp on the first row.
         if (g is None or g is app.campaign.bay or g is not self.active
@@ -237,6 +239,14 @@ class BoardWorkspace:
         if g is not None and g is not app.campaign.bay and (self.landing_cursor or self.card_keys or self.contacts.target):
             c.pointer_override = g.view.cursor
         target = int(not self.panels)
+        if g is not None and g is app.campaign and g.mode == "flow":
+            # Keep the side panel on the sliding edge until the board fills the screen.
+            if g.flow_paused:
+                self.extent = self.from_extent + (target - self.from_extent) * self.progress(c, self.change_at)
+            else:
+                self.extent = self.from_extent = target
+            c.replay_layout = "guide" if self.panels or self.extent < 1 else "wide"
+            return
         if g is None or self.active is not g or self.extent == target:
             return
         bench = g is app.campaign.bay
@@ -564,6 +574,21 @@ class BoardWorkspace:
             return
         if g is app.campaign.bay:
             return self.bench_event(g, event)
+        if g is app.campaign and (g.mode == "flow" or g.drawn_mode == "flow"):
+            # The next draw owns the newly projected chips and transport controls.
+            key = event.type == pg.KEYDOWN and event.key == pg.K_F2
+            click = event.type == pg.MOUSEBUTTONDOWN and event.button == 1
+            if key or (click and "guide" in self.controls and self.controls["guide"].collidepoint(event.pos)):
+                if (g.mode == "flow" and g.flow_paused and g.drawn_pause and "guide" in self.controls
+                        and not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS):
+                    self.toggle("guide", c)
+                    g.drawn_pause = None
+                    g.pointer = g.view.cursor = (-1, -1)
+                if click:
+                    self.swallow_up = event.button
+                return
+            if click and (g.mode != g.drawn_mode or g.drawn_pause is None):
+                return
         if self.dock_sheet and self.drawer != "tasks":
             # The board is still displaced. Don't drop an aimed end or accept a second
             # dismissal before the first frame showing the restored editor.
@@ -1753,25 +1778,40 @@ class BoardWorkspace:
     def trace(self, c, g, sandbox):
         """Keep the component and wire positions fixed when Check starts a trace."""
         self.drawer = self.last_drawer = None
-        if self.panels:
+        can_switch = not sandbox and g.flow_paused
+        if self.panels or c.replay_layout == "guide":
+            if can_switch:
+                label = "Wide  [F2]" if self.panels else "Guide  [F2]"
+                self.button(c, REPLAY_GUIDE, label, name="guide", accent=True)
+                if self.extent or not self.panels:
+                    dest = self.board_frame()
+                    self.frame = c.screen.copy()
+                    self.slide_panels(c, dest)
+                    self.paint_board(c.screen, dest)
+                    self.regions.append(Region(BOARD, dest))
+                    self.frame = None
             return
         self.frame = c.screen.copy()
         c.screen.fill(DEEP)
         fraction = min(1, g.flow_phase / g.flow.stages)
         lamps = [] if sandbox else [m for m in ordered_lamps(g.level) if m.pins[0] in g.pins]
         y = 18 if lamps else 32
+        left = 191 if can_switch else 18
+        if can_switch:
+            self.button(c, REPLAY_GUIDE, "Guide  [F2]", name="guide", accent=True)
         if replay_gates.choices(g):
-            board_text.show(c, (18, y - 14, 275, 28), replay_gates.PROMPT, MINT, 22, centered=True)
+            board_text.show(c, (left, y - 14, 275, 28), replay_gates.PROMPT, MINT, 22, centered=True)
             self.regions.append(Region(BOARD, LARGE))
         else:
-            center(c, "Circuit check", (155, y), 20, SUN, True)
+            center(c, "Circuit check", (left + 137, y), 20, SUN, True)
         label = "Logic board" if sandbox else g.level.title
         if g.flow_paused and not c.reduced_motion:
             label = "Left / Right to step"
-        board_text.show(c, (304, y - 14, 298, 28), f"{label}   •   B{g.page + 1}/{g.pages}", WHITE, 18)
+        board_text.show(c, (left + 286, y - 14, 298, 28), f"{label}   •   B{g.page + 1}/{g.pages}", WHITE, 18)
         tint = SUN if g.flow_paused else MINT
-        c.box((616, y - 6, 156, 11), SEA)
-        c.box((616, y - 6, round(156 * fraction), 11), tint)
+        if not can_switch:
+            c.box((616, y - 6, 156, 11), SEA)
+            c.box((616, y - 6, round(156 * fraction), 11), tint)
         state = "Paused   " if g.flow_paused else ""
         board_text.show(c, (774, y - 14, 154, 28), f"{state}{int(100 * fraction)}%", tint, 21, centered=True)
         self.fragment(c, replay_controls.BAR, (938, 4))
@@ -1792,7 +1832,8 @@ class BoardWorkspace:
             self.fragment(c, (18, 699, 905, 39), (18, 736))
             return
 
-        draw_replay_key(g, pg.Rect(22, 34, 901, 28))
+        left = 191 if g.flow_paused else 22
+        draw_replay_key(g, pg.Rect(left, 34, 923 - left, 28))
         outcomes = []
         for i, lamp in enumerate(lamps):
             rect = pg.Rect(18 + i * 458, 688, 447, 48)

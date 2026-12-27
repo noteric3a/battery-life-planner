@@ -326,12 +326,20 @@ def draw_flow(g):
     c = g.c
     c.board_buttons = True
     progress = min(1, g.flow_phase / g.flow.stages)
-    if replay_gates.choices(g):
-        board_text.show(c, (22, 13, 270, 48), replay_gates.PROMPT, MINT, 22, centered=True)
+    chips = replay_gates.choices(g)
+    if g.flow_paused and c.replay_layout == "guide":
+        # The layout button stays at the left edge in both views.
+        board_text.show(c, (191, 6, 397, 29), replay_gates.PROMPT if chips else "Circuit check",
+                        MINT if chips else SUN, 22, centered=True)
+        board_text.show(c, (191, 35, 397, 28), f"{g.level.title}   •   B{g.page + 1}/{g.pages}",
+                        WHITE, 20, centered=True)
     else:
-        c.text("Circuit check", 23, 29, 22, SUN, True)
-    board_text.show(c, (302, 6, 278, 29), g.level.title, WHITE, 21, centered=True)
-    center(c, f"Board {g.page + 1} / {g.pages}", (441, 49), 18, FOAM)
+        if chips:
+            board_text.show(c, (22, 13, 270, 48), replay_gates.PROMPT, MINT, 22, centered=True)
+        else:
+            c.text("Circuit check", 23, 29, 22, SUN, True)
+        board_text.show(c, (302, 6, 278, 29), g.level.title, WHITE, 21, centered=True)
+        center(c, f"Board {g.page + 1} / {g.pages}", (441, 49), 18, FOAM)
     replay_controls.draw(g)
     amp = bool(g.flow.output)
     label = "Following signals" if g.bits or amp else "Tracing current"
@@ -365,12 +373,14 @@ def draw_flow(g):
             tip = "Pin 3 senses the input. Pin 6 drives the load and feeds back to pin 2. This follower keeps the same voltage."
         # The trace freezes both displays at the instant the player pressed Check.
         instrument(c, (956, 417, 290, 108 if g.number == 5 else 64), *measurement(g))
-    if gate := replay_gates.focus(g):
-        replay_guide.draw(g, gate)
-    else:
-        g.portrait(1101, 195)
-        center(c, g.guide, (1101, 232), 15, SUN, True)
-        wrap(c, tip, (963, 273, 276, 118), 17)
+    # Start the character's question when it first becomes visible.
+    if c.replay_layout != "wide":
+        if gate := replay_gates.focus(g):
+            replay_guide.draw(g, gate)
+        else:
+            g.portrait(1101, 195)
+            center(c, g.guide, (1101, 232), 15, SUN, True)
+            wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), flow_action(c), g.resolve_check, MINT, INK)
     c.button((940, 712, 322, 51), "Back to probes" if g.tips is not None else "Back to wiring", g.stop_check, TILE, WHITE)
 

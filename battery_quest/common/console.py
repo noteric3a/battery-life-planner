@@ -40,6 +40,7 @@ class Console:
         self.menu = MenuMotion()
         self.pointer_override = None
         self.board_buttons = False
+        self.replay_layout = None
         self.small_window = False
         self.inline_input_keys = True
         self.keyboard_placement = False
