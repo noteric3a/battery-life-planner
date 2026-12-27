@@ -1,5 +1,8 @@
 """Point at the visible socket controls, including the small window and a docked guide."""
 
+from unittest.mock import patch
+
+from battery_quest.island import campaign
 from battery_quest.island import contact_bar
 from battery_quest.island.island_editor import MOVE_TIP
 from battery_quest.island.island_gauges import measurement
@@ -48,6 +51,32 @@ class ContactBarChecks(BoardWindowFixture):
                 self.key(pg.K_RETURN)
                 self.assertEqual(set(g.wires), {normalized_wire(g.pins["+"], end)})
                 self.assertFalse(g.circuit.short)
+
+    def test_tutorial_guide_only_prompts_enter_to_check_when_aim_is_off(self):
+        self.begin(0)
+        g = self.g
+        g.dock.prepare_wiring()
+        self.frame()
+        self.key(pg.K_F2)
+        for pin in ("+", "R1", "R2", "A", "K", "-"):
+            self.use(board.point(g.pins[pin]))
+        self.assertTrue(g.ready)
+
+        def shows_check_prompt():
+            with patch.object(campaign, "center", wraps=campaign.center) as center:
+                self.frame()
+            return any(call.args[1] == "Press Enter to test your circuit" for call in center.call_args_list)
+
+        self.assertTrue(shows_check_prompt())
+        self.move(self.ui.project(board.point(g.pins["A"])))
+        self.key(pg.K_w)
+        self.assertEqual(g.c.keyboard_contact, g.pins["A"])
+        self.assertFalse(shows_check_prompt())
+        self.key(pg.K_RETURN)
+        self.assertTrue(g.start)
+        self.assertFalse(shows_check_prompt())
+        self.key(pg.K_ESCAPE)
+        self.assertTrue(shows_check_prompt())
 
     def test_keyboard_motion_between_rapid_taps_connects_the_new_target(self):
         self.begin(7)

@@ -387,7 +387,7 @@ class DockGuide:
         circuit = g.circuit
         source, dest = circuit.net(g.start), circuit.net(end)
         if source not in circuit.nodes.values() or dest not in circuit.nodes.values():
-            return "Spare strip. You can extend the route with another jumper."
+            return "This strip is empty. You can extend the route from it."
         if matching_pair(circuit, paths, source, dest):
             return
         return "These pins need to stay separate. Try a gold ring or press Esc."
