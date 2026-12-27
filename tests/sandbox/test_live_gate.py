@@ -61,6 +61,17 @@ class LiveLogic(unittest.TestCase):
             self.assertEqual(reading.inputs[1], ("B", "EN", 1))
             self.assertIn(output, reading.caption)
 
+    def test_not_live_card_checks_the_suggested_input_before_showing_it(self):
+        for button, bit in (("A", 0), ("B", 1)):
+            plan = f"B X1, A O1-, {button} A1, K1 -"
+            unsafe = board("button button not red", plan, B=1 - bit)
+            protected = board("button button not red r330", plan.replace("K1 -", "K1 R1, T1 -"), B=1 - bit)
+            for c, text in ((unsafe, "Check LED A1 first."), (protected, f"Try {button}")):
+                reading = observe(c, "O1", "-")
+                self.assertEqual(reading.bit, bit)
+                self.assertIn(text, reading.caption)
+                self.assertEqual(reading, observe(c))
+
     def test_unresolved_inputs_and_wiring_faults_never_turn_into_a_zero(self):
         for circuit in (board("button and", "A X1"), board("button not", "A O1-", A=1),
                         board("button not", "A X1, + -"), board("not", "O1 X1"),

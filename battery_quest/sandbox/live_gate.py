@@ -79,10 +79,12 @@ def read(g):
         return
     elif gate.enable:
         roles = circuit.inverter_controls()
-        if roles and bit:
-            caption = f"Try {inputs[0].source}. Watch {output} flip."
-        elif roles:
-            caption = f"0 V. Try {inputs[1].source} to turn it off."
+        if roles:
+            button = inputs[0 if bit else 1].source
+            if lamp := circuit.bare_after_toggle(tuple(circuit.inputs.items()), button):
+                caption = f"Check LED {lamp} first."
+            else:
+                caption = f"Try {button}. Watch {output} flip." if bit else f"0 V. Try {button} to turn it off."
         else:
             caption = "EN is 0. NOT flips IN."
     else:

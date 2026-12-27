@@ -10,7 +10,7 @@ from battery_quest.common.menu_motion import ease
 from battery_quest.common.part_tiles import part_tile, pause_mark, placed_tick
 from battery_quest.island import island_board as board
 from battery_quest.island import switch_control
-from battery_quest.island.gate_display import TRACE, gate_values
+from battery_quest.island.gate_display import TRACE, button_change_warning, gate_values
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
 from battery_quest.island.island_branches import draw_lamp_links, series_links
 from battery_quest.island.island_check import flow_action
@@ -147,13 +147,17 @@ def inverter_note(g, gate):
     elif gap := circuit.open_gate_path(g.live):
         note = f"{output} sends {values[1]}, but the lamp path is open at {gap[1]}. The resistor is already in place."
     elif button := circuit.enable_buttons.get(output):
-        note = f"{button} sends 0 to EN. The gate stays green even when {output} is 0. Click {button} to turn it off."
+        note = button_change_warning(g, button) or (
+            f"{button} sends 0 to EN. The gate stays green even when {output} is 0. Click {button} to turn it off."
+        )
     elif source := circuit.enable_sources.get(output):
         note = f"{source} sends 0 to EN. The case stays green even when {output} is 0."
     else:
         source = circuit.signal_source(circuit.nodes[pin])
-        action = f"Click {source} to flip {output}." if source in g.bits else f"{output} flips the bit at {pin}."
-        note = f"Green means enabled, even at 0. {action}"
+        if source in g.bits:
+            note = button_change_warning(g, source) or f"Green means enabled, even at 0. Click {source} to flip {output}."
+        else:
+            note = f"Green means enabled, even at 0. {output} flips the bit at {pin}."
     return "NOT enabled", note
 
 
@@ -338,7 +342,9 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     elif enable_tip:
         output, button = enable_tip
         title = "NOT enabled"
-        note = f"{button} sends 0 to EN. The gate glows green. Click {button} to switch it off and release {output}."
+        note = button_change_warning(g, button) or (
+            f"{button} sends 0 to EN. The gate glows green. Click {button} to switch it off and release {output}."
+        )
     elif hold := g.circuit.held_enable:
         title, note = "NOT is off", g.circuit.error
         enable_focus = hold.button
@@ -388,13 +394,15 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     elif g.circuit.enable_buttons and not g.circuit.error:
         output, source = next(iter(g.circuit.enable_buttons.items()))
         title = "NOT enabled"
-        note = f"{source} sends 0 to EN. The gate stays green even when {output} is 0. Click {source} to turn it off."
+        note = button_change_warning(g, source) or (
+            f"{source} sends 0 to EN. The gate stays green even when {output} is 0. Click {source} to turn it off."
+        )
     elif g.circuit.enable_sources:
         gate = next(m for m in g.circuit.blocks if m.pins[-1] in g.circuit.enable_sources)
         title, note = inverter_note(g, gate)
     elif "not" in g.keys:
         title = "Enable NOT"
-        note = "Connect P+ to red + and EN to blue −. Green means enabled. OUT flips the signal at IN."
+        note = "P+ powers NOT. A low signal (0 V) on EN enables the gate. OUT flips IN."
     elif any(CATALOG[k].op for k in g.keys):
         title = "Gate pins"
         note = "Power each gate from the red and blue rails. X and Y control the result at O."

@@ -5,8 +5,9 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from battery_quest.common.wiring import hole
+from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island import island_board as board
+from battery_quest.island import gate_display
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_editor import wire_preview
 from battery_quest.sandbox import live_gate, part_examples, pin_guide
@@ -160,6 +161,58 @@ class PinGuideWindow(BoardWindowFixture):
 
     def tap(self, pin):
         self.use(self.s.view.screen(board.point(self.s.pins[pin])))
+
+    def enable_note(self):
+        s = self.s
+        self.move(self.ui.project(s.view.screen(board.point(s.pins["O1-"]))))
+        self.frame(.43)
+        with patch.object(gate_display, "wrap", wraps=gate_display.wrap) as notes:
+            self.frame()
+        self.assertEqual(s.inspect_pin, "O1-")
+        return next(call.args[1] for call in notes.call_args_list if call.args[2][1] == 198)
+
+    def test_not_guide_checks_a_button_before_suggesting_a_change(self):
+        s = self.s
+        for part, slot in (("not", 2), ("red", 4), ("button", 6), ("r330", 8)):
+            self.use(card(part).center)
+            self.use(board.block(slot).center)
+        for a, b in (("+", "A+"), ("+", "O1+"), ("+", "X1")):
+            self.tap(a)
+            self.tap(b)
+        self.key(pg.K_1)
+        for a, b in (("A", "O1-"), ("+", "A1"), ("K1", "O1")):
+            self.tap(a)
+            self.tap(b)
+        self.assertFalse(s.circuit.bare_leds)
+        self.assertNotIn("O1", s.live.levels)
+        before = s.snapshot(), s.path.read_bytes(), len(s.past)
+        self.assertIn("LED A1", self.enable_note())
+        self.assertEqual(before, (s.snapshot(), s.path.read_bytes(), len(s.past)))
+        s.remove(normalized_wire(s.pins["K1"], s.pins["O1"]))
+        for a, b in (("K1", "R1"), ("T1", "O1")):
+            self.tap(a)
+            self.tap(b)
+        self.assertIn("Set A to 0", self.enable_note())
+        self.key(pg.K_1)
+        self.assertEqual(s.live.levels["O1"], 0)
+        self.assertEqual(s.circuit.lit, {"A1"})
+        self.assertFalse(s.circuit.bare_leds)
+
+    def test_not_guide_follows_a_dormant_driver_instead_of_grounding_its_output(self):
+        s = self.s
+        for part, slot in (("not", 2), ("and", 4)):
+            self.use(card(part).center)
+            self.use(board.block(slot).center)
+        for a, b in (("+", "O1+"), ("+", "X1"), ("O2", "O1-")):
+            self.tap(a)
+            self.tap(b)
+        self.assertIn("EN connects to O2", self.enable_note())
+        self.assertNotIn("O1-", s.live.levels)
+        self.assertIsNone(s.circuit.supply_target(s.pins["O1-"]))
+        for a, b in (("+", "O2+"), ("-", "O2-")):
+            self.tap(a)
+            self.tap(b)
+        self.assertIn("O2 has no signal", self.enable_note())
 
     def test_dormant_conflict_supersedes_power_directions_until_the_wire_is_fixed(self):
         self.use(card("button").center)
