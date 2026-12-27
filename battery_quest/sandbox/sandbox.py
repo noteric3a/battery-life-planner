@@ -13,7 +13,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, 
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_controls import draw_controls
 from battery_quest.island.island_editor import INPUT_KEYS, BoardEditor, InputNotice
-from battery_quest.island import replay_controls
+from battery_quest.island import replay_controls, replay_gates
 from battery_quest.island.island_flow import trace
 from battery_quest.island.island_parts import icon, pixel_part
 from battery_quest.island.island_scenery import PIER, seascape
@@ -1050,8 +1050,8 @@ class Sandbox(BoardEditor):
         pg.draw.circle(c.screen, color, (143, 50), 4)
         c.text(status, 156, 41, 15, color)
         if flowing:
-            center(c, "Space shows the result" if c.reduced_motion else "Space skips playback",
-                   (457, 23), 19, WHITE)
+            cue = "Space shows the result" if c.reduced_motion else "Space skips playback"
+            center(c, replay_gates.PROMPT if replay_gates.choices(self) else cue, (457, 23), 19, WHITE)
             center(c, "Esc returns to editing", (457, 48), 18, FOAM)
             replay_controls.draw(self)
         else:

@@ -5,6 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import INK, MINT, TILE, WHITE
+from battery_quest.island import replay_gates
 
 BAR = pg.Rect(598, 8, 326, 56)
 PREV = pg.Rect(600, 12, 64, 48)
@@ -18,9 +19,15 @@ def key(g, event):
     """Consume transport keys before they can reach the board underneath."""
     if g.mode != "flow":
         # An extra Escape must not lift the probes, nor Enter restart Check.
-        return g.drawn_mode == "flow" and event.key in (*KEYS, *SKIP, pg.K_ESCAPE)
+        return g.drawn_mode == "flow" and event.key in (*KEYS, *SKIP, pg.K_ESCAPE, pg.K_TAB)
     if event.key in SKIP:
         return g.drawn_mode != "flow" or getattr(event, "repeat", False)
+    if event.key == pg.K_TAB:
+        mods = getattr(event, "mod", 0)
+        if (g.drawn_pause and not getattr(event, "repeat", False)
+                and not mods & (pg.KMOD_CTRL | pg.KMOD_ALT | pg.KMOD_GUI)):
+            replay_gates.cycle(g, -1 if mods & pg.KMOD_SHIFT else 1)
+        return True
     if event.key not in KEYS:
         return False
     if (g.drawn_mode != "flow" or getattr(event, "repeat", False)

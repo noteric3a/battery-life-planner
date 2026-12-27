@@ -17,7 +17,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideCle
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
 from battery_quest.island.island_check import flow_action, task_list, trace_lamp_strip
-from battery_quest.island import replay_controls
+from battery_quest.island import replay_controls, replay_gates
 from battery_quest.island.trace_key import draw_replay_key
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY, contact_label
 from battery_quest.island.island_choices import MODIFIERS
@@ -1760,7 +1760,11 @@ class BoardWorkspace:
         fraction = min(1, g.flow_phase / g.flow.stages)
         lamps = [] if sandbox else [m for m in ordered_lamps(g.level) if m.pins[0] in g.pins]
         y = 18 if lamps else 32
-        center(c, "Circuit check", (155, y), 20, SUN, True)
+        if replay_gates.choices(g):
+            board_text.show(c, (18, y - 14, 275, 28), replay_gates.PROMPT, MINT, 22, centered=True)
+            self.regions.append(Region(BOARD, LARGE))
+        else:
+            center(c, "Circuit check", (155, y), 20, SUN, True)
         label = "Logic board" if sandbox else g.level.title
         if g.flow_paused and not c.reduced_motion:
             label = "Left / Right to step"

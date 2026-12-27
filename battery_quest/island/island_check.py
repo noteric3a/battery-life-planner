@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island import replay_controls, task_button
+from battery_quest.island import replay_controls, replay_gates, task_button
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
@@ -326,7 +326,10 @@ def draw_flow(g):
     c = g.c
     c.board_buttons = True
     progress = min(1, g.flow_phase / g.flow.stages)
-    c.text("Circuit check", 23, 29, 22, SUN, True)
+    if replay_gates.choices(g):
+        board_text.show(c, (22, 13, 270, 48), replay_gates.PROMPT, MINT, 22, centered=True)
+    else:
+        c.text("Circuit check", 23, 29, 22, SUN, True)
     board_text.show(c, (302, 6, 278, 29), g.level.title, WHITE, 21, centered=True)
     center(c, f"Board {g.page + 1} / {g.pages}", (441, 49), 18, FOAM)
     replay_controls.draw(g)

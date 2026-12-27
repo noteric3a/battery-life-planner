@@ -7,6 +7,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, WHITE
+from battery_quest.island import replay_gates
 from battery_quest.island.island_art import DEEP, SUN
 from battery_quest.island.island_parts import stamp
 from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, spark
@@ -26,10 +27,9 @@ def replay_key(g):
     if (row or g.circuit).unprotected:
         return Key("!", "Unsafe", "A lamp has a path without a resistor.", "#ff9883")
     if row:
-        for gate in g.circuit.blocks:
-            if gate.enable and gate not in g.circuit.gate_supply_faults and row.levels.get(gate.enable) == 1:
-                return Key("?", "Gate off", "EN is high. This NOT gate sends no signal.", SUN)
-        if "?" in row.actual or any(gate.pins[-1] not in row.levels for gate in g.circuit.blocks):
+        if replay_gates.disabled(g, row):
+            return Key("?", "Gate off", "EN is high. This NOT gate sends no signal.", SUN)
+        if replay_gates.incomplete(g, row):
             return Key("?", "Unknown", "A signal is missing. A 0 would mean low.", SUN)
     if flow.output:
         return Key("feedback", "Feedback", "Pin 3 reads voltage. Pin 6 feeds back to pin 2.", PURPLE)
@@ -115,6 +115,9 @@ def icon(kind, tint, frame):
 
 def draw_replay_key(g, area):
     """Fit the same key above a wide board and below a board with Guide open."""
+    if gate := replay_gates.focus(g):
+        replay_gates.draw(g, area, gate)
+        return
     c = g.c
     key = replay_key(g)
     badge = pg.Rect(area.x, area.y, 174, area.h)
