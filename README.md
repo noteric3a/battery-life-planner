@@ -309,6 +309,8 @@ Choose **Next** to return to your real probe. Where there’s room, a close-up s
 
 **What did the chip save?** If the game pauses **Tick** because a memory input has no signal, open **Explain [H]**. Try a new value on the copy. On the last page choose **Zoom [Z]**. Compare the actual input **D** with the saved bit **Q**. A **?** means there’s no clear 0 or 1 at that pin. Even a connected wire can carry an unknown signal. When two chips share a Tick, the game waits for both inputs before updating either saved bit.
 
+**Follow a practice Tick.** Choose **0** or **1** and watch the blue input pin. The gold pin shows the saved bit. Predict what will happen, then press **Tick [T]**. Read the newest column under the green heading from top to bottom. The arrow shows when the chip copied the input. Two pause bars mean the chip kept its old bit. The chart keeps the last six moves.
+
 **Spot the change.** After a failed logic test, open **Explain [H]** and choose **Next**. In **Spot the change**, the top row keeps the failed test. Tap a bit in **Try** or press its number. Gold borders show what you changed. Compare your lamp or memory input with the goal. A check mark means that one output matches for those settings. Purple Q chips let you try other saved bits without ticking the real board. **R** resets the example.
 
 If there’s more than one output, look below **Try**. Each button shows a check or a cross for that row. **1 / 2** means one of the two matches. Tap a button or press **Tab** to compare that output on both rows. **Shift+Tab** goes back. The gold button shows which output you’re looking at. **R** returns to the first mismatch. Even if every output matches in **Try**, your original test and wires stay as you left them.

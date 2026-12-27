@@ -3,19 +3,19 @@
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, TILE, WHITE
-from battery_quest.island import capture_pair
-from battery_quest.island.bit_trace import Step, draw_bit
+from battery_quest.island import capture_display, capture_pair
+from battery_quest.island.bit_trace import Step
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.guide_reaction import Reaction
-from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center
 from battery_quest.island.island_pulse import clock_wave, paused_wave
 from battery_quest.island.island_trials import open_memory_pin, undriven_clock_inputs
 from battery_quest.island.practice_choice import choose, draw_choice
 
 
-CHOICES = tuple(pg.Rect(138, 150 + i * 64, 176, 54) for i in range(3))
-SOCKETS = tuple(pg.Rect(317, b.centery - 22, 44, 44) for b in CHOICES)
-TICK = pg.Rect(941, 200, 193, 68)
+CHOICES = tuple(pg.Rect(48, 95 + i * 83, 211, 70) for i in range(3))
+SOCKETS = tuple(pg.Rect(265, b.centery - 32, 64, 64) for b in CHOICES)
+TICK = pg.Rect(1002, 166, 230, 90)
 ACTIONS = ("Open", "Set 0", "Set 1")
 STEPS = 6
 
@@ -73,7 +73,7 @@ class CapturePractice(PracticeBit):
         self.changed = None
         self.lines = capture_pair.prompts(self) if peer else (
             f"{d} is a memory input. It has no signal. {q} still holds {saved} from before.",
-            f"Try Set {1 - saved}, then Tick. Can you change {d} while {q} stays the same?",
+            f"Try Set {1 - saved}. Which changes first, the input {d} or the saved bit {q}?",
             f"{q} still holds {saved}. Trace {d}. Where does its signal stop?",
         )
 
@@ -119,28 +119,25 @@ class CapturePractice(PracticeBit):
         if action == "Paused":
             return Reaction(f"Tick paused. The game needs a 0 or 1 at {self.d}. {self.q} still holds {self.saved}.", "!")
         if action == "Open":
-            return Reaction(f"The ? means there's no bit at {self.d}. What happened to the bit at {self.q}?", "?")
+            return Reaction(f"The ? means no bit at {self.d}. What did {self.q} keep?", "?")
         if action == "Tick":
             before = self.history[-2].saved
             if before == self.saved:
                 return Reaction(f"Tick copied {self.data}. {self.q} already held that bit, so it looks the same.")
             return Reaction(f"At the green arrow, Tick copied {self.data} from {self.d}. "
                             f"{self.q} changed from {before} to {self.saved}.")
-        return Reaction(f"{self.d} now reads {self.data}. {self.q} still holds {self.saved}. What will Tick do?", "?")
+        return Reaction(f"{self.d} is {self.data}. {self.q} still holds {self.saved}. What will Tick save?", "?")
 
     def draw(self, c, page, age):
         if page != 1:
             return False
         elapsed = None if c.reduced_motion or self.changed is None else c.animation_time - self.changed
-        c.box((97, 72, 1086, 488), DEEP, MINT)
-        c.box((105, 80, 1070, 472), SEA, EDGE)
+        capture_display.frame(c, self.peer is not None)
         if self.peer:
             capture_pair.draw(c, self.cells, TICK, elapsed)
-            return True
-        c.text("Hold a bit", 142, 107, 22, SUN, True)
-        c.text("One practice chip   •   Your board stays paused", 630, 104, 21, WHITE)
-        self.chip(c, elapsed)
-        self.trace(c, elapsed)
+        else:
+            self.chip(c, elapsed)
+        capture_display.history(c, self.cells, elapsed)
         return True
 
     def chip(self, c, age):
@@ -148,79 +145,38 @@ class CapturePractice(PracticeBit):
         selected = (None, 0, 1).index(self.data)
         for i, (button, socket) in enumerate(zip(CHOICES, SOCKETS, strict=True)):
             draw_choice(c, button, i + 1, ACTIONS[i], GOLD if selected == i else TILE, contact=socket)
-            pg.draw.circle(c.screen, WHITE if socket.collidepoint(c.pointer) else EDGE, socket.center, 9)
-            pg.draw.circle(c.screen, DEEP, socket.center, 5)
-        # The selected practice lead is physically separated from the input when open.
+            pg.draw.circle(c.screen, WHITE if socket.collidepoint(c.pointer) else EDGE, socket.center, 13)
+            pg.draw.circle(c.screen, DEEP, socket.center, 8)
+
+        for x in range(413, 960, 64):
+            for y in (91, 317):
+                c.box((x, y, 24, 18), FOAM, DEEP)
+        capture_display.panel(c, (382, 105, 598, 216), DEEP)
+        capture_display.panel(c, (389, 112, 584, 202), "#132743", "#637491")
+        center(c, "D flip-flop", (681, 142), 26, "#c997f5", True)
+        # The practice lead stops at a visible gap while the input is open.
         start = SOCKETS[selected].center
-        path = (start, (371, start[1]), (371, 235), (443, 235))
+        path = (start, (345, start[1]), (345, 213), (413, 213))
         pg.draw.lines(c.screen, TRACE[self.data], False, path, 5)
         if self.data is None:
-            c.box((390, 229, 24, 12), SEA)
-            for x in (386, 414):
-                pg.draw.circle(c.screen, FOAM, (x, 235), 5)
-        for x in range(453, 891, 53):
-            for y in (147, 319):
-                c.box((x, y, 20, 16), FOAM, DEEP)
-        c.box((418, 157, 488, 168), DEEP, EDGE)
-        c.box((424, 163, 476, 156), "#132743", "#637491")
-        center(c, "D flip-flop", (662, 182), 21, "#c997f5", True)
+            c.box((355, 206, 20, 14), SEA)
+            for x in (354, 376):
+                pg.draw.circle(c.screen, FOAM, (x, 213), 5)
 
-        # Copy immediately at Tick and let the captured bit travel toward the saved output.
+        # Only the bit captured at Tick travels out of the storage cell.
         phase = capture_phase(age) if action == "Tick" else None
-        storage_cell(c.screen, (662, 235), (543, 235), (781, 235), (self.data, self.saved), phase, large=True)
+        storage_cell(c.screen, (681, 213), (561, 213), (801, 213), (self.data, self.saved), phase, large=True)
         if self.data is not None and action != "Tick" and age is not None and age < .43:
-            moving_bit(c.screen, (*path, (634, 235)), self.data, age / .43, size=6)
-        for x, pin, value, name in ((493, self.d, self.data, "Input"), (831, self.q, self.saved, "Saved")):
-            c.box((x - 50, 198, 100, 74), DEEP, TRACE[value])
-            center(c, f"{pin} = {'?' if value is None else value}", (x, 233), 25, TRACE[value])
-            center(c, name, (x, 293), 26, WHITE)
+            moving_bit(c.screen, (*path, (654, 213)), self.data, age / .43, size=6)
+        for x, pin, value, name in ((483, self.d, self.data, "Input"), (879, self.q, self.saved, "Saved")):
+            capture_display.pin(c, x, 213, pin, value)
+            center(c, name, (x, 278), 31, WHITE)
         if self.data is None:
-            paused_wave(c.screen, (608, 275, 108, 23), age)
+            paused_wave(c.screen, (605, 262, 152, 31), age)
         elif action == "Tick":
-            clock_wave(c.screen, (608, 275, 108, 23), age)
+            clock_wave(c.screen, (605, 262, 152, 31), age)
         else:
-            c.box((608, 297, 108, 3), EDGE)
+            c.box((605, 292, 152, 3), EDGE)
         draw_choice(c, TICK, "T", "Tick", MINT, picture="clock-edge")
         note = {"Start": "Needs a bit", "Open": "Needs a bit", "Paused": "Clock paused", "Tick": "Copied"}
-        center(c, note.get(action, "Ready"), (TICK.centerx, 295), 25, FOAM if self.data is None else MINT)
-
-    def trace(self, c, age):
-        """Align each change of Q with a rising edge. Time here is measured in player moves."""
-        c.box((132, 355, 1017, 183), DEEP, EDGE)
-        for y, name in ((376, "Moves"), (416, self.d + " in"), (462, "Tick"), (508, self.q + " saved")):
-            center(c, name, (208, y), 25, SUN if y == 376 else WHITE)
-        if len(self.history) <= 3:
-            trace_key(c)
-        before = self.previous
-        width = 142
-        for i, step in enumerate(self.history):
-            x = 290 + i * width
-            last = i == len(self.history) - 1
-            if last:
-                c.box((x, 360, width, 173), SEA, MINT)
-            else:
-                c.box((x, 360, 2, 173), EDGE)
-            center(c, step.action, (x + width // 2, 377), 24, MINT if last else FOAM)
-            if step.action == "Tick":
-                clock_wave(c.screen, (x, 452, width, 20), age if last else None)
-            elif step.action == "Paused":
-                paused_wave(c.screen, (x, 452, width, 20), age if last else None)
-            else:
-                c.box((x, 471, width, 3), EDGE)
-            for y, bit, previous in ((416, step.data, before.data if before else None),
-                                     (508, step.saved, before.saved if before else None)):
-                draw_bit(c, x, y, width, previous, bit)
-            before = step
-
-
-def trace_key(c):
-    """Use the empty end of the chart to teach its symbols before the first few moves."""
-    c.box((759, 371, 365, 150), SEA, EDGE)
-    center(c, "Read the lines", (942, 395), 25, SUN)
-    c.box((789, 448, 45, 4), TRACE[0])
-    c.box((833, 422, 4, 30), FOAM)
-    c.box((836, 422, 45, 4), TRACE[1])
-    c.text("1   High", 914, 407, 25, TRACE[1])
-    c.text("0   Low", 914, 437, 25, TRACE[0])
-    clock_wave(c.screen, (789, 478, 92, 21))
-    c.text("Copy now", 914, 477, 25, WHITE)
+        center(c, note.get(action, "Ready"), (TICK.centerx, 296), 31, FOAM if self.data is None else MINT)
