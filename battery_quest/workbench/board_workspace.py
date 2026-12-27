@@ -27,6 +27,7 @@ from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_pulse import CLOCK_CAPTURE
 from battery_quest.island.island_route import stop_name
 from battery_quest.island.island_table import TABLE_BUTTON, can_locate, reviewed_row
+from battery_quest.island.island_troubleshooting import review_button
 from battery_quest.island.island_tutorial import draw_link_progress
 from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
@@ -46,7 +47,8 @@ from battery_quest.workbench.wire_strip import WireStrip
 LARGE = pg.Rect(12, 65, 1256, 619)
 TASKS = pg.Rect(784, 10, 140, 43)
 FORECAST = pg.Rect(128, 31, 155, 31)
-QUICK_EXPLAIN = pg.Rect(601, 29, 175, 33)
+# Leave the left 460 pixels available for the part close-up above a dense board.
+QUICK_EXPLAIN = pg.Rect(590, 29, 186, 33)
 PROBE_EXPLAIN = pg.Rect(478, 29, 180, 33)
 TOOLS = pg.Rect(940, 10, 96, 43)
 OPTIONS = pg.Rect(1065, 81, 178, 42)
@@ -207,7 +209,11 @@ class BoardWorkspace:
                     or self.contacts.target[1] != g.page or g.drag or g.view.pan_button):
                 self.contacts.clear(c)
             elif not self.drawer:
-                self.contacts.restore(g)
+                if g is app.campaign and g.find_pending:
+                    # Follow the mark instead of panning back to the old Aim socket.
+                    self.contacts.aim(app, g, g.find_pending)
+                else:
+                    self.contacts.restore(g)
         c.keyboard_placement = bool(self.landing_cursor and g is not None and g is not app.campaign.bay and g.moving is not None)
         if c.keyboard_placement and not self.drawer:
             g.view.cursor = self.landing_cursor
@@ -526,6 +532,8 @@ class BoardWorkspace:
         g = editor(app)
         if g is None or self.active is not g:
             return event
+        if g is app.campaign and g.waiting_for_find(event):
+            return  # A queued Enter still belongs to Tasks, not the keyboard cursor.
         if event.type in (pg.WINDOWFOCUSLOST, pg.WINDOWLEAVE):
             self.cursor = (-1, -1)
             if self.strip.open:
@@ -1283,18 +1291,20 @@ class BoardWorkspace:
                     detail = "Choose a color for your next wire."
             elif not sandbox and self.explain_visible(c):
                 width = PROBE_EXPLAIN.left - 136
-                self.button(c, PROBE_EXPLAIN, "Explain [H] · Free", source=EXPLAIN, accent=True)
+                self.review_shortcut(g, PROBE_EXPLAIN)
             board_text.show(c, (128, 29, width, 35), detail, maximum=24 if c.small_window else 18, rows=2)
             self.strip.handle(c, g, self.cursor)
         elif (not sandbox and self.explain_visible(c)
               and not any(region.native == EXPLAIN for region in self.regions)):
             # Repair and probe actions keep the lower tool row. Leave a direct way to ask for help.
-            board_text.show(c, (128, 28, 465, 36), detail, maximum=22 if c.small_window else 17, rows=2)
-            self.button(c, QUICK_EXPLAIN, "Explain [H] · Free", source=EXPLAIN, accent=True)
+            board_text.show(c, (128, 28, QUICK_EXPLAIN.left - 136, 36), detail,
+                            maximum=22 if c.small_window else 17, rows=2)
+            self.review_shortcut(g, QUICK_EXPLAIN)
         elif not sandbox and not self.drawer and g.can_select and g.mode == "play":
             from battery_quest.island.selector_round import SELECTOR_BUTTON
 
-            board_text.show(c, (128, 28, 465, 36), detail, detail_ink, maximum=22 if c.small_window else 17, rows=2)
+            board_text.show(c, (128, 28, QUICK_EXPLAIN.left - 136, 36), detail, detail_ink,
+                            maximum=22 if c.small_window else 17, rows=2)
             self.button(c, QUICK_EXPLAIN, "Selector [B]", source=SELECTOR_BUTTON, accent=True)
         elif c.small_window:
             board_text.show(c, (128, 29, 648, 35), detail, detail_ink, maximum=24, rows=2)
@@ -1347,7 +1357,7 @@ class BoardWorkspace:
             help_label = "Reading help" if g.number in PROBES and not g.ready else "Task help"
             self.button(c, EXTRA, "Free " + help_label.lower(), source=HELP_BUTTON)
         elif self.explain_visible(c):
-            self.button(c, EXTRA, "Explain [H] · Free", source=EXPLAIN, accent=True)
+            self.review_shortcut(g, EXTRA)
         elif g.number:
             label = f"Hints  ·  {g.hints} saved" if g.hints else "Hints"
             self.button(c, EXTRA, label, name="hints")
@@ -1367,6 +1377,10 @@ class BoardWorkspace:
                 center(c, "Esc   Deselect", EXTRA.center, 16, FOAM)
             elif g.start:
                 center(c, "Esc   Let go", EXTRA.center, 16, FOAM)
+
+    def review_shortcut(self, g, rect):
+        self.regions.append(Region(EXPLAIN, rect))
+        review_button(g, rect, hot=rect.collidepoint(self.cursor))
 
     def explain_visible(self, c):
         """Keep the board shortcut in step with the last frame of an outgoing drawer."""

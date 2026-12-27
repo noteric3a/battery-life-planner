@@ -90,7 +90,7 @@ from battery_quest.island.island_route import (
 )
 from battery_quest.island.island_stars import StarBook, draw_counter
 from battery_quest.island.island_story import Story
-from battery_quest.island.island_troubleshooting import checked_contact, lessons
+from battery_quest.island.island_troubleshooting import checked_contact, lessons, marked_contact, review_button
 from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.lamp_hint import lamp_at
@@ -195,6 +195,7 @@ class Campaign(BoardEditor):
         self.wire_review = None
         self.travel = None
         self.guide_backdrop = []
+        self.find_pending = None
         self.homecoming_map_pending = False
         self.path = Path(output_dir) / "signal-island.json"
         self.arrivals_path = self.path.with_name("signal-arrivals.json")
@@ -1479,6 +1480,27 @@ class Campaign(BoardEditor):
         self.show_hint(board.address(target), practice.lines, target=target)
         self.hint_visit.illustration = practice
 
+    def review_mark(self, target, crop, circuit):
+        """Honor the painted Find or Explain button only on the board that offered it."""
+        if (self.drawn_mode != "play" or self.circuit is not circuit or self.view.crop != crop
+                or marked_contact(self) != target or self.view.space or not self.can_preview_board):
+            return
+        if not crop.collidepoint(board.point(target)):
+            self.gate_focus.clear()
+            self.inspecting = None
+            self.view.reveal(board.point(target))
+            self.pointer = self.view.pointer()
+            self.motion.find(self, pg.Rect(board.point(target), (1, 1)).inflate(30, 30))
+            # Explain freezes the last frame. Wait for the new crop to be painted.
+            self.find_pending = target
+            self.c.targets.clear()
+            return
+        self.explain_fault()
+
+    def waiting_for_find(self, event):
+        """Wait for the new camera position before accepting another board gesture."""
+        return self.find_pending is not None and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)
+
     def explain_fault(self):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
@@ -2047,6 +2069,8 @@ class Campaign(BoardEditor):
 
     def event(self, event):
         """Dispatch player input and autosave changes to unfinished levels."""
+        if self.waiting_for_find(event):
+            return  # The old crop is still visible. Enter must not wire an unseen pin.
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode and {"fpga", "selector", "tick_replay", "memory_rows"}.intersection((self.mode, self.drawn_mode))
@@ -2350,6 +2374,7 @@ class Campaign(BoardEditor):
 
     def draw(self, before_panel=None):
         """Paint the current screen and register only its active controls."""
+        self.find_pending = None
         self.drawn_mode = self.mode
         self.map_preview_drawn = False
         self.tick_key_target = None
@@ -2946,10 +2971,10 @@ class Campaign(BoardEditor):
                 button = "Trace last tick   ·   Free"
             c.button(self.trace_tick_button, button, partial(self.trace_tick, self.missed_tick), GOLD, INK)
             right = self.trace_tick_button.left - 10
-        elif (probe := open_contact(self)) or checked_contact(self):
+        elif (probe := open_contact(self)) or (target := marked_contact(self)):
             action = (partial(self.explain_probe, probe, self.tips[:], self.view.crop.copy(), self.circuit)
-                      if probe else self.explain_fault)
-            c.button(EXPLAIN, "Explain [H] · Free", action, MINT, INK)
+                      if probe else partial(self.review_mark, target, self.view.crop.copy(), self.circuit))
+            review_button(self, EXPLAIN, action=action)
             right = EXPLAIN.left - 10
         # Wide Tasks reflows this exact message, including probe and repair warnings.
         self.task_line = text
