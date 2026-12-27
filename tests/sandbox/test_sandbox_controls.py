@@ -13,6 +13,7 @@ from battery_quest.sandbox import sandbox_library as library
 from battery_quest.sandbox import sandbox_guide, sandbox_meter, sandbox_save
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.sandbox.sandbox_meter import contact_role
+from battery_quest.workbench.board_workspace import BoardWorkspace
 from tests.island import test_campaign as play
 
 
@@ -192,6 +193,77 @@ class SandboxControls(unittest.TestCase):
         original_size = next(call.args[3] for call in settled.call_args_list if call.args[1] == "5.00 V")
         held_size = next(call.args[3] for call in held.call_args_list if call.args[1] == "5.00 V")
         self.assertEqual(held_size, original_size)
+
+    def meter_labels(self):
+        with patch.object(sandbox_meter, "center", wraps=sandbox_meter.center) as drawn:
+            self.app.draw()
+        return [call.args[1] for call in drawn.call_args_list]
+
+    def test_three_equal_resistors_keep_the_true_difference_in_both_directions(self):
+        s = self.s
+        for slot in (0, 2, 4):
+            self.add("r220", slot)
+        self.touch("+", "R1", "T1", "R2", "T2", "R3", "T3", "-")
+        before = s.snapshot(), s.path.read_bytes(), len(s.past)
+        self.key(pg.K_m)
+        self.touch("T1", "T2")
+        for reading in ("1.67 V", "-1.67 V"):
+            self.assertEqual(self.meter_labels(), ["Tips rounded", reading])
+            self.assertIn("Tips rounded", BoardWorkspace.sandbox_prompt(s))
+            self.assertEqual([s.tip_labels[s.pins[p]][1] for p in ("T1", "T2")], ["3.33 V", "1.67 V"])
+            self.key(pg.K_s)
+        self.key(pg.K_TAB)
+        self.assertEqual(self.meter_labels(), ["LAST READING", "1.67 V"])
+        self.assertNotIn("Tips rounded", BoardWorkspace.sandbox_prompt(s))
+        self.key(pg.K_ESCAPE)
+        self.touch("+", "T1")
+        self.assertEqual(self.meter_labels(), ["Red − Black", "1.67 V"])
+        self.assertNotIn("Tips rounded", BoardWorkspace.sandbox_prompt(s))
+        self.assertEqual((s.snapshot(), s.path.read_bytes(), len(s.past)), before)
+
+    def test_live_meter_separates_a_low_output_from_a_disabled_one(self):
+        self.key(pg.K_n)
+        for key, number in ((pg.K_1, "0.00 V"), (pg.K_2, "FLOAT"), (pg.K_2, "0.00 V"),
+                            (pg.K_1, "5.00 V"), (pg.K_s, "-5.00 V")):
+            self.key(key)
+            label = "No fixed voltage" if number == "FLOAT" else "Red − Black"
+            self.assertEqual(self.meter_labels(), [label, number])
+        self.key(pg.K_m)
+        self.assertEqual(self.meter_labels(), ["Last pair"])
+        self.click(self.s.retest_button.center)
+        self.assertEqual(self.meter_labels(), ["Red − Black", "-5.00 V"])
+
+    def test_signed_led_estimate_stays_marked_on_the_meter(self):
+        self.add("red", 2)
+        self.add("r330", 4)
+        self.touch("+", "R1", "T1", "A1", "K1", "-")
+        self.key(pg.K_m)
+        self.touch("K1", "A1")
+        self.assertEqual(self.meter_labels(), ["Red − Black", "≈ -1.909 V"])
+        self.assertNotIn("Tips rounded", BoardWorkspace.sandbox_prompt(self.s))
+
+    def test_meter_change_moves_only_the_underline_and_keeps_digits_clear_of_clicks(self):
+        c = self.s.c
+
+        def sample(dt):
+            self.app.advance(dt)
+            self.app.draw()
+            body = sandbox_meter.RESULT.copy()
+            body.h -= 6
+            line = pg.Rect(body.x, body.bottom, body.w, 6)
+            return tuple(pg.image.tobytes(c.screen.subsurface(area), "RGB") for area in (body, line))
+
+        self.click((795, 110))  # Try voltage divider, where the result will appear.
+        for steady in (False, True):
+            c.reduced_motion = steady
+            if steady:
+                self.key(pg.K_m)
+                self.click(self.s.retest_button.center)
+            start, moving, end = sample(.016), sample(.12), sample(.25)
+            self.assertEqual(self.s.manual_reading, "2.50 V")
+            self.assertEqual(start[0], end[0])
+            self.assertEqual(moving[0], end[0])
+            self.assertEqual(moving[1] == end[1], steady)
 
     def test_blank_board_shortcut_never_steals_a_gesture_or_overwrites_a_bad_save(self):
         s = self.s

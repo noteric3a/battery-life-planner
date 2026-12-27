@@ -24,7 +24,7 @@ from battery_quest.sandbox.sandbox_circuit import CATALOG, LED_ESTIMATE, Sandbox
 from battery_quest.sandbox.sandbox_library import (
     RUN, TRUTH, TRUTH_COLS, TRUTH_ROWS, button_rect, card_key, draw_library, draw_truth_table, library_choice,
 )
-from battery_quest.sandbox.sandbox_meter import draw_meter
+from battery_quest.sandbox.sandbox_meter import draw_meter, draw_retest
 from battery_quest.sandbox.sandbox_sheets import Datasheet, draw_sheet, practice_key
 
 TRY_NOT = pg.Rect(505, 90, 174, 41)
@@ -1080,9 +1080,8 @@ class Sandbox(BoardEditor):
                 )
         preview = board.placement_preview(self, self.preview_part())
         c.box((18, 75, 905, 73), SEA, EDGE)
-        if flowing or self.tips is not None or self.can_retest:
-            shark(c, 78, 140, 77, self.now)
         if flowing:
+            shark(c, 78, 140, 77, self.now)
             fraction = min(1, self.flow_phase / self.flow.stages)
             status = "Paused" if c.reduced_motion else "Paused · Arrows step through the circuit"
             c.text(status if self.flow_paused else "Tracing your circuit", 146, 86, 18, WHITE)
@@ -1092,11 +1091,7 @@ class Sandbox(BoardEditor):
         elif self.tips is not None:
             draw_meter(self)
         elif self.can_retest:
-            c.text("Last measured pair", 142, 84, 17, MINT)
-            for x, label, color, h in zip((142, 396), ("Red", "Black"), (RED, FOAM), self.last_pair, strict=True):
-                c.text(label, x, 111, 16, color, True)
-                c.text(board.address(h), x + 98, 110, 17, WHITE)
-            c.button(self.retest_button, "Measure again   [V]", self.retest, FOAM, INK)
+            draw_retest(self)
         elif self.can_try_example:
             c.button(TRY_NOT, "Try NOT   [N]", self.try_not, MINT, INK)
             c.button((694, 90, 212, 41), "Try voltage divider", self.try_divider, FOAM, INK)

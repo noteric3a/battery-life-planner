@@ -290,7 +290,7 @@ def draw_library(g, probe_issue=None):
         control = probe_issue.move
         title = "Floating probe"
         if control == "Clear tips":
-            note = "Choose Clear tips. Try red on an output and black on the top blue − rail of board 1."
+            note = "Choose Clear tips. On board 1, try red on the top + rail and black on the top − rail."
         else:
             fixed = "black" if control == "Move red" else "red"
             note = f"Choose {control}. Touch a connected strip. The {fixed} probe stays where it is."
