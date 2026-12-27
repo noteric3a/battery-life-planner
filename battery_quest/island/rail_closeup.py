@@ -7,9 +7,10 @@ import pygame as pg
 from battery_quest.common import board_text
 from battery_quest.common.button_art import icon
 from battery_quest.common.console import GOLD, INK, WHITE
-from battery_quest.common.wiring import LOWER_PLUS, ROWS, TOP_PLUS, strip
+from battery_quest.common.wiring import LOWER_PLUS, ROWS, TOP_PLUS, hole, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import DEEP, SEA, SUN, center
+from battery_quest.island.strip_sockets import StripSockets, plug
 
 
 def direct_wire(game, wire, target):
@@ -82,13 +83,20 @@ class StripDetail:
 
     vertical = False
     whole_row = False
+    zoomed = False
 
     def __init__(self, game, target, *, open_probe=None):
         self.target = target
         self.open_probe = open_probe
+        self.sockets = None if open_probe else StripSockets(game, target)
         self.point = game.view.screen(board.point(target))
         self.box = None
         self.opened = None
+
+    def socket(self, c, col, row, x, y, radius, *, small=False):
+        c.box((x - radius, y - radius, 2 * radius + 1, 2 * radius + 1), INK)
+        if self.zoomed and self.sockets:
+            self.sockets.draw(c.screen, hole(self.target[1], col, row), (x, y), small=small)
 
     def reveal(self, c, elapsed):
         """Expose the metal under every socket together, without simulating current."""
@@ -164,9 +172,11 @@ class ColumnDetail(StripDetail):
             width = min(radius, reveal)
             if width:
                 c.box((x - width, top - 20, 2 * width + 1, bottom - top + 41), color)
-        bracket = ((x + 39, top), (x + 51, top), (x + 51, bottom), (x + 39, bottom))
+        # Leave room for a pin even when a plug and the marker cover its base.
+        edge = x + (68 if self.zoomed and self.sockets and self.sockets.pins else 51)
+        bracket = ((edge - 12, top), (edge, top), (edge, bottom), (edge - 12, bottom))
         pg.draw.lines(c.screen, SEA, False, bracket, 4)
-        label = (x + 51 + band.right) // 2
+        label = (edge + band.right) // 2
         if beside:
             if self.box.w < 350:
                 title = f"{ROWS[self.target[3]]}{self.target[2] + 1}"
@@ -181,7 +191,7 @@ class ColumnDetail(StripDetail):
         for i, row in enumerate(self.rows):
             y = top + round(i * (bottom - top) / 4)
             center(c, ROWS[row], (band.x + 26, y), 21 if beside else 24, INK, True)
-            c.box((x - r, y - r, 2 * r + 1, 2 * r + 1), INK)
+            self.socket(c, self.target[2], row, x, y, r)
             if row == self.target[3]:
                 marker(c, (x, y), elapsed, 18 if beside else 24)
 
@@ -215,7 +225,7 @@ class RowDetail(StripDetail):
             if col not in board.RAIL_COLUMNS:
                 continue
             x = left + round(i * (right - left) / 4)
-            c.box((x - 10, y - 10, 21, 21), INK)
+            self.socket(c, col, self.target[3], x, y, 10)
             if col == self.target[2]:
                 marker(c, (x, y), elapsed)
         if self.open_probe:
@@ -245,7 +255,7 @@ class RowDetail(StripDetail):
         r = round(pitch * .28)
         for col in board.RAIL_COLUMNS:
             cx = start + round((col - first + .5) * pitch)
-            c.box((cx - r, y - r, 2 * r + 1, 2 * r + 1), INK)
+            self.socket(c, col, self.target[3], cx, y, r, small=True)
         # Keep the brackets off the holes, even on a half-size display.
         for sign in (-1, 1):
             inner, outer = y + sign * 8, y + sign * 14
@@ -319,7 +329,5 @@ class RailCloseup:
             for bend in path[1:-1]:
                 pg.draw.circle(screen, ink, bend, width // 2)
         for point in ends:
-            pg.draw.circle(screen, INK, point, 15)
-            pg.draw.circle(screen, self.color, point, 11)
-            pg.draw.circle(screen, WHITE, point, 4)
+            plug(screen, point, self.color)
         marker(c, ends[self.focus], elapsed)

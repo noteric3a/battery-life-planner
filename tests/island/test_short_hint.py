@@ -2,6 +2,7 @@
 
 from unittest import TestCase
 
+from battery_quest.common.console import INK
 from battery_quest.common.wiring import (
     LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip,
 )
@@ -390,6 +391,8 @@ class ShortWalk(BoardWindowFixture):
             for col in board.RAIL_COLUMNS:
                 target = hole(0, col, row)
                 detail = hint.RowDetail(g, target)
+                self.assertFalse(detail.sockets.pins)
+                self.assertFalse(detail.sockets.plugs)
                 self.assertIn(col, detail.columns)
                 self.assertEqual(len(detail.columns), 5)
                 self.assertGreaterEqual(detail.columns[0], 0)
@@ -467,6 +470,46 @@ class ShortWalk(BoardWindowFixture):
             self.key(pg.K_ESCAPE, .8)
             self.assertEqual(self.state(), before)
 
+    def test_wire_crossing_c11_does_not_plug_into_it(self):
+        self.begin(1)
+        g = self.g
+        g.slots = [2, 1]
+        g.update()
+        self.frame()
+        crossing = (hole(0, 9, 2), hole(0, 11, 2))
+        self.link(*crossing)
+        a, c, e = (hole(0, 10, row) for row in (0, 2, 4))
+        self.link(hole(0, 2, TOP_PLUS), a)
+        self.key(pg.K_c)
+        self.key(pg.K_6)
+        end = hole(0, 1, TOP_MINUS)
+        self.link(e, end)
+        self.key(pg.K_RETURN)
+        if checked_contact(g) != end:
+            self.key(pg.K_TAB)
+        x, y = board.point(c)
+        path = board.paths(g)[crossing]
+        self.assertTrue(any(p[0] < x < q[0] and p[1] == y == q[1] for p, q in zip(path, path[1:])))
+        self.assertNotEqual(g.circuit.net(c), g.circuit.net(crossing[0]))
+        visit, before = self.explain()
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_z)
+        view = visit.zoom_view
+        self.assertFalse(visit.illustration.detail.zoomed)
+        self.assertEqual(view.detail.sockets.pins, set())
+        self.assertEqual(view.detail.sockets.plugs, {end: WIRE_COLORS["Violet"]})
+        self.key(pg.K_TAB)
+        self.assertTrue(view.detail.zoomed)
+        self.assertEqual(view.detail.sockets.plugs, {a: WIRE_COLORS["Red"], e: WIRE_COLORS["Violet"]})
+        # Inspect the actual enlarged artwork. A and E have round plugs, C is a dark square.
+        image = view.diagram
+        for row, color in ((87, "Red"), (265, "Violet")):
+            self.assertEqual(image.get_at((100, row)), pg.Color(WIRE_COLORS[color]))
+        self.assertEqual(image.get_at((92, 176)), pg.Color(INK))
+        self.key(pg.K_ESCAPE, .9)
+        self.assertEqual(before, self.state())
+
     def test_other_end_reveals_the_remote_column_without_moving_the_board_or_the_mark(self):
         self.begin(1, wired=True)
         g = self.g
@@ -503,6 +546,7 @@ class ShortWalk(BoardWindowFixture):
         self.assertIs(visit.zoom_view, closeup)
         self.assertEqual((closeup.address, closeup.detail.span), ("B2 / E11", "A11 to E11"))
         self.assertEqual((visit.target, closeup.detail.target), (top, end))
+        self.assertEqual(set(closeup.detail.sockets.plugs), {hole(1, 10, 0), end})
         for row in range(5):
             contact = pg.Rect(board.point(hole(1, 10, row)), (1, 1)).inflate(26, 26)
             self.assertTrue(closeup.other_end.crop.contains(contact))
@@ -628,6 +672,9 @@ class ShortWalk(BoardWindowFixture):
         self.assertNotIn(island_hint.OTHER_END, [r for r, _ in g.c.targets])
         self.key(pg.K_TAB)
         self.assertFalse(visit.zoom_view.swapped)
+        sockets = visit.zoom_view.detail.sockets
+        self.assertFalse(sockets.plugs)
+        self.assertTrue({g.pins["Q1"], g.pins["Q0"]} <= sockets.pins)
         self.key(pg.K_ESCAPE, .9)
         self.assertEqual(before, self.state())
 
@@ -649,5 +696,11 @@ class ShortWalk(BoardWindowFixture):
                 self.assertNotIn("−", visit.lines[0])
             self.key(pg.K_RETURN)
             self.key(pg.K_3)
+            if n == 3:
+                self.key(pg.K_RETURN)
+                self.key(pg.K_z)
+                sockets = visit.zoom_view.detail.sockets
+                self.assertIn(visit.target, sockets.pins)
+                self.assertIn(visit.target, sockets.plugs)
             self.key(pg.K_ESCAPE, .9)
             self.assertEqual(before, self.state())
