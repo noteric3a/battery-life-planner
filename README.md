@@ -285,7 +285,9 @@ In a repair, choose **Check circuit** to mark a fault. Use **Find** or **Tab** t
 
 With hand probes in Half tide, Tide sensor, Balance bridge and Echo station, the small station display shows red’s voltage above ground as soon as you touch a pin. The meter waits for both probes to show red minus black. If red reads **OPEN**, use **Clear tips** or **Backspace** and try a powered rail.
 
-**Why does my probe say OPEN?** Both tips need a known voltage for the meter to compare them. If you zoom away from an open tip, press **H** or select **Find red** or **Find black** on the board or in **Tasks [F4]**. This keeps your zoom and releases keyboard Aim. Once you see **Explain [H]**, try the free practice board. Move the gold wire with **1**, **2** or **3**. Can you make the meter read **0.00 V**? Choose **Next** to trace the strip under your real probe. Your wires and readings stay put.
+**Why does my probe say OPEN?** Both tips need a known voltage for the meter to compare them. If you zoom away from an open tip, press **H** or select **Find red** or **Find black** on the board or in **Tasks [F4]**. This keeps your zoom and releases keyboard Aim. Once you see **Explain [H]**, try the free practice board. Move the gold wire with **1**, **2** or **3**. Can you make the meter read **0.00 V**?
+
+Choose **Next** to return to your real probe. Where there’s room, a close-up shows the metal strip under the tip. The gold ring marks the socket. **OPEN** means the tip’s voltage is unknown. **0.00 V** means the two known voltages match. Practice leaves your wires, tips and readings in place.
 
 **Read the station.** In Half tide, wire M to ground and watch the pointer drop. Undo and try the 5 V rail. Aim for the red mark halfway up the ruler. In Half tide and Tide sensor, each resistor shows the voltage across its ends. **OPEN** means an end is floating. **Bypass** means both ends are wired together. Click either pin name to find it on the board.
 

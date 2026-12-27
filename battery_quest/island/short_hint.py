@@ -132,17 +132,8 @@ class ShortPractice(StripGuide):
         ease = progress * progress * (3 - 2 * progress)
         return tuple(round(a + (b - a) * ease) for a, b in zip(self.origin, dest, strict=True))
 
-    def reserve_strip(self, clearance):
-        area = super().reserve_strip(clearance)
-        return self.detail.reserve(area) if self.detail else area
-
     def draw(self, c, page, age):
-        if page == 2:
-            self.show_strip(c)
-            if self.detail:
-                self.detail.draw(c, c.animation_time)
-        elif self.column_detail:
-            self.column_detail.opened = None
+        self.show_strip(c, page)
         if page != 1:
             self.changed = None
             return False

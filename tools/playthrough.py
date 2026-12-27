@@ -1323,6 +1323,30 @@ class Run:
                 self.click(LESSON_SKIP.center)
         assert self.g.mode == "play", (i, self.g.mode)
 
+    def explain_open_probe(self):
+        """Compare a known zero with the parked tip on an isolated power row."""
+        g = self.g
+        self.video.mark("Balance bridge • OPEN or zero?")
+        before = g.snapshot(), tuple(g.tips), g.drafts.path.read_bytes(), len(g.past), g.hints
+        expanded = not self.app.workspace.panels
+        self.frame_board(False)
+        self.key(pg.K_h)
+        self.wait(3.9)
+        visit = g.hint_visit
+        assert visit.target == g.tips[1] and not visit.paid
+        self.window_click(visit.controls[2].center, 3.1, .55)
+        assert visit.illustration.signal is None
+        self.key(pg.K_2)
+        self.wait(3.25)
+        assert visit.illustration.signal == (0, 0)
+        self.window_click(visit.controls[2].center, 4.25, .55)
+        detail = visit.illustration.detail
+        assert visit.page == 2 and detail.box and detail.target == g.tips[1]
+        self.window_click(visit.controls[2].center, 1.7, .55)
+        assert not g.hint_visit and not g.measured and g.manual_reading is None and g.open_tips == (1,)
+        assert before == (g.snapshot(), tuple(g.tips), g.drafts.path.read_bytes(), len(g.past), g.hints)
+        self.frame_board(expanded)
+
     def hand_meter_practice(self):
         """Try the four readings, then return to the unfinished black probe move."""
         g = self.g
@@ -2963,6 +2987,7 @@ class Run:
                 self.hand_meter_practice()
                 self.click(board.RAIL_PADS[LOWER_MINUS].center, 2.6, 1.3)
                 assert g.manual_reading is None and g.open_tips == (1,) and not g.measured
+                self.explain_open_probe()
                 self.key(pg.K_TAB)
                 self.wait(1.2)
                 assert g.moving_tip == 1
