@@ -153,6 +153,23 @@ class GateReadoutChecks(BoardWindowFixture):
         self.assertTrue({"Power", "EN=?", "N=?"} <= labels.keys())
         self.assertNotEqual(labels["NOT"], pg.Color(ENABLED))
 
+    def test_open_supply_caption_checks_dormant_faults_before_inviting_power(self):
+        for plan in ("A P1, B P2, P L, K R1, R2 -, - P-, + P",
+                     "A P1, B P2, P L, K -, - P-"):
+            with self.subTest(plan=plan):
+                self.begin(8)
+                g = self.g
+                for wire in build(g.pins, plan, power_gates=False):
+                    for h in wire:
+                        self.use(board.point(h))
+                self.assertFalse(g.circuit.short or g.circuit.bare_leds)
+                self.inspect("P+")
+                before = g.snapshot(), g.drafts.path.read_bytes(), len(g.past)
+                labels = self.tags()
+                self.assertIn("Check wires", labels)
+                self.assertNotIn("P+ to 5 V", labels)
+                self.assertEqual(before, (g.snapshot(), g.drafts.path.read_bytes(), len(g.past)))
+
     def test_selector_and_clock_shortcuts_remain_clear(self):
         for number, pin, control in ((14, "N", ui.QUICK_EXPLAIN), (50, "P", ui.FORECAST)):
             with self.subTest(number=number):

@@ -5,7 +5,7 @@ import pygame as pg
 from battery_quest.common.board_text import show
 from battery_quest.common.console import INK, WHITE
 from battery_quest.island.gate_display import (
-    GAP, TRACE, gate_phase, gate_values, moving_bit, open_gate_rails, rail_caption, switches,
+    GAP, TRACE, gate_feed_warning, gate_phase, gate_values, moving_bit, open_gate_rails, rail_caption, switches,
 )
 from battery_quest.island.island_art import DEEP, FOAM, SEA
 from battery_quest.island.island_parts import CHIP_COLORS, ENABLED
@@ -46,7 +46,7 @@ def power(g, module, box, supply):
         text = "Power"
     elif any(g.circuit.wrong_feed(pin, rail) for pin, rail in missing):
         text = "Wrong feed"
-    elif any(g.circuit.supply_caution(g.pins.get(pin)) for pin, _ in missing):
+    elif gate_feed_warning(g.circuit, g.evaluate_wiring, missing):
         text = "Check wires"
     elif len(missing) == 2:
         text = "No power"
