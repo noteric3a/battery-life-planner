@@ -7,6 +7,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, MINT, WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.gate_display import TRACE, gate_values, moving_bit
+from battery_quest.island.gate_hint_output import draw_output
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import symbol
@@ -203,7 +204,5 @@ class PowerPractice:
         else:
             for x in range(843, 960, 21):
                 c.box((x, 341, 12, 6), TRACE[None])
-        c.box((968, 275, 152, 138), DEEP, TRACE[out])
-        center(c, f"OUT  {gate.pins[-1]}", (1044, 251), 24, WHITE)
-        center(c, str(out) if powered else "?", (1044, 344), 52, TRACE[out], True)
-        center(c, ("High" if out else "Low") if powered else "No signal", (1044, 444), 24, TRACE[out])
+        cause = "No power" if not self.links[0] else ("EN open" if gate.enable else "No return")
+        draw_output(c, gate.pins[-1], out, cause, since, arrival=.85, y=344)
