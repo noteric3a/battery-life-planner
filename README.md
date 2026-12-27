@@ -164,6 +164,8 @@ Open **Tasks** or **Hints** to see the price before you spend a star. Choose **G
 
 **Want a closer look at a gate?** Select it in **Mini datasheet** and open **Gate lab [G]**. Try **1** or **2** to flip an input. Guess the output before you tap another row or use **Up** and **Down**. A dash means you haven't tried that row yet. On a NOT gate, press **E** to compare an output of **0** with **?** when the gate is off. The bottom strip shows the real signals on a mounted gate. Use **Copy [B]** when available to try those inputs in practice. **Esc** brings your practice inputs back to the sheet. Your wiring and saved bits stay put.
 
+**What happens inside?** Hover over a two-input gate in **Gate lab** for a peek. Click the gate or press **X** to keep the switch model open while you change inputs. Match a switch's label to close it. Can you trace a gold path from **1** to the output? If every gold path has a gap, the gate sends **0** through the blue path. That's a real 0 V signal. Press **X** again to return to the symbol.
+
 **Why is the output a ?** If **Check circuit** marks a gate’s missing power or return, press **H** for a free practice copy. Press **1** for power, **2** for the return (or the NOT gate’s low enable signal) and **3** to change the sample inputs. Compare a real **0** with **?**. The practice switches leave your wiring and stored bits alone.
 
 The guide speaks below the board, keeping the lower rails and marked repairs visible. **Pause** or **P** holds a timed hint. Switching windows pauses it too. Choose **Resume** when you’re ready, or use **Back** and **Next** to read at your own pace. The arrow keys work too. Choose **Done** or press **Esc** to return. With reduced motion on, the guide waits for you to advance.

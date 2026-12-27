@@ -2700,6 +2700,20 @@ class Run:
                     if setting != g.pin_setting:
                         self.window_click(gate_lab.rows(g.sheet_module)[setting].center, 2.9, .55)
                 assert g.gate_lab.seen == {0: 0, 1: 0, 2: 0, 3: 1}
+                self.video.mark("Two keys • Inside the AND gate")
+                # The dummy display receives motion events without moving its system cursor.
+                with patch.object(pg.mouse, "get_pos", return_value=gate_lab.CHIP.center):
+                    self.point_at(gate_lab.CHIP.center, 2.7)
+                    assert g.gate_lab.inspecting and not g.gate_lab.xray
+                    self.window_click(gate_lab.CHIP.center, 3.1, .3)
+                self.window_click(gate_lab.inputs(g.sheet_module)[1].center, 3.5, .65)
+                assert g.gate_lab.xray and g.pin_setting == 2
+                self.key(pg.K_2)
+                self.wait(3.3)
+                assert g.pin_setting == 3
+                self.key(pg.K_x)
+                self.wait(1.4)
+                assert not g.gate_lab.inspecting and g.pin_setting == 3
                 self.key(pg.K_ESCAPE)
                 self.wait(1.25)
                 self.key(pg.K_ESCAPE)

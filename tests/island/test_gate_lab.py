@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from battery_quest.island import gate_lab
+from battery_quest.island import gate_lab, gate_paths
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_sheet import practice_setup
 from tests.island.test_board_workspace import BoardWindowFixture, board, build, pg
@@ -71,6 +71,112 @@ class GateLabPlay(BoardWindowFixture):
                 self.assertEqual(g.mode, "sheet")
                 self.key(pg.K_ESCAPE)
                 self.assertEqual(self.state(), before)
+
+    def test_xray_traces_only_the_connected_driver_for_all_twenty_input_pairs(self):
+        # Each digit counts the conducting gold branches, including simultaneous ones.
+        for n, output, counts in ((8, "P", "0001"), (9, "O", "0112"), (13, "X", "0110"),
+                                  (29, "P", "2110"), (30, "O", "1000")):
+            self.begin(n)
+            g = self.g
+            before = self.state()
+            m = self.open_gate(output)
+            self.key(pg.K_x)
+            for i, rect in enumerate(gate_lab.rows(m)):
+                with self.subTest(gate=m.op, setting=i):
+                    self.click(rect.center)
+                    with patch.object(gate_paths, "marker", wraps=gate_paths.marker) as pulses:
+                        self.frame(.24)
+                    high = int(counts[i])
+                    result = int(high > 0)
+                    self.assertEqual(g.gate_lab.seen[i], result)
+                    self.assertEqual(pulses.call_count, high or 1)
+                    for call in pulses.call_args_list:
+                        self.assertEqual(call.args[2], result)
+                        self.assertEqual(call.args[1][0], gate_paths.ONE if result else gate_paths.ZERO)
+                        self.assertEqual(call.args[1][-1], gate_lab.OUTPUT.midleft)
+                    # Test the painted links, independently of the displayed number.
+                    self.frame(1.35)
+                    end = (gate_lab.OUTPUT.left - 7, gate_lab.OUTPUT.centery)
+                    for bit, (x, y) in enumerate((gate_paths.ZERO, gate_paths.ONE)):
+                        color = pg.Color(gate_paths.TRACE[bit])
+                        mask = pg.mask.from_threshold(g.c.screen, color, (1, 1, 1, 255))
+                        connected = mask.connected_component((x + 24, y)).get_at(end)
+                        self.assertEqual(bool(connected), bit == result)
+            self.key(pg.K_ESCAPE)
+            self.key(pg.K_ESCAPE)
+            self.assertEqual(self.state(), before)
+
+    def test_xray_preview_pin_and_leave_use_the_same_practice_inputs(self):
+        self.begin(8, wired=True)
+        g = self.g
+        self.use(board.point(g.pins["+"]))
+        before = self.state()
+        m = self.open_gate("P")
+        lab = g.gate_lab
+        original = g.pin_setting, g.pin_started, lab.changed, lab.seen.copy()
+        with patch.object(pg.mouse, "get_pos", return_value=gate_lab.CHIP.center) as pointer:
+            self.frame()
+            self.assertTrue(lab.inspecting)
+            self.assertFalse(lab.xray)
+            pointer.return_value = (gate_paths.FACE.left + 6, gate_paths.FACE.centery)
+            self.frame()
+            self.assertTrue(lab.inspecting)
+            pointer.return_value = (20, 20)
+            self.frame()
+            self.assertFalse(lab.inspecting)
+            self.assertEqual((g.pin_setting, g.pin_started, lab.changed, lab.seen), original)
+            pointer.return_value = gate_lab.CHIP.center
+            self.frame()
+            self.click(gate_lab.CHIP.center)
+            self.assertTrue(lab.xray)
+            self.key(pg.K_x)
+            self.assertFalse(lab.inspecting or lab.xray)
+            self.frame()
+            self.assertFalse(lab.inspecting)
+            pointer.return_value = (20, 20)
+            self.frame()
+            pointer.return_value = gate_lab.CHIP.center
+            self.frame()
+            self.assertTrue(lab.inspecting)
+        self.key(pg.K_x, mod=pg.KMOD_CTRL)
+        self.key(pg.K_x, repeat=True)
+        self.assertFalse(lab.xray)
+        self.click(gate_lab.XRAY.center)
+        self.assertEqual((g.pin_setting, g.pin_started, lab.seen), (original[0], original[1], original[3]))
+        self.click(gate_lab.inputs(m)[0].center)
+        self.key(pg.K_KP2)
+        self.assertTrue(lab.xray and lab.seen[3] == 1)
+        self.click(gate_lab.COPY.center)
+        self.assertEqual((g.pin_setting, lab.xray), (0, True))
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.state(), before)
+
+    def test_steady_xray_and_the_simple_not_gate(self):
+        self.app.settings["reduced_motion"] = self.g.c.reduced_motion = True
+        self.begin(13)
+        self.open_gate("X")
+        g = self.g
+        with patch.object(gate_paths, "marker", wraps=gate_paths.marker) as pulse:
+            self.key(pg.K_x)
+            self.key(pg.K_2)
+            self.assertTrue(g.gate_lab.inspecting)
+            frame = pg.image.tobytes(g.c.screen.subsurface(gate_paths.FACE), "RGB")
+            self.frame(.58)
+            self.assertEqual(frame, pg.image.tobytes(g.c.screen.subsurface(gate_paths.FACE), "RGB"))
+            pulse.assert_not_called()
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_ESCAPE)
+        self.begin(7)
+        self.open_gate("N")
+        with patch.object(pg.mouse, "get_pos", return_value=gate_lab.CHIP.center):
+            self.key(pg.K_x)
+            self.click(gate_lab.CHIP.center)
+            self.assertFalse(g.gate_lab.inspecting or g.gate_lab.xray)
+            self.assertTrue(g.pin_enabled)
+            self.click(gate_lab.ENABLE.center)
+            self.assertFalse(g.pin_enabled)
+            self.assertIn("No signal", self.labels())
 
     def test_switching_off_is_not_a_zero_or_a_discovered_result(self):
         self.begin(7, wired=True)

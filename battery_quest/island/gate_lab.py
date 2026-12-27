@@ -5,6 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import gate_paths
 from battery_quest.island.clock_art import BUBBLE, PAPER, control
 from battery_quest.island.gate_display import TRACE, gate_values, moving_bit, source_caption
 from battery_quest.island.gate_practice import RULES
@@ -19,7 +20,7 @@ from battery_quest.island.island_sheet import flip_pin, has_board_view, practice
 
 OPEN = pg.Rect(772, 40, 228, 44)
 BACK = pg.Rect(1023, 42, 198, 58)
-ENABLE = pg.Rect(600, 374, 225, 61)
+ENABLE = XRAY = pg.Rect(600, 374, 225, 61)
 COPY = pg.Rect(1000, 504, 196, 60)
 OUTPUT = pg.Rect(683, 199, 142, 128)
 CHIP = pg.Rect(344, 172, 264, 182)
@@ -41,8 +42,9 @@ def available(game):
 
 
 def inputs(module):
-    ys = (222,) if module.enable else (173, 270)
-    return tuple(pg.Rect(84, y, 190, 82) for y in ys)
+    if module.enable:
+        return (pg.Rect(84, 222, 190, 82),)
+    return tuple(pg.Rect(84, y, 190, 76) for y in (170, 260))
 
 
 def rows(module):
@@ -63,6 +65,30 @@ class GateLab:
         self.action = "start"
         self.changed = game.time
         self.revealed = False
+        self.xray = self.inspecting = self.wait_for_leave = False
+
+    def toggle_xray(self, game):
+        """Pin a peek for hands-free tracing, or close it even under the pointer."""
+        if game.mode != "gate_lab" or game.gate_lab is not self or self.module.op not in gate_paths.SWITCHES:
+            return
+        self.xray = not self.xray
+        self.wait_for_leave = not self.xray and gate_paths.FACE.collidepoint(game.c.pointer)
+        self.action = "xray" if self.xray else "start"
+        self.changed = game.time
+        self.revealed = False
+
+    def inspect(self, game):
+        """A hover keeps the original speech, inputs and discovered results."""
+        c = game.c
+        if not gate_paths.FACE.collidepoint(c.pointer):
+            self.wait_for_leave = False
+        target = gate_paths.FACE if self.inspecting else CHIP
+        self.inspecting = self.xray or (not self.wait_for_leave and target.collidepoint(c.pointer))
+        toggle = partial(self.toggle_xray, game)
+        c.targets.append((gate_paths.FACE if self.inspecting else CHIP, toggle))
+        caption = "Hide" if self.xray else "Pin view" if self.inspecting else "X-ray"
+        control(c, XRAY, caption, toggle, "X", MINT if self.xray else FOAM, 25)
+        center(c, "0 low    1 high", (179, 357), 23, FOAM)
 
     def change(self, game, action, value=0):
         m = self.module
@@ -97,6 +123,9 @@ class GateLab:
         elif key == pg.K_e and m.enable:
             c.press(ENABLE.center)
             self.change(game, "enable")
+        elif key == pg.K_x and m.op in gate_paths.SWITCHES:
+            c.press(XRAY.center)
+            self.toggle_xray(game)
         elif index is not None and index < len(m.pins) - 1:
             c.press(inputs(m)[index].center)
             self.change(game, "flip", 1 << (len(m.pins) - 2 - index))
@@ -131,6 +160,41 @@ class GateLab:
         c.box((60, 119, 788, 337), SEA, EDGE)
         center(c, "Tap an input", (179, 146), 24, WHITE)
         center(c, "Output", (754, 146), 24, WHITE)
+        if m.op in gate_paths.SWITCHES:
+            self.inspect(game)
+        phase = age % 2.4 if age is not None else None
+        for i, (bit, button) in enumerate(zip(bits, inputs(m), strict=True)):
+            mask = 1 << (len(bits) - i - 1)
+            caption = f"{m.pins[i]} = {bit}"
+            control(c, button, caption, partial(self.change, game, "flip", mask),
+                    str(i + 1), GOLD if bit else FOAM, 31)
+        if self.inspecting:
+            center(c, "Switch model", (476, 144), 23, MINT)
+            gate_paths.draw(c, m, bits, out, OUTPUT.midleft, phase)
+        else:
+            self.symbol(game, bits, out, phase)
+        scan = c.menu.slide(c, ("gate x-ray", m), int(self.inspecting))
+        if 0 < scan < 1:
+            x = gate_paths.FACE.left + round((gate_paths.FACE.width - 4) * scan)
+            c.box((x, gate_paths.FACE.top, 4, gate_paths.FACE.h), MINT)
+        c.box(OUTPUT, DEEP, TRACE[out])
+        center(c, m.pins[-1], (754, 222), 23, WHITE, True)
+        center(c, out if out is not None else "?", (754, 266), 38, TRACE[out], True)
+        center(c, "No signal" if out is None else f"{5 * out} V", (754, 307), 22, TRACE[out])
+        c.box((84, 380, 230, 50), "#ac3345")
+        center(c, f"{m.power}   Power   5 V", (199, 405), 23, WHITE)
+        if m.enable:
+            on = game.pin_enabled
+            c.box((332, 380, 250, 50), "#205886" if on else TILE)
+            center(c, f"{m.enable}   EN   " + ("0 V" if on else "off"), (457, 405), 23, WHITE)
+            control(c, ENABLE, "Disable" if on else "Enable", partial(self.change, game, "enable"),
+                    "E", GOLD if on else MINT, 25)
+        else:
+            c.box((332, 380, 250, 50), "#205886")
+            center(c, f"{m.ground}   Ground   0 V", (457, 405), 23, WHITE)
+
+    def symbol(self, game, bits, out, phase):
+        c, m = game.c, self.module
         status = "Enabled" if game.pin_enabled else "Disabled"
         center(c, status if m.enable else m.op, (476, 146), 22, MINT if out is not None else SUN, True)
         edge = CHIP_COLORS[m.op]
@@ -140,12 +204,7 @@ class GateLab:
         pg.draw.rect(c.screen, edge, CHIP, 5, border_radius=12)
         symbol_art = lab_symbol(m.op, out is not None)
         box = symbol_art.get_rect(center=CHIP.center)
-        phase = age % 2.4 if age is not None else None
         for i, (bit, button) in enumerate(zip(bits, inputs(m), strict=True)):
-            mask = 1 << (len(bits) - i - 1)
-            caption = f"{m.pins[i]} = {bit}"
-            control(c, button, caption, partial(self.change, game, "flip", mask),
-                    str(i + 1), GOLD if bit else FOAM, 31)
             y = box.centery if m.enable else box.centery + (-24 if i == 0 else 24)
             path = (button.midright, (309, button.centery), (309, y), (box.left, y))
             pg.draw.lines(c.screen, TRACE[bit], False, path, 7)
@@ -162,22 +221,6 @@ class GateLab:
             pg.draw.line(c.screen, TRACE[out], *wire, 7)
             if phase is not None and 1.02 <= phase < 1.76:
                 moving_bit(c.screen, wire, out, (phase - 1.02) / .74, size=10)
-        c.box(OUTPUT, DEEP, TRACE[out])
-        center(c, m.pins[-1], (754, 222), 23, WHITE, True)
-        center(c, out if out is not None else "?", (754, 266), 38, TRACE[out], True)
-        center(c, "No signal" if out is None else f"{5 * out} V", (754, 307), 22, TRACE[out])
-        c.box((84, 380, 230, 50), "#ac3345")
-        center(c, f"{m.power}   Power   5 V", (199, 405), 23, WHITE)
-        if m.enable:
-            on = game.pin_enabled
-            c.box((332, 380, 250, 50), "#205886" if on else TILE)
-            center(c, f"{m.enable}   EN   " + ("0 V" if on else "off"), (457, 405), 23, WHITE)
-            control(c, ENABLE, "Disable" if on else "Enable", partial(self.change, game, "enable"),
-                    "E", GOLD if on else MINT, 25)
-        else:
-            c.box((332, 380, 250, 50), "#205886")
-            center(c, f"{m.ground}   Ground   0 V", (457, 405), 23, WHITE)
-            center(c, "0 low     1 high", (713, 405), 24, FOAM)
 
     def table(self, game, out):
         c, m = game.c, self.module
@@ -227,6 +270,10 @@ class GateLab:
             return "I copied the inputs in pin order.", "Try a change here. Your board stays the same.", "?"
         if self.action == "enable":
             return "0 V at EN turns this gate on.", "Try flipping the input again.", "bulb"
+        if self.action == "xray":
+            return "Match the label to close a switch.", "Which path reaches the output?", "?"
+        if self.xray:
+            return gate_paths.explain(m, bits, out)
         if len(self.seen) == 1 << len(bits):
             if m.enable:
                 return "You tried both rows! NOT flips the input.", "Try disabling the gate. What changes?", "bulb"
