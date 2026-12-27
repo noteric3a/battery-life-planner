@@ -3385,10 +3385,8 @@ class Campaign(BoardEditor):
                 text = key_tip
             else:
                 text = key_tip or next_step or "Set up the task, then check"
-        elif keys:
-            text = key_tip
         else:
-            text = "Open Problem to review the goal" if difficulty(self.number) == "Super hard" else "Open Lesson for help"
+            text = key_tip
         if text:
             center(c, text, (1101, 738), 16, FOAM)
 

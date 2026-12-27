@@ -35,6 +35,7 @@ class Step:
     link: tuple = ()  # The chosen connection, in click order.
     conflict: str = ""  # A named contact that would rule out every valid loop.
     held_key: int | None = None
+    wire_pick: int = 0  # The first jumper's start or finish prompt.
 
 
 def loop_options(game):
@@ -345,11 +346,12 @@ class DockGuide:
             return action
         if h := g.c.keyboard_contact:
             if step.link and not step.conflict and (pin := self.aim_pin(step)):
+                prefix = f"{step.wire_pick}/2  " if step.wire_pick else ""
                 if g.circuit.net(h) == g.circuit.nodes[pin]:
                     verb = "finish the jumper" if g.start else "start a jumper"
-                    return f"Click the marked hole or press Enter to {verb}."
+                    return f"{prefix}Press Enter to {verb}."
                 label = {"+": "the red + rail", "-": "the blue − rail"}.get(pin, pin)
-                return f"Find {label} [J]. Click or press Enter."
+                return f"{prefix}Find {label} [J]. Click or press Enter."
         return action
 
     def preview_contact(self):
@@ -577,6 +579,7 @@ class DockGuide:
         first = "−" if a == "-" else a
         find = g.can_frame and not g.view.space and not g.moving_wire
         first_wire = not any(strip(left) != strip(right) for left, right in g.wires)
+        pick = "Press Enter on" if g.c.keyboard_contact else "Click"
         if conflict:
             other = "−" if conflict == "-" else conflict
             name = {"+": "the + rail", "-": "the − rail"}.get(target, target)
@@ -588,10 +591,10 @@ class DockGuide:
         elif contact and strip(contact) != strip(g.pins[target]):
             action = f"This hole already leads to {b}. Click here to finish the jumper."
         elif g.start:
-            action = (f"Click a second pin or hole to connect. Try {dest}."
-                      if first_wire else f"Now click {dest} to finish this jumper.")
+            action = (f"{pick} a second pin or hole. Try {dest}."
+                      if first_wire else f"{pick} {dest} to finish this jumper.")
         elif first_wire:
-            action = f"Click a pin or hole to start a wire. Try {origin}."
+            action = f"{pick} a pin or hole to start a wire. Try {origin}."
         else:
             cue = "Start at the marked contact." if g.indication else "Follow the gold rings."
             action = f"Click {origin}, then {dest}. {cue}"
@@ -612,12 +615,18 @@ class DockGuide:
             why = "A wire between A and K would go around the lamp. Current needs to pass through it to make it shine."
         elif conflict and {a, conflict} in ({"+", "K"}, {"-", "A"}):
             why = "The lamp only works one way. A faces the red + rail and K faces the blue − rail. Either side can take the resistor."
-        if g.start:
+        if g.start and not (conflict or spare):
+            tip = "Esc lets go of the loose end. Connected wires stay put."
+        elif first_wire and not g.start:
+            cursor = "aim" if g.c.keyboard_contact else "pointer"
+            tip = f"The loose end follows your {cursor}."
+        elif g.start:
             tip = f"You already picked {first}. Click {dest} to finish the wire. Right-click to cancel."
-        elif first_wire:
-            tip = f"Start at {origin}. The loose end follows your pointer."
         else:
-            tip = f"Click {origin} and then {dest}."
+            tip = "Start at either end. A hole on the same strip works, too."
+        wire_pick = 0 if not first_wire or conflict or spare else 2 if g.start else 1
+        if wire_pick:
+            action = f"{wire_pick}/2  {action}"
         return Step(
             5,
             "Finish this wire" if g.start else "First wire" if first_wire else "Next wire",
@@ -629,6 +638,7 @@ class DockGuide:
             link=pair,
             conflict=conflict,
             held_key=(pg.K_j if find else pg.K_ESCAPE) if conflict else pg.K_RETURN if spare else None,
+            wire_pick=wire_pick,
         )
 
 
@@ -823,8 +833,6 @@ def draw_loop(g, step, plan, missing):
     else:
         caption = "Finish editing to see the next link"
     center(c, caption.replace("-", "−"), (1101, 333), 15, WHITE if hovered else GOLD if step.link else MINT)
-    if g.can_frame:
-        c.text("Click a small pin to zoom to it.", 955, 367, 15, FOAM)
 
 
 def draw_fault_wire(g, wire):
@@ -869,7 +877,6 @@ def draw_library_info(g, step):
         if g.circuit.fault_wire and not g.selected:
             draw_fault_wire(g, g.circuit.fault_wire)
             return
-    c.text("Right-click a placed part to return it.", 955, 367, 15, FOAM)
     if i is None:
         c.text("Both parts placed", 968, 246, 16, MINT, True)
         text = "Drag the body to move a part. Use its labeled pins to wire it. Hover over a card for pin details."

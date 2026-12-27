@@ -4668,7 +4668,9 @@ class CampaignChecks(unittest.TestCase):
         g.place_all()
         lamp = point(g.pins["A"])
         self.click(lamp)
-        self.assertIn("You already picked A. Click R2 to finish the wire.", g.speech())
+        self.assertEqual(g.start, g.pins["A"])
+        self.assertIn("Try R2", g.dock.next_step().action)
+        self.assertIn("Esc lets go", g.speech())
         self.click(block(1).center)
         self.assertIn("part body", g.message)
         for pin in ("R2", "+", "R1", "K", "-"):

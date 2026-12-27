@@ -2143,7 +2143,7 @@ def inventory_cards(g, lamp=None):
                  picture="pause" if g.placement_paused else None, muted=g.placement_paused)
     elif all(slot is not None for slot in g.slots):
         c.text("All placed", 1156, 34, 15, MINT)
-    prompt = "Drag a part or click it, then the board." if g.installing else "Hover over a part to see how it works."
+    prompt = "Drag a part or click it, then the board." if g.installing else ""
     if not g.installing:
         if getattr(g, "number", None) in SINGLE_MEMORY and g.can_frame:
             prompt = "Click D0 or Q0 to find the chip."
@@ -2200,7 +2200,8 @@ def inventory_cards(g, lamp=None):
             and LIBRARY.collidepoint(g.pointer) and card_at(g, g.pointer) is None):
         pins = " ".join(g.level.modules[lamp].pins)
         prompt = f"B{bay(g.slots[lamp])[0] + 1}  ·  {pins}  ·  F to zoom"
-    c.text(prompt, 955, 64, 15 if font(15).size(prompt)[0] <= 296 else 14, FOAM, width=296)
+    if prompt:
+        c.text(prompt, 955, 64, 15 if font(15).size(prompt)[0] <= 296 else 14, FOAM, width=296)
     marked = fault_part(g) if g.alert and g.indication and not g.start and g.moving is None else None
     for i in visible_cards(g):
         m = g.level.modules[i]
@@ -2314,5 +2315,3 @@ def inventory(g, lamp=None):
     elif g.tips is not None:
         note = "Right-click to cancel the move." if g.moving_tip is not None else "Right-click the board to clear tips."
         c.text(note, 955, 367, 15, FOAM)
-    elif not g.dock:
-        c.text("Right-click a placed part to return it.", 955, 367, 15, FOAM)
