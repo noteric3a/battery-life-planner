@@ -17,8 +17,8 @@ from battery_quest.island.island_check import flow_action
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_editor import local_pin
 from battery_quest.island.island_parts import ENABLED, button_control, pixel_part
-from battery_quest.sandbox import live_gate, part_examples, pin_guide, truth_gate
-from battery_quest.sandbox.sandbox_circuit import BUTTONS, CATALOG, next_id
+from battery_quest.sandbox import live_gate, live_lamp, part_examples, pin_guide, truth_gate
+from battery_quest.sandbox.sandbox_circuit import BUTTONS, CATALOG, Caution, next_id
 
 # Lamps beside current limiters, then signal sources and their gates.
 ROWS = (
@@ -222,6 +222,7 @@ def draw_library(g, probe_issue=None):
     assist = playing and hint and g.indication and g.tips is None
     enable_focus = None
     diagram = None
+    lights = None
     clue = None
     roles = g.circuit.inverter_controls()
     enable_tip = measured_enable(g)
@@ -364,6 +365,8 @@ def draw_library(g, probe_issue=None):
                 larger = upper if upper.ohms > lower.ohms else lower
                 side = "below" if larger is upper else "above"
                 note = f"{larger.pins[0]} has more resistance, so it takes more of the 5 V. The midpoint sits {side} half."
+    elif g.circuit.short and not g.input_pause:
+        title, note = "Check the wires", g.circuit.short
     elif len(g.keys) > 2 and all(CATALOG[key].ohms for key in g.keys):
         title = "Compare voltages"
         note = "Try Probe V across a resistor. When both ends are at the same voltage, no current flows through it."
@@ -386,9 +389,18 @@ def draw_library(g, probe_issue=None):
     elif any(CATALOG[k].op for k in g.keys):
         title = "Gate pins"
         note = "Power each gate from the red and blue rails. X and Y control the result at O."
+    elif not lamp and g.circuit.error and not g.input_pause:
+        title, note = "Check the wiring", g.circuit.error
+    elif not lamp and g.indication and not g.alert and not g.input_pause and (gap := g.circuit.open_led_end()):
+        title, note = f"Check {gap[0]}", "Follow the marked contact. Where does this path stop?"
+    elif lights := live_lamp.read(g):
+        if isinstance(lights, Caution):
+            pin_guide.draw(c, g.pins, lights)
+        else:
+            live_lamp.draw(c, lights)
     elif "switch" in g.keys:
         title = "Switch open" if g.switch_open else "Switch closed"
-        note = g.switch_pause or ("The gap is between S1 and S2. Close the switch to join them." if g.switch_open
+        note = g.switch_pause or ("The gap between S1 and S2 breaks this path." if g.switch_open
                                   else "The switch joins S1 and S2. Open it to break this path.")
     elif links:
         if links.conflict:
@@ -404,6 +416,8 @@ def draw_library(g, probe_issue=None):
         a, k = lamp.pins
         title = "Add a resistor"
         note = f"Current enters {a} and leaves {k}. Drag a 330 Ω resistor to a free spot on the board."
+    elif g.input_pause and g.bits:
+        title, note = "Editing the board", g.input_pause
     else:
         title, note = (
             "Light an LED",
@@ -411,7 +425,7 @@ def draw_library(g, probe_issue=None):
         )
     if diagram:
         live_gate.draw(c, diagram)
-    elif not focus and not clue:
+    elif not focus and not clue and not lights:
         c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
         wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
@@ -492,6 +506,8 @@ def draw_library(g, probe_issue=None):
         if warning:
             advice = "Check the marked wire first." if g.wire_marker else "Check the highlighted pin first."
             c.text(advice, 954, y, 15, GOLD)
+        elif isinstance(lights, Caution):
+            center(c, "Check the wiring first.", (1101, y + 9), 19, GOLD)
         elif unsafe_enable:
             board_text.show(c, (954, y, 294, 22), "Check the LED resistor first.", GOLD, 19)
         elif enable_focus:
