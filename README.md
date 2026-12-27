@@ -68,6 +68,8 @@ The tutorial’s **Resume** card names the next part to place. If a saved clock 
 
 **Untangle a busy board.** Open **Tools → Tidy** or press **Ctrl+L**. A plug can slide to a free hole on the same metal strip. The game keeps your connections and wire colors, so a wiring mistake is still yours to find. If a shortcut would hide another plug or add more crossings, Tidy leaves that layout alone. Press **Ctrl+Z** to put every plug back.
 
+If **Find PWR [J]** was showing, you can still use it while the Tidy message is visible. Wait a moment to see the power clue again.
+
 **Choose a wire color.** On the big board, press **C** or click **Wire**. The check mark shows the current color. Point at a button or use the arrow keys to preview the next color on a tiny jumper. **Enter** picks it and **Esc** closes the menu without changing it. For a shortcut, press **0** for Auto or **1–8** for a color while the menu is open. Select a wire before pressing **C** to recolor just that wire. **Undo** restores its old color. The circuit still works the same way.
 
 **Choose a color while measuring.** With probes on the big board, click **Color** or press **C**. With **Guide** open, press **C**. The colors take the place of the lower toolbar, keeping the contacts and reading in view. Pick a color with **0–8** or browse with the arrows and press **Enter**. For example, **C** then **1** picks red for the next wire. Pressing **1** after the strip closes operates the first input again. **Esc** cancels the choice and keeps a lifted probe in hand.

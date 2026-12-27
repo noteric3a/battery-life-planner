@@ -1,6 +1,6 @@
 """Shared breadboard editing, animation playback and toolbar for campaign and free play."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 import pygame as pg
@@ -286,6 +286,7 @@ class InputNotice:
     rail: tuple | None = None
     until_input: bool = False
     wire_start: tuple | None = None
+    feedback: str | None = None
 
 
 class BoardEditor:
@@ -719,6 +720,9 @@ class BoardEditor:
         """Shorten the visible board in a single undoable edit."""
         if not self.can_tidy:
             return False
+        # Keep only an active Find prompt. A grounded or miswired supply
+        # needs its own diagnosis, even if its jumper could be shorter.
+        guide = self.input_notice if self.power_aim else None
         wires = wire_tidy.compact(self)
         changed = len(self.wires.keys() - wires.keys())
         if changed:
@@ -738,7 +742,10 @@ class BoardEditor:
             self.c.targets.clear()
         else:
             note = "No shorter layout found on this board."
-        self.input_notice = InputNotice(self.time, note)
+        if guide and (rail := self.button_rail(guide.contact)):
+            self.input_notice = replace(guide, since=self.time, rail=rail, feedback=note)
+        else:
+            self.input_notice = InputNotice(self.time, note)
         return bool(changed)
 
     def same_strip_move_break(self, target):
@@ -1618,8 +1625,9 @@ class BoardEditor:
         """Keep a decision visible while the player is choosing their next action."""
         note = self.input_notice
         if note and self.mode == "play" and (note.wire_start is None or note.wire_start == self.start):
-            if (note.until_input or 0 <= self.time - note.since < 2.6
-                    or note.rail and self.power_aim == note.contact):
+            if 0 <= self.time - note.since < 2.6:
+                return note.feedback or note.message
+            if note.until_input or note.rail and self.power_aim == note.contact:
                 return note.message
 
     @property

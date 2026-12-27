@@ -1554,6 +1554,9 @@ class Run:
             if i == 4:
                 # Both lamps glow even if a single break could extinguish them both.
                 plan = "+ R1, R2 A1, K1 T1, T2 A2, K2 -"
+            if i == 26:
+                # Put the resistor before the lamp and leave a long ground return.
+                plan = "A R2, R1 L, K -"
             if i == 50:
                 # Let one branch respond to A even during a storm.
                 plan = plan.replace("E P1 T1", "A P1, E T1")
@@ -1675,6 +1678,13 @@ class Run:
                     self.click((983, 532), .55)
                     self.hover(board.body(g, 0).center, 2.1)
                     assert g.bits["A"] and g.live.actual == "?" and not g.is_lit("L")
+                    self.video.mark("First signal • Find missing power after tidying the board")
+                    before, clue = g.wires.copy(), g.input_message
+                    self.frame_board(True)
+                    self.window_click(TOOLS.center, 1.45)
+                    self.window_click(self.app.workspace.tidy_control.center, 3.9, .7)
+                    assert g.wires != before and g.bits["A"] and g.live.actual == "?"
+                    assert g.power_aim == g.pins["PWR"] and g.input_message == clue
                     original = g.snapshot(), len(g.past)
                     self.click(FIND_POWER.center, 1.4, .65)
                     assert self.app.workspace.contacts.target == g.pins["PWR"] and not g.start

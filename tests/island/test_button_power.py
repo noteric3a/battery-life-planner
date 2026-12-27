@@ -57,6 +57,66 @@ class ButtonPowerChecks(BoardWindowFixture):
         self.assertEqual(g.mode, "play")
         self.assertEqual((g.snapshot(), g.hints, len(g.past)), initial)
 
+    def test_tidy_keeps_find_available_and_returns_to_the_power_clue_after_feedback(self):
+        self.begin(26)
+        g = self.g
+        # Put the resistor before the lamp and use the spare row of contacts.
+        for wire in build(g.pins, "A R2, R1 L, K -", alternate=True, power_buttons=False):
+            for h in wire:
+                self.use(board.point(h))
+        self.key(pg.K_1)
+        pin, rail = g.pins["PWR"], g.pins["+"]
+        clue, old, history = g.input_message, g.snapshot(), len(g.past)
+        self.assertIn("A has no power", clue)
+        self.key(pg.K_l, mod=pg.KMOD_CTRL)
+        self.assertNotEqual(g.snapshot(), old)
+        self.assertIn("Tidied", g.input_message)
+        self.assertEqual(g.power_aim, pin)
+        self.assertIn(FIND_POWER, [r for r, _ in g.c.targets])
+        self.frame(3)
+        self.assertEqual(g.input_message, clue)
+        tidied = g.snapshot()
+        for _ in range(2):
+            self.key(pg.K_l, mod=pg.KMOD_CTRL)
+            self.assertIn("No shorter", g.input_message)
+            self.assertEqual(g.power_aim, pin)
+        self.frame(3)
+        self.assertEqual(g.input_message, clue)
+        self.assertEqual((g.snapshot(), len(g.past)), (tidied, history + 1))
+        self.use(FIND_POWER.center)
+        self.assertEqual(self.ui.contacts.target, pin)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.start, g.power_aim), (pin, rail))
+        self.key(pg.K_j)
+        self.assertEqual(self.ui.contacts.target, rail)
+        self.key(pg.K_RETURN)
+        self.assertIn(normalized_wire(pin, rail), g.wires)
+        self.assertIsNone(g.power_aim)
+        self.assertIsNone(g.input_message)
+        self.key(pg.K_1)
+        self.assertTrue(g.is_lit("L"))
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.snapshot(), tidied)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.snapshot(), old)
+
+    def test_immediate_find_during_tidy_feedback_and_dismissal_on_an_unpowered_button(self):
+        pin, rail = self.first_signal()
+        g = self.g
+        self.key(pg.K_1)
+        self.key(pg.K_l, mod=pg.KMOD_CTRL)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.power_aim)
+        self.assertEqual(g.mode, "play")
+        self.key(pg.K_1)
+        self.key(pg.K_l, mod=pg.KMOD_CTRL)
+        self.key(pg.K_j)
+        self.assertEqual(self.ui.contacts.target, pin)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.start, g.power_aim), (pin, rail))
+        self.assertFalse(g.tidy_wires())
+        self.assertEqual(g.start, pin)
+
     def test_empty_redo_preserves_the_power_guide_and_aimed_contacts(self):
         pin, rail = self.first_signal()
         g, w = self.g, self.ui
@@ -152,6 +212,14 @@ class ButtonPowerChecks(BoardWindowFixture):
             self.assertIn(advice, g.input_message)
             self.assertIsNone(g.power_aim)
             self.assertIsNone(g.input_notice.rail)
+            self.assertNotIn(FIND_POWER, [r for r, _ in g.c.targets])
+            self.key(pg.K_j)
+            self.assertIsNone(self.ui.contacts.target)
+            self.assertIsNone(g.start)
+            self.key(pg.K_1)
+            self.assertIn(advice, g.input_message)
+            self.key(pg.K_l, mod=pg.KMOD_CTRL)
+            self.assertIsNone(g.power_aim)
             self.assertNotIn(FIND_POWER, [r for r, _ in g.c.targets])
             self.key(pg.K_j)
             self.assertIsNone(self.ui.contacts.target)
