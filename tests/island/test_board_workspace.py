@@ -87,6 +87,59 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_campaign_missing_link_keeps_wide_and_explain_until_the_repair(self):
+        self.begin(1, wired=True)
+        g = self.g
+        wire = next(w for w in g.wires if g.pins["-"] in w)
+        g.remove(wire)
+        self.frame()
+        pos = board.point(g.pins["K"])
+        projected, frame = self.ui.project(pos), self.ui.board_frame()
+        self.move(projected)
+        self.key(pg.K_RETURN)
+        with patch.object(g.c, "text", wraps=g.c.text) as text, patch.object(
+            board_text, "show", wraps=board_text.show
+        ) as show:
+            self.frame(10)
+        captions = [call.args[0] for call in text.call_args_list] + [call.args[2] for call in show.call_args_list]
+        self.assertTrue(g.alert)
+        self.assertFalse(g.wire_marker or self.ui.panels)
+        self.assertEqual((self.ui.board_frame(), self.ui.project(pos)), (frame, projected))
+        self.assertIn(g.indication[2], captions)
+        target, snapshot = g.indication[0], g.snapshot()
+        self.use(EXPLAIN.center)
+        self.assertIsNotNone(g.hint_visit)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual((g.indication[0], g.snapshot(), self.ui.board_frame()), (target, snapshot, frame))
+        self.key(pg.K_F2)
+        self.assertTrue(self.ui.panels)
+        self.key(pg.K_F2)
+        self.assertEqual(self.ui.board_frame(), frame)
+        for h in reversed(wire):
+            self.use(board.point(h))
+        self.assertTrue(g.is_lit("A"))
+        self.assertEqual(self.ui.board_frame(), frame)
+
+    def test_wide_mounted_meter_separates_open_reading_from_the_repair(self):
+        self.begin(24, wired=True)
+        g = self.g
+        wire = next(w for w in g.wires if g.pins["M"] in w)
+        g.remove(wire)
+        self.frame()
+        frame = self.ui.board_frame()
+        self.key(pg.K_RETURN)
+        with patch.object(board_text, "show", wraps=board_text.show) as show:
+            self.frame(10)
+        self.assertFalse(self.ui.panels)
+        self.assertEqual(self.ui.board_frame(), frame)
+        self.assertTrue(g.alert and g.indication)
+        readings = [call for call in show.call_args_list if "OPEN" in str(call.args[2])]
+        self.assertTrue(any("M to ground" in call.args[2] and pg.Rect(call.args[1]).top == 4 for call in readings))
+        self.assertFalse(any("Build two dividers" in call.args[2] for call in readings))
+        self.use(EXPLAIN.center)
+        self.assertIsNotNone(g.hint_visit)
+
     def test_explain_checked_memory_input_without_spending_or_changing_the_build(self):
         self.begin(40)
         g = self.g

@@ -132,7 +132,6 @@ class BoardWorkspace:
         self.tray_press = None
         self.change_at = self.drawer_at = -1
         self.extent = self.from_extent = 1
-        self.fault = None
         self.diagram = None
         self.part_lens = PartLens()
         self.task_count = None
@@ -1137,6 +1136,7 @@ class BoardWorkspace:
         detail_ink = WHITE
         local_probe = None
         remote_lamps = ()
+        mounted_meter = not sandbox and not g.bits and g.tips is None and "M" in g.pins
         if sandbox:
             title = "Logic board" if g.empty else "Logic board   •   Unsaved" if g.save_error else "Logic board   •   Autosaved"
             task = "Try a circuit" if g.can_try_example else "Readings"
@@ -1150,7 +1150,7 @@ class BoardWorkspace:
                 step = g.dock.next_step()
                 task, done, total = g.dock.progress(step)
                 detail = g.dock.board_instruction(step)
-            elif g.tips is not None or "M" in g.pins:
+            elif g.tips is not None or "M" in g.pins and not mounted_meter:
                 label, _, text = measurement(g)
                 detail = f"{label}   •   {text}   •   {detail}"
                 if g.number == 22 and g.tips and g.has_task_help and not (self.drawer or g.shown_hint):
@@ -1252,7 +1252,9 @@ class BoardWorkspace:
             now = "".join(str(g.bits[p]) for p in ("Q1", "Q0") if p in g.bits)
             detail = f"Tick paused. No signal at {g.missing_data}. Q stays at {now}."
         elif not sandbox and (clue := g.logic_check):
-            detail = clue.summary
+            detail = g.indication[2] if g.indication else clue.summary
+        elif not sandbox and not g.dock and g.alert and g.indication and g.tips is None:
+            detail = "Open Parts to place the missing part." if g.installing else g.indication[2]
         elif not sandbox and g.missed_tick and g.can_inspect and not g.shown_hint:
             pin, value, goal = g.missed_tick.first_difference(g.level.outputs)
             detail = f"Last Tick read {value} at {pin}. It needed {goal}. Follow the signal below."
@@ -1311,10 +1313,16 @@ class BoardWorkspace:
                 pins = ", ".join(sorted(g.circuit.unprotected))
                 detail, detail_ink = f"No resistor in lamp path at {pins}. Check circuit.", RED
         long = not legend and font(15).size(detail)[0] > 648
-        width = 340 if g.bits and not sandbox else 640
+        width = 340 if not sandbox and (g.bits or mounted_meter) else 640
         if g.tips is not None:
             width = 274
             self.probe_header(c, g, sandbox)
+        elif mounted_meter:
+            label, value, reading = measurement(g)
+            rect = pg.Rect(472, 4, 304, 23)
+            c.box(rect, SEA)
+            ink = RED if reading == "SHORT" else MINT if value is not None else FOAM
+            board_text.show(c, rect.inflate(-8, 0), f"{label} · {reading}", ink, 19, centered=True)
         if not self.save_status.draw(c, (126, 2, 283, 23), self.cursor):
             if c.small_window or g.tips is not None and font(15, True).size(title)[0] > width:
                 limit = 288 if not sandbox and "Q0" in g.bits else width
@@ -1384,7 +1392,7 @@ class BoardWorkspace:
     def wire_tools(self, c, g, sandbox, shortcut):
         """Keep the active repair in reach without hiding the live switch and clock controls."""
         ink = g.wires.get(g.selected, g.ink)
-        repair = not sandbox and g.bits and any(rect == g.case_wire_button for rect, _ in c.targets)
+        repair = not sandbox and any(rect == g.case_wire_button for rect, _ in c.targets)
         color_label = "Recolor" if g.selected else "Wire"
         if repair:
             self.button(c, pg.Rect(285, 737, 128, 36), color_label, name="colors", swatch=ink)
@@ -2018,24 +2026,12 @@ class BoardWorkspace:
             self.owner = owner
             self.panels = False
             self.extent = self.from_extent = 1
-            self.drawer = self.fault = None
+            self.drawer = None
             self.task_count = self.last_drawer = None
             self.change_at = -1
         if g.mode == "flow":
             self.trace(c, g, sandbox)
             return
-        fault = g.indication if g.alert else None
-        # Find and Move are available at full width. Keep a loose end under
-        # the pointer if the player hits an insulated body or a gap in a rail.
-        local = g.start or (g.wire_marker and not g.dock)
-        if not sandbox and not g.installing and g.bits:
-            local = local or g.blocked_tick_at is not None or g.marked_case or g.repair_socket
-        if (not sandbox and fault and fault != self.fault and not local and not self.panels
-                and g.drag is None and g.moving is None):
-            self.toggle("guide", c)
-            if c.reduced_motion:
-                self.extent = 0
-        self.fault = fault
         if self.drawer == "colors" and (g.tips is not None or g.moving_wire or g.wire_marker):
             self.drawer = None
         if self.panels:

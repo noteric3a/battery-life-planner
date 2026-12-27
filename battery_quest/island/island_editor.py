@@ -930,7 +930,7 @@ class BoardEditor:
         elif (cells := board.relay_cells(self)) and board.missing_link(self, cells):
             advice = "The red × means the gates are separate. Hover over each input reading to see its source."
         else:
-            advice = "Hover over the marked pin to trace its connections. Check again after your edit."
+            advice = "Trace the marked contact. Check again after editing."
         self.indicate(self.circuit.fault_hole, advice)
 
     def rail_repair(self, wire):
