@@ -8,6 +8,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 from battery_quest.island import island_board as board
+from battery_quest.island import short_result
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, point_out, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_controls import draw_controls
@@ -236,6 +237,7 @@ class Sandbox(BoardEditor):
             return
         previous_page = self.page
         state, replacement, saved_tips = src.pop()
+        before = self.circuit
         dst.append((self.snapshot(), replacement, self.probe_contacts if replacement else ()))
         probes = self.parked_probes if self.pending else self.tips
         self.reset_tools()
@@ -250,6 +252,7 @@ class Sandbox(BoardEditor):
             self.message = "Build restored." if not self.empty else "Blank board restored."
         else:
             self.restore_tips(probes)
+            self.short_result = short_result.after_edit(self, before)
 
     def reset_tools(self, *, keep_inspection=False):
         """Clear the shared editor tools, pending library part and parked probes."""

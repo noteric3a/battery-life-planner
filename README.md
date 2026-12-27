@@ -130,6 +130,8 @@ In **Drawbridge**, choose **Open switch** above **Check circuit**. The little go
 
 ![The Drawbridge lamp is dark. The raised switch contact shows the gap, and Check task is ready.](assets/drawbridge-switch.png)
 
+**Did the short clear?** After removing a wire, look below the board. A gap between + and − means the short cleared. If a line still joins them, use **Check circuit** again to find another connection. A lamp can still be dark after a short clears. Check its path through the resistor. **Undo** and **Redo** let you compare the results.
+
 **Switch paused** keeps the current repair in view. If the game marks a wire joining the red and blue rails, choose **Remove wire**. Both completed checks return if that was the only change. If the switch itself joined the rails, open it to break the connection. **Resume** shows the bridge, switch position and number of tasks checked.
 
 In the **Drawbridge** schematic, click the lever or press **1** to open the switch. Watch the bridge lamp go dark and the current stop. Press **Enter** to return to your own switch position.
