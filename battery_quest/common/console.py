@@ -127,12 +127,12 @@ class Console:
         self.targets.append((rect, action))
 
     def button(self, rect, caption, action, fill=TILE, color=WHITE, *, picture=None, fold=0, active=False,
-               swatch=None, muted=False, age=None):
+               swatch=None, muted=False, age=None, shortcut=None):
         """Draw a labeled control and register its action for this frame."""
         rect = pg.Rect(rect)
         if self.board_buttons and rect.h >= 25 and rect.w >= 24:
             self.game_button(rect, caption, action, fill, color, picture=picture, fold=fold,
-                             active=active, swatch=swatch, muted=muted, age=age)
+                             active=active, swatch=swatch, muted=muted, age=age, shortcut=shortcut)
             return
         self.box(rect.move(0, 3), "#0a1521")
         face = self.button_face(rect)

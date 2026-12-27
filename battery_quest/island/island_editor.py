@@ -1412,7 +1412,7 @@ class BoardEditor:
         if self.check_paused:
             self.c.game_button(rect, label, self.check, picture="pause", muted=True)
         else:
-            self.c.game_button(rect, label + "   >", self.check, MINT, INK, shortcut=self.check_shortcut)
+            self.c.button(rect, label + "   >", self.check, MINT, INK, shortcut=self.check_shortcut)
 
     def draw_probe_pause(self, width):
         """Point to Cancel move without covering either probe or its voltage."""

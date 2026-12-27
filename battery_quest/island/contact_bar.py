@@ -53,7 +53,8 @@ def aimed(g, status, width, action):
     c, h = g.c, g.c.keyboard_contact
     occupied = g.tips is not None and g.occupied_tip(h)
     check_first = g.dock and g.tips is None and not g.start and (g.circuit.short or g.circuit.fault_wire)
-    release_for_check = (not g.dock and g.tips is None and not g.start
+    # Gate and memory contacts retain their live reading beside the wire action.
+    release_for_check = (not (g.dock or g.bits) and g.tips is None and not g.start
                          and not (c.board_drawer_open or c.wire_keys or g.check_paused)
                          and (getattr(g, "ready", False) or getattr(g, "can_record", False)))
     step = g.dock.next_step() if g.dock and g.start == h else None
