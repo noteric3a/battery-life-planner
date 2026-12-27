@@ -401,7 +401,7 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Find a pin.** When **Explain [H]** points to a Nano pin, choose **Next**. The gold box shows which row the game enlarged. A button like **I / D2** gives two names for one pin. **I** is the game label and **D2** is the name on the Nano. Tap a ring, its letter or the matching button to see what that pin does. You can also use the number on the button.
 
-On the last page, choose **Zoom [Z]**. Match the ring on your board to the ring on **Nano now**. Read the value below the pin name. **?** means unknown. **0** is a real signal. Zoom shows your current button settings, even if **Check** tried a different combination. Choose **Board [Z]** to see the whole board again.
+On the last page, choose **Zoom [Z]**. Match the ring on your board to the ring on **Nano now**. Read the value below the pin name. **?** means unknown. **0** is a real signal. Zoom shows your current button settings, even if **Check** tried a different combination. Choose **Board [Z]** to return to your board view.
 
 **Explore the Nano pin map.** Select the Nano on the **Mini datasheet** and press **N**. Follow each line to the real header. On **Your board [B]**, click a pin or use the left and right arrows to read about that connection. In **Practice [P]**, try to collect the readings shown under E. Press **1** for input I, **2** for the optional block input J, or **V** and **G** for the two practice power leads. The trainer pauses its test signals if you disconnect either lead. A question mark means no known signal. Press **Esc** to return to the same sheet. Practice leaves the wiring and loaded program alone.
 
