@@ -6,6 +6,8 @@ This silent recording uses the game's own controls with a temporary player profi
 
 ## Replay and verification
 
+The chapter times below belong to this archived recording. The [current playthrough](../README.md#signal-island) includes more practice and close-ups. A new recording creates its own chapter list beside the MP4.
+
 From the repository root with the game dependencies installed, run the following on Windows.
 
 ```powershell
@@ -13,7 +15,7 @@ From the repository root with the game dependencies installed, run the following
 .\.venv\Scripts\python.exe tools/playthrough.py
 ```
 
-The second command verifies the full route using the same events as the recorded run. To capture a new MP4, install the optional encoder and pass an output path. A successful run replaces the requested file and its matching chapter index after validating the video stream. Use a distinct name if you want to keep the original.
+The second command checks the current route through the game. To capture a new MP4, install the optional encoder and pass an output path. A successful run replaces the requested file and its matching chapter index after validating the video stream. Use a distinct name if you want to keep the original.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install imageio-ffmpeg
