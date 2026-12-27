@@ -2593,6 +2593,15 @@ class Run:
                 self.click((830, 694), .45)
                 assert g.view.crop == board.BOARD
             elif i == 43 and stage == 1:
+                if self.app.workspace:
+                    # Follow A to D0 while the saved Q0 still lights its lamp.
+                    self.frame_board(True)
+                    self.hover(g.view.screen(board.point(g.pins["D0"])), .14)
+                    self.wait(2.8)
+                    assert g.inspect_pin == "D0" and (g.live.levels["D0"], g.bits["Q0"]) == (0, 1)
+                    assert self.app.workspace.diagram.bottom <= self.app.workspace.board_frame().top
+                    self.frame_board(False)
+                    self.wait(2.1)
                 # Clock a copy of D0 while both real lights still show 01.
                 self.click((844, 36), 2.3)
                 assert g.mode == "sheet" and (g.pin_setting, g.pin_stored) == (0, 1)

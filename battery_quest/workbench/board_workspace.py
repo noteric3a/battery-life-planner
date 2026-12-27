@@ -38,6 +38,7 @@ from battery_quest.sandbox.sandbox_library import NOTES, RUN, button_rect, card 
 from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
 from battery_quest.workbench.bench_motion import crosshair
 from battery_quest.workbench.contact_controls import ContactCursor
+from battery_quest.workbench.memory_readout import draw as draw_memory_signal
 from battery_quest.workbench.part_lens import PartLens
 from battery_quest.workbench.probe_lens import ProbeLens
 from battery_quest.workbench.save_status import SaveStatus
@@ -1696,8 +1697,6 @@ class BoardWorkspace:
         # remove empty margins when moving a diagram into a horizontal strip.
         if chip.enable:
             cuts = (((26, 55), (61, 129)), ((130, 194),), ((194, 291),))
-        elif chip.label == "D flip-flop":
-            cuts = (((17, 154),), ((154, 291),))
         else:
             cuts = (((25, 119),), ((119, 217),), ((217, 291),))
         width = PANEL.w - 18
@@ -1748,6 +1747,21 @@ class BoardWorkspace:
         return pg.Rect(a, (b[0] - a[0], b[1] - a[1])).inflate(2 * margin, 2 * margin)
 
     def draw_diagram(self, c, g, dest):
+        chip = g.level.modules[g.inspected_gate]
+        if chip.label == "D flip-flop":
+            # Never cover a memory input or its source, even on a packed two-chip board.
+            if g.missed_tick or g.clock_instruction or g.circuit.bare_leds:
+                if self.save_status.rect:
+                    return  # Preserve both the warning and the save retry.
+                box = pg.Rect(126, 1, 290, 26)
+            elif flight_link(g, expanded=True):
+                box = pg.Rect(297, 29, 479, 35)
+            elif any(r.window == QUICK_EXPLAIN for r in self.regions):
+                box = pg.Rect(128, 28, 454, 36)
+            else:
+                box = pg.Rect(128, 29, 648, 35)
+            self.diagram = draw_memory_signal(g, chip, box)
+            return
         rect, rows = self.place_diagram(g, dest)
         if not rect:
             self.button(c, GUIDE, "Gate", name="guide", accent=True, picture="parts")
