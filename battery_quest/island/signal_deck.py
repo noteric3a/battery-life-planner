@@ -80,6 +80,7 @@ class SignalDeck:
         self.since = self.signal_at = self.tick_at = None
         self.loaded_at = None
         self.changed_rows = 0
+        self.cleared_checks = set()
         self.retry_rows = set()
         self.retry_at = None
         self.revealed = False
@@ -152,10 +153,11 @@ class SignalDeck:
             self.signal_at = now
         elif name == "edit":
             board.edit(index)
-            if index == board.inputs and index in self.retry_rows:
+            if index == board.inputs and (index in self.retry_rows or index in board.tested):
                 self.retry_at = now
         elif name == "load" and board.dirty:
-            self.changed_rows = board.active ^ board.draft
+            self.changed_rows = board.draft_changes
+            self.cleared_checks = board.checks_to_clear
             self.signal_at = self.loaded_at = now
             board.load()
             self.captured = False
@@ -237,6 +239,21 @@ class SignalDeck:
                 action()
                 return
 
+    def check_draft_clues(self, row, clearing):
+        """Describe the displayed chip result and what will happen when the draft loads."""
+        b = self.board
+        if row not in b.tested:
+            line = "This row is unchecked."
+        else:
+            mark = "checkmark" if row in b.matched(self.target) else "X"
+            line = f"The {mark} is for the chip." if clearing else f"Load keeps this {mark}."
+        return (
+            f"{line} Your changes are still in Draft.",
+            "Gold corners mark results that Load will clear." if b.checks_to_clear else
+            "The Chip column still controls Now.",
+            "Check edited rows after loading. Only Tick changes Saved.",
+        )
+
     def advice(self):
         """Give a short observation and two more clues, always about the current board."""
         b = self.board
@@ -276,16 +293,14 @@ class SignalDeck:
         row = b.inputs
         retry = row in self.retry_rows
         if b.dirty:
-            if self.action == "check":
-                return "draft", "load", (
-                    "I haven't checked this row yet. Your changes are still in Draft.",
-                    "Now reads the Chip column. Do Draft and Chip match on every row?",
-                    "Load draft updates the chip. Then you can check a row.",
-                )
-            if retry and (b.active ^ b.draft) & (1 << row):
+            clearing = row in b.checks_to_clear
+            if self.action == "check" or (clearing and not retry):
+                return "draft", "load", self.check_draft_clues(row, clearing)
+            if retry and b.draft_changes & (1 << row):
                 draft = b.draft >> row & 1
                 return "draft", "load", (
                     f"Draft says {draft} for this row. Now still reads {b.live}. Load to try the change.",
+                    "Gold corners mark results that Load will clear." if clearing else
                     "The Chip column still controls Now. Compare it with the Draft column on this row.",
                     "Load copies the draft to the chip. Saved still waits for Tick.",
                 )
@@ -386,7 +401,9 @@ class SignalDeck:
             center(c, f"A {focus // 2}   B {focus % 2}", (147, 681), 20, WHITE)
         elif mood in ("draft", "loaded"):
             pose_age = None
-            if mood == "draft" and self.action == "edit":
+            if mood == "draft" and self.action == "check":
+                pose_age = age
+            elif mood == "draft" and self.action == "edit":
                 pose_age = retry_age
             elif mood == "loaded" and self.loaded_at is not None and self.changed_rows & (1 << self.board.inputs):
                 pose_age = game.time - self.loaded_at

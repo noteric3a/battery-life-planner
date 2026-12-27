@@ -26,6 +26,7 @@ LOAD = pg.Rect(441, 502, 261, 50)
 TICK = pg.Rect(939, 502, 218, 50)
 SAMPLE = pg.Rect(815, 440, 260, 53)
 SAMPLE_INK = "#d0b2ff"
+CLEAR_CHECK_TIME = .28
 
 
 def board_base(c):
@@ -90,8 +91,16 @@ def switch_panel(c, deck, actions, age):
         center(c, "0 off      1 on", (205, 527), 21, WHITE)
 
 
-def result_mark(c, x, y, status):
+def result_mark(c, x, y, status, *, clearing=False, clear_age=None):
     c.box((x - 14, y - 14, 28, 28), DARK, EDGE)
+    length = 8 if clearing else 0
+    if not clearing and status is None and clear_age is not None and 0 <= clear_age < CLEAR_CHECK_TIME:
+        length = round(8 * (1 - clear_age / CLEAR_CHECK_TIME))
+    if length:
+        for dx, dy in ((-1, -1), (1, 1)):
+            left, top = x + dx * 12, y + dy * 12
+            pg.draw.lines(c.screen, GOLD, False,
+                          ((left, top - dy * length), (left, top), (left - dx * length, top)), 2)
     if status is None:
         c.box((x - 6, y - 1, 12, 3), FOAM)
     elif status:
@@ -103,7 +112,9 @@ def result_mark(c, x, y, status):
 
 def lookup(c, deck, actions, load_age, sample_age):
     b = deck.board
-    n = len(b.matched(deck.target))
+    matched = b.matched(deck.target)
+    clearing = b.checks_to_clear
+    n = len(matched)
     headings = ((411, "A"), (459, "B"), (548, "Draft"), (645, "Chip"), (724, f"{n}/4"))
     if not deck.stage:
         headings = ((432, "A"), (514, "B"), (649, "Light"))
@@ -144,7 +155,9 @@ def lookup(c, deck, actions, load_age, sample_age):
                 x = rect.right + round(29 * load_age / .38)
                 c.box((x, y - 9, 5, 18), WHITE)
             center(c, active, (645, y), 22, TRACE[active], True)
-            result_mark(c, 724, y, i in b.matched(deck.target) if i in b.tested else None)
+            clear_age = load_age if deck.action == "load" and i in deck.cleared_checks else None
+            result_mark(c, 724, y, i in matched if i in b.tested else None,
+                        clearing=i in clearing, clear_age=clear_age)
         else:
             c.box((574, y - 2, 38, 4), SILK)
             pg.draw.polygon(c.screen, SILK, ((618, y), (607, y - 8), (607, y + 8)))
