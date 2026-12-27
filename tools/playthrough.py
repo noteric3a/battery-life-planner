@@ -1,4 +1,4 @@
-"""Play every scored challenge and the digital practice labs with real UI events.
+"""Play every scored challenge, story page and digital practice lab with real UI events.
 
 Run with no arguments for verification only. Pass --video PATH.mp4 to capture
 the game surface (requires imageio-ffmpeg in the developer environment).
@@ -58,6 +58,7 @@ from battery_quest.island.island_route import (
 from battery_quest.island.island_signals import NOT_INPUT, NOT_POWER, RELAY_ENABLE, SIGNAL_BUTTON, SIGNAL_LATCH, SIGNAL_LEAD
 from battery_quest.island.island_stars import BOOK_KEYS, COUNTER, TABS
 from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PREV, ROWS_AREA as BOOK_ROWS
+from battery_quest.island.island_story import CHARACTERS_PER_SECOND
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
@@ -92,6 +93,7 @@ from tests.meter_bay.test_meter_bay_play import ANSWERS, BUTTONS, LAB_RUNS, LOG_
 from tools.practice_playthrough import PracticeTour
 
 FPS = 15
+STORY_WORDS_PER_SECOND = 3.5
 
 
 class Capture:
@@ -958,44 +960,59 @@ class Run:
         self.click(v.point(i))
         self.enter()
 
+    def read_story_line(self, story, *, scene_hold=0):
+        """Give the whole line time to type, then leave time to read it."""
+        line = story.lines[story.page]
+        remaining = len(line) - story.visible_characters
+        if remaining:
+            # One frame of slack covers rounding to the capture's frame rate.
+            self.wait(remaining / CHARACTERS_PER_SECOND + 1 / FPS)
+        assert story.visible_characters == len(line)
+        self.wait(max(2, len(line.split()) / STORY_WORDS_PER_SECOND, scene_hold - (self.g.time - story.since)))
+
     def story(self, full=False):
         while self.g.mode == "story":
-            duration = 3.9 if full else 2.3
+            if not full:
+                self.wait(2.3)
+                self.key(pg.K_ESCAPE)
+                self.wait(.15)
+                continue
             story = self.g.story
-            if full and self.g.number == 0 and story.page == 0 and not self.app.canvas.reduced_motion:
+            reread = None
+            if self.g.number == 0 and story.page == 0 and not self.app.canvas.reduced_motion:
                 self.wait(.52)
                 assert 0 < story.visible_characters < len(story.lines[0])
                 self.key(pg.K_SPACE)
                 assert self.g.story is story and story.page == 0
                 assert story.visible_characters == len(story.lines[0])
-                duration -= .52
-            elif full and self.g.number == 0 and story.page == 1 and not self.app.canvas.reduced_motion:
-                # Reopen an already read page within its original reading pause.
-                next_line = self.video.frames + round(duration * FPS)
-                self.wait(34 / FPS)
+            elif self.g.number == 0 and story.page == 1 and not self.app.canvas.reduced_motion:
+                # Present this page before showing how Back can reopen it fully revealed.
+                self.read_story_line(story)
                 complete = self.video.frames - 1
-                assert story.visible_characters == len(story.lines[1])
                 self.key(pg.K_LEFT)
-                self.wait(8 / FPS)
+                self.wait(.9)
                 previous = self.video.frames - 1
                 assert story.page == 0 and story.visible_characters == len(story.lines[0])
                 reopened = self.video.frames + 3
                 self.click((story.bubble.left + 568, 542), 1 / FPS, 3 / FPS)
                 assert self.video.frames == reopened + 1
                 assert story.page == 1 and story.visible_characters == len(story.lines[1])
-                duration = (next_line - self.video.frames) / FPS
+                reread = complete, previous, reopened
+            scene_hold = 0
+            if story.kind == "finale" and story.page == 0:
+                scene_hold = 5.2  # Hold the landed ferry after the thrusters stop.
+            elif self.g.number in (49, 50):
+                scene_hold = 4.45  # Let Six Seven finish the four signals.
+            self.read_story_line(story, scene_hold=scene_hold)
+            if reread:
+                complete, previous, reopened = reread
                 print(f"Tutorial reread frames complete {complete}, Back {previous}, reopened {reopened}, "
-                      f"new line {next_line}", flush=True)
-            elif full and story.kind == "finale" and story.page == 0:
-                duration = 5.2  # Hold the landed ferry after the thrusters stop.
-            elif full and self.g.number in (49, 50):
-                duration = 4.45  # Let Six Seven finish the four signals.
-            self.wait(duration)
-            self.key(pg.K_RETURN if full else pg.K_ESCAPE)
+                      f"new line {self.video.frames}", flush=True)
+            self.key(pg.K_RETURN)
             self.wait(.15)
 
     def brief(self, i):
-        self.story(i == 0 or i in AURORA)
+        self.story(True)
         if self.g.mode == "brief":
             bits = self.g.bits.copy()
             self.wait(2.8)
