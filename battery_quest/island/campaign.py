@@ -109,6 +109,7 @@ from battery_quest.island.nano_hint import nano_at
 from battery_quest.island.rail_hint import rail_at
 from battery_quest.island.probe_hint import ProbeGuide
 from battery_quest.island.row_hint import row_at
+from battery_quest.island.series_repair_hint import series_repair_at
 from battery_quest.island.short_hint import short_at
 from battery_quest.island.capture_hint import capture_at
 from battery_quest.island.memory_closeup import memory_map
@@ -1457,6 +1458,8 @@ class Campaign(BoardEditor):
                 return "Pin 4 is on the blue 0 V rail. The amplifier needs the separate −5 V supply marked Z."
             if "3" in self.amplifier.feedback:
                 return "Pin 6 feeds back to the plus input. Pin 3 needs its own signal from the divider."
+        if self.number == 2 and self.series_gap and not self.circuit.lit:
+            return "The lamp is dark with one gap left. Close the loop before you check it."
         if self.number:
             if self.power_clue:
                 return self.power_clue.question
@@ -1574,7 +1577,7 @@ class Campaign(BoardEditor):
     def explain_fault(self):
         """Review the marked connection without changing the attempt or hint count."""
         if self.drawn_mode == "play" and (target := checked_contact(self)):
-            practice = (short_at(self, target) or lamp_at(self, target)
+            practice = (short_at(self, target) or lamp_at(self, target) or series_repair_at(self, target)
                         or rail_at(self, target) or button_at(self, target) or power_at(self, target)
                         or nano_at(self, target) or open_at(self, target) or enable_at(self, target)
                         or capture_at(self, target) or pair_at(self, target)

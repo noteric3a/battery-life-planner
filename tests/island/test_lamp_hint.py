@@ -7,11 +7,13 @@ import pygame as pg
 
 from battery_quest.common.console import WHITE, font
 from battery_quest.island import island_board as board, island_polarity as polarity, lamp_hint
+from battery_quest.island.island_editor import MOVE_MARKED
 from battery_quest.island.island_hint import STRIP_ZOOM
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import along, arc_lengths
 from battery_quest.island.island_troubleshooting import checked_contact
+from battery_quest.island.series_repair_hint import SeriesRepairGuide
 from tests.island import test_campaign as play
 
 
@@ -238,6 +240,72 @@ class LampHintPlay(unittest.TestCase):
                         plate = pg.Rect(0, 0, 102, 64)
                         plate.center = art.get_rect().centerx + side * polarity.PRACTICE_SPACING, 36
                         self.assertFalse(plate.colliderect(body), (lamp.fixture, frame, side))
+
+    def test_safe_passage_explains_the_actual_missing_resistor_before_a_free_repair(self):
+        g = self.game
+        for plan, present, missing, spare, lift in (
+            ("+ R1, R2 A, K -", 100, 220, False, 0),
+            ("+ A, K S2, S1 -", 220, 100, True, 1),
+        ):
+            with self.subTest(plan=plan):
+                self.start_level(2, plan, spare=spare, steady=spare)
+                target = self.check()
+                repair = g.pier_fix
+                self.assertEqual((repair.end, repair.insert.ohms), (target, missing))
+                if lift:
+                    self.key(pg.K_TAB)
+                    self.frame()
+                    target = checked_contact(g)
+                self.assertEqual(target, repair.wire[lift])
+                self.assertEqual(target not in g.pins.values(), spare)
+                before, saved = self.state(), g.drafts.path.read_bytes()
+                self.key(pg.K_h)
+                self.frame(.8)
+                visit = g.hint_visit
+                self.assertFalse(visit.paid)
+                self.assertEqual(visit.target, target)
+                self.assertIn(f"{present} Ω", visit.current_line)
+                self.assertIn("320 Ω", visit.current_line)
+                self.key(pg.K_RETURN)
+                self.frame()
+                drawing = visit.illustration
+                self.assertIsInstance(drawing, SeriesRepairGuide)
+                self.assertEqual((drawing.resistor.ohms, drawing.missing), (present, repair.insert))
+                self.assertEqual(drawing.lamp.pins, ("A", "K"))
+                self.assertEqual(drawing.parts[0], drawing.lamp if plan.startswith("+ A") else drawing.resistor)
+                self.assertEqual(visit.illustrated_page, 1)
+                self.assertIn(f"{missing} Ω", visit.current_line)
+                self.key(pg.K_RETURN)
+                self.frame()
+                self.assertEqual(visit.illustrated_page, 2)
+                self.assertIn("dark", visit.current_line.lower())
+                self.assertIn("both ends", visit.current_line.lower())
+                self.assertIn("Check", visit.current_line)
+                self.dismiss(before)
+                self.assertEqual((g.drafts.path.read_bytes(), g.pier_fix, g.rating), (saved, repair, 3))
+
+                first, second = repair.insert.pins
+                self.player.click(MOVE_MARKED[lift].center)
+                self.player.click(board.point(g.pins[first]))
+                self.assertFalse(g.is_lit("A"))
+                self.assertIn("dark", g.speech())
+                self.player.click(board.point(g.pins[second]))
+                self.player.click(board.point(repair.wire[lift]))
+                self.assertTrue(g.is_lit("A"))
+                self.player.check_circuit()
+                self.assertEqual((g.mode, g.rating, g.hints), ("win", 3, 0))
+
+    def test_safe_passage_requires_a_verified_cut_before_offering_the_insertion(self):
+        for plan in ("+ -, + R1, R2 A, K -", "+ A, K -", "+ R1, R2 A, K -, R2 S1"):
+            with self.subTest(plan=plan):
+                self.start_level(2, plan)
+                self.check()
+                self.assertIsNone(self.game.pier_fix)
+                self.key(pg.K_h)
+                self.frame(.8)
+                self.assertNotIsInstance(self.game.hint_visit.illustration, SeriesRepairGuide)
+                self.key(pg.K_ESCAPE)
+                self.frame(.8)
 
     def test_pier_bare_explanation_can_follow_a_verified_wire_at_either_leg(self):
         cases = (
