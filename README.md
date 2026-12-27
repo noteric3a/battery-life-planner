@@ -126,9 +126,9 @@ If the lamp is missing a resistor in its path, **Explain** lets you compare thre
 
 **Watch your guide.** In a practice diagram, a **?** invites you to try another idea. A **!** points out something to check. A **light bulb** means you found something worth remembering. You can keep experimenting without spending stars. **Reduced motion** keeps the expressions and symbols still.
 
-**Which rows meet?** If **Check circuit** marks a short, open **Explain [H]**. When the wire joins the top + and − rows on Board 1, you can peek under the power rows with the power off. Tap **1**, **2** or **3** to move the gold dot. Which two spots sit on a different strip of metal from the star? Look closely at the blank between groups of holes.
+**Which rows meet?** If **Check circuit** marks a short, open **Explain [H]**. When the marker points to a long power row, try the example with the power off. Tap **1**, **2** or **3** to move the gold dot. Which two spots sit on a different strip of metal from the star? Look closely at the blank between groups of holes.
 
-Choose **Next** to return to your wiring. A close-up shows both plugs of that wire in its original color wherever there’s room. The ring matches the end your guide is pointing to. Close the guide and press **Tab** to inspect the other end. For other shorts, try separating two ends on the five-hole strips. Practice keeps your board and stars intact.
+Choose **Next** to return to your wiring. Where there’s room, **Your row** magnifies the metal under the marked hole. If one wire joins the top + and − rows on Board 1, **Your wire** shows both plugs in the wire’s color instead. Close the guide and use **Tab** on the big board or **Find** in the side panel to inspect the other end. If it lands in a five-hole column, the practice picture changes to match. Practice keeps your board and stars intact.
 
 In **Safe passage**, try **Add 220 Ω** in the lesson. The sailboat’s red LED leaves 3.1 V across the resistors. Adding the second resistor changes the current from 31 mA to 9.69 mA. On the board, a glowing sailboat can still be missing a resistor. Choose **Check circuit** to see which wire to move. Choose **Move** at either end. **Find** locates the missing resistor while you hold the wire, even on another board. After the first click, use **Find** to locate either side of the last gap.
 
