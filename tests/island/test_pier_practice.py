@@ -199,8 +199,9 @@ class DockNavigation(BoardWindowFixture):
         for i, pin in enumerate(("+", "R1", "R2", "A", "K", "-")):
             self.jump(pin, mouse=bool(i % 2))
             prompt = g.dock.board_instruction(g.dock.next_step())
-            self.assertIn("Click the marked hole", prompt)
-            self.assertIn("Enter", prompt)
+            self.assertIn("Press Enter", prompt)
+            if i < 2:
+                self.assertTrue(prompt.startswith(f"{i + 1}/2"))
             self.assertIn("finish" if i % 2 else "start", prompt)
             self.key(pg.K_KP_ENTER)
             self.assertEqual(len(g.wires), (i + 1) // 2)

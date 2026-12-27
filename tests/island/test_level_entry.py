@@ -286,15 +286,18 @@ class EntryFlow(unittest.TestCase):
         self.app.advance(1)
         self.app.draw()
         self.assertFalse(g.installing or g.wires or g.past)
-        self.assertIn("pin or hole to start", g.dock.next_step().action)
+        self.assertFalse(g.unlocked(1))
+        self.assertTrue(g.dock.next_step().action.startswith("1/2  Click a pin or hole"))
 
         self.click(point(g.pins["+"]))
         self.assertEqual(g.start, g.pins["+"])
-        self.assertIn("second pin or hole", g.dock.next_step().action)
+        self.assertTrue(g.dock.next_step().action.startswith("2/2  Click a second pin or hole"))
         self.assertFalse(g.wires or g.past)
+        self.assertFalse(g.unlocked(1))
         self.key(pg.K_ESCAPE)
         self.assertIsNone(g.start)
         self.assertEqual(g.dock.next_step().title, "First wire")
+        self.assertTrue(g.dock.next_step().action.startswith("1/2"))
 
         # Start at the lamp and attach the supply second. This reverses the
         # first two clicks and places the resistor on the return side.
@@ -304,6 +307,7 @@ class EntryFlow(unittest.TestCase):
         self.assertEqual(set(g.wires), {first})
         self.assertEqual(g.dock.next_step().title, "Next wire")
         self.assertEqual(len(g.past), 1)
+        self.assertFalse(g.unlocked(1))
         g.show_map()
 
         self.launch()
@@ -316,6 +320,8 @@ class EntryFlow(unittest.TestCase):
         for pin in ("K", "R2", "R1", "-"):
             self.click(point(g.pins[pin]))
         self.assertTrue(g.ready and g.is_lit("A"))
+        self.player.check_circuit()
+        self.assertTrue(g.unlocked(1))
 
     def test_resume_of_an_undriven_clock_shows_the_saved_lamps_and_missing_data(self):
         pg, g = play.pg, self.g

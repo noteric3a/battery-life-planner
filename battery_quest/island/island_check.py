@@ -163,7 +163,7 @@ def draw_checklist(g, *, status=None):
         elif not done and any(stage or measured for stage, measured, _ in g.experiments.values()):
             status = "Restore the tested wiring to recover checks"
         elif not done:
-            status = "Place the parts, then connect the pins" if g.installing else "Click the goal to check your wiring"
+            status = "Place the parts, then connect the pins" if g.installing else ""
         elif done < len(labels):
             if g.clock_pause_reason:
                 status = g.clock_pause_reason
