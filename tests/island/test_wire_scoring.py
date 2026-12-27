@@ -58,6 +58,30 @@ class WireScoring(unittest.TestCase):
             self.assertTrue(board.near_segment((606, 214), a, b))
             self.assertGreater(traffic.cost(a, b, (start, end)), traffic.cost(a, b))
 
+    def test_score_each_segment_once_and_reconsider_it_after_a_new_jumper(self):
+        contacts = tuple((x, y) for x in range(40, 220, 20) for y in (54, 80, 106))
+        layout = WireLayout(pg.Rect(0, 0, 240, 180), (pg.Rect(90, 60, 40, 50),), contacts=contacts)
+        start, end = (40, 80), (200, 80)
+        traffic = WireTraffic()
+        for lane in (116, 42):
+            # The shorter lower route is occupied on the second search.
+            with patch.object(traffic, "cost", wraps=traffic.cost) as score:
+                path = layout.route(start, end, traffic)
+            self.assertEqual(path, (start, (40, lane), (200, lane), end))
+            segments = {frozenset(call.args[:2]) for call in score.call_args_list}
+            self.assertGreater(len(segments), 0)
+            self.assertEqual(score.call_count, len(segments))
+            traffic.add(path)
+
+    def test_reverse_edges_cost_the_same_by_plugs_parallel_wires_and_badges(self):
+        traffic = WireTraffic()
+        traffic.add(((50, 42), (90, 42), (90, 76)))
+        traffic.add(((130, 40), (130, 70)), badge=True)
+        for a, b in (((46, 46), (138, 46)), ((90, 36), (90, 80)), ((100, 60), (130, 60))):
+            with self.subTest(a=a, b=b):
+                self.assertGreater(traffic.cost(a, b, (a, b)), 0)
+                self.assertEqual(traffic.cost(a, b, (a, b)), traffic.cost(b, a, (a, b)))
+
     def test_a_long_row_of_open_sockets_uses_the_gap_but_near_sockets_can_join_directly(self):
         contacts = tuple((x, y) for x in range(50, 151, 20) for y in (64, 80, 96))
         layout = WireLayout(pg.Rect(0, 0, 240, 180), (), contacts=contacts)

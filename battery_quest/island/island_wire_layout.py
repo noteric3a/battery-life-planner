@@ -2,7 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from functools import cached_property, lru_cache
+from functools import cache, cached_property, lru_cache
 from heapq import heappop, heappush
 from itertools import count, pairwise
 from math import inf
@@ -82,13 +82,18 @@ class WireTraffic:
                     penalty += overlap * (18 if track == nearby else 8)
         crossing = ROUTE_CROSSING_COST if terminals else 68
         for across in perpendicular[bisect_right(perpendicular, low):bisect_right(perpendicular, high)]:
-            penalty += crossing * sum(start < track < end for start, end in self.tracks[1 - axis][across])
+            for start, end in self.tracks[1 - axis][across]:
+                if start < track < end:
+                    penalty += crossing
         if terminals and (tips := self.tips[axis].get(track)):
             # Include bends that turn just before a plug, but allow genuine joins.
             for tip in tips:
                 if low - WIRE_CLEARANCE <= tip[axis] <= high + WIRE_CLEARANCE and tip not in terminals:
                     penalty += TIP_PASS_COST
-        return penalty + 300 * sum(bool(box.clipline(a, b)) for box in self.badges)
+        for box in self.badges:
+            if box.clipline(a, b):
+                penalty += 300
+        return penalty
 
 
 class WireLayout:
@@ -209,18 +214,21 @@ class WireLayout:
         departures = tuple(adjacent(start, terminal=True))
         arrivals = {p: axis for p, axis in adjacent(end, terminal=True)}
 
+        # The two arrival directions at a junction have different turn costs,
+        # but they share the same exits. Both caches live for this search only.
+        @cache
         def neighbors(point):
             if point == start:
-                yield from departures
-                return
+                return departures
+            exits = tuple(adjacent(point))
             if point in arrivals:
-                yield end, arrivals[point]
-            yield from adjacent(point)
+                return ((end, arrivals[point]), *exits)
+            return exits
 
-        @lru_cache(maxsize=None)
+        @cache
         def edge_cost(a, b, axis):
             track = a[1 - axis]
-            low, high = sorted((a[axis], b[axis]))
+            low, high = a[axis], b[axis]
             sockets = self.contact_tracks[axis].get(track, ())
             # Charge each socket once as a stroke proceeds along its row or column.
             inline = bisect_right(sockets, high) - bisect_right(sockets, low)
@@ -253,10 +261,15 @@ class WireLayout:
                 return corners(path[::-1])
             for target, axis in neighbors(point):
                 step = target, axis
-                total = cost + edge_cost(point, target, axis)
+                best = costs.get(step, inf)
+                if cost >= best:
+                    continue  # Even a free segment could not improve this arrival.
+                # A segment crosses the same sockets and wires in either direction.
+                a, b = (point, target) if point < target else (target, point)
+                total = cost + edge_cost(a, b, axis)
                 if last_axis not in (-1, axis):
                     total += TURN_COST
-                if total < costs.get(step, inf):
+                if total < best:
                     costs[step] = total
                     previous[step] = state
                     heappush(queue, (total + remaining(target, axis), total, next(order), step))
