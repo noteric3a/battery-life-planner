@@ -17,18 +17,28 @@ class ContactZoom:
     """Enlarge the displayed wiring without moving the editor camera or the original inset."""
 
     def __init__(self, visit):
-        self.since = visit.age
-        self.address = board.address(visit.target)
         self.part_map = visit.part_map
-        source = self.part_map or visit.illustration
+        self.original = self.part_map or visit.illustration
+        self.other_end = None if self.part_map else visit.illustration.other_end
+        self.swapped = False
+        self.show(self.original, visit.target, visit.age)
+
+    def swap(self, age):
+        self.swapped = not self.swapped
+        source = self.other_end if self.swapped else self.original
+        self.show(source, source.target, age)
+
+    def show(self, source, target, age):
+        self.since = age
+        self.address = board.address(target)
         self.photo = pg.transform.scale(source.photo, PHOTO_SIZE)
-        self.focus = project(source.crop, board.point(visit.target))
+        self.focus = project(source.crop, board.point(target))
         self.strip_end = None
         if point := getattr(source, "strip_end", None):
             self.strip_end = project(source.crop, point)[1]
         if self.part_map:
             return
-        self.detail = copy(visit.illustration.detail)
+        self.detail = copy(source.detail)
         if isinstance(self.detail, StripDetail):
             self.detail.opened = 0
         if isinstance(self.detail, ColumnDetail):
@@ -62,7 +72,7 @@ class ContactZoom:
         self.detail.draw(canvas, elapsed)
         diagram = pg.transform.scale_by(self.diagram, 1.5 if isinstance(self.detail, ColumnDetail) else 1.65)
         c.screen.blit(diagram, diagram.get_rect(center=(939, 277 + lift)))
-        center(c, "Both rings mark the same hole.", (640, 579 + lift), 33, WHITE)
+        center(c, "Both rings mark the same hole.", (457 if self.other_end else 640, 579 + lift), 33, WHITE)
 
 
 def project(crop, point):

@@ -37,7 +37,7 @@ from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END
 from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES, practice_area
-from battery_quest.island.island_hint import EXPLAIN, STRIP_ZOOM
+from battery_quest.island.island_hint import EXPLAIN, OTHER_END as ZOOM_END, STRIP_ZOOM
 from battery_quest.island.island_lab_view import (
     AMPLIFIER, BRIDGE_CENTER, BRIDGE_LINKS, BRIDGE_LOAD, MIXER_CASES, REEF_LINK, SCOPE_LIVE,
     TIDE_BRANCH, TIDE_WIRE,
@@ -1344,6 +1344,13 @@ class Run:
         closeup = visit.zoom_view
         assert closeup and closeup.address == board.address(visit.target)
         assert visit.illustrated_page == visit.page and STRIP_ZOOM in (r for r, _ in g.c.targets)
+        if closeup.other_end:
+            self.window_click(ZOOM_END.center, 4.1, .65)
+            assert closeup.swapped and closeup.address == board.address(closeup.other_end.target)
+            assert {visit.target, closeup.other_end.target} == set(g.marked_wire)
+            self.key(pg.K_TAB)
+            self.wait(2.35)
+            assert not closeup.swapped and closeup.address == board.address(visit.target)
         self.window_click(STRIP_ZOOM.center, 1.8, .6)
         assert g.hint_visit is visit and not visit.zoomed and visit.painted_page == visit.page
         assert before == (visit.page, visit.current_line, visit.target, g.page, g.view.crop, g.view.zoom)

@@ -5,7 +5,7 @@ from unittest import TestCase
 from battery_quest.common.wiring import (
     LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip,
 )
-from battery_quest.island import island_hint, rail_practice, short_hint as hint
+from battery_quest.island import board_pages, island_hint, rail_practice, short_hint as hint
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_drafts import valid_slots
 from battery_quest.island.island_troubleshooting import checked_contact
@@ -117,8 +117,14 @@ class ShortWalk(BoardWindowFixture):
             first = pg.image.tobytes(large.diagram, "RGB")
             self.frame(.25)
             self.assertEqual(first == pg.image.tobytes(large.diagram, "RGB"), steady)
+            self.key(pg.K_TAB)
+            self.assertEqual(large.detail.color, detail.color)
+            self.assertEqual(large.detail.focus, 1 - detail.focus)
+            self.assertIn("Which two rows", visit.current_line)
+            self.assertEqual(detail.ends[detail.focus], visit.target)
             self.click(island_hint.STRIP_ZOOM.center)
             self.assertFalse(visit.zoomed)
+            self.assertEqual(visit.current_line, visit.lines[-1])
             self.key(pg.K_LEFT)
             self.assertEqual(visit.illustration.found, {2})
             self.key(pg.K_ESCAPE, .8)
@@ -341,6 +347,12 @@ class ShortWalk(BoardWindowFixture):
         self.assertTrue(visit.zoomed)
         self.assertEqual((visit.page, visit.current_line), (2, clue))
         self.assertIsNone(visit.illustration.column_detail.box)
+        self.click(island_hint.OTHER_END.center)
+        self.assertEqual(visit.zoom_view.address, "B1 / Top −")
+        self.assertEqual(visit.zoom_view.detail.target, hole(0, 24, TOP_MINUS))
+        self.key(pg.K_TAB)
+        self.assertEqual(visit.zoom_view.detail.span, "A17 to E17")
+        self.assertEqual(visit.current_line, clue)
         self.assertEqual(self.state(), before)
         self.key(pg.K_z)
         self.assertFalse(visit.zoomed)
@@ -455,6 +467,61 @@ class ShortWalk(BoardWindowFixture):
             self.key(pg.K_ESCAPE, .8)
             self.assertEqual(self.state(), before)
 
+    def test_other_end_reveals_the_remote_column_without_moving_the_board_or_the_mark(self):
+        self.begin(1, wired=True)
+        g = self.g
+        self.use(board_pages.ADD.center)
+        self.key(pg.K_PAGEUP)
+        top, end = hole(0, 1, TOP_MINUS), hole(1, 10, 4)
+        self.use(board.point(hole(0, 2, TOP_PLUS)))
+        self.key(pg.K_PAGEDOWN)
+        self.use(board.point(hole(1, 10, 0)))
+        self.use(board.point(end))
+        self.key(pg.K_PAGEUP)
+        self.use(board.point(top))
+        self.key(pg.K_RETURN)
+        if checked_contact(g) != top:
+            self.key(pg.K_TAB)
+        visit, before = self.explain()
+        self.assertEqual(visit.target, top)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_2)
+        self.key(pg.K_3)
+        self.key(pg.K_RETURN)
+        self.assertNotIn(island_hint.OTHER_END, [r for r, _ in g.c.targets])
+        self.key(pg.K_z)
+        closeup = visit.zoom_view
+        self.assertIn(island_hint.OTHER_END, [r for r, _ in g.c.targets])
+        self.key(pg.K_TAB, repeat=True)
+        self.key(pg.K_TAB, mod=pg.KMOD_CTRL)
+        self.assertFalse(closeup.swapped)
+        # A double press before the new picture is visible must not flip it straight back.
+        self.player.click(island_hint.OTHER_END.center)
+        for key in (pg.K_TAB, pg.K_z, pg.K_LEFT, pg.K_RETURN):
+            self.player.meter_key(key)
+        self.frame()
+        self.assertIs(visit.zoom_view, closeup)
+        self.assertEqual((closeup.address, closeup.detail.span), ("B2 / E11", "A11 to E11"))
+        self.assertEqual((visit.target, closeup.detail.target), (top, end))
+        for row in range(5):
+            contact = pg.Rect(board.point(hole(1, 10, row)), (1, 1)).inflate(26, 26)
+            self.assertTrue(closeup.other_end.crop.contains(contact))
+        self.assertEqual(visit.current_line, visit.drawn_line)
+        self.assertNotEqual(visit.current_line, visit.lines[-1])
+        self.assertEqual(self.state(), before)
+        self.key(pg.K_TAB)
+        self.assertEqual((closeup.address, closeup.detail.target), ("B1 / Top −", top))
+        self.assertEqual(visit.current_line, visit.lines[-1])
+        self.key(pg.K_TAB)
+        self.key(pg.K_LEFT)
+        self.assertFalse(visit.zoomed)
+        self.assertEqual(visit.illustration.found, {1, 2})
+        self.assertNotIn(island_hint.OTHER_END, [r for r, _ in g.c.targets])
+        self.key(pg.K_ESCAPE, .9)
+        self.assertEqual(self.state(), before)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertTrue(g.is_lit("A") and not g.circuit.short)
+
     def test_compare_all_holes_against_real_strips_and_repair_without_a_star(self):
         self.begin(4, wired=True)
         g = self.g
@@ -515,6 +582,7 @@ class ShortWalk(BoardWindowFixture):
             visit, before = self.explain()
             self.assertEqual(visit.target, expected)
             self.assertEqual(visit.illustration.labels, ("+", "Z"))
+            self.assertEqual({expected, visit.illustration.other_end.target}, set(g.marked_wire))
             self.key(pg.K_ESCAPE, .9)
             self.assertEqual(before, self.state())
             self.key(pg.K_TAB)
@@ -553,6 +621,13 @@ class ShortWalk(BoardWindowFixture):
         self.assertIsNone(g.marked_wire)
         self.assertIn("A9 to E9", visit.lines[2])
         self.assertIn("without a wire", visit.lines[2])
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_z)
+        self.assertTrue(visit.zoomed)
+        self.assertNotIn(island_hint.OTHER_END, [r for r, _ in g.c.targets])
+        self.key(pg.K_TAB)
+        self.assertFalse(visit.zoom_view.swapped)
         self.key(pg.K_ESCAPE, .9)
         self.assertEqual(before, self.state())
 

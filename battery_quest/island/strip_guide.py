@@ -9,20 +9,34 @@ from battery_quest.island.island_art import DEEP
 from battery_quest.island.rail_closeup import StripDetail
 
 
-class StripGuide:
+class ContactPhoto:
+    """A socket and its matching diagram, independent of the editor's current page."""
+
+    def __init__(self, game, target, detail=None):
+        self.target = target
+        self.detail = detail
+        # Save the original board pixels before the camera cuts off a socket
+        # at the edge of a zoomed view. Only this small region is retained.
+        self.crop = pg.Rect(0, 0, 189, 148)
+        self.crop.center = board.point(target)
+        # Show both outer sockets even when the ring is on A, E, F or J.
+        # The middle of a five-hole strip is C or H, never the center gap.
+        if strip(target)[0] == "strip":
+            _, page, col, row = target
+            self.crop.centery = board.point(hole(page, col, 2 if row < 5 else 7))[1]
+        self.crop.clamp_ip(board.BOARD)
+        self.photo = game.hint_board(crop=self.crop, page=target[1])
+
+
+class StripGuide(ContactPhoto):
     def __init__(self, game, target):
+        super().__init__(game, target)
+        self.other_end = None
         group = strip(target)
         # Remember the frozen camera so the window can project these holes
         # into either the Wide or Docked layout.
         self.neighbors = []
         self.rings = []
-        self.detail = None
-        # Save the original board pixels before the camera cuts off a socket
-        # at the edge of a zoomed view. Only this small region is retained.
-        self.crop = pg.Rect(0, 0, 189, 148)
-        self.crop.center = board.point(target)
-        self.crop.clamp_ip(board.BOARD)
-        self.photo = game.hint_board(crop=self.crop)
         for _, _, col, row in board.CONTACTS:
             h = hole(game.page, col, row)
             if h != target and strip(h) == group and game.view.crop.collidepoint(board.point(h)):

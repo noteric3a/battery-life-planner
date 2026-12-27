@@ -10,7 +10,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.practice_choice import choose, draw_choice
 from battery_quest.island.rail_closeup import ColumnDetail, RowDetail, direct_wire
 from battery_quest.island.rail_practice import AQUA, METAL
-from battery_quest.island.strip_guide import StripGuide
+from battery_quest.island.strip_guide import ContactPhoto, StripGuide
 
 
 FIXED = hole(0, 1, 0)
@@ -65,6 +65,15 @@ class ShortPractice(StripGuide):
                 self.column_detail = ColumnDetail(game, target)
             task = "Tap a hole or press 1, 2 or 3. Can you put the ends on different strips in two ways?"
         self.detail = self.closeup or self.row_detail or self.column_detail
+        # Follow only the marked jumper, never an arbitrary path through the short.
+        if self.detail and wire and wire in game.wires and target in wire:
+            other = wire[1] if target == wire[0] else wire[0]
+            diagram = direct_wire(game, wire, other)
+            if not diagram:
+                diagram = RowDetail(game, other) if strip(other)[0] == "bus" else ColumnDetail(game, other)
+            self.other_end = ContactPhoto(game, other, diagram)
+            self.other_clue = ("Same wire, other end. Which two rows does it join?" if self.closeup
+                               else "Same wire, other end. What else touches this strip?")
         circuit = game.circuit
         a, b = circuit.short_drivers
         self.labels = tuple("−" if pin == "-" else pin for pin in (a, b))
