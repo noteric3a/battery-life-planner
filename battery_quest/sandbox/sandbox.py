@@ -18,7 +18,7 @@ from battery_quest.island.island_flow import trace
 from battery_quest.island.island_parts import icon, pixel_part
 from battery_quest.island.island_scenery import PIER, seascape
 from battery_quest.island.trace_key import draw_legend, draw_replay_key
-from battery_quest.sandbox import sandbox_save
+from battery_quest.sandbox import sandbox_guide, sandbox_save
 from battery_quest.sandbox.sandbox_builds import PER_PAGE, draw_builds, preview, recent_key
 from battery_quest.sandbox.sandbox_circuit import CATALOG, LED_ESTIMATE, SandboxCircuit, make_level, next_id
 from battery_quest.sandbox.sandbox_library import (
@@ -1078,8 +1078,10 @@ class Sandbox(BoardEditor):
                     FOAM if mode == "examples" else TILE,
                     INK if mode == "examples" else WHITE,
                 )
+        preview = board.placement_preview(self, self.preview_part())
         c.box((18, 75, 905, 73), SEA, EDGE)
-        shark(c, 78, 140, 77, self.now)
+        if flowing or self.tips is not None or self.can_retest:
+            shark(c, 78, 140, 77, self.now)
         if flowing:
             fraction = min(1, self.flow_phase / self.flow.stages)
             status = "Paused" if c.reduced_motion else "Paused · Arrows step through the circuit"
@@ -1095,29 +1097,18 @@ class Sandbox(BoardEditor):
                 c.text(label, x, 111, 16, color, True)
                 c.text(board.address(h), x + 98, 110, 17, WHITE)
             c.button(self.retest_button, "Measure again   [V]", self.retest, FOAM, INK)
+        elif self.can_try_example:
+            c.button(TRY_NOT, "Try NOT   [N]", self.try_not, MINT, INK)
+            c.button((694, 90, 212, 41), "Try voltage divider", self.try_divider, FOAM, INK)
+            sandbox_guide.draw(c, sandbox_guide.Cue("Drag a part onto the board or try an example."), narrow=True)
+        elif self.needs_backup and not self.unsaved_edits and self.save_error:
+            shark(c, 78, 140, 77, self.now)
+            wrap(c, self.save_error, (142, 88, 762, 52), 17, RED, 4)
         else:
-            tip = "Drag a part from the library to start a new circuit."
-            if self.selected and not (self.alert or self.wire_marker):
-                tip = self.selected_tip()
-            elif self.keys or self.wires:
-                tip = "Board 1 supplies 5 V and ground on its top rails. Click two contacts to wire them. Hover over a pin to see its voltage."
-            if self.pending:
-                tip = "Move over the holes to preview the pins. Green fits, red overlaps. Click to place or press Esc."
-                if self.swap_targets():
-                    tip = "Place the part where it fits, or drop it on a gold outline to swap it and keep the wires."
-            if self.indication:
-                tip = self.indication[2]
-            if self.can_try_example:
-                tip = "Drag parts onto the board or try a circuit with the meter connected."
-                c.button(TRY_NOT, "Try NOT   [N]", self.try_not, MINT, INK)
-                c.button((694, 90, 212, 41), "Try voltage divider", self.try_divider, FOAM, INK)
-                wrap(c, tip, (142, 88, 351, 52), 17, WHITE, 4)
-            else:
-                warning = self.save_error if self.needs_backup and not self.unsaved_edits else ""
-                wrap(c, warning or tip, (142, 88, 762, 52), 17, RED if warning else WHITE, 4)
+            sandbox_guide.draw(c, sandbox_guide.instruction(self, preview))
         hover_target = board.target_at(self, self.pointer)
         choice = self.part_choice(self.pointer) if playing else None
-        placement = board.draw_board(self, (), hover_target, inventory_hover=False, pending=self.preview_part(),
+        placement = board.draw_board(self, (), hover_target, inventory_hover=False, preview=preview,
                                      library_target=choice.target if choice else None)
         for i in self.swap_targets():
             rect = board.body(self, i)

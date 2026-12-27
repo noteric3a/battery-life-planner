@@ -35,6 +35,7 @@ from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
 from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READING, MeterBay
 from battery_quest.meter_bay.rooftop import PANEL as METER_PANEL
+from battery_quest.sandbox import sandbox_guide
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.sandbox.sandbox_library import NOTES, RUN, button_rect, card as sandbox_card
 from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
@@ -997,7 +998,7 @@ class BoardWorkspace:
             labels = "   ".join(f"{pin} = {'input' if name == 'IN' else 'enable'}" for pin, name in roles.items())
             return f"{reading}    •    {action}    {labels}".rstrip()
         if g.moving is not None:
-            return "Green fits. Gold replaces a matching part. Red marks a blocked spot."
+            return sandbox_guide.instruction(g, board.placement_preview(g, g.preview_part())).line
         if g.start:
             return ("Choose a pin with Tab or use the arrows. Enter connects. Esc cancels." if g.c.keyboard_contact
                     else "Click another pin or hole to finish the wire. Esc cancels.")
