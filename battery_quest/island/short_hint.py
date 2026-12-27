@@ -73,21 +73,22 @@ class ShortPractice(StripGuide):
         else:
             pair = " and ".join(self.labels)
             intro = f"{pair} are connected. They can send different voltages, so they need separate paths."
-        if circuit.nodes[a] != circuit.nodes[b]:
+        if self.signals:
+            intro, task = self.signals.intro, self.signals.task
+            self.contacts = self.signals.contacts
+        if self.signals and circuit.fault_wire:
+            clue = f"Trace the wires from {a} and {b}. Where do their paths meet?"
+        elif circuit.nodes[a] != circuit.nodes[b]:
             clue = "The closed switch joins both sides. Where does each side of the switch lead?"
+        elif self.column_detail:
+            question = "Which wires touch it?" if circuit.fault_wire else "Can two pins meet here without a wire?"
+            clue = f"{self.column_detail.span} share one metal strip. {question}"
         elif not circuit.fault_wire:
             clue = "Look at the two pins. Could the metal under the holes join them without a wire?"
         elif self.closeup:
             clue = "Follow the marked wire from + to −. Does it pass through a resistor?"
-        elif self.power_rows:
-            clue = "This long row shares one metal strip. Follow its wires. Where do the two paths meet?"
         else:
-            clue = "Which wires share the marked hole’s metal strip? Follow them to see where they lead."
-        if self.signals:
-            intro, task = self.signals.intro, self.signals.task
-            self.contacts = self.signals.contacts
-            if circuit.fault_wire:
-                clue = f"Trace the wires from {a} and {b}. Where do their paths meet?"
+            clue = "This long row shares one metal strip. Follow its wires. Where do the two paths meet?"
         self.lines = intro, task, clue
         self.choice = 0
         self.found = set()

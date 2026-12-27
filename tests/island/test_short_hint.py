@@ -220,6 +220,7 @@ class ShortWalk(BoardWindowFixture):
                 self.assertIn("long row", visit.current_line)
             else:
                 self.assertIsNone(model.row_detail)
+                self.assertIn("A11 to E11", visit.current_line)
                 detail = model.column_detail
                 self.assertEqual(detail.target, column)
                 self.assertEqual(tuple(detail.rows), (0, 1, 2, 3, 4))
@@ -264,6 +265,7 @@ class ShortWalk(BoardWindowFixture):
             self.key(pg.K_RETURN)
             detail = visit.illustration.column_detail
             self.assertEqual(detail.target, target)
+            self.assertIn("F11 to J11", visit.current_line)
             self.assertIn(detail.box, visit.pointing_area.traces)
             self.assertLess(detail.box.collidelist(visit.focus[1].traces), 0)
             self.assertLess(detail.box.collidelist(visit.pointing_area.occupied), 0)
@@ -288,6 +290,50 @@ class ShortWalk(BoardWindowFixture):
             self.assertEqual(brass(), start)
             self.key(pg.K_ESCAPE, .8)
             self.assertEqual(self.state(), before)
+
+    def test_packed_board_names_the_strip_when_a_closeup_would_hide_wires(self):
+        self.begin(50)
+        g = self.g
+        # Both resistors on the input side of the lamps. Keep the busy layout
+        # and add two jumpers to the same physical strip.
+        plan = ("+ V, - G, A I, B J, E P2 T2, Q1 N1 U2, U1 L1, N P1, P D0, "
+                "Q0 T1 R2, R1 L0, T D1, K0 K1 -")
+        g.wires = dict.fromkeys(build(g.pins, plan, alternate=True), "Auto")
+        g.update()
+        self.frame()
+        self.assertFalse(g.circuit.error)
+        self.assertTrue(all(row.passed for row in g.circuit.rows))
+        working = g.snapshot()
+        target = hole(0, 16, 3)
+        self.link(hole(0, 28, TOP_PLUS), hole(0, 16, 1))
+        self.link(hole(0, 24, TOP_MINUS), target)
+        self.key(pg.K_RETURN)
+        if checked_contact(g) != target:
+            self.key(pg.K_TAB)
+        visit, before = self.explain()
+        self.assertEqual(visit.target, target)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_2)
+        self.key(pg.K_RETURN)
+        self.assertIsNone(visit.illustration.column_detail.box)
+        self.assertIn("A17 to E17", visit.current_line)
+        clue = visit.current_line
+        self.key(pg.K_ESCAPE, .9)
+        self.assertEqual(self.state(), before)
+        self.key(pg.K_F2)
+        docked, _ = self.explain()
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.assertEqual(docked.current_line, clue)
+        self.assertIsNotNone(docked.illustration.column_detail.box)
+        self.key(pg.K_ESCAPE, .9)
+        self.assertEqual(self.state(), before)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertFalse(g.circuit.short)
+        self.assertTrue(g.circuit.bare_leds)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.snapshot(), working)
+        self.assertFalse(g.circuit.error)
 
     def test_local_rail_detail_keeps_missing_and_end_sockets_in_place(self):
         self.begin(1)
@@ -400,6 +446,7 @@ class ShortWalk(BoardWindowFixture):
         visit, before = self.explain()
         self.assertEqual(visit.illustration.labels, ("Q1", "Q0"))
         self.assertIsNone(g.marked_wire)
+        self.assertIn("A9 to E9", visit.lines[2])
         self.assertIn("without a wire", visit.lines[2])
         self.key(pg.K_ESCAPE, .9)
         self.assertEqual(before, self.state())
