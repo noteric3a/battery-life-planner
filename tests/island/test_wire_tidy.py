@@ -3,7 +3,7 @@
 from itertools import pairwise
 from unittest.mock import patch
 
-from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip, valid_hole
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import island_motion
 from battery_quest.island.island_drafts import saved_wires
 from battery_quest.island.wire_tidy import route_cost
@@ -68,6 +68,38 @@ class TidyWires(BoardWindowFixture):
             self.frame(2.4)
             self.assertIsNone(g.input_message)
             mark.assert_not_called()
+
+    def test_explain_keeps_the_new_wire_without_freezing_the_gold_marks(self):
+        for docked in (False, True):
+            with self.subTest(docked=docked):
+                self.begin(1)
+                g = self.g
+                if docked:
+                    self.key(pg.K_F2)
+                g.wires = dict.fromkeys(build(g.pins, BUILDS[1], alternate=True), "Green")
+                g.wires[normalized_wire(hole(0, 27, TOP_PLUS), hole(0, 2, TOP_MINUS))] = "Red"
+                g.update()
+                g.show_fault()
+                self.frame()
+                self.key(pg.K_l, mod=pg.KMOD_CTRL)
+                wire, state = g.marked_wire, g.snapshot()
+                plug = next(h for h in g.input_notice.moved_plugs if h not in wire)
+                pos = self.ui.project(g.view.screen(board.point(plug)))
+                area = pg.Rect(pos, (1, 1)).inflate(20, 20)
+
+                def pixels(screen):
+                    return pg.image.tobytes(screen.subsurface(area), "RGB")
+
+                with patch.object(island_motion, "tidy_plug"):
+                    self.frame(0)
+                    clean = pixels(g.c.screen)
+                self.frame(0)
+                self.assertNotEqual(pixels(g.c.screen), clean)
+                self.key(pg.K_h)
+                self.assertEqual(pixels(g.hint_visit.board), clean)
+                self.assertCountEqual(g.hint_visit.illustration.closeup.ends, wire)
+                self.key(pg.K_ESCAPE, .7)
+                self.assertEqual((g.snapshot(), g.marked_wire), (state, wire))
 
     def test_crew_vote_shortens_after_first_trial_and_undo_restores_every_end(self):
         self.begin(37)
@@ -183,6 +215,10 @@ class TidyWires(BoardWindowFixture):
         self.assertIn(bridge, g.wires)
         self.assertIn(remote, g.wires)
         self.assertNotIn(local, g.wires)
+        g.set_page(1)
+        self.assertIn("Tidied Board 1", g.input_message)
+        g.set_page(0)
+        self.assertIn("Gold", g.input_message)
 
     def test_leave_loose_ends_probes_and_already_short_jumpers_alone(self):
         self.begin(1)

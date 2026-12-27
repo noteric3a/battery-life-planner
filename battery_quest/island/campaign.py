@@ -2,6 +2,7 @@
 
 import json
 from collections import deque
+from copy import copy
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
@@ -68,6 +69,7 @@ from battery_quest.island.island_meter import (
     LIVE, PROBES, W_SIGNAL, Amplifier, MeterCue, Probe, difference, joined_taps, lead_voltages, meter_cue, open_tip_note,
     preview_note, readout, tip_to_ground,
 )
+from battery_quest.island.island_motion import EditMotion
 from battery_quest.island.island_problem import GoalPreview
 from battery_quest.island.island_progress import record_win, retry_progress_save, retry_save, write_progress
 from battery_quest.island.island_route import (
@@ -1571,11 +1573,27 @@ class Campaign(BoardEditor):
         if self.mode == "play" and self.alert and self.indication and self.checked_hole:
             return self._logic_check
 
+    def tidy_hint_board(self):
+        """Take one clean picture without changing the live editor or its input guards."""
+        preview = copy(self)
+        preview.c = copy(self.c)
+        preview.c.targets = []
+        preview.c.screen = pg.Surface(board.BOARD.bottomright, depth=self.c.screen)
+        preview.gate_focus = copy(self.gate_focus)
+        preview.motion = EditMotion()
+        preview.pointer = (-1, -1)
+        preview.input_notice = None
+        board.draw_board(preview, (), inventory_hover=False)
+        preview.view.draw(preview.c.screen)
+        return preview.c.screen.subsurface(board.BOARD)
+
     def show_hint(self, title, lines, *, target=None, paid=False):
         """Stop panning and let the guide speak over the current board."""
         self.view.release()
         self.hint_visit = HintVisit(self.c, self.guide, title, lines, target=target, paid=paid,
                                     board_help=self.mode == "play" and target is None)
+        if self.mode == "play" and (self.tidy_visible or self.tidy_pending_paint):
+            self.hint_visit.clean_board = self.tidy_hint_board()
         if self.hint_visit.board_help:
             if self.circuit.short or self.circuit.bare_leds or self.open_tips or self.red_open:
                 self.hint_visit.mood = "alert"
@@ -2465,6 +2483,9 @@ class Campaign(BoardEditor):
                 for rect, pixels in reversed(self.guide_backdrop[1:]):
                     visit.board.blit(pixels, rect)
                 visit.guide_restored = True
+            if visit.clean_board is not None:
+                visit.board.blit(visit.clean_board, board.BOARD)
+                visit.clean_board = None
             visit.draw()
             self.c.draw_feedback()
             return

@@ -183,10 +183,14 @@ class BoardWorkspace:
                 visit.wide = True
                 if self.behind_tasks:
                     visit.board.blit(*self.behind_tasks)
+            dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
             if visit.spot is not None:
-                self.focus_visit(self.active, visit)
+                self.focus_visit(self.active, visit, dest)
             elif visit.board_help:
-                self.restore_board_visit(self.active, visit)
+                self.restore_board_visit(self.active, visit, dest)
+            if visit.clean_board is not None and dest != BOARD:
+                visit.board.blit(self.scaled_board(visit.clean_board, dest.size), dest)
+                visit.clean_board = None
         self.behind_tasks = None
         previous = self.active
         if g is None and previous is not None and (self.contacts.target or self.landing_cursor):
@@ -258,9 +262,8 @@ class BoardWorkspace:
             g.view.cursor = native
             g.pointer = g.view.pointer()
 
-    def focus_visit(self, g, visit):
+    def focus_visit(self, g, visit, dest):
         """Leave a single guide and ring at the socket from the last shown board frame."""
-        dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
         visit.wide = dest.bottom > BOARD.bottom
         if dest == BOARD:
             return  # Campaign draws the native board without needing a projection.
@@ -278,11 +281,10 @@ class BoardWorkspace:
         clearance = GuideClearance(dest, occupied, round(clearance.radius * dest.w / BOARD.w), traces)
         visit.focus = pos, clearance
 
-    def restore_board_visit(self, g, visit):
+    def restore_board_visit(self, g, visit, dest):
         """Keep the circuit at full scale while a guide replaces the task controls."""
         if self.behind_tasks and not self.panels:
             visit.board.fill(DEEP, (128, 29, TASKS.left - 132, 36))
-        dest = next((region.window for region in reversed(self.regions) if region.native == BOARD), BOARD)
         visit.wide = dest.bottom > BOARD.bottom
         if visit.wide:
             visit.board_source = dest

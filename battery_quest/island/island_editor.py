@@ -292,6 +292,12 @@ class InputNotice:
     def fresh(self, now):
         return 0 <= now - self.since < 2.6
 
+    @property
+    def tidy_page(self):
+        # Tidy only moves plugs on one board, never the leads between boards.
+        if self.moved_plugs:
+            return self.moved_plugs[0][1]
+
 
 class BoardEditor:
     """Handle part placement, wire gestures and editing history on the game board."""
@@ -313,6 +319,7 @@ class BoardEditor:
         self.input_notice = None
         self.drawn_power = None
         self.tidy_pending_paint = False
+        self.tidy_visible = False
         self.probe_pause = None
         self.page_edge = None
         self.pointer = (-1, -1)
@@ -1636,6 +1643,8 @@ class BoardEditor:
         note = self.input_notice
         if note and self.mode == "play" and (note.wire_start is None or note.wire_start == self.start):
             if note.fresh(self.time):
+                if note.tidy_page not in (None, self.page):
+                    return f"Tidied Board {note.tidy_page + 1}. Ctrl+Z to undo."
                 return note.feedback or note.message
             if note.until_input or note.rail and self.power_aim == note.contact:
                 return note.message

@@ -372,10 +372,12 @@ class EditMotion:
     def prepare(self, g):
         """Sample once before drawing the live wiring. Removed paths sit underneath."""
         note = g.input_notice
-        if note and note.moved_plugs and note.fresh(g.time):
+        # A subsequent Help press clears the notice before taking its picture.
+        # Remember whether that last painted picture had any temporary marks.
+        g.tidy_visible = bool(note and note.tidy_page == g.page and note.fresh(g.time))
+        if g.tidy_visible:
             for h in note.moved_plugs:
-                if h[1] == g.page:
-                    tidy_plug(g.c.screen, board.point(h), g.time - note.since, g.c.reduced_motion)
+                tidy_plug(g.c.screen, board.point(h), g.time - note.since, g.c.reduced_motion)
         if g.moving is None or not board.BOARD.collidepoint(g.pointer):
             self.preview = None
         if g.c.reduced_motion:
