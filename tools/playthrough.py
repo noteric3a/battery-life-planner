@@ -24,7 +24,7 @@ import pygame as pg
 from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import capture_hint, lesson_zoom, probe_practice, short_hint, wire_practice
+from battery_quest.island import capture_hint, lamp_hint, lesson_zoom, probe_practice, short_hint, wire_practice
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
@@ -1730,6 +1730,7 @@ class Run:
                 self.check()
                 assert g.circuit.bare_leds and g.pins["K"] in g.wire_marker
                 self.wait(2.3)
+                self.compare_lamp_paths()
                 # Keep K connected and move just the marked ground end onto the resistor.
                 self.click(MOVE_MARKED[g.wire_marker.index(g.pins["-"])].center, 1.55, .8)
                 assert g.moving_wire and g.start == g.pins["K"]
@@ -2011,6 +2012,25 @@ class Run:
         self.click((820, 694), 2.3, .75)
         assert not g.circuit.short and g.short_result.title == "Conflict cleared"
         assert original == (g.snapshot(), g.bits, g.stage, g.hints)
+
+    def compare_lamp_paths(self):
+        """Try the bypass and both working orders before repairing the actual pier light."""
+        g = self.g
+        self.video.mark("Light the pier • Which path protects the lamp?")
+        before = g.snapshot(), g.wire_marker, g.past[:], g.drafts.path.read_bytes()
+        self.click(EXPLAIN.center, 4, .6)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.illustration.protection
+        self.window_click(visit.controls[2].center, 3.8, .55)
+        assert visit.page == 1
+        for i, row in enumerate(lamp_hint.SERIES_PATHS):
+            self.window_click(row.center, 3.6, .5)
+            assert visit.illustration.selection == i
+        self.window_click(visit.controls[2].center, 4.4, .55)
+        assert visit.page == 2
+        self.window_click(visit.controls[2].center, 1.3, .55)
+        assert not g.hint_visit and not g.hints and g.circuit.bare_leds
+        assert before == (g.snapshot(), g.wire_marker, g.past, g.drafts.path.read_bytes())
 
     def inspect_bridge(self):
         """Trace a single jumper across the power rows, then relight the pier."""

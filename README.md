@@ -120,6 +120,10 @@ The LED lights up as soon as the circuit works. Choose **Check circuit** to watc
 
 In **Light the pier**, the lamp and the 330 Ω resistor need to share one path. If you connect both lamp legs straight to the rails, the picture shows the shortcut. **Check circuit** can find a wire to lift. If the resistor also has its own path between the rails, check again after lifting the first wire.
 
+**Which way does the lamp face?** If a lamp is backwards, choose **Explain [H]** and then **Next**. Compare the two rows. The circles show the power supply. The rectangles show the lamp’s own **+** and **−** legs. Watch what changes when the supply switches sides. Tap either row or press **1** or **2** for a clue from your guide.
+
+If the lamp is missing a resistor in its path, **Explain** lets you compare three examples. The switch stays open in the first one. Can you trace a path around the resistor? Try **2** and **3** to see how the same current passes through both parts in either order.
+
 **Watch your guide.** In a practice diagram, a **?** invites you to try another idea. A **!** points out something to check. A **light bulb** means you found something worth remembering. You can keep experimenting without spending stars. **Reduced motion** keeps the expressions and symbols still.
 
 **Which rows meet?** If **Check circuit** marks a short, open **Explain [H]**. When the wire joins the top + and − rows on Board 1, you can peek under the power rows with the power off. Tap **1**, **2** or **3** to move the gold dot. Which two spots sit on a different strip of metal from the star? Look closely at the blank between groups of holes.

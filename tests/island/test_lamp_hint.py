@@ -1,10 +1,14 @@
 """Try the LED explanation on diagnosed circuits through the campaign controls."""
 
 import unittest
+from unittest.mock import patch
 
 import pygame as pg
 
-from battery_quest.island import island_board as board, lamp_hint
+from battery_quest.common.console import WHITE, font
+from battery_quest.island import island_board as board, island_polarity as polarity, lamp_hint
+from battery_quest.island.island_labs import ALL_LEVELS
+from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import along, arc_lengths
 from battery_quest.island.island_troubleshooting import checked_contact
 from tests.island import test_campaign as play
@@ -165,6 +169,45 @@ class LampHintPlay(unittest.TestCase):
                 self.dismiss(baseline)
                 self.repair(correct, spare=True)
                 self.assertTrue(self.game.is_lit(anode))
+
+    def test_numbered_lamp_signs_stay_put_when_the_round_supply_swaps_sides(self):
+        self.start_level(4, "+ R1 T1, R2 A1, T2 K2, K1 A2 -", spare=True)
+        visit, before = self.open_visit(self.check(), "A2", protection=False)
+        self.frame(.8)
+        self.key(pg.K_RETURN)
+        self.frame(.1)
+        for choice in (pg.K_2, pg.K_1):
+            self.key(choice)
+            with (patch.object(polarity, "practice_pin", wraps=polarity.practice_pin) as pins,
+                  patch.object(lamp_hint, "supply", wraps=lamp_hint.supply) as supplies):
+                self.frame(.36)
+            self.assertEqual([call.args[3] for call in supplies.call_args_list], [False, True, True, False])
+            ends = [call.args[1:] for call in pins.call_args_list]
+            self.assertEqual([(p, positive) for _, p, positive, _ in ends], [("A2", True), ("K2", False)] * 2)
+            self.assertTrue(all(head is None for *_, head in ends[:2]))
+            for (x, y), _, positive, head in ends:
+                screen = self.game.c.screen
+                self.assertEqual(screen.get_at((x - 27, y)), pg.Color(WHITE))
+                self.assertEqual(screen.get_at((x - 27, y - 9)) == pg.Color(WHITE), positive)
+                self.assertEqual(head is not None, choice == pg.K_2 and y == lamp_hint.EXAMPLES[1].centery)
+        self.assertIn("In this row", visit.current_line)
+        self.dismiss(before)
+
+    def test_leg_plates_leave_room_for_each_fixture_and_its_whole_name(self):
+        for level in ALL_LEVELS:
+            for lamp in level.modules:
+                if not lamp.led:
+                    continue
+                for pin in lamp.pins:
+                    self.assertLessEqual(font(22, True).size(pin)[0], 46)
+                for frame in range(7):
+                    art = pixel_part(lamp, (True, frame), 4)
+                    body = art.get_bounding_rect()
+                    for side in (-1, 1):
+                        # Include the outer gold rim and the small sliding marker.
+                        plate = pg.Rect(0, 0, 102, 64)
+                        plate.center = art.get_rect().centerx + side * polarity.PRACTICE_SPACING, 36
+                        self.assertFalse(plate.colliderect(body), (lamp.fixture, frame, side))
 
     def test_pier_bare_explanation_can_follow_a_verified_wire_at_either_leg(self):
         cases = (
