@@ -43,6 +43,12 @@ class RouteTrial:
     def step(self):
         return len(self.trips[0]) - 1
 
+    @property
+    def first_split(self):
+        """Find the first different destination among the Ticks already shown."""
+        return next((tick for tick, (chip, draft) in enumerate(zip(*self.trips, strict=True))
+                     if chip != draft), None)
+
     def show(self, sailing):
         self.since = self.game.time
         self.sailing = sailing
@@ -89,12 +95,12 @@ class RouteTrial:
             if _loop(chip) and _loop(draft):
                 return "cheer", "Both plans visited every stop and came home. Try it on the real ferry!"
             if _loop(chip):
-                return "compare", "Only the chip made a full loop. Go back one step at a time. Where did the draft turn?"
+                return "compare", "Only the chip made a full loop. Look at the first split. How did that turn change the trip?"
             if _loop(draft):
                 return "cheer", "Your draft made a full loop! The real ferry still uses the chip until you Load."
             return "think", "No full loop yet. Look for an early repeat or a last stop away from home."
         if chip[-2] == draft[-2] and chip[-1] != draft[-1]:
-            return "compare", f"Look at row {word(chip[-2])}. The chip sent us to {word(chip[-1])}. Your draft sent us to {word(draft[-1])}."
+            return "compare", f"Both ferries read row {word(chip[-2])}. Compare where that row sent them."
         if chip[-2] != draft[-2]:
             if chip[-1] == draft[-1]:
                 return "skipper", "The routes met again. Which two rows brought the ferries here?"
@@ -109,16 +115,16 @@ class RouteTrial:
         c = self.game.c
         age = self.game.time - self.since
         motion = age if self.sailing and not c.reduced_motion else None
+        split = self.first_split
         c.box((44, 22, 1192, 738), DEEP, EDGE)
         c.text("Test run", 80, 55, 26, SUN, True)
         center(c, f"Tick  {self.step} / 4", (478, 68), 26, WHITE)
         clock_wave(c.screen, (604, 54, 101, 27), motion)
         c.button(RESTART, "Restart  [R]", self.restart)
         c.button(BACK, "Close  [Esc]", self.close, picture="back")
-        c.box((75, 108, 1130, 47), SEA)
-        center(c, f"Two practice ferries start at {word(self.start)}. Your real ferry stays put.", (640, 131), 26, WHITE)
-        _lane(c, 170, "On chip", self.trips[0], MINT, motion)
-        _lane(c, 381, "Draft", self.trips[1], GOLD, motion)
+        self.draw_summary(c, split)
+        _lane(c, 170, "On chip", self.trips[0], MINT, motion, split)
+        _lane(c, 381, "Draft", self.trips[1], GOLD, motion, split)
         mood, line = self.explain()
         deck_guide.draw_guide(c, (147, 664), mood, age)
         deck_guide.speech(c, "Practice only", line, age, self.revealed, self.reveal, size=26)
@@ -128,8 +134,28 @@ class RouteTrial:
         else:
             c.button(STEP, "4 / 4 Ticks", self.advance, TILE, WHITE, muted=True)
 
+    def draw_summary(self, c, split):
+        c.box((75, 108, 1130, 47), SEA)
+        if not self.step:
+            center(c, f"Two practice ferries start at {word(self.start)}. Your real ferry stays put.",
+                   (640, 131), 26, WHITE)
+            return
+        chip, draft = self.trips
+        split_label = "Same stops so far" if split is None else f"First split  •  Tick {split}  •  Row {word(chip[split - 1])}"
+        c.box((84, 115, 542, 33), DEEP, SUN if split is not None else EDGE)
+        center(c, split_label, (355, 131), 25, SUN if split is not None else FOAM)
+        if chip[-1] != draft[-1]:
+            status = "At different stops"
+        elif chip[-2] != draft[-2]:
+            status = f"Together again at {word(chip[-1])}"
+        elif chip[-1] == chip[-2]:
+            status = f"Both stayed at {word(chip[-1])}"
+        else:
+            status = f"Together at {word(chip[-1])}"
+        center(c, status, (915, 131), 24, WHITE)
 
-def _lane(c, y, title, trip, color, age):
+
+def _lane(c, y, title, trip, color, age, split):
     c.box((75, y, 1130, 196), "#123651", color)
     c.box((88, y + 14, 206, 168), DEEP, EDGE)
     center(c, title, (191, y + 45), 23, color, True)
@@ -148,7 +174,11 @@ def _lane(c, y, title, trip, color, age):
         if n:
             c.box((x - 113, y + 86, 49, 4), color if seen else EDGE)
             pg.draw.polygon(c.screen, color if seen else EDGE, [(x - 69, y + 77), (x - 69, y + 98), (x - 56, y + 87)])
-        c.box((x - 53, y + 53, 106, 68), DEEP, color if here else EDGE)
+        slot = pg.Rect(x - 53, y + 53, 106, 68)
+        c.box(slot, DEEP, color if here else EDGE)
+        if n == split:
+            pulse = age if here else None
+            _split_corners(c.screen, slot.inflate(-10, -10), pulse)
         if seen:
             center(c, word(trip[n]), (x, y + 88), 31, color if here else WHITE, True)
         else:
@@ -161,8 +191,16 @@ def _lane(c, y, title, trip, color, age):
         c.box((x + 22, y + 173, 18, 3), EDGE)
     phase = min(1, max(0, age / .52)) if age is not None else 1
     travel = phase * phase * (3 - 2 * phase)
-    x = round(DOCKS[step] - 173 * (1 - travel))
+    moved = step > 0 and trip[-1] != trip[-2]
+    x = round(DOCKS[step] - 173 * (1 - travel)) if moved else DOCKS[step]
     _boat(c, x, y + 163 - round(6 * sin(phase * pi)), color)
+
+
+def _split_corners(screen, rect, age):
+    length = 13 if age is None else 13 + round(5 * max(0, 1 - age / .35))
+    for x, dx in ((rect.left, 1), (rect.right - 1, -1)):
+        for y, dy in ((rect.top, 1), (rect.bottom - 1, -1)):
+            pg.draw.lines(screen, SUN, False, [(x, y + length * dy), (x, y), (x + length * dx, y)], 3)
 
 
 def _boat(c, x, y, color):
