@@ -150,6 +150,8 @@ If it lands in a column, the guide names the five holes that share one metal str
 
 **Follow a wire.** If a short circuit has a marked jumper, look for **Other end** in Zoom. Click it or press **Tab** to see where that same wire lands, even on another board. What else touches that strip? Press **Tab** again to look back at the first hole.
 
+**Is it plugged in?** In the row or column diagram, look for a round dot with a white center. At least one wire ends there. A wire can pass over a square hole without plugging in. A silver tab marks a part pin. If a wire plugs into that pin, you’ll see both symbols together.
+
 **Read the pins on your gate.** When **Check** marks a missing input, power connection or enable signal at a gate pin, open **Explain** with **H**. Try the practice switches. On the last page, choose **Zoom** when available. The large pins follow the order on your real chip and show what reaches each one. A **0** is a low signal. A **?** means the value is unknown. If another wire sets **OUT**, trace it before adding power. Press **Z** to return.
 
 In **Safe passage**, try **Add 220 Ω** in the lesson. The sailboat’s red LED leaves 3.1 V across the resistors. Adding the second resistor changes the current from 31 mA to 9.69 mA. On the board, a glowing sailboat can still be missing a resistor. Choose **Check circuit** to see which wire to move. Choose **Move** at either end. **Find** locates the missing resistor while you hold the wire, even on another board. After the first click, use **Find** to locate either side of the last gap.

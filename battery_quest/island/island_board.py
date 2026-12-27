@@ -702,9 +702,9 @@ def next_wire_path(wire, page, layout, earlier):
     return _wire_path(wire, page, layout, traffic)
 
 
-def paths(game, hovered=None):
+def paths(game, hovered=None, *, page=None):
     """Keep drawing and picking in the same order, including shared badges."""
-    visible = wire_paths(game.level.modules, game.slots, game.page, game.wires)
+    visible = wire_paths(game.level.modules, game.slots, game.page if page is None else page, game.wires)
     for wire in (hovered, game.selected, game.moving_wire, game.wire_marker):
         if wire in visible:
             visible[wire] = visible.pop(wire)

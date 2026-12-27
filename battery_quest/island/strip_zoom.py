@@ -41,6 +41,7 @@ class ContactZoom:
         self.detail = copy(source.detail)
         if isinstance(self.detail, StripDetail):
             self.detail.opened = 0
+            self.detail.zoomed = True
         if isinstance(self.detail, ColumnDetail):
             self.detail.box = pg.Rect(0, 0, 340, 350)
         else:
@@ -72,7 +73,11 @@ class ContactZoom:
         self.detail.draw(canvas, elapsed)
         diagram = pg.transform.scale_by(self.diagram, 1.5 if isinstance(self.detail, ColumnDetail) else 1.65)
         c.screen.blit(diagram, diagram.get_rect(center=(939, 277 + lift)))
-        center(c, "Both rings mark the same hole.", (457 if self.other_end else 640, 579 + lift), 33, WHITE)
+        mid = 457 if self.other_end else 640
+        if isinstance(self.detail, StripDetail) and self.detail.sockets:
+            self.detail.sockets.legend(c, mid, 593 + lift // 2)
+        else:
+            center(c, "Both rings mark the same hole.", (mid, 579 + lift), 33, WHITE)
 
 
 def project(crop, point):
