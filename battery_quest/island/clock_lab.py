@@ -80,10 +80,16 @@ class ClockLab:
         self.switching = False
         self.last_line = self.speaking_since = None
 
-    def toggle_replay(self, game):
+    def toggle_replay(self, game, sample=None):
         if self.switching or not self.chip.samples or self.painted_index != self.index:
             return
-        self.replay = None if self.replay else clock_trace.Replay(self.chip, game.time)
+        index = None
+        if sample is not None:
+            # Another Tick can arrive before repaint. Keep the result the player saw.
+            index = next((i for i, seen in enumerate(self.chip.samples) if seen is sample), None)
+            if index is None or self.replay:
+                return
+        self.replay = None if self.replay else clock_trace.Replay(self.chip, game.time, index=index)
         self.switching = True
         game.c.targets.clear()
 
@@ -260,15 +266,25 @@ class ClockLab:
             center(c, "ON" if bit else "OFF", (x + 29, 540), 23, SUN if bit else FOAM)
             if i < chip.matched:
                 pg.draw.lines(c.screen, MINT, False, [(x + 38, 505), (x + 45, 513), (x + 61, 497)], 5)
-        if chip.samples:
-            c.game_button(clock_trace.OPEN, "", partial(self.toggle_replay, game))
-        center(c, "Replay ticks [W]" if chip.samples else "Last five ticks", (1056, 516), 24, FOAM)
-        for i in range(5):
-            x = 946 + 55 * i
-            c.box((x - 21, 535, 42, 38), DEEP, EDGE)
+        history = clock_trace.HISTORY_CELLS
+        hits = list(zip(clock_trace.HISTORY_TARGETS, chip.samples))
+        hovered = next((sample for target, sample in hits if target.collidepoint(c.pointer)), None)
+        title = "Last five ticks"
+        if hits:
+            # Add the specific results before the whole-panel shortcut for the latest Tick.
+            c.targets.extend((target, partial(self.toggle_replay, game, sample)) for target, sample in hits)
+            c.game_button(clock_trace.OPEN, "", partial(self.toggle_replay, game),
+                          hot=hovered is None and clock_trace.OPEN.collidepoint(c.pointer))
+            title = "Replay ticks [W]" if hovered is None else f"Replay Tick {hovered.number}"
+        center(c, title, (1056, 516), 24, FOAM)
+        for i, cell in enumerate(history):
+            x = cell.centerx
+            c.box(cell, DEEP, EDGE)
             if i < len(chip.samples):
                 sample = chip.samples[i]
                 bit = sample.edge.after
+                if sample is hovered:
+                    pg.draw.rect(c.screen, GOLD, cell.inflate(4, 4), 2, border_radius=3)
                 center(c, bit, (x, 553), 25, SUN if bit else WHITE, True)
                 if sample.hit:
                     pg.draw.lines(c.screen, MINT, False, [(x + 9, 570), (x + 14, 575), (x + 25, 564)], 4)
