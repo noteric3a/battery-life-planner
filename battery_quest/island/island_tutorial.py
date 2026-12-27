@@ -398,7 +398,7 @@ class DockGuide:
         shared = self.shared_pins()
         if not missing:
             check = ("Press Esc, then Enter to check the circuit." if g.c.keyboard_contact or g.start
-                     else "Check circuit [Enter] to find the bad jumper.")
+                     else "Check circuit [Enter] to see what needs repair.")
             if strip(g.pins["R1"]) == strip(g.pins["R2"]):
                 if g.pins["R1"][1] != g.page:
                     return self.change_board("R1", 5)
@@ -426,7 +426,7 @@ class DockGuide:
             return Step(
                 5,
                 "Trace a fault",
-                check,
+                "Read the warning below. Ctrl+Z undoes the last edit." if g.alert else check,
                 "A direct path from + to − bypasses the parts. The LED also needs its resistor in the same path.",
                 "Hover over a hole to trace its connections. Undo removes your last change without clearing the whole board.",
                 pg.Rect(940, 649, 322, 48),

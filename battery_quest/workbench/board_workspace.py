@@ -621,6 +621,10 @@ class BoardWorkspace:
             # The board pointer can take over placement. Tool buttons keep the aim.
             self.landing_cursor = None
         if event.type == pg.KEYDOWN:
+            if (event.key == pg.K_DELETE and g.dock and g.wire_marker
+                    and (self.drawer or self.last_drawer
+                         or self.project(wire_controls.REMOVE_MARKED.center) is None)):
+                return  # Delete belongs to the visible repair, even while a drawer closes.
             if g is app.campaign and event.key == pg.K_h:
                 if self.drawer and (self.drawer != "tasks" or not self.task_visible(EXPLAIN)):
                     return
