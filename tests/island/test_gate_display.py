@@ -2484,6 +2484,35 @@ class GateDisplayTests(unittest.TestCase):
         g.toggle("C")
         self.assertEqual(icon_state(g, signpost), (True, 1, 1))
 
+    def test_nano_signals_keep_live_digits_below_real_pads_and_clear_of_moving_bits(self):
+        _, module, rect = self.mounted(16, "MCU • mask")
+        g = self.g
+        self.hover((22, 25))
+
+        def painted(values):
+            for delay in (.03, .48, .29, .43):
+                self.frame(rect, delay)
+                for pin, bit in zip("IJE", values, strict=True):
+                    x, y = board.point(g.pins[pin])
+                    tile = gate_display.nano_signal(pin, bit)
+                    area = tile.get_rect(centerx=x, top=y + 16)
+                    self.assertLess(area.width, 25)
+                    self.assertGreaterEqual(area.height, 38)
+                    self.assertTrue(rect.contains(area))
+                    self.assertEqual(pg.image.tobytes(self.player.surface.subsurface(area), "RGB"),
+                                     pg.image.tobytes(tile, "RGB"), (pin, bit, delay))
+
+        g.toggle("A")
+        painted((1, 0, 1))
+        self.assertEqual(g.pin_readout("E"), "1 High")
+        g.toggle("B")
+        painted((1, 1, 0))
+        self.assertEqual(g.pin_readout("E"), "0 Low")
+        g.remove(next(w for w in g.wires if g.pins["J"] in w))
+        self.assertEqual(gate_values(g, module)[0][-3:], (1, None, None))
+        painted((1, None, None))
+        self.assertEqual((g.pin_readout("J"), g.pin_readout("E")), ("? Open", "? Unknown"))
+
     def test_nano_tracks_program_power_and_reduced_motion(self):
         _, module, rect = self.mounted(38, "MCU • program")
         g = self.g

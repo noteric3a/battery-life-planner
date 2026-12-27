@@ -19,7 +19,9 @@ from battery_quest.island.island_art import EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_check import follow_page, lit_lamp_summary
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_flow import trace
+from battery_quest.island.island_monitor import nano_reading
 from battery_quest.island.island_motion import EditMotion
+from battery_quest.island.island_nano import NANO_NAMES
 from battery_quest.island.island_pinout import trainer_pins
 from battery_quest.island.island_route import COVE
 from battery_quest.island.island_view import BoardView
@@ -139,6 +141,9 @@ def pin_function(circuit, pin):
             return {"M": "Meter input", "Z": "−5 V supply", "W": "Wave output"}[pin]
         for pad in trainer_pins(m):
             if pad.board == pin:
+                if m.is_controller and pin in ("V", "G"):
+                    # Keep the printed name distinct from the actual supply reading.
+                    return f"{pad.name} · {pad.kind}"
                 return f"{pad.name} · {pad.function}" if m.is_controller or m.enable else pad.function
     return ""
 
@@ -1532,6 +1537,10 @@ class BoardEditor:
 
     def pin_readout(self, pin):
         """Describe the known live signal at a named terminal."""
+        if pin in NANO_NAMES:
+            for module in self.circuit.parts:
+                if module.is_controller and pin in module.pins:
+                    return nano_reading(self, module, pin, detail=True)[0]
         if self.live and pin in self.live.levels:
             return "1 High" if self.live.levels[pin] else "0 Low"
         if self.live and (button := self.circuit.idle_button(pin)):
@@ -1891,14 +1900,9 @@ class BoardEditor:
                 module = self.level.modules[i]
                 levels = self.live.levels if self.live else {}
                 if module.is_controller:
-                    if rail := self.circuit.required_rails.get(pin):
-                        detail = ("Connected" if self.circuit.nodes[pin] == self.circuit.nodes[rail]
-                                  else self.power_note(pin, rail))
-                    elif pin == "E":
-                        detail = ("Check 5V and GND" if self.circuit.controller_fault
-                                  else f"Output = {levels.get(pin, '?')}")
-                    else:
-                        detail = source_caption(self.circuit, pin)
+                    detail = self.pin_readout(pin)
+                    if pin in ("I", "J") and (source := self.circuit.signal_source(self.circuit.nodes[pin])):
+                        detail = f"From {source}  ·  {detail}"
                     status = f"{pin}   {pin_function(self.circuit, pin)}    •    {detail}    •    Click to zoom."
                 else:
                     values = "   ·   ".join(f"{p} = {levels.get(p, '?')}" for p in module.pins)

@@ -177,6 +177,40 @@ class NanoHintPlay(BoardWindowFixture):
         self.key(pg.K_1)
         self.assertTrue(g.is_lit("L"))
 
+    def test_wrong_ground_and_unknown_output_stay_readable_with_mouse_and_socket_cursor(self):
+        g = self.g
+        self.install(16, BUILDS[16].replace("+ V, - G, ", "+ G, "))
+        module = next(m for m in g.level.modules if m.is_controller)
+
+        def footer():
+            with (patch.object(board_text, "show", wraps=board_text.show) as rows,
+                  patch.object(g.c, "text", wraps=g.c.text) as lines):
+                self.frame(.62)
+            items = [c.args[2] for c in rows.call_args_list if c.args[1][1] >= 675]
+            items.extend(c.args[0] for c in lines.call_args_list if c.args[2] >= 675)
+            return " ".join(items)
+
+        for pin, note in (("G", "Wrong source"), ("E", "? Check G")):
+            before = self.state()
+            self.move(self.ui.project(board.point(g.pins[pin])))
+            self.frame(.12)
+            mouse = footer()
+            self.assertIn(note, mouse)
+            self.assertNotIn("0 V return", mouse)
+            self.key(pg.K_w)
+            self.assertEqual(self.ui.contacts.target, g.pins[pin])
+            aimed = footer()
+            self.assertIn("Start wire", aimed)
+            self.assertIn(note, aimed)
+            self.key(pg.K_d)
+            self.assertIs(g.sheet_module, module)
+            self.key(pg.K_ESCAPE)
+            if self.ui.contacts.target:
+                self.key(pg.K_ESCAPE)
+            self.assertIsNone(g.start)
+            self.assertEqual(self.state(), before)
+            self.key(pg.K_F2, .72)
+
     def test_free_row_loses_its_question_only_when_powered_and_conflict_overrides_both(self):
         g = self.g
         self.install(15, BUILDS[15].replace("- G, ", ""), steady=True)
@@ -188,14 +222,17 @@ class NanoHintPlay(BoardWindowFixture):
             return [island_monitor.nano_reading(g, module, p)[0] for p in "VGE"]
 
         self.assertEqual(readings(), ["5 V", "Row off", "Need G"])
+        self.assertEqual(g.pin_readout("G"), "Row off")
         self.assertEqual(g.circuit.fault_hole, lower)
         self.assertNotIn("top", g.circuit.error)
         self.link(g.pins["-"], lower)
         self.assertEqual(readings(), ["5 V", "0 V", "Out = 0"])
+        self.assertEqual(g.pin_readout("G"), "0 V")
         self.assertFalse(g.circuit.error)
         self.link(g.pins["+"], lower)
         self.assertTrue(g.circuit.short)
         self.assertEqual(readings(), ["Conflict"] * 3)
+        self.assertEqual([g.pin_readout(p) for p in "VGE"], ["Conflict"] * 3)
         with patch.object(gate_display, "center", wraps=gate_display.center) as chip:
             self.frame()
         labels = [call.args[1] for call in chip.call_args_list]

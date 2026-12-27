@@ -9,7 +9,7 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_circuit import PROGRAM_RULES
 from battery_quest.island.island_flow import PART_TIME, signal_chain
 from battery_quest.island.island_nano import NANO, power_status
-from battery_quest.island.island_parts import CHIP_COLORS, DARK, ENABLED, SHINE, chip_label, lettering, symbol
+from battery_quest.island.island_parts import CHIP_COLORS, DARK, ENABLED, SHINE, chip_label, lettering, stamp, symbol
 from battery_quest.island.island_pulse import CLOCK_CAPTURE, CLOCK_RISE, along, arc_lengths, clock_wave, paused_wave
 from battery_quest.planner.breadboard import BOARDS
 
@@ -270,6 +270,23 @@ def power_badge(g, pin, point):
         center(g.c, "!" if status == "Conflict" else "?", (x + 10, y), 18, color, True)
 
 
+@lru_cache(maxsize=9)
+def nano_signal(pin, value):
+    """Stack the alias and the live bit within one 25-pixel header pitch."""
+    tile = pg.Surface((21, 41))
+    tile.fill(DARK)
+    ink = TRACE[value] if value is not None else SHINE
+    output = pin == "E" and value is not None
+    pg.draw.rect(tile, ink, (0, 20, 21, 21), 0 if output else 2)
+    glyph = pg.Surface((3, 5), pg.SRCALPHA)
+    stamp(glyph, pin, 0, 0)
+    tile.blit(pg.transform.scale_by(glyph, 3), (6, 2))
+    glyph.fill((0, 0, 0, 0))
+    stamp(glyph, "?" if value is None else str(int(value)), 0, 0, DARK if output else ink)
+    tile.blit(pg.transform.scale_by(glyph, (4, 3)), (5, 23))
+    return tile
+
+
 def draw_controller(g, module, rect, contacts):
     """Follow D2 and D3 through the Nano program to D4, below the real header pads."""
     face = g.c.screen.subsurface(rect)
@@ -308,25 +325,25 @@ def draw_controller(g, module, rect, contacts):
         if .43 <= phase <= .58:
             pg.draw.lines(face, TRACE[bits["E"]], True, ((158, 47), (196, 85), (158, 123), (120, 85)), 3)
     paths = {
-        "I": ((xs["I"], 51), (xs["I"], 92), (266, 114), (204, 114), (183, 93)),
-        "E": ((181, 72), (192, 61), (228, 61), (xs["E"], 51)),
+        "I": ((xs["I"], 56), (xs["I"], 92), (266, 114), (204, 114), (183, 93)),
+        "E": ((181, 72), (192, 61), (xs["E"], 61)),
     }
     if "J" in xs:
-        paths["J"] = ((xs["J"], 51), (xs["J"], 94), (251, 106), (202, 106), (185, 89))
+        paths["J"] = ((xs["J"], 56), (xs["J"], 94), (251, 106), (202, 106), (185, 89))
     for pin, path in paths.items():
         value = bits[pin]
         output = pin == "E"
         for width, color in ((5, DARK), (2, TRACE[value])):
             pg.draw.lines(face, color, False, path, width)
-        arrow = ((209, 57), (213, 61), (209, 65)) if output else (
-            (xs[pin] - 4, 77), (xs[pin], 81), (xs[pin] + 4, 77))
-        pg.draw.lines(face, DARK, False, arrow, 4)
-        pg.draw.lines(face, TRACE[value], False, arrow, 2)
-        bit_badge(face, (xs[pin], 51), value, output)
+        arrow = ((207, 54), (214, 61), (207, 68)) if output else (
+            (xs[pin] - 7, 77), (xs[pin], 84), (xs[pin] + 7, 77))
+        pg.draw.lines(face, DARK, False, arrow, 6)
+        pg.draw.lines(face, TRACE[value], False, arrow, 3)
+        face.blit(nano_signal(pin, value), (xs[pin] - 10, 26))
         if phase is not None and value is not None and all(supply):
             t = (phase - .56) / .44 if output else phase / .46
             if 0 <= t <= 1:
-                moving_bit(face, path, value, t, inset=0 if output else 10, stop=10 if output else 0, size=4)
+                moving_bit(face, path, value, t, inset=0 if output else 16, stop=16 if output else 0, size=4)
 
 
 def inverter_rows(height, above):
