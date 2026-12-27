@@ -35,7 +35,7 @@ from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
 from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READING, MeterBay
 from battery_quest.meter_bay.rooftop import PANEL as METER_PANEL
-from battery_quest.sandbox import sandbox_guide
+from battery_quest.sandbox import sandbox_guide, sandbox_meter
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.sandbox.sandbox_library import NOTES, RUN, button_rect, card as sandbox_card
 from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
@@ -994,6 +994,8 @@ class BoardWorkspace:
                 action = f"Press {g.numbered_buttons.index(button) + 1} for {button}. Keep the probes here."
             else:
                 action = "M returns to wiring." if g.meter_keys_available else "Probing voltage"
+                if reading.endswith(" V") and sandbox_meter.rounded_tips(BoardWorkspace.lead_values(g, True), reading):
+                    reading += " · Tips rounded"
             roles = g.circuit.inverter_controls()
             labels = "   ".join(f"{pin} = {'input' if name == 'IN' else 'enable'}" for pin, name in roles.items())
             return f"{reading}    •    {action}    {labels}".rstrip()
