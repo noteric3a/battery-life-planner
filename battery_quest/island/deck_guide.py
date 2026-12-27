@@ -240,11 +240,11 @@ def show_pair(c, row, age):
         center(c, bit, (x + 15, y + 1), 21, INK if bit else SHINE, True)
 
 
-def hover(c, y, age, *, x=329, point="right", scale=.5):
-    """Point to a missed row without covering the player's controls."""
+def hover(c, y, age, *, x=329, point="right", scale=.5, mood="oops"):
+    """Point to a wire or a missed row without covering the player's controls."""
     frame = -1 if c.reduced_motion else int(max(0, age) * 8) % 24
     lift = 0 if c.reduced_motion else round(4 * sin(age * 6))
-    guide = pg.transform.scale_by(_sprite("oops", frame, point), scale)
+    guide = pg.transform.scale_by(_sprite(mood, frame, point), scale)
     c.screen.blit(guide, guide.get_rect(center=(x, y + lift)))
 
 

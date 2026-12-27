@@ -150,6 +150,41 @@ class ReplayJourney(unittest.TestCase):
         self.assertIsNone(y.board.last)
         self.assertEqual(workshop.read_badges(y.path), {"fpga.swap-edge"})
 
+    def test_live_route_survives_replay_and_disabled_back_keeps_the_first_clue(self):
+        y, b = self.yard, self.station
+        self.click(swap.CHIPS[1].center)
+        self.assertEqual((b.focus, b.saved, b.prediction), (0, 1, None))
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.frame(.5)
+        self.assertEqual(b.last, swap.Capture(1, 2, 0))
+        self.click(swap.CHIPS[0].center)
+        self.key(pg.K_2)
+        self.key(pg.K_b, repeat=True)
+        self.key(pg.K_c, mod=pg.KMOD_CTRL)
+        self.assertEqual((b.focus, b.saved, b.prediction), (1, 2, 1))
+        self.key(pg.K_h)
+        self.key(pg.K_SPACE)
+        self.frame(.5)
+        before = self.state()
+        self.key(pg.K_v)
+        self.frame(.5)
+        page = y.replay
+        self.key(pg.K_b)
+        self.key(pg.K_SPACE)
+        since = page.since
+        self.frame(.5)
+        self.click(replay.PREV.center)
+        self.key(pg.K_LEFT)
+        self.assertEqual((page.step, page.focus, page.since, page.revealed), (0, 0, since, True))
+        self.key(pg.K_ESCAPE)
+        self.frame(.5)
+        self.assertEqual((b.focus, self.state()), (1, before))
+        self.click(swap.BOTH.center)
+        self.assertIsNone(b.focus)
+        self.key(pg.K_t)
+        self.assertEqual((b.last, b.correct_starts), (swap.Capture(2, 1, 1), {2}))
+
     def test_motion_changes_only_the_drawing_and_freezes_in_reduced_motion(self):
         for key in (pg.K_1, pg.K_t):
             self.key(key)
