@@ -134,6 +134,8 @@ class TruthSample(NamedTuple):
     disabled: frozenset = frozenset()
     reading: str | None = None
     enabled: frozenset = frozenset()
+    not_volts: tuple[tuple[str, str], ...] = ()
+    probed_not: tuple[str, ...] = ()
 
 
 class SandboxCircuit(Circuit):
@@ -258,6 +260,14 @@ class SandboxCircuit(Circuit):
             if output in self.disabled and output in self.enable_buttons and self.pins[gate.enable] == self.fault_hole:
                 return output, self.enable_buttons[output]
 
+    def probed_inverters(self, tips):
+        """Prefer red, then black, including equivalent contacts across a closed switch."""
+        if not tips or len(tips) != 2:
+            return ()
+        outputs = {self.nodes[m.pins[-1]]: m.pins[-1] for m in self.blocks
+                   if m.enable and m not in self.gate_supply_faults}
+        return tuple(outputs[node] for h in tips if (node := self.net(h)) in outputs)
+
     def enable_hint(self, gate):
         """Find the smallest safe button change that restores a driven NOT output."""
         output = gate.pins[-1]
@@ -305,12 +315,18 @@ class SandboxCircuit(Circuit):
                 for bits in product("01", repeat=len(self.inputs)):
                     yield TruthSample("".join(bits) + suffix, {}, set(), set(), short=True)
             else:
+                probed = circuit.probed_inverters(tips)
                 for row in circuit.input_rows():
+                    # The switch can change which strips are joined. Read the pin on
+                    # this row's circuit, independently of either parked probe.
+                    disabled = circuit.inverter_outputs(row, enable_bit=1)
+                    enabled = circuit.inverter_outputs(row, enable_bit=0)
+                    outputs = tuple((pin, circuit.row_voltage(row, circuit.pins[pin]))
+                                    for pin in sorted(disabled | enabled))
                     yield TruthSample(
                         row.inputs + suffix, row.levels, row.lit, row.unprotected,
-                        disabled=circuit.inverter_outputs(row, enable_bit=1),
+                        disabled=disabled, enabled=enabled, not_volts=outputs, probed_not=probed,
                         reading=circuit.row_voltage(row, *tips) if tips and len(tips) == 2 else None,
-                        enabled=circuit.inverter_outputs(row, enable_bit=0),
                     )
 
     def unsafe_setting(self):

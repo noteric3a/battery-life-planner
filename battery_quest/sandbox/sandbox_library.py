@@ -4,6 +4,7 @@ from functools import partial
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.menu_motion import ease
 from battery_quest.common.part_tiles import part_tile, pause_mark, placed_tick
@@ -16,7 +17,7 @@ from battery_quest.island.island_check import flow_action
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_editor import local_pin
 from battery_quest.island.island_parts import ENABLED, button_control, pixel_part
-from battery_quest.sandbox import live_gate, part_examples, pin_guide
+from battery_quest.sandbox import live_gate, part_examples, pin_guide, truth_gate
 from battery_quest.sandbox.sandbox_circuit import BUTTONS, CATALOG, next_id
 
 # Lamps beside current limiters, then signal sources and their gates.
@@ -414,6 +415,12 @@ def draw_library(g, probe_issue=None):
         c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
         wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
+    # A released gate can have a voltage even when turning it back on would put
+    # an unprotected LED directly across the supplies. Leave the button usable.
+    unsafe_enable = (enable_focus and any(g.circuit.enable_buttons.get(p) == enable_focus for p in g.circuit.disabled)
+                     and enable_focus not in g.circuit.probe_enable_trials)
+    if unsafe_enable:
+        enable_focus = None
     c.box((940, 554, 322, 145), SEA, EDGE)
     experiment = g.circuit.divider_experiment() if playing else None
     series = playing and hint and hint.count > 1
@@ -485,6 +492,8 @@ def draw_library(g, probe_issue=None):
         if warning:
             advice = "Check the marked wire first." if g.wire_marker else "Check the highlighted pin first."
             c.text(advice, 954, y, 15, GOLD)
+        elif unsafe_enable:
+            board_text.show(c, (954, y, 294, 22), "Check the LED resistor first.", GOLD, 19)
         elif enable_focus:
             action = f"Press {keys.index(enable_focus) + 1} or click" if enable_focus in keys else "Click"
             c.text(f"{action} {enable_focus} to enable NOT.", 954, y, 15, GOLD)
@@ -509,11 +518,20 @@ def draw_library(g, probe_issue=None):
         c.button(RUN, flow_action(c), g.resolve_check, SUN, INK)
 
 
+def visible_outputs(g):
+    return g.truth_outputs[TRUTH_COLS * g.output_page : TRUTH_COLS * (g.output_page + 1)]
+
+
+def inverter_table(g):
+    """Keep both page arrows under the pointer when the NOT column scrolls away."""
+    return any(name == "NOT" for _, name in g.truth_outputs)
+
+
 def truth_layout(g):
     """Share the table bounds with the page turn, excluding the meter and arrows."""
     rows = g.samples[TRUTH_ROWS * g.row_page : TRUTH_ROWS * (g.row_page + 1)]
     pitch = 30 if len(rows) == TRUTH_ROWS else 43
-    height = 239 + len(rows) * pitch
+    height = 239 + len(rows) * pitch + (48 if inverter_table(g) else 0)
     top = (784 - height) // 2
     return rows, pitch, pg.Rect(166, top, 948, height)
 
@@ -529,7 +547,8 @@ def draw_truth_table(g):
     c.targets.clear()
     outputs = g.truth_outputs
     page = g.output_page
-    visible = outputs[TRUTH_COLS * page : TRUTH_COLS * (page + 1)]
+    visible = visible_outputs(g)
+    illustrate = inverter_table(g)
     measuring = g.tips and len(g.tips) == 2
     rows, pitch, panel = truth_layout(g)
     top, height = panel.top, panel.height
@@ -542,31 +561,39 @@ def draw_truth_table(g):
     if measuring:
         for h, x, label, color in zip(g.tips, (461, 669), ("Red", "Black"), (RED, FOAM), strict=True):
             name = local_pin(g.pins, h) or board.address(h)
-            c.text(f"{label}   {name}", x, top + 29, 16, color)
+            if illustrate:
+                board_text.show(c, (x, top + 20, 204, 36), f"{label}  {name}", color, 21)
+            else:
+                c.text(f"{label}   {name}", x, top + 29, 16, color)
     help_text = "Up or Down selects a row. Enter or click to try it."
     if len(outputs) > TRUTH_COLS:
         help_text += " Left or Right changes pins."
-    c.text(help_text, 195, top + 66, 16, WHITE)
+    if illustrate:
+        board_text.show(c, (195, top + 59, 662 if "SW" in g.truth_inputs else 888, 38), help_text, WHITE, 21)
+    else:
+        c.text(help_text, 195, top + 66, 16, WHITE)
     if "SW" in g.truth_inputs:
         c.text("SW   0 = open   1 = closed", 866, top + 66, 16, FOAM)
     c.box((194, top + 105, 892, 52), DEEP)
+    heading = 19 if illustrate else 14
+    value_size = 22 if illustrate else 17
     if not g.control_roles:
-        center(c, "CONTROLS", (338, top + 119), 14, FOAM)
+        center(c, "CONTROLS", (338, top + 119), heading, FOAM)
     buttons = [338 + (2 * i - len(g.truth_inputs) + 1) * 20 for i in range(len(g.truth_inputs))]
     for x, pin in zip(buttons, g.truth_inputs, strict=True):
         if pin in g.control_roles:
-            center(c, g.control_roles[pin], (x, top + 119), 14, FOAM)
+            center(c, g.control_roles[pin], (x, top + 119), heading, FOAM)
         center(c, pin, (x, top + 142), 15, WHITE, True)
     half = 214 if measuring else 226
     columns = [443 + (2 * i + 1) * half // len(visible) for i in range(len(visible))]
     for x, (pin, name) in zip(columns, visible):
-        center(c, name, (x, top + 119), 14, FOAM)
+        center(c, name, (x, top + 119), heading, FOAM)
         center(c, pin, (x, top + 142), 15, WHITE, True)
     count_x = 910 if measuring else 986
     center(c, "Lit" if measuring else "Total LEDs on", (count_x, top + 132), 16, FOAM)
     if measuring:
-        center(c, "METER", (1015, top + 119), 14, FOAM)
-        center(c, "Red − Black", (1015, top + 142), 15, WHITE)
+        center(c, "METER", (1015, top + 119), heading, FOAM)
+        center(c, "Red − Black", (1015, top + 142), 19 if illustrate else 15, WHITE)
     for i, row in enumerate(rows):
         rect = pg.Rect(194, top + 159 + i * pitch, 892, pitch - 2)
         index = g.row_page * TRUTH_ROWS + i
@@ -592,7 +619,7 @@ def draw_truth_table(g):
             pg.draw.rect(c.screen, RED if row.short else WHITE, rect, 1)
         c.targets.append((rect, partial(g.apply_sample, index)))
         for x, value in zip(buttons, row.inputs, strict=True):
-            center(c, value, (x, y), 17, SUN if value == "1" else MUTED)
+            center(c, value, (x, y), value_size, SUN if value == "1" else MUTED)
         if row.short:
             center(c, "Short circuit in this setting. Choose another row.", (752, y), 16, RED)
             continue
@@ -603,27 +630,33 @@ def draw_truth_table(g):
                 on = pin in row.lit
                 center(c, "On" if on else "Off", (x, y), 16, SUN if on else MUTED)
             elif pin in row.disabled:
-                center(c, "Off", (x, y), 16, FOAM)
+                center(c, "Off", (x, y), 22, FOAM)
             elif pin in row.enabled:
-                c.box((x - 16, y - 10, 32, 21), ENABLED, DEEP)
-                center(c, row.levels.get(pin, "?"), (x, y), 16, INK)
+                c.box((x - 20, y - 12, 40, 24), ENABLED, DEEP)
+                center(c, row.levels.get(pin, "?"), (x, y), 22, INK)
             else:
                 bit = row.levels.get(pin, "?")
-                center(c, bit, (x, y), 17, GOLD if bit == 1 else RED if bit == "?" else MUTED)
+                center(c, bit, (x, y), value_size, GOLD if bit == 1 else RED if bit == "?" else MUTED)
         if row.unprotected:
             warning = "Unsafe" if measuring else "Add resistor at " + min(row.unprotected)
             center(c, warning, (count_x, y), 15, RED)
         else:
             center(c, len(row.lit), (count_x, y), 17, MINT if row.lit else MUTED)
         if row.reading:
-            center(c, row.reading, (1015, y), 16, GOLD if row.reading == "FLOAT" else WHITE)
+            color = GOLD if row.reading == "FLOAT" else WHITE
+            if illustrate:
+                board_text.show(c, (943, y - 12, 140, 25), row.reading, color, 22, centered=True)
+            else:
+                center(c, row.reading, (1015, y), 16, color)
     y = top + height - 38
-    disabled = any(pin in row.disabled for pin, _ in visible for row in rows)
     unknown = any(
         pin not in row.levels and pin not in row.disabled
         for pin, name in visible if name != "LED" for row in rows if not row.short
     )
     current = g.samples[g.truth_index]
+    example = truth_gate.select(current, visible) if illustrate else None
+    if example:
+        truth_gate.draw(c, y - 60, example)
     note_color = FOAM
     if current.short:
         note = "This setting would join the supplies. It cannot be applied."
@@ -632,15 +665,11 @@ def draw_truth_table(g):
             note_color = RED
     elif current.unprotected:
         note = "Add a series resistor at " + min(current.unprotected) + " to protect the LED."
-    elif g.circuit.held_enable and current.inputs == g.circuit.held_enable.row:
-        hold = g.circuit.held_enable
+    elif ((hold := g.circuit.held_enable) and current.inputs == hold.row
+          and (not example or example.pin == hold.output)):
         note = f"{hold.source} sends 0 to EN. This enables NOT and makes {hold.output} send {current.levels[hold.output]}."
-    elif disabled:
-        note = "Green means enabled. Off means EN is 1 and OUT floats."
-        if unknown:
-            note += " A ? means unknown."
-    elif any(pin in row.enabled for pin, _ in visible for row in rows):
-        note = "Green means NOT is enabled." + (" A ? means unknown." if unknown else " Both 0 and 1 are valid outputs.")
+    elif example:
+        note = example.caption
     elif g.circuit.unpowered_buttons:
         note = "A held button needs power before it can send a signal."
     elif not outputs:
@@ -652,7 +681,13 @@ def draw_truth_table(g):
     else:
         note = "Logic outputs use 0 for low and 1 for high." if any(m.op for m in g.level.modules) else ""
     row_pages = (len(g.samples) + TRUTH_ROWS - 1) // TRUTH_ROWS
-    wrap(c, note, (195, y - 18, 397 if row_pages > 1 else 625, 43), 15, note_color, 2)
+    if illustrate and not example:
+        board_text.show(c, (195, y - 86, 888, 56), note, note_color, 24, rows=2, centered=True)
+    elif illustrate:
+        width = 397 if row_pages > 1 else 620 if len(outputs) > TRUTH_COLS else 888
+        board_text.show(c, (195, y - 26, width, 53), note, note_color, 23, rows=2, centered=True)
+    else:
+        wrap(c, note, (195, y - 18, 397 if row_pages > 1 else 625, 43), 15, note_color, 2)
     if row_pages > 1:
         center(c, f"Rows {g.row_page + 1} / {row_pages}", (703, y), 15, WHITE)
         for x, step, label in ((604, -1, "<"), (755, 1, ">")):
