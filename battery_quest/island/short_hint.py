@@ -7,6 +7,7 @@ from battery_quest.common.wiring import hole, strip
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.practice_choice import choose, draw_choice
+from battery_quest.island.rail_closeup import direct_wire
 from battery_quest.island.strip_guide import StripGuide
 
 
@@ -38,14 +39,15 @@ def short_at(game, target):
         wire = repair.wire
     if target not in (wire or (circuit.fault_hole,)):
         return
-    return ShortPractice(game, target)
+    return ShortPractice(game, target, wire)
 
 
 class ShortPractice(StripGuide):
     """Keep the original board frozen while the player tries an isolated jumper."""
 
-    def __init__(self, game, target):
+    def __init__(self, game, target, wire):
         super().__init__(game, target)
+        self.closeup = direct_wire(game, wire, target)
         circuit = game.circuit
         a, b = circuit.short_drivers
         self.labels = tuple("−" if pin == "-" else pin for pin in (a, b))
@@ -59,6 +61,8 @@ class ShortPractice(StripGuide):
             clue = "The closed switch joins both sides. Where does each side of the switch lead?"
         elif not circuit.fault_wire:
             clue = "Look at the two pins. Could the metal under the holes join them without a wire?"
+        elif self.closeup:
+            clue = "Follow the marked wire from + to −. Does it pass through a resistor?"
         elif group[0] == "bus":
             clue = "This long row shares one metal strip. Follow its wires. Where do the two paths meet?"
         else:
@@ -104,9 +108,15 @@ class ShortPractice(StripGuide):
         ease = progress * progress * (3 - 2 * progress)
         return tuple(round(a + (b - a) * ease) for a, b in zip(self.origin, dest, strict=True))
 
+    def reserve_strip(self, clearance):
+        area = super().reserve_strip(clearance)
+        return self.closeup.reserve(area) if self.closeup else area
+
     def draw(self, c, page, age):
         if page == 2:
             self.show_strip(c)
+            if self.closeup:
+                self.closeup.draw(c, c.animation_time)
         if page != 1:
             self.changed = None
             return False

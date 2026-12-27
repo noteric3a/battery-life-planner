@@ -120,6 +120,8 @@ The LED lights up as soon as the circuit works. Choose **Check circuit** to watc
 
 In **Light the pier**, the lamp and the 330 Ω resistor need to share one path. If you connect both lamp legs straight to the rails, the picture shows the shortcut. **Check circuit** can find a wire to lift. If the resistor also has its own path between the rails, check again after lifting the first wire.
 
+**Which rows meet?** If **Check circuit** marks a short, open **Explain [H]**. Can you find two ways to separate the ends on the practice board? Choose **Next** to return to your wiring. When the marked wire joins the top + and − rows on Board 1, a close-up shows both plugs in your wire color wherever there’s room. The ring matches the end your guide is pointing to. Close the guide and press **Tab** to inspect the other end. Practice keeps your board and stars intact.
+
 In **Safe passage**, try **Add 220 Ω** in the lesson. The sailboat’s red LED leaves 3.1 V across the resistors. Adding the second resistor changes the current from 31 mA to 9.69 mA. On the board, a glowing sailboat can still be missing a resistor. Choose **Check circuit** to see which wire to move. Choose **Move** at either end. **Find** locates the missing resistor while you hold the wire, even on another board. After the first click, use **Find** to locate either side of the last gap.
 
 In **Drawbridge**, choose **Open switch** above **Check circuit**. The little gold arm lifts, the circuit opens and the bridge lamp goes dark. Choose **Check task** to record it. Then choose **Close switch** and check the lit lamp. You can also click the physical slider or press **1**. The button and shortcut still work while you look at another board.
