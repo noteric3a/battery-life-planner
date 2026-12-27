@@ -1363,6 +1363,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     draw_wires(g, hovered_wire, traced, inks, wire_focus)
     draw_rail_pads(g, hover)
     if g.mode == "play":
+        g.tidy_pending_paint = False
         g.motion.show_input(g)
     draw_loose_wire(g, hover, conflict)
     if hover and hover not in g.pins.values():

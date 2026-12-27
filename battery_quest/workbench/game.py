@@ -1553,6 +1553,17 @@ class Workbench:
         if self.workspace:
             return self.workspace.cursor
 
+    def poll_input(self):
+        """Handle presses against the board that was visible when they arrived."""
+        for event in pg.event.get():
+            self.event(event)
+        # Tidy can take a noticeable fraction of a second. Pick up events queued
+        # during routing once, while stale board presses are still guarded.
+        # Keep the order of keyboard, pan, window and quit events intact.
+        if self.workspace and getattr(self.workspace.active, "tidy_pending_paint", False):
+            for event in pg.event.get():
+                self.event(event)
+
     def event(self, event):
         """Dispatch window, dialog and application events to the active view."""
         if not self.running:
@@ -1881,8 +1892,7 @@ def play(catalog, output_dir):
         clock = pg.time.Clock()
         while app.running:
             seconds = clock.tick(30) / 1000
-            for event in pg.event.get():
-                app.event(event)
+            app.poll_input()
             app.advance(seconds)
             app.manager.update(seconds)
             app.present(seconds)
