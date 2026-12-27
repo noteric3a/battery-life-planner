@@ -2,6 +2,7 @@
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.fixtures import capture_frame, flash_state
@@ -23,17 +24,18 @@ def row_at(game, target):
     if (not case or circuit.failed_cases.get(case.inputs) is not case
             or target != game.pins[case.pin]):
         return
-    return RowPractice(circuit, case)
+    return RowPractice(circuit, case, game.live)
 
 
 class RowPractice:
     """Keep the selected test fixed. A second row can explore one change at a time."""
 
-    def __init__(self, circuit, case):
+    def __init__(self, circuit, case, live=None):
         level = circuit.lesson
         self.inputs = level.inputs.split()
         self.rows = {r.inputs: r for r in circuit.rows}
         self.checked = self.preview = self.rows[case.inputs]
+        self.on_board = live.inputs if live and live.inputs != self.checked.inputs else None
         self.outputs = level.outputs
         self.lamps = {m.pins[0]: m for m in circuit.parts if m.led}
         first = self.checked.first_difference(self.outputs)[0]
@@ -76,6 +78,44 @@ class RowPractice:
     @property
     def matches(self):
         return tuple(a == b for a, b in zip(self.preview.actual, self.preview.target, strict=True))
+
+    def draw_tested_row(self, c, box, age):
+        """Put the captured test beside its result without replacing the visible circuit."""
+        row = self.checked
+        pin = self.outputs[self.initial]
+        lamp = self.lamps.get(pin)
+        pitches = tuple(62 if len(pin) > 1 else 44 for pin in self.inputs)
+        left_width = min(max(236, 112 + sum(pitches)), box.width - 242)
+        left = pg.Rect(box.x, box.y + 5, left_width, box.height - 12)
+        center_y = left.y + 18 if self.on_board else left.centery
+        self.draw_tested_inputs(c, left, center_y, "Tested", row.inputs, pitches)
+        if self.on_board:
+            self.draw_tested_inputs(c, left, left.bottom - 17, "Board now", self.on_board, pitches, current=True)
+        # Only the tested inputs point to the readings. The second line names the board's switches.
+        x = left.right + 5
+        pg.draw.polygon(c.screen, DEEP, [(x, center_y - 5), (x + 8, center_y), (x, center_y + 5)])
+        width = (box.right - x - 23) // 2
+        yours = pg.Rect(x + 16, left.y, width, left.height)
+        goal = yours.move(width + 7, 0)
+        draw_tested_result(c, yours, f"Tested {pin}", lamp, row, row.actual[self.initial], age)
+        draw_tested_result(c, goal, "Goal", lamp, row, row.target[self.initial], None)
+
+    def draw_tested_inputs(self, c, area, y, name, bits, pitches, *, current=False):
+        ink = DEEP if current else INK
+        label_width = min(112, area.width - sum(pitches))
+        board_text.show(c, (area.x, y - 15, label_width - 4, 30), name, ink, 23)
+        extra = (area.width - label_width - sum(pitches)) // max(1, len(pitches))
+        x = area.x + label_width
+        for index, (pin, bit, pitch) in enumerate(zip(self.inputs, bits, pitches, strict=True)):
+            tile = pg.Rect(x, y - 15, pitch + extra - 4, 30)
+            x += pitch + extra
+            different = self.on_board and self.on_board[index] != self.checked.inputs[index]
+            c.box(tile, READOUT, SUN if different and not current else EDGE)
+            tint = MEMORY if pin.startswith("Q") else FOAM
+            value = tile.right - 12
+            board_text.show(c, (tile.x + 3, tile.y, tile.width - 25, tile.height), pin, tint, 18, centered=True)
+            c.box((value - 9, y - 11, 18, 22), MINT if bit == "1" else "#adc2d7")
+            center(c, bit, (value, y), 19, INK, True)
 
     def event(self, c, page, event):
         if page != 1:
@@ -232,6 +272,28 @@ def draw_input(c, x, y, bit, saved, elapsed):
     c.box((x + offset - 17, y - 24, 34, 48), ink)
     c.box((x + offset - 17, y + 18, 34, 6), "#409989" if value else "#98b4cb")
     center(c, bit, (x + offset, y - 2), 21, INK, True)
+
+
+def draw_tested_result(c, rect, name, lamp, row, bit, age):
+    """Show the reported state, including unsafe and unknown values."""
+    c.box(rect, READOUT, EDGE)
+    if age is not None and 0 <= age < .36:
+        pg.draw.rect(c.screen, SUN, rect, 3 if age < .2 else 2)
+    board_text.show(c, (rect.x + 4, rect.y + 2, rect.w - 8, 29),
+                    name, WHITE, 22, centered=True)
+    area = pg.Rect(rect.x + 4, rect.y + 32, rect.w - 8, rect.h - 36)
+    if lamp and bit in "01":
+        # Use the fixture from this level so the result matches the one on the board.
+        state = (bit == "1", 0, flash_state(lamp, row)[1])
+        art = mounted_fixture(lamp, state, (48, 36))
+        c.screen.blit(art, art.get_rect(midleft=area.midleft))
+        area.x += 49
+        area.width -= 49
+        label = "1 On" if bit == "1" else "0 Off"
+    else:
+        label = {"1": "1 High", "0": "0 Low", "?": "No reading", "!": "Unsafe"}[bit]
+    tint = MINT if bit == "1" else FOAM if bit == "0" else RED
+    board_text.show(c, area, label, tint, 23, centered=True)
 
 
 def draw_reading(c, lamp, x, y, row, bit, age):
