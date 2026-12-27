@@ -168,7 +168,7 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     else:
         center(c, f"{len(g.keys)} placed", (1204, 38), 15, FOAM)
     choice = g.part_choice(g.pointer) if playing else None
-    instruction = "Drag to place · Right-click for info" if playing else "Wiring paused during playback."
+    instruction = "" if playing else "Wiring paused during playback."
     if choice and choice.note:
         instruction = choice.note
     elif playing and g.placement_paused:
@@ -428,13 +428,10 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     elif g.input_pause and g.bits:
         title, note = "Editing the board", g.input_pause
     else:
-        title, note = (
-            "Light an LED",
-            "Connect top + to a resistor, then to the LED’s A pin. Wire K to top −.",
-        )
+        title = note = ""
     if diagram:
         live_gate.draw(c, diagram)
-    elif not focus and not clue and not lights and not lead and not output_hint:
+    elif not focus and not clue and not lights and not lead and not output_hint and title:
         c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
         wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
@@ -444,7 +441,6 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
                      and enable_focus not in g.circuit.probe_enable_trials)
     if unsafe_enable:
         enable_focus = None
-    c.box((940, 554, 322, 145), SEA, EDGE)
     experiment = g.circuit.divider_experiment() if playing else None
     series = playing and hint and hint.count > 1
     starter = (lamp and len(g.keys) == 1 and not g.circuit.error and not warning
@@ -461,7 +457,10 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
             heading = "LEDs in series"
         elif experiment:
             heading = "Try an LED"
-    if not links:
+    show_inputs = bool(links or has_inputs or starter or assist or series or experiment)
+    if show_inputs:
+        c.box((940, 554, 322, 145), SEA, EDGE)
+    if show_inputs and not links:
         c.text(heading, 954, 568, 15, MINT, True)
     if playing and g.truth_inputs:
         label = "Truth table [T]" if g.input_keys_available else "Truth table"
@@ -476,14 +475,8 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
         c.text("Attach both probes in one click.", 954, 605, 16, MUTED)
         c.button(PROBE_LED, f"Probe {hint.anode} to {hint.cathode}", partial(g.probe_led, hint), FOAM, INK)
     elif not has_inputs:
-        wrap(
-            c,
-            experiment or "Place a switch to open a path or add buttons to send signals to logic gates.",
-            (954, 601, 294, 86),
-            16,
-            MUTED,
-            4,
-        )
+        if experiment:
+            wrap(c, experiment, (954, 601, 294, 86), 16, MUTED, 4)
     else:
         keys = () if c.wire_keys else g.numbered_buttons
         if roles:
@@ -533,9 +526,7 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
             center(c, note, (1101, y + 9), 15, FOAM)
         elif c.wire_keys:
             c.text("Numbers choose a wire color.", 954, y, 15, FOAM)
-        elif keys:
-            c.text("Click a button or press its number.", 954, y, 15, FOAM)
-        else:
+        elif not keys:
             c.text("Shift-click on board to hold or release.", 954, y, 14, FOAM)
     if playing:
         g.draw_check_button(RUN, "Run circuit")

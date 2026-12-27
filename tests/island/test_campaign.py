@@ -298,7 +298,7 @@ class CampaignChecks(unittest.TestCase):
                     else:
                         self.skip_intro()
                     self.assertEqual(g.mode, "play")
-                    self.assertEqual(g.installing, i not in (14, 29))
+                    self.assertEqual(g.installing, i not in (0, 14, 29))
                     self.check_circuit()
                     self.assertEqual(g.mode, "play")
                     self.assertIsNotNone(g.indication)
@@ -1379,7 +1379,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.tutorial_targets(), {strip(g.pins[target])} if target else set())
 
     def test_manual_parts_and_story(self):
-        """Follow the story into manual component placement."""
+        """Follow the story into wiring and exercise a manual setup separately."""
         g = self.g
         self.click_stop(0)
         self.assertEqual(g.mode, "story")
@@ -1391,6 +1391,19 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.story.page, 0)
         g.c.reduced_motion = True
         self.skip_intro()
+        self.assert_dock_step(5, "+")
+        self.assertFalse(g.installing or g.wires or g.past)
+        self.assertFalse(g.unlocked(1))
+        self.click(point(g.pins["+"]))
+        self.assertEqual(g.start, g.pins["+"])
+        self.assertEqual(g.dock.next_step().title, "Finish this wire")
+        self.assertFalse(g.wires or g.past)
+        self.click(point(g.pins["R1"]))
+        self.assertEqual(g.dock.progress(g.dock.next_step())[1:], (1, 3))
+        self.assertFalse(g.unlocked(1))
+
+        # Old drafts can still start in the manual placement and practice steps.
+        g.begin(0)
         self.assert_dock_step(1)
         self.click(island_board.card(g, 0).center)
         self.assert_dock_step(1)

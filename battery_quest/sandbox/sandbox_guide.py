@@ -92,7 +92,7 @@ def instruction(g, preview, conflict=None):
             return Cue(f"{a} and {b} share a strip. What if the gap sat between them?", "bypass", part)
     if g.page:
         return Cue("Board 1 supplies power. Wires can carry it to other boards.", "supply")
-    return Cue("Click two holes to add a wire. Point to a pin to see its voltage.", "supply")
+    return Cue("", "supply")
 
 
 def portrait(c, cue):

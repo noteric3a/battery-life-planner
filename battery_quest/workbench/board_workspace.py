@@ -983,6 +983,8 @@ class BoardWorkspace:
         """Keep the current reading visible and only suggest usable shortcuts."""
         if g.save_error:
             return g.save_error
+        if g.alert and g.indication and g.tips is None:
+            return g.indication[2]
         if g.tips is not None:
             reading = g.manual_reading or ("Place the black probe." if g.tips else "Place the red probe.")
             if g.moving_tip is not None:
@@ -1007,14 +1009,12 @@ class BoardWorkspace:
         if g.selected:
             return "Choose Recolor for a new wire color. Delete removes the wire."
         if g.can_try_example:
-            return "Open Parts to build. Choose Try a circuit for a wired example."
+            return "Try a circuit or open Parts."
         if not g.meter_keys_available:
             return "Pan to see more of the board. Fit shows the whole board."
         if g.can_retest:
             return "Open Readings for Measure again [V]. Probe voltage [M] starts a new pair."
-        if g.input_keys_available and g.truth_inputs:
-            return "Press M for probes or T for the truth table. Open Parts for the library."
-        return "Press M for probes. Open Parts to add a component."
+        return g.indication[2] if g.indication else ""
 
     @staticmethod
     def memory_readout(c, g, reviewed):
@@ -1148,7 +1148,7 @@ class BoardWorkspace:
             detail = labels[done] if done < len(labels) else f"All tasks complete. Choose {g.check_caption}."
             if g.dock:
                 step = g.dock.next_step()
-                task = f"Step   {step.number}/6"
+                task, done, total = g.dock.progress(step)
                 detail = g.dock.board_instruction(step)
             elif g.tips is not None or "M" in g.pins:
                 label, _, text = measurement(g)
@@ -1363,9 +1363,8 @@ class BoardWorkspace:
             c.text(detail, 128, 33, 16 if font(16).size(detail)[0] <= 648 else 15, detail_ink)
         self.button(c, TASKS, task, name="tasks")
         if not sandbox:
-            total = len(labels)
-            if g.dock:
-                total, done = 6, step.number
+            if not g.dock:
+                total = len(labels)
             if done != self.task_count:
                 self.old_count = self.task_count if self.task_count is not None else done
                 self.task_count = done
@@ -2031,7 +2030,8 @@ class BoardWorkspace:
         local = g.start or (g.wire_marker and not g.dock)
         if not sandbox and not g.installing and g.bits:
             local = local or g.blocked_tick_at is not None or g.marked_case or g.repair_socket
-        if fault and fault != self.fault and not local and not self.panels and g.drag is None and g.moving is None:
+        if (not sandbox and fault and fault != self.fault and not local and not self.panels
+                and g.drag is None and g.moving is None):
             self.toggle("guide", c)
             if c.reduced_motion:
                 self.extent = 0

@@ -1105,7 +1105,11 @@ class Sandbox(BoardEditor):
         hover_target = board.target_at(self, self.pointer)
         lead = supply_guide.read(self, hover_target[0])
         output_hint = sandbox_guide.output_hint(self, hover_target[0])
-        c.box((18, 75, 905, 73), SEA, EDGE)
+        coach = None
+        if not (flowing or self.tips is not None or self.can_retest or self.can_try_example or self.save_error):
+            coach = lead or sandbox_guide.instruction(self, preview, output_hint)
+        if not coach or coach.line:
+            c.box((18, 75, 905, 73), SEA, EDGE)
         if flowing:
             shark(c, 78, 140, 77, self.now)
             fraction = min(1, self.flow_phase / self.flow.stages)
@@ -1126,7 +1130,7 @@ class Sandbox(BoardEditor):
             shark(c, 78, 140, 77, self.now)
             wrap(c, self.save_error, (142, 88, 762, 52), 17, RED, 4)
         else:
-            sandbox_guide.draw(c, lead or sandbox_guide.instruction(self, preview, output_hint))
+            sandbox_guide.draw(c, coach or sandbox_guide.instruction(self, preview, output_hint))
         choice = self.part_choice(self.pointer) if playing else None
         placement = board.draw_board(self, (), hover_target, inventory_hover=False, preview=preview,
                                      library_target=choice.target if choice else None)
@@ -1148,12 +1152,9 @@ class Sandbox(BoardEditor):
                 board_text.show(c, (40, 670, 861, 38), self.flow_summary, MINT, 24, rows=2, centered=True)
             else:
                 draw_legend(self, 670, sandbox=True)
-        c.box((18, 723, 905, 51), SEA, EDGE)
         lamps = [m.pins[0] for m in self.level.modules if m.led]
         lit = sum(self.is_lit(p) for p in lamps)
         count = len(self.wires)
-        c.text("1 wire" if count == 1 else f"{count} wires", 35, 739, 16, FOAM)
-        c.text(f"{lit} / {len(lamps)} lit" if lamps else "No LEDs", 150, 739, 16, MINT if lit else FOAM)
         if self.wire_marker:
             note = "Find either end to inspect it. Undo puts a removed wire back."
         elif self.circuit.short:
@@ -1199,11 +1200,15 @@ class Sandbox(BoardEditor):
                 else "No gates on this board."
             )
         else:
-            note = "Right-click to remove a part or wire.  + adds a board."
+            note = ""
+        if note or playing and self.unsaved_edits:
+            c.box((18, 723, 905, 51), SEA, EDGE)
+        c.text("1 wire" if count == 1 else f"{count} wires", 35, 739, 16, FOAM)
+        c.text(f"{lit} / {len(lamps)} lit" if lamps else "No LEDs", 150, 739, 16, MINT if lit else FOAM)
         if playing and self.unsaved_edits:
             c.text("Retry before closing the game.", 327, 739, 16, RED)
             c.button((757, 731, 150, 34), "Retry save", self.autosave, SUN, INK)
-        else:
+        elif note:
             c.text(
                 note,
                 327,
