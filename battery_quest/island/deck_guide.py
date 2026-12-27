@@ -36,6 +36,8 @@ def _arm(image, side, dy, mood, frame, pointing):
         wrist = (x + (20 + sway) * side, y - (15 if mood == "cheer" else 11))
     elif mood == "think" and side == -1:
         elbow, wrist = (x - 20, y + 5), (x - 14, y + 1)
+    elif mood == "porter":
+        elbow, wrist = (x + 18 * side, y + 5), (x + 9 * side, y + 12)
     elif mood == "snap":
         elbow, wrist = (x + 19 * side, y + 7), (x + 8 * side, y + 12)
     elif mood == "draft":
@@ -191,16 +193,17 @@ def _sprite(mood, frame, point):
         image.fill(SHINE, (cx - 2 + gaze, cy - 3, 3, 2))
         image.fill(SHINE, (cx - 5, cy - 6, 4, 2))
         image.fill(SHINE, (cx - 6, cy - 4, 2, 3))
-    elif mood == "skipper":
+    elif mood in ("skipper", "porter"):
         # A white captain's cap with a brass badge and a small waving pennant.
         pg.draw.polygon(image, SHINE, [(12, 7 + dy), (27, 3 + dy), (43, 7 + dy),
                                       (40, 14 + dy), (16, 14 + dy)])
         image.fill(INK, (15, 12 + dy, 26, 4))
         image.fill(GOLD, (24, 8 + dy, 8, 5))
         image.fill(INK, (26, 9 + dy, 4, 2))
-        flutter = 0 if frame < 0 else (0, 1, 2, 1, 0, -1)[frame % 6]
-        image.fill(BRASS, (48, 6 + dy, 2, 17))
-        pg.draw.polygon(image, GOLD, [(48, 6 + dy), (48, 14 + dy), (38, 9 + dy + flutter)])
+        if mood == "skipper":
+            flutter = 0 if frame < 0 else (0, 1, 2, 1, 0, -1)[frame % 6]
+            image.fill(BRASS, (48, 6 + dy, 2, 17))
+            pg.draw.polygon(image, GOLD, [(48, 6 + dy), (48, 14 + dy), (38, 9 + dy + flutter)])
     elif mood == "snap":
         # A small instant camera, with the shutter closing once on entry.
         image.fill(INK, (19, 36 + dy, 18, 12))

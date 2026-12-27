@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from itertools import product
 from unittest.mock import patch
 
 from battery_quest.island import signal_deck, workshop, workshop_shift as shift, workshop_yard
@@ -11,6 +12,50 @@ pg = journey.pg
 
 
 class ShiftModel(unittest.TestCase):
+    def test_each_delivery_order_can_take_four_ticks_but_never_fewer(self):
+        # A Send consumes no bits. Dispatching at the first possible match cannot cost an edge.
+        orders = set()
+        for stream in product((0, 1), repeat=shift.SHORTEST):
+            board = shift.Shift()
+            order = []
+            for tick, bit in enumerate(stream, 1):
+                board.set_input(bit)
+                board.tick()
+                for ferry, target in enumerate(shift.TARGETS):
+                    if board.saved == target and ferry not in order:
+                        self.assertEqual(board.ready, ferry)
+                        board.select(1 - ferry)
+                        board.send()
+                        self.assertIn("other ferry", board.advice()[1][0])
+                        self.assertEqual(board.saved, target)
+                        board.select(ferry)
+                        board.send()
+                        order.append(ferry)
+                        self.assertIsNone(board.ready)
+                if tick < shift.SHORTEST:
+                    self.assertFalse(board.done)
+            if board.done:
+                orders.add(tuple(order))
+                self.assertIn("shortest", board.advice()[1][0])
+                board.tick()
+                board.send()
+                self.assertEqual((board.ticks, board.finished_in), (5, 4))
+        self.assertEqual(orders, {(0, 1), (1, 0)})
+
+    def test_rebuilding_a_departed_ferrys_code_cannot_offer_to_send_it_again(self):
+        for ferry, target in enumerate(shift.TARGETS):
+            board = shift.Shift()
+            board.select(ferry)
+            for _ in range(2):
+                for bit in reversed(shift.bits(target)):
+                    board.set_input(bit)
+                    board.tick()
+                board.send()
+                self.assertEqual(board.sent, {ferry})
+                self.assertIsNone(board.ready)
+                self.assertIn("sailed", board.advice()[1][0])
+            self.assertEqual(board.last_send.result, "already")
+
     def test_each_stage_copies_the_previous_value_on_the_same_edge(self):
         for before in range(8):
             for serial in (0, 1):
@@ -64,6 +109,9 @@ class ShiftPlay(unittest.TestCase):
         self.key(pg.K_KP0)
         self.keys("t1tp")
         self.assertEqual((board.saved, board.sent), (0b101, {0}))
+        departure = board.last_send
+        self.keys("p")
+        self.assertIs(board.last_send, departure)
         with patch.object(workshop, "write_progress", return_value=False):
             self.keys("btp")
         self.assertEqual((board.saved, board.sent), (0b110, {0, 1}))
@@ -106,6 +154,9 @@ class ShiftPlay(unittest.TestCase):
         self.click(shift.TICK.center)
         self.click(shift.SEND.center)
         self.assertEqual((board.saved, board.sent), (0b110, {1}))
+        self.click(shift.SEND.center)
+        self.assertEqual(board.last_send.result, "sent")
+        self.frame()
         self.click(shift.SEND.center)
         self.assertEqual(board.last_send.result, "already")
         self.assertEqual(path.read_bytes(), legacy)
