@@ -37,7 +37,10 @@ class ContactBarChecks(BoardWindowFixture):
                 self.assertEqual(step.held_key, pg.K_j)
                 self.assertIn(step.pin, ("R1", "R2", "A"))
                 before = g.snapshot(), g.past.copy()
-                self.tap(pg.K_j, delay=.35)
+                # A click can arrive after the pointer reaches the footer but before the next draw.
+                pos = self.ui.project(contact_bar.FIND.center)
+                self.move(pos)
+                self.click(pos, delay=.35)
                 end = self.ui.contacts.target
                 self.assertEqual(end, g.pins[step.pin])
                 self.assertEqual((g.snapshot(), g.past), before)

@@ -416,7 +416,11 @@ class DockGuide:
         paths = compatible_paths(g)
         missing = min(paths, key=len, default=())
         shared = self.shared_pins()
-        end, _ = board.target_at(g, g.pointer) if g.start and not g.indication else (None, None)
+        end = None
+        if g.start and not g.indication:
+            aimed = g.c.keyboard_contact
+            # Moving the pointer to a keycap must leave the advice attached to the aimed socket.
+            end = aimed if aimed and aimed[1] == g.page else board.target_at(g, g.pointer)[0]
         option = self.held_option(end) if end and (end != g.start or g.c.keyboard_contact) else None
         if not missing:
             if option:
