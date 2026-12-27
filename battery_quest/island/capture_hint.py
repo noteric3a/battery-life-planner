@@ -74,7 +74,7 @@ class CapturePractice(PracticeBit):
         self.lines = capture_pair.prompts(self) if peer else (
             f"{d} is a memory input. It has no signal. {q} still holds {saved} from before.",
             f"Try Set {1 - saved}, then Tick. Can you change {d} while {q} stays the same?",
-            f"Your board still holds {saved} at {q}. Follow the strip at {d}. Where does its signal stop?",
+            f"{q} still holds {saved}. Trace {d}. Where does its signal stop?",
         )
 
     @property

@@ -5,7 +5,7 @@ from itertools import product
 
 import pygame as pg
 
-from battery_quest.island import capture_hint, capture_pair
+from battery_quest.island import capture_hint, capture_pair, island_board as board, island_hint
 from tests.island import test_capture_hint as play
 
 
@@ -87,6 +87,72 @@ class PairedCaptureTests(unittest.TestCase):
         self.assertEqual((first.saved, second.saved), (1, 0))
         lab.close(before)
         self.assertEqual(lab.game.drafts.path.read_bytes(), draft)
+
+    def test_both_missing_inputs_remain_unknown_in_zoom_after_a_practice_tick(self):
+        lab, visit, practice, before = self.start(["D0", "D1"])
+        g = lab.game
+        draft = g.drafts.path.read_bytes()
+        for key in (pg.K_3, pg.K_5, pg.K_t):
+            lab.key(key)
+        self.assertEqual(tuple(cell.saved for cell in practice.cells), (1, 0))
+        lab.key(pg.K_RETURN)
+        lab.key(pg.K_z)
+        self.assertFalse(visit.zoomed)
+        lab.frame()
+        lab.player.click(island_hint.STRIP_ZOOM.center)
+        lab.frame()
+        self.assertTrue(visit.zoomed)
+        pins = visit.part_map
+        self.assertEqual(pins.pairs, (("D1", "Q1"), ("D0", "Q0")))
+        self.assertEqual(pins.isolated, {"D0", "D1"})
+        self.assertEqual(pins.readings, {"D1": None, "Q1": 0, "D0": None, "Q0": 1})
+        self.assertEqual(pins.holes[pins.pin], visit.target)
+        for pin in (practice.d, practice.q):
+            self.assertTrue(pins.crop.collidepoint(board.point(g.pins[pin])))
+        lab.key(pg.K_2)
+        lab.key(pg.K_t)
+        lab.key(pg.K_LEFT)
+        lab.frame()
+        self.assertFalse(visit.zoomed)
+        self.assertEqual(visit.page, 1)
+        self.assertEqual(tuple(cell.saved for cell in practice.cells), (1, 0))
+        lab.close(before)
+        self.assertEqual(g.drafts.path.read_bytes(), draft)
+
+    def zoom_unknown_inputs(self, level, inputs, marked):
+        lab = play.CaptureHintPlay()
+        self.addCleanup(lab.doCleanups)
+        lab.setUp()
+        lab.game.begin(level)
+        lab.player.click((1171, 44))
+        lab.connect(f"{inputs}, Q0 L0, K0 R1, R2 -, Q1 L1, K1 U1, U2 -", spare=True)
+        lab.blank_pointer()
+        lab.player.check_circuit()
+        lab.frame()
+        visit, _, before = lab.explain(marked, 0)
+        lab.frame(.8)
+        for key in (pg.K_RETURN, pg.K_RETURN, pg.K_z):
+            lab.key(key)
+            lab.frame()
+        self.assertTrue(visit.zoomed)
+        pins = visit.part_map
+        self.assertIsNone(pins.readings["D0"])
+        self.assertIsNone(pins.readings["D1"])
+        lab.close(before)
+        return lab.game.circuit, pins
+
+    def test_missing_signal_from_a_wired_gate_keeps_the_wire_in_the_picture(self):
+        # The XOR output feeds one of its own inputs and never supplies a bit.
+        circuit, pins = self.zoom_unknown_inputs(44, "X X1, B X2, X D0", "D1")
+        self.assertEqual(circuit.signal_source(circuit.nodes["D0"]), "X")
+        self.assertEqual(pins.isolated, {"D1"})
+        self.assertIn("wire reaches D0", pins.note)
+
+    def test_joining_two_inputs_without_a_source_leaves_both_unknown(self):
+        circuit, pins = self.zoom_unknown_inputs(43, "D0 D1", "D0")
+        self.assertEqual(circuit.nodes["D0"], circuit.nodes["D1"])
+        self.assertFalse(pins.isolated)
+        self.assertIn("both inputs", pins.note)
 
     def test_all_pairs_and_bounded_history_match_the_visible_clock(self):
         for still in (True, False):
