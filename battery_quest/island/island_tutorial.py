@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 from functools import partial
 from itertools import chain
-from math import sin
+from math import pi, sin
 
 import pygame as pg
 
@@ -12,9 +12,11 @@ from battery_quest.common.console import GOLD, MINT, MUTED, RED, WHITE
 from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import task_button
-from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
+from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, wrap
 from battery_quest.island.island_check import CHECKLIST, check_item
+from battery_quest.island.island_editor import wire_preview
 from battery_quest.island.island_polarity import polarity_key
+from battery_quest.island.island_story import shark_pose
 from battery_quest.island.wire_controls import REMOVE_MARKED
 
 
@@ -94,6 +96,11 @@ class DockGuide:
         self.g = game
         self.practiced = False
         self.traced = False
+        self.reaction_build = None
+        self.reaction = None
+        self.seated = None
+        self.seated_at = 0
+        self.expression_at = None
 
     def skip_setup(self):
         """Place all remaining components and mark the setup exercises complete."""
@@ -325,6 +332,9 @@ class DockGuide:
             return f"Pick the {name} below, then click a free spot."
         if step.title == "Edit a wire":
             return "Open Recolor [C] to pick a color. Press Esc to deselect."
+        if step.number == 6:
+            return ("Lamp on! Esc, then Enter checks the circuit." if g.c.keyboard_contact
+                    else "Lamp on! Choose Check circuit to finish.")
         if step.number == 4:
             if step.pin:
                 return f"Point to {step.pin} or use Find [J] to trace the connected holes."
@@ -332,15 +342,66 @@ class DockGuide:
         if step.held_key is not None:
             return step.action
         if h := g.c.keyboard_contact:
-            if step.number == 6:
-                return "Lamp on! Click Check circuit, or press Esc and then Enter."
             if step.link and not step.conflict and (pin := self.aim_pin(step)):
                 if g.circuit.net(h) == g.circuit.nodes[pin]:
                     verb = "finish the jumper" if g.start else "start a jumper"
                     return f"Click the marked hole or press Enter to {verb}."
                 label = {"+": "the red + rail", "-": "the blue − rail"}.get(pin, pin)
-                return f"Use Find [J] to reach {label}. Click the hole or press Enter."
+                return f"Find {label} [J]. Click or press Enter."
         return step.action
+
+    def preview_contact(self):
+        """Follow Aim when the pointer moves to an on-screen key."""
+        g = self.g
+        if g.start and not g.indication:
+            aimed = g.c.keyboard_contact
+            return aimed if aimed and aimed[1] == g.page else board.target_at(g, g.pointer)[0]
+
+    def expression(self):
+        """React once to a real change, using connected lesson pairs instead of wire count."""
+        g = self.g
+        options = tuple(loop_options(g))
+        linked = max((len(plan) - len(missing) for plan, missing in options), default=0)
+        all_parts = not g.installing
+        fault = bool(g.circuit.short or g.circuit.bare_leds or (not options and all_parts))
+        previous = self.reaction_build
+        if previous is None or previous[0] is not g.circuit:
+            self.reaction_build = (g.circuit, linked, fault, all_parts)
+            self.seated = None
+            if previous and all_parts and not fault:
+                _, previous_links, was_fault, had_all_parts = previous
+                if was_fault and had_all_parts:
+                    self.seated = "repaired"
+                elif linked > previous_links:
+                    self.seated = "linked"
+            self.seated_at = g.time
+
+        risky = False
+        if not (g.view.space or g.view.pan_button or g.moving is not None) and (end := self.preview_contact()):
+            a, b = g.circuit.net(g.start), g.circuit.net(end)
+            nodes = g.circuit.nodes.values()
+            if a != b and a in nodes and b in nodes:
+                if all_parts:
+                    paths = (missing for _, missing in options)
+                    risky = not matching_pair(g.circuit, paths, a, b)
+                else:
+                    risky = bool(wire_preview(g.circuit, g.start, end))
+        if fault or risky:
+            mode = "alert"
+        elif all_parts and g.ready:
+            mode = "lit"
+        elif g.start or g.alert or g.moving is not None or g.installing:
+            mode = "curious"
+        elif self.seated and (g.c.reduced_motion or g.time - self.seated_at < 1.1):
+            mode = self.seated
+        else:
+            mode = "idle"
+        cue = mode, linked, fault
+        if self.reaction != cue:
+            self.expression_at = g.time if self.reaction is not None else None
+            self.reaction = cue
+        age = None if g.c.reduced_motion or self.expression_at is None else g.time - self.expression_at
+        return mode, age
 
     def find_pin(self, pin):
         """Locate a miniature contact on the real board without committing a jumper."""
@@ -416,11 +477,7 @@ class DockGuide:
         paths = compatible_paths(g)
         missing = min(paths, key=len, default=())
         shared = self.shared_pins()
-        end = None
-        if g.start and not g.indication:
-            aimed = g.c.keyboard_contact
-            # Moving the pointer to a keycap must leave the advice attached to the aimed socket.
-            end = aimed if aimed and aimed[1] == g.page else board.target_at(g, g.pointer)[0]
+        end = self.preview_contact()
         option = self.held_option(end) if end and (end != g.start or g.c.keyboard_contact) else None
         if not missing:
             if option:
@@ -512,7 +569,7 @@ class DockGuide:
                     return replace(step, action=step.action + " Find [J] aims there.", held_key=pg.K_j)
                 return replace(step, held_key=pg.K_ESCAPE)
             return step
-        names = {"+": "a hole on the top red + rail", "-": "a hole on the top blue − rail"}
+        names = {"+": "the top red + rail", "-": "the top blue − rail"}
         origin = names.get(a, a)
         dest = names.get(b, b)
         first = "−" if a == "-" else a
@@ -520,7 +577,7 @@ class DockGuide:
         if conflict:
             other = "−" if conflict == "-" else conflict
             name = {"+": "the + rail", "-": "the − rail"}.get(target, target)
-            choice = f"Find {name} [J]." if find and g.c.keyboard_contact else f"Move the loose end to {dest}."
+            choice = f"Find {name} [J]." if find and g.c.keyboard_contact else f"Try {dest}."
             action = f"Keep {first} and {other} apart. {choice}"
         elif spare:
             action = ("You can use this spare strip. Find [J] shows a direct link." if find
@@ -606,11 +663,37 @@ def draw_objective(g, step):
         wrap(c, action, (326, 102, width, 42), 16, color, 2)
 
 
+def draw_dock_portrait(g, frame=None):
+    """Keep the same expression in the full Guide pose and the Wide close-up."""
+    c = g.c
+    mode, age = g.dock.expression()
+    mark = "!" if mode == "alert" else "?" if mode == "curious" else "bulb" if mode != "idle" else None
+    mood = "alert" if mark == "!" else "curious" if mark == "?" else "warm" if mark else "explain"
+    ink = GOLD if mode == "alert" else MINT if mark == "bulb" else EDGE
+    pulse = sin(pi * age / .48) if age is not None and 0 <= age < .48 else 0
+    voice = 1 if mark and age is not None and .07 <= age < .22 else 0
+    time = g.time if mode == "idle" and not c.reduced_motion else 0
+    pose = shark_pose(time, 0, False, False, False, reaction=mark, mood=mood, voice=voice)
+    lift = round(5 * pulse) if mark == "bulb" else 0
+    shift = round(3 * pulse) if mark == "!" else 0
+    if frame is None:
+        pg.draw.ellipse(c.screen, DEEP, (970, 510, 74, 9))
+        image = pg.transform.scale(pose, (104, 74))
+        c.screen.blit(image, image.get_rect(midbottom=(1007 + shift, 514 - lift)))
+        return
+    c.box(frame, DEEP, ink)
+    face = pose.subsurface((10, 11, 36, 37))
+    image = pg.transform.scale(face, (frame.width - 10, frame.height - 10))
+    c.screen.blit(image, image.get_rect(center=(frame.centerx + shift, frame.centery - lift // 2)))
+    if pulse and mark == "bulb":
+        c.box((frame.right - 8, frame.y + 5 + round(7 * (1 - pulse)), 3, 3), SUN)
+
+
 def draw_coach(g, step):
     """Display the guide's explanation and outline the relevant interface target."""
     c = g.c
     c.box((940, 411, 322, 226), SEA, EDGE)
-    shark(c, 1007, 514, 100, g.now, g.ready)
+    draw_dock_portrait(g)
     c.text(GUIDE, 1074, 439, 15, SUN)
     c.text(step.title, 1074, 472, 15, MINT, True)
     wrap(c, step.why, (957, 531, 290, 94), 16, WHITE, 3)

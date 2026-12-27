@@ -17,6 +17,55 @@ class RepairControls(BoardWindowFixture):
         self.frame(12)
         self.frame()
 
+    def test_tutorial_shark_reacts_to_a_link_and_real_repair(self):
+        self.begin(0)
+        g = self.g
+        g.dock.prepare_wiring()
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        self.frame()
+        self.assertEqual(g.dock.expression(), ("idle", None))
+        spare = hole(0, 16, 7)
+        for h in (g.pins["+"], spare):
+            self.use(board.point(h))
+        self.assertEqual(g.dock.expression(), ("idle", None))
+        for h in (spare, g.pins["R1"]):
+            self.use(board.point(h))
+        self.assertEqual(g.dock.expression(), ("linked", None))
+        self.key(pg.K_F2)
+        self.assertEqual(g.dock.expression(), ("linked", None))
+        for pin in ("A", "K"):
+            self.use(board.point(g.pins[pin]))
+        self.assertEqual(g.dock.expression(), ("alert", None))
+        self.check_wiring()
+        self.key(pg.K_DELETE)
+        self.assertEqual(g.dock.expression(), ("repaired", None))
+        for pin in ("R2", "A", "K", "-"):
+            self.use(board.point(g.pins[pin]))
+        self.assertTrue(g.is_lit("A"))
+        self.assertEqual(g.dock.expression(), ("lit", None))
+        self.use(board.point(g.pins["+"]))
+        self.move(self.ui.project(board.point(g.pins["-"])))
+        self.frame()
+        self.assertEqual(g.dock.expression(), ("alert", None))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.dock.expression(), ("lit", None))
+
+    def test_tutorial_part_removal_does_not_acknowledge_a_repair(self):
+        self.begin(0)
+        g = self.g
+        g.dock.prepare_wiring()
+        self.frame()
+        for pin in ("R1", "R2"):
+            self.use(board.point(g.pins[pin]))
+        self.assertEqual(g.dock.expression()[0], "alert")
+        self.use(board.body(g, 1).center, button=3)
+        self.assertTrue(g.installing)
+        self.assertEqual(g.dock.expression()[0], "curious")
+        self.use(board.point(g.pins["+"]))
+        self.move(self.ui.project(board.point(g.pins["R1"])))
+        self.frame()
+        self.assertEqual(g.dock.expression()[0], "curious")
+
     def test_tutorial_aim_short_needs_check_before_delete_can_remove_it(self):
         self.begin(0)
         g = self.g
