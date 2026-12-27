@@ -6,6 +6,7 @@ from battery_quest.common import board_text
 from battery_quest.island import board_pages
 from battery_quest.island import island_check as check
 from battery_quest.island.island_binary import CARGO_COUNT
+from battery_quest.island.island_parts import ordered_lamps
 from battery_quest.island.trace_key import replay_key
 from battery_quest.workbench import board_workspace as workspace
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg
@@ -152,3 +153,82 @@ class TraceLamps(BoardWindowFixture):
         self.assertIn("(Board 2)", g.flow_summary)
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.page, g.snapshot()), before)
+
+    def partial_check(self, level, absent, plan, *, steady=False, high=()):
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+        self.begin(level)
+        for i, module in enumerate(g.level.modules):
+            if module.pins[0] in absent:
+                g.put_back(i)
+        for wire in build(g.pins, plan):
+            for end in wire:
+                g.connect(end)
+        for pin in high:
+            g.toggle(pin)
+        self.frame()
+        self.key(pg.K_RETURN, .02)
+        self.key(pg.K_p)
+        self.assertTrue(g.flow_paused)
+        return g
+
+    def test_unplaced_buoy_has_no_board_number_or_false_off_reading(self):
+        g = self.partial_check(4, {"A2"}, "+ R1, R2 A1, K1 -")
+        before = g.snapshot(), g.stage, g.hints
+        lamps = ordered_lamps(g.level)
+        self.assertEqual(replay_key(g).title, "Missing")
+        self.assertEqual(check.trace_lamp_state(g, lamps[0])[1], "Tracing")
+        _, status, _, track = check.trace_lamp_state(g, lamps[1])
+        self.assertEqual((status, track), ("Missing", None))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.app.draw()
+            tags = [call.args[2] for call in labels.call_args_list]
+            self.assertIn("Pin A1  ·  Board 1", tags)
+            self.assertIn("Pin A2  ·  In Parts", tags)
+            self.key(pg.K_F2)
+            self.assertIn("Look for Starboard buoy in Parts.", [call.args[2] for call in labels.call_args_list])
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.stage, g.hints), before)
+        g.place_all()
+        self.frame()
+        self.key(pg.K_RETURN, .02)
+        self.assertEqual(check.trace_lamp_state(g, lamps[1])[1], "OFF")
+
+    def test_no_mounted_lamps_still_show_both_parts_when_a_resistor_conducts(self):
+        g = self.partial_check(4, {"A1", "A2"}, "+ R1, R2 -", steady=True)
+        with patch.object(workspace, "trace_lamp_strip", wraps=workspace.trace_lamp_strip) as cards:
+            self.app.draw()
+        self.assertEqual([call.args[1].pins[0] for call in cards.call_args_list], ["A1", "A2"])
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.key(pg.K_F2)
+        self.assertIn("Look in Parts for both lights.", [call.args[2] for call in labels.call_args_list])
+        self.key(pg.K_SPACE)
+        self.assertTrue(g.installing)
+        self.assertEqual(g.mode, "play")
+
+    def test_missing_load_is_distinct_from_a_floating_input(self):
+        g = self.partial_check(CARGO_COUNT, {"L1"}, "A X1 P1, B X2 P2, X L0, K0 R1, R2 -",
+                               steady=True, high=("A", "B"))
+        self.assertIn("?", g.live.actual)
+        self.assertEqual(replay_key(g).title, "Missing")
+        self.assertEqual([check.trace_lamp_state(g, lamp)[1] for lamp in ordered_lamps(g.level)],
+                         ["Missing", "OFF"])
+
+    def test_resistor_warning_takes_priority_over_a_second_missing_lamp(self):
+        g = self.partial_check(4, {"A2"}, "+ A1, K1 -, + R1, R2 -", steady=True)
+        self.assertEqual(replay_key(g).title, "Unsafe")
+        self.assertEqual([check.trace_lamp_state(g, lamp)[1] for lamp in ordered_lamps(g.level)],
+                         ["Unsafe", "Missing"])
+
+    def test_single_light_uses_the_spare_width_without_increasing_board_overlap(self):
+        self.begin(7, wired=True)
+        self.key(pg.K_RETURN, .02)
+        with (patch.object(workspace, "trace_lamp_strip", wraps=workspace.trace_lamp_strip) as cards,
+              patch.object(board_text, "show", wraps=board_text.show) as labels):
+            self.app.draw()
+        rect = cards.call_args.args[2]
+        self.assertGreaterEqual(rect.top, workspace.LARGE.bottom)
+        self.assertEqual(rect.size, (905, 48))
+        tags = {call.args[2]: pg.Rect(call.args[1]) for call in labels.call_args_list}
+        self.assertTrue(rect.contains(tags["Pin L"]) and rect.contains(tags["Board 1"]))
+        self.assertFalse(tags["Pin L"].colliderect(tags["Board 1"]))

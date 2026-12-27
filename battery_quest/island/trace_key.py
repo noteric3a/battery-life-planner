@@ -26,11 +26,12 @@ def replay_key(g):
     flow = g.flow
     if (row or g.circuit).unprotected:
         return Key("!", "Unsafe", "A lamp has a path without a resistor.", "#ff9883")
-    if row:
-        if replay_gates.disabled(g, row):
-            return Key("?", "Gate off", "EN is high. This NOT gate sends no signal.", SUN)
-        if replay_gates.incomplete(g, row):
-            return Key("?", "Unknown", "A signal is missing. A 0 would mean low.", SUN)
+    if row and replay_gates.disabled(g, row):
+        return Key("?", "Gate off", "EN is high. This NOT gate sends no signal.", SUN)
+    if any(m.led and m.pins[0] not in g.circuit.pins for m in g.circuit.lesson.modules):
+        return Key("?", "Missing", "Go back to wiring and open Parts.", SUN)
+    if row and replay_gates.incomplete(g, row):
+        return Key("?", "Unknown", "A signal is missing. A 0 would mean low.", SUN)
     if flow.output:
         return Key("feedback", "Feedback", "Pin 3 reads voltage. Pin 6 feeds back to pin 2.", PURPLE)
     # High-impedance inputs can see a high through a resistor with no current.

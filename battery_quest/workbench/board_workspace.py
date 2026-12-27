@@ -1794,7 +1794,7 @@ class BoardWorkspace:
         self.frame = c.screen.copy()
         c.screen.fill(DEEP)
         fraction = min(1, g.flow_phase / g.flow.stages)
-        lamps = [] if sandbox else [m for m in ordered_lamps(g.level) if m.pins[0] in g.pins]
+        lamps = [] if sandbox else ordered_lamps(g.level)
         y = 18 if lamps else 32
         left = 191 if can_switch else 18
         if can_switch:
@@ -1835,12 +1835,13 @@ class BoardWorkspace:
         left = 191 if g.flow_paused else 22
         draw_replay_key(g, pg.Rect(left, 34, 923 - left, 28))
         outcomes = []
+        width = 905 if len(lamps) == 1 else 447
         for i, lamp in enumerate(lamps):
-            rect = pg.Rect(18 + i * 458, 688, 447, 48)
+            rect = pg.Rect(18 + i * 458, 688, width, 48)
             outcomes.append(trace_lamp_strip(g, lamp, rect))
 
         result = g.flow_summary if c.reduced_motion else ""
-        if not result and fraction == 1 and not (g.circuit.error or g.circuit.bare_leds):
+        if not result and fraction == 1 and not (g.circuit.error or g.circuit.bare_leds or "Missing" in outcomes):
             labels = []
             for lamp, status in zip(lamps, outcomes, strict=True):
                 name, pin = fixture_name(lamp) or lamp.label, lamp.pins[0]

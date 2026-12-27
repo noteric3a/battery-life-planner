@@ -251,6 +251,8 @@ def flow_action(c):
 def trace_lamp_state(g, lamp):
     """Use the actual trace arrival and electrical result in both layouts."""
     pin = lamp.pins[0]
+    if pin not in g.pins:
+        return (False,), "Missing", SUN, None
     state = icon_state(g, lamp)
     arrival = g.flow.leds.get(pin)
     row = g.live
@@ -307,16 +309,28 @@ def trace_lamp(g, lamp, y):
 
 
 def trace_lamp_strip(g, lamp, rect):
-    """Show the mounted lamp below the full-width board, including its page."""
+    """Use the full row for one lamp or a compact pair in output order."""
     c, pin = g.c, lamp.pins[0]
     state, status, ink, portion = trace_lamp_state(g, lamp)
     c.box(rect, SEA, ink if status != "OFF" else EDGE)
-    trace_lamp_picture(c, lamp, state, (rect.x + 58, rect.centery), (72, 48))
-    c.text(fixture_name(lamp) or lamp.label, rect.x + 117, rect.y + 4, 21, WHITE, width=194)
-    c.text(f"{pin}   ·   Board {g.pins[pin][1] + 1}", rect.x + 117, rect.y + 29, 17, FOAM)
-    status_y = rect.centery if portion is None else rect.y + 18
-    center(c, status, (rect.right - 68, status_y), 22, ink)
-    track = pg.Rect(rect.right - 125, rect.bottom - 14, 114, 4)
+    trace_lamp_picture(c, lamp, state, (rect.x + 52, rect.centery), (66, 44))
+    name = fixture_name(lamp) or lamp.label
+    page = f"Board {g.pins[pin][1] + 1}" if pin in g.pins else "In Parts"
+    x, y = rect.x + 104, rect.y
+    if rect.w > 500:
+        board_text.show(c, (x, y + 4, 194, 40), name, WHITE, 28)
+        for start, width, label in ((x + 207, 119, f"Pin {pin}"), (x + 339, 139, page)):
+            tag = pg.Rect(start, y + 6, width, 36)
+            c.box(tag, DEEP)
+            board_text.show(c, tag, label, FOAM, 25, centered=True)
+        center(c, status, (rect.right - 88, rect.centery), 27, ink)
+        track = pg.Rect(rect.right - 287, rect.centery - 2, 115, 5)
+    else:
+        board_text.show(c, (x, y + 2, 207, 22), name, WHITE, 22)
+        board_text.show(c, (x, y + 27, 207, 21), f"Pin {pin}  ·  {page}", FOAM, 20)
+        status_y = rect.centery if portion is None else y + 17
+        center(c, status, (rect.right - 68, status_y), 23, ink)
+        track = pg.Rect(rect.right - 125, rect.bottom - 13, 114, 4)
     trace_lamp_track(c, track, portion, status, ink)
     return status
 
@@ -356,10 +370,14 @@ def draw_flow(g):
 
     c.box((940, 16, 322, 621), SEA, EDGE)
     lamps = ordered_lamps(g.level)
+    missing = [lamp for lamp in lamps if lamp.pins[0] not in g.pins]
     if lamps:
         tip = "Watch the trace. Each gold dot shows how far I’ve followed a path to its light."
         if (g.live or g.circuit).unprotected:
             tip = "Unsafe means the lamp has no protection. Is there a path around its resistor?"
+        elif missing:
+            name = fixture_name(missing[0]) or missing[0].label
+            tip = f"Look for {name} in Parts." if len(missing) == 1 else "Look in Parts for both lights."
         elif g.live and "?" in g.live.actual:
             tip = "Unknown means I can’t read a signal yet. Follow that lamp’s path back one step."
         elif c.reduced_motion or not g.flow.leds:
@@ -380,7 +398,10 @@ def draw_flow(g):
         else:
             g.portrait(1101, 195)
             center(c, g.guide, (1101, 232), 15, SUN, True)
-            wrap(c, tip, (963, 273, 276, 118), 17)
+            if missing:
+                board_text.show(c, (960, 264, 282, 122), tip, WHITE, 26, rows=3, centered=True)
+            else:
+                wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), flow_action(c), g.resolve_check, MINT, INK)
     c.button((940, 712, 322, 51), "Back to probes" if g.tips is not None else "Back to wiring", g.stop_check, TILE, WHITE)
 
