@@ -1,8 +1,12 @@
 """Interactive wire repairs on the full and docked workbench."""
 
-from battery_quest.common.wiring import normalized_wire, strip
+from unittest.mock import patch
+
+from battery_quest.common import board_text
+from battery_quest.common.console import WHITE
+from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, strip
 from battery_quest.island.island_editor import MOVE_MARKED, WIRE_ENDS
-from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, SOCKETS
+from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, REMOVE_MARKED, SOCKETS
 from battery_quest.sandbox.sandbox_library import RUN
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg, ui
 
@@ -12,6 +16,54 @@ class RepairControls(BoardWindowFixture):
         self.key(pg.K_RETURN)
         self.frame(12)
         self.frame()
+
+    def test_marked_wire_keys_keep_the_label_sign_and_whole_click_area_in_both_views(self):
+        self.begin(1, True)
+        g = self.g
+        good = g.snapshot()
+        self.key(pg.K_c)
+        self.key(pg.K_6)
+        for name in ("+", "-"):
+            self.use(board.point(g.pins[name]))
+        self.check_wiring()
+        wire = g.wire_marker
+        self.assertEqual(board.wire_color(g, wire), WIRE_COLORS["Violet"])
+        marked = g.snapshot()
+        for panels in (False, True):
+            if self.ui.panels != panels:
+                self.key(pg.K_F2)
+            self.assertEqual(self.ui.panels, panels)
+            self.assertEqual(self.ui.board_frame().size, (board.BOARD if panels else ui.LARGE).size)
+            with patch.object(board_text, "show", wraps=board_text.show) as draw:
+                self.frame()
+            keys = (*WIRE_ENDS, *MOVE_MARKED, REMOVE_MARKED)
+            for rect in keys:
+                self.assertGreaterEqual(rect.h, 37)
+                self.assertEqual(sum(r == rect for r, _ in g.c.targets), 1)
+                self.assertFalse(any(r != rect and r.colliderect(rect) for r in keys))
+                for point in (rect.topleft, rect.center, (rect.right - 1, rect.bottom - 1)):
+                    self.assertEqual(self.ui.locate(self.ui.project(point)), point)
+                call, = [call for call in draw.call_args_list if rect.contains(pg.Rect(call.args[1]))]
+                _, area, label, _, maximum = call.args
+                self.assertGreaterEqual(board_text.layout(label, *area.size, maximum, 1)[0], 20)
+            x, y = REMOVE_MARKED.x + 25, REMOVE_MARKED.centery - 8
+            self.assertEqual(g.c.screen.get_at(self.ui.project((x, y))), pg.Color(WIRE_COLORS["Violet"]))
+            for i, end in enumerate(wire):
+                self.use(WIRE_ENDS[i].midtop)
+                self.assertEqual(g.marked_end, end)
+                for rect in (WIRE_ENDS[i], MOVE_MARKED[i]):
+                    x, y = rect.right - 19, rect.centery - 2
+                    sign = g.c.screen.get_at(self.ui.project((x, y - 5)))
+                    self.assertEqual(sign, pg.Color(WHITE if end == g.pins["+"] else "#1665a3"))
+                self.use(MOVE_MARKED[i].midtop)
+                self.assertEqual(g.moving_end, end)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual(g.snapshot(), marked)
+        self.use(REMOVE_MARKED.midtop)
+        self.assertEqual(g.snapshot(), good)
+        self.assertTrue(g.is_lit("A"))
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.snapshot(), marked)
 
     def echo(self):
         g = self.g

@@ -247,7 +247,7 @@ def draw_library(g, probe_issue=None):
     elif lamp and g.circuit.bare_leds and not g.moving_wire:
         title = "Protect the LED"
         if g.wire_marker:
-            note = "Choose Remove marked wire. Fit a resistor in the gap. The other LED leg stays connected."
+            note = "Choose Remove wire. Fit a resistor in the gap. The other LED leg stays connected."
         elif warning:
             note = "Disconnect one LED leg from its rail before adding a resistor in the gap."
         else:
@@ -258,7 +258,7 @@ def draw_library(g, probe_issue=None):
     elif warning:
         title = "Wiring check"
         if g.wire_marker and g.tips is not None:
-            note = "Choose Remove marked wire below the board. Your probes stay in place for the next reading."
+            note = "Choose Remove wire below the board. Your probes stay in place for the next reading."
         else:
             note = "Trace the marked connection. Right-click a wire to remove it, then try the circuit again."
     elif assist:

@@ -114,7 +114,7 @@ Build a dock light with the shark in six short steps. Use the gold button below 
 
 The three pairs below the big board show the whole loop. Open **Guide** while wiring. The **Dock light** picture shows the three connections. A green check counts a joined pair, including two legs that already share a strip. The gold arrow suggests the next connection. You can put the lamp first or reverse the resistor. Click a small pin in the picture to zoom to it, even on another board. Your loose wire stays in your hand. Click the actual pin or a free hole on its strip to finish the connection.
 
-A red preview shows that the two contacts need to stay separate. Move the loose end to a gold ring. If you have already made the connection, the picture shows the two ends to check. Choose **Check circuit** and **Remove marked wire** to keep the rest of your build.
+A red preview shows that the two contacts need to stay separate. Move the loose end to a gold ring. If you have already made the connection, the picture shows the two ends to check. Choose **Check circuit** and **Remove wire** to keep the rest of your build.
 
 The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Select the tutorial marker again to replay it.
 
@@ -130,7 +130,7 @@ In **Drawbridge**, choose **Open switch** above **Check circuit**. The little go
 
 ![The Drawbridge lamp is dark. The raised switch contact shows the gap, and Check task is ready.](assets/drawbridge-switch.png)
 
-**Switch paused** keeps the current repair in view. If the game marks a wire joining the red and blue rails, choose **Remove marked wire**. Both completed checks return if that was the only change. If the switch itself joined the rails, open it to break the connection. **Resume** shows the bridge, switch position and number of tasks checked.
+**Switch paused** keeps the current repair in view. If the game marks a wire joining the red and blue rails, choose **Remove wire**. Both completed checks return if that was the only change. If the switch itself joined the rails, open it to break the connection. **Resume** shows the bridge, switch position and number of tasks checked.
 
 In the **Drawbridge** schematic, click the lever or press **1** to open the switch. Watch the bridge lamp go dark and the current stop. Press **Enter** to return to your own switch position.
 
@@ -249,7 +249,7 @@ The testbench underlines the individual bits that differ from the target. If the
 
 **Repair or build.** Open a pier lab and choose **Repair board** or press **R** to troubleshoot a circuit the crew left behind. Choose **Start empty** or press **Enter** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes. You can start a repair on a fresh board. **Ctrl+Z** undoes it in one step.
 
-In a repair, choose **Check circuit** to mark a fault. Use **Find** or **Tab** to visit each contact of the marked jumper. Choose **Move** with the contact’s name to lift that end. **X** switches which end is loose. **Esc** returns to the same diagnosis and view. **Remove marked wire** lifts both ends. **Undo** puts it back. Once the wiring is fixed, open **Tasks** to check for any remaining measurements.
+In a repair, choose **Check circuit** to mark a fault. Use **Find** or **Tab** to visit each contact of the marked jumper. Choose **Move** with the contact’s name to lift that end. **X** switches which end is loose. **Esc** returns to the same diagnosis and view. Red + and blue − labels match the printed power rows. **Remove wire** shows the marked jumper’s color and lifts both ends. **Undo** puts it back. Once the wiring is fixed, open **Tasks** to check for any remaining measurements.
 
 **Check a surprising zero.** In **Balance bridge** and **Echo station**, a direct wire between the two measurement points also gives 0 V. The meter shows the reading, and the checklist stays open. **Resume** labels this reading **Preview only** and returns to the same pair. If an extra jumper changed a circuit you already measured, **Check circuit** can mark the wire to remove. The guide tells you when removing it will recover the readings.
 
@@ -508,7 +508,7 @@ The lessons let you try inputs before wiring. **Enter** advances one step and **
 
 **Check your circuit.** Choose **Check circuit** or press Enter for a slow replay of your wiring. Gold follows current and high signals. Cyan shows logic zero. Each LED lights as the trace reaches it on a complete path with a series resistor. The trace follows jumpers across boards and uses the current switch settings. Reduced motion shows steady highlights. Press Space to skip playback or Esc to return to wiring. Checks are free. If the circuit has a fault, your guide points to the connection to inspect.
 
-**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Use either **Find** button to see that end of the wire. Gold shows which end is in view. You can follow the wire across boards and keep the probes connected. Choose **Remove marked wire** to lift that jumper, or **Undo** to put it back. This also works on the Logic board when two sources are shorted together.
+**Fix a wiring mistake.** A lit LED means current can flow. Check the goal too. For example, two LEDs can light in one loop even when the challenge asks for separate branches. If a wire creates a short or bypasses a part, look for the dotted outline. Use either **Find** button to see that end of the wire. Gold shows which end is in view. You can follow the wire across boards and keep the probes connected. Choose **Remove wire** to lift that jumper, or **Undo** to put it back. This also works on the Logic board when two sources are shorted together.
 
 **Look under the holes.** If **Check circuit** marks a short in a campaign level, press **H** for a free explanation. Your guide will name the two pins that are connected. Press **Enter** to try a practice board with the power off. Click a numbered hole or press **1**, **2** or **3** to move the gold wire. Can you find two ways to keep the ends apart? Press **Enter** again to return to the marker. Mint rings show exposed holes on its strip. Your wires and stars stay put.
 
@@ -701,7 +701,7 @@ Press **M** or choose **Probe V** to compare two points. Click red first, then b
 
 Place a button or switch, then press **T** or choose **Truth table** under **Live inputs**. It opens on the live row. Each row shows the gates, LEDs and the voltage you would read with both probes in place. For **SW**, 0 is open and 1 is closed. Use **Up** or **Down** to compare rows and **Page Up / Page Down** to turn through a longer table. Use **Left** or **Right** to see more output pins. The new rows and pins appear as the gold edge moves. **Enter** or a click tries that row. **Esc** closes the table without making changes. **Undo** reverses a chosen row in one step.
 
-The table blocks a row that would create a short. If every row has a short from the same wire, choose **Remove marked wire** below the board. The probes stay on their contacts and the meter takes a new reading.
+The table blocks a row that would create a short. If every row has a short from the same wire, choose **Remove wire** below the board. The probes stay on their contacts and the meter takes a new reading.
 
 The 5 V trainer marks LED branch estimates with ≈. It models each conducting LED with its catalog forward drop and 1 Ω of internal resistance. It leaves readings unavailable on floating or unresolved branches. A build supports one switch, four input buttons, and up to 35 each of LEDs, resistors and logic gates.
 

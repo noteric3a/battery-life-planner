@@ -1860,9 +1860,9 @@ class Campaign(BoardEditor):
         elif self.pier_fix.recovered:
             _, readings, _ = self.experiments.get(self.pier_fix.recovered, (0, 0, 0))
             if readings:
-                advice = "Remove marked wire restores your readings. Undo puts the wire back."
+                advice = "Remove wire restores your readings. Undo puts the wire back."
             else:
-                advice = "Remove marked wire keeps the working connections. Undo puts it back."
+                advice = "Remove wire lifts just the marked wire. Undo puts it back."
         else:
             return super().mark_jumper(wire, h)
         self.indicate(h, advice, wire=wire)

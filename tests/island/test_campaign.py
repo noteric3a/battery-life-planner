@@ -1769,7 +1769,7 @@ class CampaignChecks(unittest.TestCase):
         self.click((957, 317))
         self.assertEqual(g.mode, "play")
         self.assertEqual(g.wire_marker, short)
-        self.assertIn("Remove marked wire", g.indication[2])
+        self.assertIn("Remove wire", g.indication[2])
         self.click((820, 695))
         self.assertEqual(g.wires, working)
         self.assertFalse(g.circuit.error)

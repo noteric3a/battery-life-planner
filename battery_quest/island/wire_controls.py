@@ -4,14 +4,16 @@ from functools import partial
 
 import pygame as pg
 
-from battery_quest.common import board_text
+from battery_quest.common import board_buttons, board_text
+from battery_quest.common.button_art import icon
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
-from battery_quest.common.wiring import strip
+from battery_quest.common.wiring import LOWER_PLUS, TOP_PLUS, strip
 from battery_quest.island import island_board as board
 from battery_quest.island.island_art import EDGE, FOAM, SEA, center
 
 
 OTHER_END = pg.Rect(185, 624, 139, 38)
+REMOVE_MARKED = pg.Rect(724, 676, 194, 37)
 FIND_MOVE = pg.Rect(603, 624, 119, 38)
 SOCKETS = (pg.Rect(329, 623, 132, 40), pg.Rect(466, 623, 132, 40))
 
@@ -42,6 +44,42 @@ def move_label(pins, wire, end):
         return "Move " + (f"pin {pin}" if pin.isdecimal() else pin)
     _, _, location = board.address(end).partition(" / ")
     return f"Move B{end[1] + 1} {location}"
+
+
+def repair_key(c, rect, label, action, fill=TILE, ink=WHITE, *, end=None, picture=None, wire_color=None):
+    """Keep addresses legible in the two rows shared by Big board and Guide."""
+    c.game_button(rect, "", action, fill)
+    pressed = not c.reduced_motion and c.press_point and rect.collidepoint(c.press_point)
+    depth = board_buttons.face_depth(c.press_age if pressed else None)
+    area = rect.inflate(-14, -12).move(0, depth - 2)
+    if wire_color:
+        # Two metal plugs and a single insulated jumper, matching the one on the board.
+        x, y = area.x + 5, area.centery - 6
+        for dx in (0, 24):
+            c.box((x + dx - 3, y + 5, 6, 12), "#e2f2fa")
+        for width, color in ((12, board_buttons.RIM), (9, WHITE), (6, wire_color)):
+            pg.draw.lines(c.screen, color, False, ((x, y + 10), (x, y), (x + 24, y), (x + 24, y + 10)), width)
+        area.x += 41
+        area.width -= 41
+    # Use the printed sign even on an unpowered row. Leave pin names such as N− intact.
+    if end and end[3] in board.RAIL_PADS:
+        positive = end[3] in (TOP_PLUS, LOWER_PLUS)
+        label = label.rsplit(" ", 1)[0].replace(" / ", " ")
+        x, y = area.right - 12, area.centery
+        c.box((x - 12, y - 12, 24, 24), board_buttons.RIM)
+        c.box((x - 10, y - 10, 20, 20), "#b92e36" if positive else "#1665a3")
+        c.box((x - 7, y - 2, 14, 4), WHITE)
+        if positive:
+            c.box((x - 2, y - 7, 4, 14), WHITE)
+        area.width -= 27
+    if picture:
+        badge = icon(picture)
+        space = badge.get_width() + 5
+        if font(19).size(label)[0] + space <= area.w:
+            c.screen.blit(badge, badge.get_rect(midleft=area.midleft))
+            area.x += space
+            area.width -= space
+    board_text.show(c, area, label, ink, 24, centered=True)
 
 
 def wrong_end_note(g):
