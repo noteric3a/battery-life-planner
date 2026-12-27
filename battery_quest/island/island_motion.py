@@ -11,6 +11,19 @@ from battery_quest.island.island_art import DEEP, FOAM
 from battery_quest.island.probe_motion import ProbeTravel
 
 
+def tidy_plug(screen, pos, age, reduced):
+    """Seat a gold collar behind the real wire end, then glint once."""
+    x, y = pos
+    radius = 11 if reduced else 11 - round(2 * max(0, 1 - age / .22) ** 2)
+    rim = pg.Rect(x - radius, y - radius, radius * 2, radius * 2)
+    pg.draw.rect(screen, DEEP, rim, border_radius=5)
+    pg.draw.rect(screen, GOLD, rim.inflate(-4, -4), border_radius=3)
+    if not reduced and .20 <= age < .78:
+        x += round(10 * (age - .20) / .58) - 5
+        screen.fill("#fffadd", (x - 3, y - 9, 7, 3))
+        screen.fill("#fffadd", (x - 1, y - 11, 3, 6))
+
+
 @dataclass
 class View:
     """Remember only the visible edits. Never alter a circuit or its undo history."""
@@ -216,10 +229,13 @@ class EditMotion:
                 self.frames.append((pg.Rect(board.point(h), (1, 1)).inflate(24, 24), ink, lift))
 
         def wire_feedback(changed, removed):
+            if g.tidy_pending_paint:
+                # Only the new sockets get collars. Replaying both layouts
+                # would briefly draw connections that no longer exist.
+                return
             if (len(changed) == len(removed) and len(changed) >= 3
                     and old.page == new.page and old.parts == new.parts):
-                # Treat Tidy and its undo as a single edit. Simultaneous trails
-                # across the old and new paths would obscure both sets of plugs.
+                # Keep bulk history changes to a single frame.
                 self.frames.append((g.view.crop.inflate(-30, -30), MINT, False))
                 return
             if changed:
@@ -309,7 +325,8 @@ class EditMotion:
         changed = {w for w, ink in new.wires.items() if old.wires.get(w) != ink}
         if new.selected and new.selected != old.selected:
             changed.add(new.selected)
-        elif old.selected and not new.selected and not new.loose_end and old.selected in new.wires and old.selected not in changed:
+        elif (old.selected and not new.selected and not new.loose_end and not g.tidy_pending_paint
+              and old.selected in new.wires and old.selected not in changed):
             for h in old.selected:
                 at(h, FOAM, True)
         removed = old.wires.keys() - new.wires.keys()
@@ -354,6 +371,11 @@ class EditMotion:
 
     def prepare(self, g):
         """Sample once before drawing the live wiring. Removed paths sit underneath."""
+        note = g.input_notice
+        if note and note.moved_plugs and note.fresh(g.time):
+            for h in note.moved_plugs:
+                if h[1] == g.page:
+                    tidy_plug(g.c.screen, board.point(h), g.time - note.since, g.c.reduced_motion)
         if g.moving is None or not board.BOARD.collidepoint(g.pointer):
             self.preview = None
         if g.c.reduced_motion:

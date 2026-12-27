@@ -1,8 +1,10 @@
 """Shorten jumpers without changing the student's electrical choices."""
 
 from itertools import pairwise
+from unittest.mock import patch
 
 from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip, valid_hole
+from battery_quest.island import island_motion
 from battery_quest.island.island_drafts import saved_wires
 from battery_quest.island.wire_tidy import route_cost
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
@@ -17,7 +19,10 @@ class TidyWires(BoardWindowFixture):
 
     def assert_same_connections(self, old):
         g = self.g
-        reserved = set(g.pins.values()) | {h for wire in old for h in wire}
+        occupied = {h for wire in old for h in wire}
+        moved = {h for wire in g.wires for h in wire} - occupied
+        self.assertCountEqual(g.input_notice.moved_plugs, moved)
+        reserved = set(g.pins.values()) | occupied
         layout = board.wire_layout(g.level.modules, g.slots, g.page)
         for first, after in zip(old, g.wires, strict=True):
             self.assertEqual(old[first], g.wires[after])
@@ -27,6 +32,42 @@ class TidyWires(BoardWindowFixture):
                 self.assertNotIn(h, reserved)
                 self.assertFalse(layout.covered(board.point(h)))
                 reserved.add(h)
+
+    def test_one_moved_plug_when_the_wire_order_flips(self):
+        self.begin(1)
+        g = self.g
+        fixed = hole(0, 2, 0)
+        far, near = hole(0, 25, TOP_PLUS), hole(0, 2, TOP_PLUS)
+        # A selected, adjacent jumper should not flash as if it also moved.
+        other = hole(0, 9, 0), hole(0, 10, 0)
+        g.wires = {other: "Green", (fixed, far): "Orange"}
+        g.update()
+        g.selected = other
+        self.frame()
+        self.key(pg.K_l, delay=.03, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.wires, {other: "Green", (near, fixed): "Orange"})
+        self.assertEqual(g.input_notice.moved_plugs, (near,))
+        self.assertFalse(g.motion.paths or g.motion.retracting or g.motion.frames)
+        self.assertIn("Gold", g.input_message)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.wires, {other: "Green", (fixed, far): "Orange"})
+        self.assertIsNone(g.input_notice)
+
+    def test_tidy_marks_expire_even_with_reduced_motion(self):
+        self.app.settings["reduced_motion"] = self.g.c.reduced_motion = True
+        self.begin(1)
+        g = self.g
+        g.wires = {normalized_wire(hole(0, 2, TOP_PLUS), hole(0, 25, 2)): "Red"}
+        g.update()
+        self.frame()
+        with patch.object(island_motion, "tidy_plug", wraps=island_motion.tidy_plug) as mark:
+            self.key(pg.K_l, mod=pg.KMOD_CTRL)
+            self.assertCountEqual([call.args[1] for call in mark.call_args_list], map(board.point, next(iter(g.wires))))
+            self.assertTrue(all(call.args[3] for call in mark.call_args_list))
+            mark.reset_mock()
+            self.frame(2.4)
+            self.assertIsNone(g.input_message)
+            mark.assert_not_called()
 
     def test_crew_vote_shortens_after_first_trial_and_undo_restores_every_end(self):
         self.begin(37)

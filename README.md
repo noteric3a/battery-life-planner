@@ -66,7 +66,7 @@ The tutorial’s **Resume** card names the next part to place. If a saved clock 
 
 **Read the story.** The guide’s dialogue appears letter by letter. Click the bubble or press **Space** or **Enter** to finish the current message. Press again to continue. **Back** shows the previous message in full. Completed messages stay fully visible when you revisit them in the same scene. Press **Esc** to skip the scene. With **Reduced motion**, the full message appears immediately.
 
-**Untangle a busy board.** Open **Tools → Tidy** or press **Ctrl+L**. A plug can slide to a free hole on the same metal strip. The game keeps your connections and wire colors, so a wiring mistake is still yours to find. If a shortcut would hide another plug or add more crossings, Tidy leaves that layout alone. Press **Ctrl+Z** to put every plug back.
+**Untangle a busy board.** Open **Tools → Tidy** or press **Ctrl+L**. A plug can slide to a free hole on the same metal strip. A gold square briefly marks each plug that moved. The game keeps your connections and wire colors, so a wiring mistake is still yours to find. If a shortcut would hide another plug or add more crossings, Tidy leaves that layout alone. Press **Ctrl+Z** to put every plug back.
 
 If **Find PWR [J]** was showing, you can still use it while the Tidy message is visible. Wait a moment to see the power clue again.
 

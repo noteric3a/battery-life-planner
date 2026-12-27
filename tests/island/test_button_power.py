@@ -71,6 +71,7 @@ class ButtonPowerChecks(BoardWindowFixture):
         self.key(pg.K_l, mod=pg.KMOD_CTRL)
         self.assertNotEqual(g.snapshot(), old)
         self.assertIn("Tidied", g.input_message)
+        self.assertTrue(g.input_notice.moved_plugs)
         self.assertEqual(g.power_aim, pin)
         self.assertIn(FIND_POWER, [r for r, _ in g.c.targets])
         self.frame(3)
@@ -79,6 +80,7 @@ class ButtonPowerChecks(BoardWindowFixture):
         for _ in range(2):
             self.key(pg.K_l, mod=pg.KMOD_CTRL)
             self.assertIn("No shorter", g.input_message)
+            self.assertFalse(g.input_notice.moved_plugs)
             self.assertEqual(g.power_aim, pin)
         self.frame(3)
         self.assertEqual(g.input_message, clue)

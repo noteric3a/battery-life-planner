@@ -287,6 +287,10 @@ class InputNotice:
     until_input: bool = False
     wire_start: tuple | None = None
     feedback: str | None = None
+    moved_plugs: tuple = ()
+
+    def fresh(self, now):
+        return 0 <= now - self.since < 2.6
 
 
 class BoardEditor:
@@ -726,7 +730,12 @@ class BoardEditor:
         guide = self.input_notice if self.power_aim else None
         wires = wire_tidy.compact(self)
         changed = len(self.wires.keys() - wires.keys())
+        moved = ()
         if changed:
+            # Tidy reserves every original socket. Compare occupied holes
+            # because shortening a wire can reverse its stored end order.
+            occupied = {h for wire in self.wires for h in wire}
+            moved = tuple(h for wire in wires for h in wire if h not in occupied)
             # A checked mistake stays checked. Rebuild its marker against the
             # new sockets instead of pointing at the old end of a jumper.
             case = self.marked_case
@@ -738,15 +747,15 @@ class BoardEditor:
             if diagnosed and (case or self.circuit.error or self.circuit.short or self.circuit.bare_leds):
                 self.show_fault(case)
             noun = "wire" if changed == 1 else "wires"
-            note = f"Tidied {changed} {noun}. Same connections. Ctrl+Z to undo."
+            note = f"Tidied {changed} {noun}. Gold marks moved plugs. Ctrl+Z to undo."
             self.tidy_pending_paint = True
             self.c.targets.clear()
         else:
             note = "No shorter layout found on this board."
         if guide and (rail := self.button_rail(guide.contact)):
-            self.input_notice = replace(guide, since=self.time, rail=rail, feedback=note)
+            self.input_notice = replace(guide, since=self.time, rail=rail, feedback=note, moved_plugs=moved)
         else:
-            self.input_notice = InputNotice(self.time, note)
+            self.input_notice = InputNotice(self.time, note, moved_plugs=moved)
         return bool(changed)
 
     def same_strip_move_break(self, target):
@@ -1626,7 +1635,7 @@ class BoardEditor:
         """Keep a decision visible while the player is choosing their next action."""
         note = self.input_notice
         if note and self.mode == "play" and (note.wire_start is None or note.wire_start == self.start):
-            if 0 <= self.time - note.since < 2.6:
+            if note.fresh(self.time):
                 return note.feedback or note.message
             if note.until_input or note.rail and self.power_aim == note.contact:
                 return note.message
