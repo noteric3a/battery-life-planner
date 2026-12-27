@@ -4,6 +4,7 @@ import math
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.button_art import icon
 from battery_quest.common.console import GOLD, INK, WHITE
 from battery_quest.common.wiring import LOWER_PLUS, ROWS, TOP_PLUS, strip
@@ -53,9 +54,9 @@ def frame(c, box, title=None, *, address=None):
         lens = pg.transform.scale_by(icon("lens"), 2)
         mid = box.centerx
         if address:
-            badge = pg.Rect(box.right - 236, box.top + 12, 210, 40)
+            badge = pg.Rect(box.right - 264, box.top + 12, 242, 40)
             pg.draw.rect(c.screen, DEEP, badge, border_radius=6)
-            center(c, address, badge.center, 30, WHITE)
+            board_text.show(c, badge.inflate(-16, 0), address, maximum=30, centered=True)
             mid = (box.left + badge.left) // 2
         c.screen.blit(lens, (mid - 140 if address else mid - 130, box.y + 12))
         center(c, title, (mid + 28, box.y + 32), 24, SUN, True)
