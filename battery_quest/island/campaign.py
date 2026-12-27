@@ -103,6 +103,7 @@ from battery_quest.island.pair_hint import pair_at
 from battery_quest.island.open_hint import open_at
 from battery_quest.island.button_hint import button_at
 from battery_quest.island.power_hint import power_at, power_clue
+from battery_quest.island.nano_closeup import nano_map
 from battery_quest.island.nano_hint import nano_at
 from battery_quest.island.rail_hint import rail_at
 from battery_quest.island.probe_hint import ProbeGuide
@@ -1552,7 +1553,7 @@ class Campaign(BoardEditor):
             self.show_hint(board.address(target), lines, target=target)
             self.hint_visit.illustration = practice
             self.hint_visit.part_map = (gate_map(self, target, practice) or lamp_map(self, target, practice)
-                                        or memory_map(self, target, practice))
+                                        or memory_map(self, target, practice) or nano_map(self, target, practice))
 
     def enable_diagnosis(self):
         """Cache the wiring fault, independent of the switch position on display."""
