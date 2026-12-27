@@ -10,12 +10,12 @@ from battery_quest.island.bit_trace import draw_bit
 from battery_quest.island.clock_art import control
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_pinout import PRINT
-from battery_quest.island.island_pulse import clock_wave
-from battery_quest.island.island_sheet import flip_pin, has_board_view, practice_setup
+from battery_quest.island.island_pinout import PRINT, RUBY
+from battery_quest.island.island_pulse import CLOCK_RISE, LOW_TRACE, clock_wave
+from battery_quest.island.island_sheet import draw_memory_result, flip_pin, has_board_view, practice_setup
 
 
-BOTTOM = 654
+BOTTOM = 693
 WIDTH = 59
 
 
@@ -25,23 +25,46 @@ def controls(top):
 
 
 def data_button(top):
-    y = top + min(80, (BOTTOM - top) // 2)
+    y = top + min(80, (BOTTOM - top - 36) // 2)
     return pg.Rect(110, y - 27, 92, 54)
 
 
-def draw(game, top):
+def preview(c, step, d, q, top):
+    """A lesson has no live wiring. Predict a single practice Tick instead."""
+    c.box((742, top, 440, 744 - top), DEEP, EDGE)
+    c.box((744, top + 2, 436, 43), FOAM)
+    center(c, "Next practice Tick", (962, top + 23), 21, INK, True)
+    y = (top + 707) // 2
+    for x, label, bit in ((847, "Now", step.saved), (1077, "After Tick", step.data)):
+        center(c, label, (x, y - 44), 25, WHITE)
+        c.box((x - 78, y - 16, 156, 64), SEA, TRACE[bit])
+        center(c, f"{q}={bit}", (x, y + 16), 28, TRACE[bit], True)
+    clock_wave(c.screen, (935, y - 5, 54, 35), None)
+    center(c, f"Pin 1     {d} has {step.data} ready.", (962, 678), 24, WHITE)
+    center(c, f"Pin 2     {q} copies it on Tick.", (962, 718), 24, MINT)
+
+
+def draw(game, top, comparison_top):
     c, module = game.c, game.sheet_module
     d, q = module.pins
+    center(c, "Practice", (180, top - 45), 18, RUBY, True)
+    center(c, d, (134, top - 17), 24, PRINT)
+    center(c, q, (225, top - 17), 24, PRINT)
+    c.box((160, top - 19, 28, 4), PRINT)
+    pg.draw.polygon(c.screen, PRINT, ((187, top - 25), (199, top - 17), (187, top - 9)))
     copy, tick, toggle = controls(top)
     change = partial(flip_pin, game, module, 1)
     if has_board_view(game, module):
+        draw_memory_result(game, module, comparison_top)
         setup = practice_setup(game, module)
         if setup is None:
             center(c, f"Sample {d}", copy.center, 23, PRINT)
         elif setup[0] == game.pin_setting and game.pin_stored == game.bits[q]:
-            center(c, "Same as board", copy.center, 20, PRINT)
+            center(c, "Same bits", copy.center, 23, PRINT)
         else:
             control(c, copy, "Copy", game.copy_memory, "B", MINT, 26)
+    else:
+        preview(c, game.pin_steps[-1], d, q, comparison_top)
     control(c, tick, "Tick", partial(flip_pin, game, module, 0), "T", GOLD, 26)
     control(c, toggle, f"Flip {d}", change, "1", TILE, 24)
 
@@ -52,7 +75,7 @@ def draw(game, top):
     c.box((98, top, 614, BOTTOM - top), DEEP, EDGE)
     chip(c, top, d, q, step, change, age, tick_age)
     hover = moves(c, top, d, q, steps, age)
-    c.box((98, BOTTOM, 614, 42), SEA)
+    c.box((98, BOTTOM, 614, 51), SEA)
     if hover is not None:
         past = steps[hover]
         action = f"Flip {d}" if past.action == "Change" else past.action
@@ -64,7 +87,7 @@ def draw(game, top):
                 else f"Tick copied {step.data}. {q} went from {steps[-2].saved} to {step.saved}.")
     else:
         text = f"{q} holds {step.saved}. Tick will copy {step.data}."
-    center(c, text, (405, BOTTOM + 21), 25, SUN if hover is not None else MINT)
+    center(c, text, (405, BOTTOM + 25), 27, SUN if hover is not None else MINT)
 
 
 def chip(c, top, d, q, step, change, age, tick_age):
@@ -74,23 +97,26 @@ def chip(c, top, d, q, step, change, age, tick_age):
     room = y - top
     spread = min(55, room - 16)
     for x, name, value in ((face.centerx, d + " in", step.data), (342, q + " saved", step.saved)):
-        center(c, name, (x, y - spread), 24, WHITE)
-        center(c, f"{value * 5} V", (x, y + spread), 24, TRACE[value])
+        center(c, name, (x, y - spread), 26, WHITE)
+        center(c, f"{value * 5} V", (x, y + spread), 25, TRACE[value])
     left, right = (face.right, y), (296, y)
+    phase = capture_phase(tick_age)
     storage_cell(c.screen, (253, y), left, right, (step.data, step.saved),
-                 capture_phase(tick_age), large=True)
+                 phase, large=True, inspector=True)
     if step.action == "Change" and age is not None and 0 <= age < .28:
-        moving_bit(c.screen, (left, (224, y)), step.data, age / .28, size=6)
+        moving_bit(c.screen, (left, (220, y)), step.data, age / .28, size=6)
     c.game_button(face, "", change, GOLD if step.data else TILE)
     pressed = not c.reduced_motion and c.press_point and face.collidepoint(c.press_point)
     depth = board_buttons.face_depth(c.press_age if pressed else None)
     center(c, step.data, (face.centerx, y - 2 + depth), 29, INK if step.data else WHITE, True)
     c.box((296, y - 26, 92, 52), SEA, TRACE[step.saved])
     center(c, step.saved, (342, y), 29, TRACE[step.saved], True)
-    if BOTTOM - top >= 180:
-        middle = (y + spread + 16 + BOTTOM) // 2
-        clock_wave(c.screen, (119, middle - 10, 90, 20), tick_age)
-        center(c, "Save on rise", (311, middle), 24, MINT)
+    middle = (y + spread + 13 + BOTTOM) // 2
+    clock_wave(c.screen, (119, middle - 10, 90, 20), tick_age)
+    # The clock reaches the triangle underneath the cell, separate from D.
+    pg.draw.lines(c.screen, CLOCK_RISE if phase is not None else LOW_TRACE, False,
+                  ((209, middle + 10), (235, middle + 10), (235, y + 25)), 3)
+    center(c, "Save on rise", (320, middle), 23, MINT)
 
 
 def moves(c, top, d, q, steps, age):
