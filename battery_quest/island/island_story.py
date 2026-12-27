@@ -22,7 +22,7 @@ SCENES = (
     (
         f"Ahoy, crew! I’m {GUIDE}. Three shoes on the dock and a great fat zero for lighthouse beams.",
         "Wind knocked us dark clear to the reef, light by light. I’ve got a ferry out there that needs a way back to my pier.",
-        "Come tie up here with me. We’ll pick our parts, run our first line, and untangle any crossed wires together.",
+        "I set out a lamp and resistor. Click one contact, then another to lay your first wire.",
     ),
     (
         "There go my sneakers, bright as paint again! Now we owe the crew down the pier a green lamp.",

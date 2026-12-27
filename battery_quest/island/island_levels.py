@@ -253,7 +253,7 @@ LED_PATHS = series_plans(r, ("A", "K"))
 LESSONS = (
     passive(
         "Your first circuit",
-        "Pick parts, practice editing, then wire and test the dock light.",
+        "Close the loop. Light the lantern.",
         "Out from red, round the resistor and lamp, home to blue. That’s the loop I’m taking you round.",
         "I’ve marked our next two holes in gold. Click one, click the other, and we’ve run the line.",
         "Wire + to R1, R2 to A, then K to −.",

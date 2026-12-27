@@ -1948,7 +1948,7 @@ class BoardEditor:
                 palette(c, 384, 627, self.wires.get(self.selected, self.ink), self.pick_color)
         board_pages.draw(self, tool)
         lamp = None
-        idle = self.message or "Click two pins or holes to wire. Right-click a wire to remove it."
+        idle = self.message or ""
         status = idle
         probe_status = None
         if self.start:
@@ -2116,7 +2116,8 @@ class BoardEditor:
                 )
                 if self.tips is None:
                     status += " Drag to move it."
-        c.box((18, 675, 905, 40), SEA, EDGE)
+        if status or self.dock or self.start or self.tips is not None:
+            c.box((18, 675, 905, 40), SEA, EDGE)
         width = self.gate_focus.draw(self)
         if wire := self.wire_marker or self.selected:
             width = 684

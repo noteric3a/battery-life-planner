@@ -1425,33 +1425,25 @@ class Run:
         g = self.g
         self.wait(.6)
         if i == 0:
-            for j, slot in enumerate((1, 9)):
-                self.click(board.card(g, j).center, .48)
-                if g.can_rotate_resistor:
-                    self.hover(board.block(slot).center, .55)
-                    for vertical in (True, False):
-                        self.key(pg.K_r)
-                        self.wait(.75)
-                        assert g.vertical_placement == vertical and g.slots[j] is None
-                self.click(board.block(slot).center, .9)
-                if j == 0:
-                    self.click(board.card(g, 1).center, .9)
-                    assert g.moving == 1 and g.slots[1] is None
-                    self.resume_board("Lantern off", "choose the lantern")
-                    assert g.moving is None
-            self.click((52, 641), .55)
-            self.click((132, 641), .7)
-            self.hover(board.point(g.pins["R1"]), 1.45)
-            # Show how to repair a reversed lead without clearing either part.
+            assert not g.installing and not g.wires and not g.past
+            self.video.mark("First wire • Pick a contact, then connect the loose end")
+            self.click(board.point(g.pins["+"]), .5)
+            assert g.start == g.pins["+"] and not g.wires
+            self.hover(board.point(g.pins["-"]), 2.6)
+            assert g.dock.next_step().conflict == "-" and not g.wires and not g.circuit.short
+            self.click(board.point(g.pins["R1"]), 1.5, 1.15)
+            assert len(g.wires) == len(g.past) == 1
+            self.video.mark("First wire • Find and remove a crossed connection")
+            # Add a crossed connection to practice finding and removing it.
             self.click(board.point(g.pins["+"]), .5)
             self.click(board.point(g.pins["K"]), 1.45, 1.75)
             self.check()
-            assert g.wire_marker and len(g.wires) == 1
+            assert g.wire_marker and len(g.wires) == 2
             self.wait(2.1)
             self.click(WIRE_ENDS[0].center, 1.45)
-            assert g.indication[0] == board.point(g.pins["+"]) and len(g.wires) == 1
+            assert g.indication[0] == board.point(g.pins["+"]) and len(g.wires) == 2
             self.click((820, 694), 1.3)
-            assert not g.wires and not g.installing
+            assert len(g.wires) == 1 and not g.installing
         elif i == 1 and self.app.workspace:
             # Browse the two pictures, then place both parts without a pointer.
             self.frame_board(True)
@@ -1622,6 +1614,8 @@ class Run:
                 # Let one branch respond to A even during a storm.
                 plan = plan.replace("E P1 T1", "A P1, E T1")
             for wire in build(g.pins, plan):
+                if i == 0 and wire in g.wires:
+                    continue
                 if i == 0 and self.app.workspace and g.pins["R2"] in wire:
                     # The guide can aim at a pin without making a connection.
                     self.frame_board(True)
@@ -1780,17 +1774,6 @@ class Run:
                         assert pier_links(g.circuit, g.start, h).conflict
                         lead = 2
                     if i == 0 and g.start:
-                        # Pause on the first warning, then demonstrate a safe connection.
-                        if g.start == g.pins["+"]:
-                            self.hover(board.point(g.pins["-"]), 2.6)
-                            assert g.dock.next_step().conflict == "-" and not g.wires and not g.circuit.short
-                            # Find R1 in the diagram, then finish the connection on the real board.
-                            self.click((1019, 302), 1.3, 1)
-                            assert g.view.framed == 0 and g.start == g.pins["+"]
-                            self.click(g.view.screen(board.point(h)), 1.2, 1.4)
-                            self.click((823, 694), .75)
-                            assert g.view.crop == board.BOARD
-                            continue
                         lead = 1.4
                     self.click(board.point(h), pause, lead)
                 assert wire in g.wires, (i, wire, g.message)

@@ -98,6 +98,22 @@ class DockGuide:
         self.g.place_all()
         self.practiced = self.traced = True
 
+    def prepare_wiring(self):
+        """Start a fresh visit with two parts and an unfinished circuit."""
+        self.skip_setup()
+        self.g.past.clear()  # The guide placed these parts before the player's first edit.
+        self.g.return_to_board()
+
+    def progress(self, step):
+        """Count connections once the parts are ready. Older saved setup steps still work."""
+        if self.practiced and self.traced and step.number >= 5:
+            if options := shown_loop(self.g, step):
+                plan, missing = options
+                wired = len(plan) - len(missing)
+                return f"Links   {wired}/{len(plan)}", wired, len(plan)
+            return "Fix the loop", 0, 3
+        return f"Step   {step.number}/6", step.number, 6
+
     def practice_edit(self):
         """Keep the coaching tied to the actual next Undo or Redo, even after a move."""
         g = self.g
@@ -474,7 +490,7 @@ class DockGuide:
                if g.start else f"Click {origin} and then {dest}. Choose a color or leave Auto on.")
         return Step(
             5,
-            "Next wire",
+            "Finish this wire" if g.start else "First wire" if not g.wires else "Next wire",
             action,
             why,
             tip,
@@ -499,9 +515,10 @@ def draw_objective(g, step):
     if not g.ready:
         c.targets.append((goal, partial(check_item, g, 0)))
     c.box((310, 86, 1, 53), EDGE)
-    c.text(f"STEP {step.number}/6", 326, 81, 14, MINT, True)
-    for i in range(6):
-        c.box((439 + 17 * i, 89, 14, 5), MINT if i < step.number else EDGE)
+    label, done, total = g.dock.progress(step)
+    c.text(label.upper(), 326, 81, 14, MINT, True)
+    for i in range(total):
+        c.box((490 + 17 * i, 89, 14, 5), MINT if i < done else EDGE)
     action = step.action
     if g.indication and g.moving is not None:
         action = "That spot is taken. Try other holes or right-click the board to cancel."

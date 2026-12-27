@@ -970,6 +970,31 @@ class BoardWindowChecks(BoardWindowFixture):
                 self.key(pg.K_z, mod=pg.KMOD_CTRL)
                 self.assertEqual((g.snapshot(), len(g.past)), before)
 
+    def test_logic_fault_keeps_the_large_board_and_explains_the_marked_pin(self):
+        self.g.open_logic_board()
+        self.frame()
+        self.key(pg.K_F2)
+        s = self.g.sandbox
+        self.use(card("and").center)
+        self.use(board.block(3).center)
+        self.key(pg.K_F2)
+        wide = self.ui.board_frame()
+        target = s.view.screen(board.point(s.pins["O1+"]))
+        self.assertFalse(self.ui.panels)
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertTrue(s.alert and s.indication)
+        self.assertEqual(s.marked_hole, s.pins["O1+"])
+        self.assertEqual((self.ui.panels, self.ui.board_frame()), (False, wide))
+        self.assertEqual(self.ui.locate(self.ui.project(target)), target)
+        self.assertEqual(self.ui.sandbox_prompt(s), s.indication[2])
+        self.key(pg.K_F1)
+        self.assertEqual(s.mode, "controls")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.ui.board_frame(), wide)
+        self.key(pg.K_F2)
+        self.assertTrue(self.ui.panels)
+
     def test_undo_and_redo_fit_when_history_restores_a_different_board(self):
         self.begin(1, wired=True)
         for editor in (self.g, None):

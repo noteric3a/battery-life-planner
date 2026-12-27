@@ -523,6 +523,12 @@ class Campaign(BoardEditor):
             if i == 14 and (self.drafts.boards.get(i) or self.drafts.completed[i]).get("selector") is True:
                 self.open_selector()
             return
+        if i == 0:
+            if i in self.best:
+                self.dock.prepare_wiring()
+            else:
+                self.tell(self.dock.prepare_wiring)
+            return
         if i == 14:
             selector_board.install(self)
             self.open_selector()

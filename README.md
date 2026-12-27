@@ -118,7 +118,7 @@ With **Guide** open, the large row above the board shows your current task. Sele
 
 **Try a bridge.** In the first lesson, click a hole or use the arrow keys. The five holes on that clip turn green. Press **Space** to bridge the center gap and join all ten. Move one column sideways. Which five holes are connected now? **Enter** advances the lesson and **Backspace** returns to the previous page. **Esc** takes you straight to the board. **F10** lets you change motion settings without losing your place.
 
-Build a dock light with the shark in six short steps. Use the gold button below the board to pick up the 330 Ω resistor and then the lantern. Drag each part to free holes or click its button and then the board. The gold outline suggests one spot. You can choose another. Try **Undo** and **Redo**, hover over a pin to trace its strip, then follow the gold rings to wire the light.
+The shark sets out a 330 Ω resistor and a lantern for your first circuit. Click one marked contact to start a wire, then click the second to connect it. An exposed hole on the same strip works too. Choose **Check circuit** before you finish to find the next open link.
 
 **Find a contact.** In the tutorial, **Find** or **J** aims at the next gold contact, even on another board. Click it or press **Enter** to choose that end. Use **J** again to preview the other end, then **Enter** to connect. Right-click or press **Esc** to release a loose wire. The guide confirms the cancellation and keeps your connected jumpers in place. When the lantern lights, press **Esc** to leave aiming, then **Enter** to check the circuit.
 
@@ -128,7 +128,7 @@ The three pairs below the big board show the whole loop. Open **Guide** while wi
 
 A red preview shows that the two contacts need to stay separate. Move the loose end to a gold ring. If you have already made the connection, the picture shows the two ends to check. Choose **Check circuit** and **Remove wire** to keep the rest of your build.
 
-The LED lights up as soon as the circuit works. Choose **Check circuit** to watch the current flow and finish the tutorial. You can use **Skip setup** to place the remaining parts, skip individual practice steps, or open **Controls** for an illustrated guide. Practice is free. Select the tutorial marker again to replay it.
+The LED lights up as soon as the circuit works. Choose **Check circuit** to follow the current and unlock the next stop. Press **F1** for illustrated controls and a separate wiring practice. Select the tutorial marker again to replay it.
 
 In **Light the pier**, the lamp and the 330 Ω resistor need to share one path. If you connect both lamp legs straight to the rails, the picture shows the shortcut. **Check circuit** can find a wire to lift. If the resistor also has its own path between the rails, check again after lifting the first wire.
 
@@ -737,6 +737,8 @@ Choose **Sandbox** from Home or the Campaign map. Use **< Home** or **< Map** to
 #### Logic board
 
 Press **L** or choose **Logic board** on Home or any world map. You can also choose **Logic** on the battery Sandbox toolbar or press **L**. All three open the same build, which autosaves in `results/sandbox.json`. The back button returns you to the screen you came from. Open **Try a circuit** for examples or **Readings** for meter details. **Tools** includes **Recent**, **Examples** and **New build**. Choose **Parts** to pick a component directly, or **Guide** to keep the library open beside the board. **F2** switches between the two board sizes.
+
+Wide stays open when **Run circuit** finds a problem. Use the marked contact and the repair controls in place, or press **F2** for the illustrated sidebar. Press **F1** to look up a control.
 
 On return to the battery Sandbox, **Logic saved** confirms a changed Logic build. **Logic unsaved** stays on the toolbar while the draft needs saving. Open it and choose **Retry**. **Ctrl+S** in the battery Sandbox saves the battery circuit.
 
