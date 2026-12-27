@@ -739,7 +739,9 @@ Choose **Campaign → Meter Bay**. The first lab is open from the start. Triple 
 
 ![Pointing at F lights up the connected strip on the right side of The fork](assets/meter-pads.png)
 
-**Practice with Triple T.** Open **Field guide** with **F1**. Click an instrument to try it on a separate board. You can also select it with **← →** or **Tab** and press **Enter**. Use **Pause** to study a step or **Back** to replay it. On the last page, try the mint buttons at the top. **End demo** takes you back to the guide. Choose **Bench** to return to the same tips, readings and stars.
+**Practice with Triple T.** Open **Field guide** with **F1**. Hover over an instrument or use **← →** or **Tab** to see a worked example and three steps. Compare the position of the probes for **V** and **mA**. The strip below shows where your own probes are, even if you were moving one.
+
+Click an instrument or press **Enter** to try it on a separate board. Use **Pause** to study a step or **Back** to replay it. On the last page, try the mint buttons at the top. **End demo** takes you back to the guide. Choose **Back to bench** or press **F1** to return to the same tips, readings and stars.
 
 | Demo | What to try |
 | --- | --- |
@@ -804,9 +806,9 @@ Click a hole for red, then another for black. You can also touch a bare metal le
 
 Timed explanations pause if you switch windows. Choose **Resume** to restart the timer, or use **Back** and **Next** at your own pace. On the big board, **Pause** sits at the top right so the guide can leave every socket visible.
 
-Triple T walks you through connecting the scope and recording your first waveform. Replay the **Scope tutorial** from the **Field guide**. Hover over the wave to see time and voltage. Each bracket below the trace marks one complete cycle. A dashed arrow means part of a cycle continues beyond the grid. For a crowded trace, use **<** to decrease **ms/div** and zoom in. Use **>** to show more time. The line below the controls gives the total time and cycle count.
+Triple T walks you through connecting the scope and recording your first waveform. Replay **Scope** from the **Field guide**. Hover over the wave to see time and voltage. Each bracket below the trace marks one complete cycle. A dashed arrow means part of a cycle continues beyond the grid. For a crowded trace, use **<** to decrease **ms/div** and zoom in. Use **>** to show more time. The line below the controls gives the total time and cycle count.
 
-**Measure a wave with Triple T.** From lab 16 onward, open **Field guide [F1]** and choose **Scope tutorial**. On page two, use **Zoom [Z]** to change the time per square. On page three, tap two numbered marks or press **1–4** to span one repeat. Try another pair in either order. **R** clears the marks. On the last page, pick the high and low rings to compare voltages. These experiments leave your real probe positions and readings alone.
+**Measure a wave with Triple T.** From lab 16 onward, open **Field guide [F1]** and choose **Scope**. On page two, use **Zoom [Z]** to change the time per square. On page three, tap two numbered marks or press **1–4** to span one repeat. Try another pair in either order. **R** clears the marks. On the last page, pick the high and low rings to compare voltages. These experiments leave your real probe positions and readings alone.
 
 **Freeze** holds the trace. When the rings would overlap, the scope prints the high and low voltages below the wave. Choose **Resume** before adjusting the time scale or moving the probes. When you log a trace, Triple T reads back its voltage swing and period and explains what changed in the circuit.
 

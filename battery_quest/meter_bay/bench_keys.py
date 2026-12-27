@@ -4,14 +4,15 @@ from functools import cache
 
 import pygame as pg
 
-from battery_quest.common import board_text
+from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, WHITE
+from battery_quest.island.guide_buttons import keycap
 from battery_quest.meter_bay.bench_board import pad
 
 
 GUIDE = {
-    pg.K_LEFT: pg.Rect(200, 666, 45, 38), pg.K_RIGHT: pg.Rect(248, 666, 45, 38),
-    pg.K_RETURN: pg.Rect(485, 666, 88, 38), pg.K_ESCAPE: pg.Rect(852, 666, 65, 38),
+    pg.K_LEFT: pg.Rect(76, 675, 76, 61), pg.K_RIGHT: pg.Rect(164, 675, 76, 61),
+    pg.K_RETURN: pg.Rect(455, 675, 139, 61), pg.K_ESCAPE: pg.Rect(868, 675, 98, 61),
 }
 REVIEW = {pg.K_LEFT: pg.Rect(24, 623, 41, 36), pg.K_RIGHT: pg.Rect(68, 623, 41, 36)}
 AIM = {pg.K_TAB: pg.Rect(199, 680, 63, 31), pg.K_ESCAPE: pg.Rect(363, 680, 62, 31)}
@@ -54,10 +55,15 @@ def label(c, area, text):
 
 def guide(bay):
     c = bay.c
-    bay.guide_keys.draw(c, GUIDE, bay.tap_key)
-    label(c, (302, 666, 170, 38), "Choose a demo")
-    label(c, (582, 666, 262, 38), "Try it on a practice board")
-    label(c, (926, 666, 151, 38), "Back to bench")
+    keys = bay.guide_keys
+    keys.draw(c, GUIDE, bay.tap_key, captions={pg.K_RETURN: "", pg.K_ESCAPE: ""})
+    for key, name in ((pg.K_RETURN, "Enter"), (pg.K_ESCAPE, "Esc")):
+        age = c.animation_time - keys.since if key == keys.key and not c.reduced_motion else None
+        cap = keycap(name)
+        x, y = GUIDE[key].center
+        c.screen.blit(cap, cap.get_rect(center=(x, y - 2 + board_buttons.face_depth(age))))
+    for x, text in ((259, "Preview"), (613, "Try the demo"), (985, "Back to bench")):
+        c.text(text, x, 689, 26, WHITE)
 
 
 def review(bay):

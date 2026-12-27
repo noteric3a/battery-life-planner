@@ -10,6 +10,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
 from battery_quest.common.menu_keys import MenuKeys
 from battery_quest.common.wiring import strip
+from battery_quest.island.guide_buttons import keycap
 from battery_quest.island.island_art import FOAM, SUN, center, point_out, wrap
 from battery_quest.island.island_board import BOARD, address, point
 from battery_quest.island.island_choices import MODIFIERS
@@ -48,7 +49,7 @@ GENERATOR = LINK
 MOVE_TIP = {"red": pg.Rect(524, 620, 192, 40), "black": pg.Rect(731, 620, 192, 40)}
 LOG_READING = pg.Rect(938, 710, 324, 57)
 FIELD_GUIDE = pg.Rect(773, 18, 150, 40)
-BACK_TO_BENCH = pg.Rect(907, 98, 171, 41)
+BACK_TO_BENCH = pg.Rect(899, 67, 306, 77)
 BENCH_HINT = pg.Rect(951, 639, 298, 41)
 PEAK_BUTTONS = (pg.Rect(199, 681, 74, 29), pg.Rect(278, 681, 74, 29))
 MARK_TIME = pg.Rect(357, 681, 126, 29)
@@ -446,17 +447,18 @@ class MeterBay:
         else:
             self.screen = "bench"
             self.motion.returning = True
+            self.bench_cover = "guide"
         self.game.pointer = (-1, -1)
         self.game.drawn_mode = None
         self.c.targets.clear()
 
     def guide_tabs(self):
         """Use identical labels, order and targets for the mouse and keyboard."""
-        modes = [(mode, f"{name} ({mode})") for mode, name in MODES.items()]
+        modes = [("V", "Voltage"), ("Ω", "Resistance"), ("mA", "Current")]
         if self.number >= 16:
-            modes.append(("Scope", "Scope tutorial"))
-        width = 645 // len(modes)
-        return {mode: (name, pg.Rect(433 + i * width, 224, width - 15, 36))
+            modes.append(("Scope", "Scope"))
+        width = 864 // len(modes)
+        return {mode: (name, pg.Rect(324 + i * width, 164, width - 14, 86))
                 for i, (mode, name) in enumerate(modes)}
 
     def guide_key(self, key, backwards):
@@ -716,12 +718,12 @@ class MeterBay:
             press(MODE_KEYS[mode], s.select, mode)
 
     def blocks_unseen_bench(self, event):
-        """Keep input with the entry or notebook until the bench is visible."""
+        """Keep input with the entry, guide or notebook until the bench is visible."""
         if (not self.bench_cover or self.screen != "bench"
                 or self.game.entry or self.game.travel or self.game.hint_visit):
             return False
         if event.type == pg.KEYDOWN:
-            if self.bench_cover == "question":
+            if self.bench_cover in ("question", "guide"):
                 return True
             if event.key in (pg.K_ESCAPE, pg.K_F1, pg.K_F2, pg.K_F4, pg.K_F10):
                 return False
@@ -754,6 +756,11 @@ class MeterBay:
         scope_pointer = False
         if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
             self.game.pointer = event.pos
+            if event.type == pg.MOUSEMOTION and self.screen == "guide" and self.game.drawn_mode == "bay":
+                for mode, (_, rect) in self.guide_tabs().items():
+                    if rect.collidepoint(event.pos):
+                        self.guide_mode = mode
+                        break
             if self.screen == "bench" and BOARD.collidepoint(event.pos):
                 self.aim.clear()
                 # The player is positioning the probe again. A past settings
@@ -1307,67 +1314,33 @@ class MeterBay:
         return "I have a frozen trace. I choose Log reading to record the swing and frequency.", LOG_READING
 
     def draw_guide(self):
-        """Render the field guide for the lab instruments."""
-        c, s = self.c, self.session
-        rooftop.frame(c, (166, 73, 948, 635), 872, 118)
-        c.text("FIELD GUIDE", 200, 105, 24, SUN, True)
-        c.game_button(BACK_TO_BENCH, "Bench [F1]", self.guide, MINT, INK, picture="back")
-        rooftop.window(c, (200, 151, 207, 112), self.game.now)
+        """The selected demo is independent of the active or reviewed instrument."""
+        c, s = self.c, self.displayed
+        rooftop.frame(c, (42, 25, 1196, 734), 667, 75)
+        c.text("FIELD GUIDE", 76, 57, 30, SUN, True)
+        c.game_button(BACK_TO_BENCH, "", self.guide, MINT)
+        face = c.button_face(BACK_TO_BENCH)
+        center(c, "Back to bench", (face.centerx - 32, face.centery - 2), 27, INK)
+        cap = keycap("F1")
+        c.screen.blit(cap, cap.get_rect(center=(face.right - 48, face.centery - 2)))
+        c.text("Hover or use the arrows to preview. Click a demo to try it.", 77, 104, 26, WHITE)
+        rooftop.window(c, (74, 154, 225, 98), self.game.now)
         if not self.pending_dialogue:
-            triple_t.portrait(c, 303, 255, 96, self.game.now, pointing=True)
-        wrap(c, s.lab.intro, (433, 157, 644, 60), 19)
+            triple_t.portrait(c, 180, 250, 92, self.game.now, pointing=True)
         tabs = self.guide_tabs()
         for mode, (name, rect) in tabs.items():
-            colors = (CYAN, INK) if mode == self.guide_mode else (TILE, WHITE)
-            c.game_button(rect, "", partial(self.teach_meter, mode), colors[0])
-            board_text.show(c, c.button_face(rect).inflate(-10, 0).move(0, -1), name, colors[1], 18, centered=True)
-        x = round(c.menu.slide(c, "field guide", tabs[self.guide_mode][1].centerx))
-        for i in range(3):
-            c.box((x - 3 * i - 2, 264 + 3 * i, 6 * i + 4, 3), GOLD)
-        probes = ("Red first, then black", (
-            "Click a hole, lead or rail. Or type +, − or a pad letter.",
-            "W aims. Arrows move one hole. Tab finds pads. Enter places.",
-            "Right-click cancels or clears.",
-        ))
-        if s.moving:
-            red, black = tip_name(s.rig, s.red), tip_name(s.rig, s.black)
-            probes = (f"Move {s.moving} back at the bench", (
-                f"Red is on {red}. Black is on {black}.",
-                f"Click a contact to place {s.moving}. Esc keeps both tips in place.",
-            ))
-            self.motion.guide_tip(c, s.moving)
-        rows = [
-            ("PROBES", *probes),
-            ("V", "Measure across the part", (
-                "Power on. Put one probe on each end. Keep the circuit intact.",
-                "The meter reads red minus black.",
-            )),
-            ("Ω", "Turn power off. Check all paths.", (
-                "Probe both ends. Other paths can change the reading.",
-                "The meter sends its own small test current.",
-                "OL means open. 1 kΩ = 1,000 Ω.",
-            )),
-            ("mA", "Put the meter in the gap", (
-                "Power off, open the link, then bridge the gap with the meter.",
-                "Power on to read. Use V across the supply.",
-                "1 mA = 0.001 A.",
-            )),
-        ]
-        if self.number >= 16:
-            rows[-2:] = [
-                ("SCOPE", "Read the signal against ground", (
-                    "Red to signal, black to 0 V. Freeze the trace.",
-                    "Up picks High. M marks or clears. Down picks Low.",
-                    "High to Low measures half a cycle.",
-                )),
-                ("ms/div", "Count the squares for time", (
-                    "10 squares × 0.1 ms/div = 1 ms across.",
-                    "Up and down on the grid show voltage.",
-                    "Freeze holds the trace. Resume to adjust it.",
-                )),
-            ]
-        for i, (mode, title, lines) in enumerate(rows):
-            field_guide_art.card(c, pg.Rect(200, 279 + i * 98, 878, 89), mode, title, lines)
+            selected = mode == self.guide_mode
+            c.game_button(rect, "", partial(self.teach_meter, mode), CYAN if selected else TILE)
+            field_guide_art.tab(c, c.button_face(rect), mode, name, selected)
+        current = tabs[self.guide_mode][1].centerx
+        slide = c.menu.motion(c, "field guide", current)
+        x = round(slide.value(c.animation_time))
+        for i in range(4):
+            c.box((x - 4 * i - 2, 263 - 3 * i, 8 * i + 4, 3), GOLD)
+        age = -1 if c.reduced_motion else c.animation_time - slide.start
+        field_guide_art.preview(c, self.guide_mode, age)
+        contacts = tuple(tip_name(s.rig, tip) if tip else "Free" for tip in (s.red, s.black))
+        field_guide_art.bench(self, contacts)
         bench_keys.guide(self)
 
     def draw_question(self):

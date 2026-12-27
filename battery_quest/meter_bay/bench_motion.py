@@ -74,20 +74,20 @@ class MeterMotion:
             self.times["moving"] = self.clock
             self.landing = None
 
-    def guide_tip(self, c, color):
-        """Show the same selected probe while the bench is behind the field guide."""
+    def guide_tip(self, c, color, x, y, selected):
+        """Slide the held tip into its original contact label in the bench strip."""
         body, shine = ("#d53b40", "#ffad92") if color == "red" else ("#172336", "#8199ba")
-        phase = 1 if c.reduced_motion else min(1, (c.animation_time - self.guide_at) / .32)
-        x = 492 - round(14 * (1 - phase) ** 2)
-        c.box((x + 38, 117, 24, 5), "#adc4d4")
-        c.box((x + 45, 117, 17, 2), WHITE)
-        c.box((x + 32, 114, 12, 11), shine)
-        c.box((x, 111, 35, 17), body, WHITE)
-        c.box((x + 3, 114, 28, 3), shine)
+        if selected and not c.reduced_motion:
+            phase = min(1, (c.animation_time - self.guide_at) / .32)
+            x -= round(14 * (1 - phase) ** 2)
+        c.box((x + 38, y - 2, 24, 5), "#adc4d4")
+        c.box((x + 45, y - 2, 17, 2), WHITE)
+        c.box((x + 32, y - 5, 12, 11), shine)
+        c.box((x, y - 8, 35, 17), body, WHITE)
+        c.box((x + 3, y - 5, 28, 3), shine)
         for offset in (6, 11, 16):
-            c.box((x + offset, 118, 2, 8), DEEP)
-        c.box((x + 30, 107, 6, 25), body, WHITE)
-        c.text(f"{color.title()} selected", 568, 108, 17, MINT)
+            c.box((x + offset, y - 1, 2, 8), DEEP)
+        c.box((x + 30, y - 12, 6, 25), body, WHITE)
 
     def aim(self, c, s, hover, shared, keyboard):
         """Frame an exposed socket. Keep the original measurement until placement."""

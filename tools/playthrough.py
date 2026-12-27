@@ -3166,12 +3166,17 @@ class Run:
             self.key(pg.K_TAB)
             self.wait(.75)
             assert s.moving == "red"
+            self.video.mark("First volts • Compare the meter connections")
             self.key(pg.K_F1)
-            self.wait(1.85)
+            self.wait(3.25)
             assert self.g.bay.screen == "guide" and s.moving == "red"
-            for key, mode in ((pg.K_RIGHT, "Ω"), (pg.K_LEFT, "V")):
-                self.window_click(bench_keys.GUIDE[key].center, .78)
-                assert self.g.bay.guide_mode == mode
+            bay = self.g.bay
+            self.window_click(bench_keys.GUIDE[pg.K_RIGHT].center, 3.25)
+            assert bay.guide_mode == "Ω"
+            for mode in ("mA", "V"):
+                self.point_at(bay.guide_tabs()[mode][1].center, 3.5)
+                assert bay.guide_mode == mode and not self.g.hint_visit
+                assert s.mode == "V" and s.moving == "red" and s.matches("+-")
             self.window_click(bench_keys.GUIDE[pg.K_RETURN].center, .24)
             self.wait(1.87)
             assert self.g.hint_visit.illustration.mode == "V"
