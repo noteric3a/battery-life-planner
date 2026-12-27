@@ -744,6 +744,10 @@ When leaving an edited battery board, choose **Save & leave** to keep the new de
 
 **Preview a part.** Point to a card or browse **Parts** with the arrow keys. Look for the square **+ A** and **− K** signs on the LED examples. Compare the red and green diagrams to see where the resistor can go. For a gate, read each group from left to right. The digits before the arrow are the inputs and the colored square gives the output. The examples assume the gate has power. They leave your build and probes alone.
 
+**Follow your own signal.** In Guide view, wire a gate and move the pointer off the cards. The **LIVE** diagram shows which button, rail or other gate feeds each input. Follow the two lines to the result. If your board has several gates, put the red probe on the output you want and black on ground. Try changing just one input. Does the output change too?
+
+On a NOT gate, **EN = 0** lets the gate flip the input. **EN = 1** switches the output driver **OFF**. The gap in the diagram means the gate has stopped setting the voltage. The meter shows **FLOAT** if nothing else sets it. A resistor connected to a supply rail can still hold that point at a fixed voltage.
+
 **Explore a part.** Open **Datasheets** in the Parts library, right-click a library card, or point at a placed part and press **D** to see its exact pin labels. Each page has a separate working example. Toggle the switch to break the current path, compare LED colors and resistor values, or choose a truth table row to try a gate. Gold marks current or a high signal. Low signals stay still at 0 V. Press **Esc** to return to your build with your wires and probes in place.
 
 **Experiment with a copy.** When the gate has a known supply and input values, the example copies those inputs from your board. Otherwise it starts with sample values. Press **1** or **2** to flip an input, **E** to toggle a NOT gate’s enable, or **C** to restore the copied inputs when available. **Left** and **Right** try different truth table rows. **Up** and **Down** select a part. Try **AND** with one input high, then turn the other one on and watch the signal reach the LED.
