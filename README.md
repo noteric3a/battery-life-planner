@@ -315,7 +315,7 @@ If there’s more than one output, look below **Try**. Each button shows a check
 
 **Check a lamp.** If **Check circuit** finds a reversed lamp or a path without a resistor, choose **Explain [H]**. Tap either drawing on page two or press **1** or **2**. Match the + and − signs to your lamp’s own pin names. Can you spot a shortcut around the resistor? The guide leaves the unsafe example switched off. **Next** takes you back to the marked contact without moving a wire or spending a star.
 
-**Is it really zero?** A **?** at a gate input means the game can’t read a bit there. If **Check circuit** marks an open input on a powered gate, choose **Explain [H]** and then **Next**. Tap **Open**, **Low** or **High** or press **1**, **2** or **3**. Watch what changes when you move the practice lead from a gap to 0 V or 5 V. The other input keeps its reading. Your real wires stay put.
+**Is it really zero?** If **Check circuit** marks an open input on a powered gate, choose **Explain [H]** and then **Next**. Try **Open**, **Low** and **High** with keys **1**, **2** and **3**. Look at **Output**. A **0** means the gate sends a low signal. A **?** has a clue underneath. If it says **Check O2**, follow O2 back to its source. A wire can be in place while the gate feeding it still needs a signal. Your real wires stay put.
 
 **Why is NOT quiet?** When **Check circuit** marks the enable connection on a powered NOT gate, choose **Explain [H]**. On the practice chip, press **1** for EN Low and **2** for EN High. Use **3** to flip the input. The green dot means the gate is enabled. Compare a real 0 V at the output with a disconnected output. Which one can send a bit to the next chip?
 

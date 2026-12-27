@@ -5,6 +5,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, MINT, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.gate_display import TRACE, gate_values, moving_bit
+from battery_quest.island.gate_hint_output import draw_output
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center
 from battery_quest.island.island_editor import OPERATIONS_HELP
@@ -16,7 +17,6 @@ OPTIONS = tuple(pg.Rect(147, 190 + 106 * i, 234, 67) for i in range(3))
 SOURCES = tuple(pg.Rect(429, rect.centery - 23, 103, 46) for rect in OPTIONS)
 VALUES = (None, 0, 1)
 CHOICES = ("Open", "Low  ·  0 V", "High  ·  5 V")
-READINGS = {None: "No signal", 0: "Low  ·  0 V", 1: "High  ·  5 V"}
 SILK_TEXT = "#c1e2e4"
 
 
@@ -157,10 +157,12 @@ class OpenPractice:
         _reading_lead(c, *path, out)
         if out is not None and elapsed is not None and .39 <= elapsed < .74:
             moving_bit(c.screen, path, out, (elapsed - .39) / .35, size=6)
-        c.box((963, 264, 151, 112), DEEP, TRACE[out])
-        center(c, f"Output  {self.gate.pins[-1]}", (1038, 286), 23, WHITE)
-        center(c, _bit_mark(out), (1038, 318), 26, TRACE[out], True)
-        center(c, READINGS[out], (1038, 354), 22, WHITE)
+        # Only the loose practice lead is known to be open. The second input
+        # might be wired to a gate which has no output of its own yet.
+        cause = f"{self.pin} open"
+        if dual and other is None:
+            cause = "Check both" if self.bit is None else f"Check {other_name}"
+        draw_output(c, self.gate.pins[-1], out, cause, elapsed, arrival=.74)
         center(c, note_other, (838, 428), 23, SILK_TEXT)
         note = {
             None: "The gap leaves the input without a bit.",

@@ -5,6 +5,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, MINT, RED, TILE, WHITE
 from battery_quest.common.wiring import strip
 from battery_quest.island.gate_display import TRACE, moving_bit
+from battery_quest.island.gate_hint_output import draw_output
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import CHIP_COLORS, ENABLED, symbol
@@ -189,12 +190,8 @@ class EnablePractice:
             _lead(c, path, TRACE[out])
             if elapsed is not None and .4 <= elapsed < .78:
                 moving_bit(c.screen, path, out, (elapsed - .4) / .38, size=6)
-        c.box((965, 253, 149, 111), DEEP, TRACE[out])
-        center(c, f"Output  {self.gate.pins[-1]}", (1039, 273), 24, WHITE)
-        center(c, "?" if out is None else out, (1039, 306), 26, TRACE[out], True)
-        status = "Unknown" if self.en is None else "No signal"
-        center(c, status if out is None else f"{5 * out} V  ·  {'High' if out else 'Low'}",
-               (1039, 345), 23, WHITE)
+        cause = "EN open" if self.en is None else "EN high"
+        draw_output(c, self.gate.pins[-1], out, cause, elapsed, arrival=.78, y=DATA_Y)
         note = {None: "EN is open. Give it a 0 or 1 to see what OUT does.",
                 0: "EN is low. The powered gate sends the opposite of IN.",
                 1: "EN is high. The powered gate stops driving OUT."}[self.en]
