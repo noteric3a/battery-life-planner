@@ -367,6 +367,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Replay ticks [W].** Click a column or press **Left** or **Right** to review any of your last five ticks. Read down from the inputs to the green up arrow. That’s when the chip reads its inputs and updates Q. Compare the old light, saved light, goal and guess. A check or cross in the history shows whether the saved light matched the goal. **Esc** takes you back without another tick. You can revisit the lab while the same datasheet is open. Closing the sheet ends that practice session.
 
+**What if? [C]** Pick a Tick in Replay. Can two different JK settings light the same lamp? Change a switch with **1** or **2**, or click a card under the diagram. Press **Tick copy [T]** to test it. Each try starts from the same old Q. The cards show what you’ve tested so far. **Esc** returns to the recording with your real history, guess and pattern untouched.
+
 The clock lab uses ideal rising-edge flip-flops and built-in status lights. The lab draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.
 
 **Program a chip with Pip.** Select **FPGA practice [F]** from the story map or Clock lab. In **Signal deck**, flip **A** or **B** and watch the highlighted row. **Now** follows that row. **Tick [T]** copies Now to **Saved** on the clock’s rising edge. Can you get the two lights to disagree?

@@ -6,6 +6,7 @@ from typing import NamedTuple
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, WHITE
+from battery_quest.island import clock_copy
 from battery_quest.island.clock_art import control, dialogue, rule
 from battery_quest.island.clock_prediction import Edge
 from battery_quest.island.gate_display import HIGH, LOW, moving_bit
@@ -32,8 +33,15 @@ class Sample(NamedTuple):
 
 def lesson(sample):
     edge = sample.edge
-    if edge.guess is not None and edge.guess != edge.after:
-        return "alert", f"Your guess was {edge.guess}. The clock saved {edge.after}."
+    if edge.guess is not None:
+        right = edge.guess == edge.after
+        if sample.target is not None:
+            outcome = "Goal hit!" if sample.hit else "Goal missed."
+            if right:
+                return "warm", f"You predicted Q correctly. {outcome}"
+            return "alert", f"Your guess was {edge.guess}. Q became {edge.after}. {outcome}"
+        if not right:
+            return "alert", f"Your guess was {edge.guess}. The clock saved {edge.after}."
     if sample.target is None:
         return "think", "The pattern is complete. Compare two ticks."
     if sample.hit:
@@ -49,6 +57,9 @@ class Replay:
     def __init__(self, chip, now):
         self.kind = chip.kind
         self.samples = tuple(chip.samples)
+        self.trial = None
+        self.switching = False
+        self.painted = None
         self.select(now, len(self.samples) - 1)
 
     def select(self, now, index):
@@ -59,8 +70,26 @@ class Replay:
     def reveal(self):
         self.revealed = True
 
+    def toggle_copy(self, game):
+        if self.switching or self.painted != self.index:
+            return
+        if self.trial:
+            self.trial = None
+            self.select(game.time, self.index)
+        else:
+            self.trial = clock_copy.Trial(self.kind, self.samples[self.index], game.time)
+        game.c.targets.clear()
+        self.switching = True
+
     def key(self, game, key, close):
-        if key in (pg.K_ESCAPE, pg.K_w):
+        if self.switching:
+            return
+        if self.trial:
+            self.trial.key(game, key, partial(self.toggle_copy, game))
+        elif key == pg.K_c:
+            game.c.press(clock_copy.OPEN.center)
+            self.toggle_copy(game)
+        elif key in (pg.K_ESCAPE, pg.K_w):
             game.c.press(BACK.center)
             close()
         elif key in (pg.K_LEFT, pg.K_RIGHT):
@@ -73,8 +102,15 @@ class Replay:
 
     def draw(self, game, close):
         c = game.c
+        self.switching = False
+        self.painted = self.index
+        toggle = partial(self.toggle_copy, game)
+        if self.trial:
+            self.trial.draw(game, toggle)
+            return
         age = None if c.reduced_motion else game.time - self.started
-        c.text(f"{self.kind}  Tick replay", 59, 57, 26, SUN, True)
+        c.text(f"{self.kind} replay", 59, 57, 26, SUN, True)
+        control(c, clock_copy.OPEN, "What if?", toggle, "C", GOLD, 28)
         for button, text, index in ((PREV, "< Earlier", self.index - 1), (NEXT, "Later >", self.index + 1)):
             action = partial(self.select, game.time, index) if 0 <= index < len(self.samples) else None
             control(c, button, text, action)

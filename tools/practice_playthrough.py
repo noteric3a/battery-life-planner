@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pygame as pg
 
 from battery_quest.island import (
-    clock_lab, clock_prediction, clock_trace,
+    clock_copy, clock_lab, clock_prediction, clock_trace,
     deck_board as pcb, digit_zoom, ferry_trial, firefly_book, parcel_replay, signal_deck, swap_replay,
     tower_replay, workshop, workshop_counter, workshop_digit, workshop_firefly, workshop_shift,
     workshop_swap, workshop_tower, workshop_yard,
@@ -100,6 +100,23 @@ class PracticeTour:
             for index, value in enumerate((2, 0, 1, 3)):
                 self.use(clock_trace.COLUMNS[index], 2.05)
                 assert lab.replay.index == index and lab.replay.samples[index].edge.inputs == value
+            self.run.video.mark("Clock Lab • What if the JK switches changed?")
+            self.use(clock_copy.OPEN, 3.1)
+            trial = lab.replay.trial
+            assert trial.sample.edge == (3, 0, 1, None)
+            # A Set and a Flip can both light the lamp from 0. Keep the starting bit fixed.
+            self.use(clock_copy.switches("JK", clock_copy.COPY.centery)[1], 2)
+            self.use(clock_copy.TICK, 2.8)
+            assert trial.seen == {3: 1, 2: 1}
+            for setting in (0, 1):
+                self.use(clock_copy.choices("JK")[setting], 1.8)
+                assert trial.result is None
+                self.use(clock_copy.TICK, 2.8)
+                assert trial.result == 0
+            self.pause(1.1)
+            assert trial.seen == {3: 1, 2: 1, 0: 0, 1: 0}
+            self.use(clock_copy.BACK, 1.8)
+            assert lab.replay.index == 3 and not lab.replay.trial
             self.use(clock_trace.BACK)
             assert not lab.replay and lab.chips == history
             self.use(clock_lab.BACK)

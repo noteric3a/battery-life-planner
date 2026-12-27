@@ -9,6 +9,17 @@ def jk_sample(inputs: int, q: int) -> int:
     return (j & (1 - q)) | ((1 - k) & q)
 
 
+def sample_bit(kind: str, inputs: int, q: int) -> int:
+    """Use the same rising-edge rules in Clock Lab and its single-tick experiments."""
+    if kind == "D":
+        return inputs
+    if kind == "T":
+        return q ^ inputs
+    if kind == "JK":
+        return jk_sample(inputs, q)
+    raise ValueError(kind)
+
+
 @dataclass
 class Board:
     """Use A and B as the row number, with A as the most significant bit."""
