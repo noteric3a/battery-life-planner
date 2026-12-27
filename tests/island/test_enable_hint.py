@@ -186,7 +186,8 @@ class EnableHintPlay(unittest.TestCase):
         self.start(steady=True)
         play, g = self.play, self.game
         play.player.check_circuit()
-        self.assertIn("Connect N- (EN) to", g.circuit.error)
+        self.assertIn("No signal at N- (EN)", g.circuit.error)
+        self.assertNotIn("B1 top −", g.circuit.error)
         self.assertIn("No signal at N- (EN)", g.message)
         self.assertIn("Follow the marked N-", g.indication[2])
         self.assertEqual(g.repair_socket, g.pins["N-"])

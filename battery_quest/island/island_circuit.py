@@ -551,7 +551,7 @@ class Circuit:
                     return self.pin_error(pin, f"{pin} (EN) shares a connection with {other}. Follow that connection.")
                 note = f"No signal at {pin} (EN). A low signal enables NOT."
                 if self.missing_rail_error(pin, "-"):
-                    return note
+                    return f"{rail_name(self.fault_hole)} has no supply. {note}"
                 return self.pin_error(pin, note)
 
     def connect_parts(self, switch_open):
