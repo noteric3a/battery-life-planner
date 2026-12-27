@@ -45,14 +45,20 @@ def placement(area, anchor, *, vertical=False):
                     return box
 
 
-def frame(c, box, title=None):
+def frame(c, box, title=None, *, address=None):
     for pad, color in ((0, DEEP), (4, SUN), (7, SEA)):
         pg.draw.rect(c.screen, color, box.inflate(-2 * pad, -2 * pad), border_radius=11)
     face = box.inflate(-26, -24)
     if title:
         lens = pg.transform.scale_by(icon("lens"), 2)
-        c.screen.blit(lens, (box.centerx - 130, box.y + 12))
-        center(c, title, (box.centerx + 28, box.y + 32), 24, SUN, True)
+        mid = box.centerx
+        if address:
+            badge = pg.Rect(box.right - 236, box.top + 12, 210, 40)
+            pg.draw.rect(c.screen, DEEP, badge, border_radius=6)
+            center(c, address, badge.center, 30, WHITE)
+            mid = (box.left + badge.left) // 2
+        c.screen.blit(lens, (mid - 140 if address else mid - 130, box.y + 12))
+        center(c, title, (mid + 28, box.y + 32), 24, SUN, True)
         face.top += 45
         face.h -= 45
     pg.draw.rect(c.screen, "#f2efe3", face, border_radius=6)

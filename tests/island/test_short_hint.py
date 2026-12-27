@@ -5,7 +5,7 @@ from unittest import TestCase
 from battery_quest.common.wiring import (
     LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip,
 )
-from battery_quest.island import rail_practice, short_hint as hint
+from battery_quest.island import island_hint, rail_practice, short_hint as hint
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_drafts import valid_slots
 from battery_quest.island.island_troubleshooting import checked_contact
@@ -108,6 +108,17 @@ class ShortWalk(BoardWindowFixture):
             self.assertEqual(len(frames) == 1, steady)
             self.click(a)
             self.assertEqual(visit.page, 2)
+            self.key(pg.K_z)
+            self.assertTrue(visit.zoomed)
+            large = visit.zoom_view
+            self.assertEqual((large.detail.color, large.detail.focus), (detail.color, detail.focus))
+            self.assertEqual(large.detail.ends[large.detail.focus], visit.target)
+            self.assertIn(detail.box, visit.pointing_area.traces)
+            first = pg.image.tobytes(large.diagram, "RGB")
+            self.frame(.25)
+            self.assertEqual(first == pg.image.tobytes(large.diagram, "RGB"), steady)
+            self.click(island_hint.STRIP_ZOOM.center)
+            self.assertFalse(visit.zoomed)
             self.key(pg.K_LEFT)
             self.assertEqual(visit.illustration.found, {2})
             self.key(pg.K_ESCAPE, .8)
@@ -318,6 +329,31 @@ class ShortWalk(BoardWindowFixture):
         self.assertIsNone(visit.illustration.column_detail.box)
         self.assertIn("A17 to E17", visit.current_line)
         clue = visit.current_line
+        zoom = island_hint.STRIP_ZOOM
+        self.assertIn(zoom, [r for r, _ in g.c.targets])
+        self.assertFalse(visit.controls[2].colliderect(zoom))
+        # Do not accept a second toggle, Done or a step change before paint.
+        self.player.click(zoom.center)
+        self.player.meter_key(pg.K_z)
+        self.player.meter_key(pg.K_RETURN)
+        self.player.meter_key(pg.K_LEFT)
+        self.frame()
+        self.assertTrue(visit.zoomed)
+        self.assertEqual((visit.page, visit.current_line), (2, clue))
+        self.assertIsNone(visit.illustration.column_detail.box)
+        self.assertEqual(self.state(), before)
+        self.key(pg.K_z)
+        self.assertFalse(visit.zoomed)
+        self.assertEqual(visit.current_line, clue)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertFalse(visit.zoomed)
+        self.key(pg.K_z)
+        self.assertTrue(visit.zoomed)
+        self.key(pg.K_LEFT)
+        self.assertFalse(visit.zoomed)
+        self.assertEqual(visit.page, 1)
+        self.assertNotIn(zoom, [r for r, _ in g.c.targets])
+        self.key(pg.K_RETURN)
         self.key(pg.K_ESCAPE, .9)
         self.assertEqual(self.state(), before)
         self.key(pg.K_F2)

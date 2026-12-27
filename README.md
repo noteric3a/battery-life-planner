@@ -134,7 +134,9 @@ If the lamp is missing a resistor in its path, **Explain** lets you compare thre
 
 Choose **Next** to return to your wiring. Where there’s room, **Your row** magnifies the metal under the marked hole. If one wire joins the top + and − rows on Board 1, **Your wire** shows both plugs in the wire’s color. Close the guide and use **Tab** on the big board or **Find** in the side panel to inspect the other end.
 
-If it lands in a column, the guide names the five holes that share one metal strip. For example, **A17 to E17** connect above the center gap. **F17 to J17** connect below it. On a crowded board, the guide can name the holes even when the close-up would hide wires. To make room for the picture, close the hint, press **F2** for Guide and open **Explain** again with **H**. Practice keeps your board and stars intact.
+If it lands in a column, the guide names the five holes that share one metal strip. For example, **A17 to E17** connect above the center gap. **F17 to J17** connect below it.
+
+**See the same hole up close.** On the last page of a strip explanation, choose **Zoom** or press **Z**. Match the ring on your board to the ring in the diagram. You can do this even when the board is too crowded for the small picture. For an **OPEN** probe, look for its color and sign. Choose **Board** or press **Z** again to return to the same clue. Your wiring, probes, board zoom and stars stay put.
 
 In **Safe passage**, try **Add 220 Ω** in the lesson. The sailboat’s red LED leaves 3.1 V across the resistors. Adding the second resistor changes the current from 31 mA to 9.69 mA. On the board, a glowing sailboat can still be missing a resistor. Choose **Check circuit** to see which wire to move. Choose **Move** at either end. **Find** locates the missing resistor while you hold the wire, even on another board. After the first click, use **Find** to locate either side of the last gap.
 

@@ -34,7 +34,12 @@ def artwork(label, width):
         picture = icon("forward" if label == "Next" else "log")
         word = letters(label.upper(), board_buttons.NAVY, False, 2, width < 260)
         scale = 2 if width >= 260 else 1.5
+        if width < 190:
+            return pg.transform.scale_by(word, scale), keycap("Enter", True)
         return pg.transform.scale_by(picture, scale), pg.transform.scale_by(word, scale), keycap("Enter", width < 260)
+    if label in ("Zoom", "Board"):
+        word = pg.transform.scale_by(letters(label.upper(), WHITE, False, 2, True), 1.5)
+        return icon("lens" if label == "Zoom" else "back"), word, keycap("Z")
     if label == "Close" and width < 100:
         return (keycap("Esc"),)
     wide = width >= 164
