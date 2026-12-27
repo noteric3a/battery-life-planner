@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, lru_cache
 from itertools import chain, product
 from typing import NamedTuple
 
@@ -532,10 +532,11 @@ class Circuit:
             if pin and any(row.levels.get(pin) != 0 for row in self.rows):
                 source = self.signal_source(self.nodes[pin])
                 if source == "+":
-                    note = self.supply_error(pin, "-", f"Move {pin} from red + to blue −.")
+                    note = f"Separate {pin} from red + before reconnecting."
+                    self.supply_error(pin, "-", note)
                     return "NOT disabled at EN. " + note
                 if source in self.lesson.inputs.split() and not self.lesson.table:
-                    return self.pin_error(pin, f"NOT is disabled. Set {source} to 0 to enable it at {pin}.")
+                    return self.pin_error(pin, f"NOT is disabled. {source} sends 1 to {pin} (EN).")
                 if source:
                     if self.lesson.table:
                         # A low input can light the case now yet disconnect OUT on another row.
@@ -545,11 +546,13 @@ class Circuit:
                             self.fault_wire = lead.wire
                             self.fault_hole = lead.hole
                             return f"{source} can disable NOT at {pin}. Keep EN low for every test."
-                    return self.pin_error(pin, f"{source} can disable NOT. Move {pin} to blue − for a steady enable.")
-                if note := self.missing_rail_error(pin, "-"):
-                    return "NOT is disabled. " + note
-                target = self.powered_rail(self.pins[pin], "-")
-                return self.pin_error(pin, f"NOT is disabled. Connect {pin} (EN) to {rail_name(target)} to enable it.")
+                    return self.pin_error(pin, f"{source} can disable NOT at {pin}. Keep EN low for every test.")
+                if other := self.wrong_feed(pin, "-"):
+                    return self.pin_error(pin, f"{pin} (EN) shares a connection with {other}. Follow that connection.")
+                note = f"No signal at {pin} (EN). A low signal enables NOT."
+                if self.missing_rail_error(pin, "-"):
+                    return note
+                return self.pin_error(pin, note)
 
     def connect_parts(self, switch_open):
         """Only jumpers and a closed switch are direct connections."""
@@ -1364,3 +1367,13 @@ class Circuit:
         return Reading(
             "".join(map(str, inputs.values())), target, actual, levels, lit, unprotected, voltages
         )
+
+    @lru_cache(maxsize=32)
+    def bare_after_toggle(self, inputs, button):
+        """Find a lamp that would lose protection when a live input changes."""
+        if not any(part.led for part in self.parts):
+            return
+        bits = dict(inputs)
+        bits[button] ^= 1
+        values = self.propagate(bits, self.nodes)
+        return min(self.illuminate(values, bare_only=True)[1], default=None)

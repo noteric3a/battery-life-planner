@@ -69,12 +69,13 @@ def rail_caption(pin, rail):
 
 
 @lru_cache(maxsize=24)
-def gate_feed_warning(circuit, evaluate, missing):
+def gate_feed_warning(circuit, evaluate, missing, *, action="adding power"):
     """Check enough of the proposed feed to catch a dormant output or bare lamp."""
     if not missing:
         return
+    protect = f"Protect the lamp with a resistor before {action}."
     if circuit.bare_leds:
-        return "Protect the lamp with a resistor before adding power."
+        return protect
     for pin, _ in missing:
         if warning := circuit.supply_caution(circuit.pins[pin]):
             return warning.message
@@ -84,9 +85,9 @@ def gate_feed_warning(circuit, evaluate, missing):
         for add in combinations(leads, count):
             trial = evaluate((*circuit.wires, *add))
             if trial.short:
-                return "Adding power would join conflicting sources. Separate them first."
+                return f"{action[0].upper() + action[1:]} would join conflicting sources. Separate them first."
             if trial.bare_leds:
-                return "Protect the lamp with a resistor before adding power."
+                return protect
 
 
 def gate_buttons(g):
@@ -801,6 +802,12 @@ def inverter_status(g, module, supply):
     return "Enabled" if supply[1] else "Disabled"
 
 
+def button_change_warning(g, button):
+    """Describe the risk before asking the player to change an input."""
+    if lamp := g.circuit.bare_after_toggle(tuple(g.bits.items()), button):
+        return f"Check LED {lamp} for a series resistor before changing {button}."
+
+
 def inverter_view(g, module, focus=None):
     """Show only the four live terminals. The green lamp tracks EN separately from OUT."""
     c = g.c
@@ -814,8 +821,15 @@ def inverter_view(g, module, focus=None):
     buttons = gate_buttons(g) if not g.circuit.short else ()
     color = ENABLED if enabled else FOAM
     risk = None
+    enable_risk = None
+    # An undriven pad can still share a strip with another part's output.
+    linked = g.circuit.wrong_feed(module.enable, "-") if not (source or idle_enable) else None
     if not supply[0] and not g.circuit.short and not g.circuit.wrong_feed(module.power, "+"):
         risk = gate_feed_warning(g.circuit, g.evaluate_wiring, ((module.power, "+"),))
+    elif supply[0] and not (source or idle_enable or linked):
+        enable_risk = gate_feed_warning(g.circuit, g.evaluate_wiring, ((module.enable, "-"),), action="enabling NOT")
+    elif supply[0] and control in buttons:
+        enable_risk = button_change_warning(g, control)
     c.box(PANEL, SEA, color)
     c.text("NOT", 956, 31, 17, color, True)
     c.box((1126, 27, 120, 25), color if enabled else DEEP, color)
@@ -828,7 +842,7 @@ def inverter_view(g, module, focus=None):
         center(c, f"{role}  {pin}", (x + 47, 79), 15, FOAM)
         center(c, "?" if value is None else value, (x + 47, 106), 21, TRACE[value], True)
     center(c, "flips to" if enabled else "off", (1101, 94), 16, color)
-    for i, (role, pin, goal) in enumerate((("Power", module.power, "red +"), ("Enable", module.enable, "blue −"))):
+    for i, (role, pin) in enumerate((("Power", module.power), ("Enable", module.enable))):
         y = 137 + 28 * i
         if pin == focus:
             pg.draw.rect(c.screen, HIGH, (951, y - 4, 302, 27), 2)
@@ -842,25 +856,33 @@ def inverter_view(g, module, focus=None):
             state = f"{control} = {g.live.levels.get(pin, '?')}"
         elif i and source == "+":
             state = "High (1)"
+        elif i and linked:
+            state = f"{linked} = ?"
+        elif i and enable_risk and not source:
+            state = "Check wiring"
         elif not i and g.circuit.wrong_feed(pin, "+"):
             state = "Wrong feed"
         elif not i and risk:
             state = "Check wiring"
         elif not i and not supply[i]:
             state = rail_caption(pin, "+")
-        elif not supply[i] and (checked or getattr(g, "power_clue", None)):
-            state = "No signal"
         elif not supply[i]:
-            state = f"Wire to {goal}"
+            state = "No signal"
         else:
             state = "Connected" if not i else "Low (0)"
         c.text(state, 1117, y, 16, ENABLED if supply[i] else HIGH)
     if g.circuit.short:
-        note = "Choose Check circuit to find the conflict."
+        note = f"Choose {getattr(g, 'check_caption', 'Run circuit')} to find the conflict."
+    elif g.circuit.bare_leds:
+        note = f"Protect LED {min(g.circuit.bare_leds)} with a resistor first."
     elif not supply[0]:
         note = risk or g.power_note(module.power, "+")
     elif idle_enable:
         note = g.power_note(idle_enable[1], "+")
+    elif enable_risk:
+        note = enable_risk
+    elif linked:
+        note = f"EN connects to {linked}. Trace that connection before adding a wire."
     elif checked:
         note = clue.advice if source == "+" else clue.summary
     elif control and module.enable not in g.live.levels:
@@ -873,9 +895,9 @@ def inverter_view(g, module, focus=None):
     elif not enabled and getattr(g, "power_clue", None):
         note = f"Check {module.enable}. Is EN low?"
     elif source == "+":
-        note = f"Move {module.enable} (EN) from red + to blue −."
+        note = f"Red + holds EN high. Separate {module.enable} from red + first."
     elif not enabled:
-        note = f"Wire {module.enable} (EN) to blue −."
+        note = "A low signal (0 V) enables NOT. What can send EN a 0?"
     elif button := g.circuit.idle_button(module.pins[0]):
         note = f"{button[0]} needs power. " + g.power_note(button[1], "+")
     elif values[0] is None:
