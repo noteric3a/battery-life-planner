@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 from battery_quest.common.wiring import hole
+from battery_quest.island import gate_display
 from battery_quest.island.island_parts import ENABLED
 from battery_quest.workbench import gate_readout
 from tests.island.test_board_workspace import BoardWindowFixture, board, build, pg, ui
@@ -101,11 +102,56 @@ class GateReadoutChecks(BoardWindowFixture):
             for h in wire:
                 self.use(board.point(h))
         self.inspect("P+")
-        self.assertTrue({"P1=0", "P2=?", "P=?", "No +"} <= self.tags().keys())
+        self.assertTrue({"P1=0", "P2=?", "P=?", "P+ to 5 V"} <= self.tags().keys())
         for pin in ("+", "P+"):
             self.use(board.point(g.pins[pin]))
         self.inspect("P2")
         self.assertTrue({"P1=0", "P2=?", "P=?", "Power"} <= self.tags().keys())
+
+    def test_missing_return_suggests_the_rail_but_existing_wrong_feed_does_not(self):
+        self.begin(8, True)
+        g, w = self.g, self.ui
+        terminal = g.pins["P-"]
+        correct = next(wire for wire in g.wires if terminal in wire)
+        g.remove(correct)
+        for rail, expected, guide in (
+                (None, "P− to 0 V", "P− to 0 V"),
+                ("+", "Wrong feed", "Wrong feed at P−"),
+                ("-", "Power", "P− connected to 0 V")):
+            with self.subTest(rail=rail):
+                if rail:
+                    for end in (g.pins[rail], terminal):
+                        self.use(board.point(end))
+                self.inspect("P-")
+                labels = self.tags()
+                self.assertIn(expected, labels)
+                self.assertIn("P=0" if rail == "-" else "P=?", labels)
+                self.key(pg.K_F2)
+                self.assertTrue(w.panels)
+                self.move(w.project(board.point(terminal)))
+                self.frame(.53)
+                with patch.object(gate_display, "show", wraps=gate_display.show) as labels:
+                    self.frame()
+                self.assertIn(guide, [call.args[2] for call in labels.call_args_list])
+                self.key(pg.K_F2)
+                if rail == "+":
+                    g.remove(next(wire for wire in g.wires if terminal in wire))
+
+    def test_not_supply_and_active_low_enable_read_independently(self):
+        self.begin(7, True)
+        g = self.g
+        for pin, expected in (("N+", {"N+ to 5 V", "EN=0"}), ("N-", {"N+ to 5 V", "EN=?"})):
+            g.remove(next(wire for wire in g.wires if g.pins[pin] in wire))
+            self.inspect("N")
+            labels = self.tags()
+            self.assertTrue(expected | {"N=?"} <= labels.keys())
+            self.assertNotEqual(labels["NOT"], pg.Color(ENABLED))
+        for pin in ("+", "N+"):
+            self.use(board.point(g.pins[pin]))
+        self.inspect("N")
+        labels = self.tags()
+        self.assertTrue({"Power", "EN=?", "N=?"} <= labels.keys())
+        self.assertNotEqual(labels["NOT"], pg.Color(ENABLED))
 
     def test_selector_and_clock_shortcuts_remain_clear(self):
         for number, pin, control in ((14, "N", ui.QUICK_EXPLAIN), (50, "P", ui.FORECAST)):

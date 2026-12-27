@@ -4,6 +4,7 @@ from functools import lru_cache
 
 import pygame as pg
 
+from battery_quest.common.board_text import show
 from battery_quest.common.console import MINT, WHITE, font
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, center, wrap
 from battery_quest.island.island_circuit import PROGRAM_RULES
@@ -52,6 +53,17 @@ def gate_values(g, module):
     if not all(supply):
         values = (*values[:-1], None)
     return values, supply
+
+
+def open_gate_rails(module, supply):
+    """List the fixed supply pads that lack their rail. NOT's EN is a signal."""
+    return tuple((pin, rail) for (pin, rail), ok in zip(module.supply, supply)
+                 if not ok and pin != module.enable)
+
+
+def rail_caption(pin, rail):
+    """Pair a gate terminal with the voltage printed on the breadboard."""
+    return f"{pin.replace('-', '−')} to {'5 V' if rail == '+' else '0 V'}"
 
 
 def gate_buttons(g):
@@ -806,8 +818,12 @@ def inverter_view(g, module, focus=None):
             state = "High (1)"
         elif not i and g.circuit.wrong_feed(pin, "+"):
             state = "Wrong feed"
+        elif not i and g.circuit.supply_caution(g.pins.get(pin)):
+            state = "Check wiring"
+        elif not i and not supply[i]:
+            state = rail_caption(pin, "+")
         elif not supply[i] and (checked or getattr(g, "power_clue", None)):
-            state = "No signal" if i else "No power"
+            state = "No signal"
         elif not supply[i]:
             state = f"Wire to {goal}"
         else:
@@ -859,14 +875,24 @@ def switch_view(g, module, focus=None):
     c.box(PANEL, SEA, CHIP_COLORS[label])
     c.text(label, 956, 30, 17, CHIP_COLORS[label], True)
     c.text("Switch model", 1136, 30, 15, FOAM)
-    if focus and focus in (module.power, module.ground):
-        power = focus == module.power
-        role = "Power" if power else "Ground"
-        voltage = "5 V" if power else "0 V"
-        state = f"{voltage} connected" if supply[0 if power else 1] else f"Needs {voltage}"
-        if g.circuit.short:
-            state = "Conflict"
-        c.text(f"{role}  {focus}   •   {state}", 956, 54, 15, HIGH)
+    missing_rails = open_gate_rails(module, supply)
+    wrong = [pin.replace("-", "−") for pin, rail in missing_rails
+             if not g.circuit.short and g.circuit.wrong_feed(pin, rail)]
+    if g.circuit.short:
+        caption = "Short circuit"
+    elif wrong:
+        caption = "Wrong feed at " + " and ".join(wrong)
+    elif any(g.circuit.supply_caution(g.pins.get(pin)) for pin, _ in missing_rails):
+        caption = "Check wiring before adding power"
+    elif missing_rails:
+        caption = " · ".join(rail_caption(pin, rail) for pin, rail in missing_rails)
+    elif focus in (module.power, module.ground):
+        voltage = "5 V" if focus == module.power else "0 V"
+        caption = f"{focus.replace('-', '−')} connected to {voltage}"
+    else:
+        caption = None
+    if caption:
+        show(c, (956, 49, 290, 25), caption, HIGH, 23)
     else:
         c.text(RULES[label], 956, 54, 16, WHITE)
     enabled = all(supply) and not g.circuit.short
@@ -902,8 +928,7 @@ def switch_view(g, module, focus=None):
             return
         note = "A switch closes when its input matches its label. A complete gold path makes 1."
     elif not enabled:
-        missing = [(pin, rail) for (pin, rail), ok in zip(module.supply, supply) if not ok]
-        note = " ".join(g.power_note(pin, rail) for pin, rail in missing)
+        note = " ".join(g.power_note(pin, rail) for pin, rail in missing_rails)
     else:
         missing = [pin for pin, value in zip(module.pins[:-1], values[:-1]) if value is None]
         idle = dict(pair for pin in missing if (pair := g.circuit.idle_button(pin)))

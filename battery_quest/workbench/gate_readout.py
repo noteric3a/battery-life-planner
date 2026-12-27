@@ -4,7 +4,9 @@ import pygame as pg
 
 from battery_quest.common.board_text import show
 from battery_quest.common.console import INK, WHITE
-from battery_quest.island.gate_display import GAP, TRACE, gate_phase, gate_values, moving_bit, switches
+from battery_quest.island.gate_display import (
+    GAP, TRACE, gate_phase, gate_values, moving_bit, open_gate_rails, rail_caption, switches,
+)
 from battery_quest.island.island_art import DEEP, FOAM, SEA
 from battery_quest.island.island_parts import CHIP_COLORS, ENABLED
 
@@ -28,7 +30,7 @@ def arrow(screen, left, right, bit, phase=None):
 def power(g, module, box, supply):
     """A valid output of zero is different from a chip with no supply."""
     box = box.copy()
-    positive, negative = supply
+    missing = open_gate_rails(module, supply)
     focus = g.inspect_pin
     if module.enable:
         enable = g.live.levels.get(module.enable) if g.live and not g.circuit.short else None
@@ -36,17 +38,20 @@ def power(g, module, box, supply):
         cell.w = box.w // 2 - 3
         cell.right = box.right
         badge(g.c, cell, f"EN={enable if enable is not None else '?'}",
-              TRACE[enable] if negative else GAP, focus == module.enable)
+              TRACE[enable] if supply[1] else GAP, focus == module.enable)
         box.width = cell.x - 6 - box.x
-        negative = True  # The NOT trainer has an internal return.
     if g.circuit.short:
         text = "Short"
-    elif positive and negative:
+    elif not missing:
         text = "Power"
-    elif not positive and not negative:
+    elif any(g.circuit.wrong_feed(pin, rail) for pin, rail in missing):
+        text = "Wrong feed"
+    elif any(g.circuit.supply_caution(g.pins.get(pin)) for pin, _ in missing):
+        text = "Check wires"
+    elif len(missing) == 2:
         text = "No power"
     else:
-        text = "No +" if not positive else "No −"
+        text = rail_caption(*missing[0])
     selected = focus in (module.power, module.ground)
     powered = text == "Power"
     if powered:
