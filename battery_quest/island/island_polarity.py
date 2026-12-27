@@ -14,17 +14,47 @@ from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, pulse, resistor
 from battery_quest.island.island_sheet import flip_pin
 
 
-def polarity_key(c, module, pos, lit, *, large=False, frame=0):
+PRACTICE_SPACING = 108
+PIN_RED, PIN_BLUE = "#b63548", "#1e66a0"
+
+
+def practice_pin(c, pos, name, positive, head):
+    """Square LED legs stay fixed when the round supply contacts trade places."""
+    x, y = pos
+    face = pg.Rect(x - 46, y - 24, 92, 48)
+    pg.draw.rect(c.screen, DEEP, face.move(0, 4), border_radius=7)
+    pg.draw.rect(c.screen, PIN_RED if positive else PIN_BLUE, face, border_radius=7)
+    pg.draw.rect(c.screen, WHITE, face, 3, border_radius=7)
+    c.box((x - 38, y - 3, 24, 6), WHITE)
+    if positive:
+        c.box((x - 29, y - 12, 6, 24), WHITE)
+    center(c, name, (x + 16, y + 1), 22, WHITE, True)
+    if head is not None and face.left <= head < face.right:
+        # Follow the marker along the rim while it passes under the pin name.
+        pg.draw.rect(c.screen, YELLOW, face.inflate(6, 6), 4, border_radius=9)
+        x = round(head)
+        c.box((x - 5, face.bottom - 3, 10, 10), YELLOW)
+        c.box((x - 3, face.bottom - 1, 6, 6), WHITE)
+
+
+def polarity_key(c, module, pos, lit, *, large=False, frame=0, practice=False, head=None):
     """Keep each board name with its sign, including numbered lamps such as L0 and K0."""
     x, y = pos
-    spacing, scale = (88, 4) if large else (84, 3)
-    if not large:
+    if practice:
+        spacing, scale = PRACTICE_SPACING, 4
+    elif large:
+        spacing, scale = 88, 4
+    else:
+        spacing, scale = 84, 3
         pg.draw.line(c.screen, YELLOW if lit else FOAM, (x - spacing, y), (x + spacing, y), 3)
     art = pixel_part(module, (lit, frame), scale)
     c.screen.blit(art, art.get_rect(center=pos))
     for i, name in enumerate(module.pins):
         cx = x + (spacing if i else -spacing)
-        color = "#1e66a0" if i else "#b63548"
+        if practice:
+            practice_pin(c, (cx, y), name, not i, head if lit else None)
+            continue
+        color = PIN_BLUE if i else PIN_RED
         face = pg.Rect(cx - 30, y - 16, 60, 32)
         pg.draw.rect(c.screen, DEEP, face.move(0, 3), border_radius=6)
         pg.draw.rect(c.screen, color, face, border_radius=6)
