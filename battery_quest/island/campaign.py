@@ -1071,7 +1071,7 @@ class Campaign(BoardEditor):
         self.checked_hole = None
         self.pier_checked = False
         self.missed_tick = None
-        self.tick_at = None
+        self.tick_at = self.tick_pulse_at = None
         self.last_sample = None
         self.blocked_tick_at = None
         self.edit_tick_at = None
@@ -1698,6 +1698,8 @@ class Campaign(BoardEditor):
     def inputs_changed(self):
         """Clear feedback from the previous live input setting."""
         self.short_result = None
+        # Tick and a switch can arrive before the same paint. Keep the sample for replay.
+        self.tick_pulse_at = None
         self.signal_at = self.time
         refresh_fixture_flashes(self)
         self.missed_tick = None
@@ -1800,7 +1802,7 @@ class Campaign(BoardEditor):
         self.last_sample = tick_replay.read(self)
         self.tick_from = old
         self.bits.update(pending)
-        self.tick_at = self.time
+        self.tick_at = self.tick_pulse_at = self.time
         self.signal_at = self.time
         refresh_fixture_flashes(self)
         self.alert = False
@@ -1829,6 +1831,7 @@ class Campaign(BoardEditor):
                 self.mark_capture(target, practice)
         elif inspected_pin is None or practice:
             self.show_fault()
+        self.tick_pulse_at = None
         self.blocked_tick_at = self.time
 
     def mark_capture(self, target, practice):

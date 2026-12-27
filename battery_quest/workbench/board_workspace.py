@@ -1007,7 +1007,7 @@ class BoardWorkspace:
             if g.number in (20, 45) and title == "Next":
                 label = f"Now {g.memory_value(g.bits)}"
                 title = f"Next {g.memory_value(levels, 'D')}"
-        age = None if c.reduced_motion or g.tick_at is None else g.time - g.tick_at
+        age = None if c.reduced_motion or g.tick_pulse_at is None else g.time - g.tick_pulse_at
         for x, name, pin, values in ((424, label, source, stored), (603, title, "D", other)):
             c.box((x, 4, 173, 25), SEA)
             tint = GOLD if name in ("Goal", "Paused") else FOAM
@@ -1079,7 +1079,7 @@ class BoardWorkspace:
         if scene == "orbit":
             state = g.next_memory["Q" + pin[-1]]
             symbol = pixel_part(g.level.modules[i], (state,))
-            age = g.time - g.tick_at if g.tick_at is not None else g.time + 1
+            age = g.time - g.tick_pulse_at if g.tick_pulse_at is not None else g.time + 1
         else:
             symbol = flight_icon(scene, step)
             age = g.time - max(g.motion.input_presses.values(), default=-1)

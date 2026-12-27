@@ -182,7 +182,7 @@ def draw_live_inputs(g, x, y, *, table=False):
             if g.tick_key:
                 g.tick_key_target = clock.center
             c.button(clock, "Tick [T]" if table or g.tick_key_target else "Tick", g.tick, GOLD, INK)
-            age = None if c.reduced_motion or g.tick_at is None else g.time - g.tick_at
+            age = None if c.reduced_motion or g.tick_pulse_at is None else g.time - g.tick_pulse_at
             clock_wave(c.screen, wave, age)
     if g.trial and not g.circuit.error and not g.circuit.bare_leds:
         action = input_action(g.bits, g.trial[0])
@@ -456,8 +456,8 @@ def draw_focused_case(g, row, live, reviewed):
         paused_wave(c.screen, wave)
     else:
         change = "Copied D" if last_tick else None
-        pulse = row is live and row is not reviewed and g.tick_at is not None and not c.reduced_motion
-        age = g.time - g.tick_at if pulse else None
+        pulse = row is live and row is not reviewed and g.tick_pulse_at is not None and not c.reduced_motion
+        age = g.time - g.tick_pulse_at if pulse else None
         clock_wave(c.screen, wave, age)
     if change:
         center(c, change, (x + 20, 395), 17, WHITE)

@@ -62,7 +62,7 @@ def gate_buttons(g):
 def layer_age(g, chain, output):
     """The stored bits leave Q first. Parallel gates can then run together."""
     age = g.now - g.signal_at
-    if getattr(g, "tick_at", None) == g.signal_at:
+    if getattr(g, "tick_pulse_at", None) is not None:
         age -= CLOCK_CAPTURE
     if output not in chain.layers:
         return age % PERIOD if age >= 0 else None
@@ -77,18 +77,12 @@ def capture_phase(age):
         return .56 + .44 * age / CLOCK_CAPTURE
 
 
-def active_tick(g):
-    """A later input change or blocked Tick stops playback without erasing the sample."""
-    if g.blocked_tick_at is None and g.tick_at == g.signal_at:
-        return g.tick_at
-
-
 def gate_phase(g, module):
     """Trace a combinational gate slowly and sample memory only on a clock edge."""
     if g.c.reduced_motion:
         return None
     if module.label == "D flip-flop":
-        when = active_tick(g)
+        when = g.tick_pulse_at
         return capture_phase(g.time - when if when is not None else None)
     if g.mode == "flow":
         power = "V" if module.is_controller else module.power
@@ -191,7 +185,8 @@ def clock_mark(g, module, rect):
     if when is None:
         return
     screen = g.c.screen
-    phase = 1 if g.c.reduced_motion else min(1, max(0, (g.time - when) / .23))
+    settled = g.c.reduced_motion or (not paused and g.tick_pulse_at is None)
+    phase = 1 if settled else min(1, max(0, (g.time - when) / .23))
     # The 28px case has eight rows above the D window. Keep the clock cue inside them.
     compact = rect.height < 40
     x, y = rect.left + 7, rect.top + (4 if compact else 8)
@@ -711,7 +706,7 @@ def memory_view(g, module):
     storage_cell(c.screen, (1101, 106), (1040, 106), (1161, 106), values, phase,
                  large=True, inspector=True, saved=g.bits[q])
     pending = g.next_memory
-    wave, when = (paused_wave, g.blocked_tick_at) if pending is None else (clock_wave, active_tick(g))
+    wave, when = (paused_wave, g.blocked_tick_at) if pending is None else (clock_wave, g.tick_pulse_at)
     wave(c.screen, (1064, 135, 74, 12), None if c.reduced_motion or when is None else g.time - when)
     if pending is None:
         status, status_ink = "Clock paused", CASE_TRACE

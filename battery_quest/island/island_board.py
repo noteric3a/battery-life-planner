@@ -1424,7 +1424,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
                 if g.bits[m.pins[-1]]:
                     # Run the high pulse along the rim without covering the stored digit.
                     row = rect.bottom - 1 if contacts[0][1] < rect.top else rect.top - 2
-                    progress = (g.time - g.tick_at) / CLOCK_CAPTURE
+                    progress = (g.time - g.tick_pulse_at) / CLOCK_CAPTURE
                     x = rect.centerx + round((contacts[1][0] - rect.centerx) * progress)
                     screen.fill(YELLOW, (x - 5, row, 11, 3))
                     screen.fill(WHITE, (x - 2, row + 1, 5, 1))
