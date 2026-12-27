@@ -8,7 +8,7 @@ from battery_quest.island import button_pair, rail_practice
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.practice_choice import choose, draw_choice
-from battery_quest.island.rail_closeup import RowDetail, direct_wire
+from battery_quest.island.rail_closeup import ColumnDetail, RowDetail, direct_wire
 from battery_quest.island.rail_practice import AQUA, METAL
 from battery_quest.island.strip_guide import StripGuide
 
@@ -53,6 +53,7 @@ class ShortPractice(StripGuide):
         # physical strip determines the exercise, not the electrical net.
         self.power_rows = strip(target)[0] == "bus" and not self.signals
         self.row_detail = None
+        self.column_detail = None
         if self.power_rows:
             self.fixed, self.ends, self.contacts = rail_practice.markers(target[3])
             if not self.closeup:
@@ -60,7 +61,10 @@ class ShortPractice(StripGuide):
             task = "Which two spots are on a different strip from the star? Tap 1, 2 or 3."
         else:
             self.fixed, self.ends, self.contacts = FIXED, ENDS, CONTACTS
+            if not self.signals:
+                self.column_detail = ColumnDetail(game, target)
             task = "Tap a hole or press 1, 2 or 3. Can you put the ends on different strips in two ways?"
+        self.detail = self.closeup or self.row_detail or self.column_detail
         circuit = game.circuit
         a, b = circuit.short_drivers
         self.labels = tuple("−" if pin == "-" else pin for pin in (a, b))
@@ -78,7 +82,7 @@ class ShortPractice(StripGuide):
         elif self.power_rows:
             clue = "This long row shares one metal strip. Follow its wires. Where do the two paths meet?"
         else:
-            clue = "Back at the marker, which wires share this strip? Follow them to see where they lead."
+            clue = "Which wires share the marked hole’s metal strip? Follow them to see where they lead."
         if self.signals:
             intro, task = self.signals.intro, self.signals.task
             self.contacts = self.signals.contacts
@@ -129,14 +133,15 @@ class ShortPractice(StripGuide):
 
     def reserve_strip(self, clearance):
         area = super().reserve_strip(clearance)
-        detail = self.closeup or self.row_detail
-        return detail.reserve(area) if detail else area
+        return self.detail.reserve(area) if self.detail else area
 
     def draw(self, c, page, age):
         if page == 2:
             self.show_strip(c)
-            if detail := self.closeup or self.row_detail:
-                detail.draw(c, c.animation_time)
+            if self.detail:
+                self.detail.draw(c, c.animation_time)
+        elif self.column_detail:
+            self.column_detail.opened = None
         if page != 1:
             self.changed = None
             return False
