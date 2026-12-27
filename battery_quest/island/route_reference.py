@@ -44,7 +44,7 @@ def example(c, card, select):
         symbol(c, x, y, select)
     else:
         bits = (1, 0, select)
-        selector_xray.draw(c, x, y, bits, selector_xray.example(*bits), scan, scan, paper=True)
+        selector_xray.draw(c, x, y, bits, selector_xray.example(*bits), scan, paper=True)
 
 
 def draw(game):

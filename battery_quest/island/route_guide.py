@@ -93,8 +93,7 @@ def circuit(c, demo):
     if scan is not None:
         bits = (demo.bits["A"], demo.bits["B"], select)
         gates = selector_xray.live(demo.game) if hasattr(demo, "game") else selector_xray.example(*bits)
-        progress = min(scan, *ages.values())
-        selector_xray.draw(c, 842, 405, bits, gates, scan, progress)
+        selector_xray.draw(c, 842, 405, bits, gates, scan, ages=ages)
     else:
         symbol(c, 842, 405, select)
     if scan is None and travel < 1:

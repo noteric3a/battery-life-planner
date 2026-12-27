@@ -60,6 +60,46 @@ class SelectorXrayTests(BoardWindowFixture):
         self.assertEqual(self.hover((0, 0)), [])
         self.assertEqual((g.stage, g.hints, g.live.inputs), (0, 0, "111"))
 
+    def test_data_pulses_stop_at_the_closed_and_in_both_directions(self):
+        self.key(pg.K_x)
+        self.frame(.8)
+        for select in (0, 1):
+            if select:
+                self.key(pg.K_3)
+                self.frame(.8)
+            for index, key in enumerate((pg.K_1, pg.K_2)):
+                with self.subTest(select=select, index=index):
+                    before = self.g.live.actual
+                    with patch.object(selector_xray, "moving_bit", wraps=selector_xray.moving_bit) as pulse:
+                        self.key(key, .02)
+                        self.frame(.06)
+                        self.frame(.20)
+                        self.frame(.13)
+                    starts = {call.args[1][0] for call in pulse.call_args_list}
+                    side = 1 if index else -1
+                    expected = {(842 - 116, 405 + 40 * side)}
+                    if index == select:
+                        expected.update(((842 + 43, 405 + 31 * side), (842 + 133, 405)))
+                    self.assertEqual(starts, expected)
+                    self.assertEqual(self.g.live.actual == before, index != select)
+                    self.frame(.6)
+
+    def test_selector_moves_the_control_and_the_new_route_even_when_both_inputs_are_zero(self):
+        self.key(pg.K_x)
+        self.frame(.8)
+        for steady in (False, True):
+            self.app.settings["reduced_motion"] = self.g.c.reduced_motion = steady
+            with patch.object(selector_xray, "moving_bit", wraps=selector_xray.moving_bit) as pulse:
+                self.key(pg.K_3, .02)
+                for dt in (.05, .11, .12, .13):
+                    self.frame(dt)
+            starts = {call.args[1][0] for call in pulse.call_args_list}
+            expected = {(842, 496), (741, 427), (807, 385),  # C, direct and inverted
+                        (726, 445), (885, 436), (975, 405)}  # B, lower AND and OR
+            self.assertEqual(starts, set() if steady else expected)
+            self.assertEqual(self.g.live.actual, "0")
+            self.frame(.6)
+
     def test_reference_cards_have_separate_examples_and_restore_the_live_view(self):
         self.key(pg.K_2)
         self.key(pg.K_x)
