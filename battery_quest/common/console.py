@@ -34,6 +34,7 @@ class Console:
         self.press_point = None
         self.press_on_button = False
         self.wire_keys = False
+        self.board_drawer_open = False
         self.reduced_motion = False
         self.press_age = 0
         self.animation_time = 0.0

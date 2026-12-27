@@ -179,6 +179,7 @@ class BoardWorkspace:
                 self.strip.close(c)
             self.strip.picked = self.strip.last_click = None
         c.wire_keys = self.drawer == "colors" or self.strip.open
+        c.board_drawer_open = bool(self.drawer or self.last_drawer or self.dock_sheet)
         c.inline_input_keys = not c.wire_keys and not (self.panels and g is app.campaign.sandbox)
         if self.active is not None and self.active is app.campaign and (visit := app.campaign.hint_visit):
             if self.part_lens.backdrop:
@@ -946,7 +947,7 @@ class BoardWorkspace:
         return pg.event.Event(event.type, {**event.dict, "pos": target})
 
     def button(self, c, rect, label, *, name=None, source=None, accent=False, swatch=None, picture=None,
-               muted=False):
+               muted=False, shortcut=None):
         """Register a drawer handle or a shortcut to a real editor button."""
         if name:
             self.controls[name] = rect
@@ -973,7 +974,7 @@ class BoardWorkspace:
         board_buttons.draw(c, rect, label, MINT if accent else TILE, INK if accent else WHITE,
                            hot=rect.collidepoint(self.cursor), active=active, age=age,
                            picture=picture, fold=fold, progress=name == "tasks", muted=muted,
-                           swatch=WIRE_COLORS.get(swatch, MINT) if swatch else None, primary=primary)
+                           swatch=WIRE_COLORS.get(swatch, MINT) if swatch else None, primary=primary, shortcut=shortcut)
 
     def fragment(self, c, native, dest, *, raised=False):
         """Render and register the same region, including dynamic controls and text."""
@@ -1438,7 +1439,8 @@ class BoardWorkspace:
             elif g.installing:
                 self.button(c, EXTRA, "Skip setup", source=PLACE)
             elif step.number == 6:
-                center(c, "Esc   Stop aiming" if c.keyboard_contact else "Enter   Check", EXTRA.center, 16, MINT)
+                if c.keyboard_contact:
+                    center(c, "Esc   Stop aiming", EXTRA.center, 16, MINT)
             elif g.selected:
                 center(c, "Esc   Deselect", EXTRA.center, 16, FOAM)
             elif g.start:
@@ -1484,7 +1486,7 @@ class BoardWorkspace:
         check = "Run circuit" if sandbox else g.check_caption
         paused = g.check_paused
         self.button(c, PRIMARY, check, source=RUN if sandbox else CHECK, accent=True,
-                    muted=paused, picture="pause" if paused else None)
+                    muted=paused, picture="pause" if paused else None, shortcut=g.check_shortcut)
         if sandbox:
             if g.can_try_example:
                 self.button(c, QUICK, "Try NOT   [N]", source=TRY_NOT)

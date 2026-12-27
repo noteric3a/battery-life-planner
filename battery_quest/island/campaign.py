@@ -3367,14 +3367,8 @@ class Campaign(BoardEditor):
         keys = self.numbered_buttons
         key_tip = "Keys   " + "   ·   ".join(f"{j} for {pin}" for j, pin in enumerate(keys, 1)) if keys else ""
         if self.ready:
-            if self.dock and (self.start or self.moving is not None or c.keyboard_contact):
-                return  # The active tutorial tool already shows what Enter does.
-            tip = (
-                "Tasks complete"
-                if self.trials or self.number in PROBES
-                else "Press Enter to test your circuit"
-            )
-            center(c, key_tip or tip, (1101, 738), 16, FOAM)
+            if key_tip:
+                center(c, key_tip, (1101, 738), 16, FOAM)
             return
         if step:
             if step.number in (3, 4):
@@ -3392,14 +3386,15 @@ class Campaign(BoardEditor):
             if "Q0" in self.bits:
                 text = "Tick paused" if self.editing_clock_board else next_step or "Follow the highlighted task"
             elif self.can_record:
-                text = "Click Check task or press Enter"
+                text = key_tip
             else:
                 text = key_tip or next_step or "Set up the task, then check"
         elif keys:
             text = key_tip
         else:
             text = "Open Problem to review the goal" if difficulty(self.number) == "Super hard" else "Open Lesson for help"
-        center(c, text, (1101, 738), 16, FOAM)
+        if text:
+            center(c, text, (1101, 738), 16, FOAM)
 
     @property
     def switch_body(self):

@@ -168,7 +168,7 @@ def draw_checklist(g, *, status=None):
             if g.clock_pause_reason:
                 status = g.clock_pause_reason
             elif g.can_record:
-                status = "Ready   ·   Click the gold arrow or press Enter"
+                status = "Ready to check"
             elif g.number == 13 and g.trial and g.trial[0] is None:
                 keys = "   ·   A [1] or B [2]" if g.numbered_buttons else ""
                 status = g.trial[1] + keys
