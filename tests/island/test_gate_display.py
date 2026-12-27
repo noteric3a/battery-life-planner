@@ -1905,6 +1905,43 @@ class GateDisplayTests(unittest.TestCase):
         stopped.assert_called_once()
         self.assertAlmostEqual(stopped.call_args.args[-1], .08)
 
+    def test_short_hides_pin_signals_but_does_not_erase_either_saved_bit(self):
+        self.mounted(43, "D flip-flop")
+        g = self.g
+        self.hover((432, 66))
+        self.key(pg.K_1)
+        self.app.draw()
+        self.key(pg.K_t)
+        self.assertEqual((g.bits["Q1"], g.bits["Q0"]), (0, 1))
+        for pin in ("+", "-"):
+            self.player.click(board.point(g.pins[pin]))
+        self.assertTrue(g.circuit.short)
+        before = g.snapshot(), g.bits.copy(), g.past[:]
+        for i, part in enumerate(g.level.modules):
+            if part.label != "D flip-flop":
+                continue
+            d, q = part.pins
+            case = board.body(g, i)
+            self.hover(case.center)
+            self.frame(case, .45)
+            self.key(pg.K_t)
+            with patch.object(gate_display, "center", wraps=gate_display.center) as labels, patch.object(
+                    gate_display, "storage_cell", wraps=gate_display.storage_cell) as cells:
+                self.frame(case, .12)
+            self.assertEqual(g.inspected_gate, i)
+            inspector, = (c for c in cells.call_args_list if c.kwargs.get("inspector"))
+            self.assertEqual(inspector.kwargs["saved"], g.bits[q])
+            self.assertEqual(inspector.args[4], (None, None))  # The leads still have no valid reading.
+            mounted = [c.kwargs["saved"] for c in cells.call_args_list if c.kwargs.get("mounted")]
+            self.assertCountEqual(mounted, [0, 1])
+            text = [call.args[1] for call in labels.call_args_list]
+            self.assertIn("Clock paused", text)
+            self.assertIn(f"{d} = ?", text)
+            self.assertIn(f"{q} = {g.bits[q]}", text)
+            self.assertEqual(gate_values(g, part)[0], (None, None))
+            self.assertIsNone(g.next_memory)
+            self.assertEqual((g.snapshot(), g.bits, g.past), before)
+
     def test_quick_click_cannot_reach_cards_under_an_inspection(self):
         """A click or hotkey can arrive after mouse motion and before the next frame."""
         i, _, case = self.mounted(41, "D flip-flop")
