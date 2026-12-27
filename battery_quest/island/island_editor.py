@@ -79,6 +79,10 @@ def wire_preview(circuit, start, end):
         return "Short circuit! Keep Z (−5 V) separate from both rails. Press Esc to cancel."
     if a in circuit.sources and b in circuit.sources:
         return f"Output conflict. Keep {circuit.sources[a]} and {circuit.sources[b]} on separate connections."
+    for contact, other in ((start, end), (end, start)):
+        if circuit.net(other) in (plus, minus) or strip(other)[0] == "bus":
+            if warning := circuit.supply_caution(contact):
+                return warning.message
     if "4" in circuit.nodes:
         negative = circuit.nodes.get("Z")
         if {a, b} in ({circuit.nodes["4"], plus}, {circuit.nodes["4"], minus}):
@@ -93,6 +97,8 @@ def wire_preview(circuit, start, end):
             if {a, b} == {circuit.nodes[pin], wrong}:
                 destination = rail_name(circuit.powered_rail(circuit.pins[pin], rail))
                 if pin == part.enable:
+                    if circuit.wrong_feed(pin, rail):
+                        return f"Red + turns NOT off. {circuit.supply_step(pin, rail)}"
                     return f"Red + turns NOT off. Wire {pin} to {destination}."
                 if part.enable:
                     return f"NOT needs power. Connect {pin} (P+) to {destination}."
@@ -101,6 +107,8 @@ def wire_preview(circuit, start, end):
                 h = end if circuit.nodes[pin] == a else start
                 if (strip(h)[0] == "bus" and not circuit.signal_source(circuit.net(h))
                         and not circuit.signal_source(circuit.nodes[pin])):
+                    if pin == part.enable and circuit.wrong_feed(pin, rail):
+                        return circuit.supply_step(pin, rail)
                     destination = rail_name(circuit.powered_rail(circuit.pins[pin], rail))
                     rail_note = f"{rail_name(h)} has no supply. {pin} needs {destination}."
     for m in circuit.parts:
@@ -208,6 +216,8 @@ def contact_keys(g, status, width):
     if g.start:
         target = g.wiring_circuit.supply_target(g.start)
         next_step = f"Find {g.supply_name(target)}." if target else "Choose the other end."
+        if warning := g.wiring_circuit.supply_caution(g.start):
+            next_step = warning.message
         if g.pages > 1:
             next_step += " PgUp / PgDn changes boards."
         status = f"From {contact_label(g.pins, g.start)}    •    {next_step}"
@@ -882,6 +892,8 @@ class BoardEditor:
         if wire:
             self.mark_jumper(wire, self.circuit.fault_hole)
             return
+        elif warning := self.circuit.supply_caution(self.circuit.fault_hole):
+            advice = warning.message
         elif self.circuit.missing_feed:
             target = self.circuit.powered_rail(self.circuit.fault_hole, self.circuit.missing_feed)
             advice = f"Click the marked rail. Link it to the {rail_name(target)} label."
@@ -2169,6 +2181,8 @@ class BoardEditor:
                 status = f"From {origin}   •   Click the gold Z pin for −5 V. The blue rail is 0 V."
             else:
                 status = f"From {origin}   •   Click the gold {label} label on {rail_name(target)}. Esc cancels."
+        if self.start and not self.alert and (warning := self.wiring_circuit.supply_caution(self.start)):
+            status = warning.message
         if not self.start and (power := self.power_aim):
             pin = local_pin(self.pins, power)
             self.drawn_power = power

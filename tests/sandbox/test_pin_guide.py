@@ -8,6 +8,7 @@ import pygame as pg
 from battery_quest.common.wiring import hole
 from battery_quest.island import island_board as board
 from battery_quest.island.island_circuit import pin_holes
+from battery_quest.island.island_editor import wire_preview
 from battery_quest.sandbox import live_gate, part_examples, pin_guide
 from battery_quest.sandbox.sandbox_circuit import SandboxCircuit, make_level
 from battery_quest.sandbox.sandbox_library import card
@@ -91,6 +92,64 @@ class MissingPins(unittest.TestCase):
         self.assertEqual((clue.pin, board.address(pins[clue.pin])), ("Oz-", "B12 / G27"))
 
 
+class SupplyChecks(unittest.TestCase):
+    def test_start_from_either_end_and_hover_free_wrong_or_powered_rows(self):
+        for keys, plan, pin in (("button", "- A", "A+"), ("button", "A A+", "A+"),
+                                ("button red", "A A1, - K1", "A+"),
+                                ("not red", "+ O1+, - X1 K1, O1 A1", "O1-"),
+                                ("and red", "+ X1 Y1, - O1- K1, O1 A1", "O1+"),
+                                ("and red", "O1+ A1, - K1 O1-", "O1+")):
+            for alternate in (True, False):
+                c = circuit(keys, plan, alternate)
+                h = c.pins[pin]
+                spare = hole(h[1], h[2], 0)
+                warning = c.supply_caution(h)
+                self.assertIsInstance(warning, pin_guide.Caution)
+                self.assertIs(warning, c.supply_caution(spare))
+                self.assertIsNone(c.supply_target(spare))
+                self.assertEqual(c.supply_step(pin, pin[-1]), warning.message)
+                for rail in (c.pins["+"], c.pins["-"], hole(0, 1, 10)):
+                    self.assertEqual(wire_preview(c, spare, rail), warning.message)
+                    self.assertEqual(wire_preview(c, rail, spare), warning.message)
+
+    def test_shared_supplies_check_every_output_and_can_include_an_enable(self):
+        for keys, plan, pin, label in (
+            ("and and", "O1+ O2+, - O1- O2-, O1 O2", "O1+", "O2"),
+            ("and and red", "+ X1 X2 Y1 Y2, O2 A1, - K1 O1- O2-, O1+ O2+", "O1+", "A1"),
+            ("button not", "A+ O1-, - A, + O1+ X1", "A+", "0 V"),
+            ("button not red", "A+ O1-, A A1, - K1, + O1+ X1", "A+", "A1"),
+        ):
+            c = circuit(keys, plan)
+            self.assertIsNone(c.supply_target(c.pins[pin]))
+            self.assertIn(label, c.supply_caution(c.pins[pin]).title)
+            self.assertNotIn("Connect", c.error)
+
+    def test_wrong_supply_is_rechecked_after_lifting_the_conflicting_wire(self):
+        c = circuit("and red", "- O1+ O1- K1, + X1 Y1, O1 A1")
+        self.assertIn("Separate", c.error)
+        self.assertNotIn("Connect", c.error)
+        lifted = SandboxCircuit(c.lesson, c.pins, [w for w in c.wires if w != c.fault_wire])
+        self.assertIsNone(lifted.supply_target(c.pins["O1+"]))
+        self.assertIn("LED A1", lifted.supply_caution(c.pins["O1+"]).title)
+
+    def test_high_enable_shared_with_button_power_does_not_offer_an_unsafe_low(self):
+        c = circuit("button not red", "A+ O1-, - K1 X1, O1 A1, + O1+")
+        for rail in (c.pins["+"], hole(0, 1, 10)):
+            for a, b in ((rail, c.pins["A+"]), (c.pins["O1-"], rail)):
+                self.assertIn("Separate", wire_preview(c, a, b))
+
+    def test_resistor_before_or_after_lamp_preserves_power_aim_and_signal(self):
+        for plan in ("A A1, K1 R1, T1 -", "A T1, R1 A1, K1 -"):
+            c = circuit("button red r330", plan)
+            pair = c.pins["A+"], c.pins["+"]
+            self.assertIsNone(c.supply_caution(pair[0]))
+            self.assertEqual(c.supply_target(pair[0]), pair[1])
+            self.assertIsNone(wire_preview(c, *pair))
+            powered = SandboxCircuit(c.lesson, c.pins, (*c.wires, pair), bits={"A": 1})
+            self.assertEqual(powered.lit, {"A1"})
+            self.assertFalse(powered.bare_leds)
+
+
 class PinGuideWindow(BoardWindowFixture):
     def setUp(self):
         super().setUp()
@@ -110,6 +169,7 @@ class PinGuideWindow(BoardWindowFixture):
         for pin in (None, "A+"):
             if pin:
                 self.tap(pin)
+                self.assertIsNone(self.s.power_aim)
             with patch.object(pin_guide, "draw", wraps=pin_guide.draw) as draw:
                 self.frame()
             caution = draw.call_args.args[2]
@@ -118,6 +178,29 @@ class PinGuideWindow(BoardWindowFixture):
         self.key(pg.K_ESCAPE)
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
         self.assertEqual(pin_guide.read(self.s).pin, "A+")
+
+    def test_mixed_bare_lamp_takes_priority_over_a_power_shortcut_until_undo(self):
+        for name, slot in (("button", 1), ("red", 3)):
+            self.use(card(name).center)
+            self.use(board.block(slot).center)
+        for pin in ("A1", "+", "K1", "-"):
+            self.tap(pin)
+        s = self.s
+        self.assertIn("A1", pin_guide.read(s).title)
+        self.key(pg.K_1)
+        self.assertIn("resistor", s.input_message)
+        self.assertIsNone(s.power_aim)
+        s.show_fault()
+        self.frame()
+        self.assertIn("A1", pin_guide.read(s).title)
+        self.assertIn("resistor", s.indication[2])
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)  # The held button is its own edit.
+        self.assertEqual(s.bits["A"], 0)
+        self.assertTrue(s.circuit.bare_leds)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)  # Lift the LED return.
+        self.assertFalse(s.circuit.bare_leds)
+        self.assertEqual(pin_guide.read(s).pin, "A+")
 
     def test_closeup_yields_to_cards_wires_and_meter_then_hands_off_to_live(self):
         s = self.s

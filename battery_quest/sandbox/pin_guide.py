@@ -11,7 +11,7 @@ from battery_quest.island.island_art import DEEP, FOAM, SUN, center
 from battery_quest.island.island_board import address
 from battery_quest.island.island_levels import Module
 from battery_quest.island.island_parts import CHIP_COLORS, ENABLED
-from battery_quest.sandbox.sandbox_circuit import SandboxCircuit
+from battery_quest.sandbox.sandbox_circuit import Caution
 
 
 class Clue(NamedTuple):
@@ -21,39 +21,19 @@ class Clue(NamedTuple):
     line: str
 
 
-class Caution(NamedTuple):
-    title: str
-    line: str
-
-
 def feed_clue(circuit, clue):
-    """Power can wake an output that is already wired to another source or a bare LED."""
+    """Only ask for a rail when the same connection is available to Aim."""
     contact = circuit.pins[clue.pin]
-    target = circuit.supply_target(contact)
-    if not target:
-        return
-    output = clue.part.pins[-1]
-    node = circuit.nodes[output]
-    for driver in circuit.lesson.drivers:
-        if driver != output and circuit.nodes.get(driver) == node:
-            other = {"+": "5 V", "-": "0 V"}.get(driver, driver)
-            return Caution(f"{output} meets {other}", "Keep sources apart.")
-    if any(m.led for m in circuit.parts):
-        trial = SandboxCircuit(circuit.lesson, circuit.pins, (*circuit.wires, (contact, target)),
-                               circuit.switch_open, circuit.inputs)
-        if trial.short:
-            return Caution(f"Check {output}", "Keep sources apart.")
-        unsafe = trial.unsafe_setting()
-        if trial.bare_leds or unsafe:
-            lamp = min(trial.bare_leds) if trial.bare_leds else unsafe[0]
-            return Caution(f"Check LED {lamp}", "Is there a resistor in its path?")
-    return clue
+    if circuit.supply_target(contact):
+        return clue
 
 
 @lru_cache(maxsize=1)
 def diagnose(circuit):
     """Follow the solver's first fault once per immutable circuit snapshot."""
     h = circuit.fault_hole
+    if warning := circuit.supply_caution(h):
+        return warning
     if not h or circuit.short or circuit.bare_leds or circuit.fault_wire or circuit.missing_feed:
         return
     pins = circuit.probe(h)
@@ -88,10 +68,18 @@ def diagnose(circuit):
 
 def read(g):
     """Leave active edits, probes, playback and checked warnings to their own guides."""
-    if g.mode == "play" and g.tips is None and not g.alert and not g.indication and g.circuit.error:
-        clue = diagnose(g.circuit)
-        if not g.input_pause or (g.start and isinstance(clue, Caution)):
-            return clue
+    if g.mode != "play":
+        return
+    circuit = g.circuit
+    if circuit.bare_leds and not circuit.first_lamp:
+        return circuit.lamp_caution
+    if g.start and (warning := g.wiring_circuit.supply_caution(g.start)):
+        return warning
+    if (not g.alert or g.marked_hole == circuit.fault_hole) and not g.wire_marker:
+        if warning := circuit.supply_caution(circuit.fault_hole):
+            return warning
+    if g.tips is None and not g.alert and not g.indication and not g.input_pause and circuit.error:
+        return diagnose(circuit)
 
 
 def draw(c, pins, clue):

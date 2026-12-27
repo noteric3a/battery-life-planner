@@ -413,6 +413,10 @@ class Circuit:
                     return local
         return self.pins[rail]
 
+    def supply_caution(self, contact):
+        """Free builds can have another source on a part that hasn't powered up yet."""
+        return None
+
     def supply_target(self, contact):
         """Offer a destination only for an isolated set of matching supply contacts."""
         if not contact or self.short or self.bare_leds:
