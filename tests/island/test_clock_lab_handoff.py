@@ -110,6 +110,50 @@ class ClockLabHandoff(unittest.TestCase):
         self.mouse(clock_lab.BACK.center)
         self.assertEqual(self.g.mode, "sheet")
 
+    def test_reset_retires_unpainted_chip_actions_but_keeps_first_painted_tick_live(self):
+        for steady in (False, True):
+            for mouse_reset in (False, True):
+                with self.subTest(steady=steady, mouse_reset=mouse_reset):
+                    lab = self.open_lab(steady)
+                    before = self.campaign_state()
+                    self.mouse(clock_lab.TABS[2].center)
+                    self.frame()
+                    self.key(pg.K_p)
+                    self.frame()
+                    self.key(pg.K_1)
+                    self.key(pg.K_4)
+                    self.key(pg.K_t)
+                    self.key(pg.K_4)
+                    self.frame()
+                    old_chip = lab.chip
+                    self.assertEqual((old_chip.inputs, old_chip.q, old_chip.guess), (2, 1, 1))
+
+                    if mouse_reset:
+                        self.mouse(clock_lab.RESTART.center)
+                        self.key(pg.K_t)
+                    else:
+                        self.key(pg.K_r)
+                        self.mouse(clock_lab.TICK.center)
+                    reset_chip = lab.chip
+                    self.assertIsNot(reset_chip, old_chip)
+                    self.assertEqual((reset_chip.inputs, reset_chip.q, reset_chip.history), (0, 0, []))
+                    self.mouse((242, 293))
+                    self.mouse(clock_prediction.GUESSES[1].center)
+                    self.mouse(clock_lab.RESTART.center)
+                    self.key(pg.K_KP2)
+                    self.key(pg.K_KP4)
+                    self.key(pg.K_r)
+                    self.assertIs(lab.chip, reset_chip)
+                    self.assertEqual((reset_chip.inputs, reset_chip.guess, reset_chip.history), (0, None, []))
+
+                    self.frame()
+                    self.mouse((242, 293))
+                    self.key(pg.K_KP4)
+                    self.key(pg.K_t)
+                    self.assertEqual(reset_chip.edge, (2, 0, 1, 1))
+                    self.assertEqual(reset_chip.history, [(2, 1, True)])
+                    self.assertEqual(self.campaign_state(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

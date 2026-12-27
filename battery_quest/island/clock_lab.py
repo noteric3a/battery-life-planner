@@ -95,14 +95,17 @@ class ClockLab:
     def chip(self):
         return self.chips[self.index]
 
+    def clear_chip_controls(self, game):
+        """Retire the painted controls when replacing or switching the chip."""
+        stale = [rect for rect, _, _ in self.chip_controls(game)]
+        stale.extend(clock_prediction.GUESSES)
+        game.c.targets[:] = [(rect, action) for rect, action in game.c.targets if rect not in stale]
+        self.painted_index = None
+
     def select(self, game, index):
         index %= len(KINDS)
         if index != self.index:
-            # The old chip's controls can still be under the pointer until draw.
-            stale = [rect for rect, _, _ in self.chip_controls(game)]
-            stale.extend(clock_prediction.GUESSES)
-            game.c.targets[:] = [(rect, action) for rect, action in game.c.targets if rect not in stale]
-            self.painted_index = None
+            self.clear_chip_controls(game)
         self.index = index
         self.last_tick = None
         self.prediction_painted = False
@@ -117,7 +120,8 @@ class ClockLab:
         self.chip.tick()
         self.last_tick = game.time
 
-    def restart(self):
+    def restart(self, game):
+        self.clear_chip_controls(game)
         self.chips[self.index] = Register(self.chip.kind)
         self.last_tick = None
         self.prediction_painted = False
@@ -144,7 +148,7 @@ class ClockLab:
             y = 304 if len(self.chip.kind) == 1 else 268 + i * 74
             yield pg.Rect(135, y, 214, 51), (pg.K_1, pg.K_2)[i], partial(self.toggle, i)
         yield TICK, pg.K_t, partial(self.tick, game)
-        yield RESTART, pg.K_r, self.restart
+        yield RESTART, pg.K_r, partial(self.restart, game)
 
     def controls(self, game, *, keyboard=False):
         for i, tab in enumerate(TABS):
