@@ -191,7 +191,8 @@ class DigitControls(unittest.TestCase):
             return invoke
 
         self.draw(bind=bind)
-        self.assertEqual(len(self.canvas.targets), len(workshop.BARS) + 6)
+        self.assertCountEqual([rect for rect, _ in self.canvas.targets],
+                              [*workshop.ROWS, *workshop.BARS, *workshop.ARROWS, workshop.LOAD, workshop.TICK])
         self.click_scaled(workshop.ROWS[3], 640)
         self.assertEqual((d.preview, d.q), (3, 0))
         self.key(pg.K_RIGHT)
