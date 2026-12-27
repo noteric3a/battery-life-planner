@@ -26,6 +26,7 @@ class SelectorRound:
         self.level = game.level
         self.bits = game.bits
         self.xray_pinned = False
+        self.xray_wait_for_leave = False
         self.retry = False
         self.finish_visible = False
 
@@ -120,6 +121,8 @@ class SelectorRound:
             pick = route_guide.selected(self)
             side = "top" if pick == "A" else "bottom"
             tip = f"NOT flips C to {1 - self.bits['C']}. The {side} AND passes {pick}. OR outputs {g.live.actual}."
+        elif self.xray_wait_for_leave:
+            tip = "Move away, then hover again"
         center(c, f"1, 2, 3   Change inputs      {tip}      Enter   {action}", (640, 685), 21, FOAM)
         c.button(MAP, "Map [Esc]", g.show_map, picture="back")
         c.button(KEY, "Selector key [D]", g.datasheet, FOAM, INK, picture="book")

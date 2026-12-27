@@ -2781,7 +2781,12 @@ class Run:
             self.window_click(lesson_zoom.point(demo, route_guide.CONTROLS[pin].center), 3.25, .65)
             assert route_guide.selected(demo) == picked and int(g.live.actual) == output
             assert selector_xray.live(g) == selector_xray.example(*(g.bits[p] for p in "ABC"))
-        self.window_click(lesson_zoom.point(demo, route_guide.XRAY.center), 2.1, .55)
+        # Show the gates closing while the pointer stays on the symbol.
+        with patch.object(pg.mouse, "get_pos", return_value=at):
+            self.point_at(at, .55)
+            self.key(pg.K_x)
+            self.wait(2.1, cursor=at)
+            assert demo.xray_wait_for_leave
         assert not demo.xray_pinned and not g.c.menu.slides[demo, "mux x-ray"].target
         self.window_click(selector_round.CHECK.center, 2.7, .55)
         assert g.mode == "win" and g.best[14] == 3

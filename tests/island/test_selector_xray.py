@@ -60,6 +60,53 @@ class SelectorXrayTests(BoardWindowFixture):
         self.assertEqual(self.hover((0, 0)), [])
         self.assertEqual((g.stage, g.hints, g.live.inputs), (0, 0, "111"))
 
+    def test_hide_at_the_outer_gate_waits_for_a_full_exit_before_hover_can_reopen(self):
+        demo = self.g.selector
+        self.key(pg.K_1)
+        before = self.state()
+        center = lesson_zoom.point(demo, (842, 405))
+        edge = lesson_zoom.point(demo, (967, 405))
+        self.click(lesson_zoom.point(demo, route_guide.XRAY.center))
+        self.assertEqual(self.hover(edge), [(1, 1, 0, 1)])
+        self.key(pg.K_x)
+        self.assertFalse(demo.xray_pinned)
+        self.assertEqual(self.hover(edge), [])
+        self.assertEqual(self.hover(center, .7), [])
+        self.assertEqual(self.hover(edge), [])
+        self.assertEqual(self.hover(center), [])
+        self.assertEqual(self.hover((0, 0)), [])
+        self.assertEqual(self.hover(center), [(1, 1, 0, 1)])
+        self.assertEqual(self.state(), before)
+
+    def test_practice_hide_survives_zoom_and_x_can_reopen_without_leaving(self):
+        self.key(pg.K_b)
+        self.g.teach()
+        self.frame(.9)
+        demo = self.g.example
+        self.key(pg.K_2)
+        self.key(pg.K_3)
+        before = self.state()
+        pos = (772, 370)  # Inside the sloping symbol at both zoom sizes.
+        for still in (False, True):
+            self.app.settings["reduced_motion"] = self.g.c.reduced_motion = still
+            for controls in (lesson_zoom.GUIDE, lesson_zoom.LARGE):
+                with self.subTest(still=still, large=controls is lesson_zoom.LARGE):
+                    if demo.controls is not controls:
+                        self.key(pg.K_z)
+                    self.assertEqual(self.hover(pos), [(0, 0, 1, 1)])
+                    self.key(pg.K_x)
+                    self.key(pg.K_x)
+                    self.assertEqual(self.hover(pos), [])
+                    self.key(pg.K_z)
+                    self.assertIsNot(demo.controls, controls)
+                    self.assertEqual(self.hover(pos), [])
+                    self.key(pg.K_x)
+                    self.assertEqual(self.hover(pos), [(0, 0, 1, 1)])
+                    self.assertEqual(self.hover((0, 0)), [(0, 0, 1, 1)])
+                    self.key(pg.K_x)
+                    self.assertEqual(self.hover((0, 0)), [])
+                    self.assertEqual(self.state(), before)
+
     def test_data_pulses_stop_at_the_closed_and_in_both_directions(self):
         self.key(pg.K_x)
         self.frame(.8)

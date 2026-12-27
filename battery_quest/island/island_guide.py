@@ -382,6 +382,7 @@ class Example:
         self.vote = crew_vote.VoteGuide() if index == crew_vote.VOTE else None
         self.channel_gates = False
         self.xray_pinned = False
+        self.xray_wait_for_leave = False
         self.controls = lesson_zoom.GUIDE
         self.exercises = GATE_STEPS.get(index, ())
         self.first_exercise = int(index in (7, 8, BOOT_CAMP, 38))
