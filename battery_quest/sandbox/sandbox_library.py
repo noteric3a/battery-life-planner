@@ -16,6 +16,7 @@ from battery_quest.island.island_check import flow_action
 from battery_quest.island.island_circuit import rail_name
 from battery_quest.island.island_editor import local_pin
 from battery_quest.island.island_parts import ENABLED, button_control, pixel_part
+from battery_quest.sandbox import part_examples
 from battery_quest.sandbox.sandbox_circuit import BUTTONS, CATALOG, next_id
 
 # Lamps beside current limiters, then signal sources and their gates.
@@ -227,10 +228,13 @@ def draw_library(g, probe_issue=None):
     if not playing:
         title, note = "Following the wires", "Gold follows current and logic 1. Cyan on a gate means 0."
     elif focus:
-        title = CATALOG[focus].label if focus == g.pending else "How it works"
+        status = None
         if next_id(g.keys, g.ids, focus) is None:
-            title = "Already placed" if focus == "switch" else "Part limit reached"
-        note = NOTES[focus]
+            if choice and choice.action == "Find":
+                status = "Already placed · Click to find" if focus == "switch" else "All placed · Click to find"
+            else:
+                status = "Already placed" if focus == "switch" else "Part limit reached"
+        part_examples.draw(c, focus, status=status)
     elif g.rail_move and (g.wire_marker or g.moving_wire):
         end, target = g.rail_move
         title = "Move the supply end"
@@ -375,8 +379,9 @@ def draw_library(g, probe_issue=None):
         title = "Gate pins"
         note = "Power each gate from the red and blue rails. X and Y control the result at O."
     elif "switch" in g.keys:
-        title = "Try a switch"
-        note = "Put the switch in series with a light. Click the switch to turn the light off."
+        title = "Switch open" if g.switch_open else "Switch closed"
+        note = g.switch_pause or ("The gap is between S1 and S2. Close the switch to join them." if g.switch_open
+                                  else "The switch joins S1 and S2. Open it to break this path.")
     elif links:
         if links.conflict:
             title, note = "Check the gap", "Those contacts belong to different links. Try both ends of one gap below."
@@ -396,8 +401,9 @@ def draw_library(g, probe_issue=None):
             "Light an LED",
             "Connect top + to a resistor, then to the LED’s A pin. Wire K to top −.",
         )
-    c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
-    wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
+    if not focus:
+        c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
+        wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
     c.box((940, 554, 322, 145), SEA, EDGE)
     experiment = g.circuit.divider_experiment() if playing else None

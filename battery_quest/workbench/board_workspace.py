@@ -35,9 +35,9 @@ from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
 from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READING, MeterBay
 from battery_quest.meter_bay.rooftop import PANEL as METER_PANEL
-from battery_quest.sandbox import sandbox_guide, sandbox_meter
+from battery_quest.sandbox import part_examples, sandbox_guide, sandbox_meter
 from battery_quest.sandbox.sandbox import TRY_NOT
-from battery_quest.sandbox.sandbox_library import NOTES, RUN, button_rect, card as sandbox_card
+from battery_quest.sandbox.sandbox_library import RUN, button_rect, card_key
 from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
 from battery_quest.workbench.bench_motion import crosshair
 from battery_quest.workbench.contact_controls import ContactCursor
@@ -1675,10 +1675,8 @@ class BoardWorkspace:
                 tint = (GOLD if choice.paused else WHITE) if choice else FOAM
                 board_text.show(c, area, note, tint, 22 if c.small_window else 17, rows=2)
             elif sandbox:
-                note = next((text for key, text in NOTES.items() if sandbox_card(key).collidepoint(g.pointer)), "")
-                if note:
-                    board_text.show(c, (rect.x + 325, rect.y + 4, rect.w - 648, 44),
-                                    note, FOAM, 21 if c.small_window else 16, rows=2)
+                if key := card_key(g.pointer):
+                    part_examples.draw(c, key, pg.Rect(rect.x + 325, rect.y + 4, rect.w - 648, 44))
                 else:
                     c.text("Click or drag a part. Right-click a card for its datasheet.", rect.x + 328, rect.y + 15, 16, FOAM)
             elif g.installing or g.tips is not None or g.moving is not None or board.card_at(g, g.pointer) is not None:
