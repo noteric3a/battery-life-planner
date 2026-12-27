@@ -1,6 +1,6 @@
 """Free-play components and a live snapshot of the current switch settings."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import replace
 from functools import cached_property
 from itertools import combinations, product
@@ -103,6 +103,25 @@ class Caution(NamedTuple):
         return f"{self.title}. {self.line}"
 
 
+class OutputConflict(NamedTuple):
+    """Two terminals that would independently drive one connection."""
+
+    first: str
+    second: str
+
+    @property
+    def rail(self):
+        return next((pin for pin in self if pin in ("+", "-")), None)
+
+    @property
+    def caution(self):
+        if self.rail:
+            pin = self.second if self.rail == self.first else self.first
+            voltage = "5 V" if self.rail == "+" else "0 V"
+            return Caution(f"{pin} meets {voltage}", f"{pin} is an output. Keep it off the supply row.")
+        return Caution(f"{self.first} meets {self.second}", "Both are outputs. Keep them on separate strips.")
+
+
 class ProbeIssue(NamedTuple):
     """A missing reference may call for a probe move or a change of input."""
 
@@ -182,6 +201,47 @@ class SandboxCircuit(Circuit):
             else:
                 self._supply_checks[node] = None
         return self._supply_checks[node]
+
+    @cached_property
+    def driver_groups(self):
+        """Include mounted drivers whose supply is missing as well as live ones."""
+        groups = defaultdict(list)
+        for pin in self.lesson.drivers:
+            if pin in self.nodes:
+                groups[self.nodes[pin]].append(pin)
+        return groups
+
+    def output_caution(self, start, end):
+        """Warn when joining two driver groups, even if one has no power yet."""
+        if conflict := self.crossed_outputs(start, end):
+            return conflict.caution
+
+    def crossed_outputs(self, start, end):
+        """Identify the driver on each proposed side of an unresolved join."""
+        if not start or not end or self.short:
+            return
+        a, b = self.net(start), self.net(end)
+        if a == b:
+            return
+        left, right = self.driver_groups.get(a), self.driver_groups.get(b)
+        if left and right and not (a in self.sources and b in self.sources):
+            # Preserve the existing live-source diagnostic whenever both drive.
+            first = self.sources.get(a) or next((p for p in left if strip(self.pins[p]) == strip(start)), left[0])
+            second = self.sources.get(b) or next((p for p in right if strip(self.pins[p]) == strip(end)), right[0])
+            order = self.lesson.drivers
+            return OutputConflict(*sorted((first, second), key=order.index))
+
+    @cached_property
+    def wired_output_conflict(self):
+        """Find a dormant conflict already wired on the board."""
+        if not self.short:
+            for pins in self.driver_groups.values():
+                if len(pins) > 1:
+                    return OutputConflict(*pins[:2])
+
+    def output_repair(self, conflict):
+        """Find the junction that first joined those drivers, without changing the simulation."""
+        return self.find_conflicting_lead([dict(zip(conflict, (0, 1), strict=True))])
 
     @property
     def lamp_caution(self):
