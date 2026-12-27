@@ -173,23 +173,25 @@ class IslandChecks(unittest.TestCase):
             self.assertEqual(c.fault_hole, pins["PWR"])
             self.assertIn("Separate PWR", c.error)
 
-    def test_gate_has_no_output_until_both_supply_pins_use_the_correct_rails(self):
-        """Test the signal without supply, with either lead missing, and with reversed rails."""
+    def test_not_has_no_output_until_power_and_enable_are_valid(self):
+        """Test the signal without power, with EN floating, and with reversed rails."""
         lesson = LESSONS[7]
         pins = pin_holes(lesson, range(len(lesson.modules)))
         signal = build(pins, BUILDS[7], power_gates=False)
         supply = (pins["+"], pins["N+"])
-        ground = (pins["-"], pins["N-"])
+        enable = (pins["-"], pins["N-"])
         reversed_leads = [(pins["-"], pins["N+"]), (pins["+"], pins["N-"])]
-        for leads, missing in (([], "N+"), ([supply], "N-"), ([ground], "N+"), (reversed_leads, "N+")):
+        cases = (([], "N+", "Connect N+"), ([supply], "N-", "No signal at N- (EN)"),
+                 ([enable], "N+", "Connect N+"), (reversed_leads, "N+", "Connect N+"))
+        for leads, missing, caption in cases:
             with self.subTest(leads=leads):
                 circuit = Circuit(lesson, pins, [*signal, *leads])
-                self.assertIn(f"Connect {missing}", circuit.error)
+                self.assertIn(caption, circuit.error)
                 self.assertEqual(circuit.fault_hole, pins[missing])
                 self.assertEqual([row.actual for row in circuit.rows], ["?", "?"])
                 self.assertTrue(all("N" not in row.levels for row in circuit.rows))
                 self.assertFalse(any(row.lit for row in circuit.rows))
-        circuit = Circuit(lesson, pins, [*signal, supply, ground])
+        circuit = Circuit(lesson, pins, [*signal, supply, enable])
         self.assertFalse(circuit.error)
         self.assertEqual([row.actual for row in circuit.rows], ["1", "0"])
 
