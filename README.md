@@ -237,7 +237,7 @@ After level 28, choose **Ferry to Meter Bay** on the victory screen to start mea
 
 **Preview a wire.** Click a pin or hole, then hover over the other end. The strip below the board shows both contacts and flags shortcuts across a switch, LED or resistor. Clicking an existing wire's two ends selects it. Choose **Cancel** or press **Esc** to drop a loose wire. **Ctrl+Z** or **Cmd+Z** cancels an unfinished wire or move first. With no preview active it undoes the last edit. Press **Ctrl+Y** to redo, or hold **Shift** with the undo shortcut.
 
-**Move one end.** Select a jumper in a level or on the Logic board. **Tab** finds its two ends, even across boards. Hover over either **Move** button to preview the gold square on the end that will move and the blue ring on the end that will stay. Click the button or press the matching **Left** or **Right** arrow key.
+**Move one end.** Select a wire in a level or on the Logic board. Press **Tab** to find each end and see its hole number or rail name. Try pointing at each **Move** button. In the little wire picture, the gold square lifts and the blue ring stays in place. Match those shapes on the board. Click **Move** or press the matching **Left** or **Right** arrow key.
 
 **Picked the other end?** Press **X** or click **Other end**. The square and ring switch places. The two labels stay in the same order. Click a new hole to move the gold end. Your wire keeps its color. **Esc** or a right-click puts the preview away and restores your view. **Undo** reverses a completed move.
 

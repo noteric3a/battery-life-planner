@@ -43,7 +43,48 @@ def move_label(pins, wire, end):
     if pin and pin != local_pin(pins, other):
         return "Move " + (f"pin {pin}" if pin.isdecimal() else pin)
     _, _, location = board.address(end).partition(" / ")
+    if end[1] == other[1] and end[3] in board.RAIL_PADS:
+        return "Move " + location
     return f"Move B{end[1] + 1} {location}"
+
+
+def end_preview(g, wire, area):
+    """Match the two Move buttons, even when the physical plugs are on different boards."""
+    c = g.c
+    selected = g.preview_end
+    found = g.located_end if g.located_end in wire else None
+    # Keep a separate slide for each end. Reversing the hover must never
+    # send a marker across the wire or suggest that the circuit changed.
+    x = area.centerx if selected else area.left + 33
+    y = area.centery
+    ends = []
+    for h, dx in zip(wire, (-20, 20), strict=True):
+        lift = c.menu.slide(c, ("preview", wire, h), int(h == selected))
+        ends.append((x + dx, y + 5 - (round(10 * lift) if h == selected else 0)))
+    a, b = ends
+    color = board.wire_color(g, wire)
+    for width, ink in ((10, INK), (7, WHITE), (4, color)):
+        pg.draw.lines(c.screen, ink, False, (a, (x, a[1]), (x, b[1]), b), width)
+    for i, (h, pos) in enumerate(zip(wire, ends, strict=True)):
+        cx, cy = pos
+        active = h == selected
+        ink = "#55c4ff" if selected else FOAM
+        if active or (not selected and h == found):
+            ink = GOLD
+        if active:
+            c.box((cx - 2, cy + 7, 4, 7), WHITE)
+            c.box((cx - 9, cy - 9, 19, 19), INK)
+            pg.draw.rect(c.screen, ink, (cx - 8, cy - 8, 17, 17), 4)
+        else:
+            pg.draw.circle(c.screen, INK, pos, 11)
+            pg.draw.circle(c.screen, ink, pos, 10, 4)
+        if selected:
+            label = pg.Rect(area.left if i == 0 else x + 35, area.top, area.w // 2 - 35, area.h)
+            board_text.show(c, label, "Moves" if active else "Stays", ink, 23, centered=True)
+    if not selected:
+        label = contact_label(g.pins, found) if found else "Pick an end"
+        field = pg.Rect(x + 37, area.top, area.right - x - 37, area.h)
+        board_text.show(c, field, label, MINT if found else WHITE, 24, centered=True)
 
 
 def repair_key(c, rect, label, action, fill=TILE, ink=WHITE, *, end=None, picture=None, wire_color=None):

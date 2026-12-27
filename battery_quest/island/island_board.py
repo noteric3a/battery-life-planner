@@ -1285,8 +1285,8 @@ def wire_end_rim(screen, pos, h, moving):
         pg.draw.circle(screen, "#55c4ff" if moving else GOLD, pos, 15, 3)
 
 
-def show_wire_ends(g):
-    """Keep the endpoint shapes behind the pad labels, even on neighboring holes."""
+def show_wire_ends(g, *, rails):
+    """Paint rail rings behind board numbers and other rings just below pin labels."""
     wire = g.moving_wire or g.wire_marker or g.selected
     if not wire or g.mode != "play" or g.dock or g.tips is not None:
         return
@@ -1296,11 +1296,11 @@ def show_wire_ends(g):
     for h in wire:
         if not moving and g.located_end in wire and h != g.located_end:
             continue
-        if h[1] == g.page:
+        if h[1] == g.page and (h[3] in RAIL_PADS) == rails:
             wire_end_rim(g.c.screen, point(h), h, moving)
     if g.moving_wire and (swap := g.preview_swap):
         for h in swap.second.wire:
-            if h[1] == g.page:
+            if h[1] == g.page and (h[3] in RAIL_PADS) == rails:
                 wire_end_rim(g.c.screen, point(h), h, swap.second.hole)
 
 
@@ -1520,7 +1520,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         elif node in inks:
             pg.draw.circle(screen, DEEP, point(h), 16)
             pg.draw.circle(screen, inks[node], point(h), 15)
-    show_wire_ends(g)
+    show_wire_ends(g, rails=False)
     for pin, h in pads:
         pt = point(h)
         source = pin in g.level.drivers
@@ -1758,6 +1758,7 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
                     moving_bit(screen, path, bit, progress, size=5)
     if g.mode == "play":
         g.motion.draw(g)
+        show_wire_ends(g, rails=True)
     # The number stays legible even when another lead shares the same rail.
     for w, path in visible:
         if w[0][1] != w[1][1]:

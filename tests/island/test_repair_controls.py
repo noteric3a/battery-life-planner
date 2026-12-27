@@ -3,9 +3,9 @@
 from unittest.mock import patch
 
 from battery_quest.common import board_text
-from battery_quest.common.console import WHITE
-from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, strip
-from battery_quest.island.island_editor import MOVE_MARKED, WIRE_ENDS
+from battery_quest.common.console import GOLD, WHITE
+from battery_quest.common.wiring import LOWER_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip
+from battery_quest.island.island_editor import FIND_END, MOVE_MARKED, WIRE_ENDS
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, REMOVE_MARKED, SOCKETS
 from battery_quest.sandbox.sandbox_library import RUN
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg, ui
@@ -16,6 +16,67 @@ class RepairControls(BoardWindowFixture):
         self.key(pg.K_RETURN)
         self.frame(12)
         self.frame()
+
+    def test_hover_lifts_only_the_matching_plug_and_reverses_without_an_edit(self):
+        self.begin(1, True)
+        g = self.g
+        pins = {strip(g.pins[k]) for k in ("K", "R1")}
+        wire = next(w for w in g.wires if set(map(strip, w)) == pins)
+        original = g.snapshot(), len(g.past), g.hints
+        for h in wire:
+            self.use(board.point(h))
+        self.assertEqual(g.selected, wire)
+
+        def top(x, ink):
+            return next(y for y in range(676, 714)
+                        if g.c.screen.get_at(self.ui.project((x, y))) == pg.Color(ink))
+
+        for steady in (False, True):
+            g.c.reduced_motion = steady
+            self.move((2, 2))
+            self.frame()
+            for i, button in enumerate(WIRE_ENDS):
+                self.move(self.ui.project(button.center))
+                self.frame(.016)
+                self.assertEqual(g.preview_end, wire[i])
+                self.assertIn(board.address(wire[i]), g.selected_tip())
+                lifted, seated = (232, 272) if i == 0 else (272, 232)
+                before = top(lifted, GOLD), top(seated, "#55c4ff")
+                self.frame(.2)
+                self.assertEqual(top(seated, "#55c4ff"), before[1])
+                self.assertEqual(before[0] - top(lifted, GOLD), 0 if steady else 10)
+            self.key(pg.K_F2)
+        self.use(FIND_END.midtop)
+        self.assertEqual(g.located_end, wire[0])
+        self.key(pg.K_TAB)
+        self.assertEqual(g.located_end, wire[1])
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.selected)
+        self.assertEqual((g.snapshot(), len(g.past), g.hints), original)
+
+    def test_find_on_a_bottom_rail_preserves_both_digits_and_the_return_link(self):
+        self.begin(1)
+        g = self.g
+        for page in range(1, 12):
+            g.set_page(page)
+        wire = (hole(10, 0, TOP_PLUS), hole(11, 28, LOWER_MINUS))
+        for h in wire * 2:
+            g.connect(h)
+        self.assertEqual(g.selected, wire)
+        self.frame()
+        self.key(pg.K_TAB)
+        self.key(pg.K_TAB)
+        self.assertEqual(g.located_end, wire[1])
+        badge = board.paths(g)[wire][-1]
+        face = board.wire_badge_face(11)
+        shown = g.hint_board(crop=face.get_rect(center=badge))
+        for x in range(face.get_width()):
+            for y in range(face.get_height()):
+                if face.get_at((x, y)).a:
+                    self.assertEqual(shown.get_at((x, y)), face.get_at((x, y)))
+        self.use(badge)
+        self.assertEqual(g.page, 10)
+        self.assertEqual(g.selected, wire)
 
     def test_marked_wire_keys_keep_the_label_sign_and_whole_click_area_in_both_views(self):
         self.begin(1, True)
