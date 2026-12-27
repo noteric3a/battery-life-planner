@@ -1106,7 +1106,7 @@ class Sandbox(BoardEditor):
         lead = supply_guide.read(self, hover_target[0])
         output_hint = sandbox_guide.output_hint(self, hover_target[0])
         coach = None
-        if not (flowing or self.tips is not None or self.can_retest or self.can_try_example or self.save_error):
+        if not (flowing or self.tips is not None or self.can_retest or self.save_error):
             coach = lead or sandbox_guide.instruction(self, preview, output_hint)
         if not coach or coach.line:
             c.box((18, 75, 905, 73), SEA, EDGE)
@@ -1122,15 +1122,14 @@ class Sandbox(BoardEditor):
             draw_meter(self)
         elif self.can_retest:
             draw_retest(self)
-        elif self.can_try_example:
-            c.button(TRY_NOT, "Try NOT   [N]", self.try_not, MINT, INK)
-            c.button((694, 90, 212, 41), "Try voltage divider", self.try_divider, FOAM, INK)
-            sandbox_guide.draw(c, sandbox_guide.Cue("Drag a part onto the board or try an example."), narrow=True)
         elif self.needs_backup and not self.unsaved_edits and self.save_error:
             shark(c, 78, 140, 77, self.now)
             wrap(c, self.save_error, (142, 88, 762, 52), 17, RED, 4)
         else:
             sandbox_guide.draw(c, coach or sandbox_guide.instruction(self, preview, output_hint))
+            if self.can_try_example:
+                c.button(TRY_NOT, "Try NOT   [N]", self.try_not, MINT, INK)
+                c.button((694, 90, 212, 41), "Try voltage divider", self.try_divider, FOAM, INK)
         choice = self.part_choice(self.pointer) if playing else None
         placement = board.draw_board(self, (), hover_target, inventory_hover=False, preview=preview,
                                      library_target=choice.target if choice else None)
@@ -1203,8 +1202,10 @@ class Sandbox(BoardEditor):
             note = ""
         if note or playing and self.unsaved_edits:
             c.box((18, 723, 905, 51), SEA, EDGE)
-        c.text("1 wire" if count == 1 else f"{count} wires", 35, 739, 16, FOAM)
-        c.text(f"{lit} / {len(lamps)} lit" if lamps else "No LEDs", 150, 739, 16, MINT if lit else FOAM)
+        if count:
+            c.text("1 wire" if count == 1 else f"{count} wires", 35, 739, 16, FOAM)
+        if lamps:
+            c.text(f"{lit} / {len(lamps)} lit", 150, 739, 16, MINT if lit else FOAM)
         if playing and self.unsaved_edits:
             c.text("Retry before closing the game.", 327, 739, 16, RED)
             c.button((757, 731, 150, 34), "Retry save", self.autosave, SUN, INK)

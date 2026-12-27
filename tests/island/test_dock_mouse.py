@@ -42,8 +42,9 @@ class DockMouseTests(unittest.TestCase):
         self.click(block(8).center)
         self.click((52, 641))  # Undo
         self.click((132, 641))  # Redo
-        self.click(point(hole(0, 18, 0)))
-        self.assertIn("Right-click", g.dock.next_step().action)
+        loose = hole(0, 18, 0)
+        self.click(point(loose))
+        self.assertEqual(g.start, loose)
         self.click(point(g.pins["A"]), 3)
         self.assertIsNone(g.start)
         self.assertFalse(g.wires)
@@ -134,6 +135,25 @@ class DockMouseTests(unittest.TestCase):
         self.assertIn(normalized_wire(g.pins["+"], g.pins["R1"]), g.wires)
         self.assertIsNone(g.indication)
         self.assertEqual(g.dock.next_step().pin, "R2")
+
+    def test_spare_strip_can_start_the_first_wire(self):
+        g = self.g
+        self.click(block(8).center)
+        self.click((1100, 740))  # Skip Undo practice.
+        self.click((1100, 740))  # Skip strip tracing.
+        spare = hole(0, 16, 7)
+        neighbor = hole(0, 16, 8)
+        self.assertEqual(strip(spare), strip(neighbor))
+        self.click(point(spare))
+        self.assertEqual(g.start, spare)
+        self.assertFalse(g.wires)
+        self.assertIn("second pin or hole to connect", g.dock.next_step().action)
+        self.click(point(g.pins["+"]))
+        self.assertIn(normalized_wire(spare, g.pins["+"]), g.wires)
+        self.click(point(neighbor))
+        for pin in ("R1", "R2", "A", "K", "-"):
+            self.click(point(g.pins[pin]))
+        self.assertTrue(g.ready and g.is_lit("A"))
 
     def test_supply_terminals_start_and_finish_jumpers_on_real_rail_holes(self):
         """Resolve clicks on the supply symbols to physical holes at either jumper end."""

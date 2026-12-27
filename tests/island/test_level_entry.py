@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from battery_quest.island.island_board import block, card
+from battery_quest.common.wiring import normalized_wire
+from battery_quest.island.island_board import block, card, point
 from battery_quest.island.island_entry import CANCEL, DURATION, ENTER
 from battery_quest.island.island_monitor import station_data
 from battery_quest.island.island_parts import icon_state, ordered_lamps, pixel_part
@@ -274,6 +275,47 @@ class EntryFlow(unittest.TestCase):
         self.key(pg.K_RETURN)
         self.assertEqual(g.slots, [1, None])
         self.assertEqual(g.dock.next_step().title, "Pick a part")
+
+    def test_first_stop_teaches_two_clicks_without_forcing_the_suggested_route(self):
+        pg, g = play.pg, self.g
+        self.app.settings.update(entry_animation=False)
+        self.click_stop(0)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.mode, "story")
+        self.key(pg.K_ESCAPE)
+        self.app.advance(1)
+        self.app.draw()
+        self.assertFalse(g.installing or g.wires or g.past)
+        self.assertIn("pin or hole to start", g.dock.next_step().action)
+
+        self.click(point(g.pins["+"]))
+        self.assertEqual(g.start, g.pins["+"])
+        self.assertIn("second pin or hole", g.dock.next_step().action)
+        self.assertFalse(g.wires or g.past)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.start)
+        self.assertEqual(g.dock.next_step().title, "First wire")
+
+        # Start at the lamp and attach the supply second. This reverses the
+        # first two clicks and places the resistor on the return side.
+        self.click(point(g.pins["A"]))
+        self.click(point(g.pins["+"]))
+        first = normalized_wire(g.pins["A"], g.pins["+"])
+        self.assertEqual(set(g.wires), {first})
+        self.assertEqual(g.dock.next_step().title, "Next wire")
+        self.assertEqual(len(g.past), 1)
+        g.show_map()
+
+        self.launch()
+        self.app.settings.update(entry_animation=False)
+        self.click_stop(0)
+        self.key(pg.K_RETURN)
+        g = self.g
+        self.assertEqual(set(g.wires), {first})
+        self.assertEqual(g.dock.next_step().title, "Next wire")
+        for pin in ("K", "R2", "R1", "-"):
+            self.click(point(g.pins[pin]))
+        self.assertTrue(g.ready and g.is_lit("A"))
 
     def test_resume_of_an_undriven_clock_shows_the_saved_lamps_and_missing_data(self):
         pg, g = play.pg, self.g

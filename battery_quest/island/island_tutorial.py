@@ -544,10 +544,10 @@ class DockGuide:
         if g.start and source != g.circuit.nodes[a]:
             if option:
                 return option
-            if spare:
-                return Step(5, "Spare strip", "You can use this strip as a stop on the way.",
-                            "A later jumper can extend the path from a hole on that strip.",
-                            "Choose a gold ring for a shorter route.", held_key=pg.K_RETURN)
+            if spare or source not in g.circuit.nodes.values():
+                return Step(5, "Spare strip", "Click a second pin or hole to connect. This strip can extend the route.",
+                            "The holes on this strip already join under the board.",
+                            "Use another hole on this strip for your next wire.", held_key=pg.K_RETURN if spare else None)
             return Step(
                 5,
                 "Let go",
@@ -576,6 +576,7 @@ class DockGuide:
         dest = names.get(b, b)
         first = "−" if a == "-" else a
         find = g.can_frame and not g.view.space and not g.moving_wire
+        first_wire = not any(strip(left) != strip(right) for left, right in g.wires)
         if conflict:
             other = "−" if conflict == "-" else conflict
             name = {"+": "the + rail", "-": "the − rail"}.get(target, target)
@@ -587,7 +588,10 @@ class DockGuide:
         elif contact and strip(contact) != strip(g.pins[target]):
             action = f"This hole already leads to {b}. Click here to finish the jumper."
         elif g.start:
-            action = f"Now click {dest} to finish this jumper."
+            action = (f"Click a second pin or hole to connect. Try {dest}."
+                      if first_wire else f"Now click {dest} to finish this jumper.")
+        elif first_wire:
+            action = f"Click a pin or hole to start a wire. Try {origin}."
         else:
             cue = "Start at the marked contact." if g.indication else "Follow the gold rings."
             action = f"Click {origin}, then {dest}. {cue}"
@@ -608,11 +612,15 @@ class DockGuide:
             why = "A wire between A and K would go around the lamp. Current needs to pass through it to make it shine."
         elif conflict and {a, conflict} in ({"+", "K"}, {"-", "A"}):
             why = "The lamp only works one way. A faces the red + rail and K faces the blue − rail. Either side can take the resistor."
-        tip = (f"You already picked {first}. Click {dest} to finish the wire. Right-click to cancel."
-               if g.start else f"Click {origin} and then {dest}. Choose a color or leave Auto on.")
+        if g.start:
+            tip = f"You already picked {first}. Click {dest} to finish the wire. Right-click to cancel."
+        elif first_wire:
+            tip = f"Start at {origin}. The loose end follows your pointer."
+        else:
+            tip = f"Click {origin} and then {dest}."
         return Step(
             5,
-            "Finish this wire" if g.start else "First wire" if not g.wires else "Next wire",
+            "Finish this wire" if g.start else "First wire" if first_wire else "Next wire",
             action,
             why,
             tip,

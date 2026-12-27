@@ -860,7 +860,7 @@ class Aurora(unittest.TestCase):
             self.assertIn(f"{dest}  (", line)
             self.assertIn("Click to connect", line)
             self.assertEqual(g.dock.next_step().pin, dest)
-            self.assertIn(f"click {dest}", g.dock.next_step().action)
+            self.assertIn(f"Try {dest}.", g.dock.next_step().action)
         blank = hole(0, 0, 0)
         self.assertIn("empty", preview(blank))
         self.assertIn("gold ring", preview(pins["K"]))

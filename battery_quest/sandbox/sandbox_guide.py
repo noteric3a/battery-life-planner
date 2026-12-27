@@ -83,8 +83,6 @@ def instruction(g, preview, conflict=None):
         a, b = g.circuit.short_drivers
         names = {"+": "5 V", "-": "0 V"}
         return Cue(f"{names.get(a, a)} and {names.get(b, b)} are joined. Run the circuit to check.")
-    if not (g.keys or g.wires):
-        return Cue("Drag a part from the library onto the board.")
     i = board.part_at(g, g.pointer)
     if i is not None and (part := g.level.modules[i]).ohms:
         a, b = part.pins
@@ -163,7 +161,7 @@ def symbol(c, cue):
             pg.draw.polygon(c.screen, GOLD, ((tip, y), (back, y - 10), (back, y + 10)))
 
 
-def draw(c, cue, *, narrow=False):
+def draw(c, cue):
     portrait(c, cue)
     x = 142
     if isinstance(cue, supply_guide.Guide):
@@ -175,8 +173,7 @@ def draw(c, cue, *, narrow=False):
     elif cue.picture:
         symbol(c, cue)
         x = 250 if cue.gap else 216
-    right = 492 if narrow else 907
-    board_text.show(c, (x, 81, right - x, 60), cue.line, WHITE, 28, rows=2)
+    board_text.show(c, (x, 81, 907 - x, 60), cue.line, WHITE, 28, rows=2)
 
 
 def draw_output_conflict(c, conflict, checked, wire, probing):

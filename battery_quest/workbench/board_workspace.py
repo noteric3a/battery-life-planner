@@ -1013,8 +1013,6 @@ class BoardWorkspace:
                     else "Click another pin or hole to finish the wire. Esc cancels.")
         if g.selected:
             return "Choose Recolor for a new wire color. Delete removes the wire."
-        if g.can_try_example:
-            return "Try a circuit or open Parts."
         if not g.meter_keys_available:
             return "Pan to see more of the board. Fit shows the whole board."
         if g.can_retest:
@@ -1506,22 +1504,15 @@ class BoardWorkspace:
                                 muted=g.moving_tip is not None)
             elif g.tips is not None:
                 self.button(c, QUICK, "Back to wiring" + shortcut, source=g.meter_button, muted=g.moving_tip is not None)
-            else:
-                center(c, f"{len(g.wires)} wires   ·   Sandbox", QUICK.center, 16, FOAM)
+            elif g.wires:
+                count = len(g.wires)
+                center(c, f"{count} {'wire' if count == 1 else 'wires'}", QUICK.center, 16, FOAM)
             return
         if g.dock:
             self.tutorial(c, g)
         elif g.installing:
             self.button(c, QUICK, "Place all", source=PLACE, muted=g.placement_paused,
                         picture="pause" if g.placement_paused else None)
-            if g.moving is None and not (g.alert or g.message or g.selected or g.placement_paused or c.keyboard_contact):
-                c.box((20, 692, 718, 36), SEA)
-                prompt = ("Choose a part, then a clear spot. You can also drag it onto the board."
-                          if self.drawer == "parts" else "Open Parts [F3] to place by hand, or choose Place all to get started.")
-                if c.small_window:
-                    board_text.show(c, (32, 691, 698, 37), prompt, maximum=21, rows=2)
-                else:
-                    c.text(prompt, 32, 700, 16)
         elif g.guided_gap and any(rect == GAP_BUTTONS[0] for rect, _ in c.targets):
             self.fragment(c, (940, GAP_BUTTONS[0].top - 2, 322, 43), (940, 688))
         elif g.can_explore_paths and any(rect == EXPLORE for rect, _ in c.targets):
@@ -1656,7 +1647,9 @@ class BoardWorkspace:
                 expanded = True
                 rect = dock_tasks.SHEET
             elif sandbox or not g.number:
-                rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 160))
+                # A blank Logic board only has the example choices, no readings or save notice.
+                height = 98 if sandbox and g.can_try_example else 160
+                rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, height))
             else:
                 # A very close zoom can put the held wire under either edge of a tall sheet.
                 watch = "M" in g.pins
@@ -1711,7 +1704,8 @@ class BoardWorkspace:
                 self.raised.append(Region(native, face))
         elif self.drawer == "tasks":
             self.fragment(c, drawer_keys.CHECKLIST, (rect.x + 13, rect.y + 10), raised=True)
-            self.fragment(c, drawer_keys.SPEECH, (rect.x + 13, rect.y + 92), raised=True)
+            if not (sandbox and g.can_try_example):
+                self.fragment(c, drawer_keys.SPEECH, (rect.x + 13, rect.y + 92), raised=True)
             if not sandbox and g.number:
                 note = ("Use the left and right arrows to reread your saved hints for free." if g.hints
                         else "Task help is free." if g.has_task_help
