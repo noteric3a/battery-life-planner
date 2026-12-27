@@ -307,6 +307,7 @@ class BoardEditor:
         self.motion = EditMotion()
         self.short_result = None
         self.input_notice = None
+        self.drawn_power = None
         self.tidy_pending_paint = False
         self.probe_pause = None
         self.page_edge = None
@@ -2046,6 +2047,7 @@ class BoardEditor:
                 status = f"From {origin}   •   Click the gold {label} label on {rail_name(target)}. Esc cancels."
         if not self.start and (power := self.power_aim):
             pin = local_pin(self.pins, power)
+            self.drawn_power = power
             c.button(FIND_POWER, f"Find {pin} [J]", partial(self.find_button_power, power), GOLD, INK, picture="aim")
             board_text.show(c, (32, 676, FIND_POWER.left - 41, 38), self.input_message,
                             GOLD, maximum=17, rows=2)

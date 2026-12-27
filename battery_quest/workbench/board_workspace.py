@@ -752,10 +752,16 @@ class BoardWorkspace:
                 and not g.view.space and not g.view.pan_button and self.contacts.tap(app, g, target)):
             self.swallow_up = event.button
             return
-        if (event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and not self.drawer
-                and (FIND_POWER.collidepoint(target) or FIND_SUPPLY.collidepoint(target)) and g.power_aim):
-            control = FIND_SUPPLY if g.start else FIND_POWER
-            if control.collidepoint(target) and any(r == control for r, _ in c.targets):
+        if event.type == pg.MOUSEBUTTONDOWN and event.button == 1 and not self.drawer:
+            if FIND_POWER.collidepoint(target) and any(r == FIND_POWER for r, _ in c.targets):
+                # Esc, Undo or a different button can change the clue between
+                # frames. A click belongs only to the pin the player saw.
+                if not g.start and g.power_aim == g.drawn_power:
+                    self.contacts.key(app, g, pg.event.Event(pg.KEYDOWN, key=pg.K_j, mod=0))
+                self.swallow_up = event.button
+                return
+            if (FIND_SUPPLY.collidepoint(target) and g.start and g.power_aim
+                    and any(r == FIND_SUPPLY for r, _ in c.targets)):
                 self.contacts.key(app, g, pg.event.Event(pg.KEYDOWN, key=pg.K_j, mod=0))
                 self.swallow_up = event.button
                 return

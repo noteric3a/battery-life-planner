@@ -198,6 +198,50 @@ class ButtonPowerChecks(BoardWindowFixture):
         self.key(pg.K_RETURN)
         self.assertIn(normalized_wire(pin, rail), g.wires)
 
+    def test_queued_find_click_after_escape_or_history_stays_on_the_current_board(self):
+        self.begin(26)
+        g = self.g
+        self.use(board.body(g, 0).center)
+        self.use((903, 642))
+        self.use(board.block(16).center)
+        self.use((750, 642))
+        self.connect(g, "K", "R1")
+        for key, tidy in ((pg.K_ESCAPE, False), (pg.K_ESCAPE, True), (pg.K_z, True), (pg.K_y, True)):
+            with self.subTest(key=pg.key.name(key), tidy=tidy):
+                if g.page:
+                    self.key(pg.K_PAGEUP)
+                self.key(pg.K_1)
+                if tidy:
+                    self.key(pg.K_l, mod=pg.KMOD_CTRL)
+                self.assertEqual(g.power_aim[1], 1)
+                self.assertIn(FIND_POWER, [r for r, _ in g.c.targets])
+                pos = self.ui.project(FIND_POWER.center)
+                self.player.meter_key(key, mod=0 if key == pg.K_ESCAPE else pg.KMOD_CTRL)
+                self.assertIsNone(g.power_aim)
+                before = g.snapshot(), len(g.past), g.drafts.path.read_bytes()
+                # Click the still-visible button in the same frame.
+                self.press(pos)
+                self.release(pos)
+                self.frame()
+                self.assertEqual(g.page, 0)
+                self.assertIsNone(self.ui.contacts.target)
+                self.assertEqual((g.snapshot(), len(g.past), g.drafts.path.read_bytes()), before)
+
+    def test_queued_find_click_cannot_aim_at_a_different_bank_before_it_is_drawn(self):
+        self.begin(30)
+        g = self.g
+        self.key(pg.K_1)
+        self.assertEqual(g.power_aim, g.pins["PWR"])
+        pos = self.ui.project(FIND_POWER.center)
+        self.player.meter_key(pg.K_3)
+        self.press(pos)
+        self.release(pos)
+        self.frame()
+        self.assertIsNone(self.ui.contacts.target)
+        self.assertEqual(g.power_aim, g.pins["C+"])
+        self.use(FIND_POWER.center)
+        self.assertEqual(self.ui.contacts.target, g.pins["C+"])
+
     def test_no_automatic_supply_suggestion_for_ground_another_signal_or_an_unfed_rail(self):
         g = self.sandbox("Two-button AND")
         for target, advice in (("-", "Separate A+ from blue"), ("B", "Separate A+ from B"),
