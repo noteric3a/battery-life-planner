@@ -227,7 +227,7 @@ def draw_library(g, probe_issue=None):
     if not playing:
         title, note = "Following the wires", "Gold follows current and logic 1. Cyan on a gate means 0."
     elif focus:
-        title = "Ready to place" if focus == g.pending else "How it works"
+        title = CATALOG[focus].label if focus == g.pending else "How it works"
         if next_id(g.keys, g.ids, focus) is None:
             title = "Already placed" if focus == "switch" else "Part limit reached"
         note = NOTES[focus]

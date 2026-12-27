@@ -10,7 +10,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island.island_editor import WIRE_ENDS
 from battery_quest.island.island_parts import ENABLED
 from battery_quest.sandbox import sandbox_library as library
-from battery_quest.sandbox import sandbox_meter, sandbox_save
+from battery_quest.sandbox import sandbox_guide, sandbox_meter, sandbox_save
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.sandbox.sandbox_meter import contact_role
 from tests.island import test_campaign as play
@@ -39,6 +39,78 @@ class SandboxControls(unittest.TestCase):
         self.click(library.card(name).center)
         self.click(board.block(slot).center)
         self.assertEqual(self.s.keys[-1], name)
+
+    def guide_at(self, pos):
+        self.app.event(pg.event.Event(pg.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+        with patch.object(sandbox_guide, "draw", wraps=sandbox_guide.draw) as draw:
+            self.app.advance(.2)
+            self.app.draw()
+        draw.assert_called_once()
+        return draw.call_args.args[1]
+
+    def test_resistor_picture_matches_the_actual_five_rows_and_undo(self):
+        s = self.s
+        original = s.snapshot(), len(s.past)
+        self.click(library.card("r330").center)
+        self.key(pg.K_r)
+        for row in range(6):
+            pos = board.block((0, 10, row, 1)).center
+            cue = self.guide_at(pos)
+            self.assertEqual(cue.resistor.ohms, 330)
+            if row in (0, 5):
+                self.assertEqual((cue.picture, cue.gap), ("bypass", None))
+            else:
+                self.assertEqual((cue.picture, cue.gap), ("fits", 5 - row))
+            self.assertEqual((s.snapshot(), len(s.past)), original)
+        self.click(pos)
+        self.assertEqual(s.circuit.nodes["R1"], s.circuit.nodes["T1"])
+        parked = self.guide_at(board.body(s, 0).center)
+        self.assertEqual(parked.picture, "bypass")
+        self.assertIn("R1 and T1", parked.line)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((s.snapshot(), len(s.past)), original)
+
+    def test_guide_distinguishes_a_blocked_pad_from_a_swap_on_the_same_led(self):
+        s = self.s
+        self.add("red", 0)
+        self.touch("K1", "-")
+        before = s.snapshot(), s.path.read_bytes(), len(s.past)
+        self.click(library.card("blue").center)
+        self.assertEqual(self.guide_at(board.point(s.pins["A1"])).picture, "blocked")
+        spot = board.body(s, 0).center
+        self.assertEqual(self.guide_at(spot).picture, "swap")
+        self.assertEqual((s.snapshot(), s.path.read_bytes(), len(s.past)), before)
+        wires = s.wires.copy()
+        self.click(spot)
+        self.assertEqual((s.keys, s.wires), (["blue"], wires))
+        self.assertEqual(self.guide_at(spot).picture, "supply")
+
+    def test_guide_names_the_two_sources_actually_joined(self):
+        for a, b, labels in (("+", "-", ("5 V", "0 V")), ("A", "B", ("A", "B")), ("A", "-", ("A", "0 V"))):
+            self.s.replace_board("Two-button AND")
+            self.touch(a, b)
+            self.assertTrue(self.s.circuit.short)
+            cue = self.guide_at((2, 2))
+            self.assertEqual(cue.picture, "")
+            pair, _ = cue.line.split(" are joined.")
+            self.assertEqual(set(pair.split(" and ")), set(labels))
+
+    def test_guide_speaks_without_delaying_the_label_and_respects_reduced_motion(self):
+        s = self.s
+
+        def capture(left, width):
+            return pg.image.tobytes(s.c.screen.subsurface((left, 78, width, 68)), "RGB")
+
+        for steady in (False, True):
+            s.c.reduced_motion = steady
+            self.click(library.card("green").center)
+            self.guide_at(board.block(2).center)
+            portrait, label = capture(27, 102), capture(208, 700)
+            self.app.advance(.15)
+            self.app.draw()
+            self.assertEqual(label, capture(208, 700))
+            self.assertEqual(steady, portrait == capture(27, 102))
+            self.key(pg.K_ESCAPE)
 
     def test_try_not_opens_at_five_volts_and_one_undo_restores_the_blank_board(self):
         s = self.s

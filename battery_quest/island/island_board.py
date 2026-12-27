@@ -26,6 +26,7 @@ from battery_quest.island.gate_display import (
 from battery_quest.island.island_circuit import RESISTOR_SPAN, SLOTS, bay, is_vertical, module_holes, placement
 from battery_quest.island.island_flow import PART_TIME
 from battery_quest.island.island_gauges import draw_meter_case
+from battery_quest.island.island_levels import Module
 from battery_quest.island.island_monitor import (
     PAIRED, grove_cells, lamp_cell, lamp_driver, lamp_path_at, lamp_paths, launch_cells, missing_link, monitor, monitor_area,
     STATION_PINS, nano_cells, pair_lamp_at, pair_window, relay_at, relay_cells, station_target,
@@ -834,22 +835,44 @@ def placement_hint(g, part, holes, blocker, swap, bypass):
     return f"{action} on B{g.page + 1}   •   {names}", MINT
 
 
-def draw_placement(g, pending):
-    """Draw the proposed position and return its matching toolbar message."""
-    if g.copy_notice:
-        return g.copy_notice[1], MINT
+class PlacementPreview(NamedTuple):
+    part: Module
+    slot: int | tuple
+    holes: tuple
+    blocker: int | None
+    swap: bool
+    bypass: bool
+    from_library: bool
+
+
+def placement_preview(g, pending=None):
+    """Use the same footprint and contacts for the guide, outline and toolbar."""
+    if g.moving is None or g.copy_notice:
+        return
     slot = g.drop_at(g.pointer)
     if slot is None:
         return
     part = pending or g.placement_part(g.moving)
-    rect = part_body(part, slot)
     holes = module_holes(part, slot)
-    contacts = [point(h) for h in holes]
     target = part_at(g, g.pointer) if pending else None
     swap = target is not None and target in g.swap_targets() and g.slots[target] == slot
     blocker = target if swap else g.occupying_part(g.moving, slot)
     fits = swap or blocker is None
-    bypass = fits and part.ohms and strip(holes[0]) == strip(holes[1])
+    bypass = fits and bool(part.ohms) and strip(holes[0]) == strip(holes[1])
+    return PlacementPreview(part, slot, holes, blocker, swap, bypass, pending is not None)
+
+
+def draw_placement(g, preview):
+    """Draw the proposed position and return its matching toolbar message."""
+    if g.copy_notice:
+        return g.copy_notice[1], MINT
+    preview = preview or placement_preview(g)
+    if preview is None:
+        return
+    part, slot, holes, blocker, swap, bypass, from_library = preview
+    rect = part_body(part, slot)
+    contacts = [point(h) for h in holes]
+    fits = swap or blocker is None
     ink = "#bc4e22" if bypass else GOLD if swap else "#00a47c" if fits else "#d44236"
     pad_color = "#ffa475" if bypass else GOLD if swap else MINT
     screen = g.c.screen
@@ -863,7 +886,7 @@ def draw_placement(g, pending):
             for x, y in contacts:
                 pg.draw.lines(screen, "#52646b", False, [(x, y), (x, rect.centery), rect.center], 4)
             vertical = is_vertical(slot)
-            image = pixel_part(part, scale=2, vertical=vertical) if pending else icon(g, part, 2, vertical=vertical)
+            image = pixel_part(part, scale=2, vertical=vertical) if from_library else icon(g, part, 2, vertical=vertical)
             if part.ohms:
                 angle = g.motion.angle(g, vertical)
                 if angle != (-90 if vertical else 0):
@@ -1315,7 +1338,7 @@ class WireFocus(NamedTuple):
     phase: float = 1
 
 
-def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, pending=None, lamp=None,
+def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, preview=None, lamp=None,
                conflict=False, wire_focus=WireFocus(), library_target=None):
     """Draw the board and return the placement preview's caption when visible."""
     c = g.c
@@ -1562,7 +1585,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     for rect in meters:
         draw_meter_case(g, rect)
     if g.moving is not None:
-        return draw_placement(g, pending)
+        return draw_placement(g, preview)
 
 
 def draw_current(screen, path, progress, color, charge):
