@@ -291,14 +291,15 @@ class BoardWorkspace:
     def pointer_wire_drop(self, g):
         """Show a separate click target while the keyboard still owns Enter."""
         cursor = self.wire_pointer
-        if (not g.moving_wire or g.alert or g.view.space or self.drawer or self.over_drawer(cursor)
+        if (not g.start or g.alert or g.tips is not None or g.view.space or g.view.pan_button
+                or self.drawer or self.over_drawer(cursor)
                 or (self.diagram and self.diagram.collidepoint(cursor))
                 or any(rect.collidepoint(cursor) for rect in self.controls.values())
                 or not self.board_frame().collidepoint(cursor)):
             return
         pos = g.view.pointer(self.locate(cursor))
         h, _ = board.target_at(g, pos)
-        if h is None or h == self.contacts.target or h in g.moving_wire:
+        if h is None or h == self.contacts.target or h == g.start or (g.moving_wire and h in g.moving_wire):
             return
         if normalized_wire(g.start, h) in g.wires:
             return

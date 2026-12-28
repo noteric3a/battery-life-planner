@@ -434,7 +434,7 @@ class Circuit:
         """Free builds can join outputs before their power or ground is wired."""
         return None
 
-    def button_power_note(self, start, end):
+    def button_power_note(self, start, end, *, compact=False):
         """Warn about a button's signal joined to its own supply before it drives."""
         if not self.lesson.table or self.short:
             return
@@ -450,11 +450,15 @@ class Circuit:
                     continue
                 signal = self.nodes[pin]
                 if ends == {power, positive}:
+                    if compact and signal in (power, positive):
+                        return f"Powering {bank.power} would short {pin}."
                     if signal == power:
                         return f"{pin} shares {bank.power}. Adding 5 V causes a short. Esc cancels."
                     if signal == positive:
                         return f"{pin} is on 5 V. Powering {bank.power} causes a short. Esc cancels."
                 if positive not in ends and ends == {power, signal}:
+                    if compact:
+                        return f"Keep {pin} separate from {bank.power}."
                     return f"{pin} sends a signal. Keep it separate from {bank.power}."
 
     def button_power_repair(self):
@@ -925,7 +929,7 @@ class Circuit:
             return "These pins share a strip. Move one part to a different column to separate them."
         return self.join_error(set(self.probe(self.fault_hole)))
 
-    def amplifier_supply_note(self, joined, *, proposed=False):
+    def amplifier_supply_note(self, joined, *, proposed=False, compact=False):
         """Name the actual direct feed of an amplifier supply in this connection."""
         sources = joined & AMPLIFIER_VOLTAGES.keys()
         if len(sources) != 1:
@@ -936,6 +940,9 @@ class Circuit:
                 continue
             if proposed and self.nodes[pin] == self.nodes[source]:
                 continue
+            if compact:
+                voltage = "0 V" if source == "-" else AMPLIFIER_VOLTAGES[source]
+                return f"Pin {pin} gets {voltage}, needs {needed}."
             if (not proposed and self.nodes["4"] == self.nodes["+"]
                     and self.nodes["7"] == self.nodes.get("Z")):
                 return "Amplifier power is reversed. Pin 4 needs −5 V and pin 7 needs +5 V."
