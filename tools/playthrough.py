@@ -2806,6 +2806,36 @@ class Run:
         assert g.mode == "win" and g.best[14] == 3
         self.click((751, 619))
 
+    def show_signal_guide(self, title, *, sample_lamps=()):
+        """Visit the free guide and return to the player's real circuit."""
+        g, workspace = self.g, self.app.workspace
+        assert g.has_task_help and not g.input_pause
+        before = (g.snapshot(), g.bits.copy(), g.stage, g.hints, g.best.copy(),
+                  g.path.read_bytes(), g.drafts.path.read_bytes())
+        wide = workspace is not None and not workspace.panels
+        if wide and workspace.drawer != "tasks":
+            self.window_click(TASKS.center, .9)
+        self.click(HELP_BUTTON.center, 4.5, .52)
+        visit = g.hint_visit
+        assert visit and visit.manual and not visit.paid and visit.title == title
+        assert visit.illustrated_page == 0 and visit.illustration.drawing
+        if sample_lamps:
+            guide = visit.illustration
+            current = guide.reading
+            for selection, lit in enumerate(sample_lamps, 1):
+                self.key(pg.K_1 + selection)
+                self.wait(4.5)
+                assert guide.selected == selection and guide.reading.lit == lit and g.bits == before[1]
+            self.key(pg.K_1)
+            self.wait(3.5)
+            assert guide.selected == 0 and guide.reading == current
+        self.key(pg.K_RETURN)
+        self.wait(.9)
+        assert g.hint_visit is None
+        self.frame_board(wide)
+        assert before == (g.snapshot(), g.bits, g.stage, g.hints, g.best,
+                          g.path.read_bytes(), g.drafts.path.read_bytes())
+
     def solve(self, i):
         g = self.g
         self.video.mark(f"{stop_name(i)} • {ALL_LEVELS[i].title}")
@@ -2816,6 +2846,12 @@ class Run:
             return
         self.brief(i)
         self.wire(i)
+        if i == 7:
+            self.video.mark("Night watch • Compare the enabled gate at both inputs")
+            self.show_signal_guide("Watch signals", sample_lamps=(True, False))
+        if i == 27:
+            self.video.mark("Ferry bell • Compare calls and permission")
+            self.show_signal_guide("Ferry signals", sample_lamps=(False, True, False))
         if i in (9, 10, 12, 14, 28, 30, 31, 37, *INVERTER_PAIRS, *SINGLE_MEMORY, *DUAL_LAMPS, *COVE):
             # Open the live instrument for the upcoming comparison.
             self.point_at((410, 34), .12)
@@ -2925,6 +2961,11 @@ class Run:
                             assert g.bits[name] == int(pattern[j])
                         else:
                             self.click((983 + j*76, 532), 1.5 if show else .45)
+            if i == 26:
+                if not stage:
+                    self.video.mark("First signal • Compare the lantern with A on and off")
+                assert g.can_record and g.is_lit("L") == (stage == 0)
+                self.show_signal_guide("Next task")
             if i in COVE:
                 # The muted radio can still receive C independently of D4.
                 if i == 16 and stage == 0:
