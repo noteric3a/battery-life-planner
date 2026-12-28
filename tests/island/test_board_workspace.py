@@ -2014,7 +2014,7 @@ class BoardWindowChecks(BoardWindowFixture):
             self.key(pg.K_UP)
         self.assertEqual(self.app.workspace.contacts.target, target)
         lines = [call.args[2] for call in labels.call_args_list]
-        self.assertIn("Click Top − 26   •   Short circuit! This would join + directly to −", lines)
+        self.assertIn("Click Top − 26   •   Short circuit! + to −", lines)
         self.assertIn("Enter Top + 26", lines)
         self.assertIn("Finish the wire or press Esc", g.input_message)
         self.move(self.ui.project(board.point(target)))
@@ -3517,7 +3517,7 @@ class BoardWindowChecks(BoardWindowFixture):
             self.frame()
         lines = [call.args[2] for call in labels.call_args_list]
         self.assertIn("Click Top − 16", lines)
-        self.assertIn("Enter Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
+        self.assertIn("Enter Bottom − 21   •   Cuts 0 V to B2 top −", lines)
         self.key(pg.K_RETURN)
         self.assertEqual((g.live.actual, len(g.past)), ("?", history + 1))
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
@@ -3534,8 +3534,8 @@ class BoardWindowChecks(BoardWindowFixture):
         with patch.object(board_text, "show", wraps=board_text.show) as labels:
             self.frame()
         lines = [call.args[2] for call in labels.call_args_list]
-        self.assertIn("Click Top + 21   •   Short circuit! This would join + directly to −", lines)
-        self.assertIn("Enter Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
+        self.assertIn("Click Top + 21   •   Short circuit! + to −", lines)
+        self.assertIn("Enter Bottom − 21   •   Cuts 0 V to B2 top −", lines)
         # Reverse the targets. The actual click warning must survive a short on Aim.
         self.key(pg.K_ESCAPE)
         g.selected = feeder
@@ -3548,8 +3548,8 @@ class BoardWindowChecks(BoardWindowFixture):
         with patch.object(board_text, "show", wraps=board_text.show) as labels:
             self.frame()
         lines = [call.args[2] for call in labels.call_args_list]
-        self.assertIn("Click Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
-        self.assertIn("Enter Top + 21   •   Short circuit! This would join + directly to −", lines)
+        self.assertIn("Click Bottom − 21   •   Cuts 0 V to B2 top −", lines)
+        self.assertIn("Enter Top + 21   •   Short circuit! + to −", lines)
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), len(g.past), g.live.actual), (original, history, "1"))
 

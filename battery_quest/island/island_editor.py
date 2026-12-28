@@ -81,8 +81,13 @@ def wire_preview(circuit, start, end, *, compact=False):
         return ALREADY_JOINED
     plus, minus = circuit.nodes["+"], circuit.nodes["-"]
     if {a, b} == {plus, minus}:
+        if compact:
+            return "Short circuit! + to −"
         return "Short circuit! This would join + directly to −. Choose another hole or press Esc."
     if circuit.nodes.get("Z") in (a, b) and {a, b}.intersection((plus, minus)):
+        if compact:
+            rail = "+" if plus in (a, b) else "−"
+            return f"Short circuit! Z to {rail}"
         return "Short circuit! Keep Z (−5 V) separate from both rails. Press Esc to cancel."
     if a in circuit.sources and b in circuit.sources:
         return f"Output conflict. Keep {circuit.sources[a]} and {circuit.sources[b]} on separate connections."
@@ -195,6 +200,8 @@ def jumper_advice(game, end, *, compact=False):
             rail, volts = loss
             brief = f"{rail} would lose its {volts} feed."
             advice = f"{brief} Esc keeps the wire."
+            if compact:
+                brief = f"Cuts {volts} to {rail}"
         elif disconnected := game.same_strip_move_break(end):
             brief = f"Would disconnect {disconnected}."
             advice = f"Same strip. This move breaks the link to {disconnected}. Esc keeps the wire."
