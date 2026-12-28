@@ -147,7 +147,9 @@ def draw_bay_map(c, view, lessons, best, focus, current, resume, choose, return_
         wrap(c, lesson.intro, (983, 400, 259, 163), 17, MUTED)
 
     if focus > current and focus not in best:
-        center(c, f"Finish lab {focus - 1} to unlock this one.", (1113, 616), 16, SUN)
+        hint = (f"Finish lab {current} to unlock this one." if focus - 1 == current
+                else "Follow the trail to unlock it.")
+        center(c, hint, (1113, 616), 16, SUN)
     else:
         verb = "Resume" if focus in resume else "Replay" if focus in best else "Play"
         c.game_button((969, 595, 288, 42), f"{verb} lab {focus}", partial(choose, focus), MINT, INK,

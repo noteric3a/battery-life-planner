@@ -19,7 +19,7 @@ from battery_quest.island.island_art import FOAM, point_out
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
-from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, triple_t
+from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, bench_map, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
 from battery_quest.meter_bay.bench_demo import HIGH, TRY
@@ -3315,6 +3315,35 @@ class MeterBayPlay(unittest.TestCase):
             self.app.launch()
             self.assertEqual((self.app.campaign.world, self.app.campaign.focus), (0, 0))
             self.assertIn(1, self.app.campaign.bay.drafts.entries)
+
+    def test_locked_lab_hint_matches_find_current_and_keeps_a_saved_lab(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "meter-bay.json").write_text('{"1":3}', encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click_stop(2)
+            self.click(point(pad("A")))
+            self.click((64, 38))
+            saved = bay.path.read_bytes(), bay.drafts.path.read_bytes()
+            self.assertEqual((bay.current, bay.best), (2, {1: 3}))
+
+            for stop, caption in ((12, "Follow the trail to unlock it."),
+                                  (3, "Finish lab 2 to unlock this one.")):
+                with self.subTest(stop=stop):
+                    self.click_stop(stop)
+                    with patch.object(bench_map, "center", wraps=bench_map.center) as labels:
+                        self.app.draw()
+                    self.assertIn((caption, (1113, 616)), [call.args[1:3] for call in labels.call_args_list])
+                    self.assertEqual(self.game.map_selection()[0], "Find current lab")
+                    if stop == 12:
+                        self.key(pg.K_RETURN)
+                    else:
+                        self.click((1113, 685))
+                    self.assertEqual((self.game.mode, bay.focus, bay.current), ("map", 2, 2))
+                    self.assertEqual((bay.path.read_bytes(), bay.drafts.path.read_bytes()), saved)
+
+            self.click_stop(2)
+            self.assertEqual((bay.session.red, bay.session.black), (pad("A"), None))
+            self.assertEqual(bay.best, {1: 3})
 
     def test_resume_two_labs_after_switching_and_reopening(self):
         """Restore each lab's independent probe setup across navigation and relaunch."""

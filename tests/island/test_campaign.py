@@ -15,7 +15,7 @@ import pygame as pg
 from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
-from battery_quest.island import button_sheet, island_board, island_polarity, route_guide, selector_round
+from battery_quest.island import button_sheet, campaign, island_board, island_polarity, route_guide, selector_round
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import FERRY, point_out
@@ -2591,6 +2591,28 @@ class CampaignChecks(unittest.TestCase):
         self.assertFalse(g.c.targets)
         self.press_before_redraw((1113, 622))
         self.assertEqual((g.mode, g.bay.focus), ("map", 20))
+
+    def test_locked_stop_hint_matches_the_playable_find_destination(self):
+        def hint():
+            with patch.object(campaign, "center", wraps=campaign.center) as labels:
+                self.app.draw()
+            return next(call.args[1] for call in labels.call_args_list if call.args[2] == (1113, 650))
+
+        self.click_stop(6)
+        self.assertEqual(hint(), "Follow the trail to unlock it.")
+        self.assertEqual(self.g.map_selection()[0], "Find tutorial")
+
+        self.g.path.write_text(json.dumps({i: 3 if i else 0 for i in range(7)}), encoding="utf-8")
+        g = self.reopen_island()
+        g.visit(1)
+        for stop, caption in ((STORY[15], "Follow the trail to unlock it."),
+                              (STORY[8], "Finish level 7 first")):
+            with self.subTest(stop=stop):
+                self.click_stop(stop)
+                self.assertEqual(hint(), caption)
+                self.assertEqual(g.map_selection()[0], "Find level 7")
+                self.click((1113, 714))
+                self.assertEqual((g.mode, g.focus), ("map", STORY[7]))
 
     def test_current_stop_skips_replays_and_follows_the_bonus_route(self):
         """Prefer unfinished stops over replays when choosing the next destination."""
