@@ -28,6 +28,12 @@ class Task:
     hz: int = 0
     scale: float = 0
     freeze: bool = False
+    next_prompt: str = ""
+
+    @property
+    def logged_takeaway(self):
+        """Show a next action only beside the reading that has just been logged."""
+        return f"{self.takeaway} {self.next_prompt}" if self.next_prompt else self.takeaway
 
 
 @dataclass(frozen=True)
@@ -410,7 +416,8 @@ LABS = (
                 "V",
                 "A-",
                 "Use the DC voltmeter to read A relative to the return.",
-                "2.50 V on the meter. That’s my average, or DC offset. Leave the tips and switch to the scope.",
+                "2.50 V is my average, or DC offset.",
+                next_prompt="Keep both tips in place and choose Next reading.",
             ),
             Task(
                 "Scope",

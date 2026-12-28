@@ -1175,7 +1175,7 @@ class MeterBay:
                 tip = "red" if focus == MOVE_TIP["red"] else "black"
                 text += f" Choose Move {tip}."
         if s.logged:
-            text, color = s.task.takeaway, MINT
+            text, color = s.task.logged_takeaway, MINT
             if self.last_choice is not None:
                 q = self.session.lab.question
                 text, color = f"Last try   {q.options[self.last_choice]}   •   {q.clue}", SUN

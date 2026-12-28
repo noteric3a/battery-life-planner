@@ -272,10 +272,16 @@ class MeterBayPlay(unittest.TestCase):
             picture = self.surface.subsurface((38, 379, 665, 28))
             self.assertEqual(pg.image.tobytes(picture, "RGB"), pg.image.tobytes(baseline, "RGB"))
         self.key(pg.K_RETURN)
+        self.assertIn("Next reading", self.bench_note())
+        self.key(pg.K_4)
+        self.assertEqual(s.mode, "V")
         self.key(pg.K_RETURN)
+        self.assertIn("Select Scope", self.bench_note())
         self.key(pg.K_4)
         self.assertEqual(s.mode, "Scope")
         self.assertIsNone(bench_board.voltage_terms(s, s.read()))
+        self.key(pg.K_BACKSPACE)
+        self.assertNotIn("Next reading", self.bench_note())
 
     def test_second_reading_shows_the_saved_value_and_original_tips_during_a_move(self):
         bay = self.start_lab(5)
