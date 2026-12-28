@@ -2987,6 +2987,19 @@ class Run:
         self.story(True)
         assert g.mode == "selector" and not g.circuit.error
         self.wait(2.5)
+        self.video.mark("Choose a route • A lit lamp can still be on the wrong route")
+        for pin, route, output in (("B", "A", "0"), ("C", "B", "1")):
+            self.window_click(lesson_zoom.point(g.selector, route_guide.CONTROLS[pin].center), 2, .5)
+            assert route_guide.selected(g.selector) == route and g.live.actual == output
+        self.window_click(selector_round.CHECK.center, 3, .55)
+        title, clue = g.selector.instruction()
+        assert not g.stage and g.selector.retry and not g.can_record
+        assert title == "This check uses A" and "lamp copies B now" in clue
+        self.key(pg.K_3)
+        self.wait(2.15)
+        assert g.selector.instruction()[0] == "C picks A" and g.live.actual == "0"
+        self.key(pg.K_2)
+        self.wait(1.35)
         for stage, (pin, output) in enumerate((("A", "1"), ("C", "0")), 1):
             pos = lesson_zoom.point(g.selector, route_guide.CONTROLS[pin].center)
             self.window_click(pos, 2.25, .6)
@@ -3220,8 +3233,11 @@ class Run:
                 if i == 16:
                     assert pump_status(g.live.actual, g.bits["B"]) == ("Stopped" if stage else "Pumping")
                     if stage:
-                        self.video.mark("Greenhouse pump • Keep the request on and test a dry tank")
+                        self.video.mark("Greenhouse pump • Resume with the dry tank cutoff")
                         self.wait(2)
+                        saved = g.snapshot(), g.bits.copy(), g.stage
+                        self.resume_board("Tank dry · Stopped", "Water the plants")
+                        assert (g.snapshot(), g.bits, g.stage) == saved and g.live.actual == "0"
                     else:
                         self.compare_nano()
                 pin = {15: "IE", 38: "EE", 16: "EJ", 17: "EO"}[i][stage]
@@ -3555,9 +3571,19 @@ class Run:
             assert g.stage == stage + 1, (i, g.stage, g.message)
         if i == 45:
             # Seal a real batch on the fourth Tick after the pause and resume.
-            self.video.mark("Packing counter • Seal a batch of four")
-            assert g.memory_value(g.bits) == 3
-            assert packing_state(g).count == 3 and not packing_state(g).sealed
+            self.video.mark("Packing counter • Resume and seal a batch of four")
+            assert packing_state(g).count == 3 and g.bits["A"] and g.ready
+            self.key(pg.K_1)
+            self.wait(1.35)
+            self.key(pg.K_t)
+            self.wait(1.8)
+            assert packing_state(g).count == 3 and not g.bits["A"]
+            saved = g.snapshot(), g.bits.copy(), g.stage
+            self.resume_board("Cartons 3/4   ·   Paused", "finish the level or keep counting")
+            assert (g.snapshot(), g.bits, g.stage) == saved and g.ready
+            self.key(pg.K_1)
+            self.wait(1.55)
+            assert g.bits["A"] and packing_state(g).count == 3
             self.key(pg.K_t)
             self.wait(1.8)
             assert g.memory_value(g.bits) == 0
