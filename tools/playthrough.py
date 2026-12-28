@@ -57,7 +57,7 @@ from battery_quest.island.island_problem import BUILD, BUTTONS as GOAL_BUTTONS, 
 from battery_quest.island.island_results import RESULT_KEYS
 from battery_quest.island.island_victory import score_visible
 from battery_quest.island.island_route import (
-    AURORA, COVE, DUAL_LAMPS, INVERTER_PAIRS, MEMORY, PIER_LABS, SINGLE_MEMORY, STORY, TOTAL_STARS,
+    AURORA, COVE, DUAL_LAMPS, INVERTER_PAIRS, LAGOON, MEMORY, PIER, PIER_LABS, SINGLE_MEMORY, STORY, TOTAL_STARS,
 )
 from battery_quest.island.island_signals import (
     NOT_INPUT, NOT_POWER, RELAY_ENABLE, SIGNAL_BUTTON, SIGNAL_LATCH, SIGNAL_LEAD, practice_button,
@@ -124,6 +124,7 @@ class Capture:
         self.screen, self.target, self.scratch = screen, target, scratch
         self.frames = 0
         self.chapters = []
+        self.sections = {}
         self.encoder = None
         if target:
             from imageio_ffmpeg import get_ffmpeg_exe
@@ -142,6 +143,10 @@ class Capture:
         print(f"{t // 60:02d}:{t % 60:02d}  {title}", flush=True)
         self.chapters.append((self.frames, title))
 
+    def section(self, title):
+        """Group the next chapters in the written index without adding an MP4 chapter."""
+        self.sections[len(self.chapters)] = title
+
     def frame(self, cursor=None):
         # The pointer belongs to this frame only, never to the outgoing wave wipe.
         frame = self.screen
@@ -154,6 +159,29 @@ class Capture:
             pg.draw.polygon(frame, "#101330", outline, 2)
         self.encoder.stdin.write(pg.image.tobytes(frame, "RGB"))
 
+    def chapter_index(self, title):
+        index = [
+            f"# {title}", "", "Silent, automated playthrough using a new profile.", "",
+            f"[Open the video]({quote(self.target.name)}) and use the chapter menu or seek to a time below.", "",
+        ]
+        show_hours = self.frames >= 3600 * FPS
+        times = [chapter_seek(start, end, show_hours) for (start, _), end in zip(
+            self.chapters, [start for start, _ in self.chapters[1:]] + [self.frames], strict=True,
+        )]
+        if self.sections:
+            index.extend(("## Contents", ""))
+            for j, section in self.sections.items():
+                anchor = section.lower().replace(" ", "-")
+                index.append(f"- [{section}](#{anchor}) · `{times[j]}`")
+            index.append("")
+        for j, ((_, chapter), time) in enumerate(zip(self.chapters, times, strict=True)):
+            if j in self.sections:
+                index.extend((f"## {self.sections[j]}", ""))
+            index.append(f"- `{time}`  {chapter}")
+            if j + 1 in self.sections:
+                index.append("")
+        return "\n".join(index) + "\n"
+
     def finish(self, title="Signal Island • Full playthrough"):
         if not self.encoder:
             return
@@ -161,15 +189,9 @@ class Capture:
         if self.encoder.wait():
             raise RuntimeError("Error encoding gameplay")
         metadata = [";FFMETADATA1", f"title={title}"]
-        index = [
-            f"# {title}", "", "Silent, automated playthrough using a new profile.", "",
-            f"[Open the video]({quote(self.target.name)}) and use the chapter menu or seek to a time below.", "",
-        ]
-        show_hours = self.frames >= 3600 * FPS
         for j, (start, chapter) in enumerate(self.chapters):
             end = self.chapters[j+1][0] if j+1 < len(self.chapters) else self.frames
             metadata.extend(("[CHAPTER]", f"TIMEBASE=1/{FPS}", f"START={start}", f"END={end}", f"title={chapter}"))
-            index.append(f"- `{chapter_seek(start, end, show_hours)}`  {chapter}")
         meta = self.scratch / "chapters.txt"
         meta.write_text("\n".join(metadata) + "\n", encoding="utf8")
         ready = self.scratch / "complete.mp4"
@@ -179,7 +201,7 @@ class Capture:
         subprocess.run([self.ffmpeg, "-xerror", "-loglevel", "error", "-i", str(ready),
                         "-map", "0:v", "-f", "null", "-"], check=True)
         ready.replace(self.target)
-        self.target.with_suffix(".md").write_text("\n".join(index) + "\n", encoding="utf8")
+        self.target.with_suffix(".md").write_text(self.chapter_index(title), encoding="utf8")
 
 
 class Run:
@@ -4469,11 +4491,17 @@ class Run:
 
     def run(self):
         self.app.attach_window()
+        self.video.section("Home and free building")
         self.intro()
         self.first_stop()
+        regions = {PIER[0]: "Tutorial and the Pier", LAGOON[0]: "Logic Grove",
+                   COVE[0]: "Clockwork Hall", AURORA[0]: "Aurora Atoll"}
         for i in STORY:
+            if i in regions:
+                self.video.section(regions[i])
             self.solve(i)
-            if i == 6:
+            if i == PIER[-1]:
+                self.video.section("Pier Labs")
                 for lab in PIER_LABS:
                     self.solve(lab)
         self.video.mark("Homecoming")
@@ -4481,9 +4509,13 @@ class Run:
         assert self.g.mode == "map"
         assert sum(progress(self.g.path).values()) == TOTAL_STARS
         self.wait(2)
+        self.video.section("FPGA Practice and Signal Yard")
         PracticeTour(self, FPS).play()
+        self.video.section("Meter Bay")
         self.labs()
+        self.video.section("Battery Watch")
         self.battery_watch()
+        self.video.section("Final score")
         self.video.mark("All challenges complete")
         self.click((910, 34))
         self.enter()
