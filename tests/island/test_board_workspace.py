@@ -3515,6 +3515,60 @@ class BoardWindowChecks(BoardWindowFixture):
                 self.assertEqual(g.live.actual, "1")
                 self.key(pg.K_z, mod=pg.KMOD_CTRL)
 
+    def test_feed_preview_follows_a_terminal_strip_to_a_loaded_remote_rail(self):
+        for junction_page in (0, 1):
+            with self.subTest(junction_page=junction_page):
+                self.begin(26)
+                g = self.g
+                g.pages = junction_page + 2
+                source = hole(0, 20, TOP_MINUS)
+                spare_supply = hole(0, 15, TOP_MINUS)
+                free = hole(0, 20, LOWER_MINUS)
+                junction = hole(junction_page, 23, 9)
+                alternate_junction = hole(junction_page, 23, 7)
+                remote = hole(junction_page + 1, 6, TOP_MINUS)
+                feeder = normalized_wire(source, junction)
+                links = [(g.pins[a], g.pins[b]) for a, b in (("PWR", "+"), ("A", "L"), ("K", "R1"))]
+                g.wires = {normalized_wire(a, b): g.ink for a, b in (
+                    *links, (g.pins["R2"], remote), (remote, hole(junction_page, 23, 8)), feeder,
+                )}
+                g.update()
+                self.key(pg.K_1)
+                self.assertEqual(g.live.actual, "1")
+                before = g.snapshot(), len(g.past)
+                loss = f"B{junction_page + 2} top − would lose its 0 V feed."
+
+                g.selected = feeder
+                self.use(WIRE_ENDS[feeder.index(source)].center)
+                self.assertIsNone(jumper_advice(g, spare_supply)[0])
+                self.move(self.ui.project(board.point(free)))
+                with patch.object(g.c, "text", wraps=g.c.text) as labels:
+                    self.frame()
+                self.assertIn(loss, " ".join(call.args[0] for call in labels.call_args_list))
+                self.assertEqual((g.snapshot(), len(g.past), g.live.actual), (*before, "1"))
+                self.use(board.point(free))
+                self.assertEqual(g.live.actual, "?")
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual((g.snapshot(), len(g.past), g.live.actual), (*before, "1"))
+
+                g.selected = feeder
+                g.move_end(feeder, junction)
+                self.frame()
+                self.assertIn(loss, jumper_advice(g, free)[0])
+                self.assertIn("Short circuit", jumper_advice(g, g.pins["+"])[0])
+                self.assertIsNone(jumper_advice(g, alternate_junction)[0])
+                self.use(board.point(alternate_junction))
+                self.assertIn(normalized_wire(source, alternate_junction), g.wires)
+                self.assertEqual(g.live.actual, "1")
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+
+                g.wires[normalized_wire(spare_supply, remote)] = g.ink
+                g.update()
+                g.selected = feeder
+                g.move_end(feeder, source)
+                self.assertIsNone(g.rail_feed_loss(free))
+                self.key(pg.K_ESCAPE)
+
     def test_same_strip_move_warns_when_the_original_signal_will_be_lost(self):
         self.begin(8, wired=True)
         g = self.g

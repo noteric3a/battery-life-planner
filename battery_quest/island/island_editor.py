@@ -832,10 +832,11 @@ class BoardEditor:
         return bool(changed)
 
     def rail_feed_loss(self, target):
-        """Find a loaded cross-board rail that would lose its direct battery feed."""
+        """Find a powered rail a move would strand, even past a junction."""
         fixed, loose = self.start, self.moving_end
-        if fixed[1] == loose[1] or self.circuit.short or self.circuit.bare_leds:
+        if self.circuit.short or self.circuit.bare_leds:
             return
+        crosses_boards = fixed[1] != loose[1]
         trial = self.wiring_circuit
         fixed_net, loose_net, target_net = (trial.net(h) for h in (fixed, loose, target))
         if fixed_net == loose_net:
@@ -848,13 +849,18 @@ class BoardEditor:
             # This drop would join only the fixed and target nets. Compare
             # membership within each snapshot, never their arbitrary roots.
             if fixed_net == supply and target_net != loose_net:
-                rail, lost_net = loose, loose_net
+                lost_end, lost_net = loose, loose_net
             elif loose_net == supply and target_net != supply:
-                rail, lost_net = fixed, fixed_net
+                lost_end, lost_net = fixed, fixed_net
             else:
                 continue
-            if strip(rail)[0] == "bus" and trial.pin_counts[lost_net]:
-                return rail_name(rail), volts
+            if not trial.pin_counts[lost_net]:
+                continue
+            if crosses_boards and strip(lost_end)[0] == "bus":
+                return rail_name(lost_end), volts
+            for rail in trial.rail_links.values():
+                if (crosses_boards or rail[1] != lost_end[1]) and trial.net(rail) == lost_net:
+                    return rail_name(rail), volts
 
     def same_strip_move_break(self, target):
         """Name the end that would lose its connection to the fixed end."""
