@@ -7,7 +7,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, WHITE
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, strip
-from battery_quest.island import island_board as board
+from battery_quest.island import island_board as board, spare_holes as spare
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_levels import diode, resistor
@@ -17,6 +17,9 @@ from battery_quest.island.island_pulse import pulse
 PANEL = pg.Rect(110, 207, 470, 383)
 ACTION = pg.Rect(110, 598, 288, 40)
 RESET = pg.Rect(406, 598, 174, 40)
+LEFT = pg.Rect(110, 598, 182, 40)
+MIDDLE = pg.Rect(300, 598, 154, 40)
+RIGHT = pg.Rect(462, 598, 118, 40)
 R1, R2 = hole(0, 3, 2), hole(0, 7, 2)
 A, K = hole(0, 7, 7), hole(0, 11, 7)
 PADS = tuple(hole(0, 7, row) for row in range(10))
@@ -25,7 +28,7 @@ WIRE = "#198d74"
 
 def practice_action(lesson, c, back, finished):
     """The same button advances the lesson, then takes the player back to the board."""
-    if finished != bool(lesson.end):
+    if finished != bool(lesson.end) or getattr(lesson, "repair", None):
         # A click may arrive after Reset or Connect but before the next draw.
         return
     if finished:
@@ -45,10 +48,11 @@ def point(h):
     return x - board.BOARD.x + PANEL.x, y - board.BOARD.y + PANEL.y
 
 
-def pad_at(pos):
+def pad_at(pos, pads=PADS):
     if not PANEL.collidepoint(pos):
         return None
-    return next((h for h in PADS if pg.Vector2(pos).distance_squared_to(point(h)) <= 13**2), None)
+    cursor = pg.Vector2(pos)
+    return next((h for h in pads if cursor.distance_squared_to(point(h)) <= 13**2), None)
 
 
 def jumper(a, b):
@@ -68,6 +72,46 @@ def lead(c, path, ink):
         pg.draw.circle(c.screen, ink, p, 5)
 
 
+def repair_wire(a, b):
+    """Route between the socket centers, leaving neighboring holes selectable."""
+    x, y = point(a)
+    u, v = point(b)
+    dx = 12 if x <= u else -12
+    if x == u:
+        return ((x, y), (x + dx, y), (u + dx, v), (u, v))
+    gap = (point(PADS[4])[1] + point(PADS[5])[1]) // 2
+    mid = gap
+    if max(y, v) < gap:
+        mid = max(y, v) + 12
+    elif min(y, v) > gap:
+        mid = min(y, v) - 12
+    return ((x, y), (x + dx, y), (x + dx, mid), (u - dx, mid), (u - dx, v), (u, v))
+
+
+def lock_pad(c, h, label):
+    """Place a tiny padlock toward the part, clear of the next empty hole."""
+    x, y = point(h)
+    if h in (spare.A, spare.K):
+        board.draw_led_pad(c.screen, (x, y), label, h == spare.A,
+                           board.LED_PLUS if h == spare.A else board.LED_MINUS)
+    else:
+        pg.draw.circle(c.screen, DEEP, (x, y), 12)
+        pg.draw.circle(c.screen, "#9fdef7", (x, y), 10)
+        center(c, label, (x, y), 14, INK)
+    x += 18 if h in (spare.R1, spare.A) else -18
+    pg.draw.rect(c.screen, DEEP, (x - 5, y - 8, 10, 9), 2, border_radius=3)
+    c.box((x - 7, y - 2, 15, 12), DEEP)
+    c.box((x - 5, y, 11, 8), GOLD)
+    c.box((x, y + 2, 2, 4), DEEP)
+
+
+def supply_labels(c):
+    for row, ink, text in ((TOP_PLUS, "#ad3734", "+ 5 V"), (TOP_MINUS, "#226492", "− 0 V")):
+        y = point(hole(0, 1, row))[1]
+        c.box((116, y - 10, 65, 21), ink)
+        center(c, text, (149, y), 15)
+
+
 class WirePractice:
     """Let either terminal or a free hole in its strip complete the same series loop."""
 
@@ -75,6 +119,7 @@ class WirePractice:
         self.lamp = next((m for m in modules if m.led), diode)
         self.labels = {R1: "R1", R2: "R2", A: self.lamp.pins[0], K: self.lamp.pins[1]}
         self.start = self.end = self.aim = self.miss = None
+        self.repair = self.pointer = None
         self.changed = -1
         self.back_ready = 0
 
@@ -83,10 +128,17 @@ class WirePractice:
         return A if not self.start or strip(self.start) == strip(R2) else R2
 
     def reset(self, c):
+        if self.repair:
+            return
         c.press(RESET.center)
         self.start = self.end = self.aim = self.miss = None
         self.changed = c.animation_time
         self.back_ready = 0
+
+    def transfer(self, c, *, keyboard=False):
+        if self.end and not self.repair and (keyboard or c.animation_time >= self.back_ready):
+            self.aim = None
+            self.repair = spare.Repair(self.lamp)
 
     def pick(self, c, h, pos):
         self.changed = c.animation_time
@@ -100,8 +152,14 @@ class WirePractice:
 
     def key(self, c, key):
         """Resolve the next action now, even before another frame has been drawn."""
+        if self.repair:
+            return self.repair_key(c, key)
         if key == pg.K_r:
             self.reset(c)
+            return True
+        if self.end and key == pg.K_t:
+            c.press(MIDDLE.center)
+            self.transfer(c, keyboard=True)
             return True
         if self.end:
             return False
@@ -125,13 +183,27 @@ class WirePractice:
     def event(self, c, event):
         """Consume practice input only. Esc and the regular Back key still leave Controls."""
         if event.type == pg.KEYDOWN:
-            if getattr(event, "repeat", False) or getattr(event, "mod", 0) & (
-                pg.KMOD_ALT | pg.KMOD_CTRL | pg.KMOD_GUI | pg.KMOD_SHIFT
-            ):
+            mod = getattr(event, "mod", 0) & (pg.KMOD_ALT | pg.KMOD_CTRL | pg.KMOD_GUI | pg.KMOD_SHIFT)
+            if getattr(event, "repeat", False) and not (self.repair and event.key in spare.DIRECTION):
+                return event.key in (pg.K_RETURN, pg.K_KP_ENTER)
+            if mod and not (self.repair and event.key == pg.K_z and not mod & ~pg.KMOD_CTRL):
                 return event.key in (pg.K_RETURN, pg.K_KP_ENTER)
             return self.key(c, event.key)
+        if event.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONDOWN):
+            if self.repair and self.pointer != event.pos:
+                self.repair.hover = pad_at(event.pos, spare.PADS)
+                if self.repair.hover:
+                    self.repair.aim = None
+            self.pointer = event.pos
         if event.type == pg.MOUSEBUTTONDOWN and PANEL.collidepoint(event.pos):
-            if event.button == 3:
+            if self.repair:
+                if event.button == 3:
+                    self.repair.undo()
+                elif event.button == 1:
+                    c.press(event.pos)
+                    self.repair.aim = None
+                    self.repair.choose(pad_at(event.pos, spare.PADS), c.animation_time)
+            elif event.button == 3:
                 self.reset(c)
             elif event.button == 1 and not self.end:
                 c.press(event.pos)
@@ -139,6 +211,24 @@ class WirePractice:
                 self.pick(c, pad_at(event.pos), event.pos)
             return True
         return False
+
+    def repair_key(self, c, key):
+        p = self.repair
+        if key == pg.K_r:
+            c.press(RIGHT.center)
+            p.reset()
+        elif key in (pg.K_BACKSPACE, pg.K_z):
+            c.press(MIDDLE.center)
+            p.undo()
+        elif key in (pg.K_RETURN, pg.K_KP_ENTER) and not p.lit:
+            c.press(LEFT.center)
+            p.enter(c.animation_time)
+        elif key in spare.DIRECTION or key in (pg.K_w, pg.K_TAB):
+            if not p.end:
+                p.move(key)
+        else:
+            return False
+        return True
 
     def instruction(self):
         if self.end:
@@ -168,6 +258,9 @@ class WirePractice:
         self.key(c, self.action()[1])
 
     def draw(self, c, pointer, back):
+        if self.repair:
+            self.draw_repair(c, back)
+            return
         age = 1 if c.reduced_motion else c.animation_time - self.changed
         c.box((110, 139, 470, 68), DEEP, EDGE)
         c.text("Lamp lit!" if self.end else "Light the lamp", 123, 150, 17, MINT if self.end else SUN, True)
@@ -177,20 +270,19 @@ class WirePractice:
         self.draw_loop(c, pointer, age)
         action = partial(practice_action, self, c, back, bool(self.end))
         if self.end:
-            c.button(ACTION, "Back to board [Enter]", action, MINT, INK, picture="back")
+            c.button(LEFT, "Back [Enter]", action, MINT, INK, picture="back")
+            c.button(MIDDLE, "Repair [T]", partial(self.transfer, c), GOLD, INK)
+            c.button(RIGHT, "Again [R]", partial(self.reset, c), picture="replay")
         else:
             c.button(ACTION, self.action()[0], action, GOLD, INK, picture="aim")
-        c.button(RESET, "Again [R]" if self.end else "Reset [R]", partial(self.reset, c), picture="replay")
+            c.button(RESET, "Reset [R]", partial(self.reset, c), picture="replay")
 
     def draw_loop(self, c, pointer, age):
         red = board.arch(point(hole(0, 2, TOP_PLUS)), point(R1))
         blue = board.arch(point(K), point(hole(0, 13, TOP_MINUS)))
         lead(c, red, "#d94337")
         lead(c, blue, "#2076be")
-        for row, ink, text in ((TOP_PLUS, "#ad3734", "+ 5 V"), (TOP_MINUS, "#226492", "− 0 V")):
-            y = point(hole(0, 1, row))[1]
-            c.box((116, y - 10, 65, 21), ink)
-            center(c, text, (149, y), 15)
+        supply_labels(c)
         for row, ink, label in ((4, "#146952", "a–e linked"), (5, "#20628b", "f–j linked")):
             x, y = point(PADS[row])
             pg.draw.line(c.screen, ink, (295, y), (x - 17, y), 2)
@@ -231,6 +323,9 @@ class WirePractice:
                 pulse(c.screen, trace, (age % 2.4) / 2.1, radius=5)
         for pin, label in self.labels.items():
             pos = point(pin)
+            if pin in (A, K):
+                board.draw_led_pad(c.screen, pos, label, pin == A, board.LED_PLUS if pin == A else board.LED_MINUS)
+                continue
             pg.draw.circle(c.screen, DEEP, pos, 13)
             pg.draw.circle(c.screen, "#9fdef7", pos, 11)
             center(c, label, pos, 14, INK)
@@ -248,6 +343,57 @@ class WirePractice:
                 x, y = self.miss
                 offset = round(4 * sin(age * 60)) if age < .28 else 0
                 self.mark(c, (x + offset, y), "#ff735d", 12)
+
+    def draw_repair(self, c, back):
+        p = self.repair
+        age = 1 if c.reduced_motion else c.animation_time - p.changed
+        c.box((110, 139, 470, 68), DEEP, EDGE)
+        c.text("Lamp on!" if p.lit else "Relight the lamp", 123, 150, 16, MINT if p.lit else SUN, True)
+        c.text("Practice only", 451, 149, 16, FOAM)
+        c.text(p.note(), 123, 177, 17, "#ffa58c" if p.warning or p.end and not p.lit else WHITE)
+        # Stop before the partial sixteenth column. Every visible square is addressable.
+        c.screen.blit(board.plastic(), PANEL, (0, 0, PANEL.w - 15, PANEL.h))
+        for (a, b), color in zip(spare.FIXED, ("#d94337", "#2076be"), strict=True):
+            lead(c, repair_wire(a, b), color)
+        supply_labels(c)
+        focus = p.aim or p.hover
+        if p.end:
+            path = repair_wire(p.start, p.end)
+            lead(c, path, WIRE if p.lit else "#d66834")
+            if p.lit:
+                if strip(p.start) != strip(spare.R2):
+                    path = path[::-1]
+                pulse(c.screen, path, (age % 1.45) / 1.2, steady=c.reduced_motion, radius=4)
+        elif p.start:
+            if focus and focus != p.start and focus not in spare.OCCUPIED:
+                board.draw_dashes(c.screen, repair_wire(p.start, focus), WIRE, min(1, age / .16))
+            pg.draw.circle(c.screen, DEEP, point(p.start), 9)
+            pg.draw.circle(c.screen, MINT, point(p.start), 6)
+        for left, right, part in ((spare.R1, spare.R2, resistor), (spare.A, spare.K, p.lamp)):
+            pg.draw.line(c.screen, "#475560", point(left), point(right), 6)
+            pg.draw.line(c.screen, "#d2e4eb", point(left), point(right), 2)
+            x, y = point(left)
+            lit = p.lit and part.led
+            draw_live_part(c, part, (x + 50, y), (lit, capture_frame(age) if lit else 0))
+            lock_pad(c, left, part.pins[0])
+            lock_pad(c, right, part.pins[1])
+        if p.end:
+            for plug in (p.start, p.end):
+                pg.draw.circle(c.screen, MINT if p.lit else "#d66834", point(plug), 10, 2)
+        if focus and (not p.end or focus in (p.start, p.end)):
+            self.mark(c, point(focus), "#ff7665" if focus in spare.OCCUPIED else GOLD, 13)
+        label = p.action()
+
+        def act():
+            if label == p.action():
+                if p.lit:
+                    back()
+                else:
+                    p.enter(c.animation_time)
+
+        c.button(LEFT, label, act, MINT if p.lit else GOLD, INK)
+        c.button(MIDDLE, "Undo [Z]" if p.end else "Cancel [Z]", p.undo, muted=not p.start)
+        c.button(RIGHT, "Again [R]", p.reset, picture="replay")
 
     @staticmethod
     def mark(c, pos, color, radius):

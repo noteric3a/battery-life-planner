@@ -76,6 +76,9 @@ def draw_controls(g, *, sandbox=False):
     if not sandbox and not g.number:
         edit = ("Click a wire or click its two ends again. Pick a color or choose Remove wire. "
                 "Esc brings back the zoom buttons. Undo reverses an edit.")
+    if g.practice.repair:
+        connect = "In the repair, click two empty holes. W starts Aim. Arrows move, Tab crosses the gap and Enter picks."
+        edit = "Click either plug to move it. Z lifts the last end. Press Z again to cancel. R clears the practice wire."
     sections = (
         ("Place and move parts", placement),
         ("Connect two points", connect),
@@ -88,6 +91,10 @@ def draw_controls(g, *, sandbox=False):
         c.text(title, 619, y, 16, MINT, True)
         wrap(c, text, (619, y + 25, 549, 67), 17, WHITE, 3)
     c.box((110, 646, 1059, 67), DEEP, EDGE)
+    if g.practice.repair:
+        wrap(c, "Locks mark occupied holes. Try as many repairs as you like. Esc returns to your board unchanged.",
+             (134, 656, 1010, 49), 17, FOAM, 4)
+        return
     if sandbox or not g.number:
         note = (
             "A gold lock marks a held button. F2 shows the side panel and the live readings. "
