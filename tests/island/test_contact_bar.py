@@ -106,6 +106,51 @@ class ContactBarChecks(BoardWindowFixture):
         self.key(pg.K_RETURN)
         self.assertEqual(g.mode, "flow")
 
+    def test_logic_task_after_find_power_shows_how_to_check_without_losing_aim_reading(self):
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.begin(28, True)
+                g = self.g
+                power = g.pins["C+"]
+                g.remove(next(wire for wire in g.wires if power in wire))
+                self.frame()
+                if guide:
+                    self.key(pg.K_F2)
+                self.key(pg.K_3)
+                self.key(pg.K_j)
+                self.assertEqual(self.ui.contacts.target, power)
+                self.key(pg.K_RETURN)
+                self.key(pg.K_j)
+                rail = self.ui.contacts.target
+                self.assertIsNotNone(rail)
+                self.key(pg.K_RETURN)
+                self.assertIn(normalized_wire(rail, power), g.wires)
+                self.assertFalse(g.start or g.circuit.error)
+                self.key(pg.K_1)
+                with patch.object(contact_bar, "show", wraps=contact_bar.show) as status:
+                    self.frame()
+                self.assertFalse(any(call.kwargs.get("second_line") for call in status.call_args_list))
+                self.key(pg.K_2)
+                self.assertTrue(g.can_record)
+
+                with patch.object(contact_bar, "show", wraps=contact_bar.show) as status:
+                    self.frame()
+                self.assertTrue(any("Start wire" in call.args[2] and "5 V" in call.args[2]
+                                    and call.kwargs.get("second_line") == "Check task • Esc, then Enter"
+                                    for call in status.call_args_list))
+                self.assertFalse(self.shows_check_shortcut("Check task"))
+                if guide:
+                    self.key(pg.K_RETURN)
+                    self.assertEqual(g.start, rail)
+                    self.key(pg.K_ESCAPE)
+                    self.assertTrue(self.shows_check_shortcut("Check task"))
+                    self.key(pg.K_RETURN)
+                else:
+                    self.click(ui.PRIMARY.center)
+                self.assertEqual(g.mode, "flow")
+                self.frame(12)
+                self.assertEqual(g.stage, 1)
+
     def test_paused_input_names_the_control_and_keeps_the_held_wire_in_charge(self):
         self.begin(43, True)
         g = self.g
