@@ -11,6 +11,7 @@ from battery_quest.island import replay_gates
 from battery_quest.island.island_art import DEEP, SUN
 from battery_quest.island.island_parts import stamp
 from battery_quest.island.island_pulse import CYAN, PURPLE, YELLOW, spark
+from battery_quest.island.island_trials import open_memory_pin, undriven_clock_inputs
 
 
 class Key(NamedTuple):
@@ -26,6 +27,24 @@ MISSING = Key("?", "Missing", "Go back to wiring and open Parts.", SUN)
 UNKNOWN = Key("?", "Unknown", "A signal is missing. A 0 would mean low.", SUN)
 
 
+def clock_warning(g, row):
+    """Distinguish a blocked next sample from the register driving the lamps now."""
+    circuit = g.circuit
+    if circuit.floating_input not in ("D1", "D0"):
+        return
+    saved = tuple(pin for pin in ("Q1", "Q0") if pin in g.bits)
+    data = tuple("D" + pin[1:] for pin in saved)
+    if any(pin not in circuit.pins for pin in (*saved, *data)):
+        return
+    missing = undriven_clock_inputs(data, row)
+    if not missing or not all(open_memory_pin(circuit, circuit.pins[pin]) for pin in missing):
+        return
+    pins = " and ".join(missing)
+    value = "".join(str(g.bits[pin]) for pin in saved)
+    name = "Saved Q" if len(saved) > 1 else saved[0]
+    return Key("?", "Tick paused", f"No signal at {pins}. {name} stays at {value}.", SUN)
+
+
 def replay_warning(g):
     """Keep Guide's question and the illustrated key on the same fault."""
     row = g.live
@@ -35,6 +54,8 @@ def replay_warning(g):
         return GATE_OFF
     if any(m.led and m.pins[0] not in g.circuit.pins for m in g.circuit.lesson.modules):
         return MISSING
+    if row and (warning := clock_warning(g, row)):
+        return warning
     if row and replay_gates.incomplete(g, row):
         return UNKNOWN
 

@@ -265,13 +265,15 @@ class TraceLamps(BoardWindowFixture):
         self.assertEqual(labels[start + 1:start + 4], ["Q0", "0", "Will Q0 change on the next Tick?"])
         self.assertEqual(self.read(0), ["ON"])
 
-    def test_open_memory_input_keeps_fault_guidance_ahead_of_saved_bits(self):
+    def test_open_memory_input_explains_the_fault_next_to_saved_bits(self):
         g = self.partial_check(43, set(), BUILDS[43].replace("B D1, ", ""), high=("A",))
         self.key(pg.K_F2)
-        self.assertEqual(replay_key(g).title, "Unknown")
+        key = replay_key(g)
+        self.assertEqual((key.title, key.message), ("Tick paused", "No signal at D1. Saved Q stays at 00."))
         labels = self.guide_labels()
-        self.assertIn("A signal is missing. Can you trace it back one step?", labels)
-        self.assertNotIn("Saved", labels)
+        start = labels.index("Saved")
+        self.assertEqual(labels[start + 1:start + 6],
+                         ["Q1", "0", "Q0", "0", "Tick waits until each D input has a signal."])
 
     def test_single_light_uses_the_spare_width_without_increasing_board_overlap(self):
         self.begin(7, wired=True)

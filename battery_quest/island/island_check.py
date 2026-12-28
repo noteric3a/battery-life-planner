@@ -352,7 +352,7 @@ def trace_lamp_strip(g, lamp, rect):
     return status
 
 
-def draw_saved_bits(g):
+def draw_saved_bits(g, note=None):
     """Show the register independently of the switches and of what the lamps are wired to."""
     c = g.c
     pins = [pin for pin in ("Q1", "Q0") if pin in g.bits]
@@ -366,8 +366,9 @@ def draw_saved_bits(g):
         digit = pg.Rect(tile.x + 47, tile.y + 3, 37, 35)
         c.box(digit, {1: YELLOW, 0: CYAN, "?": WHITE}[value])
         board_text.show(c, digit, str(value), INK, 30, centered=True)
-    question = "Will either bit change on Tick?" if len(pins) == 2 else "Will Q0 change on the next Tick?"
-    board_text.show(c, (958, 302, 286, 80), question, WHITE, 26, rows=2, centered=True)
+    if note is None:
+        note = "Will either bit change on Tick?" if len(pins) == 2 else "Will Q0 change on the next Tick?"
+    board_text.show(c, (958, 302, 286, 80), note, WHITE, 26, rows=2, centered=True)
 
 
 def draw_lamp_tip(g, lamps):
@@ -383,6 +384,9 @@ def draw_lamp_tip(g, lamps):
         tip = f"Look for {name} in Parts." if len(missing) == 1 else "Look in Parts for both lights."
     elif warning is trace_key.UNKNOWN:
         tip = "A signal is missing. Can you trace it back one step?"
+    elif warning:
+        draw_saved_bits(g, "Tick waits until each D input has a signal.")
+        return
     elif "Q0" in g.bits:
         draw_saved_bits(g)
         return
