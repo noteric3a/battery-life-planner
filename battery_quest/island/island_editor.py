@@ -123,7 +123,10 @@ def wire_preview(circuit, start, end):
             continue
         first, second = (circuit.nodes[pin] for pin in m.pins)
         if {first, second} == {a, b}:
-            part = "LED" if m.led else "resistor" if m.ohms else "switch"
+            if m.ohms:
+                left, right = m.pins
+                return f"This would join {left} and {right}, bypassing the resistor."
+            part = "LED" if m.led else "switch"
             return f"This wire would bypass the {part}. Choose another hole or press Esc."
         if m.led and ((first == plus and {a, b} == {second, minus})
                       or (second == minus and {a, b} == {first, plus})):
