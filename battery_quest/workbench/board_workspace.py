@@ -36,7 +36,7 @@ from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_mete
 from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READING, MeterBay
 from battery_quest.meter_bay.rooftop import PANEL as METER_PANEL
 from battery_quest.sandbox import part_examples, sandbox_guide, sandbox_meter
-from battery_quest.sandbox.sandbox import TRY_NOT
+from battery_quest.sandbox.sandbox import TRY_NOT, TRY_NOT_LABEL
 from battery_quest.sandbox.sandbox_library import RUN, button_rect, card_key
 from battery_quest.workbench import dock_tasks, drawer_keys, drawer_layout, lab_help, part_controls as parts
 from battery_quest.workbench.bench_motion import crosshair
@@ -1537,7 +1537,7 @@ class BoardWorkspace:
                     muted=paused, picture="pause" if paused else None, shortcut=g.check_shortcut)
         if sandbox:
             if g.can_try_example:
-                self.button(c, QUICK, "Try NOT   [N]", source=TRY_NOT)
+                self.button(c, QUICK, TRY_NOT_LABEL, source=TRY_NOT)
             elif g.bits:
                 for j in range(len(g.bits)):
                     source = button_rect(j).inflate(6, 6)
