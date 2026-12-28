@@ -124,6 +124,7 @@ class SandboxControls(unittest.TestCase):
             self.assertEqual(s.circuit.inverter_controls(), {"A": "IN", "B": "EN"})
             pair = [s.pins["O1"], s.pins["-"]]
             self.assertEqual((s.tips, s.manual_reading), (pair, "5.00 V"))
+            self.assertIn("A is input. B=0 enables NOT.", BoardWorkspace.sandbox_prompt(s))
             self.key(pg.K_z, mod=pg.KMOD_CTRL)
             self.assertTrue(s.empty)
             self.assertIsNone(s.tips)

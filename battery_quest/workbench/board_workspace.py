@@ -1056,7 +1056,8 @@ class BoardWorkspace:
                 if reading.endswith(" V") and sandbox_meter.rounded_tips(BoardWorkspace.lead_values(g, True), reading):
                     reading += " · Tips rounded"
             roles = g.circuit.inverter_controls()
-            labels = "   ".join(f"{pin} = {'input' if name == 'IN' else 'enable'}" for pin, name in roles.items())
+            labels = " ".join(f"{pin} is input." if name == "IN" else f"{pin}=0 enables NOT."
+                              for pin, name in roles.items())
             return f"{reading}    •    {action}    {labels}".rstrip()
         if g.moving is not None:
             return sandbox_guide.instruction(g, board.placement_preview(g, g.preview_part())).line
