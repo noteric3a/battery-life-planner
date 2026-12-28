@@ -3673,7 +3673,11 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
         self.assertAlmostEqual(g.manual_reading[0], -4)
         self.click(point(g.pins["+"]))
-        self.assertIn("Task complete", measurement_goal(g)[0])
+        self.assertEqual(g.moving_tip, 1)
+        self.assertIn("Cancel move", measurement_goal(g)[0])
+        self.meter_key(pg.K_ESCAPE)
+        self.assertEqual(g.tips, [g.pins["M"], g.pins["+"]])
+        self.assertAlmostEqual(g.manual_reading[0], -4)
         self.assertTrue(g.ready)
 
     def test_lab_probe_guidance_marks_the_control_needed_to_reach_a_hidden_target(self):

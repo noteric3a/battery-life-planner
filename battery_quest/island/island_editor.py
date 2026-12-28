@@ -249,7 +249,8 @@ def contact_keys(g, status, width):
     elif g.tips is not None:
         action = "Place black" if g.moving_tip == 1 or g.moving_tip is None and len(g.tips) == 1 else "Place red"
         if len(g.tips) == 2 and g.moving_tip is None:
-            action = "New pair"
+            tip = g.seated_tip(h)
+            action = ("Move red", "Move black")[tip] if tip is not None else "New pair"
         if not g.occupied_tip(h):
             names = rail_readout(g.circuit, h) if strip(h)[0] == "bus" else g.pin_names(g.circuit.probe(h)) or "Free strip"
             status = f"{board.address(h)}    •    {names}"
@@ -1494,6 +1495,9 @@ class BoardEditor:
         """Keep the last reading until the player chooses a new contact."""
         if self.tips is None:
             return
+        if (index := self.seated_tip(h)) is not None:
+            self.move_tip(index)
+            return
         if self.occupied_tip(h):
             self.tip_warning = "A probe is already here. Pick another hole. Holes on the same strip read the same voltage."
             return
@@ -1506,6 +1510,11 @@ class BoardEditor:
         self.cancel_tip()
         if len(self.tips) == 2:
             self.read_tips()
+
+    def seated_tip(self, h):
+        """Recognize the actual attached tip, independent of its offset handle."""
+        if self.moving_tip is None and self.tips and len(self.tips) == 2 and h in self.tips:
+            return self.tips.index(h)
 
     def occupied_tip(self, h):
         """Two tips can share a connection, but each needs its own hole."""
@@ -2122,6 +2131,9 @@ class BoardEditor:
                 prompt = "Choose Log reading to save this pair."
             if hover_target[0]:
                 h = hover_target[0]
+                if (index := self.seated_tip(h)) is not None:
+                    color, other = (("red", "Black"), ("black", "Red"))[index]
+                    prompt = f"Click to move {color}. {other} stays."
                 names = (rail_readout(self.circuit, h) if strip(h)[0] == "bus"
                          else self.pin_names(self.circuit.probe(h)) or "Free strip")
                 status = f"{prompt}    •    {board.address(h)}    •    {names}"
