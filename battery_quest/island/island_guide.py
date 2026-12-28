@@ -510,7 +510,7 @@ class Example:
         return f"Q holds {self.stored}. D1 and D0 show {pair}. Press Tick to store both bits together."
 
     def go_to(self, step):
-        """Restore the starting state for the selected page so it can be replayed."""
+        """Carry a completed handoff or restore the selected page's starting state."""
         if not 0 <= step <= self.last_step:
             return
         if step > self.step:
@@ -522,9 +522,10 @@ class Example:
             self.set_inputs(map(int, pattern))
             self.step = step
             return
-        # In Freeze frame the player may already have prepared the next picture.
-        keep_pose = (self.index == 40 and self.step == 0 and step == 1
-                     and self.step_matched and self.bits["A"] == 0)
+        completed_next = step == self.step + 1 and self.clock_exercise and self.step_matched
+        keep_pose = completed_next and (
+            step == self.last_step or (self.index == 40 and self.step == 0 and self.bits["A"] == 0)
+        )
         self.step = step
         self.started = None
         self.signal_tip = False

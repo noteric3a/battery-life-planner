@@ -378,6 +378,48 @@ class LessonInputs(BoardWindowFixture):
         self.assertFalse(demo.clocked or demo.step_matched)
         self.assertEqual((self.g.snapshot(), self.g.bits, self.g.stage), original)
 
+    def test_free_play_keeps_the_completed_freeze_frame_pose_until_tick(self):
+        self.begin(40, wired=True)
+        self.burst(pg.K_1, pg.K_t)
+        g = self.g
+        original = g.snapshot(), g.bits.copy(), g.stage, g.drafts.path.read_bytes()
+        g.teach()
+        self.frame()
+        demo = g.example
+        self.burst(pg.K_1, pg.K_t, pg.K_RETURN, pg.K_1, pg.K_t, pg.K_1)
+        self.assertTrue(demo.step_matched)
+        self.assertEqual((demo.bits, demo.result["L"]), ({"A": 1, "Q0": 0}, 0))
+
+        with patch.object(demo, "tick", wraps=demo.tick) as tick:
+            self.click(LESSON_NEXT.center)
+            tick.assert_not_called()
+        self.assertEqual(demo.step, demo.last_step)
+        self.assertEqual((demo.bits, demo.result["D0"], demo.result["L"]), ({"A": 1, "Q0": 0}, 1, 0))
+        self.assertFalse(demo.clocked or demo.step_matched)
+        self.key(pg.K_t)
+        self.assertEqual((demo.before_tick, demo.stored, demo.result["L"]), ("0", "1", 1))
+
+        self.key(pg.K_BACKSPACE)
+        self.assertEqual((demo.step, demo.bits), (1, {"A": 1, "Q0": 1}))
+        self.key(pg.K_1)
+        self.assertFalse(demo.step_matched)
+        self.key(pg.K_RETURN)  # Skip the unfinished final exercise.
+        self.assertEqual((demo.step, demo.bits), (demo.last_step, {"A": 0, "Q0": 0}))
+        self.assertFalse(demo.clocked)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.mode, "play")
+        self.assertEqual((g.snapshot(), g.bits, g.stage, g.drafts.path.read_bytes()), original)
+
+    def test_free_play_keeps_the_comet_on_when_d_and_q_disagree(self):
+        demo = self.lesson(46)
+        self.burst(pg.K_1, pg.K_t, pg.K_RETURN, pg.K_t, pg.K_RETURN, pg.K_1, pg.K_t, pg.K_1)
+        self.assertTrue(demo.step_matched)
+        self.assertEqual((demo.bits, demo.result["L"]), ({"A": 1, "Q0": 0}, 1))
+        self.key(pg.K_RETURN)
+        self.assertEqual((demo.step, demo.bits, demo.result["L"]), (demo.last_step, {"A": 1, "Q0": 0}, 1))
+        self.key(pg.K_t)
+        self.assertEqual((demo.bits, demo.result["L"]), ({"A": 1, "Q0": 1}, 0))
+
     def test_live_comet_lamp_can_change_after_the_observed_edge(self):
         demo = self.lesson(46)
         self.burst(pg.K_1, pg.K_t)
