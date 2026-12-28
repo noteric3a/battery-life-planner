@@ -45,7 +45,7 @@ EXAMPLES = {
         ["button", "button", "and", "r330", "green"],
         [0, 6, 1, 3, 4],
         (("+", "A+"), ("+", "B+"), ("A", "X1"), ("B", "Y1"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
-        "Shift-click A and B to hold them down. AND lights the LED only when both are on.",
+        "Use the A and B buttons to see when the AND gate lights the LED.",
     ),
     "Voltage divider": (
         ["r330", "r330"],
@@ -91,9 +91,15 @@ EXAMPLES = {
         ["button", "button", "not", "r330", "green"],
         [0, 6, 1, 3, 4],
         (("+", "A+"), ("+", "B+"), ("A", "X1"), ("B", "O1-"), ("O1", "R1"), ("T1", "A1"), ("K1", "-")),
-        "Click A to flip OUT. The case stays green. Click B to disable NOT and release OUT.",
+        "Press 1 to flip OUT. Press 2 to disable NOT and see the output float.",
     ),
 }
+
+EXAMPLE_HEIGHT = 200 + 73 * len(EXAMPLES)
+
+
+def example_row(top, index):
+    return pg.Rect(652, top + 162 + 68 * index, 300, 46)
 
 
 def new_build(example, ink):
@@ -617,8 +623,7 @@ class Sandbox(BoardEditor):
 
     def replace_board(self, example=None):
         """Start a blank board or load an example while retaining the wire color."""
-        message = EXAMPLES[example][-1] if example else "New board. Find your previous circuit in Recent."
-        self.switch_build(new_build(example, self.ink), message)
+        self.switch_build(new_build(example, self.ink), "")
 
     def build_title(self):
         """Describe matching examples or list the build's parts and input states."""
@@ -980,6 +985,12 @@ class Sandbox(BoardEditor):
         if not self.accept_event(event):
             return
         if event.type == pg.MOUSEMOTION:
+            if self.mode == "examples" and self.chooser_drawn:
+                top = (self.c.screen.get_height() - EXAMPLE_HEIGHT) // 2
+                for i in range(len(EXAMPLES)):
+                    if example_row(top, i).collidepoint(event.pos):
+                        self.example_index = i
+                        break
             return
         if event.type == pg.KEYDOWN:
             plain = (not getattr(event, "repeat", False)
@@ -1251,7 +1262,7 @@ class Sandbox(BoardEditor):
         """Dim the board and present the reset confirmation or example picker."""
         c = self.c
         c.targets.clear()
-        height = 376 if self.mode == "reset" else 200 + 73 * len(EXAMPLES)
+        height = 376 if self.mode == "reset" else EXAMPLE_HEIGHT
         top = 202 if self.mode == "reset" else (c.screen.get_height() - height) // 2
         panel = pg.Rect(290, top, 700, height)
         phase = c.menu.panel(c, self.mode, panel, SUN if self.mode == "reset" else MINT, (3, 13, 28, 190))
@@ -1282,24 +1293,25 @@ class Sandbox(BoardEditor):
             c.box((focus.left - 12, mark - 9, 5, 18), GOLD)
             center(c, "Arrow keys or Tab to choose", (640, 560), 15, FOAM)
         else:
-            center(c, "Try a circuit", (640, top + 52), 21, SUN, True)
+            center(c, "Try a circuit", (640, top + 42), 21, SUN, True)
+            if not self.empty and not self.panel_error:
+                center(c, "Your current build will be saved in Recent.", (640, top + 69), 16, FOAM)
+            example = tuple(EXAMPLES.values())[self.example_index]
             wrap(
                 c,
-                self.panel_error
-                or (
-                    "Pick an example. You can change the parts and wires, then run the circuit."
-                    if self.empty
-                    else "Your current build will be saved in Recent before the example opens."
-                ),
+                self.panel_error or example[-1],
                 (325, top + 88, 630, 49),
                 16,
                 RED if self.panel_error else WHITE,
+                gap=2,
+                dialogue=True,
             )
             center(c, "Up / Down to choose   ·   Enter to open", (640, top + 141), 16, FOAM)
             mark = round(c.menu.slide(c, "example", top + 185 + 68 * self.example_index))
             c.box((632, mark - 13, 6, 26), SUN)
             for i, (name, (keys, _, _, _)) in enumerate(EXAMPLES.items()):
-                y = top + 185 + 68 * i
+                rect = example_row(top, i)
+                y = rect.centery
                 for j, key in enumerate(keys):
                     image = pixel_part(CATALOG[key])
                     row, col = divmod(j, 4) if len(keys) > 5 else (0, j)
@@ -1308,9 +1320,9 @@ class Sandbox(BoardEditor):
                     c.screen.blit(image, image.get_rect(center=(x, y + dy)))
                 selected = i == self.example_index
                 if selected:
-                    pg.draw.rect(c.screen, SUN, (648, y - 27, 308, 57), 2)
+                    pg.draw.rect(c.screen, SUN, rect.inflate(8, 11), 2)
                 c.button(
-                    (652, y - 23, 300, 46), name, partial(self.replace_board, name),
+                    rect, name, partial(self.replace_board, name),
                     MINT if selected else TILE, INK if selected else WHITE, picture="play",
                 )
             c.button((514, top + height - 78, 252, 44), "Cancel   [Esc]", self.back)
