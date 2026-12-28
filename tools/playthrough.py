@@ -2559,17 +2559,22 @@ class Run:
         assert g.entry and "Last test" in g.entry.held and "L1 was 1" in g.entry.held
         self.enter()
         assert g.marked_case and g.live.actual == "00"
-        self.click((640, 692), 2.35)
+        self.key(pg.K_i)
+        self.wait(2.35)
         twos, ones = lamp_paths(g)
         self.hover(twos.reading.center, 2)
         assert g.live.actual == "10" and twos.source[1] == "X" and ones.source[1] == "P"
         self.frame_board(True)
-        self.click(g.case_wire_button.center, 1.5, .55)
+        self.key(pg.K_s)
+        self.wait(2.05)
         assert g.selected and g.pins["L1"] in g.selected
-        self.click(WIRE_ENDS[g.selected.index(g.pins["L1"])].center, 1.4, .85)
+        self.key((pg.K_LEFT, pg.K_RIGHT)[g.selected.index(g.pins["L1"])])
+        self.wait(2.25)
         assert g.swap_offer and g.live.actual == "10"
         assert not self.app.workspace or not self.app.workspace.panels
-        self.click(g.case_wire_button.center, 1.7, 2.2)
+        self.hover(g.case_wire_button.center, 1.7)
+        self.key(pg.K_s)
+        self.wait(2.2)
         assert g.live.actual == "01" and not g.hints
         self.hover(ones.picture.center, 1.65)
 

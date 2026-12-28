@@ -36,6 +36,7 @@ ROTATE_RESISTOR = pg.Rect(606, 679, 123, 30)
 FIND_SUPPLY = pg.Rect(604, 679, 127, 30)
 FIND_POWER = pg.Rect(350, 678, 161, 34)
 FIND_END = pg.Rect(25, 676, 109, 37)
+TRY_TESTED_INPUTS = pg.Rect(548, 679, 184, 30)
 CLEAR_WIRES = pg.Rect(195, 625, 78, 35)
 WIRE_ENDS = (pg.Rect(367, 676, 170, 37), pg.Rect(545, 676, 168, 37))
 MOVE_MARKED = tuple(pg.Rect(r.x, 622, r.w, 41) for r in WIRE_ENDS)
@@ -2203,7 +2204,8 @@ class BoardEditor:
                         held = "".join(str(bit) for pin, bit in self.bits.items() if pin.startswith("Q"))
                         c.text(f"Q held at {held}", 548, 685, 15, GOLD)
                 else:
-                    c.button((548, 679, 184, 30), "Try tested inputs", partial(self.try_inputs, feedback.inputs), GOLD, INK)
+                    c.button(TRY_TESTED_INPUTS, "Try tested inputs", partial(self.try_inputs, feedback.inputs),
+                             GOLD, INK, shortcut="I")
             c.text(feedback.tested, 32, 677, 14, FOAM, width=width)
             c.text(feedback.result, 32, 694, 16, RED, width=width)
             return
