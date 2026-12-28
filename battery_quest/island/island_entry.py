@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
-from battery_quest.island import island_scenery as scenery
+from battery_quest.island import island_scenery as scenery, packing_counter
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
@@ -195,6 +195,7 @@ def clock_readings(number, record):
     circuit = saved_circuit(number, record)
     level = circuit.lesson
     bits = {p: record["bits"][p] for p in level.inputs.split()}
+    row = saved_row(circuit, bits)
     if problem := saved_tick(number, circuit, record):
         _, status = problem
         if circuit.memory_bypass:
@@ -204,10 +205,20 @@ def clock_readings(number, record):
         else:
             action = "Choose Trace last tick to follow the old inputs. The lights show what’s stored now."
     elif (None not in record["slots"] and not circuit.short and not circuit.bare_leds
-          and (missing := undriven_clock_inputs(level.outputs, saved_row(circuit, bits)))):
+          and (missing := undriven_clock_inputs(level.outputs, row))):
         state = "    ".join(f"{pin}={bit}" for pin, bit in bits.items() if pin.startswith("Q"))
         status = f"Clock paused    •    {state}"
         action = f"Restore the signal at {' and '.join(missing)} before pressing Tick."
+    elif number == 45:
+        count = 2 * bits["Q1"] + bits["Q0"]
+        status = f"Cartons {count}/4" + ("" if bits["A"] else "   ·   Paused")
+        action = level.goal
+        if circuit.error or circuit.bare_leds:
+            action = "Check the saved connections before counting."
+        elif record["stage"] == len(TRIALS[number]):
+            pending = {"Q1": row.levels.get("D1"), "Q0": row.levels.get("D0")} if row else None
+            action = ("After Resume, one more Tick seals the batch." if packing_counter.will_seal(bits, pending)
+                      else "Resume to finish the level or keep counting.")
     elif number in ATOLL_TRIALS and not circuit.error and not circuit.bare_leds:
         stage, total = record["stage"], len(ATOLL_TRIALS[number])
         state = "    ".join(f"{pin}={bit}" for pin, bit in bits.items())
