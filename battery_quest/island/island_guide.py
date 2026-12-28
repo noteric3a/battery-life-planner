@@ -9,6 +9,7 @@ from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
 from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, part_picker
+from battery_quest.island import dock_inspection
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -896,6 +897,8 @@ def lesson_key(game, key, index, repeat):
             pier_practice.key(c, demo, key, index, repeat)
     elif repeat:
         return
+    elif key == pg.K_i and dock_inspection.entry_rect(demo):
+        game.inspect_dock()
     elif key == pg.K_g and n == 36:
         channel_guide.toggle_view(c, demo)
     elif key == pg.K_x and n == 14:
@@ -1141,6 +1144,8 @@ def draw_lesson(game):
         lesson_zoom.action(c, nav.retry, "Retry step", partial(game.lesson_step, demo.step),
                            GOLD if demo.needs_retry else TILE, key="R")
         prompt_ring(c, demo, nav.retry, demo.needs_retry, GOLD)
+    if rect := dock_inspection.entry_rect(demo):
+        lesson_zoom.action(c, rect, "Dock inspection", game.inspect_dock, key="I")
     if demo.step:
         lesson_zoom.action(c, nav.back, "Back", partial(game.lesson_step, demo.step - 1), picture="back")
     elif demo.counting:

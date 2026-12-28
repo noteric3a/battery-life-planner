@@ -25,7 +25,8 @@ from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import (
-    capture_display, capture_hint, capture_pair, lamp_hint, lesson_zoom, nano_hint, nano_lab, nano_sheet, open_hint,
+    capture_display, capture_hint, capture_pair, dock_inspection, lamp_hint, lesson_zoom, nano_hint, nano_lab,
+    nano_sheet, open_hint,
     probe_hint, probe_practice, short_hint, wire_practice,
 )
 from battery_quest.island.campaign import progress, stop_name
@@ -1202,6 +1203,9 @@ class Run:
                 self.key(pg.K_UP)
                 self.wait(1.85)
                 assert demo.result["L"] == 0
+                for _ in range(demo.step, demo.last_step):
+                    self.click(LESSON_NEXT.center, .65)
+                self.play_dock_inspection()
                 self.click(LESSON_SKIP.center)
             elif i == 31:
                 demo = self.g.example
@@ -2112,6 +2116,33 @@ class Run:
             assert g.comparing_wave and not g.measured
             self.hover((450, 62), .5)
         self.wait(.65)
+
+    def play_dock_inspection(self):
+        """Make a useful test, fit a wrong replacement, then verify the repair."""
+        g = self.g
+        before = g.snapshot(), g.example, g.example.step, g.bits.copy()
+        self.video.mark("Dock inspection • Compare the two doors")
+        self.window_click(dock_inspection.entry_rect(g.example).center, 3.2, .55)
+        assert g.mode == "dock_inspection"
+        panel = g.inspection
+        self.window_click(dock_inspection.ACTION.center, 2.1, .5)
+        assert panel.stage == "inspect" and "00" in panel.tests
+        self.key(pg.K_a)
+        self.wait(2.3)
+        assert panel.bits == 2 and not panel.feedback
+        self.window_click(dock_inspection.ACTION.center, 3.2, .55)
+        assert panel.stage == "repair" and panel.difference[0].inputs == "10"
+        self.video.mark("Dock inspection • Verify the replacement")
+        self.window_click(dock_inspection.FITS[1].center, 1.6, .55)
+        self.window_click(dock_inspection.ACTION.center, 3.2, .55)
+        assert [row.passed for row in panel.verified] == [True, False, False, True]
+        self.key(pg.K_1)
+        self.wait(1.65)
+        assert not panel.verified
+        self.window_click(dock_inspection.ACTION.center, 3.4, .55)
+        assert panel.stage == "complete" and all(row.passed for row in panel.verified)
+        self.window_click(dock_inspection.BACK.center, 1.2, .55)
+        assert g.mode == "lesson" and before == (g.snapshot(), g.example, g.example.step, g.bits)
 
     def compare_gate_inputs(self):
         """Follow the character from two open contacts to a working example and back."""

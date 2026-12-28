@@ -67,6 +67,7 @@ from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNot
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
 from battery_quest.island import clock_lab, gate_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
+from battery_quest.island import dock_inspection
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key, practice_area
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -758,6 +759,16 @@ class Campaign(BoardEditor):
             self.back()
         else:
             self.lesson_step(self.example.step + 1)
+
+    def inspect_dock(self):
+        """Open a fresh dock panel only from the visible lesson end card."""
+        if self.mode != self.drawn_mode or self.mode != "lesson":
+            return
+        rect = dock_inspection.entry_rect(self.example)
+        if rect and any(target == rect for target, _ in self.c.targets):
+            self.inspection = dock_inspection.DockInspection(self.example.level)
+            self.mode = "dock_inspection"
+            self.c.targets.clear()
 
     def advance_counting(self):
         """Advance the binary primer without touching the player's circuit."""
@@ -2282,6 +2293,9 @@ class Campaign(BoardEditor):
                 self.mode, self.deck_return = self.deck_return, None
         elif self.mode == "led_lab":
             self.mode = self.led_lab.origin
+        elif self.mode == "dock_inspection":
+            self.mode = "lesson"
+            self.inspection = None
         elif self.mode == "tick_replay":
             self.mode = self.replay.origin
             self.c.targets.clear()
@@ -2326,7 +2340,7 @@ class Campaign(BoardEditor):
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
-                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab", "part_picker"}.intersection(
+                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab", "part_picker", "dock_inspection"}.intersection(
                     (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
@@ -2361,6 +2375,9 @@ class Campaign(BoardEditor):
         if self.hint_visit:
             self.hint_visit.event(event)
             self.advance_hint(0)
+            return
+        if self.mode == "dock_inspection":
+            self.inspection.event(self, event)
             return
         if self.mode == "fpga":
             if key is not None and not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
@@ -2705,6 +2722,8 @@ class Campaign(BoardEditor):
             self.draw_win()
         elif self.mode == "selector":
             self.selector.draw()
+        elif self.mode == "dock_inspection":
+            self.inspection.draw(self)
         elif self.mode == "flow":
             draw_flow(self)
         elif self.mode == "trim":
