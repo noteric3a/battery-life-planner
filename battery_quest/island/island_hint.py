@@ -276,7 +276,8 @@ class HintVisit:
     def consumes_exit_input(self, event):
         """A second dismissal or a press on covered controls only finishes the exit."""
         if event.type == pg.KEYDOWN:
-            if self.board_help and event.key in READ_KEYS:
+            practice_keys = getattr(self.illustration, "practice_keys", ())
+            if self.board_help and (event.key in READ_KEYS or event.key in practice_keys):
                 return True
             if self.target is None and not self.board_help and (self.illustration or self.close_key != pg.K_ESCAPE):
                 # Esc can hand keys back to a visible bench. A practice circuit

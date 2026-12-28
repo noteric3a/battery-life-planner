@@ -21,6 +21,7 @@ from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_GOALS, capture_note
 from battery_quest.island.bit_trace import Step
+from battery_quest.island.bridge_hint import bridge_hint
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
 from battery_quest.island.island_art import (
@@ -1414,6 +1415,8 @@ class Campaign(BoardEditor):
     def live_paid_hint(self, number):
         if self.number in (1, 2):
             return pier_hint(self, number)
+        if self.number == 3:
+            return bridge_hint(self, number)
         if self.number == 4:
             return buoy_hint(self, number)
         if self.number == 5:
@@ -1516,7 +1519,7 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 4, 5, 6):
+            if self.number in (2, 3, 4, 5, 6):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
             return
@@ -1559,6 +1562,10 @@ class Campaign(BoardEditor):
             self.show_hint("Next reading", (note,))
         else:
             self.show_hint("Next reading", (self.meter_instruction().text,))
+        if self.number == 3 and (practice := bridge_hint(self, practice=True)).path:
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.board_source = board.BOARD
+            self.hint_visit.illustration = practice
 
     def meter_instruction(self):
         """Use the same lab instructions in the visit, footer and zoom controls."""
