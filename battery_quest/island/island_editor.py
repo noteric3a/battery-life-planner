@@ -50,6 +50,9 @@ INPUT_KEYS = {
 }
 
 
+ALREADY_JOINED = "Already joined. This wire is optional."
+
+
 OPERATIONS_HELP = {
     "AND": "1 only if both inputs are 1",
     "OR": "1 if either input is 1",
@@ -73,7 +76,7 @@ def wire_preview(circuit, start, end):
     ):
         return "This would bypass the switch even when it opens. Esc cancels."
     if a == b:
-        return "Already joined. This wire is optional."
+        return ALREADY_JOINED
     plus, minus = circuit.nodes["+"], circuit.nodes["-"]
     if {a, b} == {plus, minus}:
         return "Short circuit! This would join + directly to −. Choose another hole or press Esc."
@@ -177,6 +180,9 @@ def jumper_advice(game, end):
             advice = wire_controls.wrong_end_note(game) if game.wrong_supply_end else contact_bar.KEEP_WIRE
         elif normalized_wire(start, end) in circuit.wires:
             advice = "That wire already exists. Choose another hole or press Esc."
+        elif advice in (None, ALREADY_JOINED) and (loss := game.rail_feed_loss(end)):
+            rail, volts = loss
+            advice = f"{rail} would lose its {volts} feed. Esc keeps the wire."
         elif disconnected := game.same_strip_move_break(end):
             advice = f"Same strip. This move breaks the link to {disconnected}. Esc keeps the wire."
     if not advice and (dock := getattr(game, "dock", None)):
@@ -825,6 +831,31 @@ class BoardEditor:
         else:
             self.input_notice = InputNotice(self.time, note, moved_plugs=moved)
         return bool(changed)
+
+    def rail_feed_loss(self, target):
+        """Find a loaded cross-board rail that would lose its direct battery feed."""
+        fixed, loose = self.start, self.moving_end
+        if fixed[1] == loose[1] or self.circuit.short or self.circuit.bare_leds:
+            return
+        trial = self.wiring_circuit
+        fixed_net, loose_net, target_net = (trial.net(h) for h in (fixed, loose, target))
+        if fixed_net == loose_net:
+            return
+        before = self.circuit
+        for source, volts in (("+", "5 V"), ("-", "0 V")):
+            if before.net(fixed) != before.nodes[source]:
+                continue
+            supply = trial.nodes[source]
+            # This drop would join only the fixed and target nets. Compare
+            # membership within each snapshot, never their arbitrary roots.
+            if fixed_net == supply and target_net != loose_net:
+                rail, lost_net = loose, loose_net
+            elif loose_net == supply and target_net != supply:
+                rail, lost_net = fixed, fixed_net
+            else:
+                continue
+            if strip(rail)[0] == "bus" and trial.pin_counts[lost_net]:
+                return rail_name(rail), volts
 
     def same_strip_move_break(self, target):
         """Name the end that would lose its connection to the fixed end."""
