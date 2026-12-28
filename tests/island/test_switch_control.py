@@ -2,10 +2,12 @@
 
 from zlib import crc32
 
-from battery_quest.island import board_pages, switch_control as panel
+from battery_quest.island import board_pages, bridge_hint, switch_control as panel
 from battery_quest.island.island_editor import MOVE_TIP
+from battery_quest.island.island_hint import HELP_BUTTON
 from battery_quest.sandbox import sandbox_library
 from tests.island.test_board_workspace import BoardWindowFixture, board, normalized_wire, pg, ui
+from tests.island.test_island import build
 
 
 class SwitchControlChecks(BoardWindowFixture):
@@ -36,6 +38,162 @@ class SwitchControlChecks(BoardWindowFixture):
         self.key(pg.K_RETURN)
         self.frame(12)
         self.frame()
+
+    def drawbridge_gap(self, plan, *, spare=False):
+        self.begin(3)
+        self.key(pg.K_F2)
+        g = self.g
+        for wire in build(g.pins, plan, alternate=spare):
+            for end in wire:
+                self.use(board.point(end))
+        before = g.snapshot()
+        for number in (1, 2):
+            # Opening the switch does not create an extra missing jumper.
+            self.key(pg.K_1)
+            self.assertEqual(g.switch_open, number == 1)
+            self.use(HELP_BUTTON.center, delay=.8)
+            visit = g.hint_visit
+            self.assertTrue(visit.paid and visit.manual)
+            self.assertEqual((visit.title, len(visit.lines)), (f"Hint {number}", 2))
+            self.assertEqual((visit.illustration.gaps, visit.illustration.switch_open), (1, g.switch_open))
+            self.assertIn("1 gap", visit.lines[1])
+            self.assertNotRegex(" ".join(visit.lines), r"\b[RS][12]\b|\+ to A|K to −")
+            for page in (0, 1):
+                self.frame(20)
+                self.assertIs(g.hint_visit, visit)
+                self.assertEqual(visit.page, page)
+                self.key(pg.K_RETURN, .8)
+            self.assertEqual((g.snapshot(), g.hints, g.rating), (before, number, 3 - number))
+        self.use(ui.REVIEW[1].center)
+        self.assertEqual(g.speech(), visit.lines[1])
+        return before
+
+    def test_drawbridge_saved_hint_recognizes_a_short_and_undo_with_the_switch_last(self):
+        before = self.drawbridge_gap("+ A, K R2, S1 -")
+        g = self.g = self.player.reopen_island()
+        g.begin(3)
+        self.assertTrue(g.drafts.restore(g))
+        self.app = self.player.app
+        self.app.attach_window()
+        self.ui = self.app.workspace
+        self.frame()
+        self.assertEqual((g.snapshot(), g.hints, g.shown_hint, g.hint_page), (before, 2, 2, 1))
+        gap = g.speech()
+        self.assertIn("1 gap", gap)
+        self.connect(g, "+", "S1")  # The old first step connected the rails here.
+        self.assertTrue(g.circuit.short)
+        self.assertIn("Check circuit", g.speech())
+        self.assertNotIn("gap", g.speech())
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), g.speech()), (before, gap))
+        self.connect(g, "R1", "S2")
+        self.assertTrue(g.has_task_help and g.is_lit("A"))
+        self.assertEqual((g.hints, g.shown_hint), (2, 0))
+
+    def test_drawbridge_hint_follows_a_bypassed_resistor_and_both_switch_observations(self):
+        before = self.drawbridge_gap("R1 S1, S2 A, K -", spare=True)
+        g = self.g
+        self.connect(g, "+", "S1")  # Here the same old tip skipped the resistor.
+        self.assertEqual(g.circuit.bare_leds, {"A"})
+        self.assertIn("Check circuit", g.speech())
+        self.assertNotIn("gap", g.speech())
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.snapshot(), before)
+        self.assertIn("1 gap", g.speech())
+        self.connect(g, "+", "R2")
+        for stage, state, lamp in ((0, "open", "off"), (1, "closed", "on")):
+            self.key(pg.K_1)
+            self.assertTrue(g.can_record)
+            self.assertEqual((g.stage, g.switch_open, g.is_lit("A")), (stage, stage == 0, stage == 1))
+            self.use(ui.REVIEW[0].center)
+            self.assertEqual((g.shown_hint, g.hint_page), (2, 1))
+            pages = " ".join(g.hint_pages).lower()
+            self.assertIn(state, pages)
+            self.assertIn(f"lamp is {lamp}", pages)
+            self.assertNotIn("gap", pages)
+            self.use(HELP_BUTTON.center, delay=.8)
+            self.assertFalse(g.hint_visit.paid)
+            self.assertIn("Check task", g.hint_visit.current_line)
+            self.key(pg.K_ESCAPE, .8)
+            self.assertEqual((g.hints, g.rating, g.stage), (2, 1, stage))
+            self.check()
+            self.assertEqual(g.stage, stage + 1)
+        self.check()
+        self.assertEqual((g.mode, g.best[3]), ("win", 1))
+
+    def test_open_drawbridge_warns_what_closing_would_do_without_applying_power(self):
+        self.begin(3)
+        g = self.g
+        self.key(pg.K_F2)
+        self.key(pg.K_1)
+        self.connect(g, "+", "S1")
+        for number, plan, risk in ((1, "S2 -", "power rails"), (2, "S2 A, K -", "without a resistor")):
+            for wire in build(g.pins, plan):
+                for end in wire:
+                    self.use(board.point(end))
+            before = g.snapshot(), g.circuit
+            self.assertFalse(g.circuit.short or g.circuit.bare_leds or g.can_record)
+            self.use(HELP_BUTTON.center, delay=.8)
+            visit = g.hint_visit
+            self.assertTrue(visit.paid and visit.illustration.switch_open)
+            self.assertIsNone(visit.illustration.gaps)
+            self.assertIn("Closing the switch would", visit.lines[0])
+            self.assertIn(risk, visit.lines[0])
+            self.assertIn("Check circuit", visit.lines[1])
+            self.key(pg.K_ESCAPE, .8)
+            self.assertEqual((g.snapshot(), g.circuit), before)
+            self.assertEqual((g.switch_open, g.stage, g.hints), (True, 0, number))
+            if number == 1:
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+
+    def test_drawbridge_practice_follows_the_real_order_without_flipping_or_scoring_the_board(self):
+        self.begin(3)
+        self.key(pg.K_F2)
+        g = self.g
+        for wire in build(g.pins, "+ A, K R2, R1 S2, S1 -", alternate=True):
+            for end in wire:
+                self.use(board.point(end))
+        switch, resistor, lamp = g.level.modules
+
+        def live_state():
+            return (g.snapshot(), g.past.copy(), g.switch_open, g.is_lit("A"), g.stage, g.can_record,
+                    g.hints, g.rating, g.drafts.path.read_bytes())
+
+        for stage, steady in enumerate((False, True)):
+            self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+            self.assertEqual((g.stage, g.switch_open, g.can_record), (stage, stage == 1, False))
+            before = live_state()
+            self.player.click(self.ui.project(HELP_BUTTON.center))
+            visit = g.hint_visit
+            self.assertTrue(visit.manual and not visit.paid)
+            practice = visit.illustration
+            self.assertEqual(tuple(practice.path), (lamp, resistor, switch))
+            self.assertEqual((practice.gaps, practice.switch_open), (0, g.switch_open))
+            self.player.meter_key(pg.K_1)  # The copy has not been drawn yet.
+            self.frame(.8)
+            self.key(pg.K_1, repeat=True)
+            self.key(pg.K_KP1, mod=pg.KMOD_CTRL)
+            self.assertIsNone(practice.preview_open)
+            if not steady:
+                self.key(pg.K_p)
+                paused = visit.read
+                self.frame(20)
+                self.assertEqual(visit.read, paused)
+                self.key(pg.K_p)
+            self.click(bridge_hint.PRACTICE_SWITCH.center)
+            self.assertEqual(practice.preview_open, not g.switch_open)
+            self.assertEqual(live_state(), before)
+            self.key(pg.K_KP1)
+            self.assertEqual(practice.preview_open, g.switch_open)
+            self.player.meter_key(pg.K_ESCAPE)
+            self.player.meter_key(pg.K_1)  # Queued while the copy is still on screen.
+            self.frame(.8)
+            self.assertIsNone(g.hint_visit)
+            self.assertEqual(live_state(), before)
+            self.key(pg.K_1)
+            self.assertTrue(g.can_record)
+            self.check()
+        self.assertEqual((g.stage, g.hints, g.rating), (2, 0, 3))
 
     def test_drawbridge_can_finish_from_the_toolbar_and_physical_switch(self):
         self.begin(3, True)

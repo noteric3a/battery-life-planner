@@ -288,8 +288,8 @@ LESSONS = (
         "Put the switch, resistor and LED in one loop. The switch must break the loop when opened.",
         "Steady, crew. I want one switch that can stop the whole loop. Put it in series and I can open the route "
         "with a click.",
-        "Trace our run to the LED. I want every way there to pass through my switch.",
-        "Wire + to S1 and S2 to R1. Connect R2 to A and K to −.",
+        "The lamp, resistor and switch need to share one loop between + and −.",
+        "Trace a path through all three parts. The switch needs to be able to break the loop.",
         (switch, resistor, diode),
         series,
         (r, s),
