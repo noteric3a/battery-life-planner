@@ -3099,6 +3099,7 @@ class Run:
             assert not g.stage and "Change A" in g.message
         if i == 50:
             if self.app.workspace:
+                self.separate_aurora_lanes()
                 self.video.mark("Aurora launch • Untangle the wiring without ticking the clock")
                 self.frame_board(True)
                 before, held = g.wires.copy(), g.live.inputs
@@ -3743,6 +3744,53 @@ class Run:
         self.wait(2.55)
         assert board.paths(g)[wire] == shaped
         assert contacts == (g.wires, g.bits, g.live.actual)
+
+    def separate_aurora_lanes(self):
+        """Set two bends on a busy board, then find each lead again."""
+        g = self.g
+        self.frame_board(True)
+        self.wait(.8)
+        original = g.snapshot(), g.bits.copy(), g.live.actual, g.stage, g.circuit
+        signal = normalized_wire(g.pins["A"], g.pins["I"])
+        power = normalized_wire(g.pins["+"], g.pins["PWR"])
+        original_routes = board.paths(g)
+        shapes = (
+            (signal, (448, 237), (400, 540), (559, 478)),
+            (power, (394, 191), (400, 575), (242, 575)),
+        )
+        applied = {}
+        self.video.mark("Aurora launch • Give two jumpers separate paths")
+
+        for wire, select, bend, _ in shapes:
+            self.click(g.view.screen(select), .95, .6)
+            assert g.selected == wire
+            self.key(pg.K_q)
+            self.wait(.95)
+            assert g.bend_tool and g.bend_tool.wire == wire
+            self.hover(g.view.screen(bend), 1.2)
+            self.click(g.view.screen(bend), .85)
+            assert g.bend_tool.points == [bend]
+            preview = g.bend_tool.path(g.bend_tool.points)
+            self.key(pg.K_RETURN)
+            self.wait(1.45)
+            applied[wire] = board.paths(g)[wire]
+            assert applied[wire] == preview and bend in preview and preview != original_routes[wire]
+            self.key(pg.K_ESCAPE)
+            self.wait(.45)
+
+        assert board.paths(g)[signal] == applied[signal]
+        for wire, _, _, select in shapes:
+            self.click(g.view.screen(select), 1.45, .55)
+            assert g.selected == wire
+            self.key(pg.K_ESCAPE)
+            self.wait(.35)
+
+        for remaining in ((signal,), ()):
+            self.key(pg.K_z, pg.KMOD_CTRL)
+            self.wait(1.25)
+            assert tuple(wire for wire, _ in g.wire_shapes) == remaining
+        assert original == (g.snapshot(), g.bits, g.live.actual, g.stage, g.circuit)
+        assert board.paths(g) == original_routes
 
     def tutorial_victory(self):
         """Use the onscreen Select key to choose Map and reach the same next stop."""

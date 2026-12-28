@@ -80,6 +80,14 @@ The player chooses whether to reuse a working Ferry bell circuit for a second la
 
 Independent native runs used Undo after the shared feed passed only five of eight cases. One repair tapped the call signal through a spare contact. A different working Ferry bell layout had no existing combined call signal, so the reviewer fitted a separate OR gate and ran it across boards. Both passed all eight cases. Returning and reopening preserved the original campaign save byte for byte. Accepting a shared feed, overwriting the original, or requiring every layout to have a spare call contact would disprove the approach. These were agent playthroughs and model checks. [Activity and proof](https://github.com/noteric3a/battery-life-planner/pull/467) · [Recorded walkthrough](https://github.com/noteric3a/battery-life-planner/pull/470)
 
+## Separate wire paths on a crowded board
+
+On a working 24-wire Aurora Launch board, a second custom bend put a red power wire over 332 pixels of a green signal wire. Clicking the hidden stretch picked the power wire. The player should be able to choose each bend and find either wire again, including after zooming in or reopening a save.
+
+One routing variant used earlier custom paths when finding room for the next bend. A stronger overlap penalty separated some paths further and rejected a previously valid bend in one edit order. The shipped version uses earlier paths first and tries the original routing rules if a saved bend needs them. The two wires have separately selectable stretches in both edit orders. A 44-pixel shared stretch near a crowded header remains in the test layout.
+
+Agents verified both edit orders, preview and Apply, Undo and Redo, and reopening a real older save. The 112-position comparison kept all 43 previously valid choices and accepted four more. These checks support wire selection and saved-route behavior. Student wire-tracing performance is still unmeasured. [Routing change and review](https://github.com/noteric3a/battery-life-planner/pull/478)
+
 ## Polar orbit after a stray Tick
 
 A player can Tick while a lamp is disconnected, then finish the circuit with the first target pair already stored. The task needs to see that pair arrive on a new Tick. The player should be able to choose the next action after Resume, use the live preview to predict which lamp changes, and recognize when the target is credited. If players cannot find the pending target after Resume or see it checked off before the pair arrives, the design fails.
