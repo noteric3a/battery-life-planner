@@ -128,8 +128,7 @@ class BenchMotion:
                 self.reset()
             return
         parts = {r: (b.rect(r), art_of(b.board[r]), b.layout.turns.get(r), r in b.refs(),
-                     b.nets.power_led_on(r) and r not in b.incomplete, b.board[r].label,
-                     b.board[r].profile) for r in b.layout.positions}
+                     b.lit(r), b.board[r].label, b.board[r].profile) for r in b.layout.positions}
         wires = {w: (tuple(path), b.layout.colors.get(w)) for w, path in b.routes.items()}
         pending = b.point(b.end_hole(b.pending)) if b.pending else None
         current = parts, wires, pending, b.selected_wire, b.page, b.panels

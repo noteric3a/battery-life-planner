@@ -381,11 +381,12 @@ class PlannerWindow:
     def status(self, app, color):
         c, b = app.canvas, app.bench
         local = {ref for ref, pos in b.layout.positions.items() if pos[0] == b.page}
-        powered = local & (b.nets.powered - b.incomplete.keys())
-        label = f"Board {b.page + 1}   ·   {len(powered)}/{len(local)} powered" if b.panels else "No boards"
-        c.text("Power short" if b.nets.shorted else label, 16, 53, 15, RED if b.nets.shorted else GOLD)
+        label = f"Board {b.page + 1}   ·   {b.power_summary(local)}" if b.panels else "No boards"
+        label = "Power short" if b.nets.shorted else label
+        c.text(label, 16, 53, 15, RED if b.nets.shorted else GOLD)
+        hint_x = max(253, 28 + font(15).size(label)[0])
         if self.drawer:
-            c.text("Esc   Close menu", 257, 53, 15, MUTED)
+            c.text("Esc   Close menu", hint_x + 4, 53, 15, MUTED)
             return
         pack = app.supply
         c.text(f"{pack.capacity_mah:g} mAh  /  {pack.battery_v:g} V     ·     Target {app.target:g} h",
@@ -432,7 +433,7 @@ class PlannerWindow:
                     hint, tone = tip, MINT
                     break
         if hint:
-            c.text(hint, 253, 53, 15, tone, width=626)
+            c.text(hint, hint_x, 53, 15, tone, width=879 - hint_x)
 
     def contact_bar(self, c, b):
         """A fixed readout keeps the current and next sockets visible at every zoom."""
