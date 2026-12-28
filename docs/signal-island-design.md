@@ -62,6 +62,8 @@ Choose a route keeps two plain selector diagrams side by side and exposes one cu
 
 A later walkthrough deliberately scheduled two extra flashes after all boats were safe. The relay rejected the request and kept the last charge. An independent agent expected success because the screen listed only rescue and reserve as goals. The goal now includes running all planned flashes. At dawn the cut result identifies the demand and the charge available at the cut beat. The same walkthrough used Undo first to expose a different failure with an empty battery, then again to finish with all boats safe and a charge left.
 
+During inspection, the footer names any boats that just missed their chance to see a flash. An agent comparing the old footer, a bracket around the row's X, and a footer naming the boat found the name easier to read at 640 pixels. The chart still gives the overlap the player needs to find. The agent predicted a repair that moved one flash into that overlap and kept the reserve. Flash cuts and Dawn keep their own summaries.
+
 ## Dock Inspection
 
 Two Keys teaches a gate with named buttons and a lamp. The optional inspection on the last lesson page asks the player to choose which switch settings to test in a different layout. A powered reference and a faulty controller both drive a lamp through a resistor. Two settings can agree even when a controller is wrong. A mismatch opens the case, and a replacement must pass all four settings. The player keeps the original breadboard and can try either replacement again without restarting.
