@@ -18,10 +18,12 @@ APPLY = pg.Rect(692, 643, 314, 66)
 BACK = pg.Rect(1024, 643, 177, 66)
 
 
-def buttons(small):
+def buttons(small, count=len(CASES)):
     pitch = 236 if small else 220
-    return tuple(pg.Rect(640 + (i - 2) * pitch - pitch // 2 + 6, 164, pitch - 12, 68)
-                 for i in range(len(CASES)))
+    if count > len(CASES):
+        pitch = 196 if small else 182
+    left = 640 - count * pitch // 2
+    return tuple(pg.Rect(left + i * pitch + 6, 164, pitch - 12, 68) for i in range(count))
 
 
 def lamp_card(c, lamp, name, bit, x, frame):
@@ -40,10 +42,15 @@ def lamp_card(c, lamp, name, bit, x, frame):
 class FerryLanternGoal:
     """Only Try on board applies a preview. Back leaves the original inputs alone."""
 
-    def __init__(self, game):
+    def __init__(self, game, tested=None):
         self.game = game
         self.lamps = {m.pins[0]: m for m in game.level.modules if m.led}
-        self.index = 0
+        self.tested = tested
+        self.cases = CASES
+        self.index = next((i for i, (pattern, _) in enumerate(self.cases) if pattern == tested), 0)
+        if tested is not None and self.cases[self.index][0] != tested:
+            self.index = len(self.cases)
+            self.cases = (*self.cases, (tested, "Tested row"))
         self.painted = None
         self.entered = game.c.animation_time
         self.pause = game.input_pause
@@ -61,7 +68,7 @@ class FerryLanternGoal:
             return
         self.painted = None
         g.c.targets.clear()
-        g.close_ferry_goal(CASES[self.index][0] if apply else None)
+        g.close_ferry_goal(self.cases[self.index][0] if apply else None)
 
     def event(self, event):
         """Dispatch keys through the displayed buttons. Wait for a changed example before applying."""
@@ -74,7 +81,7 @@ class FerryLanternGoal:
             g.c.hit(event.pos)
         elif event.type == pg.KEYDOWN:
             index = SHORTCUTS.get(event.key)
-            if index is not None and index < len(CASES):
+            if index is not None and index < len(self.cases):
                 g.c.hit(self.choices[index].center)
             elif event.key in (pg.K_RETURN, pg.K_KP_ENTER):
                 g.c.hit(APPLY.center)
@@ -90,12 +97,20 @@ class FerryLanternGoal:
         c.box(panel, SEA, EDGE)
         center(c, "Two ferry lanterns", (640, 79), 32 if small else 28, SUN, True)
         center(c, "Either dock lights L1. C allows L to light.", (640, 126), 29 if small else 26, FOAM)
-        self.choices = buttons(small)
-        for i, (rect, (_, label)) in enumerate(zip(self.choices, CASES)):
-            fill = MINT if i == self.index else TILE
-            control(c, rect, label, partial(self.select, i), str(i + 1), fill, 25 if small else 23)
+        self.choices = buttons(small, len(self.cases))
+        size = 25 if small else 23
+        if len(self.cases) > len(CASES):
+            size -= 2
+        for i, (rect, (pattern, label)) in enumerate(zip(self.choices, self.cases, strict=True)):
+            fill = SUN if pattern == self.tested else TILE
+            if i == self.index:
+                fill = MINT
+            control(c, rect, label, partial(self.select, i), str(i + 1), fill, size)
 
-        pattern = CASES[self.index][0]
+        pattern = self.cases[self.index][0]
+        if self.tested:
+            caption = "Tested inputs" if pattern == self.tested else f"Tested row {self.tested}"
+            center(c, caption, (294, 280), 24 if small else 22, SUN)
         for i, (pin, bit) in enumerate(zip("ABC", pattern)):
             x = 640 + (i - 1) * 126
             c.box((x - 54, 254, 108, 52), MINT if bit == "1" else DEEP, EDGE)

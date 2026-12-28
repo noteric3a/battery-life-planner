@@ -6,7 +6,7 @@ from pathlib import Path
 import pygame as pg
 
 from battery_quest.island.campaign import Campaign
-from battery_quest.island.ferry_lantern_goal import CASES, FerryLanternGoal
+from battery_quest.island.ferry_lantern_goal import FerryLanternGoal
 from battery_quest.island.ferry_lanterns import FERRY, copy_ferry_lanterns, ferry_lantern_lesson
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.island.island_drafts import Drafts, capture, valid
@@ -103,7 +103,9 @@ class FerryLanternActivity(Campaign):
         return True
 
     def display_goal(self):
-        self.goal = FerryLanternGoal(self)
+        case = self.marked_case
+        tested = case.inputs if case and case.inputs in self.circuit.failed_cases else None
+        self.goal = FerryLanternGoal(self, tested=tested)
         if not self.inputs_placed:
             self.goal.pause = "Place all three inputs first."
         self.mode = "ferry_goal"
@@ -119,8 +121,8 @@ class FerryLanternActivity(Campaign):
         if self.mode != self.drawn_mode or self.mode != "ferry_goal":
             return
         self.mode = "play"
-        self.goal = None
-        if self.inputs_placed and not self.input_pause and any(pattern == row for row, _ in CASES):
+        goal, self.goal = self.goal, None
+        if self.inputs_placed and not self.input_pause and any(pattern == row for row, _ in goal.cases):
             for pin, value in zip(self.bits, pattern, strict=True):
                 if self.bits[pin] != int(value):
                     self.toggle(pin)
