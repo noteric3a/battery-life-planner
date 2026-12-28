@@ -28,6 +28,7 @@ from battery_quest.sandbox.sandbox_meter import draw_meter, draw_retest
 from battery_quest.sandbox.sandbox_sheets import Datasheet, draw_sheet, practice_key
 
 TRY_NOT = pg.Rect(505, 90, 174, 41)
+TRY_NOT_LABEL = "Try NOT + probes [N]"
 RESET_CLEAR = pg.Rect(430, 424, 420, 48)
 RESET_CANCEL = pg.Rect(514, 500, 252, 44)
 CHOOSERS = ("examples", "recent", "truth", "reset")
@@ -1139,8 +1140,8 @@ class Sandbox(BoardEditor):
         else:
             sandbox_guide.draw(c, coach or sandbox_guide.instruction(self, preview, output_hint))
             if self.can_try_example:
-                c.button(TRY_NOT, "Try NOT   [N]", self.try_not, MINT, INK)
-                c.button((694, 90, 212, 41), "Try voltage divider", self.try_divider, FOAM, INK)
+                c.button(TRY_NOT, TRY_NOT_LABEL, self.try_not, MINT, INK)
+                c.button((694, 90, 212, 41), "Voltage divider + probes", self.try_divider, FOAM, INK)
         choice = self.part_choice(self.pointer) if playing else None
         placement = board.draw_board(self, (), hover_target, inventory_hover=False, preview=preview,
                                      library_target=choice.target if choice else None)
