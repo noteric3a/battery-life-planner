@@ -2,6 +2,7 @@
 
 from zlib import crc32
 
+from battery_quest.common.wiring import hole
 from battery_quest.island import board_pages, bridge_hint, switch_control as panel
 from battery_quest.island.island_editor import MOVE_TIP
 from battery_quest.island.island_hint import HELP_BUTTON
@@ -209,10 +210,44 @@ class SwitchControlChecks(BoardWindowFixture):
         self.tap(self.body(g))
         self.assertTrue(g.can_record and not g.switch_open)
         self.assertEqual((g.snapshot(), len(g.past)), before)
-        self.check()
+        self.player.meter_key(pg.K_RETURN)
+        self.assertEqual(g.mode, "flow")
+        self.frame(12)
         self.assertEqual(g.stage, 2)
-        self.check()
+        g.c.reduced_motion = True
+        self.frame()
+        self.player.meter_key(pg.K_RETURN)
         self.assertEqual((g.mode, g.rating), ("win", 3))
+        self.player.meter_key(pg.K_RETURN)
+        self.assertIsNone(g.entry)  # This queued press still belongs to the board.
+        self.frame()
+        self.player.meter_key(pg.K_RETURN, repeat=True)
+        self.assertIsNone(g.entry)
+        self.assertEqual(g.best[3], 3)
+
+    def test_drawbridge_finish_keeps_wire_review_and_guards_its_dismissal(self):
+        self.begin(3, True)
+        g = self.g
+        for row in range(2):
+            self.use(board.point(hole(0, 0, row)))
+        for _ in range(2):
+            self.key(pg.K_1)
+            self.check()
+        self.assertEqual((g.stage, len(g.wires)), (2, 5))
+
+        self.click(ui.PRIMARY.center, .03)
+        self.assertEqual((g.mode, g.rating), ("confirm", 2.5))
+        self.press(ui.PRIMARY.center)
+        self.release(ui.PRIMARY.center)
+        self.assertEqual((g.mode, g.rating), ("confirm", 2.5))
+
+        keep_editing = (480, 503)
+        self.click(keep_editing, .03)
+        self.press(keep_editing)
+        self.release(keep_editing)
+        self.assertEqual((g.mode, g.start, len(g.wires), g.stage), ("play", None, 5, 2))
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((len(g.wires), g.stage, g.rating), (4, 2, 3))
 
     def test_remote_switch_travels_even_when_the_slider_is_on_a_different_board(self):
         self.begin(3, True)

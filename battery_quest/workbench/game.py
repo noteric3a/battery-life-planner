@@ -1425,6 +1425,8 @@ class Workbench:
             return "FPGA practice", page
         if game.mode == "win" or (game.mode == "bay" and game.bay.screen == "win"):
             return "victory"
+        if game.mode == "confirm" and game.drawbridge_checked:
+            return "drawbridge confirmation"
         if game.mode == "story":
             # A second tap on the final speech bubble can otherwise toggle
             # the input or clock that has just appeared underneath it.
@@ -1641,13 +1643,15 @@ class Workbench:
         if left_press:
             exposed = self.active_dialog()
             map_to_home = from_map and exposed == "home"
-            if dialog != exposed and (dialog or exposed == "preview" or map_to_home):
+            drawbridge_finish = (self.view == "island" and exposed in ("drawbridge confirmation", "victory")
+                                 and self.campaign.drawn_mode == "play" and self.campaign.drawbridge_checked)
+            if dialog != exposed and (dialog or exposed == "preview" or map_to_home or drawbridge_finish):
                 # Keep a double click on Cancel or Got it from wiring the
                 # newly exposed socket. A new lesson can reuse this position.
                 # A marker or book row can also sit under the next Play button.
                 # The map's Home button overlaps Settings on the launcher.
                 self.dismiss_press = event.pos, self.canvas.animation_time, exposed
-                if dialog == "wire review" and self.campaign.mode == "play":
+                if dialog in ("wire review", "drawbridge confirmation") and self.campaign.mode == "play":
                     self.dismiss_press += (self.campaign.circuit,)
                 self.dismiss_up = True
             elif exposed == "hint":

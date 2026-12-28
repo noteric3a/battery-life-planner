@@ -54,6 +54,7 @@ from battery_quest.island.island_branches import (
     first_path, last_series_gap, pier_links, pier_repair, resistor_across_rails,
 )
 from battery_quest.island.island_check import (
+    draw_drawbridge_observations,
     draw_checklist,
     draw_confirmation,
     draw_flow,
@@ -960,6 +961,11 @@ class Campaign(BoardEditor):
         if self.ready and (self.trials or self.number in PROBES):
             return "Finish level"
         return "Check circuit"
+
+    @property
+    def drawbridge_checked(self):
+        """Use the checked switch trials only while the current layout still qualifies."""
+        return self.number == 3 and bool(self.trials) and self.ready
 
     @property
     def ready(self):
@@ -2057,7 +2063,7 @@ class Campaign(BoardEditor):
         self.restore_tips(tips)
         phase = self.probes[self.probe_index].phase if tips is None else None
         self.sample_time = self.now if phase is None else phase
-        self.start_flow(self.sample_time)
+        self.start_flow(self.sample_time, show_trace=not self.drawbridge_checked)
 
     def advance(self, seconds):
         """Route elapsed time to the active hint, free build or campaign animation."""
@@ -2313,6 +2319,10 @@ class Campaign(BoardEditor):
         """Dispatch player input and autosave changes to unfinished levels."""
         if self.waiting_for_find(event):
             return  # The old crop is still visible. Enter must not wire an unseen pin.
+        if (self.number == 3 and self.mode != self.drawn_mode
+                and {"confirm", "win"}.intersection((self.mode, self.drawn_mode))
+                and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
+            return  # Finish can resolve before the next frame paints its new controls.
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
@@ -3700,4 +3710,7 @@ class Campaign(BoardEditor):
             note,
             guide=self.guide,
         )
+        if self.drawbridge_checked:
+            self.c.box((326, 16, 628, 42), DEEP, FOAM)
+            draw_drawbridge_observations(self.c, 37)
         self.victory.draw(self.pointer)
