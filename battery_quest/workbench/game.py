@@ -79,6 +79,7 @@ from battery_quest.workbench.save_status import ProjectResult
 from battery_quest.workbench.scene_transition import SceneTransition
 from battery_quest.workbench.supply_controls import SupplyPanel
 from battery_quest.workbench.tutorial import Guide, xor_leads
+from battery_quest.workbench.watch_save import WATCH_PLANS
 from calculations import watts_to_milliwatts
 
 PINOUTS = BOARDS.keys() | LOGIC.keys()
@@ -86,7 +87,7 @@ PINOUTS = BOARDS.keys() | LOGIC.keys()
 PLAYER_FILES = (
     "signal-island.json", "signal-drafts.json", "signal-arrivals.json",
     "meter-bay.json", "meter-drafts.json", "sandbox.json", "sandbox-recent.json",
-    "breadboard.json", "settings.json", "fpga-workshop.json",
+    "breadboard.json", "settings.json", "fpga-workshop.json", WATCH_PLANS,
 )
 
 
@@ -235,10 +236,10 @@ class Workbench:
         self.guide_changed.clear()
 
     def open_watch(self):
-        """Resume this session's beacon plans without opening a project or campaign."""
+        """Resume beacon plans without opening a project or campaign."""
         self.canvas.targets.clear()
         if self.watch is None:
-            self.watch = BatteryWatch(self.canvas, self.home_screen)
+            self.watch = BatteryWatch(self.canvas, self.home_screen, self.output_dir / WATCH_PLANS)
         self.view = "watch"
 
     def open_sandbox(self):
@@ -404,6 +405,8 @@ class Workbench:
         saves = []
         if in_sandbox and self.design() != self.clean_design:
             saves.append(("battery board", self.save))
+        if self.watch and self.watch.save_error:
+            saves.append(("Battery Watch plans", self.watch.save))
         if self.campaign:
             logic = self.campaign.sandbox
             if logic and logic.unsaved_edits:

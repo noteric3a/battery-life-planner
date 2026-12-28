@@ -8,6 +8,7 @@ No desktop capture, audio device, player's save or pre-awarded stars are used.
 
 import argparse
 from copy import deepcopy
+import json
 import math
 import os
 from pathlib import Path
@@ -90,6 +91,7 @@ from battery_quest.workbench.tutorial import CARD as BUILD_PART, LIST as BUILD_L
 from battery_quest.workbench.game import PLAYER_FILES, TEST_SECONDS, Workbench
 from battery_quest.workbench.launcher import GUIDE_KEYS, HOME_CARDS, HOME_KEYS, WATCH
 from battery_quest.workbench.watch_plan import EAST, FERRY, PRACTICE as FLASH_TEST, REEF, WEST
+from battery_quest.workbench.watch_save import WATCH_PLANS
 from battery_quest.workbench.preset_picker import COUNT as PRESETS_PER_PAGE
 from battery_quest.workbench.preset_picker import PRESET_PAGE
 from battery_quest.workbench.runtime_controls import PACKS, PLAY, POINT, SPEED
@@ -4069,7 +4071,7 @@ class Run:
         """Repair the Ferry timetable, isolate one flash, then try a new route."""
         def saves():
             return {name: path.read_bytes() for name in PLAYER_FILES
-                    if (path := self.app.output_dir / name).is_file()}
+                    if name != WATCH_PLANS and (path := self.app.output_dir / name).is_file()}
 
         before = saves()
         campaign = self.app.campaign
@@ -4135,6 +4137,12 @@ class Run:
             assert selection == (campaign.world, campaign.focus, campaign.bay.focus)
             assert scores == (campaign.best, campaign.bay.best)
         assert self.app.campaign is campaign and saves() == before
+        saved = json.loads((self.app.output_dir / WATCH_PLANS).read_text(encoding="utf-8"))
+        assert saved == {
+            "route": "reef",
+            "testing": False,
+            "plans": {"ferry": list(ferry.plan), "reef": list(reef.plan), "flash": list(practice.plan)},
+        }
 
     def score_book(self):
         """Check another route, then return to the launch without replaying it."""
