@@ -20,7 +20,7 @@ HOUSINGS = {
     21: "reef", 26: "berry", 27: "bell", 28: "ticket", 29: "mooring dock",
     30: "post", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
     35: "red_tower green_tower", 36: "downlink uplink", 37: "vote",
-    38: "sign", 39: "curtain", 40: "camera", 41: "drum", 42: "pause",
+    38: "sign", 39: "curtain", 40: "camera", 41: "drum", 42: "tuner",
     43: "quaver pair", 44: "speaker echo", 45: "pack_one pack_two",
     46: "comet", 47: "sunrise", 48: "sos", 49: "orbiter satellite",
     50: "rocket shuttle",
@@ -39,7 +39,7 @@ GOLD, TAN, WOOD, PINK = "#ffbd43", "#f89343", "#8a4440", "#ff709e"
 BLUE, CYAN, ICE, LEAF = "#1f70af", "#49cfdf", "#adffff", "#2baf67"
 
 CLOCK_ART = {
-    "camera", "heart", "drum", "buoy", "pause", "quaver", "pair",
+    "camera", "heart", "drum", "buoy", "tuner", "quaver", "pair",
     "speaker", "echo", "pack_one", "pack_two", "east", "west",
     "sos", "orbiter", "satellite", "rocket", "shuttle",
 }
@@ -902,21 +902,16 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                         x += d
                     line(INK, (x, 4), (x + d, 7), (x, 10), width=3)
                     line(light, (x, 4), (x + d, 7), (x, 10))
-    elif name == "pause":
-        # An arcade key drops two pixels into its bezel when active.
-        dot(13, 10, 8, INK)
-        dot(13, 10, 7, GREY)
-        y = (9, 7, 9, 11, 10, 8, 9)[frame] if lit else 7
-        dot(13, y, 7, INK)
-        dot(13, y, 6, paint if lit else deep)
-        dot(13, y - 1, 5, GOLD if lit else NAVY)
-        for x in (10, 14):
-            r(x, y - 4, 2, 7, light if lit else GREY)
+    elif name == "tuner":
+        line(INK, (18, 7), (23, 1), width=3)
+        line(ICE, (18, 7), (23, 1))
+        panel(2, 6, 23, 11, NAVY)
+        r(5, 9, 12, 4, INK)
+        for x in (8, 12, 16):
+            r(x, 10, 1, 2, GREY)
         if lit:
-            for x in (3, 21):
-                r(x, 6, 3, 6, INK)
-                height = (4, 1, 2, 3, 4, 5, 4)[frame]
-                r(x + 1, 11 - height, 1, height, glow)
+            r(12 + (0, 1, 3, 2, 1, 1, 0)[frame], 9, 2, 4, glow)
+        dot(21, 12, 2, WHITE)
     elif name in ("ticket", "sign", "vote", "sos"):
         panel(2, 2, 23, 14, paint if name == "ticket" else NAVY)
         if name in ("sign", "sos"):

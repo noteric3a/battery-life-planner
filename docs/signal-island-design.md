@@ -114,6 +114,12 @@ The original drawing kept the meter across the taps. A playable prototype showed
 
 An independent screen walkthrough read the cargo, compared the resistor and wire, and identified the next comparison. The simulator tests checked both probe references under all six combinations of load and link against the circuit solver. Agent walkthroughs used keyboard and mouse at 640, 960 and 1280, with reduced motion at 640. A returning draft retained its board, measurements and stars after trying the scale. These observations establish the available choices and readings.
 
+## Radio scanner
+
+The old Pause button asked players to hold an LED state. A dark LED could make a valid 0 look like an inactive device. Radio scanner at level 36 gives both stored values a job. The protected tuner LED commands a separately powered radio model. A valid low selects West, a high selects East, and an open or unsafe driver leaves the selection unknown. The original controller, clock edges, electrical rules and save ID still apply.
+
+An agent tried the baseline, a single live receiver without added copy, and a side-by-side receiver. The single receiver confirmed a change after Tick. The agent needed the circuit diagram to infer its next channel. The chosen layout gave the player two places to compare before pressing Tick. While listening it displayed the same channel in both places. The wide board uses the memory readout space to show the same information without a new panel. This was an agent walkthrough. A student test still needs to check whether players can scan to either channel and choose when to hold it on a different physical layout.
+
 ## Packing counter
 
 Clockwork Hall Level 39 uses the same two-bit counter to pack cartons in groups of four. An enabled Tick represents a carton passing a detector. An idle Tick holds the current number. The design borrows the event-counting principle from industrial controllers and uses a two-bit rollover for this particular four-carton job. It gives the player manual control of the events and leaves out detector timing and conveyor safety logic. [Rockwell Automation on counters triggered by part detectors](https://support.rockwellautomation.com/ci/okcsFattach/get/59191_4#page=47)

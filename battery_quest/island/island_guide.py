@@ -9,7 +9,7 @@ from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
 from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, part_picker
-from battery_quest.island import dock_inspection
+from battery_quest.island import dock_inspection, radio_scanner
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -264,9 +264,9 @@ GATE_STEPS = {
         ("", "The new Q0 prepares the next D0. One more Tick, and I return to my first pose."),
     ),
     42: (
-        ("10", "Please set A on and B off. On Tick, I shall reverse the stored bit."),
-        ("11", "Add B and press Tick. I have called a pause. Watch the stored bit hold."),
-        ("10", "Release B and press Tick. I shall take the next step from the pose I held."),
+        ("10", "Turn Scan A on. Tick once and see which channel the radio tunes to."),
+        ("11", "Turn Listen B on. Will the radio stay on this channel through another Tick?"),
+        ("10", "Release Listen B. Compare Now and After Tick, then Tick to scan again."),
     ),
     43: (
         ("10", "Please turn A on and press Tick. I shall store that cue in one of my two bits."),
@@ -475,6 +475,10 @@ class Example:
         """Explain the transition that actually happened instead of requesting another Tick."""
         stored = self.stored
         lights = self.result
+        if self.index == radio_scanner.STOP:
+            channel = radio_scanner.CHANNELS[lights["L"]]
+            action = "held" if self.before_lamp == lights["L"] else "tuned to"
+            return f"The radio {action} {channel}. Q0 now holds {stored}. Choose Next."
         if not self.clocked:
             # A live lamp can react to a new input even while the register holds.
             if "Q1" in self.bits:
@@ -503,6 +507,8 @@ class Example:
         signals = self.result
         if self.index in aurora_levels.READY_NOTES:
             return aurora_levels.READY_NOTES[self.index][self.step]
+        if self.index == radio_scanner.STOP:
+            return "Compare Now and After Tick. Press Tick to see what the radio does."
         if "Q1" not in self.bits:
             d, q = signals["D0"], self.bits["Q0"]
             if d == q:
@@ -1049,7 +1055,14 @@ def guide_intro(game):
         dock_view(c, coast, (142, 157, 385, 225), game.now)
     else:
         dock_view(c, coast, (76, 144, 451, 220), game.now)
-        wrap(c, words, (76, 380, 451, 231), 26, WHITE, 3, dialogue=True)
+        if n == radio_scanner.STOP:
+            wrap(c, words, (76, 380, 451, 91), 24, WHITE, 3, dialogue=True)
+            now = demo.result["L"]
+            age = (game.now - (demo.started if demo.started is not None else game.now)
+                   if demo.clocked and demo.before_lamp != now and not c.reduced_motion else None)
+            radio_scanner.draw_pair(c, (76, 486, 451, 90), now, demo.result["D0"], age=age)
+        else:
+            wrap(c, words, (76, 380, 451, 231), 26, WHITE, 3, dialogue=True)
     if demo.counting_active:
         cargo_guide(c, demo.counting)
     elif demo.counting:

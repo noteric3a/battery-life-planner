@@ -73,6 +73,8 @@ def trial_label(g, pattern):
         return "A + B · Muted" if pattern == "110" else "All on · Rescue"
     if g.number == 44:
         return {"10": "A only · Step", "11": "Both on · Echo", "00": "Both off · Clear"}[pattern[:2]]
+    if g.number == 42:
+        return "Listen · Hold channel" if pattern[:2] == "11" else "Scan · Change channel"
     if g.number == 49:
         return f"Target pair {pattern[-2:]}"
     parts = [

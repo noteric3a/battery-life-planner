@@ -80,10 +80,11 @@ LEVELS = (
         "01 10",
     ),
     digital(
-        "Pause button",
-        "Flip Q0 on Tick only when A is on and B is off. Otherwise hold Q0. Use L to show Q0.",
-        "I check E before a step. With E high, XOR prepares a change. With E low, I keep the pose. Both wait for Tick.",
-        "I’d like one tick with E high and one with E low. Watch which one changes Q0.",
+        "Radio scanner",
+        "Tune between West and East on Tick while Scan A is on. Listen B holds the current channel. "
+        "Use L to send Q0 to the radio.",
+        "The radio reads the saved bit. Each scan changes the channel. Listening should keep the one you already found.",
+        "Try a Tick while scanning. Then turn on Listen and Tick again. Does the radio stay tuned?",
         "Wire + to V, − to G, A to I and B to J. Join E to X1 and Q0 to X2. Wire X to D0.\n"
         "Also wire Q0 to L. Join K to R1 and R2 to −. Try Tick with A on, then with B on too.",
         (buttons, cpu, xor, memory, *light),
@@ -142,9 +143,9 @@ TRIALS = {
     40: (("11", "Turn A on and tick to store 1."), ("00", "Turn A off, then tick to store 0.")),
     41: (("-", "Press Tick to flip the light."), ("-", "Tick again to bring it back.")),
     42: (
-        ("10-", "Turn A on and B off. Tick to flip the bit."),
-        ("11-", "Turn B on too. Tick to hold the bit."),
-        ("10-", "Release B and tick to resume."),
+        ("10-", "Turn Scan A on with Listen B off, then Tick to change channel."),
+        ("11-", "Turn Listen B on and Tick. The radio should stay on this channel."),
+        ("10-", "Turn Listen B off and Tick to scan again."),
     ),
     43: (
         ("1001", "Set A on and B off. Tick to store 01."),
@@ -190,10 +191,9 @@ TOPICS = {
         "Press Tick twice. What does D0 become each time Q0 changes?",
     ),
     42: (
-        "Pause and resume",
-        "I take a step while A is on and B is off. The controller signals that with E high. With that cue, XOR "
-        "reverses my bit. With E low, I hold the pose.",
-        "Tick with A on. Add B and tick again to pause.",
+        "Tune and listen",
+        "Scan A swaps channels on Tick. Listen B holds the current channel. The radio reads the saved Q0.",
+        "Try Tick with Scan on, then again with Listen on.",
     ),
     43: (
         "Two bits together",
@@ -234,8 +234,8 @@ STORIES = {
         "its starting position.",
     ),
     42: (
-        "I shall pause for a sip. Kindly hold the count where it is.",
-        "When I release B, A may start the beat again. I would like to resume from precisely the pose I left.",
+        "I’m taking calls on two channels. Scan between West and East so I can hear from both crews.",
+        "When a crew calls in, I’ll press Listen. Please keep the radio where it is until I release it.",
     ),
     43: (
         "I have four positions to show the ferry crew and only two poses in one lamp. I shall bring in a partner.",
