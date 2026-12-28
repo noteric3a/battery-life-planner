@@ -102,3 +102,68 @@ class WireReshapeTests(BoardWindowFixture):
             self.assertIsNotNone(routed)
             self.assertIn(bend, routed)
             self.assertFalse(board.retraces_wire(routed, clearance=14))
+
+    def test_later_custom_wire_uses_the_first_wires_visible_lane_for_clearance(self):
+        self.begin(50, wired=True)
+        g = self.g
+        signal = normalized_wire(g.pins["A"], g.pins["I"])
+        power = normalized_wire(g.pins["+"], g.pins["PWR"])
+        circuit, wires = g.circuit, g.wires.copy()
+        for wire, point in ((signal, (400, 540)), (power, (400, 575))):
+            g.selected = wire
+            self.key(pg.K_q)
+            self.use(point)
+            self.assertEqual(g.bend_tool.points, [point])
+            preview = g.bend_tool.path(g.bend_tool.points)
+            self.key(pg.K_RETURN)
+            self.assertEqual(board.paths(g)[wire], preview)
+            if wire == signal:
+                first = preview
+        paths = board.paths(g)
+        self.assertEqual(paths[signal], first)
+        self.key(pg.K_ESCAPE)
+        self.use((445, 478))
+        self.assertEqual(g.selected, signal)
+        self.key(pg.K_q)
+        self.assertEqual(g.bend_tool.path(g.bend_tool.points), first)
+        self.key(pg.K_ESCAPE)
+        self.use((424, 556))
+        self.assertEqual(g.selected, power)
+        self.assertIs(g.circuit, circuit)
+        self.assertEqual(g.wires, wires)
+
+        g.drafts = Drafts(g.drafts.path)
+        g.begin(50)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual(tuple(g.wire_shapes), ((signal, 0), (power, 0)))
+        self.assertEqual(board.paths(g), paths)
+
+    def test_existing_bend_remains_available_if_reserved_lanes_prevent_a_route(self):
+        self.begin(50, wired=True)
+        g = self.g
+        signal = normalized_wire(g.pins["A"], g.pins["I"])
+        power = normalized_wire(g.pins["+"], g.pins["PWR"])
+        old_bend = (540, 399)
+        original = board.reshape_wire(g, power, 0, (old_bend,))
+        self.assertIn(old_bend, original)
+
+        g.selected = signal
+        self.key(pg.K_q)
+        self.use((400, 540))
+        self.key(pg.K_RETURN)
+        signal_path = board.paths(g)[signal]
+
+        g.selected = power
+        self.key(pg.K_q)
+        self.use(old_bend)
+        self.assertEqual(g.bend_tool.points, [old_bend])
+        self.assertEqual(g.bend_tool.path(g.bend_tool.points), original)
+        self.key(pg.K_RETURN)
+        self.assertEqual(board.paths(g)[power], original)
+        self.assertEqual(board.paths(g)[signal], signal_path)
+
+        g.drafts = Drafts(g.drafts.path)
+        g.begin(50)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual(g.wire_shapes[power, 0], (old_bend,))
+        self.assertEqual(board.paths(g)[power], original)
