@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
+from urllib.parse import quote
 
 os.environ.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PYGAME_HIDE_SUPPORT_PROMPT="1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -98,6 +99,19 @@ FPS = 15
 STORY_WORDS_PER_SECOND = 3.5
 
 
+def chapter_seek(start, end, show_hours):
+    """Format a seek time within the chapter's recorded frame interval."""
+    seconds = (start + FPS - 1) // FPS
+    fraction = ""
+    if seconds * FPS >= end:
+        # A short chapter may have no whole second between its first and last frames.
+        milliseconds = (start * 1000 + FPS - 1) // FPS
+        seconds, milliseconds = divmod(milliseconds, 1000)
+        fraction = f".{milliseconds:03d}"
+    hours = f"{seconds // 3600}:" if show_hours else ""
+    return f"{hours}{seconds // 60 % 60:02d}:{seconds % 60:02d}{fraction}"
+
+
 class Capture:
     def __init__(self, screen, target, scratch):
         self.screen, self.target, self.scratch = screen, target, scratch
@@ -140,13 +154,15 @@ class Capture:
         if self.encoder.wait():
             raise RuntimeError("Error encoding gameplay")
         metadata = [";FFMETADATA1", f"title={title}"]
-        index = [f"# {title}", "", "Silent, automated playthrough using a new profile.", ""]
+        index = [
+            f"# {title}", "", "Silent, automated playthrough using a new profile.", "",
+            f"[Open the video]({quote(self.target.name)}) and use the chapter menu or seek to a time below.", "",
+        ]
+        show_hours = self.frames >= 3600 * FPS
         for j, (start, chapter) in enumerate(self.chapters):
             end = self.chapters[j+1][0] if j+1 < len(self.chapters) else self.frames
             metadata.extend(("[CHAPTER]", f"TIMEBASE=1/{FPS}", f"START={start}", f"END={end}", f"title={chapter}"))
-            t = start // FPS
-            hours = f"{t // 3600}:" if self.frames >= 3600 * FPS else ""
-            index.append(f"- `{hours}{t // 60 % 60:02d}:{t % 60:02d}`  {chapter}")
+            index.append(f"- `{chapter_seek(start, end, show_hours)}`  {chapter}")
         meta = self.scratch / "chapters.txt"
         meta.write_text("\n".join(metadata) + "\n", encoding="utf8")
         ready = self.scratch / "complete.mp4"
