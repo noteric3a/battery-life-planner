@@ -348,6 +348,7 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertFalse(g.installing or g.wires or g.past)
         self.assertTrue(g.dock.needs_first_wire and g.check_paused)
         self.assertIsNone(g.check_shortcut)
+        self.assertIn("Start at either end", g.dock.next_step().tip)
         with patch.object(g, "start_flow", wraps=g.start_flow) as run:
             self.key(pg.K_RETURN)
             self.click(ui.PRIMARY.center)
@@ -362,6 +363,7 @@ class BoardWindowChecks(BoardWindowFixture):
             self.click(ui.PRIMARY.center)
             run.assert_not_called()
             self.assertEqual(g.start, g.pins["A"])
+            self.assertIn("Esc lets go", g.dock.next_step().tip)
             self.assertFalse(g.wires or g.past or g.unlocked(1))
             self.assertTrue(g.dock.needs_first_wire)
 
