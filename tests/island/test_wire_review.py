@@ -82,6 +82,11 @@ class WireReviewChecks(unittest.TestCase):
         p.demonstrate()
         before, key, history = g.snapshot(), experiment_key(g.circuit), len(g.past)
         p.check_circuit()
+        self.assertEqual(g.mode, "confirm")
+        # A queued shortcut must wait until the new result card is visible.
+        p.meter_key(pg.K_f)
+        self.assertEqual(g.mode, "confirm")
+        p.app.draw()
         p.meter_key(pg.K_f)
         self.assertEqual(g.wire_review.edit.replacement, direct)
         p.click(NEXT.center)
