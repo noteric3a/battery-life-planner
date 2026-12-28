@@ -24,7 +24,7 @@ The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test,
 
 For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At Balance bridge, compare a zero in the practice circuit with **OPEN** on the real board. Look for the matching rings in each picture.
 
-In **Boot camp**, spot the missing ground. In **Harbor master**, follow two crossed wires and try the Nano pin map. Can you get the practice output to show **1**, **0** and **?** while the real lamp stays on?
+In **Boot camp**, spot the missing ground. In **Greenhouse pump**, wire a controller that waters the plants when asked and stops if the tank runs dry. Try a dry tank while the plants are still asking for water. The Nano pin map lets you try the same signal changes on a practice circuit without stopping the pump on your board.
 
 In **Freeze frame**, watch the saved bit as the input changes. Pick an earlier move to see what the last Tick copied. In **Duet**, try a Tick with one missing input, then watch both practice chips save their bits together.
 
@@ -417,7 +417,7 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Read the Nano.** In **Boot camp** practice, press **Enter** for power and **1** to change A. Follow the moving bit through D2 (I) to the processor and back out through D4 (E). When A sends 0, the beacon goes dark and the Nano stays powered.
 
-**Follow a signal.** On the breadboard, read the number below each letter. The arrows point in at **I** and **J** and out at **E**. In **Harbor master**, try changing B while A stays on. Watch J and E together. A dark lamp can mean the output is **0** or the signal is unknown (**?**). Hover over a pin or use **Aim [W]** to read its status. Press **D** there to open the Mini datasheet.
+**Follow a signal.** On the breadboard, read the number below each letter. The arrows point in at **I** and **J** and out at **E**. In **Greenhouse pump**, try changing B while A stays on. Watch J, E and the pump together. **Stopped** means the driver LED is off with a known signal. **No signal** means the simulator cannot read its input. Hover over a pin or use **Aim [W]** to read its status. Press **D** there to open the Mini datasheet.
 
 **Check the two power pins.** Look just above **V** and **G** on the Nano. A check mark means that pin has the right supply. A **?** means the supply is missing. A red **×** means the wire leads to the wrong source. Trace and remove that connection before adding a wire. If both pins show **!**, use **Check circuit** to find the conflict. An open row has no reading. **0 V** is a real reading.
 
@@ -429,7 +429,7 @@ On the last page, choose **Zoom [Z]**. Match the ring on your board to the ring 
 
 In **Practice [P]**, collect the readings under E. Gold marks the current reading. Green marks each one you found. Press **1** for input I, **2** for the optional block input J, or **V** and **G** for the two power leads. Disconnecting either lead pauses the test signals. A question mark means unknown. Try the large pin cards or their matching pads. Practice leaves your wiring and program alone. **Esc** returns to the same sheet.
 
-**Find a pin.** On the Clockwork Hall boards at levels 27–31, connect 5V (V) to + and GND (G) to −. Point at a reading below the parts to trace its wire. Click it or press **F** to zoom in, even with a wire in hand. **Fit** shows the whole board again. In **Harbor master**, check which button actually feeds D2 (I) and D3 (J). A stop on J blocks a request on I.
+**Find a pin.** On the Clockwork Hall boards at levels 27–31, connect 5V (V) to + and GND (G) to −. Point at a reading below the parts to trace its wire. Click it or press **F** to zoom in, even with a wire in hand. **Fit** shows the whole board again. In **Greenhouse pump**, check which button feeds D2 (I) and D3 (J). The LED represents the light-based signal into the separately powered pump driver. The game models its on/off command and water availability.
 
 **Program the exit sign.** In the lesson, press **P** to cycle through Copy, Invert and Always on. Press **1** to try each with A on or off. Your practice choices leave the board unchanged. On the board, **P** opens Program MCU. Compare the two sign pictures in each row, then click a row or use the arrow keys and Enter to load it. If Check circuit says A reaches I, compare the programs before moving any wires. Undo restores the previous program.
 

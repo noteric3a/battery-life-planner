@@ -29,7 +29,7 @@ from battery_quest.island.island_gauges import draw_meter_case
 from battery_quest.island.island_levels import Module
 from battery_quest.island.island_monitor import (
     PAIRED, grove_cells, lamp_cell, lamp_driver, lamp_path_at, lamp_paths, launch_cells, missing_link, monitor, monitor_area,
-    STATION_PINS, nano_cells, pair_lamp_at, pair_window, relay_at, relay_cells, station_target,
+    STATION_PINS, nano_cells, pair_lamp_at, pair_window, pump_cell, relay_at, relay_cells, station_target,
 )
 from battery_quest.island.island_route import COVE, SINGLE_MEMORY
 from battery_quest.island.island_nano import (
@@ -2297,7 +2297,8 @@ def lamp_at(g):
                     return None  # The arrow between the two pictures is not a lamp.
                 lamps = ordered_lamps(g.level)
                 for j, m in enumerate(lamps):
-                    if lamp_cell(area, len(lamps), j).collidepoint(g.pointer):
+                    rect = pump_cell(area) if g.number == 16 else lamp_cell(area, len(lamps), j)
+                    if rect.collidepoint(g.pointer):
                         return g.level.modules.index(m)
     else:
         return None

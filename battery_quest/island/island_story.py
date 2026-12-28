@@ -72,10 +72,11 @@ SCENES = (
         "First the supply, then the entrance. Once my microcontroller has power, I expect it to follow each cue from A.",
     ),
     (
-        "I begin on cue A. On cue B, I hold, even halfway through a turn. Please rehearse both cues together and watch the launch light.",
+        "The greenhouse needs water. A calls for the pump. When the tank runs low, B calls a stop.",
+        "Watch the tank while the plants are still asking. Can you make the pump stop before it runs dry?",
     ),
     (
-        "I have held the harbor at a stop. The rescue crew still has an entrance on cue C. I would like their beacon to light when they call.",
+        "The regular radio can be muted. The rescue crew needs a way to call even then. Does their signal reach the beacon?",
     ),
     (
         "Please prepare the opposite pose at the flip-flop’s input. I would like the light to hold its last pose until I call the beat.",
@@ -99,6 +100,7 @@ MOODS = {
     0: ("warm", "alert", "warm"),
     7: ("alert", "explain"),
     15: ("warm", "explain"),
+    16: ("warm", "alert"),
     17: ("alert",),
     20: ("warm", "explain"),
     29: ("alert", "explain"),

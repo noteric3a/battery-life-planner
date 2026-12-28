@@ -17,6 +17,7 @@ from battery_quest.island.island_nano import NANO_NAMES, power_status
 from battery_quest.island.island_parts import icon_state, ordered_lamps, pixel_part
 from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, PAIR_MEMORY, SINGLE_MEMORY, region
 from battery_quest.island.pier_instruments import station, station_values
+from battery_quest.island.pump_station import draw_pump
 
 
 @cache
@@ -169,6 +170,11 @@ def compare_pair(g, lamps, focus, area):
 def lamp_cell(area, count, j):
     width = area.width // count
     return pg.Rect(area.x + j * width, area.y, width, area.height)
+
+
+def pump_cell(area):
+    """Only the motor end of the panel points to the mounted driver LED."""
+    return area.clip((area.x + 172, area.y, 120, area.height))
 
 
 def input_strip(c, n, bits, x, y):
@@ -807,6 +813,11 @@ def monitor(g, bottom, focus=None, contact=None):
     draw_lamp_paths(g)
     if g.number in COVE:
         draw_nano(g, contact)
+    if g.number == 16 and lamps:
+        draw_pump(g, area)
+        if lamps[0] is focus:
+            pg.draw.rect(c.screen, GOLD, pump_cell(area), 2)
+        return
     if g.number in (12, 34) and g.inspected_gate is None and g.mode == "play" and not g.installing:
         watch_strip(g, 252 if g.number == 12 else 279)
         if g.number == 12:
