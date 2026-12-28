@@ -118,6 +118,14 @@ def compact(g):
     """Keep every jumper on exactly the same pair of strips, in its original order."""
     shapes = getattr(g, "wire_shapes", None)
     old = board.wire_paths(g.level.modules, g.slots, g.page, g.wires, shapes)
+    # A change in nearby traffic can hide a bend even if its own plugs stay put.
+    visible_bends = [
+        (wire, bend)
+        for (wire, page), bends in (shapes or {}).items()
+        if page == g.page and wire in old
+        for bend in bends
+        if bend in old[wire]
+    ]
     length, turns, crossings, traffic = route_cost(old)
     # Moving an early lead can force every later one to detour. If that happens,
     # make one smaller attempt with the first half of the routes held steady.
@@ -132,6 +140,7 @@ def compact(g):
         # A later plug can land under an earlier wire even if the whole board
         # has fewer crossings. Never trade one hidden plug for a different one.
         if (shorter < length and bends <= turns and bridges <= crossings and overlap <= traffic
+                and all(bend in new[wire] for wire, bend in visible_bends)
                 and covered_plugs(g, new) <= covered_plugs(g, old)):
             return proposed
         if tuple(old)[:keep] == tuple(new)[:keep]:
