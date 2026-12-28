@@ -9,6 +9,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT
+from battery_quest.island.extractor_station import COLORS as FAN_COLORS, STATES as FAN_STATES, fan
 from battery_quest.island.fixtures import FLASH_ART, capture_frame, voter, watch_icon
 from battery_quest.island.gate_display import TRACE, gate_frame, inverter_frame, moving_bit
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
@@ -489,7 +490,11 @@ def three_inputs(c, demo, n, phase, age):
         return
     send(result, start + .24, .98, (1016, bottom), (1016, 445), (1080, 445), (1080, 405))
     center(c, f"L = {result}", (1080, 352), 17, bit_color(result))
-    signal_lamp(c, demo, 1080, 387, result, phase >= .98, frame=capture_frame(age) if result else 0)
+    if n == 9:
+        signal = str(result)
+        fan(c, signal, age, pg.Rect(1043, 372, 82, 38))
+    else:
+        signal_lamp(c, demo, 1080, 387, result, phase >= .98, frame=capture_frame(age) if result else 0)
     if n in (27, 28, 30):
         for j, switch in enumerate("ABC"):
             bit = demo.bits[switch]
@@ -500,12 +505,11 @@ def three_inputs(c, demo, n, phase, age):
         center(c, dock_result(n, demo.bits), (848, 524), 16, MINT if result else FOAM)
         return
     input_strip(c, n, demo.bits, 591, 514)
-    count = a + b + third
     if n == 9:
-        tip = ("No calls. The boat waits.", "Just one call lights L.", "OR stays on for two.", "All three get help.")[count]
-    else:
-        tip = ("Zero is even. L is off.", "One is odd. L is on.", "OR would light L here.", "Three is odd. L is on.")[count]
-    center(c, tip, (1001, 514), 16, MINT if result else FOAM)
+        center(c, FAN_STATES[signal], (1001, 514), 16, FAN_COLORS[signal])
+        return
+    tips = ("Zero is even. L is off.", "One is odd. L is on.", "OR would light L here.", "Three is odd. L is on.")
+    center(c, tips[a + b + third], (1001, 514), 16, MINT if result else FOAM)
 
 
 def relay_demo(c, demo, phase, age):

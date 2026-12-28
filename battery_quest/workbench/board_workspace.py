@@ -12,6 +12,7 @@ from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
 from battery_quest.island import packing_counter, radio_scanner, switch_control, task_meter, task_sheet, wire_controls
 from battery_quest.island.echo_hint import echo_hand_probe_status
+from battery_quest.island.extractor_station import draw_extractor
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
@@ -1330,6 +1331,8 @@ class BoardWorkspace:
                 self.memory_readout(c, g, reviewed)
             elif g.number == 16 and not g.installing:
                 draw_pump(g, pg.Rect(472, 4, 304, 23), compact=True)
+            elif g.number == 9 and not g.installing:
+                draw_extractor(g, pg.Rect(472, 4, 304, 23))
             elif g.number == 34 and not (g.circuit.error or g.circuit.bare_leds):
                 a, b, watcher = (g.live.levels[pin] for pin in "ABC")
                 direction = ("down", "up")

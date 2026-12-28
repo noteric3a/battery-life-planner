@@ -350,12 +350,13 @@ LESSONS = (
         "0 0 0 1",
     ),
     digital(
-        "Distress call",
-        "Light L if any of three boats calls for help, even if several call at once.",
-        "Three calls, two slots on each OR. Wait. I can group A and B, then feed their answer to a second OR with C.",
-        "My two groups are A with B, then their result with C. Try C alone. I’d expect the lamp to light.",
+        "Workshop fan",
+        "Run the fan when any bench requests air. Stop it when all three are off.",
+        "Three benches share one fan. Each button asks for air. The signal at L tells the fan when to run. "
+        "The LED shows that signal.",
+        "Try C by itself. Can the end bench start the fan while the first two are quiet?",
         "Wire A to O1 and B to O2. Wire O to T1 and C to T2. Connect T to L, K to R1 and R2 to top −.",
-        (three, either, part("OR", "T1 T2 T", "OR"), led("L K", fixture="boat"), light[1]),
+        (three, either, part("OR", "T1 T2 T", "OR"), *light),
         "A B C",
         "L",
         "0 1 1 1 1 1 1 1",

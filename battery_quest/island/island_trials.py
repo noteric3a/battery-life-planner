@@ -2,6 +2,7 @@
 
 from battery_quest.island.aurora_levels import TRIALS as AURORA_TRIALS, guide_trial, starting_bit
 from battery_quest.island.cove_levels import TRIALS as COVE_TRIALS
+from battery_quest.island.extractor_station import STATES as FAN_STATES, command as fan_command
 from battery_quest.island.island_route import COVE, INVERTER_PAIRS
 from battery_quest.island.lagoon_levels import TRIALS as LAGOON_TRIALS
 
@@ -16,7 +17,7 @@ TRIALS = {
         ("11", "Turn A and B on to open the lock. Use keys 1 and 2 or Shift-click the buttons on the board."),
         ("10", "Leave A on. Press 2 or Shift-click B to release it. The lock closes."),
     ),
-    9: (("001", "Call from C alone."), ("101", "Turn on only A and C. Two calls should still light L.")),
+    9: (("001", "Ask for air from bench C alone."), ("101", "Keep C on and add bench A. See whether the fan keeps running.")),
     10: (("110", "Raise A and B only. Is L off?"), ("111", "Turn all three on. Look for an odd count.")),
     11: (("11", "Clear both shores. Does the warning go dark?"), ("01", "Leave only B clear. Check the fog light.")),
     12: (
@@ -215,8 +216,15 @@ def observation(g):
         button = "on" if g.bits["A"] else "off"
         return f"A is {button}. NOT stays green and L is {'on' if g.is_lit('L') else 'off'}."
     if g.number == 9:
-        return ("No calls. The lifeboat waits.", "One call lights the lifeboat.",
-                "Two calls. The light stays on.", "All three boats call. L stays on.")[sum(g.bits.values())]
+        signal = fan_command(g)
+        if signal != "1":
+            return f"{FAN_STATES[signal]}."
+        benches = [name for name in "ABC" if g.live.levels.get(name) == 1]
+        if not benches:
+            return "The fan is running without a request."
+        if len(benches) == 3:
+            return "All three benches keep the fan running."
+        return f"{' and '.join(benches)} {'keeps' if len(benches) == 1 else 'keep'} the fan running."
     if g.number == 10:
         return ("No flags. Zero is even, so L is off.", "One flag up. Odd count, so L is on.",
                 "Two flags up. Even count, so L is off.", "Three flags up. Odd count, so L is on.")[sum(g.bits.values())]

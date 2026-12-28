@@ -9,8 +9,7 @@ from tests.island.test_board_workspace import BoardWindowFixture, pg
 
 class ObjectiveGlow(BoardWindowFixture):
     def test_fixture_animation_and_unknown_pixels_stay_inside_the_housing(self):
-        art = [part for stop in (16, 39, 40, 44) for part in ALL_LEVELS[stop].modules
-               if part.fixture in fixtures.SIGNAL_ART]
+        art = [part for level in ALL_LEVELS for part in level.modules if part.fixture in fixtures.SIGNAL_ART]
         self.assertEqual({part.fixture for part in art}, fixtures.SIGNAL_ART)
         housing = pg.Rect(fixtures.FIXTURE_SPRITE)
         marker = pg.Rect(housing.x + 20, 0, 7, 8)

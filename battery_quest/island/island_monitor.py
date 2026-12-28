@@ -10,6 +10,7 @@ from battery_quest.common.console import GOLD, MINT, RED, WHITE
 from battery_quest.island import radio_scanner
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
+from battery_quest.island.extractor_station import draw_extractor, request_badge
 from battery_quest.island.fixtures import fixture_name, harbor_icon, input_icon, voter, watch_icon
 from battery_quest.island.gate_display import TRACE, gate_values
 from battery_quest.island.island_art import DEEP, FOAM, center
@@ -182,6 +183,13 @@ def input_strip(c, n, bits, x, y):
     """Count just the three requests, independently of the light on the output."""
     flags = n == 10
     states = [bits.get(pin) for pin in "ABC"]
+    if n == 9:
+        for i, (pin, bit) in enumerate(zip("ABC", states, strict=True)):
+            request_badge(c, pin, bit, (x + 12 + i * 46, y))
+        count = sum(bit or 0 for bit in states)
+        note = "Check PWR" if None in states else f"{count} bench{'es' if count != 1 else ''} asking"
+        center(c, note, (x + 200, y), 16, GOLD if count or None in states else FOAM)
+        return
     for i, (pin, bit) in enumerate(zip("ABC", states, strict=True)):
         left = x + i * 60
         center(c, pin, (left + 9, y), 14, WHITE)
@@ -822,6 +830,11 @@ def monitor(g, bottom, focus=None, contact=None):
         draw_pump(g, area)
         if lamps[0] is focus:
             pg.draw.rect(c.screen, GOLD, pump_cell(area), 2)
+        return
+    if g.number == 9 and lamps and not g.installing:
+        draw_extractor(g, area)
+        if lamps[0] is focus:
+            pg.draw.rect(c.screen, GOLD, area.clip((area.x + 105, area.y, area.width, area.height)), 2)
         return
     if g.number in (12, 34) and g.inspected_gate is None and g.mode == "play" and not g.installing:
         watch_strip(g, 252 if g.number == 12 else 279)

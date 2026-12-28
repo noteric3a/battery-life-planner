@@ -14,7 +14,7 @@ The tutorial teaches wiring one connection at a time. Everything runs on a simul
 
 ## Explore the island
 
-- **Campaign.** Light the first lantern at the pier, wire locks in Logic Grove, run a greenhouse pump and a packing counter in Clockwork Hall, and build launch beacons that remember signals in Aurora Atoll.
+- **Campaign.** Light the first lantern at the pier, control a workshop fan in Logic Grove, and wire a greenhouse pump, radio scanner and packing counter in Clockwork Hall. Build launch beacons that remember signals in Aurora Atoll.
 - **Measurements.** Try a cargo scale in the Balance bridge drawing in Pier Lab 4. In Meter Bay, place two probes on the board to measure voltage and track down faults.
 - **Dock Inspection and Battery Watch.** Open **Dock Inspection** from the **Two keys** lesson and pick the switch settings that reveal which door is wired incorrectly. Choose **Battery Watch** on Home to plan beacon flashes for passing boats and make the battery last until dawn.
 - **Free building.** Use **Logic Board** to experiment with switches and gates. In **Sandbox**, build battery-powered circuits and compare how long they can run. Open **FPGA Practice** from the campaign map for Signal Deck puzzles, then choose **Workshop** to program a simulated logic board.

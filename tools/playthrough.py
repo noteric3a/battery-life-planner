@@ -71,7 +71,8 @@ from battery_quest.island.island_troubleshooting import checked_contact, marked_
 from battery_quest.island.packing_counter import packing_state
 from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
-from battery_quest.island import ferry_lantern_goal, part_picker, radio_scanner, replay_gates, selector_xray, switch_control
+from battery_quest.island import extractor_station, ferry_lantern_goal, part_picker, radio_scanner, replay_gates
+from battery_quest.island import selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -3610,6 +3611,14 @@ class Run:
                 inspect = {7: "N", 8: "P"}.get(i) if self.app.workspace and stage == 0 else None
                 self.check(keyboard=i in (26, 12), inspect=inspect)
             assert g.stage == stage + 1, (i, g.stage, g.message)
+        if i == 9:
+            # The extractor keeps running until the last request drops.
+            assert g.ready and extractor_station.command(g) == "1"
+            self.frame_board(True)
+            for button, signal in ((pg.K_1, "1"), (pg.K_3, "0")):
+                self.key(button)
+                self.wait(1.5)
+                assert extractor_station.command(g) == signal and g.ready
         if i == 45:
             # Seal a real batch on the fourth Tick after the pause and resume.
             self.video.mark("Packing counter • Resume and seal a batch of four")

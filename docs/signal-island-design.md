@@ -114,6 +114,12 @@ The original drawing kept the meter across the taps. A playable prototype showed
 
 An independent screen walkthrough read the cargo, compared the resistor and wire, and identified the next comparison. The simulator tests checked both probe references under all six combinations of load and link against the circuit solver. Agent walkthroughs used keyboard and mouse at 640, 960 and 1280, with reduced motion at 640. A returning draft retained its board, measurements and stars after trying the scale. These observations establish the available choices and readings.
 
+## Workshop fan
+
+In the old Distress call mission, two OR gates lit a lamp. Workshop fan gives each input a job as a separate bench’s air request. Raising C alone and then adding A distinguishes a request that works independently from one that only joins another. Releasing the final request brings the fan to idle. The fan has separate power and the protected LED represents its controller signal.
+
+An agent compared the baseline, a compact strip with request badges and fan art alone, and a display that also names the actual output status. The caption differentiates a connected low from an open signal or an unsafe lamp path on the same physical board. A native walkthrough tried all eight switch settings, retried a second physical layout spanning two boards and resumed an older Distress call draft. Student understanding of OR after this mission remains untested.
+
 ## Radio scanner
 
 The old Pause button asked players to hold an LED state. A dark LED could make a valid 0 look like an inactive device. Radio scanner at level 36 gives both stored values a job. The protected tuner LED commands a separately powered radio model. A valid low selects West, a high selects East, and an open or unsafe driver leaves the selection unknown. The original controller, clock edges, electrical rules and save ID still apply.
