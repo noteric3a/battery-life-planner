@@ -98,6 +98,7 @@ from battery_quest.island.island_story import Story
 from battery_quest.island.island_troubleshooting import checked_contact, lessons, review_button, review_target
 from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.buoy_hint import trace_at
+from battery_quest.island.buoy_paid_hint import buoy_hint
 from battery_quest.island.lamp_closeup import lamp_map
 from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.pier_paid_hint import pier_hint
@@ -1402,10 +1403,15 @@ class Campaign(BoardEditor):
         """Split the selected hint into individually reviewable wiring steps."""
         return self.paid_hint_pages(self.shown_hint) if self.shown_hint else ()
 
-    def paid_hint_pages(self, number):
+    def live_paid_hint(self, number):
         if self.number in (1, 2):
-            return pier_hint(self, number).lines
-        return self.level.hints[number - 1].splitlines()
+            return pier_hint(self, number)
+        if self.number == 4:
+            return buoy_hint(self, number)
+
+    def paid_hint_pages(self, number):
+        hint = self.live_paid_hint(number)
+        return hint.lines if hint else self.level.hints[number - 1].splitlines()
 
     def power_note(self, pin, rail):
         """Describe the fault on hover. Find and Move can still point to the exact repair."""
@@ -1493,13 +1499,12 @@ class Campaign(BoardEditor):
         if not self.missed_tick:
             self.shown_hint = self.hints
             self.hint_page = 0
-        if self.number in (1, 2):
-            hint = pier_hint(self, self.hints)
+        if hint := self.live_paid_hint(self.hints):
             self.show_hint(f"Hint {self.hints}", hint.lines, paid=True)
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number == 2:
+            if self.number in (2, 4):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
             return
