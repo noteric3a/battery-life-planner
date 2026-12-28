@@ -3,6 +3,7 @@
 from itertools import pairwise
 from unittest.mock import patch
 
+from battery_quest.common import board_text
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import contact_bar, island_board as board
 from battery_quest.island.island_art import DEEP
@@ -187,11 +188,11 @@ class WireHoverFocus(BoardWindowFixture):
         self.assertEqual((g.start, g.c.keyboard_contact), (a, p1))
         click = self.ui.project(board.point(spare))
         self.move(click)
-        with patch.object(contact_bar, "show", wraps=contact_bar.show) as labels:
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
             self.frame()
-        self.assertIn("Click A7", labels.call_args.args[2])
-        self.assertIn("Enter D21", labels.call_args.args[2])
-        self.assertEqual(labels.call_args.kwargs["click_note"], "A7 • Would disconnect P1.")
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Click A7   •   Enter D21 (keep wire)", lines)
+        self.assertIn("A7 • Would disconnect P1.", lines)
         self.assertTrue(g.is_lit("L"))
         self.click(click)
         self.assertFalse(g.is_lit("L"))
