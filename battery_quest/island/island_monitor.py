@@ -531,11 +531,12 @@ def draw_relay(g):
     if not cells:
         return
     focus = relay_at(g, g.pointer)
+    levels = g.live.levels if g.live else {}
     if g.number in (9, 10):
-        input_strip(c, g.number, g.live.levels if g.live else {}, 955, cells[0][1].top - 26)
+        input_strip(c, g.number, levels, 955, cells[0][1].top - 26)
     elif g.number in INVERTER_PAIRS:
         # These three builds have exactly five cards. The sixth space holds the two conditions.
-        draw_conditions(c, g.number, g.live.levels if g.live else {}, 1103, 188)
+        draw_conditions(c, g.number, levels, 1103, 188)
     for i, rect in cells:
         m = g.level.modules[i]
         values, (power, returned) = gate_values(g, m)
@@ -545,8 +546,16 @@ def draw_relay(g):
         c.box(rect, "#103b36" if active else DEEP, GOLD if focused else ink)
         x, y = rect.center
         mid = x if m.enable else x + 14
-        missing = ("No P+" if not power else "EN off") if m.enable else ("No +" if not power else "No −")
-        center(c, m.op if active else missing, (mid, y - 12), 14, ink)
+        caption = m.op
+        if not power:
+            caption = f"No {m.power}"
+        elif not returned:
+            if m.enable:
+                value = levels.get(m.enable)
+                caption = f"EN = {value if value is not None else '?'}"
+            else:
+                caption = f"No {m.ground.replace('-', '−')}"
+        center(c, caption, (mid, y - 12), 14, ink)
         for px, pin, bit in zip(relay_columns(m, rect), m.pins, values, strict=True):
             if focused and focus[1] == pin:
                 pg.draw.rect(c.screen, GOLD, (px - 14, y - 23, 28, 46), 2, border_radius=3)
@@ -560,7 +569,7 @@ def draw_relay(g):
             center(c, "open", (mid, y + 11), 14, GOLD)
     y = cells[0][1].centery
     if link := relay_link(g, cells):
-        bit = g.live.levels.get(link) if g.live else None
+        bit = levels.get(link)
         pg.draw.polygon(c.screen, TRACE[bit], ((1096, y - 6), (1106, y), (1096, y + 6)))
     elif g.alert and g.indication and missing_link(g, cells):
         for dy in (-5, 5):
