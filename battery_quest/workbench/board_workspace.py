@@ -174,6 +174,10 @@ class BoardWorkspace:
         c.board_buttons = app.view == "editor"
         c.small_window = board_text.small_window(c.screen)
         c.replay_layout = None
+        c.wire_zoom_in_big_board = bool(
+            self.panels and g is not None and g is not app.campaign.bay
+            and g.mode == "play" and self.zoom_end(g)
+        )
         # The wire palette owns the digits. The docked Sandbox has a second
         # row of numbered buttons, so it only needs the lamp on the first row.
         if (g is None or g is app.campaign.bay or g is not self.active

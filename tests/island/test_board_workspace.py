@@ -3342,6 +3342,13 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual((s.page, s.located_end, s.selected), (1, b, lead))
         before = s.snapshot(), s.past.copy(), s.future.copy(), s.path.read_bytes()
 
+        self.key(pg.K_F2)
+        self.assertTrue(self.ui.panels)
+        self.assertIn("Zoom via Big board [F2].", s.selected_tip())
+        self.key(pg.K_F2)
+        self.assertFalse(self.ui.panels)
+        self.assertNotIn("Zoom via Big board [F2].", s.selected_tip())
+        self.assertEqual((s.page, s.located_end, s.selected), (1, b, lead))
         self.click(ui.TOOLS.center)
         self.frame(.5)
         self.click(self.ui.zoom_buttons(s)[0].center)
