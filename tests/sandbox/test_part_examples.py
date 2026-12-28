@@ -4,8 +4,9 @@ from unittest.mock import patch
 
 import pygame as pg
 
+from battery_quest.common.wiring import hole
 from battery_quest.island import island_board as board
-from battery_quest.sandbox import part_examples as examples
+from battery_quest.sandbox import part_examples as examples, sandbox_sheets
 from battery_quest.sandbox.sandbox_library import CATALOG, card
 from battery_quest.sandbox.sandbox_sheets import Datasheet
 from tests.island.test_board_workspace import BoardWindowFixture
@@ -25,6 +26,49 @@ class PartExamples(BoardWindowFixture):
                 actual = {tuple(map(int, row.inputs)): row.levels["O1"] for row in demo.rows}
                 self.assertEqual(dict(examples.gate_cases(part.op)), actual, key)
                 self.assertEqual(len(actual), 2 if part.enable else 4)
+
+    def test_gate_sheets_keep_the_trainer_numbers_in_the_real_contact_order(self):
+        def labels():
+            with patch.object(sandbox_sheets, "center", wraps=sandbox_sheets.center) as captions:
+                self.frame()
+            return {
+                call.args[1]: call.args[2]
+                for call in captions.call_args_list
+                if pg.Rect(332, 178, 242, 139).collidepoint(call.args[2])
+            }
+
+        def order(positions, expected, below):
+            aliases = [alias for _, _, alias in expected]
+            self.assertFalse(set(aliases) - positions.keys(), positions)
+            self.assertEqual(sorted(aliases, key=positions.__getitem__), aliases)
+            for number, role, alias in expected:
+                self.assertEqual(positions[number][0], positions[alias][0])
+                self.assertEqual(positions[role][0], positions[alias][0])
+                self.assertEqual(positions[alias][1] > positions[role][1], below)
+
+        s = self.s
+        self.key(pg.K_F2)
+        for key, expected in (
+            ("not", ((1, "IN", "X1"), (3, "P+", "O1+"), (2, "OUT", "O1"), (4, "EN", "O1-"))),
+            ("and", ((3, "A", "X1"), (1, "VCC", "O1+"), (4, "B", "Y1"), (2, "GND", "O1-"), (5, "Y", "O1"))),
+        ):
+            with self.subTest(key=key):
+                self.move(self.ui.project(card(key).center))
+                self.key(pg.K_d)
+                positions = labels()
+                self.key(pg.K_ESCAPE)
+                order(positions, expected, below=False)
+        for column, row in ((10, 3), (28, 6)):
+            self.use(card("not").center)
+            self.use(board.point(hole(0, column, row)))
+        before = s.snapshot(), s.path.read_bytes(), list(s.past)
+        self.move(self.ui.project(board.point(s.pins["O2-"])))
+        self.key(pg.K_d)
+        order(labels(), ((4, "EN", "O2-"), (1, "IN", "X2"), (3, "P+", "O2+"), (2, "OUT", "O2")), below=True)
+        self.key(pg.K_e)
+        self.assertNotIn("O1", s.sheet.row.levels)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((s.snapshot(), s.path.read_bytes(), s.past), before)
 
     def test_each_card_shows_the_right_example_in_both_layouts_without_placing_anything(self):
         s = self.s
