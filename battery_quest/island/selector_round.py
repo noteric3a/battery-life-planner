@@ -116,7 +116,7 @@ class SelectorRound:
             showing_gates = route_guide.circuit(c, self)
         route_guide.draw(c, self, large=True)
         action = "Finish" if g.ready else "Check"
-        tip = "Hover over the selector to see its gates"
+        tip = "Hover over the slanted shape to see its gates"
         if showing_gates:
             pick = route_guide.selected(self)
             side = "top" if pick == "A" else "bottom"
