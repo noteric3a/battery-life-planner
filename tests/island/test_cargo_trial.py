@@ -38,6 +38,8 @@ class CargoTrial(unittest.TestCase):
         self.click(TABLE_BUTTON.center)
         self.assertEqual(self.g.mode, "table")
         self.click(self.rows[row].center)
+        self.assertEqual(self.g.mode, "table")
+        self.key(pg.K_ESCAPE)
         self.assertEqual(self.g.mode, "play")
 
     def test_each_single_switch_counts_before_both_switches(self):

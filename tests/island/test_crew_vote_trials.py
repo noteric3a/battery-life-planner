@@ -41,6 +41,8 @@ class VoteTrials(unittest.TestCase):
         self.click(TABLE_BUTTON.center)
         self.assertEqual(self.g.mode, "table")
         self.click(self.rows[int(bits, 2)].center)
+        self.assertEqual((self.g.mode, self.g.live.inputs), ("table", bits))
+        self.player.meter_key(play.pg.K_ESCAPE)
         self.assertEqual((self.g.mode, self.g.live.inputs), ("play", bits))
 
     def test_any_single_vote_and_either_c_pair_can_lead_to_three_stars(self):

@@ -78,7 +78,7 @@ class CargoLiveCase(unittest.TestCase):
         self.assertIn("Preview row  10", self.draw())
         self.assertEqual(self.stable_board(), before)
         self.player.meter_key(pg.K_KP_ENTER)
-        self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("play", "10", "10"))
+        self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("table", "10", "10"))
         self.assertEqual(self.g.snapshot(), before[0])
 
     def test_single_wrong_place_preserves_the_matching_lamp(self):
@@ -128,5 +128,5 @@ class CargoLiveCase(unittest.TestCase):
                 self.assertEqual(self.g.tested_cases, 4)
                 self.assertEqual(self.stable_board(), before)
                 self.player.click(self.rows[3].center)
-                self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("play", "11", "10"))
+                self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("table", "11", "10"))
                 self.assertEqual(self.g.snapshot(), before[0])

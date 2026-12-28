@@ -80,7 +80,8 @@ class RowCoach(BoardWindowFixture):
                 self.assertEqual((g.snapshot(), g.bits, g.hints, g.stage, g.past, g.best), before)
                 self.key(pg.K_UP)
                 self.key(pg.K_RETURN)
-                self.assertEqual((g.mode, g.live.inputs), ("play", f"{match:03b}"))
+                self.assertEqual((g.mode, g.live.inputs), ("table", f"{match:03b}"))
+                self.key(pg.K_ESCAPE)
                 self.key(pg.K_F2)
 
     def test_no_coaching_during_the_sweep_or_on_an_already_working_board(self):

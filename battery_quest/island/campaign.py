@@ -1849,14 +1849,25 @@ class Campaign(BoardEditor):
 
     def try_inputs(self, pattern):
         """Apply a table row or the input combination reported by a failed test."""
+        in_table = self.mode == "table"
         replay = self.mode == "play" and self.alert and self.indication and self.marked_case
-        if self.mode != "table" and not (replay and replay.inputs == pattern):
+        if not in_table and not (replay and replay.inputs == pattern):
             return
-        if "Q0" in self.bits or not self.inputs_placed:
+        if "Q0" in self.bits or not self.inputs_placed or (in_table and self.testing):
             return
-        self.bits.update(zip(self.bits, map(int, pattern), strict=True))
-        self.return_to_board()
+        inputs = dict(zip(self.bits, map(int, pattern), strict=True))
+        if in_table:
+            self.test_focus = int(pattern, 2)
+            changed = [pin for pin, value in inputs.items() if value != self.bits[pin]]
+            if not changed:
+                return
+        self.bits.update(inputs)
         self.inputs_changed()
+        if in_table:
+            for pin in changed:
+                self.motion.press_input(self, pin, table=True)
+            return
+        self.return_to_board()
         if self.can_inspect and pattern in self.circuit.failed_cases:
             self.show_fault(self.live)
 

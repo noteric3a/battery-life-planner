@@ -351,10 +351,9 @@ def case_note(g, index, row):
     action = feedback.clue
     if can_trace(g, row):
         if g.circuit.program_fault:
-            action = f"Press Enter to try this row, then P to compare {g.program} with the other programs."
-        else:
-            effect = "Stored bits stay unchanged." if "Q0" in g.bits else "This sets the buttons."
-            action = f"Click the row or press Enter to find {feedback.pin} on the board. {effect}"
+            action = f"On the board, press P to compare {g.program} with the other programs."
+        elif "Q0" in g.bits:
+            action = f"Click the row or press Enter to find {feedback.pin} on the board. Stored bits stay unchanged."
     return label + feedback.result + " " + action
 
 
@@ -659,11 +658,11 @@ def draw_table(g):
     if running:
         note = "Testing every row. Your live inputs and stored bits stay in place."
     elif g.number == CARGO_COUNT or g.number in RULE_CASES:
-        note = "Hover or use Up and Down to compare. Click or press Enter to try."
+        note = "Hover or use Up and Down to compare. Click or Enter sets board inputs."
     elif memory:
         upcoming, note = memory_strip(g, top)
     else:
-        note = "Click a row or use Up, Down and Enter. Space runs every case."
+        note = "Click or Enter sets board inputs. Arrows browse. Space tests all."
     if not memory and not running and not inputs_placed:
         note = "Place the input buttons to try the rows on your board."
     c.text(note, 236, top + 66, 17, width=633)
@@ -682,7 +681,7 @@ def draw_table(g):
 
     live = g.live if inputs_placed else None
     input_pulses = {}
-    if memory and live is not None and not running:
+    if live is not None and not running:
         input_pulses = {pin: table_switch_age(g, pin) for pin in g.bits
                         if not pin.startswith("Q") and live_switch_ready(g, pin)}
     lamps = {m.pins[0]: m for m in g.level.modules if m.led}
