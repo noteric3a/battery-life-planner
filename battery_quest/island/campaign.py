@@ -365,6 +365,10 @@ class Campaign(BoardEditor):
         else:
             self.visit(world, stop=saved)
 
+    def locked_map_destination(self, stop):
+        """Point to the playable start of the route toward a locked stop."""
+        return self.next_pier_lab() if is_lab(stop) and 6 in self.best else self.current
+
     def map_selection(self):
         """Enter previews the ringed stop. A lock leads back to a playable one."""
         if self.world == 3:
@@ -372,7 +376,7 @@ class Campaign(BoardEditor):
                 return "Find current lab", partial(self.bay.focus_lab, self.bay.current)
             return f"Lab {self.bay.focus}", partial(self.bay.request_entry, self.bay.focus)
         if not self.unlocked(self.focus):
-            i = self.next_pier_lab() if is_lab(self.focus) and 6 in self.best else self.current
+            i = self.locked_map_destination(self.focus)
             return f"Find {stop_name(i).lower()}", partial(self.travel_to, region(i), stop=i)
         return stop_name(self.focus), partial(self.request_entry, self.focus)
 
@@ -3168,7 +3172,9 @@ class Campaign(BoardEditor):
             wrap(c, ALL_LEVELS[i].goal, (985, 510, 255, 92), 15, MUTED, 3)
         if not self.unlocked(i):
             need = previous_stop(i)
-            center(c, "Finish " + stop_name(need).lower() + " first", (1113, 650), 17, SUN)
+            hint = ("Finish " + stop_name(need).lower() + " first"
+                    if need == self.locked_map_destination(i) else "Follow the trail to unlock it.")
+            center(c, hint, (1113, 650), 17, SUN)
             c.game_button((970, 691, 287, 44), selection, action, picture="map")
         elif self.confirm_restart:
             c.game_button((970, 624, 287, 49), "Discard and restart", self.restart, GOLD, INK, picture="warning")
