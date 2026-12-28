@@ -1749,7 +1749,7 @@ class Campaign(BoardEditor):
                 summary = f"No signal at {pin} (EN). Output unknown."
             tied_high = self.circuit.signal_source(self.circuit.nodes[pin]) == "+"
             if tied_high:
-                advice = f"Separate {pin} from red + before reconnecting."
+                advice = f"Separate {pin} from red + first."
             else:
                 advice = f"Follow the marked {pin} connection to see what EN receives."
             return LogicCheck(summary, advice, gate, tied_high)

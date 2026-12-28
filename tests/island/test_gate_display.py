@@ -1022,6 +1022,35 @@ class GateDisplayTests(unittest.TestCase):
                 self.app.advance(.75)
                 self.assertEqual(clock_frame(g, lamp), 0)
 
+    def test_relay_readout_names_its_own_power_and_distinguishes_enable_states(self):
+        inverter, chip, _ = self.mounted(33, "NOT")
+        g = self.g
+        other = next(i for i, module in enumerate(g.level.modules) if module.op == "AND")
+        original = g.wires.copy()
+        for index, pin, rail, high, expected in (
+            (inverter, chip.power, "+", False, "No N+"),
+            (inverter, chip.enable, "-", False, "EN = ?"),
+            (inverter, chip.enable, "-", True, "EN = 1"),
+            (inverter, None, None, False, "NOT"),
+            (other, g.level.modules[other].ground, "-", False, "No P−"),
+        ):
+            with self.subTest(caption=expected):
+                g.wires = original.copy()
+                if pin:
+                    removed = normalized_wire(g.pins[pin], g.pins[rail])
+                    color = g.wires.pop(removed)
+                    if high:
+                        g.wires[normalized_wire(g.pins[pin], g.pins["+"])] = color
+                g.update()
+                rect = dict(island_monitor.relay_cells(g))[index]
+                shift = 0 if g.level.modules[index].enable else 14
+                with patch.object(island_monitor, "center", wraps=island_monitor.center) as center:
+                    island_monitor.draw_relay(g)
+                self.assertIn((expected, (rect.centerx + shift, rect.centery - 12)),
+                              [call.args[1:3] for call in center.call_args_list])
+                if high:
+                    self.assertEqual(g.enable_clue.advice, "Separate N- from red + first.")
+
     def test_hidden_readouts_do_not_steal_a_click_from_inspection_or_the_parts_library(self):
         g = self.g
         i, _, rect = self.mounted(9, "OR")
