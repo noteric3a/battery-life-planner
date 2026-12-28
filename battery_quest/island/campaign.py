@@ -1946,16 +1946,16 @@ class Campaign(BoardEditor):
 
     @property
     def tick_key(self):
-        """Let T test a complete but incorrect circuit as well as a working one."""
-        if "Q0" not in self.bits or not self.can_inspect or self.drag is not None or self.next_memory is None:
+        """Offer T for a sampleable clock, even before the lamp path is complete."""
+        if self.mode != "play" or "Q0" not in self.bits or self.editing_clock_board or self.next_memory is None:
             return False
         if self.inspecting is not None and self.inspect_pin is None:
             # Moving from a gate to the live controls keeps its diagram up.
             # The visible clock still belongs to the whole circuit.
             if pg.Rect(943, self.input_y - 12, 317, 59).collidepoint(self.pointer):
-                return self.testable_logic
+                return True
             return self.inspected_gate is not None and self.level.modules[self.inspecting].label == "D flip-flop"
-        return self.testable_logic
+        return True
 
     def tick(self):
         """Sample all connected D inputs together, preserving memory if any are missing."""
