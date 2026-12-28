@@ -980,6 +980,14 @@ def probe_badges(g):
     yield from probe_layout(g.page, tuple(g.view.crop), parts, tuple(reserved), tuple(g.tips))
 
 
+def probe_ring_radius(tips):
+    """Keep both rings distinct even on two neighboring supply rows."""
+    if len(tips) == 2 and tips[0][1] == tips[1][1]:
+        distance = pg.Vector2(point(tips[0])).distance_to(point(tips[1]))
+        return max(1, min(PROBE_RING_RADIUS, int((distance - 1) / 2)))
+    return PROBE_RING_RADIUS
+
+
 @lru_cache(maxsize=128)
 def probe_layout(page, crop, parts, reserved, tips):
     """Use one layout for the meter drawing, hover, clicks and guide clearance."""
@@ -995,6 +1003,7 @@ def probe_layout(page, crop, parts, reserved, tips):
     blocked.extend(pg.Rect(rect) for rect in reserved)
     crop = pg.Rect(crop)
     visible = [(i, h) for i, h in enumerate(tips) if h[1] == page]
+    radius = probe_ring_radius(tips)
     for _, h in visible:
         x, y = point(h)
         blocked.append(pg.Rect(x - 14, y - 14, 29, 29))
@@ -1008,7 +1017,7 @@ def probe_layout(page, crop, parts, reserved, tips):
                 continue
             # The handle starts on the rim. Beside a case, the outward side can
             # still take a sign even when the hole is only a pixel from the edge.
-            start = pg.Vector2(x, y) + (pg.Vector2(center_pt) - (x, y)).normalize() * 13
+            start = pg.Vector2(x, y) + (pg.Vector2(center_pt) - (x, y)).normalize() * (radius - 1)
             if any(area.inflate(6, 6).clipline(start, badge.center)
                    for area in blocked if not area.collidepoint(x, y)):
                 continue
@@ -1040,21 +1049,20 @@ def probe_seat_at(g, pos):
     """Give the painted probe ring priority over nearby empty holes."""
     if not (g.tips and g.mode == "play" and BOARD.collidepoint(pos)):
         return None
-    limit = PROBE_RING_RADIUS**2
-    distance, seat = min(
-        ((pg.Vector2(point(h)).distance_squared_to(pos), h) for h in g.tips if h[1] == g.page),
-        default=(limit + 1, None),
-    )
-    return seat if distance <= limit else None
+    limit = probe_ring_radius(g.tips)**2
+    for h in g.tips:
+        if h[1] == g.page and pg.Vector2(point(h)).distance_squared_to(pos) <= limit:
+            return h
 
 
 def draw_probes(g):
     """Connect each probe to its real contact while preserving the center label."""
+    radius = probe_ring_radius(g.tips)
     for i, contact_pos, base in probe_badges(g):
         color, sign = TIP_COLORS[i], ("+", "−")[i]
         screen = g.c.screen
         if base:
-            offset = (pg.Vector2(base) - contact_pos).normalize() * 13
+            offset = (pg.Vector2(base) - contact_pos).normalize() * (radius - 1)
             pg.draw.line(screen, color, offset + contact_pos, base, 5)
             if g.moving_tip == i:
                 pg.draw.circle(screen, DEEP, base, 17)
@@ -1065,8 +1073,8 @@ def draw_probes(g):
             pg.draw.circle(screen, color, base, 12)
             center(g.c, sign, base, 16, WHITE)
         elif g.moving_tip == i:
-            pg.draw.circle(screen, MINT, contact_pos, 16, 2)
-        pg.draw.circle(screen, color, contact_pos, PROBE_RING_RADIUS, 3)
+            pg.draw.circle(screen, MINT, contact_pos, radius + 2, 2)
+        pg.draw.circle(screen, color, contact_pos, radius, 3)
 
 
 @lru_cache(maxsize=256)

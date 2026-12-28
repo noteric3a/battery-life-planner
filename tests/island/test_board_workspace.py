@@ -1039,6 +1039,26 @@ class BoardWindowChecks(BoardWindowFixture):
         self.use(board.point(black))
         self.assertEqual((g.tips, g.manual_reading), ([g.pins["+"], black], "5.00 V"))
 
+    def test_nearby_probe_rings_do_not_overlap_other_tips_or_their_hit_areas(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_m)
+        red, black = hole(0, 2, TOP_PLUS), hole(0, 2, TOP_PLUS + 1)
+        for h in (red, black):
+            self.use(board.point(h))
+        self.assertEqual((g.tips, g.manual_reading), ([red, black], "5.00 V"))
+        radius = board.probe_ring_radius(g.tips)
+        red_x, red_y = board.point(red)
+        black_x, black_y = board.point(black)
+        self.assertLess(2 * radius, black_y - red_y)
+        for index, rim in enumerate(((red_x, red_y + radius - 1), (black_x, black_y - radius + 1))):
+            self.assertEqual(board.target_at(g, rim)[0], (red, black)[index])
+            self.use(rim)
+            self.assertEqual(g.moving_tip, index)
+            self.assertEqual((g.tips, g.manual_reading), ([red, black], "5.00 V"))
+            self.key(pg.K_ESCAPE)
+
     def test_contact_cursor_keeps_the_full_meter_visible_at_the_edge_of_a_zoomed_board(self):
         self.begin(25, True)
         g = self.g
