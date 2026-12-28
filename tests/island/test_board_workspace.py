@@ -95,6 +95,15 @@ class BoardWindowChecks(BoardWindowFixture):
                 self.app.settings["reduced_motion"] = not feed_first
                 self.begin(7)
                 g = self.g
+
+                def captions():
+                    with (patch.object(g.c, "text", wraps=g.c.text) as plain,
+                          patch.object(board_text, "show", wraps=board_text.show) as fitted):
+                        self.frame()
+                    return {call.args[0] for call in plain.call_args_list} | {
+                        call.args[2] for call in fitted.call_args_list
+                    }
+
                 signal, power, red = (g.pins[pin] for pin in ("A", "PWR", "+"))
                 alternate = hole(power[1], power[2], 0) if feed_first else power
                 bridge, feed = (signal, alternate), (red, power)
@@ -114,11 +123,26 @@ class BoardWindowChecks(BoardWindowFixture):
                     self.use(board.point(second))
 
                 self.assertTrue(g.circuit.short)
+                self.assertIn("Short detected. Use Check circuit.", captions())
                 before = g.snapshot()
                 self.key(pg.K_RETURN)
                 self.frame(12)
                 self.assertEqual(g.wire_marker, normalized_wire(*bridge))
+                shown = captions()
+                self.assertIn("Short found. See the mark.", shown)
+                self.assertNotIn("Short detected. Use Check circuit.", shown)
                 if not feed_first:
+                    self.use(board.point(hole(0, 27, 9)))
+                    lamp = next(i for i, part in enumerate(g.level.modules) if part.led)
+                    self.use(board.body(g, lamp).center)
+                    self.assertTrue(g.start and g.alert and g.indication)
+                    self.assertIn("Short detected. Use Check circuit.", captions())
+                    self.assertNotIn("Short found. See the mark.", captions())
+                    self.key(pg.K_ESCAPE)
+                    self.assertEqual(g.snapshot(), before)
+                    self.key(pg.K_RETURN)
+                    self.frame(12)
+                    self.assertEqual(g.wire_marker, normalized_wire(*bridge))
                     for saved_end in (signal, power):
                         g.drafts.boards[g.number]["checked_hole"] = list(saved_end)
                         g.drafts.flush()
@@ -129,6 +153,7 @@ class BoardWindowChecks(BoardWindowFixture):
                         self.assertEqual(g.wire_marker, normalized_wire(*bridge))
                 self.use(wire_controls.REMOVE_MARKED.center)
                 self.assertFalse(g.circuit.short)
+                self.assertNotIn("Short found. See the mark.", captions())
                 self.assertEqual(set(g.wires), {normalized_wire(*feed)})
                 self.assertEqual(g.circuit.nodes["PWR"], g.circuit.nodes["+"])
                 self.assertEqual(g.live.levels["A"], 0)

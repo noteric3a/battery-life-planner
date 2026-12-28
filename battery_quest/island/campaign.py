@@ -104,7 +104,9 @@ from battery_quest.island.island_route import (
 )
 from battery_quest.island.island_stars import StarBook, draw_counter
 from battery_quest.island.island_story import Story
-from battery_quest.island.island_troubleshooting import checked_contact, lessons, review_button, review_target
+from battery_quest.island.island_troubleshooting import (
+    checked_contact, lessons, marked_contact, review_button, review_target,
+)
 from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.tide_paid_hint import tide_hint
 from battery_quest.island.buoy_hint import trace_at
@@ -3423,7 +3425,12 @@ class Campaign(BoardEditor):
             row = self.live
             color = FOAM
             if self.circuit.short:
-                text, color = "Short detected. Use Check circuit.", RED
+                color = RED
+                if mark := marked_contact(self):
+                    text = ("Short found. See the mark." if self.view.crop.collidepoint(board.point(mark))
+                            else "Short found. Find the mark.")
+                else:
+                    text = "Short detected. Use Check circuit."
             elif clue := self.logic_check:
                 if self.circuit.unpowered_buttons:
                     bank = self.circuit.unpowered_buttons[0]
