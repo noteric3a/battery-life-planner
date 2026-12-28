@@ -1,6 +1,6 @@
 # Battery Quest · Signal Island
 
-**Repair lights, locks, and beacons by wiring circuits in a pixel-art puzzle game.** The ferry is counting on its dock lantern to find the way home. Join Tralalero Tralala, a shark in three blue sneakers, and get the island's signals working again.
+**Wire up an island in a pixel-art circuit puzzle game.** The ferry is counting on its dock lantern to find the way home. Join Tralalero Tralala, a shark in three blue sneakers, and get the island's circuits working again.
 
 [Install and play](#install-and-play) · [Start the tutorial](#start-the-tutorial) · [Player guide](docs/player-guide.md)
 
@@ -14,7 +14,8 @@ The tutorial teaches wiring one connection at a time. Everything runs on a simul
 
 ## Explore the island
 
-- **Campaign.** Light the first lantern at the pier, wire locks that respond to different switch combinations in Logic Grove, and build beacons that remember an earlier signal in Clockwork Hall and Aurora Atoll. In Meter Bay, move two probes around the board to measure voltage and track down a fault.
+- **Campaign.** Light the first lantern at the pier, wire locks in Logic Grove, run a greenhouse pump and a packing counter in Clockwork Hall, and build launch beacons that remember signals in Aurora Atoll.
+- **Measurements.** Try a cargo scale in the Balance bridge drawing in Pier Lab 4. In Meter Bay, place two probes on the board to measure voltage and track down faults.
 - **Dock Inspection and Battery Watch.** Open **Dock Inspection** from the **Two keys** lesson and pick the switch settings that reveal which door is wired incorrectly. Choose **Battery Watch** on Home to plan beacon flashes for passing boats and make the battery last until dawn.
 - **Free building.** Use **Logic Board** to experiment with switches and gates. In **Sandbox**, build battery-powered circuits and compare how long they can run. Open **FPGA Practice** from the campaign map for Signal Deck puzzles, then choose **Workshop** to program a simulated logic board.
 
