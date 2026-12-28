@@ -75,8 +75,8 @@ LABS = (
         "Mix a steady 5 V and a wave at M through equal resistors. Add a third path to ground.",
         "I’ve a steady signal on one line and a wave on the other. With equal resistors and a third line to "
         "ground, I read the average at M.",
-        "Run +, W and ground through a resistor each. I’ll take my reading where the three free ends meet at M.",
-        "Wire + to R1, W to T1 and − to U1. Connect R2, T2 and U2 to M.",
+        "The steady supply, wave and ground each need a path through a resistor.",
+        "Trace the three paths toward M. Each needs its own resistor before the paths meet.",
         (WAVE, *bank(10000, 10000, 10000), METER),
         "+ R1, W T1, - U1, R2 T2 U2 M",
     ),
