@@ -797,7 +797,7 @@ class BenchView:
             self.layout.turns[ref] = turns
         self.select([ref])
         self.refresh()
-        self.app.notice = f"{ref} placed. Holes on the same five-hole strip are already connected."
+        self.app.notice = f"{ref} placed."
         return True
 
     def choose_pin(self, end):
@@ -969,7 +969,7 @@ class BenchView:
         self.placement.reset()
         self.box_start = self.click_contact = None
         self.pending = self.drag = self.armed = self.selected_wire = None
-        self.app.notice = "Drag a part onto the board. Click two contacts to wire them."
+        self.app.notice = ""
 
     def end_hole(self, end):
         """Resolve a pin or supply terminal to its physical board hole."""

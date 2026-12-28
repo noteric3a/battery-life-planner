@@ -25,6 +25,7 @@ HISTORY = (pg.Rect(619, 701, 78, 33), pg.Rect(711, 701, 78, 33))
 CLIP = pg.Rect(787, 741, 266, 35)
 PASTE = pg.Rect(1061, 740, 207, 38)
 AIM = pg.Rect(805, 701, 132, 33)
+AIM_COMPACT = pg.Rect(AIM.x, AIM.y, 34, AIM.h)
 PINOUT = pg.Rect(845, 701, 116, 33)
 EDIT = pg.Rect(975, 701, 117, 33)
 PLACE_CANCEL = pg.Rect(619, 701, 142, 33)
@@ -389,9 +390,9 @@ class PlannerWindow:
         pack = app.supply
         c.text(f"{pack.capacity_mah:g} mAh  /  {pack.battery_v:g} V     ·     Target {app.target:g} h",
                898, 53, 15, MUTED, width=302)
-        hint = "Click two contacts to wire   ·   Scroll to zoom   ·   Drag the wheel to pan"
-        if not app.board and not b.armed:
-            hint = "Open Parts & tools to add a part, or press G for the wiring guide."
+        hint = ""
+        if b.panels and any(rect.collidepoint(self.pointer) for rect in (ZOOM_OUT, ZOOM_IN, FIT)):
+            hint = ui.CAMERA_HINT
         if b.incomplete:
             hint = next((msg for ref, msg in b.incomplete.items() if ref in local), hint)
         if len(b.refs()) > 1:
@@ -419,7 +420,9 @@ class PlannerWindow:
                     break
         elif not (b.pending or b.cursor.target or b.drag):
             logic_tip = "L   Open Logic and choose Retry" if sandbox_link.save_pending(app) else "L   Open the logic board"
+            aim_tip = "W   Aim a wire, or click two contacts to connect them"
             for rect, tip in ((PARTS, "F2   Open parts and tools"), (WIRE, f"C   Wire color   ·   {color}"),
+                              (AIM, aim_tip), (AIM_COMPACT, aim_tip),
                               (BATTERY, "B   Battery and power supplies"), (SAVE, "Ctrl+S   Save this board"),
                               (LOGIC_BOARD, logic_tip), (GUIDE, "G   Start the wiring guide"),
                               (ADD, "Add a blank board"), (REMOVE, f"Remove Board {b.page + 1}"),
@@ -428,7 +431,8 @@ class PlannerWindow:
                 if rect.collidepoint(self.pointer) and any(r == rect for r, _ in c.targets):
                     hint, tone = tip, MINT
                     break
-        c.text(hint, 253, 53, 15, tone, width=626)
+        if hint:
+            c.text(hint, 253, 53, 15, tone, width=626)
 
     def contact_bar(self, c, b):
         """A fixed readout keeps the current and next sockets visible at every zoom."""
@@ -477,7 +481,7 @@ class PlannerWindow:
         pinout = self.inspectable(b)
         compact = not b.selected_wire and (missing or pinout)
         if b.panels and not (b.armed or app.edits.join_mode or app.edits.box_mode):
-            rect = pg.Rect(AIM.x, AIM.y, 34, AIM.h) if compact else AIM
+            rect = AIM_COMPACT if compact else AIM
             c.button(rect, "W" if compact else "Aim  [W]", lambda: b.cursor.toggle(b),
                      picture=None if compact else "aim", active=bool(b.cursor.target))
         if b.selected_wire:

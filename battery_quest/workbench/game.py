@@ -305,7 +305,7 @@ class Workbench:
     def create_board(self):
         """Open an empty breadboard with the default supply."""
         self.defaults()
-        self.enter({}, "The two supply leads power the top rails. Click two contacts to connect them.")
+        self.enter({}, "")
 
     def demo(self):
         """Start the guided wiring lesson on a clean workbench."""
@@ -471,7 +471,7 @@ class Workbench:
         """Load a saved board and restore its battery and target."""
         try:
             board, supply, target = read_board(self.save_path)
-            self.enter(board, "Saved breadboard loaded. Click two pins or holes to add a jumper.")
+            self.enter(board, "Saved breadboard loaded.")
             self.supply, self.target = supply, target
             self.bench.refresh()
             self.clean_design = deepcopy(self.design())
@@ -726,9 +726,7 @@ class Workbench:
         self.graph_pointer = self.read_hour = None
         self.canvas.targets.clear()
         self.pin_ref = None
-        self.notice = (
-            "Drag a part to move it. Click two contacts to wire them. Right-click for edit commands."
-        )
+        self.notice = ""
 
     def pause(self):
         """Toggle runtime playback without changing the simulated time."""
@@ -925,7 +923,6 @@ class Workbench:
             c.text(f"{len(bench.refs())} components selected", 182, 555, 14, MINT)
             return
         if bench.selected not in self.board:
-            c.text("Select a component body to edit its load.", 182, 555, 14, MUTED)
             return
         ref = bench.selected
         c.text(bench.describe(ref), 182, 555, 14, MINT, width=362 if missing else 555)
@@ -952,13 +949,6 @@ class Workbench:
         c.button((273, 115, 157, 36), "Power supplies", self.open_power)
         c.button((994, 115, 153, 36), "Compare packs" if self.planner else "Battery overview", self.show_batteries)
         c.button((1159, 115, 97, 36), "< Map" if self.sandbox_from_map else "< Home", self.leave_sandbox)
-        c.text(
-            "Each number shares a–e and f–j separately   ·   Click two contacts or press W to wire",
-            252,
-            157,
-            12,
-            MUTED,
-        )
         hover = ui.catalog(self)
         ui.sidebar(self, hover)
         self.selection_bar()
@@ -990,9 +980,6 @@ class Workbench:
             library.draw(self)
         elif self.planner and self.bench.armed:
             c.text(self.bench.placement.label(self.bench), 355, 662, 14, MUTED)
-        else:
-            c.text("Scroll to zoom  ·  Hold wheel and drag to pan  ·  Shift-drag to select  ·  Ctrl/Cmd+Z undo",
-                   355, 662, 14, MUTED)
         local_issues = [msg for r, msg in self.bench.incomplete.items() if r in local]
         if local_issues:
             c.text("Wiring check  ·  " + local_issues[0], 24, 632, 13, GOLD, width=1220)
@@ -1303,8 +1290,6 @@ class Workbench:
                 notice = "Enter shows all parts. Ctrl+F returns to search. Left and Right change category."
             elif self.planner.panels and self.planner.library.index is not None and not self.edits.replacing:
                 notice = "Enter picks up the highlighted part. Page Up and Page Down turn pages. Or drag a card onto the board."
-            elif not notice and not aiming:
-                notice = "Tab   Select a part     E   Edit     W   Wire     F2   Parts and tools"
         if self.view == "batteries" and not self.lesson:
             current = pack_name(self.supply)
             notice = f"Using {current}. Preview any pack without changing the circuit. Esc leaves your choice as it was."
