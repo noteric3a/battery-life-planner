@@ -454,7 +454,8 @@ def draw_lamp_paths(g):
 def relay_cells(g):
     """Follow two stages in their actual wiring order on a standard board."""
     if (getattr(g, "number", None) not in (9, 10, 27, 28, 29, 30, 31, *INVERTER_PAIRS) or g.mode != "play" or g.installing
-            or g.inspected_gate is not None or g.circuit.short or g.extra_gates):
+            or g.inspected_gate is not None or g.circuit.short or g.extra_gates
+            or not getattr(g, "show_relay_readings", True)):
         return ()
     i, j = (k for k, m in enumerate(g.level.modules) if m.op)
     if g.slots[i] is None or g.slots[j] is None:

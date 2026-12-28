@@ -42,6 +42,9 @@ from battery_quest.common.wiring import (
     pin_end,
 )
 from battery_quest.island.campaign import Campaign
+from battery_quest.island.ferry_lantern_activity import FERRY_SAVE, FerryLanternActivity
+from battery_quest.island.ferry_lanterns import FERRY
+from battery_quest.island.island_drafts import capture
 from battery_quest.paths import DATA
 from battery_quest.sandbox import sandbox_link
 from battery_quest.planner.battery_packs import pack_name
@@ -165,6 +168,8 @@ class Workbench:
         self.notice = ""
         self.clean_design = None
         self.campaign = None
+        self.ferry_parent = self.ferry_activity = None
+        self.ferry_return_pending = False
         self.workspace = None
         self.before_tidy_flip = []
         self.planner = None
@@ -216,8 +221,38 @@ class Workbench:
             self.campaign = Campaign(
                 self.canvas, self.output_dir, self.home_screen,
                 settings=self.settings, sandbox_entry=self.open_sandbox,
+                ferry_entry=self.open_ferry_lanterns,
+                ferry_resume=(Path(self.output_dir) / FERRY_SAVE).is_file(),
             )
         return self.campaign
+
+    def open_ferry_lanterns(self, parent):
+        """Park the campaign and open an independently saved build."""
+        if self.campaign is not parent:
+            return
+        if self.ferry_activity is None:
+            finished = (capture(parent) if parent.number == FERRY and parent.won
+                        else parent.drafts.completed.get(FERRY))
+            self.ferry_activity = FerryLanternActivity.open(
+                self.canvas, self.output_dir, self.settings, finished, self.leave_ferry_lanterns,
+            )
+        if self.ferry_activity is None:
+            self.dialogs.confirm(
+                "Two ferry lanterns", "Finish Ferry bell and save a working board to open this job.",
+                lambda: None, "OK",
+            )
+            return
+        parent.ferry_resume = True
+        self.ferry_parent, self.campaign = parent, self.ferry_activity
+        self.ferry_activity.resume()
+        self.canvas.targets.clear()
+
+    def leave_ferry_lanterns(self, activity):
+        if self.campaign is activity and self.ferry_parent is not None:
+            self.campaign, self.ferry_parent = self.ferry_parent, None
+            self.campaign.drawn_mode = None
+            self.ferry_return_pending = True
+            self.canvas.targets.clear()
 
     def play_island(self):
         """Open the adventure map and reuse the campaign between visits."""
@@ -399,19 +434,22 @@ class Workbench:
 
     def pending_quit_saves(self):
         """Find edits and failed autosaves that need attention before closing."""
+        campaign = self.ferry_parent or self.campaign
         in_sandbox = self.view in ("editor", "graph", "batteries", "feeds") or (
-            self.view == "island" and self.campaign.sandbox_return == self.return_to_sandbox
+            self.view == "island" and campaign.sandbox_return == self.return_to_sandbox
         )
         saves = []
         if in_sandbox and self.design() != self.clean_design:
             saves.append(("battery board", self.save))
         if self.watch and self.watch.save_error:
             saves.append(("Battery Watch plans", self.watch.save))
-        if self.campaign:
-            logic = self.campaign.sandbox
+        if campaign:
+            logic = campaign.sandbox
             if logic and logic.unsaved_edits:
                 saves.append(("Logic board", partial(logic.autosave, force=True)))
-            saves.extend(self.campaign.pending_progress_saves())
+            saves.extend(campaign.pending_progress_saves())
+        if self.ferry_activity:
+            saves.extend(self.ferry_activity.pending_progress_saves())
         return saves
 
     @property
@@ -1219,6 +1257,7 @@ class Workbench:
         if self.view == "island":
             self.board_reference_drawn = None
             self.campaign.draw(self.workspace.under_panel if self.workspace else None)
+            self.ferry_return_pending = False
             if not self.campaign.travel:
                 # Meter Bay can start a visit while drawing the new reading.
                 self.drawn_hint = self.campaign.hint_visit
@@ -1422,6 +1461,8 @@ class Workbench:
             return "selector", game.ready
         if game.mode == "dock_inspection":
             return "dock inspection", game.inspection.stage
+        if game.mode == "ferry_goal":
+            return "ferry goal"
         if game.mode == "fpga":
             # A station sign may cover the next screen's Tick button.
             page = game.deck.workshop_page
@@ -1429,6 +1470,8 @@ class Workbench:
                 # Changing stops gives Visit a new destination in the same place.
                 return "FPGA practice", page, game.deck.workshop.focus
             return "FPGA practice", page
+        if game is self.ferry_activity and game.mode == "win":
+            return "ferry victory"
         if game.mode == "win" or (game.mode == "bay" and game.bay.screen == "win"):
             return "victory"
         if game.mode == "confirm" and game.drawbridge_checked:
@@ -1684,6 +1727,8 @@ class Workbench:
                 self.request_quit()
             else:
                 self.dialogs.event(event)
+            return
+        if self.ferry_return_pending and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL):
             return
         if (event.type == pg.KEYDOWN and event.key == pg.K_F10
                 and not getattr(event, "mod", 0) & preferences.MODIFIERS

@@ -197,9 +197,9 @@ def upgrade_nano(level, data):
         return data
 
 
-def valid(i, data):
+def valid(i, data, *, base_level=None):
     """Reject malformed drafts before rebuilding a playable circuit from them."""
-    level = ALL_LEVELS[i]
+    level = ALL_LEVELS[i] if base_level is None else base_level
     try:
         gates = data.get("gates", [])
         if not isinstance(gates, list):
@@ -507,7 +507,7 @@ class Drafts:
         if not data:
             return False
         g.extra_gates = tuple(data.get("gates", ()))
-        g.level = with_gates(ALL_LEVELS[g.number], g.extra_gates)
+        g.level = with_gates(g.base_level, g.extra_gates)
         page = data.get("inventory_page", 0)
         # Older saves kept twelve cards per page. Keep the first card from that page in view.
         count = len(board.inventory_groups(g))

@@ -351,7 +351,7 @@ def celebration(c, t, count, guide):
         pg.draw.line(c.screen, (MINT, SUN, "#ff7966", FOAM)[i % 4], (x, y), (x + w, y + 7), 4)
 
 
-def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
+def plaque(c, title, rating, count, hints, note, count_label="WIRES", *, headline="Level 1 unlocked!"):
     """Frame the completed level's results and explain the player's score."""
     for rect, color in [
         ((327, 409, 626, 163), INK),
@@ -368,7 +368,7 @@ def plaque(c, title, rating, count, hints, note, count_label="WIRES"):
         size -= 1
     center(c, title, (640, 434), size, WHITE, True)
     if rating is None:
-        center(c, "Level 1 unlocked!", (640, 491), 24, MINT, True)
+        center(c, headline, (640, 491), 24, MINT, True)
     else:
         for x in (545, 735):
             c.box((x, 468, 2, 48), "#315775")
@@ -387,16 +387,16 @@ def score_visible(g):
     return g.c.reduced_motion or g.time - g.win_started >= SCORE_TIME
 
 
-def draw_victory(g, name, note, *, readings=None, guide=GUIDE):
+def draw_victory(g, name, note, *, readings=None, guide=GUIDE, passed_tests=None):
     """Stage the results reveal or show the final frame immediately in reduced motion."""
     c = g.c
     t = REVEAL if c.reduced_motion else g.time - g.win_started
     backdrop(c, t, guide)
-    count = ceil(g.rating) if g.number else 1
+    count = ceil(g.rating) if g.number and passed_tests is None else 1
     celebration(c, t, count, guide)
-    if g.number:
+    if passed_tests is None and g.number:
         awards(c, g.rating, t)
-    else:
+    elif passed_tests is None:
         # The tutorial unlocks the pier without adding any stars to the map.
         y = 152 - round(300 * (1 - clamp(t / FIRST_IMPACT)) ** 2)
         for radius, color in ((106, INK), (99, GOLD), (89, "#ac521c"), (83, "#0e5863")):
@@ -412,15 +412,16 @@ def draw_victory(g, name, note, *, readings=None, guide=GUIDE):
         p = clamp(t / 0.43)
         banner = pg.transform.scale_by(banner, 1 - 0.68 * (1 - p) ** 3 + 0.1 * sin(pi * p))
     c.screen.blit(banner, banner.get_rect(center=(640, 317)))
-    count = len(g.wires) if readings is None else readings
+    count = passed_tests if passed_tests is not None else len(g.wires) if readings is None else readings
     plaque(
         c,
         name,
-        g.rating if g.number else None,
+        g.rating if g.number and passed_tests is None else None,
         count,
         g.hints,
         note,
-        "WIRES" if readings is None else "READINGS",
+        "TESTS PASSED" if passed_tests is not None else "WIRES" if readings is None else "READINGS",
+        headline=f"{passed_tests} of {len(g.level.table)} tests passed" if passed_tests is not None else "Level 1 unlocked!",
     )
     if g.save_error:
         c.box((327, 691, 626, 52), INK)
@@ -428,6 +429,8 @@ def draw_victory(g, name, note, *, readings=None, guide=GUIDE):
     else:
         if not score_visible(g):
             caption = "Click outside the buttons or press Space to skip"
+        elif passed_tests is not None:
+            caption = "Challenge complete"
         elif g.number:
             best = g.best.get(g.number)
             if best is None:
