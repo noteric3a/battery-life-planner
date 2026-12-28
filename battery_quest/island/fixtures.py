@@ -906,9 +906,9 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
         line(INK, (18, 7), (23, 1), width=3)
         line(ICE, (18, 7), (23, 1))
         panel(2, 6, 23, 11, NAVY)
-        r(5, 9, 12, 4, INK)
+        r(5, 9, 12, 4, light if lit else INK)
         for x in (8, 12, 16):
-            r(x, 10, 1, 2, GREY)
+            r(x, 10, 1, 2, NAVY if lit else GREY)
         if lit:
             r(12 + (0, 1, 3, 2, 1, 1, 0)[frame], 9, 2, 4, glow)
         dot(21, 12, 2, WHITE)

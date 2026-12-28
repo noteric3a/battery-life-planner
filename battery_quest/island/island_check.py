@@ -73,8 +73,6 @@ def trial_label(g, pattern):
         return "A + B · Muted" if pattern == "110" else "All on · Rescue"
     if g.number == 44:
         return {"10": "A only · Step", "11": "Both on · Echo", "00": "Both off · Clear"}[pattern[:2]]
-    if g.number == 42:
-        return "Listen · Hold channel" if pattern[:2] == "11" else "Scan · Change channel"
     if g.number == 49:
         return f"Target pair {pattern[-2:]}"
     parts = [
@@ -105,6 +103,8 @@ def task_list(g):
         checks = (checks[0], "Restore L0", checks[2])
     if g.number == 44 and g.stage == 2 and g.bits["Q0"]:
         checks = (*checks[:2], "Both off · Tick twice")
+    if g.number == 42:
+        checks = ("Scan · First change", "Scan · Next change", "Listen · Hold", "Scan · Resume")
     if g.number == 45:
         checks = ("A on · Count", "A on · Count again", "A off · Hold", "A on · Resume")
     if "Q0" in g.bits and len(set(checks)) < len(checks):
