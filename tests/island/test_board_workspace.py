@@ -18,6 +18,7 @@ from battery_quest.island.island_meter import readout
 from battery_quest.island.island_monitor import FLIGHT
 from battery_quest.island.island_parts import icon_state
 from battery_quest.island.island_table import table_layout
+from battery_quest.sandbox import sandbox
 from battery_quest.sandbox.sandbox import EXAMPLES
 from battery_quest.sandbox.sandbox_library import button_rect, card
 from battery_quest.workbench import board_workspace as ui
@@ -1451,6 +1452,42 @@ class BoardWindowChecks(BoardWindowFixture):
                 self.assertEqual(g.c.screen.get_at((box.left + 10, box.centery)), pg.Color(palette[0]))
         self.key(pg.K_RETURN, .02)
         self.assertEqual(g.keys, EXAMPLES[selected][0])
+
+    def test_sandbox_experiment_prompts_stay_in_the_example_picker(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_e)
+
+        def row(name):
+            return next(rect for rect, action in g.c.targets if getattr(action, "args", ()) == (name,))
+
+        def experiment(name):
+            with patch.object(sandbox, "wrap", wraps=sandbox.wrap) as draw:
+                self.frame()
+            self.assertIn(EXAMPLES[name][-1], [call.args[1] for call in draw.call_args_list])
+
+        divider = row("Voltage divider")
+        self.move(divider.center)
+        experiment("Voltage divider")
+        self.key(pg.K_UP)
+        experiment("Two-button AND")
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.keys, EXAMPLES["Two-button AND"][0])
+        self.assertEqual(g.message, "")
+        self.key(pg.K_1)
+        self.assertFalse(g.is_lit("A1"))
+        self.key(pg.K_2)
+        self.assertTrue(g.is_lit("A1"))
+
+        self.key(pg.K_F2)
+        self.key(pg.K_e)
+        self.click(row("Lamp and switch").center)
+        self.assertEqual(g.keys, EXAMPLES["Lamp and switch"][0])
+        self.assertEqual(g.message, "")
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.keys, EXAMPLES["Two-button AND"][0])
+        self.assertTrue(g.is_lit("A1"))
 
     def test_campaign_keeps_its_keycaps_during_truth_table_and_score_review(self):
         self.begin(7, True)
