@@ -14,7 +14,7 @@ from battery_quest.island.fixture_names import NAMES as NAMES, fixture_name as f
 
 HOUSINGS = {
     0: "lantern", 1: "pier", 2: "sail", 3: "bridge", 4: "port starboard",
-    6: "coral", 7: "moon", 8: "padlock", 9: "lifeboat", 10: "pennant",
+    6: "coral", 7: "moon", 8: "padlock", 9: "extractor_driver", 10: "pennant",
     11: "fog", 12: "storm", 13: "crate stack", 14: "signpost", 15: "beacon",
     16: "pump_driver", 17: "antenna", 18: "heart", 19: "buoy", 20: "west east",
     21: "reef", 26: "berry", 27: "bell", 28: "ticket", 29: "mooring dock",
@@ -48,10 +48,10 @@ FLASH_ART = {
     "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post",
     "comet", "sunrise", "boat", "repeater", "lifeboat", "pennant", "fog", "berth", "lock", "flags", "storm",
     "red_tower", "green_tower", "crate", "stack", "uplink", "downlink", "vote", "signpost",
-    "beacon", "sign", "pump_driver", "curtain", "antenna",
+    "beacon", "sign", "pump_driver", "extractor_driver", "curtain", "antenna",
 }
 FIXTURE_SPRITE = (14, 0, 27, 18)
-SIGNAL_ART = {"pump_driver", "curtain", "camera", "speaker", "echo"}
+SIGNAL_ART = {"pump_driver", "extractor_driver", "curtain", "camera", "speaker", "echo"}
 
 
 @cache
@@ -1002,8 +1002,13 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
             r(12 if j == 0 else 6, y + 2, 9, 3, glow if active else INK)
             if active:
                 r(12 + d * frame, y + 2, 3, 3, light)
-    elif name == "pump_driver":
-        panel(3, 2, 21, 14, "#396b59")
+    elif name in ("pump_driver", "extractor_driver"):
+        if name == "pump_driver":
+            panel(3, 2, 21, 14, "#396b59")
+        else:
+            panel(14, 0, 9, 7, "#426782")
+            panel(2, 4, 22, 12, "#426782")
+            r(16, 2, 5, 1, GREY)
         r(6, 15, 15, 2, GOLD)
         lamp(10, 8, 4)
         line(glow if lit else GREY, (14, 8), (19, 8), width=2)

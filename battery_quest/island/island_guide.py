@@ -109,8 +109,7 @@ TOPICS = (
     ),
     (
         "Chaining OR gates",
-        "One caller? I hear it. Two? Still hear it. That’s OR. I can send that answer into a second OR and check "
-        "for a third caller too.",
+        "One bench needs air? Start the fan. Two? Keep it running. That’s OR. A second OR makes room for the third bench.",
         "Try one call, then all three. When does the beacon go dark?",
     ),
     (
@@ -295,9 +294,9 @@ GATE_STEPS = {
         ("01", "That did it. Leave B on and switch A off. I want to test the other key alone."),
     ),
     9: (
-        ("100", "Turn A on. One caller. I think that’s enough."),
-        ("110", "Now B. Two calls. Do I still get a 1 from OR?"),
-        ("111", "Add C. I want to catch that call at the second OR."),
+        ("100", "Try bench A. Can one bench start the fan?"),
+        ("110", "Add bench B. See what happens when two benches ask for air."),
+        ("111", "Add bench C. Follow its request into the second OR."),
     ),
     10: (
         ("100", "Raise A. One flag. I get a 1."),
@@ -686,9 +685,9 @@ class Example:
             if self.index == 8:
                 return "I’ll hold A and B with Shift-click. Do I see the same result in Truth table / live test?"
             if self.index == 9:
-                return "Try any two callers. OR keeps the rescue light on. Now try C on its own."
+                return "Try C alone. Now release the last request. When does the fan stop?"
             if self.index == 10:
-                return "Try any two flags. Compare this light with the lifeboat. What if you raise the third flag?"
+                return "Try any two flags. Would the extractor’s OR give a different result?"
             return "Try any combination, or take it to the board."
         if self.step_matched:
             return self.tick_result()

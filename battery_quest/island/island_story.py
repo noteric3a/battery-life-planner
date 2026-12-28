@@ -53,7 +53,7 @@ SCENES = (
         "I want to know before I wire it. I’ll put all four guesses in a truth table. See which one gets a 1.",
     ),
     (
-        "Three picking teams. One lamp. My test is easy. One caller should light it. Two callers? I still want it lit.",
+        "The workshop has one fan for three benches. Any bench can start it. If two benches ask, the fan should keep running when one stops.",
     ),
     (
         "One up. Yes. Two up? No. Three? Yes again. I think I can spot that pattern with two gates.",
