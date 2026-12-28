@@ -82,6 +82,12 @@ The player chooses whether to reuse a working Ferry bell circuit for a second la
 
 Independent native runs used Undo after the shared feed passed only five of eight cases. One repair tapped the call signal through a spare contact. A different working Ferry bell layout had no existing combined call signal, so the reviewer fitted a separate OR gate and ran it across boards. Both passed all eight cases. Returning and reopening preserved the original campaign save byte for byte. Accepting a shared feed, overwriting the original, or requiring every layout to have a spare call contact would disprove the approach. These were agent playthroughs and model checks. [Activity and proof](https://github.com/noteric3a/battery-life-planner/pull/467) · [Recorded walkthrough](https://github.com/noteric3a/battery-life-planner/pull/470)
 
+## Parcel sorter
+
+Split channel’s existing lesson shows B choosing a path while A decides whether either lamp receives a call. The optional sorter carries those same signals into a two-parcel job on the finished circuit. The player can pick a route with no parcel loaded, see both receiving lines stay low and then decide when to send. A wrong delivery names the bay that received the signal and puts the parcel back at the feed for a quick retry. The second parcel is destined for the other bay. The board’s measured outputs determine every delivery.
+
+The baseline and two playable layouts were compared at 640 pixels. A screen-only reviewer could predict loading, changing direction and sending from the labeled controls and diagram. The longer introductory sentence helped explain Send, while the shorter layout left room for a message from the actual attempt. We used the shorter layout with the selected bay named on B, a separate W or E stamp on each parcel, and feedback after an empty send or a changed route. A proxy walkthrough sent with no load, sent to the wrong bay, recovered, delivered both parcels and returned to the original campaign victory. Student understanding has yet to be tested.
+
 ## Separate wire paths on a crowded board
 
 On a working 24-wire Aurora Launch board, a second custom bend put a red power wire over 332 pixels of a green signal wire. Clicking the hidden stretch picked the power wire. The player should be able to choose each bend and find either wire again, including after zooming in or reopening a save.

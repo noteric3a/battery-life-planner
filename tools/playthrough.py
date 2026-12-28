@@ -72,7 +72,7 @@ from battery_quest.island.packing_counter import packing_state
 from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
 from battery_quest.island import extractor_station, ferry_lantern_goal, part_picker, radio_scanner, replay_gates
-from battery_quest.island import selector_xray, switch_control
+from battery_quest.island import parcel_sorter, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -3740,6 +3740,8 @@ class Run:
         self.wait(2.35)
         if i == 27:
             self.play_ferry_lanterns()
+        if i == parcel_sorter.SPLIT_CHANNEL:
+            self.play_parcel_sorter()
         if i == 6:
             # Take the optional route using the same highlighted key a player sees.
             self.click(RESULT_KEYS[pg.K_DOWN].center, 1.25)
@@ -3753,6 +3755,44 @@ class Run:
             assert g.entry and g.entry.label == "Level 7"
         else:
             self.click((751, 619))
+
+    def play_parcel_sorter(self):
+        """Retry a real wrong arrival, then send a parcel to each bay."""
+        g = self.g
+        before = g.snapshot(), g.bits.copy(), g.path.read_bytes()
+        bonus = next(button for button in g.victory_buttons() if button.label == "Sort parcels")
+        self.video.mark("Parcel sorter • Load and send to two bays")
+        self.window_click(bonus.rect.center, 2.3, .65)
+        view = g.parcel_sorter
+        assert view.signals == ("0", "0")
+        self.key(pg.K_2)
+        self.wait(1.0)
+        assert view.signals == ("0", "0")
+        self.key(pg.K_RETURN)
+        self.wait(1.7)
+        assert not view.sorted and not view.loaded
+        self.key(pg.K_2)
+        self.wait(.65)
+        self.key(pg.K_1)
+        self.wait(1.0)
+        self.key(pg.K_RETURN)
+        self.wait(2.1)
+        assert not view.sorted and view.receipt[0] != view.receipt[1]
+        self.key(pg.K_2)
+        self.wait(1.0)
+        self.key(pg.K_RETURN)
+        self.wait(2.15)
+        assert view.sorted == 1 and not view.loaded
+        self.key(pg.K_2)
+        self.wait(.75)
+        self.key(pg.K_1)
+        self.wait(.75)
+        self.key(pg.K_RETURN)
+        self.wait(2.3)
+        assert view.complete
+        self.key(pg.K_ESCAPE)
+        self.wait(.95)
+        assert g.mode == "win" and before == (g.snapshot(), g.bits, g.path.read_bytes())
 
     def play_ferry_lanterns(self):
         """Use the optional copy to compare calls before and after permission."""
