@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE, font
 from battery_quest.common.wire_picker import WirePicker, swatches
-from battery_quest.common.wiring import WIRE_COLORS
+from battery_quest.common.wiring import WIRE_COLORS, normalized_wire
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
 from battery_quest.island import switch_control, task_meter, task_sheet, wire_controls
@@ -125,6 +125,7 @@ class BoardWorkspace:
         self.panels = False
         self.drawer = None
         self.cursor = (-1, -1)
+        self.wire_pointer = (-1, -1)
         self.regions = []
         self.controls = {}
         self.forecast_target = None
@@ -200,6 +201,8 @@ class BoardWorkspace:
                 visit.clean_board = None
         self.behind_tasks = None
         previous = self.active
+        if g is not previous or g is None:
+            self.wire_pointer = (-1, -1)
         if g is None and previous is not None and (self.contacts.target or self.landing_cursor):
             # Help and reference panels must not inherit the board's cursor.
             # Keep its address only for a return to this exact circuit.
@@ -239,9 +242,12 @@ class BoardWorkspace:
         c.pointer_override = self.locate(self.cursor) if g else None
         c.contact_buttons = {}
         c.contact_pointer = c.pointer_override or (-1, -1)
+        c.wire_drop = None
         if g is not None and g is not app.campaign.bay and (self.landing_cursor or self.card_keys or self.contacts.target):
             c.pointer_override = g.view.cursor
         target = int(not self.panels)
+        if g is not None and g is previous and self.contacts.target and self.extent == target:
+            c.wire_drop = self.pointer_wire_drop(g)
         if g is not None and g is app.campaign and g.mode == "flow":
             # Keep the side panel on the sliding edge until the board fills the screen.
             if g.flow_paused:
@@ -276,6 +282,27 @@ class BoardWorkspace:
         else:
             g.view.cursor = native
             g.pointer = g.view.pointer()
+
+    def pointer_wire_drop(self, g):
+        """Show a separate click target while the keyboard still owns Enter."""
+        cursor = self.wire_pointer
+        if (not g.moving_wire or g.alert or g.view.space or self.drawer or self.over_drawer(cursor)
+                or (self.diagram and self.diagram.collidepoint(cursor))
+                or any(rect.collidepoint(cursor) for rect in self.controls.values())
+                or not self.board_frame().collidepoint(cursor)):
+            return
+        pos = g.view.pointer(self.locate(cursor))
+        h, _ = board.target_at(g, pos)
+        if h is None or h == self.contacts.target or h in g.moving_wire:
+            return
+        if normalized_wire(g.start, h) in g.wires:
+            return
+        pad = board.RAIL_PADS.get(h[3])
+        if pad and pad.collidepoint(pos):
+            return h, pad
+        rect = pg.Rect(0, 0, 18, 18)
+        rect.center = board.point(h)
+        return h, rect
 
     def focus_visit(self, g, visit, dest):
         """Leave a single guide and ring at the socket from the last shown board frame."""
@@ -547,7 +574,11 @@ class BoardWorkspace:
         c = app.canvas
         if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
             self.parked = None
+            self.wire_pointer = (-1, -1)
             self.part_lens.suspend()
+        elif event.type in MOUSE:
+            # Aim hides ordinary pointer hover. Keep the physical click location.
+            self.wire_pointer = event.pos
         if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.KEYDOWN):
             self.part_lens.target = None
         if event.type == pg.MOUSEBUTTONUP and self.swallow_up and event.button == self.swallow_up:
