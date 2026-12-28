@@ -263,6 +263,8 @@ def mounted_tip(g, m):
             return f"{positions}   •   Check the wiring conflict first."
         if m in g.circuit.unpowered_buttons:
             return f"{positions}   •   No signal. {g.power_note(m.power, '+')}"
+        if g.c.board_drawer_open:
+            return positions
         return f"{positions}   •   Shift-click a button on the board to hold or release it."
     if not (m.enable or m.op in SWITCHES):
         return part_tip(m, g.circuit)
@@ -332,6 +334,7 @@ class InputNotice:
     wire_start: tuple | None = None
     feedback: str | None = None
     moved_plugs: tuple = ()
+    hide_with_drawer: bool = False
 
     def fresh(self, now):
         return 0 <= now - self.since < 2.6
@@ -1806,7 +1809,8 @@ class BoardEditor:
     def input_message(self):
         """Keep a decision visible while the player is choosing their next action."""
         note = self.input_notice
-        if note and self.mode == "play" and (note.wire_start is None or note.wire_start == self.start):
+        if (note and self.mode == "play" and (note.wire_start is None or note.wire_start == self.start)
+                and not (note.hide_with_drawer and self.c.board_drawer_open)):
             if note.fresh(self.time):
                 if note.tidy_page not in (None, self.page):
                     return f"Tidied Board {note.tidy_page + 1}. Ctrl+Z to undo."
@@ -1837,8 +1841,10 @@ class BoardEditor:
             page = f" {power} is on B{h[1] + 1}." if h[1] != self.page else ""
             self.input_notice = InputNotice(self.time, f"{state}{page} {self.power_note(power, '+')}", h, target)
         elif unavailable:
-            action = "release" if self.bits[pin] else "hold"
-            self.input_notice = InputNotice(self.time, f"Key paused. Click {pin} to {action} it while wiring.")
+            self.input_notice = InputNotice(
+                self.time, f"Key paused. Click {pin} in the controls, or Shift-click its board button.",
+                hide_with_drawer=True,
+            )
 
     @property
     def switch_pause(self):

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from battery_quest.common import board_buttons
 from battery_quest.island import contact_bar
-from battery_quest.island.island_editor import MOVE_TIP
+from battery_quest.island.island_editor import MOVE_TIP, mounted_tip
 from battery_quest.island.island_gauges import measurement
 from tests.island.test_board_workspace import BoardWindowFixture, board, normalized_wire, pg, ui
 
@@ -105,6 +105,39 @@ class ContactBarChecks(BoardWindowFixture):
         self.assertTrue(self.shows_check_shortcut())
         self.key(pg.K_RETURN)
         self.assertEqual(g.mode, "flow")
+
+    def test_paused_input_names_the_control_and_keeps_the_held_wire_in_charge(self):
+        self.begin(43, True)
+        g = self.g
+        d1 = g.pins["D1"]
+        g.remove(next(wire for wire in g.wires if d1 in wire))
+        self.frame()
+        instruction = "Key paused. Click A in the controls, or Shift-click its board button."
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.assertEqual(self.ui.panels, guide)
+                self.key(pg.K_1)
+                self.assertEqual(g.bits["A"], 0)
+                self.assertEqual(g.input_message, instruction)
+                if not guide:
+                    self.key(pg.K_F3)
+                    self.assertIsNone(g.input_message)
+                    button = next(part for part in g.level.modules if "A" in part.pins)
+                    self.assertEqual(mounted_tip(g, button), "A up   B up")
+                    self.key(pg.K_ESCAPE)
+                    self.key(pg.K_1)
+                    self.assertEqual(g.input_message, instruction)
+                self.use(g.input_rect(0).center)
+                self.assertEqual(g.bits["A"], 1)
+                self.use(g.input_rect(0).center)
+                self.assertEqual(g.bits["A"], 0)
+
+                self.use(board.point(d1))
+                self.key(pg.K_1)
+                self.assertEqual((g.start, g.bits["A"]), (d1, 0))
+                self.assertIn("Finish the wire or press Esc.", g.input_message)
+                self.key(pg.K_ESCAPE)
+                self.key(pg.K_F2)
 
     def test_keyboard_motion_between_rapid_taps_connects_the_new_target(self):
         self.begin(7)
