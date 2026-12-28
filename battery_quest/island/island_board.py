@@ -2,7 +2,7 @@
 
 from functools import cache, lru_cache, partial
 from itertools import pairwise
-from math import dist
+from math import atan2, dist
 from typing import NamedTuple
 
 import pygame as pg
@@ -60,7 +60,7 @@ from battery_quest.island.island_pulse import (
     pulse,
     resistor_body,
 )
-from battery_quest.island.island_wire_layout import BADGE_RADIUS, WireLayout, WireTraffic, corners, segment
+from battery_quest.island.island_wire_layout import BADGE_RADIUS, WireLayout, WireTraffic, corners
 from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, xy
 
 BOARD = pg.Rect(18, 162, 905, 446)
@@ -677,7 +677,7 @@ def _wire_path(wire, page, layout, traffic):
         return (here, *stub) if exposed != here else stub
     start, end = point(a), point(b)
     exposed_start, exposed_end = exits.get(start, start), exits.get(end, end)
-    path = layout.route(exposed_start, exposed_end, traffic)
+    path = layout.bevel(layout.route(exposed_start, exposed_end, traffic), traffic)
     before = (start,) if start != exposed_start else ()
     after = (end,) if end != exposed_end else ()
     return before + path + after
@@ -1731,7 +1731,7 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
             faded.add(w)
         else:
             for axis, x, y in bridges:
-                dx, dy = (0, 8) if axis else (8, 0)
+                dx, dy = BRIDGES[axis]
                 pg.draw.line(screen, "#e9e6dc", (x - dx, y - dy), (x + dx, y + dy), 9 if muted else 15)
         if muted:
             col = pg.Color(col).lerp("#e9e6dc", .57)
@@ -1825,20 +1825,52 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
             screen.blit(face, face.get_rect(center=path[-1]))
 
 
+BRIDGES = ((8, 0), (0, 8), (6, 6), (6, -6))
+
+
+def _crosses_segment(t, det, px, py, dx, dy):
+    # Use the entering direction at an internal bend. Count a through-crossing
+    # once, but leave a shared tip or a wire merely touching the bend alone.
+    if t == 0:
+        return (px * dy - py * dx) * det > 0
+    return 0 < t < det or det < t < 0
+
+
 @lru_cache(maxsize=128)
 def wire_crossings(routes):
     """Find where a later stroke crosses a lower one away from shared tips."""
-    spans = ([], [])
+    spans = []
     crossings = []
     for route in routes:
         bridges = set()
-        edges = [segment(a, b) for a, b in pairwise(route)]
-        for axis, track, low, high in edges:
-            for across, start, end in spans[1 - axis]:
-                if low < across < high and start < track < end:
-                    bridges.add((axis, track, across) if axis else (axis, across, track))
-        for axis, track, low, high in edges:
-            spans[axis].append((track, low, high))
+        edges = []
+        px = py = 0
+        for (x, y), (end_x, end_y) in pairwise(route):
+            dx, dy = end_x - x, end_y - y
+            edges.append((x, y, dx, dy, px, py))
+            axis = 0 if not dy else 1 if not dx else 2 if dx * dy > 0 else 3
+            for u, v, ex, ey, qx, qy in spans:
+                if x == u and y == v:
+                    # Two turns can cross at their shared vertex even when a pair
+                    # of their arms points in opposite directions on one line.
+                    # The four rays must alternate around the point.
+                    if (px or py) and (qx or qy):
+                        a, b = sorted((atan2(-py, -px), atan2(dy, dx)))
+                        c, d = sorted((atan2(-qy, -qx), atan2(ey, ex)))
+                        if a < c < b < d or c < a < d < b:
+                            bridges.add((axis, x, y))
+                    continue
+                det = dx * ey - dy * ex
+                if not det:
+                    continue
+                # a/det and b/det locate the intersection along each stroke.
+                a = (u - x) * ey - (v - y) * ex
+                b = (u - x) * dy - (v - y) * dx
+                if (_crosses_segment(a, det, px, py, ex, ey)
+                        and _crosses_segment(b, det, -qx, -qy, dx, dy)):
+                    bridges.add((axis, round(x + a * dx / det), round(y + a * dy / det)))
+            px, py = dx, dy
+        spans.extend(edges)
         crossings.append(tuple(sorted(bridges)))
     return tuple(crossings)
 

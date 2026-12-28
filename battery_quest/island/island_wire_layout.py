@@ -13,12 +13,14 @@ WIRE_CLEARANCE = 6
 BADGE_RADIUS = 12
 BADGE_CLEARANCE = 15
 TRACK_SPACING = 10
+WIRE_PITCH = 7  # Full width of a resting jumper, including its dark edge.
+BEVEL = 12
 TURN_COST = 38
 ROUTE_CROSSING_COST = 94
 # A false junction is more confusing than an extra trip around the board.
 # Keep this finite so a crowded or older layout can always be drawn.
 TIP_PASS_COST = 5000
-INLINE_HOLE_COST = 13
+INLINE_HOLE_COST = 18
 
 
 def corners(points):
@@ -41,11 +43,32 @@ def segment(a, b):
     return axis, a[1 - axis], low, high
 
 
+@lru_cache(maxsize=1024)
+def lane_path(path):
+    """Reserve the full orthogonal turn for the router, even after trimming its tip."""
+    points = []
+    for i, (a, b) in enumerate(pairwise(path)):
+        points.append(a)
+        if a[0] != b[0] and a[1] != b[1]:
+            vertical = i and path[i - 1][0] == a[0]
+            points.append((a[0], b[1]) if vertical else (b[0], a[1]))
+    points.append(path[-1])
+    return corners(points) if len(points) > len(path) else path
+
+
+def diagonal(a, b):
+    """Rotate a 45° segment into a track and interval (units of 1/√2 px)."""
+    slope = 1 if (b[0] - a[0]) * (b[1] - a[1]) > 0 else -1
+    low, high = sorted((a[0] + slope * a[1], b[0] + slope * b[1]))
+    return slope, a[0] - slope * a[1], low, high
+
+
 class WireTraffic:
     """Reserve the routes of previously placed jumpers, within this board only."""
 
     def __init__(self):
         self.tracks = (defaultdict(list), defaultdict(list))
+        self.diagonals = []
         self.tips = (defaultdict(set), defaultdict(set))
         self.badges = []
         self.track_positions = None
@@ -53,9 +76,12 @@ class WireTraffic:
     def add(self, path, *, badge=False):
         """Make the next jumper prefer its own lane and badge position."""
         self.track_positions = None
-        for a, b in pairwise(path):
+        for a, b in pairwise(lane_path(tuple(path))):
             axis, track, low, high = segment(a, b)
             self.tracks[axis][track].append((low, high))
+        for a, b in pairwise(path):
+            if a[0] != b[0] and a[1] != b[1]:
+                self.diagonals.append(diagonal(a, b))
         for tip in (path[:1] if badge else (path[0], path[-1])):
             # A stroke beside the socket center can still cover the round plug.
             for offset in range(-WIRE_CLEARANCE, WIRE_CLEARANCE + 1):
@@ -67,6 +93,14 @@ class WireTraffic:
             box.center = path[-1]
             self.badges.append(box)
 
+    def cut_fits(self, a, b):
+        """Leave an elbow square if trimming would hide another wire or badge."""
+        slope, track, low, high = diagonal(a, b)
+        return not any(box.clipline(a, b) for box in self.badges) and not any(
+            s == slope and (track - t)**2 < 2 * WIRE_PITCH**2 and low < end and start < high
+            for s, t, start, end in self.diagonals
+        )
+
     def cost(self, a, b, terminals=()):
         """Penalize sharing a lane more than crossing it at a right angle."""
         axis, track, low, high = segment(a, b)
@@ -77,10 +111,13 @@ class WireTraffic:
         penalty = 0
         for nearby in parallel[bisect_right(parallel, track - TRACK_SPACING):
                                bisect_left(parallel, track + TRACK_SPACING)]:
+            # Prefer a gap, but a flush pair is much easier to trace than a shared lane.
+            distance = abs(track - nearby)
+            rate = 18 if not distance else 8 if distance < WIRE_PITCH else .5
             for start, end in self.tracks[axis][nearby]:
                 overlap = min(high, end) - max(low, start)
                 if overlap > 0:
-                    penalty += overlap * (18 if track == nearby else 8)
+                    penalty += overlap * rate
         crossing = ROUTE_CROSSING_COST if terminals else 68
         for across in perpendicular[bisect_right(perpendicular, low):bisect_right(perpendicular, high)]:
             for start, end in self.tracks[1 - axis][across]:
@@ -108,6 +145,7 @@ class WireLayout:
         self.badge_blocks = tuple(rect.inflate(2 * BADGE_CLEARANCE, 2 * BADGE_CLEARANCE)
                                   for rect in (*footprints, *badge_art))
         self.contacts = contacts
+        self.plugs = tuple(pg.Rect(p, (1, 1)).inflate(2 * WIRE_CLEARANCE, 2 * WIRE_CLEARANCE) for p in contacts)
         rows = (defaultdict(set), defaultdict(set))
         for x, y in contacts:
             rows[0][y].add(x)
@@ -171,7 +209,15 @@ class WireLayout:
             (1, self.bounds.top, self.bounds.bottom - 1),
         ):
             holes = sorted({left, *self.hole_axes[axis], right})
-            gaps = {(a + b) // 2 for a, b in pairwise(holes)}
+            gaps = set()
+            for a, b in pairwise(holes):
+                # A normal 25 px socket pitch fits two leads with 9 px to either
+                # center. Keep the full aisle around controller header exits.
+                if b - a == 25 and not self.header_pins:
+                    first = (a + b - WIRE_PITCH) // 2
+                    gaps.update((first, first + WIRE_PITCH))
+                else:
+                    gaps.add((a + b) // 2)
             edges = {
                 coordinate
                 for rect in self.blocks
@@ -182,13 +228,37 @@ class WireLayout:
             }
             lanes = gaps | edges | {left, right}
             # Let jumpers run side by side in wide margins around large chips.
-            # Only add lanes with a full gap to the next lane and any socket.
+            # Add closer, edge-to-edge tracks where a full gap won't fit.
             for a, b in pairwise(sorted(lanes)):
-                for lane in range(a + TRACK_SPACING, b - TRACK_SPACING + 1, TRACK_SPACING):
-                    if all(abs(lane - h) >= TRACK_SPACING for h in self.hole_axes[axis]):
+                step = TRACK_SPACING if b - a >= 2 * TRACK_SPACING else WIRE_PITCH
+                for lane in range(a + step, b - step + 1, step):
+                    if all(abs(lane - h) >= step for h in self.hole_axes[axis]):
                         lanes.add(lane)
             tracks.append(lanes)
         return tracks
+
+    @lru_cache(maxsize=8192)
+    def clear_cut(self, start, end):
+        """Keep the diagonal clear of parts and even currently unused sockets."""
+        return not any(r.clipline(start, end) for r in self.blocks) and not any(
+            r.clipline(start, end) for r in self.plugs)
+
+    def bevel(self, path, traffic):
+        """Trim a clear 90° turn into two 45° bends, keeping straight ends."""
+        result = [path[0]]
+        for (x, y), (u, v), (p, q) in zip(path, path[1:], path[2:]):
+            dx, dy, ex, ey = x - u, y - v, p - u, q - v
+            m, n = abs(dx or dy), abs(ex or ey)
+            depth = min(BEVEL, (m - 2) // 2, (n - 2) // 2)
+            if depth >= WIRE_PITCH:
+                a = u + dx * depth // m, v + dy * depth // m
+                b = u + ex * depth // n, v + ey * depth // n
+                if self.clear_cut(a, b) and traffic.cut_fits(a, b):
+                    result.extend((a, b))
+                    continue
+            result.append((u, v))
+        result.append(path[-1])
+        return tuple(result)
 
     def route(self, start, end, traffic):
         """Find a short right-angled path, keeping clear lanes open for the next wire."""

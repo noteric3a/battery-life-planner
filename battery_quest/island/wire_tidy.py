@@ -2,12 +2,13 @@
 
 from collections import defaultdict
 from itertools import pairwise, product
+from math import dist
 
 import pygame as pg
 
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island.island_wire_layout import TRACK_SPACING, WireTraffic
+from battery_quest.island.island_wire_layout import TRACK_SPACING, WireTraffic, lane_path
 
 PITCH = 25  # One column on the game board.
 
@@ -32,9 +33,10 @@ def route_cost(routes):
     length = turns = penalty = 0
     traffic = WireTraffic()
     for wire, path in routes.items():
-        turns += len(path) - 2
-        for a, b in pairwise(path):
-            length += abs(a[0] - b[0]) + abs(a[1] - b[1])
+        length += sum(dist(a, b) for a, b in pairwise(path))
+        planned = lane_path(path)
+        turns += len(planned) - 2
+        for a, b in pairwise(planned):
             penalty += traffic.cost(a, b)
         traffic.add(path, badge=wire[0][1] != wire[1][1])
     crossings = sum(map(len, board.wire_crossings(tuple(routes.values()))))
