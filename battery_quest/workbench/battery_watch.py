@@ -124,7 +124,7 @@ class BatteryWatch:
         c.game_button(HOME, "Home", self.home, picture="back", shortcut="Esc" if escape_home else None)
         center(c, "BATTERY WATCH", (472, 43), 28, SUN, True)
         center(c, d.route.name, (154, 103), 21, MINT, True)
-        goal = f"Guide all {len(d.route.boats)} boats. Keep at least 1 charge for dawn."
+        goal = f"Guide all {len(d.route.boats)} boats. Run all planned flashes. Save at least {RESERVE} charge."
         board_text.show(c, (300, 84, 940, 38), goal, WHITE, 25)
         chart(c, d, self.inspect)
         age = 1 if c.reduced_motion or self.changed is None else c.animation_time - self.changed
@@ -263,7 +263,10 @@ def feedback(d):
         missed = len(d.route.boats) - len(current.guided)
         result = f"Missed {missed} {'boat' if missed == 1 else 'boats'}." if missed else "All boats safe."
         if cut := d.first_cut:
-            note = "No charge left for dawn." if current.remaining < RESERVE else "Try fewer flashes."
+            needed = d.plan[cut - 1].bit_count()
+            available = d.beats[cut - 1].remaining
+            note = ("No charge left for dawn." if current.remaining < RESERVE
+                    else f"Needed {needed} charge, had {available}.")
             return f"{result} Flash cut at time {cut}. {note}", RED
         if missed:
             return f"{result} Check the rows marked X and try another time.", RED
