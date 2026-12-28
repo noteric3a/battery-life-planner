@@ -1,7 +1,7 @@
 """Rendering and hit testing share one scaled copy of the planner breadboard."""
 
 from functools import cache, lru_cache, partial
-from itertools import pairwise
+from itertools import pairwise, takewhile
 from math import atan2, dist
 from typing import NamedTuple
 
@@ -714,13 +714,31 @@ def wire_paths(modules, placements, page, wires, shapes=None):
     layout = wire_layout(modules, placements, page)
     visible = tuple(wire for wire in wires if page in (wire[0][1], wire[1][1]))
     automatic = _wire_paths(layout, page, visible)
-    if not shapes:
-        return dict(automatic)
-    return {
-        wire: (_reshape_path(layout, original, points, automatic, wire) or original) if points else original
-        for wire, original in automatic
-        for points in (shapes.get((wire, page)),)
-    }
+    return _shaped_paths(layout, automatic, _page_shapes(shapes or {}, page))
+
+
+def _page_shapes(shapes, page):
+    """Keep the saved edit order on each board."""
+    return ((wire, points) for (wire, local), points in shapes.items() if local == page and points)
+
+
+def _shaped_paths(layout, automatic, shapes):
+    """Let each edited wire reserve its actual displayed lane for later edits."""
+    paths = dict(automatic)
+    for wire, points in shapes:
+        if wire in paths:
+            paths[wire] = _route_saved_shape(layout, automatic, paths, wire, points) or paths[wire]
+    return paths
+
+
+def _route_saved_shape(layout, automatic, paths, wire, points):
+    """Prefer earlier shaped lanes and keep bends the original routing still fits."""
+    original = paths[wire]
+    lanes = tuple(paths.items())
+    route = _reshape_path(layout, original, points, lanes, wire)
+    if route is None and lanes != automatic:
+        return _reshape_path(layout, original, points, automatic, wire)
+    return route
 
 
 class ShapeTraffic(WireTraffic):
@@ -738,7 +756,7 @@ class ShapeTraffic(WireTraffic):
 
 
 @lru_cache(maxsize=2048)
-def _reshape_path(layout, original, points, automatic, wire):
+def _reshape_path(layout, original, points, other_paths, wire):
     """Pass through the chosen bends with the original plugs and board link intact."""
     if not points:
         return original
@@ -752,21 +770,21 @@ def _reshape_path(layout, original, points, automatic, wire):
     start_exit = layout.header_exits.get(start, start)
     end_exit = layout.header_exits.get(end, end) if wire[0][1] == wire[1][1] else end
     bends = (start_exit, *points, end_exit)
-    forward = _route_bends(layout, bends, automatic, wire)
+    forward = _route_bends(layout, bends, other_paths, wire)
     if forward and not retraces_wire(forward, clearance=14):
         route = forward
     else:
-        backward = _route_bends(layout, bends[::-1], automatic, wire)
+        backward = _route_bends(layout, bends[::-1], other_paths, wire)
         if not backward or retraces_wire(backward, clearance=14):
             return None
         route = backward[::-1]
     return ((start,) if start != start_exit else ()) + route + ((end,) if end != end_exit else ())
 
 
-def _route_bends(layout, bends, automatic, wire):
+def _route_bends(layout, bends, other_paths, wire):
     """Give each leg of the jumper a separate lane as it passes the earlier bends."""
     traffic = ShapeTraffic()
-    for other, path in automatic:
+    for other, path in other_paths:
         if other != wire:
             traffic.add(path, badge=other[0][1] != other[1][1])
     route = []
@@ -807,7 +825,10 @@ def reshape_wire(game, wire, page, points):
     if wire not in visible:
         return None
     automatic = _wire_paths(layout, page, visible)
-    return _reshape_path(layout, dict(automatic)[wire], points, automatic, wire)
+    shapes = _page_shapes(getattr(game, "wire_shapes", {}), page)
+    earlier = takewhile(lambda shape: shape[0] != wire, shapes)
+    paths = _shaped_paths(layout, automatic, earlier)
+    return _route_saved_shape(layout, automatic, paths, wire, points)
 
 
 @lru_cache(maxsize=128)
