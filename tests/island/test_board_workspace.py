@@ -507,6 +507,60 @@ class BoardWindowChecks(BoardWindowFixture):
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
         self.assertTrue(g.dock.needs_first_wire)
 
+    def test_dock_check_marks_the_remaining_bypass_after_a_rail_short(self):
+        self.player.click_stop(0)
+        self.frame()
+        self.key(pg.K_ESCAPE, .8)
+        g = self.g
+        for pin in ("+", "A", "K", "-", "+", "-"):
+            self.use(board.point(g.pins[pin]))
+
+        self.click(ui.PRIMARY.center)
+        self.frame(10)
+        self.assertTrue(g.circuit.short)
+        self.key(pg.K_DELETE)
+        self.assertFalse(g.circuit.short)
+        self.assertEqual(g.circuit.bare_leds, {"A"})
+
+        self.click(ui.PRIMARY.center)
+        self.frame(10)
+        bypass = normalized_wire(g.pins["K"], g.pins["-"])
+        self.assertEqual(g.wire_marker, bypass)
+        self.assertIn("Remove", g.dock.next_step().action)
+        self.use(wire_controls.REMOVE_MARKED.center)
+        self.assertFalse(g.circuit.bare_leds)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertIn(bypass, g.wires)
+        self.assertEqual(g.circuit.bare_leds, {"A"})
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+
+        for pin in ("K", "R2", "R1", "-"):
+            self.use(board.point(g.pins[pin]))
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertEqual((g.mode, g.best), ("win", {0: 0}))
+
+    def test_dock_check_finds_a_shunt_at_spare_holes_across_the_resistor(self):
+        self.player.click_stop(0)
+        self.frame()
+        self.key(pg.K_ESCAPE, .8)
+        g = self.g
+        a, b = (hole(0, g.pins[pin][2], 1) for pin in ("R1", "R2"))
+        self.use(board.point(a))
+        self.use(board.point(b))
+        for pin in ("+", "R1", "R2", "A", "K", "-"):
+            self.use(board.point(g.pins[pin]))
+        original = tuple(g.wires)
+        self.assertEqual(g.circuit.bare_leds, {"A"})
+
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertEqual(g.wire_marker, normalized_wire(a, b))
+        self.assertIn("Remove", g.dock.next_step().action)
+        self.key(pg.K_DELETE)
+        self.assertTupleEqual(tuple(g.wires), original[1:])
+        self.assertTrue(g.ready and g.is_lit("A"))
+
     def test_dock_abort_keeps_the_confirmation_visible_over_a_part_or_contact(self):
         g = self.g
         self.begin(0)

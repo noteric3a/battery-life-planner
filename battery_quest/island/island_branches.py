@@ -253,8 +253,16 @@ def extra_pier_wire(circuit):
 
 def pier_repair(number, circuit):
     """Use the same proven cut and explanation on the board and its Resume card."""
-    if number == 1 and (repair := pier_gap(circuit)):
+    if number == 0 and len(circuit.parts) != len(circuit.lesson.modules):
+        return
+    if number == 0 and not circuit.short and circuit.bare_leds and (repair := extra_pier_wire(circuit)):
+        return PierRepair(repair.wire, repair.end, "This wire lets current skip the resistor.")
+    if number in (0, 1) and (repair := pier_gap(circuit)):
         wire, end, action = repair
+        if number == 0:
+            reason = ("Current can skip the resistor." if circuit.bare_leds
+                      else "The resistor has a path of its own.")
+            return PierRepair(wire, end, reason)
         reason = "LED path with no resistor at A." if circuit.bare_leds else "The resistor has its own loop."
         return PierRepair(wire, end, f"{reason} {action}")
     if number == 2 and (gap := insertion_wire(circuit, first_path(number, circuit))):
