@@ -26,6 +26,7 @@ from battery_quest.island.bridge_hint import bridge_hint
 from battery_quest.island.echo_hint import echo_hint, echo_probe_note
 from battery_quest.island.ferry_hint import ferry_hint
 from battery_quest.island.first_signal_hint import first_signal_hint
+from battery_quest.island.night_watch_hint import night_watch_hint
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
 from battery_quest.island.island_art import (
@@ -1430,6 +1431,8 @@ class Campaign(BoardEditor):
             return tide_hint(self, number)
         if self.number == 6:
             return coral_hint(self, number)
+        if self.number == 7:
+            return night_watch_hint(self, number)
         if self.number == 21:
             return reef_hint(self, number)
         if self.number == 22:
@@ -1459,7 +1462,7 @@ class Campaign(BoardEditor):
 
     def speech(self):
         """Choose the current hint, instrument guidance or level dialogue for the footer."""
-        if self.shown_hint == 1 and self.power_clue and self.number not in (26, 27):
+        if self.shown_hint == 1 and self.power_clue and self.number not in (7, 26, 27):
             return self.power_clue.follow_up
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
@@ -1544,13 +1547,15 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24, 25, 26, 27):
+            if self.number in (2, 3, 4, 5, 6, 7, 21, 22, 23, 24, 25, 26, 27):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
-            if self.number in (26, 27) and not (self.start or self.moving_wire):
+            if self.number in (7, 26, 27) and not (self.start or self.moving_wire):
                 h = self.checked_hole
                 if hint.state == "power" and self.power_clue:
                     h = self.pins[self.power_clue.pin]
+                elif hint.state == "enable" and not h:
+                    h = self.pins["N-"]
                 if h and h[1] == self.page and self.view.crop.collidepoint(board.point(h)):
                     visit.spot = h
             return
@@ -1579,6 +1584,13 @@ class Campaign(BoardEditor):
         if self.number == 21:
             hint = reef_hint(self)
             self.show_hint("Reef current", hint.lines)
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.illustration = hint
+            self.hint_visit.board_source = board.BOARD
+            return
+        if self.number == 7:
+            hint = night_watch_hint(self, task=True)
+            self.show_hint("Watch signals", hint.lines)
             self.hint_visit.wait_for_input = True
             self.hint_visit.illustration = hint
             self.hint_visit.board_source = board.BOARD

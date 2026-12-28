@@ -332,7 +332,7 @@ LESSONS = (
         "Enable NOT. Light L when A is off and turn L off when A is on.",
         "N+ powers the gate. N− lets it send a signal. Can you keep the gate green as A flips the lamp?",
         "Green means enabled. On this NOT, N1 is IN and N is OUT. Try A on. Watch OUT drop to 0.",
-        "Wire A to N1 and N to L. Connect K to R1 and R2 to top −.",
+        "Follow the button to IN and OUT through the lamp and resistor. A low EN keeps the gate enabled.",
         (button, inv, *light),
         "A",
         "L",
