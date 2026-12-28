@@ -16,7 +16,7 @@ from battery_quest.island.island_parts import button_control, draw_live_part, ic
 from battery_quest.island.island_pulse import LOW_TRACE, clock_wave, paused_wave
 from battery_quest.island.island_route import difficulty
 from battery_quest.island.island_signals import signal_path
-from battery_quest.island.island_trials import input_action
+from battery_quest.island.island_trials import input_action, tick_trace_label
 
 LIVE_ROW = "#155756"
 TABLE_BUTTON = pg.Rect(956, 587, 290, 34)
@@ -639,10 +639,10 @@ def draw_table(g):
     reviewed = reviewed_row(g)
     action = "Show issue on board" if issue else "Back to board"
     if reviewed:
-        if g.circuit.unused_output:
-            action = f"Find unused {g.circuit.unused_output}"
+        if g.circuit.unused_output or g.missed_tick:
+            action = tick_trace_label(g.circuit)
         else:
-            action = "Trace last tick" if g.missed_tick else f"Find {g.marked_case.pin} on board"
+            action = f"Find {g.marked_case.pin} on board"
     c.button((872, top + 18, 173, 38), action, g.back)
     if not rows:
         wrap(c, g.circuit.error, (237, top + 89, 805, 68), 18, RED)

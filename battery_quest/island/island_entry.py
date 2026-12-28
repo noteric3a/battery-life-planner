@@ -23,7 +23,7 @@ from battery_quest.island.island_meter import (
 )
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_route import ROUTES, difficulty
-from battery_quest.island.island_trials import TRIALS, undriven_clock_inputs
+from battery_quest.island.island_trials import TRIALS, tick_trace_label, undriven_clock_inputs
 from battery_quest.island.pier_instruments import station, station_preview, station_values
 from battery_quest.meter_bay.bench_badges import badge
 
@@ -197,7 +197,9 @@ def clock_readings(number, record):
     bits = {p: record["bits"][p] for p in level.inputs.split()}
     if problem := saved_tick(number, circuit, record):
         _, status = problem
-        if unused := circuit.unused_output:
+        if circuit.memory_bypass:
+            action = f"Choose {tick_trace_label(circuit)} to follow the path into D0."
+        elif unused := circuit.unused_output:
             action = f"Choose Find unused {unused} to locate the bypassed output."
         else:
             action = "Choose Trace last tick to follow the old inputs. The lights show what’s stored now."

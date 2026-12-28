@@ -95,6 +95,15 @@ def tick_error(number, circuit, sampled, bits):
     return f"{action} stored {stored}. Goal {expected}. {pin} was {state} ({actual}) and needed {target}."
 
 
+def tick_trace_label(circuit):
+    """Name what the board will mark when the player inspects the last Tick."""
+    if circuit.memory_bypass:
+        return "Find wire to D0" if circuit.fault_wire else "Find D0"
+    if circuit.unused_output:
+        return f"Find unused {circuit.unused_output}"
+    return "Trace last tick"
+
+
 def input_action(bits, pattern):
     """Guide one external button at a time. Only a Tick can set stored bits."""
     if pattern is None:
