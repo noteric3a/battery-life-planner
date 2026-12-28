@@ -451,8 +451,7 @@ class GateDisplayTests(unittest.TestCase):
         self.key(pg.K_2)
         self.assertEqual((g.pin_setting, g.pin_enabled), (7, False))
         self.app.draw()
-        copy = next(rect for rect, fn in g.c.targets if getattr(fn, "func", None) == g.select_pin_demo
-                    and fn.args == (g.sheet_module,))
+        copy = next(rect for rect, fn in g.c.targets if fn == g.copy_buttons)
         self.player.click(copy.center)
         self.assertEqual((g.pin_setting, g.pin_enabled), (5, True))
         self.key(pg.K_ESCAPE)
