@@ -5,6 +5,9 @@ import unittest
 import pygame as pg
 
 from battery_quest.island import island_board as board, short_hint, tide_hint
+from battery_quest.island.island_editor import MOVE_TIP
+from battery_quest.island.island_gauges import measurement
+from battery_quest.island.island_hint import HELP_BUTTON, REVIEW
 from battery_quest.island.island_meter import tip_to_ground
 from battery_quest.island.island_pulse import along, arc_lengths
 from tests.island import test_campaign as play
@@ -40,6 +43,10 @@ class TideHintPlay(unittest.TestCase):
         g.begin(5)
         self.player.click((1171, 44))
         self.assertFalse(g.installing)
+        self.connect(plan, spare=spare)
+
+    def connect(self, plan, *, spare=False):
+        g = self.game
         for wire in play.build(g.pins, plan, alternate=spare):
             for contact in wire:
                 self.player.click(board.point(contact))
@@ -71,7 +78,7 @@ class TideHintPlay(unittest.TestCase):
         self.assertEqual(visit.illustration.volts, expected)
         return visit, baseline
 
-    def finish_repair(self, bad_wire, junction):
+    def remove_tap(self, bad_wire):
         g = self.game
         g.view.change(-5)
         self.frame()
@@ -84,6 +91,10 @@ class TideHintPlay(unittest.TestCase):
                 break
         self.assertNotIn(bad_wire, g.wires)
         self.assertIsNone(tip_to_ground(g.circuit, g.pins["M"]))
+
+    def finish_repair(self, bad_wire, junction):
+        g = self.game
+        self.remove_tap(bad_wire)
         for name in ("M", junction):
             self.player.click(board.point(g.pins[name]))
         self.assertFalse(g.circuit.error)
@@ -91,6 +102,124 @@ class TideHintPlay(unittest.TestCase):
         self.player.check_circuit()
         self.assertEqual(g.mode, "win")
         self.assertEqual(g.best[5], 3)
+
+    def assert_meter_hint(self, volts):
+        g = self.game
+        _, reading, label = measurement(g)
+        self.assertEqual(reading, volts)
+        self.assertEqual(label, "OPEN" if volts is None else f"{volts:.2f} V")
+        self.assertIn(label, g.hint_pages[0])
+        self.assertNotRegex(" ".join(g.hint_pages), r"\b[RT][12]\b")
+
+    def paid_visit(self, number, volts, *, chain=True):
+        g = self.game
+        before = g.snapshot(), g.past.copy(), g.marked_wire
+        self.player.click(HELP_BUTTON.center)
+        self.frame(.8)
+        visit = g.hint_visit
+        self.assertTrue(visit.paid)
+        self.assertEqual((visit.title, len(visit.lines)), (f"Hint {number}", 2))
+        self.assertEqual(tuple(visit.lines), tuple(g.hint_pages))
+        self.assert_meter_hint(volts)
+        diagram = visit.illustration
+        self.assertEqual(diagram.display, measurement(g)[2])
+        self.assertEqual(diagram.chain_ready, chain)
+        self.assertEqual(diagram.tap, {5: 0, 2.5: 1, 0: 2}.get(volts) if chain else None)
+        for page in (0, 1):
+            self.frame(20)
+            self.assertIs(g.hint_visit, visit)
+            self.assertEqual(visit.page, page)
+            self.key(pg.K_RETURN)
+            self.frame(.8)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual((g.snapshot(), g.past, g.marked_wire), before)
+        self.assertEqual((g.hints, g.rating), (number, 3 - number))
+        return visit.lines
+
+    def test_paid_hint_only_highlights_a_tap_on_a_complete_divider(self):
+        cases = (
+            ("+ T2, T1 R2, R1 -", None, True),
+            ("+ T2, T1 R2, R1 -, M T1", 2.5, True),
+            ("+ R1, R2 M", 5, False),  # A meter alone draws no current through R.
+            ("- R1, R2 M", 0, False),
+        )
+        for plan, volts, chain in cases:
+            with self.subTest(plan=plan):
+                self.start_level(plan)
+                self.paid_visit(1, volts, chain=chain)
+
+    def test_paid_hint_keeps_the_board_reading_separate_from_a_lifted_hand_probe(self):
+        self.start_level("+ R2, R1 T2, T1 -, M R1")
+        g = self.game
+        self.key(pg.K_m)
+        for pin in ("-", "+"):
+            self.player.click(board.point(g.pins[pin]))
+        self.player.click(MOVE_TIP[0].center)
+        self.assertEqual((g.moving_tip, measurement(g)[2]), (0, "-5.00 V"))
+        self.player.click(HELP_BUTTON.center)
+        self.frame(.8)
+        visit = g.hint_visit
+        self.assertIn("M to ground reads 2.50 V", visit.lines[0])
+        self.assertIn("hand probes", visit.lines[0])
+        self.assertEqual((visit.illustration.display, visit.illustration.tap), ("2.50 V", 1))
+        self.key(pg.K_ESCAPE)
+        self.frame(.8)
+        self.assertEqual((g.moving_tip, measurement(g)[2]), (0, "-5.00 V"))
+        self.player.click(board.point(g.pins["R1"]))
+        self.assertEqual((g.moving_tip, measurement(g)[2]), (None, "-2.50 V"))
+
+    def test_paid_hints_follow_the_real_tap_after_reload_short_undo_and_repair(self):
+        # The old hint always began with + to R1 and ended with M to R2.
+        cases = (
+            ("+ T2, T1 R2, R1 -", "M +", 5, "+ R1", "M T1", False),
+            ("+ R2, R1 T2, T1 -", "M -", 0, "M R2", "M R1", True),
+            ("+ T1, T2 R1, R2 -", "M +", 5, "M R2", "M T2", False),
+        )
+        for chain, tap, volts, short, repair, spare in cases:
+            with self.subTest(chain=chain):
+                self.start_level(f"{chain}, {tap}", spare=spare, steady=spare)
+                g = self.game
+                bad_wire = play.build(g.pins, tap, alternate=spare)[0]
+                free, before = self.open_visit(volts)
+                self.frame(.8)
+                self.key(pg.K_RETURN)
+                self.frame()
+                self.key(pg.K_2)
+                self.assertEqual(free.illustration.volts, 2.5)
+                self.key(pg.K_ESCAPE)
+                self.frame(.8)
+                self.assertEqual(self.board_state(), before)
+                self.assertEqual(g.hints, 0)
+                self.paid_visit(1, volts)
+                pages = self.paid_visit(2, volts)
+                self.player.click(REVIEW[1].center)
+                self.frame()
+                g = self.player.reopen_island()
+                self.game, self.app = g, self.player.app
+                g.begin(5)
+                self.assertTrue(g.drafts.restore(g))
+                self.assertEqual((g.hints, g.shown_hint, g.hint_page, g.speech()), (2, 2, 1, pages[1]))
+                self.connect(short)
+                self.assertTrue(g.circuit.short)
+                self.assertEqual(measurement(g)[2], "SHORT")
+                self.assertIn("Check circuit", g.speech())
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.frame()
+                self.assertEqual(g.snapshot(), before[0])
+                self.player.click(REVIEW[0].center)
+                self.assert_meter_hint(volts)
+                self.remove_tap(bad_wire)
+                self.assert_meter_hint(None)
+                if short == "M R2":
+                    self.connect(short)
+                    self.assertFalse(g.ready)
+                    self.assert_meter_hint(5 - volts)
+                    self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                    self.frame()
+                self.connect(repair, spare=spare)
+                self.assert_meter_hint(2.5)
+                self.player.check_circuit()
+                self.assertEqual((g.mode, g.hints, g.rating), ("win", 2, 1))
 
     def test_positive_tap_practice_owns_only_its_painted_page(self):
         self.start_level("+ R1, R2 T1, T2 -, M +")
