@@ -21,7 +21,7 @@ HOUSINGS = {
     30: "post", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
     35: "red_tower green_tower", 36: "downlink uplink", 37: "vote",
     38: "sign", 39: "curtain", 40: "camera", 41: "drum", 42: "pause",
-    43: "quaver pair", 44: "speaker echo", 45: "bass treble",
+    43: "quaver pair", 44: "speaker echo", 45: "pack_one pack_two",
     46: "comet", 47: "sunrise", 48: "sos", 49: "orbiter satellite",
     50: "rocket shuttle",
 }
@@ -40,7 +40,7 @@ BLUE, CYAN, ICE, LEAF = "#1f70af", "#49cfdf", "#adffff", "#2baf67"
 
 CLOCK_ART = {
     "camera", "heart", "drum", "buoy", "pause", "quaver", "pair",
-    "speaker", "echo", "bass", "treble", "east", "west",
+    "speaker", "echo", "pack_one", "pack_two", "east", "west",
     "sos", "orbiter", "satellite", "rocket", "shuttle",
 }
 PIER_ART = {"lantern", "pier", "sail", "bridge", "port", "starboard", "reef", "coral"}
@@ -1132,22 +1132,28 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
             line(INK, *arc, width=3)
             line(color, *arc, width=2)
         r(3, 13, 3, 1, glow if lit else "#394d6f")
-    elif name in ("quaver", "pair", "bass", "treble", "drum"):
-        if name in ("drum", "bass"):
+    elif name in ("pack_one", "pack_two"):
+        lift = (0, 2, 3, 2, 1, 0, 0)[frame]
+        panel(2, 12, 23, 5, NAVY)
+        for x in (5, 12, 19):
+            r(x, 14, 3, 2, GREY)
+        for x in (3, 14) if name == "pack_two" else (8,):
+            panel(x, 5 - lift, 10, 8, glow if lit else deep)
+            r(x + 2, 6 - lift, 2, 5, light if lit else GREY)
+            r(x + 6, 9 - lift, 2, 2, INK if lit else NAVY)
+    elif name in ("quaver", "pair", "drum"):
+        if name == "drum":
             panel(4, 5, 19, 12, paint)
             for x in (7, 13, 19):
                 line(WHITE, (x - 2, 7), (x, 14), (x + 2, 7))
             dip = (0, 0, 2, 1, 0, 0, 0)[frame]
             panel(3, 3 + dip, 21, 6, light)
-            if name == "drum":
-                # Pivot at the handles. The sticks rebound as the drum skin relaxes.
-                y = (6, 3, 8, 5, 2, 3, 5)[frame]
-                for d in (-1, 1):
-                    tip = (13 + d * (3 if y >= 6 else 2), y)
-                    line(WOOD, (13 + d * 11, 0), tip, width=2)
-                    dot(*tip, 2, TAN if lit else WOOD)
-            else:
-                lamp(13, 10 + dip)
+            # Pivot at the handles. The sticks rebound as the drum skin relaxes.
+            y = (6, 3, 8, 5, 2, 3, 5)[frame]
+            for d in (-1, 1):
+                tip = (13 + d * (3 if y >= 6 else 2), y)
+                line(WOOD, (13 + d * 11, 0), tip, width=2)
+                dot(*tip, 2, TAN if lit else WOOD)
         else:
             lift = (0, 0, 1, 1, 0, -1, 0)[frame]
             for x in ((7, 17) if name == "pair" else (10,)):
@@ -1158,8 +1164,6 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 y = 14 - 2 * frame
                 r(4, y, 3, 1, WHITE)
                 r(5, y - 1, 1, 3, GOLD)
-            if name == "treble":
-                line(GOLD, (16, 5 - lift), (20, 8 - lift), (17, 12 - lift), width=2)
     elif name == "heart":
         pulse = (0, 0, 1, 0, -1, 1, 0)[frame]
         for x in (9, 17):

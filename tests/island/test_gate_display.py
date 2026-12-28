@@ -1939,7 +1939,7 @@ class GateDisplayTests(unittest.TestCase):
             self.frame(case, .14)
             self.assertEqual((g.memory_value(g.bits), g.stage), (new, stage))
         self.key(pg.K_1)
-        self.assertIn("keep both notes at 11", g.trial[1])
+        self.assertIn("hold 3/4 cartons", g.trial[1])
         self.key(pg.K_t)
         self.frame(case, .14)
         self.key(pg.K_1)

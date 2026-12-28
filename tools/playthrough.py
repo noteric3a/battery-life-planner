@@ -68,6 +68,7 @@ from battery_quest.island.island_story import CHARACTERS_PER_SECOND
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
+from battery_quest.island.packing_counter import packing_state
 from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
 from battery_quest.island import ferry_lantern_goal, part_picker, replay_gates, selector_xray, switch_control
@@ -3553,11 +3554,14 @@ class Run:
                 self.check(keyboard=i in (26, 12), inspect=inspect)
             assert g.stage == stage + 1, (i, g.stage, g.message)
         if i == 45:
-            # Show the full two-bit wrap before finishing.
+            # Seal a real batch on the fourth Tick after the pause and resume.
+            self.video.mark("Packing counter • Seal a batch of four")
             assert g.memory_value(g.bits) == 3
+            assert packing_state(g).count == 3 and not packing_state(g).sealed
             self.key(pg.K_t)
             self.wait(1.8)
             assert g.memory_value(g.bits) == 0
+            assert packing_state(g).sealed and not g.hints
         if i == 20:
             # Try the same hold as in the challenge preview, this time on the player's own wiring.
             for key, count in ((pg.K_1, 1), (pg.K_2, 1), (pg.K_2, 2)):

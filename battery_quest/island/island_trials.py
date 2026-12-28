@@ -344,11 +344,13 @@ def current_trial(g, *, detailed=False):
     if g.number == 45 and not g.circuit.error and not g.circuit.bare_leds:
         # A stray count can shift the sequence. Explain this edge from its real starting pair.
         if g.bits["A"] != int(pattern[0]):
-            return pattern, "Turn A on to count." if pattern[0] == "1" else "Turn A off to pause both notes."
+            return pattern, "Turn A on to count cartons." if pattern[0] == "1" else "Turn A off to pause packing."
         now = g.memory_value(g.bits)
         after = g.memory_value(g.next_memory)
         if now == after:
-            return pattern, f"A is off. Press Tick to keep both notes at {now:02b}."
+            return pattern, f"A is off. Press Tick to hold {now}/4 cartons."
+        if now == 3 and after == 0:
+            return pattern, "Tick seals the batch and rolls the count from 11 to 00."
         action = "Carry is 1. Tick flips both bits" if g.bits["Q0"] else "No carry. Tick flips only Q0"
         return pattern, f"{action}, from {now:02b} to {after:02b}."
     if "Q0" in g.bits or g.circuit.error or g.circuit.bare_leds:
