@@ -4,7 +4,7 @@ from itertools import pairwise
 from unittest.mock import patch
 
 from battery_quest.common.wiring import hole, normalized_wire, strip
-from battery_quest.island import island_board as board
+from battery_quest.island import contact_bar, island_board as board
 from battery_quest.island.island_art import DEEP
 from battery_quest.workbench import board_workspace as ui
 from tests.island.test_board_workspace import BoardWindowFixture, pg
@@ -106,6 +106,55 @@ class WireHoverFocus(BoardWindowFixture):
         self.assertNotIn((pg.Color(board.GOLD), 10), styles[wire])
         self.click(ui.QUICK.center)
         self.assertEqual((g.mode, g.stage, g.snapshot(), g.past), ("play", 0, *original))
+
+    def test_click_and_enter_show_their_own_wire_destinations(self):
+        self.prepare_vote()
+        g = self.g
+        anchor, old, spare = hole(0, 5, 9), hole(0, 7, 0), hole(0, 27, 1)
+        wire = normalized_wire(anchor, old)
+        original, history = g.snapshot(), g.past.copy()
+        for docked in (False, True):
+            with self.subTest(docked=docked):
+                self.app.settings["reduced_motion"] = docked
+                if docked:
+                    self.key(pg.K_F2)
+                home = self.ui.project(board.point(old))
+                click = self.ui.project(board.point(spare))
+                self.click(self.ui.project(self.wire_points()[wire]))
+                self.key(pg.K_RIGHT)
+                self.assertEqual(g.c.keyboard_contact, old)
+                body = self.ui.project(board.body(g, 0).center)
+                for point in (home, body, (0, 0)):
+                    self.move(point)
+                    self.frame()
+                    self.assertIsNone(g.c.wire_drop)
+
+                self.move(click)
+                with patch.object(contact_bar, "show", wraps=contact_bar.show) as labels, \
+                        patch.object(contact_bar, "draw_contacts", wraps=contact_bar.draw_contacts) as marks:
+                    self.frame()
+                self.assertEqual(g.c.wire_drop[0], spare)
+                self.assertEqual(marks.call_args.args[2][0][0].center, board.point(spare))
+                self.assertIn("Click B28", labels.call_args.args[2])
+                self.assertIn("Enter A8", labels.call_args.args[2])
+                self.assertEqual((g.c.keyboard_contact, g.snapshot(), g.past), (old, original, history))
+                if docked:
+                    self.use(contact_bar.KEYS[pg.K_RETURN].center)
+                else:
+                    self.key(pg.K_RETURN)
+                self.assertIsNone(g.moving_wire)
+                self.assertEqual((g.snapshot(), g.past), (original, history))
+
+                self.click(self.ui.project(self.wire_points()[wire]))
+                self.key(pg.K_RIGHT)
+                self.move(click)
+                self.frame()
+                self.click(click)
+                self.assertIn(normalized_wire(anchor, spare), g.wires)
+                self.assertNotIn(wire, g.wires)
+                self.assertIsNone(g.c.wire_drop)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual((g.snapshot(), g.past), (original, history))
 
     def test_probe_view_keeps_its_own_cues_on_a_busy_lab_board(self):
         self.begin(5, wired=True)

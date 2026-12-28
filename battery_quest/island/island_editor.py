@@ -171,7 +171,7 @@ def draw_jumper_preview(game, end):
         if game.swap_offer and strip(end) == strip(game.swap_offer.second.hole):
             advice = "These outputs would conflict. Use Swap below Check circuit to trade both ends."
         elif end in game.moving_wire:
-            advice = wire_controls.wrong_end_note(game) if game.wrong_supply_end else "Click the original end to keep this wire."
+            advice = wire_controls.wrong_end_note(game) if game.wrong_supply_end else contact_bar.KEEP_WIRE
         elif normalized_wire(start, end) in circuit.wires:
             advice = "That wire already exists. Choose another hole or press Esc."
         elif disconnected := game.same_strip_move_break(end):

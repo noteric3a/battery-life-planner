@@ -28,11 +28,12 @@ class BoardView(Camera):
         self.pan_button = self.pan_start = None
         self.space = False
 
-    def pointer(self):
+    def pointer(self, cursor=None):
         """Convert the on-screen cursor to a position in the unscaled board image."""
-        if not BOARD.collidepoint(self.cursor):
-            return self.cursor
-        x, y = self.world(self.cursor)
+        cursor = self.cursor if cursor is None else cursor
+        if not BOARD.collidepoint(cursor):
+            return cursor
+        x, y = self.world(cursor)
         return min(x, self.crop.right - 1), min(y, self.crop.bottom - 1)
 
     def change(self, steps, anchor=None):

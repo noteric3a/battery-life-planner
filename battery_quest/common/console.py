@@ -48,6 +48,7 @@ class Console:
         self.keyboard_contact = None
         self.contact_buttons = None
         self.contact_pointer = (-1, -1)
+        self.wire_drop = None
 
     @property
     def pointer(self):

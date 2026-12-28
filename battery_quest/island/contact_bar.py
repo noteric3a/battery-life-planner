@@ -4,9 +4,13 @@ import pygame as pg
 
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
+from battery_quest.common.contact_motion import draw_contacts
 from battery_quest.common.menu_keys import ARROWS, CAPTIONS
 from battery_quest.island import island_board as board
 from battery_quest.island.wire_controls import contact_label, local_pin
+
+
+KEEP_WIRE = "Click the original end to keep this wire."
 
 
 AIM = {pg.K_w: pg.Rect(608, 678, 124, 34)}
@@ -102,9 +106,21 @@ def preview(g, end, advice, *, prefer_advice=False):
         show(g, 704, warning.split(". ", 1)[0].rstrip(".") + ".", GOLD)
     elif primary == pg.K_ESCAPE:
         show(g, 704, "Esc lets go. The board stays as it is.", GOLD)
+    elif g.c.wire_drop and advice in (None, "", KEEP_WIRE):
+        click, rect = g.c.wire_drop
+        draw_contacts(g.c.screen, 0, ((rect, WHITE, True),), ())
+        enter = drop_address(end)
+        if advice == KEEP_WIRE:
+            enter += " (keep wire)"
+        show(g, 704, f"Click {drop_address(click)}   •   Enter {enter}")
     elif advice:
         show(g, 704, advice.replace("Click to", "Enter to").replace("Click the original end", "Enter on this end"), GOLD)
     else:
         labels = [contact_label(g.pins, h) for h in (g.start, end)]
         action = "Move end" if g.moving_wire else "Connect"
         show(g, 704, f"{action}   •   {labels[0]}   to   {labels[1]}", MINT)
+
+
+def drop_address(h):
+    label = board.address(h).rpartition(" / ")[2]
+    return f"{label} {h[2] + 1}" if h[3] in board.RAIL_PADS else label
