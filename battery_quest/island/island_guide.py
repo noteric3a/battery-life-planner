@@ -448,6 +448,11 @@ class Example:
         return "Q0" in self.bits and self.first_exercise <= self.step < self.last_step and bool(self.exercises)
 
     @property
+    def launch_storm_exercise(self):
+        """Aurora Launch starts by resetting the lights from any stored pair."""
+        return self.index == 50 and self.step == self.first_exercise
+
+    @property
     def step_matched(self):
         """Recognize equivalent input choices and completed clock experiments."""
         if self.vote:
@@ -455,7 +460,7 @@ class Example:
         if self.counting:
             return (self.counting.complete and self.step < self.last_step
                     and sum(self.bits.values()) == self.exercises[self.step][0].count("1"))
-        if not self.clock_exercise or self.before_tick != self.step_start:
+        if not self.clock_exercise or (self.before_tick != self.step_start and not self.launch_storm_exercise):
             return False
         pattern, _ = self.exercises[self.step - self.first_exercise]
         return self.sampled_inputs == pattern
@@ -463,7 +468,8 @@ class Example:
     @property
     def needs_retry(self):
         """A different starting value can change what the same inputs demonstrate."""
-        return self.clock_exercise and not self.step_matched and self.stored != self.step_start
+        return (self.clock_exercise and not self.launch_storm_exercise
+                and not self.step_matched and self.stored != self.step_start)
 
     def tick_result(self):
         """Explain the transition that actually happened instead of requesting another Tick."""
@@ -684,7 +690,7 @@ class Example:
             name = "Q0" if self.index in aurora_levels.SINGLE_GOALS else "Q"
             return f"{name} is {self.stored}. Choose Retry step to start from {self.step_start} again. Your board stays as it was."
         exercise = self.step - self.first_exercise
-        if self.index == 50 and exercise == 0:
+        if self.launch_storm_exercise:
             return aurora_levels.guide_trial(50, exercise, self.bits)[1]
         target, text = self.exercises[exercise]
         previous = self.exercises[exercise - 1][0] if exercise else "0" * len(target)
