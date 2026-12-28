@@ -1570,6 +1570,8 @@ class Campaign(BoardEditor):
         if self.number in PROBES and self.ready:
             return f"I’ve logged our readings. Take another for free or choose {self.check_caption}."
         if self.trials and self.ready:
+            if packing_counter.seal_handoff(self) is not None:
+                return "All tasks checked."
             return "All tasks checked. Choose Finish level to save your score, or keep experimenting."
         if self.repair and self.installing:
             return self.repair_note
