@@ -38,9 +38,10 @@ class SelectorRound:
 
     @property
     def next_input(self):
-        g = self.game
-        if g.trial:
-            return input_action(g.bits, g.trial[0])
+        """Highlight a setup adjustment only after the check's route is selected."""
+        trial = self.game.trial
+        if trial and str(self.bits["C"]) == trial[0][2]:
+            return input_action(self.bits, trial[0])
 
     def toggle(self, pin):
         self.game.toggle(pin)
@@ -93,13 +94,14 @@ class SelectorRound:
         g = self.game
         if g.ready:
             return "Both routes checked", "Try any inputs, or choose Finish to collect your stars."
+        pick = route_guide.selected(self)
         if g.can_record:
-            pick = route_guide.selected(self)
             return f"C picks {pick}", f"The output copies {pick}. Both are {g.live.actual}. Choose Check."
-        if self.retry:
-            return self.next_input[1], "Follow the gold path. It shows which input the lamp copies."
-        if g.stage:
-            return "Switch to B", "Keep A on and B off. Use selector C to make the lamp copy B."
+        if (trial := g.trial) and str(self.bits["C"]) != trial[0][2]:
+            target = "B" if trial[0][2] == "1" else "A"
+            return f"This check uses {target}", f"The lamp copies {pick} now. Watch which line turns gold as C changes."
+        if self.retry or g.stage or any(self.bits.values()):
+            return f"C picks {pick}", "Set A on and B off. Then the lamp can show which route is selected."
         return "Light the lamp", "Use input A. Leave B off. Selector C chooses which input the lamp copies."
 
     def draw(self):

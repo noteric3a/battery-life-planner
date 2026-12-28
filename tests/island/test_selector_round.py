@@ -65,6 +65,47 @@ class SelectorRoundTests(BoardWindowFixture):
         self.key(pg.K_RETURN)
         self.assertEqual((g.mode, g.best[14], g.hints), ("win", 3, 0))
 
+    def test_wrong_route_feedback_tracks_c_before_highlighting_a_setup_change(self):
+        self.start()
+        g = self.g
+        selector = g.selector
+        before = g.snapshot()
+
+        self.key(pg.K_2)
+        self.tap("C")
+        self.click(selector_round.CHECK.center)
+        self.assertEqual((g.live.inputs, g.live.actual, g.stage), ("011", "1", 0))
+        self.assertEqual(selector.instruction()[0], "This check uses A")
+        self.assertIn("The lamp copies B now", selector.instruction()[1])
+        self.assertIsNone(selector.next_input)
+
+        self.tap("A")
+        self.assertIn("The lamp copies B now", selector.instruction()[1])
+        self.assertIsNone(selector.next_input)
+        self.key(pg.K_3)
+        self.assertEqual(selector.next_input, ("B", "Turn B off"))
+        self.assertEqual(selector.instruction()[0], "C picks A")
+        self.tap("B")
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.live.inputs, g.live.actual, g.stage), ("100", "1", 1))
+        self.assertEqual(selector.instruction()[0], "This check uses B")
+        self.assertIn("The lamp copies A now", selector.instruction()[1])
+        self.assertIsNone(selector.next_input)
+
+        self.tap("A")
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.live.inputs, g.live.actual, g.stage), ("000", "0", 1))
+        self.assertIn("The lamp copies A now", selector.instruction()[1])
+        self.assertIsNone(selector.next_input)
+        self.tap("C")
+        self.assertEqual(selector.next_input, ("A", "Turn A on"))
+        self.assertEqual(selector.instruction()[0], "C picks B")
+        self.tap("A")
+        self.assertTrue(g.can_record)
+        self.key(pg.K_RETURN)
+        self.assertTrue(g.ready)
+        self.assertEqual(g.snapshot(), before)
+
     def test_separate_selector_wires_and_map_views_with_real_lamp_readings(self):
         self.app.settings["reduced_motion"] = self.g.c.reduced_motion = True
         self.start()
