@@ -85,9 +85,8 @@ LABS = (
         "Build two dividers, 1 kΩ over 1 kΩ and 10 kΩ over 10 kΩ. Bridge the taps with 330 Ω and meter either tap.",
         "Picture my two tanks at the same height, crew. Their joining tube has no flow. I’m aiming for the same "
         "level on both taps.",
-        "Both my midpoints should read 2.5 V. Run the 330 Ω resistor from one tap to the other.",
-        "Wire + to R1 and U1. Wire R2 to T1 and U2 to S1. Connect T2 and S2 to −.\n"
-        "Bridge the two sides with R2 to F1 and U2 to F2. Connect M to R2.",
+        "Two equal resistors on each side give the same 2.50 V tap voltage.",
+        "Keep both taps on separate strips. Use the 330 Ω resistor to bridge them.",
         (*bank(1000, 1000, 10000, 10000, 330), METER),
         "+ R1 U1, R2 T1 F1 M, U2 S1 F2, T2 S2 -",
         "+ R1 U1, R2 T1 F1, U2 S1 F2 M, T2 S2 -",

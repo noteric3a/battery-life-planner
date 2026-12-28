@@ -6,8 +6,141 @@ from battery_quest.common import board_text
 from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island import task_meter
 from battery_quest.island.island_gauges import measurement
+from battery_quest.island.island_hint import HELP_BUTTON
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 from tests.island.test_island import BUILDS, build
+
+
+class BridgeMeterChecks(BoardWindowFixture):
+    def connect(self, plan, *, spare=False):
+        for wire in build(self.g.pins, plan, alternate=spare):
+            for end in wire:
+                self.use(board.point(end))
+            self.assertIn(wire, self.g.wires)
+
+    def bridge_help(self, *, paid=0):
+        g = self.g
+        before = g.snapshot(), g.past.copy(), g.indication, g.measured, g.probe_index
+        if not self.ui.panels:
+            self.key(pg.K_F4)
+        self.use(HELP_BUTTON.center, delay=.9)
+        visit = g.hint_visit
+        self.assertTrue(visit.manual)
+        self.assertEqual((visit.paid, len(visit.lines)), (bool(paid), 2 if paid else 1))
+        if paid:
+            self.assertEqual(visit.title, f"Hint {paid}")
+            self.assertNotRegex(" ".join(visit.lines), r"\b[RTUS][12]\b")
+        for page in range(len(visit.lines)):
+            self.key(pg.K_v)
+            self.frame(20)
+            self.assertIs(g.hint_visit, visit)
+            self.assertEqual(visit.page, page)
+            self.key(pg.K_RETURN, .9)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual((g.snapshot(), g.past, g.indication, g.measured, g.probe_index), before)
+        return visit.illustration
+
+    def check_zero_case(self, plan, state):
+        g = self.g
+        self.begin(24)
+        spare = state == "bypass"
+        if spare:
+            self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+            self.key(pg.K_F2)
+        self.connect(plan, spare=spare)
+        self.assertEqual(measurement(g)[2], "2.50 V")
+        self.key(pg.K_m)
+        for pin in ("F1", "F2"):
+            self.use(board.point(g.pins[pin]))
+        self.assertEqual((measurement(g)[2], g.measured), ("0.00 V", 0))
+        self.assertNotIn("Swap tips", g.speech())
+        self.key(pg.K_m)
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.key(pg.K_h, .9)
+        self.assertFalse(g.hint_visit.paid)
+        self.key(pg.K_ESCAPE, .9)
+        self.assertEqual((g.hints, g.measured), (0, 0))
+        for number in (1, 2):
+            tip = self.bridge_help(paid=number)
+            self.assertEqual((tip.state, tip.volts), (state, 2.5))
+            self.assertAlmostEqual(tip.bridge_voltage, 0)
+            self.assertEqual(g.hints, number)
+        if not self.ui.panels:
+            self.key(pg.K_F4)
+        self.use(ui.REVIEW[1].center)
+        saved = g.snapshot(), g.speech()
+        self.g = g = self.player.reopen_island()
+        self.app = self.player.app
+        self.app.attach_window()
+        self.ui = self.app.workspace
+        g.begin(24)
+        self.assertTrue(g.drafts.restore(g))
+        self.frame()
+        self.assertEqual((g.shown_hint, g.hint_page, g.hints), (2, 1, 2))
+        self.assertEqual((g.snapshot(), g.speech()), saved)
+        self.connect("+ R1")  # The old tip shorted one board and tied the other tap to 5 V.
+        bad = g.live_paid_hint(2)
+        self.assertEqual((bad.state, bad.volts), ("rail", 5) if spare else ("short", None))
+        self.assertNotEqual(g.speech(), saved[1])
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), g.speech()), saved)
+        if spare:
+            g.remove(build(g.pins, "T1 S2", alternate=True)[0])
+            self.frame()
+        else:
+            self.connect("T1 F1")
+        self.assertTrue(g.has_task_help and not g.ready)
+        self.assertEqual(self.bridge_help().state, "balanced")
+        if spare:
+            self.key(pg.K_m)
+            for pin in ("F2", "F1"):
+                self.use(board.point(g.pins[pin]))
+        else:
+            self.key(pg.K_v)
+        self.assertEqual((measurement(g)[2], g.measured), ("0.00 V", 1))
+        self.assertAlmostEqual(self.bridge_help().volts, 0)
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertEqual((g.mode, g.hints, g.best[24]), ("win", 2, 1))
+
+    def test_open_bridge_zero_only_counts_after_the_missing_connection(self):
+        self.check_zero_case("+ T2 S1, T1 R2 M, S2 U2 F2, R1 U1 -", "open")
+
+    def test_bypassed_bridge_needs_separate_taps_before_reversed_probes_count(self):
+        self.check_zero_case("+ T2 S1, T1 R1 F1 M, S2 U2 F2, R2 U1 -, T1 S2", "bypass")
+
+    def test_equal_taps_can_be_too_high_for_the_lesson(self):
+        self.begin(24)
+        self.connect("+ T2 R1, T1 U2 F1 M, R2 S2 F2, S1 U1 -")
+        tip = self.bridge_help(paid=1)
+        self.assertEqual((tip.state, tip.volts), ("wrong_level", 4.55))
+        self.assertAlmostEqual(tip.bridge_voltage, 0)
+        self.assertEqual(len(tip.sides), 2)
+        for side in tip.sides:
+            self.assertAlmostEqual(side.voltage, 50 / 11)
+        self.key(pg.K_v)
+        self.assertEqual(self.g.measured, 0)
+
+    def test_mixed_dividers_keep_the_labs_polarity_when_hand_tips_swap(self):
+        self.begin(24)
+        g = self.g
+        self.connect("+ T2 S1, T1 U2 F1 M, S2 R2 F2, R1 U1 -")
+        # Each side has a 1 kΩ and 10 kΩ arm. Include both divider resistances in the load.
+        difference = 5 * 9000 / 11000 * 330 / (330 + 2 * 1000 * 10000 / 11000)
+        self.key(pg.K_m)
+        for pin in ("F1", "F2"):
+            self.use(board.point(g.pins[pin]))
+        for number, reading in ((1, "0.63 V"), (2, "-0.63 V")):
+            if number == 2:
+                self.key(pg.K_s)
+            before = g.tips.copy()
+            tip = self.bridge_help(paid=number)
+            self.assertEqual((tip.state, tip.volts), ("unbalanced", 2.81))
+            self.assertAlmostEqual(tip.bridge_voltage, difference)
+            r, t, u, s = g.level.modules[:4]
+            self.assertEqual([(side.upper, side.lower) for side in tip.sides], [(t, u), (s, r)])
+            self.assertEqual((measurement(g)[2], g.tips, g.measured), (reading, before, 0))
 
 
 class TaskMeterChecks(BoardWindowFixture):
