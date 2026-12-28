@@ -1613,9 +1613,9 @@ class BoardEditor:
             return
         if nearby := board.rail_gap(pos, self.page):
             if self.start:
-                self.message = "No hole here. Your first end is still in place. Click a square hole or the rail label."
+                self.message = "No hole here. Your first end is still in place."
                 self.alert = True
-                self.indicate(nearby, "This hole is on the same rail. Press Esc to cancel the wire.")
+                self.indicate(nearby, "Choose a square hole or the rail label. Esc cancels.")
             else:
                 self.input_notice = InputNotice(self.time, "No hole here. Click a square hole or the rail label.", nearby)
             return
