@@ -10,7 +10,7 @@ from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE, font
 from battery_quest.common.wiring import normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import replay_controls
-from battery_quest.island import board_pages, contact_bar, short_result, wire_controls, wire_tidy
+from battery_quest.island import board_pages, contact_bar, short_result, wire_controls, wire_reshape, wire_tidy
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_focus import HOVER_DELAY, GateFocus, contact_part, has_diagram
 from battery_quest.island.gate_display import (
@@ -411,6 +411,36 @@ class BoardEditor:
         self.switch_press = None
         self.paused_elapsed = None
         self.replay_gate = None
+        self.wire_shapes = {}
+        self.bend_tool = None
+        self.bend_pending_paint = False
+
+    @property
+    def can_reshape(self):
+        return (self.mode == self.drawn_mode == "play" and not self.dock and self.tips is None
+                and self.moving is None and not (self.start or self.drag or self.view.space or self.view.pan_button
+                                               or self.wire_marker or self.bend_tool))
+
+    def reshape_selected(self):
+        """Enter route editing without lifting either plug."""
+        if not self.can_reshape or not self.selected:
+            return
+        self.track_gate(None, None)
+        self.bend_tool = wire_reshape.Reshape(self, self.selected)
+        self.c.targets.clear()
+
+    def reshape_key(self, event):
+        if (event.type != pg.KEYDOWN or event.key != pg.K_q or not self.can_reshape
+                or getattr(event, "repeat", False)
+                or getattr(event, "mod", 0) & (wire_reshape.MODIFIERS | pg.KMOD_SHIFT)):
+            return False
+        if self.selected is None:
+            visible = board.paths(self)
+            self.selected = board.wire_at(self, self.pointer) or next(iter(visible), None)
+        if self.selected:
+            self.reshape_selected()
+            return True
+        return False
 
     def controls(self):
         """Start a fresh practice loop without taking ownership of the editor tools."""
@@ -423,6 +453,15 @@ class BoardEditor:
 
     def accept_event(self, event):
         """Ignore clicks through a closing dialog and abandon interrupted drags."""
+        if self.mode == "play" and self.bend_tool:
+            if event.type == pg.KEYDOWN or not self.view.event(event, False):
+                self.pointer = self.view.pointer()
+                self.bend_tool.event(event)
+            return False
+        if self.bend_pending_paint and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL):
+            return False
+        if self.reshape_key(event):
+            return False
         if event.type == pg.KEYDOWN and replay_controls.key(self, event):
             return False
         if (self.mode == "play" and event.type == pg.MOUSEBUTTONDOWN
@@ -547,6 +586,8 @@ class BoardEditor:
 
     def reset_tools(self, *, keep_inspection=False):
         """Cancel pending edits, probes and fault highlights without changing the build."""
+        self.bend_tool = None
+        self.bend_pending_paint = False
         self.short_result = None
         self.page_edge = None
         self.input_notice = None
@@ -1491,7 +1532,7 @@ class BoardEditor:
     @property
     def check_paused(self):
         """Show when an edit must finish before this circuit can run."""
-        return self.moving_tip is not None
+        return self.moving_tip is not None or self.bend_tool is not None
 
     @property
     def check_shortcut(self):
@@ -1505,7 +1546,7 @@ class BoardEditor:
     def draw_check_button(self, rect, label):
         """Keep a paused check visible so the player can ask how to resume."""
         if self.check_paused:
-            self.c.game_button(rect, label, self.check, picture="pause", muted=True)
+            self.c.game_button(rect, label, None if self.bend_tool else self.check, picture="pause", muted=True)
         else:
             self.c.button(rect, label + "   >", self.check, MINT, INK, shortcut=self.check_shortcut)
 
@@ -2020,6 +2061,9 @@ class BoardEditor:
         c = self.c
         self.drew_meter = self.tips is not None
         self.drawn_dock_repair = None
+        if self.bend_tool:
+            self.bend_tool.draw_bar()
+            return
 
         def tool(rect, label, action, *colors, shortcut="", suffix="", muted=False):
             """Match the gold probe guidance to the control the player can use next."""

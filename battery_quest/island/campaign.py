@@ -13,7 +13,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import island_polarity, selector_board, short_result, supply_note
+from battery_quest.island import island_polarity, selector_board, short_result, supply_note, wire_reshape, wire_shape_store
 from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, part_picker, six_seven, switch_control
@@ -629,6 +629,7 @@ class Campaign(BoardEditor):
         count = len(self.level.modules)
         self.slots = [None] * count
         self.wires = {}
+        self.wire_shapes = {}
         self.repair = None
         self.pages = 1
         self.page = 0
@@ -962,6 +963,7 @@ class Campaign(BoardEditor):
         self.repair = REPAIRS[self.number - FIRST_LAB]
         self.slots = list(self.repair.slots)
         self.wires = self.repair.wires(self.level)
+        self.wire_shapes = {}
         self.update()
         self.return_to_board()
 
@@ -1136,6 +1138,8 @@ class Campaign(BoardEditor):
 
     def update(self, edited=True, *, restoring=False):
         """Rebuild the electrical model and recover the observations for this wiring."""
+        if self.wire_shapes:
+            self.wire_shapes = wire_shape_store.prune(self.wire_shapes, self.wires, self.pages)
         self.switch_located = False
         self.wire_review = None
         self.indication = None
@@ -1196,7 +1200,13 @@ class Campaign(BoardEditor):
         layout = self.wires.copy(), self.slots.copy(), self.pages, self.page, self.repair
         if self.level.open_gates:
             layout = (*layout, self.extra_gates, self.inventory_page)
-        return (*layout, self.program) if self.level.programmable else layout
+        if self.level.programmable:
+            layout = (*layout, self.program)
+        return (*layout, self.wire_shapes.copy()) if self.wire_shapes else layout
+
+    def save_wire_shapes(self):
+        """Autosave a visual edit from the wire tool without updating the circuit."""
+        self.drafts.save(self)
 
     def history(self, redo=False):
         """Undo or redo the layout and restore probes that still have valid contacts."""
@@ -1209,14 +1219,27 @@ class Campaign(BoardEditor):
             self.message = f"Nothing to {action}."
             self.input_notice = InputNotice(self.time, self.message)
             return
+        layout = src[-1]
+        shapes = layout[-1] if len(layout) > 5 and isinstance(layout[-1], dict) else {}
+        current = self.snapshot()
+        target_board = layout[:-1] if shapes else layout
+        current_board = current[:-1] if self.wire_shapes else current
+        if (shapes != self.wire_shapes and target_board[:3] == current_board[:3]
+                and target_board[4:] == current_board[4:]):
+            src.pop()
+            dst.append(current)
+            self.wire_shapes = shapes.copy()
+            return
         probes = self.tips
         before = self.circuit
         self.reset_tools()
         if self.dock and redo and (practice := self.dock.practice_edit()) and practice[0]:
             self.dock.practiced = True
-        dst.append(self.snapshot())
+        dst.append(current)
         previous_page = self.page
-        self.wires, self.slots, self.pages, self.page, self.repair, *options = src.pop()
+        src.pop()
+        self.wires, self.slots, self.pages, self.page, self.repair, *options = target_board
+        self.wire_shapes = shapes.copy()
         if self.page != previous_page:
             self.view.reset()
             self.pointer = self.view.pointer()
@@ -3278,6 +3301,8 @@ class Campaign(BoardEditor):
         self.draw_toolbar(hover_target, focus, card, placement, replay=replay)
         c = self.c
         c.box((18, 723, 905, 51), SEA, EDGE)
+        if self.bend_tool:
+            return
         artist = {six_seven.NAME: six_seven, dancer.NAME: dancer, elephant.NAME: elephant}.get(self.guide)
         tip_pages = len(self.hint_pages)
         if self.hints:
@@ -3362,6 +3387,9 @@ class Campaign(BoardEditor):
             action = partial(self.review_contact, target, self.view.crop.copy(), self.circuit, tips)
             review_button(self, EXPLAIN, action=action)
             right = EXPLAIN.left - 10
+        elif c.wire_zoom_in_big_board and self.selected and self.can_reshape:
+            c.button(wire_reshape.GUIDE, "Reshape wire [Q]", self.reshape_selected)
+            right = wire_reshape.GUIDE.left - 12
         # Wide Tasks reflows this exact message, including probe and repair warnings.
         self.task_line = text
         speech = (left, 727, right - left, 43)

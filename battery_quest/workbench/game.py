@@ -1422,6 +1422,8 @@ class Workbench:
             return "quit"
         if self.settings_open:
             return "settings"
+        if self.workspace and getattr(self.workspace.active, "bend_tool", None):
+            return "wire reshape"
         if self.dialogs.panel:
             return self.dialogs.panel.picker or self.dialogs.panel
         if self.view in ("home", "characters", "watch"):

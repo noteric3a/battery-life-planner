@@ -66,7 +66,8 @@ def diagonal(a, b):
 class WireTraffic:
     """Reserve the routes of previously placed jumpers, within this board only."""
 
-    def __init__(self):
+    def __init__(self, *, pitch=WIRE_PITCH):
+        self.pitch = pitch
         self.tracks = (defaultdict(list), defaultdict(list))
         self.diagonals = []
         self.tips = (defaultdict(set), defaultdict(set))
@@ -97,7 +98,7 @@ class WireTraffic:
         """Leave an elbow square if trimming would hide another wire or badge."""
         slope, track, low, high = diagonal(a, b)
         return not any(box.clipline(a, b) for box in self.badges) and not any(
-            s == slope and (track - t)**2 < 2 * WIRE_PITCH**2 and low < end and start < high
+            s == slope and (track - t)**2 < 2 * self.pitch**2 and low < end and start < high
             for s, t, start, end in self.diagonals
         )
 
@@ -111,11 +112,11 @@ class WireTraffic:
         penalty = 0
         # Prefer a gap while routing. Tidy scores actual overlap only, so a
         # shorter layout with flush but distinct strokes can still be accepted.
-        spacing = TRACK_SPACING if terminals else WIRE_PITCH
+        spacing = max(TRACK_SPACING, self.pitch) if terminals else self.pitch
         for nearby in parallel[bisect_right(parallel, track - spacing):
                                bisect_left(parallel, track + spacing)]:
             distance = abs(track - nearby)
-            rate = 18 if not distance else 8 if distance < WIRE_PITCH else .5
+            rate = 18 if not distance else 8 if distance < self.pitch else .5
             for start, end in self.tracks[axis][nearby]:
                 overlap = min(high, end) - max(low, start)
                 if overlap > 0:

@@ -60,6 +60,8 @@ The tutorial’s **Resume** card names the next part to place. If a saved clock 
 
 **Untangle a busy board.** Open **Tools → Tidy** or press **Ctrl+L**. A plug can slide to a free hole on the same metal strip. A gold square briefly marks each plug that moved. The game keeps your connections and wire colors, so a wiring mistake is still yours to find. If a shortcut would hide another plug or add more crossings, Tidy leaves that layout alone. Press **Ctrl+Z** to put every plug back.
 
+**Reshape a wire.** Select a wire, then choose **Tools → Reshape wire** or press **Q**. Click the board to add a bend and drag a square handle to move it. With the keyboard, use the arrows to aim and **Space** to add a bend. Press **Enter** to keep the route, **Esc** to cancel, or choose **Auto route** to let the board route it again. Use the wire's **Move** buttons to change where its plugs connect.
+
 If **Find PWR [J]** was showing, you can still use it while the Tidy message is visible. Wait a moment to see the power clue again.
 
 **Choose a wire color.** On the big board, press **C** or click **Wire**. The check mark shows the current color. Point at a button or use the arrow keys to preview the next color on a tiny jumper. **Enter** picks it and **Esc** closes the menu without changing it. For a shortcut, press **0** for Auto or **1–8** for a color while the menu is open. Select a wire before pressing **C** to recolor just that wire. **Undo** restores its old color. The circuit still works the same way.

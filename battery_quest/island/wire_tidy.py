@@ -73,6 +73,7 @@ def _proposal(g, old, keep):
 
     proposed = {}
     routes = []
+    shaped = {wire for wire, _ in getattr(g, "wire_shapes", {})}
 
     def options(h):
         # Leave room for a visible gap around the plug. A genuine shared
@@ -97,7 +98,7 @@ def _proposal(g, old, keep):
         if page not in (a[1], b[1]):
             proposed[wire] = ink
             continue
-        if len(routes) < keep:
+        if wire in shaped or len(routes) < keep:
             proposed[wire] = ink
             routes.append((wire, old[wire]))
             continue
@@ -115,7 +116,8 @@ def _proposal(g, old, keep):
 
 def compact(g):
     """Keep every jumper on exactly the same pair of strips, in its original order."""
-    old = board.wire_paths(g.level.modules, g.slots, g.page, g.wires)
+    shapes = getattr(g, "wire_shapes", None)
+    old = board.wire_paths(g.level.modules, g.slots, g.page, g.wires, shapes)
     length, turns, crossings, traffic = route_cost(old)
     # Moving an early lead can force every later one to detour. If that happens,
     # make one smaller attempt with the first half of the routes held steady.
@@ -124,6 +126,8 @@ def compact(g):
         proposed, new = _proposal(g, old, fixed)
         if proposed == g.wires:
             break
+        if shapes:
+            new = board.wire_paths(g.level.modules, g.slots, g.page, proposed, shapes)
         shorter, bends, bridges, overlap = route_cost(new)
         # A later plug can land under an earlier wire even if the whole board
         # has fewer crossings. Never trade one hidden plug for a different one.

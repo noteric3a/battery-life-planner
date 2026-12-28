@@ -79,7 +79,8 @@ def preview(state, probes=()):
         is_lit=(circuit.lit - circuit.bare_leds).__contains__,
     )
     dx, dy = board.BOARD.topleft
-    for wire, route in board.wire_paths(level.modules, state["slots"], page, state["wires"]).items():
+    for wire, route in board.wire_paths(level.modules, state["slots"], page, state["wires"],
+                                        state.get("wire_shapes")).items():
         color = board.wire_color(view, wire)
         path = [(x - dx, y - dy) for x, y in route]
         pg.draw.lines(image, color, False, path, 9)

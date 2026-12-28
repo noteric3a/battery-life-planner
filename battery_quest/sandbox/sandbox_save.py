@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, valid_hole
+from battery_quest.island import island_board as board
+from battery_quest.island import wire_shape_store
 from battery_quest.island.island_drafts import fit_saved_slots, index, saved_probes
 from battery_quest.sandbox.sandbox_circuit import make_level
 
@@ -34,6 +36,8 @@ def _encode(state):
     """Convert the wire map into JSON records alongside the saved build fields."""
     data = {key: state[key] for key in FIELDS}
     data["wires"] = [(a, b, color) for (a, b), color in state["wires"].items()]
+    if shapes := wire_shape_store.prune(state.get("wire_shapes", {}), state["wires"], state["pages"]):
+        data["wire_shapes"] = wire_shape_store.encode(shapes)
     return data
 
 
@@ -84,7 +88,7 @@ def _read(path):
 
 def _decode(data):
     """Validate the full build and reconstruct the editor's native data structures."""
-    if not isinstance(data, dict) or data.keys() != {*FIELDS, "wires"}:
+    if not isinstance(data, dict) or data.keys() - {"wire_shapes"} != {*FIELDS, "wires"}:
         raise ValueError("Unexpected sandbox save format.")
     pages = data["pages"]
     if type(pages) is not int or not index(data["page"], pages):
@@ -109,6 +113,8 @@ def _decode(data):
     if data["ink"] not in COLORS:
         raise ValueError("Unknown sandbox wire color.")
     data["wires"] = _wires(data["wires"], pages)
+    if shapes := wire_shape_store.decode(data.pop("wire_shapes", None), data["wires"], pages, board.BOARD):
+        data["wire_shapes"] = shapes
     return data
 
 
@@ -144,7 +150,8 @@ def recent(path):
 
 def same_build(a, b):
     """Moving between boards and selecting an ink color do not change the circuit."""
-    return all(a[k] == b[k] for k in a if k not in ("page", "ink"))
+    return (a.get("wire_shapes", {}) == b.get("wire_shapes", {})
+            and all(a[k] == b[k] for k in a if k not in ("page", "ink", "wire_shapes")))
 
 
 def remember(path, state, label, opening=None, *, probes=()):
