@@ -322,8 +322,10 @@ def speech(c, title, line, age, revealed, reveal, *, size=21):
         c.targets.append((bubble, reveal))
 
 
-def comparison_line(sample, board):
+def comparison_line(sample, board, *, before_load=False):
     """Describe only the two observed inputs and readings, never the target rule."""
+    if before_load:
+        return f"Last Tick came before Load. Saved reads {sample.saved}."
     if sample.row == board.inputs:
         if sample.saved != board.live:
             return "Same switches, new rule. Saved still holds the old result."
@@ -354,13 +356,13 @@ def _pair(c, x, label, row, value, color, age):
     center(c, value, (x + 312, 690), 18, GOLD if value else SHINE, True)
 
 
-def compare(c, sample, board, age, revealed, reveal):
+def compare(c, sample, board, age, revealed, reveal, *, before_load=False):
     draw_guide(c, (147, 664), "compare", age, "right")
     bubble = pg.Rect(227, 596, 732, 139)
     c.box(bubble, "#fff6dc", SUN)
     pg.draw.polygon(c.screen, "#fff6dc", [(209, 666), (230, 651), (230, 673)])
     c.text("PIP", 246, 619, 19, SEA, True)
-    line = comparison_line(sample, board)
+    line = comparison_line(sample, board, before_load=before_load)
     count = len(line) if revealed or c.reduced_motion else 6 + int(age * 70)
     wrap(c, line, (320, 599, 621, 60), 24, INK, 1, characters=count, dialogue=True)
     if count < len(line):

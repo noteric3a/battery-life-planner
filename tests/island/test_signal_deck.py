@@ -178,6 +178,38 @@ class SignalDeckPlay(unittest.TestCase):
         self.assertEqual(self.game.mode, "map")
         self.assertEqual(self.map_state(), baseline)
 
+    def test_clear_survives_draft_load_and_failed_checks_on_both_combinational_missions(self):
+        baseline = self.open_from_map(pointer=False, steady=True)
+        self.freeze_light(2)
+        for stage, correct, changed in ((1, (3,), 3), (2, (1, 2), 1)):
+            d, b = self.deck, self.deck.board
+            self.assertEqual(d.stage, stage)
+            self.edit(*correct)
+            self.load()
+            for row in (3, 0, 2, 1):
+                self.check(row)
+            self.assertTrue(d.done and d.verified)
+            self.choose(changed)
+            self.edit(changed)
+            self.assertEqual((b.live, b.q), (1, 0))
+            self.assertIn("Load your Draft", d.advice()[2][0])
+            self.check(changed)
+            self.assertEqual(b.matched(d.target), {0, 1, 2, 3})
+            self.assertIn("Load your Draft", d.advice()[2][0])
+            self.load()
+            self.assertEqual((b.live, b.q), (0, 0))
+            self.assertIn("Now is 0. Check this row", d.advice()[2][0])
+            self.check(changed)
+            self.assertIn("This row missed. Now is 0", d.advice()[2][0])
+            self.choose(0)
+            self.assertIn("This row passed", d.advice()[2][0])
+            self.assertTrue(d.done)
+            self.assertFalse(d.verified)
+            self.assertIn(signal_deck.NEXT, [rect for rect, _ in self.game.c.targets])
+            self.next_mission(stage + 1)
+        self.use(signal_deck.BACK, pg.K_ESCAPE)
+        self.assertEqual(self.map_state(), baseline)
+
     def test_keyboard_solves_in_another_order_with_reduced_motion(self):
         self.open_from_map(pointer=False, steady=True)
         self.key(pg.K_a, mod=pg.KMOD_CTRL)

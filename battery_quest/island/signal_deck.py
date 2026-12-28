@@ -69,6 +69,7 @@ class SignalDeck:
         self.pair_at = None
         self.last_sample = None
         self.last_capture = None
+        self.sample_before_load = False
         self.mark_sample = False
         self.sample_at = None
         self.comparison_revealed = False
@@ -161,7 +162,8 @@ class SignalDeck:
             self.signal_at = self.loaded_at = now
             board.load()
             self.captured = False
-            if self.mark_sample:
+            self.sample_before_load = self.last_capture is not None
+            if self.mark_sample and not self.done:
                 self.sample_at = now
                 self.comparison_revealed = False
         elif name == "check" and not board.dirty:
@@ -174,6 +176,7 @@ class SignalDeck:
             self.tick_at = now
             if self.trial is None:
                 self.last_capture = EdgeSample(board.inputs, board.q, board.live)
+                self.sample_before_load = False
             board.tick()
             self.captured = self.verified and bool(board.q)
         # Once earned, the badge stays while students experiment on this board.
@@ -254,6 +257,28 @@ class SignalDeck:
             "Check edited rows after loading. Only Tick changes Saved.",
         )
 
+    def cleared_advice(self):
+        """Keep the earned clear and describe the board the player is trying now."""
+        b = self.board
+        if self.editable:
+            if b.dirty:
+                return "draft", "load", ("The chip still drives Now. Load your Draft to try the changes.",)
+            if not self.verified:
+                if b.inputs not in b.tested:
+                    return "loaded", None, (f"Now is {b.live}. Check this row against the goal.",)
+                if b.inputs not in b.matched(self.target):
+                    return "inspect", None, (f"This row missed. Now is {b.live}. Does that fit the goal?",)
+                return "think", None, ("This row passed. Try another row to test your settings.",)
+            if self.sample_before_load:
+                return "think", None, (f"Saved is {b.q} from before Load. Tick to copy Now.",)
+        return "cheer", None, ((
+            "You made the lights disagree! Now follows the switches. Saved remembers the last tick.",
+            "You built an AND gate. Both keys together light the lamp.",
+            "Exactly one input. That's XOR! You changed the rule without moving a wire.",
+            f"You held a launch signal through the storm. Saved now reads {b.q}.",
+            "You caught one pulse and missed another! Choose Compare to see what each Tick saved.",
+        )[self.stage],)
+
     def advice(self):
         """Give a short observation and two more clues, always about the current board."""
         b = self.board
@@ -262,13 +287,7 @@ class SignalDeck:
                 "Follow each dotted line. Was Now still high when the clock rose? Try a switch to go live again.",
             )
         if self.done:
-            return "cheer", None, ((
-                "You made the lights disagree! Now follows the switches. Saved remembers the last tick.",
-                "Both keys together light the lamp. You just built an AND gate!",
-                "Exactly one input. That's XOR! You changed the rule without moving a wire.",
-                "The storm turned Now off. Saved kept the launch signal from the last Tick!",
-                "You caught one pulse and missed another! Choose Compare to see what each Tick saved.",
-            )[self.stage],)
+            return self.cleared_advice()
         if self.trial is not None:
             return deck_guide.pulse_clues(b, self.trial.phase)
         if self.stage == 0:
@@ -392,7 +411,8 @@ class SignalDeck:
         retry_age = None if self.retry_at is None else game.time - self.retry_at
         if self.sample_at is not None:
             deck_guide.compare(c, self.last_capture, self.board, game.time - self.sample_at,
-                               self.comparison_revealed, partial(self.reveal, True))
+                               self.comparison_revealed, partial(self.reveal, True),
+                               before_load=self.done and self.sample_before_load)
         elif isinstance(focus, int):
             deck_guide.retry_pose(c, (329, deck_board.EDITS[focus].centery), mood,
                                   retry_age if self.action == "check" else None, small=True)
@@ -415,7 +435,7 @@ class SignalDeck:
         else:
             deck_guide.draw_guide(c, (147, 664), mood, age, "right" if mood == "think" else None)
         if self.sample_at is None:
-            title = "Mission clear!" if self.done else f"Clue {self.help_page} of 3"
+            title = "Mission cleared" if self.done else f"Clue {self.help_page} of 3"
             deck_guide.speech(c, title, hints[self.help_page - 1], age, self.revealed, partial(self.reveal, False), size=27)
         control(c, WORKSHOP, "Workshop", actions[tuple(WORKSHOP)], "W", GOLD)
         if self.done:
