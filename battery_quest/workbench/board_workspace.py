@@ -125,6 +125,7 @@ class BoardWorkspace:
         self.panels = False
         self.drawer = None
         self.cursor = (-1, -1)
+        self.wire_pointer = (-1, -1)
         self.regions = []
         self.controls = {}
         self.forecast_target = None
@@ -200,6 +201,8 @@ class BoardWorkspace:
                 visit.clean_board = None
         self.behind_tasks = None
         previous = self.active
+        if g is not previous or g is None:
+            self.wire_pointer = (-1, -1)
         if g is None and previous is not None and (self.contacts.target or self.landing_cursor):
             # Help and reference panels must not inherit the board's cursor.
             # Keep its address only for a return to this exact circuit.
@@ -282,12 +285,13 @@ class BoardWorkspace:
 
     def pointer_wire_drop(self, g):
         """Show a separate click target while the keyboard still owns Enter."""
-        if (not g.moving_wire or g.alert or g.view.space or self.drawer or self.over_drawer(self.cursor)
-                or (self.diagram and self.diagram.collidepoint(self.cursor))
-                or any(rect.collidepoint(self.cursor) for rect in self.controls.values())
-                or not self.board_frame().collidepoint(self.cursor)):
+        cursor = self.wire_pointer
+        if (not g.moving_wire or g.alert or g.view.space or self.drawer or self.over_drawer(cursor)
+                or (self.diagram and self.diagram.collidepoint(cursor))
+                or any(rect.collidepoint(cursor) for rect in self.controls.values())
+                or not self.board_frame().collidepoint(cursor)):
             return
-        pos = g.view.pointer(g.c.contact_pointer)
+        pos = g.view.pointer(self.locate(cursor))
         h, _ = board.target_at(g, pos)
         if h is None or h == self.contacts.target or h in g.moving_wire:
             return
@@ -570,7 +574,11 @@ class BoardWorkspace:
         c = app.canvas
         if event.type in (pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST):
             self.parked = None
+            self.wire_pointer = (-1, -1)
             self.part_lens.suspend()
+        elif event.type in MOUSE:
+            # Aim hides ordinary pointer hover. Keep the physical click location.
+            self.wire_pointer = event.pos
         if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL, pg.KEYDOWN):
             self.part_lens.target = None
         if event.type == pg.MOUSEBUTTONUP and self.swallow_up and event.button == self.swallow_up:

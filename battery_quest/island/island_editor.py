@@ -162,9 +162,9 @@ def pin_function(circuit, pin):
     return ""
 
 
-def draw_jumper_preview(game, end):
-    """Show both ends above the footer without covering the player's terminals."""
-    c, circuit, start = game.c, game.wiring_circuit, game.start
+def jumper_advice(game, end):
+    """Read the proposed destination without moving either input's cursor."""
+    circuit, start = game.wiring_circuit, game.start
     advice = wire_preview(circuit, start, end)
     disconnected = None
     if game.moving_wire:
@@ -183,8 +183,20 @@ def draw_jumper_preview(game, end):
     if not advice and (ohms := safe_passage_preview(circuit, start, end)) is not None:
         goal = sum(part.ohms for part in circuit.lesson.modules)
         advice = f"Would light with {ohms:g} Ω. Goal is {goal:g} Ω."
+    return advice, disconnected
+
+
+def draw_jumper_preview(game, end):
+    """Show both ends above the footer without covering the player's terminals."""
+    c, circuit, start = game.c, game.wiring_circuit, game.start
+    advice, disconnected = jumper_advice(game, end)
     if c.keyboard_contact:
-        contact_bar.preview(game, end, advice, prefer_advice=disconnected is not None)
+        click_advice = None
+        if c.wire_drop:
+            click_advice, click_break = jumper_advice(game, c.wire_drop[0])
+            if click_break:
+                click_advice = f"Would disconnect {click_break}."
+        contact_bar.preview(game, end, advice, prefer_advice=disconnected is not None, click_advice=click_advice)
         return
     notice = game.wire_preview_notice
     accent = GOLD if advice or notice else FOAM
@@ -2187,7 +2199,8 @@ class BoardEditor:
             c.button(ROTATE_RESISTOR, "Rotate   R", self.rotate_resistor)
             width = min(width, ROTATE_RESISTOR.left - 42)
         end = hover_target[0]
-        if self.start and end and end != self.start and not self.alert and self.tips is None:
+        returning_wire = self.moving_wire and c.keyboard_contact
+        if self.start and end and (end != self.start or returning_wire) and not self.alert and self.tips is None:
             draw_jumper_preview(self, end)
             return
         if self.moving_wire and not self.alert:

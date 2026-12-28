@@ -43,13 +43,18 @@ def buttons(g, *, occupied=False, primary=pg.K_RETURN):
                            age=age, muted=key == pg.K_RETURN and occupied)
 
 
-def show(g, width, text, color=WHITE, *, brief=None):
+def show(g, width, text, color=WHITE, *, brief=None, click_note=None):
     edge = FIND.right if pg.K_j in g.c.contact_buttons else KEYS[pg.K_ESCAPE].right
     start = edge + 14
     available = width + 30 - start
     if brief and not board_text.split(" ".join(text.split()), font(16), available):
         text = brief
-    board_text.show(g.c, (start, 676, available, 38), text, color, 19 if g.c.small_window else 17, rows=2)
+    maximum = 19 if g.c.small_window else 17
+    if click_note:
+        board_text.show(g.c, (start, 676, available, 18), text, color, maximum)
+        board_text.show(g.c, (start, 694, available, 20), click_note, GOLD, maximum)
+    else:
+        board_text.show(g.c, (start, 676, available, 38), text, color, maximum, rows=2)
 
 
 def aimed(g, status, width, action):
@@ -93,7 +98,7 @@ def aimed(g, status, width, action):
         show(g, width, f"{action}   •   {status}", brief=f"{action} • {name} • {detail}")
 
 
-def preview(g, end, advice, *, prefer_advice=False):
+def preview(g, end, advice, *, prefer_advice=False, click_advice=None):
     """Keep warnings readable, even on a cross-board move or a short."""
     step = g.dock.next_step() if g.dock else None
     primary = (step.held_key if step else None) or pg.K_RETURN
@@ -112,7 +117,10 @@ def preview(g, end, advice, *, prefer_advice=False):
         enter = drop_address(end)
         if advice == KEEP_WIRE:
             enter += " (keep wire)"
-        show(g, 704, f"Click {drop_address(click)}   •   Enter {enter}")
+        # Give the distinct click contact the same caution as pointer-only wiring.
+        click_label = drop_address(click)
+        note = f"{click_label} • {click_advice.partition('. ')[0]}" if click_advice else None
+        show(g, 704, f"Click {click_label}   •   Enter {enter}", click_note=note)
     elif advice:
         show(g, 704, advice.replace("Click to", "Enter to").replace("Click the original end", "Enter on this end"), GOLD)
     else:

@@ -432,6 +432,7 @@ class Workbench:
             if self.workspace:
                 self.workspace.tray_press = None
                 self.workspace.swallow_up = False
+                self.workspace.wire_pointer = (-1, -1)
                 self.workspace.part_lens.suspend()
             return
         if self.lesson and self.view == "editor":
