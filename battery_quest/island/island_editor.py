@@ -63,17 +63,19 @@ OPERATIONS_HELP = {
 }
 
 
-def wire_preview(circuit, start, end):
+def wire_preview(circuit, start, end, *, compact=False):
     """Explain a proposed jumper before committing it. Leave the choice to the player."""
     if not end or end == start:
         return
     if normalized_wire(start, end) in circuit.wires:
-        return "Click to select the existing wire."
+        return "Selects existing wire." if compact else "Click to select the existing wire."
     a, b = circuit.net(start), circuit.net(end)
     # A closed Sandbox switch joins two strips for now. A jumper would join them permanently.
     if strip(start) != strip(end) and any(
         {strip(circuit.pins[p]) for p in pair} == {strip(start), strip(end)} for pair in circuit.contacts
     ):
+        if compact:
+            return "Bypasses switch when open."
         return "This would bypass the switch even when it opens. Esc cancels."
     if a == b:
         return ALREADY_JOINED
@@ -125,11 +127,17 @@ def wire_preview(circuit, start, end):
         if {first, second} == {a, b}:
             if m.ohms:
                 left, right = m.pins
+                if compact:
+                    return f"Bypasses resistor {left}–{right}."
                 return f"This would join {left} and {right}, bypassing the resistor."
             part = "LED" if m.led else "switch"
+            if compact:
+                return f"Bypasses the {part}."
             return f"This wire would bypass the {part}. Choose another hole or press Esc."
         if m.led and ((first == plus and {a, b} == {second, minus})
                       or (second == minus and {a, b} == {first, plus})):
+            if compact:
+                return "LED without a resistor."
             return "This would power the LED without a resistor. Add one on either side."
     return rail_note
 
@@ -169,10 +177,10 @@ def pin_function(circuit, pin):
     return ""
 
 
-def jumper_advice(game, end):
+def jumper_advice(game, end, *, compact=False):
     """Read the proposed destination without moving either input's cursor."""
     circuit, start = game.wiring_circuit, game.start
-    advice = wire_preview(circuit, start, end)
+    advice = wire_preview(circuit, start, end, compact=compact)
     brief = None
     if game.moving_wire:
         if game.swap_offer and strip(end) == strip(game.swap_offer.second.hole):
@@ -201,13 +209,13 @@ def jumper_advice(game, end):
 def draw_jumper_preview(game, end):
     """Show both ends above the footer without covering the player's terminals."""
     c, circuit, start = game.c, game.wiring_circuit, game.start
-    advice, brief = jumper_advice(game, end)
+    split = bool(c.keyboard_contact and c.wire_drop)
+    advice, brief = jumper_advice(game, end, compact=split)
     if c.keyboard_contact:
         click_advice = click_brief = None
-        if c.wire_drop:
-            click_advice, click_brief = jumper_advice(game, c.wire_drop[0])
-        contact_bar.preview(game, end, advice, aim_advice=brief,
-                            click_advice=click_brief or click_advice, click_move_warning=bool(click_brief))
+        if split:
+            click_advice, click_brief = jumper_advice(game, c.wire_drop[0], compact=True)
+        contact_bar.preview(game, end, advice, aim_advice=brief, click_advice=click_brief or click_advice)
         return
     notice = game.wire_preview_notice
     accent = GOLD if advice or notice else FOAM
@@ -2273,9 +2281,9 @@ class BoardEditor:
             c.button(ROTATE_RESISTOR, "Rotate   R", self.rotate_resistor)
             width = min(width, ROTATE_RESISTOR.left - 42)
         end = hover_target[0]
-        returning_wire = self.moving_wire and c.keyboard_contact
+        showing_wire_return = c.keyboard_contact and (self.moving_wire or c.wire_drop)
         swapping = self.preview_swap
-        if (self.start and end and (end != self.start or returning_wire) and not self.alert
+        if (self.start and end and (end != self.start or showing_wire_return) and not self.alert
                 and self.tips is None and not swapping):
             draw_jumper_preview(self, end)
             return

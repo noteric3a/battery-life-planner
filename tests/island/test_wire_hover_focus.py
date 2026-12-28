@@ -4,6 +4,7 @@ from itertools import pairwise
 from unittest.mock import patch
 
 from battery_quest.common import board_text
+from battery_quest.common.console import GOLD, WHITE
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import contact_bar, island_board as board
 from battery_quest.island.island_art import DEEP
@@ -191,8 +192,8 @@ class WireHoverFocus(BoardWindowFixture):
         with patch.object(board_text, "show", wraps=board_text.show) as labels:
             self.frame()
         lines = [call.args[2] for call in labels.call_args_list]
-        self.assertIn("Click A7   •   Enter D21 (keep wire)", lines)
-        self.assertIn("A7 • Would disconnect P1.", lines)
+        self.assertIn("Click A7   •   Would disconnect P1.", lines)
+        self.assertIn("Enter D21 (keep wire)", lines)
         self.assertTrue(g.is_lit("L"))
         self.click(click)
         self.assertFalse(g.is_lit("L"))
@@ -208,10 +209,83 @@ class WireHoverFocus(BoardWindowFixture):
         self.move(click)
         with patch.object(contact_bar, "show", wraps=contact_bar.show) as labels:
             self.frame()
-        self.assertIn("Enter D7 (keep wire)", labels.call_args.args[2])
+        self.assertEqual(labels.call_args.kwargs["second_line"], "Enter D7 (keep wire)")
         self.key(pg.K_RETURN)
         self.assertEqual(g.snapshot(), original)
         self.assertIsNone(g.moving_wire)
+
+    def test_new_jumper_names_each_actions_actual_risk(self):
+        self.begin(1, wired=True)
+        g = self.g
+        self.assertTrue(g.is_lit("A"))
+        origin = hole(0, g.pins["R1"][2], 1)
+        safe = hole(0, origin[2] + 1, 1)
+        risky = hole(0, g.pins["R2"][2], 1)
+        before = g.snapshot(), g.past.copy(), g.drafts.path.read_bytes()
+
+        for guide in (False, True):
+            if guide:
+                self.key(pg.K_F2)
+            for aim, click in ((safe, risky), (risky, safe)):
+                for enter in (False, True):
+                    with self.subTest(guide=guide, aim=aim, enter=enter):
+                        self.use(board.point(origin))
+                        self.move(self.ui.project(board.point(aim)))
+                        self.key(pg.K_w)
+                        click_position = self.ui.project(board.point(click))
+                        self.move(click_position)
+                        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+                            self.frame()
+                        self.assertEqual((g.c.keyboard_contact, g.c.wire_drop[0]), (aim, click))
+                        lines = {call.args[2]: call.args[3] for call in labels.call_args_list if len(call.args) > 3}
+                        for name, target in (("Click", click), ("Enter", aim)):
+                            label = f"{name} {contact_bar.drop_address(target)}"
+                            if target == risky:
+                                self.assertEqual(lines[f"{label}   •   LED without a resistor."], GOLD)
+                            else:
+                                self.assertEqual(lines[label], WHITE)
+                        self.assertEqual((g.snapshot(), g.past, g.drafts.path.read_bytes()), before)
+                        if enter:
+                            self.key(pg.K_RETURN)
+                        else:
+                            self.click(click_position)
+                        landed = aim if enter else click
+                        self.assertIn(normalized_wire(origin, landed), g.wires)
+                        self.assertEqual(g.is_lit("A"), landed == safe)
+                        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                        self.assertEqual((g.snapshot(), g.past), before[:2])
+
+    def test_new_jumper_at_origin_labels_enter_as_cancel(self):
+        self.begin(1, wired=True)
+        g = self.g
+        origin = hole(0, g.pins["R1"][2], 1)
+        risky = hole(0, g.pins["R2"][2], 1)
+        before = g.snapshot(), g.past.copy()
+        self.move(self.ui.project(board.point(origin)))
+        self.key(pg.K_w)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.start, g.c.keyboard_contact), (origin, origin))
+        self.assertIsNone(g.c.wire_drop)
+        self.move(self.ui.project(board.point(risky)))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame()
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn(f"Click {contact_bar.drop_address(risky)}   •   LED without a resistor.", lines)
+        self.assertIn("Enter cancels", lines)
+        self.key(pg.K_RETURN)
+        self.assertIsNone(g.start)
+        self.assertEqual((g.snapshot(), g.past), before)
+
+        r1, k = g.pins["R1"], g.pins["K"]
+        self.use(board.point(r1))
+        self.move(self.ui.project(board.point(risky)))
+        self.key(pg.K_w)
+        self.move(self.ui.project(board.point(k)))
+        self.frame()
+        self.assertEqual(g.c.keyboard_contact, risky)
+        self.assertIsNone(g.c.wire_drop)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.past), before)
 
     def test_probe_view_keeps_its_own_cues_on_a_busy_lab_board(self):
         self.begin(5, wired=True)
