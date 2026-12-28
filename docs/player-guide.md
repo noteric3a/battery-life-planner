@@ -682,7 +682,7 @@ In **Night watch**, turn A on. The case stays green and OUT reads 0. Press **D**
 
 ## Battery Watch
 
-Choose **Battery Watch [W]** from Home. Plan flashes for the west and east beacons, then choose **Run to dawn**. Guide every boat during its arrival window and keep at least one charge for dawn. Inspect a beat to see what happened and revise your plan. The Ferry, Reef, and Flash Test plans stay available while the game is open.
+Choose **Battery Watch [W]** from Home. Plan flashes for the west and east beacons, then choose **Run to dawn**. Guide every boat during its arrival window and keep at least one charge for dawn. Click a time or press **1–6** to inspect that beat before editing. Flash Test uses **1–2**. The Ferry, Reef, and Flash Test plans stay available while the game is open.
 
 ## Sandbox
 

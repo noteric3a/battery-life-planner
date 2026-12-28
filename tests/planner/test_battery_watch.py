@@ -248,6 +248,11 @@ class WatchWindowChecks(unittest.TestCase):
                 self.assertEqual(ink, RED)
                 self.assertIn("Missed", message)
                 self.assertIn("cut at time 3", message)
+            draft = d.plan, d.history[:]
+            with patch.object(watch.board_text, "show", wraps=watch.board_text.show) as labels:
+                self.key(pg.K_1)
+            self.assertIn(f"1–{route.length} keys", [call.args[2] for call in labels.call_args_list])
+            self.assertEqual((d.time, d.plan, d.history), (1, *draft))
             press(watch.PLAN)
             press(watch.CLEAR)
             self.assertFalse(any(d.plan))
