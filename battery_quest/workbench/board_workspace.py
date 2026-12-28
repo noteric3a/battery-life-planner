@@ -682,6 +682,16 @@ class BoardWorkspace:
                 return
             if self.part_key(app, g, event):
                 return
+            if (g is app.campaign and event.key in (pg.K_i, pg.K_s)
+                    and (repair := g.checked_board_shortcut(event.key))):
+                rect, _ = repair
+                if (not (self.drawer or self.last_drawer or self.strip.open)
+                        and self.project(rect.center) is not None):
+                    before = g.selected, g.moving_wire, g.live
+                    g.event(event)
+                    if (g.selected, g.moving_wire, g.live) != before:
+                        self.contacts.clear(c)
+                return
             if event.key == pg.K_j and not self.drawer and g is app.campaign and g.dock:
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     self.find_dock_pin(app, g)
@@ -1285,7 +1295,7 @@ class BoardWorkspace:
             detail = "Use Find below to locate a contact. " + g.gap_instruction()
         elif g.moving_wire and g.swap_offer:
             a, b = g.swap_offer.first.pin, g.swap_offer.second.pin
-            detail = f"Point to Swap to preview both wires. Click to trade {a} and {b}. Esc cancels."
+            detail = f"Point to Swap to preview both wires. Swap [S] trades {a} and {b}."
         elif g.wrong_supply_end:
             detail = "The gold square marks the end you lifted. The blue ring stays connected."
         elif g.moving_wire and g.move_destination:

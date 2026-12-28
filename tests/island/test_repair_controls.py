@@ -17,6 +17,16 @@ class RepairControls(BoardWindowFixture):
         self.frame(12)
         self.frame()
 
+    def check_crossed_lamp_leads(self):
+        self.begin(13, True)
+        g = self.g
+        for a, b in (("X", "L0"), ("P", "L1")):
+            g.remove(normalized_wire(g.pins[a], g.pins[b]))
+        self.frame()
+        for pin in ("X", "L1", "P", "L0"):
+            self.use(board.point(g.pins[pin]))
+        self.check_wiring()
+
     def test_tutorial_shark_reacts_to_a_link_and_real_repair(self):
         self.begin(0)
         g = self.g
@@ -406,14 +416,8 @@ class RepairControls(BoardWindowFixture):
         self.assertFalse(g.circuit.error or g.hints)
 
     def test_switching_ends_does_not_swap_the_two_crossed_lamps(self):
-        self.begin(13, True)
+        self.check_crossed_lamp_leads()
         g = self.g
-        for a, b in (("X", "L0"), ("P", "L1")):
-            g.remove(normalized_wire(g.pins[a], g.pins[b]))
-        self.frame()
-        for pin in ("X", "L1", "P", "L0"):
-            self.use(board.point(g.pins[pin]))
-        self.check_wiring()
         self.use((640, 692))
         self.use(g.case_wire_button.center)
         before = g.snapshot(), len(g.past)
@@ -431,6 +435,61 @@ class RepairControls(BoardWindowFixture):
         self.use(g.case_wire_button.center)
         self.assertEqual(g.live.actual, "01")
         self.assertEqual(len(g.past), before[1] + 1)
+
+    def test_checked_wire_key_waits_for_the_visible_select_and_swap(self):
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.check_crossed_lamp_leads()
+                g = self.g
+                if guide:
+                    self.key(pg.K_F2)
+                self.assertEqual(self.ui.panels, guide)
+                self.assertNotEqual(g.live.inputs, g.marked_case.inputs)
+                self.assertIsNotNone(self.ui.project(g.case_wire_button.center))
+                tested = g.marked_case.inputs
+                self.key(pg.K_i, repeat=True)
+                self.key(pg.K_i, mod=pg.KMOD_SHIFT)
+                self.assertNotEqual(g.live.inputs, tested)
+                if guide:
+                    self.key(pg.K_i)
+                    self.assertEqual((g.live.inputs, g.marked_case.inputs), (tested, tested))
+                case = g.marked_case
+                before, history, draft = g.snapshot(), len(g.past), g.drafts.path.read_bytes()
+                self.key(pg.K_s, repeat=True)
+                self.key(pg.K_s, mod=pg.KMOD_CTRL)
+                self.assertIsNone(g.selected)
+                self.key(pg.K_w)
+                self.assertIsNotNone(self.ui.contacts.target)
+                self.key(pg.K_s)
+                self.assertIs(g.marked_case, case)
+                self.assertIsNotNone(g.selected)
+                self.assertIsNone(self.ui.contacts.target)
+                _, end, _ = g.circuit.case_wire(case)
+                lift = (pg.K_LEFT, pg.K_RIGHT)[g.selected.index(end)]
+                self.player.meter_key(lift)
+                self.assertIsNotNone(g.swap_offer)
+                self.player.meter_key(pg.K_s)
+                self.assertEqual((g.snapshot(), len(g.past), g.drafts.path.read_bytes()), (before, history, draft))
+                self.frame()
+                aimed = self.ui.contacts.target
+                self.assertIsNotNone(aimed)
+                self.move(self.ui.project(g.case_wire_button.center))
+                with patch.object(board, "draw_loose_wire", wraps=board.draw_loose_wire) as loose_wire:
+                    self.frame()
+                loose_wire.assert_not_called()
+                self.assertIs(g.preview_swap, g.swap_offer)
+                self.assertEqual(self.ui.contacts.target, aimed)
+                self.assertEqual((g.snapshot(), len(g.past), g.drafts.path.read_bytes()), (before, history, draft))
+                self.key(pg.K_s)
+                self.assertIsNone(g.moving_wire)
+                self.assertIsNone(self.ui.contacts.target)
+                self.assertFalse(g.circuit.failed_cases)
+                self.assertEqual(len(g.past), history + 1)
+                self.assertNotEqual(g.drafts.path.read_bytes(), draft)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual(g.snapshot(), before)
+                self.key(pg.K_y, mod=pg.KMOD_CTRL)
+                self.assertFalse(g.circuit.failed_cases)
 
     def test_remote_end_returns_to_correct_board_and_contact(self):
         self.begin(7)

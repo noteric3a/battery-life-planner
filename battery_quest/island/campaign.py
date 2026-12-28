@@ -63,7 +63,7 @@ from battery_quest.island.island_choices import BoardChoices, MODIFIERS, spare_g
 from battery_quest.island.island_circuit import Circuit, module_holes, pin_holes, rail_name, score
 from battery_quest.island.island_controls import draw_controls
 from battery_quest.island.island_drafts import Drafts, capture
-from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, InputNotice, contact_label
+from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, TRY_TESTED_INPUTS, InputNotice, contact_label
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
 from battery_quest.island import clock_lab, gate_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
@@ -2037,6 +2037,23 @@ class Campaign(BoardEditor):
             self.show_fault(sampled)
             self.c.targets.clear()
 
+    def checked_board_shortcut(self, key):
+        """Use only the repair action drawn for this exact test and board."""
+        if (self.mode != "play" or self.drawn_mode != "play" or self.tips is not None
+                or self.view.space or self.view.pan_button is not None):
+            return None
+        button = TRY_TESTED_INPUTS if key == pg.K_i else self.case_wire_button
+        for rect, action in self.c.targets:
+            if rect != button or not isinstance(action, partial):
+                continue
+            if (action.func == self.try_inputs and self.alert and self.marked_case
+                    and action.args == (self.marked_case.inputs,) and self.live.inputs != self.marked_case.inputs):
+                return rect, action
+            if action.func == self.select_case_wire and action.args[0] is self.marked_case:
+                return rect, action
+            if action.func == self.swap_leads and action.args[0] is self.swap_offer:
+                return rect, action
+
     def select_case_wire(self, case):
         """Reveal the actual sockets for one failed test without lifting either end."""
         if (not self.can_frame or self.start or self.tips is not None or self.view.space
@@ -2606,6 +2623,11 @@ class Campaign(BoardEditor):
                 if (not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS
                         and any(rect == EXPLAIN for rect, _ in self.c.targets)):
                     self.c.hit(EXPLAIN.center)
+            elif event.key in (pg.K_i, pg.K_s) and (repair := self.checked_board_shortcut(event.key)):
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    rect, action = repair
+                    self.c.press(rect.center)
+                    action()
             elif self.mode == "play" and event.key == pg.K_F1:
                 self.controls()
             elif self.mode == "play" and event.key == pg.K_d:
@@ -3545,7 +3567,7 @@ class Campaign(BoardEditor):
             return
         if offer := self.swap_offer:
             name = f"Swap {offer.first.pin} and {offer.second.pin}"
-            c.button(self.case_wire_button, name, partial(self.swap_leads, offer), GOLD, INK)
+            c.button(self.case_wire_button, name, partial(self.swap_leads, offer), GOLD, INK, shortcut="S")
             return
         if self.marked_case and self.selected:
             c.button(self.case_wire_button, "Back to test   ·   Esc", self.back)
@@ -3553,7 +3575,8 @@ class Campaign(BoardEditor):
         if self.alert and self.indication and (lead := self.circuit.case_wire(self.marked_case)):
             pin, end, _ = lead
             name = f"Select {pin} wire   •   {board.address(end)}"
-            c.button(self.case_wire_button, name, partial(self.select_case_wire, self.marked_case), GOLD, INK)
+            c.button(self.case_wire_button, name, partial(self.select_case_wire, self.marked_case), GOLD, INK,
+                     shortcut="S")
             return
         if c.wire_keys:
             center(c, "Enter picks the wire color", (1101, 738), 16, FOAM)

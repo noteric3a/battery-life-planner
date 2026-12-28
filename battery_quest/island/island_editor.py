@@ -36,6 +36,7 @@ ROTATE_RESISTOR = pg.Rect(606, 679, 123, 30)
 FIND_SUPPLY = pg.Rect(604, 679, 127, 30)
 FIND_POWER = pg.Rect(350, 678, 161, 34)
 FIND_END = pg.Rect(25, 676, 109, 37)
+TRY_TESTED_INPUTS = pg.Rect(548, 679, 184, 30)
 CLEAR_WIRES = pg.Rect(195, 625, 78, 35)
 WIRE_ENDS = (pg.Rect(367, 676, 170, 37), pg.Rect(545, 676, 168, 37))
 MOVE_MARKED = tuple(pg.Rect(r.x, 622, r.w, 41) for r in WIRE_ENDS)
@@ -237,7 +238,7 @@ def contact_keys(g, status, width):
     """Name the socket and show game keycaps below it, outside the wiring area."""
     h = g.c.keyboard_contact
     action = "Start wire"
-    if g.start:
+    if g.start and not g.preview_swap:
         target = g.wiring_circuit.supply_target(g.start)
         next_step = f"Find {g.supply_name(target)}." if target else "Choose the other end."
         if warning := g.wiring_circuit.supply_caution(g.start):
@@ -758,7 +759,8 @@ class BoardEditor:
     @property
     def preview_swap(self):
         """Only preview the two replacement paths while pointing at the explicit action."""
-        if self.mode == "play" and self.swap_offer and self.case_wire_button.collidepoint(self.pointer):
+        pointer = self.c.contact_pointer if self.c.keyboard_contact else self.pointer
+        if self.mode == "play" and self.swap_offer and self.case_wire_button.collidepoint(pointer):
             return self.swap_offer
 
     def swap_leads(self, offer):
@@ -2203,7 +2205,8 @@ class BoardEditor:
                         held = "".join(str(bit) for pin, bit in self.bits.items() if pin.startswith("Q"))
                         c.text(f"Q held at {held}", 548, 685, 15, GOLD)
                 else:
-                    c.button((548, 679, 184, 30), "Try tested inputs", partial(self.try_inputs, feedback.inputs), GOLD, INK)
+                    c.button(TRY_TESTED_INPUTS, "Try tested inputs", partial(self.try_inputs, feedback.inputs),
+                             GOLD, INK, shortcut="I")
             c.text(feedback.tested, 32, 677, 14, FOAM, width=width)
             c.text(feedback.result, 32, 694, 16, RED, width=width)
             return
@@ -2212,14 +2215,16 @@ class BoardEditor:
             width = min(width, ROTATE_RESISTOR.left - 42)
         end = hover_target[0]
         returning_wire = self.moving_wire and c.keyboard_contact
-        if self.start and end and (end != self.start or returning_wire) and not self.alert and self.tips is None:
+        swapping = self.preview_swap
+        if (self.start and end and (end != self.start or returning_wire) and not self.alert
+                and self.tips is None and not swapping):
             draw_jumper_preview(self, end)
             return
         if self.moving_wire and not self.alert:
             status = "Pick a new pin or hole. Dashes show the proposed route. Esc cancels."
             if self.wrong_supply_end:
                 status = wire_controls.wrong_end_note(self)
-            elif self.preview_swap:
+            elif swapping:
                 status = "Preview only. The two gold ends trade places. Blue ends stay put."
         if self.tips is None and not self.moving_wire and self.moving is None and CLEAR_WIRES.collidepoint(self.pointer):
             status = "Remove all wires on every board. Undo restores them." if self.wires else "No wires to clear."

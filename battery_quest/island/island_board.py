@@ -1346,6 +1346,9 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     screen.blit(plastic(), BOARD)
     page = g.page
     hover, hovered_wire = hover_target
+    swap_preview = bool(g.moving_wire and g.preview_swap)
+    if swap_preview:
+        hover, hovered_wire = None, None
     if hover and g.start and hover != g.start:
         circuit = g.wiring_circuit
         a, b = circuit.net(g.start), circuit.net(hover)
@@ -1368,7 +1371,7 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     if g.circuit.short and g.circuit.fault_hole:
         rejected = g.circuit.net(g.circuit.fault_hole)
     traced = {g.circuit.net(h) for h in (hover, g.start) if h}
-    if g.moving_wire and g.preview_swap:
+    if swap_preview:
         # The green strip rings still refer to the old circuit.
         traced.clear()
     focus = signal_at(g, g.pointer) if inventory_hover else None
@@ -1421,7 +1424,8 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     if g.mode == "play":
         g.tidy_pending_paint = False
         g.motion.show_input(g)
-    draw_loose_wire(g, hover, conflict)
+    if not swap_preview:
+        draw_loose_wire(g, hover, conflict)
     if hover and hover not in g.pins.values():
         pg.draw.circle(screen, "#c83a49" if conflict else "#159a84", point(hover), 9, 3)
     if g.mode == "play":
