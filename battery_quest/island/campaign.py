@@ -226,6 +226,7 @@ class Campaign(BoardEditor):
         self.time = 0
         self.ink = "Auto"
         self.number = None
+        self.dock = None
         self.maps = tuple(MapView({i: STOPS[i] for i in route}) if route else None for route in ROUTES)
         self.bay = MeterBay(self)
         self.sandbox = None
@@ -931,6 +932,11 @@ class Campaign(BoardEditor):
     def can_record(self):
         """Return whether the current setup can be recorded by checking it."""
         return "Q0" not in self.bits and trial_matches(self)
+
+    @property
+    def check_paused(self):
+        """Ask for a first jumper before running the opening tutorial circuit."""
+        return super().check_paused or bool(self.dock and self.dock.needs_first_wire)
 
     @property
     def check_caption(self):
@@ -1926,6 +1932,10 @@ class Campaign(BoardEditor):
     def check(self):
         """Run the actual layout once. The board is read-only until the check ends."""
         if self.mode != "play":
+            return
+        if self.dock and self.dock.needs_first_wire:
+            if not self.start and self.moving is None:
+                self.dock.guide_open_path()
             return
         if self.moving_tip is not None:
             self.pause_for_probe(self.check_caption)
@@ -3219,7 +3229,8 @@ class Campaign(BoardEditor):
                     switch_control.draw(self, switch_control.BRIDGE)
                     if self.switch_visible:
                         center(c, f"Switch on B{page}   •   {state}", (1101, 562), 17, MINT)
-                        center(c, self.switch_pause or "Drag the switch to move it.", (1101, 597), 15, FOAM)
+                        if self.switch_pause:
+                            center(c, self.switch_pause, (1101, 597), 15, FOAM)
                     else:
                         c.button(switch_control.FIND_SWITCH, f"Find switch on B{page}", self.find_switch, FOAM, INK)
                 else:

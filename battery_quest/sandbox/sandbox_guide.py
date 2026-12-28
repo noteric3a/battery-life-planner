@@ -88,8 +88,6 @@ def instruction(g, preview, conflict=None):
         a, b = part.pins
         if strip(g.pins[a]) == strip(g.pins[b]):
             return Cue(f"{a} and {b} share a strip. What if the gap sat between them?", "bypass", part)
-    if g.page:
-        return Cue("Board 1 supplies power. Wires can carry it to other boards.", "supply")
     return Cue("", "supply")
 
 

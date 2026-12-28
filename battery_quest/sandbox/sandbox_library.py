@@ -166,9 +166,17 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     c = g.c
     playing = g.mode != "flow"
     focus = (card_key(g.pointer) or g.pending) if playing else None
-    # Let the diagram open beneath the last card without moving any part or button.
-    compact = g.can_try_example and not focus
-    c.box((940, 16, 322, 432 if compact else 527), SEA, EDGE)
+    # Only extend the shelf for a preview or a live reading. Keep all hit areas fixed.
+    c.box((940, 16, 322, 432), SEA, EDGE)
+    detail_visible = False
+
+    def detail_panel():
+        nonlocal detail_visible
+        # A voltage card may already have painted its probe buttons before the title.
+        if not detail_visible:
+            c.box((940, 447, 322, 96), SEA, EDGE)
+            detail_visible = True
+
     c.text("Parts library", 954, 28, 15, MINT, True)
     if playing:
         c.button(DATASHEETS, "Datasheets", g.open_sheet, FOAM, INK)
@@ -205,8 +213,6 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
         if playing:
             c.targets.append((rect, partial(g.add_part, key)))
 
-    if not compact:
-        c.box((954, 448, 294, 1), EDGE)
     warning = playing and g.alert and g.indication
     lamp = g.circuit.first_lamp if playing else None
     links = drops = None
@@ -228,15 +234,16 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     enable_focus = None
     diagram = None
     lights = None
-    clue = None
     roles = g.circuit.inverter_controls()
     enable_tip = measured_enable(g)
     disabled = probe_issue.enable if probe_issue else g.circuit.disabled_by_button if g.tips is None else None
     if enable_tip and enable_tip[0] in g.circuit.disabled:
         disabled = enable_tip
+    title = note = ""
     if not playing:
         title, note = "Following the wires", "Gold follows current and logic 1. Cyan on a gate means 0."
     elif focus:
+        detail_panel()
         status = None
         if next_id(g.keys, g.ids, focus) is None:
             if choice and choice.action == "Find":
@@ -245,7 +252,6 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
                 status = "Already placed" if focus == "switch" else "Part limit reached"
         part_examples.draw(c, focus, status=status)
     elif g.rail_move and (g.wire_marker or g.moving_wire):
-        output_hint = None
         end, target = g.rail_move
         title = "Move the supply end"
         if g.wire_marker:
@@ -255,14 +261,17 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
         else:
             note = f"Press J to aim at {rail_name(target)}. Enter moves the wire. Esc keeps the old connection."
     elif output_hint:
+        detail_panel()
         sandbox_guide.draw_output_conflict(c, output_hint, warning, g.wire_marker, g.tips is not None)
     elif (g.moving_wire and not warning and g.circuit.wired_output_conflict
           and not g.wiring_circuit.wired_output_conflict):
         title = "One end stays put"
         note = "Choose a new spot for the loose end. Esc keeps the original wire."
     elif clue := pin_guide.read(g):
+        detail_panel()
         pin_guide.draw(c, g.pins, clue)
     elif lead:
+        detail_panel()
         supply_guide.draw_card(c, lead)
     elif power_fault:
         title, note = "Power the button", g.circuit.error
@@ -286,6 +295,7 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
         else:
             note = "Trace the marked connection. Right-click a wire to remove it, then try the circuit again."
     elif assist:
+        detail_panel()
         title = "Check the voltage"
         red, black = hint.anode, hint.cathode
         if g.pages > 1:
@@ -296,6 +306,7 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
             c.button(PROBE_WITH_INPUTS, "Place both probes", partial(g.probe_led, hint), FOAM, INK)
     elif (drops and g.meter_keys_available and g.moving_tip is None and not g.alert
           and (g.tips is None or (len(g.tips) == 2 and not probe_issue))):
+        detail_panel()
         title, note = "Lamp is on", "Compare the two voltage drops."
         for rect, pair in zip(PROBE_PARTS, pairs, strict=True):
             label = "Probe LED" if pair == lamp.pins else "Probe resistor"
@@ -352,8 +363,6 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     elif hint:
         title, note = "Why is it dark?", hint.reason
     elif g.tips is not None:
-        title = "Probe voltage"
-        note = "Each tip reads from ground. The meter shows red minus black. S swaps the two tips."
         if gate := g.circuit.measured_gate(g.tips):
             values = g.live.levels
             output = gate.pins[-1]
@@ -383,12 +392,6 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
                 note = f"{larger.pins[0]} has more resistance, so it takes more of the 5 V. The midpoint sits {side} half."
     elif g.circuit.short and not g.input_pause:
         title, note = "Check the wires", g.circuit.short
-    elif len(g.keys) > 2 and all(CATALOG[key].ohms for key in g.keys):
-        title = "Compare voltages"
-        note = "Try Probe V across a resistor. When both ends are at the same voltage, no current flows through it."
-    elif g.keys and all(CATALOG[key].ohms for key in g.keys):
-        title = "Try a divider"
-        note = "Join two resistors in series across the rails. Use Probe V to compare their midpoint with ground."
     elif (len(g.circuit.blocks) == 1 and g.circuit.blocks[0].enable
           and not g.circuit.short and not g.circuit.bare_leds):
         title, note = inverter_note(g, g.circuit.blocks[0])
@@ -412,35 +415,22 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     elif not lamp and g.indication and not g.alert and not g.input_pause and (gap := g.circuit.open_led_end()):
         title, note = f"Check {gap[0]}", "Follow the marked contact. Where does this path stop?"
     elif lights := live_lamp.read(g):
+        detail_panel()
         if isinstance(lights, Caution):
             pin_guide.draw(c, g.pins, lights)
         else:
             live_lamp.draw(c, lights)
-    elif "switch" in g.keys:
-        title = "Switch open" if g.switch_open else "Switch closed"
-        note = g.switch_pause or ("The gap between S1 and S2 breaks this path." if g.switch_open
-                                  else "The switch joins S1 and S2. Open it to break this path.")
-    elif links:
-        if links.conflict:
-            title, note = "Check the gap", "Those contacts belong to different links. Try both ends of one gap below."
-        elif all(links.joined):
-            title, note = "Lamp is on", "The resistor limits the current. Press M and touch both LED pins to measure the voltage."
-        else:
-            title = "Complete the loop"
-            note = "Match the labels below. Each wire closes one gap. The resistor can go on either side."
+    elif links and links.conflict:
+        title, note = "Check the gap", "Those contacts belong to different links. Try both ends of one gap below."
     elif lamp and g.circuit.error:
         title, note = "Check the lamp", g.circuit.error
-    elif lamp and len(g.keys) == 1:
-        a, k = lamp.pins
-        title = "Add a resistor"
-        note = f"Current enters {a} and leaves {k}. Drag a 330 Ω resistor to a free spot on the board."
     elif g.input_pause and g.bits:
         title, note = "Editing the board", g.input_pause
-    else:
-        title = note = ""
     if diagram:
+        detail_panel()
         live_gate.draw(c, diagram)
-    elif not focus and not clue and not lights and not lead and not output_hint and title:
+    elif title:
+        detail_panel()
         c.text(title, 954, 456, 15, ENABLED if title == "NOT enabled" else SUN, True)
         wrap(c, note, (954, 480, 294, 59), 15, WHITE, 2)
 
@@ -459,7 +449,7 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
     heading = "Live inputs"
     if not has_inputs:
         if starter:
-            heading = "First lamp"
+            heading = "LED example"
         elif assist:
             heading = "Measure this path"
         elif series:
@@ -478,10 +468,9 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
         resistor = next(m for m in g.level.modules if m.ohms)
         draw_lamp_links(g, links, lamp, resistor, "Lamp path", 569, drops=drops)
     elif starter:
-        wrap(c, "Put a resistor between the LED and either supply rail.", (954, 597, 294, 43), 15, WHITE, 2)
+        part_examples.led_path(c, g.keys[0], 1101, 613)
         c.button(PICK_RESISTOR, "Choose 330 Ω", partial(g.add_part, "r330"), FOAM, INK)
     elif assist and not has_inputs:
-        c.text("Attach both probes in one click.", 954, 605, 16, MUTED)
         c.button(PROBE_LED, f"Probe {hint.anode} to {hint.cathode}", partial(g.probe_led, hint), FOAM, INK)
     elif not has_inputs:
         if experiment:
@@ -511,8 +500,6 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
                 center(c, label, rect.center, 16, GOLD if ink == GOLD else MINT if value else MUTED)
         if playing and not g.bits and "switch" in g.keys:
             switch_control.draw(g, switch_control.METER if g.tips is not None else switch_control.LOGIC)
-        elif not g.bits:
-            c.text("Add a button to send 0 or 1.", 954, 609, 15, FOAM)
         y = 673 if keys else 657
         if warning:
             advice = "Check the marked wire first." if g.wire_marker else "Check the highlighted pin first."
@@ -529,10 +516,8 @@ def draw_library(g, probe_issue=None, lead=None, output_hint=None):
         elif "switch" in g.keys:
             state = "open" if g.switch_open else "closed"
             page = g.pins["S1"][1] + 1
-            note = f"Switch {state} on B{page}."
-            if playing:
-                note += " Click it to flip."
-            center(c, note, (1101, y + 9), 15, FOAM)
+            c.text(f"Switch {state}", 954, y - 2, 19, GOLD if g.switch_open else MINT)
+            center(c, f"Board {page}", (1202, y + 9), 18, FOAM)
         elif c.wire_keys:
             c.text("Numbers choose a wire color.", 954, y, 15, FOAM)
     if playing:

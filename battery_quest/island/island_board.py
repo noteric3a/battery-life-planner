@@ -2143,7 +2143,7 @@ def inventory_cards(g, lamp=None):
                  picture="pause" if g.placement_paused else None, muted=g.placement_paused)
     elif all(slot is not None for slot in g.slots):
         c.text("All placed", 1156, 34, 15, MINT)
-    prompt = "Drag a part or click it, then the board." if g.installing else ""
+    prompt = ""
     if not g.installing:
         if getattr(g, "number", None) in SINGLE_MEMORY and g.can_frame:
             prompt = "Click D0 or Q0 to find the chip."

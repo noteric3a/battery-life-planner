@@ -1161,7 +1161,7 @@ class Sandbox(BoardEditor):
         elif self.circuit.bare_leds:
             note = "Add a series resistor to protect the LED."
         elif self.tips is not None:
-            note = "Try two different strips. Measuring leaves the wires in place."
+            note = ""
             if self.moving_tip is not None:
                 color = ("red", "black")[self.moving_tip]
                 note = f"Place {color} to update the reading. Esc cancels the move."
