@@ -109,9 +109,11 @@ class WireTraffic:
         parallel = self.track_positions[axis]
         perpendicular = self.track_positions[1 - axis]
         penalty = 0
-        for nearby in parallel[bisect_right(parallel, track - TRACK_SPACING):
-                               bisect_left(parallel, track + TRACK_SPACING)]:
-            # Prefer a gap, but a flush pair is much easier to trace than a shared lane.
+        # Prefer a gap while routing. Tidy scores actual overlap only, so a
+        # shorter layout with flush but distinct strokes can still be accepted.
+        spacing = TRACK_SPACING if terminals else WIRE_PITCH
+        for nearby in parallel[bisect_right(parallel, track - spacing):
+                               bisect_left(parallel, track + spacing)]:
             distance = abs(track - nearby)
             rate = 18 if not distance else 8 if distance < WIRE_PITCH else .5
             for start, end in self.tracks[axis][nearby]:

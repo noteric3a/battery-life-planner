@@ -51,8 +51,11 @@ class WireAngles(unittest.TestCase):
     def test_neighboring_strokes_may_touch_but_keep_separate_centers(self):
         traffic = WireTraffic()
         traffic.add(((10, 55), (100, 55)))
-        scores = [traffic.cost((10, y), (100, y)) for y in (55, 61, 62, 65)]
+        lanes = [((25, y), (85, y)) for y in (55, 61, 62, 65)]
+        scores = [traffic.cost(*lane, lane) for lane in lanes]
         self.assertTrue(all(a > b for a, b in zip(scores, scores[1:])))
+        self.assertGreater(traffic.cost(*lanes[1]), 0)
+        self.assertEqual(traffic.cost(*lanes[2]), 0)
 
     def test_crossing_at_two_bends_in_either_direction_or_paint_order(self):
         # A 45° cut across the center gap crosses a square turn at (144,397).
