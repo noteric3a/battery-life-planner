@@ -94,10 +94,10 @@ class PickWireAngles(BoardWindowFixture):
         g.wires = dict.fromkeys(build(g.pins, ALTERNATES[37], alternate=True), "Auto")
         g.update()
         self.frame()
-        for y, wire in ((522, (hole(0, 5, 9), hole(0, 20, 0))),
-                        (515, (hole(0, 1, TOP_MINUS), hole(0, 18, 9)))):
+        for y, wire in ((265, (hole(0, 5, 9), hole(0, 7, 0))),
+                        (272, (hole(0, 1, TOP_MINUS), hole(0, 13, 0)))):
             # Quantize the projected pointer through the half-size window.
-            pos = tuple(2 * round(n / 2) for n in self.ui.project((489, y)))
+            pos = tuple(2 * round(n / 2) for n in self.ui.project((246, y)))
             self.move(pos)
             self.assertEqual(board.target_at(g, g.pointer), (None, wire))
             self.click(pos)

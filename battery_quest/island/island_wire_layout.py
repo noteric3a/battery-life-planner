@@ -202,8 +202,8 @@ class WireLayout:
             ), pin)
         return exits
 
-    @cached_property
-    def lanes(self):
+    @lru_cache(maxsize=128)
+    def lanes(self, paired):
         """Offer open space between the holes and just outside part boundaries."""
         tracks = []
         for axis, left, right in (
@@ -215,7 +215,7 @@ class WireLayout:
             for a, b in pairwise(holes):
                 # A normal 25 px socket pitch fits two leads with 9 px to either
                 # center. Keep the full aisle around controller header exits.
-                if b - a == 25 and not self.header_pins:
+                if paired and b - a == 25 and not self.header_pins:
                     first = (a + b - WIRE_PITCH) // 2
                     gaps.update((first, first + WIRE_PITCH))
                 else:
@@ -232,7 +232,7 @@ class WireLayout:
             # Let jumpers run side by side in wide margins around large chips.
             # Add closer, edge-to-edge tracks where a full gap won't fit.
             for a, b in pairwise(sorted(lanes)):
-                step = TRACK_SPACING if b - a >= 2 * TRACK_SPACING else WIRE_PITCH
+                step = TRACK_SPACING if not paired or b - a >= 2 * TRACK_SPACING else WIRE_PITCH
                 for lane in range(a + step, b - step + 1, step):
                     if all(abs(lane - h) >= step for h in self.hole_axes[axis]):
                         lanes.add(lane)
@@ -266,7 +266,10 @@ class WireLayout:
         """Find a short right-angled path, keeping clear lanes open for the next wire."""
         if start == end:
             return (start, end)
-        lanes = [sorted(values | {start[i], end[i]}) for i, values in enumerate(self.lanes)]
+        # Center the first jumper. A second lane is useful only once another
+        # lead competes for space, and must never shift an existing route.
+        tracks = self.lanes(paired=any(traffic.tracks))
+        lanes = [sorted(values | {start[i], end[i]}) for i, values in enumerate(tracks)]
         indices = [{value: i for i, value in enumerate(values)} for values in lanes]
 
         def adjacent(point, *, terminal=False):
