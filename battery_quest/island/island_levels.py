@@ -299,8 +299,8 @@ LESSONS = (
         "Light two LEDs in parallel. Give each branch its own 330 Ω resistor.",
         "I’ve two lights to steer by. Give each buoy its own run from red to blue and its own resistor, and "
         "we’ll keep one lit if the other goes out.",
-        "I’d run a separate line from + to − for each buoy. One resistor per route keeps us shipshape.",
-        "For red, wire + to R1, R2 to A1 and K1 to −. For green, wire + to T1, T2 to A2 and K2 to −.",
+        "Give each buoy its own route from + to −. The two routes can use the same power rails.",
+        "Follow each path from one rail to the other. Does it pass through its own 330 Ω resistor?",
         (led("A1 K1"), resistor, led("A2 K2", True), resistance("T1 T2")),
         tuple(parallel_pairs()),
         (r, ("T1", "T2")),

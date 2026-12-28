@@ -121,7 +121,7 @@ class LampHintPlay(unittest.TestCase):
         self.assertFalse(g.circuit.bare_leds)
         self.assertIsNone(g.circuit.reversed_led)
 
-    def paid_pier_hint(self, number, *, joined):
+    def paid_pier_hint(self, number, *, joined, protected=None):
         g = self.game
         before = g.snapshot(), g.past.copy(), g.marked_wire
         rating = max(1, g.rating - (number - g.hints))
@@ -131,9 +131,11 @@ class LampHintPlay(unittest.TestCase):
         self.assertTrue(visit.paid)
         self.assertEqual((visit.title, len(visit.lines)), (f"Hint {number}", 2))
         self.assertEqual(visit.illustration.joined, joined)
+        if protected is not None:
+            self.assertEqual(visit.illustration.protected, protected)
         self.assertEqual(tuple(visit.lines), tuple(g.hint_pages))
-        self.assertNotRegex(" ".join(visit.lines), r"\b[RS][12]\b|Wire top|Connect K to")
-        if g.number == 2:
+        self.assertNotRegex(" ".join(visit.lines), r"\b[RST][12]\b|Wire top|Connect K to|\+ to A[12]|K[12] to −")
+        if g.number in (2, 4):
             self.assertEqual(visit.board_bounds, board.BOARD)
             sidebar = g.c.screen.subsurface(pg.Rect(947, 506, 310, 115))
             plain = sidebar.copy()
@@ -318,6 +320,68 @@ class LampHintPlay(unittest.TestCase):
                         plate = pg.Rect(0, 0, 102, 64)
                         plate.center = art.get_rect().centerx + side * polarity.PRACTICE_SPACING, 36
                         self.assertFalse(plate.colliderect(body), (lamp.fixture, frame, side))
+
+    def test_twin_buoys_paid_hints_follow_swapped_resistors_after_restore_and_undo(self):
+        cases = (
+            ("+ A2, K2 R2, R1 -, + T1, T2 A1", "green", "A2", "K1", "K1 -", False),
+            ("+ T2, T1 A1, K1 -, R1 A2, K2 -", "red", "A1", "R2", "+ R2", True),
+        )
+        for plan, color, lamp, open_pin, last, spare in cases:
+            with self.subTest(working=color):
+                self.start_level(4, plan, spare=spare, steady=spare)
+                g = self.game
+                self.assertEqual(g.circuit.lit, {lamp})
+                self.assertEqual(self.check(), g.pins[open_pin])
+                before = g.snapshot()
+                for number in (1, 2):
+                    pages = self.paid_pier_hint(number, joined=None, protected=(lamp == "A1", lamp == "A2"))
+                    self.assertIn(f"The {color} buoy has its own working path", pages[0])
+                self.player.click(REVIEW[1].center)
+                self.frame()
+                g = self.player.reopen_island()
+                self.app, self.game = self.player.app, g
+                g.begin(4)
+                self.assertTrue(g.drafts.restore(g))
+                self.assertEqual((g.snapshot(), g.hints, g.shown_hint, g.hint_page), (before, 2, 2, 1))
+                self.assertEqual(g.speech(), pages[1])
+
+                # Tip 2 used to suggest this wire for red even when R protects green.
+                self.connect(play.build(g.pins, "+ R1")[0])
+                if lamp == "A2":
+                    self.assertTrue(g.circuit.short)
+                    self.assertIn("power rails", g.hint_pages[0])
+                else:
+                    self.assertEqual(g.circuit.bare_leds, {"A2"})
+                    self.assertIn("resistor", g.hint_pages[0])
+                self.assertIn("Check circuit", g.speech())
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.frame()
+                self.assertEqual((g.snapshot(), g.speech()), (before, pages[1]))
+                self.connect(play.build(g.pins, last, alternate=spare)[0])
+                self.assertTrue(g.ready)
+                self.assertEqual(g.circuit.lit, {"A1", "A2"})
+                self.assertIn("Both buoys have their own working paths", g.hint_pages[0])
+                self.assertIn("Check circuit", g.speech())
+                self.player.check_circuit()
+                self.assertEqual((g.mode, g.hints, g.rating), ("win", 2, 1))
+
+    def test_twin_buoys_one_lit_loop_is_not_two_independent_paths(self):
+        self.start_level(4, "+ R1, R2 A1, K1 T1, T2 A2, K2 -")
+        self.assertEqual(self.game.circuit.lit, {"A1", "A2"})
+        self.assertFalse(self.game.ready)
+        self.check()
+        for number in (1, 2):
+            lines = self.paid_pier_hint(number, joined=None, protected=(False, False))
+            self.assertIn("Both buoys light", lines[0])
+            self.assertIn("share", lines[0])
+
+    def test_twin_buoys_paid_hint_prompts_for_polarity_when_both_lamps_face_backwards(self):
+        self.start_level(4, "+ R1, R2 K1, A1 -, + T1, T2 K2, A2 -")
+        self.assertFalse(self.game.circuit.lit)
+        self.assertIsNone(self.game.circuit.reversed_led)
+        lines = self.paid_pier_hint(1, joined=None, protected=(False, False))
+        self.assertIn("enter each buoy at + and leave at −", lines[0])
+        self.assertIn("Check circuit", lines[1])
 
     def test_safe_passage_paid_hints_match_the_checked_loop_and_notice_a_new_short(self):
         g = self.game
