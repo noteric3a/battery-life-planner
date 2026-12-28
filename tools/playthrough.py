@@ -1734,6 +1734,9 @@ class Run:
             if i == 26:
                 # Put the resistor before the lamp and leave a long ground return.
                 plan = "A R2, R1 L, K -"
+            if i == 41:
+                # Repeat the saved bit instead of sending it through NOT.
+                plan = plan.replace("N D0", "Q0 D0")
             if i == 50:
                 # Let one branch respond to A even during a storm.
                 plan = plan.replace("E P1 T1", "A P1, E T1")
@@ -2113,6 +2116,8 @@ class Run:
                 self.click(g.view.screen(board.point(g.pins["D0"])), 1.7, 1.05)
                 assert g.next_memory == {"Q0": 0}
                 self.click((829, 694), .55)
+            elif i == 41:
+                self.repair_backbeat()
             elif i == 42:
                 self.frame_board(True)
                 self.click((1141, 532), 2.2, .55)
@@ -2599,6 +2604,47 @@ class Run:
         self.click((830, 694), .6)
         self.hover(pos, 1.7)
         assert relay_link(g, cells) == "N1" and g.is_lit("L") and not g.hints
+
+    def repair_backbeat(self):
+        """Show why copying the saved bit never alternates the lamp."""
+        g = self.g
+        data, saved, output = (g.pins[pin] for pin in ("D0", "Q0", "N"))
+        bypass = normalized_wire(data, saved)
+        self.video.mark("Backbeat • Find the wire that keeps the same bit")
+        self.frame_board(False)
+        self.key(pg.K_t)
+        self.wait(2.35)
+        assert g.missed_tick and g.bits["Q0"] == g.live.levels["D0"] == 0 and not g.stage
+        self.check(keyboard=True)
+        assert g.wire_marker == bypass and g.marked_hole == data and g.circuit.memory_bypass
+        self.wait(2.2)
+        before = g.snapshot(), g.wires.copy(), g.bits.copy()
+        self.key(pg.K_h)
+        self.wait(4.2)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.target == data and "back to D0" in visit.current_line
+        self.key(pg.K_ESCAPE)
+        self.wait(.8)
+        assert not g.hint_visit and (g.snapshot(), g.wires, g.bits) == before
+
+        self.click(MOVE_MARKED[bypass.index(saved)].center, 1.1, .55)
+        assert g.start == data and g.moving_wire == bypass
+        self.click(board.point(output), 1.8, .85)
+        assert normalized_wire(data, output) in g.wires and g.next_memory == {"Q0": 1}
+        self.click((56, 642), .48, 1.05)
+        self.hover((56, 642), .85)
+        assert (g.snapshot(), g.wires, g.bits) == before and g.next_memory == {"Q0": 0}
+
+        self.check(keyboard=True)
+        assert g.wire_marker == bypass
+        self.click(MOVE_MARKED[bypass.index(saved)].center, .95, .45)
+        _, page, column, row = output
+        spare = hole(page, column, 0 if row < 5 else 9)
+        assert spare != output and strip(spare) == strip(output) and g.start == data
+        self.click(board.point(spare), 2.35, .9)
+        alternate = normalized_wire(data, spare)
+        assert set(g.wires) == before[1].keys() - {bypass} | {alternate}
+        assert g.bits == before[2] and g.next_memory == {"Q0": 1} and not g.stage and not g.hints
 
     def separate_buoys(self):
         """Break both arrangements in the preview, then split the player's real loop."""
