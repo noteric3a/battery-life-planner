@@ -357,7 +357,7 @@ class BridgeExample:
                      "The gap stops current. Each tap keeps its own divider voltage.")
         else:
             notes = ("The taps match at 2.50 V. No current crosses the 330 Ω link.",
-                     "The wire bypasses the resistor. You still see zero across the taps.",
+                     "The wire joins both taps. Each is at 2.50 V.",
                      "Even without a link, the two dividers give the same voltage.")
         center(c, notes[self.link], (810, 597), 16, SUN)
 
