@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from battery_quest.common import board_text
-from battery_quest.common.wiring import TOP_PLUS, hole
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole
 from battery_quest.island.island_editor import WIRE_ENDS
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg
 
@@ -47,9 +47,20 @@ class RailGapCue(BoardWindowFixture):
                 self.assertEqual(g.start, nearby)
                 self.assertIsNone(g.input_notice)
                 self.assertEqual(g.snapshot(), original[0])
-                self.click(target)
-                self.assertEqual(g.start, nearby)
-                self.assertIn("Your first end is still in place", g.message)
+                self.key(pg.K_ESCAPE)
+                held = hole(g.page, nearby[2], TOP_MINUS)
+                self.use(g.view.screen(board.point(held)))
+                with patch.object(board_text, "show", wraps=board_text.show) as text:
+                    self.click(target)
+                self.assertEqual(g.start, held)
+                self.assertEqual(g.message, "No hole here. Your first end is still in place.")
+                self.assertEqual(g.indication[0], board.point(nearby))
+                self.assertIn("Choose a square hole or the rail label. Esc cancels.", g.indication[2])
+                self.assertNotIn("same rail", g.indication[2])
+                self.assertIn(g.indication[2], [call.args[2] for call in text.call_args_list])
+                self.key(pg.K_ESCAPE)
+                self.assertIsNone(g.start)
+                self.assertEqual(g.snapshot(), original[0])
 
     def test_first_gap_click_keeps_a_checked_fault_in_place(self):
         self.begin(7)
