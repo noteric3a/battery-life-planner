@@ -5,7 +5,7 @@ from unittest.mock import patch
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, WHITE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip
-from battery_quest.island.island_editor import FIND_END, MOVE_MARKED, WIRE_ENDS
+from battery_quest.island.island_editor import FIND_END, MOVE_MARKED, TRY_TESTED_INPUTS, WIRE_ENDS
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, REMOVE_MARKED, SOCKETS
 from battery_quest.sandbox.sandbox_library import RUN
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg, ui
@@ -490,6 +490,29 @@ class RepairControls(BoardWindowFixture):
                 self.assertEqual(g.snapshot(), before)
                 self.key(pg.K_y, mod=pg.KMOD_CTRL)
                 self.assertFalse(g.circuit.failed_cases)
+
+    def test_replaying_checked_inputs_only_animates_the_controls_that_change(self):
+        g = self.g
+        for pattern, reduced, press in (("01", False, ("B",)), ("11", False, ("A", "B")), ("11", True, ())):
+            with self.subTest(pattern=pattern, reduced=reduced):
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = reduced
+                self.check_crossed_lamp_leads()
+                if pattern == "11":
+                    g.show_fault(g.circuit.rows[3])
+                    self.frame()
+                before = g.wires.copy(), list(g.past), g.stage, g.hints
+                self.assertEqual((g.live.inputs, g.marked_case.inputs), ("00", pattern))
+                if pattern == "01":
+                    self.key(pg.K_i, .04)
+                else:
+                    self.use(TRY_TESTED_INPUTS.center, delay=.04)
+                self.assertEqual((g.live.inputs, g.marked_case.inputs), (pattern, pattern))
+                self.assertEqual(g.live.actual, "10" if pattern == "01" else "01")
+                self.assertEqual((g.wires, g.past, g.stage, g.hints), before)
+                self.assertEqual(tuple(pin for pin in g.bits if g.motion.input_age(g, pin) is not None), press)
+                self.assertIsNone(g.c.press_point)
+                self.frame(.24)
+                self.assertTrue(all(g.motion.input_age(g, pin) is None for pin in g.bits))
 
     def test_remote_end_returns_to_correct_board_and_contact(self):
         self.begin(7)
