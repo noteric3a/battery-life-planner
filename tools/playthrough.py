@@ -2544,7 +2544,9 @@ class Run:
         self.wait(len(rows) * TEST_CASE_TIME + .9)
         self.hover(rows[6].center, 2.5)
         self.key(pg.K_RETURN)
-        self.wait(3.2)
+        self.wait(1.0)
+        assert g.mode == "table" and g.live.inputs == "110" and g.live.actual == "1"
+        self.click((955, top + 36), 2.2, .6)  # Show issue on board.
         assert g.live.inputs == g.marked_case.inputs == "110" and g.live.actual == "1"
         for name in ("+", "P2"):
             self.click(board.point(g.pins[name]), .55, .5)
