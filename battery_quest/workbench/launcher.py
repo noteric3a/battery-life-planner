@@ -15,6 +15,7 @@ from battery_quest.paths import ASSETS
 from battery_quest.sandbox import sandbox_link
 
 HOME_CARDS = tuple(pg.Rect(152 + 328 * i, 552, 320, 58) for i in range(3))
+WATCH = pg.Rect(808, 343, 320, 58)
 HOME_KEYS = {
     pg.K_LEFT: pg.Rect(355, 502, 44, 39), pg.K_RIGHT: pg.Rect(402, 502, 44, 39),
     pg.K_RETURN: pg.Rect(597, 502, 86, 39), pg.K_F10: pg.Rect(767, 502, 65, 39),
@@ -82,6 +83,9 @@ def home_key(app, event):
     if sandbox_link.shortcut(event):
         app.canvas.press(sandbox_link.HOME.center)
         app.open_logic_board()
+    elif event.key == pg.K_w:
+        app.canvas.press(WATCH.center)
+        app.open_watch()
     elif event.key in (pg.K_LEFT, pg.K_RIGHT, pg.K_TAB):
         back = event.key == pg.K_LEFT or (event.key == pg.K_TAB and getattr(event, "mod", 0) & pg.KMOD_SHIFT)
         app.home_index = (app.home_index + (-1 if back else 1)) % len(options)
@@ -112,6 +116,7 @@ def home(app):
     c.box((x - 32, 616, 64, 4), GOLD)
     c.box((x - 10, 616, 20, 4), WHITE)
     sandbox_link.home_link(app)
+    c.game_button(WATCH, "Battery Watch", app.open_watch, MINT, INK, picture="ferry", shortcut="W")
 
 
 def try_part(app, index):

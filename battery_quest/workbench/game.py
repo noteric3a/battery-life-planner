@@ -61,6 +61,7 @@ from battery_quest.planner.power_model import Supply
 from battery_quest.workbench import launcher, preferences
 from battery_quest.workbench import workbench_ui as ui
 from battery_quest.workbench.battery_view import draw_batteries, recommendation_text
+from battery_quest.workbench.battery_watch import BatteryWatch
 from battery_quest.workbench.bench_view import BenchView
 from battery_quest.workbench.dialogs import Dialogs
 from battery_quest.workbench.editing import Edits
@@ -113,6 +114,7 @@ class Workbench:
             pg.Rect(33, 208, 161, 32), self.manager, visible=0, placeholder_text="Search parts"
         )
         self.view = "home"
+        self.watch = None
         self.home_index = 0
         self.home_keys = MenuKeys()
         self.guide_index = 0
@@ -231,6 +233,13 @@ class Workbench:
         self.canvas.targets.clear()
         self.view = "characters"
         self.guide_changed.clear()
+
+    def open_watch(self):
+        """Resume this session's beacon plans without opening a project or campaign."""
+        self.canvas.targets.clear()
+        if self.watch is None:
+            self.watch = BatteryWatch(self.canvas, self.home_screen)
+        self.view = "watch"
 
     def open_sandbox(self):
         """Open the full-catalog board with its battery setup and runtime test."""
@@ -1245,6 +1254,7 @@ class Workbench:
         screens = {
             "home": lambda: launcher.home(self),
             "characters": lambda: launcher.characters(self),
+            "watch": lambda: self.watch.draw(),
             "feeds": lambda: ui.supplies_screen(self),
             "editor": (lambda: self.pin_map.draw(self)) if self.pin_ref else self.workbench,
             "graph": self.results_screen,
@@ -1353,7 +1363,7 @@ class Workbench:
                 self.board_input_covers = (browser.rect.copy(),)
                 c.targets.clear()
                 browser.draw_keys(c)
-        if not self.dialogs.open and not self.edits.menu and self.view != "characters":
+        if not self.dialogs.open and not self.edits.menu and self.view not in ("characters", "watch"):
             preferences.draw(self)
         c.draw_feedback()
 
@@ -1386,7 +1396,7 @@ class Workbench:
             return "settings"
         if self.dialogs.panel:
             return self.dialogs.panel.picker or self.dialogs.panel
-        if self.view in ("home", "characters"):
+        if self.view in ("home", "characters", "watch"):
             # The fifth guide's switch sits right under the Characters card.
             return self.view
         if self.view == "editor" and self.edits.menu:
@@ -1740,6 +1750,9 @@ class Workbench:
                     if card.collidepoint(event.pos):
                         self.home_index = i
                         break
+        if self.view == "watch" and event.type == pg.KEYDOWN:
+            self.watch.key(event)
+            return
         if self.view == "characters" and event.type == pg.KEYDOWN:
             if launcher.guide_key(self, event):
                 return
