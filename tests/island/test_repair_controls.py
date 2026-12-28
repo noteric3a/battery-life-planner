@@ -471,7 +471,15 @@ class RepairControls(BoardWindowFixture):
                 self.player.meter_key(pg.K_s)
                 self.assertEqual((g.snapshot(), len(g.past), g.drafts.path.read_bytes()), (before, history, draft))
                 self.frame()
-                self.assertIsNotNone(self.ui.contacts.target)
+                aimed = self.ui.contacts.target
+                self.assertIsNotNone(aimed)
+                self.move(self.ui.project(g.case_wire_button.center))
+                with patch.object(board, "draw_loose_wire", wraps=board.draw_loose_wire) as loose_wire:
+                    self.frame()
+                loose_wire.assert_not_called()
+                self.assertIs(g.preview_swap, g.swap_offer)
+                self.assertEqual(self.ui.contacts.target, aimed)
+                self.assertEqual((g.snapshot(), len(g.past), g.drafts.path.read_bytes()), (before, history, draft))
                 self.key(pg.K_s)
                 self.assertIsNone(g.moving_wire)
                 self.assertIsNone(self.ui.contacts.target)
