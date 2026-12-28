@@ -1,14 +1,21 @@
 # Battery Quest · Signal Island
 
-Signal Island is a pixel-art electronics puzzle adventure. Help Tralalero Tralala bring the ferry home by fixing dock lights, beacons, and control circuits. Start with a lamp and a jumper, then work your way up to logic gates, clocks, and memory.
+Help Tralalero Tralala bring the ferry home in a pixel-art puzzle adventure about building circuits. Start by lighting a dock lantern. Then wire a drawbridge, figure out which switches open a gate, and build a beacon that remembers a signal. The game teaches you how to use the breadboard as you play. No electronics experience or hardware is needed.
 
-[Install and play](#install-and-play) · [Make your first circuit](#make-your-first-circuit) · [Player guide](docs/player-guide.md)
+[Install and play](#install-and-play) · [Start your first puzzle](#start-your-first-puzzle) · [Player guide](docs/player-guide.md)
 
-![The first circuit tutorial with a resistor, a lantern, and a loose jumper ready to connect.](assets/first-jumper.png)
+![The tutorial highlights where a jumper connects a resistor to the dock lantern.](assets/first-jumper.png)
+
+## What you can play
+
+- **Campaign** takes you through 45 story levels, from the pier to Aurora Atoll. Place parts, connect their pins with wires called jumpers, and test your circuit. Earn stars as you get each device working. Explore five optional Pier Labs or use meter probes to see what’s happening in a circuit in the 20 Meter Bay labs.
+- **Battery Watch** is a short challenge you can open from Home. Time the flashes from two beacons so every boat makes it through and the battery lasts until dawn.
+- **Logic board** is a place to experiment with switches, lamps, and logic gates. Use **Sandbox** to build your own battery-powered circuits and compare how long the battery is estimated to last.
+- **FPGA practice** on the campaign map lets you try programmable logic by choosing how a circuit responds to different inputs.
 
 ## Install and play
 
-Use Python 3.10 or newer. Clone or download this repository, then open a terminal in its folder.
+These steps use Python 3.12. Clone this repository or use GitHub’s **Code → Download ZIP** and extract it. Open a terminal in the folder that contains `main.py`.
 
 **Windows**
 
@@ -28,37 +35,12 @@ python3 -m venv .venv
 .venv/bin/python main.py
 ```
 
-## Make your first circuit
+## Start your first puzzle
 
 1. Choose **Campaign** from Home. On the pier map, select **Tutorial**, then choose **Play** in the preview.
-2. Click one marked pin or hole to start a jumper, then click another contact to plug in the loose end.
-3. Light the lantern and choose **Check circuit**. Follow the marked contact or open **Explain** if the circuit needs a repair.
+2. Follow the tutorial to place the parts. To connect a jumper, click a marked pin or hole for each end.
+3. When the lantern lights, choose **Check circuit**. Try **Undo** if you make a mistake, or open **Explain** when it appears for a clue.
 
-The tutorial walks you through each connection. Use **Esc** to cancel a loose wire or **Ctrl+Z** (**Cmd+Z** on macOS) to undo an edit.
-
-| On a Campaign board | Control |
-| --- | --- |
-| Connect a jumper | Click two contacts, or press **W** to aim. Move with the arrows or **Tab**, then press **Enter** at each end. |
-| Pick up a part | Open **Parts [F3]** and choose a card. |
-| See the goal and what you’ve checked | Open **Tasks [F4]**. |
-| Look up or practice a control | Open **Controls [F1]**. |
-| See the library and live readings beside the board | Switch to **Guide [F2]**. |
-
-Choose **Resume** on the map to pick up a saved build. Use the gear on Home or the map to turn on **Reduced motion**.
-
-## Signal Island
-
-Play 45 story levels in **Campaign** on the way from the pier to Aurora Atoll. Repair signals, build circuits to match a goal, and earn stars. Take a side trip to the five Pier Labs or use a meter to investigate circuits in the 20 Meter Bay labs. Open **FPGA practice [F]** from the map to try programmable logic and visit Signal Yard.
-
-**Battery Watch [W]** on Home is a short puzzle about timing. Plan flashes from two beacons, guide every boat, and save a charge for dawn.
-
-**Logic board [L]** is a free-build space for lamps, switches and gates. **Sandbox** on Home opens the battery workbench, where you can build with a larger parts library and compare estimated runtime under different loads.
-
-## Guides and reference
-
-- [Player guide](docs/player-guide.md) for controls, repair examples, and the battery and logic boards.
-- [Record a playthrough](docs/player-guide.md#record-a-walkthrough) for a chaptered tour on a fresh profile.
-- [Battery model](docs/player-guide.md#how-the-calculation-works) for the assumptions behind runtime estimates.
-- [Project and test reference](docs/player-guide.md#code-and-checks) and [game design notes](docs/signal-island-design.md).
+Use **F1** on the board to practice the controls. Choose **Resume** in a stop’s preview to pick up a saved build. Use the gear on Home or the map to turn on **Reduced motion**. See the [player guide](docs/player-guide.md) for keyboard controls and help with each mode.
 
 Created by Eric Cheung for ENGR 130 with assistance from OpenAI Codex. Press Start 2P is distributed under the [SIL Open Font License](assets/OFL.txt).
