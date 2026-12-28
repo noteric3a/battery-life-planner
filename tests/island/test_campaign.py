@@ -2153,6 +2153,7 @@ class CampaignChecks(unittest.TestCase):
         self.click((1094, 606))
         self.click((600, 412))  # B only
         self.assertIn("Turn A on next", g.trial[1])
+        self.meter_key(pg.K_ESCAPE)
         self.click((983, 532))
         self.assertIn("L on. Choose Check task", g.trial[1])
         self.check_circuit()
@@ -4917,7 +4918,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.mode, "table")
                     top = (784 - (224 + 43 * len(g.circuit.rows))) // 2
                     self.click((600, top + 175 + 43 * int(pattern, 2)))
-                    self.assertEqual(g.stage, stage)
+                    self.assertEqual((g.mode, g.stage), ("table", stage))
+                    self.meter_key(pg.K_ESCAPE)
                     self.check_circuit()
                     self.assertEqual(g.stage, stage + 1)
                     if stage:
@@ -5350,11 +5352,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.bits, {"A": 1, "B": 0})
         self.click((1094, 606))
         self.click((600, 500))
-        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.mode, "table")
         self.assertEqual(g.bits, {"A": 1, "B": 1})
         self.assertFalse(g.wires)
         self.assertEqual(g.stage, 0)
 
+        self.meter_key(pg.K_ESCAPE)
         self.click(island_board.body(g, 0).center, 3)
         self.assertFalse(g.inputs_placed)
         self.press_before_redraw((983, 532))
