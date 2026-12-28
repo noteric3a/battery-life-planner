@@ -6,7 +6,7 @@ This silent recording uses the game's own controls with a temporary player profi
 
 ## Replay and verification
 
-The chapter times below belong to this archived recording. The [current playthrough](../README.md#signal-island) includes more practice and close-ups. A new recording creates its own chapter list beside the MP4.
+The chapter times below belong to this archived recording. The [recording instructions](player-guide.md#record-a-walkthrough) explain how to make a fresh playthrough. Each recording creates its own chapter list beside the MP4.
 
 From the repository root with the game dependencies installed, run the following on Windows.
 
