@@ -363,6 +363,8 @@ class MeterBay:
             return
         if s.setup_correction():
             return
+        if s.halfway_upper_span:
+            return
         # Keep the introductory cue for the requested pair. A reversed scope can
         # also use a different signal, and swapping is still the first correction.
         reversed_pair = s.matches(s.task.pair[::-1])
@@ -1097,7 +1099,8 @@ class MeterBay:
             elif s.mode == "V":
                 volts = round(reading.value, 2)
                 if focus == SWAP_TIPS:
-                    text = f"I read {volts:.2f} V. The tips are reversed for this task. Choose Swap tips to flip the sign."
+                    text = (s.guidance(reading) if s.halfway_upper_span else
+                            f"I read {volts:.2f} V. The tips are reversed for this task. Choose Swap tips to flip the sign.")
                     color = GOLD
                 elif volts:
                     direction = "higher" if volts > 0 else "lower"

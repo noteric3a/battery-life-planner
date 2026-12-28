@@ -2701,11 +2701,18 @@ class MeterBayPlay(unittest.TestCase):
         self.assertAlmostEqual(bay.session.read().value, 2.5)
         self.key(pg.K_RETURN)
         self.assertIn("Both halves drop 2.50 V", self.bench_note())
-        self.assertIn("Clear tips", self.bench_note())
-        self.assertTrue(self.highlighted(CLEAR_TIPS))
+        self.assertIn("Swap tips to put red on B", self.bench_note())
+        self.assertTrue(self.highlighted(SWAP_TIPS))
         self.assertIsNone(bay.indication)
-        for key in (pg.K_BACKSPACE, pg.K_b, pg.K_c, pg.K_RETURN):
-            self.key(key)
+        red, black = bay.session.red, bay.session.black
+        self.key(pg.K_s)
+        self.assertEqual((bay.session.red, bay.session.black), (black, red))
+        self.assertIn("Choose Move black and find ground", self.bench_note())
+        self.click(MOVE_TIP["black"].center)
+        self.key(pg.K_c)
+        self.assertEqual(bay.session.red, black)
+        self.assertTrue(bay.session.matches("B-"))
+        self.key(pg.K_RETURN)
         self.assertEqual(bay.session.history, ["2.50 V"])
         self.assertEqual(bay.hints, 0)
 
