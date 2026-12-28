@@ -1,4 +1,4 @@
-"""Try Half tide's guided measurements through the campaign board."""
+"""Try Half tide and Tide sensor measurements through the campaign board."""
 
 import unittest
 
@@ -111,20 +111,15 @@ class TideHintPlay(unittest.TestCase):
         self.assertIn(label, g.hint_pages[0])
         self.assertNotRegex(" ".join(g.hint_pages), r"\b[RT][12]\b")
 
-    def paid_visit(self, number, volts, *, chain=True):
+    def read_paid_visit(self, number):
         g = self.game
-        before = g.snapshot(), g.past.copy(), g.marked_wire
+        before = g.snapshot(), g.past.copy(), g.marked_wire, g.measured, g.probe_index
         self.player.click(HELP_BUTTON.center)
         self.frame(.8)
         visit = g.hint_visit
-        self.assertTrue(visit.paid)
+        self.assertTrue(visit.paid and visit.manual)
         self.assertEqual((visit.title, len(visit.lines)), (f"Hint {number}", 2))
         self.assertEqual(tuple(visit.lines), tuple(g.hint_pages))
-        self.assert_meter_hint(volts)
-        diagram = visit.illustration
-        self.assertEqual(diagram.display, measurement(g)[2])
-        self.assertEqual(diagram.chain_ready, chain)
-        self.assertEqual(diagram.tap, {5: 0, 2.5: 1, 0: 2}.get(volts) if chain else None)
         for page in (0, 1):
             self.frame(20)
             self.assertIs(g.hint_visit, visit)
@@ -132,9 +127,124 @@ class TideHintPlay(unittest.TestCase):
             self.key(pg.K_RETURN)
             self.frame(.8)
         self.assertIsNone(g.hint_visit)
-        self.assertEqual((g.snapshot(), g.past, g.marked_wire), before)
+        self.assertEqual((g.snapshot(), g.past, g.marked_wire, g.measured, g.probe_index), before)
         self.assertEqual((g.hints, g.rating), (number, 3 - number))
+        return visit
+
+    def paid_visit(self, number, volts, *, chain=True):
+        visit = self.read_paid_visit(number)
+        self.assert_meter_hint(volts)
+        diagram = visit.illustration
+        self.assertEqual(diagram.display, measurement(self.game)[2])
+        self.assertEqual(diagram.chain_ready, chain)
+        self.assertEqual(diagram.tap, {5: 0, 2.5: 1, 0: 2}.get(volts) if chain else None)
         return visit.lines
+
+    def test_sensor_review_follows_the_real_return_and_saved_probe_reference(self):
+        # The old second hint began with + to R1, shorting one board and driving M high on the other.
+        cases = (
+            ("+ S2, S1 U1, U2 T1 M, T2 R1 -", "M R2", False, "SHORT"),
+            ("+ U1, U2 S1, S2 T1 R1 M, T2 -", "R2 -", True, "5.00 V"),
+        )
+        for plan, repair, spare, fault in cases:
+            with self.subTest(plan=plan):
+                p, g = self.player, self.game
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = spare
+                g.begin(22)
+                p.click((1171, 44))
+                self.connect(plan, spare=spare)
+                p.check_circuit()
+                self.key(pg.K_h)
+                self.assertFalse(g.hint_visit.paid)
+                p.dismiss_hint()
+                self.assertEqual((g.hints, g.measured), (0, 0))
+                r, t, u, s, _ = g.level.modules
+                for number in (1, 2):
+                    visit = self.read_paid_visit(number)
+                    self.assertNotRegex(" ".join(visit.lines), r"\b[RTUS][12]\b")
+                    self.assertIn("1.67 V", " ".join(visit.lines))
+                    tip = visit.illustration
+                    self.assertAlmostEqual(tip.volts, 5 / 3)
+                    self.assertEqual(tip.upper, (u, s) if spare else (s, u))
+                    self.assertEqual(tip.returns, (t,))
+                p.click(REVIEW[1].center)
+                self.frame()
+                saved = g.snapshot(), g.speech()
+                self.game = g = p.reopen_island()
+                self.app = p.app
+                g.begin(22)
+                self.assertTrue(g.drafts.restore(g))
+                self.assertEqual((g.shown_hint, g.hint_page, g.hints), (2, 1, 2))
+                self.assertEqual((g.snapshot(), g.speech()), saved)
+                self.connect("+ R1", spare=spare)
+                self.assertEqual(measurement(g)[2], fault)
+                if g.circuit.short:
+                    self.assertIn("Check circuit", g.speech())
+                else:
+                    self.assertIn(fault, " ".join(g.hint_pages))
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.frame()
+                self.assertEqual((g.snapshot(), g.speech()), saved)
+                self.connect(repair, spare=spare)
+                self.assertTrue(g.has_task_help and not g.ready)
+                self.assertEqual((g.shown_hint, g.measured), (0, 0))
+                p.click(REVIEW[0].center)
+                self.assertCountEqual(g.live_paid_hint(2).returns, (r, t))
+                self.assertIn("1.00 V", " ".join(g.hint_pages))
+                self.key(pg.K_v)
+                self.frame()
+                self.assertEqual((measurement(g)[2], g.measured), ("-4.00 V", 1))
+                self.assertAlmostEqual(g.live_paid_hint(2).volts, -4)
+                self.assertIn("-4.00 V", " ".join(g.hint_pages))
+                self.connect("+ -")
+                self.assertEqual(g.measured, 0)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.frame()
+                self.assertEqual((measurement(g)[2], g.measured), ("-4.00 V", 1))
+                p.check_circuit()
+                self.assertEqual((g.mode, g.hints, g.rating), ("win", 2, 1))
+
+    def test_same_sensor_reading_does_not_prove_a_return_is_missing(self):
+        g = self.game
+        g.begin(22)
+        self.player.click((1171, 44))
+        self.connect("+ R1, R2 M U1 S1, U2 S2 -")
+        self.assertEqual(measurement(g)[2], "1.67 V")
+        tip = self.read_paid_visit(1).illustration
+        self.assertAlmostEqual(tip.volts, 5 / 3)
+        self.assertEqual(tip.upper, (g.level.modules[0],))
+        self.assertCountEqual(tip.returns, g.level.modules[2:4])
+        self.assertNotIn("One return", " ".join(tip.lines))
+        self.assertFalse(g.ready)
+
+    def test_free_sensor_comparison_leaves_reversed_hand_probes_and_credit_alone(self):
+        g = self.game
+        g.begin(22)
+        self.player.click((1171, 44))
+        self.connect("+ S2, S1 U1, U2 T1 M R2, T2 R1 -")
+        self.key(pg.K_m)
+        for pin in ("+", "M"):
+            self.player.click(board.point(g.pins[pin]))
+        self.assertEqual(measurement(g)[2], "4.00 V")
+        before = g.snapshot(), g.tips.copy(), g.meter_instruction().text
+        self.player.click(HELP_BUTTON.center)
+        self.frame(.8)
+        visit = g.hint_visit
+        self.assertTrue(visit.manual and not visit.paid)
+        self.assertEqual(visit.lines[0], before[2])
+        tip = visit.illustration
+        self.assertTrue(tip.task and tip.hand)
+        self.assertEqual((tip.reference, tip.display), (0, "1.00 V"))
+        self.key(pg.K_s)  # The comparison cannot swap the real probes.
+        self.frame(20)
+        self.assertIs(g.hint_visit, visit)
+        self.player.dismiss_hint()
+        self.assertEqual((g.snapshot(), g.tips, g.meter_instruction().text), before)
+        self.assertEqual((g.measured, g.probe_index, g.hints), (0, 0, 0))
+        self.key(pg.K_s)
+        self.assertEqual((measurement(g)[2], g.measured), ("-4.00 V", 1))
+        self.player.check_circuit()
+        self.assertEqual((g.mode, g.rating), ("win", 3))
 
     def test_paid_hint_only_highlights_a_tap_on_a_complete_divider(self):
         cases = (
