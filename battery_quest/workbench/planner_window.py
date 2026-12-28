@@ -389,9 +389,9 @@ class PlannerWindow:
         pack = app.supply
         c.text(f"{pack.capacity_mah:g} mAh  /  {pack.battery_v:g} V     ·     Target {app.target:g} h",
                898, 53, 15, MUTED, width=302)
-        hint = "Click two contacts to wire   ·   Scroll to zoom   ·   Drag the wheel to pan"
-        if not app.board and not b.armed:
-            hint = "Open Parts & tools to add a part, or press G for the wiring guide."
+        hint = ""
+        if b.panels and any(rect.collidepoint(self.pointer) for rect in (ZOOM_OUT, ZOOM_IN, FIT)):
+            hint = "Scroll to zoom. Drag the middle mouse button to pan."
         if b.incomplete:
             hint = next((msg for ref, msg in b.incomplete.items() if ref in local), hint)
         if len(b.refs()) > 1:
@@ -420,6 +420,7 @@ class PlannerWindow:
         elif not (b.pending or b.cursor.target or b.drag):
             logic_tip = "L   Open Logic and choose Retry" if sandbox_link.save_pending(app) else "L   Open the logic board"
             for rect, tip in ((PARTS, "F2   Open parts and tools"), (WIRE, f"C   Wire color   ·   {color}"),
+                              (AIM, "W   Aim a wire, or click two contacts to connect them"),
                               (BATTERY, "B   Battery and power supplies"), (SAVE, "Ctrl+S   Save this board"),
                               (LOGIC_BOARD, logic_tip), (GUIDE, "G   Start the wiring guide"),
                               (ADD, "Add a blank board"), (REMOVE, f"Remove Board {b.page + 1}"),
@@ -428,7 +429,8 @@ class PlannerWindow:
                 if rect.collidepoint(self.pointer) and any(r == rect for r, _ in c.targets):
                     hint, tone = tip, MINT
                     break
-        c.text(hint, 253, 53, 15, tone, width=626)
+        if hint:
+            c.text(hint, 253, 53, 15, tone, width=626)
 
     def contact_bar(self, c, b):
         """A fixed readout keeps the current and next sockets visible at every zoom."""

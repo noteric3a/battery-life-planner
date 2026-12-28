@@ -78,6 +78,54 @@ class PlannerWindowFixture(unittest.TestCase):
 
 
 class PlannerWindowChecks(PlannerWindowFixture):
+    def test_idle_board_keeps_controls_discoverable_without_repeating_their_instructions(self):
+        app = self.app
+
+        def captions():
+            with patch.object(app.canvas, "text", wraps=app.canvas.text) as drawn:
+                self.draw()
+            return [call.args[0] for call in drawn.call_args_list if call.args[0]]
+
+        frame = app.bench.camera.frame.copy()
+        blank = captions()
+        self.assertTrue(any("0/0 powered" in text for text in blank))
+        for rect, tip in ((window.PARTS, "F2"), (window.GUIDE, "wiring guide"),
+                          (window.AIM, "two contacts"), (window.FIT, "pan")):
+            self.assertTrue(any(box == rect for box, _ in app.canvas.targets))
+            self.move(rect.center)
+            self.assertTrue(any(tip in text for text in captions()), tip)
+        self.move((8, 6))
+        self.assertEqual(captions(), blank)
+        self.assertFalse(any("wire" in text.lower() or "zoom" in text.lower() for text in blank))
+        self.click(self.point(hole(0, 0, 0)))
+        self.move(window.FIT.center)
+        self.assertTrue(any("Pick the other end" in text for text in captions()))
+        self.key(pg.K_ESCAPE)
+        self.move((8, 6))
+        self.assertEqual(captions(), blank)
+        self.assertEqual(app.bench.camera.frame, frame)
+
+    def test_loaded_board_keeps_save_and_fault_feedback_when_the_idle_hint_is_clear(self):
+        app = self.app
+        app.pico_example()
+        self.assertTrue(app.save())
+        saved = app.save_path.read_bytes()
+        app.open_sandbox()
+        self.draw()
+        self.assertEqual(app.notice, "Saved breadboard loaded.")
+        self.assertFalse(app.bench.incomplete)
+        self.click(window.TEST.center)
+        self.assertEqual(app.view, "graph")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((app.view, app.notice), ("editor", ""))
+        self.click(self.point(hole(0, 3, TOP_PLUS)))
+        self.click(self.point(hole(0, 3, TOP_MINUS)))
+        self.assertTrue(app.bench.nets.shorted)
+        self.assertIn("Undo", app.notice)
+        self.click(window.HISTORY[0].center)
+        self.assertFalse(app.bench.nets.shorted)
+        self.assertEqual(app.save_path.read_bytes(), saved)
+
     def test_run_test_button_keeps_the_held_jumper_until_the_player_cancels(self):
         app = self.app
         app.pico_example()
