@@ -201,7 +201,8 @@ def sample_note(c, deck, actions):
     a, b = divmod(sample.row, 2)
     c.button(SAMPLE, "", actions[tuple(SAMPLE)], "#493867" if deck.mark_sample else TILE)
     c.box((SAMPLE.x + 6, SAMPLE.y + 8, 5, 34), SAMPLE_INK)
-    center(c, f"A{a} B{b} at Tick  ·  Q {sample.previous} to {sample.saved}", (949, 453), 19, WHITE)
+    when = "Before Load" if deck.done and deck.sample_before_load else f"A{a} B{b} at Tick"
+    center(c, f"{when}  ·  Q {sample.previous} to {sample.saved}", (949, 453), 19, WHITE)
     label = "Unmark row [V]" if deck.mark_sample else "Compare [V]"
     center(c, label, (949, 476), 21, SAMPLE_INK)
 

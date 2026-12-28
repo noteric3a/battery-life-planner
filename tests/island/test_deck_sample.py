@@ -147,6 +147,58 @@ class DeckSample(unittest.TestCase):
         p.player.click((500, 628))
         self.assertTrue(d.comparison_revealed)
 
+    def test_completed_launch_separates_an_old_sample_from_the_loaded_rule(self):
+        p = self.player
+        baseline = p.open_from_map(pointer=True)
+        p.freeze_light(1)
+        for bits in ((3,), (1, 2)):
+            p.edit(*bits)
+            p.load()
+            for row in range(4):
+                p.check(row)
+            p.next_mission(p.deck.stage + 1)
+
+        d, b = p.deck, p.deck.board
+        p.edit(2)
+        p.load()
+        for row in (1, 3, 0, 2):
+            p.check(row)
+        p.tick()
+        p.choose(3)
+        self.assertTrue(d.done)
+        self.assertEqual((b.live, b.q, d.last_capture), (0, 1, (2, 0, 1)))
+
+        p.use(deck_board.SAMPLE, pg.K_v)
+        p.edit(3)
+        p.load()
+        self.assertTrue(d.mark_sample)
+        self.assertIsNone(d.sample_at)
+        self.assertEqual((b.live, b.q, d.last_capture), (1, 1, (2, 0, 1)))
+        label, width = self.receipt()[0]
+        self.assertEqual(label, "Before Load  ·  Q 0 to 1")
+        self.assertLessEqual(width, deck_board.SAMPLE.w - 16)
+        p.check(3)
+        self.assertIn("This row missed. Now is 1", d.advice()[2][0])
+        p.use(deck_board.SAMPLE, pg.K_v)
+        with patch.object(deck_guide, "comparison_line", wraps=deck_guide.comparison_line) as line:
+            p.use(deck_board.SAMPLE, pg.K_v)
+        self.assertTrue(line.call_args.kwargs["before_load"])
+        self.assertEqual(deck_guide.comparison_line(*line.call_args.args, **line.call_args.kwargs),
+                         "Last Tick came before Load. Saved reads 1.")
+
+        p.edit(3)
+        p.load()
+        p.check(3)
+        self.assertTrue(d.done and d.verified)
+        self.assertEqual((b.live, b.q, d.last_capture), (0, 1, (2, 0, 1)))
+        self.assertIn("Saved is 1 from before Load", d.advice()[2][0])
+        p.tick()
+        self.assertEqual((b.live, b.q, d.last_capture), (0, 0, (3, 1, 0)))
+        self.assertIn("Saved now reads 0", d.advice()[2][0])
+        self.assertEqual(self.receipt()[0][0], "A1 B1 at Tick  ·  Q 1 to 0")
+        p.use(signal_deck.BACK, pg.K_ESCAPE)
+        self.assertEqual(p.map_state(), baseline)
+
     def test_comparison_lenses_and_arrows_settle_immediately_in_reduced_motion(self):
         p = self.player
         for steady in (True, False):
