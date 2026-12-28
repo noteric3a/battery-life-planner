@@ -124,6 +124,7 @@ class RowHintPlay(BoardWindowFixture):
             self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
             model = self.explore()
             self.assertEqual((model.output, model.column), ("D1", 2))
+            self.assertIn("Try a different saved bit.", g.hint_visit.current_line)
             self.assertIsNone(model.lamp)
             # Both lamps follow saved 11. A and B reach D1 and D0 in the wrong order.
             self.assertEqual((model.checked.actual, model.checked.target), ("1110", "1101"))
@@ -142,6 +143,58 @@ class RowHintPlay(BoardWindowFixture):
             self.key(pg.K_r)
             self.assertIs(model.preview, model.checked)
             self.close()
+
+    def test_sos_cache_suggests_a_contrast_for_the_checked_data_input(self):
+        wrong = BUILDS[48].replace("O I, B J", "O J, B I")
+        for row, chosen, other, alternate, readings in (
+            ("100", 0, 2, False, ("00", "01")),
+            ("001", 2, 0, True, ("10", "11")),
+        ):
+            with self.subTest(row=row):
+                self.install(48, wrong, alternate=alternate)
+                if not self.ui.panels:
+                    self.key(pg.K_F2)
+                self.use(TABLE_BUTTON.center)
+                self.click(table_layout(8)[2][int(row, 2)].center, delay=.85)
+                model = self.explore()
+                pin = model.inputs[chosen]
+                advice = f"Change just {pin}. Does D0 follow the goal?"
+                self.assertEqual((model.checked.inputs, model.output), (row, "D0"))
+                self.assertEqual((model.checked.actual, model.checked.target), readings)
+                self.assertEqual(self.g.hint_visit.current_line, advice)
+
+                self.click(model.controls[other].center)
+                self.assertEqual((model.preview.actual[1], model.preview.target[1]), ("0", "1"))
+                self.key(pg.K_TAB)
+                self.assertEqual(model.output, "L")
+                self.assertIn("L matches on the bottom row. Look at D0.", self.g.hint_visit.current_line)
+                self.key(pg.K_LEFT)
+                self.key(pg.K_RETURN)
+                self.assertEqual(model.output, "L")
+                self.assertIn("L matches on the bottom row. Look at D0.", self.g.hint_visit.current_line)
+                self.key(pg.K_TAB)
+                self.key(pg.K_2)
+                preview = model.preview
+                multi_change = "2 bits changed. D0 matches the goal below. Try switching just one back."
+                self.assertEqual(self.g.hint_visit.current_line, multi_change)
+                self.key(pg.K_RETURN)
+                self.key(pg.K_LEFT)
+                self.assertIs(model.preview, preview)
+                self.assertEqual(self.g.hint_visit.current_line, multi_change)
+
+                self.key(pg.K_r)
+                self.assertIs(model.preview, model.checked)
+                self.assertEqual(self.g.hint_visit.current_line, advice)
+                self.click(model.controls[chosen].center)
+                self.assertEqual((model.preview.actual[1], model.preview.target[1]), ("0", "0"))
+                self.assertIn(f"Goal changed with {pin}. D0 stayed at 0.", self.g.hint_visit.current_line)
+
+                self.key(pg.K_r)
+                self.key(pg.K_2)
+                self.assertIn("Goal changed with B. D0 stayed at 0.", self.g.hint_visit.current_line)
+                self.assertEqual(model.checked.inputs, row)
+                self.close()
+                self.key(pg.K_F2)
 
     def test_lamp_match_is_scoped_to_the_selected_output(self):
         self.install(13, "A X1 P1, - X2, + P2, X L0, P L1, K0 R1, R2 -, K1 U1, U2 -")
