@@ -24,6 +24,7 @@ from battery_quest.island.bit_trace import Step
 from battery_quest.island.balance_hint import balance_hint, bridge_probe_note
 from battery_quest.island.bridge_hint import bridge_hint
 from battery_quest.island.echo_hint import echo_hint, echo_probe_note
+from battery_quest.island.first_signal_hint import first_signal_hint
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
 from battery_quest.island.island_art import (
@@ -1438,6 +1439,8 @@ class Campaign(BoardEditor):
             return balance_hint(self, number)
         if self.number == 25:
             return echo_hint(self, number)
+        if self.number == 26:
+            return first_signal_hint(self, number)
 
     def paid_hint_pages(self, number):
         hint = self.live_paid_hint(number)
@@ -1453,7 +1456,7 @@ class Campaign(BoardEditor):
 
     def speech(self):
         """Choose the current hint, instrument guidance or level dialogue for the footer."""
-        if self.shown_hint == 1 and self.power_clue:
+        if self.shown_hint == 1 and self.power_clue and self.number != 26:
             return self.power_clue.follow_up
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
@@ -1538,9 +1541,15 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24, 25):
+            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24, 25, 26):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
+            if self.number == 26 and not (self.start or self.moving_wire):
+                h = self.checked_hole
+                if hint.state == "power" and self.power_clue:
+                    h = self.pins[self.power_clue.pin]
+                if h and h[1] == self.page and self.view.crop.collidepoint(board.point(h)):
+                    visit.spot = h
             return
         clue = self.power_clue if self.hints == 1 else None
         lines = (clue.question, clue.follow_up) if clue else self.level.hints[self.hints - 1].splitlines()
@@ -1567,6 +1576,13 @@ class Campaign(BoardEditor):
         if self.number == 21:
             hint = reef_hint(self)
             self.show_hint("Reef current", hint.lines)
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.illustration = hint
+            self.hint_visit.board_source = board.BOARD
+            return
+        if self.number == 26:
+            hint = first_signal_hint(self, task=True)
+            self.show_hint("All tasks checked" if self.ready else "Next task", hint.lines)
             self.hint_visit.wait_for_input = True
             self.hint_visit.illustration = hint
             self.hint_visit.board_source = board.BOARD

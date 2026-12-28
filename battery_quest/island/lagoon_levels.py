@@ -32,7 +32,7 @@ LEVELS = (
         "Power the button from the top + rail. Make the red light L follow A through the 330 Ω resistor.",
         "Quick check at A. I feed PWR with 5 V. Press? I read 5 V at A. Release? Back to 0 V. Watch L follow it.",
         "I’d start with PWR on the top + rail. Then I can use A to see whether the button makes the lamp follow.",
-        "Wire A to L and K to R1. Connect R2 to the top − rail. Shift-click A to test.",
+        "The 330 Ω resistor and berry lamp share one path. The resistor can sit on either side of the lamp.",
         (button, *light),
         "A",
         "L",
