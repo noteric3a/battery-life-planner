@@ -358,7 +358,7 @@ class BoardWorkspace:
     def practice_open(owner):
         return owner is not None and owner.mode in (
             "lesson", "lab", "controls", "sheet", "clock_lab", "gate_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
-            "fpga", "brief", "schematic", "paths", "selector", "part_picker", "dock_inspection",
+            "fpga", "brief", "schematic", "paths", "selector", "part_picker", "dock_inspection", "ferry_goal",
         )
 
     def can_pause(self, app):
@@ -1251,7 +1251,7 @@ class BoardWorkspace:
             task = "Try a circuit" if g.can_try_example else "Readings"
             detail = self.sandbox_prompt(g)
         else:
-            title = f"{stop_name(g.number)}   •   {g.level.title}"
+            title = g.board_title
             labels, done = task_list(g)
             task = f"Tasks   {done}/{len(labels)}"
             detail = labels[done] if done < len(labels) else f"All tasks complete. Choose {g.check_caption}."

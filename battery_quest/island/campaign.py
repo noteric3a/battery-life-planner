@@ -26,6 +26,7 @@ from battery_quest.island.balance_hint import balance_hint, bridge_probe_note
 from battery_quest.island.bridge_hint import bridge_hint
 from battery_quest.island.echo_hint import echo_hint, echo_probe_note
 from battery_quest.island.ferry_hint import ferry_hint
+from battery_quest.island.ferry_lanterns import FERRY
 from battery_quest.island.first_signal_hint import first_signal_hint
 from battery_quest.island.night_watch_hint import night_watch_hint
 from battery_quest.island.fixtures import refresh_fixture_flashes
@@ -212,7 +213,11 @@ class Campaign(BoardEditor):
     lab_button = pg.Rect(956, 585, 290, 36)
     trace_tick_button = pg.Rect(653, 730, 212, 34)
 
-    def __init__(self, canvas, output_dir, home, *, settings=None, sandbox_entry=None):
+    ferry_lantern_button = pg.Rect(970, 697, 157, 43)
+    show_board_story = True
+
+    def __init__(self, canvas, output_dir, home, *, settings=None, sandbox_entry=None,
+                 ferry_entry=None, ferry_resume=False):
         """Load campaign records and open the island map with the shared drawing canvas."""
         super().__init__()
         self.c = canvas
@@ -245,6 +250,8 @@ class Campaign(BoardEditor):
         self.bay = MeterBay(self)
         self.sandbox = None
         self.sandbox_entry = sandbox_entry
+        self.ferry_entry = ferry_entry
+        self.ferry_resume = ferry_resume
         self.sandbox_return = None
         self._logic_check = None
         self.enable_clue = None
@@ -390,6 +397,10 @@ class Campaign(BoardEditor):
               and any(rect == FPGA_MAP for rect, _ in self.c.targets)):
             self.c.press(FPGA_MAP.center)
             self.open_deck()
+        elif (event.key == pg.K_u and self.map_view.grab is None
+              and any(rect == self.ferry_lantern_button for rect, _ in self.c.targets)):
+            self.c.press(self.ferry_lantern_button.center)
+            self.open_ferry_lanterns()
         elif self.sandbox_entry and sandbox_link.shortcut(event) and self.map_view.grab is None:
             self.c.press(sandbox_link.MAP.center)
             self.open_logic_board()
@@ -594,7 +605,7 @@ class Campaign(BoardEditor):
         self.story = Story(self, after or self.return_to_board, kind)
         self.c.targets.clear()
 
-    def begin(self, i):
+    def begin(self, i, *, base_level=None):
         """Initialize a fresh board, input state and trial history for one stop."""
         self.hint_visit = None
         self.homecoming_map_pending = False
@@ -602,7 +613,8 @@ class Campaign(BoardEditor):
         self.motion.reset()
         self.c.targets.clear()
         self.number = i
-        self.level = ALL_LEVELS[i]
+        self.base_level = ALL_LEVELS[i] if base_level is None else base_level
+        self.level = self.base_level
         self.selector = None
         self.extra_gates = ()
         self.inventory_page = 0
@@ -1212,7 +1224,7 @@ class Campaign(BoardEditor):
             gates, inventory_page, *options = options
             if gates != self.extra_gates:
                 self.extra_gates = gates
-                self.level = with_gates(ALL_LEVELS[self.number], gates)
+                self.level = with_gates(self.base_level, gates)
                 self.inventory_page = inventory_page
         if self.level.programmable:
             self.program, = options
@@ -1432,7 +1444,7 @@ class Campaign(BoardEditor):
             self.record()
             if new_gate:
                 self.extra_gates = (*self.extra_gates, part.op)
-                self.level = with_gates(ALL_LEVELS[self.number], self.extra_gates)
+                self.level = with_gates(self.base_level, self.extra_gates)
                 self.slots.append(None)
                 self.inventory_page = board.card_index(self, i) // board.INVENTORY_PAGE
             self.slots[i] = slot
@@ -3145,8 +3157,12 @@ class Campaign(BoardEditor):
                           picture="replay" if verb == "Replay" else "play")
             view.draw_return(c, (970, 673, 287, 20), i,
                              saved=i in self.drafts.boards, pending=self.drafts.error)
+            ferry_available = i == FERRY and self.ferry_entry and (self.ferry_resume or i in self.drafts.completed)
+            if ferry_available:
+                c.game_button(self.ferry_lantern_button, "Lanterns [U]", self.open_ferry_lanterns, picture="ferry")
             if i in self.drafts.boards or i in self.drafts.completed:
-                c.game_button((970, 697, 287, 43), "Start over", self.restart, picture="replay")
+                restart_rect = (1133, 697, 124, 43) if ferry_available else (970, 697, 287, 43)
+                c.game_button(restart_rect, "Start over", self.restart, picture="replay")
         if self.drafts.error:
             center(c, "Autosave failed. Builds are in memory.", (1113, 760), 14, RED)
         elif not self.draw_onward_ferry():
@@ -3164,12 +3180,10 @@ class Campaign(BoardEditor):
         tier = difficulty(i)
         c.text(f"{stop_name(i)}  ·  {tier}" if tier else stop_name(i), 135, 13, 15, FOAM)
         c.text(self.level.title, 135, 37, 17, SUN, True, width=358)
-        c.button((503, 16, 103, 40), "Story", partial(self.tell, self.teach) if lab else self.tell)
-        super_hard = tier == "Super hard"
-        c.button(
-            (618, 16, 148, 40), "Problem" if super_hard else "Lab drawing" if lab else "Lesson",
-            self.problem if super_hard else self.teach,
-        )
+        if self.show_board_story:
+            c.button((503, 16, 103, 40), "Story", partial(self.tell, self.teach) if lab else self.tell)
+        label, lesson = self.lesson_control
+        c.button((618, 16, 148, 40), label, lesson)
         if i <= 6 and "M" not in self.level.pins:
             c.button((776, 16, 147, 40), "Controls", self.controls, FOAM, INK)
         else:
@@ -3736,6 +3750,8 @@ class Campaign(BoardEditor):
             bonus = "Try Sandbox", "parts", self.open_sandbox
         elif self.number == METER_DEPARTURE:
             bonus = "Ferry to Meter Bay", "ferry", self.leave_for_meter_bay
+        elif self.number == FERRY and self.ferry_entry:
+            bonus = "Try two ferry lanterns", "ferry", self.open_ferry_lanterns
         elif self.number == 6:
             lab = self.next_pier_lab()
             name = "Try five bonus labs"
@@ -3746,6 +3762,21 @@ class Campaign(BoardEditor):
             bonus = name, "lab", partial(self.request_entry, lab or FIRST_LAB)
         return choices(self, self.show_map, caption, action, finish=following is None,
                        restart=self.hints and self.number, bonus=bonus)
+
+    @property
+    def lesson_control(self):
+        """Name the lesson in the board's tool menu."""
+        if difficulty(self.number) == "Super hard":
+            return "Problem", self.problem
+        return ("Lab drawing" if is_lab(self.number) else "Lesson"), self.teach
+
+    @property
+    def board_title(self):
+        return f"{stop_name(self.number)}   •   {self.level.title}"
+
+    def open_ferry_lanterns(self):
+        if self.ferry_entry and self.mode == self.drawn_mode and self.mode in ("map", "win"):
+            self.ferry_entry(self)
 
     def draw_win(self):
         """Show the level result with options to advance, replay or return to the map."""
