@@ -6,8 +6,10 @@ import pygame as pg
 
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, WHITE
+from battery_quest.common.menu_keys import ARROWS
 from battery_quest.island.guide_buttons import keycap
 from battery_quest.meter_bay.bench_board import pad
+from battery_quest.meter_bay.bench_session import shifted_scale
 
 
 GUIDE = {
@@ -18,6 +20,7 @@ REVIEW = {pg.K_LEFT: pg.Rect(24, 623, 41, 36), pg.K_RIGHT: pg.Rect(68, 623, 41, 
 AIM = {pg.K_TAB: pg.Rect(199, 680, 63, 31), pg.K_ESCAPE: pg.Rect(363, 680, 62, 31)}
 PAIR = {pg.K_TAB: AIM[pg.K_TAB], pg.K_BACKSPACE: pg.Rect(363, 680, 70, 31)}
 SCALE = {pg.K_TAB: AIM[pg.K_TAB], pg.K_LEFT: pg.Rect(363, 680, 39, 31), pg.K_RIGHT: pg.Rect(405, 680, 39, 31)}
+SCALE_STEPS = {pg.K_LEFT: -1, pg.K_RIGHT: 1}
 CAPTIONS = {pg.K_BACKSPACE: "Bksp", pg.K_PLUS: "+", pg.K_MINUS: "−"}
 
 
@@ -95,6 +98,12 @@ def notes(bay):
         board_text.show(c, (x, 680, 120, 31), f"Place {s.next_tip}", color, 19 if c.small_window else 16)
     elif group in ("aim", "scale", "pair"):
         controls, action = {"aim": (AIM, "Cancel"), "scale": (SCALE, "Time scale"), "pair": (PAIR, "Clear")}[group]
+        if group == "scale":
+            controls = controls.copy()
+            scale = bay.displayed.scale
+            for key, step in SCALE_STEPS.items():
+                if shifted_scale(scale, step) == scale:
+                    board_buttons.draw(c, controls.pop(key), "", picture=ARROWS[key], muted=True, hot=False, age=-1)
         bay.note_keys.draw(c, controls, bay.tap_key, captions=CAPTIONS)
         label(c, (269, 680, 90, 31), "Next pad" if group == "aim" else "Move tip")
         label(c, (451 if group == "scale" else 440, 680, 102, 31), action)

@@ -19,7 +19,7 @@ from battery_quest.island.island_art import FOAM, point_out
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
-from battery_quest.meter_bay import bench_board, bench_instruments, triple_t
+from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
 from battery_quest.meter_bay.bench_demo import HIGH, TRY
@@ -2268,8 +2268,11 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual(bay.motion.scale_position, position)
         self.assertEqual((s.scale, s.read()), (.2, reading))
         self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = True
-        for scale, notch in ((.1, 0), (5, 5), (2, 4), (1, 3), (.5, 2), (.2, 1)):
-            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_LEFT, mod=0))
+        steps = ((pg.K_LEFT, .1, 0), (pg.K_LEFT, .1, 0), (pg.K_RIGHT, .2, 1),
+                 (pg.K_RIGHT, .5, 2), (pg.K_RIGHT, 1, 3), (pg.K_RIGHT, 2, 4),
+                 (pg.K_RIGHT, 5, 5), (pg.K_RIGHT, 5, 5), (pg.K_LEFT, 2, 4))
+        for key, scale, notch in steps:
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0))
             self.app.draw()
             self.assertEqual((s.scale, bay.motion.scale_position), (scale, notch))
             self.assertFalse(bay.motion.times)
@@ -3758,6 +3761,36 @@ class MeterBayPlay(unittest.TestCase):
         self.key(pg.K_RETURN)
         self.assertEqual(s.history, ["4.00 Vpp  ·  1000 Hz"])
         self.assertEqual(s.hints, 0)
+
+    def test_scope_scale_stops_at_both_ends_without_a_press_flash(self):
+        bay = self.start_lab(16)
+        s = bay.session
+        for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_LEFT):
+            self.key(key)
+        reading = s.read()
+
+        def stopped(key, rect, scale):
+            self.assertEqual(s.scale, scale)
+            self.key(pg.K_UP)
+            feedback = s.message
+            self.assertIn("Freeze", feedback)
+            last_key = bay.note_keys.key, bay.note_keys.since
+            with patch.object(bay.c, "press") as press:
+                self.key(key)
+                self.click(rect.center)
+                self.click(bench_keys.SCALE[key].center)
+            press.assert_not_called()
+            self.assertEqual((bay.note_keys.key, bay.note_keys.since), last_key)
+            self.assertEqual((s.scale, s.read()), (scale, reading))
+            self.assertEqual(s.message, feedback)
+
+        stopped(pg.K_LEFT, SCOPE_LESS, .1)
+        for scale in (.2, .5, 1, 2, 5):
+            self.key(pg.K_RIGHT)
+            self.assertEqual(s.scale, scale)
+        stopped(pg.K_RIGHT, SCOPE_MORE, 5)
+        self.click(SCOPE_LESS.center)
+        self.assertEqual((s.scale, s.read()), (2, reading))
 
     def test_filter_input_explains_the_wrong_side_and_preserves_the_ground_contact(self):
         bay = self.start_lab(20)
