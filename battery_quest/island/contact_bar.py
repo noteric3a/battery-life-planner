@@ -57,13 +57,12 @@ def show(g, width, text, color=WHITE, *, brief=None, second_line=None):
         board_text.show(g.c, (start, 676, available, 38), text, color, maximum, rows=2)
 
 
-def aimed(g, status, width, action):
+def aimed(g, status, width, action, reading):
     """Keep the action and the name of its physical contact together."""
     c, h = g.c, g.c.keyboard_contact
     occupied = g.tips is not None and g.occupied_tip(h)
     check_first = g.dock and g.tips is None and not g.start and (g.circuit.short or g.circuit.fault_wire)
-    # Gate and memory contacts retain their live reading beside the wire action.
-    release_for_check = (not (g.dock or g.bits) and g.tips is None and not g.start
+    release_for_check = (not g.dock and g.tips is None and not g.start
                          and not (c.board_drawer_open or c.wire_keys or g.check_paused)
                          and (getattr(g, "ready", False) or getattr(g, "can_record", False)))
     step = g.dock.next_step() if g.dock and g.start == h else None
@@ -77,8 +76,14 @@ def aimed(g, status, width, action):
         show(g, width, f"Esc ends Aim   •   {board.address(h)}", GOLD)
     elif release_for_check:
         check = g.check_caption
-        show(g, width, f"Esc ends Aim. Then Enter to {check.lower()}.   •   {board.address(h)}",
-             GOLD, brief=f"Esc, then Enter   •   {check}")
+        if g.bits:
+            # Keep the live reading and Enter's current wire action while offering the handoff.
+            name = local_pin(g.pins, h) or board.address(h)
+            line = f"{action} • {name}" + (f" • {reading}" if reading else "")
+            show(g, width, line, second_line=f"{check} • Esc, then Enter")
+        else:
+            show(g, width, f"Esc ends Aim. Then Enter to {check.lower()}.   •   {board.address(h)}",
+                 GOLD, brief=f"Esc, then Enter   •   {check}")
     elif step and primary == pg.K_j and (pin := g.dock.aim_pin(step)):
         show(g, width, f"Find {contact_label(g.pins, g.pins[pin])}", GOLD)
     elif step and step.held_key is not None:

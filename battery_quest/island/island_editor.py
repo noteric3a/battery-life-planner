@@ -239,7 +239,7 @@ def draw_jumper_preview(game, end):
         wrap(c, action, (383, 677, 348, 36), 14, accent, 0)
 
 
-def contact_keys(g, status, width):
+def contact_keys(g, status, width, reading):
     """Name the socket and show game keycaps below it, outside the wiring area."""
     h = g.c.keyboard_contact
     action = "Start wire"
@@ -259,7 +259,7 @@ def contact_keys(g, status, width):
         if not g.occupied_tip(h):
             names = rail_readout(g.circuit, h) if strip(h)[0] == "bus" else g.pin_names(g.circuit.probe(h)) or "Free strip"
             status = f"{board.address(h)}    •    {names}"
-    contact_bar.aimed(g, status, width, action)
+    contact_bar.aimed(g, status, width, action, reading)
 
 
 def mounted_tip(g, m):
@@ -2043,6 +2043,7 @@ class BoardEditor:
         lamp = None
         idle = self.message or ""
         status = idle
+        aim_reading = ""
         probe_status = None
         if self.start:
             origin = contact_label(self.pins, self.start)
@@ -2070,6 +2071,7 @@ class BoardEditor:
                 names = self.circuit.probe(wire[0] if wire else h)
                 pin = local_pin(self.pins, h) if h else None
                 rail = h and strip(h)[0] == "bus"
+                aim_reading = self.circuit.rail_label(h) if rail else ""
                 reading_pin = pin if pin in names else names[0] if names else None
                 if wire:
                     status = f"Wire    {board.address(wire[0])}  to  {board.address(wire[1])}"
@@ -2090,7 +2092,8 @@ class BoardEditor:
                     status += "    •    " + (
                         self.pin_names(names) or ("No pins connected" if wire else "Free strip")
                     )
-                if reading_pin and (not rail or self.circuit.rail_label(h) == "LINK") and (reading := self.pin_readout(reading_pin)):
+                if reading_pin and (not rail or aim_reading == "LINK") and (reading := self.pin_readout(reading_pin)):
+                    aim_reading = reading
                     status += f"    •    {reading}"
                 # Show why a jumper is redundant while the cursor is still on its endpoint.
                 jumper = wire or next((w for w in reversed(self.wires) if h in w), None)
@@ -2304,7 +2307,7 @@ class BoardEditor:
         if self.draw_probe_pause(width):
             return
         if c.keyboard_contact and end and not self.alert:
-            contact_keys(self, status, width)
+            contact_keys(self, status, width, aim_reading)
             return
         if placement and not self.alert:
             status, color = placement

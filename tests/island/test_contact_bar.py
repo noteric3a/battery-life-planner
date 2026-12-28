@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 from battery_quest.common import board_buttons
+from battery_quest.common.wiring import LOWER_PLUS, hole
 from battery_quest.island import contact_bar
 from battery_quest.island.island_editor import MOVE_TIP, mounted_tip
 from battery_quest.island.island_gauges import measurement
@@ -105,6 +106,76 @@ class ContactBarChecks(BoardWindowFixture):
         self.assertTrue(self.shows_check_shortcut())
         self.key(pg.K_RETURN)
         self.assertEqual(g.mode, "flow")
+
+    def test_logic_task_after_find_power_shows_how_to_check_without_losing_aim_reading(self):
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.begin(28, True)
+                g = self.g
+                power = g.pins["C+"]
+                g.remove(next(wire for wire in g.wires if power in wire))
+                self.frame()
+                if guide:
+                    self.key(pg.K_F2)
+                self.key(pg.K_3)
+                self.key(pg.K_j)
+                self.assertEqual(self.ui.contacts.target, power)
+                self.key(pg.K_RETURN)
+                self.key(pg.K_j)
+                rail = self.ui.contacts.target
+                self.assertIsNotNone(rail)
+                self.key(pg.K_RETURN)
+                self.assertIn(normalized_wire(rail, power), g.wires)
+                self.assertFalse(g.start or g.circuit.error)
+                self.key(pg.K_1)
+                with patch.object(contact_bar, "show", wraps=contact_bar.show) as status:
+                    self.frame()
+                self.assertFalse(any(call.kwargs.get("second_line") for call in status.call_args_list))
+                self.key(pg.K_2)
+                self.assertTrue(g.can_record)
+
+                with patch.object(contact_bar, "show", wraps=contact_bar.show) as status:
+                    self.frame()
+                self.assertTrue(any("Start wire" in call.args[2] and "5 V" in call.args[2]
+                                    and call.kwargs.get("second_line") == "Check task • Esc, then Enter"
+                                    for call in status.call_args_list))
+                self.assertFalse(self.shows_check_shortcut("Check task"))
+                if guide:
+                    self.key(pg.K_RETURN)
+                    self.assertEqual(g.start, rail)
+                    self.key(pg.K_ESCAPE)
+                    self.assertTrue(self.shows_check_shortcut("Check task"))
+                    self.key(pg.K_RETURN)
+                else:
+                    self.click(ui.PRIMARY.center)
+                self.assertEqual(g.mode, "flow")
+                self.frame(12)
+                self.assertEqual(g.stage, 1)
+
+    def test_ready_task_keeps_signal_readings_on_a_redundant_wire_and_linked_rail(self):
+        self.begin(28, True)
+        g = self.g
+        self.key(pg.K_1)
+        self.key(pg.K_2)
+        output = g.pins["X"]
+        _, page, col, row = output
+        spare = next(hole(page, col, r) for r in range(row // 5 * 5, row // 5 * 5 + 5)
+                     if r != row and board.part_at(g, board.point(hole(page, col, r))) is None)
+        bus = hole(page, 8, LOWER_PLUS)
+        for end, aimed_end in ((spare, output), (bus, bus)):
+            self.use(board.point(output))
+            self.use(board.point(end))
+            self.assertTrue(g.can_record)
+            self.move(self.ui.project(board.point(aimed_end)))
+            self.key(pg.K_w)
+            self.assertEqual(self.ui.contacts.target, aimed_end)
+            with patch.object(contact_bar, "show", wraps=contact_bar.show) as status:
+                self.frame()
+            self.assertTrue(any("0 Low" in call.args[2]
+                                and call.kwargs.get("second_line") == "Check task • Esc, then Enter"
+                                for call in status.call_args_list))
+            self.key(pg.K_ESCAPE)
+            self.key(pg.K_z, mod=pg.KMOD_CTRL)
 
     def test_paused_input_names_the_control_and_keeps_the_held_wire_in_charge(self):
         self.begin(43, True)
