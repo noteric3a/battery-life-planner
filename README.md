@@ -13,7 +13,7 @@ Use Python 3.10 or newer. Clone or download this repository, then open a termina
 **Windows**
 
 ```powershell
-py -3 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
 ```
