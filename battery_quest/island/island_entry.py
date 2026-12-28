@@ -25,6 +25,7 @@ from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_route import ROUTES, difficulty
 from battery_quest.island.island_trials import TRIALS, tick_trace_label, undriven_clock_inputs
 from battery_quest.island.pier_instruments import station, station_preview, station_values
+from battery_quest.island.pump_station import pump_status
 from battery_quest.meter_bay.bench_badges import badge
 
 DURATION = 0.86
@@ -188,6 +189,17 @@ def saved_lights(circuit, bits):
     return set()
 
 
+def pump_resume(record):
+    """Show the driver command and the saved tank condition on the Resume card."""
+    circuit = saved_circuit(16, record)
+    bits = record["bits"]
+    row = saved_row(circuit, bits)
+    command = "!" if circuit.short else row.actual if row else "?"
+    dry = bool(bits["B"])
+    tank = "dry" if dry else "full"
+    return {"L"} if command == "1" else set(), f"Tank {tank} · {pump_status(command, dry)}"
+
+
 def clock_readings(number, record):
     """Show the saved lights, even before the first task or just after a bad clock edge."""
     if "Q0" not in record["bits"] or not record["wires"]:
@@ -314,6 +326,8 @@ class LevelEntry:
             self.held = f"Wiring check    •    {address(h)}    •    {values}"
             if not record["hints"]:
                 goal = issue
+        elif world != 3 and number == 16 and verb == "Resume" and record:
+            lights_on, self.held = pump_resume(record)
         elif world != 3 and verb == "Resume" and record and (clock := clock_readings(number, record)):
             lights_on, self.held, next_step = clock
             if not record["hints"]:

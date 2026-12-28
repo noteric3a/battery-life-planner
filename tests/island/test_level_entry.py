@@ -369,6 +369,59 @@ class EntryFlow(unittest.TestCase):
             self.player.check_circuit()
         self.assertEqual((g.mode, g.rating), ("win", 3))
 
+    def test_greenhouse_resume_shows_the_saved_driver_and_tank(self):
+        pg, g = play.pg, self.g
+        self.app.settings["entry_animation"] = False
+        g.best = dict.fromkeys(STORY[:display_number(16)], 3)
+        base = "+ V, - G, A I, B J, "
+        for tail, dry, command, status in (
+            ("E L, K R1, R2 -", 1, "0", "Tank dry · Stopped"),
+            ("E R2, R1 L, K -", 0, "1", "Tank full · Pumping"),
+            ("E L, K -", 0, "!", "Tank full · Check wiring"),
+            ("K R1, R2 -", 0, "?", "Tank full · No signal"),
+        ):
+            with self.subTest(status=status):
+                g.begin(16)
+                g.place_all()
+                g.wires = dict.fromkeys(play.build(g.pins, base + tail, alternate=True), "Auto")
+                g.bits.update(A=1, B=dry)
+                g.update()
+                self.assertEqual(g.live.actual, command)
+                lamp, = ordered_lamps(g.level)
+                expected = pixel_part(lamp, (command == "1",), 2)
+                saved = g.bits.copy(), g.wires.copy(), g.stage
+                g.show_map()
+                old_bytes = g.drafts.path.read_bytes()
+                self.key(pg.K_RETURN)
+                self.assertEqual((g.entry.verb, g.entry.held), ("Resume", status))
+                self.assertEqual(pg.image.tobytes(g.entry.icons[0][0], "RGBA"), pg.image.tobytes(expected, "RGBA"))
+                self.assertEqual(g.drafts.path.read_bytes(), old_bytes)
+                self.key(pg.K_RETURN)
+                self.assertEqual((g.bits, g.wires, g.stage, g.live.actual), (*saved, command))
+
+    def test_greenhouse_resume_preserves_checked_fault_priority(self):
+        pg, g = play.pg, self.g
+        self.app.settings["entry_animation"] = False
+        g.best = dict.fromkeys(STORY[:display_number(16)], 3)
+        for plan, request, label in (
+            ("+ V, - G, A J, B I, E L, K R1, R2 -", 0, "Last test"),
+            ("+ V, - G, A I, B J, E L, K -, + -", 1, "Wiring check"),
+        ):
+            with self.subTest(label=label):
+                g.begin(16)
+                g.place_all()
+                g.wires = dict.fromkeys(play.build(g.pins, plan), "Auto")
+                g.bits.update(A=request, B=1)
+                g.update()
+                g.show_fault()
+                g.show_map()
+                self.app.draw()
+                self.key(pg.K_RETURN)
+                self.assertEqual(g.entry.verb, "Resume")
+                self.assertTrue(g.entry.held.startswith(label), g.entry.held)
+                self.key(pg.K_ESCAPE)
+                self.app.draw()
+
     def test_repair_card_shows_the_surviving_reef_path_and_reopens_its_fault(self):
         pg, g = play.pg, self.g
         self.app.settings.update(entry_animation=False, reduced_motion=True)
