@@ -93,6 +93,10 @@ class ContactBarChecks(BoardWindowFixture):
         self.key(pg.K_w)
         self.assertEqual(self.ui.contacts.target, g.pins["-"])
         self.assertFalse(self.shows_check_shortcut())
+        with patch.object(contact_bar, "show", wraps=contact_bar.show) as status:
+            self.frame()
+        self.assertTrue(any("Esc ends Aim. Then Enter to check circuit." in call.args[2]
+                            for call in status.call_args_list))
         self.key(pg.K_RETURN)
         self.assertEqual(g.start, g.pins["-"])
         self.assertEqual(g.mode, "play")
