@@ -122,6 +122,19 @@ class Aurora(unittest.TestCase):
                             self.assertIn("Retry step", demo.coach(""))
                         else:
                             self.assertIsNotNone(demo.next_input)
+                        # Preparing another row cannot create or erase a past observation.
+                        observed = demo.before_tick, demo.stored, demo.step_matched, demo.needs_retry
+                        for pin in demo.buttons:
+                            demo.toggle(pin)
+                            self.assertFalse(demo.clocked)
+                            self.assertEqual((demo.before_tick, demo.stored, demo.step_matched, demo.needs_retry),
+                                             observed)
+                            if demo.step_matched:
+                                self.assertIn("Choose Next", demo.coach(""))
+                            demo.toggle(pin)
+                        demo.set_inputs(map(int, target))
+                        self.assertEqual((demo.before_tick, demo.stored, demo.step_matched, demo.needs_retry),
+                                         observed)
             demo.go_to(demo.last_step)
             demo.tick()
             self.assertFalse(demo.clock_exercise or demo.step_matched or demo.needs_retry)
