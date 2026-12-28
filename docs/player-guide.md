@@ -371,7 +371,9 @@ In **Tide sensor**, open **Lab drawing** and choose **Try fault**. A wire puts b
 
 On your board, **Swap tips** reverses the sign. In **Balance bridge** and **Echo station**, either probe order works. Measure across the two indicated points. Two tips on the same strip also read zero and won’t count.
 
-In **Balance bridge**, use **Lab drawing** to compare the 330 Ω resistor, wire and gap with **1**, **2** and **3**. Click the middle link to cycle through them. Each gives 0 V with the matching pairs. Click the lower left resistor or press **T** to change it to 10 kΩ. Watch the meter and the current. A wire can carry current even at 0 V. If your board says **Taps joined**, choose **Check circuit** to locate the shortcut. Practice leaves your board and stars intact.
+In **Balance bridge**, open **Lab drawing**. Press **1**, **2**, or **3** to choose the 330 Ω resistor, wire, or gap. Click the middle link to cycle through them. Choose **Add cargo [T]** or click the lower-left resistor to change the load. Black starts on the right tap. With the wire in place, the meter can show 0 V between the taps while current flows through the wire. Choose **Black to 0 V [G]** and try adding or lifting cargo again. Press **V** to return black to the right tap.
+
+If your board says **Taps joined**, choose **Check circuit** to locate the shortcut. Practice leaves your board and stars intact.
 
 In **Radio mixer**, open **Lab drawing** and press **1**, **2** or **3** to compare a flat signal, a missing ground and a working mix. Click a crest or trough on either moving wave to hold both readings. **Up** and **Down** do the same. **V** releases them. The drawing is free and leaves your wiring and readings alone. On the working board, hold the crest first, then the trough. A ring marks the accepted point on the scope. The next instruction stays visible while you hover over the transmitter to compare W and M.
 
