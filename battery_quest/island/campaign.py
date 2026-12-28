@@ -1884,20 +1884,19 @@ class Campaign(BoardEditor):
         if "Q0" in self.bits or not self.inputs_placed or (in_table and self.testing):
             return
         inputs = dict(zip(self.bits, map(int, pattern), strict=True))
+        changed = [pin for pin, value in inputs.items() if value != self.bits[pin]]
         if in_table:
             self.test_focus = int(pattern, 2)
-            changed = [pin for pin, value in inputs.items() if value != self.bits[pin]]
             if not changed:
                 return
         self.bits.update(inputs)
         self.inputs_changed()
-        if in_table:
-            for pin in changed:
-                self.motion.press_input(self, pin, table=True)
-            return
-        self.return_to_board()
-        if self.can_inspect and pattern in self.circuit.failed_cases:
-            self.show_fault(self.live)
+        if not in_table:
+            self.return_to_board()
+            if self.can_inspect and pattern in self.circuit.failed_cases:
+                self.show_fault(self.live)
+        for pin in changed:
+            self.motion.press_input(self, pin, table=in_table)
 
     @property
     def missing_data(self):
