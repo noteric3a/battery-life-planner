@@ -202,11 +202,11 @@ def draw_jumper_preview(game, end):
     c, circuit, start = game.c, game.wiring_circuit, game.start
     advice, brief = jumper_advice(game, end)
     if c.keyboard_contact:
-        click_advice = None
+        click_advice = click_brief = None
         if c.wire_drop:
             click_advice, click_brief = jumper_advice(game, c.wire_drop[0])
-            click_advice = click_brief or click_advice
-        contact_bar.preview(game, end, advice, aim_advice=brief, click_advice=click_advice)
+        contact_bar.preview(game, end, advice, aim_advice=brief,
+                            click_advice=click_brief or click_advice, click_move_warning=bool(click_brief))
         return
     notice = game.wire_preview_notice
     accent = GOLD if advice or notice else FOAM

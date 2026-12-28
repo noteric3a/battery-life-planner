@@ -102,20 +102,22 @@ def aimed(g, status, width, action):
         show(g, width, f"{action}   •   {status}", brief=f"{action} • {name} • {detail}")
 
 
-def preview(g, end, advice, *, aim_advice=None, click_advice=None):
+def preview(g, end, advice, *, aim_advice=None, click_advice=None, click_move_warning=False):
     """Keep warnings readable, even on a cross-board move or a short."""
     step = g.dock.next_step() if g.dock else None
     primary = (step.held_key if step else None) or pg.K_RETURN
     buttons(g, primary=primary)
     notice = g.input_message
-    if notice and (not advice or not (aim_advice or g.wire_preview_notice)):
+    split_warning = g.c.wire_drop and (aim_advice or click_move_warning)
+    routine = advice in (None, "", KEEP_WIRE)
+    if notice and not (split_warning or advice and (aim_advice or g.wire_preview_notice)):
         show(g, 704, notice, GOLD)
     elif primary == pg.K_j:
         warning = advice or "These pins need to stay separate."
         show(g, 704, warning.split(". ", 1)[0].rstrip(".") + ".", GOLD)
     elif primary == pg.K_ESCAPE:
         show(g, 704, "Esc lets go. The board stays as it is.", GOLD)
-    elif g.c.wire_drop and (aim_advice or advice in (None, "", KEEP_WIRE)):
+    elif g.c.wire_drop and (split_warning or routine):
         click, rect = g.c.wire_drop
         draw_contacts(g.c.screen, 0, ((rect, WHITE, True),), ())
         enter = drop_address(end)
@@ -124,12 +126,13 @@ def preview(g, end, advice, *, aim_advice=None, click_advice=None):
         # Give the distinct click contact the same caution as pointer-only wiring.
         click_label = drop_address(click)
         click_warning = click_advice.partition(". ")[0] if click_advice else None
-        if aim_advice:
+        if not routine:
+            enter_warning = aim_advice or advice.partition(". ")[0]
             click_line = f"Click {click_label}"
             if click_warning:
                 click_line += f"   •   {click_warning}"
             show(g, 704, click_line, GOLD if click_warning else WHITE,
-                 second_line=f"Enter {enter}   •   {aim_advice}")
+                 second_line=f"Enter {enter}   •   {enter_warning}")
         else:
             note = f"{click_label} • {click_warning}" if click_warning else None
             show(g, 704, f"Click {click_label}   •   Enter {enter}", second_line=note)
