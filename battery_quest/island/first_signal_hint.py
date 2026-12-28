@@ -134,8 +134,9 @@ def first_signal_hint(game, number=1, *, task=False):
     drawing = reading.state != "short" and not game.moving_wire and game.moving is None
     lines = signal_lines(game, reading, number)
     if task:
-        if not drawing:
-            task_line = "Choose Done. " + lines[0]
+        if pause := game.input_pause:
+            task_line = "Choose Done. " + pause
+            drawing = False
         elif game.ready:
             task_line = "Choose Done, then Finish level."
         elif game.can_record:

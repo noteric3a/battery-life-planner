@@ -21,7 +21,7 @@ class FirstSignalChecks(BoardWindowFixture):
 
     def help_visit(self, state, *, paid=0):
         g = self.g
-        before = g.snapshot(), g.bits.copy(), g.stage, g.past.copy(), g.indication
+        before = g.snapshot(), g.bits.copy(), g.stage, g.past.copy(), g.indication, g.start
         self.use_panel(HELP_BUTTON)
         visit = g.hint_visit
         self.assertTrue(visit.manual)
@@ -31,7 +31,10 @@ class FirstSignalChecks(BoardWindowFixture):
             self.assertNotRegex(" ".join(visit.lines), r"\bR[12]\b|A to L|K to R")
         else:
             self.assertEqual(len(visit.lines), 1)
-            if g.ready:
+            if g.start:
+                self.assertIn("Finish the wire or press Esc", visit.lines[0])
+                self.assertNotIn("press 1", visit.lines[0])
+            elif g.ready:
                 self.assertIn("Finish level", visit.lines[0])
             elif g.can_record:
                 self.assertIn("Check task", visit.lines[0])
@@ -45,7 +48,7 @@ class FirstSignalChecks(BoardWindowFixture):
             self.assertEqual(visit.page, page)
             self.key(pg.K_RETURN, .8)
         self.assertIsNone(g.hint_visit)
-        self.assertEqual((g.snapshot(), g.bits, g.stage, g.past, g.indication), before)
+        self.assertEqual((g.snapshot(), g.bits, g.stage, g.past, g.indication, g.start), before)
         return visit.lines
 
     def check(self):
@@ -151,3 +154,16 @@ class FirstSignalChecks(BoardWindowFixture):
         self.key(pg.K_1)
         self.help_visit("off")
         self.assertEqual((g.stage, g.hints), (0, 1))
+
+    def test_free_help_waits_for_the_loose_end_before_suggesting_the_button(self):
+        self.begin(26, wired=True)
+        self.key(pg.K_F2)
+        g = self.g
+        self.use(board.point(g.pins["PWR"]))
+        self.help_visit("off")
+        self.assertEqual(g.start, g.pins["PWR"])
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.start)
+        self.help_visit("off")
+        self.key(pg.K_1)
+        self.assertEqual((g.bits["A"], g.is_lit("L"), g.stage, g.hints), (1, True, 0, 0))
