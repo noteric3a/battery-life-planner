@@ -18,6 +18,7 @@ from battery_quest.common.console import SIZE, font
 from battery_quest.common.wiring import LOWER_PLUS, TOP_MINUS, TOP_PLUS, Feed, hole, normalized_wire, pin_end
 from battery_quest.planner.breadboard import load_catalog
 from battery_quest.workbench import board_workspace, join_preview, planner_window as window, supply_controls
+from battery_quest.workbench import workbench_ui as ui
 from battery_quest.workbench.exit_prompt import CHOICES, PANEL_BOX
 from battery_quest.workbench.bench_view import SHELL
 from battery_quest.workbench.chip_view import signals
@@ -104,6 +105,14 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.move((8, 6))
         self.assertEqual(captions(), blank)
         self.assertEqual(app.bench.camera.frame, frame)
+        self.key(pg.K_F2)
+        self.assertTrue(app.planner.panels)
+        docked = captions()
+        self.assertNotIn(ui.CAMERA_HINT, docked)
+        self.move(ui.FIT_BOARDS.center)
+        self.assertIn(ui.CAMERA_HINT, captions())
+        self.move((8, 6))
+        self.assertEqual(captions(), docked)
 
     def test_loaded_board_keeps_save_and_fault_feedback_when_the_idle_hint_is_clear(self):
         app = self.app
@@ -114,6 +123,13 @@ class PlannerWindowChecks(PlannerWindowFixture):
         self.draw()
         self.assertEqual(app.notice, "Saved breadboard loaded.")
         self.assertFalse(app.bench.incomplete)
+        self.key(pg.K_TAB)
+        self.assertEqual(app.bench.selected, "P1")
+        self.assertTrue(any(box == window.AIM_COMPACT for box, _ in app.canvas.targets))
+        self.move(window.AIM_COMPACT.center)
+        with patch.object(app.canvas, "text", wraps=app.canvas.text) as drawn:
+            self.draw()
+        self.assertTrue(any("click two contacts" in call.args[0] for call in drawn.call_args_list if call.args[0]))
         self.click(window.TEST.center)
         self.assertEqual(app.view, "graph")
         self.key(pg.K_ESCAPE)

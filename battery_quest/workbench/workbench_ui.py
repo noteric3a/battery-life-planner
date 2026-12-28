@@ -29,6 +29,8 @@ from battery_quest.workbench.bench_view import BAND_COLORS, component_image, mol
 from battery_quest.workbench.supply_controls import BACK, FIND
 
 CATALOG_RECT = pg.Rect(24, 178, 211, 357)
+FIT_BOARDS = pg.Rect(1062, 690, 105, 34)
+CAMERA_HINT = "Scroll to zoom. Middle-drag to pan."
 PAGE_SIZE = 6
 CATEGORIES = ("All", "Boards", "Sensors", "LEDs", "Passives", "Modules", "Displays", "Outputs", "Logic")
 
@@ -305,7 +307,9 @@ def board_tools(app):
     for x, label, scale in ((899, "Zoom out", 0.8), (947, "Zoom in", 1.25)):
         tool_button(app, pg.Rect(x, 690, 40, 34), label, lambda factor=scale: bench.zoom(factor))
     c.text(f"{bench.camera.zoom:.0%}", 999, 698, 15, MINT)
-    c.button((1062, 690, 105, 34), "Fit boards", bench.fit_all)
+    c.button(FIT_BOARDS, "Fit boards", bench.fit_all)
+    if FIT_BOARDS.collidepoint(bench.pointer) and not (bench.pending or bench.cursor.target or bench.armed):
+        c.text(CAMERA_HINT, 947, 730, 14, MUTED, width=318)
 
 
 def step_board(app, direction):
