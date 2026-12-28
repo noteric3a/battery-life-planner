@@ -6,6 +6,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD
 from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.island import board_pages
 from battery_quest.island import island_board as board
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_editor import FIND_SUPPLY, MOVE_MARKED, WIRE_ENDS, wire_preview
@@ -226,6 +227,59 @@ class MoveWire(unittest.TestCase):
         self.assertEqual(g.selected, self.pair("+", "T1"))
         self.assertIsNone(g.moving_wire)
 
+    def test_noncontacts_keep_a_loose_end_until_a_crossed_socket_or_explicit_cancel(self):
+        self.g = s = self.p.open_sandbox()
+        upper, lower = hole(0, 10, 1), hole(0, 10, 7)
+        self.wire(upper, lower)
+        route = normalized_wire(upper, lower)
+        path_x = board.paths(s)[route][1][0]
+        gap_y = (board.point(hole(0, 10, 4))[1] + board.point(hole(0, 10, 5))[1]) // 2
+        midspan = path_x, gap_y
+        empty = board.point(hole(0, 20, 0))[0], gap_y
+        crossed = hole(0, 10, 2)
+        crossing = path_x, board.point(crossed)[1]
+        self.assertEqual(board.wire_at(s, midspan), route)
+        self.assertIsNone(board.wire_at(s, empty))
+        self.assertEqual(board.wire_at(s, crossing), route)
+        self.click(midspan)
+        self.assertEqual(s.selected, route)
+        self.key(pg.K_ESCAPE)
+
+        self.click(board_pages.ADD.center)
+        remote = hole(1, 7, 0)
+        self.wire(remote)
+        self.click(board_pages.PREVIOUS.center)
+        before = s.snapshot(), list(s.past), list(s.future), s.path.read_bytes()
+        for miss in (midspan, empty):
+            self.assertEqual(board.target_at(s, miss), (None, None))
+            self.click(miss)
+            self.assertEqual((s.start, s.selected), (remote, None))
+            self.assertIn("From B2", s.input_message)
+            self.assertIn("No pin or hole here", s.input_message)
+            self.assertEqual((s.snapshot(), s.past, s.future, s.path.read_bytes()), before)
+
+        self.assertEqual(board.target_at(s, crossing), (crossed, None))
+        self.click(crossing)
+        self.assertIn(normalized_wire(remote, crossed), s.wires)
+        self.assertEqual(len(s.past), len(before[1]) + 1)
+        self.assertIsNone(s.input_message)
+
+        local = hole(0, 20, 0)
+        before = s.snapshot(), list(s.past), s.path.read_bytes()
+        for cancel in ("right click", "Escape", "Cancel"):
+            with self.subTest(cancel=cancel):
+                self.wire(local)
+                self.click(empty)
+                self.assertEqual(s.start, local)
+                if cancel == "right click":
+                    self.click(midspan, button=3)
+                elif cancel == "Escape":
+                    self.key(pg.K_ESCAPE)
+                else:
+                    self.click((54, 642))
+                self.assertIsNone(s.start)
+                self.assertEqual((s.snapshot(), s.past, s.path.read_bytes()), before)
+
     def test_find_a_remote_contact_move_it_to_another_board_and_check(self):
         g = self.g
         g.begin(1)
@@ -267,6 +321,15 @@ class MoveWire(unittest.TestCase):
             self.click(MOVE_MARKED[i].center)
             self.assertEqual((g.moving_wire, g.start), (old, old[1 - i]))
             self.assertIsNone(g.wire_marker)
+            miss = board.BOARD.center
+            self.assertEqual(board.target_at(g, miss), (None, None))
+            self.assertIsNone(board.part_at(g, miss))
+            self.assertIsNone(board.rail_gap(miss, g.page))
+            pending = g.wire_return, g.wiring_circuit, g.repair_origin
+            self.click(g.view.screen(miss))
+            self.assertEqual((g.moving_wire, g.start), (old, old[1 - i]))
+            self.assertEqual((g.wire_return, g.wiring_circuit, g.repair_origin), pending)
+            self.assertEqual((g.snapshot(), len(g.past)), (before[0], before[2]))
             self.key(key, mod=pg.KMOD_CTRL if key == pg.K_z else 0)
             self.assertEqual(g.wire_marker, old)
             self.assertEqual((g.snapshot(), g.message, len(g.past)), before)

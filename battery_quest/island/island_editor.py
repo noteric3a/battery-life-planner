@@ -1636,6 +1636,10 @@ class BoardEditor:
             else:
                 self.input_notice = InputNotice(self.time, "No hole here. Click a square hole or the rail label.", nearby)
             return
+        if self.start:
+            origin = contact_label(self.pins, self.start)
+            self.input_notice = InputNotice(self.time, f"From {origin}   •   No pin or hole here. Pick the other end.")
+            return
         self.reset_tools()
 
     def power_note(self, pin, rail):
