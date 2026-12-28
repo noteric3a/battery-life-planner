@@ -102,6 +102,7 @@ from battery_quest.island.tide_paid_hint import tide_hint
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.buoy_paid_hint import buoy_hint
 from battery_quest.island.coral_paid_hint import coral_hint
+from battery_quest.island.reef_hint import reef_hint
 from battery_quest.island.lamp_closeup import lamp_map
 from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.pier_paid_hint import pier_hint
@@ -1423,6 +1424,8 @@ class Campaign(BoardEditor):
             return tide_hint(self, number)
         if self.number == 6:
             return coral_hint(self, number)
+        if self.number == 21:
+            return reef_hint(self, number)
 
     def paid_hint_pages(self, number):
         hint = self.live_paid_hint(number)
@@ -1519,7 +1522,7 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 3, 4, 5, 6):
+            if self.number in (2, 3, 4, 5, 6, 21):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
             return
@@ -1537,13 +1540,21 @@ class Campaign(BoardEditor):
     @property
     def has_task_help(self):
         """Keep help free from the first valid setup through the last observation."""
-        return bool(self.trials or self.number in PROBES) and not self.circuit.error and not self.circuit.bare_leds
+        return (bool(self.trials or self.number in PROBES or self.number == 21)
+                and not self.circuit.error and not self.circuit.bare_leds)
 
     def task_help(self):
         """Use the live controls and return the guide strip to the current task."""
         if not self.has_task_help:
             return  # A stale free button must never spend a star.
         self.shown_hint = self.hint_page = 0
+        if self.number == 21:
+            hint = reef_hint(self)
+            self.show_hint("Reef current", hint.lines)
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.illustration = hint
+            self.hint_visit.board_source = board.BOARD
+            return
         if self.ready:
             note = (self.meter_instruction().text if self.moving_tip is not None else
                     "Choose Finish level to save your score. You can still edit the wiring first.")

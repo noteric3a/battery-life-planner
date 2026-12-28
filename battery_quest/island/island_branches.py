@@ -93,7 +93,7 @@ def measured_paths(circuit):
 
 def fork_goal(number, circuit, actual):
     """Split at the first branch resistor, leaving the lamp and any shared 100 Ω in order."""
-    pair = tuple(p for p in circuit.parts if p.ohms and (number == 6 or p.ohms != 100))
+    pair = tuple(p for p in circuit.lesson.modules if p.ohms and (number == 6 or p.ohms != 100))
     parts = actual.components
     first = next(i for i, part in enumerate(parts) if part in pair)
     return Diagram(tuple((p,) for p in pair), parts[:first], tuple(p for p in parts[first:] if p not in pair))
