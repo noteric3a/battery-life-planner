@@ -8,6 +8,7 @@ No desktop capture, audio device, player's save or pre-awarded stars are used.
 
 import argparse
 from copy import deepcopy
+from itertools import pairwise
 import json
 import math
 import os
@@ -68,7 +69,7 @@ from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, rev
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
-from battery_quest.island import part_picker, replay_gates, selector_xray, switch_control
+from battery_quest.island import ferry_lantern_goal, part_picker, replay_gates, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -3603,6 +3604,8 @@ class Run:
                 self.wait(2.3)
             assert g.measured == j
         assert g.ready, (i, g.message)
+        if i == 20:
+            self.reshape_lighthouse_wire()
         self.frame_board(True)
         if i == 3:
             self.compare_shorter_wire()
@@ -3613,6 +3616,8 @@ class Run:
             self.tutorial_victory()
             return
         self.wait(2.35)
+        if i == 27:
+            self.play_ferry_lanterns()
         if i == 6:
             # Take the optional route using the same highlighted key a player sees.
             self.click(RESULT_KEYS[pg.K_DOWN].center, 1.25)
@@ -3626,6 +3631,81 @@ class Run:
             assert g.entry and g.entry.label == "Level 7"
         else:
             self.click((751, 619))
+
+    def play_ferry_lanterns(self):
+        """Use the optional copy to compare calls before and after permission."""
+        parent = self.g
+        before = parent.snapshot(), parent.bits.copy(), parent.best.copy(), parent.drafts.path.read_bytes()
+        bonus = next(button for button in parent.victory_buttons() if button.label == "Try two ferry lanterns")
+        self.video.mark("Two ferry lanterns • Compare a call with and without permission")
+        self.window_click(bonus.rect.center, 3.2, .65)
+        activity = self.g = self.app.campaign
+        assert activity is not parent and activity.mode == "ferry_goal"
+        self.window_click(ferry_lantern_goal.buttons(False)[2].center, 3.1, .55)
+        self.window_click(ferry_lantern_goal.APPLY.center, 2.2, .55)
+        assert activity.mode == "play" and activity.live.inputs == "101"
+
+        self.frame_board(True)
+        self.click(board.point(activity.pins["P"]), .8, .55)
+        self.click(board.point(activity.pins["L1"]), 2.9, .85)
+        assert activity.live.actual == "11"
+        self.key(pg.K_3)
+        self.wait(2.85)
+        assert (activity.live.inputs, activity.live.actual) == ("100", "00")
+        self.check(keyboard=True)
+        assert sum(row.passed for row in activity.circuit.rows) == 5
+        self.wait(2.3)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=pg.KMOD_CTRL))
+        self.wait(1.05)
+        out = activity.pins["O"]
+        used = {h for wire in activity.wires for h in wire}
+        placement = next(h for h in (hole(out[1], out[2], row) for row in range(10))
+                         if strip(h) == strip(out) and h != out and h not in used)
+        self.click(board.point(placement), 1.45, .65)
+        self.click(board.point(activity.pins["L1"]), 3.0, .8)
+        assert (activity.live.inputs, activity.live.actual) == ("100", "01")
+        self.key(pg.K_3)
+        self.wait(2.8)
+        assert (activity.live.inputs, activity.live.actual) == ("101", "11")
+        self.check(keyboard=True)
+        assert activity.mode == "win" and len(activity.circuit.rows) == 8
+        assert all(row.passed for row in activity.circuit.rows)
+        self.wait(3.2)
+        self.window_click(activity.victory_buttons()[2].rect.center, 1.8, .55)
+        self.g = self.app.campaign
+        assert self.g is parent and parent.mode == "win"
+        assert before == (parent.snapshot(), parent.bits, parent.best, parent.drafts.path.read_bytes())
+
+    def reshape_lighthouse_wire(self):
+        """Keep the two plugs fixed while moving the visible lead around a busy board."""
+        g, workspace = self.g, self.app.workspace
+        self.frame_board(True)
+        wire = normalized_wire(g.pins["Q1"], g.pins["L1"])
+        route = board.paths(g)[wire]
+        contacts = (g.wires.copy(), g.bits.copy(), g.live.actual)
+        midpoints = (((a[0] + b[0]) // 2, (a[1] + b[1]) // 2) for a, b in pairwise(route))
+        select = next(point for point in midpoints if board.target_at(g, point) == (None, wire))
+        self.video.mark("Lighthouse FSM • Reshape a wire between the same plugs")
+        self.click(select, 1.1, .55)
+        assert g.selected == wire
+        self.window_click(TOOLS.center, 1.0, .55)
+        self.window_click(workspace.reshape_control.center, 2.2, .6)
+        bend = next(point for point in ((885, 375), (871, 375), (870, 366))
+                    if board.reshape_wire(g, wire, g.page, (point,)))
+        self.hover(bend, 2.3)
+        self.click(bend, 2.5)
+        assert g.bend_tool.points == [bend]
+        self.key(pg.K_RETURN)
+        self.wait(2.5)
+        shaped = board.paths(g)[wire]
+        assert shaped != route and bend in shaped and not board.retraces_wire(shaped)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=pg.KMOD_CTRL))
+        self.wait(2.0)
+        assert board.paths(g)[wire] == route
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_y, mod=pg.KMOD_CTRL))
+        self.wait(2.55)
+        assert board.paths(g)[wire] == shaped
+        assert contacts == (g.wires, g.bits, g.live.actual)
 
     def tutorial_victory(self):
         """Use the onscreen Select key to choose Map and reach the same next stop."""
