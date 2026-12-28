@@ -96,9 +96,8 @@ LABS = (
         "Power the eight-pin amplifier. Make its output follow a half-voltage input and drive a 10 kΩ load.",
         "I need the output to follow my half-voltage signal. Run a line back from output to the minus input and "
         "we can copy what’s on plus.",
-        "Check our feeds first. I take −5 V from Z to pin 4 and 0 V from blue. Leave pins 1, 5 and 8 clear.",
-        "Wire + to 7 and R1. Wire Z to 4. Connect R2 to T1 and pin 3. Wire T2 to −.\n"
-        "Wire pin 6 back to pin 2 so the output follows the input. Connect 6 to U1 and M, then U2 to −.",
+        "Check both supplies. The amplifier needs +5 V and a separate −5 V supply.",
+        "Follow the output back to the − input. The load needs a path from output to 0 V.",
         (AMP, NEGATIVE, *bank(1000, 1000, 10000), METER),
         "+ 7 R1, Z 4, R2 T1 3, 6 2 U1 M, T2 U2 -, 1, 5, 8",
     ),
