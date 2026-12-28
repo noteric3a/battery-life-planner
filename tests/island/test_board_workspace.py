@@ -3462,10 +3462,34 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual((g.snapshot(), len(g.past), g.live.actual), (original, history, "1"))
         self.key(pg.K_w)
         self.assertEqual(g.c.keyboard_contact, free)
+        # A safe physical click and an unsafe aimed drop can coexist.
+        safe = hole(0, 15, TOP_MINUS)
+        self.move(self.ui.project(board.point(safe)))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame()
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Click Top − 16", lines)
+        self.assertIn("Enter Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
         self.key(pg.K_RETURN)
         self.assertEqual((g.live.actual, len(g.past)), ("?", history + 1))
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
         self.assertEqual((g.snapshot(), g.live.actual), (original, "1"))
+
+        g.selected = feeder
+        g.move_end(feeder, remote)
+        g.set_page(0)
+        self.move(self.ui.project(board.point(free)))
+        self.frame()
+        self.key(pg.K_w)
+        short = hole(0, 20, TOP_PLUS)
+        self.move(self.ui.project(board.point(short)))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame()
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Click Top + 21   •   Short circuit! This would join + directly to −", lines)
+        self.assertIn("Enter Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), len(g.past), g.live.actual), (original, history, "1"))
 
         for column in (15, 24):
             with self.subTest(column=column):

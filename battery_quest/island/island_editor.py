@@ -172,7 +172,7 @@ def jumper_advice(game, end):
     """Read the proposed destination without moving either input's cursor."""
     circuit, start = game.wiring_circuit, game.start
     advice = wire_preview(circuit, start, end)
-    disconnected = None
+    brief = None
     if game.moving_wire:
         if game.swap_offer and strip(end) == strip(game.swap_offer.second.hole):
             advice = "These outputs would conflict. Use Swap to move both leads together."
@@ -182,8 +182,10 @@ def jumper_advice(game, end):
             advice = "That wire already exists. Choose another hole or press Esc."
         elif advice in (None, ALREADY_JOINED) and (loss := game.rail_feed_loss(end)):
             rail, volts = loss
-            advice = f"{rail} would lose its {volts} feed. Esc keeps the wire."
+            brief = f"{rail} would lose its {volts} feed."
+            advice = f"{brief} Esc keeps the wire."
         elif disconnected := game.same_strip_move_break(end):
+            brief = f"Would disconnect {disconnected}."
             advice = f"Same strip. This move breaks the link to {disconnected}. Esc keeps the wire."
     if not advice and (dock := getattr(game, "dock", None)):
         advice = dock.preview(end)
@@ -192,20 +194,19 @@ def jumper_advice(game, end):
     if not advice and (ohms := safe_passage_preview(circuit, start, end)) is not None:
         goal = sum(part.ohms for part in circuit.lesson.modules)
         advice = f"Would light with {ohms:g} Ω. Goal is {goal:g} Ω."
-    return advice, disconnected
+    return advice, brief
 
 
 def draw_jumper_preview(game, end):
     """Show both ends above the footer without covering the player's terminals."""
     c, circuit, start = game.c, game.wiring_circuit, game.start
-    advice, disconnected = jumper_advice(game, end)
+    advice, brief = jumper_advice(game, end)
     if c.keyboard_contact:
         click_advice = None
         if c.wire_drop:
-            click_advice, click_break = jumper_advice(game, c.wire_drop[0])
-            if click_break:
-                click_advice = f"Would disconnect {click_break}."
-        contact_bar.preview(game, end, advice, prefer_advice=disconnected is not None, click_advice=click_advice)
+            click_advice, click_brief = jumper_advice(game, c.wire_drop[0])
+            click_advice = click_brief or click_advice
+        contact_bar.preview(game, end, advice, aim_advice=brief, click_advice=click_advice)
         return
     notice = game.wire_preview_notice
     accent = GOLD if advice or notice else FOAM
