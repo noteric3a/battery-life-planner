@@ -1455,7 +1455,10 @@ class BoardWorkspace:
                 detail, detail_ink = f"No resistor in lamp path at {pins}. Check circuit.", RED
         portrait = not sandbox and g.dock and not self.drawer and not legend and g.tips is None
         if not self.drawer and self.zoom_end(g):
-            detail += " Zoom in Tools [F5]."
+            if g.selected and g.can_reshape:
+                detail += " Reshape [Q] or zoom in Tools [F5]."
+            else:
+                detail += " Zoom in Tools [F5]."
         detail_width = DOCK_PORTRAIT.left - 138 if portrait else 648
         long = not legend and font(15).size(detail)[0] > detail_width
         width = 340 if not sandbox and (g.bits or mounted_meter) else 640
