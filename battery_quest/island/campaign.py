@@ -30,6 +30,7 @@ from battery_quest.island.ferry_hint import ferry_hint
 from battery_quest.island.ferry_lanterns import FERRY
 from battery_quest.island.first_signal_hint import first_signal_hint
 from battery_quest.island.night_watch_hint import night_watch_hint
+from battery_quest.island.parcel_sorter import SPLIT_CHANNEL, ParcelSorter
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
 from battery_quest.island.island_art import (
@@ -243,6 +244,7 @@ class Campaign(BoardEditor):
         self.save_error = ""
         self.pending_wins = {}
         self.victory = VictoryMenu(self)
+        self.parcel_sorter = None
         self.deck = self.deck_return = None
         self.time = 0
         self.ink = "Auto"
@@ -2390,6 +2392,9 @@ class Campaign(BoardEditor):
         elif self.mode == "dock_inspection":
             self.mode = "lesson"
             self.inspection = None
+        elif self.mode == "parcel_sorter":
+            self.mode = "win"
+            self.parcel_sorter = None
         elif self.mode == "tick_replay":
             self.mode = self.replay.origin
             self.c.targets.clear()
@@ -2434,7 +2439,8 @@ class Campaign(BoardEditor):
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
-                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab", "part_picker", "dock_inspection"}.intersection(
+                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab", "part_picker", "dock_inspection",
+                     "parcel_sorter"}.intersection(
                     (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
@@ -2472,6 +2478,9 @@ class Campaign(BoardEditor):
             return
         if self.mode == "dock_inspection":
             self.inspection.event(self, event)
+            return
+        if self.mode == "parcel_sorter":
+            self.parcel_sorter.event(event)
             return
         if self.mode == "fpga":
             if key is not None and not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
@@ -2823,6 +2832,8 @@ class Campaign(BoardEditor):
             self.selector.draw()
         elif self.mode == "dock_inspection":
             self.inspection.draw(self)
+        elif self.mode == "parcel_sorter":
+            self.parcel_sorter.draw()
         elif self.mode == "flow":
             draw_flow(self)
         elif self.mode == "trim":
@@ -3809,6 +3820,8 @@ class Campaign(BoardEditor):
             bonus = "Ferry to Meter Bay", "ferry", self.leave_for_meter_bay
         elif self.number == FERRY and self.ferry_entry:
             bonus = "Try two ferry lanterns", "ferry", self.open_ferry_lanterns
+        elif self.number == SPLIT_CHANNEL:
+            bonus = "Sort parcels", "parts", self.open_parcel_sorter
         elif self.number == 6:
             lab = self.next_pier_lab()
             name = "Try five bonus labs"
@@ -3834,6 +3847,12 @@ class Campaign(BoardEditor):
     def open_ferry_lanterns(self):
         if self.ferry_entry and self.mode == self.drawn_mode and self.mode in ("map", "win"):
             self.ferry_entry(self)
+
+    def open_parcel_sorter(self):
+        if self.number == SPLIT_CHANNEL and self.won and self.mode == self.drawn_mode == "win":
+            self.parcel_sorter = ParcelSorter(self)
+            self.mode = "parcel_sorter"
+            self.c.targets.clear()
 
     def draw_win(self):
         """Show the level result with options to advance, replay or return to the map."""

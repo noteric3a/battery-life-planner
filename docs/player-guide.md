@@ -524,6 +524,8 @@ When current passes through a resistor, an orange zigzag follows it and a few pi
 
 **One call, two lamps.** In **Split channel**, press **1** to send a call with A. Press **2** to change which lamp B picks. Now switch A off. The gold path still shows the selected lamp, even with both lights off. Press **G** to see the gates with the same switches. Try **E** to open EN. L0 now reads **?** while L1 can still receive a call.
 
+**Sort parcels.** Choose **Sort parcels** after finishing **Split channel**. The gold route and **B [2]** show the selected bay. Load a parcel with **A [1]** and press **Enter** to send it using the board’s current outputs. If it reaches the wrong bay, you can change the route and try again. Use **Back** to return to the victory screen or **Sort again** to replay the job.
+
 **Count crates.** In **Cargo count**, click a card or use the **Left** and **Right** arrows to flip the twos and ones bits. Press **Enter** to check. In the adder, **1** and **2** change inputs A and B. One crate lights L0 via XOR. A pair lights L1 via AND and clears L0. Read L1 first, so two crates show as `10`.
 
 On all three boards, point at a reading above a lamp to trace its signal. Click the reading or press **F** there to zoom in on the button or chip that actually feeds it. Click the picture to find the lamp. Give each lamp its own resistor. If **Check circuit** reports swapped signals, choose **Try tested inputs [I]** when available to see the failing combination. Swap the leads at the two named contacts.
