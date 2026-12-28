@@ -1776,6 +1776,20 @@ class CampaignChecks(unittest.TestCase):
         self.assertIsNone(s.start)
         self.assertEqual(s.keys, ["switch"])
 
+    def test_preview_names_the_resistor_ends_joined_through_another_pin(self):
+        g = self.g
+        g.begin(20)
+        g.place_all()
+        g.connect(g.pins["Q1"])
+        g.connect(g.pins["R2"])
+
+        for start, end in (("Q1", "R1"), ("R1", "Q1")):
+            warning = wire_preview(g.circuit, g.pins[start], g.pins[end])
+            self.assertIn("join R1 and R2", warning)
+        warning = wire_preview(g.circuit, g.pins["U1"], g.pins["U2"])
+        self.assertIn("join U1 and U2", warning)
+        self.assertIsNone(wire_preview(g.circuit, g.pins["L1"], g.pins["R1"]))
+
     def test_truth_table_short_points_to_the_wire_and_recovers_after_removal(self):
         """Make the repair reachable from a blocked test without removing other wires."""
         g = self.g
