@@ -265,7 +265,7 @@ In **Light the pier**, make your first connection and press **F2** to see the pi
 
 ![The signal lights when both flags are up and the watcher is on.](../assets/flag-match.png)
 
-In **Lighthouse FSM**, press **T** once and watch the right light turn on. Press **2** to pause, then **T** again. **Held 01** means the clock ticked and the lights stayed put. Turn Pause off and tick again to light the left lighthouse.
+In the **Lighthouse FSM** goal preview, press **T** once to light West (**L0**). Press **2** to pause, then **T** again. **Held 01** means the lights stayed put. Turn Pause off and tick again to light East (**L1**).
 
 ### Aurora Atoll
 
