@@ -23,6 +23,7 @@ from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_GOALS, capture
 from battery_quest.island.bit_trace import Step
 from battery_quest.island.balance_hint import balance_hint, bridge_probe_note
 from battery_quest.island.bridge_hint import bridge_hint
+from battery_quest.island.echo_hint import echo_hint, echo_probe_note
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
 from battery_quest.island.island_art import (
@@ -1435,6 +1436,8 @@ class Campaign(BoardEditor):
             return radio_hint(self, number)
         if self.number == 24:
             return balance_hint(self, number)
+        if self.number == 25:
+            return echo_hint(self, number)
 
     def paid_hint_pages(self, number):
         hint = self.live_paid_hint(number)
@@ -1478,6 +1481,8 @@ class Campaign(BoardEditor):
                     return "Both tips touch the same connection. Zero can hide a bypass. Choose Check circuit to find it."
                 return "I see both tips on the same connection. I’ll read zero there even with a working circuit."
             if self.number == 24 and (note := bridge_probe_note(self)):
+                return note
+            if self.number == 25 and (note := echo_probe_note(self)):
                 return note
             return "I’m reading red minus black. Try Swap tips and watch which way the sign goes."
         if self.number in PROBES and self.ready:
@@ -1533,7 +1538,7 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24):
+            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24, 25):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
             return
@@ -1603,6 +1608,10 @@ class Campaign(BoardEditor):
             self.hint_visit.wait_for_input = True
             self.hint_visit.board_source = board.BOARD
             self.hint_visit.illustration = balance_hint(self, task=True)
+        elif self.number == 25:
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.board_source = board.BOARD
+            self.hint_visit.illustration = echo_hint(self, task=True)
 
     def meter_instruction(self):
         """Use the same lab instructions in the visit, footer and zoom controls."""
