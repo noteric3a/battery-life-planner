@@ -146,7 +146,10 @@ def chart(c, d, inspect):
     """Switches above each boat's visible stretch of water share a time column."""
     route = d.route
     c.box((28, 124, 866, 468), SEA, EDGE)
-    center(c, "Inspect", (110, 156), 24)
+    label = pg.Rect(40, 134, 140, 23)
+    board_text.show(c, label, "Inspect", maximum=23, centered=True)
+    keys = f"1–{route.length} keys"
+    board_text.show(c, label.move(0, label.height), keys, SUN, 20, centered=True)
     center(c, "Guided" if d.time else "Plan", (837, 156), 24, SUN)
     for time in range(1, route.length + 1):
         rect = column(route, time)
