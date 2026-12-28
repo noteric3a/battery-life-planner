@@ -172,8 +172,7 @@ TOPICS = (
     ),
     (
         "Finite state machines",
-        "I give the two bits a shared count. Q1 on my left is worth two, Q0 on my right is worth one. At each "
-        "tick both flip-flops take their cues together.",
+        "Q1 is worth two and Q0 is worth one. Both flip-flops take their cues on one Tick.",
         "Turn A on and tick through 00, 01, 10, 11. Turn B on to hold.",
     ),
 )

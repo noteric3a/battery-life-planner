@@ -3153,7 +3153,7 @@ class Campaign(BoardEditor):
         elif self.world == 2 and is_memory(i):
             intro = "I prepare the next pose at D. I hold the last at Q. Please give me one Tick when you are ready."
             if "Q1" in ALL_LEVELS[i].inputs:
-                intro = "I place Q1 on the left and Q0 on the right. Please watch both lights take their cues on the same beat."
+                intro = "Q1 counts twos and Q0 counts ones. I cue them both on one Tick."
         if STORY[-1] in self.best:
             intro = "The sky ferry is home! Replay a stop or try your own circuits in Sandbox."
             if self.current not in self.best:

@@ -197,7 +197,7 @@ TOPICS = {
     ),
     43: (
         "Two bits together",
-        "I call one beat for both flip-flops. Q1 on the left counts twos, and Q0 on the right counts ones. "
+        "I call one beat for both flip-flops. Q1 counts twos and Q0 counts ones. "
         "Together I can show 00, 01, 10, or 11.",
         "Store A alone, then B alone. Which light is the twos bit?",
     ),
