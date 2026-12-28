@@ -24,13 +24,17 @@ def row_at(game, target):
     if (not case or circuit.failed_cases.get(case.inputs) is not case
             or target != game.pins[case.pin]):
         return
-    return RowPractice(circuit, case, game.live)
+    return RowPractice(circuit, case, game.live, sos_cache=game.number == 48)
+
+
+def flip_bit(bits, index):
+    return bits[:index] + ("0" if bits[index] == "1" else "1") + bits[index + 1:]
 
 
 class RowPractice:
     """Keep the selected test fixed. A second row can explore one change at a time."""
 
-    def __init__(self, circuit, case, live=None):
+    def __init__(self, circuit, case, live=None, *, sos_cache=False):
         level = circuit.lesson
         self.inputs = level.inputs.split()
         self.rows = {r.inputs: r for r in circuit.rows}
@@ -50,6 +54,7 @@ class RowPractice:
         self.previous = self.changed = None
         self.memory = "Q0" in self.inputs
         self.selector = self.lamp is not None and self.lamp.fixture == "signpost"
+        self.sos_next = sos_cache and self.output == "D0"
         prompt = "Try a different saved bit" if self.memory else "Flip a switch in the bottom row"
         if self.selector:
             setting, picked = self.selector_pick(self.checked)
@@ -66,7 +71,26 @@ class RowPractice:
         else:
             clue = f"Look at {case.pin}. Which signal reaches it? When should {self.output} change?"
         question = "Which outputs match below?" if self.tabs else f"Does {self.output} change with the goal?"
+        if self.sos_next:
+            prompt = self.sos_prompt()
+            question = "Does D0 follow the goal?"
         self.lines = (case.result, f"{prompt}. {question}", clue)
+
+    def sos_prompt(self):
+        """Suggest one change that separates the goal from the tested signal."""
+        checked = self.checked
+        j = self.initial
+        if checked.actual[j] in "01":
+            for pin in ("Q0", "A", "B"):
+                trial = self.rows[flip_bit(checked.inputs, self.inputs.index(pin))]
+                if trial.target[j] != checked.target[j] and trial.actual[j] == checked.actual[j]:
+                    return f"Change just {pin}"
+        return "Change one bit"
+
+    def practice_line(self, page):
+        """Describe the retained SOS preview when the player returns to it."""
+        if self.sos_next and page == 1:
+            return self.reply().line
 
     def selector_pick(self, row):
         """Describe the requested route for this row of inputs."""
@@ -143,8 +167,7 @@ class RowPractice:
             return True
         index = choose(event, self.controls)
         if index is not None:
-            bits = self.preview.inputs
-            key = bits[:index] + ("0" if bits[index] == "1" else "1") + bits[index + 1:]
+            key = flip_bit(self.preview.inputs, index)
             button = self.controls[index]
         elif (keydown and event.key == pg.K_r) or (click and RESET.collidepoint(event.pos)):
             key, button = self.checked.inputs, RESET
@@ -165,7 +188,17 @@ class RowPractice:
             return Reaction(f"{self.output} is unsafe here. The game keeps the light off to protect it.", "!")
         if actual == "?":
             return Reaction(f"{self.output} has no reading here. A missing reading is different from 0.", "?")
-        if self.tabs and actual == goal:
+        moves = before.actual[j] != actual
+        wanted = before.target[j] != goal
+        sos_data = self.sos_next and j == self.initial
+        if sos_data and not changes:
+            return Reaction(self.lines[1], "?")
+        if sos_data and len(changes) == 1 and before.actual[j] in "01" and moves != wanted:
+            pin = changes[0]
+            if wanted:
+                return Reaction(f"Goal changed with {pin}. D0 stayed at {actual}.")
+            return Reaction(f"D0 changed with {pin}. Goal stayed at {goal}.")
+        if self.tabs and actual == goal and not (sos_data and len(changes) > 1):
             if after.passed:
                 return Reaction("This row matches. Which output differs in the top row?")
             other = after.first_difference(self.outputs)[0]
@@ -178,8 +211,6 @@ class RowPractice:
             result = "matches" if actual == goal else "differs from"
             return Reaction(f"{len(changes)} bits changed. {self.output} {result} the goal below. Try switching just one back.", "?")
         pin = changes[0]
-        moves = before.actual[j] != actual
-        wanted = before.target[j] != goal
         if moves != wanted:
             if wanted:
                 return Reaction(f"The goal changed with {pin}, but {self.output} stayed at {actual}. Where does {pin} lead?")

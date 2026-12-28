@@ -194,7 +194,11 @@ class HintVisit:
     def current_line(self):
         if self.zoomed and self.zoom_view.swapped:
             return self.illustration.other_clue
-        return self.reaction.line if self.reaction else self.lines[self.page]
+        if self.reaction:
+            return self.reaction.line
+        if (practice_line := getattr(self.illustration, "practice_line", None)) and (line := practice_line(self.page)):
+            return line
+        return self.lines[self.page]
 
     @property
     def manual(self):
