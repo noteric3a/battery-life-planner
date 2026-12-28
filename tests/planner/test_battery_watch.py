@@ -56,7 +56,7 @@ class ScheduleChecks(unittest.TestCase):
         draft = Schedule(FERRY)
         for plan, left, phrase in (
             ((WEST, 3, 0, EAST, WEST, 0), 0, "empty"),
-            ((0, 3, 0, EAST, WEST, 3), 1, "cut at time 6. Try fewer flashes"),
+            ((0, 3, 0, EAST, WEST, 3), 1, "cut at time 6. Needed 2 charge, had 1."),
             ((WEST, 3, 0, EAST, WEST, 3), 0, "cut at time 6. No charge left"),
         ):
             draft.apply(plan)
@@ -251,7 +251,9 @@ class WatchWindowChecks(unittest.TestCase):
             draft = d.plan, d.history[:]
             with patch.object(watch.board_text, "show", wraps=watch.board_text.show) as labels:
                 self.key(pg.K_1)
-            self.assertIn(f"1–{route.length} keys", [call.args[2] for call in labels.call_args_list])
+            shown = [call.args[2] for call in labels.call_args_list]
+            self.assertIn(f"1–{route.length} keys", shown)
+            self.assertTrue(any("Run all planned flashes." in label for label in shown))
             self.assertEqual((d.time, d.plan, d.history), (1, *draft))
             press(watch.PLAN)
             press(watch.CLEAR)
