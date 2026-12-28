@@ -10,6 +10,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island import island_lab_view
 from battery_quest.island.island_circuit import Circuit
 from battery_quest.island.island_editor import MOVE_TIP
+from battery_quest.island.island_hint import HELP_BUTTON, REVIEW
 from battery_quest.island.island_lab_view import MIXER_CASES, SCOPE_LIVE, mixer_output
 from battery_quest.island.island_meter import meter, meter_cue, readout, wave_time
 from tests.island import test_campaign as play
@@ -34,6 +35,116 @@ class RadioMixer(unittest.TestCase):
     def hover(self, point):
         self.p.app.event(pg.event.Event(pg.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 0, 0)))
         self.p.app.draw()
+
+    def connect(self, plan, *, spare=False):
+        for wire in build(self.g.pins, plan, alternate=spare):
+            for end in wire:
+                self.click(board.point(end))
+            self.assertIn(wire, self.g.wires)
+
+    def mixer_help(self, *, paid=0):
+        g = self.g
+        before = g.snapshot(), g.past.copy(), g.marked_wire, g.probe_index, g.measured
+        self.click(HELP_BUTTON.center)
+        self.p.app.advance(.8)
+        self.p.app.draw()
+        visit = g.hint_visit
+        self.assertIsNotNone(visit)
+        self.assertEqual(visit.paid, bool(paid))
+        self.assertTrue(visit.manual)
+        if paid:
+            self.assertEqual((visit.title, len(visit.lines)), (f"Hint {paid}", 2))
+            self.assertNotRegex(" ".join(visit.lines), r"\b[RTU][12]\b")
+        else:
+            self.assertEqual(len(visit.lines), 1)
+        for page in range(len(visit.lines)):
+            self.p.app.advance(20)
+            self.p.app.draw()
+            self.assertIs(g.hint_visit, visit)
+            self.assertEqual(visit.page, page)
+            self.key(pg.K_RETURN)
+        self.p.app.advance(.8)
+        self.p.app.draw()
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual((g.snapshot(), g.past, g.marked_wire, g.probe_index, g.measured), before)
+        return visit.illustration
+
+    def test_saved_mixer_hints_follow_either_missing_source_and_the_real_repair(self):
+        cases = (
+            ("+ U2, W T1, - R1, U1 T2 M", "M R2", False, ("+", "W"), 1),
+            ("+ T2, - U2, R1 T1 U1 M", "W R2", True, ("+", "-"), 0),
+        )
+        for plan, repair, spare, sources, amplitude in cases:
+            with self.subTest(plan=plan):
+                g = self.g
+                self.p.app.settings["reduced_motion"] = g.c.reduced_motion = spare
+                g.begin(23)
+                self.click((1171, 44))
+                self.connect(plan, spare=spare)
+                self.p.check_circuit()
+                self.key(pg.K_h)
+                self.assertFalse(g.hint_visit.paid)
+                self.p.dismiss_hint()
+                self.assertEqual(g.hints, 0)
+                for number in (1, 2):
+                    tip = self.mixer_help(paid=number)
+                    self.assertEqual((g.hints, g.rating), (number, 3 - number))
+                    self.assertEqual(tip.inputs, sources)
+                    self.assertAlmostEqual(tip.signal[0], 2.5)
+                    self.assertAlmostEqual(tip.signal[1], amplitude)
+                    self.assertEqual((tip.phase, tip.sample), (None, 2.5))
+                self.click(REVIEW[1].center)
+                saved = g.snapshot(), g.speech()
+                self.g = g = self.p.reopen_island()
+                g.begin(23)
+                self.assertTrue(g.drafts.restore(g))
+                self.assertEqual((g.snapshot(), g.speech()), saved)
+                self.assertEqual((g.hints, g.shown_hint, g.hint_page), (2, 2, 1))
+                self.connect("+ R1", spare=spare)  # The old second hint prescribed this on both boards.
+                self.assertTrue(g.circuit.error)
+                self.assertEqual(bool(g.circuit.short), not spare)
+                self.assertEqual(g.reading, (5, 0) if spare else None)
+                self.assertEqual(g.live_paid_hint(2).signal, g.reading)
+                self.assertNotEqual(g.speech(), saved[1])
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual((g.snapshot(), g.speech()), saved)
+                self.connect(repair, spare=spare)
+                self.assertTrue(g.has_task_help)
+                self.assertEqual((g.shown_hint, g.measured), (0, 0))
+                self.assertAlmostEqual(g.reading[0], 5 / 3)
+                self.assertAlmostEqual(g.reading[1], 2 / 3)
+                self.key(pg.K_UP)
+                self.key(pg.K_DOWN)
+                self.p.check_circuit()
+                self.assertEqual((g.mode, g.hints, g.rating), ("win", 2, 1))
+
+    def test_mixer_midpoint_alone_does_not_prove_the_wave_is_connected(self):
+        g = self.g
+        self.click((1171, 44))
+        self.connect("+ R1, R2 T1, T2 M U1, U2 -")
+        tip = self.mixer_help(paid=1)
+        self.assertAlmostEqual(tip.signal[0], 5 / 3)
+        self.assertEqual(tip.signal[1], 0)
+        self.assertNotIn("W", tip.inputs)
+        self.key(pg.K_UP)
+        self.key(pg.K_DOWN)
+        self.p.check_circuit()
+        self.assertEqual((g.mode, g.measured, g.hints), ("play", 0, 1))
+
+    def test_free_mixer_help_follows_real_holds_without_recording_a_reading(self):
+        g = self.g
+        self.p.place_wires(23)
+        steps = ((pg.K_DOWN, 0, None, 1.67), (pg.K_UP, 1, 1, 2.33),
+                 (pg.K_DOWN, 2, 3, 1.00), (pg.K_v, 2, None, 1.67))
+        for key, measured, phase, volts in steps:
+            with self.subTest(measured=measured, phase=phase):
+                self.key(key)
+                tip = self.mixer_help()
+                self.assertEqual((g.measured, g.hints, tip.phase), (measured, 0, phase))
+                self.assertEqual(tip.inputs, ("+", "W", "-"))
+                self.assertEqual(tip.sample, volts)
+        self.p.check_circuit()
+        self.assertEqual((g.mode, g.rating), ("win", 3))
 
     def test_three_practice_layouts_match_the_solver_and_preserve_the_repair(self):
         g = self.g
