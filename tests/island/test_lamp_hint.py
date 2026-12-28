@@ -14,6 +14,7 @@ from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_pulse import along, arc_lengths
 from battery_quest.island.island_troubleshooting import checked_contact
 from battery_quest.island.series_repair_hint import SeriesRepairGuide
+from battery_quest.island.wire_controls import REMOVE_MARKED
 from tests.island import test_campaign as play
 
 
@@ -604,6 +605,58 @@ class LampHintPlay(unittest.TestCase):
                 self.assertNotIsInstance(self.game.hint_visit.illustration, SeriesRepairGuide)
                 self.key(pg.K_ESCAPE)
                 self.frame(.8)
+
+    def test_safe_passage_marks_a_removal_that_preserves_the_series_loop(self):
+        for plan, cut, spare in (
+            ("+ R1, R2 A, K S1, K -, S2 -", "K -", False),
+            ("+ R2, R1 S2, S1 A, K -, R1 A", "R1 A", True),
+        ):
+            with self.subTest(plan=plan):
+                self.start_level(2, plan, spare=spare, steady=spare)
+                g = self.game
+                jumper, = play.build(g.pins, cut, alternate=spare)
+                if not spare:
+                    witness, = play.build(g.pins, "S2 -")
+                    self.assertEqual(g.circuit.fault_wire, witness)
+                before = g.wires.copy()
+                self.assertIn(self.check(), jumper)
+                self.assertEqual(g.wire_marker, jumper)
+                self.assertIn("bypasses the 220 Ω resistor", g.message)
+
+                self.key(pg.K_h)
+                self.frame(.8)
+                self.assertFalse(g.hint_visit.paid)
+                self.assertIn(g.hint_visit.target, jumper)
+                self.key(pg.K_ESCAPE)
+                self.frame(.8)
+                self.player.click(REMOVE_MARKED.center)
+                self.assertTrue(g.ready)
+                self.assertEqual(g.wires, {w: color for w, color in before.items() if w != jumper})
+
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual(g.wires, before)
+                self.assertIn(self.check(), jumper)
+                g.path.write_text('{"0": 0, "1": 3}', encoding="utf-8")
+                g.show_map()
+                g = self.player.reopen_island()
+                self.app, self.game = self.player.app, g
+                self.player.click_stop(2)
+                self.assertEqual((g.mode, g.number), ("play", 2))
+                self.assertEqual(g.wire_marker, jumper)
+                self.assertEqual(g.wires, before)
+                self.player.click(REMOVE_MARKED.center)
+                self.player.check_circuit()
+                self.assertEqual((g.mode, g.rating, g.hints), ("win", 3, 0))
+
+    def test_safe_passage_keeps_the_diagnosis_if_no_single_cut_works(self):
+        self.start_level(2, "+ R1, R2 A, K S1, K -, S2 -")
+        g = self.game
+        spare_return, = play.build(g.pins, "K -", alternate=True)
+        self.connect(spare_return)
+        witness = g.circuit.fault_wire
+        self.assertIn(self.check(), witness)
+        self.assertEqual(g.wire_marker, witness)
+        self.assertIsNone(g.pier_fix)
 
     def test_pier_bare_explanation_can_follow_a_verified_wire_at_either_leg(self):
         cases = (

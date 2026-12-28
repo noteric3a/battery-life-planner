@@ -262,6 +262,10 @@ def pier_repair(number, circuit):
         a, b = part.pins
         message = f"Missing {part.ohms:g} Ω. Move an end to {a}. Wire {b} to its old hole."
         return PierRepair(wire, wire[0], message, insert=part)
+    if (number == 2 and circuit.error and circuit.lit and not (circuit.short or circuit.bare_leds)
+            and any(part.ohms and circuit.nodes[part.pins[0]] == circuit.nodes[part.pins[1]]
+                    for part in circuit.parts)):
+        return extra_pier_wire(circuit)
     if number == 4:
         return buoy_split(circuit)
     if number in (5, 6, 21, 22, 23, 24, 25):
