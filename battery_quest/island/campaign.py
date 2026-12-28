@@ -15,7 +15,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
-from battery_quest.island import button_sheet, nano_sheet, part_picker, six_seven, switch_control
+from battery_quest.island import button_sheet, drawing_motion, nano_sheet, part_picker, six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -1093,6 +1093,7 @@ class Campaign(BoardEditor):
 
     def update(self, edited=True, *, restoring=False):
         """Rebuild the electrical model and recover the observations for this wiring."""
+        self.switch_located = False
         self.wire_review = None
         self.indication = None
         self.checked_hole = None
@@ -3125,9 +3126,12 @@ class Campaign(BoardEditor):
         lamp = board.lamp_at(self)
         conflict = bool(step and step.conflict) or self.pier_preview_conflict(hover_target[0])
         placement = board.draw_board(self, targets, hover_target, lamp=lamp, conflict=conflict)
-        if (self.number == 3 and self.has_task_help and self.trial and not self.can_record
-                and self.switch_visible and self.moving is None and not self.start):
-            pg.draw.rect(c.screen, "#0b8675", self.switch_body.inflate(6, 6), 2, border_radius=4)
+        if self.pending_switch and self.switch_visible and self.moving is None and not self.start:
+            frame = self.switch_body.inflate(6, 6)
+            pg.draw.rect(c.screen, "#0b8675", frame, 2, border_radius=4)
+            if self.switch_located and self.switch_key:
+                # Inset the static brackets so adjacent wiring holes stay exposed.
+                drawing_motion.corners(c, frame.inflate(-3, -3), GOLD)
         self.draw_tools(step, hover_target, cue, lamp, placement)
         self.draw_instruments(step, hover_target[0])
         board.inventory(self, lamp)
@@ -3548,6 +3552,20 @@ class Campaign(BoardEditor):
     def switch_visible(self):
         """Do not tell a player to click a switch outside the current camera."""
         return self.pins["S1"][1] == self.page and self.view.crop.contains(self.switch_body)
+
+    @property
+    def pending_switch(self):
+        """The Drawbridge loop works but the next observation needs a real toggle."""
+        return self.number == 3 and self.has_task_help and self.trial is not None and not self.can_record
+
+    def find_task_switch(self):
+        """Only locate the live switch. A queued input must wait for its new frame."""
+        if not self.pending_switch or not self.switch_key:
+            return
+        self.find_switch()
+        self.switch_located = True
+        self.find_pending = self.pins["S1"]
+        self.pointer = self.view.cursor = (-1, -1)
 
     def find_switch(self):
         """Navigate to the switch without flipping it or giving credit for a trial."""

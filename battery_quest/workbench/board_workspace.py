@@ -130,6 +130,7 @@ class BoardWorkspace:
         self.forecast_target = None
         self.raised = []
         self.swallow_up = False
+        self.switch_origin = None
         self.tray_press = None
         self.change_at = self.drawer_at = -1
         self.extent = self.from_extent = 1
@@ -222,9 +223,9 @@ class BoardWorkspace:
                 self.contacts.clear(c)
             elif not self.drawer:
                 if g is app.campaign and g.find_pending:
-                    # A parked probe is already in use. Aiming there would arm
-                    # Enter to replace both probes with a fresh red tip.
-                    if g.tips:
+                    # Neither a parked probe nor a switch body is a fresh contact.
+                    # Restoring Aim would pull the camera away and steal Enter.
+                    if g.tips or g.switch_located:
                         self.contacts.clear(c)
                         g.pointer = g.view.cursor = (-1, -1)
                     else:
@@ -554,9 +555,23 @@ class BoardWorkspace:
             return
         g = editor(app)
         if g is None or self.active is not g:
+            self.switch_origin = None
             return event
         if g is app.campaign and g.waiting_for_find(event):
             return  # A queued Enter still belongs to Tasks, not the keyboard cursor.
+        if self.switch_origin is not None:
+            # The task vanishes above exposed sockets. Keep even a slow repeat
+            # on the old row inert until the pointer moves or navigation resumes.
+            if (g is not app.campaign or not g.switch_located or self.drawer
+                    or event.type in (pg.KEYDOWN, pg.MOUSEWHEEL, pg.WINDOWLEAVE, pg.WINDOWFOCUSLOST)):
+                self.switch_origin = None
+            elif event.type in MOUSE:
+                # Allow one physical pixel of drift on a 640-wide window.
+                if pg.Vector2(event.pos).distance_squared_to(self.switch_origin) <= 9:
+                    if event.type == pg.MOUSEBUTTONDOWN:
+                        self.swallow_up = event.button
+                    return
+                self.switch_origin = None
         if event.type in (pg.WINDOWFOCUSLOST, pg.WINDOWLEAVE):
             self.cursor = (-1, -1)
             if self.strip.open:
@@ -832,6 +847,12 @@ class BoardWorkspace:
                     # Wait for the bottom row before changing screens or spending a star.
                     self.swallow_up = event.button
                     return
+                if event.button == 1 and g.number == 3 and any(
+                        rect.collidepoint(target) and action == g.find_task_switch for rect, action in c.targets):
+                    # Do not turn the departed task row into a hover or a second click on a socket.
+                    self.switch_origin = event.pos
+                    self.swallow_up = 1
+                    self.cursor = (-1, -1)
             if self.drawer == "parts" and event.button in (1, 3):
                 choice = g.part_choice(target)
                 if choice and ((event.button == 1 and choice.paused) or (
