@@ -110,6 +110,28 @@ class LessonInputs(BoardWindowFixture):
         self.assertLess(story.visible_characters, len(story.lines[2]))
         self.assertEqual((g.snapshot(), len(g.past), g.hints), original)
 
+    def test_story_text_grows_in_a_small_window_without_advancing_the_line(self):
+        g = self.g
+        g.begin(0)
+        g.tell()
+        story = g.story
+        story.step(2)
+        self.frame(.28)
+        original = story.page, story.visible_characters
+        self.assertLess(original[1], len(story.lines[2]))
+        for window, size in (((640, 392), 30), ((1280, 784), 24)):
+            with self.subTest(window=window), patch.object(pg.display, "get_window_size", return_value=window):
+                with patch.object(island_story, "wrap", wraps=island_story.wrap) as paint:
+                    self.frame(0)
+                self.assertEqual((story.page, story.visible_characters), original)
+                self.assertEqual(paint.call_args.args[:4], (g.c, story.lines[2], story.text_area, size))
+                self.assertEqual(paint.call_args.kwargs["characters"], original[1])
+        with patch.object(pg.display, "get_window_size", return_value=(640, 392)):
+            self.click(story.bubble.center, delay=.02)
+            self.assertEqual((story.page, story.visible_characters), (2, len(story.lines[2])))
+            self.key(pg.K_ESCAPE)
+        self.assertEqual(g.mode, "play")
+
     def test_story_speaker_pauses_at_punctuation_and_when_players_finish_or_reread(self):
         g = self.g
         g.begin(0)

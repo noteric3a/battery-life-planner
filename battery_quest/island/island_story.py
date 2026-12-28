@@ -345,7 +345,7 @@ class Story:
             pg.draw.polygon(c.screen, col, [(a, 379 + inset), (a, 437 - inset), (b, 457 - inset)])
         c.box((x + 42, 199, 351, 53), DEEP)
         center(c, g.guide.upper(), (x + 217, 227), 18 if g.guide == GUIDE else 16, SUN, True)
-        wrap(c, line, self.text_area, 24, INK, 8, characters=characters)
+        wrap(c, line, self.text_area, 30 if c.small_window else 24, INK, 8, characters=characters)
         for j in range(len(self.lines)):
             pg.draw.circle(c.screen, "#147566" if j == self.page else "#bfb698", (x + 55 + j * 24, 449), 6)
         spot = x + 55 + round(page * 24)
@@ -363,4 +363,4 @@ class Story:
             label = "Island map" if self.kind == "finale" else "Lab drawing" if lab else "Continue   >"
         c.button((x + 445, 517, 247, 51), label, self.continue_line, MINT, INK, picture="play")
         c.box((392, 707, 496, 42), DEEP)
-        center(c, f"Space to {action}     •     Esc to skip", (640, 728), 17, WHITE)
+        center(c, f"Space to {action}     •     Esc to skip", (640, 728), 21 if c.small_window else 17, WHITE)
