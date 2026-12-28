@@ -28,10 +28,10 @@ class SmallBoardChecks(BoardWindowFixture):
             self.assertFalse(board_text.small_window(pg.Surface(size)))
 
     def test_two_line_messages_keep_values_attached_to_units_and_skip_stray_dots(self):
-        for text in ("Read 2.50 V across 330 Ω • Black on the top rail",
-                     "Set the generator to 100 Hz. Measure the peak.",
-                     "Floating output at O1. EN is high. • M returns to wiring. A = input B = enable"):
-            width = 350 if len(text) < 60 else 648
+        for text, width in (("Read 2.50 V across 330 Ω • Black on the top rail", 350),
+                            ("Set the generator to 100 Hz. Measure the peak.", 350),
+                            ("Floating output at O1. EN is high. • M returns to wiring. "
+                             "A is input. B=0 enables NOT.", 532)):
             size, lines, _, extent = board_text.layout(text, width, 35, 24, 2)
             self.assertEqual(len(lines), 2)
             self.assertLessEqual(2 * extent + 2, 35)
