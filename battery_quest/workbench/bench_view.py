@@ -632,10 +632,7 @@ class BenchView:
         for branch in self.nets.branches:
             voltage = self.nets.drives[branch.source]
             if not branch.off and branch.forward_v >= voltage:
-                refs = ", ".join(branch.leds)
-                self.incomplete[branch.leds[0]] = (
-                    f"{refs} need more than {branch.forward_v:g} V in series. Driver supplies {voltage:g} V."
-                )
+                self.incomplete.update(dict.fromkeys(branch.members, branch.voltage_issue(voltage)))
         self.pin_names = {
             pin_end(ref, p.key): p.name for ref, s in self.board.items() for p in pins(art_of(s))
         }
