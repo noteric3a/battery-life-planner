@@ -237,6 +237,35 @@ class RowHintPlay(BoardWindowFixture):
         self.assertEqual([call.args[1][0] for call in art.call_args_list], [True, False, False, True])
         self.close()
 
+    def test_selector_clue_keeps_the_failed_rows_choice_in_view(self):
+        for setting, picked, wrong, alternate in (
+            (0, "A", ("A P1", "B P1"), False),
+            (1, "B", ("B T2", "A T2"), True),
+        ):
+            with self.subTest(setting=setting):
+                self.app.settings["reduced_motion"] = self.g.c.reduced_motion = alternate
+                self.install(14, BUILDS[14].replace(*wrong), alternate=alternate)
+                self.key(pg.K_1)
+                if setting:
+                    self.key(pg.K_3)
+                self.check()
+                model = self.explore()
+                self.assertEqual(model.checked.inputs, f"10{setting}")
+                self.assertIn(f"Keep C at {setting}. Change {picked}.", self.g.hint_visit.current_line)
+                if setting:
+                    self.click(model.controls[1].center)
+                else:
+                    self.key(pg.K_1)
+                self.assertEqual(model.preview.inputs, ("000", "111")[setting])
+                self.assertEqual(model.preview.actual, model.checked.actual)
+                self.assertNotEqual(model.preview.target, model.checked.target)
+                self.assertIn(f"The goal changed with {picked}", self.g.hint_visit.current_line)
+                self.key(pg.K_3)
+                self.assertEqual(model.preview.inputs[-1], str(1 - setting))
+                self.key(pg.K_RETURN)
+                self.assertIn(f"The check asked for {picked}.", self.g.hint_visit.current_line)
+                self.close()
+
     def test_program_fault_and_unused_button_have_different_board_clues(self):
         for n, plan, clue in ((8, "A P1 P2, P L, K R1, R2 -", "listening"),
                               (38, BUILDS[38], "compare programs")):

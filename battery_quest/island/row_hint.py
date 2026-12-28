@@ -52,8 +52,9 @@ class RowPractice:
         self.selector = self.lamp is not None and self.lamp.fixture == "signpost"
         prompt = "Try a different saved bit" if self.memory else "Flip a switch in the bottom row"
         if self.selector:
-            prompt = "Try changing C, the selector"
-            clue = f"Look at {case.pin}. When C picks A, what should happen if only B changes?"
+            setting, picked = self.selector_pick(self.checked)
+            prompt = f"Keep C at {setting}. Change {picked}"
+            clue = f"The check asked for {picked}. Follow {case.pin}. What reaches {self.output}?"
         elif circuit.program_fault:
             clue = "A reaches the Nano. What should E do when A changes? After this, try P to compare programs."
         elif case.pin in self.inputs:
@@ -66,6 +67,11 @@ class RowPractice:
             clue = f"Look at {case.pin}. Which signal reaches it? When should {self.output} change?"
         question = "Which outputs match below?" if self.tabs else f"Does {self.output} change with the goal?"
         self.lines = (case.result, f"{prompt}. {question}", clue)
+
+    def selector_pick(self, row):
+        """Describe the requested route for this row of inputs."""
+        setting = row.inputs[self.inputs.index("C")]
+        return setting, "A" if setting == "0" else "B"
 
     @property
     def output(self):
@@ -231,8 +237,8 @@ class RowPractice:
             self.draw_outputs(c)
             return True
         if self.selector:
-            selector = self.preview.levels["C"]
-            hint = f"Preview    •    C = {selector} picks {'B' if selector else 'A'} for the goal."
+            setting, picked = self.selector_pick(self.preview)
+            hint = f"Preview    •    C = {setting} picks {picked} for the goal."
         c.text(prompt, 97, 518, 25, WHITE)
         center(c, hint, (916, 533), 24, FOAM)
         return True
