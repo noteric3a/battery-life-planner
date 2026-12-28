@@ -1004,6 +1004,61 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertEqual(g.tips, [g.pins["A+"], g.pins["A"]])
         self.assertEqual(g.manual_reading, "5.00 V")
 
+    def test_seated_probe_moves_without_replacing_the_measurement_pair(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        g.try_divider()
+        self.frame()
+        red, black = g.tips
+        meter = g.manual_reading, g.last_pair, g.snapshot(), len(g.past)
+        x, y = board.point(red)
+        red_rim = x + board.PROBE_RING_RADIUS - 1, y
+        x, y = board.point(black)
+        black_rim = x, y - board.PROBE_RING_RADIUS + 1
+        self.assertEqual(board.target_at(g, red_rim)[0], red)
+        self.assertEqual(board.target_at(g, black_rim)[0], black)
+        self.use(red_rim)
+        self.assertEqual((g.moving_tip, g.tips), (0, [red, black]))
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.moving_tip)
+        self.move(self.ui.project(black_rim))
+        self.key(pg.K_w)
+        self.assertEqual(self.ui.contacts.target, black)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.moving_tip, g.tips), (1, [red, black]))
+        self.use(red_rim)
+        self.assertTrue(g.tip_warning)
+        self.assertEqual((g.moving_tip, g.tips), (1, [red, black]))
+        self.assertEqual((g.manual_reading, g.last_pair, g.snapshot(), len(g.past)), meter)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.moving_tip)
+        self.use(board.point(g.pins["+"]))
+        self.assertEqual(g.tips, [g.pins["+"]])
+        self.assertIsNone(g.manual_reading)
+        self.use(board.point(black))
+        self.assertEqual((g.tips, g.manual_reading), ([g.pins["+"], black], "5.00 V"))
+
+    def test_nearby_probe_rings_do_not_overlap_other_tips_or_their_hit_areas(self):
+        self.g.open_logic_board()
+        self.frame()
+        g = self.g.sandbox
+        self.key(pg.K_m)
+        red, black = hole(0, 2, TOP_PLUS), hole(0, 2, TOP_PLUS + 1)
+        for h in (red, black):
+            self.use(board.point(h))
+        self.assertEqual((g.tips, g.manual_reading), ([red, black], "5.00 V"))
+        radius = board.probe_ring_radius(g.tips)
+        red_x, red_y = board.point(red)
+        black_x, black_y = board.point(black)
+        self.assertLess(2 * radius, black_y - red_y)
+        for index, rim in enumerate(((red_x, red_y + radius - 1), (black_x, black_y - radius + 1))):
+            self.assertEqual(board.target_at(g, rim)[0], (red, black)[index])
+            self.use(rim)
+            self.assertEqual(g.moving_tip, index)
+            self.assertEqual((g.tips, g.manual_reading), ([red, black], "5.00 V"))
+            self.key(pg.K_ESCAPE)
+
     def test_contact_cursor_keeps_the_full_meter_visible_at_the_edge_of_a_zoomed_board(self):
         self.begin(25, True)
         g = self.g

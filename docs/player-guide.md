@@ -357,7 +357,7 @@ Choose **Move black** and click a hole below the rails. The display reads **OPEN
 
 ![The practice hand meter shows which tip has lost its reference](../assets/hand-probes.png)
 
-**Adjust one tip.** With both probes down on the pier or in Sandbox, click the red **+** or black **−** handle beside the hole. The reading stays until you click the new contact. Click the same handle again or press **Esc** to cancel. On a crowded board, use **Move red** or **Move black** if a sign is out of view.
+**Adjust one tip.** With both probes down on the pier or in Sandbox, click the colored ring at the hole or its **+** or **−** handle to move that tip. The other probe and the last reading stay in place until you choose a new contact. Press **Esc** to cancel. Click a free contact to start a new pair. You can also choose **Move red** or **Move black** from the controls.
 
 **Move one probe.** The meter keeps your last reading until you choose a new contact. In Logic Sandbox, **Last reading** stays above the voltage while the footer names the probe to place. While a tip is lifted, **Swap tips**, **Clear tips** and **Wire** dim. Two gold bars show when **Run**, **Check** or **Finish level** is paused. If you try one, a gold frame points to **Cancel move**. Place the probe or press **Esc**, then try again.
 

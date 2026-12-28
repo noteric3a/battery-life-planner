@@ -249,7 +249,8 @@ def contact_keys(g, status, width):
     elif g.tips is not None:
         action = "Place black" if g.moving_tip == 1 or g.moving_tip is None and len(g.tips) == 1 else "Place red"
         if len(g.tips) == 2 and g.moving_tip is None:
-            action = "New pair"
+            tip = g.seated_tip(h)
+            action = ("Move red", "Move black")[tip] if tip is not None else "New pair"
         if not g.occupied_tip(h):
             names = rail_readout(g.circuit, h) if strip(h)[0] == "bus" else g.pin_names(g.circuit.probe(h)) or "Free strip"
             status = f"{board.address(h)}    •    {names}"
@@ -1494,6 +1495,9 @@ class BoardEditor:
         """Keep the last reading until the player chooses a new contact."""
         if self.tips is None:
             return
+        if (index := self.seated_tip(h)) is not None:
+            self.move_tip(index)
+            return
         if self.occupied_tip(h):
             self.tip_warning = "A probe is already here. Pick another hole. Holes on the same strip read the same voltage."
             return
@@ -1506,6 +1510,11 @@ class BoardEditor:
         self.cancel_tip()
         if len(self.tips) == 2:
             self.read_tips()
+
+    def seated_tip(self, h):
+        """Recognize the actual attached tip, independent of its offset handle."""
+        if self.moving_tip is None and self.tips and len(self.tips) == 2 and h in self.tips:
+            return self.tips.index(h)
 
     def occupied_tip(self, h):
         """Two tips can share a connection, but each needs its own hole."""
@@ -1543,10 +1552,12 @@ class BoardEditor:
             self.toggle(pin)
             return
         i = board.part_at(self, pos)
+        probe_seat = board.probe_seat_at(self, pos)
         if (
             button == 1
             and i is not None
             and self.level.modules[i].label == "Closed switch"
+            and probe_seat is None
             and not self.start
             and self.moving is None
             and self.moving_tip is None
@@ -1556,7 +1567,6 @@ class BoardEditor:
             self.switch_press, self.drag = i, pos
             return
         if self.tips is not None:
-            h = board.mounted_contact(self, pos)
             if button == 3:
                 if self.moving_tip is not None:
                     self.cancel_tip()
@@ -1564,11 +1574,13 @@ class BoardEditor:
                     self.clear_tips()
             elif (index := board.probe_handle_at(self, pos)) is not None:
                 self.move_tip(index)
+            elif probe_seat is not None:
+                self.touch_meter(probe_seat)
             elif i is not None:
                 self.tip_warning = (
                     "Touch a labeled pin or an exposed hole in its strip. The body is insulated."
                 )
-            elif h is not None:
+            elif (h := board.mounted_contact(self, pos)) is not None:
                 self.touch_meter(h)
             elif board.rail_gap(pos, self.page):
                 self.tip_warning = "No hole here. Touch a square hole or the label at the right end of the rail."
@@ -2122,6 +2134,9 @@ class BoardEditor:
                 prompt = "Choose Log reading to save this pair."
             if hover_target[0]:
                 h = hover_target[0]
+                if (index := self.seated_tip(h)) is not None:
+                    color, other = (("red", "Black"), ("black", "Red"))[index]
+                    prompt = f"Click to move {color}. {other} stays."
                 names = (rail_readout(self.circuit, h) if strip(h)[0] == "bus"
                          else self.pin_names(self.circuit.probe(h)) or "Free strip")
                 status = f"{prompt}    •    {board.address(h)}    •    {names}"

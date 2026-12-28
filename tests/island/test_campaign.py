@@ -930,6 +930,8 @@ class CampaignChecks(unittest.TestCase):
         tap = point(hole(page, col, 0 if row < 5 else 9))
         power = point(hole(0, 2, -2))
         for a, b, expected in ((power, tap, 4), (tap, power, -4)):
+            if g.tips:
+                self.meter_key(pg.K_BACKSPACE)
             self.click(a)
             self.assertIsNone(g.manual_reading)
             self.click(b)
@@ -3586,9 +3588,12 @@ class CampaignChecks(unittest.TestCase):
         before = s.snapshot()
         self.click((495, 35))
         for red, black, expected in (("T1", "-", "2.50 V"), ("-", "R2", "-2.50 V"), ("+", "-", "5.00 V")):
+            if s.tips:
+                self.meter_key(pg.K_BACKSPACE)
             self.click(point(s.pins[red]))
             self.click(point(s.pins[black]))
             self.assertEqual(s.manual_reading, expected)
+        self.meter_key(pg.K_BACKSPACE)
         self.click(point(s.pins["+"]))
         self.click(point(hole(0, 0, 0)))
         self.assertIn("Floating", s.manual_reading)
@@ -3673,7 +3678,11 @@ class CampaignChecks(unittest.TestCase):
         self.assertTrue(g.ready)
         self.assertAlmostEqual(g.manual_reading[0], -4)
         self.click(point(g.pins["+"]))
-        self.assertIn("Task complete", measurement_goal(g)[0])
+        self.assertEqual(g.moving_tip, 1)
+        self.assertIn("Cancel move", measurement_goal(g)[0])
+        self.meter_key(pg.K_ESCAPE)
+        self.assertEqual(g.tips, [g.pins["M"], g.pins["+"]])
+        self.assertAlmostEqual(g.manual_reading[0], -4)
         self.assertTrue(g.ready)
 
     def test_lab_probe_guidance_marks_the_control_needed_to_reach_a_hidden_target(self):

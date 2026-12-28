@@ -56,7 +56,8 @@ def first(g):
     """Start at the player's pointer, the repair, or a visible mounted contact."""
     pins = stops(g)
     marked = board.contact(g.indication[0], g.page) if g.indication else None
-    for h in (board.contact(g.pointer, g.page), g.moving_end, marked, g.start):
+    pointed = board.probe_seat_at(g, g.pointer) or board.contact(g.pointer, g.page)
+    for h in (pointed, g.moving_end, marked, g.start):
         if exposed(g, h):
             return h
     if g.view.framed is not None and g.view.framed < len(g.level.modules):
@@ -248,7 +249,8 @@ class ContactCursor:
                     # Crossing the board preserves Aim. W on another socket
                     # explicitly moves it, including before the next draw.
                     pos = app.workspace.locate(app.workspace.cursor)
-                    h = board.contact(g.view.world(pos), g.page) if board.BOARD.collidepoint(pos) else None
+                    native = g.view.world(pos) if board.BOARD.collidepoint(pos) else (-1, -1)
+                    h = board.probe_seat_at(g, native) or board.contact(native, g.page)
                     if h != self.target and exposed(g, h):
                         self.aim(app, g, h)
                     else:
