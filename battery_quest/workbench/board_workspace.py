@@ -154,6 +154,7 @@ class BoardWorkspace:
         self.strip = WireStrip()
         self.options = OPTIONS
         self.tidy_control = None
+        self.wire_zoom = ()
         self.tidy_enabled = False
         self.menu_keys = drawer_keys.DrawerKeys()
         self.lab_help = lab_help.LabHelp()
@@ -173,6 +174,10 @@ class BoardWorkspace:
         c.board_buttons = app.view == "editor"
         c.small_window = board_text.small_window(c.screen)
         c.replay_layout = None
+        c.wire_zoom_in_big_board = bool(
+            self.panels and g is not None and g is not app.campaign.bay
+            and g.mode == "play" and self.zoom_end(g)
+        )
         # The wire palette owns the digits. The docked Sandbox has a second
         # row of numbered buttons, so it only needs the lamp on the first row.
         if (g is None or g is app.campaign.bay or g is not self.active
@@ -396,6 +401,7 @@ class BoardWorkspace:
         self.card_keys = False
         self.tidy_control = None
         self.tidy_enabled = False
+        self.wire_zoom = ()
         if name == "colors":
             self.picker.focus = None
         if name == "help" and self.drawer != name:
@@ -447,6 +453,37 @@ class BoardWorkspace:
                 g.drafts.save(g)
             else:
                 g.autosave()
+
+    def zoom_end(self, g):
+        """Use the visible end the player found, including a checked wire marker."""
+        wire = g.wire_marker or g.selected
+        if (not wire or g.dock or g.tips is not None or g.start or g.moving is not None
+                or g.drag or g.view.space or g.view.pan_button):
+            return
+        local = [end for end in wire if end[1] == g.page]
+        found = g.marked_end if g.wire_marker else g.located_end
+        if local:
+            return found if found in local else local[0]
+
+    def zoom_buttons(self, g):
+        """Only the part of the Tools drawer that has painted may answer inputs."""
+        if self.drawer == "tools" and self.cover and self.zoom_end(g):
+            return [rect for rect, _ in self.wire_zoom if self.cover.contains(rect)]
+        return []
+
+    def use_wire_zoom(self, c, g, rect):
+        if rect not in self.zoom_buttons(g):
+            return
+        steps = next(steps for button, steps in self.wire_zoom if button == rect)
+        anchor = board.point(self.zoom_end(g))
+        self.toggle("tools", c)
+        if steps:
+            g.view.reveal(anchor)
+            g.view.change(steps, g.view.screen(anchor))
+            g.view.reveal(anchor)
+        else:
+            g.view.reset()
+        g.pointer = g.view.cursor = self.cursor = (-1, -1)
 
     def project(self, point):
         """Locate a native control for the visible pointer in a recorded playthrough."""
@@ -793,6 +830,12 @@ class BoardWorkspace:
                         and self.cover.collidepoint(event.pos) and self.options.collidepoint(event.pos)):
                     app.toggle_settings()
                     return
+                if event.button == 1 and self.drawer == "tools":
+                    for rect in self.zoom_buttons(g):
+                        if rect.collidepoint(event.pos):
+                            self.swallow_up = event.button
+                            self.use_wire_zoom(c, g, rect)
+                            return
                 if (event.button == 1 and self.drawer == "tools" and self.cover
                         and self.cover.collidepoint(event.pos) and self.tidy_control
                         and self.tidy_control.collidepoint(event.pos)):
@@ -1378,6 +1421,8 @@ class BoardWorkspace:
                 pins = ", ".join(sorted(g.circuit.unprotected))
                 detail, detail_ink = f"No resistor in lamp path at {pins}. Check circuit.", RED
         portrait = not sandbox and g.dock and not self.drawer and not legend and g.tips is None
+        if not self.drawer and self.zoom_end(g):
+            detail += " Zoom in Tools [F5]."
         detail_width = DOCK_PORTRAIT.left - 138 if portrait else 648
         long = not legend and font(15).size(detail)[0] > detail_width
         width = 340 if not sandbox and (g.bits or mounted_meter) else 640
@@ -1791,12 +1836,23 @@ class BoardWorkspace:
             self.fragment(c, drawer_keys.tool_row(sandbox), (rect.x + 12, rect.y + 10), raised=True)
             self.button(c, self.options, "Settings   [F10]")
             c.box((rect.x + 12, rect.y + 67, rect.w - 24, 1), FOAM)
-            self.tidy_control = pg.Rect(rect.x + 12, rect.y + 77, 222, 42)
-            self.tidy_enabled = g.can_tidy
-            self.button(c, self.tidy_control, "Tidy wires   [Ctrl+L]", muted=not self.tidy_enabled)
-            board_text.show(c, (rect.x + 250, rect.y + 72, rect.w - 262, 52),
-                            "Move wire ends to closer holes on the same strip. Undo restores the old routes.",
-                            FOAM, maximum=22 if c.small_window else 18, rows=2)
+            self.wire_zoom = ()
+            if end := self.zoom_end(g):
+                self.tidy_control = None
+                self.tidy_enabled = False
+                self.wire_zoom = tuple((pg.Rect(rect.x + 12 + 128 * index, rect.y + 77, 120, 42), steps)
+                                       for index, steps in enumerate((1, -1, 0)))
+                for (button, _), label in zip(self.wire_zoom, ("Zoom in", "Zoom out", "Fit board"), strict=True):
+                    self.button(c, button, label)
+                board_text.show(c, (rect.x + 402, rect.y + 77, rect.w - 414, 42),
+                                contact_label(g.pins, end), FOAM, maximum=22 if c.small_window else 18, rows=2)
+            else:
+                self.tidy_control = pg.Rect(rect.x + 12, rect.y + 77, 222, 42)
+                self.tidy_enabled = g.can_tidy
+                self.button(c, self.tidy_control, "Tidy wires   [Ctrl+L]", muted=not self.tidy_enabled)
+                board_text.show(c, (rect.x + 250, rect.y + 72, rect.w - 262, 52),
+                                "Move wire ends to closer holes on the same strip. Undo restores the old routes.",
+                                FOAM, maximum=22 if c.small_window else 18, rows=2)
         if self.drawer in ("tasks", "tools"):
             self.menu_keys.draw(self, c)
         c.screen.set_clip(clip)

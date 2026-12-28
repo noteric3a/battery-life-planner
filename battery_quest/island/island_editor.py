@@ -1075,6 +1075,8 @@ class BoardEditor:
                 return f"Click to bring {address} into view and lift that end."
             return f"Click to lift the end at {address}. Then pick a new hole."
         escape = "Esc returns to the test." if self.marked_case else "Esc deselects."
+        if self.c.wire_zoom_in_big_board:
+            escape += " Zoom via Big board [F2]."
         if self.located_end in self.selected:
             return f"Tab finds the other end. {escape}"
         if self.selected[0][1] != self.selected[1][1]:

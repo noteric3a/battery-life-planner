@@ -42,6 +42,7 @@ class Console:
         self.pointer_override = None
         self.board_buttons = False
         self.replay_layout = None
+        self.wire_zoom_in_big_board = False
         self.small_window = False
         self.inline_input_keys = True
         self.keyboard_placement = False
