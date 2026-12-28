@@ -2,10 +2,12 @@
 
 import unittest
 from itertools import combinations, permutations
+from unittest.mock import patch
 
 import pygame as pg
 
 from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.island import fork_hint_view
 from battery_quest.island.island_board import point
 from battery_quest.island.island_branches import (
     BACK, EXPLORE, RESTORE, THREE, TOGGLE, branch_picture, buoy_split, first_path, insertion_wire,
@@ -14,6 +16,7 @@ from battery_quest.island.island_branches import (
 from battery_quest.island.island_circuit import Circuit, pin_holes
 from battery_quest.island.island_editor import MOVE_MARKED
 from battery_quest.island.island_guide import LESSON_BACK, LESSON_NEXT, PIER_SWITCHES
+from battery_quest.island.island_hint import HELP_BUTTON, REVIEW
 from battery_quest.island.island_lab_view import REEF_BRANCH, REEF_LINK
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_parts import icon_state, pixel_part
@@ -615,6 +618,123 @@ class PreviewControls(unittest.TestCase):
         self.assertIsNone(g.series_gap)
         p.check_circuit()
         self.assertEqual((g.mode, g.rating, g.hints), ("win", 3, 0))
+
+    def wire_reef(self, plan, *, spare=False):
+        for wire in build(self.g.pins, plan, alternate=spare):
+            for end in wire:
+                self.player.click(point(end))
+            self.assertIn(wire, self.g.wires)
+
+    def reef_tip(self, number):
+        p, g = self.player, self.g
+        before = g.snapshot(), g.past.copy(), g.indication
+        p.click(HELP_BUTTON.center)
+        p.app.advance(.8)
+        p.app.draw()
+        visit = g.hint_visit
+        self.assertTrue(visit.paid and visit.manual)
+        self.assertEqual((visit.title, len(visit.lines)), (f"Hint {number}", 2))
+        self.assertNotRegex(" ".join(visit.lines), r"\b[RTU][12]\b|\+ to A|K to −")
+        for page in (0, 1):
+            p.app.advance(20)
+            p.app.draw()
+            self.assertIs(g.hint_visit, visit)
+            self.assertEqual(visit.page, page)
+            p.meter_key(pg.K_RETURN)
+        p.app.advance(.8)
+        p.app.draw()
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual((g.snapshot(), g.past, g.indication), before)
+        self.assertEqual((g.hints, g.rating), (number, 3 - number))
+        return visit.illustration
+
+    def test_reef_hints_follow_either_surviving_branch_with_the_shared_resistor_last(self):
+        p, g = self.player, self.g
+        for plan, ohms, spare in (("+ A, K T2, T1 U1, U1 R2, R1 -", 570, False),
+                                  ("+ U2, U1 T1, T1 A, K R2, R1 -", 1100, True)):
+            with self.subTest(ohms=ohms):
+                g.begin(21)
+                p.click((1171, 44))
+                self.wire_reef(plan, spare=spare)
+                self.assertTrue(g.is_lit("A") and not g.ready)
+                p.check_circuit()
+                p.meter_key(pg.K_h)
+                self.assertFalse(g.hint_visit.paid)
+                p.dismiss_hint()
+                self.assertEqual(g.hints, 0)
+                resistor, _, _, lamp = g.level.modules
+                for number in (1, 2):
+                    tip = self.reef_tip(number)
+                    self.assertAlmostEqual(tip.ohms, ohms)
+                    self.assertEqual(tip.actual.side_lights(), (ohms == 570, ohms == 1100))
+                    self.assertEqual(tip.goal.before, (lamp,) if ohms == 570 else ())
+                    self.assertEqual(tip.goal.after, (resistor,) if ohms == 570 else (lamp, resistor))
+                    self.assertAlmostEqual(tip.goal.resistance(), 100 + 470 * 1000 / 1470)
+                    self.assertIn(f"{ohms} Ω", " ".join(g.hint_pages))
+                p.click(REVIEW[1].center)
+                saved = g.snapshot(), g.speech()
+                self.wire_reef("+ R1")  # The old second hint would short either layout.
+                self.assertTrue(g.circuit.short)
+                self.assertIn("Check circuit", g.speech())
+                p.meter_key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual((g.snapshot(), g.speech()), saved)
+                self.wire_reef("T2 U2", spare=spare)
+                self.assertTrue(g.ready)
+                self.assertIn("419.73 Ω", " ".join(g.hint_pages))
+                p.check_circuit()
+                self.assertEqual((g.mode, g.rating), ("win", 1))
+
+    def test_reef_paid_review_reopens_the_checked_repair_and_follows_the_fix(self):
+        p, g = self.player, self.g
+        g.begin(21)
+        p.click((676, 34))
+        p.click((862, 93))
+        p.check_circuit()
+        self.assertTrue(g.repair and g.indication)
+        self.assertAlmostEqual(self.reef_tip(1).ohms, 570)
+        p.click(REVIEW[1].center)
+        before = g.snapshot(), g.speech(), g.message
+        self.g = g = p.reopen_island()
+        g.begin(21)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual((g.snapshot(), g.speech(), g.message), before)
+        self.assertEqual((g.shown_hint, g.hint_page, g.hints), (1, 1, 1))
+        self.assertTrue(g.repair and g.indication)
+        self.wire_reef("U1 T1")
+        self.assertIn("Check circuit", g.speech())
+        before = self.state()
+        p.click(HELP_BUTTON.center)
+        p.app.advance(.8)
+        p.app.draw()
+        visit = g.hint_visit
+        self.assertEqual((visit.title, visit.paid, len(visit.lines)), ("Reef current", False, 2))
+        p.meter_key(pg.K_RETURN)
+        p.app.advance(.8)
+        with patch.object(fork_hint_view, "center", wraps=fork_hint_view.center) as labels:
+            p.app.draw()
+        self.assertEqual(visit.page, 1)
+        tip = visit.illustration
+        currents = {lane[0].ohms: ma for lane, ma in zip(tip.actual.lanes, tip.currents, strict=True)}
+        self.assertGreater(currents[1000], 0)
+        self.assertAlmostEqual(currents[470] / currents[1000], 1000 / 470, delta=.01)
+        for ohms, ma in currents.items():
+            self.assertIn(f"{ohms:g} Ω · {ma:.2f} mA", [call.args[1] for call in labels.call_args_list])
+        p.dismiss_hint()
+        self.assertEqual(self.state(), before)
+        p.check_circuit()
+        self.assertEqual((g.mode, g.rating), ("win", 2))
+
+    def test_reef_paid_hints_hide_current_paths_for_unsafe_or_reversed_wiring(self):
+        for plan in ("+ -", "+ A, K -", "+ R1, R2 T1 U1, T2 U2 K, A -"):
+            with self.subTest(plan=plan):
+                self.g.begin(21)
+                self.player.click((1171, 44))
+                self.wire_reef(plan)
+                c = self.g.circuit
+                self.assertTrue(c.short or c.bare_leds or c.reversed_led)
+                tip = self.reef_tip(1)
+                self.assertEqual((tip.actual, tip.goal, tip.ohms), (None, None, None))
+                self.assertIn("Check circuit", tip.lines[1])
 
     def test_reef_drawing_never_changes_the_real_board_or_charges_a_hint(self):
         p, g = self.player, self.g

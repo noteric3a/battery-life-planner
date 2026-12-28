@@ -2,13 +2,10 @@
 
 from dataclasses import dataclass
 
-import pygame as pg
-
-from battery_quest.common.console import MINT, WHITE
+from battery_quest.common.console import MINT
+from battery_quest.island.fork_hint_view import draw_fork_row
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_branches import Diagram, fork_goal, measured_paths, miniature
-from battery_quest.island.island_polarity import supply
-from battery_quest.island.island_pulse import LOW_TRACE, YELLOW, pulse
+from battery_quest.island.island_branches import Diagram, fork_goal, measured_paths
 
 
 CHECK = "Check circuit marks the issue. Explain gives free help at that spot."
@@ -90,50 +87,13 @@ class CoralHint:
         c.box((106, 94, 1068, 460), SEA, EDGE)
         center(c, "Coral paths", (640, 121), 32, SUN, True)
         if self.actual and self.goal:
-            self.draw_row(c, "Your circuit", self.actual, 237, age)
-            self.draw_row(c, "Target fork", self.goal, 443, None)
+            draw_fork_row(c, "Your circuit", self.actual, 237, age)
+            draw_fork_row(c, "Target fork", self.goal, 443, None)
         elif self.actual:
-            self.draw_row(c, "Your fork", self.actual, 314, age)
+            draw_fork_row(c, "Your fork", self.actual, 314, age)
             resistor = self.actual.lanes[0][0]
             center(c, f"{resistor.ohms:g} Ω ÷ {self.branches} = {self.ohms:g} Ω", (640, 467), 34, MINT, True)
         else:
-            self.draw_row(c, "Target fork", self.goal, 314, None)
+            draw_fork_row(c, "Target fork", self.goal, 314, None)
             center(c, "Two paths between the same two points", (640, 467), 27, FOAM)
         return True
-
-    @staticmethod
-    def draw_row(c, title, diagram, y, age):
-        """Show a measured path in its real order, or a still target illustration."""
-        c.box((125, y - 87, 1030, 174), DEEP, EDGE)
-        center(c, title, (236, y - 22), 24, WHITE)
-        center(c, f"{diagram.resistance():g} Ω", (236, y + 22), 31, MINT if age is not None else SUN, True)
-        left, right = 389, 1102
-        count = len(diagram.before) + max(map(len, diagram.lanes)) + len(diagram.after)
-        pitch = (right - left - 90) / count
-        start = left + 45 + round(pitch * len(diagram.before))
-        end = right - 45 - round(pitch * len(diagram.after))
-        heights = (y - 40, y + 40) if len(diagram.lanes) == 2 else (y,)
-        paths = [((left, y), (start, y), (start, h), (end, h), (end, y), (right, y))
-                 if h != y else ((left, y), (right, y)) for h in heights]
-        for path in paths:
-            pg.draw.lines(c.screen, YELLOW if age is not None else LOW_TRACE, False, path, 5)
-            if age is not None and not c.reduced_motion:
-                pulse(c.screen, path, (age % 2.8) / 2.6, radius=6)
-        lights = diagram.side_lights()
-        for lane, h in zip(diagram.lanes, heights, strict=True):
-            if age is not None and c.reduced_motion:
-                pulse(c.screen, ((start + 6, h), (start + 43, h)), 0, steady=True, radius=6)
-            CoralHint.draw_parts(c, lane, start, end, h, lights)
-        CoralHint.draw_parts(c, diagram.before, left + 45, start, y, lights)
-        CoralHint.draw_parts(c, diagram.after, end, right - 45, y, lights)
-        supply(c, left, y, True)
-        supply(c, right, y, False)
-
-    @staticmethod
-    def draw_parts(c, parts, left, right, y, lights):
-        for i, part in enumerate(parts):
-            x = left + round((right - left) * (i + .5) / len(parts))
-            image = pg.transform.scale_by(miniature(part, True, True, lights if part.led else None), 2)
-            c.screen.blit(image, image.get_rect(center=(x, y)))
-            if part.ohms:
-                center(c, f"{part.ohms:g} Ω", (x, y + 30), 22, WHITE)

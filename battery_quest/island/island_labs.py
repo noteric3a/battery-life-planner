@@ -55,8 +55,8 @@ LABS = (
         "Light the LED through 100 Ω in series with a parallel pair of 470 Ω and 1 kΩ.",
         "We’ll split our run at the reef and bring it together on the far side. I can put the LED anywhere both "
         "routes share the same line.",
-        "I’d start our run through 100 Ω, fork through the other two parts, and bring the branches home at the LED.",
-        "Wire + to R1. Connect R2 to T1 and U1. Connect T2 and U2 to A, then K to −.",
+        "The lamp and 100 Ω resistor share the current from both branches.",
+        "The 470 Ω and 1 kΩ resistors each need a path between the same two points.",
         (*bank(100, 470, 1000), diode),
         *series_plans(("R1", "R2"), ("T1 U1", "T2 U2"), ("A", "K")),
     ),
