@@ -550,7 +550,7 @@ Try **Echo step** from `00` with A on and B off. The first Tick saves `01`. Foll
 
 **Follow the echo.** In **Echo step**, press **1** and then **T** to light L0. Point at D1 to follow its wire back to Q0. Turn on B too. Both lamps now have pictures under **Now** and **After Tick**. Click either picture of L1 to find that lamp on your board. Press **T** to see the step move from L0 to L1. If the echo comes early, follow **Restore L0** to try that beat again.
 
-**Count with a carry.** In **Carry the beat**, leave A on and press **T** once. The bass drum lights up at `01`. Click the **Carry** reading to find the AND gate. A and Q0 are both 1, so the next tick flips both bits to `10`. Try turning A off to hold the count. The lesson also shows the return from `11` to `00`.
+**Count with a carry.** In **Packing counter**, turn A on and press **T** to count a carton. Open **Guide** to see the two LEDs and click the **Carry** reading to find the AND gate. When Q0 is already 1, the next count flips both bits. Turn A off and try a Tick to hold the current count. With A on, the fourth carton seals the batch and returns both bits to `00`.
 
 **Try the lighthouse.** In **Lighthouse FSM**, the goal preview starts with A on. Press **T** to count. Press **2** to turn on B and pause, then press **T** again. The count stays put. Release B and the next tick advances. The two digits beside each count show which beams will be lit. Trying the preview leaves your wiring and stored bits unchanged.
 

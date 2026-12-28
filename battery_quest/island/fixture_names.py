@@ -9,6 +9,7 @@ NAMES = {
     "fog": "Fog light", "lock": "Tide lock",
     "sign": "Exit sign", "speaker": "Step", "quaver": "One note", "pair": "Two notes",
     "sos": "SOS", "storm": "Launch", "pump_driver": "Driver LED",
+    "pack_one": "One carton", "pack_two": "Two cartons",
 }
 
 

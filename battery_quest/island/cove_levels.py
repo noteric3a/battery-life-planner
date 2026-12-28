@@ -117,11 +117,11 @@ LEVELS = (
         "0000 0110 1000 1110 0001 0111 1001 1111 0001 0111 1001 1111 0000 0110 1000 1110",
     ),
     digital(
-        "Carry the beat",
-        "Count 00, 01, 10, 11, then 00 on Tick while A is on. Hold when A is off. L1 and L0 show Q1 and Q0.",
-        "I take 01 to 10 on one beat. Both lights change together. While I count, I turn the twos bit only when "
-        "the ones bit was already 1.",
-        "When A is on I cue Q0. I would cue Q1 only while both A and the old Q0 are on.",
+        "Packing counter",
+        "With A on, each Tick adds one carton. A off holds the count. The fourth carton seals the batch and resets to 00.",
+        "One Tick can count one carton. I need every fourth one to finish the batch. Watch how both bits can "
+        "change together on one Tick.",
+        "When A is on, flip Q0. Flip Q1 only if A and the old Q0 are both on.",
         "Wire A to X1 and Q0 to X2. Join X to D0. That makes Q0 flip when A is on.\n"
         "Also wire A to P1 and Q0 to P2. Join P to Y1 and Q1 to Y2. Wire Y to D1.\n"
         + two_lamps,
@@ -157,10 +157,10 @@ TRIALS = {
         ("0000", "Turn both off and tick to clear L1."),
     ),
     45: (
-        ("1--", "Turn A on and tick to count."),
-        ("1--", "Tick again. Which bits changed?"),
-        ("0--", "Turn A off and tick to hold both bits."),
-        ("1--", "Turn A on and tick to continue."),
+        ("1--", "Turn A on and Tick to count a carton."),
+        ("1--", "Count one more carton. Which bits changed?"),
+        ("0--", "Turn A off and Tick. Does the count hold?"),
+        ("1--", "Turn A on and Tick to continue packing."),
     ),
 }
 
@@ -209,9 +209,9 @@ TOPICS = {
     ),
     45: (
         "Counting with carry",
-        "I reverse Q0 on each count. When it returns from 1 to 0, I carry and reverse Q1 on that same beat. I "
-        "use that count again when 11 returns to 00.",
-        "Turn A on. Tick through 01 and 10, then pause with A off.",
+        "I reverse Q0 for each carton. When it returns from 1 to 0, I carry and reverse Q1 on the same Tick. "
+        "When 11 returns to 00, the fourth carton seals the batch.",
+        "Turn A on. Tick through 01 and 10, then pause with A off. Try what happens on the fourth count.",
     ),
 }
 
@@ -246,7 +246,7 @@ STORIES = {
         "On the next cue I take a new step while green takes my last. Please watch both partners on the same beat.",
     ),
     45: (
-        "I shall rehearse the lighthouse count with one button before we bring in the pause cue.",
-        "From 01 to 10 I change both lights in one beat. I would like you to watch that exchange. That is the carry.",
+        "The ferry crew needs cartons in batches of four. Can you build a counter for their packing line?",
+        "A lets cartons through. Each Tick counts one while A is on. After the fourth, we start an empty batch.",
     ),
 }

@@ -16,7 +16,8 @@ from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note, wire_reshape, wire_shape_store
 from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
-from battery_quest.island import button_sheet, drawing_motion, nano_sheet, part_picker, six_seven, switch_control
+from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, six_seven
+from battery_quest.island import switch_control
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -3603,10 +3604,14 @@ class Campaign(BoardEditor):
                 text = "   ".join(f"{p}={b}" for p, b in zip(self.level.outputs, row.actual))
             if self.clock_instruction:
                 text, color = self.clock_instruction, GOLD
-            if c.small_window:
-                board_text.show(c, (955, 557, 296, 23), text, color, 20)
-            else:
-                c.text(text, 955, 559, 15, color, width=296)
+            reading_area = (955, 557, 296, 23)
+            packing = (self.number == 45 and not self.clock_instruction
+                       and packing_counter.draw(c, self, reading_area))
+            if not packing:
+                if c.small_window:
+                    board_text.show(c, reading_area, text, color, 20)
+                else:
+                    c.text(text, 955, 559, 15, color, width=296)
             c.button(
                 TABLE_BUTTON, "Testbench" if difficulty(self.number) else "Truth table  /  live test",
                 self.open_reference,
