@@ -2,8 +2,9 @@
 
 from unittest.mock import patch
 
-from battery_quest.island import lesson_zoom, route_reference
+from battery_quest.island import lesson_zoom, route_reference, selector_xray
 from battery_quest.island.gate_focus import SHEET
+from battery_quest.island.island_route import STORY
 from tests.island.test_board_workspace import BoardWindowFixture, pg
 
 
@@ -12,7 +13,7 @@ class RouteReferenceTests(BoardWindowFixture):
         self.app.advance(delay)
         self.app.present(delay)
 
-    def test_sheet_shows_two_chosen_routes_and_only_back(self):
+    def test_sheet_starts_with_two_simple_routes_and_an_optional_close_up(self):
         self.begin(14)
         g = self.g
         g.teach()
@@ -29,7 +30,84 @@ class RouteReferenceTests(BoardWindowFixture):
         self.assertLess(words.index("C = 1 picks B"), words.index("L = 0"))
         self.assertEqual(words.count("A = 1"), 2)
         self.assertEqual(words.count("B = 0"), 2)
-        self.assertEqual(g.c.targets, [(route_reference.BACK, g.back)])
+        self.assertEqual([r for r, action in g.c.targets], [route_reference.BACK, route_reference.XRAY])
+
+    def test_compare_both_fixed_examples_without_changing_the_live_selector(self):
+        g = self.g
+        g.best.update(dict.fromkeys(STORY[:26], 3))
+        g.choose(14)
+        self.frame()
+        self.key(pg.K_ESCAPE)
+        for key in (pg.K_2, pg.K_3, pg.K_x):
+            self.key(key)
+
+        def state():
+            return g.snapshot(), g.bits.copy(), g.stage, g.live.actual, g.selector.xray_pinned, g.drafts.path.read_bytes()
+
+        before = state()
+        self.assertEqual((g.live.actual, g.selector.xray_pinned), ("1", True))
+        self.player.meter_key(pg.K_d)
+        self.player.meter_key(pg.K_x)  # The live controls still own the visible frame.
+        self.frame()
+        with patch.object(selector_xray, "draw", wraps=selector_xray.draw) as trace:
+            self.key(pg.K_x, repeat=True)
+            self.key(pg.K_x, mod=pg.KMOD_CTRL)
+            trace.assert_not_called()
+            self.key(pg.K_x, .08)
+            self.assertEqual(trace.call_args.args[4], (1, 1, 0, 1))
+            self.assertLess(trace.call_args.args[5], 1)
+            self.key(pg.K_RIGHT)
+            self.key(pg.K_LEFT, repeat=True)
+            self.assertEqual(trace.call_args.args[4], (0, 0, 0, 0))
+            self.key(pg.K_LEFT)
+            self.assertEqual(trace.call_args.args[4], (1, 1, 0, 1))
+            self.click(route_reference.TABS[1].center)
+            self.assertEqual(trace.call_args.args[4], (0, 0, 0, 0))
+            self.key(pg.K_TAB)
+            self.assertEqual(trace.call_args.args[4], (1, 1, 0, 1))
+        self.click(route_reference.BACK.center)
+        self.assertEqual(g.mode, "selector")
+        self.assertEqual(state(), before)
+
+    def test_enlarge_the_hovered_card_and_hide_until_the_pointer_leaves(self):
+        self.begin(14)
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        g.teach()
+        self.frame()
+        self.key(pg.K_d)
+        with (
+            patch.object(pg.mouse, "get_pos", return_value=(915, 453)) as mouse,
+            patch.object(selector_xray, "draw", wraps=selector_xray.draw) as trace,
+        ):
+            self.move(mouse.return_value)
+            self.frame()
+            self.assertEqual(trace.call_args.args[4], (0, 0, 0, 0))
+            small = g.c.screen.subsurface((655, 343, 520, 282)).copy()
+            self.key(pg.K_x, .02)
+            self.assertEqual(trace.call_args.args[5], 1)
+            large = g.c.screen.subsurface((120, 185, 1040, 564))
+            self.assertEqual(pg.image.tobytes(large, "RGB"), pg.image.tobytes(pg.transform.scale_by(small, 2), "RGB"))
+            trace.reset_mock()
+            self.player.meter_key(pg.K_x)
+            self.press(route_reference.TABS[0].center)
+            self.release(route_reference.TABS[0].center)
+            self.frame()
+            self.frame()
+            trace.assert_not_called()
+            mouse.return_value = (0, 0)
+            self.move(mouse.return_value)
+            self.frame()
+            mouse.return_value = (915, 453)
+            self.move(mouse.return_value)
+            self.frame()
+            self.assertEqual(trace.call_args.args[4], (0, 0, 0, 0))
+        self.click(route_reference.XRAY.center)
+        self.assertIn(route_reference.TABS[0], [r for r, action in g.c.targets])
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.mode, "lesson")
+        self.key(pg.K_d)
+        self.assertNotIn(route_reference.TABS[0], [r for r, action in g.c.targets])
 
     def test_reference_returns_to_same_zoom_and_ignores_hidden_controls(self):
         self.begin(14)
