@@ -21,6 +21,7 @@ LARGE_ENTRY = pg.Rect(478, 714, 238, 64)
 SWITCHES = (pg.Rect(44, 124, 250, 66), pg.Rect(314, 124, 250, 66))
 ACTION = pg.Rect(907, 124, 329, 66)
 FITS = (pg.Rect(44, 619, 270, 64), pg.Rect(330, 619, 266, 64))
+VIEW = pg.Rect(44, 700, 292, 64)
 RETRY = pg.Rect(895, 700, 163, 64)
 BACK = pg.Rect(1073, 700, 163, 64)
 REFERENCE = pg.Rect(44, 211, 574, 349)
@@ -58,6 +59,7 @@ class DockInspection:
         self.difference = None
         self.fitted = None
         self.verified = ()
+        self.show_results = False
         self.feedback = ""
         self.focus = None
         self.stage_drawn = None
@@ -95,9 +97,15 @@ class DockInspection:
         if self.fitted != kind:
             self.fitted = kind
             self.verified = ()
+            self.show_results = False
 
     def verify(self):
         self.verified = tuple(self.circuits[self.fitted].rows)
+        self.show_results = True
+
+    def toggle_view(self):
+        if self.verified:
+            self.show_results = not self.show_results
 
     def event(self, game, event):
         """Only painted controls receive a shortcut, click or keyboard focus."""
@@ -126,6 +134,7 @@ class DockInspection:
         if mod & pg.KMOD_SHIFT:
             return
         shortcuts = {pg.K_a: SWITCHES[0], pg.K_b: SWITCHES[1], pg.K_r: RETRY,
+                     pg.K_v: VIEW,
                      pg.K_1: FITS[0], pg.K_KP1: FITS[0], pg.K_2: FITS[1], pg.K_KP2: FITS[1],
                      pg.K_RETURN: ACTION, pg.K_KP_ENTER: ACTION}
         rect = tuple(shortcuts.get(event.key, ()))
@@ -159,7 +168,7 @@ class DockInspection:
             c.box(ACTION, SEA, EDGE)
             center(c, "Verify all four", ACTION.center, 24, MUTED)
 
-        if self.verified:
+        if self.show_results:
             self.draw_results(c)
         else:
             self.draw_cabinet(c, REFERENCE, "Reference door", "AND", covered=True)
@@ -181,6 +190,9 @@ class DockInspection:
                 c.text(f"{passed} of 4 matched", 627, 638, 27, RED)
             elif self.fitted:
                 c.text(f"{self.fitted} fitted", 627, 638, 27, MINT)
+        if self.verified:
+            view = "Live doors" if self.show_results else "Test results"
+            c.game_button(VIEW, view, self.toggle_view, TILE, shortcut="V")
         c.game_button(RETRY, "Retry", self.reset, TILE, shortcut="R")
         c.game_button(BACK, "Back", game.back, TILE, shortcut="Esc")
         if self.focus is not None and any(tuple(rect) == self.focus for rect, _ in c.targets):
