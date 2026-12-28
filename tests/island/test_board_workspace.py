@@ -2013,6 +2013,13 @@ class BoardWindowChecks(BoardWindowFixture):
         with patch.object(board_text, "show", wraps=board_text.show) as labels:
             self.key(pg.K_UP)
         self.assertEqual(self.app.workspace.contacts.target, target)
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Click Top − 26   •   Short circuit! This would join + directly to −", lines)
+        self.assertIn("Enter Top + 26", lines)
+        self.assertIn("Finish the wire or press Esc", g.input_message)
+        self.move(self.ui.project(board.point(target)))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame(.04)
         self.assertTrue(any(g.input_message == call.args[2] for call in labels.call_args_list))
         self.key(pg.K_RETURN)
         wire = normalized_wire(source, target)

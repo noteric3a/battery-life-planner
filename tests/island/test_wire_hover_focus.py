@@ -5,9 +5,10 @@ from unittest.mock import patch
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, WHITE
-from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import contact_bar, island_board as board
 from battery_quest.island.island_art import DEEP
+from battery_quest.island.island_editor import wire_preview
 from battery_quest.workbench import board_workspace as ui
 from tests.island.test_board_workspace import BoardWindowFixture, pg
 from tests.island.test_island import build
@@ -286,6 +287,112 @@ class WireHoverFocus(BoardWindowFixture):
         self.assertIsNone(g.c.wire_drop)
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), g.past), before)
+
+    def test_tutorial_origin_preserves_find_and_shows_actual_click(self):
+        self.player.click_stop(0)
+        self.frame()
+        self.key(pg.K_ESCAPE, .8)
+        g = self.g
+        red = g.pins["+"]
+        r1 = g.pins["R1"]
+        spare = hole(0, r1[2], 1)
+        ground = hole(0, 10, TOP_MINUS)
+        before = g.snapshot(), g.past.copy()
+
+        for target in (ground, r1, spare):
+            with self.subTest(target=target):
+                self.move(self.ui.project(board.point(red)))
+                self.key(pg.K_w)
+                self.key(pg.K_RETURN)
+                self.assertEqual((g.start, g.c.keyboard_contact), (red, red))
+                physical = self.ui.project(board.point(target))
+                self.move(physical)
+                with patch.object(board_text, "show", wraps=board_text.show) as labels:
+                    self.frame()
+                lines = [call.args[2] for call in labels.call_args_list]
+                self.assertIn(pg.K_j, g.c.contact_buttons)
+                click = f"Click {contact_bar.drop_address(target)}"
+                if target == ground:
+                    self.assertIn(f"{click}   •   Short circuit!", lines)
+                    self.assertIn("Enter cancels", lines)
+                else:
+                    self.assertIn(f"{click}   •   Enter cancels", lines)
+                self.assertFalse(any("need to stay separate" in line for line in lines))
+                self.click(physical)
+                self.assertIn(normalized_wire(red, target), g.wires)
+                self.assertEqual(bool(g.circuit.short), target == ground)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual((g.snapshot(), g.past), before)
+
+        self.move(self.ui.project(board.point(red)))
+        self.key(pg.K_w)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_j)
+        self.assertEqual(g.c.keyboard_contact, r1)
+        self.key(pg.K_RETURN)
+        self.assertIn(normalized_wire(red, r1), g.wires)
+
+    def test_split_button_power_warning_keeps_the_short_in_both_action_rows(self):
+        for level, tied in ((26, "PWR"), (7, "+")):
+            with self.subTest(level=level):
+                self.begin(level)
+                g = self.g
+                power = g.pins["PWR"]
+                signal = g.pins["A"]
+                red = hole(0, 10, TOP_PLUS)
+                spare = hole(0, 20, 8)
+                self.assertEqual(wire_preview(g.circuit, power, signal, compact=True),
+                                 "Keep A separate from PWR.")
+                self.use(board.point(signal))
+                self.use(board.point(g.pins[tied]))
+                self.assertFalse(g.circuit.short)
+                before = g.snapshot(), g.past.copy()
+                self.assertIn("causes a short", wire_preview(g.circuit, power, red))
+                for aim, click in ((red, spare), (spare, red)):
+                    self.use(board.point(power))
+                    self.move(self.ui.project(board.point(aim)))
+                    self.key(pg.K_w)
+                    physical = self.ui.project(board.point(click))
+                    self.move(physical)
+                    with patch.object(board_text, "show", wraps=board_text.show) as labels:
+                        self.frame()
+                    lines = [call.args[2] for call in labels.call_args_list]
+                    action = "Enter" if aim == red else "Click"
+                    other = "Click" if aim == red else "Enter"
+                    self.assertIn(f"{action} Top + 11   •   Powering PWR would short A.", lines)
+                    self.assertIn(f"{other} {contact_bar.drop_address(spare)}", lines)
+                    if aim == red:
+                        self.key(pg.K_RETURN)
+                    else:
+                        self.click(physical)
+                    self.assertTrue(g.circuit.short)
+                    self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                    self.assertEqual((g.snapshot(), g.past), before)
+
+    def test_split_safe_passage_keeps_both_resistance_readings(self):
+        self.begin(2)
+        g = self.g
+        for pin in ("+", "R1", "R2", "A", "K"):
+            self.use(board.point(g.pins[pin]))
+        ground = hole(0, 10, TOP_MINUS)
+        self.move(self.ui.project(board.point(ground)))
+        self.key(pg.K_w)
+        self.move(self.ui.project(board.point(hole(0, 20, 8))))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame()
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Enter Top − 11   •   100 Ω • Goal 320 Ω.", lines)
+        self.key(pg.K_RETURN)
+        self.assertTrue(g.is_lit("A"))
+
+    def test_split_amp_supply_names_actual_and_required_voltage(self):
+        self.begin(25)
+        g = self.g
+        wrong = g.pins["4"], g.pins["-"]
+        self.assertEqual(wire_preview(g.circuit, *wrong), "Pin 4 would be at ground (0 V). It needs −5 V from Z.")
+        for ends in (wrong, wrong[::-1]):
+            self.assertEqual(wire_preview(g.circuit, *ends, compact=True), "Pin 4 gets 0 V, needs −5 V from Z.")
+        self.assertIsNone(wire_preview(g.circuit, g.pins["4"], g.pins["Z"], compact=True))
 
     def test_probe_view_keeps_its_own_cues_on_a_busy_lab_board(self):
         self.begin(5, wired=True)

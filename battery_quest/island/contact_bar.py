@@ -117,10 +117,13 @@ def preview(g, end, advice, *, aim_advice=None, click_advice=None):
     if advice and advice != KEEP_WIRE and not enter_warning:
         enter_warning = advice.partition(". ")[0]
     click_warning = click_advice.partition(". ")[0] if click_advice else None
+    enter_cancels = not g.moving_wire and end == g.start
+    if primary == pg.K_j and enter_cancels and click_warning and click_warning.startswith("Short circuit!"):
+        click_warning = "Short circuit!"
     split_warning = g.c.wire_drop and (enter_warning or click_warning)
     if notice and not (split_warning or advice and (aim_advice or g.wire_preview_notice)):
         show(g, 704, notice, GOLD)
-    elif primary == pg.K_j:
+    elif primary == pg.K_j and not (enter_cancels and g.c.wire_drop):
         warning = advice or "These pins need to stay separate."
         show(g, 704, warning.split(". ", 1)[0].rstrip(".") + ".", GOLD)
     elif primary == pg.K_ESCAPE:
@@ -131,7 +134,7 @@ def preview(g, end, advice, *, aim_advice=None, click_advice=None):
         enter = f"Enter {drop_address(end)}"
         if advice == KEEP_WIRE:
             enter += " (keep wire)"
-        elif not g.moving_wire and end == g.start:
+        elif enter_cancels:
             enter = "Enter cancels"
         click_line = f"Click {drop_address(click)}"
         if split_warning:

@@ -89,14 +89,14 @@ def wire_preview(circuit, start, end, *, compact=False):
     for contact, other in ((start, end), (end, start)):
         if circuit.net(other) in (plus, minus) or strip(other)[0] == "bus":
             if warning := circuit.supply_caution(contact):
-                return warning.message
+                return warning.line.rsplit(". ", 1)[-1] if compact else warning.message
     if caution := circuit.output_caution(start, end):
-        return caution.message
-    if note := circuit.button_power_note(start, end):
+        return caution.line.rsplit(". ", 1)[-1] if compact else caution.message
+    if note := circuit.button_power_note(start, end, compact=compact):
         return note
     if "4" in circuit.nodes:
         joined = {pin for pin, node in circuit.nodes.items() if node in (a, b)}
-        if note := circuit.amplifier_supply_note(joined, proposed=True):
+        if note := circuit.amplifier_supply_note(joined, proposed=True, compact=compact):
             return note
     rail_note = None
     for part in circuit.parts:
@@ -180,6 +180,8 @@ def pin_function(circuit, pin):
 def jumper_advice(game, end, *, compact=False):
     """Read the proposed destination without moving either input's cursor."""
     circuit, start = game.wiring_circuit, game.start
+    if compact and end == start and not game.moving_wire:
+        return None, None  # Enter releases a new jumper at its origin.
     advice = wire_preview(circuit, start, end, compact=compact)
     brief = None
     if game.moving_wire:
@@ -202,7 +204,10 @@ def jumper_advice(game, end, *, compact=False):
         advice = "Keep these holes apart. Try another contact."
     if not advice and (ohms := safe_passage_preview(circuit, start, end)) is not None:
         goal = sum(part.ohms for part in circuit.lesson.modules)
-        advice = f"Would light with {ohms:g} Ω. Goal is {goal:g} Ω."
+        if compact:
+            advice = f"{ohms:g} Ω • Goal {goal:g} Ω."
+        else:
+            advice = f"Would light with {ohms:g} Ω. Goal is {goal:g} Ω."
     return advice, brief
 
 
