@@ -57,7 +57,7 @@ def show(g, width, text, color=WHITE, *, brief=None, second_line=None):
         board_text.show(g.c, (start, 676, available, 38), text, color, maximum, rows=2)
 
 
-def aimed(g, status, width, action):
+def aimed(g, status, width, action, reading):
     """Keep the action and the name of its physical contact together."""
     c, h = g.c, g.c.keyboard_contact
     occupied = g.tips is not None and g.occupied_tip(h)
@@ -79,9 +79,8 @@ def aimed(g, status, width, action):
         if g.bits:
             # Keep the live reading and Enter's current wire action while offering the handoff.
             name = local_pin(g.pins, h) or board.address(h)
-            detail = g.circuit.rail_label(h) if h[3] in board.RAIL_PADS else status.rsplit("•", 1)[-1].strip()
-            reading = f"{action} • {name}" + (f" • {detail}" if detail else "")
-            show(g, width, reading, second_line=f"{check} • Esc, then Enter")
+            line = f"{action} • {name}" + (f" • {reading}" if reading else "")
+            show(g, width, line, second_line=f"{check} • Esc, then Enter")
         else:
             show(g, width, f"Esc ends Aim. Then Enter to {check.lower()}.   •   {board.address(h)}",
                  GOLD, brief=f"Esc, then Enter   •   {check}")
