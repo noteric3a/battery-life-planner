@@ -11,6 +11,7 @@ from battery_quest.common.wiring import WIRE_COLORS, normalized_wire
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
 from battery_quest.island import packing_counter, switch_control, task_meter, task_sheet, wire_controls
+from battery_quest.island.echo_hint import echo_hand_probe_status
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
@@ -1296,6 +1297,8 @@ class BoardWorkspace:
                 detail = g.dock.board_instruction(step)
             elif g.tips is not None or "M" in g.pins and not mounted_meter:
                 label, _, text = measurement(g)
+                if g.number == 25 and g.tips is not None:
+                    detail = echo_hand_probe_status(g) or detail
                 detail = f"{label}   •   {text}   •   {detail}"
                 if g.number == 22 and g.tips and g.has_task_help and not (self.drawer or g.shown_hint):
                     local_probe = g.meter_instruction().contact

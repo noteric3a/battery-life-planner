@@ -7,6 +7,7 @@ from math import isclose
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, WHITE
+from battery_quest.common.wiring import strip
 from battery_quest.island.balance_hint import resistor_art, value_label
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_levels import Module
@@ -149,6 +150,20 @@ def echo_probe_note(game):
     if reading.state == "input":
         return "Input and output match. Compare the input to ground to see its voltage."
     return "Either probe order reads 0.00 V. Choose Check circuit to trace the wiring."
+
+
+def echo_hand_probe_status(game):
+    """Describe the hand-probe contacts separately from the named meter preset."""
+    task_pending = game.has_task_help and not game.ready
+    if len(game.tips) == 2:
+        red, black = game.tips
+        if strip(red) == strip(black):
+            note = "Both tips are on the same strip."
+            return f"{note} Compare pins 6 and 3." if task_pending else note
+        if game.has_task_help and PROBES[25][1].accepts(game.circuit, game.tips):
+            return "Between pins 6 and 3."
+    if task_pending:
+        return "Compare pins 6 and 3 for this task."
 
 
 def show_voltage(value):

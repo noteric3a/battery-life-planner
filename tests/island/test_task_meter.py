@@ -152,6 +152,32 @@ class BridgeMeterChecks(MeterHelpFixture):
 
 
 class EchoMeterChecks(MeterHelpFixture):
+    def test_echo_hand_readout_distinguishes_equal_voltage_from_the_target_pair(self):
+        self.begin(25, wired=True)
+        g = self.g
+        wires = g.wires.copy()
+        output = g.pins["6"]
+        output_strip = hole(*output[1:3], 1)
+        input_strip = hole(*g.pins["3"][1:3], 8)
+
+        def take_reading(red, black, detail, value, measured):
+            if g.tips:
+                self.key(pg.K_BACKSPACE)
+            self.use(board.point(red))
+            self.use(board.point(black))
+            with patch.object(board_text, "show", wraps=board_text.show) as shown:
+                self.frame()
+            texts = {" ".join(call.args[2].split()) for call in shown.call_args_list}
+            self.assertIn(f"Red minus black • {value} • {detail}", texts)
+            self.assertEqual((measurement(g)[2], g.measured, g.tips, g.wires), (value, measured, [red, black], wires))
+
+        self.key(pg.K_m)
+        take_reading(output, output_strip, "Both tips are on the same strip. Compare pins 6 and 3.", "0.00 V", 0)
+        take_reading(output, g.pins["+"], "Compare pins 6 and 3 for this task.", "-2.50 V", 0)
+        take_reading(input_strip, output_strip, "Between pins 6 and 3.", "0.00 V", 1)
+        self.key(pg.K_s)
+        self.assertEqual((g.tips, g.measured, g.check_caption), ([output_strip, input_strip], 1, "Finish level"))
+
     def check_echo_repair(self, plan, repair, state):
         g = self.g
         self.begin(25)
