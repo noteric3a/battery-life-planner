@@ -40,6 +40,9 @@ class DockInspectionChecks(BoardWindowFixture):
                 g = self.g
                 panel = g.inspection
                 self.assertEqual((g.mode, panel.stage), ("dock_inspection", "inspect"))
+                self.assertNotIn(dock.VIEW, [rect for rect, _ in g.c.targets])
+                self.key(pg.K_v)
+                self.assertFalse(panel.show_results)
                 for kind, outputs in (("AND", "0001"), ("OR", "0111")):
                     circuit = panel.circuits[kind]
                     self.assertEqual("".join(row.actual for row in circuit.rows), outputs)
@@ -72,13 +75,33 @@ class DockInspectionChecks(BoardWindowFixture):
                 self.key(pg.K_KP2)
                 self.click(dock.ACTION.center)
                 self.assertEqual([row.passed for row in panel.verified], [True, False, False, True])
+                rejected = panel.verified
+                self.assertTrue(panel.show_results)
+                self.click(dock.VIEW.center)
+                self.assertFalse(panel.show_results)
+                self.key(pg.K_a)
+                self.assertIs(panel.verified, rejected)
+                self.assertIs(panel.difference[0], observed)
+                self.key(pg.K_v)
+                self.assertTrue(panel.show_results)
                 self.click(dock.FITS[0].center)
                 self.assertEqual(panel.verified, ())
+                self.assertFalse(panel.show_results)
+                self.assertNotIn(dock.VIEW, [rect for rect, _ in g.c.targets])
                 self.key(pg.K_KP_ENTER)
                 self.assertEqual(panel.stage, "complete")
                 self.assertTrue(all(row.passed for row in panel.verified))
+                passed = panel.verified
+                self.key(pg.K_v)
+                self.assertFalse(panel.show_results)
+                self.key(pg.K_b)
+                self.assertIs(panel.verified, passed)
+                self.assertEqual(panel.stage, "complete")
+                self.click(dock.VIEW.center)
+                self.assertTrue(panel.show_results)
                 self.click(dock.RETRY.center)
                 self.assertEqual((panel.stage, panel.bits, panel.difference, panel.verified), ("inspect", 0, None, ()))
+                self.assertFalse(panel.show_results)
                 self.click(dock.BACK.center)
                 self.assertEqual(g.mode, "lesson")
 

@@ -166,7 +166,7 @@ In the **Twin buoys** lesson, click a switch or press **1** for red and **2** fo
 
 ### Part sheets and practice
 
-**Inspect the dock.** On the last page of the **Two keys** lesson, choose **Dock inspection [I]**. Change the keys and use **Test** to compare both doors. After fitting a controller, **Verify all four** checks every key setting. **Esc** returns to the same lesson page.
+**Inspect the dock.** On the last page of the **Two keys** lesson, choose **Dock inspection [I]**. Change the keys and use **Test** to compare both doors. After fitting a controller, **Verify all four** checks every key setting. Press **V** to switch between **Live doors** and **Test results**. Both views follow your current keys, and the checked results stay available until you fit a different controller or retry. **Esc** returns to the same lesson page.
 
 **Which part am I looking at?** In the **Mini datasheet**, open **Choose a part [F3]**. Match the picture and the letters on your board. If two AND gates look alike, check the output letter. On a lamp, **+** and **−** mark the two legs. Click a card or use the arrows and **Enter**. **Esc** takes you back to the same experiment. Choosing a different part starts its own practice example.
 

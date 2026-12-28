@@ -2257,6 +2257,17 @@ class Run:
         assert not panel.verified
         self.window_click(dock_inspection.ACTION.center, 3.4, .55)
         assert panel.stage == "complete" and all(row.passed for row in panel.verified)
+        self.video.mark("Dock inspection • Try the repaired doors")
+        verified = panel.verified
+        self.window_click(dock_inspection.VIEW.center, 2.4, .55)
+        assert not panel.show_results and panel.bits == 2
+        assert verified[panel.bits].actual == "0"
+        self.key(pg.K_b)
+        self.wait(2.6)
+        assert panel.bits == 3 and verified[panel.bits].actual == "1"
+        self.key(pg.K_v)
+        self.wait(1.7)
+        assert panel.show_results and panel.verified is verified
         self.window_click(dock_inspection.BACK.center, 1.2, .55)
         assert g.mode == "lesson" and before == (g.snapshot(), g.example, g.example.step, g.bits)
 
