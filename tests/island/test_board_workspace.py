@@ -6,7 +6,7 @@ from unittest.mock import patch
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
-from battery_quest.island import board_pages, switch_control, wire_controls
+from battery_quest.island import board_pages, radio_scanner, switch_control, wire_controls
 from battery_quest.island import island_board as board
 from battery_quest.island.island_drafts import Drafts, wiring_preview
 from battery_quest.island.island_art import SUN
@@ -3349,6 +3349,41 @@ class BoardWindowChecks(BoardWindowFixture):
         self.key(pg.K_t)
         self.assertEqual((g.tick_from, g.bits["Q0"]), (1, 0))
         self.assertIsNone(g.blocked_tick_at)
+
+    def test_radio_distinguishes_west_from_an_open_driver_and_reads_the_real_forecast(self):
+        from battery_quest.island.island_check import task_list
+
+        self.begin(radio_scanner.STOP, True)
+        g = self.g
+        labels, done = task_list(g)
+        self.assertEqual(len(labels), len(g.trials) + 1)
+        self.assertEqual(labels[done], "Scan · First change")
+        self.assertEqual(radio_scanner.readings(g), (0, 0))
+        self.key(pg.K_1)
+        self.assertEqual(radio_scanner.readings(g), (0, 1))
+        self.key(pg.K_t)
+        self.assertEqual(radio_scanner.readings(g), (1, 0))
+        self.assertEqual(task_list(g)[1], labels.index("Listen · Hold"))
+        self.key(pg.K_2)
+        self.assertEqual(radio_scanner.readings(g), (1, 1))
+        self.key(pg.K_t)
+        self.assertEqual(radio_scanner.readings(g), (1, 1))
+        self.assertEqual(task_list(g)[1], labels.index("Scan · Resume"))
+        self.key(pg.K_2)
+        self.assertEqual(radio_scanner.readings(g), (1, 0))
+        for end in (g.pins["Q0"], g.pins["L"]):
+            self.use(board.point(end))
+        self.key(pg.K_DELETE)
+        self.assertEqual(g.next_memory, {"Q0": 0})
+        self.assertEqual(radio_scanner.readings(g), (None, None))
+        # A wrong but electrically sound path should still preview its real output.
+        for end in (g.pins["A"], g.pins["L"]):
+            self.use(board.point(end))
+        self.assertEqual(radio_scanner.readings(g), (1, 1))
+        self.key(pg.K_t)
+        self.assertEqual(g.bits["Q0"], 0)
+        self.assertEqual(radio_scanner.readings(g), (1, 1))
+        self.assertNotEqual(g.live.actual, g.live.target)
 
     def test_find_follows_hidden_end_and_cancel_restores_the_saved_board(self):
         self.g.open_logic_board()

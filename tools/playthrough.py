@@ -71,7 +71,7 @@ from battery_quest.island.island_troubleshooting import checked_contact, marked_
 from battery_quest.island.packing_counter import packing_state
 from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
-from battery_quest.island import ferry_lantern_goal, part_picker, replay_gates, selector_xray, switch_control
+from battery_quest.island import ferry_lantern_goal, part_picker, radio_scanner, replay_gates, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -3473,6 +3473,11 @@ class Run:
                 assert g.mode == "play" and before == (g.snapshot(), g.bits, g.past, g.drafts.path.read_bytes())
             if i in SINGLE_MEMORY:
                 predicted = g.next_memory["Q0"]
+                if i == radio_scanner.STOP:
+                    channel = g.bits["Q0"]
+                    switches_channel = bool(g.bits["A"] and not g.bits["B"])
+                    assert radio_scanner.readings(g) == (channel, channel ^ switches_channel)
+                    self.wait(1.45)
                 if i == 41 and stage == 1:
                     # The feedback inverter changes D as soon as the old D reaches Q.
                     self.close_up("D flip-flop")
@@ -3488,6 +3493,9 @@ class Run:
                     self.key(pg.K_t)
                     self.wait(1.8)
                 assert g.bits["Q0"] == predicted and g.is_lit("L") == bool(predicted)
+                if i == radio_scanner.STOP:
+                    assert radio_scanner.channel(g, g.live) == predicted
+                    assert radio_scanner.CHANNELS[predicted] in g.message
             elif i == 49 and stage == 1:
                 if self.app.workspace:
                     self.frame_board(True)

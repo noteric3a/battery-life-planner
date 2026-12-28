@@ -10,7 +10,7 @@ from battery_quest.common.wire_picker import WirePicker, swatches
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
-from battery_quest.island import packing_counter, switch_control, task_meter, task_sheet, wire_controls
+from battery_quest.island import packing_counter, radio_scanner, switch_control, task_meter, task_sheet, wire_controls
 from battery_quest.island.echo_hint import echo_hand_probe_status
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import TRACE
@@ -1154,6 +1154,9 @@ class BoardWorkspace:
     @staticmethod
     def memory_readout(c, g, reviewed):
         """Keep the reviewed sample separate from the live feedback and the real Q bits."""
+        if g.number == radio_scanner.STOP and not reviewed:
+            radio_scanner.draw_wide(c, g, (424, 4, 352, 25))
+            return
         if g.number == 45 and not reviewed and packing_counter.draw(c, g, (424, 4, 352, 25)):
             return
         suffixes = "10" if "Q1" in g.bits else "0"

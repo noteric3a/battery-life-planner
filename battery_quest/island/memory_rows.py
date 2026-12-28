@@ -21,7 +21,7 @@ BACK = pg.Rect(1039, 41, 183, 56)
 SWITCHES = pg.Rect(76, 228, 184, 66), pg.Rect(76, 362, 184, 66)
 TICK = pg.Rect(652, 489, 223, 72)
 SWITCH_NAMES = {
-    19: ("Blink",), 20: ("Count", "Pause"), 40: ("Pose",), 42: ("Run", "Pause"),
+    19: ("Blink",), 20: ("Count", "Pause"), 40: ("Pose",), 42: ("Scan", "Listen"),
     45: ("Count",), 46: ("Sky",), 47: ("Sky",), 48: ("Call", "Clear"), 50: ("Launch", "Storm"),
 }
 

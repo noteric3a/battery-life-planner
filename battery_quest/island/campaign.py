@@ -16,7 +16,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note, wire_reshape, wire_shape_store
 from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
-from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, six_seven
+from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
 from battery_quest.island import switch_control
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
@@ -2039,6 +2039,11 @@ class Campaign(BoardEditor):
         if self.number in (43, 44, 49, 50):
             label, old, new = "Stored pair", f"{old:02b}", f"{new:02b}"
         self.message = f"{label} held at {new}." if new == old else f"{label} changed from {old} to {new}."
+        if self.number == radio_scanner.STOP:
+            channel = radio_scanner.channel(self, self.live)
+            if channel is not None:
+                action = "held" if channel == radio_scanner.channel(self, sampled) else "tuned to"
+                self.message = f"Radio {action} {radio_scanner.CHANNELS[channel]}. Q0 = {new}."
         if checked:
             self.message += " All tasks checked." if self.ready else " Task checked."
         elif self.number in SINGLE_GOALS and self.has_task_help and not self.ready:

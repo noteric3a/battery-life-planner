@@ -7,6 +7,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
+from battery_quest.island import radio_scanner
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
 from battery_quest.island.fixtures import fixture_name, harbor_icon, input_icon, voter, watch_icon
@@ -797,6 +798,10 @@ def monitor(g, bottom, focus=None, contact=None):
         return
     if (i := carry_gate(g)) is not None:
         draw_carry(g, i)
+    if g.number == radio_scanner.STOP:
+        lamp, = ordered_lamps(g.level)
+        radio_scanner.draw_live(g.c, g, area, focus=lamp is focus)
+        return
     if g.number in PAIRED and area.height > LAMP_WINDOW.height:
         compare_pair(g, ordered_lamps(g.level), focus, area)
         return
