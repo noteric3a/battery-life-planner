@@ -215,6 +215,50 @@ class Aurora(unittest.TestCase):
         self.assertEqual(g.mode, "play")
         self.assertFalse(any(g.bits.values()) or g.wires or g.hints)
 
+    def test_launch_practice_counts_a_real_storm_reset_from_any_pair(self):
+        g, p = self.g, self.player
+        g.begin(50)
+        g.place_all()
+        before = g.snapshot(), g.bits.copy(), g.stage, g.past.copy(), g.hints
+        g.teach()
+        demo = g.example
+        for ticks, pair in enumerate(ORBIT):
+            with self.subTest(pair=pair):
+                p.click(LESSON_RETRY.center)
+                self.assertEqual((demo.step, demo.stored, demo.sampled_inputs), (0, "00", None))
+                p.meter_key(pg.K_1)
+                for _ in range(ticks):
+                    p.meter_key(pg.K_t)
+                self.assertEqual(demo.stored, pair)
+                self.assertFalse(demo.step_matched or demo.needs_retry)
+                p.meter_key(pg.K_2)
+                self.assertEqual(demo.stored, pair)
+                self.assertFalse(demo.step_matched)
+                self.assertEqual(demo.next_input, ("Tick", "Press Tick"))
+                p.click((650, 518))
+                self.assertTrue(demo.step_matched)
+                self.assertEqual(demo.stored, "00")
+                message = "held at 00" if pair == "00" else f"changed from {pair} to 00"
+                self.assertIn(message, demo.coach(""))
+        p.click(LESSON_NEXT.center)
+        self.assertEqual((demo.step, demo.stored), (1, "00"))
+        p.meter_key(pg.K_2)
+        p.meter_key(pg.K_t)
+        self.assertTrue(demo.step_matched)
+        self.assertIn("changed from 00 to 01", demo.coach(""))
+        p.meter_key(pg.K_t)
+        self.assertFalse(demo.step_matched)
+        self.assertTrue(demo.needs_retry)
+
+        demo.go_to(0)
+        p.meter_key(pg.K_2)
+        p.meter_key(pg.K_t)
+        self.assertEqual((demo.sampled_inputs, demo.stored), ("01", "00"))
+        self.assertFalse(demo.step_matched)
+        p.click(LESSON_SKIP.center)
+        self.assertEqual(g.mode, "play")
+        self.assertEqual((g.snapshot(), g.bits, g.stage, g.past, g.hints), before)
+
     def test_preview_for_every_state_matches_the_next_tick(self):
         for collection in (STORIES, TOPICS, TRIALS, STEPS):
             self.assertEqual(tuple(collection), AURORA)
