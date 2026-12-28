@@ -6,6 +6,7 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
+from battery_quest.common.wiring import normalized_wire
 from battery_quest.island.campaign import Campaign
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_drafts import failure_preview, saved_pier_check, saved_wire_end, wiring_preview
@@ -42,6 +43,47 @@ class RepairDrafts(unittest.TestCase):
         game.connect(game.pins["-"])
         self.assertTrue(game.circuit.short)
         game.show_map()
+
+    def test_packing_resume_reads_the_saved_count_and_optional_seal(self):
+        game = self.open_board(45)
+        game.toggle("A")
+        game.tick()
+        game.tick()
+        game.toggle("A")
+        game.tick()
+        game.toggle("A")
+        game.tick()
+        self.assertEqual((game.stage, game.memory_value(game.bits)), (4, 3))
+        game.drafts.save(game)
+        self.assertEqual(
+            clock_readings(45, game.drafts.boards[45]),
+            ({"L0", "L1"}, "Cartons 3/4", "After Resume, one more Tick seals the batch."),
+        )
+
+        game.tick()
+        game.tick()
+        game.toggle("A")
+        game.show_map()
+        record = game.drafts.boards[45]
+        lights, status, action = clock_readings(45, record)
+        self.assertEqual(lights & {"L0", "L1"}, {"L0"})
+        self.assertEqual(
+            (status, action),
+            ("Cartons 1/4   ·   Paused", "Resume to finish the level or keep counting."),
+        )
+        reopened = self.open_board(45, resume=True)
+        self.assertEqual((reopened.bits, reopened.stage, reopened.snapshot()), (game.bits, 4, game.snapshot()))
+
+    def test_packing_resume_keeps_the_open_clock_warning(self):
+        game = self.open_board(45)
+        game.toggle("A")
+        game.tick()
+        game.remove(normalized_wire(game.pins["Y"], game.pins["D1"]))
+        game.show_map()
+        lights, status, action = clock_readings(45, game.drafts.boards[45])
+        self.assertEqual(lights, {"L0"})
+        self.assertIn("Clock paused", status)
+        self.assertEqual(action, "Restore the signal at D1 before pressing Tick.")
 
     def test_resume_the_selected_second_memory_fault_only_if_it_is_still_open(self):
         g = self.open_board(43)
