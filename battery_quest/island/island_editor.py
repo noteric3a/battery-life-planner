@@ -1267,10 +1267,10 @@ class BoardEditor:
         reading = self.live or self.circuit
         return pin in reading.lit and pin not in reading.unprotected
 
-    def start_flow(self, sample_time=0):
-        """Build the current trace and begin following it across board pages."""
+    def start_flow(self, sample_time=0, *, show_trace=True):
+        """Build the current trace and resolve or show it across board pages."""
         self.flow = trace(self.circuit, self.live, time=sample_time)
-        if not self.flow.active:
+        if not show_trace or not self.flow.active:
             self.resolve_check()
             return
         self.mode = "flow"

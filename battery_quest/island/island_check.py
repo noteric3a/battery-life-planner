@@ -452,6 +452,12 @@ def draw_flow(g):
     c.button((940, 712, 322, 51), "Back to probes" if g.tips is not None else "Back to wiring", g.stop_check, TILE, WHITE)
 
 
+def draw_drawbridge_observations(c, y):
+    """Recall the two checked states with the finished circuit's score."""
+    center(c, "Switch open · lamp off", (485, y), 18, MINT)
+    center(c, "Switch closed · lamp on", (795, y), 18, MINT)
+
+
 def draw_confirmation(g):
     """Ask whether to finish with extra jumpers or keep refining the build."""
     c = g.c
@@ -459,8 +465,11 @@ def draw_confirmation(g):
     c.box((307, 203, 666, 378), DEEP)
     c.box((307, 196, 666, 378), SEA, FOAM)
     center(c, "Your circuit works!", (640, 239), 22, MINT, True)
+    if g.drawbridge_checked:
+        draw_drawbridge_observations(c, 265)
     target = g.circuit.effective_par
-    center(c, f"{len(g.wires)} wires placed    •    Target {target}", (640, 286), 19)
+    center(c, f"{len(g.wires)} wires placed    •    Target {target}",
+           (640, 295 if g.drawbridge_checked else 286), 19)
     if g.number:
         stars(c, 640, 333 + round(9 * (1 - phase)), 25, g.rating)
         note = "Reach the target for another half star." if g.hints < 2 else "You still earn one star for finishing."
