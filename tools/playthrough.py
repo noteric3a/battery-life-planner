@@ -1206,7 +1206,7 @@ class Run:
                 for _ in range(demo.step, demo.last_step):
                     self.click(LESSON_NEXT.center, .65)
                 self.play_dock_inspection()
-                self.click(LESSON_SKIP.center)
+                self.click(LESSON_NEXT.center)
             elif i == 31:
                 demo = self.g.example
                 self.key(pg.K_1)
