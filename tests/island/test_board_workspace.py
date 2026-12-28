@@ -475,7 +475,7 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.ready and g.is_lit("A"))
         self.assertEqual(len(g.wires), 3)
 
-    def test_applying_a_testbench_row_cannot_check_before_the_board_draws(self):
+    def test_testbench_row_stays_open_and_check_waits_for_the_drawn_board(self):
         self.begin(8, wired=True)
         g = self.g
         self.key(pg.K_F2)
@@ -484,6 +484,10 @@ class BoardWindowChecks(BoardWindowFixture):
         for _ in range(3):
             self.key(pg.K_DOWN)
         self.player.meter_key(pg.K_RETURN)
+        self.assertEqual((g.mode, g.drawn_mode, g.live.inputs), ("table", "table", "11"))
+        self.player.meter_key(pg.K_KP_ENTER)
+        self.assertEqual((g.mode, g.stage), ("table", 0))
+        self.player.meter_key(pg.K_ESCAPE)
         self.assertEqual((g.mode, g.drawn_mode, g.live.inputs), ("play", "table", "11"))
         self.player.meter_key(pg.K_KP_ENTER)
         self.assertEqual((g.mode, g.stage), ("play", 0))

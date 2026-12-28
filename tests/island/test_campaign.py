@@ -2153,6 +2153,7 @@ class CampaignChecks(unittest.TestCase):
         self.click((1094, 606))
         self.click((600, 412))  # B only
         self.assertIn("Turn A on next", g.trial[1])
+        self.meter_key(pg.K_ESCAPE)
         self.click((983, 532))
         self.assertIn("L on. Choose Check task", g.trial[1])
         self.check_circuit()
@@ -4917,7 +4918,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.mode, "table")
                     top = (784 - (224 + 43 * len(g.circuit.rows))) // 2
                     self.click((600, top + 175 + 43 * int(pattern, 2)))
-                    self.assertEqual(g.stage, stage)
+                    self.assertEqual((g.mode, g.stage), ("table", stage))
+                    self.meter_key(pg.K_ESCAPE)
                     self.check_circuit()
                     self.assertEqual(g.stage, stage + 1)
                     if stage:
@@ -5350,11 +5352,12 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.bits, {"A": 1, "B": 0})
         self.click((1094, 606))
         self.click((600, 500))
-        self.assertEqual(g.mode, "play")
+        self.assertEqual(g.mode, "table")
         self.assertEqual(g.bits, {"A": 1, "B": 1})
         self.assertFalse(g.wires)
         self.assertEqual(g.stage, 0)
 
+        self.meter_key(pg.K_ESCAPE)
         self.click(island_board.body(g, 0).center, 3)
         self.assertFalse(g.inputs_placed)
         self.press_before_redraw((983, 532))
@@ -5366,26 +5369,24 @@ class CampaignChecks(unittest.TestCase):
         g.begin(8)
         self.place_wires(8)
         original = g.snapshot()
+        self.click((1094, 606))
         for y, pattern in ((412, "01"), (456, "10"), (500, "11"), (456, "10")):
             stage = g.stage
-            self.click((1094, 606))
-            self.assertEqual(g.mode, "table")
             self.click((600, y))
-            self.assertEqual((g.mode, g.live.inputs, g.stage), ("play", pattern, stage))
+            self.assertEqual((g.mode, g.live.inputs, g.stage), ("table", pattern, stage))
             self.assertEqual(g.is_lit("L"), pattern == "11")
             self.assertEqual(g.hints, 0)
             self.assertEqual(g.snapshot(), original)
             self.assertEqual(g.drafts.boards[8]["bits"], g.bits)
             self.assertNotIn(8, g.best)
             if pattern == "11" or stage:
-                self.click((1094, 606))
                 with patch("battery_quest.island.island_table.wrap") as text:
                     self.app.draw()
                 self.assertIn("choose Check task", text.call_args.args[1])
                 self.click((953, 231))
                 self.check_circuit()
                 self.assertEqual(g.stage, stage + 1)
-        self.click((1094, 606))
+                self.click((1094, 606))
         self.click((971, 270))  # Run all cases
         self.app.advance(2)
         self.assertEqual(g.tested_cases, 4)
@@ -5412,9 +5413,9 @@ class CampaignChecks(unittest.TestCase):
         self.click((654, 456))
         self.assertEqual((g.live.inputs, g.live.target, g.live.actual), ("10", "0", "1"))
         self.assertTrue(g.is_lit("L"))
-        self.click((1094, 606))
         self.click((654, 500))
-        self.assertEqual(g.stage, 0)
+        self.assertEqual((g.mode, g.stage), ("table", 0))
+        self.click((953, 231))
         self.check_circuit()
         self.assertFalse(g.best)
         self.assertIn(g.circuit.logic_feedback.tested, g.message)

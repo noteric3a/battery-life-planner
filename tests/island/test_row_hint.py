@@ -149,6 +149,7 @@ class RowHintPlay(BoardWindowFixture):
             self.key(pg.K_F2)
         self.use(TABLE_BUTTON.center)
         self.click(table_layout(4)[2][2].center, delay=.85)
+        self.key(pg.K_ESCAPE)
         model = self.explore()
         self.assertEqual(model.output, "L1")
         self.assertEqual(model.lamp.fixture, "stack")

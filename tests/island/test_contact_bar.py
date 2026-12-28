@@ -241,7 +241,7 @@ class ContactBarChecks(BoardWindowFixture):
                     row = rows[2 if lab else 1].inflate(-12, -6)
                     pos = next(p for p in holes if p and 320 < p[0] < 850 and row.collidepoint(p))
                     self.click(pos, delay=.05)
-                    self.assertEqual((g.mode, g.bits["A"]), ("play", 1))
+                    self.assertEqual((g.mode, g.bits["A"]), ("play" if lab else "table", 1))
                     if held:
                         self.assertEqual(g.manual_reading, "0.00 V")
                     def current():
@@ -252,4 +252,9 @@ class ContactBarChecks(BoardWindowFixture):
                     self.click(pos, delay=.3)
                     self.assertEqual(current(), before)
                     self.click(pos)
-                    self.assertNotEqual(current(), before)
+                    if lab:
+                        self.assertNotEqual(current(), before)
+                    else:
+                        self.assertEqual((g.mode, current()), ("table", before))
+                        self.key(pg.K_ESCAPE)
+                        self.assertEqual((g.mode, current()), ("play", before))

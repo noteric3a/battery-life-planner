@@ -82,7 +82,7 @@ class RuleCases(unittest.TestCase):
                 self.assertEqual(self.g.tested_cases, 8)
                 self.assertEqual(self.state(), before)
                 self.player.click(self.rows[6].center)
-                self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("play", "110", "1"))
+                self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("table", "110", "1"))
 
     def test_low_selected_route_and_wrong_unknown_or_unsafe_readings(self):
         plan = BUILDS[14]
@@ -112,8 +112,7 @@ class RuleCases(unittest.TestCase):
                 self.assertEqual(self.state(), before)
                 if not feed:
                     self.player.click(self.rows[7].center)
-                    self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("play", "111", "?"))
-                    self.player.click(table.TABLE_BUTTON.center)
+                    self.assertEqual((self.g.mode, self.g.live.inputs, self.g.live.actual), ("table", "111", "?"))
                     labels = self.card()
                     self.assertIn("Inputs set  111", labels)
                     self.assertIn("No power at A B C", labels)
