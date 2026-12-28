@@ -34,6 +34,12 @@ def switch(route, shore, time):
     return pg.Rect(rect.left, 186 if shore == WEST else 246, rect.width, 54)
 
 
+def boat_label(route, index):
+    shore = route.boats[index].shore
+    number = sum(boat.shore == shore for boat in route.boats[:index + 1])
+    return f"{SHORES[shore]} {number}"
+
+
 class BatteryWatch:
     """Only the canvas and a return action are shared with the workbench."""
 
@@ -182,9 +188,8 @@ def chart(c, d, inspect):
     for index, boat in enumerate(route.boats):
         y = 338 + 46 * index
         tint = harbor.COLORS[boat.shore]
-        number = sum(b.shore == boat.shore for b in route.boats[:index + 1])
         c.screen.blit(harbor.boat(tint, 2), (44, y - 12))
-        center(c, f"{SHORES[boat.shore]} {number}", (135, y), 22, tint)
+        center(c, boat_label(route, index), (135, y), 22, tint)
         span = column(route, boat.first).union(column(route, boat.last))
         span.height = 34
         span.centery = y
@@ -276,4 +281,9 @@ def feedback(d):
     before = len(d.beats[d.time - 2].guided) if d.time > 1 else 0
     guided = len(current.guided) - before
     cost = current.lit.bit_count()
+    missed_now = [boat_label(d.route, index) for index, boat in enumerate(d.route.boats)
+                  if boat.last == d.time and index not in current.guided]
+    if missed_now:
+        names = " and ".join(missed_now)
+        return f"Time {d.time}   •   Missed {names}   •   Used {cost} charge, guided {guided}", RED
     return f"Time {d.time}   •   Used {cost} charge   •   Guided {guided} more {'boat' if guided == 1 else 'boats'}", WHITE

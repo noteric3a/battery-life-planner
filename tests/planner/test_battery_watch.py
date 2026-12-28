@@ -68,6 +68,25 @@ class ScheduleChecks(unittest.TestCase):
             self.assertEqual(ink, RED)
             self.assertIn(phrase, message)
 
+    def test_inspection_names_boats_only_when_their_window_closes(self):
+        draft = Schedule(FERRY)
+        draft.apply((WEST, EAST, 0, EAST, 0, WEST))
+        for time in (2, 4):
+            draft.time = time
+            self.assertNotIn("Missed", watch.feedback(draft)[0])
+        draft.time = 3
+        self.assertEqual(watch.feedback(draft),
+                         ("Time 3   •   Missed West 2   •   Used 0 charge, guided 0", RED))
+
+        draft.apply((0, 0, EAST, 0, 0, 0))
+        draft.time = 3
+        self.assertEqual(watch.feedback(draft),
+                         ("Time 3   •   Missed West 2   •   Used 1 charge, guided 1", RED))
+
+        draft = Schedule(REEF)
+        draft.time = 4
+        self.assertIn("Missed West 2 and East 2", watch.feedback(draft)[0])
+
 
 class WatchWindowChecks(unittest.TestCase):
     @classmethod
