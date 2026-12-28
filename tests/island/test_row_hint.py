@@ -246,3 +246,52 @@ class RowHintPlay(BoardWindowFixture):
                 self.explore()
                 self.assertIn(clue, self.g.hint_visit.lines[2])
                 self.close()
+
+    def test_exit_sign_input_key_can_try_a_checked_program(self):
+        g = self.g
+        self.install(38, BUILDS[38])
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        self.key(pg.K_p)
+        self.key(pg.K_3)
+        self.key(pg.K_RETURN, .85)
+        self.assertEqual(g.mode, "flow")
+        self.player.meter_key(pg.K_SPACE)
+        self.assertEqual((g.mode, g.drawn_mode), ("play", "flow"))
+        self.player.meter_key(pg.K_1)
+        self.assertEqual(g.bits["A"], 0)
+        self.frame()
+        self.assertTrue(g.circuit.program_fault)
+        case = g.marked_case
+        self.assertEqual((case.inputs, case.pin), ("1", "E"))
+        wires, hints = g.wires.copy(), g.hints
+
+        self.key(pg.K_c)
+        self.assertEqual(self.ui.drawer, "colors")
+        self.key(pg.K_1)
+        self.assertEqual(g.bits["A"], 0)
+        self.assertIs(g.marked_case, case)
+
+        for guide, key, target in ((False, pg.K_1, 1), (True, pg.K_KP1, 0)):
+            with self.subTest(guide=guide):
+                if guide:
+                    self.key(pg.K_F2)
+                self.assertEqual(self.ui.panels, guide)
+                self.key(key, repeat=True)
+                self.key(key, mod=pg.KMOD_SHIFT)
+                self.assertEqual(g.bits["A"], 1 - target)
+                self.key(key)
+                self.assertEqual(g.bits["A"], target)
+                self.assertFalse(g.alert)
+                self.assertTrue(g.is_lit("L"))
+                self.assertEqual((g.wires, g.hints), (wires, hints))
+                self.check()
+                self.assertEqual(g.marked_case, case)
+
+        self.use(board.point(g.pins["R1"]))
+        self.assertEqual(g.start, g.pins["R1"])
+        self.key(pg.K_1)
+        self.assertEqual((g.start, g.bits["A"]), (g.pins["R1"], 0))
+        self.key(pg.K_ESCAPE)
+        self.check()
+        self.explore()
+        self.close()
