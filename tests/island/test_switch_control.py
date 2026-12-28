@@ -243,8 +243,9 @@ class SwitchControlChecks(BoardWindowFixture):
 
         keep_editing = (480, 503)
         self.click(keep_editing, .03)
-        self.press(keep_editing)
-        self.release(keep_editing)
+        drifted = (486, 504)
+        self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=drifted, button=1, clicks=2))
+        self.release(drifted)
         self.assertEqual((g.mode, g.start, len(g.wires), g.stage), ("play", None, 5, 2))
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
         self.assertEqual((len(g.wires), g.stage, g.rating), (4, 2, 3))

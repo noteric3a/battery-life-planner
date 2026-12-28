@@ -1625,8 +1625,14 @@ class Workbench:
                 # A real edit or Undo/Redo after Apply makes this a new click.
                 same_circuit = not applied_circuit or self.campaign.circuit is applied_circuit[0]
                 clicks = getattr(event, "clicks", None)
-                # A rapid FPGA repeat can drift a few physical pixels at small window sizes.
-                radius = 12 if fpga_page and (clicks is None or clicks > 1) else 5
+                repeated = clicks is not None and clicks > 1
+                drawbridge_repeat = (
+                    repeated and self.view == "island" and self.campaign.drawbridge_checked
+                    and (exposed in ("drawbridge confirmation", "victory") or bool(applied_circuit))
+                )
+                # A rapid repeat can drift a few physical pixels at small window sizes.
+                wide_repeat = drawbridge_repeat or (fpga_page and (clicks is None or repeated))
+                radius = 12 if wide_repeat else 5
                 if (dialog == exposed and same_circuit and self.canvas.animation_time - since < .25
                         and pg.Vector2(pos).distance_squared_to(event.pos) <= radius ** 2):
                     # More than one press can queue before the first exposed frame.

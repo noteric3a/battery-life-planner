@@ -142,7 +142,7 @@ from battery_quest.island.island_trials import (
 )
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_results import VictoryMenu, choices
-from battery_quest.island.island_victory import draw_completion, draw_victory
+from battery_quest.island.island_victory import draw_completion, draw_victory, score_visible
 from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.meter_bay import MeterBay
@@ -3710,7 +3710,8 @@ class Campaign(BoardEditor):
             note,
             guide=self.guide,
         )
-        if self.drawbridge_checked:
-            self.c.box((326, 16, 628, 42), DEEP, FOAM)
+        if self.drawbridge_checked and score_visible(self):
+            self.c.box((355, 16, 260, 42), DEEP, FOAM)
+            self.c.box((665, 16, 260, 42), DEEP, FOAM)
             draw_drawbridge_observations(self.c, 37)
         self.victory.draw(self.pointer)
