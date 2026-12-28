@@ -35,7 +35,7 @@ from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
 from battery_quest.island.island_branches import EXPLORE, RESTORE, pier_links, safe_passage_preview
 from battery_quest.island.island_choices import GATE_ROWS, PROGRAM_ROWS
 from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
-from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END
+from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, REMOVE_MARKED
 from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES, practice_area
 from battery_quest.island.island_hint import EXPLAIN, OTHER_END as ZOOM_END, STRIP_ZOOM
@@ -1465,6 +1465,31 @@ class Run:
         self.wait(1.35)
         assert g.mode == "play" and parked() == pending
 
+    def recover_button_feed(self):
+        """Show the warning and remove the short while leaving 5 V attached."""
+        g = self.g
+        signal, power, red = (g.pins[pin] for pin in ("A", "PWR", "+"))
+        bridge = normalized_wire(signal, power)
+        feed = normalized_wire(power, red)
+        before = g.wires.copy()
+        self.video.mark("Night watch • Repair a short without losing button power")
+        self.click(board.point(signal), .9, .5)
+        self.hover(board.point(power), 2.35)
+        self.click(board.point(power), 1.55, .55)
+        assert bridge in g.wires and not g.circuit.short
+        self.click(board.point(power), .65, .55)
+        self.hover(board.point(red), 3.1)
+        assert g.start == power and "short" in g.circuit.button_power_note(power, red)
+        self.click(board.point(red), 2.05, .55)
+        assert set(g.circuit.short_drivers) == {"+", "A"}
+        self.check(keyboard=True)
+        assert g.wire_marker == bridge and g.alert
+        self.wait(3.1)
+        self.click(REMOVE_MARKED.center, 3.1, .65)
+        assert g.wires.keys() == before.keys() | {feed} and not g.circuit.short
+        assert all(g.wires[wire] == color for wire, color in before.items())
+        assert g.live.levels["A"] == int(g.bits["A"]) and not g.hints
+
     def wire(self, i):
         g = self.g
         self.wait(.6)
@@ -1736,6 +1761,9 @@ class Run:
                     continue
                 if i == 7 and g.pins["N"] in wire:
                     # Power the gate before asking the moon to follow it.
+                    continue
+                if i == 7 and g.pins["PWR"] in wire:
+                    self.recover_button_feed()
                     continue
                 if i == 8 and any(g.pins[p] in wire for p in ("P1", "P2")):
                     # Try both inputs on the practice copy before connecting either one.
