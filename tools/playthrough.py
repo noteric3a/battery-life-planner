@@ -68,6 +68,7 @@ from battery_quest.island.island_story import CHARACTERS_PER_SECOND
 from battery_quest.island.island_table import PRACTICE_ROWS, TEST_CASE_TIME, reviewed_row, table_layout
 from battery_quest.island.island_trim import AFTER, PREVIEW, USE
 from battery_quest.island.island_troubleshooting import checked_contact, marked_contact
+from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
 from battery_quest.island import ferry_lantern_goal, part_picker, replay_gates, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
@@ -2419,9 +2420,10 @@ class Run:
             self.video.mark("Boot camp • Which pin is the way back?")
             other, readings = "V", {"V": 1, "G": None}
         else:
-            self.video.mark("Harbor master • Which button reaches the input?")
+            self.video.mark("Greenhouse pump • Catch a dry run and trace the crossed input")
             assert g.marked_case.inputs == g.live.inputs == "01"
             assert g.circuit.signal_source(g.circuit.nodes["I"]) == "B"
+            assert pump_status(g.live.actual, g.bits["B"]) == "Dry run"
             other, readings = "J", {"E": 1, "J": 0, "I": 1}
         self.click(EXPLAIN.center, 3.8, .8)
         visit = g.hint_visit
@@ -2442,11 +2444,11 @@ class Run:
         assert self.board_state() == before
 
     def compare_nano(self):
-        """Keep a real lamp on while the student blocks a copy and disconnects its supply."""
+        """Keep the pump running while the student tries faults on the practice controller."""
         g = self.g
         before = self.board_state()
         assert g.live.inputs == "10" and g.is_lit("L")
-        self.video.mark("Harbor master • Block the copy and watch the real lamp")
+        self.video.mark("Greenhouse pump • Try a dry tank on the practice controller")
         self.hover(g.view.screen(board.point(g.pins["I"])), .55)
         self.wait(1.6)
         assert PRACTICE in (r for r, _ in g.c.targets)
@@ -3204,8 +3206,13 @@ class Run:
                 self.show_signal_guide("Next task")
             if i in COVE:
                 # The muted radio can still receive C independently of D4.
-                if i == 16 and stage == 0:
-                    self.compare_nano()
+                if i == 16:
+                    assert pump_status(g.live.actual, g.bits["B"]) == ("Stopped" if stage else "Pumping")
+                    if stage:
+                        self.video.mark("Greenhouse pump • Keep the request on and test a dry tank")
+                        self.wait(2)
+                    else:
+                        self.compare_nano()
                 pin = {15: "IE", 38: "EE", 16: "EJ", 17: "EO"}[i][stage]
                 zoom = (i, stage) in ((15, 0), (16, 1), (17, 1))
                 self.find_nano(pin, zoom=zoom)

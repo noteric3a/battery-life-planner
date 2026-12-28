@@ -148,10 +148,10 @@ TOPICS = (
         "Try the powered example. Change A and watch the copy.",
     ),
     (
-        "An input mask",
-        "While J is low, I let I pass to E. When J is high, I hold E low. I can exchange the two leads, and each "
-        "pin still plays the same part in the program.",
-        "Turn on A, then use B to block and release the signal.",
+        "A pump cutoff",
+        "While J is low, I let I pass to E. When the tank warning reaches J, E stays low and the pump stops. "
+        "Which input should still be on when you test an empty tank?",
+        "Send a request. Try an empty tank and then refill it.",
     ),
     (
         "Emergency override",
@@ -329,9 +329,9 @@ GATE_STEPS = {
         ("0", "Please release A. D2 returns to 0 V. My Nano’s supply stays on while the lamp goes dark."),
     ),
     16: (
-        ("10", "Please turn on A. I shall send the request to pin I."),
-        ("11", "Now add B. I hold the launch when its stop cue reaches J."),
-        ("10", "Release B. I can let the request reach E again."),
+        ("10", "Turn on A to ask for water. The tank has enough to start."),
+        ("11", "Keep A on and turn on B. The tank has run low. Watch the pump."),
+        ("10", "Turn off B to refill the tank. Does the water come back?"),
     ),
     17: (
         ("100", "Please bring in A. I shall trace the request from the controller through OR."),

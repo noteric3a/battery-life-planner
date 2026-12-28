@@ -3830,6 +3830,8 @@ class Campaign(BoardEditor):
             note = f"Replay with {self.circuit.effective_par} wires to earn all three stars."
         elif self.number == 5:
             note = "I’d take that divider into Sandbox and try a few more routes."
+        elif self.number == 16:
+            note = "Plants watered. Dry-tank cutoff verified."
         elif self.number == METER_DEPARTURE:
             note = "Keep rehearsing or take the ferry to Triple T’s meter lab."
         elif self.number == STORY[-1]:

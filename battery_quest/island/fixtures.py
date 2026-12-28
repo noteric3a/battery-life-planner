@@ -16,7 +16,7 @@ HOUSINGS = {
     0: "lantern", 1: "pier", 2: "sail", 3: "bridge", 4: "port starboard",
     6: "coral", 7: "moon", 8: "padlock", 9: "lifeboat", 10: "pennant",
     11: "fog", 12: "storm", 13: "crate stack", 14: "signpost", 15: "beacon",
-    16: "anchor", 17: "antenna", 18: "heart", 19: "buoy", 20: "west east",
+    16: "pump_driver", 17: "antenna", 18: "heart", 19: "buoy", 20: "west east",
     21: "reef", 26: "berry", 27: "bell", 28: "ticket", 29: "mooring dock",
     30: "post", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
     35: "red_tower green_tower", 36: "downlink uplink", 37: "vote",
@@ -48,10 +48,10 @@ FLASH_ART = {
     "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post",
     "comet", "sunrise", "boat", "repeater", "lifeboat", "pennant", "fog", "berth", "lock", "flags", "storm",
     "red_tower", "green_tower", "crate", "stack", "uplink", "downlink", "vote", "signpost",
-    "beacon", "sign", "anchor", "curtain", "antenna",
+    "beacon", "sign", "pump_driver", "curtain", "antenna",
 }
 FIXTURE_SPRITE = (14, 0, 27, 18)
-SIGNAL_ART = {"curtain", "camera", "speaker", "echo"}
+SIGNAL_ART = {"pump_driver", "curtain", "camera", "speaker", "echo"}
 
 
 @cache
@@ -1007,24 +1007,15 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
             r(12 if j == 0 else 6, y + 2, 9, 3, glow if active else INK)
             if active:
                 r(12 + d * frame, y + 2, 3, 3, light)
-    elif name == "anchor":
-        # Hoist the anchor out of the water as launch clearance arrives.
-        lift = (3, 0, 1, 2, 3, 3, 3)[frame] if lit else 0
-        if lit:
-            for x in (2, 10, 18):
-                r(x, 16, 7, 2, BLUE)
-                r(x + (frame % 3), 16, 4, 1, CYAN)
-            if frame:
-                for x in (frame, 26 - frame):
-                    r(x, (0, 13, 11, 10, 11, 13, 15)[frame], 2, 2, ICE)
-        bow = ((3, 10 - lift), (6, 13 - lift), (13, 16 - lift), (20, 13 - lift), (23, 10 - lift))
-        line(INK, *bow, width=4)
-        line(CYAN if lit else BLUE, *bow, width=2)
-        panel(11, 4 - lift, 5, 13, GREY)
-        panel(6, 7 - lift, 15, 4, light if lit else NAVY)
-        for x, side in ((2, 1), (24, -1)):
-            poly(glow if lit else BLUE, (x, 8 - lift), (x, 12 - lift), (x + 4 * side, 9 - lift))
-        lamp(13, 4 - lift // 2)
+    elif name == "pump_driver":
+        panel(3, 2, 21, 14, "#396b59")
+        r(6, 15, 15, 2, GOLD)
+        lamp(10, 8, 4)
+        line(glow if lit else GREY, (14, 8), (19, 8), width=2)
+        poly(WHITE if lit else GREY, (18, 5), (21, 8), (18, 11))
+        if lit and frame:
+            # A brief activity marker leaves the driver input continuously on.
+            r(15, 12, frame, 1, GOLD)
     elif name in ("antenna", "downlink", "uplink"):
         panel(7, 14, 13, 4, GREY)
         poly(INK, (9, 14), (13, 4), (17, 14))

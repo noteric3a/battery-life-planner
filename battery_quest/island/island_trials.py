@@ -32,7 +32,7 @@ TRIALS = {
         ("101", "Set A on, B off and C on. Which input reaches L?"),
     ),
     15: (("1", "Turn A on and watch the copy."), ("0", "Turn A off. Is the output off too?")),
-    16: (("10", "Request a launch with A alone."), ("11", "Turn both on. Does B block A?")),
+    16: (("10", "Turn on A to request water."), ("11", "Leave A on. Turn on B to test an empty tank.")),
     17: (
         ("110", "Set A and B on, C off. Does B block A?"),
         ("111", "Turn all three on. Does C override B?"),
@@ -153,8 +153,8 @@ def nano_result(n, bits):
     b = bits["B"]
     if n == 16:
         if b:
-            return "Stop on D3 blocks the launch. D4 sends 0."
-        return "A requests a launch. D3 is clear so D4 sends 1." if a else "No request yet. D4 sends 0."
+            return "Tank dry. D4 sends 0 and the pump stops."
+        return "Tank ready. D4 sends 1 and the pump waters the plants." if a else "No request. The pump waits."
     if n == 39:
         if b:
             return "Stop wins. Even the crew cannot raise the curtain."

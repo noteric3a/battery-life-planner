@@ -434,10 +434,11 @@ LESSONS = (
         "0 1",
     ),
     digital(
-        "Harbor master",
-        "Light the harbor lamp only when A is on and B is off.",
-        "One button calls for light. The other blocks it. Try both together. Which one wins?",
-        "I would set V and G first. Then give I the entrance and J the hold. Observe which cue takes precedence.",
+        "Greenhouse pump",
+        "Water the plants when A asks. Stop the pump if B says the tank is dry.",
+        "A asks for water. B trips when the tank runs low. The little LED at L sends the run signal to a separately "
+        "powered pump driver. Keep the motor from running dry.",
+        "I reads the request and J reads the tank warning. What happens if the tank dries up while A is still on?",
         "Wire + to V and − to G. Wire A to I and B to J. Connect E to L, K to R1 and R2 to −.",
         (buttons, cpu, *light),
         "A B",

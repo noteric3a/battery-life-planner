@@ -68,7 +68,7 @@ def trial_label(g, pattern):
     if g.number == 38:
         return "A on · Dark" if pattern == "1" else "A off · Lit"
     if g.number == 16:
-        return "A only · Launch" if pattern == "10" else "Both on · Stop"
+        return "Water the plants" if pattern == "10" else "Dry tank · Stop"
     if g.number == 17:
         return "A + B · Muted" if pattern == "110" else "All on · Rescue"
     if g.number == 44:

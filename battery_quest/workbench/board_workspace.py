@@ -28,6 +28,7 @@ from battery_quest.island.island_monitor import FLIGHT, flight_link, flight_stat
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_pulse import CLOCK_CAPTURE
 from battery_quest.island.island_route import stop_name
+from battery_quest.island.pump_station import draw_pump
 from battery_quest.island.island_table import TABLE_BUTTON, can_locate, reviewed_row
 from battery_quest.island.island_troubleshooting import review_button
 from battery_quest.island.island_tutorial import draw_dock_portrait, draw_first_wire_steps, draw_link_progress
@@ -1317,6 +1318,8 @@ class BoardWorkspace:
                     and (reviewed or g.blocked_tick_at is not None or not g.circuit.error
                          or g.moving_wire and g.clock_instruction)):
                 self.memory_readout(c, g, reviewed)
+            elif g.number == 16 and not g.installing:
+                draw_pump(g, pg.Rect(472, 4, 304, 23), compact=True)
             elif g.number == 34 and not (g.circuit.error or g.circuit.bare_leds):
                 a, b, watcher = (g.live.levels[pin] for pin in "ABC")
                 direction = ("down", "up")
