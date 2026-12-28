@@ -4,7 +4,7 @@ from itertools import pairwise
 from unittest.mock import patch
 
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip, valid_hole
-from battery_quest.island import island_motion
+from battery_quest.island import island_motion, wire_shape_store
 from battery_quest.island.island_drafts import saved_wires
 from battery_quest.island.wire_tidy import route_cost
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
@@ -68,6 +68,41 @@ class TidyWires(BoardWindowFixture):
             self.frame(2.4)
             self.assertIsNone(g.input_message)
             mark.assert_not_called()
+
+    def test_tidy_preserves_visible_custom_bends_and_still_moves_other_plugs(self):
+        for number, shapes in (
+            (50, (("+", "PWR", (400, 575)), ("A", "I", (400, 540)))),
+            (20, (("Q1", "L1", (885, 375)),)),
+        ):
+            with self.subTest(level=number):
+                self.begin(number, wired=True)
+                g = self.g
+                for left, right, bend in shapes:
+                    g.selected = normalized_wire(g.pins[left], g.pins[right])
+                    self.key(pg.K_q)
+                    self.use(bend)
+                    self.assertEqual(g.bend_tool.points, [bend])
+                    self.key(pg.K_RETURN)
+                    self.key(pg.K_ESCAPE)
+                original = g.snapshot()
+                wires, shapes_before = g.wires.copy(), g.wire_shapes.copy()
+                state = g.bits.copy(), g.stage, tuple(row.actual for row in g.circuit.rows)
+                paths_before = board.paths(g)
+                self.key(pg.K_l, mod=pg.KMOD_CTRL)
+                self.assertEqual(g.wire_shapes, shapes_before)
+                self.assertEqual(g.drafts.boards[number]["wire_shapes"], wire_shape_store.encode(shapes_before))
+                self.assertEqual((g.bits, g.stage, tuple(row.actual for row in g.circuit.rows)), state)
+                paths = board.paths(g)
+                for (wire, _), bends in shapes_before.items():
+                    self.assertEqual((paths[wire][0], paths[wire][-1]), (paths_before[wire][0], paths_before[wire][-1]))
+                    self.assertTrue(all(bend in paths[wire] for bend in bends))
+                if number == 20:
+                    self.assertNotEqual(g.wires, wires)
+                if g.wires != wires:
+                    self.assert_same_connections(wires)
+                    self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                    self.assertEqual(g.snapshot(), original)
+                    self.assertEqual(board.paths(g), paths_before)
 
     def test_explain_keeps_the_new_wire_without_freezing_the_gold_marks(self):
         for docked in (False, True):
