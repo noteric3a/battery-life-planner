@@ -1637,8 +1637,8 @@ class Campaign(BoardEditor):
             note = (self.meter_instruction().text if self.moving_tip is not None else
                     "Choose Finish level to save your score. You can still edit the wiring first.")
             self.show_hint("All tasks checked", (note,))
-        elif self.trial:
-            self.show_hint("Next task", (self.clock_pause_reason or self.trial[1],))
+        elif trial := current_trial(self, detailed=True):
+            self.show_hint("Next task", (self.clock_pause_reason or trial[1],))
         elif not self.meter_keys_available:
             if self.view.space or self.view.pan_button:
                 note = "Stop panning to use the meter."
@@ -2266,7 +2266,8 @@ class Campaign(BoardEditor):
             return
         if self.trial:
             # Teach the first action, then compare a different test result with the guide's target.
-            self.message = "The wiring works. " + (observation(self) if changed_combination(self) else self.trial[1])
+            note = observation(self) if changed_combination(self) else self.trial[1]
+            self.message = f"The wiring works. {note}".rstrip()
             return
         if not self.ready:
             self.message = (self.meter_instruction().text if self.tips is not None else
@@ -3255,7 +3256,7 @@ class Campaign(BoardEditor):
         text = step.tip if step else self.speech()
         if (self.trial and not self.circuit.error and not self.circuit.bare_leds
                 and not self.shown_hint and self.tips is None):
-            text = self.clock_pause_reason or self.trial[1]
+            text = self.clock_pause_reason or self.trial[1] or text
         if cue:
             text = cue.text
         if self.comparing_wave and not self.shown_hint:

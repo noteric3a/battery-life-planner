@@ -1213,7 +1213,7 @@ class BoardWorkspace:
                     if local_probe and len(g.tips) == 1:
                         detail = f"Place black at {board.address(local_probe)} (+5 V)."
             elif g.has_task_help and g.trial:
-                detail = g.trial[1]
+                detail = g.trial[1] or detail
             if (g.number in (43, 50) and g.mode == "play" and g.has_task_help
                     and not (self.drawer or g.editing_clock_board)):
                 lamps = ((lamp, lamp.pins[0]) for lamp in ordered_lamps(g.level))

@@ -212,6 +212,8 @@ def clock_readings(number, record):
         status = f"Tick tasks   {stage}/{total}    •    {state}"
         action = ("All tasks checked. Choose Finish level to save your stars." if stage == total
                   else guide_trial(number, stage, bits)[1])
+        if number == 49 and not action:
+            action = f"Target pair {ATOLL_TRIALS[number][stage][0]}."
     else:
         return
     return saved_lights(circuit, bits), status, action
