@@ -103,6 +103,7 @@ from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.buoy_paid_hint import buoy_hint
 from battery_quest.island.coral_paid_hint import coral_hint
 from battery_quest.island.reef_hint import reef_hint
+from battery_quest.island.tide_sensor_hint import tide_sensor_hint
 from battery_quest.island.lamp_closeup import lamp_map
 from battery_quest.island.lamp_hint import lamp_at
 from battery_quest.island.pier_paid_hint import pier_hint
@@ -1426,6 +1427,8 @@ class Campaign(BoardEditor):
             return coral_hint(self, number)
         if self.number == 21:
             return reef_hint(self, number)
+        if self.number == 22:
+            return tide_sensor_hint(self, number)
 
     def paid_hint_pages(self, number):
         hint = self.live_paid_hint(number)
@@ -1522,7 +1525,7 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 3, 4, 5, 6, 21):
+            if self.number in (2, 3, 4, 5, 6, 21, 22):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
             return
@@ -1577,6 +1580,10 @@ class Campaign(BoardEditor):
             self.hint_visit.wait_for_input = True
             self.hint_visit.board_source = board.BOARD
             self.hint_visit.illustration = practice
+        elif self.number == 22:
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.board_source = board.BOARD
+            self.hint_visit.illustration = tide_sensor_hint(self, task=True)
 
     def meter_instruction(self):
         """Use the same lab instructions in the visit, footer and zoom controls."""

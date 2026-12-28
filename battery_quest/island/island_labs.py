@@ -65,8 +65,8 @@ LABS = (
         "Make M read 1 V. Use two 1 kΩ resistors in series from +5 V to M and two in parallel from M to ground.",
         "I’ll tap M for our tide reading. With two equal parts I get twice the resistance in a row and half "
         "along two parallel routes.",
-        "I need 2 kΩ out from + to M, then 500 Ω from M back to ground.",
-        "Wire + to R1 and R2 to T1. Connect T2 to M, U1 and S1. Wire U2 and S2 to −.",
+        "Two resistors end to end make the upper 2 kΩ path to M.",
+        "From M to ground, two 1 kΩ paths side by side combine to 500 Ω.",
         (*bank(1000, 1000, 1000, 1000), METER),
         "+ R1, R2 T1, T2 U1 S1 M, U2 S2 -",
     ),
