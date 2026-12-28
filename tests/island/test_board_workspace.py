@@ -5,13 +5,15 @@ from unittest.mock import patch
 
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
-from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip
+from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import board_pages, switch_control, wire_controls
 from battery_quest.island import island_board as board
 from battery_quest.island.island_drafts import Drafts, wiring_preview
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
-from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS, wire_preview
+from battery_quest.island.island_editor import (
+    CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS, jumper_advice, wire_preview,
+)
 from battery_quest.island.island_entry import ENTER
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON
 from battery_quest.island.island_labs import ALL_LEVELS
@@ -3430,6 +3432,88 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertFalse(self.ui.panels)
         self.key(pg.K_ESCAPE)
         self.assertEqual((g.snapshot(), len(g.past)), before)
+
+    def test_cross_board_feed_preview_preserves_two_working_landings_and_undo(self):
+        self.begin(26)
+        g = self.g
+        g.pages = 2
+        remote = hole(1, 2, TOP_MINUS)
+        source = hole(0, 20, TOP_MINUS)
+        free = hole(0, 20, LOWER_MINUS)
+        feeder = normalized_wire(remote, source)
+        links = [(g.pins[a], g.pins[b]) for a, b in (("PWR", "+"), ("A", "L"), ("K", "R1"))]
+        g.wires = {normalized_wire(a, b): g.ink for a, b in (*links, (g.pins["R2"], remote), feeder)}
+        g.update()
+        self.key(pg.K_1)
+        self.assertEqual(g.live.actual, "1")
+        original, history = g.snapshot(), len(g.past)
+
+        def lift():
+            g.selected = feeder
+            self.use(WIRE_ENDS[feeder.index(source)].center)
+            self.assertEqual(g.moving_end, source)
+
+        lift()
+        self.move(self.ui.project(board.point(free)))
+        with patch.object(g.c, "text", wraps=g.c.text) as labels:
+            self.frame()
+        painted = " ".join(call.args[0] for call in labels.call_args_list)
+        self.assertIn("B2 top − would lose its 0 V feed.", painted)
+        self.assertEqual((g.snapshot(), len(g.past), g.live.actual), (original, history, "1"))
+        self.key(pg.K_w)
+        self.assertEqual(g.c.keyboard_contact, free)
+        # A safe physical click and an unsafe aimed drop can coexist.
+        safe = hole(0, 15, TOP_MINUS)
+        self.move(self.ui.project(board.point(safe)))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame()
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Click Top − 16", lines)
+        self.assertIn("Enter Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.live.actual, len(g.past)), ("?", history + 1))
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual((g.snapshot(), g.live.actual), (original, "1"))
+
+        g.selected = feeder
+        g.move_end(feeder, remote)
+        g.set_page(0)
+        self.move(self.ui.project(board.point(free)))
+        self.frame()
+        self.key(pg.K_w)
+        short = hole(0, 20, TOP_PLUS)
+        self.move(self.ui.project(board.point(short)))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame()
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Click Top + 21   •   Short circuit! This would join + directly to −", lines)
+        self.assertIn("Enter Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
+        # Reverse the targets. The actual click warning must survive a short on Aim.
+        self.key(pg.K_ESCAPE)
+        g.selected = feeder
+        g.move_end(feeder, remote)
+        g.set_page(0)
+        self.move(self.ui.project(board.point(short)))
+        self.frame()
+        self.key(pg.K_w)
+        self.move(self.ui.project(board.point(free)))
+        with patch.object(board_text, "show", wraps=board_text.show) as labels:
+            self.frame()
+        lines = [call.args[2] for call in labels.call_args_list]
+        self.assertIn("Click Bottom − 21   •   B2 top − would lose its 0 V feed.", lines)
+        self.assertIn("Enter Top + 21   •   Short circuit! This would join + directly to −", lines)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), len(g.past), g.live.actual), (original, history, "1"))
+
+        for column in (15, 24):
+            with self.subTest(column=column):
+                safe = hole(0, column, TOP_MINUS)
+                lift()
+                self.assertIsNone(jumper_advice(g, safe)[0])
+                self.use(board.point(safe))
+                self.assertIn(normalized_wire(remote, safe), g.wires)
+                self.assertEqual(g.live.actual, "1")
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
 
     def test_same_strip_move_warns_when_the_original_signal_will_be_lost(self):
         self.begin(8, wired=True)

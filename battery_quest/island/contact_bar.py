@@ -43,16 +43,16 @@ def buttons(g, *, occupied=False, primary=pg.K_RETURN):
                            age=age, muted=key == pg.K_RETURN and occupied)
 
 
-def show(g, width, text, color=WHITE, *, brief=None, click_note=None):
+def show(g, width, text, color=WHITE, *, brief=None, second_line=None):
     edge = FIND.right if pg.K_j in g.c.contact_buttons else KEYS[pg.K_ESCAPE].right
     start = edge + 14
     available = width + 30 - start
     if brief and not board_text.split(" ".join(text.split()), font(16), available):
         text = brief
     maximum = 19 if g.c.small_window else 17
-    if click_note:
+    if second_line:
         board_text.show(g.c, (start, 676, available, 18), text, color, maximum)
-        board_text.show(g.c, (start, 694, available, 20), click_note, GOLD, maximum)
+        board_text.show(g.c, (start, 694, available, 20), second_line, GOLD, maximum)
     else:
         board_text.show(g.c, (start, 676, available, 38), text, color, maximum, rows=2)
 
@@ -102,20 +102,22 @@ def aimed(g, status, width, action):
         show(g, width, f"{action}   •   {status}", brief=f"{action} • {name} • {detail}")
 
 
-def preview(g, end, advice, *, prefer_advice=False, click_advice=None):
+def preview(g, end, advice, *, aim_advice=None, click_advice=None, click_move_warning=False):
     """Keep warnings readable, even on a cross-board move or a short."""
     step = g.dock.next_step() if g.dock else None
     primary = (step.held_key if step else None) or pg.K_RETURN
     buttons(g, primary=primary)
     notice = g.input_message
-    if notice and (not advice or not (prefer_advice or g.wire_preview_notice)):
+    split_warning = g.c.wire_drop and (aim_advice or click_move_warning)
+    routine = advice in (None, "", KEEP_WIRE)
+    if notice and not (split_warning or advice and (aim_advice or g.wire_preview_notice)):
         show(g, 704, notice, GOLD)
     elif primary == pg.K_j:
         warning = advice or "These pins need to stay separate."
         show(g, 704, warning.split(". ", 1)[0].rstrip(".") + ".", GOLD)
     elif primary == pg.K_ESCAPE:
         show(g, 704, "Esc lets go. The board stays as it is.", GOLD)
-    elif g.c.wire_drop and advice in (None, "", KEEP_WIRE):
+    elif g.c.wire_drop and (split_warning or routine):
         click, rect = g.c.wire_drop
         draw_contacts(g.c.screen, 0, ((rect, WHITE, True),), ())
         enter = drop_address(end)
@@ -123,8 +125,17 @@ def preview(g, end, advice, *, prefer_advice=False, click_advice=None):
             enter += " (keep wire)"
         # Give the distinct click contact the same caution as pointer-only wiring.
         click_label = drop_address(click)
-        note = f"{click_label} • {click_advice.partition('. ')[0]}" if click_advice else None
-        show(g, 704, f"Click {click_label}   •   Enter {enter}", click_note=note)
+        click_warning = click_advice.partition(". ")[0] if click_advice else None
+        if not routine:
+            enter_warning = aim_advice or advice.partition(". ")[0]
+            click_line = f"Click {click_label}"
+            if click_warning:
+                click_line += f"   •   {click_warning}"
+            show(g, 704, click_line, GOLD if click_warning else WHITE,
+                 second_line=f"Enter {enter}   •   {enter_warning}")
+        else:
+            note = f"{click_label} • {click_warning}" if click_warning else None
+            show(g, 704, f"Click {click_label}   •   Enter {enter}", second_line=note)
     elif advice:
         show(g, 704, advice.replace("Click to", "Enter to").replace("Click the original end", "Enter on this end"), GOLD)
     else:
