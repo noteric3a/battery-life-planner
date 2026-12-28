@@ -395,6 +395,7 @@ class Example:
         self.can_skip = True
         self.started = None
         self.clocked = False
+        self.sampled_inputs = None
         self.step_start = self.stored
         self.before_tick = None
         self.before_lamp = None
@@ -453,10 +454,10 @@ class Example:
         if self.counting:
             return (self.counting.complete and self.step < self.last_step
                     and sum(self.bits.values()) == self.exercises[self.step][0].count("1"))
-        if not self.clock_exercise or not self.clocked or self.before_tick != self.step_start:
+        if not self.clock_exercise or self.before_tick != self.step_start:
             return False
         pattern, _ = self.exercises[self.step - self.first_exercise]
-        return all(self.bits[p] == int(v) for p, v in zip(self.buttons, pattern, strict=True))
+        return self.sampled_inputs == pattern
 
     @property
     def needs_retry(self):
@@ -466,10 +467,16 @@ class Example:
     def tick_result(self):
         """Explain the transition that actually happened instead of requesting another Tick."""
         stored = self.stored
+        lights = self.result
+        if not self.clocked:
+            # A live lamp can react to a new input even while the register holds.
+            if "Q1" in self.bits:
+                return f"D1 and D0 show {lights['D1']}{lights['D0']}. Q still holds {stored}. Choose Next."
+            lamp = "on" if lights["L"] else "off"
+            return f"D0 is {lights['D0']}. Q0 still holds {stored}. The lamp is {lamp}. Choose Next."
         name = "Q0" if self.index in aurora_levels.SINGLE_GOALS else "Q"
         memory = (f"{name} held at {stored}." if stored == self.before_tick
                   else f"{name} changed from {self.before_tick} to {stored}.")
-        lights = self.result
         if "L" in lights:
             lamp = "on" if lights["L"] else "off"
             action = "stayed" if self.before_lamp == lights["L"] else "turned"
@@ -514,6 +521,9 @@ class Example:
             self.set_inputs(map(int, pattern))
             self.step = step
             return
+        # In Freeze frame the player may already have prepared the next picture.
+        keep_pose = (self.index == 40 and self.step == 0 and step == 1
+                     and self.step_matched and self.bits["A"] == 0)
         self.step = step
         self.started = None
         self.signal_tip = False
@@ -530,13 +540,16 @@ class Example:
         if self.level.programmable:
             self.program = "Invert" if step else "Copy"
         self.alternate = self.index in (26, 29) and step == self.last_step
-        self.bits = dict.fromkeys(self.bits, 0)
-        completed = max(0, step - self.first_exercise)
-        for pattern, _ in self.exercises[:completed]:
-            self.set_inputs(map(int, pattern))
-            if "Q0" in self.bits:
-                self.tick()
+        if not keep_pose:
+            self.bits = dict.fromkeys(self.bits, 0)
+            completed = max(0, step - self.first_exercise)
+            for pattern, _ in self.exercises[:completed]:
+                self.set_inputs(map(int, pattern))
+                if "Q0" in self.bits:
+                    self.tick()
+        # Replaying earlier pages sets up Q, never an observation for this step.
         self.clocked = False
+        self.sampled_inputs = None
         self.step_start = self.stored
 
     def coach(self, opening):
@@ -848,6 +861,8 @@ class Example:
         """Capture each D value in its Q bit while keeping the current page open."""
         self.started = None
         self.clocked = True
+        # Editing inputs stops the animation but cannot change what this edge saw.
+        self.sampled_inputs = "".join(str(self.bits[p]) for p in self.buttons)
         signals = self.result
         self.before_tick = self.stored
         self.before_lamp = signals.get("L")

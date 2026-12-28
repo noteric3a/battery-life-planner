@@ -351,6 +351,46 @@ class LessonInputs(BoardWindowFixture):
         self.assertTrue(demo.clocked)
         self.assertEqual(self.g.mode, "lesson")
 
+    def test_freeze_frame_prepared_input_survives_next_without_a_second_tick(self):
+        demo = self.lesson(40)
+        original = self.g.snapshot(), self.g.bits.copy(), self.g.stage
+        self.burst(pg.K_1, pg.K_t, pg.K_1)
+        self.assertTrue(demo.step_matched)
+        self.assertFalse(demo.clocked or demo.needs_retry)
+        self.assertIn("D0 is 0. Q0 still holds 1", demo.coach(""))
+        self.assertEqual(demo.result["L"], 1)
+        with patch.object(demo, "tick", wraps=demo.tick) as tick:
+            self.key(pg.K_RETURN)
+            tick.assert_not_called()
+        self.assertEqual((demo.step, demo.bits), (1, {"A": 0, "Q0": 1}))
+        self.assertFalse(demo.step_matched or demo.needs_retry)
+        self.assertEqual(demo.next_input, ("Tick", "Press Tick"))
+        self.key(pg.K_t)
+        self.assertTrue(demo.step_matched)
+        self.assertEqual((demo.before_tick, demo.stored, demo.result["L"]), ("1", "0", 0))
+        self.burst(pg.K_r)
+        self.assertEqual((demo.step, demo.bits), (1, {"A": 1, "Q0": 1}))
+        self.assertFalse(demo.step_matched)
+        self.burst(pg.K_BACKSPACE)
+        self.assertEqual((demo.step, demo.bits), (0, {"A": 0, "Q0": 0}))
+        self.burst(pg.K_RETURN)  # Skip with A already off, without having stored a 1.
+        self.assertEqual((demo.step, demo.bits), (1, {"A": 1, "Q0": 1}))
+        self.assertFalse(demo.clocked or demo.step_matched)
+        self.assertEqual((self.g.snapshot(), self.g.bits, self.g.stage), original)
+
+    def test_live_comet_lamp_can_change_after_the_observed_edge(self):
+        demo = self.lesson(46)
+        self.burst(pg.K_1, pg.K_t)
+        self.assertEqual(demo.result["L"], 0)
+        self.key(pg.K_1)
+        self.assertTrue(demo.step_matched)
+        self.assertEqual((demo.result["L"], demo.stored), (1, "1"))
+        self.assertIn("lamp is on", demo.coach(""))
+        self.key(pg.K_1)
+        self.assertIn("lamp is off", demo.coach(""))
+        self.key(pg.K_t)  # A new edge from Q=1 cannot stand for the original 0 to 1.
+        self.assertTrue(demo.needs_retry)
+
     def test_backspace_reverses_the_step_marker_and_steady_never_drifts(self):
         for steady in (False, True):
             self.g.c.reduced_motion = steady
