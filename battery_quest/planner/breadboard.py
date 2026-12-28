@@ -153,8 +153,14 @@ def circuit_loads(board, supply, strict):
     if strict and all(getattr(s.profile, "art", "") == "capacitor" for s in board.values()):
         raise ValueError("Add a DC load. A bypass capacitor alone draws no steady-state current.")
     derived = {}
-    for branch in nets.branches if nets else ():
-        derived.update(branch.loads(board, nets.drives[branch.source]))
+    if nets:
+        supply_controls = {
+            nets.root(("source", key, "+")): "Battery setup" if feed.voltage is None else "Power supplies"
+            for key, feed in board.wiring.feeds.items()
+        }
+        for branch in nets.branches:
+            derived.update(branch.loads(board, nets.drives[branch.source],
+                                        supply_control=supply_controls.get(branch.source)))
     schedule = []
     for ref, socket in board.items():
         if ref not in powered:

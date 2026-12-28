@@ -543,6 +543,54 @@ class WorkbenchChecks(unittest.TestCase):
         self.app.save_feed("S1", Feed(voltage=3.3))
         with self.assertRaisesRegex(ValueError, "3.8 V"):
             self.results()
+        self.assertEqual(set(self.app.bench.incomplete), {"D1", "D2", "R1"})
+
+    def test_low_voltage_lone_led_names_the_control_for_its_actual_supply(self):
+        app = self.app
+        app.create_board()
+        self.add("P1", "Blue LED 5 mm", (0, 10, 2))
+        self.jump(hole(0, 1, TOP_PLUS), pin_end("P1", "A"))
+        self.jump(hole(0, 5, TOP_MINUS), pin_end("P1", "K"))
+        app.supply = replace(app.supply, rail_v=1)
+        app.bench.refresh()
+        app.start_test()
+        problem = "P1 needs more than 3.2 V. Driver supplies 1 V."
+        self.assertEqual(app.bench.incomplete, {"P1": problem})
+        self.assertEqual(app.error, f"{problem} Check the output in Battery setup.")
+
+        app.save_feed("S1", Feed(voltage=2.2))
+        app.start_test()
+        problem = "P1 needs more than 3.2 V. Driver supplies 2.2 V."
+        self.assertEqual(app.bench.incomplete, {"P1": problem})
+        self.assertEqual(app.error, f"{problem} Check the output in Power supplies.")
+
+        app.save_feed("S1", Feed(voltage=5))
+        self.assertAlmostEqual(self.results()[0].load_w, .05)
+        self.assertFalse(app.bench.incomplete)
+
+    def test_an_under_voltage_series_branch_does_not_hide_a_working_parallel_load(self):
+        app = self.app
+        app.create_board()
+        for ref, col in (("P1", 10), ("P2", 15), ("P3", 20)):
+            self.add(ref, "Blue LED 5 mm", (0, col, 2))
+        join = normalized_wire(pin_end("P1", "K"), pin_end("P2", "A"))
+        app.board.wiring.wires.add(join)
+        self.jump(hole(0, 1, TOP_PLUS), pin_end("P1", "A"))
+        self.jump(pin_end("P2", "K"), hole(0, 5, TOP_MINUS))
+        self.jump(hole(0, 7, TOP_PLUS), pin_end("P3", "A"))
+        self.jump(pin_end("P3", "K"), hole(0, 10, TOP_MINUS))
+        with self.assertRaisesRegex(ValueError, "6.4 V in series.*5 V.*Use separate branches"):
+            self.results()
+        b = app.bench
+        self.assertEqual(b.nets.powered - b.incomplete.keys(), {"P3"})
+        self.assertEqual(set(b.incomplete), {"P1", "P2"})
+        self.assertEqual(b.describe("P1"), b.describe("P2"))
+
+        app.board.wiring.wires.remove(join)
+        self.jump(pin_end("P1", "K"), hole(0, 2, TOP_MINUS))
+        self.jump(hole(0, 8, TOP_PLUS), pin_end("P2", "A"))
+        self.assertAlmostEqual(self.results()[0].load_w, .15)
+        self.assertFalse(b.incomplete)
 
     def test_reversed_led_diagnosis_follows_the_actual_complete_return_path(self):
         app = self.app

@@ -34,7 +34,15 @@ class Branch:
     forward_v: float
     off: bool = False
 
-    def loads(self, board, voltage):
+    def voltage_issue(self, voltage):
+        """Describe the same forward-voltage limit on the board and in Run test."""
+        if len(self.leds) == 1:
+            needs = f"{self.leds[0]} needs more than {self.forward_v:g} V."
+        else:
+            needs = f"{', '.join(self.leds)} need more than {self.forward_v:g} V in series."
+        return f"{needs} Driver supplies {voltage:g} V."
+
+    def loads(self, board, voltage, *, supply_control=None):
         """Allocate the shared branch current and individual voltage drops to parts."""
         if self.off:
             return {
@@ -46,10 +54,13 @@ class Branch:
         profiles = [board[r].profile for r in self.leds]
         headroom = voltage_headroom_v(voltage, self.forward_v)
         if headroom <= 0:
-            raise ValueError(
-                f"{', '.join(self.leds)} need more than {self.forward_v:g} V together. "
-                f"The driver supplies {voltage:g} V. Use separate branches or a suitable supply."
-            )
+            if len(self.leds) > 1:
+                remedy = "Use separate branches or a suitable supply."
+            elif supply_control:
+                remedy = f"Check the output in {supply_control}."
+            else:
+                remedy = "Check the driver or use a suitable supply."
+            raise ValueError(f"{self.voltage_issue(voltage)} {remedy}")
         if self.resistance:
             active = ohms_law_current_ma(headroom, self.resistance)
         else:
