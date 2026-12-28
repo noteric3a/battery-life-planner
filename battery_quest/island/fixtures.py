@@ -1003,7 +1003,12 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
             if active:
                 r(12 + d * frame, y + 2, 3, 3, light)
     elif name in ("pump_driver", "extractor_driver"):
-        panel(3, 2, 21, 14, "#396b59" if name == "pump_driver" else "#426782")
+        if name == "pump_driver":
+            panel(3, 2, 21, 14, "#396b59")
+        else:
+            panel(14, 0, 9, 7, "#426782")
+            panel(2, 4, 22, 12, "#426782")
+            r(16, 2, 5, 1, GREY)
         r(6, 15, 15, 2, GOLD)
         lamp(10, 8, 4)
         line(glow if lit else GREY, (14, 8), (19, 8), width=2)
