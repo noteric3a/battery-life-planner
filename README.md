@@ -30,8 +30,8 @@ python3 -m venv .venv
 
 ## Make your first circuit
 
-1. Choose **Campaign** from Home. On the pier map, select **Tutorial**, then **Play tutorial**.
-2. Place the parts the guide asks for. Click one marked pin or hole to pick up a jumper, then click another contact to plug in the loose end.
+1. Choose **Campaign** from Home. On the pier map, select **Tutorial**, then choose **Play** in the preview.
+2. Click one marked pin or hole to start a jumper, then click another contact to plug in the loose end.
 3. Light the lantern and choose **Check circuit**. Follow the marked contact or open **Explain** if the circuit needs a repair.
 
 The tutorial walks you through each connection. Use **Esc** to cancel a loose wire or **Ctrl+Z** (**Cmd+Z** on macOS) to undo an edit.
@@ -48,7 +48,7 @@ Choose **Resume** on the map to pick up a saved build. Use the gear on Home or t
 
 ## Signal Island
 
-**Campaign** has 45 story levels across five worlds, from the pier to Aurora Atoll. Repair signals, build circuits to match a goal, and earn stars. Take a side trip to the five Pier Labs or use a meter to investigate circuits in the 20 Meter Bay labs. Open **FPGA practice [F]** from the map to try programmable logic and visit Signal Yard.
+Play 45 story levels in **Campaign** on the way from the pier to Aurora Atoll. Repair signals, build circuits to match a goal, and earn stars. Take a side trip to the five Pier Labs or use a meter to investigate circuits in the 20 Meter Bay labs. Open **FPGA practice [F]** from the map to try programmable logic and visit Signal Yard.
 
 **Battery Watch [W]** on Home is a short puzzle about timing. Plan flashes from two beacons, guide every boat, and save a charge for dawn.
 
