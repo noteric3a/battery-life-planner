@@ -1331,7 +1331,13 @@ class Run:
                 self.click(LESSON_NEXT.center)
             elif i in MEMORY or i >= 46:
                 demo = self.g.example
+                if i == 50:
+                    self.video.mark("Aurora launch • Reset a lit rocket during a storm")
+                    self.click(practice_button(demo.buttons, "A").center, 1.2, .35)
+                    self.click(practice_button(demo.buttons, "Tick").center, 2.6, .35)
+                    assert demo.stored == "01" and demo.result["L0"] == 1 and not demo.step_matched
                 for pattern, _ in demo.exercises:
+                    storm_reset = i == 50 and demo.step == demo.first_exercise
                     for j, pin in enumerate(demo.buttons):
                         if int(pattern[j]) != demo.bits[pin]:
                             if i in MEMORY:
@@ -1345,10 +1351,19 @@ class Run:
                         self.wait(2.5 if i in SINGLE_MEMORY else 2)
                     else:
                         # Hold on the waiting D and the saved Q before sampling the Atoll lights.
-                        self.wait(1.55 if i < 49 else .9)
+                        if storm_reset:
+                            assert demo.bits["B"] and demo.stored == "01" and incoming == "00"
+                            assert (demo.result["L1"], demo.result["L0"]) == (0, 1)
+                            self.wait(2.65)
+                        else:
+                            self.wait(1.55 if i < 49 else .9)
                         self.click((640, 518), 1.95, .35)
                     assert demo.stored == incoming
                     assert demo.step_matched
+                    if storm_reset:
+                        assert demo.before_tick == "01"
+                        assert (demo.result["L1"], demo.result["L0"]) == (0, 0)
+                        self.wait(1.25)
                     if i == 49 and demo.step == 0:
                         # Overshoot 01 and replay just this observation from 00.
                         self.click((640, 518), 2.1)
