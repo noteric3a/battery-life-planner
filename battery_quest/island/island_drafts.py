@@ -312,7 +312,10 @@ def wiring_preview(number, data):
     if not isinstance(data.get("checked_hole"), list) or data.get("completed") or not ALL_LEVELS[number].table:
         return
     circuit = saved_circuit(number, data)
-    if h := saved_fault_hole(circuit, data):
+    repair = circuit.button_power_repair()
+    if h := saved_fault_hole(circuit, data, repair):
+        if repair and h not in repair[0]:
+            h = repair[1]
         level = circuit.lesson
         bits = "".join(str(data["bits"][p]) for p in level.inputs.split())
         values = circuit.rows[int(bits, 2)].actual if circuit.rows else "?" * len(level.outputs)

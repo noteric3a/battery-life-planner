@@ -8,7 +8,7 @@ from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import board_pages, switch_control, wire_controls
 from battery_quest.island import island_board as board
-from battery_quest.island.island_drafts import Drafts
+from battery_quest.island.island_drafts import Drafts, wiring_preview
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
 from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS, wire_preview
@@ -123,6 +123,7 @@ class BoardWindowChecks(BoardWindowFixture):
                         g.drafts.boards[g.number]["checked_hole"] = list(saved_end)
                         g.drafts.flush()
                         g.drafts = Drafts(g.drafts.path)
+                        self.assertIn(wiring_preview(g.number, g.drafts.boards[g.number])[0], bridge)
                         self.assertTrue(g.drafts.restore(g))
                         self.frame()
                         self.assertEqual(g.wire_marker, normalized_wire(*bridge))

@@ -220,6 +220,7 @@ class Circuit:
         """Build connected nets from shared strips and jumpers and track wiring faults."""
         self.lesson = lesson
         self.pins = pins
+        self._switch_open = switch_open
         self.program = program
         self.program_fault = False
         self.enable_fault = None
@@ -318,7 +319,7 @@ class Circuit:
                 self.fault_wire = wire
             return hole
 
-    def find_conflicting_lead(self, layouts):
+    def find_conflicting_lead(self, layouts, *, wires=None):
         """Find the first jumper that makes every candidate pin grouping impossible.
 
         Replay the player's leads in order. One named terminal per joined strip
@@ -337,8 +338,9 @@ class Circuit:
             else:
                 terminal[group] = pin
         links = Connections()
+        wires = self.wires if wires is None else wires
         contacts = ((self.pins[x], self.pins[y]) for x, y in self.contacts)
-        for index, (a, b) in enumerate(chain(self.wires, contacts)):
+        for index, (a, b) in enumerate(chain(wires, contacts)):
             left, right = links.root(strip(a)), links.root(strip(b))
             if left == right:
                 continue
@@ -352,7 +354,7 @@ class Circuit:
             layouts = [layout for layout in layouts if layout[x] == layout[y]]
             if not layouts:
                 # A closed switch can complete the short without being a removable jumper.
-                return b, (a, b) if index < len(self.wires) else None
+                return b, (a, b) if index < len(wires) else None
 
     def pin_error(self, pin, message):
         """Mark the socket to highlight alongside an explanation of the fault."""
@@ -443,12 +445,15 @@ class Circuit:
                 if pin not in drivers:
                     continue
                 signal = self.nodes[pin]
-                if signal == power and ends == {power, positive}:
-                    return f"{pin} shares {bank.power}. Adding 5 V causes a short. Esc cancels."
+                if ends == {power, positive}:
+                    if signal == power:
+                        return f"{pin} shares {bank.power}. Adding 5 V causes a short. Esc cancels."
+                    if signal == positive:
+                        return f"{pin} is on 5 V. Powering {bank.power} causes a short. Esc cancels."
                 if positive not in ends and ends == {power, signal}:
                     return f"{pin} sends a signal. Keep it separate from {bank.power}."
 
-    def button_power_repair(self, evaluate):
+    def button_power_repair(self):
         """Prefer cutting an output branch when the verified power feeds can stay."""
         if not self.fault_wire or not self.short_drivers or self.short_drivers[0] != "+":
             return
@@ -458,19 +463,28 @@ class Circuit:
                      and self.nodes.get(part.power) == positive), None)
         if bank is None:
             return
-        if not (lead := self.find_conflicting_lead([{"+": 0, bank.power: 0, source: 1}])):
+        layout = {pin: 0 for pin, rail in self.required_rails.items()
+                  if rail == "+" and self.nodes[pin] == positive}
+        layout.update({"+": 0, source: 1})
+        if not (lead := self.find_conflicting_lead([layout])):
             return
-        _, wire = lead
-        if not wire or wire == self.fault_wire:
-            return
-        trial = evaluate(w for w in self.wires if w != wire)
-        if trial.short or trial.bare_leds or trial.nodes[source] == trial.nodes["+"]:
-            return
-        if any(self.nodes[pin] == self.nodes[rail] and trial.nodes[pin] != trial.nodes[rail]
-               for pin, rail in self.required_rails.items()):
-            return
-        if end := next((h for h in wire if trial.net(h) == trial.nodes[source]), None):
-            return wire, end, source, bank.power
+        for wire in dict.fromkeys((self.fault_wire, lead[1], *self.wires)):
+            if not wire or self.net(wire[0]) != positive:
+                continue
+            remaining = tuple(w for w in self.wires if w != wire)
+            if self.find_conflicting_lead([layout], wires=remaining):
+                continue
+            trial = Circuit(self.lesson, self.pins, remaining, self._switch_open,
+                            contacts=self.contacts, program=self.program)
+            if trial.short or trial.bare_leds or trial.nodes[source] == trial.nodes["+"]:
+                continue
+            if any(self.nodes[pin] == self.nodes[rail] and trial.nodes[pin] != trial.nodes[rail]
+                   for pin, rail in self.required_rails.items()):
+                continue
+            if wire == self.fault_wire:
+                return
+            if end := next((h for h in wire if trial.net(h) == trial.nodes[source]), None):
+                return wire, end, source, bank.power
 
     def supply_target(self, contact):
         """Offer a destination only for an isolated set of matching supply contacts."""

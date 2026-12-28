@@ -1132,7 +1132,7 @@ class Campaign(BoardEditor):
             self.experiments[self.experiment] = self.stage, self.measured, self.probe_index
         self.pins = pin_holes(self.level, self.slots)
         self.circuit = self.evaluate_wiring(self.wires)
-        self.button_power_fix = self.circuit.button_power_repair(self.evaluate_wiring)
+        self.button_power_fix = self.circuit.button_power_repair()
         self.enable_clue = self.enable_diagnosis()
         self.power_clue = power_clue(self)
         self.bridge_bypass = self.number == 24 and joined_taps(self.circuit)
