@@ -93,11 +93,9 @@ def wire_preview(circuit, start, end):
     if note := circuit.button_power_note(start, end):
         return note
     if "4" in circuit.nodes:
-        negative = circuit.nodes.get("Z")
-        if {a, b} in ({circuit.nodes["4"], plus}, {circuit.nodes["4"], minus}):
-            return "Pin 4 needs −5 V from Z. The blue rail is 0 V."
-        if {a, b} in ({circuit.nodes["7"], negative}, {circuit.nodes["7"], minus}):
-            return "Pin 7 needs +5 V from the red rail."
+        joined = {pin for pin, node in circuit.nodes.items() if node in (a, b)}
+        if note := circuit.amplifier_supply_note(joined, proposed=True):
+            return note
     rail_note = None
     for part in circuit.parts:
         supply = (("V", "+"), ("G", "-")) if part.is_controller else part.supply

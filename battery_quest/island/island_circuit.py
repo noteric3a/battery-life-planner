@@ -17,6 +17,8 @@ from battery_quest.island.island_nano import NANO_NAMES, nano_holes, nano_slot
 FUNCTIONS = {**OPERATIONS, "COPY": lambda bits: bits[0], "MASK": lambda bits: bits[0] and not bits[1]}
 PROGRAM_RULES = {"Copy": "E = I", "Invert": "E = NOT I", "Always on": "E = 1"}
 MCU_PROGRAMS = tuple(PROGRAM_RULES)
+AMPLIFIER_FEEDS = {"4": ("Z", "−5 V from Z"), "7": ("+", "+5 V")}
+AMPLIFIER_VOLTAGES = {"+": "+5 V", "-": "ground (0 V)", "Z": "−5 V"}
 
 
 def programmed_output(program, bit):
@@ -921,6 +923,23 @@ class Circuit:
             return "These pins share a strip. Move one part to a different column to separate them."
         return self.join_error(set(self.probe(self.fault_hole)))
 
+    def amplifier_supply_note(self, joined, *, proposed=False):
+        """Name the actual direct feed of an amplifier supply in this connection."""
+        sources = joined & AMPLIFIER_VOLTAGES.keys()
+        if len(sources) != 1:
+            return
+        source, = sources
+        for pin, (expected, needed) in AMPLIFIER_FEEDS.items():
+            if pin not in joined or source == expected:
+                continue
+            if proposed and self.nodes[pin] == self.nodes[source]:
+                continue
+            if (not proposed and self.nodes["4"] == self.nodes["+"]
+                    and self.nodes["7"] == self.nodes.get("Z")):
+                return "Amplifier power is reversed. Pin 4 needs −5 V and pin 7 needs +5 V."
+            verb = "would be" if proposed else "is"
+            return f"Pin {pin} {verb} at {AMPLIFIER_VOLTAGES[source]}. It needs {needed}."
+
     def join_error(self, joined):
         """Explain the net containing the marked lead, even on a rerouted repair board."""
         if "W" in self.nodes:
@@ -937,12 +956,8 @@ class Circuit:
             for pin in ("1", "5", "8"):
                 if pin in joined:
                     return f"Pin {pin} is unused on this amplifier. Leave its strip separate."
-            if {"4", "-"} <= joined:
-                return "Pin 4 is at ground (0 V). It needs the −5 V supply from Z."
-            if {"7", "-"} <= joined:
-                return "Pin 7 is at ground (0 V). It needs the red +5 V supply."
-            if {"4", "+"} <= joined or {"7", "Z"} <= joined:
-                return "Amplifier power is reversed. Pin 7 needs +5 V and pin 4 needs −5 V."
+            if note := self.amplifier_supply_note(joined):
+                return note
             if {"2", "3", "6"} <= joined:
                 return "Pin 6 feeds both inputs. Keep feedback to pin 2 and separate pin 3."
             if {"3", "6"} <= joined:

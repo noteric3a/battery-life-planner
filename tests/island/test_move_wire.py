@@ -402,8 +402,18 @@ class MoveWire(unittest.TestCase):
         g = self.g
         g.begin(25)
         g.place_all()
-        self.assertIn("Pin 4 needs", wire_preview(g.circuit, g.pins["4"], g.pins["-"]))
-        self.assertIn("Pin 7 needs", wire_preview(g.circuit, g.pins["Z"], g.pins["7"]))
+        for pin, source, message in (
+            ("4", "+", "Pin 4 would be at +5 V. It needs −5 V from Z."),
+            ("4", "-", "Pin 4 would be at ground (0 V). It needs −5 V from Z."),
+            ("7", "Z", "Pin 7 would be at −5 V. It needs +5 V."),
+            ("7", "-", "Pin 7 would be at ground (0 V). It needs +5 V."),
+        ):
+            with self.subTest(pin=pin, source=source):
+                self.assertEqual(wire_preview(g.circuit, g.pins[pin], g.pins[source]), message)
+                self.assertEqual(wire_preview(g.circuit, g.pins[source], g.pins[pin]), message)
+        wrong_feed = normalized_wire(g.pins["4"], g.pins["+"])
+        trial = g.evaluate_wiring((wrong_feed,))
+        self.assertIsNone(wire_preview(trial, g.pins["4"], hole(0, 29, 9)))
         self.click(board.body(g, 1).center)
         self.click((903, 640))
         self.click(board.block(16).center)

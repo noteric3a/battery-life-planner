@@ -55,7 +55,7 @@ class PierFaults(unittest.TestCase):
             (23, "W U2 T1", "share W"),
             (23, "- R2 T2", "share ground"),
             (24, "R1 T2 M, S2 U1, T2 S2", "taps are wired together"),
-            (25, "Z 7", "power is reversed"),
+            (25, "Z 7", "Pin 7 is at −5 V"),
             (25, "7 8", "Pin 8 is unused"),
             (25, "M 3", "measuring the input"),
         ):
@@ -67,6 +67,28 @@ class PierFaults(unittest.TestCase):
                     board = Circuit(level, pins, wires)
                     self.assertIn(detail, board.error)
                     self.assertEqual(board.fault_wire, wires[-1])
+
+    def test_echo_supply_check_distinguishes_actual_split_and_common_feeds(self):
+        level = ALL_LEVELS[25]
+        pins = pin_holes(level, range(len(level.modules)))
+        signal = "+ R1, R2 T1 3, 6 2 U1 M, T2 U2 -"
+        for power, pin, detail in (
+            ("+ 7 4", "4", "Pin 4 is at +5 V. It needs −5 V from Z."),
+            ("Z 4 7", "7", "Pin 7 is at −5 V. It needs +5 V."),
+            ("+ 7, - 4", "4", "Pin 4 is at ground (0 V). It needs −5 V from Z."),
+            ("Z 4, - 7", "7", "Pin 7 is at ground (0 V). It needs +5 V."),
+            ("+ 4, Z 7", None, "Amplifier power is reversed."),
+        ):
+            for alternate in (False, True):
+                with self.subTest(power=power, alternate=alternate):
+                    circuit = Circuit(level, pins, build(pins, f"{signal}, {power}", alternate=alternate))
+                    self.assertIn(detail, circuit.error)
+                    self.assertFalse(circuit.short)
+                    if pin:
+                        self.assertIn(strip(pins[pin]), tuple(map(strip, circuit.fault_wire)))
+        for alternate in (False, True):
+            circuit = Circuit(level, pins, build(pins, f"{signal}, + 7, Z 4", alternate=alternate))
+            self.assertFalse(circuit.error)
 
     def test_open_sources_and_sensing_pins_identify_their_purpose(self):
         """Explain the role of a loose sensor or supply pin and mark its socket."""
