@@ -84,3 +84,49 @@ class ClockTaskStatus(workspace.BoardWindowFixture):
         self.assert_status("Click Tick or press T to sample D0")
         self.key(pg.K_t)
         self.assertEqual((g.bits["Q0"], g.stage), (1, 1))
+
+    def test_tick_key_uses_the_live_clock_with_an_open_lamp_path(self):
+        self.begin(40, wired=True)
+        g = self.g
+        self.use(g.input_rect(0).center)
+        lamp_lead = next(wire for wire in g.wires if g.pins["L"] in wire)
+        g.remove(lamp_lead)
+        self.frame()
+        self.assertTrue(g.circuit.error)
+        self.assertEqual((g.bits["Q0"], g.next_memory), (0, {"Q0": 1}))
+        self.assertIsNotNone(g.tick_key_target)
+        before = g.wires.copy(), g.stage, g.hints
+
+        self.key(pg.K_t, repeat=True)
+        self.key(pg.K_t, mod=pg.KMOD_CTRL)
+        self.assertEqual(g.bits["Q0"], 0)
+        self.key(pg.K_t)
+        self.assertEqual((g.tick_from, g.bits["Q0"], g.is_lit("L")), (0, 1, False))
+
+        self.key(pg.K_F2)
+        self.use(g.input_rect(0).center)
+        self.assertEqual((g.bits["Q0"], g.next_memory), (1, {"Q0": 0}))
+        self.use(g.tick_key_target)
+        self.assertEqual((g.tick_from, g.bits["Q0"], g.is_lit("L")), (1, 0, False))
+        self.assertEqual((g.wires, g.stage, g.hints), before)
+
+    def test_tick_key_waits_for_check_to_return_to_the_open_lamp_board(self):
+        self.begin(40, wired=True)
+        g = self.g
+        self.use(g.input_rect(0).center)
+        g.remove(next(wire for wire in g.wires if g.pins["L"] in wire))
+        self.frame()
+
+        self.key(pg.K_RETURN, delay=.05)
+        self.assertEqual(g.mode, "flow")
+        self.key(pg.K_t, delay=.05)
+        self.assertEqual((g.mode, g.bits["Q0"]), ("flow", 0))
+        self.frame(g.flow_duration)
+        self.key(pg.K_SPACE)
+        self.assertTrue(g.alert)
+        self.assertEqual((g.mode, g.bits["Q0"], g.next_memory), ("play", 0, {"Q0": 1}))
+        self.assertIsNotNone(g.tick_key_target)
+
+        self.key(pg.K_t)
+        self.assertFalse(g.alert)
+        self.assertEqual((g.tick_from, g.bits["Q0"], g.is_lit("L")), (0, 1, False))
