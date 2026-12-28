@@ -1417,6 +1417,8 @@ class Workbench:
         if game.mode == "selector":
             # A double click on Check must not also trigger Finish at the same spot.
             return "selector", game.ready
+        if game.mode == "dock_inspection":
+            return "dock inspection", game.inspection.stage
         if game.mode == "fpga":
             # A station sign may cover the next screen's Tick button.
             page = game.deck.workshop_page
@@ -1536,7 +1538,7 @@ class Workbench:
         """Block clicks and board shortcuts covered by the last Settings frame."""
         if self.settings_open or not self.settings_covers:
             return False
-        if self.view == "island" and self.campaign.mode in ("fpga", "selector", "part_picker"):
+        if self.view == "island" and self.campaign.mode in ("fpga", "selector", "part_picker", "dock_inspection"):
             # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:
