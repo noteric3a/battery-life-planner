@@ -73,8 +73,12 @@ def aimed(g, status, width, action):
         show(g, width, g.input_message, GOLD)
     elif occupied:
         show(g, width, f"{board.address(h)}   •   A probe is here. Choose another hole.", GOLD)
-    elif check_first or release_for_check:
+    elif check_first:
         show(g, width, f"Esc ends Aim   •   {board.address(h)}", GOLD)
+    elif release_for_check:
+        check = g.check_caption
+        show(g, width, f"Esc ends Aim. Then Enter to {check.lower()}.   •   {board.address(h)}",
+             GOLD, brief=f"Esc, then Enter   •   {check}")
     elif step and primary == pg.K_j and (pin := g.dock.aim_pin(step)):
         show(g, width, f"Find {contact_label(g.pins, g.pins[pin])}", GOLD)
     elif step and step.held_key is not None:
