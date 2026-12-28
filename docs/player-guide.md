@@ -1083,13 +1083,23 @@ A single effective conversion efficiency covers all modeled rails. The breadboar
 
 ## Record a walkthrough
 
-From the repository root, use the game’s Python environment and install the video encoder with `python -m pip install imageio-ffmpeg`. Use a new filename for each recording. Each command creates a silent MP4 and a matching Markdown chapter list.
+From the repository root, use the environment you created in [Install and play](../README.md#install-and-play). Use a new filename for each recording. The recorder creates a silent MP4 and a matching Markdown chapter list.
 
-| To watch | Command |
-| --- | --- |
-| Full game | `python -m tools.playthrough --video island.mp4` |
-| FPGA missions and Signal Yard workshops | `python -m tools.playthrough --fpga --video practice.mp4` |
-| Battery Watch routes and Flash Test | `python -m tools.playthrough --watch --video battery-watch.mp4` |
+**Windows PowerShell**
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install imageio-ffmpeg
+.\.venv\Scripts\python.exe -m tools.playthrough --video island.mp4
+```
+
+**macOS and Linux**
+
+```sh
+.venv/bin/python -m pip install imageio-ffmpeg
+.venv/bin/python -m tools.playthrough --video island.mp4
+```
+
+For a shorter tour, replace `--video island.mp4` with `--fpga --video practice.mp4` for the FPGA missions and Signal Yard workshops, or `--watch --video battery-watch.mp4` for Battery Watch and Flash Test.
 
 The recorder uses a fresh temporary profile. To check a route without making a movie, leave off `--video` and the filename. That check uses only the game dependencies.
 
@@ -1116,6 +1126,17 @@ watts = power(0.4, 5.0)  # 2.0 W
 | [Assets](../assets/) and [examples](../examples/) | Sprites, screenshots, fonts and example circuits |
 
 [main.py](../main.py) launches the workbench or the headless demo. Both share the [power model](../battery_quest/planner/power_model.py) and [reporting code](../battery_quest/planner/charts.py). The [board model](../battery_quest/planner/breadboard.py) builds one load schedule using each powered component. The [battery selector](../battery_quest/planner/battery_packs.py) chooses the lowest nominal energy that meets the target runtime and rated continuous current. Ties favor the user’s pack. Older saves use their Baseline battery and duty cycles.
+
+Run these checks from the repository root using the environment from [Install and play](../README.md#install-and-play).
+
+**Windows PowerShell**
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v
+.\.venv\Scripts\python.exe main.py --demo
+```
+
+**macOS and Linux**
 
 ```sh
 .venv/bin/python -m unittest -v
