@@ -43,7 +43,7 @@ from battery_quest.island.island_entry import CANCEL, ENTER
 from battery_quest.island.island_guide import LESSON_NEXT, LESSON_RETRY, LESSON_SKIP, PIER_SWITCHES, practice_area
 from battery_quest.island.island_hint import EXPLAIN, OTHER_END as ZOOM_END, STRIP_ZOOM
 from battery_quest.island.island_lab_view import (
-    AMPLIFIER, BRIDGE_CENTER, BRIDGE_LINKS, BRIDGE_LOAD, MIXER_CASES, REEF_LINK, SCOPE_LIVE,
+    AMPLIFIER, BRIDGE_CENTER, BRIDGE_LINKS, BRIDGE_LOAD, BRIDGE_REFERENCE, MIXER_CASES, REEF_LINK, SCOPE_LIVE,
     TIDE_BRANCH, TIDE_WIRE,
 )
 from battery_quest.island.island_labs import ALL_LEVELS
@@ -1100,8 +1100,9 @@ class Run:
                     self.click(peak, 1.9, .48)
                     assert self.g.lesson_probe == self.g.probes[index] and not self.g.measured
             elif i == 24:
-                # Unbalance the taps, then compare 330 Ω, a gap and a direct wire.
+                # Discover what a zero across the link can hide from the meter.
                 demo = self.g.bridge_example
+                self.video.mark("Bridge scale • Choose where to measure a load")
                 self.click(BRIDGE_LOAD.center, 2.8, .4)
                 left, right, current = demo.readings()
                 assert round(left - right, 2) == .11 and round(current, 2) == .33
@@ -1111,6 +1112,15 @@ class Run:
                 self.click(BRIDGE_LINKS[1].center, 3.2, .5)
                 left, right, current = demo.readings()
                 assert left == right and round(current, 2) == .35
+                self.click(BRIDGE_REFERENCE[1].center, 2.8, .5)
+                assert demo.ground and round(demo.measure(left, right), 2) == 4.23
+                self.key(pg.K_t)
+                self.wait(1.8)
+                assert demo.readings() == (2.5, 2.5, 0) and demo.measure(2.5, 2.5) == 2.5
+                self.key(pg.K_t)
+                self.key(pg.K_v)
+                self.wait(1.8)
+                assert demo.changed and not demo.ground and demo.measure(*demo.readings()[:2]) == 0
                 self.click(BRIDGE_CENTER.center, 1.8, .4)
                 assert demo.link == 2 and demo.readings()[-1] == 0
                 self.key(pg.K_1)

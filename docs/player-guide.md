@@ -22,7 +22,7 @@ Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm
 
 The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test, the tutorial, 45 story levels, five Pier Labs, 20 Meter Bay labs, Clock Lab, FPGA practice, and Battery Watch. Use the MP4 chapter menu or its matching Markdown file to find a stop.
 
-For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At Balance bridge, compare a zero in the practice circuit with **OPEN** on the real board. Look for the matching rings in each picture.
+For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At **Balance bridge**, open **Lab drawing** from Tools to add cargo to a scale. Choose where the black probe goes and compare a zero with **OPEN** on the real board. Look for the rings where each lead touches.
 
 In **Boot camp**, spot the missing ground. In **Greenhouse pump**, wire a controller that waters the plants when asked and stops if the tank runs dry. Try a dry tank while the plants are still asking for water. The Nano pin map lets you try the same signal changes on a practice circuit without stopping the pump on your board.
 

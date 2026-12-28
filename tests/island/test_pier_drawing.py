@@ -15,9 +15,11 @@ from battery_quest.common.console import SIZE, Console, font
 from battery_quest.island.campaign import Campaign
 from battery_quest.island.island_art import center
 from battery_quest.island.island_circuit import Circuit, pin_holes
-from battery_quest.island.island_lab_view import BRIDGE_LINKS, BRIDGE_LOAD, TIDE_BRANCH, TIDE_WIRE, tide_readings
+from battery_quest.island.island_lab_view import (
+    BRIDGE_LINKS, BRIDGE_LOAD, BRIDGE_REFERENCE, TIDE_BRANCH, TIDE_WIRE, tide_readings,
+)
 from battery_quest.island.island_levels import resistance
-from battery_quest.island.island_meter import Probe, lead_voltages
+from battery_quest.island.island_meter import Probe, lead_voltages, meter, sample
 from tests.island.test_island import build
 
 
@@ -154,6 +156,11 @@ class PierDrawingChecks(unittest.TestCase):
                     self.assertAlmostEqual(ma, current)
                     if index == 1:
                         self.assertEqual(a, b)
+                    for ground, reference in enumerate(("U2", "-")):
+                        click(BRIDGE_REFERENCE[ground])
+                        probe = Probe("Scale measurement", "R2", reference)
+                        expected = sample(meter(circuit, probe), 0)
+                        self.assertEqual(g.bridge_example.measure(a, b), expected)
                     self.assertEqual((g.snapshot(), g.reading, g.past), before)
                     self.assertEqual((g.measured, g.probe_index, g.hints), (0, 0, 0))
 
@@ -176,9 +183,21 @@ class PierDrawingChecks(unittest.TestCase):
         text = [call.args[1] for call in labels.call_args_list]
         self.assertIn("0.00 V", text)
         self.assertNotIn("-0.00 V", text)
+        key(pg.K_g, mod=pg.KMOD_CTRL)
+        self.assertFalse(g.bridge_example.ground)
+        key(pg.K_g)
+        self.assertTrue(g.bridge_example.ground)
+        with patch("battery_quest.island.island_lab_view.center", wraps=center) as labels:
+            g.draw()
+        text = [call.args[1] for call in labels.call_args_list]
+        self.assertIn("Left − 0 V", text)
+        self.assertIn("4.23 V", text)
+        key(pg.K_v)
+        self.assertFalse(g.bridge_example.ground)
+        key(pg.K_g)
         g.back()
         g.teach()
-        self.assertEqual((g.bridge_example.link, g.bridge_example.changed), (0, False))
+        self.assertEqual((g.bridge_example.link, g.bridge_example.changed, g.bridge_example.ground), (0, False, False))
 
     def test_tide_sensor_labels_clear_the_parallel_connections(self):
         """Keep sensor labels clear of the neighboring parallel wires."""

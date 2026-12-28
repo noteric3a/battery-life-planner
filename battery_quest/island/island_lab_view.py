@@ -50,7 +50,7 @@ NOTES = (
     "In this example the paths rejoin at A. The lower resistance lets more current through the 470 Ω branch.",
     "Red stays at M. Click 5 V or 0 V to move black. Why does the sign change when black is higher?",
     "Click the top or bottom of the yellow wave to hold both readings. M swings a third as far as W.",
-    "Click the middle link to change it. Can all three give zero volts? Try 10 kΩ at the lower left.",
+    "Can the meter still see the load if a wire joins the two taps?",
     "Pin 7 takes +5 V, pin 4 takes −5 V from Z and pin 3 senses the divider. Feed 6 back to 2. Leave 1, 5 and 8 free.",
 )
 
@@ -111,6 +111,10 @@ def lab_key(g, key, index):
         probe = (pg.K_v, pg.K_UP, pg.K_DOWN).index(key)
         g.c.press(PROBE_KEYS[n][probe].center)
         g.lesson_probe = g.probes[probe]
+    elif n == 24 and key in (pg.K_v, pg.K_g):
+        ground = key == pg.K_g
+        g.c.press(BRIDGE_REFERENCE[ground].center)
+        g.bridge_example.ground = ground
     elif index is not None and index < 3 and n in (23, 24):
         if n == 23:
             g.c.press(MIXER_CASES[index].center)
@@ -231,6 +235,7 @@ def divider_preview(c, points, probe, bypass):
 
 BRIDGE_LINKS = tuple(pg.Rect(469 + 151 * i, 163, 143, 42) for i in range(3))
 BRIDGE_LOAD = pg.Rect(928, 163, 223, 42)
+BRIDGE_REFERENCE = (pg.Rect(600, 214, 176, 38), pg.Rect(830, 214, 176, 38))
 
 
 @dataclass
@@ -239,6 +244,7 @@ class BridgeExample:
 
     link: int = 0
     changed: bool = False
+    ground: bool = False
 
     def select(self, index):
         self.link = index
@@ -263,12 +269,35 @@ class BridgeExample:
         right = left if link == 0 else right + amps * right_ohms
         return left, right, amps * 1000
 
+    def measure(self, left, right):
+        """The red lead stays on the left tap. Black can use the right tap or 0 V."""
+        return sample((left - (0 if self.ground else right), 0), 0)
+
     def controls(self, c):
         for i, name in enumerate(("330 Ω", "Wire", "Gap")):
             colors = (MINT, INK) if self.link == i else (TILE, WHITE)
             c.button(BRIDGE_LINKS[i], f"{name}   [{i + 1}]", partial(self.select, i), *colors)
-        action = "Restore 1 kΩ" if self.changed else "Try 10 kΩ"
+        action = "Lift cargo" if self.changed else "Add cargo"
         c.button(BRIDGE_LOAD, f"{action}   [T]", self.toggle, GOLD, INK)
+        for ground, label in enumerate(("Black to right [V]", "Black to 0 V [G]")):
+            active = ground == self.ground
+            c.button(BRIDGE_REFERENCE[ground], label, partial(setattr, self, "ground", bool(ground)),
+                     MINT if active else TILE, INK if active else WHITE, active=active)
+
+    def draw_weight(self, c):
+        """Show the physical input separately from the meter reading."""
+        c.box((119, 558, 90, 9), "#88a9b7")
+        c.box((129, 567, 70, 9), SEA)
+        c.box((126, 576, 76, 4), EDGE)
+        load = motion.pose(c, "scale cargo", self.changed, .24)
+        if load:
+            top = 529 - round(18 * (1 - load))
+            c.box((143, top, 42, 29), "#7c5034", INK)
+            c.box((146, top + 3, 36, 24), "#c98a4c")
+            c.box((161, top + 3, 6, 24), "#f4c581")
+        c.text("Cargo scale", 225, 529, 21, SUN)
+        c.text("Cargo on" if self.changed else "Empty", 225, 557, 17, WHITE)
+        c.text("Resistance change exaggerated", 103, 591, 16, FOAM)
 
     def draw(self, c, points, phase):
         left, right, current = self.readings()
@@ -292,18 +321,22 @@ class BridgeExample:
         center(c, f"{current:.2f} mA" + ("   left to right" if current else "   across the bridge"),
                (x, y + 45), 16, YELLOW if current else FOAM)
 
-        # Show the high-impedance meter separately from the conducting bridge.
-        for sign, node, value, tint in ((-1, a, left, RED), (1, b, right, "#91bcf7")):
-            socket = x + sign * 75, 315
-            lead = [socket, (x + sign * 115, 315), (x + sign * 115, y - 36), node]
+        # Draw the meter leads over the schematic. Only their circled ends touch a node.
+        black = points["0 V"] if self.ground else b
+        far = x + 115
+        red_lead = [(x - 75, 315), (x - 115, 315), (x - 115, y - 36), a]
+        black_lead = [(x + 75, 315), (far, 315), (far, y - 36), b]
+        if self.ground:
+            black_lead = [(x + 75, 315), (far, 315), (far, 492), (x, 492), black]
+        for lead, tint in ((red_lead, RED), (black_lead, "#91bcf7")):
             pg.draw.lines(c.screen, INK, False, lead, 8)
             pg.draw.lines(c.screen, tint, False, lead, 4)
+            node = lead[-1]
             pg.draw.circle(c.screen, tint, node, 9)
             pg.draw.circle(c.screen, DEEP, node, 6)
             pg.draw.circle(c.screen, SUN, node, 4)
-            tx = node[0] + sign * 70
-            center(c, "Left" if sign < 0 else "Right", (tx, y - 21), 15, tint)
-            center(c, f"{value:.2f} V", (tx, y + 3), 18, MINT)
+        center(c, "Left tap", (a[0] - 58, y + 3), 16, RED)
+        center(c, "Right tap", (b[0] + 58, y + 3), 16, "#91bcf7" if not self.ground else FOAM)
         c.box((x - 92, 282, 184, 67), "#be6423")
         c.box((x - 90, 284, 180, 62), GOLD)
         c.box((x - 60, 289, 120, 52), "#092a31", INK)
@@ -312,11 +345,12 @@ class BridgeExample:
             pg.draw.circle(c.screen, tint, socket, 11)
             pg.draw.circle(c.screen, DEEP, socket, 6)
             center(c, "+" if sign < 0 else "−", socket, 14, WHITE)
-        center(c, "Left − right", (x, 302), 14, FOAM)
-        center(c, f"{left - right:.2f} V", (x, 325), 20, MINT)
+        center(c, "Left − 0 V" if self.ground else "Left − right", (x, 302), 14, FOAM)
+        center(c, f"{self.measure(left, right):.2f} V", (x, 325), 20, MINT)
         motion.seat(c, "bridge", self.link, (x - 36, y - 14, 72, 28))
         motion.seat(c, "load", self.changed, (a[0] - 15, y + 42, 30, 56))
-        motion.seat(c, "meter", self.link * 2 + self.changed, (x - 56, 313, 112, 24), MINT)
+        motion.seat(c, "meter", self.link * 4 + self.changed * 2 + self.ground, (x - 56, 313, 112, 24), MINT)
+        motion.sample_ring(c, "bridge reference", self.ground, black, "#91bcf7")
         if self.changed:
             notes = ("Current now crosses 330 Ω. The two taps are no longer equal.",
                      "The wire keeps both taps equal, even while it carries current.",
@@ -757,11 +791,7 @@ def draw_lab(g):
         note = ("Just one path leads from M to ground. M now gets a third of the 5 V. "
                 "Choose Fix wire to reconnect the second path.")
     if n == 3:
-        dialogue = "Red is on the left tap. Black is on the right. The meter subtracts the right voltage from the left."
-        if g.bridge_example.changed:
-            dialogue = "With 10 kΩ at the lower left, try Gap to see the voltage each tap reaches on its own."
-            note = ("Compare the wire and the 330 Ω link. Watch the voltage in V and the current in mA. "
-                    "Your board still uses two matching pairs.")
+        dialogue = "A scale senses bending as a change in resistance. Add cargo and watch the meter."
     if g.gain_demo:
         dialogue = "Gain tells us how much the voltage grows. Two resistors now feed part of the purple output back to pin 2. The yellow input stays at 2.50 V."
         note = "The gain is 1 + 1 kΩ / 2 kΩ, or 1.5. That makes the output 3.75 V. The power supplies provide the extra energy."
@@ -785,6 +815,8 @@ def draw_lab(g):
             MINT,
             2,
         )
+    if n == 3:
+        g.bridge_example.draw_weight(c)
     c.box((450, 147, 720, 474), DEEP, EDGE)
     elapsed = 0 if c.reduced_motion else g.now - g.lab_started
     if n == 4:
