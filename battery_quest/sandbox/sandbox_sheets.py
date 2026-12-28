@@ -9,7 +9,7 @@ from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import island_board as board
 from battery_quest.island.gate_display import gate_frame, gate_values
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, shark, wrap
-from battery_quest.island.island_circuit import pin_holes
+from battery_quest.island.island_circuit import module_holes, pin_holes
 from battery_quest.island.island_parts import draw_live_part, pixel_part
 from battery_quest.island.island_polarity import polarity_key
 from battery_quest.island.island_pinout import (
@@ -116,14 +116,14 @@ class Datasheet:
         self.switch_open = False
         self.enabled = True
         self.source = None
-        self.mounted = False
+        self.mounted_slot = None
         self.solve()
         # Start with a lit example, even for inverted gates.
         self.row = next(row for row in self.rows if row.lit)
 
     def inspect(self, g):
         """Only copy known inputs. The sample still works if the installed part has no power."""
-        self.mounted = True
+        self.mounted_slot = g.slots[g.level.modules.index(self.module)]
         values, supply = gate_values(g, self.module)
         if not supply[0] or None in values[:-1] or g.circuit.short:
             return
@@ -206,12 +206,41 @@ class Datasheet:
         self.started = now
 
 
+def _trainer_contacts(c, demo, pins):
+    """Show trainer numbers and board aliases in the mounted contact positions."""
+    module = demo.module
+    slot = demo.mounted_slot if demo.mounted_slot is not None else 2
+    holes = module_holes(module, slot)
+    numbered = {pin.board: pin for pin in pins}
+    columns = tuple(hole[2] for hole in holes)
+    first_column, last_column = min(columns), max(columns)
+    above = board.point(holes[0])[1] < board.part_body(module, slot).top
+    direction = 1 if above else -1
+    pad_y = 247 - 12 * direction
+    case_y = 247 + 23 * direction
+    c.box((332, 178, 242, 139), TINT, RULE)
+    c.box((335, case_y - 19, 236, 38), DEEP, EDGE)
+    center(c, module.label, (453, case_y + 10 * direction), 16, MINT, True)
+    for terminal, column in zip(module.terminals, columns, strict=True):
+        pin = numbered[terminal]
+        x = 357 + round(192 * (column - first_column) / (last_column - first_column))
+        pg.draw.line(c.screen, PRINT, (x, pad_y), (x, case_y - 19 * direction), 2)
+        pg.draw.circle(c.screen, PRINT, (x, pad_y), 6)
+        pg.draw.circle(c.screen, PAPER, (x, pad_y), 4)
+        center(c, pin.board, (x, pad_y - 17 * direction), 18, PRINT)
+        center(c, pin.name, (x, case_y - 9 * direction), 18, WHITE)
+        center(c, pin.number, (x, pad_y - 38 * direction), 17, PRINT)
+    c.text("Trainer pin numbers", 332, 322, 14, PRINT)
+
+
 def _reference(c, demo, now):
     """Draw the pin guide and electrical or logic details for the selected device."""
     m = demo.module
     pins = trainer_pins(m)
-    c.text("Pin configuration", 332, 146, 15, RUBY, True)
-    if m.led:
+    c.text("Board contacts" if m.op else "Pin configuration", 332, 146, 15, RUBY, True)
+    if m.op:
+        _trainer_contacts(c, demo, pins)
+    elif m.led:
         c.box((332, 178, 242, 141), DEEP, EDGE)
         polarity_key(c, m, (453, 243), bool(demo.row.lit))
         for x, label, pin in zip((369, 537), ("In", "Out"), pins, strict=True):
@@ -221,8 +250,7 @@ def _reference(c, demo, now):
         body = pg.Rect(414, 183, 79, 108)
         draw_pinout(c, body, pins)
         state = int(bool(demo.row.lit)) if demo.key != "switch" else demo.switch_open
-        bits = (demo.row.levels.get("O1"), int(demo.row.inputs), demo.enabled) if m.enable else (state,)
-        sprite = pixel_part(m, bits, 1 if m.is_chip or m.ohms else 2)
+        sprite = pixel_part(m, (state,), 1 if m.is_chip or m.ohms else 2)
         c.screen.blit(sprite, sprite.get_rect(center=body.center))
         c.text("Trainer pin numbers", 332, 310, 14, PRINT)
     c.text("Pin functions", 584, 146, 15, RUBY, True)
@@ -476,7 +504,7 @@ def draw_sheet(g):
         else:
             c.button(RESTORE, "Copy inputs [C]", partial(demo.copy_inputs, g.now), picture="copy")
     elif demo.module.op:
-        label = "Sample inputs   ·   Check board wiring" if demo.mounted else "Sample inputs"
+        label = "Sample inputs   ·   Check board wiring" if demo.mounted_slot is not None else "Sample inputs"
         center(c, label, (853, 81), 16, PRINT)
     c.box((332, 122, 882, 2), RULE)
     _reference(c, demo, g.now)
