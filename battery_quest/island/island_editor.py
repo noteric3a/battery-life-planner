@@ -171,7 +171,7 @@ def jumper_advice(game, end):
     disconnected = None
     if game.moving_wire:
         if game.swap_offer and strip(end) == strip(game.swap_offer.second.hole):
-            advice = "These outputs would conflict. Use Swap below Check circuit to trade both ends."
+            advice = "These outputs would conflict. Use Swap to move both leads together."
         elif end in game.moving_wire:
             advice = wire_controls.wrong_end_note(game) if game.wrong_supply_end else contact_bar.KEEP_WIRE
         elif normalized_wire(start, end) in circuit.wires:
