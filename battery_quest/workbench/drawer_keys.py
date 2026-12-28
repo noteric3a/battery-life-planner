@@ -15,6 +15,7 @@ CHECKLIST = pg.Rect(16, 73, 909, 78)
 SPEECH = pg.Rect(16, 720, 909, 57)
 SETTINGS = "settings"
 TIDY = "tidy"
+RESHAPE = "reshape"
 CHOOSE = ("TAB/ARROWS", "Choose")
 SELECT = ("ENTER", "Select")
 CLOSE = ("ESC", "Close")
@@ -35,12 +36,13 @@ def tool_row(sandbox):
     return pg.Rect(left, 10, 927 - left, 55)
 
 
-def actions(c, name, sandbox, *, tidy=False, zoom=()):
+def actions(c, name, sandbox, *, tidy=False, zoom=(), reshape=False):
     """Read the actual current buttons, including optional goals and paid hints."""
     if name == "tools":
         row = tool_row(sandbox)
         tools = [r for r, _ in c.targets if row.contains(r)]
-        return [*zoom, *sorted(tools, key=lambda r: r.x), *([TIDY] if tidy else []), SETTINGS]
+        return [*zoom, *sorted(tools, key=lambda r: r.x), *([TIDY] if tidy else []),
+                *([RESHAPE] if reshape else []), SETTINGS]
     goals = [r for r, _ in c.targets if CHECKLIST.contains(r) or SPEECH.contains(r)]
     goals.sort(key=lambda r: (r.y, r.x))
     if not sandbox:
@@ -124,7 +126,8 @@ class DrawerKeys:
         zoom = workspace.zoom_buttons(g)
         if name == "tools" and workspace.zoom_end(g) and not zoom:
             return True
-        items = actions(c, name, sandbox, tidy=workspace.tidy_available(g), zoom=zoom)
+        items = actions(c, name, sandbox, tidy=workspace.tidy_available(g), zoom=zoom,
+                        reshape=workspace.reshape_available(g))
         if not items:
             if accept and not repeat:
                 workspace.toggle(name, c)
@@ -158,6 +161,8 @@ class DrawerKeys:
             app.toggle_settings()
         elif item == TIDY:
             workspace.use_tidy(app, g)
+        elif item == RESHAPE:
+            workspace.use_reshape(c, g)
         elif item in zoom:
             workspace.use_wire_zoom(c, g, item)
         elif item in REVIEW:
@@ -175,6 +180,10 @@ class DrawerKeys:
             focus = workspace.options
         elif self.focus == TIDY:
             focus = workspace.tidy_control
+            if focus is None:
+                return
+        elif self.focus == RESHAPE:
+            focus = workspace.reshape_control
             if focus is None:
                 return
         elif any(rect == self.focus for rect, _ in workspace.wire_zoom):

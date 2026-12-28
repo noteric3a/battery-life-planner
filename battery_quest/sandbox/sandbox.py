@@ -8,7 +8,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import island_board as board
-from battery_quest.island import short_result
+from battery_quest.island import short_result, wire_reshape, wire_shape_store
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, point_out, shark, wrap
 from battery_quest.island.island_circuit import pin_holes
 from battery_quest.island.island_controls import draw_controls
@@ -189,7 +189,7 @@ class Sandbox(BoardEditor):
 
     def snapshot(self):
         """Copy the build and input state without transient tools or animations."""
-        return {
+        state = {
             "keys": self.keys.copy(),
             "slots": self.slots.copy(),
             "ids": self.ids.copy(),
@@ -200,11 +200,15 @@ class Sandbox(BoardEditor):
             "switch_open": self.switch_open,
             "ink": self.ink,
         }
+        if self.wire_shapes:
+            state["wire_shapes"] = self.wire_shapes.copy()
+        return state
 
     def restore(self, state):
         """Install a build snapshot and recompute its circuit."""
         self.keys, self.ids, self.slots = state["keys"], state["ids"], state["slots"]
         self.wires, self.bits = state["wires"], state["bits"]
+        self.wire_shapes = state.get("wire_shapes", {}).copy()
         self.pages, self.page, self.ink = state["pages"], state["page"], state["ink"]
         self.switch_open = state["switch_open"]
         self.update()
@@ -228,6 +232,10 @@ class Sandbox(BoardEditor):
             return False
         return True
 
+    def save_wire_shapes(self):
+        """Autosave a visible wire edit without rerunning the circuit."""
+        return self.autosave()
+
     @property
     def probe_contacts(self):
         """Copy only placed tips. A pending move has not changed the contacts."""
@@ -246,8 +254,14 @@ class Sandbox(BoardEditor):
             return
         previous_page = self.page
         state, replacement, saved_tips = src.pop()
+        current = self.snapshot()
+        dst.append((current, replacement, self.probe_contacts if replacement else ()))
+        shapes = state.get("wire_shapes", {})
+        if (not replacement and shapes != self.wire_shapes
+                and all(state[key] == current[key] for key in ("keys", "ids", "slots", "wires", "pages"))):
+            self.wire_shapes = shapes.copy()
+            return
         before = self.circuit
-        dst.append((self.snapshot(), replacement, self.probe_contacts if replacement else ()))
         probes = self.parked_probes if self.pending else self.tips
         self.reset_tools()
         self.restore(state)
@@ -275,6 +289,8 @@ class Sandbox(BoardEditor):
 
     def update(self):
         """Rebuild the circuit after an edit and refresh any connected voltmeter."""
+        if self.wire_shapes:
+            self.wire_shapes = wire_shape_store.prune(self.wire_shapes, self.wires, self.pages)
         self.close_warning = ""
         self.indication = None
         self.alert = False
@@ -1221,6 +1237,8 @@ class Sandbox(BoardEditor):
         if playing and self.unsaved_edits:
             c.text("Retry before closing the game.", 327, 739, 16, RED)
             c.button((757, 731, 150, 34), "Retry save", self.autosave, SUN, INK)
+        elif c.wire_zoom_in_big_board and self.selected and self.can_reshape:
+            c.button(wire_reshape.GUIDE, "Reshape wire [Q]", self.reshape_selected)
         elif note:
             c.text(
                 note,

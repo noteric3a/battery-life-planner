@@ -26,7 +26,7 @@ def placement(ui, g, dest):
         reserve(pg.Rect(board.BOARD.left, rail.top, board.BOARD.w, rail.h))
     for badge in board.badge_areas(g):
         reserve(badge)
-    for path in board.wire_paths(g.level.modules, g.slots, g.page, g.wires).values():
+    for path in board.paths(g).values():
         for area in board.trace_areas(path):
             reserve(area)
 

@@ -5,6 +5,7 @@ from itertools import chain
 
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
+from battery_quest.island import wire_shape_store
 from battery_quest.island.island_circuit import Circuit, bay, module_holes, pin_holes
 from battery_quest.island.island_drafts import restore_slots, saved_wires, valid, valid_slots
 from battery_quest.island.island_labs import ALL_LEVELS
@@ -39,6 +40,7 @@ class FerryLanternCopy:
     page: int
     bits: dict
     gates: tuple
+    wire_shapes: dict
 
 
 def ferry_lantern_lesson(gates=()):
@@ -118,6 +120,7 @@ def copy_ferry_lanterns(record):
         return None  # Replay saves needing a placement migration before using them as a source.
     slots = restore_slots(record["slots"])
     wires = saved_wires(record)
+    wire_shapes = wire_shape_store.decode(record.get("wire_shapes"), wires, pages, board.BOARD)
     pins = pin_holes(original, slots)
     circuit = Circuit(original, pins, wires)
     if circuit.error or circuit.bare_leds or any(not row.passed for row in circuit.rows):
@@ -135,4 +138,4 @@ def copy_ferry_lanterns(record):
     wires[normalized_wire(pins["K1"], pins["U1"])] = "Auto"
     if ground := _ground_socket(circuit, pins["U2"], occupied | set(pins.values()), lesson.modules, slots):
         wires[normalized_wire(pins["U2"], ground)] = "Auto"
-    return FerryLanternCopy(lesson, slots, wires, max(pages, page + 1), page, record["bits"].copy(), gates)
+    return FerryLanternCopy(lesson, slots, wires, max(pages, page + 1), page, record["bits"].copy(), gates, wire_shapes)

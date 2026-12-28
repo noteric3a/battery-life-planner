@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire, strip, valid_hole
 from battery_quest.island import island_board as board
+from battery_quest.island import wire_shape_store
 from battery_quest.island.island_circuit import MCU_PROGRAMS, Circuit, bay, module_holes, pin_holes, placement
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, REPAIRS
 from battery_quest.island.island_levels import with_gates
@@ -336,7 +337,8 @@ def capture(g):
     # Retain that one exercise even though ordinary undo history is temporary.
     practice = None
     if g.dock and (edit := g.dock.practice_edit()):
-        redo, (_, slots, pages, page, _) = edit
+        redo, layout = edit
+        _, slots, pages, page, _ = layout[:5]
         practice = {"redo": redo, "slots": save_slots(slots), "pages": pages, "page": page}
     if not (
         practice or g.wires or g.hints or g.pages > 1 or g.repair or g.tips
@@ -361,6 +363,8 @@ def capture(g):
         "practiced": bool(g.dock and g.dock.practiced),
         "practice": practice,
     }
+    if shapes := wire_shape_store.prune(getattr(g, "wire_shapes", {}), g.wires, g.pages):
+        data["wire_shapes"] = wire_shape_store.encode(shapes)
     if g.number == 14 and g.selector is not None:
         data["selector"] = True
     if g.extra_gates:
@@ -518,6 +522,7 @@ class Drafts:
         g.slots, g.pages = fit_saved_slots(g.level, data["slots"], data["pages"])
         g.page = data["page"]
         g.wires = saved_wires(data)
+        g.wire_shapes = wire_shape_store.decode(data.get("wire_shapes"), g.wires, g.pages, board.BOARD)
         if data["repair"]:
             g.repair = REPAIRS[g.number - FIRST_LAB]
         g.bits.update(data["bits"])

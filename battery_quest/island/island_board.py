@@ -60,7 +60,7 @@ from battery_quest.island.island_pulse import (
     pulse,
     resistor_body,
 )
-from battery_quest.island.island_wire_layout import BADGE_RADIUS, WireLayout, WireTraffic, corners
+from battery_quest.island.island_wire_layout import BADGE_RADIUS, WireLayout, WireTraffic, corners, diagonal, segment
 from battery_quest.workbench.bench_view import SHELL, molded_board, near_segment, xy
 
 BOARD = pg.Rect(18, 162, 905, 446)
@@ -529,7 +529,7 @@ def fixture_areas(parts):
 
 def badge_areas(g):
     """Reserve the visible board numbers for both pointing guides and meter handles."""
-    for (a, b), path in wire_paths(g.level.modules, g.slots, g.page, g.wires).items():
+    for (a, b), path in paths(g).items():
         if a[1] != b[1]:
             x, y = path[-1]
             yield pg.Rect(x - 12, y - 12, 25, 25)
@@ -561,7 +561,7 @@ def guide_clearance(g):
                 areas.append(project(pg.Rect(base, (1, 1)).inflate(34, 34)))
                 traces.append(project(pg.Rect(contact, (1, 1)).union(pg.Rect(base, (1, 1))).inflate(6, 6)))
     # The halo must stay visible even where several wires meet the same terminal.
-    for path in wire_paths(g.level.modules, g.slots, g.page, g.wires).values():
+    for path in paths(g).values():
         traces.extend(project(r) for r in trace_areas(path) if r.colliderect(g.view.crop))
     return GuideClearance(BOARD, areas, round(12 * g.view.zoom), tuple(traces))
 
@@ -703,17 +703,111 @@ def badge_at(game, wire, pos, path=None):
     if wire[0][1] == wire[1][1]:
         return False
     if path is None:
-        path = wire_paths(game.level.modules, game.slots, game.page, game.wires)[wire]
+        path = paths(game)[wire]
     face = wire_badge_face()
     bounds = face.get_rect(center=path[-1])
     return bounds.collidepoint(pos) and bool(face.get_at((pos[0] - bounds.x, pos[1] - bounds.y)).a)
 
 
-def wire_paths(modules, placements, page, wires):
+def wire_paths(modules, placements, page, wires, shapes=None):
     """Reuse the geometry until the wire endpoints or occupied parts change."""
     layout = wire_layout(modules, placements, page)
     visible = tuple(wire for wire in wires if page in (wire[0][1], wire[1][1]))
-    return dict(_wire_paths(layout, page, visible))
+    automatic = _wire_paths(layout, page, visible)
+    if not shapes:
+        return dict(automatic)
+    return {
+        wire: (_reshape_path(layout, original, points, automatic, wire) or original) if points else original
+        for wire, original in automatic
+        for points in (shapes.get((wire, page)),)
+    }
+
+
+class ShapeTraffic(WireTraffic):
+    """Leave a readable gap where the selected jumper turns back beside itself."""
+
+    def __init__(self):
+        super().__init__()
+        self.legs = WireTraffic(pitch=18)
+
+    def cost(self, a, b, terminals=()):
+        return super().cost(a, b, terminals) + self.legs.cost(a, b, terminals)
+
+    def cut_fits(self, a, b):
+        return super().cut_fits(a, b) and self.legs.cut_fits(a, b)
+
+
+@lru_cache(maxsize=2048)
+def _reshape_path(layout, original, points, automatic, wire):
+    """Pass through the chosen bends with the original plugs and board link intact."""
+    if not points:
+        return original
+    if any(
+        not layout.bounds.collidepoint(pos) or layout.covered(pos)
+        or any((x - pos[0])**2 + (y - pos[1])**2 <= 49 for x, y in layout.contacts)
+        for pos in points
+    ):
+        return None
+    start, end = original[0], original[-1]
+    start_exit = layout.header_exits.get(start, start)
+    end_exit = layout.header_exits.get(end, end) if wire[0][1] == wire[1][1] else end
+    bends = (start_exit, *points, end_exit)
+    forward = _route_bends(layout, bends, automatic, wire)
+    if forward and not retraces_wire(forward, clearance=14):
+        route = forward
+    else:
+        backward = _route_bends(layout, bends[::-1], automatic, wire)
+        if not backward or retraces_wire(backward, clearance=14):
+            return None
+        route = backward[::-1]
+    return ((start,) if start != start_exit else ()) + route + ((end,) if end != end_exit else ())
+
+
+def _route_bends(layout, bends, automatic, wire):
+    """Give each leg of the jumper a separate lane as it passes the earlier bends."""
+    traffic = ShapeTraffic()
+    for other, path in automatic:
+        if other != wire:
+            traffic.add(path, badge=other[0][1] != other[1][1])
+    route = []
+    for a, b in pairwise(bends):
+        leg = layout.bevel(layout.route(a, b, traffic), traffic)
+        if not all(layout.straight_clear(p, q) for p, q in pairwise(leg)):
+            return None
+        route.extend(leg[:-1])
+        traffic.legs.add(leg)
+    return (*route, bends[-1])
+
+
+def retraces_wire(route, *, clearance=0):
+    """Detect doubled-back strokes and nearby fusions between long parallel runs."""
+    lanes = {}
+    for a, b in pairwise(route):
+        if a == b:
+            continue
+        if a[0] != b[0] and a[1] != b[1]:
+            slope, track, low, high = diagonal(a, b)
+            direction = 2 if slope > 0 else 3
+        else:
+            direction, track, low, high = segment(a, b)
+        used = lanes.setdefault(direction, [])
+        spacing = clearance**2 * (2 if direction >= 2 else 1)
+        for lane, start, end in used:
+            overlap = min(high, end) - max(low, start)
+            if (lane == track and overlap > 0) or ((lane - track)**2 < spacing and overlap > 8):
+                return True
+        used.append((track, low, high))
+    return False
+
+
+def reshape_wire(game, wire, page, points):
+    """Preview one shape without replacing the board's committed paths."""
+    layout = wire_layout(game.level.modules, game.slots, page)
+    visible = tuple(w for w in game.wires if page in (w[0][1], w[1][1]))
+    if wire not in visible:
+        return None
+    automatic = _wire_paths(layout, page, visible)
+    return _reshape_path(layout, dict(automatic)[wire], points, automatic, wire)
 
 
 @lru_cache(maxsize=128)
@@ -737,7 +831,8 @@ def next_wire_path(wire, page, layout, earlier):
 
 def paths(game, hovered=None, *, page=None):
     """Keep drawing and picking in the same order, including shared badges."""
-    visible = wire_paths(game.level.modules, game.slots, game.page if page is None else page, game.wires)
+    visible = wire_paths(game.level.modules, game.slots, game.page if page is None else page, game.wires,
+                         getattr(game, "wire_shapes", None))
     for wire in (hovered, game.selected, game.moving_wire, game.wire_marker):
         if wire in visible:
             visible[wire] = visible.pop(wire)
@@ -758,7 +853,8 @@ def wire_at(game, pos):
 
 def target_at(g, pos):
     """Pick the visible contact or jumper using the same rules for hover and left-click."""
-    if not BOARD.collidepoint(pos) or g.mode != "play" or g.moving is not None:
+    if (not BOARD.collidepoint(pos) or g.mode != "play" or g.moving is not None
+            or getattr(g, "bend_tool", None)):
         return None, None
     # A cross-board link or a held Shift must not change a focused socket into
     # a jumper selection. Physical pointer events release keyboard focus first.
@@ -1443,9 +1539,12 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
     if g.mode == "play":
         g.motion.prepare(g)
     draw_wires(g, hovered_wire, traced, inks, wire_focus)
+    if tool := getattr(g, "bend_tool", None):
+        tool.paint_route()
     draw_rail_pads(g, hover)
     if g.mode == "play":
         g.tidy_pending_paint = False
+        g.bend_pending_paint = False
         g.motion.show_input(g)
     if not swap_preview:
         draw_loose_wire(g, hover, conflict)
@@ -1700,10 +1799,14 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
         # Route the entire preview in the same order as the eventual edit,
         # including the numbered stubs that lead to the neighboring boards.
         originals = {new: old for old, new in swap.changes.items()}
-        previews = wire_paths(g.level.modules, g.slots, page, swap.apply(g.wires))
+        previews = wire_paths(g.level.modules, g.slots, page, swap.apply(g.wires), getattr(g, "wire_shapes", None))
         visible = tuple(sorted(previews.items(), key=lambda pair: pair[0] in originals))
     else:
         visible = tuple(paths(g, hovered).items())
+        if tool := getattr(g, "bend_tool", None):
+            draft = tool.path(tool.points)
+            if draft:
+                visible = tuple((wire, draft if wire == tool.wire else path) for wire, path in visible)
     if flow:
         visible = tuple(sorted(visible, key=flow_stage))
     elif highlight:

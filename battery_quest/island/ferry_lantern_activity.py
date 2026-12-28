@@ -82,6 +82,7 @@ class FerryLanternActivity(Campaign):
         self.level = copied.lesson
         self.extra_gates = copied.gates
         self.slots, self.wires = copied.slots, copied.wires
+        self.wire_shapes = copied.wire_shapes
         self.pages, self.page = copied.pages, copied.page
         self.bits.update(copied.bits)
         self.update(edited=False, restoring=True)

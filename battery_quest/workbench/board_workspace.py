@@ -154,6 +154,7 @@ class BoardWorkspace:
         self.strip = WireStrip()
         self.options = OPTIONS
         self.tidy_control = None
+        self.reshape_control = None
         self.wire_zoom = ()
         self.tidy_enabled = False
         self.menu_keys = drawer_keys.DrawerKeys()
@@ -401,6 +402,7 @@ class BoardWorkspace:
         self.detail = None
         self.card_keys = False
         self.tidy_control = None
+        self.reshape_control = None
         self.tidy_enabled = False
         self.wire_zoom = ()
         if name == "colors":
@@ -443,6 +445,16 @@ class BoardWorkspace:
         """Allow the command only from the last painted, enabled Tools row."""
         return (self.drawer == "tools" and self.tidy_enabled and self.tidy_control is not None
                 and self.cover is not None and self.cover.contains(self.tidy_control) and g.can_tidy)
+
+    def reshape_available(self, g):
+        return (self.drawer == "tools" and self.reshape_control is not None and self.cover is not None
+                and self.cover.contains(self.reshape_control) and g.selected and g.can_reshape)
+
+    def use_reshape(self, c, g):
+        if self.reshape_available(g):
+            self.toggle("tools", c)
+            self.contacts.clear(c)
+            g.reshape_selected()
 
     def use_tidy(self, app, g):
         """Dismiss the drawer before running its reversible board action."""
@@ -660,6 +672,11 @@ class BoardWorkspace:
             return
         if g is app.campaign.bay:
             return self.bench_event(g, event)
+        if g.bend_tool:
+            if event.type in MOUSE:
+                self.cursor = event.pos
+                return pg.event.Event(event.type, {**event.dict, "pos": self.locate(event.pos)})
+            return event
         if g is app.campaign and (g.mode == "flow" or g.drawn_mode == "flow"):
             # The next draw owns the newly projected chips and transport controls.
             key = event.type == pg.KEYDOWN and event.key == pg.K_F2
@@ -707,6 +724,10 @@ class BoardWorkspace:
             # The board pointer can take over placement. Tool buttons keep the aim.
             self.landing_cursor = None
         if event.type == pg.KEYDOWN:
+            if self.drawer == "tools" and event.key == pg.K_q and self.reshape_control:
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    self.use_reshape(c, g)
+                return
             if (event.key == pg.K_DELETE and g.dock and g.wire_marker
                     and (self.drawer or self.last_drawer
                          or self.project(wire_controls.REMOVE_MARKED.center) is None)):
@@ -832,6 +853,10 @@ class BoardWorkspace:
                     app.toggle_settings()
                     return
                 if event.button == 1 and self.drawer == "tools":
+                    if self.reshape_available(g) and self.reshape_control.collidepoint(event.pos):
+                        self.use_reshape(c, g)
+                        self.swallow_up = event.button
+                        return
                     for rect in self.zoom_buttons(g):
                         if rect.collidepoint(event.pos):
                             self.swallow_up = event.button
@@ -1241,6 +1266,13 @@ class BoardWorkspace:
         center(c, f"E={enable}", bit.center, 16, INK)
 
     def header(self, c, g, sandbox):
+        if g.bend_tool:
+            start, end = g.bend_tool.wire
+            c.text("Reshape wire", 26, 12, 19, SUN, True)
+            board_text.show(c, (276, 13, 974, 36),
+                            f"{contact_label(g.pins, start)} to {contact_label(g.pins, end)}",
+                            FOAM, maximum=24 if c.small_window else 19)
+            return
         self.fragment(c, (15, 11, 104, 52), (10, 6))
         detail_ink = WHITE
         local_probe = None
@@ -1562,6 +1594,8 @@ class BoardWorkspace:
 
     def footer(self, c, g, sandbox):
         self.fragment(c, (18, 675, 905, 40), (18, 690))
+        if g.bend_tool:
+            return
         shortcut = "   [M]" if g.meter_keys_available and g.moving_tip is None else ""
         if g.tips is not None or g.moving_wire or (g.wire_marker and not g.dock):
             self.fragment(c, (18, 620, 905, 46), (18, 732))
@@ -1769,7 +1803,8 @@ class BoardWorkspace:
                     rect = drawer_layout.position(self, g, LARGE, pg.Rect(24, 65, 936, 204), instruments=watch)
                 self.behind_tasks = c.screen.subsurface(rect.union(rect.move(4, 5))).copy(), rect.topleft
         else:
-            initial = pg.Rect(427 if sandbox else 558, 65, 830 if sandbox else 699, 132)
+            reshape = g.can_reshape and g.selected
+            initial = pg.Rect(427 if sandbox else 558, 65, 830 if sandbox else 699, 181 if reshape else 132)
             rect = drawer_layout.position(self, g, LARGE, initial)
             self.options = OPTIONS.move(rect.x - initial.x, rect.y - initial.y)
         progress = self.progress(c, self.drawer_at)
@@ -1838,6 +1873,7 @@ class BoardWorkspace:
             self.button(c, self.options, "Settings   [F10]")
             c.box((rect.x + 12, rect.y + 67, rect.w - 24, 1), FOAM)
             self.wire_zoom = ()
+            self.reshape_control = None
             if end := self.zoom_end(g):
                 self.tidy_control = None
                 self.tidy_enabled = False
@@ -1854,6 +1890,9 @@ class BoardWorkspace:
                 board_text.show(c, (rect.x + 250, rect.y + 72, rect.w - 262, 52),
                                 "Move wire ends to closer holes on the same strip. Undo restores the old routes.",
                                 FOAM, maximum=22 if c.small_window else 18, rows=2)
+            if reshape:
+                self.reshape_control = pg.Rect(rect.x + 12, rect.y + 128, 222, 42)
+                self.button(c, self.reshape_control, "Reshape wire", shortcut="Q")
         if self.drawer in ("tasks", "tools"):
             self.menu_keys.draw(self, c)
         c.screen.set_clip(clip)
