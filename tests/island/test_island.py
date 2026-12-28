@@ -139,6 +139,25 @@ class IslandChecks(unittest.TestCase):
         self.assertFalse(circuit.error)
         self.assertEqual([row.actual for row in circuit.rows], ["0", "0", "0", "1"])
 
+    def test_button_power_repair_requires_one_cut_that_preserves_power(self):
+        level = LESSONS[7]
+        pins = pin_holes(level, range(len(level.modules)))
+        signal, power, red, gate_power = (pins[pin] for pin in ("A", "PWR", "+", "N+"))
+        bridge = normalized_wire(signal, power)
+        feed = normalized_wire(power, red)
+        parallel = normalized_wire(hole(0, signal[2], 0), hole(0, power[2], 0))
+        shared_supply = normalized_wire(signal, gate_power)
+
+        def evaluate(wires):
+            return Circuit(level, pins, wires)
+
+        for alternate in (parallel, shared_supply):
+            with self.subTest(alternate=alternate):
+                circuit = evaluate((bridge, alternate, feed))
+                self.assertTrue(circuit.short)
+                self.assertIsNone(circuit.button_power_repair(evaluate))
+                self.assertEqual(circuit.fault_wire, feed)
+
     def test_wrong_supplies_identify_the_bad_jumper_before_requesting_another_rail(self):
         """Following the suggested repair should never bridge the two supply rails."""
         for i, pin, rail in ((7, "PWR", "+"), (7, "N+", "+"), (7, "N-", "-"),

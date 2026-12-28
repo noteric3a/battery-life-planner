@@ -428,6 +428,50 @@ class Circuit:
         """Free builds can join outputs before their power or ground is wired."""
         return None
 
+    def button_power_note(self, start, end):
+        """Warn about a button's signal joined to its own supply before it drives."""
+        if not self.lesson.table or self.short:
+            return
+        ends = {self.net(start), self.net(end)}
+        positive = self.nodes["+"]
+        drivers = self.lesson.drivers
+        for bank in self.unpowered_buttons:
+            power = self.nodes.get(bank.power)
+            if power not in ends:
+                continue
+            for pin in bank.pins:
+                if pin not in drivers:
+                    continue
+                signal = self.nodes[pin]
+                if signal == power and ends == {power, positive}:
+                    return f"{pin} shares {bank.power}. Adding 5 V causes a short. Esc cancels."
+                if positive not in ends and ends == {power, signal}:
+                    return f"{pin} sends a signal. Keep it separate from {bank.power}."
+
+    def button_power_repair(self, evaluate):
+        """Prefer cutting an output branch when the verified power feeds can stay."""
+        if not self.fault_wire or not self.short_drivers or self.short_drivers[0] != "+":
+            return
+        source = self.short_drivers[1]
+        positive = self.nodes["+"]
+        bank = next((part for part in self.parts if part.is_button and source in part.pins
+                     and self.nodes.get(part.power) == positive), None)
+        if bank is None:
+            return
+        if not (lead := self.find_conflicting_lead([{"+": 0, bank.power: 0, source: 1}])):
+            return
+        _, wire = lead
+        if not wire or wire == self.fault_wire:
+            return
+        trial = evaluate(w for w in self.wires if w != wire)
+        if trial.short or trial.bare_leds or trial.nodes[source] == trial.nodes["+"]:
+            return
+        if any(self.nodes[pin] == self.nodes[rail] and trial.nodes[pin] != trial.nodes[rail]
+               for pin, rail in self.required_rails.items()):
+            return
+        if end := next((h for h in wire if trial.net(h) == trial.nodes[source]), None):
+            return wire, end, source, bank.power
+
     def supply_target(self, contact):
         """Offer a destination only for an isolated set of matching supply contacts."""
         if not contact or self.short or self.bare_leds:

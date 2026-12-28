@@ -1132,6 +1132,7 @@ class Campaign(BoardEditor):
             self.experiments[self.experiment] = self.stage, self.measured, self.probe_index
         self.pins = pin_holes(self.level, self.slots)
         self.circuit = self.evaluate_wiring(self.wires)
+        self.button_power_fix = self.circuit.button_power_repair(self.evaluate_wiring)
         self.enable_clue = self.enable_diagnosis()
         self.power_clue = power_clue(self)
         self.bridge_bypass = self.number == 24 and joined_taps(self.circuit)
@@ -2130,7 +2131,12 @@ class Campaign(BoardEditor):
             self.alert = True
             self.mark_jumper(self.pier_fix.wire, self.pier_fix.end)
         else:
+            if repair := self.button_power_fix:
+                wire, end, source, power = repair
+                self.circuit.fault_wire, self.circuit.fault_hole = wire, end
             super().show_fault(case)
+            if repair:
+                self.indicate(end, f"Remove wire separates {source} from {power}. Undo puts it back.", wire=wire)
         self.pier_checked = bool(self.level.networks and self.alert and self.indication)
         if self.level.table and self.indication and not self.marked_case:
             self.checked_hole = self.circuit.fault_hole
