@@ -846,6 +846,15 @@ class Campaign(BoardEditor):
             if setup and setup[0] != self.pin_setting:
                 self.select_pin_demo(module)
 
+    def copy_buttons(self):
+        """Restore the displayed bank's real button positions and power in practice."""
+        module = self.sheet_module
+        if (self.mode == self.drawn_mode == "sheet" and module is self.drawn_sheet_module
+                and module.is_button):
+            setup = practice_setup(self, module)
+            if setup is not None and setup != (self.pin_setting, self.pin_enabled):
+                self.select_pin_demo(module)
+
     def copy_gate(self):
         """Copy the displayed gate's known inputs and enable state into practice."""
         module = self.sheet_module
@@ -2565,7 +2574,7 @@ class Campaign(BoardEditor):
                     gate = module.op and not module.is_controller
                     if event.key == pg.K_b:
                         for rect, action in self.c.targets:
-                            if action in (self.copy_gate, self.copy_nano, self.copy_memory):
+                            if action in (self.copy_buttons, self.copy_gate, self.copy_nano, self.copy_memory):
                                 self.c.press(rect.center)
                                 action()
                                 break

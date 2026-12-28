@@ -25,6 +25,9 @@ class ButtonPractice(BoardWindowFixture):
             self.assertGreaterEqual(min(rect.size), 150)
             self.assertEqual(rect.collidelistall(self.cards), [self.cards.index(rect)])
 
+    def copy_target(self):
+        return next((rect for rect, fn in self.g.c.targets if fn == self.g.copy_buttons), None)
+
     def check_lanes(self, target):
         self.assertEqual(len(target), len(self.cards))
         for expected, rect in zip(target, self.cards):
@@ -63,11 +66,61 @@ class ButtonPractice(BoardWindowFixture):
         self.check_lanes((None, None, None))
         self.click(button_sheet.power(self.top).center)
         self.check_lanes((1, 0, 1))
-        copy = next(rect for rect, fn in g.c.targets if getattr(fn, "func", None) == g.select_pin_demo
-                    and fn.args == (g.sheet_module,))
-        self.click(copy.center)
+        self.click(self.copy_target().center)
         self.check_lanes((0, 0, 0))
         self.key(pg.K_ESCAPE)
+        self.assertEqual(self.state(), before)
+
+    def test_b_only_copies_a_displayed_difference_in_buttons_and_power(self):
+        self.begin(8, wired=True)
+        g = self.g
+        self.key(pg.K_1)
+        before = self.state()
+        self.open_bank()
+        self.check_lanes((1, 0))
+        self.assertIsNone(self.copy_target())
+        key = self.player.meter_key
+        key(pg.K_2)
+        key(pg.K_b)  # Copy has not been drawn yet.
+        self.assertEqual(g.pin_setting, 3)
+        self.key(pg.K_p)
+        self.check_lanes((None, None))
+        copy = self.copy_target()
+        key(pg.K_b, mod=pg.KMOD_CTRL)
+        key(pg.K_b, repeat=True)
+        self.assertEqual((g.pin_setting, g.pin_enabled), (3, False))
+        key(pg.K_b)
+        self.assertEqual(g.c.press_point, copy.center)
+        self.frame()
+        self.assertEqual((g.pin_setting, g.pin_enabled), (2, True))
+        self.check_lanes((1, 0))
+        self.assertIsNone(self.copy_target())
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.state(), before)
+
+    def test_unmounted_bank_and_conflict_have_no_keyboard_copy(self):
+        self.begin(8)
+        g = self.g
+        index = next(i for i, m in enumerate(g.level.modules) if m.is_button)
+        self.use(board.body(g, index).center, button=3)
+        self.assertIsNone(g.slots[index])
+        self.open_bank()
+        self.key(pg.K_1)
+        self.assertIsNone(self.copy_target())
+        self.key(pg.K_b)
+        self.check_lanes((1, 0))
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertIsNotNone(g.slots[index])
+        for pin in ("+", "-"):
+            self.use(board.point(g.pins[pin]))
+        self.assertTrue(g.circuit.short)
+        before = self.state()
+        self.open_bank()
+        self.key(pg.K_1)
+        self.assertIsNone(self.copy_target())
+        self.key(pg.K_b)
+        self.check_lanes((1, 0))
         self.assertEqual(self.state(), before)
 
     def test_real_held_button_without_its_separate_feed_stays_undriven(self):
@@ -94,6 +147,9 @@ class ButtonPractice(BoardWindowFixture):
         self.assertIn("Held", real)
         self.assertEqual(real.count("?"), 2)
         self.assertNotIn("0 V", real)
+        self.key(pg.K_b)
+        self.assertEqual((g.pin_setting, g.pin_enabled), (1, False))
+        self.check_lanes((None,))
         self.assertEqual(self.state(), before)
 
     def test_grounded_power_pin_reads_zero_but_neither_button_can_drive(self):
@@ -126,6 +182,8 @@ class ButtonPractice(BoardWindowFixture):
         with patch.object(button_sheet, "moving_bit") as pulse:
             for word in (1, 2, 3, 4, 5, 6, 7, 0):
                 self.click(button_sheet.advance(self.top).center)
+                self.assertIsNone(self.copy_target())
+                self.key(pg.K_b)
                 self.check_lanes([(word >> i) & 1 for i in (2, 1, 0)])
                 strip = g.c.screen.subsurface(self.cards[0].unionall(self.cards))
                 still = pg.image.tobytes(strip, "RGB")

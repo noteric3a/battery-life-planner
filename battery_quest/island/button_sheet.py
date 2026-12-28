@@ -97,7 +97,7 @@ def comparison(game, top, focus):
         elif setup == (game.pin_setting, game.pin_enabled):
             center(c, "Same settings", copy.center, 22, INK)
         else:
-            control(c, copy, "Copy board", partial(game.select_pin_demo, module), fill=MINT, size=23)
+            control(c, copy, "Copy board", game.copy_buttons, "B", MINT, 22)
     else:
         center(c, "Pin guide", (962, top + 29), 25, INK, True)
 
