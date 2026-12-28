@@ -592,6 +592,58 @@ class WorkbenchChecks(unittest.TestCase):
         self.assertAlmostEqual(self.results()[0].load_w, .15)
         self.assertFalse(b.incomplete)
 
+    def test_led_duty_changes_only_the_idle_display_and_the_expected_load(self):
+        app = self.app
+        app.create_board()
+        self.add("P1", "Blue LED 5 mm", (0, 10, 2))
+        self.add("P2", "Kingbright WP7113ID", (0, 15, 2))
+        for ref, col in (("P1", 1), ("P2", 6)):
+            self.jump(hole(0, col, TOP_PLUS), pin_end(ref, "A"))
+            self.jump(hole(0, col, TOP_MINUS), pin_end(ref, "K"))
+        b, blue = app.bench, app.board["P1"].profile
+        for duty, sleep_ma, expected_w in ((1, 0, .125), (.25, 0, .05), (0, 0, .025), (0, 2, .035), (1, 2, .125)):
+            with self.subTest(duty=duty, sleep_ma=sleep_ma):
+                app.update_part("P1", "Blue LED 5 mm", replace(blue, duty=duty, sleep_ma=sleep_ma))
+                self.assertAlmostEqual(self.results()[0].load_w, expected_w)
+                self.assertEqual(b.lit("P1"), duty > 0)
+                self.assertTrue(b.lit("P2"))
+                self.assertEqual(b.incomplete, {})
+                self.assertEqual(b.power_summary({"P1", "P2"}), "2/2 powered" if duty else "2/2 connected · 1 idle")
+                self.assertEqual("0% active" in b.describe("P1"), duty == 0)
+
+    def test_zero_duty_in_series_idles_the_branch_and_keeps_faults_visible(self):
+        app = self.app
+        app.create_board()
+        for ref, col in (("P1", 10), ("P2", 15), ("P3", 20)):
+            self.add(ref, "Kingbright WP7113ID", (0, col, 2))
+        rail, ground = hole(0, 1, TOP_PLUS), hole(0, 1, TOP_MINUS)
+        self.jump(rail, pin_end("P1", "A"))
+        self.jump(pin_end("P1", "K"), pin_end("P2", "A"))
+        self.jump(pin_end("P2", "K"), ground)
+        self.jump(hole(0, 7, TOP_PLUS), pin_end("P3", "A"))
+        self.jump(pin_end("P3", "K"), hole(0, 10, TOP_MINUS))
+        for ref, duty in (("P1", 1), ("P2", 0)):
+            socket = app.board[ref]
+            app.update_part(ref, socket.label, replace(socket.profile, duty=duty, sleep_ma=2))
+        self.assertAlmostEqual(self.results()[0].load_w, .035)
+        b = app.bench
+        self.assertFalse(b.lit("P1"))
+        self.assertFalse(b.lit("P2"))
+        self.assertTrue(b.lit("P3"))
+        self.assertEqual(b.power_summary({"P1", "P2", "P3"}), "3/3 connected · 2 idle")
+
+        app.save_feed("S1", Feed(voltage=3.3))
+        with self.assertRaisesRegex(ValueError, "3.8 V in series.*3.3 V"):
+            self.results()
+        self.assertEqual(b.power_summary({"P1", "P2", "P3"}), "1/3 powered")
+        self.assertIn("3.8 V in series", b.describe("P2"))
+
+        app.save_feed("S1", Feed())
+        app.board.wiring.wires.remove(normalized_wire(pin_end("P2", "K"), ground))
+        b.refresh()
+        self.assertIn("needs a path", b.describe("P2"))
+        self.assertNotIn("idle", b.describe("P2"))
+
     def test_reversed_led_diagnosis_follows_the_actual_complete_return_path(self):
         app = self.app
         app.create_board()

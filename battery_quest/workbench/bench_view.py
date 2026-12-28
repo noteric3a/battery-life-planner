@@ -629,10 +629,15 @@ class BenchView:
             if (ref not in self.nets.powered or ref in self.nets.input_errors)
             and art_of(self.board[ref]) != "capacitor"
         }
+        self.idle_loads = set()
         for branch in self.nets.branches:
+            if branch.off:
+                continue
             voltage = self.nets.drives[branch.source]
-            if not branch.off and branch.forward_v >= voltage:
+            if branch.forward_v >= voltage:
                 self.incomplete.update(dict.fromkeys(branch.members, branch.voltage_issue(voltage)))
+            elif not (self.nets.shorted or self.nets.parallel_sources) and branch.active_duty(self.board) == 0:
+                self.idle_loads.update(branch.members)
         self.pin_names = {
             pin_end(ref, p.key): p.name for ref, s in self.board.items() for p in pins(art_of(s))
         }
@@ -677,6 +682,16 @@ class BenchView:
         label = names[row] if row in names else ROWS[row]
         return f"{prefix}{label} {col + 1}"
 
+    def power_summary(self, local):
+        """Keep a connected idle branch separate from a wiring fault."""
+        connected = local & (self.nets.powered - self.incomplete.keys())
+        counts = f"{len(connected)}/{len(local)}"
+        idle = len(connected & self.idle_loads)
+        return f"{counts} connected · {idle} idle" if idle else f"{counts} powered"
+
+    def lit(self, ref):
+        return self.nets.power_led_on(ref) and ref not in self.incomplete and ref not in self.idle_loads
+
     def describe(self, ref):
         """Summarize the selected part and its electrical status."""
         socket = self.board[ref]
@@ -689,7 +704,9 @@ class BenchView:
             state += " · I²C open"
         if ref in self.incomplete:
             return self.incomplete[ref]
-        if ref in self.nets.off:
+        if ref in self.idle_loads:
+            state = "connected · idle (0% active)"
+        elif ref in self.nets.off:
             state = "connected · logic off"
         if art_of(socket) in LOGIC:
             outputs = [p.key for p in pins(art_of(socket)) if p.role == "output"]
@@ -1005,7 +1022,7 @@ class BenchView:
         for ref in self.layout.positions:
             socket = self.board[ref]
             art = art_of(socket)
-            lit = self.nets.power_led_on(ref) and ref not in self.incomplete
+            lit = self.lit(ref)
             turns = self.layout.turns.get(ref, 0)
             image, _ = profile_image(
                 socket.profile, lit, turns, art_hint=socket.art_hint,

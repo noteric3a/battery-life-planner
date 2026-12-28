@@ -24,6 +24,7 @@ from battery_quest.common.console import (
     TILE,
     WHITE,
     Console,
+    font,
     info_button,
     pager,
     palette,
@@ -999,12 +1000,11 @@ class Workbench:
         c.text(f"Your pack   {chosen.capacity_mah:g} mAh  /  {chosen.battery_v:g} V", 39, 601, 14, WHITE)
         c.text(f"Target   {self.target:g} h", 360, 601, 14, WHITE)
         local = {r for r, p in self.board.wiring.positions.items() if p[0] == self.bench.page}
-        live = self.bench.nets.powered - self.bench.incomplete.keys()
-        status = f"Board {self.bench.page + 1}   {len(local & live)} / {len(local)} powered"
+        status = f"Board {self.bench.page + 1}   {self.bench.power_summary(local)}"
         if self.bench.nets.shorted:
             status = "Power short"
         if self.bench.panels:
-            c.text(status, 587, 601, 14, GOLD)
+            c.text(status, min(587, 795 - font(14).size(status)[0]), 601, 14, GOLD)
             c.button((807, 595, 153, 27), "Run test [T]" if self.planner else "Run test   >",
                      self.start_test, MINT, INK, picture="bolt",
                      muted=bool(self.planner and self.edit_in_progress))

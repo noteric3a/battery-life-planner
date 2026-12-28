@@ -42,6 +42,10 @@ class Branch:
             needs = f"{', '.join(self.leds)} need more than {self.forward_v:g} V in series."
         return f"{needs} Driver supplies {voltage:g} V."
 
+    def active_duty(self, board):
+        """Use the duty of the least active LED for the whole series path."""
+        return min((board[ref].profile.duty for ref in self.leds), default=1)
+
     def loads(self, board, voltage, *, supply_control=None):
         """Allocate the shared branch current and individual voltage drops to parts."""
         if self.off:
@@ -66,8 +70,7 @@ class Branch:
         else:
             active = min(p.active_ma for p in profiles)
         sleep = min((p.sleep_ma for p in profiles), default=0)
-        duties = [p.duty for p in profiles]
-        duty = min(duties, default=1)
+        duty = self.active_duty(board)
         loads = {}
         for ref in self.members:
             socket = board[ref]
