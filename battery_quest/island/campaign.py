@@ -24,6 +24,7 @@ from battery_quest.island.bit_trace import Step
 from battery_quest.island.balance_hint import balance_hint, bridge_probe_note
 from battery_quest.island.bridge_hint import bridge_hint
 from battery_quest.island.echo_hint import echo_hint, echo_probe_note
+from battery_quest.island.ferry_hint import ferry_hint
 from battery_quest.island.first_signal_hint import first_signal_hint
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
@@ -1441,6 +1442,8 @@ class Campaign(BoardEditor):
             return echo_hint(self, number)
         if self.number == 26:
             return first_signal_hint(self, number)
+        if self.number == 27:
+            return ferry_hint(self, number)
 
     def paid_hint_pages(self, number):
         hint = self.live_paid_hint(number)
@@ -1456,7 +1459,7 @@ class Campaign(BoardEditor):
 
     def speech(self):
         """Choose the current hint, instrument guidance or level dialogue for the footer."""
-        if self.shown_hint == 1 and self.power_clue and self.number != 26:
+        if self.shown_hint == 1 and self.power_clue and self.number not in (26, 27):
             return self.power_clue.follow_up
         if self.shown_hint:
             return self.hint_pages[self.hint_page]
@@ -1541,10 +1544,10 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24, 25, 26):
+            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24, 25, 26, 27):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
-            if self.number == 26 and not (self.start or self.moving_wire):
+            if self.number in (26, 27) and not (self.start or self.moving_wire):
                 h = self.checked_hole
                 if hint.state == "power" and self.power_clue:
                     h = self.pins[self.power_clue.pin]
@@ -1565,7 +1568,7 @@ class Campaign(BoardEditor):
     @property
     def has_task_help(self):
         """Keep help free from the first valid setup through the last observation."""
-        return (bool(self.trials or self.number in PROBES or self.number == 21)
+        return (bool(self.trials or self.number in PROBES or self.number in (21, 27))
                 and not self.circuit.error and not self.circuit.bare_leds)
 
     def task_help(self):
@@ -1583,6 +1586,13 @@ class Campaign(BoardEditor):
         if self.number == 26:
             hint = first_signal_hint(self, task=True)
             self.show_hint("All tasks checked" if self.ready else "Next task", hint.lines)
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.illustration = hint
+            self.hint_visit.board_source = board.BOARD
+            return
+        if self.number == 27:
+            hint = ferry_hint(self, task=True)
+            self.show_hint("Ferry signals", hint.lines)
             self.hint_visit.wait_for_input = True
             self.hint_visit.illustration = hint
             self.hint_visit.board_source = board.BOARD

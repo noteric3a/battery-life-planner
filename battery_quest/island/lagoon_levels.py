@@ -43,7 +43,7 @@ LEVELS = (
         "Light the ferry signal only when at least one dock calls (A or B) and the captain enables departures (C).",
         "A calls. B calls. Either counts. I still want C before I ring the bell. Try a call with the permit off.",
         "I want two answers first. Has either dock called? Do I have permission? The bell needs both.",
-        "Wire A and B to O1 and O2. Feed O and C to P1 and P2. Connect P to L, K to R1 and R2 to −.",
+        "Combine the two dock calls, then check the captain’s permission. Keep the lantern and resistor in one path.",
         (buttons, either, *boat_light, third_button, both),
         "A B C",
         "L",
