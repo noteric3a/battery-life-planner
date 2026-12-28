@@ -1,34 +1,28 @@
 # Battery Quest · Signal Island
 
-The ferry needs a light to find its way home. Join Tralalero Tralala, a shark in three blue sneakers, and wire the dock lantern in this pixel-art puzzle game. You’ll raise a drawbridge, open a lock with two keys, and build a beacon that remembers a signal.
+**Repair lights, locks, and beacons by wiring circuits in a pixel-art puzzle game.** The ferry is counting on its dock lantern to find the way home. Join Tralalero Tralala, a shark in three blue sneakers, and get the island's signals working again.
 
-Click two pins or holes to place a wire. Flip a switch and watch the circuit respond. If a lamp stays dark, check the circuit for a clue, change your wiring, and try again. The first puzzle teaches the controls, and all the parts are on screen. You can start without electronics experience or hardware.
+[Install and play](#install-and-play) · [Start the tutorial](#start-the-tutorial) · [Player guide](docs/player-guide.md)
 
-[Install and play](#install-and-play) · [Wire your first circuit](#your-first-circuit) · [Player guide](docs/player-guide.md)
+![The first dock lantern puzzle. A dashed wire shows where the player is about to connect the red power row.](assets/signal-island-first-wire.png)
 
-![The dock lantern puzzle. A dashed wire runs from the red power row toward the gold ring beside the resistor. The lantern is still dark.](assets/signal-island-first-wire.png)
+## How a puzzle plays
 
-## Your first circuit
+Click one pin or hole to start a wire, then click a second to connect it. Flip a switch and watch what changes on the board. A dock lock might open when either key is turned, even though the job calls for both. Use **Check circuit** to test your work, then move a wire or use **Undo** and try again.
 
-1. Choose **Campaign** on Home. On [the pier map](assets/signal-island-start.png), select **Tutorial** and choose **Play Tutorial**, then **Play** on the preview. Choose **Skip Story** to start wiring right away.
-2. Follow the gold rings. Click one marked pin or hole to start a wire, then click another to connect it. The lantern lights when all three connections form a loop. Use **Undo** to take back a wire.
-3. Choose **Check circuit** to watch the game trace the loop. Choose **Level 1** on the result screen to keep playing.
+The tutorial teaches wiring one connection at a time. Everything runs on a simulated board, so you can start without electronics experience or hardware.
 
-Press **F1** for an extra practice board and **Esc** to return to your circuit. You can turn on **Reduced motion** from the gear on Home or the map.
+## Explore the island
 
-## Explore Signal Island
-
-- **Campaign** has 45 story levels. Start with lamps and switches at the pier, work out which signals open a lock in Logic Grove, and build memory circuits in Clockwork Hall and Aurora Atoll. Optional Pier Labs offer more repairs, and Meter Bay gives you probes to measure voltage and see how signals change.
-- **Dock Inspection** is an optional challenge inside the **Two keys** lesson. Pick which key settings to test, compare how two dock doors behave, and try a repair.
-- **Battery Watch** is on Home. Schedule flashes from two beacons so every boat can cross and the battery lasts until dawn.
-- Open **Logic Board** from Home or the campaign map to try switches and logic gates. Choose **Sandbox** on Home to build battery-powered circuits and compare their estimated runtimes.
-- **FPGA Practice** on the campaign map opens Signal Deck. Solve logic and clock puzzles or choose **Workshop** to program and test a simulated logic board.
+- **Campaign.** Light the first lantern at the pier, wire locks that respond to different switch combinations in Logic Grove, and build beacons that remember an earlier signal in Clockwork Hall and Aurora Atoll. In Meter Bay, move two probes around the board to measure voltage and track down a fault.
+- **Dock Inspection and Battery Watch.** Open **Dock Inspection** from the **Two keys** lesson and pick the switch settings that reveal which door is wired incorrectly. Choose **Battery Watch** on Home to plan beacon flashes for passing boats and make the battery last until dawn.
+- **Free building.** Use **Logic Board** to experiment with switches and gates. In **Sandbox**, build battery-powered circuits and compare how long they can run. Open **FPGA Practice** from the campaign map for Signal Deck puzzles, then choose **Workshop** to program a simulated logic board.
 
 ## Install and play
 
-Install [Python 3.12](https://www.python.org/downloads/). On GitHub, choose **Code → Download ZIP**, extract the files, and open a terminal in the folder that contains `main.py`. The same commands work if you cloned the repository.
+Install [Python 3.12](https://www.python.org/downloads/). On GitHub, choose **Code → Download ZIP** and extract the files, or clone the repository. Open a terminal in the folder containing `main.py`.
 
-**Windows**
+### Windows
 
 ```powershell
 python -m venv .venv
@@ -38,7 +32,7 @@ python -m venv .venv
 
 After setup, you can also double-click **Play Signal Island.cmd**.
 
-**macOS and Linux**
+### macOS and Linux
 
 ```sh
 python3 -m venv .venv
@@ -46,4 +40,10 @@ python3 -m venv .venv
 .venv/bin/python main.py
 ```
 
-The [player guide](docs/player-guide.md) covers keyboard controls, practice circuits, and help for each mode.
+## Start the tutorial
+
+1. Choose **Campaign** on Home. Select **Tutorial** on the [pier map](assets/signal-island-start.png), choose **Play Tutorial**, then choose **Play**. Use **Skip Story** to go straight to the board.
+2. Follow the gold rings to place your first wires. Use **Undo** to take back your last wire.
+3. Choose **Check circuit** once the lantern lights, then choose **Level 1** to continue.
+
+On a campaign board, press **F1** for a practice circuit and **Esc** to return. For keyboard wiring, press **W** to aim, use the arrow keys to move between holes, and press **Enter** to place each wire end. Press **Esc** to leave Aim before using **Enter** to check the circuit. Turn on **Reduced motion** from the gear on Home or the map.
