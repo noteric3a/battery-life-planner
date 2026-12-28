@@ -123,11 +123,16 @@ class HandProbeChecks(BoardWindowFixture):
         self.assertEqual(g.manual_reading, "5.00 V")
         pair = g.tips.copy()
         self.key(pg.K_m)
-        self.assertIn("Open Readings for Measure again [V]", self.ui.sandbox_prompt(g))
-        self.assertIn("Probe voltage [M] starts a new pair", self.ui.sandbox_prompt(g))
+        self.assertEqual(self.ui.sandbox_prompt(g), "")
         self.assertIsNone(self.ui.project(g.retest_button.center))
+        self.key(pg.K_1)
+        self.assertEqual(self.ui.sandbox_prompt(g), "")
         self.click(TASKS.center)
         self.use(g.retest_button.center)
+        self.assertEqual((g.tips, g.manual_reading), (pair, "0.00 V"))
+        self.key(pg.K_m)
+        self.key(pg.K_1)
+        self.key(pg.K_v)
         self.assertEqual((g.tips, g.manual_reading), (pair, "5.00 V"))
 
     def test_entire_practice_board_uses_actual_rail_and_free_contacts(self):

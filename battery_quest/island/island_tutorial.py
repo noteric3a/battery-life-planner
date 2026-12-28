@@ -626,9 +626,6 @@ class DockGuide:
             why = "The lamp only works one way. A faces the red + rail and K faces the blue − rail. Either side can take the resistor."
         if g.start and not (conflict or spare):
             tip = "Esc lets go of the loose end. Connected wires stay put."
-        elif first_wire and not g.start:
-            cursor = "aim" if g.c.keyboard_contact else "pointer"
-            tip = f"The loose end follows your {cursor}."
         elif g.start:
             tip = f"You already picked {first}. Click {dest} to finish the wire. Right-click to cancel."
         else:

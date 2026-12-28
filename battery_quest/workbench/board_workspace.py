@@ -1015,8 +1015,6 @@ class BoardWorkspace:
             return "Choose Recolor for a new wire color. Delete removes the wire."
         if not g.meter_keys_available:
             return "Pan to see more of the board. Fit shows the whole board."
-        if g.can_retest:
-            return "Open Readings for Measure again [V]. Probe voltage [M] starts a new pair."
         return g.indication[2] if g.indication else ""
 
     @staticmethod
