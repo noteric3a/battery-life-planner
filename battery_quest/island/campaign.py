@@ -21,6 +21,7 @@ from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_GOALS, capture_note
 from battery_quest.island.bit_trace import Step
+from battery_quest.island.balance_hint import balance_hint, bridge_probe_note
 from battery_quest.island.bridge_hint import bridge_hint
 from battery_quest.island.fixtures import refresh_fixture_flashes
 from battery_quest.island.gate_display import gate_buttons
@@ -1432,6 +1433,8 @@ class Campaign(BoardEditor):
             return tide_sensor_hint(self, number)
         if self.number == 23:
             return radio_hint(self, number)
+        if self.number == 24:
+            return balance_hint(self, number)
 
     def paid_hint_pages(self, number):
         hint = self.live_paid_hint(number)
@@ -1474,6 +1477,8 @@ class Campaign(BoardEditor):
                 if self.bridge_bypass and self.circuit.net(self.tips[0]) == self.circuit.nodes["M"]:
                     return "Both tips touch the same connection. Zero can hide a bypass. Choose Check circuit to find it."
                 return "I see both tips on the same connection. I’ll read zero there even with a working circuit."
+            if self.number == 24 and (note := bridge_probe_note(self)):
+                return note
             return "I’m reading red minus black. Try Swap tips and watch which way the sign goes."
         if self.number in PROBES and self.ready:
             return f"I’ve logged our readings. Take another for free or choose {self.check_caption}."
@@ -1528,7 +1533,7 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 3, 4, 5, 6, 21, 22, 23):
+            if self.number in (2, 3, 4, 5, 6, 21, 22, 23, 24):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
             return
@@ -1594,6 +1599,10 @@ class Campaign(BoardEditor):
             self.hint_visit.wait_for_input = True
             self.hint_visit.board_source = board.BOARD
             self.hint_visit.illustration = radio_hint(self, task=True)
+        elif self.number == 24:
+            self.hint_visit.wait_for_input = True
+            self.hint_visit.board_source = board.BOARD
+            self.hint_visit.illustration = balance_hint(self, task=True)
 
     def meter_instruction(self):
         """Use the same lab instructions in the visit, footer and zoom controls."""
