@@ -8,10 +8,11 @@ import pygame as pg
 
 from battery_quest.common import board_buttons
 from battery_quest.common.button_art import icon
-from battery_quest.common.console import GOLD, INK, MINT, WHITE, font
+from battery_quest.common.console import GOLD, INK, MINT, MUTED, WHITE, font
 from battery_quest.island.island_art import FOAM, center
 from battery_quest.island.island_parts import draw_button_lock
 from battery_quest.island.island_pulse import CYAN, YELLOW, pulse
+from battery_quest.meter_bay.bench_session import shifted_scale
 
 PANEL = pg.Rect(938, 18, 324, 561)
 POWER_SWITCH = pg.Rect(959, 94, 190, 34)
@@ -533,13 +534,21 @@ def oscilloscope(c, reading, t, scale, frozen, cycle_scale, toggle_freeze, logge
         center(c, "Frozen" if frozen else "Live wave", SCOPE_FREEZE.center, 16, GOLD if frozen else MINT)
     else:
         paused = frozen or moving
-        c.button(SCOPE_LESS, "" if paused else "<", partial(cycle_scale, -1), FOAM, INK, muted=paused)
+        if paused or shifted_scale(scale, -1) != scale:
+            c.button(SCOPE_LESS, "" if paused else "<", partial(cycle_scale, -1), FOAM, INK, muted=paused)
+        else:
+            c.box(SCOPE_LESS, DARK, GRIP)
+            center(c, "<", SCOPE_LESS.center, 16, MUTED)
         if paused:
             # Keep the full width of the neighboring display for the ms/div value.
             bars = icon("pause")
             c.screen.blit(bars, bars.get_rect(center=SCOPE_LESS.center))
         scale_text = f"{scale:g} ms/div"
-        c.button(SCOPE_MORE, scale_text if paused else scale_text + " >", cycle_scale, FOAM, INK, muted=paused)
+        if paused or shifted_scale(scale, 1) != scale:
+            c.button(SCOPE_MORE, scale_text if paused else scale_text + " >", cycle_scale, FOAM, INK, muted=paused)
+        else:
+            c.box(SCOPE_MORE, DARK, GRIP)
+            center(c, scale_text, SCOPE_MORE.center, 16, FOAM)
         caption = "Resume [Space]" if frozen else "Freeze [Space]"
         c.button(
             SCOPE_FREEZE,

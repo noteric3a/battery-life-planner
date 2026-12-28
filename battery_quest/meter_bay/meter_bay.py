@@ -37,7 +37,7 @@ from battery_quest.meter_bay.bench_lessons import DMM_LESSONS, LABS, SCOPE_LESSO
 from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_map import STOPS, draw_bay_map
 from battery_quest.meter_bay.bench_motion import MeterMotion
-from battery_quest.meter_bay.bench_session import Experiment
+from battery_quest.meter_bay.bench_session import Experiment, shifted_scale
 from battery_quest.meter_bay.scope_note import ScopeNote
 from battery_quest.meter_bay.rooftop import CYAN, EDGE, NIGHT, PANEL, PINK
 from battery_quest.meter_bay.time_window import TimeWindow
@@ -625,13 +625,19 @@ class MeterBay:
             return False
         if INPUT_KEYS.get(key) == 3:
             return self.number >= 16 and not (s.mode == "mA" and s.powered)
-        return s.mode == "Scope" and key in (pg.K_LEFT, pg.K_RIGHT, pg.K_m, pg.K_UP, pg.K_DOWN)
+        if s.mode != "Scope":
+            return False
+        if step := bench_keys.SCALE_STEPS.get(key):
+            return shifted_scale(s.scale, step) != s.scale
+        return key in (pg.K_m, pg.K_UP, pg.K_DOWN)
 
     def bench_key(self, key, backwards=False):
         """Use the real test points and instrument actions, even between two redraws."""
         s = self.session
         cap = pg.K_PLUS if key in POSITIVE_KEYS else pg.K_MINUS if key in NEGATIVE_KEYS else key
-        self.note_keys.press(self.c, cap)
+        scale_step = bench_keys.SCALE_STEPS.get(key) if s.mode == "Scope" else None
+        if not scale_step or s.logged or self.aim.target:
+            self.note_keys.press(self.c, cap)
 
         def press(rect, action, *args):
             self.c.press(rect.center)
@@ -709,10 +715,9 @@ class MeterBay:
         elif s.mode == "Scope":
             if key == pg.K_SPACE:
                 press(SCOPE_FREEZE, s.freeze)
-            elif key == pg.K_LEFT:
-                press(SCOPE_LESS, s.cycle_scale, -1)
-            elif key == pg.K_RIGHT:
-                press(SCOPE_MORE, s.cycle_scale)
+            elif scale_step and s.cycle_scale(scale_step):
+                self.note_keys.press(self.c, key)
+                self.c.press((SCOPE_LESS if scale_step < 0 else SCOPE_MORE).center)
         elif key in INPUT_KEYS and INPUT_KEYS[key] < len(MODES):
             mode = tuple(MODES)[INPUT_KEYS[key]]
             press(MODE_KEYS[mode], s.select, mode)

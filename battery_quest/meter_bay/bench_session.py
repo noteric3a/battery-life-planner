@@ -9,6 +9,12 @@ SCALES = (0.1, 0.2, 0.5, 1, 2, 5)
 MODE_NAMES = {"V": "DC volts (V)", "Ω": "resistance (Ω)", "mA": "current (mA)", "Scope": "Scope"}
 
 
+def shifted_scale(scale, step):
+    """Return the next time scale without stepping beyond the dial's limits."""
+    index = SCALES.index(scale) + step
+    return SCALES[max(0, min(index, len(SCALES) - 1))]
+
+
 class Experiment:
     """Track the current instrument, probes, readings and remaining lab tasks."""
 
@@ -364,9 +370,12 @@ class Experiment:
         self.reconnect()
 
     def cycle_scale(self, step=1):
-        """Step through the scope time bases, wrapping at either end."""
-        if self.can_edit():
-            self.scale = SCALES[(SCALES.index(self.scale) + step) % len(SCALES)]
+        """Step through the scope time scales and report whether the dial moved."""
+        scale = shifted_scale(self.scale, step)
+        if self.scale != scale and self.can_edit():
+            self.scale = scale
+            return True
+        return False
 
     def generator(self):
         """Switch the signal generator between 100 Hz and 2 kHz."""
