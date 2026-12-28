@@ -1537,6 +1537,29 @@ class Run:
         assert all(g.wires[wire] == color for wire, color in before.items())
         assert g.live.levels["A"] == int(g.bits["A"]) and not g.hints
 
+    def recover_tutorial_bypass(self):
+        """Follow two successive checks, then keep the two correct connections."""
+        g = self.g
+        self.video.mark("First Jumper • Find the path that skips the resistor")
+        for first, second in (("+", "A"), ("K", "-"), ("+", "-")):
+            self.click(board.point(g.pins[first]), .7, .5)
+            self.click(board.point(g.pins[second]), .95, .6)
+        rail = normalized_wire(g.pins["+"], g.pins["-"])
+        bypass = normalized_wire(g.pins["+"], g.pins["A"])
+        self.check()
+        assert g.circuit.short and g.wire_marker == rail
+        self.wait(1.7)
+        self.key(pg.K_DELETE)
+        self.wait(1.45)
+        assert rail not in g.wires and not g.circuit.short and g.circuit.bare_leds == {"A"}
+        self.check(keyboard=True)
+        assert g.wire_marker == bypass
+        self.wait(2.3)
+        self.click(REMOVE_MARKED.center, 1.9, .65)
+        protected = {normalized_wire(g.pins["+"], g.pins["R1"]),
+                     normalized_wire(g.pins["K"], g.pins["-"])}
+        assert g.wires.keys() == protected and not g.circuit.bare_leds and not g.ready
+
     def wire(self, i):
         g = self.g
         self.wait(.6)
@@ -1559,6 +1582,7 @@ class Run:
             assert g.indication[0] == board.point(g.pins["+"]) and len(g.wires) == 2
             self.click((820, 694), 1.3)
             assert list(g.wires) == [first] and not g.installing
+            self.recover_tutorial_bypass()
         elif i == 1 and self.app.workspace:
             # Browse the two pictures, then place both parts without a pointer.
             self.frame_board(True)
@@ -3649,12 +3673,25 @@ class Run:
         self.click(board.point(activity.pins["P"]), .8, .55)
         self.click(board.point(activity.pins["L1"]), 2.9, .85)
         assert activity.live.actual == "11"
-        self.key(pg.K_3)
-        self.wait(2.85)
-        assert (activity.live.inputs, activity.live.actual) == ("100", "00")
         self.check(keyboard=True)
         assert sum(row.passed for row in activity.circuit.rows) == 5
-        self.wait(2.3)
+        tested = activity.marked_case.inputs
+        assert tested != activity.live.inputs
+        attempt = activity.snapshot(), activity.bits.copy(), activity.drafts.path.read_bytes()
+        self.key(pg.K_u)
+        self.wait(3.1)
+        panel = activity.goal
+        assert panel.painted == panel.index and panel.cases[panel.index][0] == tested
+        self.key(pg.K_ESCAPE)
+        self.wait(.75)
+        assert activity.mode == "play"
+        assert attempt == (activity.snapshot(), activity.bits, activity.drafts.path.read_bytes())
+        self.key(pg.K_u)
+        self.wait(.65)
+        self.key(pg.K_1)
+        self.wait(1.4)
+        self.window_click(ferry_lantern_goal.APPLY.center, 2.1, .55)
+        assert (activity.live.inputs, activity.live.actual) == ("100", "00")
         self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_z, mod=pg.KMOD_CTRL))
         self.wait(1.05)
         out = activity.pins["O"]
