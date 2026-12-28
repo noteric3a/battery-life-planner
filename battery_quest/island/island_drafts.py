@@ -256,7 +256,7 @@ def saved_tick(number, circuit, data):
             return row, message
 
 
-def saved_fault_hole(circuit, data):
+def saved_fault_hole(circuit, data, button_power_fix=None):
     """An old marker is useful only if the present circuit still flags that contact."""
     raw = data.get("checked_hole")
     if (not isinstance(raw, list) or not valid_hole(raw) or not circuit.lesson.table
@@ -264,6 +264,8 @@ def saved_fault_hole(circuit, data):
         return
     h = tuple(raw)
     if h == circuit.fault_hole or h in (circuit.fault_wire or ()) or open_memory_pin(circuit, h):
+        return h
+    if button_power_fix and h in button_power_fix[0]:
         return h
 
 
@@ -310,7 +312,10 @@ def wiring_preview(number, data):
     if not isinstance(data.get("checked_hole"), list) or data.get("completed") or not ALL_LEVELS[number].table:
         return
     circuit = saved_circuit(number, data)
-    if h := saved_fault_hole(circuit, data):
+    repair = circuit.button_power_repair()
+    if h := saved_fault_hole(circuit, data, repair):
+        if repair and h not in repair[0]:
+            h = repair[1]
         level = circuit.lesson
         bits = "".join(str(data["bits"][p]) for p in level.inputs.split())
         values = circuit.rows[int(bits, 2)].actual if circuit.rows else "?" * len(level.outputs)
@@ -483,9 +488,9 @@ class Drafts:
         record = self.boards.get(g.number, {})
         if case := saved_failure(g.circuit, record):
             g.show_fault(case)
-        elif h := saved_fault_hole(g.circuit, record):
+        elif h := saved_fault_hole(g.circuit, record, g.button_power_fix):
             g.show_fault(memory_hole=h)
-            if g.marked_wire and h != g.circuit.fault_hole:
+            if h in (g.marked_wire or ()) and h != g.circuit.fault_hole:
                 g.mark_jumper(g.marked_wire, h)
         elif problem := saved_tick(g.number, g.circuit, record):
             g.missed_tick, g.message = problem

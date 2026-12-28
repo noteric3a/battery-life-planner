@@ -8,9 +8,10 @@ from battery_quest.common.console import GOLD, MINT
 from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import board_pages, switch_control, wire_controls
 from battery_quest.island import island_board as board
+from battery_quest.island.island_drafts import Drafts, wiring_preview
 from battery_quest.island.island_art import SUN
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
-from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
+from battery_quest.island.island_editor import CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS, wire_preview
 from battery_quest.island.island_entry import ENTER
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON
 from battery_quest.island.island_labs import ALL_LEVELS
@@ -88,6 +89,53 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_button_power_repair_keeps_the_feeder_in_either_wiring_order(self):
+        for feed_first in (False, True):
+            with self.subTest(feed_first=feed_first):
+                self.app.settings["reduced_motion"] = not feed_first
+                self.begin(7)
+                g = self.g
+                signal, power, red = (g.pins[pin] for pin in ("A", "PWR", "+"))
+                alternate = hole(power[1], power[2], 0) if feed_first else power
+                bridge, feed = (signal, alternate), (red, power)
+                order = (feed, bridge) if feed_first else (bridge, feed)
+                for first, second in order:
+                    self.use(board.point(first))
+                    advice = wire_preview(g.wiring_circuit, g.start, second)
+                    if (first, second) == feed:
+                        if feed_first:
+                            self.assertIsNone(advice)
+                        else:
+                            self.assertIn("Adding 5 V causes a short", advice)
+                    elif feed_first:
+                        self.assertIn("Output conflict", advice)
+                    else:
+                        self.assertIn("Keep it separate from PWR", advice)
+                    self.use(board.point(second))
+
+                self.assertTrue(g.circuit.short)
+                before = g.snapshot()
+                self.key(pg.K_RETURN)
+                self.frame(12)
+                self.assertEqual(g.wire_marker, normalized_wire(*bridge))
+                if not feed_first:
+                    for saved_end in (signal, power):
+                        g.drafts.boards[g.number]["checked_hole"] = list(saved_end)
+                        g.drafts.flush()
+                        g.drafts = Drafts(g.drafts.path)
+                        self.assertIn(wiring_preview(g.number, g.drafts.boards[g.number])[0], bridge)
+                        self.assertTrue(g.drafts.restore(g))
+                        self.frame()
+                        self.assertEqual(g.wire_marker, normalized_wire(*bridge))
+                self.use(wire_controls.REMOVE_MARKED.center)
+                self.assertFalse(g.circuit.short)
+                self.assertEqual(set(g.wires), {normalized_wire(*feed)})
+                self.assertEqual(g.circuit.nodes["PWR"], g.circuit.nodes["+"])
+                self.assertEqual(g.live.levels["A"], 0)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual(g.snapshot(), before)
+                self.assertTrue(g.circuit.short)
+
     def test_safe_passage_previews_the_resistance_in_the_path_without_connecting_it(self):
         for resistor, ohms, guide in (("R", 100, False), ("S", 220, True)):
             with self.subTest(ohms=ohms, guide=guide):

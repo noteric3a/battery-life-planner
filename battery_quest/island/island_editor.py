@@ -86,6 +86,8 @@ def wire_preview(circuit, start, end):
                 return warning.message
     if caution := circuit.output_caution(start, end):
         return caution.message
+    if note := circuit.button_power_note(start, end):
+        return note
     if "4" in circuit.nodes:
         negative = circuit.nodes.get("Z")
         if {a, b} in ({circuit.nodes["4"], plus}, {circuit.nodes["4"], minus}):

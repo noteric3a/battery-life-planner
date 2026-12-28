@@ -139,6 +139,48 @@ class IslandChecks(unittest.TestCase):
         self.assertFalse(circuit.error)
         self.assertEqual([row.actual for row in circuit.rows], ["0", "0", "0", "1"])
 
+    def test_button_power_repair_requires_one_cut_that_preserves_power(self):
+        level = LESSONS[7]
+        pins = pin_holes(level, range(len(level.modules)))
+        signal, power, red, gate_power = (pins[pin] for pin in ("A", "PWR", "+", "N+"))
+        bridge = normalized_wire(signal, power)
+        feed = normalized_wire(power, red)
+        parallel = normalized_wire(hole(0, signal[2], 0), hole(0, power[2], 0))
+        shared_supply = normalized_wire(signal, gate_power)
+
+        def evaluate(wires):
+            return Circuit(level, pins, wires)
+
+        for alternate in (parallel, shared_supply):
+            with self.subTest(alternate=alternate):
+                circuit = evaluate((bridge, alternate, feed))
+                self.assertTrue(circuit.short)
+                self.assertIsNone(circuit.button_power_repair())
+                self.assertEqual(circuit.fault_wire, feed)
+
+        # A gate and button can legitimately share one feed on two strips.
+        gate_feed = normalized_wire(gate_power, power)
+        circuit = evaluate((shared_supply, gate_feed, feed))
+        self.assertEqual(circuit.fault_wire, feed)
+        self.assertEqual(circuit.button_power_repair(), (shared_supply, signal, "A", "PWR"))
+
+        # A directly joined to red is also disconnected as a source until PWR has power.
+        tied_high = normalized_wire(signal, red)
+        before = evaluate((tied_high,))
+        self.assertFalse(before.short)
+        self.assertIn("A is on 5 V", before.button_power_note(power, red))
+        after = evaluate((tied_high, feed))
+        self.assertTrue(after.short)
+        self.assertEqual(after.fault_wire, tied_high)
+
+        # The bad branch can have a redundant connection farther from A.
+        spare = hole(0, 0, 0)
+        upstream = normalized_wire(signal, spare)
+        downstream = normalized_wire(spare, power)
+        extra = normalized_wire(hole(0, spare[2], 1), hole(0, power[2], 0))
+        circuit = evaluate((upstream, downstream, extra, feed))
+        self.assertEqual(circuit.button_power_repair(), (upstream, signal, "A", "PWR"))
+
     def test_wrong_supplies_identify_the_bad_jumper_before_requesting_another_rail(self):
         """Following the suggested repair should never bridge the two supply rails."""
         for i, pin, rail in ((7, "PWR", "+"), (7, "N+", "+"), (7, "N-", "-"),
