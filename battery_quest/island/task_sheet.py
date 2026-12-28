@@ -148,6 +148,7 @@ def draw(g, box, *, docked=False):
     """Lay out controls in the order of the actual checks, with advice underneath."""
     c, x, y = g.c, box.x + 14, box.y
     labels, done = task_list(g)
+    goal_control = g.task_goal_control
     count = len(labels) - 1
     width = box.width - 28
     right = x + width
@@ -182,15 +183,19 @@ def draw(g, box, *, docked=False):
         else:
             pitch = (width + 12) // count
             rect = pg.Rect(x + (i - 1) * pitch, y + 121, pitch - 12, 65)
-        color = face(g, native, rect, i, done, enabled=native in buttons)
-        if i == done and native in buttons:
+        compare_goal = not i and goal_control is not None
+        active = 0 if compare_goal else done
+        color = face(g, native, rect, i, active, enabled=native in buttons)
+        if i == active and native in buttons:
             yield native, rect
         left, end = rect.x + 45, rect.right - 13
         if i:
             text, end = step_art(g, i, rect, text)
         else:
-            center(c, "Goal", (left + 47, rect.centery), 20, SUN, True)
-            left += 104
+            label = goal_control[0] if compare_goal else "Goal"
+            shift = 184 if compare_goal else 104
+            center(c, label, (left + shift // 2 - 5, rect.centery), 20, SUN, True)
+            left += shift
             if not count and not g.level.table:
                 for lamp in reversed(ordered_lamps(g.level)):
                     fixture(c, lamp, (end - 39, rect.centery), True)

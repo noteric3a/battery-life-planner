@@ -216,6 +216,7 @@ class Campaign(BoardEditor):
 
     ferry_lantern_button = pg.Rect(970, 697, 157, 43)
     show_board_story = True
+    task_goal_control = None
 
     def __init__(self, canvas, output_dir, home, *, settings=None, sandbox_entry=None,
                  ferry_entry=None, ferry_resume=False):

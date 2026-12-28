@@ -8,6 +8,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island.ferry_lantern_activity import FERRY_SAVE, FerryLanternActivity
 from battery_quest.island.ferry_lantern_goal import CASES
 from battery_quest.island.ferry_lanterns import FERRY
+from battery_quest.island.island_check import task_rect
 from battery_quest.island.island_progress import write_progress
 from tests.island.test_board_workspace import BoardWindowFixture, pg
 from tests.island.test_ferry_lanterns import record, spare
@@ -148,3 +149,42 @@ class FerryLanternActivityTests(BoardWindowFixture):
         self.assertIs(self.app.campaign, self.g)
         self.assertEqual(self.g.mode, "win")
         self.assertEqual(self.g.wires, wires)
+
+    def test_tasks_goal_compares_the_failed_case_without_running_another_check(self):
+        self.show_finished_map(record())
+        self.key(pg.K_u)
+        activity = self.app.campaign
+        self.key(pg.K_3)
+        self.key(pg.K_RETURN)
+        self.use(board.point(activity.pins["B"]))
+        self.use(board.point(activity.pins["L1"]))
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        failed = activity.marked_case.inputs
+        bits = activity.bits.copy()
+        saved = activity.drafts.path.read_bytes()
+
+        for guide, keyboard in ((False, False), (False, True), (True, False)):
+            with self.subTest(guide=guide, keyboard=keyboard):
+                if self.ui.panels != guide:
+                    self.key(pg.K_F2)
+                self.key(pg.K_F4)
+                self.assertEqual(self.ui.drawer, "tasks")
+                if keyboard:
+                    self.key(pg.K_RETURN)
+                else:
+                    self.use(task_rect(0, 1).center)
+                self.assertEqual(activity.mode, "ferry_goal")
+                self.assertEqual(activity.goal.cases[activity.goal.index][0], failed)
+                self.key(pg.K_4)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual(activity.bits, bits)
+                self.assertEqual(activity.drafts.path.read_bytes(), saved)
+
+        self.key(pg.K_F4)
+        self.key(pg.K_u)
+        self.assertEqual(activity.mode, "ferry_goal")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(activity.drafts.path.read_bytes(), saved)
+        self.key(pg.K_RETURN, delay=.02)
+        self.assertEqual(activity.mode, "flow")
