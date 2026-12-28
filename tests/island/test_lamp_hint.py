@@ -753,6 +753,56 @@ class LampHintPlay(unittest.TestCase):
         self.key(pg.K_2)
         self.assertTrue(g.is_lit("L"))
 
+    def test_freeze_frame_can_protect_either_lamp_lead_without_another_tick(self):
+        g = self.game
+        for spare, plan in (
+            (False, "A D0, Q0 R1, R2 L, K -"),
+            (True, "A D0, Q0 L, K R1, R2 -"),
+        ):
+            with self.subTest(spare=spare):
+                self.start_level(40, "A D0, Q0 L, K -", spare=spare, steady=spare)
+                self.player.click(g.input_rect(0).center)
+                self.key(pg.K_t)
+                self.frame()
+                self.assertEqual(g.bits["Q0"], 1)
+                self.assertFalse(g.is_lit("L"))
+                target = self.check()
+                self.assertEqual(target, g.pins["L"])
+                if spare:
+                    g.begin(40)
+                    self.assertTrue(g.drafts.restore(g))
+                    self.frame()
+                    self.assertEqual(g.bits["Q0"], 1)
+                    self.assertEqual(checked_contact(g), target)
+                self.assertIn("Replace a wire at L or K with a path through the resistor. Q0 holds 1.", g.indication[2])
+                self.assertIsNone(g.marked_wire)
+                _, baseline = self.open_visit(target, "L", protection=True)
+                self.key(pg.K_ESCAPE)
+                self.frame(.8)
+                self.assertIsNone(g.hint_visit)
+                self.assertEqual(self.state(), baseline)
+                self.repair(plan, spare=spare)
+                self.assertEqual(g.bits["Q0"], 1)
+                self.assertTrue(g.is_lit("L"))
+                self.player.click(g.input_rect(0).center)
+                self.assertTrue(g.is_lit("L"))
+                self.key(pg.K_t)
+                self.frame()
+                self.assertEqual(g.bits["Q0"], 0)
+
+    def test_freeze_frame_prefers_the_joined_resistor_clue_for_a_shunt(self):
+        self.start_level(40, "A D0, Q0 L, K R1, R1 R2, R2 -", steady=True)
+        g = self.game
+        self.player.click(g.input_rect(0).center)
+        self.key(pg.K_t)
+        self.frame()
+        self.assertEqual(self.check(), g.pins["L"])
+        self.assertIn("R1 and R2 share a connection. Trace what joins them. Q0 holds 1.", g.indication[2])
+        self.assertIsNone(g.marked_wire)
+        self.repair("A D0, Q0 L, K R1, R2 -")
+        self.assertEqual(g.bits["Q0"], 1)
+        self.assertTrue(g.is_lit("L"))
+
     def test_bare_lamp_takes_priority_over_a_different_reversed_fixture(self):
         g = self.game
         self.start_level(35, "A L1 N1, N K0, L0 R1, R2 -, K1 -")

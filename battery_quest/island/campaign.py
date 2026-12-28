@@ -2212,7 +2212,15 @@ class Campaign(BoardEditor):
         if self.level.table and self.indication and not self.marked_case:
             self.checked_hole = self.circuit.fault_hole
         target = checked_contact(self)
-        if target and self.enable_clue and target == self.circuit.fault_hole and not self.marked_case:
+        if target and self.number == 40 and self.circuit.bare_leds and not self.circuit.short:
+            point, at, _ = self.indication
+            r1 = self.circuit.nodes.get("R1")
+            if r1 is not None and r1 == self.circuit.nodes.get("R2"):
+                advice = "R1 and R2 share a connection. Trace what joins them."
+            else:
+                advice = "Replace a wire at L or K with a path through the resistor."
+            self.indication = (point, at, f"{board.address(target)}   •   {advice} Q0 holds {self.bits['Q0']}.")
+        elif target and self.enable_clue and target == self.circuit.fault_hole and not self.marked_case:
             self._logic_check = self.enable_clue
             self.message = self.enable_clue.summary
             if self.enable_clue.tied_high:
@@ -3532,7 +3540,9 @@ class Campaign(BoardEditor):
                 else:
                     text, color = f"Move the loose end to {rail_name(target)}.", MINT
             elif self.circuit.bare_leds:
-                text, color = "Add a series resistor at " + min(self.circuit.bare_leds) + ".", RED
+                text = ("Lamp path needs a resistor." if self.number == 40
+                        else "Add a series resistor at " + min(self.circuit.bare_leds) + ".")
+                color = RED
             elif self.installing:
                 text = "Finish placing the parts." if self.inputs_placed else "Place the input buttons."
             elif self.power_clue and not self.enable_clue:
