@@ -10,7 +10,7 @@ Find controls, practice circuits, and examples for Signal Island and the battery
 
 ## Home and settings
 
-On first launch, choose **Campaign**, **Sandbox** or **Characters**. Click a mode or use the arrows and **Enter**. You can click the raised keys on the screen, too. On later visits the game opens on the campaign map. Choose **Home** to switch modes.
+On first launch, choose **Campaign**, **Sandbox** or **Characters**. Click a mode or use the arrows and **Enter**. You can click the raised keys on the screen, too. Home also has separate buttons for **Battery Watch [W]** and **Logic board [L]**. On later visits the game opens on the campaign map. Choose **Home** to switch modes.
 
 **Try a part.** In Characters, click any card or use the arrows and **Space**. Light the buoy, test the NOT gate, open the stage curtain, move the meter needle or launch the rocket. The NOT stays green while enabled. Give it a 1 and the output flips to 0. None of these switches change your saved circuits.
 
@@ -471,7 +471,7 @@ In **Catch the edge**, try catching a pulse and then missing one. Either switch 
 
 **Compare the two pulses.** After you finish the mission, press **V** or click **Compare**. The two drawings keep your first catch and the Tick that missed the pulse, even after those moves scroll away. Follow each dotted line from **Now** to **Saved**. Was the pulse still high when the clock rose? Press **V** again for the live graph. Flipping a switch or pressing **Tick** also brings it back.
 
-**Enter** advances after a win. After the fifth mission, **Replay all** starts the set again. **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
+After a win you can keep testing the chip or choose **Next [Enter]**. Pip reports the current row while your completion stays recorded. An earlier Tick receipt says **Before Load** after you load a different rule. After the fifth mission, **Replay all** starts the set again. **R** resets this mission and **Esc** returns to your previous screen. Practice stays available during the session and leaves your campaign saves alone. This simplified FPGA models one programmable lookup table and a separate flip-flop. Loading the table leaves the flip-flop alone. The animations show the sequence of events at reading speed.
 
 **Visit Signal Yard.** Open **FPGA practice [F]** and choose **Workshop [W]**. Rest the pointer over a building or sign, or use **Left** and **Right** to move the train. Press **H** to step through Pip’s pictures. Tap the speech bubble or press **Space** to finish a line. Previews leave your work alone. Click a station, press **1–6** or use **Enter** to visit the selected stop. Try the stations in any order.
 
@@ -688,7 +688,7 @@ In **Night watch**, turn A on. The case stays green and OUT reads 0. Press **D**
 
 ## Battery Watch
 
-Choose **Battery Watch [W]** from Home. Plan flashes for the west and east beacons, then choose **Run to dawn**. Guide every boat during its arrival window, run all planned flashes, and keep at least one charge for dawn. Click a time or press **1–6** to inspect that beat before editing. Flash Test uses **1–2**. Ferry, Reef and Flash Test save their plans separately. After reopening the game, Battery Watch returns to the last chart at dusk with its forecast ready. Choose **Clear** to start a new plan.
+Choose **Battery Watch [W]** from Home. Plan flashes for the west and east beacons, then choose **Run to dawn**. Guide every boat during its arrival window, run all planned flashes, and keep at least one charge for dawn. Click a time or press **1–6** to inspect that beat before editing. Flash Test uses **1–2**. Ferry, Reef and Flash Test save their plans separately. The next time you start the game, go from the campaign map to **Home**, then choose **Battery Watch [W]**. The last chart opens at dusk with its forecast ready. Choose **Clear** to start a new plan.
 
 ## Sandbox
 
