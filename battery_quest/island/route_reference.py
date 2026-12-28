@@ -130,5 +130,5 @@ def draw(game):
     for i, card in enumerate(CARDS):
         if example(c, card, i, allow_hover=view.hidden != i):
             view.selected = i
-    cue = "Move away, then hover again." if view.hidden is not None else "Hover over a selector to see its gates."
+    cue = "Move away, then hover again." if view.hidden is not None else "Hover over either slanted shape to see its gates."
     center(c, f"{cue} Gold follows the chosen input, even at 0.", (640, 713), 23, PRINT)
