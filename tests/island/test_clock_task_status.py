@@ -6,6 +6,8 @@ from battery_quest.common import board_text
 from battery_quest.island import campaign
 from battery_quest.island.island_check import task_list
 from battery_quest.island.island_drafts import Drafts
+from battery_quest.island.island_entry import clock_readings
+from battery_quest.island.island_hint import HELP_BUTTON
 from battery_quest.island.island_monitor import pair_window
 from tests.island import test_board_workspace as workspace
 
@@ -105,17 +107,27 @@ class ClockTaskStatus(workspace.BoardWindowFixture):
         self.assertEqual((g.memory_value(g.bits), g.memory_value(g.next_memory)), (1, 3))
         labels, done = task_list(g)
         self.assertEqual((labels[done], done), ("Target pair 01", 1))
-        self.assertIn("Press Tick 4 times to reach 01", g.trial[1])
+        self.assertEqual(g.trial, ("01", "Tick until 01 returns."))
+        self.assertEqual(clock_readings(49, g.drafts.boards[49])[2], "Tick until 01 returns.")
 
         self.key(pg.K_F2)
         with patch.object(board_text, "show", wraps=board_text.show) as fitted:
             self.frame()
         self.assertIn("Target pair", [call.args[2] for call in fitted.call_args_list])
+        self.assertEqual(g.task_line, "Tick until 01 returns.")
+        before = g.snapshot(), g.hints, g.stage, g.drafts.path.read_bytes()
+        self.use(HELP_BUTTON.center)
+        self.assertIn("Press Tick 4 times to reach 01. L1 is the left digit.", g.hint_visit.lines)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.hints, g.stage, g.drafts.path.read_bytes()), before)
+
         for pair in (3, 2, 0, 1):
             self.key(pg.K_t)
             self.assertEqual((g.memory_value(g.bits), g.stage), (pair, int(pair == 1)))
+            self.assertEqual(g.trial[1], "")
         labels, done = task_list(g)
         self.assertEqual((labels[done], done), ("Target pair 11", 2))
+        self.assertEqual(clock_readings(49, g.drafts.boards[49])[2], "Target pair 11.")
 
     def test_tick_key_uses_the_live_clock_with_an_open_lamp_path(self):
         self.begin(40, wired=True)

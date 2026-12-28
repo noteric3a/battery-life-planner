@@ -171,7 +171,7 @@ def capture_note(number, stage, previous, stored):
     return f"Q0 held at {stored}. Change A first, then press Tick."
 
 
-def guide_trial(number, stage, bits):
+def guide_trial(number, stage, bits, *, detailed=False):
     """Keep checked tasks after a stray Tick and guide the player back into sequence."""
     pattern, text = TRIALS[number][stage]
     if number in SINGLE_GOALS:
@@ -209,11 +209,14 @@ def guide_trial(number, stage, bits):
     else:
         current = f"{bits['Q1']}{bits['Q0']}"
         goal = pattern[-2:]
+        if number == 49 and not detailed:
+            return pattern, f"Tick until {goal} returns." if current == goal else ""
         steps = (ORBIT.index(goal) - ORBIT.index(current)) % len(ORBIT) or len(ORBIT)
         if steps > 1 or (number == 50 and (bits["A"], bits["B"]) != (1, 0)):
             count = ("once", "twice", "3 times", "4 times")[steps - 1]
             action = "With A on and B off, press" if number == 50 else "Press"
-            text = f"{action} Tick {count} to reach {goal}. L1 comes first."
+            order = "L1 is the left digit." if number == 49 else "L1 comes first."
+            text = f"{action} Tick {count} to reach {goal}. {order}"
     return pattern, text
 
 
