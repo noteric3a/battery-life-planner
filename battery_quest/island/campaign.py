@@ -14,6 +14,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHIT
 from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note
+from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, part_picker, six_seven, switch_control
 from battery_quest.island import island_dancer as dancer
@@ -782,6 +783,8 @@ class Campaign(BoardEditor):
             next((m for m in modules if m.op), modules[0]),
         )
         self.sheet_return = self.mode
+        if self.number == 14 and self.sheet_return in ("lesson", "selector"):
+            self.selector_reference = SelectorReference()
         self.clock_lab = None
         self.gate_rows = {}
         self.select_pin_demo(module)
@@ -2463,9 +2466,10 @@ class Campaign(BoardEditor):
             elif self.mode == "map":
                 self.map_key(event)
             elif self.mode == "sheet":
-                if self.number == 14 and self.sheet_return in ("lesson", "selector"):
-                    return  # The selector key has no editable gate pins.
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    if self.number == 14 and self.sheet_return in ("lesson", "selector"):
+                        self.selector_reference.key(self.c, event.key)
+                        return
                     if event.key == pg.K_z and memory_rows.available(self.level):
                         self.c.press(memory_rows.OPEN.center)
                         self.open_memory_row()
