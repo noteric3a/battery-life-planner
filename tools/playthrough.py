@@ -57,7 +57,9 @@ from battery_quest.island.island_victory import score_visible
 from battery_quest.island.island_route import (
     AURORA, COVE, DUAL_LAMPS, INVERTER_PAIRS, MEMORY, PIER_LABS, SINGLE_MEMORY, STORY, TOTAL_STARS,
 )
-from battery_quest.island.island_signals import NOT_INPUT, NOT_POWER, RELAY_ENABLE, SIGNAL_BUTTON, SIGNAL_LATCH, SIGNAL_LEAD
+from battery_quest.island.island_signals import (
+    NOT_INPUT, NOT_POWER, RELAY_ENABLE, SIGNAL_BUTTON, SIGNAL_LATCH, SIGNAL_LEAD, practice_button,
+)
 from battery_quest.island.island_stars import BOOK_KEYS, COUNTER, TABS
 from battery_quest.island.island_stars import NEXT as BOOK_NEXT, PREV as BOOK_PREV, ROWS_AREA as BOOK_ROWS
 from battery_quest.island.island_story import CHARACTERS_PER_SECOND
@@ -1353,7 +1355,18 @@ class Run:
                         assert demo.stored == "00"
                         self.click((640, 518), 1.5, .35)
                         assert demo.step_matched
+                    if i == 40 and demo.step == demo.last_step - 1:
+                        self.video.mark("Freeze frame • Does Next change the saved bit?")
+                        self.click(practice_button(demo.buttons, "A").center, 2.8, .45)
+                        assert demo.step_matched
+                        assert (demo.result["D0"], demo.stored, demo.result["L"]) == (1, "0", 0)
                     self.click(LESSON_NEXT.center)
+                if i == 40:
+                    assert demo.step == demo.last_step and not demo.clocked
+                    assert (demo.result["D0"], demo.stored, demo.result["L"]) == (1, "0", 0)
+                    self.wait(2.8)
+                    self.click(practice_button(demo.buttons, "Tick").center, 3.6, .45)
+                    assert (demo.before_tick, demo.stored, demo.result["L"]) == ("0", "1", 1)
                 if i in AURORA:
                     self.wait(2.35)
                 if i == 50:
