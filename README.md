@@ -6,7 +6,7 @@ Connect two points on the breadboard and see what changes. Flip a switch, follow
 
 [Install and play](#install-and-play) · [Light the dock lantern](#light-the-dock-lantern) · [What you can play](#what-you-can-play) · [Player guide](docs/player-guide.md)
 
-![The pier map at the start of the campaign, with the Tutorial marked and Tralalero waiting to meet you.](assets/signal-island-start.png)
+![The first puzzle on the breadboard. A dashed wire runs from the red power row toward a gold ring beside the resistor. The dock lantern is still dark.](assets/signal-island-first-wire.png)
 
 ## Install and play
 
@@ -32,7 +32,7 @@ python3 -m venv .venv
 
 ## Light the dock lantern
 
-1. Choose **Campaign**, select **Tutorial** on the pier map, then choose **Play**. Use **Skip story** to go straight to the board.
+1. Choose **Campaign**, select **Tutorial** on the [pier map](assets/signal-island-start.png), then choose **Play**. Use **Skip story** to go straight to the board.
 2. The parts are ready for you. Follow the gold rings to connect three wires. For each wire, click a marked pin or hole for the first end, then another for the second. Use **Undo** if you want to try a connection again.
 3. When the lantern lights, choose **Check circuit**. Watch the game trace the path, or press **Space** to go straight to the result. Choose **Level 1** to keep playing.
 
@@ -40,10 +40,11 @@ Press **F1** to practice on a separate board and **Esc** to return to your circu
 
 ## What you can play
 
-- **Campaign** has 45 story levels. Light buoys at the pier, work out which switches open a lock in Logic Grove, and build circuits that remember signals on the way to Aurora Atoll. Follow the map to optional Pier Labs and Meter Bay, where you use probes to measure voltage and see how a signal changes over time.
+- **Campaign** has 45 story levels. Light buoys at the pier, work out which switches open a lock in Logic Grove, and build circuits that remember signals on the way to Aurora Atoll. The optional Pier Labs give you more dock repairs. In Meter Bay, use probes to measure voltage and see how a signal changes over time.
+- **Dock Inspection** is an optional challenge in the **Two keys** lesson. Choose which key settings to test, compare two dock doors, and try a repair.
 - **Battery Watch** is a challenge you can open from Home. Schedule flashes from two beacons so every boat can cross and the battery lasts until dawn.
 - **Logic board** lets you experiment with switches, lamps, and logic gates. In **Sandbox**, build your own battery-powered circuits and compare estimated runtimes.
-- **FPGA practice** on the campaign map lets you program a small logic board by choosing which inputs turn on its output.
+- **FPGA Practice** on the campaign map opens Signal Deck, where you solve logic and clock puzzles. Choose **Workshop** to program and test a simulated logic board.
 
 See the [player guide](docs/player-guide.md) for keyboard controls, practice boards, and help with each mode.
 
