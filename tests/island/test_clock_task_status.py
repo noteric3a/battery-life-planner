@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 from battery_quest.common import board_text
 from battery_quest.island import campaign
+from battery_quest.island.island_check import task_list
+from battery_quest.island.island_drafts import Drafts
 from battery_quest.island.island_monitor import pair_window
 from tests.island import test_board_workspace as workspace
 
@@ -84,6 +86,36 @@ class ClockTaskStatus(workspace.BoardWindowFixture):
         self.assert_status("Click Tick or press T to sample D0")
         self.key(pg.K_t)
         self.assertEqual((g.bits["Q0"], g.stage), (1, 1))
+
+    def test_polar_orbit_names_the_target_pair_even_when_the_next_tick_differs(self):
+        self.begin(49, wired=True)
+        g = self.g
+        lamp_lead = next(wire for wire in g.wires if g.pins["K1"] in wire)
+        g.remove(lamp_lead)
+        self.frame()
+        self.key(pg.K_t)
+        self.assertEqual((g.memory_value(g.bits), g.stage), (1, 0))
+        for end in lamp_lead:
+            self.use(board.point(end))
+
+        g.show_map()
+        g.drafts = Drafts(g.drafts.path)
+        g.begin(49)
+        self.assertTrue(g.drafts.restore(g))
+        self.assertEqual((g.memory_value(g.bits), g.memory_value(g.next_memory)), (1, 3))
+        labels, done = task_list(g)
+        self.assertEqual((labels[done], done), ("Target pair 01", 1))
+        self.assertIn("Press Tick 4 times to reach 01", g.trial[1])
+
+        self.key(pg.K_F2)
+        with patch.object(board_text, "show", wraps=board_text.show) as fitted:
+            self.frame()
+        self.assertIn("Target pair", [call.args[2] for call in fitted.call_args_list])
+        for pair in (3, 2, 0, 1):
+            self.key(pg.K_t)
+            self.assertEqual((g.memory_value(g.bits), g.stage), (pair, int(pair == 1)))
+        labels, done = task_list(g)
+        self.assertEqual((labels[done], done), ("Target pair 11", 2))
 
     def test_tick_key_uses_the_live_clock_with_an_open_lamp_path(self):
         self.begin(40, wired=True)
