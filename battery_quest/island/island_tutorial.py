@@ -512,6 +512,26 @@ class DockGuide:
                     "Drag by the body. Press R while moving the resistor to turn it sideways.",
                     pin="R1",
                 )
+            if g.pier_fix and g.wire_marker:
+                return Step(
+                    5,
+                    "Repair a wire",
+                    "Choose Remove or press Delete. The parts stay in place.",
+                    g.pier_fix.message,
+                    "Remove lifts just the marked wire. Undo puts it back.",
+                    REMOVE_MARKED,
+                )
+            if g.circuit.bare_leds and not g.circuit.short:
+                return Step(
+                    5,
+                    "Trace the lamp path",
+                    "Follow the lamp wires from + to −. Where can the current skip the resistor?"
+                    if g.alert else check,
+                    "The resistor must sit in the same loop as the lamp.",
+                    "Point to a hole to see its connections. Check again after you edit.",
+                    pg.Rect(940, 649, 322, 48),
+                    pin="A",
+                )
             if g.circuit.fault_wire:
                 why = "This wire joins two paths that need to stay separate."
                 if shared:
@@ -898,8 +918,8 @@ def draw_library_info(g, step):
         if route := shown_loop(g, step):
             draw_loop(g, step, *route)
             return
-        if g.circuit.fault_wire and not g.selected:
-            draw_fault_wire(g, g.circuit.fault_wire)
+        if (wire := g.wire_marker or g.circuit.fault_wire) and not g.selected:
+            draw_fault_wire(g, wire)
             return
     if i is None:
         c.text("Both parts placed", 968, 246, 16, MINT, True)
