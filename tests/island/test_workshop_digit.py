@@ -2,6 +2,7 @@
 
 import os
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -162,6 +163,18 @@ class DigitControls(unittest.TestCase):
     def click_scaled(self, rect, width):
         physical = tuple(round(value * width / SIZE[0]) for value in rect.center)
         self.canvas.hit(tuple(round(value * SIZE[0] / width) for value in physical))
+
+    def test_tick_names_and_marks_the_row_it_will_sample(self):
+        self.digit.select(3)
+        for next_row in (1, 2, 3, 0):
+            with patch.object(workshop, "control", wraps=workshop.control) as control:
+                self.draw()
+            self.assertEqual(control.call_args.args[2], f"Tick to {next_row:02b}")
+            marked = [row for row, rect in enumerate(workshop.LOADED_ROWS)
+                      if self.canvas.screen.get_at((rect.left + 31, rect.centery + 16)) == pg.Color(workshop.WHITE)]
+            self.assertEqual(marked, [next_row])
+            self.key(pg.K_t)
+            self.assertEqual((self.digit.q, self.digit.preview), (next_row, 3))
 
     def test_all_bars_accept_mouse_numbers_keypad_and_letters(self):
         d = self.digit

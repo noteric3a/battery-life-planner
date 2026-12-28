@@ -137,6 +137,10 @@ class Digit:
         return self.active[self.q]
 
     @property
+    def next_row(self):
+        return (self.q + 1) % 4
+
+    @property
     def zoom_row(self):
         """A failed Tick offers a shortcut to the row it actually tested."""
         return self.q if self.action == "tick" and not self.checks[self.q] else self.preview
@@ -167,7 +171,7 @@ class Digit:
         self.active = updated
 
     def tick(self):
-        self.q = (self.q + 1) % 4
+        self.q = self.next_row
         self.checks[self.q] = self.live == GOALS[self.q]
         self.done |= len(self.checks) == 4 and all(self.checks.values())
         self.action = "tick"
@@ -270,7 +274,7 @@ class Digit:
         center(c, status, (263, 535), 25, SUN if self.dirty or self.action == "load" else FOAM)
         control(c, LOAD, "Load draft", bind(self.load), "L", GOLD if self.dirty else TILE, 27)
         clock_wave(c.screen, (751, 521, 159, 28), age if self.action == "tick" else None)
-        control(c, TICK, "Tick", bind(self.tick), "T", MINT, 30)
+        control(c, TICK, f"Tick to {self.next_row:02b}", bind(self.tick), "T", MINT, 28)
 
     def draw_rows(self, c, rows, age, bind):
         """A pencil means pending edits, independent of the chip's test results."""
@@ -338,12 +342,16 @@ class Digit:
         for index, rect in enumerate(LIVE_BARS):
             draw_segment(c, rect, lit=bool(self.live & (1 << index)), live=True)
         center(c, "On chip", (1087, 247), 23, WHITE)
+        next_row = self.next_row
         for row, rect in enumerate(LOADED_ROWS):
             y = rect.centery
             current = row == self.q
             copied = self.action == "load" and row in self.copied_rows
             c.box(rect, "#174d50" if current else SEA, GOLD if copied else MINT if current else EDGE)
-            center(c, f"{row:02b}", (1039, y), 25, MINT if current else WHITE)
+            address_x = rect.left + 31
+            center(c, f"{row:02b}", (address_x, y), 25, MINT if current else WHITE)
+            if row == next_row:
+                c.box((address_x - 16, y + 15, 32, 4), WHITE)
             loaded_digit(c, 1087, y, self.active[row])
             check_mark(c, 1137, y, self.checks.get(row))
 
