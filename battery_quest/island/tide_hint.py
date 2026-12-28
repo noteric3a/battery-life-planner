@@ -19,18 +19,27 @@ INK_RED = "#ff7064"
 READINGS = (5.0, 2.5, 0.0)  # Each of the two equal resistors drops half the 5 V supply.
 
 
-def practice_at(game, target):
-    """Only illustrate a rail reading when the two series resistors really are in place."""
-    if game.number != 5 or game.pins.get("M") != target or game.circuit.short:
+def divider_midpoint(circuit):
+    """Recognize the junction of the actual two-resistor series divider."""
+    if circuit.short:
         return
-    nodes = game.circuit.nodes
+    nodes = circuit.nodes
     if not all(name in nodes for name in ("R1", "R2", "T1", "T2")):
         return
-    rails = {nodes["+"]: 0, nodes["-"]: 2}
     r = {nodes["R1"], nodes["R2"]}
     t = {nodes["T1"], nodes["T2"]}
     # A complete chain has one shared node. Both remaining ends are supply rails.
-    if nodes["M"] in rails and len(r & t) == 1 and (r ^ t) == rails.keys():
+    if len(r & t) == 1 and (r ^ t) == {nodes["+"], nodes["-"]}:
+        return next(iter(r & t))
+
+
+def practice_at(game, target):
+    """Only illustrate a rail reading when the two series resistors really are in place."""
+    if game.number != 5 or target is None or game.pins.get("M") != target:
+        return
+    nodes = game.circuit.nodes
+    rails = {nodes["+"]: 0, nodes["-"]: 2}
+    if divider_midpoint(game.circuit) is not None and nodes["M"] in rails:
         return TapPractice(rails[nodes["M"]])
 
 

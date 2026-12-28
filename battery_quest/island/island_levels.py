@@ -310,8 +310,8 @@ LESSONS = (
         "Build a voltage divider. Send half the supply voltage to the meter at M.",
         "My tide gauge wants half the rail voltage. I’ll give two equal resistors a share each, then tie my "
         "meter into the junction.",
-        "String the two equal resistors end to end. I’ll read my half tide at M where they meet.",
-        "Wire + to R1, R2 to T1 and T2 to −. Connect M to R2.",
+        "Give the two equal resistors one path from the + rail to the − rail.",
+        "Follow the path from rail to rail. Where do the two equal resistors share the voltage?",
         (resistance("R1 R2", 1000), part("Meter", "M"), resistance("T1 T2", 1000)),
         ("+ R1, R2 T1 M, T2 -", "+ T1, T2 R1 M, R2 -"),
         (r, ("T1", "T2")),

@@ -97,6 +97,7 @@ from battery_quest.island.island_stars import StarBook, draw_counter
 from battery_quest.island.island_story import Story
 from battery_quest.island.island_troubleshooting import checked_contact, lessons, review_button, review_target
 from battery_quest.island.tide_hint import practice_at
+from battery_quest.island.tide_paid_hint import tide_hint
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.buoy_paid_hint import buoy_hint
 from battery_quest.island.lamp_closeup import lamp_map
@@ -1408,6 +1409,8 @@ class Campaign(BoardEditor):
             return pier_hint(self, number)
         if self.number == 4:
             return buoy_hint(self, number)
+        if self.number == 5:
+            return tide_hint(self, number)
 
     def paid_hint_pages(self, number):
         hint = self.live_paid_hint(number)
@@ -1504,7 +1507,7 @@ class Campaign(BoardEditor):
             visit = self.hint_visit
             visit.wait_for_input = True
             visit.illustration = hint
-            if self.number in (2, 4):
+            if self.number in (2, 4, 5):
                 # The Guide sidebar can name the exact missing connection.
                 visit.board_source = board.BOARD
             return
