@@ -321,7 +321,10 @@ class Experiment:
     def swap(self):
         """Reverse a placed pair of probes without changing the measured points."""
         if self.can_move() and self.black:
+            keep_midpoint = self.checked_pair and self.halfway_upper_span
             self.red, self.black = self.black, self.red
+            if keep_midpoint:
+                self.message = "Red is on B. Choose Move black and find ground."
 
     def select(self, mode):
         """Change instruments or modes and lift the tips when the current socket changes."""
@@ -453,6 +456,12 @@ class Experiment:
         return (self.number == 20 and self.mode == "Scope" and self.powered
                 and self.black is not None and self.matches("A-"))
 
+    @property
+    def halfway_upper_span(self):
+        """Find the upper resistor span even on holes that share its nets."""
+        return (self.number == 3 and self.mode == "V" and self.red is not None
+                and self.black is not None and self.matches("AB"))
+
     def probe_step(self):
         """Keep a useful contact on a guided reading, including either end of a resistor."""
         if self.filter_input:
@@ -467,7 +476,7 @@ class Experiment:
         """Find which probe can be kept, without disclosing the new contact."""
         if self.matches(self.task.pair):
             return None
-        if self.matches(self.task.pair[::-1]):
+        if self.matches(self.task.pair[::-1]) or self.halfway_upper_span:
             return "swap"
         a, b = map(self.net, self.task.pair)
         red, black = self.net(self.red), self.net(self.black)
@@ -578,8 +587,8 @@ class Experiment:
             if self.mode == "V" and not self.matches(task.pair[::-1]):
                 if self.net(self.red) == self.net(self.black):
                     return self.adjustment_note("A strip or jumper joins both tips.")
-                if self.number == 3 and self.matches("AB"):
-                    return self.adjustment_note("Both halves drop 2.50 V. You measured + to B. Measure B to ground.")
+                if self.halfway_upper_span:
+                    return "Both halves drop 2.50 V. Swap tips to put red on B. Then move black to ground."
                 return self.adjustment_note("That voltage is across a different part of the circuit.")
             if self.net(self.red) == self.net(self.black):
                 return "A strip or jumper joins both tips. Move one tip to the other side of the part."
