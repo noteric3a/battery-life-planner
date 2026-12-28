@@ -35,12 +35,12 @@ def tool_row(sandbox):
     return pg.Rect(left, 10, 927 - left, 55)
 
 
-def actions(c, name, sandbox, *, tidy=False):
+def actions(c, name, sandbox, *, tidy=False, zoom=()):
     """Read the actual current buttons, including optional goals and paid hints."""
     if name == "tools":
         row = tool_row(sandbox)
         tools = [r for r, _ in c.targets if row.contains(r)]
-        return [*sorted(tools, key=lambda r: r.x), *([TIDY] if tidy else []), SETTINGS]
+        return [*zoom, *sorted(tools, key=lambda r: r.x), *([TIDY] if tidy else []), SETTINGS]
     goals = [r for r, _ in c.targets if CHECKLIST.contains(r) or SPEECH.contains(r)]
     goals.sort(key=lambda r: (r.y, r.x))
     if not sandbox:
@@ -99,7 +99,7 @@ class DrawerKeys:
                 workspace.cursor = (-1, -1)
                 g.pointer = g.view.cursor = (-1, -1)
                 g.inspecting = None
-                if workspace.drawer:
+                if workspace.drawer and (handle != "tools" or not workspace.zoom_end(g)):
                     items = actions(c, handle, sandbox)
                     if items and items[0] != HELP_BUTTON:
                         self.select(c, items[0])
@@ -121,7 +121,10 @@ class DrawerKeys:
         if mod & (MODIFIERS & ~pg.KMOD_SHIFT if k == pg.K_TAB else MODIFIERS):
             return True
         workspace.cursor = (-1, -1)
-        items = actions(c, name, sandbox, tidy=workspace.tidy_available(g))
+        zoom = workspace.zoom_buttons(g)
+        if name == "tools" and workspace.zoom_end(g) and not zoom:
+            return True
+        items = actions(c, name, sandbox, tidy=workspace.tidy_available(g), zoom=zoom)
         if not items:
             if accept and not repeat:
                 workspace.toggle(name, c)
@@ -155,6 +158,8 @@ class DrawerKeys:
             app.toggle_settings()
         elif item == TIDY:
             workspace.use_tidy(app, g)
+        elif item in zoom:
+            workspace.use_wire_zoom(c, g, item)
         elif item in REVIEW:
             c.hit(item.center)
             g.drafts.save(g)
@@ -172,6 +177,8 @@ class DrawerKeys:
             focus = workspace.tidy_control
             if focus is None:
                 return
+        elif any(rect == self.focus for rect, _ in workspace.wire_zoom):
+            focus = self.focus
         else:
             pos = workspace.project(self.focus.center)
             if pos is None:

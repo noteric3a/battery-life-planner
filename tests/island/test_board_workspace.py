@@ -3328,6 +3328,40 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIsNotNone(s.moving_tip)
         self.assertEqual(s.tips[0], a)
 
+    def test_tools_zoom_keeps_the_selected_jumper_and_found_end(self):
+        self.g.open_logic_board()
+        self.frame()
+        s = self.g.sandbox
+        a, b = hole(0, 1, 0), hole(1, 27, 8)
+        self.use(board.point(a))
+        self.use(board_pages.ADD.center)
+        self.use(board.point(b))
+        lead = normalized_wire(a, b)
+        self.use(board.paths(s)[lead][-1])
+        self.use(FIND_END.center)
+        self.assertEqual((s.page, s.located_end, s.selected), (1, b, lead))
+        before = s.snapshot(), s.past.copy(), s.future.copy(), s.path.read_bytes()
+
+        self.click(ui.TOOLS.center)
+        self.frame(.5)
+        self.click(self.ui.zoom_buttons(s)[0].center)
+        self.frame(.5)
+        self.assertEqual(s.view.zoom, 1.25)
+        self.assertTrue(s.view.crop.collidepoint(board.point(b)))
+        for key in (pg.K_F5, pg.K_HOME, pg.K_RETURN):
+            self.player.meter_key(key)
+        self.assertEqual(s.view.zoom, 1.25)
+        self.frame(.5)
+        self.key(pg.K_HOME)
+        self.key(pg.K_RETURN)
+        self.assertEqual(s.view.zoom, 1.25**2)
+
+        self.click(ui.TOOLS.center)
+        self.frame(.5)
+        self.click(self.ui.zoom_buttons(s)[2].center)
+        self.assertEqual((s.view.crop, s.page, s.located_end, s.selected), (board.BOARD, 1, b, lead))
+        self.assertEqual((s.snapshot(), s.past, s.future, s.path.read_bytes()), before)
+
     def test_twin_buoys_preview_and_both_repair_steps_fit_the_big_board(self):
         self.begin(4)
         g = self.g
