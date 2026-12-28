@@ -1424,9 +1424,15 @@ class Run:
         assert (g.snapshot(), tuple(g.tips), g.moving_tip, g.manual_reading, g.measured, len(g.past)) == before
 
     def bridge_practice(self):
-        """Learn the center gap during a real jumper without changing either of its ends."""
+        """Practice the center gap and transfer the skill while a live jumper is parked."""
         g, workspace = self.g, self.app.workspace
-        pending = g.start, workspace.contacts.target, g.snapshot(), len(g.past), g.hints
+
+        def parked():
+            draft = g.drafts.path
+            return (g.start, workspace.contacts.target, g.snapshot(), tuple(g.past), tuple(g.future),
+                    g.hints, g.stage, g.page, g.view.crop.copy(), draft.read_bytes() if draft.exists() else None)
+
+        pending = parked()
         self.key(pg.K_F1)
         self.wait(1.9)
         assert g.mode == "controls" and not workspace.contacts.target
@@ -1435,9 +1441,25 @@ class Run:
             self.window_click(wire_practice.point(wire_practice.PADS[row]), pause, .56)
             assert bool(sample.miss) == (row == 4)
         assert sample.end and sample.start == wire_practice.PADS[1]
+
+        self.video.mark("Spare holes • Move the plug across the gap")
+        self.window_click(wire_practice.MIDDLE.center, 1.9, .55)
+        repair = sample.repair
+        assert repair and not repair.start
+        first, wrong, corrected = hole(0, 5, 1), hole(0, 9, 4), hole(0, 9, 5)
+        self.window_click(wire_practice.point(first), 1.35, .55)
+        assert repair.start == first and not repair.end
+        self.window_click(wire_practice.point(wrong), 2.25, .55)
+        assert (repair.start, repair.end, repair.lit) == (first, wrong, False)
+        assert not repair.outcome.short and not repair.outcome.bare_leds
+        self.window_click(wire_practice.point(wrong), 1.4, .5)
+        assert repair.start == first and not repair.end
+        self.window_click(wire_practice.point(corrected), 3.15, .6)
+        assert (repair.start, repair.end, repair.lit) == (first, corrected, True)
+
         self.key(pg.K_ESCAPE)
         self.wait(1.35)
-        assert g.mode == "play" and (g.start, workspace.contacts.target, g.snapshot(), len(g.past), g.hints) == pending
+        assert g.mode == "play" and parked() == pending
 
     def wire(self, i):
         g = self.g
@@ -2805,9 +2827,38 @@ class Run:
             self.wait(2.1, cursor=at)
             assert demo.xray_wait_for_leave
         assert not demo.xray_pinned and not g.c.menu.slides[demo, "mux x-ray"].target
+        self.selector_reference(demo)
         self.window_click(selector_round.CHECK.center, 2.7, .55)
         assert g.mode == "win" and g.best[14] == 3
         self.click((751, 619))
+
+    def selector_reference(self, demo):
+        """Compare both enlarged paper examples without changing the live round."""
+        g = self.g
+        draft = g.drafts.path
+        before = (g.snapshot(), g.bits.copy(), g.stage, g.live.actual, g.best.copy(),
+                  draft.read_bytes() if draft.exists() else None)
+        self.video.mark("Selector reference • Compare two gate routes")
+        self.point_at((390, 43), .18)
+        self.key(pg.K_d)
+        self.wait(1.75)
+        assert g.mode == "sheet" and not g.selector_reference.large
+
+        self.key(pg.K_x)
+        self.wait(2.5)
+        reference = g.selector_reference
+        assert reference.large and reference.selected == 0
+        self.key(pg.K_RIGHT)
+        self.wait(2.65)
+        assert reference.large and reference.selected == 1
+        self.key(pg.K_x)
+        self.wait(1.5)
+        assert not reference.large
+        self.key(pg.K_ESCAPE)
+        self.wait(.95)
+        assert g.mode == "selector" and g.selector is demo and not demo.xray_pinned
+        assert before == (g.snapshot(), g.bits, g.stage, g.live.actual, g.best,
+                          draft.read_bytes() if draft.exists() else None)
 
     def show_signal_guide(self, title, *, sample_lamps=()):
         """Visit the free guide and return to the player's real circuit."""
