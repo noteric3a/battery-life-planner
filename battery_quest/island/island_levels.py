@@ -321,8 +321,8 @@ LESSONS = (
         "Feed the LED through two parallel 680 Ω resistors for a combined 340 Ω.",
         "Here’s our way through the reef. I split the route through two equal resistors and get half the "
         "resistance. The lamp goes along the shared run.",
-        "I’d split the run at the resistors and bring both lines together again at the LED.",
-        "Wire + to both R1 and T1. Connect R2 and T2 to A. Wire K to −.",
+        "Give the resistors two paths that split and join again. The lamp goes on the shared path.",
+        "Trace each resistor from the split to the join. Two working 680 Ω paths give a combined 340 Ω.",
         (resistance("R1 R2", 680), resistance("T1 T2", 680), diode),
         ("+ R1 T1, R2 T2 A, K -", "+ A, K R1 T1, R2 T2 -"),
         (r, ("T1", "T2")),

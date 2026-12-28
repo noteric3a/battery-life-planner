@@ -46,19 +46,27 @@ class Diagram:
             return False, live[0]
         return live[0], False
 
-    def caption(self, number, opened=frozenset()):
+    def resistance(self, opened=frozenset()):
+        """Return the combined resistance of the active paths."""
         live = self.conducting(opened)
         if not any(live):
-            return "No path"
-        if number == 4:
-            if self.before or self.after:
-                return "Shared"
-            return "2 paths" if all(live) and len(live) == 2 else "1 path"
+            return None
         common = sum(p.ohms for p in self.before + self.after if p.ohms)
         branches = [sum(p.ohms for p in lane if p.ohms)
                     for lane, on in zip(self.lanes, live, strict=True) if on]
         parallel = 1 / sum(1 / value for value in branches) if all(branches) else 0
-        return f"{round(common + parallel, 2):g} Ω"
+        return common + parallel
+
+    def caption(self, number, opened=frozenset()):
+        if number != 4:
+            resistance = self.resistance(opened)
+            return "No path" if resistance is None else f"{round(resistance, 2):g} Ω"
+        live = self.conducting(opened)
+        if not any(live):
+            return "No path"
+        if self.before or self.after:
+            return "Shared"
+        return "2 paths" if all(live) and len(live) == 2 else "1 path"
 
 
 def measured_paths(circuit):
