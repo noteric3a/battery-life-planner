@@ -3351,17 +3351,24 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIsNone(g.blocked_tick_at)
 
     def test_radio_distinguishes_west_from_an_open_driver_and_reads_the_real_forecast(self):
+        from battery_quest.island.island_check import task_list
+
         self.begin(radio_scanner.STOP, True)
         g = self.g
+        labels, done = task_list(g)
+        self.assertEqual(len(labels), len(g.trials) + 1)
+        self.assertEqual(labels[done], "Scan · First change")
         self.assertEqual(radio_scanner.readings(g), (0, 0))
         self.key(pg.K_1)
         self.assertEqual(radio_scanner.readings(g), (0, 1))
         self.key(pg.K_t)
         self.assertEqual(radio_scanner.readings(g), (1, 0))
+        self.assertEqual(task_list(g)[1], labels.index("Listen · Hold"))
         self.key(pg.K_2)
         self.assertEqual(radio_scanner.readings(g), (1, 1))
         self.key(pg.K_t)
         self.assertEqual(radio_scanner.readings(g), (1, 1))
+        self.assertEqual(task_list(g)[1], labels.index("Scan · Resume"))
         self.key(pg.K_2)
         self.assertEqual(radio_scanner.readings(g), (1, 0))
         for end in (g.pins["Q0"], g.pins["L"]):

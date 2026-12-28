@@ -104,7 +104,7 @@ def task_list(g):
     if g.number == 44 and g.stage == 2 and g.bits["Q0"]:
         checks = (*checks[:2], "Both off · Tick twice")
     if g.number == 42:
-        checks = ("Scan · First change", "Scan · Next change", "Listen · Hold", "Scan · Resume")
+        checks = ("Scan · First change", "Listen · Hold", "Scan · Resume")
     if g.number == 45:
         checks = ("A on · Count", "A on · Count again", "A off · Hold", "A on · Resume")
     if "Q0" in g.bits and len(set(checks)) < len(checks):
