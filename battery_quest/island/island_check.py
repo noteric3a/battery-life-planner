@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island import replay_controls, replay_gates, replay_guide, task_button, trace_key
+from battery_quest.island import packing_counter, replay_controls, replay_gates, replay_guide, task_button, trace_key
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
@@ -198,7 +198,8 @@ def draw_checklist(g, *, status=None):
             else:
                 status = "Click the gold arrow for the next step"
         elif len(labels) > 1:
-            status = "All checked · Choose Finish level"
+            handoff = packing_counter.seal_handoff(g)
+            status = "All checked · Choose Finish level" if handoff is None else handoff
         else:
             status = "Goal met · Choose Check circuit"
     if status:

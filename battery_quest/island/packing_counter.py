@@ -16,6 +16,19 @@ class PackingState(NamedTuple):
     sealed: bool = False
 
 
+def will_seal(g, count, pending):
+    """A live enabled sample can close the box only on the fourth carton."""
+    return g.bits["A"] and count == 3 and pending is not None and g.memory_value(pending) == 0
+
+
+def seal_handoff(g):
+    """Offer one more Tick after the scored checks, while the clock is available."""
+    if (g.number == 45 and g.mode == "play" and not g.c.board_drawer_open and not g.c.wire_keys
+            and not g.editing_clock_board and g.ready
+            and will_seal(g, g.memory_value(g.bits), g.next_memory)):
+        return "Try one more Tick to seal the batch."
+
+
 def packing_state(g):
     """Describe the verified live circuit and its last real Tick, if one ran."""
     if g.circuit.error or g.circuit.bare_leds or g.editing_clock_board or (pending := g.next_memory) is None:
@@ -29,7 +42,7 @@ def packing_state(g):
         status = f"{count}/4 · Paused"
     elif sealed:
         status = "Batch packed"
-    elif count == 3 and g.memory_value(pending) == 0:
+    elif will_seal(g, count, pending):
         status = "3/4 · Tick seals"
     else:
         status = f"{count}/4 in box"
