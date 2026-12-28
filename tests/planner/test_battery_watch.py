@@ -1,5 +1,6 @@
 """Battery Watch charge accounting and complete visits through the launcher."""
 
+import json
 import os
 import unittest
 from itertools import combinations, product
@@ -18,6 +19,7 @@ from battery_quest.workbench import battery_watch as watch
 from battery_quest.workbench.game import Workbench
 from battery_quest.workbench.launcher import HOME_CARDS, WATCH
 from battery_quest.workbench.watch_plan import EAST, FERRY, PRACTICE, REEF, WEST, Schedule
+from battery_quest.workbench.watch_save import WATCH_PLANS
 
 
 class ScheduleChecks(unittest.TestCase):
@@ -178,7 +180,10 @@ class WatchWindowChecks(unittest.TestCase):
         self.click(watch.HOME)
         self.assertEqual(self.app.view, "home")
         self.assertIsNone(self.app.campaign)
-        self.assertEqual(self.files(), original)
+        edited = self.files()
+        saved = json.loads(edited.pop(WATCH_PLANS))
+        self.assertEqual(saved["plans"]["ferry"], list(ferry.plan))
+        self.assertEqual(edited, original)
 
     def test_keyboard_inspect_edit_undo_and_resume_plan(self):
         self.key(pg.K_w, mod=pg.KMOD_CTRL)
@@ -216,7 +221,7 @@ class WatchWindowChecks(unittest.TestCase):
         self.assertIs(self.app.watch.draft, draft)
         self.assertEqual((draft.plan, draft.beats, draft.history), original)
 
-    def test_home_keeps_inspected_step_and_other_plans_until_restart(self):
+    def test_home_keeps_the_inspected_step_and_restart_restores_plans_at_dusk(self):
         original = self.files()
         self.key(pg.K_w, pg.K_RETURN, pg.K_n, pg.K_RIGHT, pg.K_RETURN, pg.K_r)
         self.key(pg.K_t, pg.K_RETURN, pg.K_1)
@@ -229,16 +234,61 @@ class WatchWindowChecks(unittest.TestCase):
         self.assertEqual((reef.route, reef.time, reef.plan[1]), (REEF, 6, WEST))
         self.click(watch.ROUTE)
         self.assertEqual(self.app.watch.draft.plan[0], WEST)
+        self.click(watch.ROUTE)
+        self.click(watch.TEST)
         self.click(watch.HOME)
-        self.assertEqual(self.files(), original)
+        stored = self.files()
+        self.assertEqual({name: data for name, data in stored.items() if name != WATCH_PLANS}, original)
         self.app = Workbench(self.screen, self.catalog, self.path)
         self.app.attach_window()
+        self.app.launch()
         self.app.draw()
+        self.key(pg.K_ESCAPE)
         self.click(WATCH)
-        self.assertEqual(self.app.watch.draft.route, FERRY)
-        for draft in self.app.watch.drafts.values():
-            self.assertFalse(any(draft.plan) or draft.time or draft.history)
-        self.assertEqual(self.files(), original)
+        session = self.app.watch
+        self.assertEqual((session.draft.route, session.route), (PRACTICE, REEF))
+        for route, plan in ((PRACTICE, (WEST, 0)), (REEF, (0, WEST, 0, 0, 0, 0)),
+                            (FERRY, (WEST, 0, 0, 0, 0, 0))):
+            draft = session.drafts[route]
+            self.assertEqual((draft.plan, draft.time, draft.history), (plan, 0, []))
+            expected = Schedule(route)
+            expected.apply(plan)
+            self.assertEqual(draft.beats, expected.beats)
+        self.assertEqual(self.files(), stored)
+
+    def test_invalid_draft_does_not_blank_a_valid_route_or_rewrite_on_open(self):
+        path = self.path / WATCH_PLANS
+        data = {"route": "unknown", "testing": "true", "plans": {
+            "ferry": [WEST, 0, 0, 0, False, 2],
+            "reef": [EAST, 3, 3, WEST, 0, 0],
+            "flash": [WEST, EAST, 0],
+        }}
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.click(WATCH)
+        session = self.app.watch
+        self.assertIs(session.draft.route, FERRY)
+        self.assertFalse(any(session.drafts[FERRY].plan) or any(session.drafts[PRACTICE].plan))
+        self.assertEqual(session.drafts[REEF].plan, tuple(data["plans"]["reef"]))
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), data)
+
+    def test_failed_plan_save_keeps_the_previous_file_and_offers_retry_on_quit(self):
+        self.click(WATCH)
+        self.click(watch.switch(FERRY, WEST, 1))
+        path = self.path / WATCH_PLANS
+        first = path.read_bytes()
+        with patch.object(watch.watch_save, "save", side_effect=OSError):
+            self.click(watch.switch(FERRY, EAST, 2))
+            self.assertTrue(self.app.watch.save_error)
+            self.assertEqual(path.read_bytes(), first)
+            self.click(watch.HOME)
+            self.app.request_quit()
+            self.app.save_and_quit()
+            self.assertTrue(self.app.running)
+            self.assertEqual(self.app.quit_prompt.failed, ("Battery Watch plans",))
+        self.app.save_and_quit()
+        self.assertFalse(self.app.running)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["plans"]["ferry"],
+                         [WEST, EAST, 0, 0, 0, 0])
 
     @patch("pygame.display.get_window_size", return_value=(640, 392))
     def test_half_size_targets_match_both_chart_lengths(self, _window):
@@ -287,7 +337,7 @@ class WatchWindowChecks(unittest.TestCase):
         for still in (True, False):
             (self.path / "settings.json").write_text('{"reduced_motion": ' + str(still).lower() + '}')
             (self.path / "sandbox.json").write_text('{"unrelated": true}')
-            original = self.files()
+            original = {name: data for name, data in self.files().items() if name != WATCH_PLANS}
             self.app = Workbench(self.screen, self.catalog, self.path)
             self.app.attach_window()
             self.app.draw()
@@ -305,4 +355,4 @@ class WatchWindowChecks(unittest.TestCase):
                 self.assertFalse(a.colliderect(b))
             self.key(pg.K_ESCAPE, pg.K_ESCAPE)
             self.assertEqual(self.app.view, "home")
-            self.assertEqual(self.files(), original)
+            self.assertEqual({name: data for name, data in self.files().items() if name != WATCH_PLANS}, original)

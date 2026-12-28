@@ -64,6 +64,8 @@ A later walkthrough deliberately scheduled two extra flashes after all boats wer
 
 During inspection, the footer names any boats that just missed their chance to see a flash. An agent comparing the old footer, a bracket around the row's X, and a footer naming the boat found the name easier to read at 640 pixels. The chart still gives the overlap the player needs to find. The agent predicted a repair that moved one flash into that overlap and kept the reserve. Flash cuts and Dawn keep their own summaries.
 
+A later native run reopened the same two-flash draft after visiting Home, then found an empty chart after restarting the game. A screen-only reviewer expected the saved choices to return. Battery Watch now saves each set of planned flashes and the last chart. On restart it recalculates the forecast and opens at dusk, ready for a new run. A mistaken prediction, flash cost and the boat windows still depend on the same schedule rules.
+
 ## Dock Inspection
 
 Two Keys teaches a gate with named buttons and a lamp. The optional inspection on the last lesson page asks the player to choose which switch settings to test in a different layout. A powered reference and a faulty controller both drive a lamp through a resistor. Two settings can agree even when a controller is wrong. A mismatch opens the case, and a replacement must pass all four settings. The player keeps the original breadboard and can try either replacement again without restarting.

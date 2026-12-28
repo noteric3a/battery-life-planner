@@ -8,6 +8,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center
 from battery_quest.workbench import watch_harbor as harbor
+from battery_quest.workbench import watch_save
 from battery_quest.workbench.watch_plan import CHARGE, EAST, FERRY, PRACTICE, REEF, RESERVE, WEST, Schedule
 
 
@@ -41,14 +42,15 @@ def boat_label(route, index):
 
 
 class BatteryWatch:
-    """Only the canvas and a return action are shared with the workbench."""
+    """Keep the beacon plans independent of the campaign and its circuits."""
 
-    def __init__(self, canvas, home):
+    def __init__(self, canvas, home, path):
         self.c = canvas
         self.home = home
+        self.path = path
         self.drafts = {route: Schedule(route) for route in (FERRY, REEF, PRACTICE)}
-        self.route = FERRY
-        self.testing = False
+        self.route, self.testing = watch_save.load(path, self.drafts)
+        self.save_error = False
         self.changed = None
 
     @property
@@ -67,6 +69,21 @@ class BatteryWatch:
             self.route = self.other
             self.testing = False
         self.changed = None
+        self.save()
+
+    def save(self):
+        """Keep unsaved edits in memory if writing fails, so quitting can offer a retry."""
+        try:
+            watch_save.save(self.path, self.drafts, self.route, self.testing)
+        except OSError:
+            self.save_error = True
+            return False
+        self.save_error = False
+        return True
+
+    def edit(self, action, *args):
+        action(*args)
+        self.save()
 
     def inspect(self, time):
         self.draft.time = time
@@ -88,8 +105,8 @@ class BatteryWatch:
         yield pg.K_n, ROUTE, f"Try {self.other.name}", self.change_route, "N", "swap", False
         label = f"Back to {self.route.name}" if self.testing else "Flash test"
         yield pg.K_t, TEST, label, partial(self.change_route, practice=True), "T", "lab", False
-        yield pg.K_z, UNDO, "Undo", d.undo, "Z", "undo", not d.history
-        yield pg.K_c, CLEAR, "Clear", d.clear, "C", "erase", not any(d.plan)
+        yield pg.K_z, UNDO, "Undo", partial(self.edit, d.undo), "Z", "undo", not d.history
+        yield pg.K_c, CLEAR, "Clear", partial(self.edit, d.clear), "C", "erase", not any(d.plan)
         step = d.time % d.route.length + 1
         yield pg.K_SPACE, STEP, f"Step {step}", self.step, "Space", "step-next", False
         yield pg.K_r, RUN, "Run to dawn", partial(self.inspect, d.route.length), "R", "play", False
@@ -110,7 +127,7 @@ class BatteryWatch:
                 self.back()
             elif key in (pg.K_RETURN, pg.K_KP_ENTER):
                 self.c.press(switch(d.route, shore, time).center)
-                d.toggle(shore, time)
+                self.edit(d.toggle, shore, time)
             elif pg.K_1 <= key < pg.K_1 + d.route.length:
                 number = 1 + key - pg.K_1
                 self.c.press(column(d.route, number).center)
@@ -132,10 +149,12 @@ class BatteryWatch:
         center(c, d.route.name, (154, 103), 21, MINT, True)
         goal = f"Guide all {len(d.route.boats)} boats. Run all planned flashes. Save at least {RESERVE} charge."
         board_text.show(c, (300, 84, 940, 38), goal, WHITE, 25)
-        chart(c, d, self.inspect)
+        chart(c, d, self.inspect, partial(self.edit, d.toggle))
         age = 1 if c.reduced_motion or self.changed is None else c.animation_time - self.changed
         readout(c, d, age)
         message, tint = feedback(d)
+        if self.save_error:
+            message, tint = f"Watch plan not saved. {message}", RED
         c.box((28, 608, 1224, 74), SEA, tint)
         board_text.show(c, (44, 615, 1192, 60), message, tint, 26, rows=2, centered=True)
         if d.time:
@@ -148,7 +167,7 @@ class BatteryWatch:
                           picture=icon, primary=main, shortcut=shortcut, muted=disabled)
 
 
-def chart(c, d, inspect):
+def chart(c, d, inspect, toggle):
     """Switches above each boat's visible stretch of water share a time column."""
     route = d.route
     c.box((28, 124, 866, 468), SEA, EDGE)
@@ -168,7 +187,7 @@ def chart(c, d, inspect):
             cell = switch(route, shore, time)
             planned = bool(d.plan[time - 1] & shore)
             fill = harbor.COLORS[shore] if planned else TILE
-            c.game_button(cell, "", partial(d.toggle, shore, time), fill)
+            c.game_button(cell, "", partial(toggle, shore, time), fill)
             if planned:
                 harbor.signal(c.screen, cell.center, shore, INK, 12)
                 if cut:
