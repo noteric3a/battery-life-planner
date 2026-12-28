@@ -169,7 +169,7 @@ def night_watch_hint(game, number=1, *, task=False):
             elif game.ready:
                 note = "Choose Done, then Finish level."
             elif game.can_record:
-                note = "Choose Done, then Check task."
+                note = game.trial[1]
             else:
                 setting = "on" if game.trial[0] == "1" else "off"
                 note = f"Try the examples. On the board, turn A {setting} for the next check."

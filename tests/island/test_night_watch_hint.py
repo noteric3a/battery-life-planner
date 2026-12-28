@@ -30,6 +30,8 @@ class NightWatchChecks(BoardWindowFixture):
         if paid:
             self.assertEqual(visit.title, f"Hint {paid}")
             self.assertNotRegex(" ".join(visit.lines), r"\bR[12]\b|A to N1|N to L")
+        elif g.can_record:
+            self.assertEqual(visit.lines, (g.trial[1],))
         for page in range(len(visit.lines)):
             self.frame(20)
             self.assertIs(g.hint_visit, visit)
