@@ -4137,8 +4137,8 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(len(s.wires), 1)
         self.assertEqual(s.slots, [1])
 
-    def test_sandbox_probe_temporarily_replaces_example_and_replay_messages(self):
-        """Return to the prior example or replay message when probing ends."""
+    def test_sandbox_hover_reading_yields_to_replay_status_off_the_board(self):
+        """Keep examples quiet and restore real replay feedback after hovering."""
         s = self.open_sandbox()
         self.click((565, 34))
         self.click((810, 331))
@@ -4156,7 +4156,7 @@ class CampaignChecks(unittest.TestCase):
                 self.app.advance(10)
             self.assertEqual(s.mode, "play")
             message = s.message
-            self.assertTrue(message)
+            self.assertEqual(bool(message), replay)
             output = status(point(s.pins["O1"]))
             self.assertIn("O1", output)
             self.assertIn("0 Low", output)
