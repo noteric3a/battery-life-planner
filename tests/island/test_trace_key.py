@@ -49,6 +49,50 @@ class SandboxKey(TestCase):
 
 
 class CampaignKey(BoardWindowFixture):
+    def test_open_duet_clock_names_missing_inputs_and_keeps_the_saved_pair(self):
+        self.begin(43, wired=True)
+        g = self.g
+        for key in (pg.K_1, pg.K_2, pg.K_t, pg.K_1):
+            self.key(key)
+        self.assertEqual((g.live.levels["D0"], g.bits["Q1"], g.bits["Q0"]), (0, 1, 1))
+
+        for pin, text in (("D1", "D1"), ("D0", "D1 and D0")):
+            g.remove(next(wire for wire in g.wires if g.pins[pin] in wire))
+            self.frame()
+            before = g.snapshot(), g.bits.copy(), g.stage, g.hints
+            for guide in (False, True):
+                if guide != self.ui.panels:
+                    self.key(pg.K_F2)
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = guide
+                with self.subTest(pins=text, guide=guide):
+                    self.key(pg.K_RETURN, .02)
+                    self.assertEqual(g.mode, "flow")
+                    self.assertEqual(replay_key(g)[:3],
+                                     ("?", "Tick paused", f"No signal at {text}. Saved Q stays at 11."))
+                    with patch.object(board_text, "show", wraps=board_text.show) as labels:
+                        self.frame(.02)
+                    copy = [call.args[2] for call in labels.call_args_list]
+                    self.assertIn(f"No signal at {text}. Saved Q stays at 11.", copy)
+                    if guide:
+                        self.assertIn("Saved", copy)
+                        self.assertIn("Tick waits until each D input has a signal.", copy)
+                    self.key(pg.K_ESCAPE)
+                    self.key(pg.K_t)
+                    self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints), before)
+
+    def test_closed_and_unmounted_duet_clock_keep_the_existing_trace_keys(self):
+        self.begin(43, wired=True)
+        g = self.g
+        self.key(pg.K_RETURN, .02)
+        self.assertEqual(replay_key(g).title, "Low")
+        self.key(pg.K_ESCAPE)
+
+        chip = next(i for i, part in enumerate(g.level.modules) if "D1" in part.pins)
+        g.put_back(chip)
+        self.frame()
+        self.key(pg.K_RETURN, .02)
+        self.assertEqual(replay_key(g).title, "Unknown")
+
     def test_same_lamp_with_a_missing_input_a_low_and_a_high(self):
         self.begin(8, wired=True)
         g = self.g
