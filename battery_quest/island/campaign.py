@@ -1836,6 +1836,10 @@ class Campaign(BoardEditor):
         """Try a live relay, a gate awaiting its lamp or a button feeding EN."""
         if self.input_pause:
             return ()
+        if (self.mode == self.drawn_mode == "play" and self.tips is None and self.alert
+                and self.indication and self.marked_case and self.circuit.program_fault):
+            # Keep the input available while comparing the checked program's two outputs.
+            return gate_buttons(self)
         if self.can_inspect and not self.circuit.bare_leds and not self.circuit.short:
             if (self.testable_logic or self.circuit.enable_fault or self.circuit.open_gate_path(self.live)
                     or (not self.circuit.undriven_buttons and relay_cells(self))):
