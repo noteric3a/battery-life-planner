@@ -47,5 +47,3 @@ python3 -m venv .venv
 ```
 
 The [player guide](docs/player-guide.md) covers keyboard controls, practice circuits, and help for each mode.
-
-Created by Eric Cheung for ENGR 130 with assistance from OpenAI Codex. Press Start 2P is distributed under the [SIL Open Font License](assets/OFL.txt).
