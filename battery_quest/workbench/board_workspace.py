@@ -30,7 +30,7 @@ from battery_quest.island.island_pulse import CLOCK_CAPTURE
 from battery_quest.island.island_route import stop_name
 from battery_quest.island.island_table import TABLE_BUTTON, can_locate, reviewed_row
 from battery_quest.island.island_troubleshooting import review_button
-from battery_quest.island.island_tutorial import draw_dock_portrait, draw_link_progress
+from battery_quest.island.island_tutorial import draw_dock_portrait, draw_first_wire_steps, draw_link_progress
 from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
 from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READING, MeterBay
@@ -1557,6 +1557,8 @@ class BoardWorkspace:
                 c.text("Drag a part or use F3 and Enter. F2 opens the guide.", 32, 698, 18)
         elif step.number in (3, 4):
             self.button(c, QUICK, "Skip this step", source=pg.Rect(940, 712, 322, 51))
+        elif g.dock.needs_first_wire:
+            draw_first_wire_steps(g, QUICK)
         elif step.link or step.number == 6:
             draw_link_progress(g, step, QUICK)
         else:

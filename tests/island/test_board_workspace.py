@@ -339,6 +339,96 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIs(g.marked_case, case)
         self.assertEqual((g.wires, g.past, g.hints), before)
 
+    def test_skipping_the_story_still_requires_a_real_first_jumper_before_check(self):
+        g = self.g
+        self.player.click_stop(0)
+        self.frame()
+        self.assertEqual(g.mode, "story")
+        self.key(pg.K_ESCAPE, .8)
+        self.assertFalse(g.installing or g.wires or g.past)
+        self.assertTrue(g.dock.needs_first_wire and g.check_paused)
+        self.assertIsNone(g.check_shortcut)
+        with patch.object(g, "start_flow", wraps=g.start_flow) as run:
+            self.key(pg.K_RETURN)
+            self.click(ui.PRIMARY.center)
+            self.assertEqual(g.indication[0], board.point(g.pins["+"]))
+            self.key(pg.K_F4)
+            self.assertEqual(self.ui.drawer, "tasks")
+            self.key(pg.K_RETURN)
+            if self.ui.drawer:
+                self.key(pg.K_ESCAPE)
+            self.use(board.point(g.pins["A"]))
+            self.key(pg.K_RETURN)
+            self.click(ui.PRIMARY.center)
+            run.assert_not_called()
+            self.assertEqual(g.start, g.pins["A"])
+            self.assertFalse(g.wires or g.past or g.unlocked(1))
+            self.assertTrue(g.dock.needs_first_wire)
+
+            # Lamp first, with the supply attached at the second click.
+            self.use(board.point(g.pins["+"]))
+            self.assertEqual(set(g.wires), {normalized_wire(g.pins["A"], g.pins["+"])})
+            self.assertFalse(g.dock.needs_first_wire or g.unlocked(1))
+            self.assertEqual(g.check_shortcut, "Enter")
+            self.key(pg.K_RETURN)
+            run.assert_called_once()
+
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertTrue(g.dock.needs_first_wire)
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertFalse(g.dock.needs_first_wire)
+        first = g.snapshot()
+        self.use(board.point(g.pins["K"]))
+        g = self.g = self.player.reopen_island()
+        self.app = self.player.app
+        self.app.attach_window()
+        self.ui = self.app.workspace
+        self.frame()
+        self.player.click_stop(0)
+        self.frame()
+        self.assertEqual(g.snapshot(), first)
+        self.assertFalse(g.start or g.dock.needs_first_wire or g.check_paused)
+        for pin in ("K", "R2", "R1", "-"):
+            self.use(board.point(g.pins[pin]))
+        self.assertTrue(g.ready and g.is_lit("A"))
+        self.assertFalse(g.unlocked(1))
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertEqual((g.mode, g.best), ("win", {0: 0}))
+        self.click((750, 615), .8)
+        self.player.skip_intro()
+        self.frame()
+        self.assertEqual((g.number, g.dock), (1, None))
+        self.click(ui.QUICK.center)
+        self.assertFalse(g.installing or g.wires or g.check_paused)
+        with patch.object(g, "start_flow", wraps=g.start_flow) as run:
+            self.key(pg.K_RETURN)
+            run.assert_called_once()
+
+    def test_first_jumper_counts_distinct_strips_even_when_the_first_wire_is_a_short(self):
+        self.player.click_stop(0)
+        self.frame()
+        self.key(pg.K_ESCAPE, .8)
+        self.key(pg.K_F2)
+        g = self.g
+        for h in (hole(0, 16, 7), hole(0, 16, 8)):
+            self.use(board.point(h))
+        self.assertEqual(len(g.wires), 1)
+        self.assertTrue(g.dock.needs_first_wire)
+        with patch.object(g, "start_flow", wraps=g.start_flow) as run:
+            self.click(ui.CHECK.center)
+            run.assert_not_called()
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        for pin in ("-", "+"):
+            self.use(board.point(g.pins[pin]))
+        self.assertFalse(g.dock.needs_first_wire)
+        self.click(ui.CHECK.center)
+        self.frame(10)
+        self.assertTrue(g.circuit.short and g.wire_marker)
+        self.assertFalse(g.unlocked(1))
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertTrue(g.dock.needs_first_wire)
+
     def test_dock_abort_keeps_the_confirmation_visible_over_a_part_or_contact(self):
         g = self.g
         self.begin(0)

@@ -114,6 +114,14 @@ class DockGuide:
         self.g.past.clear()  # The guide placed these parts before the player's first edit.
         self.g.return_to_board()
 
+    @property
+    def needs_first_wire(self):
+        """Keep the first exercise active until a real jumper bridges two strips."""
+        g = self.g
+        return (self.practiced and self.traced and not g.installing
+                and not (g.ready or g.circuit.short or g.circuit.bare_leds)
+                and not any(strip(a) != strip(b) for a, b in g.wires))
+
     def progress(self, step):
         """Count connections once the parts are ready. Older saved setup steps still work."""
         if self.practiced and self.traced and step.number >= 5:
@@ -439,7 +447,8 @@ class DockGuide:
         start, end = next_pair(g, missing)
         destination = "the top blue − rail" if end == "-" else end
         g.alert = True
-        g.message = "The loop is still open. Add the next jumper to continue."
+        g.message = ("Connect two different strips before checking."
+                     if self.needs_first_wire else "The loop is still open. Add the next jumper to continue.")
         g.indicate(g.pins[start], f"Click here, then {destination} on B{g.pins[end][1] + 1}.")
         return True
 
@@ -769,6 +778,24 @@ def draw_link_progress(g, step, bounds):
             x = mid + (0 if c.reduced_motion else round(4 * sin(g.now * 6)) * direction)
             pg.draw.lines(c.screen, GOLD, False, ((x - 4 * direction, y - 6), (x + 3 * direction, y),
                                                   (x - 4 * direction, y + 6)), 4)
+
+
+def draw_first_wire_steps(g, bounds):
+    """Show the two actions in the existing footer until the wire lands."""
+    c = g.c
+    current = int(bool(g.start))
+    half = bounds.width // 2
+    c.box(bounds, SEA, EDGE)
+    for i, label in enumerate(("Start", "Connect")):
+        ink = MINT if i < current else GOLD if i == current else FOAM
+        x = bounds.x + i * half + 24
+        pos = (x, bounds.centery)
+        pg.draw.circle(c.screen, DEEP, pos, 13)
+        pg.draw.circle(c.screen, ink, pos, 13, 2)
+        center(c, str(i + 1), pos, 18, ink, True)
+        board_text.show(c, (x + 22, bounds.y + 4, half - 55, bounds.height - 8), label, ink, 24)
+    pg.draw.line(c.screen, EDGE, (bounds.centerx - 22, bounds.centery),
+                 (bounds.centerx - 7, bounds.centery), 2)
 
 
 def draw_loop(g, step, plan, missing):

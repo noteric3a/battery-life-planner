@@ -321,6 +321,34 @@ class SandboxControls(unittest.TestCase):
         self.assertAlmostEqual(sum(readings), 5)
         self.assertEqual(old, (s.wires, len(s.past)))
 
+    def test_idle_parts_shelf_expands_for_live_controls_and_probe_moves(self):
+        s = self.s
+
+        def details():
+            with patch.object(s.c, "box", wraps=s.c.box) as boxes:
+                self.app.draw()
+            return sum(pg.Rect(call.args[0]) == (940, 447, 322, 96) for call in boxes.call_args_list)
+
+        self.add("green", 2)
+        with patch.object(library.part_examples, "led_path", wraps=library.part_examples.led_path) as path:
+            self.assertEqual(details(), 0)
+        self.assertEqual(path.call_args.args[1], "green")
+        self.click(library.PICK_RESISTOR.center)
+        self.assertEqual(s.pending, "r330")
+        self.assertEqual(details(), 1)
+        self.click(board.block(4).center)
+        self.assertEqual(details(), 0)
+        self.touch("+", "A1", "K1", "T1", "R1", "-")
+        self.assertEqual(details(), 1)
+        self.click(library.PROBE_PARTS[0].center)
+        self.assertEqual(s.tips, [s.pins["A1"], s.pins["K1"]])
+        self.key(pg.K_TAB)
+        self.assertEqual(s.moving_tip, 0)
+        self.assertEqual(details(), 1)
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_F1)
+        self.assertEqual(s.mode, "controls")
+
     def test_another_gate_can_control_en_without_rewiring_or_lifting_the_probes(self):
         s = self.s
         for name, slot in (("button", 0), ("button", 6), ("or", 1), ("not", 3)):
