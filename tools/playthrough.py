@@ -2631,8 +2631,8 @@ class Run:
         assert g.start == data and g.moving_wire == bypass
         self.click(board.point(output), 1.8, .85)
         assert normalized_wire(data, output) in g.wires and g.next_memory == {"Q0": 1}
-        self.key(pg.K_z, pg.KMOD_CTRL)
-        self.wait(1.45)
+        self.click((56, 642), .48, 1.05)
+        self.hover((56, 642), .85)
         assert (g.snapshot(), g.wires, g.bits) == before and g.next_memory == {"Q0": 0}
 
         self.check(keyboard=True)
