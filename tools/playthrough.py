@@ -2,7 +2,7 @@
 
 Run with no arguments for verification only. Pass --video PATH.mp4 to capture
 the game surface (requires imageio-ffmpeg in the developer environment).
-Use --fpga for just the Signal Deck and Signal Yard chapters.
+Use --fpga for Signal Deck and Signal Yard, or --watch for Battery Watch.
 No desktop capture, audio device, player's save or pre-awarded stars are used.
 """
 
@@ -78,13 +78,14 @@ from battery_quest.workbench.board_workspace import (
     BENCH_HELP, BENCH_HINT, BIG_BENCH, COLOR, EXTRA, FORECAST, HELP_BUTTON, INSTRUMENT, PARTS, REPLAY_GUIDE, RESUME_AIM,
     TASKS, TOOLS,
 )
-from battery_quest.workbench import planner_window as planner
+from battery_quest.workbench import battery_watch as watch, planner_window as planner
 from battery_quest.workbench.library_keys import BUTTONS as PART_KEYS
 from battery_quest.workbench.placement import MOVE_KEYS
 from battery_quest.workbench.wire_cursor import BUTTONS as WIRE_KEYS
 from battery_quest.workbench.tutorial import CARD as BUILD_PART, LIST as BUILD_LIST
-from battery_quest.workbench.game import TEST_SECONDS, Workbench
-from battery_quest.workbench.launcher import GUIDE_KEYS, HOME_KEYS
+from battery_quest.workbench.game import PLAYER_FILES, TEST_SECONDS, Workbench
+from battery_quest.workbench.launcher import GUIDE_KEYS, HOME_CARDS, HOME_KEYS, WATCH
+from battery_quest.workbench.watch_plan import EAST, FERRY, PRACTICE as FLASH_TEST, REEF, WEST
 from battery_quest.workbench.preset_picker import COUNT as PRESETS_PER_PAGE
 from battery_quest.workbench.preset_picker import PRESET_PAGE
 from battery_quest.workbench.runtime_controls import PACKS, PLAY, POINT, SPEED
@@ -3925,6 +3926,74 @@ class Run:
         assert self.g.mode == "map" and sum(bay.best.values()) == 60
         self.wait(1.4)
 
+    def battery_watch(self):
+        """Repair the Ferry timetable, isolate one flash, then try a new route."""
+        def saves():
+            return {name: path.read_bytes() for name in PLAYER_FILES
+                    if (path := self.app.output_dir / name).is_file()}
+
+        before = saves()
+        campaign = self.app.campaign
+        self.video.mark("Battery Watch • Find the missed boat")
+        if campaign:
+            assert self.app.view == "island" and campaign.mode == "map"
+            selection = campaign.world, campaign.focus, campaign.bay.focus
+            scores = campaign.best.copy(), campaign.bay.best.copy()
+            home = next(rect for rect, action in self.app.canvas.targets if action == self.app.home_screen)
+            self.window_click(home.center, 1.35, .45)
+        else:
+            self.wait(1.4)
+        assert self.app.view == "home"
+        self.point_at(WATCH.center, .85)
+        self.key(pg.K_w)
+        self.wait(4.6)
+        session = self.app.watch
+        ferry = session.draft
+        assert ferry.route == FERRY and not any(ferry.plan)
+        for shore, time in ((WEST, 2), (EAST, 2), (EAST, 4)):
+            self.window_click(watch.switch(FERRY, shore, time).center, 1.4, .45)
+        draft = ferry.plan
+        self.window_click(watch.RUN.center, 3.5, .5)
+        assert ferry.time == FERRY.length and ferry.current.guided == {0, 1, 3, 4, 5}
+        self.point_at((801, 430), 1.2)  # The red X on West 3, clear of the symbol.
+        self.window_click(watch.PLAN.center, 1.5, .5)
+        assert ferry.time == 0 and ferry.plan == draft
+        self.window_click(watch.switch(FERRY, WEST, 6).center, 1.9, .5)
+        self.window_click(watch.column(FERRY, 4).center, 2.6, .4)
+        assert ferry.time == 4 and ferry.current.remaining == 2
+        self.window_click(watch.RUN.center, 3.2, .45)
+        assert ferry.time == FERRY.length and ferry.won and ferry.current.remaining == 1
+
+        self.video.mark("Battery Watch • One flash, two boats")
+        self.window_click(watch.TEST.center, 3.2, .5)
+        practice = session.draft
+        assert practice.route == FLASH_TEST
+        self.window_click(watch.switch(FLASH_TEST, WEST, 1).center, 1.5, .4)
+        self.window_click(watch.STEP.center, 3.1, .4)
+        assert practice.current.guided == {0, 1} and practice.current.remaining == 4
+        self.window_click(watch.switch(FLASH_TEST, EAST, 2).center, 1.35, .4)
+        self.window_click(watch.RUN.center, 2.5, .4)
+        assert practice.time == 2 and practice.won
+        self.window_click(watch.TEST.center, 1.55, .4)
+        assert session.draft is ferry and ferry.time == FERRY.length and ferry.won
+
+        self.video.mark("Battery Watch • A different crossing at the Reef")
+        self.window_click(watch.ROUTE.center, 2.8, .5)
+        reef = session.draft
+        assert reef.route == REEF and not any(reef.plan)
+        for shore, time in ((EAST, 2), (WEST, 3), (WEST, 6), (EAST, 6)):
+            self.window_click(watch.switch(REEF, shore, time).center, .95, .35)
+        self.window_click(watch.RUN.center, 3.25, .45)
+        assert reef.time == REEF.length and reef.won and reef.current.remaining == 1
+        self.window_click(watch.HOME.center, 1.45, .45)
+        assert self.app.view == "home"
+        if campaign:
+            self.window_click(HOME_CARDS[0].center, 1.45, .45)
+            assert self.app.view == "island" and campaign.mode == "map"
+            assert selection == (campaign.world, campaign.focus, campaign.bay.focus)
+            assert scores == (campaign.best, campaign.bay.best)
+        assert self.app.campaign is campaign and saves() == before
+
     def score_book(self):
         """Check another route, then return to the launch without replaying it."""
         self.click(COUNTER.center, 2.2, .4)
@@ -3975,6 +4044,7 @@ class Run:
         self.wait(2)
         PracticeTour(self, FPS).play()
         self.labs()
+        self.battery_watch()
         self.video.mark("All challenges complete")
         self.click((910, 34))
         self.enter()
@@ -3995,13 +4065,19 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--video", type=Path)
-    parser.add_argument("--fpga", action="store_true", help="Play only the five FPGA missions and six workshops")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fpga", action="store_true", help="Play only the five FPGA missions and six workshops")
+    mode.add_argument("--watch", action="store_true", help="Play only the Battery Watch routes and flash test")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=args.video.parent if args.video else None) as temp:
         run = Run(Path(temp), args.video)
         try:
             if args.fpga:
                 run.fpga_only()
+            elif args.watch:
+                run.app.attach_window()
+                run.battery_watch()
+                run.video.finish("Signal Island • Battery Watch")
             else:
                 run.run()
         finally:
