@@ -1,17 +1,12 @@
-# Battery Quest · Signal Island
+# Signal Island · Battery Quest
 
-Help Tralalero Tralala bring the ferry home in a pixel-art puzzle adventure about building circuits. Start by lighting a dock lantern. Then wire a drawbridge, figure out which switches open a gate, and build a beacon that remembers a signal. The game teaches you how to use the breadboard as you play. No electronics experience or hardware is needed.
+The ferry needs a light to find its way home. Join Tralalero Tralala, a shark in three blue sneakers, and wire the dock lantern in a pixel-art puzzle adventure. You’ll go from your first wire to raising a drawbridge and building a beacon that remembers a signal.
 
-[Install and play](#install-and-play) · [Start your first puzzle](#start-your-first-puzzle) · [Player guide](docs/player-guide.md)
+Connect two points on the breadboard and see what changes. Flip a switch, follow a signal, or check your circuit to find a loose connection. Fix it and test again to open the next stop. The first puzzle teaches the controls, so you can start without electronics experience or hardware.
 
-![The tutorial highlights where a jumper connects a resistor to the dock lantern.](assets/first-jumper.png)
+[Install and play](#install-and-play) · [Light the dock lantern](#light-the-dock-lantern) · [What you can play](#what-you-can-play) · [Player guide](docs/player-guide.md)
 
-## What you can play
-
-- **Campaign** takes you through 45 story levels, from the pier to Aurora Atoll. Place parts, connect their pins with wires called jumpers, and test your circuit. Earn stars as you get each device working. Explore five optional Pier Labs or use meter probes to see what’s happening in a circuit in the 20 Meter Bay labs.
-- **Battery Watch** is a short challenge you can open from Home. Time the flashes from two beacons so every boat makes it through and the battery lasts until dawn.
-- **Logic board** is a place to experiment with switches, lamps, and logic gates. Use **Sandbox** to build your own battery-powered circuits and compare how long the battery is estimated to last.
-- **FPGA practice** on the campaign map lets you try programmable logic by choosing how a circuit responds to different inputs.
+![The pier map at the start of the campaign, with the Tutorial marked and Tralalero waiting to meet you.](assets/signal-island-start.png)
 
 ## Install and play
 
@@ -35,12 +30,21 @@ python3 -m venv .venv
 .venv/bin/python main.py
 ```
 
-## Start your first puzzle
+## Light the dock lantern
 
-1. Choose **Campaign** from Home. On the pier map, select **Tutorial**, then choose **Play** in the preview.
-2. Follow the tutorial to place the parts. To connect a jumper, click a marked pin or hole for each end.
-3. When the lantern lights, choose **Check circuit**. Try **Undo** if you make a mistake, or open **Explain** when it appears for a clue.
+1. Choose **Campaign**, select **Tutorial** on the pier map, then choose **Play**. Use **Skip story** to go straight to the board.
+2. The parts are ready for you. Follow the gold rings to connect three wires. For each wire, click a marked pin or hole for the first end, then another for the second. Use **Undo** if you want to try a connection again.
+3. When the lantern lights, choose **Check circuit**. Watch the game trace the path, or press **Space** to go straight to the result. Choose **Level 1** to keep playing.
 
-Use **F1** on the board to practice the controls. Choose **Resume** in a stop’s preview to pick up a saved build. Use the gear on Home or the map to turn on **Reduced motion**. See the [player guide](docs/player-guide.md) for keyboard controls and help with each mode.
+Press **F1** to practice on a separate board and **Esc** to return to your circuit. If a later circuit check offers **Explain**, you can open it for a clue. Use the gear on Home or the map for **Reduced motion**.
+
+## What you can play
+
+- **Campaign** has 45 story levels. Light buoys at the pier, work out which switches open a lock in Logic Grove, and build circuits that remember signals on the way to Aurora Atoll. Follow the map to optional Pier Labs and Meter Bay, where you use probes to measure voltage and see how a signal changes over time.
+- **Battery Watch** is a challenge you can open from Home. Schedule flashes from two beacons so every boat can cross and the battery lasts until dawn.
+- **Logic board** lets you experiment with switches, lamps, and logic gates. In **Sandbox**, build your own battery-powered circuits and compare estimated runtimes.
+- **FPGA practice** on the campaign map lets you program a small logic board by choosing which inputs turn on its output.
+
+See the [player guide](docs/player-guide.md) for keyboard controls, practice boards, and help with each mode.
 
 Created by Eric Cheung for ENGR 130 with assistance from OpenAI Codex. Press Start 2P is distributed under the [SIL Open Font License](assets/OFL.txt).
