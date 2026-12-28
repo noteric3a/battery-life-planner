@@ -98,6 +98,8 @@ class FerryLanternActivity(Campaign):
     def lesson_control(self):
         return "Goal [U]", self.open_goal
 
+    task_goal_control = lesson_control
+
     @property
     def has_task_help(self):
         return True

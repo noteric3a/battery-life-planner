@@ -150,6 +150,7 @@ def draw_checklist(g, *, status=None):
     """Show the goal as the first task and let players run the highlighted check."""
     c, box = g.c, CHECKLIST
     labels, done = task_list(g)
+    goal_control = g.task_goal_control
     interactive = g.mode == "play"
     switch_pause = g.switch_pause if g.number == 3 and 0 < done < len(labels) else ""
     paused = bool(switch_pause) or (0 < done < len(g.probes) and g.tips is None and not g.meter_keys_available)
@@ -214,17 +215,21 @@ def draw_checklist(g, *, status=None):
 
     def row(rect, i):
         complete, current = i < done, i == done
-        if current and interactive and not paused:
+        compare_goal = not i and goal_control is not None and interactive
+        if compare_goal:
+            c.targets.append((rect, goal_control[1]))
+        elif current and interactive and not paused:
             action = g.find_task_switch if g.pending_switch else partial(check_item, g, i)
             c.targets.append((rect, action))
-        task_button.draw(g, rect, i, done, enabled=not paused)
+        task_button.draw(g, rect, i, 0 if compare_goal else done, enabled=not paused)
         text = labels[i]
         if not i:
+            label = goal_control[0] if compare_goal else "Goal"
             area = (rect.x + 29, rect.y + 2, rect.width - 35, rect.height - 4)
             if c.small_window:
-                board_text.show(c, area, "Goal · " + text, maximum=21, rows=2)
+                board_text.show(c, area, label + " · " + text, maximum=21, rows=2)
             else:
-                wrap(c, "Goal · " + text, area, 16, WHITE, 2)
+                wrap(c, label + " · " + text, area, 16, WHITE, 2)
         else:
             color = MINT if complete else SUN if current else MUTED
             width = rect.width - 34
