@@ -121,7 +121,7 @@ class LampHintPlay(unittest.TestCase):
         self.assertFalse(g.circuit.bare_leds)
         self.assertIsNone(g.circuit.reversed_led)
 
-    def paid_pier_hint(self, number, *, joined, protected=None):
+    def paid_pier_hint(self, number, *, joined, protected=None, coral=None):
         g = self.game
         before = g.snapshot(), g.past.copy(), g.marked_wire
         rating = max(1, g.rating - (number - g.hints))
@@ -133,9 +133,11 @@ class LampHintPlay(unittest.TestCase):
         self.assertEqual(visit.illustration.joined, joined)
         if protected is not None:
             self.assertEqual(visit.illustration.protected, protected)
+        if coral is not None:
+            self.assertEqual((visit.illustration.ohms, visit.illustration.branches), coral)
         self.assertEqual(tuple(visit.lines), tuple(g.hint_pages))
-        self.assertNotRegex(" ".join(visit.lines), r"\b[RST][12]\b|Wire top|Connect K to|\+ to A[12]|K[12] to −")
-        if g.number in (2, 4):
+        self.assertNotRegex(" ".join(visit.lines), r"\b[RST][12]\b|Wire top|Connect K to|\+ to A[12]?|K[12]? to −")
+        if g.number in (2, 4, 6):
             self.assertEqual(visit.board_bounds, board.BOARD)
             sidebar = g.c.screen.subsurface(pg.Rect(947, 506, 310, 115))
             plain = sidebar.copy()
@@ -320,6 +322,81 @@ class LampHintPlay(unittest.TestCase):
                         plate = pg.Rect(0, 0, 102, 64)
                         plate.center = art.get_rect().centerx + side * polarity.PRACTICE_SPACING, 36
                         self.assertFalse(plate.colliderect(body), (lamp.fixture, frame, side))
+
+    def test_coral_fork_paid_hints_restore_the_working_branch_and_follow_its_repair(self):
+        cases = (
+            ("+ A, K R2, R1 -, K T1", "T2", "T2 -", False),
+            ("+ T2, T1 A, K -, R1 T1", "R2", "+ R2", True),
+        )
+        for plan, open_pin, last, spare in cases:
+            with self.subTest(plan=plan):
+                self.start_level(6, plan, spare=spare, steady=spare)
+                g = self.game
+                self.assertTrue(g.is_lit("A"))
+                self.assertFalse(g.ready)
+                self.assertEqual(self.check(), g.pins[open_pin])
+                self.assertEqual([path.caption(6) for path in g.branch_picture], ["680 Ω", "340 Ω"])
+                before = g.snapshot()
+                for number in (1, 2):
+                    pages = self.paid_pier_hint(number, joined=None, coral=(680, 1))
+                    self.assertIn("680 Ω", pages[0])
+                    self.assertIn("340 Ω", " ".join(pages))
+                self.player.click(REVIEW[1].center)
+                self.frame()
+                g = self.player.reopen_island()
+                self.app, self.game = self.player.app, g
+                g.begin(6)
+                self.assertTrue(g.drafts.restore(g))
+                self.assertEqual((g.snapshot(), g.hints, g.shown_hint, g.hint_page), (before, 2, 2, 1))
+                self.assertEqual(g.speech(), pages[1])
+
+                # The old hint's first jumper would short the rails or bypass the working resistor.
+                self.connect(play.build(g.pins, "+ R1")[0])
+                if open_pin == "T2":
+                    self.assertTrue(g.circuit.short)
+                else:
+                    self.assertEqual(g.circuit.bare_leds, {"A"})
+                self.assertIn("Check circuit", g.speech())
+                self.player.check_circuit()
+                self.assertFalse(g.ready)
+                self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.frame()
+                self.assertEqual((g.snapshot(), g.speech()), (before, pages[1]))
+                self.connect(play.build(g.pins, last, alternate=spare)[0])
+                self.assertTrue(g.ready)
+                actual, goal = g.branch_picture
+                self.assertIsNone(goal)
+                self.assertEqual((len(actual.lanes), actual.caption(6)), (2, "340 Ω"))
+                self.assertIn("340 Ω", g.hint_pages[0])
+                self.assertIn("Check circuit", g.speech())
+                self.player.check_circuit()
+                self.assertEqual((g.mode, g.hints, g.rating), ("win", 2, 1))
+
+    def test_coral_fork_paid_hints_distinguish_series_from_parallel_with_the_lamp_lit(self):
+        cases = (
+            ("+ R1, R2 T1, T2 A, K -", 1360, None),
+            ("+ A, K R2 T1, R1 T2 -", 340, 2),
+        )
+        for plan, ohms, branches in cases:
+            with self.subTest(plan=plan):
+                self.start_level(6, plan)
+                self.assertTrue(self.game.is_lit("A"))
+                self.assertEqual(self.game.ready, branches == 2)
+                for number in (1, 2):
+                    pages = self.paid_pier_hint(number, joined=None, coral=(ohms, branches))
+                    self.assertIn(f"{ohms} Ω", pages[0])
+
+    def test_coral_fork_target_preserves_lamp_order_with_a_resistor_in_parts(self):
+        g = self.game
+        for plan, before in (("+ A, K R2, R1 -", True), ("+ R2, R1 A, K -", False)):
+            with self.subTest(before=before):
+                self.start_level(6, plan)
+                self.player.click(board.body(g, 1).center, button=3)
+                self.assertTrue(g.installing and g.is_lit("A"))
+                hint = g.live_paid_hint(2)
+                lamp = next(part for part in g.level.modules if part.led)
+                self.assertEqual(hint.goal.before, (lamp,) if before else ())
+                self.assertEqual(hint.goal.after, () if before else (lamp,))
 
     def test_twin_buoys_paid_hints_follow_swapped_resistors_after_restore_and_undo(self):
         cases = (
