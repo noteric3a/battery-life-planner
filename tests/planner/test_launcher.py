@@ -414,7 +414,7 @@ class LauncherChecks(unittest.TestCase):
         self.assertEqual([r for r, _ in c.targets[:len(HOME_KEYS)]], list(HOME_KEYS.values()))
         self.assertEqual(
             [action.__name__ for _, action in c.targets[len(HOME_KEYS):]],
-            ["play_island", "open_sandbox", "show_characters", "open_logic_board", "toggle_settings"],
+            ["play_island", "open_sandbox", "show_characters", "open_logic_board", "open_watch", "toggle_settings"],
         )
         self.click(968, 580)
         self.assertEqual(self.app.view, "characters")

@@ -1,0 +1,282 @@
+"""Battery Watch charge accounting and complete visits through the launcher."""
+
+import os
+import unittest
+from itertools import combinations, product
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame as pg
+
+from battery_quest.common.console import MINT, RED, SIZE, font
+from battery_quest.planner.breadboard import load_catalog
+from battery_quest.workbench import battery_watch as watch
+from battery_quest.workbench.game import Workbench
+from battery_quest.workbench.launcher import HOME_CARDS, WATCH
+from battery_quest.workbench.watch_plan import EAST, FERRY, PRACTICE, REEF, WEST, Schedule
+
+
+class ScheduleChecks(unittest.TestCase):
+    def test_all_schedules_respect_budget_and_shore_windows(self):
+        for route, wins in ((FERRY, 4), (REEF, 10)):
+            draft = Schedule(route)
+            count = 0
+            for plan in product(range(4), repeat=6):
+                draft.apply(plan)
+                charge = 5
+                for request, beat in zip(plan, draft.beats, strict=True):
+                    cost = (0, 1, 1, 2)[request]
+                    self.assertEqual(beat.cut, cost > charge)
+                    self.assertEqual(beat.lit, 0 if cost > charge else request)
+                    if cost <= charge:
+                        charge -= cost
+                    self.assertEqual(beat.remaining, charge)
+                # Winning requires one charge left with no rejection. Cross-check
+                # independently by intersecting each boat's window with the plan.
+                served = all(any(mask & b.shore for mask in plan[b.first - 1:b.last]) for b in route.boats)
+                self.assertEqual(draft.won, served and sum(mask.bit_count() for mask in plan) <= 4)
+                count += draft.won
+            self.assertEqual(count, wins)
+
+    def test_rejected_pair_takes_no_charge_and_later_pulse_still_works(self):
+        draft = Schedule(FERRY)
+        draft.apply((3, 3, 3, EAST, 0, 0))
+        before, rejected, after = draft.beats[1:4]
+        self.assertEqual(rejected.guided, before.guided)
+        self.assertEqual((rejected.cut, rejected.remaining, rejected.lit), (True, 1, 0))
+        self.assertEqual((after.cut, after.remaining, after.lit), (False, 0, EAST))
+        self.assertIn(4, after.guided)
+        self.assertNotIn(4, rejected.guided)
+
+    def test_distinct_failures_even_with_all_boats_safe(self):
+        draft = Schedule(FERRY)
+        for plan, left, phrase in (
+            ((WEST, 3, 0, EAST, WEST, 0), 0, "empty"),
+            ((0, 3, 0, EAST, WEST, 3), 1, "cut at time 6. Try fewer flashes"),
+            ((WEST, 3, 0, EAST, WEST, 3), 0, "cut at time 6. No charge left"),
+        ):
+            draft.apply(plan)
+            draft.time = 6
+            self.assertFalse(draft.won)
+            self.assertEqual(draft.current.remaining, left)
+            self.assertEqual(len(draft.current.guided), 6)
+            message, ink = watch.feedback(draft)
+            self.assertEqual(ink, RED)
+            self.assertIn(phrase, message)
+
+
+class WatchWindowChecks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pg.init()
+        cls.screen = pg.display.set_mode(SIZE)
+        font.cache_clear()
+        cls.catalog = load_catalog()
+
+    @classmethod
+    def tearDownClass(cls):
+        font.cache_clear()
+        pg.quit()
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name)
+        self.app = Workbench(self.screen, self.catalog, self.path)
+        self.app.attach_window()
+        self.app.launch()
+        self.app.draw()
+
+    def files(self):
+        return {p.name: p.read_bytes() for p in self.path.iterdir()}
+
+    def key(self, *keys, mod=0, repeat=False):
+        for key in keys:
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=mod, repeat=repeat))
+            self.app.draw()
+
+    def click(self, rect):
+        self.assertIn(rect, [area for area, _ in self.app.canvas.targets])
+        for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+            self.app.event(pg.event.Event(event, button=1, pos=rect.center))
+        self.app.draw()
+
+    def test_dawn_marks_a_missed_boat_whose_last_window_ends_at_dawn(self):
+        self.click(WATCH)
+        for shore, time in ((WEST, 2), (EAST, 2), (EAST, 4)):
+            self.click(watch.switch(FERRY, shore, time))
+        west_three = (837, 430)
+        self.key(pg.K_5)
+        self.assertNotEqual(self.screen.get_at(west_three), pg.Color(RED))
+        self.click(watch.RUN)
+        ferry = self.app.watch.draft
+        self.assertEqual(ferry.current.guided, {0, 1, 3, 4, 5})
+        self.assertIn("rows marked X", watch.feedback(ferry)[0])
+        self.assertEqual(self.screen.get_at(west_three), pg.Color(RED))
+
+    def test_quick_run_then_repair_then_independent_route_and_practice(self):
+        original = self.files()
+        self.click(WATCH)
+        session = self.app.watch
+        ferry = session.draft
+        self.click(watch.switch(FERRY, WEST, 2))
+        self.click(watch.RUN)
+        self.assertEqual((ferry.time, len(ferry.current.guided)), (6, 2))
+        self.assertIn("Missed 4 boats", watch.feedback(ferry)[0])
+        self.click(watch.PLAN)
+        self.assertEqual((ferry.time, ferry.plan), (0, (0, WEST, 0, 0, 0, 0)))
+        self.click(watch.TEST)
+        practice = session.draft
+        self.click(watch.switch(PRACTICE, WEST, 1))
+        self.click(watch.STEP)
+        self.assertEqual((practice.current.remaining, practice.current.guided), (4, {0, 1}))
+        self.click(watch.TEST)
+        self.assertIs(session.draft, ferry)
+        self.assertEqual(ferry.plan, (0, WEST, 0, 0, 0, 0))
+        self.click(watch.ROUTE)
+        reef = session.draft
+        self.assertEqual(reef.route, REEF)
+        for shore, time in ((EAST, 2), (WEST, 3), (EAST, 6), (WEST, 6)):
+            self.click(watch.switch(REEF, shore, time))
+        self.click(watch.RUN)
+        self.assertTrue(reef.won)
+        self.click(watch.TEST)
+        self.assertEqual((practice.plan, practice.time), ((WEST, 0), 1))
+        self.click(watch.UNDO)
+        self.assertEqual(practice.plan, (0, 0))
+        self.click(watch.TEST)
+        self.assertEqual(reef.time, 6)
+        self.click(watch.ROUTE)
+        for shore, time in ((EAST, 2), (EAST, 4), (WEST, 5)):
+            self.click(watch.switch(FERRY, shore, time))
+        self.click(watch.RUN)
+        self.assertEqual(watch.feedback(ferry)[1], MINT)
+        self.assertEqual(ferry.current.remaining, 1)
+        self.click(watch.HOME)
+        self.assertEqual(self.app.view, "home")
+        self.assertIsNone(self.app.campaign)
+        self.assertEqual(self.files(), original)
+
+    def test_keyboard_inspect_edit_undo_and_resume_plan(self):
+        self.key(pg.K_w, mod=pg.KMOD_CTRL)
+        self.key(pg.K_w, repeat=True)
+        self.assertIsNone(self.app.watch)
+        self.key(pg.K_w, pg.K_RIGHT, pg.K_RETURN, pg.K_DOWN, pg.K_RETURN, pg.K_r)
+        draft = self.app.watch.draft
+        self.assertEqual((draft.time, draft.plan[1]), (6, 3))
+        original = draft.plan, draft.beats, list(draft.history)
+        self.key(pg.K_2)
+        self.assertEqual(draft.current.guided, {0, 1, 3})
+        self.assertEqual(draft.current.remaining, 3)
+        self.key(pg.K_SPACE, repeat=True)
+        self.assertEqual(draft.time, 2)
+        self.key(pg.K_SPACE)
+        self.assertEqual(draft.time, 3)
+        self.click(watch.column(FERRY, 1))
+        self.assertEqual(draft.current.remaining, 5)
+        self.assertEqual((draft.plan, draft.beats, draft.history), original)
+        self.key(pg.K_RETURN)
+        self.assertEqual((draft.time, draft.plan[1]), (0, WEST))
+        self.key(pg.K_z, pg.K_c, pg.K_z)
+        self.assertEqual((draft.plan, draft.beats, draft.history), original)
+        self.key(pg.K_n, pg.K_RETURN, pg.K_n, pg.K_t, pg.K_SPACE)
+        self.key(pg.K_ESCAPE, pg.K_ESCAPE)
+        self.assertIs(self.app.watch.draft, draft)
+        self.key(pg.K_r, pg.K_ESCAPE)
+        self.assertEqual((draft.plan, draft.time), (original[0], 0))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.app.view, "home")
+        self.click(HOME_CARDS[2])
+        self.assertEqual(self.app.view, "characters")
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_w)
+        self.assertIs(self.app.watch.draft, draft)
+        self.assertEqual((draft.plan, draft.beats, draft.history), original)
+
+    def test_home_keeps_inspected_step_and_other_plans_until_restart(self):
+        original = self.files()
+        self.key(pg.K_w, pg.K_RETURN, pg.K_n, pg.K_RIGHT, pg.K_RETURN, pg.K_r)
+        self.key(pg.K_t, pg.K_RETURN, pg.K_1)
+        self.click(watch.HOME)
+        self.click(WATCH)
+        practice = self.app.watch.draft
+        self.assertEqual((practice.plan, practice.time, practice.current.guided), ((WEST, 0), 1, {0, 1}))
+        self.click(watch.TEST)
+        reef = self.app.watch.draft
+        self.assertEqual((reef.route, reef.time, reef.plan[1]), (REEF, 6, WEST))
+        self.click(watch.ROUTE)
+        self.assertEqual(self.app.watch.draft.plan[0], WEST)
+        self.click(watch.HOME)
+        self.assertEqual(self.files(), original)
+        self.app = Workbench(self.screen, self.catalog, self.path)
+        self.app.attach_window()
+        self.app.draw()
+        self.click(WATCH)
+        self.assertEqual(self.app.watch.draft.route, FERRY)
+        for draft in self.app.watch.drafts.values():
+            self.assertFalse(any(draft.plan) or draft.time or draft.history)
+        self.assertEqual(self.files(), original)
+
+    @patch("pygame.display.get_window_size", return_value=(640, 392))
+    def test_half_size_targets_match_both_chart_lengths(self, _window):
+        # Round through the half-size viewport, as SDL does for the logical canvas.
+        def press(rect):
+            x, y = rect.center
+            pos = (2 * (x // 2), 2 * (y // 2))
+            matches = [area for area, _ in self.app.canvas.targets if area.collidepoint(pos)]
+            self.assertEqual(matches, [rect])
+            for event in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
+                self.app.event(pg.event.Event(event, button=1, pos=pos))
+            self.app.draw()
+
+        press(WATCH)
+        for route in (FERRY, PRACTICE):
+            d = self.app.watch.draft
+            self.assertEqual(d.route, route)
+            for time in range(1, route.length + 1):
+                for shore in (WEST, EAST):
+                    press(watch.switch(route, shore, time))
+                    self.assertTrue(d.plan[time - 1] & shore)
+                press(watch.column(route, time))
+                self.assertEqual(d.time, time)
+            if route == FERRY:
+                message, ink = watch.feedback(d)
+                self.assertEqual(ink, RED)
+                self.assertIn("Missed", message)
+                self.assertIn("cut at time 3", message)
+            press(watch.PLAN)
+            press(watch.CLEAR)
+            self.assertFalse(any(d.plan))
+            press(watch.UNDO)
+            self.assertEqual(d.plan, (3,) * route.length)
+            press(watch.TEST)
+        press(watch.HOME)
+        self.assertEqual(self.app.view, "home")
+
+    def test_reduced_motion_and_saved_data_survive_a_visit(self):
+        for still in (True, False):
+            (self.path / "settings.json").write_text('{"reduced_motion": ' + str(still).lower() + '}')
+            (self.path / "sandbox.json").write_text('{"unrelated": true}')
+            original = self.files()
+            self.app = Workbench(self.screen, self.catalog, self.path)
+            self.app.attach_window()
+            self.app.draw()
+            self.key(pg.K_w, pg.K_RETURN, pg.K_1)
+            self.assertEqual(self.app.canvas.reduced_motion, still)
+            frames = set()
+            for _ in range(8):
+                self.app.advance(.04)
+                self.app.draw()
+                frames.add(pg.image.tobytes(self.screen, "RGB"))
+            self.assertEqual(len(frames) == 1, still)
+            for rect, _ in self.app.canvas.targets:
+                self.assertTrue(self.screen.get_rect().contains(rect))
+            for (a, _), (b, _) in combinations(self.app.canvas.targets, 2):
+                self.assertFalse(a.colliderect(b))
+            self.key(pg.K_ESCAPE, pg.K_ESCAPE)
+            self.assertEqual(self.app.view, "home")
+            self.assertEqual(self.files(), original)
