@@ -101,6 +101,7 @@ RAIL_PADS = {
 }
 RAIL_COLUMNS = tuple(h[2] for h in CONTACTS if h[3] == TOP_PLUS)
 ARROW_STEPS = {pg.K_LEFT: (-1, 0), pg.K_RIGHT: (1, 0), pg.K_UP: (0, -1), pg.K_DOWN: (0, 1)}
+PROBE_RING_RADIUS = 14
 
 
 def step_contact(current, key, column, exposed):
@@ -766,6 +767,8 @@ def target_at(g, pos):
         return key, None
     if probe_handle_at(g, pos) is not None:
         return None, None
+    if seat := probe_seat_at(g, pos):
+        return seat, None
     h = mounted_contact(g, pos)
     if h and h[3] in RAIL_PADS and RAIL_PADS[h[3]].collidepoint(pos):
         return h, None
@@ -1033,6 +1036,18 @@ def probe_handle_at(g, pos):
                 return i
 
 
+def probe_seat_at(g, pos):
+    """Give the painted probe ring priority over nearby empty holes."""
+    if not (g.tips and g.mode == "play" and BOARD.collidepoint(pos)):
+        return None
+    limit = PROBE_RING_RADIUS**2
+    distance, seat = min(
+        ((pg.Vector2(point(h)).distance_squared_to(pos), h) for h in g.tips if h[1] == g.page),
+        default=(limit + 1, None),
+    )
+    return seat if distance <= limit else None
+
+
 def draw_probes(g):
     """Connect each probe to its real contact while preserving the center label."""
     for i, contact_pos, base in probe_badges(g):
@@ -1051,7 +1066,7 @@ def draw_probes(g):
             center(g.c, sign, base, 16, WHITE)
         elif g.moving_tip == i:
             pg.draw.circle(screen, MINT, contact_pos, 16, 2)
-        pg.draw.circle(screen, color, contact_pos, 14, 3)
+        pg.draw.circle(screen, color, contact_pos, PROBE_RING_RADIUS, 3)
 
 
 @lru_cache(maxsize=256)

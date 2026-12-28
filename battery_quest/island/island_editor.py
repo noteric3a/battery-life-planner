@@ -1552,10 +1552,12 @@ class BoardEditor:
             self.toggle(pin)
             return
         i = board.part_at(self, pos)
+        probe_seat = board.probe_seat_at(self, pos)
         if (
             button == 1
             and i is not None
             and self.level.modules[i].label == "Closed switch"
+            and probe_seat is None
             and not self.start
             and self.moving is None
             and self.moving_tip is None
@@ -1565,7 +1567,6 @@ class BoardEditor:
             self.switch_press, self.drag = i, pos
             return
         if self.tips is not None:
-            h = board.mounted_contact(self, pos)
             if button == 3:
                 if self.moving_tip is not None:
                     self.cancel_tip()
@@ -1573,11 +1574,13 @@ class BoardEditor:
                     self.clear_tips()
             elif (index := board.probe_handle_at(self, pos)) is not None:
                 self.move_tip(index)
+            elif probe_seat is not None:
+                self.touch_meter(probe_seat)
             elif i is not None:
                 self.tip_warning = (
                     "Touch a labeled pin or an exposed hole in its strip. The body is insulated."
                 )
-            elif h is not None:
+            elif (h := board.mounted_contact(self, pos)) is not None:
                 self.touch_meter(h)
             elif board.rail_gap(pos, self.page):
                 self.tip_warning = "No hole here. Touch a square hole or the label at the right end of the rail."
