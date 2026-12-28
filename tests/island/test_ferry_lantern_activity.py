@@ -6,6 +6,7 @@ from copy import deepcopy
 from battery_quest.common.wiring import normalized_wire
 from battery_quest.island import island_board as board
 from battery_quest.island.ferry_lantern_activity import FERRY_SAVE, FerryLanternActivity
+from battery_quest.island.ferry_lantern_goal import CASES
 from battery_quest.island.ferry_lanterns import FERRY
 from battery_quest.island.island_progress import write_progress
 from tests.island.test_board_workspace import BoardWindowFixture, pg
@@ -44,10 +45,18 @@ class FerryLanternActivityTests(BoardWindowFixture):
         self.frame(10)
         self.assertEqual(sum(row.passed for row in activity.circuit.rows), 5)
         self.assertFalse(activity.won)
-        self.assertIsNotNone(activity.marked_case)
+        self.assertEqual(activity.marked_case.inputs, "010")
         bad_wire = normalized_wire(activity.pins["P"], activity.pins["L1"])
         self.assertIn(bad_wire, activity.wires)
         self.assertEqual(json.loads(save_path.read_text())["seed"], seed)
+
+        saved = save_path.read_bytes()
+        self.key(pg.K_u)
+        self.assertEqual(activity.goal.cases, CASES)
+        self.assertEqual(activity.goal.cases[activity.goal.index][0], "010")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(activity.bits, {"A": 1, "B": 0, "C": 1})
+        self.assertEqual(save_path.read_bytes(), saved)
 
         activity.show_map()
         self.player.meter_key(pg.K_RETURN)
@@ -65,6 +74,49 @@ class FerryLanternActivityTests(BoardWindowFixture):
         restored.request_entry(FERRY)
         self.assertNotIn(bad_wire, restored.wires)
         self.assertEqual(json.loads(save_path.read_text())["seed"], seed)
+
+    def test_failed_both_docks_row_opens_as_an_extra_example_and_only_apply_changes_inputs(self):
+        self.show_finished_map(record())
+        self.key(pg.K_u)
+        activity = self.app.campaign
+        self.assertEqual(activity.goal.index, 0)
+        self.key(pg.K_ESCAPE)
+
+        # An XOR dock branch passes each caller alone. Only the two both-call rows fail.
+        activity.set_page(1)
+        activity.gates()
+        activity.pick_gate("XOR")
+        activity.place_in_view(next(board.positions(activity.pending_gate, activity.page)))
+        for a, b in (("A", "G1a"), ("B", "G1b"), ("+", "G1+"), ("-", "G1-"), ("G1", "L1")):
+            activity.wires[normalized_wire(activity.pins[a], activity.pins[b])] = "Auto"
+        activity.update()
+        self.frame()
+        self.assertEqual(set(activity.circuit.failed_cases), {"110", "111"})
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertEqual(activity.marked_case.inputs, "110")
+        saved = activity.drafts.path.read_bytes()
+        before = activity.bits.copy()
+        self.assertNotEqual(before, {"A": 1, "B": 1, "C": 0})
+
+        self.key(pg.K_u)
+        self.assertEqual(activity.goal.cases, (*CASES, ("110", "Tested row")))
+        self.assertEqual(activity.goal.index, 5)
+        self.key(pg.K_1)
+        self.assertEqual(activity.goal.index, 0)
+        self.click(activity.goal.choices[5].center)
+        self.assertEqual(activity.goal.index, 5)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(activity.bits, before)
+        self.assertEqual(activity.drafts.path.read_bytes(), saved)
+
+        wires = activity.wires.copy()
+        self.key(pg.K_u)
+        self.key(pg.K_KP_ENTER)
+        self.assertEqual(activity.mode, "play")
+        self.assertEqual(activity.bits, {"A": 1, "B": 1, "C": 0})
+        self.assertEqual(activity.wires, wires)
+        self.assertEqual(set(activity.circuit.failed_cases), {"110", "111"})
 
     def test_regular_victory_and_its_copy_keep_distinct_results(self):
         self.g.begin(FERRY)

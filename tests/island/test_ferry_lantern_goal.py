@@ -92,3 +92,19 @@ class LanternGoalTests(BoardWindowFixture):
         self.assertEqual(self.panel.index, 4)
         self.send(pg.K_ESCAPE)
         self.host.close_ferry_goal.assert_called_once_with(None)
+
+    def test_selected_failed_row_is_labeled_without_replacing_the_preview_or_live_heading(self):
+        self.host.c.small_window = self.host.c.reduced_motion = True
+        self.panel = goal.FerryLanternGoal(self.host, tested="110")
+        with patch.object(goal, "center", wraps=goal.center) as labels:
+            self.panel.draw()
+        self.assertIn("Tested inputs", [call.args[1] for call in labels.call_args_list])
+        self.assertIn("Board preview", [call.args[1] for call in labels.call_args_list])
+        self.send(pg.K_1)
+        self.send(pg.K_KP6)
+        self.assertEqual(self.panel.index, 5)
+        self.host.bits = {"A": 1, "B": 1, "C": 0}
+        with patch.object(goal, "center", wraps=goal.center) as labels:
+            self.panel.draw()
+        self.assertIn("Tested inputs", [call.args[1] for call in labels.call_args_list])
+        self.assertIn("This board", [call.args[1] for call in labels.call_args_list])
