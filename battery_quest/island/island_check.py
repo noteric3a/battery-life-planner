@@ -116,6 +116,8 @@ def check_item(g, index):
     _, done = task_list(g)
     if g.mode != "play" or index != done:
         return  # Ignore a second click on a checkbox that was just completed.
+    if index and g.number == 3 and (not g.can_record or g.switch_pause):
+        return  # A queued toggle retired this Check. Wait for the new switch action.
     if not index or g.can_record or g.can_log_reading:
         g.check()
     elif g.trial:
@@ -145,7 +147,8 @@ def draw_checklist(g, *, status=None):
     c, box = g.c, CHECKLIST
     labels, done = task_list(g)
     interactive = g.mode == "play"
-    paused = 0 < done < len(g.probes) and g.tips is None and not g.meter_keys_available
+    switch_pause = g.switch_pause if g.number == 3 and 0 < done < len(labels) else ""
+    paused = bool(switch_pause) or (0 < done < len(g.probes) and g.tips is None and not g.meter_keys_available)
     c.box(box, SEA, EDGE)
     if c.small_window:
         c.text("TASKS", 31, 80, 16, MINT, True)
@@ -158,6 +161,8 @@ def draw_checklist(g, *, status=None):
             status = "Choose a color. Esc returns to the task."
         elif g.moving_tip is not None:
             status = "Place the probe or press Esc to cancel the move"
+        elif switch_pause:
+            status = switch_pause
         elif paused:
             status = "Finish editing before taking a reading"
         elif not done and any(stage or measured for stage, measured, _ in g.experiments.values()):
@@ -169,6 +174,9 @@ def draw_checklist(g, *, status=None):
                 status = g.clock_pause_reason
             elif g.can_record:
                 status = "Ready to check"
+            elif g.pending_switch:
+                status = ("Click the marked switch or press 1." if g.switch_located and g.switch_visible
+                          and not c.board_drawer_open else "Select the arrow to find the live switch.")
             elif g.number == 13 and g.trial and g.trial[0] is None:
                 keys = "   ·   A [1] or B [2]" if g.numbered_buttons else ""
                 status = g.trial[1] + keys
@@ -202,7 +210,8 @@ def draw_checklist(g, *, status=None):
     def row(rect, i):
         complete, current = i < done, i == done
         if current and interactive and not paused:
-            c.targets.append((rect, partial(check_item, g, i)))
+            action = g.find_task_switch if g.pending_switch else partial(check_item, g, i)
+            c.targets.append((rect, action))
         task_button.draw(g, rect, i, done, enabled=not paused)
         text = labels[i]
         if not i:
