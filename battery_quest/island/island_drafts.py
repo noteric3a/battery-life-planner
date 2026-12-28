@@ -265,6 +265,8 @@ def saved_fault_hole(circuit, data, button_power_fix=None):
     h = tuple(raw)
     if h == circuit.fault_hole or h in (circuit.fault_wire or ()) or open_memory_pin(circuit, h):
         return h
+    if circuit.memory_bypass and h == circuit.pins[circuit.unused_output]:
+        return circuit.fault_hole
     if button_power_fix and h in button_power_fix[0]:
         return h
 

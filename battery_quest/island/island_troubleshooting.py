@@ -87,6 +87,12 @@ def lessons(game, target):
             "The output follows the signals reaching the parts. Compare this row with the target.",
             "Choose one failing row. Change one input and follow its signal toward the output.",
         )
+    if circuit.memory_bypass:
+        return (
+            "The saved bit goes from Q0 back to D0. Tick keeps the same bit.",
+            "Follow the path into D0. Does it go through the NOT gate?",
+            "For the lamp to alternate, D0 must be the opposite of Q0 before each Tick.",
+        )
     if pin.startswith("D") and pin[1:].isdigit() and "Q0" in game.bits:
         return (
             f"Check stopped at {pin}, a memory input.",

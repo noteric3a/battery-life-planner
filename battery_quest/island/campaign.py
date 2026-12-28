@@ -141,7 +141,7 @@ from battery_quest.island.island_travel import HOSTS, Voyage, read_arrivals
 from battery_quest.island.island_trim import shorter_route
 from battery_quest.island.island_trials import (
     TRIALS, changed_combination, current_trial, dock_reading, experiment_key, observation, record_trial,
-    open_memory_pin, tick_error, trial_matches, undriven_clock_inputs,
+    open_memory_pin, tick_error, tick_trace_label, trial_matches, undriven_clock_inputs,
 )
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_results import VictoryMenu, choices
@@ -3325,12 +3325,13 @@ class Campaign(BoardEditor):
             pin, _, _ = self.missed_tick.first_difference(self.level.outputs)
             source = self.circuit.signal_source(self.circuit.nodes[pin])
             source = {"+": "5 V", "-": "Ground"}.get(source, source)
-            if unused := self.circuit.unused_output:
+            if self.circuit.memory_bypass:
+                text = self.circuit.error
+            elif unused := self.circuit.unused_output:
                 text = f"{source} fed {pin}. Output {unused} has no path to a lamp or a memory input."
-                button = f"Find unused {unused}   ·   Free"
             else:
                 text = f"{source} fed {pin}. Tick copied {pin} into Q{pin[1:]}. Trace the old inputs without changing memory."
-                button = "Trace last tick   ·   Free"
+            button = f"{tick_trace_label(self.circuit)}   ·   Free"
             c.button(self.trace_tick_button, button, partial(self.trace_tick, self.missed_tick), GOLD, INK)
             right = self.trace_tick_button.left - 10
         elif target := review_target(self):

@@ -1,7 +1,10 @@
 """Replay a board capture without clocking the lesson or the practice pins."""
 
-from battery_quest.common.wiring import hole
+from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import tick_replay
+from battery_quest.island.island_drafts import saved_fault_hole
+from battery_quest.island.island_entry import clock_readings
+from battery_quest.island.island_trials import tick_trace_label
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg
 from tests.island.test_island import BUILDS, build
 
@@ -178,6 +181,55 @@ class TickReplayTests(BoardWindowFixture):
             self.assertEqual(first == pg.image.tobytes(area, "RGB"), still)
             self.click(tick_replay.NEXT.center)
             self.assertEqual(g.replay.page, 0)
+
+    def test_backbeat_locates_the_wire_returning_the_same_bit(self):
+        bypass = BUILDS[41].replace("N D0", "Q0 D0")
+        for plan in (bypass, bypass.replace("K R1, R2 -", "K R2, R1 -")):
+            with self.subTest(plan=plan):
+                g = self.wired(41, plan)
+                memory_strip = strip(g.pins["D0"])
+                wire = next(w for w in g.wires if any(strip(h) == memory_strip for h in w))
+                end = next(h for h in wire if strip(h) == memory_strip)
+                self.assertEqual((g.circuit.fault_wire, g.circuit.fault_hole), (wire, end))
+                self.assertIn("Q0 feeds D0", g.circuit.error)
+                g.tick()
+                g.drafts.save(g)
+                record = g.drafts.boards[41]
+                self.assertIn("Find wire to D0", clock_readings(41, record)[2])
+                self.frame()
+                before = g.bits.copy(), g.snapshot(), g.stage
+                g.trace_tick(g.missed_tick)
+                self.frame()
+                self.assertEqual((g.marked_wire, g.reviewed_hole), (wire, end))
+                self.assertIsNone(g.repair_socket)
+                self.assertEqual((g.bits, g.snapshot(), g.stage), before)
+                g.explain_fault()
+                self.assertIn("back to D0", g.hint_visit.lines[0])
+                self.assertFalse(g.hint_visit.paid)
+                self.key(pg.K_ESCAPE, delay=.8)
+                checked = {**record, "checked_hole": list(g.pins["N"])}
+                self.assertEqual(saved_fault_hole(g.circuit, checked), end)
+                g.remove(wire)
+                self.assertIn("D0", g.circuit.error)
+                g.wires[normalized_wire(end, g.pins["N"])] = "Auto"
+                g.update()
+                self.assertFalse(g.circuit.error)
+                self.assertIsNone(g.circuit.fault_wire)
+                for expected in (1, 0):
+                    g.tick()
+                    self.assertEqual(g.bits["Q0"], expected)
+
+    def test_backbeat_leaves_parallel_feedback_leads_unmarked(self):
+        g = self.wired(41, BUILDS[41].replace("N D0", "Q0 D0"))
+        d, q = g.pins["D0"], g.pins["Q0"]
+        spare_d, spare_q = (hole(h[1], h[2], h[3] // 5 * 5 + 4) for h in (d, q))
+        parallel = normalized_wire(spare_d, spare_q)
+        self.assertNotIn(parallel, g.wires)
+        g.wires[parallel] = "Auto"
+        g.update()
+        self.assertTrue(g.circuit.memory_bypass)
+        self.assertEqual((g.circuit.fault_hole, g.circuit.fault_wire), (d, None))
+        self.assertEqual(tick_trace_label(g.circuit), "Find D0")
 
     def test_return_frame_reveals_the_live_board_and_rejects_a_queued_zoom(self):
         self.app.settings["reduced_motion"] = self.g.c.reduced_motion = False

@@ -236,6 +236,7 @@ class Circuit:
         self.missing_feed = None
         self.shared_return = ()
         self.unused_output = None
+        self.memory_bypass = False
         self.failed_cases = {}
         self.links = Connections()
         self.rail_links = {}
@@ -291,6 +292,7 @@ class Circuit:
             self.floating_input = None
             self.missing_feed = None
             self.unused_output = None
+            self.memory_bypass = False
             self.failed_cases.clear()
             self.program_fault = False
 
@@ -1293,6 +1295,21 @@ class Circuit:
         pin = feed if feed and self.nodes[feed] == self.nodes[case.pin] else case.pin
         return self.strip_lead(pin)
 
+    def mark_memory_bypass(self, gate):
+        """Find where the saved bit returns to memory without passing through NOT."""
+        if (gate.op != "NOT" or self.lesson.inputs != "Q0" or self.lesson.outputs != ("L", "D0")
+                or self.lesson.table != ("01", "10")):
+            return
+        saved = self.nodes["Q0"]
+        if self.nodes["D0"] != saved or self.nodes[gate.pins[0]] != saved:
+            return
+        self.memory_bypass = True
+        message = "Q0 feeds D0 without going through NOT. Tick stores the same bit."
+        if lead := self.strip_lead("D0"):
+            self.fault_hole, self.fault_wire = lead.hole, lead.wire
+            return message
+        return self.pin_error("D0", message)
+
     def crossed_leads(self, case, wire, end):
         """Offer a swap only after the player picks the load end of a confirmed reversal."""
         first = self.case_wire(case)
@@ -1371,7 +1388,8 @@ class Circuit:
             m = min(unused, key=lambda gate: self.pin_counts[self.nodes[gate.pins[-1]]])
             pin = m.pins[-1]
             self.unused_output = pin
-            return self.pin_error(pin, f"{m.label} is bypassed. Use its output {pin} in your circuit.")
+            return (self.mark_memory_bypass(m)
+                    or self.pin_error(pin, f"{m.label} is bypassed. Use its output {pin} in your circuit."))
         traces = {}
         for row in self.rows:
             if not row.passed:
