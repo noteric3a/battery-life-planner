@@ -171,7 +171,7 @@ In **Drawbridge**, choose **Open switch** above **Check circuit**. The little go
 
 **Switch paused** keeps the current repair in view. If the game marks a wire joining the red and blue rails, choose **Remove wire**. Both completed checks return if that was the only change. If the switch itself joined the rails, open it to break the connection. **Resume** shows the bridge, switch position and number of tasks checked.
 
-In the **Drawbridge** practice with a working loop, click the lever or press **1** to open the switch. Watch the bridge lamp go dark and the current stop. Press **Enter** to return to your own switch position.
+In **Drawbridge**, open **Task help** on a working loop. Choose **Open switch** or press **1** and watch the lamp go dark. Press **Enter** to return to the board.
 
 If **Check circuit** finds a path around the Drawbridge switch, choose **Explain** and try the switch in the checked circuit copy. Follow the lit path from **+** to **−**. Press **Esc** to return to your checked board and try a repair.
 
