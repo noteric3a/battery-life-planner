@@ -7,7 +7,7 @@ from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE, font
 from battery_quest.common.contact_motion import draw_contacts
 from battery_quest.common.menu_keys import ARROWS, CAPTIONS
 from battery_quest.island import island_board as board
-from battery_quest.island.wire_controls import contact_label, local_pin
+from battery_quest.island.wire_controls import contact_label, local_pin, wire_at_socket
 
 
 KEEP_WIRE = "Click the original end to keep this wire."
@@ -68,12 +68,22 @@ def aimed(g, status, width, action, reading):
     step = g.dock.next_step() if g.dock and g.start == h else None
     primary = pg.K_ESCAPE if check_first or release_for_check else (step.held_key if step else None) or pg.K_RETURN
     buttons(g, occupied=occupied, primary=primary)
+    trace_cue = None
+    if (width >= 690 and not g.input_message and not KEYS[pg.K_ESCAPE].collidepoint(c.contact_pointer)
+            and not KEYS[pg.K_TAB].collidepoint(c.contact_pointer)
+            and (not release_for_check or g.check_caption == "Finish level")
+            and (wire := wire_at_socket(g, h))):
+        g.drawn_trace_wire = h, wire
+        trace_cue = "Select wire [S] • Finish [Esc, Enter]" if release_for_check else "Select wire [S]"
     if g.input_message:
         show(g, width, g.input_message, GOLD)
     elif occupied:
         show(g, width, f"{board.address(h)}   •   A probe is here. Choose another hole.", GOLD)
     elif check_first:
         show(g, width, f"Esc ends Aim   •   {board.address(h)}", GOLD)
+    elif trace_cue:
+        line = f"{action} • {contact_label(g.pins, h)}" + (f" • {reading}" if reading else "")
+        show(g, width, line, second_line=trace_cue)
     elif release_for_check:
         check = g.check_caption
         if g.bits:

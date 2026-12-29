@@ -416,6 +416,7 @@ class BoardEditor:
         self.wire_shapes = {}
         self.bend_tool = None
         self.bend_pending_paint = False
+        self.drawn_trace_wire = None
 
     @property
     def can_reshape(self):
@@ -739,6 +740,14 @@ class BoardEditor:
         if previous == self.page:
             self.motion.find(self, pg.Rect(board.point(target), (1, 1)).inflate(32, 32))
         self.c.targets.clear()
+
+    def select_wire(self, wire, *, follow=False, case=None):
+        """Keep both plugs seated and use the same inspection controls for either input."""
+        self.reset_tools()
+        if follow:
+            self.set_page(next(end[1] for end in wire if end[1] != self.page))
+        self.selected = wire
+        self.marked_case = case
 
     @property
     def wiring_circuit(self):
@@ -1728,11 +1737,8 @@ class BoardEditor:
                 lead = self.circuit.case_wire(self.marked_case)
                 if lead and lead.wire == wire:
                     case = self.marked_case
-            self.reset_tools()
-            if board.badge_at(self, wire, pos) and not pg.key.get_mods() & pg.KMOD_SHIFT:
-                self.set_page(next(end[1] for end in wire if end[1] != self.page))
-            self.selected = wire
-            self.marked_case = case
+            follow = board.badge_at(self, wire, pos) and not pg.key.get_mods() & pg.KMOD_SHIFT
+            self.select_wire(wire, follow=follow, case=case)
             return
         if i is not None and self.start:
             self.message = "That's the part body. Click a labeled pin or any exposed hole in its strip."
@@ -2074,6 +2080,7 @@ class BoardEditor:
     def draw_toolbar(self, hover_target, focus=None, card=None, placement=None, *, replay=None):
         """Draw the active wiring or meter tools and the current interaction prompt."""
         c = self.c
+        self.drawn_trace_wire = None
         self.drew_meter = self.tips is not None
         self.drawn_dock_repair = None
         if self.bend_tool:
@@ -2165,6 +2172,9 @@ class BoardEditor:
                 reading_pin = pin if pin in names else names[0] if names else None
                 if wire:
                     status = f"Wire    {board.address(wire[0])}  to  {board.address(wire[1])}"
+                    if (not c.keyboard_contact and wire_controls.can_offer_trace(self)
+                            and not board.badge_at(self, wire, self.pointer)):
+                        status = f"Click to select   •   {status}"
                 else:
                     status = board.address(h)
                     if rail:

@@ -5,6 +5,7 @@ import pygame as pg
 from battery_quest.common.wiring import hole, strip, valid_hole
 from battery_quest.island import board_pages, island_board as board
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY
+from battery_quest.island.wire_controls import wire_at_socket
 from battery_quest.workbench import part_controls as parts
 
 
@@ -266,6 +267,15 @@ class ContactCursor:
             return True
         if not self.target:
             return False
+        if k == pg.K_s and g is app.campaign and g.drawn_trace_wire:
+            if (not getattr(event, "repeat", False) and exposed(g, self.target)
+                    and (wire := wire_at_socket(g, self.target))
+                    and g.drawn_trace_wire == (self.target, wire)):
+                g.select_wire(wire)
+                g.drawn_trace_wire = None
+                g.c.targets.clear()
+                self.clear(g.c)
+            return True
         if k == pg.K_ESCAPE:
             self.clear(g.c)
             g.pointer = g.view.cursor = (-1, -1)
