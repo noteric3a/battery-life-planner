@@ -2,6 +2,7 @@
 
 from battery_quest.common.wiring import hole
 from battery_quest.island import island_board as board, pier_practice as lesson
+from battery_quest.island import series_lesson
 from battery_quest.island.island_guide import LESSON_NEXT, LESSON_SKIP
 from battery_quest.island.island_tutorial import shown_loop
 from battery_quest.workbench import board_workspace as ui
@@ -101,8 +102,8 @@ class PierExperiments(BoardWindowFixture):
                 self.assertEqual(self.g.snapshot(), state)
 
     def test_shortcuts_move_each_component_and_steady_frames_do_not_drift(self):
-        # Exclude ambient waves, text, the key being pressed and the click sparks.
-        boxes = ((958, 423, 15, 40), (840, 336, 128, 56), (906, 507, 176, 21),
+        # Focus each sample on its animation, away from waves, keys and click sparks.
+        boxes = ((958, 423, 15, 40), (840, 336, 128, 56), series_lesson.CURRENT_ROWS[1],
                  (718, 367, 80, 48), (718, 342, 80, 45), (900, 434, 150, 22),
                  (710, 355, 166, 108))
         for steady in (False, True):

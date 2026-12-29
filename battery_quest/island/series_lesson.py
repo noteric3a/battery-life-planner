@@ -11,6 +11,7 @@ RESISTORS = "#8ce9d4"
 LAMP = "#ffc185"
 VOLTAGES = pg.Rect(600, 333, 497, 28)
 COMPARISON = pg.Rect(791, 445, 312, 109)
+CURRENT_ROWS = tuple(pg.Rect(800, COMPARISON.top + 29 + 37 * i, 294, 30) for i in range(2))
 
 
 def resistances(level):
@@ -50,15 +51,14 @@ def draw(c, demo):
     travel = slide.target - slide.origin
     progress = (position - slide.origin) / travel if travel else 1
     readings = ((base, first, "Above target", LAMP), (base + extra, second, "On target", MINT))
-    for i, (ohms, current, status, color) in enumerate(readings):
-        row = pg.Rect(800, 474 + 37 * i, 294, 30)
+    for i, ((ohms, current, status, color), row) in enumerate(zip(readings, CURRENT_ROWS, strict=True)):
         active = i == selected
         c.box(row, TILE if active else DEEP, FOAM if active else EDGE)
         label_y = row.top + 11
         center(c, f"{ohms} Ω", (850, label_y), 17, WHITE)
         center(c, f"{round(current, 2):g} mA", (929, label_y), 18, WHITE)
         center(c, status, (1030, label_y), 17, color)
-        track = pg.Rect(825, row.bottom - 7, 255, 5)
+        track = pg.Rect(row.x + 25, row.bottom - 7, 255, 5)
         c.box(track, DEEP, EDGE)
         fill = pg.Rect(track.x, track.y, round(track.w * current / first), track.h)
         c.box(fill, color)
