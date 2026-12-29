@@ -3,7 +3,7 @@
 import pygame as pg
 
 from battery_quest.common import board_buttons, board_text
-from battery_quest.common.console import INK, MINT
+from battery_quest.common.console import INK, MINT, TILE, WHITE
 from battery_quest.island import guide_buttons, island_board as board
 from battery_quest.island.island_hint import EXPLAIN
 from battery_quest.island.probe_hint import PROBES, open_contact
@@ -51,15 +51,16 @@ def explain_label(game):
     return "Explain"
 
 
-def review_button(game, rect, *, action=None, hot=None):
+def review_button(game, rect, *, action=None, hot=None, accent=True):
     """Keep the H key and the free label legible on all three board layouts."""
     c = game.c
     pressed = c.press_point and EXPLAIN.collidepoint(c.press_point)
     age = c.press_age if pressed else -1
+    fill, ink = (MINT, INK) if accent else (TILE, WHITE)
     if action is not None:
-        c.game_button(EXPLAIN, "", action, MINT, INK)
+        c.game_button(EXPLAIN, "", action, fill, ink)
     else:
-        board_buttons.draw(c, rect, "", MINT, INK, hot=hot, age=age)
+        board_buttons.draw(c, rect, "", fill, ink, hot=hot, age=age)
     depth = board_buttons.face_depth(None if c.reduced_motion else age)
     area = rect.inflate(-16, -10).move(0, depth - 1)
     cap = guide_buttons.keycap("H")
@@ -67,7 +68,7 @@ def review_button(game, rect, *, action=None, hot=None):
         cap = pg.transform.scale_by(cap, area.h / cap.get_height())
     c.screen.blit(cap, cap.get_rect(midright=area.midright))
     area.width -= cap.get_width() + 4
-    board_text.show(c, area, f"{explain_label(game)} · Free", INK, 24, centered=True)
+    board_text.show(c, area, f"{explain_label(game)} · Free", ink, 24, centered=True)
 
 
 def lessons(game, target):

@@ -1307,6 +1307,7 @@ class BoardWorkspace:
             return
         self.fragment(c, (15, 11, 104, 52), (10, 6))
         detail_ink = WHITE
+        open_button_supply = False
         local_probe = None
         remote_lamps = ()
         mounted_meter = not sandbox and not g.bits and g.tips is None and "M" in g.pins
@@ -1445,7 +1446,10 @@ class BoardWorkspace:
             now = "".join(str(g.bits[p]) for p in ("Q1", "Q0") if p in g.bits)
             detail = f"Tick paused. No signal at {g.missing_data}. Q stays at {now}."
         elif not sandbox and (clue := g.logic_check):
-            detail = g.indication[2] if g.indication else clue.summary
+            open_button_supply = (not self.drawer and self.is_open_button_supply(g)
+                                  and any(rect == g.case_wire_button for rect, _ in c.targets))
+            if not open_button_supply:
+                detail = g.indication[2] if g.indication else clue.summary
         elif not sandbox and not g.dock and g.alert and g.indication and g.tips is None:
             detail = "Open Parts to place the missing part." if g.installing else g.indication[2]
         elif not sandbox and g.missed_tick and g.can_inspect and not g.shown_hint:
@@ -1555,7 +1559,7 @@ class BoardWorkspace:
             # Repair and probe actions keep the lower tool row. Leave a direct way to ask for help.
             board_text.show(c, (128, 28, QUICK_EXPLAIN.left - 136, 36), detail,
                             maximum=22 if c.small_window else 17, rows=2)
-            self.review_shortcut(g, QUICK_EXPLAIN)
+            self.review_shortcut(g, QUICK_EXPLAIN, accent=not open_button_supply)
         elif not sandbox and not self.drawer and g.can_select and g.mode == "play":
             from battery_quest.island.selector_round import SELECTOR_BUTTON
 
@@ -1639,9 +1643,19 @@ class BoardWorkspace:
             elif g.start:
                 center(c, "Esc   Let go", EXTRA.center, 16, FOAM)
 
-    def review_shortcut(self, g, rect):
+    @staticmethod
+    def is_open_button_supply(g):
+        """The footer already names the fault when this contact can start a wire."""
+        circuit = g.circuit
+        if g.view.space or circuit.missing_feed or not circuit.unpowered_buttons:
+            return False
+        power = circuit.unpowered_buttons[0].power
+        target = g.pins.get(power)
+        return target is not None and target == g.repair_socket and circuit.unwired(power)
+
+    def review_shortcut(self, g, rect, *, accent=True):
         self.regions.append(Region(EXPLAIN, rect))
-        review_button(g, rect, hot=rect.collidepoint(self.cursor))
+        review_button(g, rect, hot=rect.collidepoint(self.cursor), accent=accent)
 
     def explain_visible(self, c):
         """Keep the board shortcut in step with the last frame of an outgoing drawer."""
