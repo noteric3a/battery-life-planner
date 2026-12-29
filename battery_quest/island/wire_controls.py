@@ -18,6 +18,22 @@ FIND_MOVE = pg.Rect(603, 624, 119, 38)
 SOCKETS = (pg.Rect(329, 623, 132, 40), pg.Rect(466, 623, 132, 40))
 
 
+def can_offer_trace(g):
+    """Offer inspection when the board is free of other wiring actions."""
+    c = g.c
+    return (bool(getattr(g, "number", 0)) and g.can_reshape and not g.installing
+            and not (g.selected or g.alert or g.circuit.short or c.board_drawer_open or c.wire_keys))
+
+
+def wire_at_socket(g, socket):
+    """An exact plug can identify a jumper, even when its electrical net cannot."""
+    if socket[1] != g.page or not can_offer_trace(g):
+        return None
+    attached = [wire for wire in g.wires if socket in wire]
+    if len(attached) == 1:
+        return attached[0]
+
+
 def local_pin(pins, h):
     """Prefer a pin at the pointer over other contacts sharing the strip or net."""
     if not 0 <= h[3] <= 9:

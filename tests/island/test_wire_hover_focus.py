@@ -175,6 +175,64 @@ class WireHoverFocus(BoardWindowFixture):
                 self.key(pg.K_z, mod=pg.KMOD_CTRL)
                 self.assertEqual((g.snapshot(), g.past), (original, history))
 
+    def test_aim_can_select_one_existing_jumper_after_the_offer_is_drawn(self):
+        self.prepare_vote()
+        g = self.g
+        end = hole(0, 7, 0)
+        wire = normalized_wire(hole(0, 5, 9), end)
+        self.assertIn(wire, g.wires)
+        self.move(self.ui.project(board.point(end)))
+        self.frame()
+        original = g.snapshot(), g.past.copy(), g.future.copy()
+
+        self.player.meter_key(pg.K_w)
+        self.player.meter_key(pg.K_s)
+        self.assertIsNone(g.selected)
+        with patch.object(contact_bar, "show", wraps=contact_bar.show) as labels:
+            self.frame()
+        self.assertEqual(g.drawn_trace_wire, (end, wire))
+        self.assertIn("Start wire", labels.call_args.args[2])
+        self.assertIn("Select wire [S]", labels.call_args.kwargs["second_line"])
+        self.key(pg.K_s, repeat=True)
+        self.key(pg.K_s, mod=pg.KMOD_ALT)
+        self.assertIsNone(g.selected)
+
+        self.key(pg.K_s)
+        self.assertEqual(g.selected, wire)
+        self.assertIsNone(g.c.keyboard_contact)
+        self.assertIsNone(g.start)
+        self.key(pg.K_TAB)
+        first = g.located_end
+        self.assertIn(first, wire)
+        self.key(pg.K_TAB)
+        self.assertEqual(g.located_end, next(h for h in wire if h != first))
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.selected)
+        self.assertEqual((g.snapshot(), g.past, g.future), original)
+
+    def test_multiple_plugs_at_the_same_socket_keep_normal_aim_and_enter(self):
+        self.prepare_vote()
+        g = self.g
+        end = hole(0, 7, 0)
+        spare = hole(0, 27, 1)
+        self.use(board.point(end))
+        self.use(board.point(spare))
+        self.assertIn(normalized_wire(end, spare), g.wires)
+        original = g.snapshot(), g.past.copy()
+        self.move(self.ui.project(board.point(end)))
+        self.key(pg.K_w)
+        self.assertEqual(g.c.keyboard_contact, end)
+        self.assertIsNone(g.drawn_trace_wire)
+        self.key(pg.K_s)
+        self.assertIsNone(g.selected)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.start, end)
+        self.key(pg.K_s)
+        self.assertEqual(g.start, end)
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.start)
+        self.assertEqual((g.snapshot(), g.past), original)
+
     def test_click_preview_warns_when_that_drop_would_disconnect_a_pin(self):
         self.begin(8, wired=True)
         g = self.g
