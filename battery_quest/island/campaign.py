@@ -272,6 +272,7 @@ class Campaign(BoardEditor):
         self.enable_clue = None
         self.power_clue = None
         self.part_reference = None
+        self.part_board_preview = False
         if sandbox_entry and self.path.with_name("sandbox.json").is_file():
             self.prepare_logic_board()
         self.show_map()
@@ -883,6 +884,7 @@ class Campaign(BoardEditor):
         )
         self.sheet_return = self.mode
         self.part_reference = None
+        self.part_board_preview = False
         if self.number == 14 and self.sheet_return in ("lesson", "selector"):
             self.selector_reference = SelectorReference()
         self.clock_lab = None
@@ -904,6 +906,14 @@ class Campaign(BoardEditor):
         if (self.part_reference and self.mode == self.drawn_mode == "sheet"
                 and self.drawn_sheet_module is self.sheet_module):
             self.part_reference = "full" if self.part_reference == "part" else "part"
+            self.drawn_sheet_module = None
+            self.c.targets.clear()
+
+    def toggle_part_board_preview(self):
+        """Switch layouts for the selected part without taking a new sample."""
+        if (self.mode == self.drawn_mode == "sheet" and self.drawn_sheet_module is self.sheet_module
+                and memory_sheet.part_focus_available(self)):
+            self.part_board_preview = not self.part_board_preview
             self.drawn_sheet_module = None
             self.c.targets.clear()
 
@@ -1032,6 +1042,7 @@ class Campaign(BoardEditor):
         """Start practice with the mounted part's values when they can be reproduced."""
         if self.sheet_module is not module:
             self.sheet_practice = False
+            self.part_board_preview = False
             self.drawn_sheet_module = None
             self.c.targets.clear()  # A second click must not activate the old part's Copy button.
         self.sheet_module = module
@@ -2989,6 +3000,12 @@ class Campaign(BoardEditor):
                         if event.key == pg.K_d:
                             self.toggle_part_reference()
                             return
+                        if event.key == pg.K_p:
+                            for rect, action in self.c.targets:
+                                if action == self.toggle_part_board_preview:
+                                    self.c.press(rect.center)
+                                    action()
+                                    return
                         if self.part_reference == "part" and event.key in (pg.K_z, pg.K_v, pg.K_UP, pg.K_DOWN):
                             return
                     if self.focused_practice_available:
@@ -3068,6 +3085,12 @@ class Campaign(BoardEditor):
                         elif self.sheet_practice:
                             rect = memory_sheet.FOCUSED_FLIP if control[1] else memory_sheet.FOCUSED_TICK
                             self.c.press(rect.center)
+                        elif memory_sheet.part_focus_available(self):
+                            if self.part_board_preview:
+                                _, tick, flip = memory_sheet.controls(memory_sheet.PART_PREVIEW_TOP)
+                            else:
+                                tick, flip = memory_sheet.PART_TICK, memory_sheet.PART_FLIP
+                            self.c.press((flip if control[1] else tick).center)
                         else:
                             y = practice_area(self.level).top + 30
                             self.c.press((631 if control[1] else 503, y))

@@ -1,9 +1,13 @@
 """Operate the picture picker and check the practice and board underneath."""
 
-from battery_quest.island import part_picker as picker
+from unittest.mock import patch
+
+from battery_quest.island import memory_sheet, part_picker as picker
+from battery_quest.island.island_sheet import practice_setup
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_levels import with_gates
+from battery_quest.island.island_route import STORY
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg
 
 
@@ -205,6 +209,97 @@ class PicturePickerPlay(BoardWindowFixture):
                 self.key(pg.K_ESCAPE)
             self.assertEqual(g.mode, "play")
             self.key(pg.K_F2)
+
+    def test_mounted_d1_part_pane_keeps_part_and_sample_through_all_references(self):
+        self.begin(STORY[40], wired=True)
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = False
+        before = self.state()
+        chip = next(part for part in g.level.modules if part.pins == ("D1", "Q1"))
+        gate = next(part for part in g.level.modules if part.op == "XOR")
+        buttons = next(part for part in g.level.modules if part.is_button)
+
+        def select(part):
+            card = dict(g.part_picker.cards())[g.level.modules.index(part)]
+            self.click(card.center)
+
+        def sample():
+            return g.pin_setting, g.pin_stored, tuple(g.pin_steps)
+
+        def press_on(key, rect):
+            with patch.object(g.c, "press", wraps=g.c.press) as press:
+                self.key(key)
+            press.assert_any_call(rect.center)
+
+        g.datasheet(chip)
+        self.frame()
+        self.assertIsNone(g.part_reference)
+        self.assertNotIn(memory_sheet.PART_BOARD_PREVIEW, [rect for rect, _ in g.c.targets])
+        self.key(pg.K_ESCAPE)
+        g.board_datasheet()
+        self.frame()
+        select(chip)
+        self.assertIs(g.sheet_module, chip)
+        self.assertTrue(memory_sheet.part_focus_available(g))
+        self.assertFalse(g.part_board_preview)
+        self.assertIn(memory_sheet.PART_FLIP, [rect for rect, _ in g.c.targets])
+        self.assertNotIn(g.copy_memory, [action for _, action in g.c.targets])
+
+        press_on(pg.K_t, memory_sheet.PART_TICK)
+        press_on(pg.K_1, memory_sheet.PART_FLIP)
+        self.assertIn((memory_sheet.PART_COPY, g.copy_memory), g.c.targets)
+        held = sample()
+        for options in ({"repeat": True}, {"mod": pg.KMOD_CTRL}):
+            self.key(pg.K_p, **options)
+            self.assertFalse(g.part_board_preview)
+        for key in (pg.K_p, pg.K_p, pg.K_b):
+            self.player.meter_key(key)
+        self.assertTrue(g.part_board_preview)
+        self.assertEqual(sample(), held)
+        self.frame()
+        self.assertIn((memory_sheet.PART_PREVIEW_COPY, g.copy_memory), g.c.targets)
+        _, tick, flip = memory_sheet.controls(memory_sheet.PART_PREVIEW_TOP)
+        press_on(pg.K_t, tick)
+        press_on(pg.K_1, flip)
+        held = sample()
+        self.key(pg.K_F3)
+        self.assertEqual(g.mode, "part_picker")
+        self.key(pg.K_ESCAPE)
+        self.assertTrue(g.part_board_preview)
+        self.key(pg.K_F3)
+        select(chip)
+        self.assertEqual(sample(), held)
+        self.key(pg.K_c)
+        self.assertEqual(g.mode, "clock_lab")
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_d)
+        self.assertEqual(g.part_reference, "full")
+        self.key(pg.K_z)
+        self.assertEqual(g.mode, "memory_rows")
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_d)
+        self.assertTrue(g.part_board_preview)
+        self.assertIs(g.sheet_module, chip)
+        self.assertEqual(sample(), held)
+
+        self.key(pg.K_p)
+        self.assertIn((memory_sheet.PART_COPY, g.copy_memory), g.c.targets)
+        self.key(pg.K_b)
+        self.assertEqual((g.pin_setting, g.pin_stored), (practice_setup(g, chip)[0], g.bits["Q1"]))
+        self.assertEqual(len(g.pin_steps), 1)
+        self.assertNotIn(g.copy_memory, [action for _, action in g.c.targets])
+        self.key(pg.K_F3)
+        select(gate)
+        self.assertFalse(memory_sheet.part_focus_available(g))
+        self.key(pg.K_p)
+        self.assertFalse(g.part_board_preview)
+        self.key(pg.K_F3)
+        select(buttons)
+        power = g.pin_enabled
+        self.key(pg.K_p)
+        self.assertEqual(g.pin_enabled, not power)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.mode, self.state()), ("play", before))
 
     def test_every_logic_level_has_distinct_labels_and_separate_card_targets(self):
         for level in ALL_LEVELS:
