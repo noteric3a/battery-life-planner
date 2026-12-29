@@ -76,7 +76,7 @@ from battery_quest.island import (
     replay_gates, rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
-from battery_quest.meter_bay import bench_keys, filter_tuning, power_audit, sensor_check
+from battery_quest.meter_bay import bench_keys, filter_tuning, power_audit, recorder_feed, sensor_check
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
 from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
@@ -4651,6 +4651,7 @@ class Run:
         readings, return_screen = {
             filter_tuning.LEVEL: (filter_tuning.READINGS.center, "filter_tune"),
             power_audit.LEVEL: (power_audit.READINGS.center, "power_audit"),
+            recorder_feed.LEVEL: (recorder_feed.READINGS.center, "recorder_feed"),
         }.get(number, ((460, 268), "question"))
         self.click(readings, 2.15)
         assert bay.displayed.index == 0
@@ -4779,6 +4780,33 @@ class Run:
         self.wait(1.4)
         self.click(power_audit.TEST.center, .9)
 
+    def recorder_power(self):
+        bay = self.g.bay
+        assert bay.screen == "recorder_feed"
+        check = bay.recorder
+        self.video.mark("Hidden ripple • Test a feed for the recorder")
+        for index, rect in enumerate(recorder_feed.SIGNALS):
+            self.click(rect.center, .95)
+            if index == 0:
+                self.click(recorder_feed.LOG.center, 1.25)
+                self.click(recorder_feed.SCOPE.center, .9)
+            self.click(recorder_feed.LOG.center, 1.15)
+        bad, = (feed for feed in check.logs if not check.in_range(feed))
+        good = 1 - bad
+        self.click(recorder_feed.SIGNALS[bad].center, 1)
+        self.click(recorder_feed.POWER.center, 1.4)
+        assert not check.running
+        sample = next(n for n in range(recorder_feed.STEPS + 1) if check.unsafe_sample(bad, n))
+        graph = recorder_feed.GRAPH
+        x = graph.left + round(sample / recorder_feed.STEPS * (graph.w - 1))
+        self.click((x, graph.centery), 1.4)
+        self.click(recorder_feed.LOG.center, 1.15)
+        assert check.witness == (bad, sample)
+        self.click(recorder_feed.SIGNALS[good].center, .9)
+        self.click(recorder_feed.POWER.center, 1.4)
+        assert check.ready
+        self.click(recorder_feed.FINISH.center, .9)
+
     def tune_filter(self):
         """Keep a useful signal and remove interference with one measured pair."""
         bay = self.g.bay
@@ -4831,6 +4859,10 @@ class Run:
                 self.wait(1.7)
                 self.compare_bench(number)
                 self.run_power_audit()
+            elif number == recorder_feed.LEVEL:
+                self.wait(1.7)
+                self.compare_bench(number)
+                self.recorder_power()
             elif number in ANSWERS:
                 self.wait(1.7)
                 if number in (5, 10):

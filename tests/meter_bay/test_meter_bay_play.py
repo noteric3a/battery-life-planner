@@ -20,7 +20,8 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.meter_bay import (
-    bench_board, bench_instruments, bench_keys, bench_map, filter_tuning, power_audit, sensor_check, triple_t,
+    bench_board, bench_instruments, bench_keys, bench_map, filter_tuning, power_audit, recorder_feed,
+    sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -60,7 +61,7 @@ BUTTONS = {
     "e16": point(hole(0, 15, 4)),  # A free hole in B's strip.
 }
 LOG_OR_NEXT = (1100, 738)
-ANSWERS = {5: 0, 10: 1, 17: 0, 18: 1}
+ANSWERS = {5: 0, 10: 1, 17: 0}
 
 
 def filter_peak(hz):
@@ -3792,6 +3793,61 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
 
+    def test_recorder_requires_a_real_out_of_range_sample_and_preserves_it_on_resume(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 18), 3)), encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click_stop(18)
+            for rect in (point(pad("A")), point(pad("-")), LOG_OR_NEXT, LOG_OR_NEXT, BUTTONS["scope"], LOG_OR_NEXT):
+                self.click(rect)
+            notebook = bay.session.history.copy()
+            self.assertEqual(notebook, ["2.50 V", "4.00 Vpp  ·  1000 Hz"])
+            legacy = snapshot(bay.session, "question")
+            legacy["last_choice"] = 0
+            bay.drafts.path.write_text(json.dumps({"18": legacy}), encoding="utf-8")
+            with patch.object(recorder_feed, "randrange", return_value=0):
+                bay = self.open_bay(directory)
+                self.click_stop(18)
+            self.assertEqual((bay.screen, bay.session.history, bay.last_choice), ("recorder_feed", notebook, None))
+
+            check = bay.recorder
+            for key in (pg.K_1, pg.K_2, pg.K_RETURN, pg.K_c, pg.K_f):
+                self.key(key)
+            self.assertEqual((check.logs, check.connected), ({}, None))
+            for key in (pg.K_4, pg.K_KP_ENTER, pg.K_b, pg.K_RETURN, pg.K_c, pg.K_f):
+                self.key(key)
+            self.assertEqual(check.logs, {0: (.5, 4.5), 1: (1.75, 3.25)})
+            self.assertTrue(check.running)
+            self.assertFalse(check.ready)
+            self.assertIn("other feed", check.next_step())
+            self.assertNotIn(18, bay.best)
+            self.key(pg.K_a)
+            self.click((recorder_feed.GRAPH.left, recorder_feed.GRAPH.centery))
+            self.key(pg.K_RETURN)
+            self.assertIsNone(check.witness)
+            for _ in range(5):
+                self.key(pg.K_RIGHT)
+            self.key(pg.K_RETURN)
+            self.assertEqual(check.witness, (0, 5))
+            self.assertTrue(check.ready)
+            saved = check.capture()
+            self.click(recorder_feed.MAP.center)
+
+            bay = self.open_bay(directory)
+            self.click_stop(18)
+            self.assertEqual(bay.recorder.capture(), saved)
+            self.assertEqual(bay.session.history, notebook)
+            self.assertIn("Finish level", bay.recorder.next_step())
+            self.assertNotIn(18, bay.best)
+            self.app.advance(.28)
+            self.app.draw()
+            self.key(pg.K_f)
+            self.assertEqual((bay.screen, bay.best[18], bay.current), ("win", 3, 19))
+            with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
+                bay.draw_win()
+            self.assertEqual(draw.call_args.kwargs["readings"], 4)
+
     def test_power_audit_logs_distinct_gaps_and_preserves_partial_results_on_resume(self):
         """Upgrade the old quiz draft, reject an idle tray and resume before signing off."""
         with tempfile.TemporaryDirectory() as directory:
@@ -4421,6 +4477,22 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertNotIn(number, bay.best)
                     self.app.advance(.28)
                     self.click(power_audit.TEST.center)
+                if number == recorder_feed.LEVEL:
+                    self.assertEqual(bay.screen, "recorder_feed")
+                    self.click(recorder_feed.SCOPE.center)
+                    for rect in recorder_feed.SIGNALS:
+                        self.click(rect.center)
+                        self.click(recorder_feed.LOG.center)
+                    check = bay.recorder
+                    bad, = (index for index in check.logs if not check.in_range(index))
+                    self.click(recorder_feed.SIGNALS[bad].center)
+                    sample = next(n for n in range(recorder_feed.STEPS + 1) if check.unsafe_sample(bad, n))
+                    graph = recorder_feed.GRAPH
+                    self.click((graph.left + round(sample * (graph.w - 1) / recorder_feed.STEPS), graph.centery))
+                    self.click(recorder_feed.LOG.center)
+                    self.click(recorder_feed.SIGNALS[1 - bad].center)
+                    self.click(recorder_feed.POWER.center)
+                    self.click(recorder_feed.FINISH.center)
                 if number == filter_tuning.LEVEL:
                     self.assertEqual(bay.screen, "filter_tune")
                     r, c = ((1, 3), (2, 1))[bay.tuning.job]
