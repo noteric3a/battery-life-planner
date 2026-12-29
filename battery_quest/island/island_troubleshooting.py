@@ -112,6 +112,13 @@ def lessons(game, target):
             "Follow the connections at the marker. Look for the point where the signal path stops.",
         )
     if game.marked_wire:
+        if (game.number == 3 and game.marked_wire == circuit.fault_wire
+                and circuit.nodes.get("S1") == circuit.nodes.get("S2") == circuit.net(game.marked_wire[0])):
+            return (
+                "Opening the switch breaks one path. Why can the lamp still light?",
+                "A second path joins the same switch contacts. Current can go around the gap.",
+                "Trace the marked jumper. Change one connection, then try the switch again.",
+            )
         return (
             "Check marked one end of a jumper that affects the result.",
             "A jumper joins whole strips. Its effect depends on every part connected to either strip.",
