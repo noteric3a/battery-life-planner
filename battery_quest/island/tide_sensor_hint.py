@@ -89,7 +89,7 @@ def tide_sensor_hint(game, number=1, *, task=False):
     if circuit.short:
         note = "A wire joins the power rails. Fix the short before measuring."
         if "M" in circuit.nodes and not hand:
-            note = "The lab meter reads SHORT. A wire joins the power rails."
+            note = "The board meter reads SHORT. A wire joins the power rails."
         return TideSensorHint((note, CHECK),
                               reference, hand=hand, display="SHORT")
 
@@ -107,7 +107,7 @@ def tide_sensor_hint(game, number=1, *, task=False):
     goal = Divider((r, t), ((u,), (s,)))
     actual = working_divider(circuit)
     attached = actual is not None and sense == actual.tap
-    reading = f"M to {reference} V reads {display} on the lab meter."
+    reading = f"M to {reference} V reads {display} on the board meter."
     if hand:
         reading += " The board shows your hand probes."
     if sense is None:
@@ -192,10 +192,10 @@ class TideSensorHint:
             c.box(rect, DEEP, EDGE)
         if self.actual:
             self.divider(c, LEFT, self.actual, "Your divider", self.attached, age)
-            label = f"Lab meter · M to {self.reference} V   {self.display}"
+            label = f"Board meter · M to {self.reference} V   {self.display}"
             center(c, label, (LEFT.centerx, LEFT.bottom - 22), 22, MINT)
         else:
-            center(c, "Your lab meter", (LEFT.centerx, LEFT.top + 36), 28, SUN, True)
+            center(c, "Your board meter", (LEFT.centerx, LEFT.top + 36), 28, SUN, True)
             instrument(c, pg.Rect(LEFT.centerx - 169, LEFT.top + 153, 338, 132),
                        f"M to {self.reference} V", self.volts, self.display)
             if self.hand:
@@ -247,7 +247,7 @@ class TideSensorHint:
     def references(self, c):
         """Keep the red contact fixed in both equations, even while the real lab uses hand probes."""
         rect = RIGHT
-        center(c, "Lab meter references", (rect.centerx, rect.top + 37), 24, SUN, True)
+        center(c, "Meter references", (rect.centerx, rect.top + 37), 24, SUN, True)
         if self.hand:
             center(c, "Your hand probes have their own reading.", (rect.centerx, rect.top + 76), 22, FOAM)
         x = rect.centerx

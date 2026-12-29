@@ -95,7 +95,7 @@ class PageTurnChecks(BoardWindowFixture):
                 self.assertEqual(turn.area, None if reduced else ROWS_AREA)
                 self.click(ROWS[1].center, delay=.04)
                 self.assertIsNone(turn.outgoing)
-                self.assertEqual((g.entry.verb, g.entry.label), ("Replay", "Lab 2"))
+                self.assertEqual((g.entry.verb, g.entry.label), ("Replay", "Level 2"))
                 self.click(CANCEL.center)
                 self.assertIs(g.star_book, book)
                 self.assertEqual((book.route, book.index), (2, 1))

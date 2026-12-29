@@ -95,7 +95,7 @@ def pier_readings(number, record):
     if count == total:
         return status, "All readings recorded. Choose Finish level to collect your stars."
     if number == 23 and count == 1:
-        lead = "Return to the lab meter. " if tips else ""
+        lead = "Return to the meter. " if tips else ""
         return status, lead + "Press Down to hold the trough, the lowest point of the wave."
     return status, ""
 
@@ -507,7 +507,7 @@ class LevelEntry:
             saved = font(16).render(self.progress, True, self.accent)
             c.screen.blit(saved, saved.get_rect(topright=(936, 246)))
         destination = "the tutorial" if self.label == "Tutorial" else self.label.lower()
-        c.text(f"{self.verb} {destination}?", 344, 293, 21, WHITE, True, width=434)
+        board_text.show(c, (344, 283, 436, 36), f"{self.verb} {destination}?", WHITE, 25)
         board_text.show(c, (344, 333, 436, 33), self.title, SUN, 23 if c.small_window else 20)
         c.box((791, 282, 145, 81), DEEP, EDGE)
         for index, (sprite, pins) in enumerate(self.icons):

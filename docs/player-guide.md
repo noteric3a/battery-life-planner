@@ -20,9 +20,9 @@ Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm
 
 ## Signal Island
 
-The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test, the tutorial, 45 story levels, five Pier Labs, 20 Meter Bay labs, Clock Lab, FPGA practice, and Battery Watch. Use the MP4 chapter menu or its matching Markdown file to find a stop.
+The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test, the tutorial, 45 story levels, five Pier bonus levels, 20 Meter Bay levels, Clock Lab, FPGA practice, and Battery Watch. Use the MP4 chapter menu or its matching Markdown file to find a stop.
 
-For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At **Balance bridge**, open **Lab drawing** from Tools to add cargo to a scale. Choose where the black probe goes and compare a zero with **OPEN** on the real board. Look for the rings where each lead touches.
+For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At **Balance bridge**, open **Circuit drawing** from Tools to add cargo to a scale. Choose where the black probe goes and compare a zero with **OPEN** on the real board. Look for the rings where each lead touches.
 
 In **Boot camp**, spot the missing ground. In **Greenhouse pump**, wire a controller that waters the plants when asked and stops if the tank runs dry. Try a dry tank while the plants are still asking for water. The Nano pin map lets you try the same signal changes on a practice circuit without stopping the pump on your board.
 
@@ -191,7 +191,7 @@ In the **Twin buoys** lesson, click a switch or press **1** for red and **2** fo
 
 **H** explains the reading one step at a time. **Tab** changes the lamp when two are available. **R** resets this activity. **Esc** returns to the same lesson or part sheet without changing your build.
 
-**Try a break** in levels 1, 2, 4 and 6 and the **Reef lights** lab. Once you’ve built a complete, protected circuit, press **B** to see what stays lit if a resistor disconnects. Click either copy of a resistor or press its number to open or reconnect it. Press **R** to restore all and **Esc** to return. The preview leaves your wiring and stars alone. In **Twin buoys**, a break should leave one buoy lit. If both go dark, compare your path with the goal. On the big board the free test appears above **Check circuit**. During the repair, **Find** zooms in on the rail while you hold the other end of the wire.
+**Try a break** in levels 1, 2, 4 and 6 and **Reef lights**. Once you’ve built a complete, protected circuit, press **B** to see what stays lit if a resistor disconnects. Click either copy of a resistor or press its number to open or reconnect it. Press **R** to restore all and **Esc** to return. The preview leaves your wiring and stars alone. In **Twin buoys**, a break should leave one buoy lit. If both go dark, compare your path with the goal. On the big board the free test appears above **Check circuit**. During the repair, **Find** zooms in on the rail while you hold the other end of the wire.
 
 **Split the loop.** If the two buoys share a single loop, choose **Check circuit**. When the middle wire separates two lamp and resistor pairs, the game marks it. Choose **Move** at either end, then **Find** to locate the correct power rail. Connect it to light one buoy. Close the last gap to light the other. If both resistors are together at one end, change the wiring so each branch includes its own resistor.
 
@@ -211,20 +211,20 @@ The guide speaks below the board, keeping the lower rails and marked repairs vis
 
 Once the wiring works, **Task help** or **Reading help** explains the next step for free. In **Tasks**, use the left and right arrows to reread a saved tip without closing the checklist. On Drawbridge, **Find switch** brings the switch into view if you zoomed past it or left it on another board. Click the switch itself to open or close it.
 
-![The pier map with a main route and five optional labs](../assets/signal-island.png)
+![The pier map with a main route and five bonus levels](../assets/signal-island.png)
 
-The tutorial leads into **45 story levels**. Five optional pier labs and 20 Meter Bay labs bring the total to **70 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new stops for more stars.
+The tutorial leads into **45 story levels**. Five optional Pier bonus levels and 20 Meter Bay levels bring the total to **70 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new stops for more stars.
 
 | Destination | What you build |
 | --- | --- |
 | The pier · levels 1–6 | An LED loop, a switched lamp, independent parallel branches and a voltage divider |
 | Sandbox · available from the start | Freeform breadboards, the full component library, battery testing and a separate logic board |
-| The pier · five optional labs after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
+| The pier · five bonus levels after level 6 | A series-parallel light, a 1 V divider, a signal mixer, a balanced bridge and an eight-pin voltage follower |
 | Logic Grove · levels 7–26 | Start with a button and an LED. Combine gate answers, repair a mooring signal, route calls, and build a half adder and a voting circuit. |
 | Clockwork Hall · levels 27–31 | Power a microcontroller, load a program for the exit sign, and decide which stage signals can raise the curtain. |
 | Memory Stage · levels 32–40 | Store one bit, make a light toggle, pass a signal between two bits and build the lighthouse finite state machine. |
 | Aurora Atoll · levels 41–45 | Spot changes and rising edges, store an SOS and synchronize two launch beacons under storm control. |
-| Meter Bay · 20 measurement labs | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
+| Meter Bay · 20 measurement levels | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
 
 Scroll down or drag the scrollbar to explore later stops in each world. The map brings the active or next level into view when you return from a level.
 
@@ -234,9 +234,9 @@ Scroll down or drag the scrollbar to explore later stops in each world. The map 
 
 **Try again.** Choose **Replay** to revisit the finished setup with its hint cost. Choose **Start over** for a fresh attempt without the hints. The game asks before clearing your setup and keeps your best score. You can also use the arrows to choose a bonus route or **Retry save** if a save fails.
 
-After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five pier labs. Finish **Echo station** in the fifth lab to head straight to your next story level. Choose **Map** to stay at the pier. The first crossing to Logic Grove, Clockwork Hall, Meter Bay and Aurora Atoll includes a welcome from that world's guide. Choose **Continue** or **Skip** to land early. The game saves your welcomes so later trips use a brief ferry animation. **Reduced motion** shows a still welcome on the first visit and makes return trips immediate. Switch off **Entry animations** to travel instantly.
+After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five Pier bonus levels. Finish **Echo station** in the fifth bonus level to head straight to your next story level. Choose **Map** to stay at the pier. The first crossing to Logic Grove, Clockwork Hall, Meter Bay and Aurora Atoll includes a welcome from that world's guide. Choose **Continue** or **Skip** to land early. The game saves your welcomes so later trips use a brief ferry animation. **Reduced motion** shows a still welcome on the first visit and makes return trips immediate. Switch off **Entry animations** to travel instantly.
 
-After level 28, choose **Ferry to Meter Bay** on the victory screen to start measuring. Return to Clockwork Hall to continue with the memory levels. **Up next** points to the next unfinished story level and offers any remaining pier labs after Aurora launch. Choose a completed stop on the map to replay it.
+After level 28, choose **Ferry to Meter Bay** on the victory screen to start measuring. Return to Clockwork Hall to continue with the memory levels. **Up next** points to the next unfinished story level and offers any remaining Pier bonus levels after Aurora launch. Choose a completed stop on the map to replay it.
 
 **Read the board.** In Twin buoys, the port buoy uses A1 and K1. The starboard buoy uses A2 and K2. Hover over a lamp, its library card or its live picture to highlight both contacts and the matching ON/OFF display. **?** means an output is undefined. A red **!** flags a short circuit or an unprotected lamp. Choose **Check circuit** to locate the problem. Hover over a gate to see its input names, output and rule. Use the round contacts to wire it.
 
@@ -310,7 +310,7 @@ The Atoll story follows the sky ferry from its first sighting to the ice dock. L
 
 The testbench underlines the individual bits that differ from the target. If the clock pauses, look for the missing D signal. Both memory chips wait for the same tick. Restoring your previous wiring also restores the tasks you checked with it.
 
-**Repair or build.** Open a pier lab and choose **Repair board** or press **R** to troubleshoot a circuit the crew left behind. Choose **Start empty** or press **Enter** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Lab drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes. You can start a repair on a fresh board. **Ctrl+Z** undoes it in one step.
+**Repair or build.** Open a Pier bonus level and choose **Repair board** or press **R** to troubleshoot a circuit the crew left behind. Choose **Start empty** or press **Enter** to design your own. Both routes accept equivalent wiring and use the same star rules. The **Circuit drawing** stays available as you work. A glowing LED can hide a broken parallel path, so trace each branch by hovering over its holes. You can start a repair on a fresh board. **Ctrl+Z** undoes it in one step.
 
 In a repair, choose **Check circuit** to mark a fault. Use **Find** or **Tab** to visit each contact of the marked jumper. Choose **Move** with the contact’s name to lift that end. **X** switches which end is loose. **Esc** returns to the same diagnosis and view. Red + and blue − labels match the printed power rows. **Remove wire** shows the marked jumper’s color and lifts both ends. **Undo** puts it back. Once the wiring is fixed, open **Tasks** to check for any remaining measurements.
 
@@ -378,19 +378,19 @@ Choose **Move black** and click a hole below the rails. The display reads **OPEN
 
 A gold outline marks a useful control. **Tab** picks up the suggested tip or starts with red. Press **Tab** again to switch. **Ctrl+Z** cancels the move. With both tips down, **S** swaps them, **Backspace** clears the pair and **M** returns to wiring. To take the requested reading directly on a working board, use **V** in Tide sensor, Balance bridge or Echo station.
 
-In **Tide sensor**, open **Lab drawing** and choose **Try fault**. A wire puts both ends of one resistor at ground. Only one path carries current, and M rises to 1.67 V. Click that resistor or press **T** to reconnect it. Now click **5 V** on the drawing or press **V** to move black there. M stays 1 V above ground and the meter reads −4 V.
+In **Tide sensor**, open **Circuit drawing** and choose **Try fault**. A wire puts both ends of one resistor at ground. Only one path carries current, and M rises to 1.67 V. Click that resistor or press **T** to reconnect it. Now click **5 V** on the drawing or press **V** to move black there. M stays 1 V above ground and the meter reads −4 V.
 
 On your board, **Swap tips** reverses the sign. In **Balance bridge** and **Echo station**, either probe order works. Measure across the two indicated points. Two tips on the same strip also read zero and won’t count.
 
-In **Balance bridge**, open **Lab drawing**. Press **1**, **2**, or **3** to choose the 330 Ω resistor, wire, or gap. Click the middle link to cycle through them. Choose **Add cargo [T]** or click the lower-left resistor to change the load. Black starts on the right tap. With the wire in place, the meter can show 0 V between the taps while current flows through the wire. Choose **Black to 0 V [G]** and try adding or lifting cargo again. Press **V** to return black to the right tap.
+In **Balance bridge**, open **Circuit drawing**. Press **1**, **2**, or **3** to choose the 330 Ω resistor, wire, or gap. Click the middle link to cycle through them. Choose **Add cargo [T]** or click the lower-left resistor to change the load. Black starts on the right tap. With the wire in place, the meter can show 0 V between the taps while current flows through the wire. Choose **Black to 0 V [G]** and try adding or lifting cargo again. Press **V** to return black to the right tap.
 
 If your board says **Taps joined**, choose **Check circuit** to locate the shortcut. Practice leaves your board and stars intact.
 
-In **Radio mixer**, open **Lab drawing** and press **1**, **2** or **3** to compare a flat signal, a missing ground and a working mix. Click a crest or trough on either moving wave to hold both readings. **Up** and **Down** do the same. **V** releases them. The drawing is free and leaves your wiring and readings alone. On the working board, hold the crest first, then the trough. A ring marks the accepted point on the scope. The next instruction stays visible while you hover over the transmitter to compare W and M.
+In **Radio mixer**, open **Circuit drawing** and press **1**, **2** or **3** to compare a flat signal, a missing ground and a working mix. Click a crest or trough on either moving wave to hold both readings. **Up** and **Down** do the same. **V** releases them. The drawing is free and leaves your wiring and readings alone. On the working board, hold the crest first, then the trough. A ring marks the accepted point on the scope. The next instruction stays visible while you hover over the transmitter to compare W and M.
 
-In the **Echo station** drawing, click the amplifier triangle or press **G**. The yellow input stays at 2.50 V while the purple output rises to 3.75 V. Press **G** again to return to the lab’s 1× circuit.
+In the **Echo station** drawing, click the amplifier triangle or press **G**. The yellow input stays at 2.50 V while the purple output rises to 3.75 V. Press **G** again to return to the original 1× circuit.
 
-On your board, hover over the W transmitter or its card to see W and M on one voltage scale. Move off W to return to M. Once wired correctly, press **Up** then **Down**, or click the scope labels or gold rings, to record the high and low points in order. **V** returns to the moving wave (the midpoint with reduced motion) and keeps both records. If you’re probing other contacts, choose **Return to lab meter** first.
+On your board, hover over the W transmitter or its card to see W and M on one voltage scale. Move off W to return to M. Once wired correctly, press **Up** then **Down**, or click the scope labels or gold rings, to record the high and low points in order. **V** returns to the moving wave (the midpoint with reduced motion) and keeps both records. If you’re probing other contacts, choose **Return to meter** first.
 
 **Follow a signal.** Change a button and watch the traces inside each gate on the board. A gold **1** means high, a cyan **0** means low, and **?** means the signal is unknown. An outlined number is an input. The filled number shows the output. The digits update immediately. In **One ticket**, follow the square from XOR along your wire to OR. A solid square carries 1 and a hollow square carries 0. **Reduced motion** keeps the values and paths visible without moving pulses.
 
@@ -454,7 +454,7 @@ In **Practice [P]**, collect the readings under E. Gold marks the current readin
 
 **Compare the two stages.** In **Curtain call**, try Start, Stop and Clear with **1**, **2** and **3**. A stop holds the curtain shut even with a clear stage. In **Radio relay**, C has a separate path to the radio. Set A and B to 1, watch D4 stay at 0, then press **3** to send a rescue call.
 
-**Practice for free.** Open **Lesson** or **Lab drawing** to watch the whole circuit. In **Mini datasheet**, select a part and try its inputs. Practice leaves your board and score alone.
+**Practice for free.** Open **Lesson** or **Circuit drawing** to watch the whole circuit. In **Mini datasheet**, select a part and try its inputs. Practice leaves your board and score alone.
 
 **Count crates with Strawberry Elephant.** In **Cargo count**, try the left and right cards to learn what each light is worth. In the half adder, **1** toggles A and **2** toggles B. Start with either button. Try both together, then release one. Watch the crates move between Ones and Twos. **Show me** demonstrates a step. **Back** lets you revisit your own choice. On the board, open **Truth table** and hover over a row or use the arrow keys to compare the goal with your lamps. Click the row or press **Enter** to try it.
 
@@ -585,15 +585,15 @@ Try **Inspection belt** from `00` with A on and B off. The first Tick saves `01`
 
 With **Add gate**, each page holds eight parts cards so the lamp display stays visible. Use the arrows beside **Add gate** to change pages. A close-up or a failed check brings the relevant card into view. When you return to a saved build, the library opens to the page you left.
 
-**Read the amplifier.** In **Pier Lab 5 → Echo station**, click the power or feedback reading above the speakers to find pin 7, 4 or 6. A red cross at 0 V means pin 4 is grounded. Choose **Check circuit**, keep pin 4 connected and move the ground end of its wire to the −5 V supply marked Z. **Find −5 V** brings an offscreen supply into view. The green triangle on the board follows the signal from pin 3 to pin 6 when the amplifier has both supplies, feedback to pin 2 and an input to follow. Check the load and meter separately.
+**Read the amplifier.** In **Pier bonus level 5 → Echo station**, click the power or feedback reading above the speakers to find pin 7, 4 or 6. A red cross at 0 V means pin 4 is grounded. Choose **Check circuit**, keep pin 4 connected and move the ground end of its wire to the −5 V supply marked Z. **Find −5 V** brings an offscreen supply into view. The green triangle on the board follows the signal from pin 3 to pin 6 when the amplifier has both supplies, feedback to pin 2 and an input to follow. Check the load and meter separately.
 
-**Compare amplifier outputs.** In the drawing, trace the yellow 2.50 V input and purple output. The lab uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show lab circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
+**Compare amplifier outputs.** In the drawing, trace the yellow 2.50 V input and purple output. The original circuit uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show level circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
 **Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop lab. At **Aurora Atoll**, Six Seven shows how to use a changing signal to guide the sky ferry home.
 
 Each new stop starts with a short scene. Press **Space** or click the speech bubble to continue. Use **Backspace** to reread the last line or **Esc** to skip the scene.
 
-The lessons let you try inputs before wiring. **Enter** advances one step and **Backspace** takes you back. **Esc** takes you to the board. On a logic lesson, **D** opens the mini datasheet. Press **Esc** again from the sheet to pick up where you left off in practice. Open **Tools** to revisit **Story**, **Lesson**, **Mini datasheet** or **Lab drawing** for free.
+The lessons let you try inputs before wiring. **Enter** advances one step and **Backspace** takes you back. **Esc** takes you to the board. On a logic lesson, **D** opens the mini datasheet. Press **Esc** again from the sheet to pick up where you left off in practice. Open **Tools** to revisit **Story**, **Lesson**, **Mini datasheet** or **Circuit drawing** for free.
 
 **Build and explore.** Drag a part from the library or click its card and then the board. Matching parts share a card with the number left. Each placement selects the next copy. Click another card whenever you want to switch parts. The preview names the holes in rows A–J and points out any pins that would share a strip. Green means it fits. Red marks a blocked spot. An orange path around a vertical resistor means both leads share a strip. Move it across the center gap. Two-row chips span the gap. **Place all** arranges the remaining parts for you.
 
@@ -681,9 +681,9 @@ On the wide board, the pictures on the task buttons show what to aim for. In Car
 
 ### Saved circuits
 
-**Resume or replay a build.** The tutorial, main levels and optional pier labs save circuits in `results/signal-drafts.json`. The map confirms the save below **Resume** and tells you if a loose wire was canceled or a part or probe was returned. Green arrows mark unfinished builds and their world tabs. Click a tab or use **Tab** and **Shift+Tab** to find the most recent edit in that world. Maps you’ve visited turn in place. You can change direction or open the selected stop while the page is still turning. The preview counts saved parts and wires. Replay shows the saved lights and score alongside your best, even if your last run earned fewer stars. In pier labs with a meter, it also shows which readings counted. For example, once you record the crest in **Radio mixer**, press **Down** on the board to hold the trough. Choose **Resume** for an unfinished board or **Replay** for a completed one to recover its parts, jumpers, wire colors, hints and completed checks. Undo history starts fresh when you reopen a saved build. Choose **Start over** in the preview and confirm to clear just that build and its hint costs. Your best score stays saved.
+**Resume or replay a build.** The tutorial, main levels and optional Pier bonus levels save circuits in `results/signal-drafts.json`. The map confirms the save below **Resume** and tells you if a loose wire was canceled or a part or probe was returned. Green arrows mark unfinished builds and their world tabs. Click a tab or use **Tab** and **Shift+Tab** to find the most recent edit in that world. Maps you’ve visited turn in place. You can change direction or open the selected stop while the page is still turning. The preview counts saved parts and wires. Replay shows the saved lights and score alongside your best, even if your last run earned fewer stars. In Pier bonus levels with a meter, it also shows which readings counted. For example, once you record the crest in **Radio mixer**, press **Down** on the board to hold the trough. Choose **Resume** for an unfinished board or **Replay** for a completed one to recover its parts, jumpers, wire colors, hints and completed checks. Undo history starts fresh when you reopen a saved build. Choose **Start over** in the preview and confirm to clear just that build and its hint costs. Your best score stays saved.
 
-The hand meter keeps the probes where you placed them, even if you only placed red. It measures the circuit again when you return. In a pier lab, **Check circuit** keeps your probe positions while you work on the reading. If **Undo** or loading a build restores the right pair, choose **Log reading** to record it.
+The hand meter keeps the probes where you placed them, even if you only placed red. It measures the circuit again when you return. In a Pier bonus level, **Check circuit** keeps your probe positions while you work on the reading. If **Undo** or loading a build restores the right pair, choose **Log reading** to record it.
 
 **Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1. After a paid hint, **Start over** lets you try for three stars from a fresh board.
 
@@ -693,7 +693,7 @@ Click a row or choose **Enter** to preview a stop. **Esc** returns to the same r
 
 ![The Star Book shows the five Aurora Atoll objectives on page nine, with Aurora launch selected](../assets/star-book.png)
 
-**Collect all 210 stars.** Clear the 45 story levels, five Pier Labs and 20 Meter Bay labs to earn a silver trophy on the map at the end of each route. Click any route total beside the cup to see the individual scores in the Star Book. Choose **Try for 3 stars** to revisit the first challenge where you have stars left to earn. The trophy turns gold at 210.
+**Collect all 210 stars.** Clear the 45 story levels, five Pier bonus levels and 20 Meter Bay levels to earn a silver trophy on the map at the end of each route. Click any route total beside the cup to see the individual scores in the Star Book. Choose **Try for 3 stars** to revisit the first challenge where you have stars left to earn. The trophy turns gold at 210.
 
 **If a save fails**, choose **Retry** on the board or press **Ctrl+S**. You can stay zoomed in with a wire or probe selected. The red warning changes to **Saved** when the write succeeds. You can also retry from the victory screen or the top left of the map. A new unlock works immediately in this session. Keep the game open until the save succeeds to keep your latest work.
 
@@ -854,7 +854,7 @@ If the Logic board cannot open a saved build, it keeps the original file untouch
 
 ## Meter Bay
 
-**Big board** or **F2** enlarges the board for precise probe placement. The current task, supply, probe controls and reading stay visible. The small LCD shows the same value and units as the notebook. Open **Lab help** with **F4**. Click **Field guide** as soon as the button appears. The menu shows the hint price before you can spend a star. Use **Tab** or the arrows to select a button and **Enter** to use it. Choose **Resume** or press **Esc** to return to the same socket. After **Log reading**, your guide explains the result below the board with the probes still in place. Choose **Meter**, **Scope** or the reading itself to bring the full instrument back. You can switch views with one tip still selected. The scope shortcuts bring the waveform back into view.
+**Big board** or **F2** enlarges the board for precise probe placement. The current task, supply, probe controls and reading stay visible. The small LCD shows the same value and units as the notebook. Open **Level help** with **F4**. Click **Field guide** as soon as the button appears. The menu shows the hint price before you can spend a star. Use **Tab** or the arrows to select a button and **Enter** to use it. Choose **Resume** or press **Esc** to return to the same socket. After **Log reading**, your guide explains the result below the board with the probes still in place. Choose **Meter**, **Scope** or the reading itself to bring the full instrument back. You can switch views with one tip still selected. The scope shortcuts bring the waveform back into view.
 
 When you change modes, the dial turns toward the selected setting. Small corners show where each probe lands. If a tip misses, the bench notes explain what to try next. Enable **Reduced motion** in settings for steady indicators.
 
@@ -864,13 +864,13 @@ When you change modes, the dial turns toward the selected setting. Small corners
 
 ![A close-up of the free socket at E16 shows that it connects to test point B](../assets/probe-close-up.png)
 
-**Try Halfway, lab 3.** Point to B and press **W**. Move down three holes to E16. Try one step left to see an unused strip, then step right and press **Enter**. Press **Shift+Tab** to select C and **Enter** to place black. E16 shares a strip with B and C is wired to the top minus rail, so the meter shows **2.50 V**. Press **W** to try another position and **Esc** to keep your original reading.
+**Try Halfway, Level 3.** Point to B and press **W**. Move down three holes to E16. Try one step left to see an unused strip, then step right and press **Enter**. Press **Shift+Tab** to select C and **Enter** to place black. E16 shares a strip with B and C is wired to the top minus rail, so the meter shows **2.50 V**. Press **W** to try another position and **Esc** to keep your original reading.
 
 **Move one probe.** With both tips down, press **Tab** to select a tip. Point at a contact to see where it would land. Mint corners show a possible placement. A red mark warns that the other tip is there. The reading stays live until you click. **Esc** keeps both contacts in place. The selected tip stays in your hand when you check a hint, open the field guide or pause with **F10**.
 
 ![The black probe is on C and the meter reads 2.50 V after returning from a hint.](../assets/hint-return-probes.png)
 
-Choose **Campaign → Meter Bay**. The first lab is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
+Choose **Campaign → Meter Bay**. The first level is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
 **Try the first reading.** In **Bench notes**, click **+** for red and **−** for black, or press those keys. Check for **5.00 V** and choose **Log reading**. Press **F1** on the bench for the free guide. On the map, **R** follows the named return button to your saved work or the next stop.
 
@@ -894,7 +894,7 @@ Click an instrument or press **Enter** to try it on a separate board. Use **Paus
 | Aim at a spare hole | **W** to start, arrows to move, **Tab** or **Shift+Tab** to jump, **Enter** to place and **Esc** to cancel. |
 | Place a tip on a labeled contact | **A–F**, **+** or **−**. Use **Tab** to change which tip moves and **Esc** to cancel a move. |
 | Swap or remove tips | **S** swaps the pair. **Backspace** clears both. |
-| Set up the meter | **P** switches power. **1**, **2** and **3** choose V, Ω and mA. **L** changes the link in current labs. |
+| Set up the meter | **P** switches power. **1**, **2** and **3** choose V, Ω and mA. **L** changes the link in current measurement levels. |
 | Study a wave | **4** switches between scope and meter. **G** changes the generator when available. **← →** adjust the time scale and **Space** freezes or resumes the trace. |
 | Read the high and low points | Freeze a clear cycle and point at either ring or press **↑** for high and **↓** for low. Subtract the low voltage from the high voltage to find the peak-to-peak voltage. |
 
@@ -906,21 +906,21 @@ Click an instrument or press **Enter** to try it on a separate board. Use **Paus
 
 **Read red minus black.** In voltage tasks, the center of the breadboard shows each tip’s voltage above ground. Each full bar segment is 1 V. In **Split the drop**, red on A and black on B gives 5.00 − 3.75 = 1.25 V. Press **S** to swap them. The bars trade places and the reading becomes −1.25 V. Two equal voltages give 0.00 V.
 
-**Follow the cyan path.** In resistance labs, turn the supply off with **P** and select **Ω** with **2**. Touch two contacts. The small diagram shows which resistors carry the meter’s test current. Look for matching cyan outlines on the board. A direct connection reads **0 Ω**. A break reads **OL**. In **The fork**, B to A and B to C both read **1.00 kΩ**. Only one pair measures both branches together.
+**Follow the cyan path.** In resistance measurement levels, turn the supply off with **P** and select **Ω** with **2**. Touch two contacts. The small diagram shows which resistors carry the meter’s test current. Look for matching cyan outlines on the board. A direct connection reads **0 Ω**. A break reads **OL**. In **The fork**, B to A and B to C both read **1.00 kΩ**. Only one pair measures both branches together.
 
-**Find the meter in the loop.** In current labs, switch power off and open the link if it’s closed. Press **3** for mA. When the tips bridge the gap, a circled **A** appears in the diagram. Switch on when you see **GAP READY**. A full bar segment means 1 mA. In **Branch patrol**, only the lower branch runs through the meter. In **Power audit**, both branches contribute to the total. Gold outlines show which parts you’re measuring. Turn the supply off before moving a tip or changing the link.
+**Find the meter in the loop.** In current measurement levels, switch power off and open the link if it’s closed. Press **3** for mA. When the tips bridge the gap, a circled **A** appears in the diagram. Switch on when you see **GAP READY**. A full bar segment means 1 mA. In **Branch patrol**, only the lower branch runs through the meter. In **Power audit**, both branches contribute to the total. Gold outlines show which parts you’re measuring. Turn the supply off before moving a tip or changing the link.
 
-When a lab needs two measurements, the first result stays beside the second goal with the original red and black contact names. If the lab highlights a tip after a missed reading, **Tab** picks up that tip so you can keep a good connection. Press **Tab** again to move the other tip.
+When a level needs two measurements, the first result stays beside the second goal with the original red and black contact names. If the level highlights a tip after a missed reading, **Tab** picks up that tip so you can keep a good connection. Press **Tab** again to move the other tip.
 
-**Compare signals.** The last three labs show the first reading in purple on the second scope display. Press **R** or choose **Ref** to hide or bring back the dashed marks. The bench remembers this setting when you resume the lab. In **Hidden ripple**, the line shows the DC average. In **Signal splitter**, move red from A to B and leave black on ground. Point to a peak or freeze and press **↑**. The breadboard shows both voltages at that instant. In **Filter lab**, the two frequencies have different periods, so the dashed lines mark the first wave’s high and low voltages. You’ll also see these limits when the screen is too crowded to compare two waves.
+**Compare signals.** The last three levels show the first reading in purple on the second scope display. Press **R** or choose **Ref** to hide or bring back the dashed marks. The bench remembers this setting when you resume the level. In **Hidden ripple**, the line shows the DC average. In **Signal splitter**, move red from A to B and leave black on ground. Point to a peak or freeze and press **↑**. The breadboard shows both voltages at that instant. In **Filter test**, the two frequencies have different periods, so the dashed lines mark the first wave’s high and low voltages. You’ll also see these limits when the screen is too crowded to compare two waves.
 
 At a question, choose **1**, **2** or **3**. If you miss, click a logged value or press **Esc** to inspect the setup. **Last try** and the clue stay beside the readings, even after you leave and resume. With two readings, click a saved value or use **← →** to compare the probe positions and displays. A gold edge crosses the board while the meter immediately shows the selected reading. **Reduced motion** switches the board immediately. **Enter** returns to the question. Reviewing a reading costs no stars.
 
-Green play markers show unfinished experiments. On the map and **Resume** card, **Last log** shows the last accepted measurement. **Live** shows the unlogged reading at the saved contacts and **Held** marks a frozen waveform. The probe names show where each tip will be when you reopen the lab. The card shows a meter warning such as a floating probe or open loop as soon as the contacts are saved. After a missed reading, look for the outlined control on the bench. In **Halfway** the meter reads 2.50 V across either resistor. To measure the midpoint above ground, place red on B and black on the return rail.
+Green play markers show unfinished experiments. On the map and **Resume** card, **Last log** shows the last accepted measurement. **Live** shows the unlogged reading at the saved contacts and **Held** marks a frozen waveform. The probe names show where each tip will be when you reopen the level. The card shows a meter warning such as a floating probe or open loop as soon as the contacts are saved. After a missed reading, look for the outlined control on the bench. In **Halfway** the meter reads 2.50 V across either resistor. To measure the midpoint above ground, place red on B and black on the return rail.
 
 ![The Resume card shows the first logged reading of 1.25 V and the live reading of −3.75 V before the tips are swapped.](../assets/resume-reading.png)
 
-On launch, Campaign can focus your most recently edited Meter Bay lab. A saved circuit build takes priority. Each lab saves its probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. **Replay** reopens that setup so you can take the last reading again. To begin a fresh attempt, choose **Start over** in the preview or on the lab’s victory screen.
+On launch, Campaign can focus your most recently edited Meter Bay level. A saved circuit build takes priority. Each level saves its probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. **Replay** reopens that setup so you can take the last reading again. To begin a fresh attempt, choose **Start over** in the preview or on the level’s victory screen.
 
 Yellow pulses show current in a complete circuit. With the supply off, a resistance measurement sends a small test current from the meter, shown in cyan. The animation is slowed down for clarity. Read the oscilloscope for actual timing.
 
@@ -928,7 +928,7 @@ Watch the arrow between the meter sockets. In **Open the loop**, a negative read
 
 In introductory experiments and after a hint, a gold ring suggests a probe position. For resistance you can start at either end, even on a different strip connected by a jumper. For voltage and current, the order of the tips determines the sign.
 
-| Labs | What to try |
+| Levels | What to try |
 | --- | --- |
 | 1–5 · Voltage | Read the supply, reverse the tips, then measure how a divider splits the voltage. |
 | 6–10 · Resistance | Disconnect power, select **Ω** and compare individual resistors with series and parallel paths. Identify an unlabeled resistor. |
@@ -939,21 +939,21 @@ Hover over a hole to see which other holes connect to it through strips and jump
 
 Click a hole for red, then another for black. You can also touch a bare metal lead or a rail label. To keep the black reference in place while checking several points, choose **Move red** and click the new hole. **Move black** works the same way. Esc or a right-click cancels a move. A right-click with no move pending clears both tips. Switch off power before moving a current probe.
 
-**Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed lab. Repeating a hint or asking about an already correct setup is free. The button shows the cost before you click. Best scores are stored separately in `results/meter-bay.json`.
+**Log reading** records the measurement and explains it. **Field guide** and retries are free. Each new hint costs one star, with a minimum of one star for a completed level. Repeating a hint or asking about an already correct setup is free. The button shows the cost before you click. Best scores are stored separately in `results/meter-bay.json`.
 
-**Try it with Triple T.** Open **Field guide [F1]** and pick **V**, **Ω** or **mA**. On the last page, take as long as you like. Swap the tips with **S** to see why the voltage sign changes, or tap **B** in the resistance demo to see how an open path differs from a connected resistor. For current, follow **Off → Swap → On**. You can click the highlighted step or press **P**, **S**, **P**. These examples use their own circuit and leave your lab readings alone.
+**Try it with Triple T.** Open **Field guide [F1]** and pick **V**, **Ω** or **mA**. On the last page, take as long as you like. Swap the tips with **S** to see why the voltage sign changes, or tap **B** in the resistance demo to see how an open path differs from a connected resistor. For current, follow **Off → Swap → On**. You can click the highlighted step or press **P**, **S**, **P**. These examples use their own circuit and leave your recorded measurements alone.
 
 Timed explanations pause if you switch windows. Choose **Resume** to restart the timer, or use **Back** and **Next** at your own pace. On the big board, **Pause** sits at the top right so the guide can leave every socket visible.
 
 Triple T walks you through connecting the scope and recording your first waveform. Replay **Scope** from the **Field guide**. Hover over the wave to see time and voltage. Each bracket below the trace marks one complete cycle. A dashed arrow means part of a cycle continues beyond the grid. For a crowded trace, use **<** to decrease **ms/div** and zoom in. Use **>** to show more time. The line below the controls gives the total time and cycle count.
 
-**Measure a wave with Triple T.** From lab 16 onward, open **Field guide [F1]** and choose **Scope**. On page two, use **Zoom [Z]** to change the time per square. On page three, tap two numbered marks or press **1–4** to span one repeat. Try another pair in either order. **R** clears the marks. On the last page, pick the high and low rings to compare voltages. These experiments leave your real probe positions and readings alone.
+**Measure a wave with Triple T.** From Level 16 onward, open **Field guide [F1]** and choose **Scope**. On page two, use **Zoom [Z]** to change the time per square. On page three, tap two numbered marks or press **1–4** to span one repeat. Try another pair in either order. **R** clears the marks. On the last page, pick the high and low rings to compare voltages. These experiments leave your real probe positions and readings alone.
 
 **Freeze** holds the trace. When the rings would overlap, the scope prints the high and low voltages below the wave. Choose **Resume** before adjusting the time scale or moving the probes. When you log a trace, Triple T reads back its voltage swing and period and explains what changed in the circuit.
 
 **Measure between two points.** In **First wave**, open **Meter [F2]** and choose **Scope**, or press **4**. If you are on the big board, open **Scope [F2]** to see the trace, then choose **Freeze** or press **Space** to freeze it directly. Choose **High**, **Mark time**, then **Low** in Bench notes or press **↑**, **M**, **↓**. The two rings are half a cycle apart, with a 4.00 V difference over 0.500 ms. The gap stays visible below the big board, and **Scope [F2]** returns to the waveform. You can also click a frozen or logged wave to place the white mark and move along the grid to measure a different gap. Both points stay in place while you read the notes or visit the field guide. **M** clears the mark. Changing readings, leaving the bench or resuming the wave clears it too.
 
-**Filter lab.** A is the input before the resistor. B is the output across the capacitor. If you try to log the held input, press **Space** or open **Scope [F2]** and choose **Resume**. Keep black on ground and use **Move red** or **Tab** to move red to B. The generator changes the signal frequency. The time scale changes how much of that signal you can see.
+**Filter test.** A is the input before the resistor. B is the output across the capacitor. If you try to log the held input, press **Space** or open **Scope [F2]** and choose **Resume**. Keep black on ground and use **Move red** or **Tab** to move red to B. The generator changes the signal frequency. The time scale changes how much of that signal you can see.
 
 These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 
@@ -1144,7 +1144,7 @@ watts = power(0.4, 5.0)  # 2.0 W
 | [Planner](../battery_quest/planner/) | Power estimates, pack selection, charts, KiCad import and saved board formats |
 | [Workbench](../battery_quest/workbench/) | The editor, dialogs, settings and Triple T’s planner tutorial |
 | [Signal Island](../battery_quest/island/) | Campaign levels, guides, hint visits, board interactions and animations |
-| [Meter Bay](../battery_quest/meter_bay/) | Measurement labs, instruments and recorded observations |
+| [Meter Bay](../battery_quest/meter_bay/) | Measurement levels, instruments and recorded observations |
 | [Sandbox](../battery_quest/sandbox/) | Free play, example circuits, reference sheets and saved experiments |
 | [Tests](../tests/) | Regression tests grouped by feature |
 | [Data](../data/) | Component profiles, hardware definitions and interface theme |

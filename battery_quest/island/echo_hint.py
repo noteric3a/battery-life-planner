@@ -104,7 +104,7 @@ def echo_lines(reading, number, recorded):
         first = "The + input is open." if signal is None else f"The + input reads {value_label(signal)}."
         return first, "Trace the two equal resistors between 5 V and ground. The middle should read 2.50 V."
     if state == "meter":
-        first = "Place the lab meter from Parts." if reading.meter_position == "In Parts" else "M is off the output."
+        first = "Place the meter from Parts." if reading.meter_position == "In Parts" else "M is off the output."
         return first, "The meter needs to sense the output, even when it matches the input voltage."
     if state == "load":
         first = f"The output matches at {value_label(reading.output_voltage)}."
@@ -223,7 +223,7 @@ class EchoHint:
 
     def readings(self, c):
         x = RIGHT.centerx
-        center(c, "Lab readings", (x, RIGHT.y + 34), 28, SUN, True)
+        center(c, "Meter readings", (x, RIGHT.y + 34), 28, SUN, True)
         rows = (("M to 0 V", self.actual.ground_voltage, self.actual.meter_position),
                 ("Output − input", self.difference, "Compare both signals"))
         for i, (label, value, caption) in enumerate(rows):

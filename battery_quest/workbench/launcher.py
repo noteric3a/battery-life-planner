@@ -57,7 +57,7 @@ def destinations(app):
     g = app.campaign
     campaign = "Start with a guided circuit."
     if g and (g.best or g.bay.best or g.drafts.boards or g.bay.drafts.entries):
-        stop = f"Lab {g.bay.focus}" if g.world == 3 else stop_name(g.focus)
+        stop = f"Level {g.bay.focus}" if g.world == 3 else stop_name(g.focus)
         campaign = f"{WORLDS[g.world]}   •   {stop}"
     sandbox = "Open your saved battery board." if app.has_battery_save else "Build freely and test battery life."
     return (

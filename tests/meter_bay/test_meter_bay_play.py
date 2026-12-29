@@ -2027,7 +2027,7 @@ class MeterBayPlay(unittest.TestCase):
               patch.object(self.app.canvas, "text", wraps=self.app.canvas.text) as labels):
             self.app.draw()
         self.assertIn("Save pending · Black probe returned", [call.args[2] for call in show.call_args_list])
-        self.assertIn("Lab draft", [call.args[0] for call in labels.call_args_list])
+        self.assertIn("Level draft", [call.args[0] for call in labels.call_args_list])
 
         self.click((153, 34))
         self.assertFalse(bay.drafts.error)
@@ -3378,13 +3378,13 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual((bay.current, bay.best), (2, {1: 3}))
 
             for stop, caption in ((12, "Follow the trail to unlock it."),
-                                  (3, "Finish lab 2 to unlock this one.")):
+                                  (3, "Finish level 2 to unlock this one.")):
                 with self.subTest(stop=stop):
                     self.click_stop(stop)
                     with patch.object(bench_map, "center", wraps=bench_map.center) as labels:
                         self.app.draw()
                     self.assertIn((caption, (1113, 616)), [call.args[1:3] for call in labels.call_args_list])
-                    self.assertEqual(self.game.map_selection()[0], "Find current lab")
+                    self.assertEqual(self.game.map_selection()[0], "Find current level")
                     if stop == 12:
                         self.key(pg.K_RETURN)
                     else:
@@ -3527,7 +3527,7 @@ class MeterBayPlay(unittest.TestCase):
             self.assertEqual(bay.victory.buttons()[bay.victory.focus].label, "Retry save")
         self.key(pg.K_RETURN)
         self.assertFalse(bay.save_error)
-        self.assertEqual(bay.victory.buttons()[bay.victory.focus].label, "Lab 2")
+        self.assertEqual(bay.victory.buttons()[bay.victory.focus].label, "Level 2")
         self.assertEqual(json.loads(bay.path.read_text()), {"1": 3})
         self.key(pg.K_RETURN)
         self.assertEqual((bay.screen, bay.number), ("bench", 2))

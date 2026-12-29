@@ -5,6 +5,7 @@ from functools import partial
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
 from battery_quest.island import drawing_motion as motion
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, GUIDE, SEA, SUN, center, shark, wrap
@@ -583,7 +584,7 @@ def amplifier(c, elapsed, gain_demo):
     caption = (
         "Gain demo   •   2.50 V × 1.5 = 3.75 V"
         if gain_demo
-        else "Lab circuit   •   The follower copies 2.50 V and drives the load."
+        else "Level circuit   •   The follower copies 2.50 V and drives the load."
     )
     center(c, caption, (810, 591), 17, WHITE)
 
@@ -761,7 +762,7 @@ def draw_lab(g):
 
     c.board_buttons = True
     lesson_frame(c, (68, 43, 1144, 700), PIER)
-    c.text(f"PIER LAB {n + 1}", 102, 84, 19, MINT, True)
+    board_text.show(c, (102, 77, 255, 29), f"PIER BONUS LEVEL {n + 1}", MINT, 21)
     c.text(g.level.title, 379, 80, 23, SUN)
     if g.can_repair:
         c.button(REPAIR, "Repair board [R]", g.start_repair, MINT, INK, picture="tools")
@@ -823,7 +824,7 @@ def draw_lab(g):
         amplifier(c, elapsed, g.gain_demo)
         c.button(
             GAIN,
-            "Show lab circuit [G]" if g.gain_demo else "Try 1.5× gain [G]",
+            "Show level circuit [G]" if g.gain_demo else "Try 1.5× gain [G]",
             partial(compare_gain, g),
             PURPLE,
             INK,
@@ -869,7 +870,7 @@ def draw_lab(g):
     drawing_controls(g)
     goal = g.level.goal
     if g.gain_demo:
-        goal = "Compare the two voltages. Choose Show lab circuit to see the wiring for Echo Station."
+        goal = "Compare the two voltages. Choose Show level circuit to see the wiring for Echo Station."
     wrap(c, goal, (103, 649, 1050, 72), 19, WHITE)
     if n == 2:
         practice = ("Choose Start empty to build your own mixer." if g.can_repair

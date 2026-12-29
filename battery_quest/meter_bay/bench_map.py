@@ -130,7 +130,7 @@ def draw_bay_map(c, view, lessons, best, focus, current, resume, choose, return_
     chapter, _, color = CHAPTERS[(focus - 1) // 5]
     c.box((967, 309, 292, 270), NIGHT, EDGE)
     c.screen.blit(badge(focus), (1207, 314))
-    c.text(f"Lab {focus:02}   /   {chapter}", 983, 325, 16, color)
+    c.text(f"Level {focus:02}   /   {chapter}", 983, 325, 16, color)
     c.text(lesson.title, 983, 361, 16, WHITE, True)
     if saved:
         c.text(saved.progress, 983, 399, 16, MINT)
@@ -147,25 +147,25 @@ def draw_bay_map(c, view, lessons, best, focus, current, resume, choose, return_
         wrap(c, lesson.intro, (983, 400, 259, 163), 17, MUTED)
 
     if focus > current and focus not in best:
-        hint = (f"Finish lab {current} to unlock this one." if focus - 1 == current
+        hint = (f"Finish level {current} to unlock this one." if focus - 1 == current
                 else "Follow the trail to unlock it.")
         center(c, hint, (1113, 616), 16, SUN)
     else:
         verb = "Resume" if focus in resume else "Replay" if focus in best else "Play"
-        c.game_button((969, 595, 288, 42), f"{verb} lab {focus}", partial(choose, focus), MINT, INK,
+        c.game_button((969, 595, 288, 42), f"{verb} level {focus}", partial(choose, focus), MINT, INK,
                       picture="replay" if verb == "Replay" else "play")
     if return_link:
         caption, action = return_link
         c.button((969, 665, 288, 41), f"{caption}    [R]", action)
     elif current < len(lessons):
-        center(c, "Select a locked lab to preview it.", (1113, 681), 15, MUTED)
+        center(c, "Select a locked level to preview it.", (1113, 681), 15, MUTED)
 
     if resume:
         center(c, f"{len(best)} / {len(lessons)} complete", (1043, 732), 15, FOAM)
         _resume_badge(c.screen, 1146, 732)
-        c.text("Lab draft" if save_pending else "Saved lab", 1163, 722, 15, FOAM)
+        c.text("Level draft" if save_pending else "Saved level", 1163, 722, 15, FOAM)
     else:
-        center(c, f"{len(best)} of {len(lessons)} labs complete", (1113, 732), 15, FOAM)
+        center(c, f"{len(best)} of {len(lessons)} levels complete", (1113, 732), 15, FOAM)
     for index in STOPS:
         x = 970 + (index - 1) * 14 + (index - 1) // 5 * 3
         color = CHAPTERS[(index - 1) // 5][2] if index in best else EDGE

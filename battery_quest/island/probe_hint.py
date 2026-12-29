@@ -62,7 +62,7 @@ class ProbeGuide(StripGuide):
             where = f"{self.detail.span} share a strip."
         if game.number == 23 and game.has_task_help and not game.ready:
             action = "Clear tips" if len(game.tips) == 1 else f"Move {color}"
-            clue = f"Try {action} for another hole. Return to lab meter for the wave."
+            clue = f"Try {action} for another hole. Return to meter for the wave."
         elif len(game.tips) == 1:
             clue = f"Use Clear tips to try another strip. {where}"
         elif len(game.open_tips) == 2:

@@ -53,7 +53,7 @@ def draw_controls(g, *, sandbox=False):
         if not sandbox and "W" in g.level.pins:
             close_up += " Up holds the crest. Down holds the trough."
         elif not sandbox and len(g.probes) > 1:
-            close_up += " V takes the next lab reading."
+            close_up += " V takes the next meter reading."
     connect = "Click two pins or holes to wire. Aim [W]: Tab for pins, arrows for holes, Enter to pick. Esc cancels."
     if sandbox:
         connect += " T opens the truth table. Choose a row with Up or Down and press Enter."

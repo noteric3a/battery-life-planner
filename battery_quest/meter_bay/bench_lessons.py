@@ -454,7 +454,7 @@ LABS = (
         ),
     ),
     Lab(
-        "Filter lab",
+        "Filter test",
         "This filter pairs a resistor with a capacitor. I’ll change frequency and keep the 4 V swing.",
         Rig("ABC", (("A", "B", 1000),), ("+A", "C-"), capacitor=("B", "C", 100e-9), volts=2.5, hz=100),
         (

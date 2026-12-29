@@ -42,7 +42,7 @@ SCENES = (
     ),
     (
         "One last run up my pier! Each spare resistor’s too big alone, so we’ll give the current two ways through.",
-        "Ferry’s ready when you are. I can see you aboard or take you round five more labs along my dock.",
+        "Ferry’s ready when you are. I can see you aboard or take you round five bonus levels along my dock.",
     ),
     (
         "Wait. Daylight low, lamp on? That’s the pattern the night crew wants me to make.",
@@ -363,7 +363,7 @@ class Story:
         if typing:
             label = "Finish line"
         elif last:
-            label = "Island map" if self.kind == "finale" else "Lab drawing" if lab else "Continue   >"
+            label = "Island map" if self.kind == "finale" else "Circuit drawing" if lab else "Continue   >"
         c.button((x + 445, 517, 247, 51), label, self.continue_line, MINT, INK, picture="play")
         c.box((392, 707, 496, 42), DEEP)
         center(c, f"Space to {action}     •     Esc to skip", (640, 728), 21 if c.small_window else 17, WHITE)

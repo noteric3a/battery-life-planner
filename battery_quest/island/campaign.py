@@ -377,8 +377,8 @@ class Campaign(BoardEditor):
         """Enter previews the ringed stop. A lock leads back to a playable one."""
         if self.world == 3:
             if self.bay.focus > self.bay.current:
-                return "Find current lab", partial(self.bay.focus_lab, self.bay.current)
-            return f"Lab {self.bay.focus}", partial(self.bay.request_entry, self.bay.focus)
+                return "Find current level", partial(self.bay.focus_lab, self.bay.current)
+            return f"Level {self.bay.focus}", partial(self.bay.request_entry, self.bay.focus)
         if not self.unlocked(self.focus):
             i = self.locked_map_destination(self.focus)
             return f"Find {stop_name(i).lower()}", partial(self.travel_to, region(i), stop=i)
@@ -500,7 +500,7 @@ class Campaign(BoardEditor):
             if i > self.bay.current:
                 self.bay.choose(i)
                 return
-            world, label = 3, f"Lab {i}"
+            world, label = 3, f"Level {i}"
             level = LABS[i - 1]
             goal = "Continue with your saved readings and probes." if resume else level.tasks[0].goal
             finished = i in self.bay.drafts.completed
@@ -527,12 +527,12 @@ class Campaign(BoardEditor):
             # Only the map's explicit Discard and restart action has already asked.
             confirm = not confirmed
             verb = "Restart"
-            build = "lab's saved probes, readings and hints" if bay else "build and its hints"
+            build = "level's saved probes, readings and hints" if bay else "build and its hints"
             goal = f"Clear this {build}? Your best score and other saves stay safe."
         elif resume or finished:
             start_over = partial(self.request_entry, i, bay=bay, restart=True)
             if spent:
-                setup = "lab setup" if bay else "circuit"
+                setup = "level setup" if bay else "circuit"
                 goal = f"{verb} keeps your {setup} and its hint cost. Choose Start over for a fresh try at three stars."
         self.entry = LevelEntry(self, world, label, i, level, goal, action, verb, record=saved, start_over=start_over)
         if not confirm:
@@ -3036,7 +3036,7 @@ class Campaign(BoardEditor):
             if n == 0:
                 intro = "You mastered the instruments! Meet Tralalero at the dock to build your first circuit."
         elif (n := self.next_pier_lab()) is not None:
-            area = "Bonus labs"
+            area = "Bonus levels"
             intro = "The ferry made it home! Back at the pier, the crew has a few more circuits to repair."
         elif len(self.bay.best) < len(LABS):
             lab = LABS[self.bay.current - 1]
@@ -3046,8 +3046,8 @@ class Campaign(BoardEditor):
                     "Your experiment is waiting. Resume with the same meter settings, probes and readings."
                 )
             return (
-                "You finished the story and all five pier labs! Let's try the instruments in Meter Bay.",
-                f"Meter Bay · Lab {self.bay.current}",
+                "You finished the story and all five Pier bonus levels! Let's try the instruments in Meter Bay.",
+                f"Meter Bay · Level {self.bay.current}",
                 lab.title,
                 goal,
                 "Visit Meter Bay   >",
@@ -3066,7 +3066,7 @@ class Campaign(BoardEditor):
         """Separate the three scored routes and skip the unscored tutorial."""
         return (
             ("Story", len(STORY) - 1, sum(self.best.get(i, 0) for i in STORY[1:])),
-            ("Pier labs", len(PIER_LABS), sum(self.best.get(i, 0) for i in PIER_LABS)),
+            ("Pier bonus", len(PIER_LABS), sum(self.best.get(i, 0) for i in PIER_LABS)),
             ("Meter Bay", len(LABS), sum(self.bay.best.values())),
         )
 
@@ -3097,7 +3097,7 @@ class Campaign(BoardEditor):
             i = self.bay.focus
             if i in self.bay.drafts.completed:
                 retry = partial(self.bay.request_entry, i, restart=True)
-                c.button((970, 691, 287, 44), f"Start over   ·   Lab {i}", retry)
+                c.button((970, 691, 287, 44), f"Start over   ·   Level {i}", retry)
         elif self.focus in self.drafts.completed:
             c.button((970, 691, 287, 44), f"Start over   ·   {stop_name(self.focus)}", self.restart)
         if not self.draw_onward_ferry():
@@ -3189,7 +3189,7 @@ class Campaign(BoardEditor):
         intro = f"Ahoy, crew! I’m {GUIDE}. Meet me on the dock and we’ll get a beam back in that lighthouse."
         if self.current or self.world:
             intro = (
-                "I cast off for Logic Grove after stop 6. Fancy five more labs? Follow my gold trail. The drawings are on me.",
+                "I cast off for Logic Grove after level 6. Fancy five bonus levels? Follow my gold trail. The drawings are on me.",
                 "I’ve got a button. I’ve got a hunch. I’ll see what one press can do before I reach for a gate.",
                 "I begin with a chip that repeats my cue. By the end of rehearsal, I shall have the lighthouse in a four-step dance.",
                 "",  # Meter Bay draws its own guide panel.
@@ -3215,7 +3215,7 @@ class Campaign(BoardEditor):
             if self.current not in self.best:
                 intro = "The lighthouse is back! The new stops are open. Your previous stars are safe, and each new circuit can earn three more."
             elif self.next_pier_lab() is not None:
-                intro = "The lighthouse is back! Follow the gold trail on the pier to find the remaining bonus labs."
+                intro = "The lighthouse is back! Follow the gold trail on the pier to find the remaining bonus levels."
         if i in PROBES and i in self.drafts.boards and self.unlocked(i):
             status, next_meter = pier_readings(i, self.drafts.boards[i])
             top = wrap(c, status, (972, 318, 285, 48), 16, MINT, 3)
@@ -3555,7 +3555,7 @@ class Campaign(BoardEditor):
                     needs_scope = "W" in self.level.pins and not self.circuit.error and not self.ready
                     colors = (MINT, INK) if needs_scope else (TILE, WHITE)
                     suffix = " [M]" if self.meter_keys_available and self.moving_tip is None else ""
-                    c.button(self.lab_button, "Return to lab meter" + suffix, partial(self.probe_command, pg.K_m),
+                    c.button(self.lab_button, "Return to meter" + suffix, partial(self.probe_command, pg.K_m),
                              *colors, muted=self.moving_tip is not None)
                 elif "M" in self.level.pins:
                     board_meter(self)
@@ -3742,7 +3742,7 @@ class Campaign(BoardEditor):
         if self.installing:
             text = "Place all the parts"
         elif is_lab(self.number):
-            text = "Lab drawing is free to open"
+            text = "Circuit drawing is free to open"
             if not self.circuit.error:
                 text = f"Meter task   {self.measured + 1} / {len(self.probes) - 1}"
         elif self.trial and not self.circuit.error:
@@ -3862,7 +3862,7 @@ class Campaign(BoardEditor):
         if self.first_win and not is_lab(self.number) and following in self.best:
             later = STORY[display_number(self.number) + 1 :]
             following = next((i for i in later if i not in self.best), following)
-        label = f"Lab {display_number(following)}" if is_lab(following) else stop_name(following)
+        label = f"Bonus level {display_number(following)}" if is_lab(following) else stop_name(following)
         return following, label, partial(self.request_entry, following)
 
     def victory_buttons(self):
@@ -3879,11 +3879,11 @@ class Campaign(BoardEditor):
             bonus = "Sort parcels", "parts", self.open_parcel_sorter
         elif self.number == 6:
             lab = self.next_pier_lab()
-            name = "Try five bonus labs"
+            name = "Try five bonus levels"
             if lab is None:
-                name = "Replay the first bonus lab"
+                name = "Replay the first bonus level"
             elif lab != FIRST_LAB or lab in self.drafts.boards:
-                name = f"Continue with {stop_name(lab).lower()}"
+                name = f"Continue bonus level {display_number(lab)}"
             bonus = name, "lab", partial(self.request_entry, lab or FIRST_LAB)
         return choices(self, self.show_map, caption, action, finish=following is None,
                        restart=self.hints and self.number, bonus=bonus)
@@ -3893,7 +3893,7 @@ class Campaign(BoardEditor):
         """Name the lesson in the board's tool menu."""
         if difficulty(self.number) == "Super hard":
             return "Problem", self.problem
-        return ("Lab drawing" if is_lab(self.number) else "Lesson"), self.teach
+        return ("Circuit drawing" if is_lab(self.number) else "Lesson"), self.teach
 
     @property
     def board_title(self):
@@ -3930,11 +3930,11 @@ class Campaign(BoardEditor):
         elif self.number == 16:
             note = "Plants watered. Dry-tank cutoff verified."
         elif self.number == METER_DEPARTURE:
-            note = "Keep rehearsing or take the ferry to Triple T’s meter lab."
+            note = "Keep rehearsing or take the ferry to Meter Bay."
         elif self.number == STORY[-1]:
             note = "Launch sequence complete! Bring the sky ferry home."
         elif self.number == PIER_LABS[-1] and following is not None:
-            note = f"All five pier labs cleared! Next stop, {ALL_LEVELS[following].title}."
+            note = f"All five Pier bonus levels cleared! Next stop, {ALL_LEVELS[following].title}."
         elif self.first_win and self.number in (6, 14, 17, 20):
             note = f"New area unlocked!  {chapter(following)}"
         draw_victory(

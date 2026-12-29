@@ -1142,7 +1142,7 @@ class CampaignChecks(unittest.TestCase):
                 self.click(point(g.pins[p]))
             self.click(crest)
             self.assertEqual(g.measured, 0)
-            self.assertIn("Return to lab meter", measurement_goal(g)[0])
+            self.assertIn("Return to meter", measurement_goal(g)[0])
             self.click((1100, 603))
             self.click(trough)
             self.assertEqual(g.measured, 0)
@@ -2538,11 +2538,11 @@ class CampaignChecks(unittest.TestCase):
         g.best[LAGOON[0]] = 2.5
         g.best[PIER_LABS[-1]] = 1.5
         g.bay.best[7] = 2
-        self.assertEqual(g.star_totals(), (("Story", 45, 134.5), ("Pier labs", 5, 13.5), ("Meter Bay", 20, 59)))
+        self.assertEqual(g.star_totals(), (("Story", 45, 134.5), ("Pier bonus", 5, 13.5), ("Meter Bay", 20, 59)))
         for label, scores, key in (
             ("Level 7", g.best, LAGOON[0]),
-            ("Pier lab 5", g.best, PIER_LABS[-1]),
-            ("Lab 7", g.bay.best, 7),
+            ("Pier bonus level 5", g.best, PIER_LABS[-1]),
+            ("Level 7", g.bay.best, 7),
         ):
             self.click((1113, 577))
             self.assertEqual(g.entry.label, label)
@@ -4041,7 +4041,7 @@ class CampaignChecks(unittest.TestCase):
         self.wait_for_check()
         self.assertEqual(g.tips, [g.pins["W"], g.pins["-"]])
         self.assertEqual(g.measured, 1)
-        self.assertIn("Return to lab meter", g.meter_instruction().text)
+        self.assertIn("Return to meter", g.meter_instruction().text)
 
     def test_sandbox_retry_from_board_or_map_preserves_live_measurements_and_history(self):
         """Preserve readings and undo history when retrying a save from either screen."""

@@ -128,7 +128,7 @@ class LabHelp:
         self.resume.topleft = x + 13, y + 42
         guide = FIELD_GUIDE.move(x + 173 - FIELD_GUIDE.x, y + 42 - FIELD_GUIDE.y)
         hint = hint_rect(rect)
-        c.text("Lab help", x + 14, y + 12, 16, MINT)
+        c.text("Level help", x + 14, y + 12, 16, MINT)
         c.text(context(bay), x + 103, y + 12, 16, WHITE, width=219)
         board_buttons.draw(c, self.resume, "Resume Esc", MINT, INK, picture="back",
                            hot=self.resume.collidepoint(workspace.cursor))
