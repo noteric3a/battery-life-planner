@@ -92,6 +92,35 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_place_all_leads_before_check_and_yields_after_placement(self):
+        g = self.g
+        g.begin(1)
+        self.frame()
+        self.assertTrue(g.installing)
+
+        def actions():
+            with patch.object(self.ui, "button", wraps=self.ui.button) as button:
+                self.frame(.05)
+            return {
+                call.args[2]: call.kwargs.get("accent", False)
+                for call in button.call_args_list
+                if call.args[1] in (ui.PRIMARY, ui.QUICK)
+            }
+
+        self.assertEqual(actions(), {"Check circuit": False, "Place all": True})
+        self.key(pg.K_F3)
+        self.key(pg.K_RETURN)
+        self.assertIsNotNone(g.moving)
+        self.assertEqual(actions(), {"Check circuit": False, "Place all": False})
+        self.key(pg.K_ESCAPE)
+        self.assertIsNone(g.moving)
+        self.assertEqual(actions(), {"Check circuit": False, "Place all": True})
+        self.click(ui.QUICK.center)
+        self.assertFalse(g.installing)
+        self.assertTrue(actions()["Check circuit"])
+        self.use(board.point(g.pins["A"]))
+        self.assertTrue(g.check_paused)
+
     def test_campaign_check_keeps_a_new_or_moving_wire_in_hand(self):
         self.begin(1, wired=True)
         g = self.g
