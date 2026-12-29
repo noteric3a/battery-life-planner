@@ -118,14 +118,19 @@ class BatteryWatch:
         d = self.draft
         shore, time = d.focus
         if key in (pg.K_UP, pg.K_DOWN):
-            d.focus = WEST if key == pg.K_UP else EAST, time
+            if not d.time:
+                d.focus = WEST if key == pg.K_UP else EAST, time
         elif key in (pg.K_LEFT, pg.K_RIGHT):
-            time += 1 if key == pg.K_RIGHT else -1
-            d.focus = shore, min(d.route.length, max(1, time))
+            direction = 1 if key == pg.K_RIGHT else -1
+            target = min(d.route.length, max(1, (d.time or time) + direction))
+            if not d.time:
+                d.focus = shore, target
+            elif target != d.time:
+                self.inspect(target)
         elif not getattr(event, "repeat", False):
             if key == pg.K_ESCAPE:
                 self.back()
-            elif key in (pg.K_RETURN, pg.K_KP_ENTER):
+            elif key in (pg.K_RETURN, pg.K_KP_ENTER) and not d.time:
                 self.c.press(switch(d.route, shore, time).center)
                 self.edit(d.toggle, shore, time)
             elif pg.K_1 <= key < pg.K_1 + d.route.length:
@@ -172,8 +177,9 @@ def chart(c, d, inspect, toggle):
     route = d.route
     c.box((28, 124, 866, 468), SEA, EDGE)
     label = pg.Rect(40, 134, 140, 23)
-    board_text.show(c, label, "Inspect", maximum=23, centered=True)
-    keys = f"1–{route.length} keys"
+    heading = f"Inspect 1–{route.length}" if d.time else "Inspect"
+    board_text.show(c, label, heading, maximum=23, centered=True)
+    keys = "Left / Right" if d.time else f"1–{route.length} keys"
     board_text.show(c, label.move(0, label.height), keys, SUN, 20, centered=True)
     center(c, "Guided" if d.time else "Plan", (837, 156), 24, SUN)
     for time in range(1, route.length + 1):
@@ -196,7 +202,7 @@ def chart(c, d, inspect, toggle):
             else:
                 c.box((cell.centerx - 10, cell.centery - 2, 20, 4), WHITE)
                 c.box((cell.centerx - 2, cell.centery - 10, 4, 20), WHITE)
-            if d.focus == (shore, time):
+            if not d.time and d.focus == (shore, time):
                 pg.draw.rect(c.screen, GOLD, cell.inflate(4, 4), 3)
     for shore, label in SHORES.items():
         y = switch(route, shore, 1).centery
