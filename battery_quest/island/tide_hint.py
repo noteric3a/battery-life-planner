@@ -41,10 +41,16 @@ def rail_tap(circuit):
         return {nodes["+"]: 0, nodes["-"]: 2}.get(nodes["M"])
 
 
-def meter_rail_lead(circuit):
-    """Identify a single jumper directly joining the meter strip to the rail."""
-    if rail_tap(circuit) is not None and (lead := circuit.strip_lead("M")) and strip(lead.fixed)[0] == "bus":
-        return lead
+def meter_repair_lead(circuit):
+    """Find a single meter jumper to a rail or a completely unused strip."""
+    nodes = circuit.nodes
+    if "M" not in nodes or divider_midpoint(circuit) is None:
+        return
+    if nodes["M"] in (nodes["+"], nodes["-"]):
+        if (lead := circuit.strip_lead("M")) and strip(lead.fixed)[0] == "bus":
+            return lead
+        return
+    return circuit.empty_strip_lead("M")
 
 
 def practice_at(game, target):

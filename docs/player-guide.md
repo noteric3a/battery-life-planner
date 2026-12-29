@@ -334,7 +334,7 @@ Choose **Next** to return to your real probe. Where there’s room, a close-up s
 
 **Compare three readings.** If both resistors form a divider in Half tide but M still reads 0 V or 5 V, choose **Check circuit**, then **Explain [H]**. On the second page, tap the three dots or use **1**, **2** and **3**. The red lead moves in the example while the black lead stays at ground. Your wiring stays put. Which point gives half the supply voltage? Use **Next** to find M again. This visit costs no stars.
 
-When Check finds one wire going directly from M to a rail, choose **Select M wire [S]** to locate it. Both plugs stay seated until you lift one. **Esc** puts a lifted end back and reopens the same checked reading.
+When Check finds one wire going directly from M to a rail or to an unused strip, choose **Select M wire [S]** to locate it. Both plugs stay seated until you lift one. **Esc** puts a lifted end back and reopens the same checked result.
 
 **Lost the ring while zooming?** If **Check circuit** marked a pin or hole that’s now offscreen, press **H** or tap **Find** on the board or in **Tasks [F4]**. The button names the spot, such as **Find D0**. The ring comes back into view at your current zoom. If you’re using **Aim**, the cursor follows it. Once you see **Explain**, press **H** again for a closer look with your guide. Both steps are free and leave your wires in place.
 

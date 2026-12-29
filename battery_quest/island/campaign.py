@@ -113,7 +113,7 @@ from battery_quest.island.island_story import Story
 from battery_quest.island.island_troubleshooting import (
     checked_contact, explain_label, lessons, marked_contact, review_button, review_target,
 )
-from battery_quest.island.tide_hint import meter_rail_lead, practice_at
+from battery_quest.island.tide_hint import meter_repair_lead, practice_at
 from battery_quest.island.tide_paid_hint import tide_hint
 from battery_quest.island.buoy_hint import trace_at
 from battery_quest.island.buoy_paid_hint import buoy_hint
@@ -2365,7 +2365,9 @@ class Campaign(BoardEditor):
         if self.level.table and self.indication and not self.marked_case:
             self.checked_hole = self.circuit.fault_hole
         target = checked_contact(self)
-        if target and self.checked_bypass_wire:
+        if (lead := self.checked_tide_lead) and strip(lead.fixed)[0] == "strip":
+            self.message = "M's wire ends on an unused strip."
+        elif target and self.checked_bypass_wire:
             point, at, _ = self.indication
             load = "lock" if self.number == 8 else "fog light"
             self.indication = (point, at, f"{board.address(target)}   •   The dotted wire feeds the {load}.")
@@ -2525,10 +2527,10 @@ class Campaign(BoardEditor):
 
     @property
     def checked_tide_lead(self):
-        """Only offer a wire on a tested Half Tide board with the meter at a rail."""
+        """Offer a proven meter jumper after a Half Tide check."""
         if (self.number == 5 and self.pier_checked and self.alert and self.indication
                 and self.tips is None and self.circuit.fault_hole == self.pins.get("M")):
-            return meter_rail_lead(self.circuit)
+            return meter_repair_lead(self.circuit)
 
     @property
     def floating_wired_enable(self):
