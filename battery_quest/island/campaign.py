@@ -2956,9 +2956,14 @@ class Campaign(BoardEditor):
                     if self.number == 14 and self.sheet_return in ("lesson", "selector"):
                         self.selector_reference.key(self.c, event.key)
                         return
-                    if event.key == pg.K_d and memory_sheet.focus_available(self):
-                        self.toggle_sheet_practice()
-                        return
+                    if memory_sheet.focus_available(self):
+                        if self.sheet_module is not self.drawn_sheet_module:
+                            return
+                        if event.key == pg.K_d:
+                            self.toggle_sheet_practice()
+                            return
+                        if self.sheet_practice and event.key in (pg.K_z, pg.K_F3, pg.K_UP, pg.K_DOWN):
+                            return
                     if event.key == pg.K_z and memory_rows.available(self.level):
                         self.c.press(memory_rows.OPEN.center)
                         self.open_memory_row()

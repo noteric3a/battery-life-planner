@@ -144,6 +144,9 @@ class MemorySheetPlay(unittest.TestCase):
         self.key(pg.K_d)
         self.frame()
         self.assertTrue(g.sheet_practice)
+        for key in (pg.K_z, pg.K_F3, pg.K_DOWN):
+            self.key(key)
+        self.assertEqual((g.mode, g.sheet_module.pins), ("sheet", ("D0", "Q0")))
         self.key(pg.K_t)
         self.assertEqual((g.pin_setting, g.pin_stored), (0, 0))
         self.click(memory_sheet.FOCUSED_FLIP.center)
@@ -176,6 +179,23 @@ class MemorySheetPlay(unittest.TestCase):
         self.frame()
         self.assertEqual(g.mode, "lesson")
         self.assertEqual((self.board(), g.example.bits), before)
+
+    def test_focused_sheet_waits_for_the_reference_before_accepting_lookup_keys(self):
+        g = self.g
+        g.begin(40)
+        g.teach()
+        self.frame()
+        self.key(pg.K_d)
+        self.frame()
+        self.assertTrue(g.sheet_practice)
+        self.key(pg.K_d)
+        self.key(pg.K_z)
+        self.key(pg.K_DOWN)
+        self.assertFalse(g.sheet_practice)
+        self.assertEqual((g.mode, g.sheet_module.pins), ("sheet", ("D0", "Q0")))
+        self.frame()
+        self.key(pg.K_z)
+        self.assertEqual(g.mode, "memory_rows")
 
     def test_fast_changes_hold_the_sample_and_hover_reads_history(self):
         self.enter()
