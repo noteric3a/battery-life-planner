@@ -349,6 +349,38 @@ class EntryFlow(unittest.TestCase):
         self.assertEqual((g.bits, g.wires, g.stage), saved)
         self.assertEqual(g.missing_data, "D1")
 
+    def test_freeze_frame_resume_shows_the_saved_capture_until_a_real_tick(self):
+        pg, g = play.pg, self.g
+        self.app.settings["entry_animation"] = False
+        g.best = dict.fromkeys((*STORY[:display_number(40)], 40), 3)
+        g.begin(40)
+        self.player.place_wires(40)
+        self.key(pg.K_1)
+        camera, = ordered_lamps(g.level)
+        for stored, inputs, actual in ((0, "10", "01"), (1, "01", "10")):
+            self.assertEqual((g.live.inputs, g.live.actual), (inputs, actual))
+            saved = g.bits.copy(), g.wires.copy(), g.stage
+            g.show_map()
+            old_bytes = g.drafts.path.read_bytes()
+            self.key(pg.K_RETURN)
+            self.assertEqual(g.entry.verb, "Resume")
+            self.assertEqual(g.entry.held, f"Stored Q0={stored}    •    Best 3 / 3 stars")
+            self.assertIs(g.entry.icons[0][0], pixel_part(camera, (bool(stored),), 2))
+            self.assertEqual(g.drafts.path.read_bytes(), old_bytes)
+            self.key(pg.K_RETURN)
+            self.assertEqual((g.bits, g.wires, g.stage), saved)
+            self.assertEqual((g.live.actual, g.best[40]), (actual, 3))
+            if not stored:
+                self.app.draw()
+                self.key(pg.K_t)
+                self.key(pg.K_1)
+
+        g.remove(normalized_wire(g.pins["A"], g.pins["D0"]))
+        g.show_map()
+        self.key(pg.K_RETURN)
+        self.assertIn("Clock paused", g.entry.held)
+        self.assertIn("D0", g.entry.goal)
+
     def test_resume_shows_the_unlit_bridge_and_the_switch_task_that_remains(self):
         pg, g = play.pg, self.g
         self.app.settings["entry_animation"] = False
