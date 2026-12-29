@@ -131,6 +131,21 @@ class SandboxSaveTests(unittest.TestCase):
             item, = recent(path)
             self.assertEqual((item.probes, item.state), ((), state))
 
+    def test_recent_parked_probes_survive_relaunch_and_require_two_contacts(self):
+        path = self.path.with_name("sandbox-recent.json")
+        tips = (hole(0, 3, 1), hole(100, 0, -1))
+        state = vars(self.game)
+        remember(path, state, "In Wiring", probes=tips, parked=True)
+        remember(path, state, "After relaunch", opening=state)
+        item, = recent(path)
+        self.assertEqual((item.probes, item.parked), (tips, True))
+
+        rows = json.loads(path.read_bytes())
+        rows[0][2]["meter_tips"] = tips[:1]
+        path.write_text(json.dumps(rows))
+        item, = recent(path)
+        self.assertEqual((item.probes, item.parked), (tips[:1], False))
+
     def test_invalid_history_is_backed_up_before_saving_a_new_copy(self):
         """Retain damaged history in a backup before writing a fresh entry."""
         path = self.path.with_name("sandbox-recent.json")

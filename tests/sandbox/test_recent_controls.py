@@ -76,6 +76,30 @@ class RecentControlChecks(BoardWindowFixture):
         self.assertEqual("".join(map(str, s.bits.values())), expected)
         self.assertEqual((s.wires, len(s.past)), (before[0]["wires"], before[1] + 1))
 
+    def test_recent_restores_a_parked_pair_in_wiring_after_using_another_example(self):
+        self.g.open_logic_board()
+        s = self.g.sandbox
+        self.frame()
+        self.key(pg.K_n)
+        self.key(pg.K_s)
+        original, pair, reading = s.snapshot(), tuple(s.tips), s.manual_reading
+        self.key(pg.K_m)
+        self.assertEqual((s.tips, s.last_pair), (None, pair))
+        self.key(pg.K_e)
+        self.key(pg.K_RETURN)
+        self.assertEqual((s.tips, s.last_pair), (None, ()))
+
+        self.key(pg.K_b)
+        self.key(pg.K_RETURN)
+        self.assertEqual((s.snapshot(), s.tips, s.last_pair), (original, None, pair))
+        self.assertTrue(s.can_retest)
+        s.history()
+        self.assertEqual((s.tips, s.last_pair), (None, ()))
+        s.history(redo=True)
+        self.assertEqual((s.snapshot(), s.tips, s.last_pair), (original, None, pair))
+        self.key(pg.K_v)
+        self.assertEqual((tuple(s.tips), s.manual_reading), (pair, reading))
+
     def copies(self):
         self.g.open_logic_board()
         s = self.g.sandbox

@@ -241,9 +241,16 @@ class Sandbox(BoardEditor):
         """Copy only placed tips. A pending move has not changed the contacts."""
         return tuple(self.tips or self.parked_probes or ())
 
+    @property
+    def saved_meter(self):
+        """Capture active contacts or the pair available from Wiring's Readings panel."""
+        if self.tips is not None or self.parked_probes is not None:
+            return self.probe_contacts, False
+        return self.last_pair, bool(self.last_pair)
+
     def record(self, *, replacement=False):
         """Save the pre-edit state for undo and invalidate the redo stack."""
-        self.past.append((self.snapshot(), replacement, self.probe_contacts if replacement else ()))
+        self.past.append((self.snapshot(), self.saved_meter if replacement else None))
         self.future.clear()
 
     def history(self, redo=False):
@@ -253,9 +260,10 @@ class Sandbox(BoardEditor):
             self.message = "Nothing to redo." if redo else "Nothing to undo."
             return
         previous_page = self.page
-        state, replacement, saved_tips = src.pop()
+        state, saved_meter = src.pop()
+        replacement = saved_meter is not None
         current = self.snapshot()
-        dst.append((current, replacement, self.probe_contacts if replacement else ()))
+        dst.append((current, self.saved_meter if replacement else None))
         shapes = state.get("wire_shapes", {})
         if (not replacement and shapes != self.wire_shapes
                 and all(state[key] == current[key] for key in ("keys", "ids", "slots", "wires", "pages"))):
@@ -269,8 +277,8 @@ class Sandbox(BoardEditor):
             self.view.reset()
             self.pointer = self.view.pointer()
         if replacement:
-            self.last_pair = ()
-            self.restore_tips(list(saved_tips) or None)
+            probes, parked = saved_meter
+            self.restore_saved_meter(probes, parked=parked)
             self.c.targets.clear()
             self.message = "Build restored." if not self.empty else "Blank board restored."
         else:
@@ -663,9 +671,10 @@ class Sandbox(BoardEditor):
 
     def remember(self, opening=None):
         """Save a copy to Recent and report whether it is safe to switch builds."""
+        probes, parked = self.saved_meter
         try:
             sandbox_save.remember(
-                self.recent_path, self.snapshot(), self.build_title(), opening, probes=self.probe_contacts,
+                self.recent_path, self.snapshot(), self.build_title(), opening, probes=probes, parked=parked,
             )
         except OSError:
             self.panel_error = (
@@ -674,7 +683,7 @@ class Sandbox(BoardEditor):
             return False
         return True
 
-    def switch_build(self, state, message, probes=()):
+    def switch_build(self, state, message, probes=(), *, parked=False):
         """Archive a nonempty circuit before replacing it in one undoable step."""
         if self.snapshot() == state:
             self.return_to_board()
@@ -685,17 +694,23 @@ class Sandbox(BoardEditor):
         self.reset_tools()
         self.view.reset()
         self.restore(state)
-        self.last_pair = ()
-        self.restore_tips(list(probes) or None)
+        self.restore_saved_meter(probes, parked=parked)
         self.message = message
         self.return_to_board()
 
-    def recall_probes(self, probes):
+    def restore_saved_meter(self, probes, *, parked=False):
+        """Keep probes recalled from Wiring available without opening the meter."""
+        self.last_pair = probes if parked else ()
+        if not parked:
+            self.restore_tips(list(probes) or None)
+
+    def recall_probes(self, probes, *, parked=False):
         """Recover a saved meter setup on the same build without replacing any wires."""
         self.reset_tools()
-        self.set_page(probes[0][1])
-        self.view.reveal(board.point(probes[0]))
-        self.restore_tips(list(probes))
+        if not parked:
+            self.set_page(probes[0][1])
+            self.view.reveal(board.point(probes[0]))
+        self.restore_saved_meter(probes, parked=parked)
         self.return_to_board()
 
     def open_recent(self):

@@ -115,21 +115,22 @@ def counts(state):
 
 
 def can_copy(g, current):
+    probes, parked = g.saved_meter
     return not g.empty and not (
         g.copies and same_build(current, g.copies[0].state)
-        and (not g.probe_contacts or g.probe_contacts == g.copies[0].probes)
+        and (not probes or (probes, parked) == (g.copies[0].probes, g.copies[0].parked))
     )
 
 
 def open_copy(g, item):
     """Share the current board, probe restore and reopen choices across inputs."""
     if same_build(g.snapshot(), item.state):
-        if item.probes and g.probe_contacts != item.probes:
-            g.recall_probes(item.probes)
+        if item.probes and g.saved_meter != (item.probes, item.parked):
+            g.recall_probes(item.probes, parked=item.parked)
         else:
             g.back()
     else:
-        g.switch_build(item.state, "Build reopened. Undo takes you back.", item.probes)
+        g.switch_build(item.state, "Build reopened. Undo takes you back.", item.probes, parked=item.parked)
 
 
 def focus_copy(g, index):
@@ -257,8 +258,8 @@ def draw_builds(g):
                 c.text(name, 852, y + 78 + j * 20, 14, RED if j == 0 else FOAM)
                 c.text(board.address(h), 907, y + 78 + j * 20, 14, WHITE)
         action = partial(open_copy, g, item)
-        if active and item.probes and g.probe_contacts != item.probes:
-            c.button(action_rect, "Recall probes", action, FOAM, INK)
+        if active and item.probes and g.saved_meter != (item.probes, item.parked):
+            c.button(action_rect, "Restore pair" if item.parked else "Recall probes", action, FOAM, INK)
         elif active:
             c.button(action_rect, "Resume", action, TILE, MINT, picture="back")
         else:
