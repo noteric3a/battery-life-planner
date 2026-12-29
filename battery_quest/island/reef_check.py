@@ -144,7 +144,7 @@ class ReefCheck(BreakTest):
             c.game_button(SWITCHES[i], f"{action} {plug}   [{i + 1}]", partial(self.toggle, part),
                           GOLD if opened else TILE, INK if opened else WHITE)
         if self.opened:
-            note = ("Current is lower. One path still lights the lamp." if reading
+            note = ("One path lights the lamp with less current than two." if reading
                     else "Both paths are open. No current reaches the lamp.")
             board_text.show(c, (66, 607, 682, 45), note, FOAM, 23, centered=True)
         for job, (name, key, low, high) in enumerate(JOBS):
