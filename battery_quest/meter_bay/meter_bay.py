@@ -22,7 +22,9 @@ from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
-from battery_quest.meter_bay import bench_keys, field_guide_art, filter_tuning, power_audit, rooftop, sensor_check, triple_t
+from battery_quest.meter_bay import (
+    bench_keys, field_guide_art, filter_tuning, power_audit, recorder_feed, rooftop, sensor_check, triple_t,
+)
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -125,12 +127,18 @@ class LabResume:
             latest = "Both signals in range" if tuning and tuning.ready else "Two scope readings saved"
             current = tips = ""
             action = "Finish the level." if tuning and tuning.ready else "Test a pair of parts."
+        elif screen == "question" and n == recorder_feed.LEVEL:
+            recorder = recorder_feed.RecorderFeed.from_record(record.get("recorder_feed"))
+            progress = "Power the recorder"
+            latest = f"{len(recorder.logs)}/2 feed ranges logged" if recorder else "Two bench readings saved"
+            current = tips = ""
+            action = recorder.next_step() if recorder else "Check both feed ranges."
         elif field:
             progress = "Field test"
             latest = "Test recorded" if field.witness else ""
             current = tips = ""
             action = "Finish the level." if field.tagged else "Find the sensor that reads high."
-        elif s.last_choice is not None and n not in (filter_tuning.LEVEL, power_audit.LEVEL):
+        elif s.last_choice is not None and n not in (filter_tuning.LEVEL, power_audit.LEVEL, recorder_feed.LEVEL):
             q = s.lab.question
             action = f"Last try   {q.options[s.last_choice]}   •   {q.prompt}"
         elif screen == "question":
@@ -142,6 +150,8 @@ class LabResume:
                 action = "Choose Tune the filter to test parts."
             elif n == power_audit.LEVEL:
                 action = "Choose Audit the supply to check a new circuit."
+            elif n == recorder_feed.LEVEL:
+                action = "Choose Power the recorder to check two feeds."
             elif s.lab.question:
                 action = "Choose Compare readings to answer the question."
             else:
@@ -212,7 +222,7 @@ class MeterBay:
         self.reviewing = None
         self.screen = "bench"
         self.bench_cover = None
-        self.sensor = self.tuning = self.audit = None
+        self.sensor = self.tuning = self.audit = self.recorder = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -331,10 +341,10 @@ class MeterBay:
                 del self.session.history[self.session.index :]
                 self.session.message = ""
                 self.session.show_reference = True
-                self.sensor = self.tuning = self.audit = None
+                self.sensor = self.tuning = self.audit = self.recorder = None
             return
         self.number = n
-        self.sensor = self.tuning = self.audit = None
+        self.sensor = self.tuning = self.audit = self.recorder = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -357,6 +367,11 @@ class MeterBay:
                 self.audit = power_audit.PowerAudit.from_record(record.get("power_audit"))
                 if self.screen == "question":
                     self.open_power()
+            if n == recorder_feed.LEVEL and self.session.logged:
+                record = self.drafts.entries.get(n, {})
+                self.recorder = recorder_feed.RecorderFeed.from_record(record.get("recorder_feed"))
+                if self.screen == "question":
+                    self.open_recorder()
         self.indication = None
         if restart or n not in self.drafts.entries:
             if self.session.lab.meter_intro:
@@ -387,6 +402,8 @@ class MeterBay:
             return "Tune the filter  >", self.open_filter
         if self.number == power_audit.LEVEL:
             return "Audit the supply  >", self.open_power
+        if self.number == recorder_feed.LEVEL:
+            return "Power the recorder  >", self.open_recorder
         if s.lab.question:
             return "Compare readings  >", self.ask
         return "Finish level  >", self.win
@@ -466,7 +483,7 @@ class MeterBay:
         s = self.session
         if not s.logged:
             return
-        if self.screen in ("question", "filter_tune", "power_audit"):
+        if self.screen in ("question", "filter_tune", "power_audit", "recorder_feed"):
             self.bench_cover = "question"
             self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
@@ -535,6 +552,25 @@ class MeterBay:
             self.win()
             self.c.targets.clear()
 
+    def open_recorder(self):
+        """Carry the worked readings into the separate recorder power check."""
+        if not (self.session.logged and len(self.session.history) == len(self.session.lab.tasks)):
+            return
+        if self.recorder is None:
+            self.recorder = recorder_feed.RecorderFeed()
+        self.session.last_choice = None
+        self.session.message = ""
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
+        self.screen = "recorder_feed"
+        self.game.drawn_mode = None
+        self.recorder.drawn = None
+        self.c.targets.clear()
+
+    def finish_recorder(self):
+        if self.screen == "recorder_feed" and self.recorder.ready:
+            self.win()
+            self.c.targets.clear()
+
     def finish_sensor(self):
         """Sign off on a recorded diagnosis through the visible Finish action."""
         if self.screen == "sensor_check" and self.sensor.tagged:
@@ -546,7 +582,9 @@ class MeterBay:
         field = self.sensor.capture() if self.sensor else None
         filter_job = self.tuning.capture() if self.tuning else None
         supply_job = self.audit.capture() if self.audit else None
-        self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job, audit=supply_job)
+        recorder = self.recorder.capture() if self.recorder else None
+        self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job,
+                         audit=supply_job, recorder=recorder)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -858,6 +896,8 @@ class MeterBay:
             self.tuning.event(self, event)
         elif self.screen == "power_audit":
             self.audit.event(self, event)
+        elif self.screen == "recorder_feed":
+            self.recorder.event(self, event)
         else:
             self._handle_event(event)
         if not self.session.next_tip:
@@ -970,6 +1010,9 @@ class MeterBay:
             return
         if self.screen == "power_audit":
             self.audit.draw(self)
+            return
+        if self.screen == "recorder_feed":
+            self.recorder.draw(self)
             return
         if self.screen in ("guide", "question"):
             if self.screen == "guide":
@@ -1522,12 +1565,17 @@ class MeterBay:
             5: "Next we’ll switch off the supply and measure resistance.",
             10: "Let’s power down, then put the meter in the current path.",
             15: "The scope is ready! Let’s follow a signal over time.",
+            18: "The recorder stays powered. Next, let’s follow a signal through a splitter.",
             20: "I’d sign off on that filter. That’s every level in Meter Bay.",
         }
         note = notes.get(n, "I’ve got the readings I needed. Good work.")
         if self.hints:
             note = "Choose Start over to try for three stars without hints."
-        readings = len(s.history) + (len(self.audit.receipts) if self.audit else 0)
+        readings = len(s.history)
+        if self.audit:
+            readings += len(self.audit.receipts)
+        if self.recorder:
+            readings += len(self.recorder.logs)
         draw_victory(
             self,
             f"Level {n}  /  {s.lab.title}",
