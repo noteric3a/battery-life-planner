@@ -76,7 +76,9 @@ from battery_quest.island import (
     replay_gates, rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
-from battery_quest.meter_bay import bench_keys, cargo_camera, filter_tuning, power_audit, recorder_feed, sensor_check
+from battery_quest.meter_bay import (
+    bench_keys, cargo_camera, filter_tuning, power_audit, recorder_feed, sensor_cartridge, sensor_check,
+)
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
 from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
@@ -4641,7 +4643,7 @@ class Run:
         """Use the actual saved probes for a second look before answering."""
         bay = self.g.bay
         saved = bay.session.settings(), bay.session.history.copy(), bay.hints
-        wrong_choices = {5: 1, 10: 2}
+        wrong_choices = {5: 1}
         if number in wrong_choices:
             self.key(pg.K_1 + wrong_choices[number])
             self.wait(.4)
@@ -4652,6 +4654,7 @@ class Run:
             filter_tuning.LEVEL: (filter_tuning.READINGS.center, "filter_tune"),
             power_audit.LEVEL: (power_audit.READINGS.center, "power_audit"),
             recorder_feed.LEVEL: (recorder_feed.READINGS.center, "recorder_feed"),
+            sensor_cartridge.LEVEL: (sensor_cartridge.READINGS.center, "sensor_cartridge"),
         }.get(number, ((460, 268), "question"))
         self.click(readings, 2.15)
         assert bay.displayed.index == 0
@@ -4780,6 +4783,30 @@ class Run:
         self.wait(1.4)
         self.click(power_audit.TEST.center, .9)
 
+    def match_the_cartridge(self):
+        bay = self.g.bay
+        assert bay.screen == "sensor_cartridge"
+        check = bay.cartridge
+        self.video.mark("Lost label • Measure a replacement cartridge")
+        decoy, = (i for i, spare in enumerate(check.plan.cartridges) if spare + check.plan.reference == check.plan.target)
+        self.click(sensor_cartridge.SLOTS[decoy].center, .65)
+        self.click(sensor_cartridge.POINTS[0].center, .65)
+        self.click(sensor_cartridge.POINTS[2].center, .65)
+        self.click(sensor_cartridge.LOG.center, 1.35)
+        assert check.recorded(decoy, "AC") == check.plan.target and check.inferred(decoy) is None
+        self.click(sensor_cartridge.INSTALL.center, 1.55)
+        assert not check.ready
+        self.click(sensor_cartridge.POINTS[1].center, .72)
+        self.click(sensor_cartridge.LOG.center, 1.32)
+        assert check.inferred(decoy) != check.plan.target
+        right = check.plan.cartridges.index(check.plan.target)
+        self.click(sensor_cartridge.SLOTS[right].center, .8)
+        self.click(sensor_cartridge.LOG.center, 1.32)
+        assert check.inferred(right) == check.plan.target
+        self.click(sensor_cartridge.INSTALL.center, 1.22)
+        assert check.ready
+        self.click(sensor_cartridge.FINISH.center, .92)
+
     def time_the_camera(self):
         bay = self.g.bay
         assert bay.screen == "cargo_camera"
@@ -4888,6 +4915,10 @@ class Run:
             elif number == cargo_camera.LEVEL:
                 self.wait(1.15)
                 self.time_the_camera()
+            elif number == sensor_cartridge.LEVEL:
+                self.wait(1.25)
+                self.compare_bench(number)
+                self.match_the_cartridge()
             elif number in ANSWERS:
                 self.wait(1.7)
                 if number in (5, 10):
