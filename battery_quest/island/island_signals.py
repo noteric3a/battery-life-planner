@@ -7,6 +7,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
+from battery_quest.island import inspection_belt
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT
 from battery_quest.island.extractor_station import COLORS as FAN_COLORS, STATES as FAN_STATES, fan
@@ -911,7 +912,8 @@ def clock_lamp(c, demo, x, y, tick_age, pin="L"):
     frame = 0
     if on and demo.before_tick and demo.before_tick[-1 - int(bit)] == "0" and not c.reduced_motion:
         frame = capture_frame(tick_age)
-    signal_lamp(c, demo, x, y, on, False, pin, frame=frame)
+    path = on if demo.index == inspection_belt.STOP else None
+    signal_lamp(c, demo, x, y, on, False, pin, frame=frame, paths=path)
 
 
 def memory_demo(c, demo, phase, age):

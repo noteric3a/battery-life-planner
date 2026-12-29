@@ -105,11 +105,11 @@ LEVELS = (
         "0000 0100 1000 1100 0010 0110 1010 1110 0001 0101 1001 1101 0011 0111 1011 1111",
     ),
     digital(
-        "Echo step",
-        "On Tick, put A XOR B in Q0 and move the old Q0 to Q1. Show Q0 on L0 and Q1 on L1.",
-        "I cue a step in red and its echo in green. Both registers read before either moves, so green repeats "
-        "the old red one beat later.",
-        "I let XOR choose the red step. I’d like Q1 to take the old Q0 on the same tick, please.",
+        "Inspection belt",
+        "On Tick, queue a recheck in Q0 if A and B differ and send old Q0 to Q1. Drive L0 with Q0 and L1 with Q1.",
+        "Two inspectors report on each parcel. When they disagree, mark it for a recheck. "
+        "At the exit, use the mark from the previous Tick to route the parcel.",
+        "XOR can compare the inspectors. Which output still has the old mark when Tick samples both chips?",
         "Wire A to X1 and B to X2. Join X to D0. Wire Q0 to D1 for the one-tick delay.\n"
         + two_lamps,
         (buttons, xor, memory, second_bit, *lights),
@@ -153,9 +153,9 @@ TRIALS = {
         ("1111", "Turn both on. Tick to store 11."),
     ),
     44: (
-        ("10-1", "Set A on and B off. Tick to light L0."),
-        ("1110", "L0 is on. Set both buttons on and press Tick to move the 1 to L1."),
-        ("0000", "Turn both off and tick to clear L1."),
+        ("10-1", "Set A on and B off. Tick to queue a recheck at L0."),
+        ("1110", "Set both on. Tick to clear the queue and send its old mark to L1."),
+        ("0000", "Turn both off. Tick to set the exit back to Pass."),
     ),
     45: (
         ("1--", "Turn A on and Tick to count a carton."),
@@ -202,10 +202,9 @@ TOPICS = {
         "Store A alone, then B alone. Which light is the twos bit?",
     ),
     44: (
-        "One beat of delay",
-        "I give the first register a 1 when the buttons differ. On the same beat I pass its previous bit to the "
-        "second register, one step behind.",
-        "Tick with just A on, then tick with both on. Follow the 1 from Q0 to Q1.",
+        "One Tick to the exit",
+        "Disagreeing reports queue a recheck on Tick. On that same Tick the old mark reaches the exit.",
+        "Tick with just A on, then Tick with both on. Follow the mark from Q0 to Q1.",
     ),
     45: (
         "Counting with carry",
@@ -242,8 +241,8 @@ STORIES = {
         "Red and green each have a place, but I give them a single cue. Please read the two lamps together.",
     ),
     44: (
-        "I shall dance the first step in red. Green will repeat it one beat later.",
-        "On the next cue I take a new step while green takes my last. Please watch both partners on the same beat.",
+        "The inspectors have two reports for every parcel. If their reports differ, send that parcel for a recheck.",
+        "The parcel takes one more Tick to reach the exit. Can your circuit remember its mark while taking the next report?",
     ),
     45: (
         "The ferry crew needs cartons in batches of four. Can you build a counter for their packing line?",

@@ -21,7 +21,7 @@ HOUSINGS = {
     30: "post", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
     35: "red_tower green_tower", 36: "downlink uplink", 37: "vote",
     38: "sign", 39: "curtain", 40: "camera", 41: "drum", 42: "tuner",
-    43: "quaver pair", 44: "speaker echo", 45: "pack_one pack_two",
+    43: "quaver pair", 44: "inspection_tag recheck_gate", 45: "pack_one pack_two",
     46: "comet", 47: "sunrise", 48: "sos", 49: "orbiter satellite",
     50: "rocket shuttle",
 }
@@ -40,7 +40,7 @@ BLUE, CYAN, ICE, LEAF = "#1f70af", "#49cfdf", "#adffff", "#2baf67"
 
 CLOCK_ART = {
     "camera", "heart", "drum", "buoy", "tuner", "quaver", "pair",
-    "speaker", "echo", "pack_one", "pack_two", "east", "west",
+    "inspection_tag", "recheck_gate", "pack_one", "pack_two", "east", "west",
     "sos", "orbiter", "satellite", "rocket", "shuttle",
 }
 PIER_ART = {"lantern", "pier", "sail", "bridge", "port", "starboard", "reef", "coral"}
@@ -51,7 +51,7 @@ FLASH_ART = {
     "beacon", "sign", "pump_driver", "extractor_driver", "curtain", "antenna",
 }
 FIXTURE_SPRITE = (14, 0, 27, 18)
-SIGNAL_ART = {"pump_driver", "extractor_driver", "curtain", "camera", "speaker", "echo"}
+SIGNAL_ART = {"pump_driver", "extractor_driver", "curtain", "camera", "inspection_tag", "recheck_gate"}
 
 
 @cache
@@ -1103,39 +1103,38 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
             dot(12, 10, 2, INK)
             r(10, 7, 3, 1, "#7ea1ba")
             r(8, 9, 1, 3, "#5d86a7")
-    elif name == "speaker":
-        panel(3, 0, 21, 18, "#75516a")
-        r(4, 1, 19, 1, "#bd7b70")
-        panel(6, 2, 15, 4, "#353c59")
-        for x in (8, 11, 14, 17):
-            r(x, 3, 2, 1, glow if lit else GREY)
-        dot(13, 11, 6, INK)
-        dot(13, 11, 5, "#b07263" if lit else "#515f7e")
-        dip = (0, 0, 1, 1, 0, -1, 0)[frame]
-        poly(glow if lit else NAVY, (9, 8), (17, 8), (16, 14 + dip), (10, 14 + dip))
-        r(11, 10 + dip, 5, 3, light if lit else "#687497")
-        if lit and frame:
-            for x in (2, 24):
-                y = 10 + (frame % 3)
-                r(x, y, 1, 4, light)
-                r(x - 1, y + 1, 3, 1, glow)
-    elif name == "echo":
-        panel(1, 4, 10, 12, "#547e83")
-        r(2, 5, 7, 1, GREY)
-        poly(INK, (5, 7), (10, 5), (12, 5), (12, 15), (10, 15), (5, 13))
-        poly(glow if lit else "#657a9c", (7, 8), (10, 6), (10, 14), (7, 12))
-        # Keep the waves above the cathode pad in a compact mounting.
-        r(19, 2, 1, 1, INK)
-        r(4, 16, 7, 1, "#394d6f")
-        waves = (((12, 6), (14, 8), (14, 9), (12, 11)),
-                 ((15, 4), (18, 7), (18, 10), (15, 12)),
-                 ((19, 3), (23, 6), (23, 10), (19, 12)))
-        for j, arc in enumerate(waves):
-            accent = frame == 0 or (frame - 1) // 2 == j
-            color = (light if accent else CYAN) if lit else "#5a7891"
-            line(INK, *arc, width=3)
-            line(color, *arc, width=2)
-        r(3, 13, 3, 1, glow if lit else "#394d6f")
+    elif name == "inspection_tag":
+        panel(2, 13, 23, 5, NAVY)
+        for x in (5, 12, 19):
+            r(x, 15, 3, 1, GREY)
+        lift = (0, 1, 2, 2, 1, 0, 0)[frame]
+        poly(INK, (4, 5 - lift), (18, 5 - lift), (23, 9 - lift), (18, 14 - lift), (4, 14 - lift))
+        poly(GOLD if lit else NAVY, (5, 6 - lift), (18, 6 - lift), (21, 9 - lift),
+             (18, 13 - lift), (5, 13 - lift))
+        r(17, 9 - lift, 2, 1, INK if lit else GREY)
+        if lit:
+            r(10, 7 - lift, 2, 3, INK)
+            r(10, 11 - lift, 2, 1, INK)
+        elif route == 0:
+            r(9, 9, 5, 1, WHITE)
+    elif name == "recheck_gate":
+        panel(1, 4, 25, 13, NAVY)
+        r(2, 14, 23, 2, "#4b627c")
+        for x in (5, 12, 19):
+            r(x, 14, 3, 1, GREY)
+        r(3, 11, 21, 2, "#526b81")
+        turn = ((11, 11), (17, 5), (24, 5))
+        line("#526b81", *turn, width=2)
+        if lit:
+            r(3, 11, 10, 2, WHITE)
+            line(GOLD, *turn, width=4)
+            line(WHITE, *turn, width=2)
+            if frame:
+                r(17 + frame, 4, 2, 2, WHITE)
+        elif route == 0:
+            r(3, 11, 21, 2, ICE)
+        r(3, 6, 3, 3, "#e0ad71")
+        r(4, 6, 1, 2, WOOD)
     elif name in ("pack_one", "pack_two"):
         lift = (0, 2, 3, 2, 1, 0, 0)[frame]
         panel(2, 12, 23, 5, NAVY)

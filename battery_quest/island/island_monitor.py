@@ -7,7 +7,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
-from battery_quest.island import radio_scanner
+from battery_quest.island import inspection_belt, radio_scanner
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
 from battery_quest.island.extractor_station import draw_extractor, request_badge
@@ -160,9 +160,15 @@ def compare_pair(g, lamps, focus, area):
             cell = lamp_cell(panel, 2, i)
             pin = lamp.pins[0]
             art = (pin in future.lit,) if j else icon_state(g, lamp)
+            reading = f"{pin}={int(art[0])}"
+            if g.number == inspection_belt.STOP:
+                value = inspection_belt.output(g.circuit, future if j else g.live, pin)
+                art = inspection_belt.art_state(value, art[1] if len(art) > 1 else 0)
+                center(c, pin, (cell.centerx, panel.y + 29), 14, WHITE)
+                reading = inspection_belt.label(pin, value)
             sprite = pixel_part(lamp, art, 2)
             c.screen.blit(sprite, sprite.get_rect(center=cell.center))
-            center(c, f"{pin}={int(art[0])}", (cell.centerx, panel.bottom - 12), 15, GOLD if art[0] else FOAM)
+            center(c, reading, (cell.centerx, panel.bottom - 12), 15, GOLD if art[0] else FOAM)
             if lamp is focus:
                 pg.draw.rect(c.screen, GOLD, cell.clip((cell.x, y, cell.width, height)), 2)
     x, y = area.center
