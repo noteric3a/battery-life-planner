@@ -10,7 +10,7 @@ from battery_quest.island.fixtures import capture_frame, watch_icon
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SUN, center, wrap
 from battery_quest.island.island_editor import INPUT_KEYS
 from battery_quest.island.island_monitor import horizon
-from battery_quest.island.island_parts import ordered_lamps, pixel_part
+from battery_quest.island.island_parts import pixel_part, scene_lamps
 from battery_quest.island.island_pulse import clock_wave
 from battery_quest.island.island_route import display_number, region
 from battery_quest.island.island_scenery import lesson_frame
@@ -114,7 +114,7 @@ class GoalPreview:
         if self.opened_at is None:
             self.opened_at = now
         elapsed = None if c.reduced_motion else now - self.opened_at
-        lamps = ordered_lamps(self.level)
+        lamps = scene_lamps(self.level, self.number)
         for j, lamp in enumerate(lamps):
             pin = lamp.pins[0]
             lit = outputs[pin] == "1"
@@ -125,7 +125,8 @@ class GoalPreview:
             sprite = pixel_part(lamp, art, 5 if len(lamps) == 1 else 4)
             c.screen.blit(sprite, sprite.get_rect(center=(x, scene.centery)))
             state = "ON" if lit else "OFF"
-            center(c, f"{pin}   {state}", (x, 336), 15, GOLD if lit else FOAM, True)
+            name = f"{lamp.fixture.title()} {pin}" if self.number == 20 else pin
+            center(c, f"{name}   {state}", (x, 336), 15, GOLD if lit else FOAM, True)
         controls = (*self.buttons, "Tick") if "Q0" in self.bits else self.buttons
         for rect, pin in zip(BUTTONS, controls, strict=True):
             if pin == "Tick":

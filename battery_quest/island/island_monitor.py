@@ -19,7 +19,7 @@ from battery_quest.island.gate_display import TRACE, gate_values
 from battery_quest.island.island_art import DEEP, FOAM, center
 from battery_quest.island.island_meter import divider_drops, tip_to_ground
 from battery_quest.island.island_nano import NANO_NAMES, power_status
-from battery_quest.island.island_parts import icon_state, ordered_lamps, pixel_part
+from battery_quest.island.island_parts import icon_state, ordered_lamps, pixel_part, scene_lamps
 from battery_quest.island.island_route import COVE, DUAL_LAMPS, INVERTER_PAIRS, PAIR_MEMORY, SINGLE_MEMORY, region
 from battery_quest.island.pier_instruments import station, station_values
 from battery_quest.island.pump_station import draw_pump
@@ -92,7 +92,7 @@ def pair_lamp_at(g, pos):
         for j in (0, 1):
             panel = tick_panel(area, j)
             if panel.collidepoint(pos):
-                lamp = ordered_lamps(g.level)[int(pos[0] >= panel.centerx)]
+                lamp = scene_lamps(g.level, g.number)[int(pos[0] >= panel.centerx)]
                 return g.level.modules.index(lamp)
 
 
@@ -171,7 +171,8 @@ def compare_pair(g, lamps, focus, area):
             cell = lamp_cell(panel, 2, i)
             pin = lamp.pins[0]
             art = (pin in future.lit,) if j else icon_state(g, lamp)
-            reading = f"{pin}={int(art[0])}"
+            name = f"{lamp.fixture[0].upper()} {pin}" if g.number == 20 else pin
+            reading = f"{name}={int(art[0])}"
             if g.number == inspection_belt.STOP:
                 value = inspection_belt.output(g.circuit, future if j else g.live, pin)
                 if j:
@@ -827,7 +828,7 @@ def monitor(g, bottom, focus=None, contact=None):
         sensor_sampler.draw_live(g.c, g, area, focus=lamp is focus)
         return
     if g.number in PAIRED and area.height > LAMP_WINDOW.height:
-        compare_pair(g, ordered_lamps(g.level), focus, area)
+        compare_pair(g, scene_lamps(g.level, g.number), focus, area)
         return
     if area.size == TICK_WINDOW.size:
         lamp, = ordered_lamps(g.level)
@@ -837,7 +838,7 @@ def monitor(g, bottom, focus=None, contact=None):
     y = area.centery
     c.box(area.inflate(4, 4), DEEP, g.coast.accent)
     c.screen.blit(horizon(region(g.number), g.number), area)
-    lamps = ordered_lamps(g.level)
+    lamps = scene_lamps(g.level, g.number)
     draw_relay(g)
     draw_lamp_paths(g)
     if g.number in COVE:
@@ -902,7 +903,8 @@ def monitor(g, bottom, focus=None, contact=None):
         color = RED if state == "!" else GOLD if lit else FOAM
         if len(lamps) == 2:
             c.box((x + 44, y - 21, 51, 42), DEEP)
-            center(c, pin, (x + 69, y - 10), 14, WHITE)
+            name = f"{m.fixture[0].upper()} {pin}" if g.number == 20 else pin
+            center(c, name, (x + 69, y - 10), 14, WHITE)
             center(c, state, (x + 69, y + 9), 15, color, True)
         else:
             c.box((1081, y - 20, 153, 40), DEEP)

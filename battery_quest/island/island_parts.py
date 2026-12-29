@@ -65,6 +65,14 @@ def ordered_lamps(level):
     return lamps
 
 
+def scene_lamps(level, number):
+    """Place Lighthouse's named fixtures west to east without changing bit order."""
+    lamps = ordered_lamps(level)
+    if number == 20:
+        lamps.sort(key=lambda lamp: lamp.fixture != "west")
+    return lamps
+
+
 def stamp(s, label, x, y, ink=SHINE):
     """Paint each glyph directly onto the component's pixel grid."""
     for i, char in enumerate(label):
