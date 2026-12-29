@@ -84,8 +84,8 @@ from battery_quest.planner.breadboard import load_catalog
 from battery_quest.sandbox import sandbox_builds, sandbox_library
 from battery_quest.sandbox.sandbox import TRY_NOT
 from battery_quest.workbench.board_workspace import (
-    BENCH_HELP, BENCH_HINT, BIG_BENCH, COLOR, EXTRA, FORECAST, HELP_BUTTON, INSTRUMENT, PARTS, REPLAY_GUIDE, RESUME_AIM,
-    TASKS, TOOLS,
+    BENCH_HELP, BENCH_HINT, BIG_BENCH, COLOR, EXTRA, FORECAST, HELP_BUTTON, INSTRUMENT, PARTS, PRIMARY, REPLAY_GUIDE,
+    RESUME_AIM, TASKS, TOOLS,
 )
 from battery_quest.workbench import battery_watch as watch, planner_window as planner
 from battery_quest.workbench.library_keys import BUTTONS as PART_KEYS
@@ -1177,10 +1177,19 @@ class Run:
                 self.click(LESSON_NEXT.center, 1.55)
                 self.click(LESSON_NEXT.center)
             elif i == 1:
-                self.click((905, 408), 1.6, .5)
-                assert self.g.example.alternate
-                self.click((684, 519), 1.25)
-                self.click(LESSON_SKIP.center)
+                self.video.mark("Light the pier • Reverse the practice LED, then relight it")
+                g = self.g
+                demo = g.example
+                board_before = g.snapshot(), g.past.copy(), g.hints
+                self.click((905, 408), 2.25, .5)
+                assert demo.alternate and demo.step == 0
+                self.click(LESSON_NEXT.center, 2.5, .55)
+                assert demo.alternate and demo.step == demo.last_step
+                self.key(pg.K_SPACE)
+                self.wait(3)
+                assert not demo.alternate and demo.step == demo.last_step
+                self.click(LESSON_NEXT.center)
+                assert g.mode == "play" and (g.snapshot(), g.past, g.hints) == board_before
             elif i == 2:
                 self.click((684, 519), 2.25, .55)
                 assert self.g.example.alternate
@@ -1832,6 +1841,11 @@ class Run:
                     assert self.app.workspace.contacts.target == g.pins["A"] and g.start == g.pins["R2"]
                     print(f"Tutorial wire cancel frames miss {miss}, Escape {canceled}", flush=True)
                     assert wire not in g.wires
+                    self.video.mark("First Jumper • Finish the loose wire before Check")
+                    self.window_click(PRIMARY.center, 2.8, .55)
+                    assert g.mode == "play" and g.check_paused and g.start == g.pins["R2"]
+                    assert "other end" in g.message and (g.snapshot(), g.past, g.hints) == saved
+                    assert self.app.workspace.contacts.target == g.pins["A"]
                     self.key(pg.K_RETURN)
                     self.wait(1.1)
                     self.key(pg.K_ESCAPE)
@@ -2275,6 +2289,17 @@ class Run:
         self.window_click(dock_inspection.FITS[1].center, 1.6, .55)
         self.window_click(dock_inspection.ACTION.center, 3.2, .55)
         assert [row.passed for row in panel.verified] == [True, False, False, True]
+        self.video.mark("Dock inspection • Follow a failed row to the live doors")
+        rejected, difference = panel.verified, panel.difference
+        self.window_click((220, 394), 2.7, .55)
+        assert panel.show_results and panel.bits == 1 and panel.verified is rejected
+        self.key(pg.K_v)
+        self.wait(3.25)
+        assert not panel.show_results and panel.bits == 1
+        assert rejected[panel.bits].actual == "1" and panel.circuits["AND"].rows[panel.bits].actual == "0"
+        self.key(pg.K_v)
+        self.wait(1.8)
+        assert panel.show_results and panel.verified is rejected and panel.difference is difference
         self.key(pg.K_1)
         self.wait(1.65)
         assert not panel.verified
@@ -2283,9 +2308,9 @@ class Run:
         self.video.mark("Dock inspection • Try the repaired doors")
         verified = panel.verified
         self.window_click(dock_inspection.VIEW.center, 2.4, .55)
-        assert not panel.show_results and panel.bits == 2
+        assert not panel.show_results and panel.bits == 1
         assert verified[panel.bits].actual == "0"
-        self.key(pg.K_b)
+        self.key(pg.K_a)
         self.wait(2.6)
         assert panel.bits == 3 and verified[panel.bits].actual == "1"
         self.key(pg.K_v)
