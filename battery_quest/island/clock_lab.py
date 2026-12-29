@@ -191,8 +191,8 @@ class ClockLab:
         if self.replay:
             self.replay.draw(game, partial(self.toggle_replay, game))
             return
-        c.text("Clock practice", 57, 54, 27, SUN, True)
-        center(c, "Left / Right", (411, 68), 25, FOAM)
+        c.text("Clock practice", 57, 56, 24, SUN, True)
+        center(c, "Left / Right", (455, 68), 18, FOAM)
         control(c, clock_prediction.PREDICT, "Predict ON" if self.predicting else "Predict Q",
                 self.toggle_prediction, "P", GOLD if self.predicting else TILE)
         control(c, FPGA, "FPGA practice", game.open_deck, "F", FOAM, 23)

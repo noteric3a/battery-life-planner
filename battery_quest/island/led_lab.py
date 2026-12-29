@@ -199,7 +199,6 @@ class CurrentLab:
         c.board_buttons = True
         c.box((54, 24, 1172, 736), DEEP, EDGE)
         c.text("Current practice", 92, 60, 25, SUN, True)
-        c.text("5 V circuit", 399, 62, 20, FOAM)
         c.button(BACK, "Back  [Esc]", game.back, picture="back")
         c.button(RESET, "Reset  [R]", actions[tuple(RESET)], picture="replay")
         if len(self.lamps) > 1:
