@@ -45,6 +45,7 @@ python3 -m venv .venv
 
 1. Choose **Campaign** on Home. Select **Tutorial** on the [pier map](assets/signal-island-start.png), choose **Play Tutorial**, then choose **Play**. Use **Skip Story** to go straight to the board.
 2. Follow the gold rings to place your first wires. Use **Undo** to take back your last wire.
-3. Choose **Check circuit** once the lantern lights, then choose **Level 1** to continue.
+3. Choose **Check circuit** once the lantern lights to open **Spare Lantern**. Use one wire between two empty holes. **Show strip** outlines the holes that share a connection.
+4. When the spare lantern lights, choose **Finish tutorial**, then **Level 1**.
 
 On a campaign board, press **F1** for a practice circuit and **Esc** to return. For keyboard wiring, press **W** to aim, use the arrow keys to move between holes, and press **Enter** to place each wire end. Press **Esc** to leave Aim before using **Enter** to check the circuit. Turn on **Reduced motion** from the gear on Home or the map.
