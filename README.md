@@ -1,6 +1,6 @@
 # Battery Quest · Signal Island
 
-**Wire up an island in a pixel-art circuit puzzle game.** The ferry is counting on its dock lantern to find the way home. Join Tralalero Tralala, a shark in three blue sneakers, and get the island's circuits working again.
+**Wire up an island in a pixel-art circuit puzzle game.** The ferry is counting on its dock lantern to find the way home. Join Tralalero Tralala, the italian brainrot shark, and get the island's circuits working again.
 
 [Install and play](#install-and-play) · [Start the tutorial](#start-the-tutorial) · [Player guide](docs/player-guide.md)
 
