@@ -5,6 +5,7 @@ from functools import cache
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.common.wiring import strip
 from battery_quest.island.guide_reaction import Reaction
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_gauges import instrument
@@ -33,14 +34,24 @@ def divider_midpoint(circuit):
         return next(iter(r & t))
 
 
+def rail_tap(circuit):
+    """Find the meter reading that comes from a rail on a complete divider."""
+    nodes = circuit.nodes
+    if "M" in nodes and divider_midpoint(circuit) is not None:
+        return {nodes["+"]: 0, nodes["-"]: 2}.get(nodes["M"])
+
+
+def meter_rail_lead(circuit):
+    """Identify a single jumper directly joining the meter strip to the rail."""
+    if rail_tap(circuit) is not None and (lead := circuit.strip_lead("M")) and strip(lead.fixed)[0] == "bus":
+        return lead
+
+
 def practice_at(game, target):
     """Only illustrate a rail reading when the two series resistors really are in place."""
-    if game.number != 5 or target is None or game.pins.get("M") != target:
-        return
-    nodes = game.circuit.nodes
-    rails = {nodes["+"]: 0, nodes["-"]: 2}
-    if divider_midpoint(game.circuit) is not None and nodes["M"] in rails:
-        return TapPractice(rails[nodes["M"]])
+    if game.number == 5 and target is not None and game.pins.get("M") == target:
+        if (tap := rail_tap(game.circuit)) is not None:
+            return TapPractice(tap)
 
 
 @cache
