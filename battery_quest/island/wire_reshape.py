@@ -14,6 +14,7 @@ GUIDE = pg.Rect(742, 731, 171, 34)
 HANDLE_RADIUS = 12
 STEPS = {pg.K_LEFT: (-1, 0), pg.K_RIGHT: (1, 0), pg.K_UP: (0, -1), pg.K_DOWN: (0, 1)}
 MODIFIERS = pg.KMOD_CTRL | pg.KMOD_GUI | pg.KMOD_ALT
+NO_CLEAR_GAP = "Choose a clear gap with room on both sides."
 
 
 class Reshape:
@@ -28,9 +29,20 @@ class Reshape:
         self.cursor = None
         self.drag = None
         self.warning = ""
+        self.rejected_point = None
+        self.legal_recovery = False
+        self.over_handle = False
         self.painted = False
 
     def hint(self):
+        if self.over_handle and self.warning in ("", NO_CLEAR_GAP):
+            return "Drag this handle to move its bend."
+        if self.warning == NO_CLEAR_GAP and self.legal_recovery:
+            if self.drag is not None:
+                return "Valid gap. Release to set the bend."
+            if self.cursor is not None:
+                return "Valid gap. Press Space to add a bend."
+            return "Valid gap. Click to add a bend."
         if self.warning:
             return self.warning
         if self.cursor is not None:
@@ -52,7 +64,8 @@ class Reshape:
         if points is None:
             self.warning = "Remove a bend before adding another."
         elif self.path(points) is None:
-            self.warning = "Choose a clear gap with room on both sides."
+            self.warning = NO_CLEAR_GAP
+            self.rejected_point = point
         else:
             self.points = points
             self.warning = ""
@@ -68,7 +81,7 @@ class Reshape:
         key = (self.wire, self.page)
         if save and tuple(self.points) != self.original:
             if self.points and self.path(self.points) is None:
-                self.warning = "Choose a clear gap with room on both sides."
+                self.warning = "Move a bend into a clear gap before applying."
                 return
             game.record()
             if self.points:
@@ -99,7 +112,6 @@ class Reshape:
             area = self.game.view.crop.clip(board.BOARD).inflate(-2, -2)
             self.cursor = (min(max(preview[0] + stride * dx, area.left), area.right - 1),
                            min(max(preview[1] + stride * dy, area.top), area.bottom - 1))
-            self.warning = ""
         elif not getattr(event, "repeat", False):
             if event.key in (pg.K_ESCAPE, pg.K_q):
                 self.close()
@@ -153,13 +165,19 @@ class Reshape:
         screen = game.c.screen
         path = self.path(self.points)
         pos = self.preview_point()
-        if pos is not None:
+        self.legal_recovery = False
+        self.over_handle = (pos is not None and self.cursor is None and self.drag is None
+                            and self.point_near(pos) is not None)
+        preview = None
+        if pos is not None and not self.over_handle:
             trial = self.next_points(pos)
             preview = self.path(trial) if trial is not None else None
+            # After a rejected drag, the same point can offer an add preview instead.
+            self.legal_recovery = bool(preview and pos != self.rejected_point)
             if self.cursor is not None:
                 pg.draw.circle(screen, INK, pos, HANDLE_RADIUS)
                 pg.draw.circle(screen, MINT if preview else RED, pos, HANDLE_RADIUS - 2, 3)
-        if pos is not None and preview and preview != path:
+        if preview and preview != path:
             board.draw_dashes(screen, preview, MINT)
         for point in self.points:
             pg.draw.rect(screen, INK, (point[0] - 8, point[1] - 8, 17, 17))
