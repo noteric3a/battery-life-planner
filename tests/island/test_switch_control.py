@@ -6,6 +6,7 @@ from battery_quest.common.wiring import hole
 from battery_quest.island import board_pages, bridge_hint, switch_control as panel
 from battery_quest.island.island_editor import MOVE_TIP
 from battery_quest.island.island_hint import HELP_BUTTON
+from battery_quest.island.wire_controls import REMOVE_MARKED
 from battery_quest.sandbox import sandbox_library
 from tests.island.test_board_workspace import BoardWindowFixture, board, normalized_wire, pg, ui
 from tests.island.test_island import build
@@ -304,6 +305,40 @@ class SwitchControlChecks(BoardWindowFixture):
         self.tap(panel.BRIDGE)
         self.assertTrue(g.switch_open)
         self.assertFalse(g.circuit.short)
+
+    def test_drawbridge_bypass_explain_follows_either_switch_location_without_editing(self):
+        for plan, spare in (("+ S1, S2 R1, R2 A, K -", False), ("+ R1, R2 A, K S2, S1 -", True)):
+            with self.subTest(plan=plan):
+                self.begin(3)
+                g = self.g
+                g.c.reduced_motion = spare
+                for wire in build(g.pins, plan):
+                    for end in wire:
+                        self.use(board.point(end))
+                self.key(pg.K_1)
+                self.assertTrue(g.switch_open and not g.is_lit("A"))
+                bypass, = build(g.pins, "S1 S2", alternate=spare)
+                for end in bypass:
+                    self.use(board.point(end))
+                self.assertTrue(g.switch_open and g.is_lit("A"))
+                self.check()
+                self.assertEqual(g.wire_marker, bypass)
+                saved = g.snapshot(), g.switch_open, g.indication, g.stage, g.hints, g.drafts.path.read_bytes()
+                self.key(pg.K_h, .8)
+                visit = g.hint_visit
+                self.assertFalse(visit.paid)
+                self.assertIn("breaks one path", visit.current_line)
+                self.key(pg.K_RETURN, .8)
+                self.assertIn("around the gap", visit.current_line)
+                self.key(pg.K_RETURN, .8)
+                self.assertIn("try the switch again", visit.current_line)
+                self.key(pg.K_ESCAPE, .8)
+                self.assertEqual((g.snapshot(), g.switch_open, g.indication, g.stage, g.hints,
+                                  g.drafts.path.read_bytes()), saved)
+                self.use(REMOVE_MARKED.center)
+                self.assertTrue(g.switch_open and not g.circuit.error and not g.is_lit("A"))
+                self.key(pg.K_1)
+                self.assertTrue(g.is_lit("A"))
 
     def test_loose_wire_and_selected_wire_do_not_get_cleared_by_live_controls(self):
         self.begin(3, True)
