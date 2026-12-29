@@ -12,7 +12,7 @@ import pygame as pg
 from battery_quest.common.console import font
 from battery_quest.common.wiring import hole
 from battery_quest.island import island_board as board
-from battery_quest.island import aurora_story, island_signals, six_seven
+from battery_quest.island import aurora_story, island_signals, six_seven, tag_reader
 from battery_quest.island.aurora_levels import ORBIT, STEPS, STORIES, TOPICS, TRIALS
 from battery_quest.island.campaign import Campaign
 from battery_quest.island.fixtures import clock_frame, fixture_name
@@ -389,6 +389,52 @@ class Aurora(unittest.TestCase):
         self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
         g.tick()
         self.assertEqual((g.stage, g.hints), (2, 0))
+
+    def test_tag_reader_waits_for_an_empty_sample_before_the_next_read_signal(self):
+        g = self.g
+        g.begin(47)
+        self.player.place_wires(47)
+
+        def reader():
+            return tag_reader.command(g.circuit, g.live)
+
+        self.assertEqual(reader(), "0")
+        g.toggle("A")
+        self.assertEqual((g.bits["Q0"], reader()), (0, "1"))
+        g.tick()
+        self.assertEqual((g.stage, g.bits["Q0"], reader()), (1, 1, "0"))
+        self.assertIn("Read signal before Tick.", g.message)
+        g.toggle("A")
+        g.toggle("A")
+        self.assertEqual((g.bits["Q0"], reader()), (1, "0"))
+        g.toggle("A")
+        g.tick()
+        self.assertEqual((g.stage, g.bits["Q0"], reader()), (2, 0, "0"))
+        g.toggle("A")
+        self.assertEqual(reader(), "1")
+        feed = next(wire for wire in g.wires if g.pins["L"] in wire)
+        g.remove(feed)
+        self.assertEqual(reader(), "?")
+        self.player.meter_key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(reader(), "1")
+        g.tick()
+        self.assertTrue(g.ready)
+        self.assertEqual(reader(), "0")
+
+    def test_tag_reader_lesson_preserves_the_tick_receipt_across_input_changes(self):
+        g = self.g
+        g.begin(47)
+        g.teach()
+        g.c.reduced_motion = True
+        demo = g.example
+        demo.toggle("A")
+        with patch.object(tag_reader, "station", wraps=tag_reader.station) as draw:
+            g.draw()
+            self.assertEqual(draw.call_args.args[2:], (1, "1", None))
+            demo.tick()
+            demo.toggle("A")
+            g.draw()
+            self.assertEqual(draw.call_args.args[2:], (0, "0", "1"))
 
     def test_early_launch_shows_the_actual_stored_pair_and_the_missing_storm_test(self):
         g = self.g

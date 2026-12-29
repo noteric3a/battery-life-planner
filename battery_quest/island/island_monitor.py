@@ -7,7 +7,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
-from battery_quest.island import hydrophone_station, inspection_belt, message_receiver, radio_scanner
+from battery_quest.island import hydrophone_station, inspection_belt, message_receiver, radio_scanner, tag_reader
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
 from battery_quest.island.extractor_station import draw_extractor, request_badge
@@ -127,6 +127,8 @@ def compare_tick(g, lamp, focused, area):
     value, lit = lamp_after_tick(g, lamp)
     sky = horizon(region(g.number), g.number)
     frames = (("NOW", g.bits["Q0"], icon_state(g, lamp)), ("AFTER TICK", value, (lit,)))
+    reader = g.number == tag_reader.STOP
+    projected = g.row_for({**g.bits, "Q0": value}) if reader else None
     for j, (label, bit, art) in enumerate(frames):
         panel = tick_panel(area, j)
         x = panel.left
@@ -136,9 +138,14 @@ def compare_tick(g, lamp, focused, area):
         center(c, label, (cx, panel.y + 15), 14, color, True)
         c.screen.blit(sky, (x + 3, panel.y + 30), (3 + 157 * j, 0, 129, 56))
         sprite = pixel_part(lamp, art, 3)
-        c.screen.blit(sprite, sprite.get_rect(center=(cx, panel.y + 58)))
-        center(c, f"Q0 {bit}", (cx - 31, panel.bottom - 16), 15, WHITE)
-        center(c, "L ON" if art[0] else "L OFF", (cx + 29, panel.bottom - 16), 15, GOLD if art[0] else FOAM)
+        c.screen.blit(sprite, sprite.get_rect(center=(cx, panel.y + (63 if reader else 58))))
+        if reader:
+            pulse = tag_reader.command(g.circuit, projected if j else g.live)
+            center(c, f"Q0 {bit}", (cx, panel.y + 32), 15, WHITE)
+            center(c, tag_reader.STATES[pulse], (cx, panel.bottom - 13), 16, GOLD if pulse == "1" else FOAM)
+        else:
+            center(c, f"Q0 {bit}", (cx - 31, panel.bottom - 16), 15, WHITE)
+            center(c, "L ON" if art[0] else "L OFF", (cx + 29, panel.bottom - 16), 15, GOLD if art[0] else FOAM)
     x, y = area.center
     pg.draw.polygon(c.screen, GOLD, ((x - 6, y - 9), (x + 7, y), (x - 6, y + 9)))
 

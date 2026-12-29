@@ -12,6 +12,7 @@ NAMES = {
     "tuner": "Tuner LED", "extractor_driver": "Fan driver", "message_receiver": "Receiver",
     "pack_one": "One carton", "pack_two": "Two cartons",
     "inspection_tag": "Queue tag", "recheck_gate": "Diverter",
+    "pass_reader": "Reader LED",
 }
 
 

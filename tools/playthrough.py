@@ -3210,6 +3210,13 @@ class Run:
             self.wait(1.45)
             assert g.live.levels["E"] == 1 and g.memory_value(g.bits) == held
         for stage, (pattern, _) in enumerate(g.trials):
+            if i == 47 and stage == 1:
+                # A brief removal and reinsertion leaves the last sample intact.
+                assert g.bits["A"] and g.bits["Q0"] and g.live.actual == "01"
+                for presence in (0, 1):
+                    self.key(pg.K_1)
+                    self.wait(1.8)
+                    assert (g.bits["A"], g.bits["Q0"], g.live.actual) == (presence, 1, f"0{presence}")
             if i == 49:
                 # Give the current lamp and predicted pair a clear beat before each Tick.
                 if stage == 1 and self.app.workspace:
@@ -3391,9 +3398,11 @@ class Run:
                     assert g.view.framed == gate
                     self.click((830, 694), .5)
             if i in (46, 47, 48):
-                # Compare the present Q0 and lamp with their state after one Tick.
+                # Compare the present Q0 and output with their state after one Tick.
                 self.hover((1178, 289), 1.85)
                 assert board.lamp_at(g) is not None
+                if i == 47:
+                    assert g.live.actual[0] == ("0" if stage == 1 else "1")
             if i == 50 and stage == 1:
                 # Follow the interlock through both gates to the D inputs before Tick.
                 self.wait(4.15)

@@ -5,6 +5,7 @@ from math import cos, pi, sin
 
 import pygame as pg
 
+from battery_quest.island import tag_reader
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT
 from battery_quest.island.fixtures import capture_frame, draw_fixture
@@ -268,15 +269,10 @@ def distress(c, lamp, age):
     draw_signal(c, lamp, (1170, 163), c.reduced_motion or age >= .85, age - .85, 6)
 
 
-def first_light(c, lamp, age):
-    """Show dawn above the ice and a broken reflection under the ferry."""
-    y = 232 + round(4 * sin(age * 2))
-    draw_ferry(c, 941, y, 3, age)
-    for j in range(8):
-        offset = 4 * round(sin(2 * age + j) * 2)
-        w = (198, 184, 69, 131, 150, 112, 81, 40)[j]
-        c.box((941 + offset - w // 2, 249 + 6 * j, w, 4), (ROSE, BLUE, NAVY, BLUE)[j % 4])
-    draw_signal(c, lamp, (1165, 200), True, age, 6)
+def present_pass(c, age):
+    """Show a stationary pass at the ferry office."""
+    draw_ferry(c, 1002, 260, 3, age)
+    tag_reader.station(c, (794, 113, 423, 103), 1, "1", None, age=None if c.reduced_motion else age, labels=False)
 
 
 def comet(c, lamp, age):
@@ -300,5 +296,7 @@ def draw_sky(g, page, elapsed, finale):
         return draw_launch(c, lamps, age, storm=not finale and page == 0, finale=finale)
     if g.number == 49:
         return draw_orbit(c, lamps, age)
-    scene = {46: comet, 47: first_light, 48: distress}[g.number]
+    if g.number == tag_reader.STOP:
+        return present_pass(c, age)
+    scene = {46: comet, 48: distress}[g.number]
     scene(c, lamps[0], age)

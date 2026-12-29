@@ -7,7 +7,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
-from battery_quest.island import inspection_belt, message_receiver
+from battery_quest.island import inspection_belt, message_receiver, tag_reader
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT
 from battery_quest.island.extractor_station import COLORS as FAN_COLORS, STATES as FAN_STATES, fan
@@ -873,6 +873,8 @@ def forecast(c, demo, capture, age):
                     frame = capture_frame(age)
             draw_live_part(c, lamps[pin], (px, 416), (result[pin], frame))
             label = f"{pin} = {result[pin]}" if len(order) > 1 else "L ON" if result[pin] else "L OFF"
+            if demo.index == tag_reader.STOP:
+                label = tag_reader.STATES[str(result[pin])]
             center(c, label, (px, 453), 15, YELLOW if result[pin] else FOAM)
         bits.update({"Q" + p[1:]: v for p, v in result.items() if p.startswith("D")})
     pg.draw.polygon(c.screen, SUN, ((901, 392), (919, 403), (901, 414)))
