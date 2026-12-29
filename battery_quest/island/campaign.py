@@ -2226,11 +2226,11 @@ class Campaign(BoardEditor):
             return
         review = self.checked_hole, self.indication, self._logic_check
         pier_checked, message = self.pier_checked, self.message
-        at_enable = lead == self.checked_enable_lead
+        at_floating_supply = lead == self.checked_floating_supply_lead
         self.select_repair_lead(lead)
         self.checked_hole, self.indication, self._logic_check = review
         self.pier_checked = pier_checked
-        if pier_checked or at_enable:
+        if pier_checked or at_floating_supply:
             self.message = message
         self.alert = True
 
@@ -2249,7 +2249,7 @@ class Campaign(BoardEditor):
         """Preserve the checked diagnosis until the player drops the lead."""
         checked = self.checked_hole
         lead = None
-        checked_lead = (self.checked_tide_lead or self.checked_enable_lead) if self.selected == wire else None
+        checked_lead = (self.checked_tide_lead or self.checked_floating_supply_lead) if self.selected == wire else None
         if self.alert and self.selected == wire and (pin := open_memory_pin(self.circuit, checked)):
             lead = self.circuit.empty_strip_lead(pin)
         super().move_end(wire, end, marked=marked)
@@ -2390,7 +2390,10 @@ class Campaign(BoardEditor):
             if not practice.conflict and not self.circuit.missing_feed:
                 self.message = f"Connect {practice.power} so the button can send a signal."
                 advice = f"Which strip can supply power to {practice.power}?"
-                self._logic_check = LogicCheck(advice, f"Trace the power path for {practice.power}.")
+                action = f"Trace the power path for {practice.power}."
+                if self.number == 26 and self.circuit.unwired(practice.power):
+                    action = f"Start a wire at {practice.power}."
+                self._logic_check = LogicCheck(advice, action)
                 self.describe_logic_marker(target)
         elif target and not self.marked_case and (practice := power_at(self, target) or nano_at(self, target)):
             self.message = practice.summary
@@ -2496,6 +2499,8 @@ class Campaign(BoardEditor):
             return
         if self._logic_check is self.enable_clue and h == circuit.fault_hole and self.floating_wired_enable:
             return  # Following an existing connection may solve this without another wire.
+        if self.number == 26 and self.checked_floating_supply_lead:
+            return
         if (circuit.supply_target(h) or (circuit.floating_input and self.pins[circuit.floating_input] == h)
                 or open_memory_pin(circuit, h)):
             return h
@@ -2526,17 +2531,23 @@ class Campaign(BoardEditor):
             return pin
 
     @property
-    def checked_enable_lead(self):
-        """Offer the existing jumper only if its other strip is empty."""
-        if (self.tips is None and self.logic_check is self.enable_clue
-                and self.checked_hole == self.circuit.fault_hole and (pin := self.floating_wired_enable)):
-            return self.circuit.empty_strip_lead(pin)
+    def checked_floating_supply_lead(self):
+        """Offer the existing EN or First Signal PWR jumper to an empty strip."""
+        check, circuit = self.logic_check, self.circuit
+        if self.tips is not None or not check or self.checked_hole != circuit.fault_hole:
+            return
+        if check is self.enable_clue:
+            if pin := self.floating_wired_enable:
+                return circuit.empty_strip_lead(pin)
+        elif (self.number == 26 and self.checked_hole == self.pins.get("PWR") and circuit.unpowered_buttons
+                and not circuit.missing_feed and circuit.signal_source(circuit.nodes["PWR"]) is None):
+            return circuit.empty_strip_lead("PWR")
 
     @property
     def checked_repair_lead(self):
         """Expose a proven wire selection only when the board can reveal it."""
         if self.can_frame and self.start is None:
-            return self.open_repair_lead or self.checked_tide_lead or self.checked_enable_lead
+            return self.open_repair_lead or self.checked_tide_lead or self.checked_floating_supply_lead
 
     @property
     def lamp_gap(self):
@@ -2698,7 +2709,8 @@ class Campaign(BoardEditor):
             self.show_fault(self.marked_case)
         elif self.mode == "play" and self.selected and self.alert and open_memory_pin(self.circuit, self.checked_hole):
             self.show_fault(memory_hole=self.checked_hole)
-        elif (self.mode == "play" and self.selected and (lead := self.checked_tide_lead or self.checked_enable_lead)
+        elif (self.mode == "play" and self.selected
+                and (lead := self.checked_tide_lead or self.checked_floating_supply_lead)
                 and self.selected == lead.wire):
             self.show_fault()
         elif self.mode == "play" and (

@@ -2,6 +2,8 @@
 
 from unittest.mock import patch
 
+from battery_quest.common.wiring import TOP_PLUS, hole, normalized_wire
+from battery_quest.island.island_editor import WIRE_ENDS
 from battery_quest.island.island_hint import HELP_BUTTON
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 from tests.island.test_island import build
@@ -167,3 +169,46 @@ class FirstSignalChecks(BoardWindowFixture):
         self.help_visit("off")
         self.key(pg.K_1)
         self.assertEqual((g.bits["A"], g.is_lit("L"), g.stage, g.hints), (1, True, 0, 0))
+
+    def test_checked_floating_power_moves_only_a_proven_existing_jumper(self):
+        self.begin(26)
+        g = self.g
+        self.connect("A R2, R1 L, K -", spare=True)
+        pin = g.pins["PWR"]
+        mounted, loose = hole(0, pin[2], 1), hole(0, 14, 0)
+        wire = normalized_wire(mounted, loose)
+        for h in (mounted, loose, pin, hole(0, 28, 4)):
+            self.use(board.point(h))
+        self.check()
+        self.assertIsNone(g.checked_repair_lead)
+        self.assertEqual(g.repair_socket, pin)
+
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.check()
+        lead = g.checked_repair_lead
+        self.assertEqual((lead.hole, lead.fixed, lead.wire), (mounted, loose, wire))
+        self.assertIsNone(g.repair_socket)
+        before = g.snapshot(), g.past.copy(), g.drafts.path.read_bytes()
+        move = WIRE_ENDS[wire.index(loose)].center
+        self.key(pg.K_s)
+        self.assertEqual(g.selected, wire)
+        self.use(move)
+        self.assertEqual((g.moving_end, g.start), (loose, mounted))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.checked_repair_lead, lead)
+        self.assertEqual((g.snapshot(), g.past, g.drafts.path.read_bytes()), before)
+
+        self.key(pg.K_s)
+        self.use(move)
+        supply = hole(0, 19, TOP_PLUS)
+        self.use(g.view.screen(board.point(supply)))
+        self.assertIn(normalized_wire(mounted, supply), g.wires)
+        self.assertNotIn(wire, g.wires)
+        self.assertEqual(len(g.wires), 4)
+        self.check()
+        for lit in (True, False):
+            self.key(pg.K_1)
+            self.assertEqual(g.is_lit("L"), lit)
+            self.check()
+        self.check()
+        self.assertEqual((g.mode, g.hints, g.best[26]), ("win", 0, 3))
