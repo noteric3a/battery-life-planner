@@ -321,6 +321,8 @@ class EntryFlow(unittest.TestCase):
             self.click(point(g.pins[pin]))
         self.assertTrue(g.ready and g.is_lit("A"))
         self.player.check_circuit()
+        self.assertFalse(g.unlocked(1))
+        self.player.finish_spare_lantern()
         self.assertTrue(g.unlocked(1))
 
     def test_resume_of_an_undriven_clock_shows_the_saved_lamps_and_missing_data(self):

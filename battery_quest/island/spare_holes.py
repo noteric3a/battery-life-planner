@@ -1,5 +1,7 @@
 """A one-jumper repair, isolated from the live board and the guided example."""
 
+from typing import NamedTuple
+
 import pygame as pg
 
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, strip
@@ -12,20 +14,44 @@ PADS = tuple(hole(0, x, y) for x in range(15) for y in range(10))
 PLUS, MINUS = hole(0, 1, TOP_PLUS), hole(0, 13, TOP_MINUS)
 # Each supply plug has its own socket in the same strip as a component leg.
 FIXED = ((PLUS, hole(0, 1, 0)), (hole(0, 13, 5), MINUS))
-OCCUPIED = {h for wire in FIXED for h in wire} | {
-    hole(0, x, left[3]) for left, right in ((R1, R2), (A, K)) for x in range(left[2], right[2] + 1)
-}
 DIRECTION = {pg.K_LEFT: (-1, 0), pg.K_RIGHT: (1, 0), pg.K_UP: (0, -1), pg.K_DOWN: (0, 1)}
+
+
+class Layout(NamedTuple):
+    resistor: tuple
+    lamp: tuple
+    wires: tuple
+
+    @property
+    def occupied(self):
+        return {h for wire in self.wires for h in wire} | {
+            hole(0, x, left[3]) for left, right in (self.resistor, self.lamp)
+            for x in range(left[2], right[2] + 1)
+        }
+
+
+PRACTICE = Layout((R1, R2), (A, K), FIXED)
+OCCUPIED = PRACTICE.occupied
+DOCK = Layout(
+    (hole(0, 2, 7), hole(0, 6, 7)),
+    (hole(0, 8, 2), hole(0, 12, 2)),
+    ((hole(0, 2, TOP_PLUS), hole(0, 2, 5)), (hole(0, 12, 0), hole(0, 12, TOP_MINUS))),
+)
 
 
 class Repair:
     """The solver decides whether the actual two plugs complete a protected path."""
 
-    def __init__(self, lamp):
+    def __init__(self, lamp, layout=PRACTICE):
         self.lamp = lamp
+        self.layout = layout
+        self.occupied = layout.occupied
         a, k = lamp.pins
+        r1, r2 = layout.resistor
+        anode, cathode = layout.lamp
+        (plus, _), (_, minus) = layout.wires
         self.level = passive("Relight the lamp", "", "", "", "", (resistor, lamp), (f"+ R1, R2 {a}, {k} -",))
-        self.pins = {"+": PLUS, "-": MINUS, "R1": R1, "R2": R2, a: A, k: K}
+        self.pins = {"+": plus, "-": minus, "R1": r1, "R2": r2, a: anode, k: cathode}
         self.changed = -1
         self.reset()
 
@@ -41,7 +67,7 @@ class Repair:
         self.warning = None
         if h is None:
             self.warning = "Pick a square hole above or below the gap."
-        elif h in OCCUPIED:
+        elif h in self.occupied:
             self.warning = "That spot is occupied. Pick an empty hole."
         elif self.end:
             if h in (self.start, self.end):
@@ -57,7 +83,7 @@ class Repair:
             self.start = None
         else:
             self.end = h
-            self.outcome = Circuit(self.level, self.pins, (*FIXED, (self.start, self.end)))
+            self.outcome = Circuit(self.level, self.pins, (*self.layout.wires, (self.start, self.end)))
             self.changed = now
 
     def undo(self):

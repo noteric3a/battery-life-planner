@@ -15,6 +15,7 @@ from battery_quest.island.island_parts import draw_live_part
 from battery_quest.island.island_pulse import pulse
 
 PANEL = pg.Rect(110, 207, 470, 383)
+REPAIR_BOARD = pg.Rect(PANEL.x, PANEL.y, PANEL.w - 15, PANEL.h)
 ACTION = pg.Rect(110, 598, 288, 40)
 RESET = pg.Rect(406, 598, 174, 40)
 LEFT = pg.Rect(110, 598, 182, 40)
@@ -88,17 +89,18 @@ def repair_wire(a, b):
     return ((x, y), (x + dx, y), (x + dx, mid), (u - dx, mid), (u - dx, v), (u, v))
 
 
-def lock_pad(c, h, label):
+def lock_pad(c, h, label, repair):
     """Place a tiny padlock toward the part, clear of the next empty hole."""
     x, y = point(h)
-    if h in (spare.A, spare.K):
-        board.draw_led_pad(c.screen, (x, y), label, h == spare.A,
-                           board.LED_PLUS if h == spare.A else board.LED_MINUS)
+    anode = repair.layout.lamp[0]
+    if h in repair.layout.lamp:
+        board.draw_led_pad(c.screen, (x, y), label, h == anode,
+                           board.LED_PLUS if h == anode else board.LED_MINUS)
     else:
         pg.draw.circle(c.screen, DEEP, (x, y), 12)
         pg.draw.circle(c.screen, "#9fdef7", (x, y), 10)
         center(c, label, (x, y), 14, INK)
-    x += 18 if h in (spare.R1, spare.A) else -18
+    x += 18 if h in (repair.layout.resistor[0], anode) else -18
     pg.draw.rect(c.screen, DEEP, (x - 5, y - 8, 10, 9), 2, border_radius=3)
     c.box((x - 7, y - 2, 15, 12), DEEP)
     c.box((x - 5, y, 11, 8), GOLD)
@@ -346,42 +348,11 @@ class WirePractice:
 
     def draw_repair(self, c, back):
         p = self.repair
-        age = 1 if c.reduced_motion else c.animation_time - p.changed
         c.box((110, 139, 470, 68), DEEP, EDGE)
         c.text("Lamp on!" if p.lit else "Relight the lamp", 123, 150, 16, MINT if p.lit else SUN, True)
         c.text("Practice only", 451, 149, 16, FOAM)
         c.text(p.note(), 123, 177, 17, "#ffa58c" if p.warning or p.end and not p.lit else WHITE)
-        # Stop before the partial sixteenth column. Every visible square is addressable.
-        c.screen.blit(board.plastic(), PANEL, (0, 0, PANEL.w - 15, PANEL.h))
-        for (a, b), color in zip(spare.FIXED, ("#d94337", "#2076be"), strict=True):
-            lead(c, repair_wire(a, b), color)
-        supply_labels(c)
-        focus = p.aim or p.hover
-        if p.end:
-            path = repair_wire(p.start, p.end)
-            lead(c, path, WIRE if p.lit else "#d66834")
-            if p.lit:
-                if strip(p.start) != strip(spare.R2):
-                    path = path[::-1]
-                pulse(c.screen, path, (age % 1.45) / 1.2, steady=c.reduced_motion, radius=4)
-        elif p.start:
-            if focus and focus != p.start and focus not in spare.OCCUPIED:
-                board.draw_dashes(c.screen, repair_wire(p.start, focus), WIRE, min(1, age / .16))
-            pg.draw.circle(c.screen, DEEP, point(p.start), 9)
-            pg.draw.circle(c.screen, MINT, point(p.start), 6)
-        for left, right, part in ((spare.R1, spare.R2, resistor), (spare.A, spare.K, p.lamp)):
-            pg.draw.line(c.screen, "#475560", point(left), point(right), 6)
-            pg.draw.line(c.screen, "#d2e4eb", point(left), point(right), 2)
-            x, y = point(left)
-            lit = p.lit and part.led
-            draw_live_part(c, part, (x + 50, y), (lit, capture_frame(age) if lit else 0))
-            lock_pad(c, left, part.pins[0])
-            lock_pad(c, right, part.pins[1])
-        if p.end:
-            for plug in (p.start, p.end):
-                pg.draw.circle(c.screen, MINT if p.lit else "#d66834", point(plug), 10, 2)
-        if focus and (not p.end or focus in (p.start, p.end)):
-            self.mark(c, point(focus), "#ff7665" if focus in spare.OCCUPIED else GOLD, 13)
+        self.draw_repair_board(c, p)
         label = p.action()
 
         def act():
@@ -394,6 +365,48 @@ class WirePractice:
         c.button(LEFT, label, act, MINT if p.lit else GOLD, INK)
         c.button(MIDDLE, "Undo [Z]" if p.end else "Cancel [Z]", p.undo, muted=not p.start)
         c.button(RIGHT, "Again [R]", p.reset, picture="replay")
+
+    @staticmethod
+    def draw_repair_board(c, p, *, reveal_strip=False):
+        """Draw the actual fixture with both plugs positioned at their contact centers."""
+        age = 1 if c.reduced_motion else c.animation_time - p.changed
+        # Stop before the partial sixteenth column. Every visible square is addressable.
+        c.screen.blit(board.plastic(), REPAIR_BOARD, (0, 0, *REPAIR_BOARD.size))
+        focus = p.aim or p.hover
+        if reveal_strip and focus:
+            _, _, column, row = focus
+            row -= row % 5
+            x, y = point(hole(0, column, row))
+            bottom = point(hole(0, column, row + 4))[1]
+            pg.draw.rect(c.screen, "#197057", (x - 12, y - 12, 24, bottom - y + 24), 3, border_radius=8)
+        for (a, b), color in zip(p.layout.wires, ("#d94337", "#2076be"), strict=True):
+            lead(c, repair_wire(a, b), color)
+        supply_labels(c)
+        if p.end:
+            path = repair_wire(p.start, p.end)
+            lead(c, path, WIRE if p.lit else "#d66834")
+            if p.lit:
+                if strip(p.start) != strip(p.layout.resistor[1]):
+                    path = path[::-1]
+                pulse(c.screen, path, (age % 1.45) / 1.2, steady=c.reduced_motion, radius=4)
+        elif p.start:
+            if focus and focus != p.start and focus not in p.occupied:
+                board.draw_dashes(c.screen, repair_wire(p.start, focus), WIRE, min(1, age / .16))
+            pg.draw.circle(c.screen, DEEP, point(p.start), 9)
+            pg.draw.circle(c.screen, MINT, point(p.start), 6)
+        for (left, right), part in ((p.layout.resistor, resistor), (p.layout.lamp, p.lamp)):
+            pg.draw.line(c.screen, "#475560", point(left), point(right), 6)
+            pg.draw.line(c.screen, "#d2e4eb", point(left), point(right), 2)
+            x, y = point(left)
+            lit = p.lit and part.led
+            draw_live_part(c, part, (x + 50, y), (lit, capture_frame(age) if lit else 0))
+            lock_pad(c, left, part.pins[0], p)
+            lock_pad(c, right, part.pins[1], p)
+        if p.end:
+            for plug in (p.start, p.end):
+                pg.draw.circle(c.screen, MINT if p.lit else "#d66834", point(plug), 10, 2)
+        if focus and (not p.end or focus in (p.start, p.end)):
+            WirePractice.mark(c, point(focus), "#ff7665" if focus in p.occupied else GOLD, 13)
 
     @staticmethod
     def mark(c, pos, color, radius):
