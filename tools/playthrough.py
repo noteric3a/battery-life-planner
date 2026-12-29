@@ -35,7 +35,8 @@ from battery_quest.island import (
 from battery_quest.island.campaign import progress, stop_name
 from battery_quest.island.gate_focus import PRACTICE
 from battery_quest.island.island_binary import ONES_BIT, TWOS_BIT
-from battery_quest.island.island_branches import EXPLORE, RESTORE, pier_links, safe_passage_preview
+from battery_quest.island.island_branches import BACK as BREAK_BACK
+from battery_quest.island.island_branches import EXPLORE, RESTORE, TOGGLE, pier_links, safe_passage_preview
 from battery_quest.island.island_choices import GATE_ROWS, PROGRAM_ROWS
 from battery_quest.island.island_editor import FIND_END, FIND_POWER, FIND_SUPPLY, MOVE_MARKED, MOVE_TIP, WIRE_ENDS
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, REMOVE_MARKED
@@ -2183,6 +2184,7 @@ class Run:
                 assert optical_bench.reading(g.circuit)[0] == "On target"
             elif i == 4:
                 self.separate_buoys()
+                self.try_shared_buoy_resistors()
             elif i == 6:
                 self.wait(1.05)
                 self.key(pg.K_b)
@@ -3242,6 +3244,44 @@ class Run:
         self.click((830, 694), .65)
         assert g.can_explore_paths and not g.circuit.error and not g.hints
         self.wait(1.6)
+
+    def try_shared_buoy_resistors(self):
+        """Join the two working branches, test the new paths, then undo that one lead."""
+        g = self.g
+        independent = g.snapshot()
+        first, second = (g.pins[pin] for pin in ("R2", "T2"))
+        joining_lead = normalized_wire(first, second)
+        assert g.ready and g.rating == 3 and g.circuit.nodes["R2"] != g.circuit.nodes["T2"]
+        self.video.mark("Twin buoys • Test two shared resistors")
+        self.frame_board(False)
+        self.click(board.point(first), .65, .65)
+        self.click(board.point(second), 1.25, .8)
+        assert joining_lead in g.wires and g.circuit.nodes["R2"] == g.circuit.nodes["T2"]
+        assert g.is_lit("A1") and g.is_lit("A2") and not g.circuit.bare_leds and not g.ready
+        self.check()
+        assert g.checked_buoy_banks and g.can_explore_paths and "What stays lit" in g.indication[2]
+        self.wait(1.4)
+        checked = g.snapshot(), g.past.copy(), g.indication, g.hints, g.best.copy(), g.drafts.path.read_bytes()
+        self.click(EXPLORE.center, 2.15, .55)
+        assert g.mode == "paths" and not g.preview.goal and not g.preview.opened
+        preview = g.preview
+        assert preview.current.caption(4) == "Both lit"
+        for i in (0, 1):
+            self.click(TOGGLE[i].center, 2.45, .45)
+            assert preview.opened == {preview.resistors[i]} and preview.current.caption(4, preview.opened) == "Both lit"
+            if i == 0:
+                self.click(RESTORE.center, .85, .45)
+                assert not preview.opened
+        self.click(TOGGLE[0].center, 2.85, .45)
+        assert preview.opened == set(preview.resistors) and preview.current.caption(4, preview.opened) == "Both dark"
+        self.click(RESTORE.center, 1.3, .45)
+        assert not preview.opened and preview.current.caption(4, preview.opened) == "Both lit"
+        self.click(BREAK_BACK.center, 1.45, .45)
+        assert g.mode == "play" and g.checked_buoy_banks
+        assert checked == (g.snapshot(), g.past, g.indication, g.hints, g.best, g.drafts.path.read_bytes())
+        self.key(pg.K_z, pg.KMOD_CTRL)
+        self.wait(1.45)
+        assert joining_lead not in g.wires and g.snapshot() == independent and g.ready and g.rating == 3
 
     def repair_orbit(self):
         """Show the first plausible edge and inspect the next edge that stalls."""
