@@ -730,6 +730,16 @@ class Campaign(BoardEditor):
         return bool(self.branch_picture and len(self.branch_picture[0].components) == len(self.circuit.parts)
                     and self.can_preview_board and not self.start and not self.view.space)
 
+    @property
+    def checked_optical_parallel(self):
+        """Detect the checked Optical Link attempt that has two resistor branches."""
+        return bool(self.number == 2 and self.pier_checked and self.alert and self.indication
+                    and self.branch_picture and self.branch_picture[1] is not None)
+
+    @property
+    def path_preview_label(self):
+        return "Compare paths [B] · Free" if self.checked_optical_parallel else "Try a break [B] · Free"
+
     def explore_paths(self):
         if self.can_explore_paths:
             self.preview = BreakTest(self)
@@ -2342,6 +2352,10 @@ class Campaign(BoardEditor):
             point, at, _ = self.indication
             load = "lock" if self.number == 8 else "fog light"
             self.indication = (point, at, f"{board.address(target)}   •   The dotted wire feeds the {load}.")
+        elif target and self.checked_optical_parallel:
+            point, at, _ = self.indication
+            advice = "Compare paths [B]. What stays lit if a resistor opens?"
+            self.indication = (point, at, f"{board.address(target)}   •   {advice}")
         elif target and self.number == 40 and self.circuit.bare_leds and not self.circuit.short:
             point, at, _ = self.indication
             r1 = self.circuit.nodes.get("R1")
@@ -3734,7 +3748,7 @@ class Campaign(BoardEditor):
                 if self.repair:
                     label = "Repair" if self.circuit.error else "Wiring fixed"
                 center(c, label, (1005, 439), 16, FOAM)
-                c.button(EXPLORE, "Try a break [B] · Free", self.explore_paths, FOAM, INK)
+                c.button(EXPLORE, self.path_preview_label, self.explore_paths, FOAM, INK)
             elif self.repair:
                 fixed = not self.circuit.error and not self.circuit.bare_leds
                 state = "Wiring fixed" if fixed else "Repair"
