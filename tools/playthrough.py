@@ -976,6 +976,7 @@ class Run:
         assert card and card.verb == "Resume" and saved in card.held and action in card.goal
         self.enter()
         assert self.g.mode == mode
+        return card
 
     def resume_orbit(self):
         """Save the paused clock and restore the lead while keeping the first observation."""
@@ -996,6 +997,63 @@ class Run:
         for end in wire:
             self.click(board.point(end), .64)
         assert not g.circuit.error and g.stage == 1 and g.memory_value(g.bits) == held
+
+    def resume_tag_reader(self):
+        """Reopen a completed reader, then save and repair its open drive."""
+        g = self.g
+        score = progress(g.path)
+        assert score[47] == g.best[47] == 3
+        self.video.mark("Dock tag reader • Resume and repair an open read signal")
+        to_map = next(button for button in g.victory_buttons() if button.label == "Map")
+        self.window_click(to_map.rect.center, 1.65, .5)
+        assert g.mode == "map" and g.focus == 48
+        self.key(pg.K_LEFT)
+        self.wait(1.1)
+        assert g.focus == 47
+        self.key(pg.K_RETURN)
+        self.wait(1.65)
+        assert g.entry and g.entry.verb == "Replay"
+        self.enter()
+        self.frame_board(True)
+        assert g.mode == "play" and g.stage == len(g.trials) and not g.hints
+        assert (g.bits["A"], g.bits["Q0"]) == (1, 1)
+
+        self.key(pg.K_1)
+        self.wait(1.2)
+        self.key(pg.K_t)
+        self.wait(1.35)
+        assert (g.bits["A"], g.bits["Q0"]) == (0, 0)
+        self.key(pg.K_1)
+        self.wait(1.75)
+        assert (g.bits["A"], g.bits["Q0"], g.live.actual) == (1, 0, "11")
+
+        wire = normalized_wire(g.pins["P"], g.pins["L"])
+        for end in wire:
+            self.click(board.point(end), .7)
+        assert g.selected == wire
+        self.key(pg.K_DELETE)
+        self.wait(1.85)
+        assert wire not in g.wires and g.live.actual == "?1"
+        saved = g.snapshot(), g.bits.copy(), g.stage
+        card = self.resume_board("No L signal", "Send a read pulse")
+        assert "Best 3 / 3 stars" in card.held
+        assert (g.snapshot(), g.bits, g.stage) == saved and g.live.actual == "?1"
+        assert progress(g.path) == score
+        self.wait(1.4)
+
+        out = g.pins["P"]
+        rows = range(5) if out[3] < 5 else range(9, 4, -1)
+        occupied = {h for wire in g.wires for h in wire} | set(g.pins.values())
+        spare = next(h for h in (hole(out[1], out[2], row) for row in rows)
+                     if h not in occupied and board.target_at(g, board.point(h))[0] == h)
+        self.click(board.point(spare), 1.15, .65)
+        assert g.start == spare
+        self.click(board.point(g.pins["L"]), 2.75, .8)
+        assert normalized_wire(spare, g.pins["L"]) in g.wires
+        assert g.live.actual == "11" and g.stage == len(g.trials) and g.ready and not g.hints
+        self.check()
+        assert g.mode == "win" and g.rating == g.best[47] == 3 and progress(g.path) == score
+        self.wait(2.35)
 
     def stop(self, i):
         v = self.g.map_view
@@ -3792,6 +3850,8 @@ class Run:
         self.wait(2.35)
         if i == 27:
             self.play_ferry_lanterns()
+        if i == 47:
+            self.resume_tag_reader()
         if i == parcel_sorter.SPLIT_CHANNEL:
             self.play_parcel_sorter()
         if i == 6:
