@@ -108,7 +108,7 @@ from battery_quest.island.island_route import (
 from battery_quest.island.island_stars import StarBook, draw_counter
 from battery_quest.island.island_story import Story
 from battery_quest.island.island_troubleshooting import (
-    checked_contact, lessons, marked_contact, review_button, review_target,
+    checked_contact, explain_label, lessons, marked_contact, review_button, review_target,
 )
 from battery_quest.island.tide_hint import practice_at
 from battery_quest.island.tide_paid_hint import tide_hint
@@ -3479,6 +3479,10 @@ class Campaign(BoardEditor):
             if self.has_task_help:
                 label = "Reading help" if self.number in PROBES and not self.ready else "Task help"
                 c.button(HELP_BUTTON, label + "   •   Free", self.task_help)
+            elif self.number == 30 and not c.board_drawer_open and (
+                    explain := next((action for rect, action in c.targets if rect == EXPLAIN), None)):
+                # Use the checked contact in the Guide. Tasks still offers an optional paid hint.
+                c.button(HELP_BUTTON, f"{explain_label(self)}   ·   Free", explain, MINT, INK)
             elif self.hints < 2:
                 c.button(HELP_BUTTON, PAID_HINT, self.hint, GOLD, INK)
             elif self.level.networks and not is_lab(self.number):

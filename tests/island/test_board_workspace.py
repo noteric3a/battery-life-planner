@@ -415,6 +415,35 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertIs(g.marked_case, case)
         self.assertEqual((g.wires, g.past, g.hints), before)
 
+    def test_quiet_water_guide_sidebar_explains_the_marked_fault_without_spending_a_star(self):
+        self.begin(30)
+        g = self.g
+        for wire in build(g.pins, BUILDS[30].replace("P L", "C L"), alternate=True):
+            for h in wire:
+                self.use(board.point(h))
+        self.key(pg.K_1)
+        self.key(pg.K_3)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_SPACE)
+        self.assertEqual((g.live.inputs, g.live.actual), ("101", "1"))
+        self.assertEqual(g.circuit.unused_output, "P")
+        self.key(pg.K_F2)
+        self.assertTrue(self.ui.panels)
+        before = g.snapshot(), g.stage, g.hints, g.rating
+        self.use(HELP_BUTTON.center)
+        visit = g.hint_visit
+        self.assertEqual(visit.target, g.reviewed_hole)
+        self.assertEqual((g.snapshot(), g.stage, g.hints, g.rating), before)
+        self.key(pg.K_ESCAPE, delay=.7)
+        self.key(pg.K_h)
+        self.assertEqual(g.hint_visit.target, visit.target)
+        self.key(pg.K_ESCAPE, delay=.7)
+        self.key(pg.K_F4)
+        self.use(HELP_BUTTON.center, delay=.8)
+        self.assertIsNone(g.hint_visit.target)
+        self.assertEqual(g.hint_visit.title, "Hint 1")
+        self.assertEqual(g.hints, before[2] + 1)
+
     def test_skipping_the_story_still_requires_a_real_first_jumper_before_check(self):
         g = self.g
         self.player.click_stop(0)
