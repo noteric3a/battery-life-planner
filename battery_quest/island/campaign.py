@@ -2139,7 +2139,10 @@ class Campaign(BoardEditor):
         held = f"{practice.q} still holds {practice.saved}."
         if practice.peer and practice.peer.data is None:
             held = f"Saved pair stays {self.bits['Q1']}{self.bits['Q0']}."
-        advice = f"{held} Follow the marked {practice.d} connection."
+        if lead := self.open_repair_lead:
+            advice = f"{held} The wire ends on an empty strip at {board.address(lead.fixed)}."
+        else:
+            advice = f"{held} Follow the marked {practice.d} connection."
         self.message = f"{practice.check_summary} {held}"
         self._logic_check = LogicCheck(practice.check_summary, advice)
         self.describe_logic_marker(target)
@@ -2170,6 +2173,8 @@ class Campaign(BoardEditor):
                 return rect, action
             if action.func == self.select_case_wire and action.args[0] is self.marked_case:
                 return rect, action
+            if action.func == self.select_open_lead and action.args == (self.open_repair_lead,):
+                return rect, action
             if action.func == self.swap_leads and action.args[0] is self.swap_offer:
                 return rect, action
 
@@ -2179,8 +2184,20 @@ class Campaign(BoardEditor):
                 or not self.alert or not self.indication or case is not self.marked_case):
             return
         lead = self.circuit.case_wire(case)
-        if not lead:
+        if lead:
+            self.select_repair_lead(lead, case=case)
+
+    def select_open_lead(self, lead):
+        """Keep both ends seated while the player chooses which one to move."""
+        if self.view.space or lead != self.open_repair_lead:
             return
+        review = self.checked_hole, self.indication, self._logic_check
+        self.select_repair_lead(lead)
+        self.checked_hole, self.indication, self._logic_check = review
+        self.alert = True
+
+    def select_repair_lead(self, lead, *, case=None):
+        """Use the same wire selection controls for either checked diagnosis."""
         pin, end, wire = lead
         self.reset_tools()
         if self.page != end[1]:
@@ -2189,6 +2206,16 @@ class Campaign(BoardEditor):
         self.view.reveal_routes(board.point(self.pins[pin]), (board.paths(self)[wire],))
         self.pointer = self.view.pointer()
         self.c.targets.clear()
+
+    def move_end(self, wire, end, *, marked=False):
+        """Keep a verified empty-strip diagnosis until the player drops the lead."""
+        checked = self.checked_hole
+        lead = None
+        if self.alert and self.selected == wire and (pin := open_memory_pin(self.circuit, checked)):
+            lead = self.circuit.empty_strip_lead(pin)
+        super().move_end(wire, end, marked=marked)
+        if lead and self.moving_wire == wire == lead.wire:
+            self.checked_hole = checked
 
     @staticmethod
     def memory_value(values, prefix="Q"):
@@ -2374,6 +2401,8 @@ class Campaign(BoardEditor):
                 if end[1] == self.page and board.point(end) == self.indication[0]:
                     return end
             return self.checked_hole
+        if self.moving_wire and open_memory_pin(self.circuit, self.checked_hole):
+            return self.checked_hole
         if self.start == self.checked_hole:
             return self.start
 
@@ -2427,6 +2456,12 @@ class Campaign(BoardEditor):
             return h
 
     @property
+    def open_repair_lead(self):
+        """Find a checked memory lead that ends on an isolated strip."""
+        if pin := open_memory_pin(self.circuit, self.repair_socket):
+            return self.circuit.empty_strip_lead(pin)
+
+    @property
     def lamp_gap(self):
         """Keep OUT within reach after starting at the far end of a checked lamp path."""
         if self.checked_hole and self.start == self.checked_hole and self.can_frame:
@@ -2444,8 +2479,12 @@ class Campaign(BoardEditor):
 
     def cancel_preview(self):
         """Keep a marked open terminal available for a second attempt."""
-        if self.checked_hole and self.start == self.checked_hole:
-            self.show_fault(memory_hole=self.checked_hole)
+        checked = self.checked_hole
+        if self.moving_wire and open_memory_pin(self.circuit, checked):
+            super().cancel_preview()
+            self.show_fault(memory_hole=checked)
+        elif checked and self.start == checked:
+            self.show_fault(memory_hole=checked)
             self.c.targets.clear()
         else:
             super().cancel_preview()
@@ -2568,6 +2607,8 @@ class Campaign(BoardEditor):
             self.return_to_board()
         elif self.mode == "play" and self.selected and self.marked_case:
             self.show_fault(self.marked_case)
+        elif self.mode == "play" and self.selected and self.alert and open_memory_pin(self.circuit, self.checked_hole):
+            self.show_fault(memory_hole=self.checked_hole)
         elif self.mode == "play" and (
                 self.moving_wire or (self.checked_hole and self.start == self.checked_hole)
                 or (self.dock and self.start)):
@@ -3835,6 +3876,10 @@ class Campaign(BoardEditor):
                 self.open_reference,
             )
         self.draw_check_button((940, 649, 322, 48), self.check_caption)
+        if lead := self.open_repair_lead:
+            name = f"Select {lead.pin} wire"
+            c.button(self.case_wire_button, name, partial(self.select_open_lead, lead), GOLD, INK, shortcut="S")
+            return
         if h := self.repair_socket:
             name = f"Start at {contact_label(self.pins, h)}"
             c.button(self.case_wire_button, name, partial(self.start_at_fault, h), GOLD, INK)
