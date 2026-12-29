@@ -13,6 +13,7 @@ from battery_quest.island import island_board as board
 from battery_quest.island import optical_bench, packing_counter, radio_scanner, switch_control, task_meter, task_sheet, wire_controls
 from battery_quest.island.echo_hint import echo_hand_probe_status
 from battery_quest.island.extractor_station import draw_extractor
+from battery_quest.island.feeder_station import display as draw_feeder
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.hydrophone_station import display as draw_hydrophone
@@ -1336,6 +1337,8 @@ class BoardWorkspace:
                 draw_pump(g, pg.Rect(472, 4, 304, 23), compact=True)
             elif g.number == 9 and not g.installing:
                 draw_extractor(g, pg.Rect(472, 4, 304, 23))
+            elif g.number == 12 and not g.installing:
+                draw_feeder(g, pg.Rect(472, 4, 304, 23))
             elif g.number == 30 and not g.installing and not g.power_clue:
                 draw_hydrophone(g, pg.Rect(472, 4, 304, 23))
             elif g.number == 34 and not (g.circuit.error or g.circuit.bare_leds):

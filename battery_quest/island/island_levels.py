@@ -385,11 +385,11 @@ LESSONS = (
         "1 1 1 0",
     ),
     digital(
-        "Storm veto",
-        "Light L when A or B requests a launch, unless the storm sensor C is on.",
-        "Either request counts. Storm high? I stop the boat. I’m only looking for a light when I have a request "
-        "and C is low.",
-        "I try three checks. OR for a request. NOT for safe water. AND to see if both answers are high.",
+        "Sample feeder",
+        "Run the sample feeder for request A or B. Stop it whenever sensor C says the tray is full.",
+        "Either bench can request a sample. C reads the tray sensor. The protected LED at L tells a separately "
+        "powered motor driver to run.",
+        "Keep a request on and fill the tray. Can the full sensor stop the feeder while someone is still asking?",
         "Wire A to O1, B to O2 and C to N1. Connect O to P1 and N to P2.\n"
         "Wire P to L, K to R1 and R2 to top −.",
         (three, either, inv, both, *light),

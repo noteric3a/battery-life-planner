@@ -1521,7 +1521,7 @@ class GateDisplayTests(unittest.TestCase):
             self.key(pg.K_ESCAPE)
             self.assertEqual((g.snapshot(), g.bits, g.hints, len(g.past)), board_state)
 
-    def test_storm_lesson_keeps_the_calls_when_enable_is_open(self):
+    def test_feeder_lesson_keeps_the_requests_when_enable_is_open(self):
         g = self.g
         self.mounted(12, "NOT")
         before = g.snapshot(), g.bits.copy(), len(g.past)
@@ -1541,13 +1541,13 @@ class GateDisplayTests(unittest.TestCase):
                 self.assertEqual(self.frame(area, .1) == self.frame(area, .65), still)
                 self.key(pg.K_e)
                 self.assertEqual(demo.result, {"L": None})
-                self.assertIn("no weather signal", demo.coach(""))
+                self.assertIn("no signal from NOT", demo.coach(""))
                 self.key(pg.K_e)
                 self.assertEqual(demo.result, expected)
             self.key(pg.K_ESCAPE)
             self.assertEqual((g.snapshot(), g.bits, len(g.past)), before)
 
-    def test_launch_readouts_trace_the_chips_without_grading_the_lamp(self):
+    def test_feeder_readouts_trace_the_chips_without_grading_the_output(self):
         g = self.g
         i, gate, _ = self.mounted(12, "NOT")
         self.key(pg.K_1)
@@ -1571,8 +1571,8 @@ class GateDisplayTests(unittest.TestCase):
         self.assertIsNone(g.live.levels.get("P"))
         self.assertFalse(g.hints)
 
-    def test_storm_sensor_check_shows_the_live_result_and_the_next_key(self):
-        """Show how to unblock a launch by changing the storm sensor setting."""
+    def test_full_tray_check_shows_the_actual_result_and_the_next_key(self):
+        """Keep showing the selected inputs when a full tray stops the feeder."""
         self.mounted(12, "NOT")
         g = self.g
         self.key(pg.K_1)
@@ -1580,7 +1580,7 @@ class GateDisplayTests(unittest.TestCase):
         self.player.check_circuit()
         self.assertEqual(g.stage, 0)
         self.assertIn("A on, B off, C on", g.message)
-        self.assertIn("L off", g.message)
+        self.assertIn("Stopped", g.message)
         self.assertIn("Turn C off", g.trial[1])
         self.key(pg.K_KP3)
         self.assertTrue(g.can_record)

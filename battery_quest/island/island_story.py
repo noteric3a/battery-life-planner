@@ -59,7 +59,8 @@ SCENES = (
         "The dock radio adds a check bit to each message. If a single bit flips on the way, I want the receiver to ask for a resend.",
     ),
     ("Where’d my basket go? This fog’s thick. I want the warning on until both lookouts say clear.",),
-    ("Either captain can call. Got it. Now I want to try something. Will a storm signal block both calls?",),
+    ("Either bench can ask for a sample. The tray has a sensor that tells the feeder when it’s full. "
+     "Can you keep the belt stopped when both benches ask and the tray has no room?",),
     (
         "One crate. Two crates. I’ve only got two little lamps. What if I count pairs and singles separately?",
     ),

@@ -7,7 +7,9 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
-from battery_quest.island import hydrophone_station, inspection_belt, message_receiver, optical_bench, radio_scanner, tag_reader
+from battery_quest.island import (
+    feeder_station, hydrophone_station, inspection_belt, message_receiver, optical_bench, radio_scanner, tag_reader,
+)
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
 from battery_quest.island.extractor_station import draw_extractor, request_badge
@@ -252,7 +254,7 @@ def watch_strip(g, y):
 
 
 def launch_cells(g):
-    """The three fixed chips at Storm veto fit above the launch monitor."""
+    """The three fixed chips fit above the feeder monitor."""
     if (getattr(g, "number", None) != 12 or g.mode != "play" or g.installing
             or g.inspected_gate is not None or g.circuit.short):
         return ()
@@ -856,6 +858,10 @@ def monitor(g, bottom, focus=None, contact=None):
         watch_strip(g, 252 if g.number == 12 else 279)
         if g.number == 12:
             draw_outputs(g, launch_cells(g))
+            feeder_station.display(g, area)
+            if lamps[0] is focus:
+                pg.draw.rect(c.screen, GOLD, area, 2)
+            return
     if g.number in (37, 14) and bottom <= 234:
         if (g.number == 37 and not g.extra_gates and g.mode == "play" and not g.installing
                 and g.inspected_gate is None and not g.circuit.short):

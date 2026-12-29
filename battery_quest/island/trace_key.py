@@ -87,7 +87,8 @@ def replay_key(g):
         for lamp in g.circuit.parts:
             if lamp.led and (pin := g.circuit.led_feed(lamp.pins)) and row.levels.get(pin) == 0:
                 message = {"hydrophone": "The recorder drive is low at 0 V.",
-                           "message_receiver": "The receiver input is low at 0 V."}.get(
+                           "message_receiver": "The receiver input is low at 0 V.",
+                           "feeder_driver": "The feeder drive is low at 0 V."}.get(
                                lamp.fixture, "The lamp gets a real signal at 0 V.")
                 return Key("0", "Low", message, CYAN)
     if g.bits or g.circuit.blocks:

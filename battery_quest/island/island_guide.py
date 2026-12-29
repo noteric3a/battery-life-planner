@@ -125,10 +125,10 @@ TOPICS = (
         "Set A and B to 1. What changes when you release just one?",
     ),
     (
-        "A veto signal",
-        "I have a launch request. Maybe two. OR can tell me there’s at least one. I flip the storm warning with "
-        "NOT, then ask AND if I have a request and safe water.",
-        "Leave A on and toggle the storm sensor C.",
+        "A tray-full cutoff",
+        "One bench asks for a sample. Maybe two. OR counts either request. NOT flips the full sensor so "
+        "AND can check both a request and room in the tray.",
+        "Leave A on and toggle the full sensor C.",
     ),
     (
         "A half adder",
@@ -308,9 +308,9 @@ GATE_STEPS = {
         ("01", "Turn A off. Fog rolls back over one shore. What happens to L?"),
     ),
     12: (
-        ("100", "Turn A on. I have a call. The weather’s clear."),
-        ("101", "Turn C on. Storm warning. Can I still send the boat?"),
-        ("111", "Add B. Two requests now. Does the storm still stop me?"),
+        ("100", "Turn A on. Bench A asks for a sample and the tray has room."),
+        ("101", "Turn C on. The tray is full. What happens to the belt?"),
+        ("111", "Add B. Can two requests make it run while the tray is full?"),
         ("110", "Turn C off. Clear again. I’ll check the final AND."),
     ),
     CARGO_COUNT: (
@@ -653,13 +653,13 @@ class Example:
                 return "The call reaches both gates. B is low, so NOT gives only the lower AND permission."
         if self.index == 12:
             if not self.powered:
-                return "OR can still hear the calls. AND has no weather signal. Press E to reconnect N− to blue −."
+                return "OR still gets the requests. AND has no signal from NOT. Press E to reconnect N− to blue −."
             if self.next_input is None:
                 if self.bits["C"]:
-                    return "NOT stays green. A storm makes it send 0 to AND. Even two calls can’t launch the boat."
+                    return "NOT stays green. A full tray makes it send 0 to AND. The belt stops even with two requests."
                 if self.bits["A"] or self.bits["B"]:
-                    return "NOT gives the all-clear. A call and safe water make AND send 1. Try C to block the launch."
-                return "Clear weather alone won’t launch the boat. Press 1 or 2 to send a call."
+                    return "A request and room in the tray make AND send 1. Try C to fill the tray."
+                return "The tray has room. Press 1 or 2 to request a sample."
         if self.index in INVERTER_PAIRS:
             if not self.powered:
                 if self.index == 33:
