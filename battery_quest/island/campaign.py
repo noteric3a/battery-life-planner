@@ -3943,9 +3943,10 @@ class Campaign(BoardEditor):
                 first, second = self.circuit.shared_return
                 text, color = f"Separate {first} and {second} before −.", GOLD
             elif "?" in row.actual:
-                if missing := self.missing_data:
+                pin = self.circuit.floating_input
+                if (missing := self.missing_data) and (not pin or pin in self.level.outputs):
                     text, color = f"Tick paused. No signal at {missing}.", GOLD
-                elif pin := self.circuit.floating_input:
+                elif pin:
                     text, color = f"No signal at {pin}. Wire this input.", GOLD
                 elif gap := self.circuit.open_gate_path(row):
                     output, feed = gap
