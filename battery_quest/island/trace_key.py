@@ -86,7 +86,10 @@ def replay_key(g):
         # the driver before the series resistor, whichever side it sits on.
         for lamp in g.circuit.parts:
             if lamp.led and (pin := g.circuit.led_feed(lamp.pins)) and row.levels.get(pin) == 0:
-                return Key("0", "Low", "The lamp gets a real signal at 0 V.", CYAN)
+                message = {"hydrophone": "The recorder drive is low at 0 V.",
+                           "message_receiver": "The receiver input is low at 0 V."}.get(
+                               lamp.fixture, "The lamp gets a real signal at 0 V.")
+                return Key("0", "Low", message, CYAN)
     if g.bits or g.circuit.blocks:
         return Key("logic", "Signals", "Read the numbers on the board. 1 is high. 0 is low.", MINT)
     return Key("wire", "Path", "Follow the highlighted connections.", SUN)

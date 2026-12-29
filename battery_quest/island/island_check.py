@@ -6,6 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
+from battery_quest.island import hydrophone_station, message_receiver
 from battery_quest.island import packing_counter, replay_controls, replay_gates, replay_guide, task_button, trace_key
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
@@ -278,7 +279,12 @@ def trace_lamp_state(g, lamp):
     arrival = g.flow.leds.get(pin)
     row = g.live
     reading = row or g.circuit
-    actual = row.actual[g.level.outputs.index(pin)] if row and pin in g.level.outputs else None
+    if lamp.fixture == "hydrophone":
+        actual = hydrophone_station.drive(g.circuit, row)
+    elif lamp.fixture == "message_receiver":
+        actual = message_receiver.command(g.circuit, row)
+    else:
+        actual = row.actual[g.level.outputs.index(pin)] if row and pin in g.level.outputs else None
     if pin in reading.unprotected or actual == "!":
         status, ink = "Unsafe", RED
     elif actual == "?":
@@ -294,6 +300,19 @@ def trace_lamp_state(g, lamp):
         # A full track means the slowed trace arrived. Voltage doesn't ramp up.
         portion = 1 if state[0] or not arrival else min(1, max(0, g.flow_phase / arrival))
     return state, status, ink, portion
+
+
+def trace_device_outcome(g, lamp, status):
+    """Describe what the traced case does after its signal reaches the device."""
+    if status not in ("ON", "OFF"):
+        return status
+    signal = "1" if status == "ON" else "0"
+    if lamp.fixture == "message_receiver":
+        return message_receiver.STATES[signal]
+    if lamp.fixture == "hydrophone":
+        bits = dict(zip(g.bits, map(int, g.live.inputs), strict=True))
+        return hydrophone_station.LABELS[hydrophone_station.state(bits, signal)]
+    return status
 
 
 def trace_lamp_picture(c, lamp, state, at, size):
@@ -331,7 +350,8 @@ def trace_lamp(g, lamp, y):
     c.box(tag, SEA)
     board_text.show(c, tag, f"Pin {pin}", FOAM, 22, centered=True)
     board_text.show(c, (1151, tag.y, 93, tag.h), lamp_location(g, pin), FOAM, 22, centered=True)
-    center(c, status, (1156, y + 75), 26, ink)
+    outcome = trace_device_outcome(g, lamp, status)
+    center(c, outcome, (1156, y + 75), 26, SUN if outcome == "Interference" else ink)
     trace_lamp_track(c, pg.Rect(969, y + 97, 264, 4), portion, status, ink)
 
 
@@ -350,7 +370,12 @@ def trace_lamp_strip(g, lamp, rect):
             tag = pg.Rect(start, y + 6, width, 36)
             c.box(tag, DEEP)
             board_text.show(c, tag, label, FOAM, 25, centered=True)
-        center(c, status, (rect.right - 88, rect.centery), 27, ink)
+        outcome = trace_device_outcome(g, lamp, status)
+        if outcome == status:
+            center(c, status, (rect.right - 88, rect.centery), 27, ink)
+        else:
+            board_text.show(c, (rect.right - 167, y + 2, 159, 44), outcome,
+                            SUN if outcome == "Interference" else ink, 25, centered=True)
         track = pg.Rect(rect.right - 287, rect.centery - 2, 115, 5)
     else:
         board_text.show(c, (x, y + 2, 207, 22), name, WHITE, 22)
@@ -402,7 +427,9 @@ def draw_lamp_tip(g, lamps, warning):
         draw_saved_bits(g)
         return
     elif not c.reduced_motion and any(g.flow_phase < arrival for arrival in g.flow.leds.values()):
-        tip = "Follow the gold dot. When does the light turn on?"
+        device = {"hydrophone": "the recorder", "message_receiver": "the receiver"}.get(lamps[0].fixture)
+        tip = (f"Follow the gold dot to {device}." if device
+               else "Follow the gold dot. When does the light turn on?")
     elif g.bits:
         tip = "What changes if you flip one input?"
     else:

@@ -19,7 +19,7 @@ from battery_quest.island.hydrophone_station import display as draw_hydrophone
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
-from battery_quest.island.island_check import flow_action, task_list, trace_lamp_strip
+from battery_quest.island.island_check import flow_action, task_list, trace_device_outcome, trace_lamp_strip
 from battery_quest.island import replay_controls, replay_gates
 from battery_quest.island.trace_key import draw_replay_key
 from battery_quest.island.island_editor import FIND_POWER, FIND_SUPPLY, contact_label
@@ -2044,7 +2044,8 @@ class BoardWorkspace:
             labels = []
             for lamp, status in zip(lamps, outcomes, strict=True):
                 name, pin = fixture_name(lamp) or lamp.label, lamp.pins[0]
-                labels.append(f"{name} {pin} {status} (Board {g.pins[pin][1] + 1})")
+                outcome = trace_device_outcome(g, lamp, status)
+                labels.append(f"{name} {pin} {outcome} (Board {g.pins[pin][1] + 1})")
             result = " · ".join(labels)
         if result:
             c.box((18, 736, 905, 39), SEA, EDGE)
@@ -2058,8 +2059,12 @@ class BoardWorkspace:
                 if any(lamp.fixture == "dock" and status == "Unknown"
                        for lamp, status in zip(lamps, outcomes, strict=True)):
                     note = "The ramp drive has no signal yet. Follow its path back one step."
-                elif g.number == 30:
+                elif any(lamp.fixture == "hydrophone" and status == "Unknown"
+                         for lamp, status in zip(lamps, outcomes, strict=True)):
                     note = "The recorder has no signal yet. Follow its path back one step."
+                elif any(lamp.fixture == "message_receiver" and status == "Unknown"
+                         for lamp, status in zip(lamps, outcomes, strict=True)):
+                    note = "The receiver has no signal yet. Follow its path back one step."
                 ink = FOAM
             c.box((18, 739, 905, 39), SEA, EDGE)
             board_text.show(c, (40, 740, 861, 38), note, ink, 24, rows=2)
