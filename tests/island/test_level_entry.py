@@ -469,7 +469,7 @@ class EntryFlow(unittest.TestCase):
     def test_radio_resume_preserves_a_checked_fault_over_the_receiver_status(self):
         pg, g = play.pg, self.g
         self.app.settings["entry_animation"] = False
-        g.best = dict.fromkeys(STORY[:display_number(10)], 3)
+        g.best = dict.fromkeys((*STORY[:display_number(10)], 10), 3)
         for tail, status in (("K R1, R2 -", "No signal"), ("Y L, K -", "Check wiring")):
             with self.subTest(status=status):
                 g.begin(10)
@@ -480,7 +480,7 @@ class EntryFlow(unittest.TestCase):
                 g.update()
                 g.show_map()
                 self.key(pg.K_RETURN)
-                self.assertEqual(g.entry.held, f"Receiver · {status}")
+                self.assertEqual(g.entry.held, f"Receiver · {status}    •    Best 3 / 3 stars")
                 self.key(pg.K_RETURN)
                 g.show_fault()
                 g.show_map()

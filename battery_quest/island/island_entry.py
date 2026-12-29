@@ -368,6 +368,8 @@ class LevelEntry:
             lights_on, self.held = hydrophone_resume(record)
         elif world != 3 and number == message_receiver.STOP and verb == "Resume" and record:
             lights_on, self.held, next_step = receiver_resume(record)
+            if best := game.best.get(number):
+                self.held += f"    •    Best {best:g} / 3 stars"
             if next_step and not record["hints"]:
                 goal = next_step
         elif world != 3 and verb == "Resume" and record:
