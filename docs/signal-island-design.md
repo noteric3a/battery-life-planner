@@ -280,6 +280,14 @@ The first version with a work-order sentence obscured the unit at 640 pixels. Wi
 
 This applies the observable-output comparison in the two SHENZHEN I/O sign designs and the Marsh section’s change from a working example to a counterexample. The engineering account concerns a different game and the Marsh analysis comes from a critic. The local trials verify choices and results at the controls. [Sign walkthrough](https://rpdillon.net/animated-esports-sign.html) · [Illustrated Marsh sequence](https://intermittentmechanism.blog/2017/08/18/lets-study-the-witness/)
 
+## Twin Buoys shared resistors
+
+On the Level 4 board, two parallel resistors can feed both parallel buoys. Both lights were on at Check, yet neither had a resistor of its own. A native walkthrough disconnected either resistor on the real board and both lamps stayed lit through the other. Undo restored the board. The old checked explanation suggested looking for a gap, and the old **Try a break** action was unavailable for this arrangement.
+
+The same optional experiment now supports the two joined groups in either order. The first prototype reused the old button and drew the two groups in the checked view and the copy. It showed which lamps stayed lit but left the old gap advice in the check. The second replaced that advice with a question about a single opened resistor. Players can then open one resistor, open both and reconnect them in the copy. A separate before-and-after native run accepted a valid repaired circuit with one resistor before its lamp and the other after. The experiment uses the trainer’s existing protected-path model. It illustrates lit and dark states, with analog current sharing and brightness outside its scope.
+
+The comparison holds the wiring steady while testing the effect of one change, a technique illustrated in the Marsh sequence. A published description of that game and our local controls test support the design comparison. The tests establish circuit behavior and the ability to exit and repair, while student understanding remains unmeasured. [Illustrated Marsh sequence](https://intermittentmechanism.blog/2017/08/18/lets-study-the-witness/)
+
 ## Coral Fork lamp settings
 
 Copying the five wires from the free comparison reached a three-star finish on the earlier build. The free Try a Break exercise still shows that one path can keep the lamp on. After Check, the repaired fork now has two jobs. A player keeps current within the lower range for inspecting the reef and the higher range for signaling boats. The evaluation uses a copy of their actual circuit. Either single branch meets the inspection goal, both branches meet the signal goal, and no complete path fails both. The two valid settings light the same lamp at visibly different readings. The current follows the game's ideal 5 V supply and LED model. The bands are fictional job requirements.

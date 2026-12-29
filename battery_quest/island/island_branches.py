@@ -69,6 +69,49 @@ class Diagram:
         return "2 paths" if all(live) and len(live) == 2 else "1 path"
 
 
+@dataclass(frozen=True)
+class BuoyBanks:
+    """The checked resistors and checked buoys share one junction between two forks."""
+
+    first: Diagram
+    second: Diagram
+
+    @property
+    def components(self):
+        return self.first.components + self.second.components
+
+    def lit(self, opened):
+        return any(self.first.conducting(opened)) and any(self.second.conducting(opened))
+
+    def caption(self, _number, opened=frozenset()):
+        return "Both lit" if self.lit(opened) else "Both dark"
+
+
+def buoy_banks(circuit):
+    """Recognize only the fully connected resistor pair feeding a shared pair of buoys."""
+    if circuit.fault_wire or circuit.bare_leds or len(circuit.lit) != 2:
+        return
+    lamps = tuple(p for p in circuit.parts if p.led)
+    resistors = tuple(p for p in circuit.parts if p.ohms)
+    if len(lamps) != 2 or len(resistors) != 2:
+        return
+    nodes = circuit.nodes
+    a, k = (nodes[p] for p in lamps[0].pins)
+    if (a, k) != tuple(nodes[p] for p in lamps[1].pins):
+        return
+    positive, negative = nodes["+"], nodes["-"]
+    if a == positive and k not in (positive, negative):
+        resistor_ends = {k, negative}
+        ordered = lamps, resistors
+    elif k == negative and a not in (positive, negative):
+        resistor_ends = {positive, a}
+        ordered = resistors, lamps
+    else:
+        return
+    if all({nodes[p] for p in part.pins} == resistor_ends for part in resistors):
+        return BuoyBanks(*(Diagram(tuple((part,) for part in bank)) for bank in ordered))
+
+
 def measured_paths(circuit):
     """Recognize a conducting chain or one split. Leave out disconnected components."""
     routes = lamp_routes(circuit)
@@ -103,6 +146,8 @@ def branch_picture(number, circuit):
     """Compare a protected attempt with the goal once the lamp is on."""
     if number not in (1, 2, 4, 6, 21) or len(circuit.parts) != len(circuit.lesson.modules):
         return
+    if number == 4 and (banks := buoy_banks(circuit)):
+        return banks, None
     actual = measured_paths(circuit)
     if not actual:
         return
@@ -328,11 +373,22 @@ def miniature(part, wide, live, paths=None):
     return icon
 
 
-def draw_path(g, diagram, y, left, right, *, wide=False, opened=frozenset(), preview=None):
+def draw_path(g, diagram, y, left, right, *, wide=False, opened=frozenset(), preview=None,
+              powered=True, rail_ends=(True, True)):
     """Show a charge dividing at the junction and meeting again after the branches."""
     c = g.c
+    if isinstance(diagram, BuoyBanks):
+        middle = (left + right) // 2
+        powered = powered and diagram.lit(opened)
+        draw_path(g, diagram.first, y, left, middle, wide=wide, opened=opened, preview=preview,
+                  powered=powered, rail_ends=(True, False))
+        draw_path(g, diagram.second, y, middle, right, wide=wide, opened=opened, preview=preview,
+                  powered=powered, rail_ends=(False, True))
+        return
     zoom = 3 if preview else 1
     live = diagram.conducting(opened)
+    if not powered:
+        live = (False,) * len(live)
     dim = "#47637c"
     split = len(diagram.lanes) == 2
     lane_size = max(map(len, diagram.lanes))
@@ -374,9 +430,10 @@ def draw_path(g, diagram, y, left, right, *, wide=False, opened=frozenset(), pre
         for x in (start, end):
             c.box((x - 4, y - 4, 9, 9), INK)
             c.box((x - 3 * zoom, y - 3 * zoom, 6 * zoom + 1, 6 * zoom + 1), GOLD if any(live) else dim)
-    for x, sign, ink in ((left, "+", RED), (right, "−", "#83c5ff")):
-        pg.draw.circle(c.screen, ink, (x, y), 22 if preview else 10)
-        center(c, sign, (x, y - 1), 28 if preview else 16, INK)
+    for (x, sign, ink), show in zip(((left, "+", RED), (right, "−", "#83c5ff")), rail_ends, strict=True):
+        if show:
+            pg.draw.circle(c.screen, ink, (x, y), 22 if preview else 10)
+            center(c, sign, (x, y - 1), 28 if preview else 16, INK)
 
     def icons(group, a, b, height, active):
         for i, part in enumerate(group):
@@ -406,6 +463,11 @@ def draw_branches(g):
             draw_path(g, row, y, 1052, 1232)
         return
     c.box((952, 510, 298, 114), DEEP, EDGE)
+    if isinstance(actual, BuoyBanks):
+        center(c, "Shared resistors", (1101, 528), 17, GOLD)
+        draw_path(g, actual, 566, 977, 1225, wide=True)
+        center(c, actual.caption(g.number), (1101, 606), 15, WHITE)
+        return
     title, detail = {
         1: ("Loop closed", "One lamp and one 330 Ω resistor"),
         2: ("In series", "100 Ω + 220 Ω = 320 Ω"),
@@ -635,7 +697,7 @@ class BreakTest:
     def __init__(self, g):
         self.resistors = tuple(m for m in g.circuit.parts if m.ohms)
         self.current, self.goal = g.branch_picture
-        self.opened = set() if self.goal else {self.resistors[0]}
+        self.opened = set() if self.goal or isinstance(self.current, BuoyBanks) else {self.resistors[0]}
 
     def toggle(self, part):
         self.opened.symmetric_difference_update((part,))
@@ -689,6 +751,8 @@ class BreakTest:
             if self.goal:
                 return "All the lights work. Open one resistor to see how the paths differ."
             return "All paths are connected. Open a resistor to test which lights depend on it."
+        if isinstance(self.current, BuoyBanks) and self.current.lit(self.opened):
+            return "Both buoys still light through the resistor that remains connected."
         if self.goal and len(self.opened) == 1:
             if number == 2:
                 return "Your lamp still lights through the other branch. In series, either break stops the whole loop."

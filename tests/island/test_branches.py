@@ -10,7 +10,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import fork_hint_view, optical_bench
 from battery_quest.island.island_board import point
 from battery_quest.island.island_branches import (
-    BACK, EXPLORE, RESTORE, THREE, TOGGLE, branch_picture, buoy_split, first_path, insertion_wire,
+    BACK, EXPLORE, RESTORE, THREE, TOGGLE, BuoyBanks, branch_picture, buoy_split, first_path, insertion_wire,
     last_series_gap, pier_gap, pier_links, pier_wire_conflict, safe_passage_preview, series_reading,
 )
 from battery_quest.island.island_circuit import Circuit, pin_holes
@@ -58,6 +58,27 @@ class LampPaths(unittest.TestCase):
                         self.assertIsNone(goal)
                         self.assertEqual(diagram.caption(n), label)
                         self.compare_breaks(circuit, diagram)
+
+    def test_shared_resistor_pair_keeps_both_buoys_lit_after_either_break(self):
+        for plan in (
+            "+ R1 T1, R2 T2 A1 A2, K1 K2 -",
+            "+ A1 A2, K1 K2 R2 T1, R1 T2 -",
+        ):
+            for alternate in (False, True):
+                with self.subTest(plan=plan, alternate=alternate):
+                    circuit = self.circuit(4, plan, alternate)
+                    self.assertTrue(circuit.error)
+                    self.assertFalse(circuit.bare_leds)
+                    diagram, goal = branch_picture(4, circuit)
+                    self.assertIsInstance(diagram, BuoyBanks)
+                    self.assertIsNone(goal)
+                    parts = tuple(part for part in circuit.parts if part.ohms)
+                    for broken in (set(), {parts[0]}, {parts[1]}, set(parts)):
+                        open_pins = {pin for part in broken for pin in part.pins}
+                        pins = {pin: pad for pin, pad in circuit.pins.items() if pin not in open_pins}
+                        remaining = Circuit(circuit.lesson, pins, circuit.wires)
+                        self.assertEqual(remaining.lit, {"A1", "A2"} if len(broken) < 2 else set())
+                        self.assertEqual(diagram.lit(broken), bool(remaining.lit))
 
     def test_side_lights_follow_the_surviving_branch_and_the_shared_resistor(self):
         for n, plan, missing, surviving in (
