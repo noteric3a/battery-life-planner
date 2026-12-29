@@ -593,7 +593,7 @@ With **Add gate**, each page holds eight parts cards so the lamp display stays v
 
 **Compare amplifier outputs.** In the drawing, trace the yellow 2.50 V input and purple output. The original circuit uses a 1× voltage follower, so both read 2.50 V. Choose **Try 1.5× gain** to see the feedback resistors raise the output to 3.75 V. **Show level circuit** returns to the original drawing. These markers illustrate signal direction. The ideal amplifier inputs draw no current.
 
-**Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop lab. At **Aurora Atoll**, Six Seven shows how to use a changing signal to guide the sky ferry home.
+**Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop workshop. At **Aurora Atoll**, Six Seven shows how to use a changing signal to guide the sky ferry home.
 
 Each new stop starts with a short scene. Press **Space** or click the speech bubble to continue. Use **Backspace** to reread the last line or **Esc** to skip the scene.
 

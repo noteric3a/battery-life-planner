@@ -87,6 +87,7 @@ from battery_quest.workbench.watch_save import WATCH_PLANS
 from calculations import watts_to_milliwatts
 
 PINOUTS = BOARDS.keys() | LOGIC.keys()
+WINDOW_TITLE = "Battery Quest | Signal Island"
 
 PLAYER_FILES = (
     "signal-island.json", "signal-drafts.json", "signal-arrivals.json",
@@ -409,7 +410,7 @@ class Workbench:
 
     def home_screen(self):
         """Return to the launcher and dismiss transient editing controls."""
-        pg.display.set_caption("Battery Quest | Circuit Lab")
+        pg.display.set_caption(WINDOW_TITLE)
         self.has_battery_save = self.save_path.is_file()
         self.canvas.targets.clear()
         self.view = "home"
@@ -1985,7 +1986,7 @@ def play(catalog, output_dir):
     """Run the application event and rendering loop and release Pygame on exit."""
     pg.init()
     try:
-        pg.display.set_caption("Battery Quest | Circuit Lab")
+        pg.display.set_caption(WINDOW_TITLE)
         screen = open_display()
         app = Workbench(screen, catalog, output_dir)
         app.attach_window()

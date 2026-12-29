@@ -77,6 +77,8 @@ Study available ECE 270 GitHub lab examples of input synchronizers, shift regist
 
 ## Visual and interaction rules
 
+Call numbered playable stops levels in the game, player guides and playthrough chapters. Use **Level N** on the campaign route, **Pier bonus level N** for the optional pier puzzles and **Meter Bay level N** for the measurement route. Use practice for unscored exercises.
+
 Make special LEDs, gates and flip-flops larger and proportionate. Verify terminal spacing, legibility, actual click targets, wire routing and keyboard focus at 640, 960 and 1280 pixels where supported. Keep labels and terminals accessible under wires and overlays. Match the real part, icon, visual part sheet and live diagram in orientation and pin identity. Show a small example and a useful failure state. Keep optional detail available on demand.
 
 Use staged character walkthroughs beside the relevant object. Start with a short observation after a meaningful mistake or a help request, then offer a question, then a small related experiment. Keep clues dismissible and replayable. Never cover a needed terminal or treat quiet thinking time as failure. Distinguish instruction about controls from a puzzle spoiler. Keep the Sandbox quiet.
