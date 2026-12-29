@@ -34,7 +34,7 @@ The [Aurora Atoll chapter list](aurora-playthrough.md) and the [original 40-leve
 
 Find these stops on the campaign map as you unlock them. Try the comparisons in the lesson or on your own wired board.
 
-- **Logic Grove · Level 13 · Quiet water.** Turn on request **C**, then start motor **A**. Stop it and try motor **B**. Watch the recorder for **Idle**, **Recording**, or **Interference**. Use **Check** to trace the signal to the recorder.
+- **Logic Grove · Level 13 · Quiet water.** Turn on request **C**, then start motor **A**. Stop it and try motor **B**. Watch the recorder switch between **Recording** and **Idle**. **Interference** means the recorder kept running while a motor was on. Use **Check** to trace the signal to the recorder.
 - **Logic Grove · Level 16 · Radio check.** Find a message the receiver accepts. Flip one switch, then another, and compare **Accept** and **Resend**. The third switch, **C**, represents an extra bit sent with the message to help detect a change.
 - **Aurora Atoll · Level 42 · Dock tag reader.** Use **A** to put a pass in the slot and **Tick** to save whether it’s there. Try taking the pass out and putting it back between Ticks. Then try again with a Tick while the slot is empty. Compare the reader’s response.
 
