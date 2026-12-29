@@ -539,8 +539,54 @@ class RepairControls(BoardWindowFixture):
                 self.check_wiring()
                 self.assertEqual((g.mode, g.best[5]), ("win", 3))
 
+    def test_half_tide_moves_an_existing_open_meter_lead_without_adding_a_wire(self):
+        cases = (
+            ("+ R1, R2 T1, T2 -", hole(0, 22, 7), "T1", False),
+            ("+ T2, T1 R2, R1 -", hole(0, 19, 8), "R2", True),
+        )
+        for plan, open_end, junction, reduced in cases:
+            with self.subTest(plan=plan, reduced=reduced):
+                self.begin(5)
+                g = self.g
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = reduced
+                meter = g.pins["M"]
+                dangling = normalized_wire(meter, open_end)
+                for wire in (*build(g.pins, plan), dangling):
+                    for end in wire:
+                        self.use(board.point(end))
+                self.assertIsNone(g.checked_repair_lead)
+                self.assertIsNone(tip_to_ground(g.circuit, meter))
+
+                self.check_wiring()
+                self.assertEqual(g.checked_repair_lead.wire, dangling)
+                self.assertEqual(g.message, "M's wire ends on an unused strip.")
+                saved = g.snapshot(), tuple(g.past), g.drafts.path.read_bytes()
+                if reduced:
+                    self.key(pg.K_s)
+                else:
+                    self.use(g.case_wire_button.center)
+                self.assertEqual(g.selected, dangling)
+                self.assertEqual((g.snapshot(), tuple(g.past), g.drafts.path.read_bytes()), saved)
+                self.use(WIRE_ENDS[dangling.index(open_end)].center)
+                self.assertEqual((g.start, g.moving_end), (meter, open_end))
+                self.key(pg.K_ESCAPE)
+                self.assertEqual(g.checked_repair_lead.wire, dangling)
+                self.assertEqual(g.message, "M's wire ends on an unused strip.")
+                self.assertEqual((g.snapshot(), tuple(g.past), g.drafts.path.read_bytes()), saved)
+
+                self.key(pg.K_s)
+                self.use(WIRE_ENDS[dangling.index(open_end)].center)
+                _, page, column, row = g.pins[junction]
+                spare = hole(page, column, row // 5 * 5 + 2)
+                self.use(board.point(spare))
+                self.assertEqual(tip_to_ground(g.circuit, meter)[0], 2.5)
+                self.assertEqual((len(g.wires), g.hints), (4, 0))
+                self.check_wiring()
+                self.assertEqual((g.mode, g.best[5]), ("win", 3))
+
     def test_half_tide_chooses_no_lead_when_the_rail_path_is_indirect_or_the_divider_is_broken(self):
-        for plan in ("+ R1, R2 T1, T2 -, M R1", "+ R1, T2 -, M +", "+ R1, R2 T1, T2 -, M +, + -"):
+        for plan in ("+ R1, R2 T1, T2 -, M R1", "+ R1, T2 -, M +", "+ R1, R2 T1, T2 -, M +, + -",
+                     "+ R1, R2 T1, T2 -"):
             with self.subTest(plan=plan):
                 self.begin(5)
                 g = self.g
@@ -552,6 +598,20 @@ class RepairControls(BoardWindowFixture):
                 self.assertIsNone(g.checked_repair_lead)
                 self.key(pg.K_s)
                 self.assertIsNone(g.selected)
+
+    def test_half_tide_leaves_a_meter_branch_for_the_player_to_trace(self):
+        self.begin(5)
+        g = self.g
+        spare = hole(0, 22, 7)
+        extension = hole(0, 19, 8)
+        for wire in (*build(g.pins, "+ R1, R2 T1, T2 -"), (g.pins["M"], spare), (spare, extension)):
+            for end in wire:
+                self.use(board.point(end))
+        self.check_wiring()
+        self.assertEqual(g.circuit.fault_hole, g.pins["M"])
+        self.assertIsNone(g.checked_repair_lead)
+        self.key(pg.K_s)
+        self.assertIsNone(g.selected)
 
     def test_checked_wire_key_waits_for_the_visible_select_and_swap(self):
         for guide in (False, True):
