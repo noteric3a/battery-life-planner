@@ -73,7 +73,7 @@ from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
 from battery_quest.island import (
     extractor_station, feeder_station, ferry_lantern_goal, mooring_harness, optical_bench, part_picker, radio_scanner,
-    replay_gates, rescue_clock,
+    reef_check, replay_gates, rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
 from battery_quest.meter_bay import (
@@ -4117,6 +4117,8 @@ class Run:
             self.check()
         if g.mode == "dock_transfer":
             self.play_dock_transfer()
+        elif i == reef_check.STOP:
+            self.play_reef_check()
         elif i == rescue_clock.STOP:
             self.play_rescue_clock()
         assert g.mode == "win" and g.best[i] == (3 if i else 0), (i, g.mode, g.message)
@@ -4143,6 +4145,28 @@ class Run:
             assert g.entry and g.entry.label == "Level 7"
         else:
             self.click((751, 619))
+
+    def play_reef_check(self):
+        """Try the full fork for both jobs, then reduce current for inspection."""
+        g = self.g
+        assert g.mode == "reef_check" and g.ready and g.number not in g.best
+        check = g.reef_check
+        build = g.snapshot()
+        self.video.mark("Coral Fork • Measure both lamp settings")
+        self.wait(2)
+        self.window_click(reef_check.TESTS[0].center, 2.6, .55)
+        assert check.last_test == (0, 0, False) and not check.finished
+        self.key(pg.K_2)
+        self.wait(1.6)
+        self.window_click(reef_check.TESTS[0].center, 2.6, .55)
+        assert check.receipts == [2, None]
+        self.key(pg.K_2)
+        self.wait(1.6)
+        self.window_click(reef_check.TESTS[1].center, 2.6, .55)
+        assert check.finished and g.snapshot() == build and g.number not in g.best
+        self.key(pg.K_RETURN)
+        self.wait(1.25)
+        assert g.mode == "win" and g.snapshot() == build
 
     def play_rescue_clock(self):
         """Show why an overlapping edge fails before sampling the distress signal alone."""

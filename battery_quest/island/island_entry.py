@@ -8,7 +8,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
 from battery_quest.island import (
     feeder_station, hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver,
-    optical_bench, packing_counter, tag_reader,
+    optical_bench, packing_counter, reef_check, tag_reader,
 )
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
@@ -390,7 +390,7 @@ class LevelEntry:
             if next_step and not record["hints"]:
                 goal = next_step
         elif world != 3 and verb == "Resume" and record:
-            device = number in (40, inspection_belt.STOP, tag_reader.STOP)
+            device = number in (40, inspection_belt.STOP, reef_check.STOP, tag_reader.STOP)
             circuit = saved_circuit(number, record) if device else None
             if clock := clock_readings(number, record, circuit=circuit):
                 lights_on, self.held, next_step = clock
@@ -421,6 +421,10 @@ class LevelEntry:
                 goal = "Pick up the timing test with your original board intact."
                 if best := game.best.get(number):
                     self.held += f"    •    Best {best:g} / 3 stars"
+            reef = record.get("reef_check") if number == reef_check.STOP else None
+            if isinstance(reef, dict) and reef.get("open") is True and circuit and not circuit.error:
+                self.held = "Lamp current tests saved"
+                goal = "Continue testing the inspection light and boat signal."
         if number and verb in ("Replay", "Resume") and not self.held:
             best = (game.bay.best if world == 3 else game.best).get(number)
             if best:

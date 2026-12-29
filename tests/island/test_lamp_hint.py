@@ -359,6 +359,7 @@ class LampHintPlay(unittest.TestCase):
                 self.assertEqual((g.snapshot(), g.hints), (before[0], 0))
                 self.repair(corrected, spare=spare)
                 self.player.check_circuit()
+                self.player.finish_reef_check()
                 self.assertEqual((g.mode, g.best[6]), ("win", 3))
 
         self.start_level(6, "+ R1, R2 A, K -, + T1")
@@ -420,6 +421,7 @@ class LampHintPlay(unittest.TestCase):
                 self.assertIn("340 Ω", g.hint_pages[0])
                 self.assertIn("Check circuit", g.speech())
                 self.player.check_circuit()
+                self.player.finish_reef_check()
                 self.assertEqual((g.mode, g.hints, g.rating), ("win", 2, 1))
 
     def test_coral_fork_paid_hints_distinguish_series_from_parallel_with_the_lamp_lit(self):

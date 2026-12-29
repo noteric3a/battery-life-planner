@@ -20,6 +20,7 @@ from battery_quest.island.selector_diagnosis import SelectorDiagnosis
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
 from battery_quest.island import message_receiver, mooring_harness, rescue_clock, sensor_sampler, switch_control, tag_reader
+from battery_quest.island import reef_check
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -553,12 +554,15 @@ class Campaign(BoardEditor):
             if self.won:
                 self.won = self.first_win = False
                 self.rescue_clock = None
+                self.reef_check = None
             elif self.mode == "map":
                 self.drafts.restore_probes(self)
                 self.drafts.restore_test(self)
             self.mode = "play"
             if i == rescue_clock.STOP:
                 self.resume_rescue_clock()
+            elif i == reef_check.STOP:
+                self.resume_reef_check()
             elif i == 14 and self.selector:
                 self.open_selector()
             return
@@ -568,6 +572,8 @@ class Campaign(BoardEditor):
         elif self.drafts.restore(self):
             if i == rescue_clock.STOP:
                 self.resume_rescue_clock()
+            elif i == reef_check.STOP:
+                self.resume_reef_check()
             elif i == 14 and (self.drafts.boards.get(i) or self.drafts.completed[i]).get("selector") is True:
                 self.open_selector()
             return
@@ -620,6 +626,14 @@ class Campaign(BoardEditor):
                 self.mode = "rescue_clock"
                 self.drawn_mode = None
 
+    def resume_reef_check(self):
+        """Pick up a saved current test only on a working fork."""
+        record = self.drafts.boards.get(self.number, {}).get("reef_check")
+        self.reef_check = reef_check.ReefCheck.restore(self, record)
+        if self.reef_check and record.get("open") is True:
+            self.mode = "reef_check"
+            self.drawn_mode = None
+
     def seed_mooring(self, *, crossed=True):
         """Start with one crossed feed. The original open harness also remains repairable."""
         self.slots = list(MOORING_REPAIR.slots)
@@ -648,6 +662,7 @@ class Campaign(BoardEditor):
         self.selector_diagnosis = None
         self.dock_transfer = None
         self.rescue_clock = None
+        self.reef_check = None
         self.extra_gates = ()
         self.inventory_page = 0
         self.program = "Copy"
@@ -2568,6 +2583,18 @@ class Campaign(BoardEditor):
             self.drafts.save(self)
             self.c.targets.clear()
             return
+        if self.number == reef_check.STOP:
+            check = self.reef_check
+            if check is None or not check.same_board(self.circuit):
+                self.reef_check = check = reef_check.ReefCheck.start(self)
+            if check is None:
+                return
+            if not check.confirmed:
+                check.painted = None
+                self.mode = "reef_check"
+                self.drafts.save(self)
+                self.c.targets.clear()
+                return
         self.reset_tools()
         self.won = True
         self.mode = "win"
@@ -2598,7 +2625,7 @@ class Campaign(BoardEditor):
             self.inspection = None
         elif self.mode == "dock_transfer":
             self.return_to_board()
-        elif self.mode == "rescue_clock":
+        elif self.mode in ("reef_check", "rescue_clock"):
             self.return_to_board()
             self.drafts.save(self)
         elif self.mode == "selector_diagnosis":
@@ -2659,7 +2686,7 @@ class Campaign(BoardEditor):
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
                 and {"fpga", "selector", "selector_diagnosis", "tick_replay", "memory_rows", "gate_lab",
-                     "part_picker", "dock_inspection", "dock_transfer", "parcel_sorter", "rescue_clock"}.intersection(
+                     "part_picker", "dock_inspection", "dock_transfer", "parcel_sorter", "reef_check", "rescue_clock"}.intersection(
                     (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
@@ -2707,6 +2734,11 @@ class Campaign(BoardEditor):
         if self.mode == "rescue_clock":
             self.rescue_clock.event(self, event)
             if self.mode == "rescue_clock" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
+                self.drafts.save(self)
+            return
+        if self.mode == "reef_check":
+            self.reef_check.event(self, event)
+            if self.mode == "reef_check" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
                 self.drafts.save(self)
             return
         if self.mode == "parcel_sorter":
@@ -3068,6 +3100,8 @@ class Campaign(BoardEditor):
             self.dock_transfer.draw(self)
         elif self.mode == "rescue_clock":
             self.rescue_clock.draw(self)
+        elif self.mode == "reef_check":
+            self.reef_check.draw(self)
         elif self.mode == "parcel_sorter":
             self.parcel_sorter.draw()
         elif self.mode == "flow":

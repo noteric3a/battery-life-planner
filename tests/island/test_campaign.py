@@ -17,7 +17,7 @@ from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import (
     button_sheet, campaign, dock_transfer, island_board, island_polarity, mooring_harness, pier_practice, rescue_clock,
-    route_guide, selector_diagnosis, selector_round,
+    reef_check, route_guide, selector_diagnosis, selector_round,
 )
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.campaign import progress
@@ -146,6 +146,16 @@ class CampaignChecks(unittest.TestCase):
         self.app.advance(.35)
         self.click(dock_transfer.ACTION.center)
         self.assertEqual((g.mode, g.best[0]), ("win", 0))
+
+    def finish_reef_check(self):
+        """Log both operating modes with the actual circuit and finish the level."""
+        self.assertEqual(self.g.mode, "reef_check")
+        self.click(reef_check.TESTS[1].center)
+        self.click(reef_check.SWITCHES[0].center)
+        self.click(reef_check.TESTS[0].center)
+        self.click(reef_check.FINISH.center)
+        self.assertEqual(self.g.mode, "win")
+        self.app.draw()
 
     def finish_selector_diagnosis(self):
         """Identify the failed lead from an actual test and verify the repair."""
@@ -357,6 +367,8 @@ class CampaignChecks(unittest.TestCase):
                         self.finish_spare_lantern()
                     elif i == 14:
                         self.finish_selector_diagnosis()
+                    elif i == reef_check.STOP:
+                        self.finish_reef_check()
                     elif i == rescue_clock.STOP:
                         self.assertEqual(g.mode, "rescue_clock")
                         self.assertNotIn(i, g.best)
@@ -801,6 +813,7 @@ class CampaignChecks(unittest.TestCase):
                 g.begin(6)
                 self.place_wires(6)
                 self.check_circuit()
+                self.finish_reef_check()
                 self.assertEqual(g.mode, "win")
                 self.click(button)
                 self.assertEqual((g.mode, g.number), (mode, number))
@@ -813,6 +826,7 @@ class CampaignChecks(unittest.TestCase):
         self.place_wires(6)
         g.hints = g.shown_hint = 1
         self.check_circuit()
+        self.finish_reef_check()
         self.assertEqual((g.mode, g.best[6]), ("win", 2))
         original = g.snapshot()
         self.click((440, 665))
@@ -833,6 +847,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(progress(g.path)[6], 2)
         self.place_wires(6)
         self.check_circuit()
+        self.finish_reef_check()
         self.assertEqual(progress(g.path)[6], 3)
 
     def test_five_labs_and_unlocks(self):
