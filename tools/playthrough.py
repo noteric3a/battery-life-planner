@@ -77,7 +77,8 @@ from battery_quest.island import (
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, filter_tuning, power_audit, recorder_feed, sensor_cartridge, sensor_check,
+    bench_keys, cargo_camera, filter_tuning, power_audit, receiver_calibration, recorder_feed, sensor_cartridge,
+    sensor_check,
 )
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
@@ -4973,6 +4974,27 @@ class Run:
         assert trial.ready and bay.number not in bay.best
         self.click(filter_tuning.TEST.center, .9)
 
+    def calibrate_receiver(self):
+        bay = self.g.bay
+        trial = bay.receiver
+        parts = receiver_calibration.SPARES
+        assert bay.screen == receiver_calibration.SCREEN
+        self.video.mark("Signal splitter • Fit the receiver's range")
+        self.click(receiver_calibration.LOG.center, 1.6)
+        self.key(pg.K_b)
+        self.wait(.8)
+        self.click(receiver_calibration.LOG.center, 1.7)
+        assert trial.tap_state in ("Too high", "Too low") and not trial.ready
+        wrong, right = ((3300, 1500), (3300, 680))[trial.job]
+        self.click(receiver_calibration.CHOICES[parts.index(wrong)].center, 1.4)
+        assert trial.tap_state == "Previous test"
+        self.click(receiver_calibration.LOG.center, 1.7)
+        assert trial.tap_state == "Too low" and not trial.ready
+        self.click(receiver_calibration.CHOICES[parts.index(right)].center, .9)
+        self.click(receiver_calibration.LOG.center, 2.1)
+        assert trial.ready and bay.number not in bay.best
+        self.click(receiver_calibration.LOG.center, .9)
+
     def labs(self):
         self.click((816, 35))
         self.enter()
@@ -5015,6 +5037,8 @@ class Run:
                 self.wait(1.25)
                 self.compare_bench(number)
                 self.match_the_cartridge()
+            elif number == receiver_calibration.LEVEL:
+                self.calibrate_receiver()
             elif number in ANSWERS:
                 self.wait(1.7)
                 if number in (5, 10):

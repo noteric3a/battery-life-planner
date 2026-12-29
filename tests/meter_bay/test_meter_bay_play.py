@@ -20,8 +20,8 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.meter_bay import (
-    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, filter_tuning, power_audit, recorder_feed,
-    sensor_cartridge, sensor_check, triple_t,
+    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, filter_tuning, power_audit,
+    receiver_calibration, recorder_feed, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -881,8 +881,55 @@ class MeterBayPlay(unittest.TestCase):
         self.assertTrue(restore(19, data)[0].show_reference)
         self.key(pg.K_RETURN)
         self.key(pg.K_RETURN)
+        self.calibrate_receiver(bay)
         self.assertEqual(bay.best[19], 3)
         self.assertNotIn("hide_reference", bay.drafts.completed[19])
+
+    def calibrate_receiver(self, bay):
+        self.assertEqual(bay.screen, receiver_calibration.SCREEN)
+        part = (1500, 680)[bay.receiver.job]
+        self.click(receiver_calibration.LOG.center)
+        self.click(receiver_calibration.PROBES[1].center)
+        self.click(receiver_calibration.CHOICES[receiver_calibration.SPARES.index(part)].center)
+        self.click(receiver_calibration.LOG.center)
+        self.assertTrue(bay.receiver.ready)
+        self.assertNotIn(19, bay.best)
+        self.app.advance(.28)
+        self.click(receiver_calibration.LOG.center)
+
+    def test_receiver_requires_a_new_tap_measurement_after_reinstalling_a_tested_part(self):
+        bay = self.start_lab(19)
+        directory = bay.path.parent
+        bay.path.write_text(json.dumps(bay.best), encoding="utf-8")
+        with patch.object(receiver_calibration, "randrange", return_value=0):
+            for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b,
+                        pg.K_RETURN, pg.K_RETURN):
+                self.key(key)
+        notebook = bay.session.history.copy()
+        self.assertEqual(bay.screen, receiver_calibration.SCREEN)
+        for key in (pg.K_RETURN, pg.K_b, pg.K_RETURN):
+            self.key(key)
+        self.assertEqual(bay.receiver.tap_state, "Too high")
+        self.assertNotIn(19, bay.best)
+        self.key(pg.K_4)
+        self.key(pg.K_RETURN)
+        self.assertTrue(bay.receiver.ready)
+        self.key(pg.K_3)
+        self.key(pg.K_4)
+        self.assertEqual(bay.receiver.tap_state, "Previous test")
+        self.key(pg.K_m)
+        bay = self.open_bay(directory)
+        self.click_stop(19)
+        self.assertEqual(bay.screen, receiver_calibration.SCREEN)
+        self.assertEqual(bay.receiver.tap_state, "Previous test")
+        self.assertEqual(bay.session.history, notebook)
+        self.app.advance(.28)
+        self.app.draw()
+        self.key(pg.K_RETURN)
+        self.assertTrue(bay.receiver.ready)
+        self.assertNotIn(19, bay.best)
+        self.key(pg.K_RETURN)
+        self.assertEqual((bay.screen, bay.best[19]), ("win", 3))
 
     def test_scope_mark_uses_the_active_trace_and_clears_on_a_notebook_change(self):
         bay = self.start_lab(19)
@@ -4644,6 +4691,8 @@ class MeterBayPlay(unittest.TestCase):
                         self.click(rect.center)
                     self.assertTrue(check.ready)
                     self.click(sensor_cartridge.FINISH.center)
+                if number == receiver_calibration.LEVEL:
+                    self.calibrate_receiver(bay)
                 if number == filter_tuning.LEVEL:
                     self.assertEqual(bay.screen, "filter_tune")
                     r, c = ((1, 3), (2, 1))[bay.tuning.job]

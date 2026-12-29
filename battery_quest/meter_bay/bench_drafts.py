@@ -6,6 +6,7 @@ from battery_quest.common.wiring import valid_hole
 from battery_quest.island.island_progress import save_attempt, write_progress
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_session import MODE_NAMES, SCALES, Experiment
+from battery_quest.meter_bay.receiver_calibration import LEVEL as RECEIVER_LEVEL, SCREEN as RECEIVER_SCREEN
 
 
 def restore_probe(value):
@@ -58,7 +59,7 @@ def restore(number, data):
     rows, phase = data["steps"], data["phase"]
     if not isinstance(rows, list) or not 1 <= len(rows) <= len(s.lab.tasks):
         raise ValueError("Invalid reading count")
-    if phase not in ("bench", "logged", "question"):
+    if phase not in ("bench", "logged", "question", RECEIVER_SCREEN):
         raise ValueError("Invalid lab stage")
     for i, row in enumerate(rows):
         _apply(s, row)
@@ -70,6 +71,8 @@ def restore(number, data):
                 s.advance()
     if phase == "question" and (not s.lab.question or len(rows) != len(s.lab.tasks)):
         raise ValueError("Question not reached")
+    if phase == RECEIVER_SCREEN and (number != RECEIVER_LEVEL or len(rows) != len(s.lab.tasks)):
+        raise ValueError("Receiver calibration not reached")
     if phase == "bench" and data.get("checked_pair") is True and s.black:
         s.check_pair()
     if not data.get("completed"):
@@ -82,7 +85,7 @@ def restore(number, data):
             s.last_choice = tried
             if phase == "question":
                 s.message = question.clue
-    return s, "question" if phase == "question" else "bench"
+    return s, phase if phase in ("question", RECEIVER_SCREEN) else "bench"
 
 
 def snapshot(s, phase):
@@ -149,13 +152,17 @@ class LabDrafts:
         return bool(record) and any(step["tried_hint"] for step in record["steps"])
 
     def save(self, s, screen, *, field_test=None, tuning=None, audit=None, recorder=None, camera=None,
-             cartridge=None):
+             cartridge=None, receiver=None):
         """Keep changed attempts and omit untouched instrument settings."""
         if screen == "win":
             return
         followup = screen in ("question", "sensor_check", "filter_tune", "power_audit", "recorder_feed",
                               "cargo_camera", "sensor_cartridge")
-        phase = "question" if followup else "logged" if s.logged else "bench"
+        phase = "logged" if s.logged else "bench"
+        if followup:
+            phase = "question"
+        elif screen == RECEIVER_SCREEN:
+            phase = RECEIVER_SCREEN
         record = snapshot(s, phase)
         if field_test is not None:
             record["field_test"] = field_test
@@ -171,6 +178,8 @@ class LabDrafts:
             record["cargo_camera"] = camera
         if cartridge is not None:
             record["sensor_cartridge"] = cartridge
+        if receiver is not None:
+            record[RECEIVER_SCREEN] = receiver
         if not (s.previous or s.logged or record["steps"][-1] != s.initial):
             record = None
         save_attempt(self, s.number, record)
