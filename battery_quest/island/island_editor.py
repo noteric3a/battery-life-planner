@@ -1531,17 +1531,27 @@ class BoardEditor:
         self.probe_pause = action, self.c.animation_time
         return True
 
+    def pause_for_wire(self, action):
+        """Leave the first contact in hand until a deliberate drop or cancel."""
+        if self.start is None:
+            return False
+        finish = "Finish moving the wire" if self.moving_wire else "Finish the wire"
+        self.input_notice = InputNotice(
+            self.time, f"{action} paused. {finish} or press Esc to cancel.", until_input=True, wire_start=self.start
+        )
+        return True
+
     @property
     def check_paused(self):
         """Show when an edit must finish before this circuit can run."""
-        return self.moving_tip is not None or self.bend_tool is not None
+        return self.start is not None or self.moving_tip is not None or self.bend_tool is not None
 
     @property
     def check_shortcut(self):
         """Advertise Enter only when it can check the displayed board itself."""
         c = self.c
         if (self.mode == "play" and not self.check_paused and self.moving is None
-                and not (c.keyboard_contact or self.start or self.drag or self.view.space or self.view.pan_button
+                and not (c.keyboard_contact or self.drag or self.view.space or self.view.pan_button
                          or c.wire_keys or c.board_drawer_open)):
             return "Enter"
 

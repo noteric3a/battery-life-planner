@@ -569,6 +569,8 @@ class CampaignChecks(unittest.TestCase):
             self.assertLessEqual(font(14).size(caption)[0], 296)
             for pin in g.level.modules[last].terminals:
                 self.assertIn(pin, caption)
+        self.meter_key(pg.K_ESCAPE)
+        self.assertIsNone(g.start)
         self.check_circuit()
         self.assertEqual(g.circuit.fault_hole, g.pins["G1+"])
         self.assertEqual(g.inventory_page, 0)

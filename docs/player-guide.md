@@ -93,6 +93,8 @@ Follow the gold button below the practice board through **Aim**, **Start wire**,
 
 **Aim at a contact.** Choose **Aim** beside the zoom buttons or press **W**. Gold corners mark your target. Click the arrows to move between holes, **Tab** to jump to the next pin or rail and **Enter** to place each end. The matching keyboard keys work too. Use **Shift+Tab** to go back or **Page Up** and **Page Down** to change boards. A dashed line previews the wire. Red warns of a conflict. Moving the mouse across the board keeps your aim. Press **W** over a different hole to aim there, or click a hole directly. **Esc** cancels a loose end or leaves aiming mode. Once you leave aiming mode, **Enter** checks the circuit.
 
+**Check after a wire edit.** While you hold a loose end, the Check or Finish button shows a pause icon. Place the end or press **Esc** to cancel the edit, then check the board. With Aim active, **Enter** still places the end at the gold corners.
+
 **Try Night watch.** Use **Place all** on a fresh board. Choose **Aim** and **Tab** to reach **A** on the button. Choose **Enter**, then **Tab**. Follow the dashed wire to **N1** on the NOT gate and choose **Enter** to connect it. If you placed the parts yourself, use **Tab** until you reach the named pin. You can also click the two pins directly.
 
 ![The gold Enter button is ready to connect A to N1. The dashed wire shows the proposed route.](../assets/aim-wire.png)
