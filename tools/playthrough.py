@@ -2639,7 +2639,9 @@ class Run:
         self.click(g.view.screen(board.point(destination)), 2.2, 1.0)
         replacement = normalized_wire(fixed, destination)
         assert g.wires.keys() == (wires.keys() - {reading.wire}) | {replacement}
-        assert g.live.actual == "01" and relay_link(g, relay_cells(g)) == "N1" and not g.hints
+        # The pointer can open a chip diagram in the rendered run and hide the relay cards.
+        assert g.circuit.signal_source(g.circuit.nodes["N1"]) == "P"
+        assert g.live.actual == "01" and all(row.passed for row in g.circuit.rows) and not g.hints
         assert len(g.wires) == 14 and g.path.read_bytes() == score
 
     def board_state(self):
