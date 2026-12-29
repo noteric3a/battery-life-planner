@@ -5231,6 +5231,14 @@ class CampaignChecks(unittest.TestCase):
         self.check_circuit()
         self.assertIn("Connect PWR", g.message)
         self.assertEqual(g.indication[0], point(g.pins["PWR"]))
+        self.assertIn("Start a wire at PWR.", g.indication[2])
+
+        self.click(point(g.pins["PWR"]))
+        self.click(point(hole(0, 15, 0)))
+        self.check_circuit()
+        self.assertIn("Trace the power path for PWR.", g.indication[2])
+        g.history()
+
         for pin in ("+", "PWR"):
             self.click(point(g.pins[pin]))
         self.assertTrue(g.is_lit("L"))
