@@ -160,6 +160,52 @@ class PicturePickerPlay(BoardWindowFixture):
         self.key(pg.K_F3)
         self.assertEqual((g.mode, g.sheet_return), ("part_picker", "play"))
 
+    def test_dense_tools_entry_opens_one_part_and_keeps_its_practice_through_targets(self):
+        self.begin(50, wired=True)
+        g = self.g
+        before = self.state()
+        self.key(pg.K_F5)
+        for _ in range(3):
+            self.key(pg.K_TAB)
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.mode, "part_picker")
+        self.assertTrue(g.part_picker.from_board)
+
+        self.key(pg.K_RIGHT)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.mode, g.part_reference, g.sheet_module.pins), ("sheet", "part", ("D0", "Q0")))
+        self.key(pg.K_1)
+        self.key(pg.K_t)
+        self.key(pg.K_1)
+        self.assertNotEqual(g.pin_setting, g.pin_stored)
+        sample = (g.pin_setting, g.pin_stored, tuple(g.pin_steps))
+        self.key(pg.K_z)
+        self.assertEqual(g.mode, "sheet")
+        self.key(pg.K_d)
+        self.assertEqual(g.part_reference, "full")
+        self.key(pg.K_z)
+        self.assertEqual(g.mode, "memory_rows")
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_d)
+        self.assertEqual(g.part_reference, "part")
+        self.assertEqual((g.pin_setting, g.pin_stored, tuple(g.pin_steps)), sample)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.mode, self.state()), ("play", before))
+
+    def test_dense_picker_has_direct_full_reference_and_back_routes(self):
+        self.begin(50)
+        g = self.g
+        for key in (pg.K_ESCAPE, pg.K_d):
+            self.key(pg.K_F2)
+            self.use(pg.Rect(776, 16, 147, 40).center)
+            self.assertEqual(g.mode, "part_picker")
+            self.key(key)
+            if key == pg.K_d:
+                self.assertEqual((g.mode, g.part_reference), ("sheet", "full"))
+                self.key(pg.K_ESCAPE)
+            self.assertEqual(g.mode, "play")
+            self.key(pg.K_F2)
+
     def test_every_logic_level_has_distinct_labels_and_separate_card_targets(self):
         for level in ALL_LEVELS:
             if not level.table:

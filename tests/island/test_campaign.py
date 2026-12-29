@@ -1376,7 +1376,10 @@ class CampaignChecks(unittest.TestCase):
         g.begin(20)
         before = g.bits.copy(), g.snapshot()
         self.click((837, 35))
-        self.assertEqual(g.mode, "sheet")
+        self.assertEqual(g.mode, "part_picker")
+        self.app.draw()
+        self.meter_key(pg.K_d)
+        self.assertEqual((g.mode, g.part_reference), ("sheet", "full"))
         modules = g.level.modules
         row = next(i for i, m in enumerate(modules) if m.pins[0] == "D0")
         height = min(32, 288 // (len(modules) + 1))
