@@ -84,10 +84,14 @@ def draw_meter_case(g, rect, *, preview=False):
     c.box((x + 4, y + 2, w - 8, 2), "#ffe6a1")
     display = pg.Rect(x + 5, y + 5, w - 23, h - 11)
     c.box(display, LCD, "#183341")
-    for j, color in enumerate(("#ed4942", "#12223a")):
-        center_pt = x + w - 10, y + h // 2 - 8 + 15 * j
-        pg.draw.circle(c.screen, color, center_pt, 6)
-        pg.draw.circle(c.screen, DEEP, center_pt, 3)
+    if getattr(g, "number", None) == 5:
+        if g.tips is None:
+            c.box((x + w - 16, y + h // 2 - 2, 10, 3), "#2872aa")
+    else:
+        for j, color in enumerate(("#ed4942", "#12223a")):
+            center_pt = x + w - 10, y + h // 2 - 8 + 15 * j
+            pg.draw.circle(c.screen, color, center_pt, 6)
+            pg.draw.circle(c.screen, DEEP, center_pt, 3)
     if preview:
         scene = station_preview(g.number, small=True)
         c.screen.blit(scene, scene.get_rect(center=display.center))
