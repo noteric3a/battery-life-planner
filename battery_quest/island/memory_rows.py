@@ -6,6 +6,7 @@ from math import pi, sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import tag_reader
 from battery_quest.island.clock_art import control, dialogue
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.gate_display import HIGH, LOW, moving_bit
@@ -22,7 +23,7 @@ SWITCHES = pg.Rect(76, 228, 184, 66), pg.Rect(76, 362, 184, 66)
 TICK = pg.Rect(652, 489, 223, 72)
 SWITCH_NAMES = {
     19: ("Blink",), 20: ("Count", "Pause"), 40: ("Pose",), 42: ("Scan", "Listen"),
-    45: ("Count",), 46: ("Sky",), 47: ("Sky",), 48: ("Call", "Clear"), 50: ("Launch", "Storm"),
+    45: ("Count",), 46: ("Sky",), tag_reader.STOP: ("Pass",), 48: ("Call", "Clear"), 50: ("Launch", "Storm"),
 }
 
 
@@ -125,7 +126,12 @@ class RowView:
                 return "warm", (first, f"The left bit counts twos. That's {int(stored, 2)}.")
             if len(self.memory) == 2:
                 return "warm", (first, "Both bits read D at the same instant.")
-            if number in (46, 47):
+            if number == tag_reader.STOP:
+                before = tag_reader.STATES[str(self.previous["L"])]
+                now = tag_reader.STATES[str(self.current["L"])]
+                note = f"{before} before Tick and now." if before == now else f"{before} before Tick. {now} now."
+                return "warm", (first, note)
+            if number == 46:
                 return "warm", (first, "Did saving the new sky end a flash?")
             if bits(self.current, self.data) != bits(self.previous, self.data):
                 return "warm", (first, "Look at D now. It already changed again!")
@@ -134,10 +140,14 @@ class RowView:
             pin = self.action
             change = "on" if self.current[pin] else "off"
             first = f"{pin} is {change}. Q still holds {stored}."
-            if number in (46, 47):
+            if number == tag_reader.STOP:
+                return "think", (first, "Compare the reader now and after Tick.")
+            if number == 46:
                 return "think", (first, "Compare the light before and after Tick.")
             return "think", (first, "Look at D. What will the clock save?")
         if self.action == "reset":
+            if number == tag_reader.STOP:
+                return "think", ("Back to the row you opened.", "Will the reader send a signal after Tick?")
             return "think", ("Back to the row you opened.", "Which light will change on Tick, if any?")
         if self.action != "open":
             return "think", ("Each row is a different starting point.", "Where will a Tick take us from here?")
@@ -145,7 +155,9 @@ class RowView:
             return "think", ("A requests launch. B warns of a storm.", "Try a Tick, then change the weather.")
         if number == 48:
             return "think", ("A sends a call. B clears it.", "What if both are on when the clock rises?")
-        if number in (46, 47):
+        if number == tag_reader.STOP:
+            return "think", ("A shows whether a pass is in the slot.", "Q remembers the last sample. Try changing A.")
+        if number == 46:
             return "think", ("A is the sky now. Q is the last photo.", "Change A. Can the light flash before Tick?")
         if number in (20, 45):
             return "think", ("The left bit counts twos. The right counts ones.", "When do the lights count up?")
@@ -170,8 +182,9 @@ class RowView:
         marker = c.menu.slide(c, "memory target row", round(self.row * pitch))
         c.box((424 + round(marker), 113, round(pitch) - 4, 5), GOLD)
         self.inputs(game, age)
-        self.snapshot(c, self.current, 452, "Now", age)
-        self.snapshot(c, self.future, 1071, "After Tick", None)
+        reader = game.number == tag_reader.STOP
+        self.snapshot(c, self.current, 452, "Now", age, reader=reader)
+        self.snapshot(c, self.future, 1071, "After Tick", None, reader=reader)
         self.transfer(c, age)
         for rect, _, action, label, key in self.controls():
             fill = MINT if action == "tick" else GOLD if self.current.get(action) else TILE
@@ -215,7 +228,7 @@ class RowView:
             center(c, "Q holds until", (168, 490), 25)
             center(c, "the clock rises", (168, 526), 25)
 
-    def snapshot(self, c, values, x, name, age):
+    def snapshot(self, c, values, x, name, age, *, reader=False):
         actual = values is self.current
         ink = MINT if actual else FOAM
         c.box((x - 150, 128, 300, 456), SEA, ink)
@@ -229,7 +242,7 @@ class RowView:
                 rect = pg.Rect(px - 51, 199, 102, 118).inflate(2 * pad, 2 * pad)
                 pg.draw.rect(c.screen, HIGH if values[pin] else LOW, rect, 4)
         c.box((x - 132, 335, 264, 2), EDGE)
-        center(c, "Lights", (x, 369), 26, ink)
+        center(c, "Reader L" if reader else "Lights", (x, 369), 26, ink)
         for i, lamp in enumerate(self.lamps):
             px = x + (2 * i - len(self.lamps) + 1) * 72
             pin = lamp.pins[0]
@@ -241,7 +254,8 @@ class RowView:
             size = (135, 90) if len(self.lamps) == 2 else (189, 126)
             image = mounted_fixture(lamp, (on, frame), size)
             c.screen.blit(image, image.get_rect(center=(px, 460)))
-            center(c, f"{pin} = {on}", (px, 546), 26, SUN if on else WHITE)
+            label = f"{on} · {tag_reader.STATES[str(on)]}" if reader else f"{pin} = {on}"
+            center(c, label, (px, 546), 26, SUN if on else WHITE)
 
     def transfer(self, c, age):
         """Keep the preview on the NEW row. Only Last Tick reports the previous edge."""
