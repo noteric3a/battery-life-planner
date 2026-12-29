@@ -91,6 +91,77 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_fog_check_marks_the_bypassing_feed_without_marking_the_not_input(self):
+        for reversed_resistor in (False, True):
+            with self.subTest(reversed_resistor=reversed_resistor):
+                self.begin(11)
+                g = self.g
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = reversed_resistor
+                plan = BUILDS[11]
+                plan = (plan.replace("N L, K R1, R2 -", "P R2, R1 L, K -") if reversed_resistor
+                        else plan.replace("N L", "P L"))
+                for wire in build(g.pins, plan):
+                    for end in wire:
+                        self.use(board.point(end))
+                feed = normalized_wire(g.pins["P"], g.pins["R2" if reversed_resistor else "L"])
+                signal = normalized_wire(g.pins["P"], g.pins["N1"])
+                self.key(pg.K_1)
+                self.key(pg.K_RETURN, .05)
+                self.key(pg.K_SPACE)
+                before = g.snapshot(), g.bits.copy(), g.stage, g.hints
+                self.assertEqual(g.fog_bypass_wire, feed)
+                self.assertEqual(g.reviewed_hole, g.pins["N"])
+                self.assertIsNone(g.wire_marker)
+                self.assertIn("The dotted wire feeds the fog light.", g.indication[2])
+                with patch.object(pg.draw, "lines", wraps=pg.draw.lines) as strokes:
+                    self.frame()
+                paths = board.paths(g)
+                dotted = [call.args[3] for call in strokes.call_args_list if call.args[1] == "#77232a"]
+                self.assertIn(paths[feed], dotted)
+                self.assertNotIn(paths[signal], dotted)
+
+                for end in feed:
+                    self.use(board.point(end))
+                self.assertEqual(g.selected, feed)
+                self.key((pg.K_LEFT, pg.K_RIGHT)[feed.index(g.pins["P"])])
+                self.assertEqual(g.moving_wire, feed)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints), before)
+
+    def test_fog_check_does_not_mark_one_of_two_parallel_feeds(self):
+        self.begin(11)
+        g = self.g
+        plan = BUILDS[11].replace("N L", "P L")
+        parallel = build(g.pins, "P L", alternate=True, power_buttons=False, power_gates=False)
+        for wire in (*build(g.pins, plan), *parallel):
+            if wire in g.wires:
+                continue
+            for end in wire:
+                self.use(board.point(end))
+        self.key(pg.K_1)
+        self.key(pg.K_RETURN, .05)
+        self.key(pg.K_SPACE)
+        self.assertEqual((g.circuit.unused_output, g.reviewed_hole), ("N", g.pins["N"]))
+        self.assertIsNone(g.fog_bypass_wire)
+        self.assertNotIn("dotted wire", g.indication[2])
+
+    def test_fog_check_keeps_the_pin_cue_when_the_feed_goes_to_another_board(self):
+        self.begin(11)
+        g = self.g
+        lamp = next(i for i, part in enumerate(g.level.modules) if "L" in part.pins)
+        g.slots[lamp] = (1, 11, 3)
+        g.pages = 2
+        g.update()
+        g.wires = dict.fromkeys(build(g.pins, BUILDS[11].replace("N L", "P L")), g.ink)
+        g.update()
+        self.frame()
+        self.key(pg.K_1)
+        self.key(pg.K_RETURN, .05)
+        self.key(pg.K_SPACE)
+        self.assertEqual((g.circuit.unused_output, g.reviewed_hole), ("N", g.pins["N"]))
+        self.assertIsNone(g.fog_bypass_wire)
+        self.assertNotIn("dotted wire", g.indication[2])
+
     def test_button_power_repair_keeps_the_feeder_in_either_wiring_order(self):
         for feed_first in (False, True):
             with self.subTest(feed_first=feed_first):
