@@ -51,6 +51,7 @@ INPUT_KEYS = {
 
 
 ALREADY_JOINED = "Already joined. This wire is optional."
+TICK_RECEIPT_TIME = 1.5
 
 
 OPERATIONS_HELP = {
@@ -2014,6 +2015,9 @@ class BoardEditor:
             if power := self.button_power(pin):
                 step = self.power_note(power, "+") if power in self.pins else "Place the button first."
                 return f"{pin} has no power. {step} Holding {pin} won't send a signal."
+            tick = getattr(self, "tick_pulse_at", None)
+            if self.message and tick is not None and self.time - tick < TICK_RECEIPT_TIME:
+                return  # Leave the latest clock result in the footer while the pointer is parked here.
             return f"{pin} sends {self.bits[pin]}. {action} to {verb} {pin}."
 
     def track_gate(self, hovered_part, contact=None):

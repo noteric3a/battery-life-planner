@@ -154,6 +154,43 @@ class ClockTaskStatus(workspace.BoardWindowFixture):
         self.assertEqual((g.tick_from, g.bits["Q0"], g.is_lit("L")), (1, 0, False))
         self.assertEqual((g.wires, g.stage, g.hints), before)
 
+    def test_recent_tick_result_survives_a_pointer_parked_over_a_live_button(self):
+        def footer():
+            with patch.object(self.g.c, "text", wraps=self.g.c.text) as drawn:
+                self.frame(.03)
+            return [call.args[0] for call in drawn.call_args_list
+                    if call.args[1] == 32 and 675 <= call.args[2] < 715]
+
+        for still in (False, True):
+            with self.subTest(reduced_motion=still):
+                self.begin(20, wired=True)
+                g = self.g
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = still
+                old = g.memory_value(g.bits)
+                self.use(g.input_rect(0).center)
+                self.assertIn("A sends 1", "".join(footer()))
+                self.key(pg.K_t, delay=.03)
+                new = (old + 1) % 4
+                self.assertEqual(g.memory_value(g.bits), new)
+                self.assertIn(f"Count changed from {old} to {new}.", footer())
+                self.frame(1.6)
+                self.assertIn("A sends 1", "".join(footer()))
+
+                self.use(g.input_rect(0).center)
+                self.key(pg.K_t, delay=.03)
+                self.assertEqual(g.memory_value(g.bits), new)
+                self.assertIn(f"Count held at {new}.", footer())
+
+                contact = g.pins["+"]
+                self.use(board.point(contact))
+                self.assertEqual(g.start, contact)
+                self.move(self.ui.project(g.input_rect(0).center))
+                self.frame(.03)
+                self.assertIn("Finish the wire", g.input_tip())
+                self.key(pg.K_t)
+                self.assertEqual((g.start, g.memory_value(g.bits)), (contact, new))
+                self.key(pg.K_ESCAPE)
+
     def test_tick_key_waits_for_check_to_return_to_the_open_lamp_board(self):
         self.begin(40, wired=True)
         g = self.g
