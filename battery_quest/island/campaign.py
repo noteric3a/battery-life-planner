@@ -269,6 +269,7 @@ class Campaign(BoardEditor):
         self.mooring_reading = None
         self.enable_clue = None
         self.power_clue = None
+        self.part_reference = None
         if sandbox_entry and self.path.with_name("sandbox.json").is_file():
             self.prepare_logic_board()
         self.show_map()
@@ -879,6 +880,7 @@ class Campaign(BoardEditor):
             next((m for m in modules if m.op), modules[0]),
         )
         self.sheet_return = self.mode
+        self.part_reference = None
         if self.number == 14 and self.sheet_return in ("lesson", "selector"):
             self.selector_reference = SelectorReference()
         self.clock_lab = None
@@ -887,6 +889,21 @@ class Campaign(BoardEditor):
         self.sheet_practice = self.focused_practice_available
         self.mode = "sheet"
         self.c.targets.clear()
+
+    def board_datasheet(self):
+        """Put the part pictures first when the reference's table rows are compressed."""
+        self.datasheet()
+        if self.sheet_return == "play" and part_picker.table_size(self.level)[1] < 32:
+            self.part_picker = part_picker.PartPicker(self, from_board=True)
+            self.mode = "part_picker"
+
+    def toggle_part_reference(self):
+        """Keep the chosen part and sample while opening the full level reference."""
+        if (self.part_reference and self.mode == self.drawn_mode == "sheet"
+                and self.drawn_sheet_module is self.sheet_module):
+            self.part_reference = "full" if self.part_reference == "part" else "part"
+            self.drawn_sheet_module = None
+            self.c.targets.clear()
 
     @property
     def focused_practice_available(self):
@@ -2729,7 +2746,10 @@ class Campaign(BoardEditor):
         elif self.mode == "tick_replay":
             self.mode = self.replay.origin
             self.c.targets.clear()
-        elif self.mode in ("clock_lab", "gate_lab", "nano_lab", "memory_rows", "part_picker"):
+        elif self.mode == "part_picker":
+            self.mode = self.sheet_return if self.part_picker.from_board else "sheet"
+            self.c.targets.clear()
+        elif self.mode in ("clock_lab", "gate_lab", "nano_lab", "memory_rows"):
             self.mode = "sheet"
             self.c.targets.clear()
         elif self.mode == "sheet":
@@ -2961,6 +2981,14 @@ class Campaign(BoardEditor):
                     if self.number == 14 and self.sheet_return in ("lesson", "selector"):
                         self.selector_reference.key(self.c, event.key)
                         return
+                    if self.part_reference:
+                        if self.sheet_module is not self.drawn_sheet_module:
+                            return
+                        if event.key == pg.K_d:
+                            self.toggle_part_reference()
+                            return
+                        if self.part_reference == "part" and event.key in (pg.K_z, pg.K_v, pg.K_UP, pg.K_DOWN):
+                            return
                     if self.focused_practice_available:
                         if self.sheet_module is not self.drawn_sheet_module:
                             return
@@ -3633,7 +3661,7 @@ class Campaign(BoardEditor):
         else:
             c.button((448, 16, 42, 40), "?", self.controls, FOAM, INK)
         if self.level.inputs:
-            c.button((776, 16, 147, 40), "Mini datasheet", self.datasheet, FOAM, INK)
+            c.button((776, 16, 147, 40), "Mini datasheet", self.board_datasheet, FOAM, INK)
         if "M" in self.level.pins:
             measuring = self.tips is not None
             label = "Back to wiring" if measuring else "Probe holes"

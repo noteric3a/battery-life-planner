@@ -3425,11 +3425,20 @@ class Run:
         self.frame_board(True)
         # The two ANDs should both read E. One still takes A straight to P1.
         self.click((845, 36), 1.1)
-        assert g.mode == "sheet" and g.live.levels["E"] == 0
-        self.click((240, 432), 2.25)
+        assert g.mode == "part_picker" and g.live.levels["E"] == 0
+        t_gate = next(rect for index, rect in g.part_picker.cards() if g.level.modules[index].pins[0] == "T1")
+        self.window_click(t_gate.center, 2.25)
+        assert g.mode == "sheet" and g.part_reference == "part"
         assert g.sheet_module.pins[0] == "T1" and g.pin_setting == 1
-        self.click((240, 264), 2.25)
-        assert g.sheet_module.pins[0] == "P1" and g.pin_setting == 3
+        self.key(pg.K_F3)
+        self.wait(1.35)
+        assert g.mode == "part_picker"
+        p_gate = next(rect for index, rect in g.part_picker.cards() if g.level.modules[index].pins[0] == "P1")
+        self.window_click(p_gate.center, 2.25)
+        assert g.mode == "sheet" and g.sheet_module.pins[0] == "P1" and g.pin_setting == 3
+        self.key(pg.K_d)
+        self.wait(1.5)
+        assert g.part_reference == "full" and g.sheet_module.pins[0] == "P1" and g.pin_setting == 3
         self.key(pg.K_ESCAPE)
         self.wait(.35)
         assert g.mode == "play" and g.marked_case.pin == "P1"

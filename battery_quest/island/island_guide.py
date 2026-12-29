@@ -29,6 +29,7 @@ from battery_quest.island.island_binary import (
 from battery_quest.island.island_circuit import FUNCTIONS, MCU_PROGRAMS, programmed_output
 from battery_quest.island.island_gauges import instrument, scale_bar
 from battery_quest.island.island_levels import BOOT_CAMP
+from battery_quest.island.island_parts import pixel_part
 from battery_quest.island.island_parts import resistor as draw_resistor
 from battery_quest.island.island_pinout import (
     PAPER,
@@ -1566,6 +1567,60 @@ def target_table(game, explore):
     return bottom
 
 
+def draw_practice_shortcut(game, offset=0):
+    """Keep the selected part's deeper experiment available on either reference."""
+    c, module = game.c, game.sheet_module
+    fill = FOAM if offset else MINT
+    if module.label == "D flip-flop":
+        clock_control(c, clock_lab.OPEN.move(0, offset), "Clock practice", game.compare_memory, "C", fill, 24)
+    elif module.is_controller:
+        clock_control(c, nano_lab.OPEN.move(0, offset), "Nano pin map", game.explore_nano, "N", fill, 23)
+    elif gate_lab.available(game):
+        clock_control(c, gate_lab.OPEN.move(0, offset), "Gate practice", game.explore_gate, "G", fill, 24)
+    elif led_lab.available(game):
+        clock_control(c, led_lab.OPEN.move(0, offset), "Current practice", game.compare_current, "C", fill, 22)
+    elif not offset:
+        c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
+
+
+def draw_selected_practice(game, top, bottom):
+    module = game.sheet_module
+    if module.is_button or module.label == "D flip-flop":
+        sheet = button_sheet if module.is_button else memory_sheet
+        sheet.draw(game, top, bottom + 10)
+    elif module.led or module.ohms:
+        draw = led_practice if module.led else resistor_practice
+        draw(game, module, max(top - 65, bottom) + 10)
+    else:
+        pin_diagram(game, top, bottom)
+
+
+def draw_part_reference(game):
+    """Give one physical part, its practice and any live readings the page."""
+    c, module = game.c, game.sheet_module
+    c.box((65, 22, 1150, 740), PAPER)
+    c.box((65, 22, 1150, 8), RUBY)
+    c.text("DATASHEET", 98, 49, 17, RUBY, True)
+    clock_control(c, island_sheet.FULL_REFERENCE, "Full datasheet", game.toggle_part_reference, "D", FOAM)
+    c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
+    clock_control(c, part_picker.OPEN, "Choose a part", game.choose_part, "F3", FOAM, 25)
+    c.box((432, 103, 750, 93), TINT)
+    icon = pixel_part(module, (), scale=2)
+    c.screen.blit(icon, icon.get_rect(center=(515, 149)))
+    name, contacts = part_picker.labels(module)
+    board_text.show(c, (597, 109, 568, 39), name, PRINT, maximum=31)
+    if module.label == "D flip-flop":
+        for index, pin in enumerate(module.pins):
+            rect = pg.Rect(597 + index * 180, 152, 165, 34)
+            c.box(rect, PAPER)
+            board_text.show(c, rect.inflate(-12, 0), f"Pin {index + 1}  ·  {pin}", PRINT, maximum=24)
+    else:
+        board_text.show(c, (597, 151, 568, 33), contacts, PRINT, maximum=26)
+    draw_practice_shortcut(game, offset=175)
+    bottom = 254 if module.op else 284
+    draw_selected_practice(game, 310, bottom)
+
+
 def draw_datasheet(game):
     """A single page for the current challenge, independent of the live test."""
     if game.number == 14 and game.sheet_return in ("lesson", "selector"):
@@ -1579,6 +1634,9 @@ def draw_datasheet(game):
         return
     c, level = game.c, game.level
     c.board_buttons = True
+    if game.part_reference == "part":
+        draw_part_reference(game)
+        return
     c.box((65, 22, 1150, 740), PAPER)
     c.box((65, 22, 1150, 8), RUBY)
     explore = memory_rows.available(level)
@@ -1589,16 +1647,7 @@ def draw_datasheet(game):
         c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
     if tick_replay.available(game):
         c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
-    if game.sheet_module.label == "D flip-flop":
-        clock_control(c, clock_lab.OPEN, "Clock practice", game.compare_memory, "C", MINT, 24)
-    elif game.sheet_module.is_controller:
-        clock_control(c, nano_lab.OPEN, "Nano pin map", game.explore_nano, "N", MINT, 23)
-    elif gate_lab.available(game):
-        clock_control(c, gate_lab.OPEN, "Gate practice", game.explore_gate, "G", MINT, 24)
-    elif led_lab.available(game):
-        clock_control(c, led_lab.OPEN, "Current practice", game.compare_current, "C", MINT, 22)
-    else:
-        c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
+    draw_practice_shortcut(game)
     if game.focused_practice_available:
         clock_control(c, island_sheet.PART_PRACTICE, "Part practice", game.toggle_sheet_practice, "D", FOAM, 23)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
@@ -1611,7 +1660,10 @@ def draw_datasheet(game):
     page = level.modules[start:start + part_picker.PER_PAGE]
     caption = "Up / Down    Select a part" if len(page) == len(level.modules) else (
         f"Parts {start + 1}–{start + len(page)} of {len(level.modules)}")
-    center(c, caption, (560, 155), 19, PRINT)
+    if game.part_reference == "full":
+        clock_control(c, pg.Rect(429, 133, 270, 43), "Part view", game.toggle_part_reference, "D", FOAM, 24)
+    else:
+        center(c, caption, (560, 155), 19, PRINT)
     gate_practice.target_heading(game)
     columns = (108, 243, 447, 532)
     pin_rows = [("Part", "Inputs", "Outputs", "Function"), *map(pin_row, page)]
@@ -1643,11 +1695,4 @@ def draw_datasheet(game):
     c.box((98, end, 614, 1), RULE)
     top = end + 65
     bottom = target_table(game, explore)
-    if game.sheet_module.is_button or game.sheet_module.label == "D flip-flop":
-        sheet = button_sheet if game.sheet_module.is_button else memory_sheet
-        sheet.draw(game, top, bottom + 10)
-    elif game.sheet_module.led or game.sheet_module.ohms:
-        draw = led_practice if game.sheet_module.led else resistor_practice
-        draw(game, game.sheet_module, max(end, bottom) + 10)
-    else:
-        pin_diagram(game, top, bottom)
+    draw_selected_practice(game, top, bottom)

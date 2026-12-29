@@ -111,6 +111,7 @@ def draw(game, top, comparison_top):
     pg.draw.polygon(c.screen, PRINT, ((187, top - 25), (199, top - 17), (187, top - 9)))
     copy, tick, toggle = controls(top)
     change = partial(flip_pin, game, module, 1)
+    part_view = game.part_reference == "part"
     if has_board_view(game, module):
         draw_memory_result(game, module, comparison_top)
         setup = practice_setup(game, module)
@@ -119,11 +120,14 @@ def draw(game, top, comparison_top):
         elif setup[0] == game.pin_setting and game.pin_stored == game.bits[q]:
             center(c, "Same bits", copy.center, 23, PRINT)
         else:
-            control(c, copy, "Copy", game.copy_memory, "B", MINT, 26)
+            control(c, copy, "Copy", game.copy_memory, "B", TILE if part_view else MINT, 26)
     else:
         preview(c, game.pin_steps[-1], d, q, comparison_top)
-    control(c, tick, "Tick", partial(flip_pin, game, module, 0), "T", GOLD, 26)
-    control(c, toggle, f"Flip {d}", change, "1", TILE, 24)
+    tick_fill, flip_fill = GOLD, TILE
+    if part_view:
+        tick_fill, flip_fill = (MINT, TILE) if game.pin_setting != game.pin_stored else (TILE, MINT)
+    control(c, tick, "Tick", partial(flip_pin, game, module, 0), "T", tick_fill, 26)
+    control(c, toggle, f"Flip {d}", change, "1", flip_fill, 24)
 
     steps = list(game.pin_steps)
     step = steps[-1]
@@ -138,7 +142,10 @@ def draw(game, top, comparison_top):
         action = f"Flip {d}" if past.action == "Change" else past.action
         text = f"Earlier    {action}     {d} = {past.data}     {q} = {past.saved}"
     elif step.action == "Start":
-        text = f"Flip {d}. Watch {q} wait for Tick."
+        if part_view and step.data != step.saved:
+            text = f"Tick to save {d} in {q}."
+        else:
+            text = f"Flip {d}. Watch {q} wait for Tick."
     elif step.action == "Tick":
         text = (f"Tick copied {step.data}. {q} stayed at {step.saved}." if steps[-2].saved == step.saved
                 else f"Tick copied {step.data}. {q} went from {steps[-2].saved} to {step.saved}.")
