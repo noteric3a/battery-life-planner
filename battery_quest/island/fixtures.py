@@ -660,6 +660,7 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
         r(17, 6, 5, 7, INK)
         r(18, 7, 3, 5, glass)
         if lit:
+            r(12, 7, 4, 5, light)
             r(23, 8, 3, 2, light)
             if frame:
                 r(22 + frame % 2, 2 + frame, 3, 1, GOLD)
