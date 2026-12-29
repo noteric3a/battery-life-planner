@@ -374,7 +374,7 @@ Choose **Move black** and click a hole below the rails. The display reads **OPEN
 
 **Move one probe.** The meter keeps your last reading until you choose a new contact. In Logic Sandbox, **Last reading** stays above the voltage while the footer names the probe to place. While a tip is lifted, **Swap tips**, **Clear tips** and **Wire** dim. Two gold bars show when **Run**, **Check** or **Finish level** is paused. If you try one, a gold frame points to **Cancel move**. Place the probe or press **Esc**, then try again.
 
-![The lifted black probe, the last reading of 2.50 V and the pause symbol on Check circuit](../assets/check-paused.png)
+![Pier bonus level 4 shows the lifted black probe, the last reading of 2.50 V and the pause symbol on Check circuit.](../assets/check-paused.png)
 
 A gold outline marks a useful control. **Tab** picks up the suggested tip or starts with red. Press **Tab** again to switch. **Ctrl+Z** cancels the move. With both tips down, **S** swaps them, **Backspace** clears the pair and **M** returns to wiring. To take the requested reading directly on a working board, use **V** in Tide sensor, Balance bridge or Echo station.
 
@@ -695,7 +695,7 @@ The hand meter keeps the probes where you placed them, even if you only placed r
 
 Click a row or choose **Enter** to preview a stop. **Esc** returns to the same row. In a preview with a saved build, **R** opens the gold **Restart** confirmation. You can still cancel without losing any work. Restart clears that attempt and its paid hints. Your best score stays safe.
 
-![The Star Book shows the five Aurora Atoll objectives on page nine, with Aurora launch selected](../assets/star-book.png)
+![The Star Book shows the five Aurora Atoll objectives on page nine, with Aurora launch selected and the Pier bonus tab above the list.](../assets/star-book.png)
 
 **Collect all 210 stars.** Clear the 45 story levels, five Pier bonus levels and 20 Meter Bay levels to earn a silver trophy on the map at the end of each route. Click any route total beside the cup to see the individual scores in the Star Book. Choose **Try for 3 stars** to revisit the first challenge where you have stars left to earn. The trophy turns gold at 210.
 
@@ -866,13 +866,13 @@ When you change modes, the dial turns toward the selected setting. Small corners
 
 **Check the socket.** On the big board, aiming with **W** opens a 3× close-up. Green means the socket connects to the listed test points. Amber marks a strip that reaches none of them. A red cross warns that the other probe is already there. Press **Z** to hide or show the close-up. You can also click the enlargement to hide it without moving a probe.
 
-![A close-up of the free socket at E16 shows that it connects to test point B](../assets/probe-close-up.png)
+![In Meter Bay level 3, a close-up shows that the free socket at E16 connects to test point B.](../assets/probe-close-up.png)
 
 **Try Halfway, Level 3.** Point to B and press **W**. Move down three holes to E16. Try one step left to see an unused strip, then step right and press **Enter**. Press **Shift+Tab** to select C and **Enter** to place black. E16 shares a strip with B and C is wired to the top minus rail, so the meter shows **2.50 V**. Press **W** to try another position and **Esc** to keep your original reading.
 
 **Move one probe.** With both tips down, press **Tab** to select a tip. Point at a contact to see where it would land. Mint corners show a possible placement. A red mark warns that the other tip is there. The reading stays live until you click. **Esc** keeps both contacts in place. The selected tip stays in your hand when you check a hint, open the field guide or pause with **F10**.
 
-![The black probe is on C and the meter reads 2.50 V after returning from a hint.](../assets/hint-return-probes.png)
+![Back from Level help, the black probe is on C and the meter still reads 2.50 V.](../assets/hint-return-probes.png)
 
 Choose **Campaign → Meter Bay**. The first level is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
@@ -880,7 +880,7 @@ Choose **Campaign → Meter Bay**. The first level is open from the start. Tripl
 
 **Preview a pad.** Point at a button in **Bench notes** to see the socket and its connected holes. Click to place the tip. A gold marker matches the suggested pad in a guided step or hint. In **The fork**, point at **F** to see how it connects to **C** and the minus rail. This preview leaves both tips in place.
 
-![Pointing at F lights up the connected strip on the right side of The fork](../assets/meter-pads.png)
+![Pointing at F in Meter Bay level 9 lights up the connected strip on the right side of The fork.](../assets/meter-pads.png)
 
 **Practice with Triple T.** Open **Field guide** with **F1**. Hover over an instrument or use **← →** or **Tab** to see a worked example and three steps. Compare the position of the probes for **V** and **mA**. The strip below shows where your own probes are, even if you were moving one.
 
@@ -906,7 +906,7 @@ Click an instrument or press **Enter** to try it on a separate board. Use **Paus
 
 **Try Count cycles.** Place red on **A** and black on **−**. Press **4** for the scope. You can see only half a cycle at **0.1 ms/div**. Click the right **Time scale** arrow once to fit one cycle at **0.2 ms/div**. Press **Space** to freeze, then **↑**, **M**, **↓** to measure from high to low. If the display has no peak rings, click the wave to mark a point and move the pointer to compare it with another.
 
-![One 500 Hz cycle on the scope. The mark at the peak and the cursor at the trough are 1.000 ms and 4.00 V apart.](../assets/count-cycles.png)
+![One 500 Hz cycle on the scope in Meter Bay level 17. The mark at the peak and the cursor at the trough are 1.000 ms and 4.00 V apart.](../assets/count-cycles.png)
 
 **Time the cargo camera in Level 17.** After logging the scope trace, open **Time the cargo camera**. Click two target flashes to measure an interval, or use **Left / Right** and **Space**. The three rows share the same time scale. Choose how many sensor ticks to wait between photos and press **Enter** to test. Compare all the target flashes with the photo row, including extras and misses. **R** clears the marks, **Esc** returns to the scope reading and **F** signs off once the interval and test match.
 
@@ -932,7 +932,7 @@ At a question, choose **1**, **2** or **3**. If you miss, click a logged value o
 
 Green play markers show unfinished experiments. On the map and **Resume** card, **Last log** shows the last accepted measurement. **Live** shows the unlogged reading at the saved contacts and **Held** marks a frozen waveform. The probe names show where each tip will be when you reopen the level. The card shows a meter warning such as a floating probe or open loop as soon as the contacts are saved. After a missed reading, look for the outlined control on the bench. In **Halfway** the meter reads 2.50 V across either resistor. To measure the midpoint above ground, place red on B and black on the return rail.
 
-![The Resume card shows the first logged reading of 1.25 V and the live reading of −3.75 V before the tips are swapped.](../assets/resume-reading.png)
+![The Resume level 4 card shows the first logged reading of 1.25 V and the live reading of −3.75 V before the tips are swapped.](../assets/resume-reading.png)
 
 On launch, Campaign can focus your most recently edited Meter Bay level. A saved circuit build takes priority. Each level saves its probe positions, instrument settings, logged readings and hint costs in `results/meter-drafts.json`. **Replay** reopens that setup so you can take the last reading again. To begin a fresh attempt, choose **Start over** in the preview or on the level’s victory screen.
 
