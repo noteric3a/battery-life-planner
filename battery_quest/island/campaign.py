@@ -152,6 +152,8 @@ from battery_quest.island.island_trials import (
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_completion, draw_victory, score_visible
+from battery_quest.island.scale_bench import ScaleBench
+from battery_quest.island.scale_circuit import BALANCE_BRIDGE
 from battery_quest.meter_bay import triple_t
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.meter_bay import MeterBay
@@ -249,6 +251,7 @@ class Campaign(BoardEditor):
         self.pending_wins = {}
         self.victory = VictoryMenu(self)
         self.parcel_sorter = None
+        self.scale_bench = None
         self.deck = self.deck_return = None
         self.time = 0
         self.ink = "Auto"
@@ -2698,6 +2701,10 @@ class Campaign(BoardEditor):
         elif self.mode == "parcel_sorter":
             self.mode = "win"
             self.parcel_sorter = None
+        elif self.mode == "scale_bench":
+            self.mode = "win"
+            self.scale_bench = None
+            self.c.targets.clear()
         elif self.mode == "tick_replay":
             self.mode = self.replay.origin
             self.c.targets.clear()
@@ -2749,7 +2756,8 @@ class Campaign(BoardEditor):
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
                 and {"fpga", "selector", "selector_diagnosis", "tick_replay", "memory_rows", "gate_lab",
-                     "part_picker", "dock_inspection", "dock_transfer", "parcel_sorter", "reef_check", "rescue_clock"}.intersection(
+                     "part_picker", "dock_inspection", "dock_transfer", "parcel_sorter", "reef_check", "rescue_clock",
+                     "scale_bench"}.intersection(
                     (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
@@ -2806,6 +2814,9 @@ class Campaign(BoardEditor):
             return
         if self.mode == "parcel_sorter":
             self.parcel_sorter.event(event)
+            return
+        if self.mode == "scale_bench":
+            self.scale_bench.event(event)
             return
         if self.mode == "fpga":
             if key is not None and not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
@@ -2869,7 +2880,11 @@ class Campaign(BoardEditor):
                 self.resolve_check()
                 return
             if self.mode == "win":
-                self.victory.key(event)
+                if self.scale_bench_available and event.key == pg.K_b:
+                    if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                        self.open_scale_bench()
+                else:
+                    self.victory.key(event)
                 return
             if self.mode == "selector":
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
@@ -3167,6 +3182,8 @@ class Campaign(BoardEditor):
             self.reef_check.draw(self)
         elif self.mode == "parcel_sorter":
             self.parcel_sorter.draw()
+        elif self.mode == "scale_bench":
+            self.scale_bench.draw()
         elif self.mode == "flow":
             draw_flow(self)
         elif self.mode == "trim":
@@ -4173,6 +4190,8 @@ class Campaign(BoardEditor):
             bonus = "Try two ferry lanterns", "ferry", self.open_ferry_lanterns
         elif self.number == SPLIT_CHANNEL:
             bonus = "Sort parcels", "parts", self.open_parcel_sorter
+        elif self.scale_bench_available:
+            bonus = "Try scale bench [B]", "meter", self.open_scale_bench
         elif self.number == 6:
             level = self.next_pier_lab()
             name = "Try Pier bonus levels"
@@ -4203,6 +4222,17 @@ class Campaign(BoardEditor):
         if self.number == SPLIT_CHANNEL and self.won and self.mode == self.drawn_mode == "win":
             self.parcel_sorter = ParcelSorter(self)
             self.mode = "parcel_sorter"
+            self.c.targets.clear()
+
+    @property
+    def scale_bench_available(self):
+        return self.number == BALANCE_BRIDGE and self.won and self.circuit is not None and not self.circuit.error
+
+    def open_scale_bench(self):
+        """Carry the tested bridge into an isolated pair of training scales."""
+        if self.scale_bench_available and self.mode == self.drawn_mode == "win" and score_visible(self):
+            self.scale_bench = ScaleBench(self)
+            self.mode = "scale_bench"
             self.c.targets.clear()
 
     def draw_win(self):
