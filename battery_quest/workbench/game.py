@@ -1261,7 +1261,7 @@ class Workbench:
             if not self.campaign.travel:
                 # Meter Bay can start a visit while drawing the new reading.
                 self.drawn_hint = self.campaign.hint_visit
-            field_test = self.campaign.mode == "bay" and self.campaign.bay.screen == "sensor_check"
+            field_test = self.campaign.mode == "bay" and self.campaign.bay.screen in ("sensor_check", "filter_tune")
             if (self.campaign.mode in ("map", "rescue_clock") or field_test) and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
             ):
@@ -1505,6 +1505,8 @@ class Workbench:
             return "lab notes"
         if game.mode == "bay" and game.bay.screen == "sensor_check":
             return "sensor check", game.bay.sensor.phase
+        if game.mode == "bay" and game.bay.screen == "filter_tune":
+            return "filter test", game.bay.tuning.phase
         if game.mode == "bay" and (not self.workspace or self.workspace.panels) and game.bay.note_row:
             # A newly seated probe can expose Clear where a pad key just was.
             return "bench keys", game.bay.note_row
@@ -1600,7 +1602,7 @@ class Workbench:
         game = self.campaign
         if self.view == "island" and (game.mode in (
                 "fpga", "selector", "selector_diagnosis", "part_picker", "dock_inspection", "dock_transfer",
-                "parcel_sorter", "rescue_clock") or (game.mode == "bay" and game.bay.screen == "sensor_check")):
+                "parcel_sorter", "rescue_clock") or (game.mode == "bay" and game.bay.screen in ("sensor_check", "filter_tune"))):
             # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:

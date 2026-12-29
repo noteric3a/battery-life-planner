@@ -471,7 +471,7 @@ LABS = (
                 "Scope",
                 "B-",
                 "At 2,000 Hz, fit two cycles across the screen. Freeze and compare the peak-to-peak readings.",
-                "The capacitor gives faster signals an easier path to ground. Which swing is closer to 4 V?",
+                "The fast wave shrank more. Can a new pair of parts keep a slow signal and quiet the noise?",
                 hz=2000,
                 scale=0.1,
                 freeze=True,
