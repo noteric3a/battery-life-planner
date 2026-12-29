@@ -15,6 +15,7 @@ from battery_quest.island.echo_hint import echo_hand_probe_status
 from battery_quest.island.extractor_station import draw_extractor
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.gate_display import TRACE
+from battery_quest.island.hydrophone_station import display as draw_hydrophone
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, GuideClearance, center, wrap
 from battery_quest.island.island_board import ARROW_STEPS, BOARD
 from battery_quest.island.island_branches import EXPLORE, GAP_BUTTONS
@@ -1333,6 +1334,8 @@ class BoardWorkspace:
                 draw_pump(g, pg.Rect(472, 4, 304, 23), compact=True)
             elif g.number == 9 and not g.installing:
                 draw_extractor(g, pg.Rect(472, 4, 304, 23))
+            elif g.number == 30 and not g.installing and not g.power_clue:
+                draw_hydrophone(g, pg.Rect(472, 4, 304, 23))
             elif g.number == 34 and not (g.circuit.error or g.circuit.bare_leds):
                 a, b, watcher = (g.live.levels[pin] for pin in "ABC")
                 direction = ("down", "up")
@@ -2055,6 +2058,8 @@ class BoardWorkspace:
                 if any(lamp.fixture == "dock" and status == "Unknown"
                        for lamp, status in zip(lamps, outcomes, strict=True)):
                     note = "The ramp drive has no signal yet. Follow its path back one step."
+                elif g.number == 30:
+                    note = "The recorder has no signal yet. Follow its path back one step."
                 ink = FOAM
             c.box((18, 739, 905, 39), SEA, EDGE)
             board_text.show(c, (40, 740, 861, 38), note, ink, 24, rows=2)

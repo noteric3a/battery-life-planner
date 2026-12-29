@@ -3368,6 +3368,18 @@ class Run:
                 gate, cell = relay_cells(g)[stage]
                 self.hover(cell.center, 1.4)
                 assert board.signal_at(g, cell.center)[0] == gate
+                if i == 30 and stage:
+                    # Either motor ends the recording. Restore A for the scored trial.
+                    self.key(pg.K_1)
+                    self.wait(1.8)
+                    assert g.live.inputs == "001" and g.live.actual == "1"
+                    self.key(pg.K_2)
+                    self.wait(1.8)
+                    assert g.live.inputs == "011" and g.live.actual == "0"
+                    self.key(pg.K_2)
+                    self.key(pg.K_1)
+                    self.wait(.75)
+                    assert g.live.inputs == "101" and g.live.actual == "0"
             if i == 31:
                 # Follow the actual two flips, then find the dock's gate from its readout.
                 self.wait(3.8)

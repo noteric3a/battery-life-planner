@@ -22,9 +22,11 @@ CHECKLIST = pg.Rect(18, 75, 905, 73)
 
 def lit_lamp_summary(level, lit_pages):
     """Keep a split result legible, including densely populated Sandbox boards."""
-    lamps = [(m.label, m.pins[0], lit_pages[m.pins[0]] + 1)
-             for m in ordered_lamps(level) if m.pins[0] in lit_pages]
-    status = "Lit · " + " · ".join(f"{label} {pin} (Board {page})" for label, pin, page in lamps)
+    lamps = [(m, m.pins[0], lit_pages[m.pins[0]] + 1) for m in ordered_lamps(level) if m.pins[0] in lit_pages]
+    if len(lamps) == 1 and lamps[0][0].fixture == "hydrophone":
+        _, pin, page = lamps[0]
+        return f"Recorder drive {pin} on (Board {page})"
+    status = "Lit · " + " · ".join(f"{m.label} {pin} (Board {page})" for m, pin, page in lamps)
     size, lines, _, _ = board_text.layout(status, 861, 38, 24, 2)
     if size >= 18 and all(line.endswith(")") for line in lines):
         return status

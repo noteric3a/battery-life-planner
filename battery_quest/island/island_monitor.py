@@ -7,7 +7,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
-from battery_quest.island import inspection_belt, message_receiver, radio_scanner
+from battery_quest.island import hydrophone_station, inspection_belt, message_receiver, radio_scanner
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
 from battery_quest.island.extractor_station import draw_extractor, request_badge
@@ -835,6 +835,11 @@ def monitor(g, bottom, focus=None, contact=None):
         return
     if g.number == message_receiver.STOP and lamps and not g.installing:
         message_receiver.draw_live(g, area, lamps[0] is focus)
+        return
+    if g.number == 30 and lamps and not g.installing:
+        hydrophone_station.display(g, area)
+        if lamps[0] is focus:
+            pg.draw.rect(c.screen, GOLD, area, 2)
         return
     if g.number in (12, 34) and g.inspected_gate is None and g.mode == "play" and not g.installing:
         watch_strip(g, 252 if g.number == 12 else 279)

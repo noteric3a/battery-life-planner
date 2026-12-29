@@ -397,7 +397,7 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Spot the missing input.** In **Two keys**, turn A on and hover over AND before you connect B to P2. If the gate has power, gold reaches the gap. The orange square and **?** mark the missing input. Connect B with its button up. Now P2 reads **0** and the raised switch blocks the path. Turn B on to complete the gold path. A cross at the start of the path means you should check the gate’s supply leads.
 
-**Follow two gates.** In **One ticket**, press **1** and **2** to make a tie. XOR sends 0. Press **3** to let the crew open boarding through OR. In **Quiet water**, turn on the lookout with **3**. Either motor stops the light. The lesson uses the same gates as the board, with numbered buttons and a picture for each input.
+**Follow two gates.** In **One ticket**, press **1** and **2** to make a tie. XOR sends 0. Press **3** to let the crew open boarding through OR. In **Quiet water**, press **3** to request a recording. Use **1** and **2** to start either motor. A working controller stops the recorder when either motor runs. The lesson uses the same gates as the board, with numbered buttons and a picture for each input.
 
 **Repair the mooring.** On the last lesson page, the red light still follows P. The green NOT has power and enable, but a missing jumper leaves N1 floating. Press **J** to connect P to N1 in practice. On the board, try tying both ropes with **1** and **2**. Check the two readings above the lamps. Click the P terminal, then click the **N1** reading to zoom in without losing the first end. Click the N1 terminal to finish the wire. **Fit** returns to the full board.
 

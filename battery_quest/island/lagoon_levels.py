@@ -77,9 +77,9 @@ LEVELS = (
     ),
     digital(
         "Quiet water",
-        "Light the lookout post when both motors A and B are off and the lookout confirms clear water with C.",
-        "Motor A? Off. Motor B? Off. NOR gives me quiet water. I still need C before I want the lookout’s light.",
-        "I’d leave C on and try one motor. Then the other. Which time does my lookout lose the light?",
+        "Record underwater only when C requests it and both motors A and B are off.",
+        "The recorder should wait for a request and quiet motors. What happens if it gets only one of those?",
+        "Keep C on and start one motor. Then try the other. Does recording stop in each case?",
         "Wire A and B to O1 and O2. Feed O and C to P1 and P2. Connect P to L, K to R1 and R2 to −.",
         (buttons, part("NOR", "O1 O2 O", "NOR"), *post_light, third_button, both),
         "A B C",
@@ -190,8 +190,8 @@ TRIALS = {
          ("111", "Use C to override the tie."), ("010", "Let B request a seat alone.")),
     29: (("11", "Tie both ropes. Check that the ramp lowers."),
          ("10", "Release rope B. Check that the ramp rises and the warning returns.")),
-    30: (("001", "Confirm quiet water with C."),
-         ("101", "Start motor A while C stays on.")),
+    30: (("001", "Request a recording with C and both motors off."),
+         ("101", "Keep C on and start motor A. Check that recording stops.")),
     31: (("1", "Turn A on. The first NOT should darken the boat. The second should light the dock."),
          ("0", "Turn A off. Does the boat light up as the dock goes dark?")),
     32: (("01", "Fill space B only."), ("00", "Empty both spaces. Watch L turn on.")),
@@ -235,10 +235,9 @@ TOPICS = {
         "Tie both ropes. What should the ramp do?",
     ),
     30: (
-        "A quiet watch",
-        "I want both motors quiet. NOR checks that. I also want the lookout on duty. I give both answers to AND. "
-        "Then I look for L.",
-        "Turn on the lookout. Start one motor and watch the lights.",
+        "Record quiet water",
+        "A hydrophone is a microphone for listening underwater. The recorder needs quiet motors and a request.",
+        "Request a recording. Start one motor and watch what the recorder does.",
     ),
     31: (
         "Two gates in a row",
@@ -302,8 +301,8 @@ STORIES = {
         "Red still works. That’s my clue. I’ll follow the signal from there and look for a gap.",
     ),
     30: (
-        "I heard a splash. Turtles! Can I give them five quiet minutes?",
-        "First I’ll stop both motors. Then I’ll turn on the lookout. I want the lamp to show when I’ve done both.",
+        "I heard a splash. Turtles! Let’s lower a microphone underwater and see what it picks up.",
+        "The motors make noise. I want the recorder to start only when I ask and both motors are off.",
     ),
     31: (
         "I passed a message to one keeper. They flipped it. Then the next keeper flipped it again.",

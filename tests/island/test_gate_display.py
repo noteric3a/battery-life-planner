@@ -11,8 +11,8 @@ from battery_quest.common.console import WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island import (
-    gate_display, gate_practice, inspection_belt, island_board as board, island_elephant, island_gauges,
-    island_guide, island_monitor, nano_sheet, six_seven,
+    gate_display, gate_practice, hydrophone_station, inspection_belt, island_board as board, island_elephant,
+    island_gauges, island_guide, island_monitor, nano_sheet, six_seven,
 )
 from battery_quest.island.gate_display import (
     CHIP_TIME, HIGH, LOW, PERIOD, SWITCHES, gate_phase, gate_values, signal_inks, signal_markers,
@@ -1017,6 +1017,43 @@ class GateDisplayTests(unittest.TestCase):
                 self.assertEqual(g.live.actual, signal)
                 self.assertEqual([call.args[1] for call in center.call_args_list][-4:],
                                  ["L", warning, "L1", ramp])
+
+    def test_quiet_water_recorder_distinguishes_noise_from_an_inhibited_drive(self):
+        g = self.g
+        g.begin(30)
+        self.player.click((1171, 44))
+        for wire in build(g.pins, ALTERNATES[30]):
+            for end in wire:
+                self.player.click(board.point(end))
+        g.c.reduced_motion = True
+        for a, b, request in product((0, 1), repeat=3):
+            for pin, bit in zip("ABC", (a, b, request), strict=True):
+                if g.bits[pin] != bit:
+                    g.toggle(pin)
+            self.assertEqual(hydrophone_station.command(g), str(int(not (a or b) and request)))
+
+        output = normalized_wire(g.pins["P"], g.pins["R2"])
+        color = g.wires.pop(output)
+        g.update()
+        self.assertEqual(hydrophone_station.command(g), "?")
+        bypass = normalized_wire(g.pins["C"], g.pins["R2"])
+        g.wires[bypass] = color
+        g.update()
+        self.assertEqual(hydrophone_station.command(g), "1")
+        self.assertIn("interference", hydrophone_station.observation(g.bits, "1"))
+        with patch.object(hydrophone_station, "center", wraps=hydrophone_station.center) as center:
+            hydrophone_station.display(g, pg.Rect(472, 4, 304, 23))
+        self.assertIn("Interference", [call.args[1] for call in center.call_args_list])
+
+        g.wires.pop(bypass)
+        g.wires[output] = color
+        g.update()
+        self.assertEqual(hydrophone_station.command(g), "0")
+        self.assertIn("Recorder idle", hydrophone_station.observation(g.bits, "0"))
+        g.wires[normalized_wire(g.pins["+"], g.pins["-"])] = color
+        g.update()
+        self.assertTrue(g.circuit.short)
+        self.assertEqual(hydrophone_station.command(g), "!")
 
     def test_dock_gates_show_actual_pin_order_and_only_animate_working_lamps(self):
         """A resistor before the lamp and a reversed input pair are both legal."""

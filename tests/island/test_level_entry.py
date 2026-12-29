@@ -399,6 +399,36 @@ class EntryFlow(unittest.TestCase):
                 self.key(pg.K_RETURN)
                 self.assertEqual((g.bits, g.wires, g.stage, g.live.actual), (*saved, command))
 
+    def test_hydrophone_resume_reflects_the_saved_drive_without_editing(self):
+        pg, g = play.pg, self.g
+        self.app.settings["entry_animation"] = False
+        g.best = dict.fromkeys(STORY[:display_number(30)], 3)
+        for tail, motor, status, lit in (
+            ("P L, K R1, R2 -", 1, "Idle", False),
+            ("P R2, R1 L, K -", 0, "Recording", True),
+            ("C L, K R1, R2 -", 1, "Interference", True),
+            ("K R1, R2 -", 0, "No signal", False),
+            ("P L, K -, + -", 0, "Fault", False),
+        ):
+            with self.subTest(status=status):
+                g.begin(30)
+                g.place_all()
+                plan = "A O1, B O2, O P1, C P2, " + tail
+                g.wires = dict.fromkeys(play.build(g.pins, plan, alternate=True), "Auto")
+                g.bits.update(A=motor, B=0, C=1)
+                g.update()
+                lamp, = ordered_lamps(g.level)
+                expected = pixel_part(lamp, (lit,), 2)
+                saved = g.bits.copy(), g.wires.copy(), g.stage, g.is_lit("L")
+                g.show_map()
+                old_bytes = g.drafts.path.read_bytes()
+                self.key(pg.K_RETURN)
+                self.assertEqual((g.entry.verb, g.entry.held), ("Resume", f"Recorder · {status}"))
+                self.assertEqual(pg.image.tobytes(g.entry.icons[0][0], "RGBA"), pg.image.tobytes(expected, "RGBA"))
+                self.assertEqual(g.drafts.path.read_bytes(), old_bytes)
+                self.key(pg.K_RETURN)
+                self.assertEqual((g.bits, g.wires, g.stage, g.is_lit("L")), saved)
+
     def test_greenhouse_resume_preserves_checked_fault_priority(self):
         pg, g = play.pg, self.g
         self.app.settings["entry_animation"] = False
