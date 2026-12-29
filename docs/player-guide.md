@@ -2,7 +2,7 @@
 
 Find controls, practice circuits, and examples for Signal Island and the battery workbench. Start with [installation and your first circuit](../README.md) if you’re new to the game.
 
-- [Signal Island](#signal-island) and the [first circuit](#the-first-circuit)
+- [Signal Island](#signal-island), the [first circuit](#the-first-circuit), and [circuits with real jobs](#circuits-with-real-jobs)
 - [Battery Watch](#battery-watch)
 - [Sandbox](#sandbox), the [Logic board](#logic-board), and [Meter Bay](#meter-bay)
 - [Parts and sample circuits](#try-a-circuit), [KiCad import](#kicad-import), and the [battery model](#how-the-calculation-works)
@@ -29,6 +29,16 @@ In **Boot camp**, spot the missing ground. In **Greenhouse pump**, wire a contro
 In **Freeze frame**, watch the saved bit as the input changes. Pick an earlier move to see what the last Tick copied. In **Duet**, try a Tick with one missing input, then watch both practice chips save their bits together.
 
 The [Aurora Atoll chapter list](aurora-playthrough.md) and the [original 40-level guide](signal-island-walkthrough.md) give times for older recordings.
+
+### Circuits with real jobs
+
+Find these stops on the campaign map as you unlock them. Try the comparisons in the lesson or on your own wired board.
+
+- **Logic Grove · Level 13 · Quiet water.** Turn on request **C**, then start motor **A**. Stop it and try motor **B**. Watch the recorder for **Idle**, **Recording**, or **Interference**. Use **Check** to trace the signal to the recorder.
+- **Logic Grove · Level 16 · Radio check.** Find a message the receiver accepts. Flip one switch, then another, and compare **Accept** and **Resend**. The third switch, **C**, represents an extra bit sent with the message to help detect a change.
+- **Aurora Atoll · Level 42 · Dock tag reader.** Use **A** to put a pass in the slot and **Tick** to save whether it’s there. Try taking the pass out and putting it back between Ticks. Then try again with a Tick while the slot is empty. Compare the reader’s response.
+
+**No signal** means the device cannot read its input. A circuit can also send a valid **0 V** that leaves the recorder idle or tells the receiver to ask for a resend.
 
 ### Start and navigate
 
