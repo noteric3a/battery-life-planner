@@ -2184,6 +2184,8 @@ class BoardEditor:
                 if m.led and self.mode == "play" and self.tips is None and self.drag is None:
                     lamp = m
                     status = ""  # Reserve the strip unless a higher priority prompt needs it.
+                elif m.label == "Meter" and getattr(self, "number", None) == 5 and self.tips is None:
+                    status = "Wire at M. Ground reference is 0 V. Click the case to move the meter."
                 else:
                     status = part_tip(m, self.circuit)
             elif (path := board.lamp_path_at(self, self.pointer)) and path.reading.collidepoint(self.pointer):

@@ -15,6 +15,7 @@ from battery_quest.island.island_editor import (
     CLEAR_WIRES, FIND_END, MOVE_MARKED, MOVE_TIP, WIRE_ENDS, jumper_advice, wire_preview,
 )
 from battery_quest.island.island_entry import ENTER
+from battery_quest.island.island_gauges import measurement
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_meter import readout
@@ -447,6 +448,33 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertFalse(any("Build two dividers" in call.args[2] for call in readings))
         self.use(EXPLAIN.center)
         self.assertIsNotNone(g.hint_visit)
+
+    def test_half_tide_case_marks_the_wiring_reference_only(self):
+        self.begin(5)
+        g = self.g
+        meter = next(i for i, module in enumerate(g.level.modules) if module.label == "Meter")
+        case = board.body(g, meter)
+        mark = case.right - 11, case.centery - 1
+        pos = self.ui.project(mark)
+        reference = self.app.canvas.screen.get_at(pos)
+        self.assertGreater(reference.b, reference.r)
+
+        self.click(pos)
+        self.assertEqual(g.moving, meter)
+        self.assertIsNone(g.start)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(board.body(g, meter), case)
+        self.use(board.point(g.pins["M"]))
+        self.assertEqual(g.start, g.pins["M"])
+        self.use(board.point(g.pins["+"]))
+        self.assertEqual(measurement(g)[1], 5)
+
+        self.key(pg.K_m)
+        face = self.app.canvas.screen.get_at(pos)
+        self.assertGreater(face.r, face.b)
+        for pin in ("-", "+"):
+            self.use(board.point(g.pins[pin]))
+        self.assertEqual(measurement(g)[1], -5)
 
     def test_explain_checked_memory_input_without_spending_or_changing_the_build(self):
         self.begin(40)
