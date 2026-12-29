@@ -1261,7 +1261,9 @@ class Workbench:
             if not self.campaign.travel:
                 # Meter Bay can start a visit while drawing the new reading.
                 self.drawn_hint = self.campaign.hint_visit
-            field_test = self.campaign.mode == "bay" and self.campaign.bay.screen in ("sensor_check", "filter_tune")
+            field_test = self.campaign.mode == "bay" and self.campaign.bay.screen in (
+                "sensor_check", "filter_tune", "power_audit",
+            )
             if (self.campaign.mode in ("map", "rescue_clock") or field_test) and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
             ):
@@ -1507,6 +1509,8 @@ class Workbench:
             return "sensor check", game.bay.sensor.phase
         if game.mode == "bay" and game.bay.screen == "filter_tune":
             return "filter test", game.bay.tuning.phase
+        if game.mode == "bay" and game.bay.screen == "power_audit":
+            return "power audit", game.bay.audit.phase
         if game.mode == "bay" and (not self.workspace or self.workspace.panels) and game.bay.note_row:
             # A newly seated probe can expose Clear where a pad key just was.
             return "bench keys", game.bay.note_row
@@ -1600,9 +1604,10 @@ class Workbench:
         if self.settings_open or not self.settings_covers:
             return False
         game = self.campaign
-        if self.view == "island" and (game.mode in (
+        field_test = game and game.mode == "bay" and game.bay.screen in ("sensor_check", "filter_tune", "power_audit")
+        if self.view == "island" and (field_test or game.mode in (
                 "fpga", "selector", "selector_diagnosis", "part_picker", "dock_inspection", "dock_transfer",
-                "parcel_sorter", "rescue_clock") or (game.mode == "bay" and game.bay.screen in ("sensor_check", "filter_tune"))):
+                "parcel_sorter", "rescue_clock")):
             # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:

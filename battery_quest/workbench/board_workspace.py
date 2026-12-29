@@ -384,6 +384,8 @@ class BoardWorkspace:
             return game.drawn_mode == "bay" and game.bay.sensor.drawn == game.bay.sensor.phase
         if game.mode == "bay" and game.bay.screen == "filter_tune":
             return game.drawn_mode == "bay" and game.bay.tuning.drawn == game.bay.tuning.phase
+        if game.mode == "bay" and game.bay.screen == "power_audit":
+            return game.drawn_mode == "bay" and game.bay.audit.drawn == game.bay.audit.phase
         owner = game.sandbox if game.mode == "sandbox" else game
         return self.practice_open(owner) and owner.drawn_mode == owner.mode
 

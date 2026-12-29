@@ -76,7 +76,7 @@ from battery_quest.island import (
     replay_gates, rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
-from battery_quest.meter_bay import bench_keys, filter_tuning, sensor_check
+from battery_quest.meter_bay import bench_keys, filter_tuning, power_audit, sensor_check
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
 from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
@@ -4641,15 +4641,18 @@ class Run:
         """Use the actual saved probes for a second look before answering."""
         bay = self.g.bay
         saved = bay.session.settings(), bay.session.history.copy(), bay.hints
-        wrong_choices = {5: 1, 10: 2, 15: 0}
+        wrong_choices = {5: 1, 10: 2}
         if number in wrong_choices:
             self.key(pg.K_1 + wrong_choices[number])
             self.wait(.4)
             self.dismiss()
             assert bay.screen == "question" and bay.last_choice == wrong_choices[number]
             self.wait(2.3)
-        first_reading = filter_tuning.READINGS.center if number == filter_tuning.LEVEL else (460, 268)
-        self.click(first_reading, 2.15)
+        readings, return_screen = {
+            filter_tuning.LEVEL: (filter_tuning.READINGS.center, "filter_tune"),
+            power_audit.LEVEL: (power_audit.READINGS.center, "power_audit"),
+        }.get(number, ((460, 268), "question"))
+        self.click(readings, 2.15)
         assert bay.displayed.index == 0
         if number == 20:
             self.key(pg.K_UP)
@@ -4674,7 +4677,7 @@ class Run:
             assert bay.scope_cursor and bay.displayed.frequency == 2000
         self.key(pg.K_RETURN)
         self.wait(1.8)
-        assert bay.screen == ("filter_tune" if number == filter_tuning.LEVEL else "question")
+        assert bay.screen == return_screen
         if number in wrong_choices:
             assert bay.last_choice == wrong_choices[number] and bay.session.message == bay.session.lab.question.clue
         assert (bay.session.settings(), bay.session.history, bay.hints) == saved
@@ -4745,6 +4748,37 @@ class Run:
         assert field.tagged and bay.number not in bay.best
         self.click(sensor_check.LOG.center, .85)
 
+    def run_power_audit(self):
+        """Compare feed and branch current on one installed setup."""
+        bay = self.g.bay
+        assert bay.screen == "power_audit"
+        audit = bay.audit
+        self.video.mark("Power audit • Keep both trays warm")
+        self.wait(2)
+        self.click(power_audit.GAPS["feed"].center, .75)
+        self.click(power_audit.TEST.center, 1.9)
+        assert audit.receipts["feed"] > audit.plan.limit and not audit.ready
+
+        tray = audit.plan.adjustable
+        self.click(power_audit.SWITCHES[tray].center, 1)
+        self.click(power_audit.TEST.center, 2)
+        assert audit.receipts["feed"] < audit.plan.limit and not audit.ready
+        self.click(power_audit.GAPS[tray].center, .7)
+        self.click(power_audit.TEST.center, 2)
+        assert audit.receipts[tray] == 0 and not audit.ready
+
+        self.click(power_audit.SWITCHES[tray].center, .7)
+        self.click(power_audit.LOADS[-1].center, .75)
+        self.click(power_audit.TEST.center, 1.75)
+        assert audit.receipts[tray] < power_audit.MIN_CURRENT
+        self.click(power_audit.LOADS[2].center, 1)
+        for location in (tray, "B" if tray == "A" else "A", "feed"):
+            self.click(power_audit.GAPS[location].center, .7)
+            self.click(power_audit.TEST.center, 1.2)
+        assert audit.ready and bay.number not in bay.best
+        self.wait(1.4)
+        self.click(power_audit.TEST.center, .9)
+
     def tune_filter(self):
         """Keep a useful signal and remove interference with one measured pair."""
         bay = self.g.bay
@@ -4793,9 +4827,13 @@ class Run:
                 self.wait(1.7)
                 self.compare_bench(number)
                 self.tune_filter()
+            elif number == power_audit.LEVEL:
+                self.wait(1.7)
+                self.compare_bench(number)
+                self.run_power_audit()
             elif number in ANSWERS:
                 self.wait(1.7)
-                if number in (5, 10, 15):
+                if number in (5, 10):
                     self.compare_bench(number)
                 self.click((336 + 304 * ANSWERS[number], 420))
                 if number == sensor_check.LEVEL:

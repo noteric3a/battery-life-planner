@@ -22,7 +22,7 @@ from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
-from battery_quest.meter_bay import bench_keys, field_guide_art, filter_tuning, rooftop, sensor_check, triple_t
+from battery_quest.meter_bay import bench_keys, field_guide_art, filter_tuning, power_audit, rooftop, sensor_check, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -114,7 +114,13 @@ class LabResume:
                  else None)
         tuning = (filter_tuning.FilterTuning.from_record(record.get("filter_tuning"))
                   if n == filter_tuning.LEVEL and s.logged else None)
-        if screen == "question" and n == filter_tuning.LEVEL:
+        if screen == "question" and n == power_audit.LEVEL:
+            audit = power_audit.PowerAudit.from_record(record.get("power_audit"))
+            progress = "Audit the supply"
+            latest = "Supply test passed" if audit and audit.ready else "Two readings saved"
+            current = tips = ""
+            action = "Finish the level." if audit and audit.ready else "Check the feed and both branches."
+        elif screen == "question" and n == filter_tuning.LEVEL:
             progress = "Tune the filter"
             latest = "Both signals in range" if tuning and tuning.ready else "Two scope readings saved"
             current = tips = ""
@@ -124,7 +130,7 @@ class LabResume:
             latest = "Test recorded" if field.witness else ""
             current = tips = ""
             action = "Finish the level." if field.tagged else "Find the sensor that reads high."
-        elif s.last_choice is not None and n != filter_tuning.LEVEL:
+        elif s.last_choice is not None and n not in (filter_tuning.LEVEL, power_audit.LEVEL):
             q = s.lab.question
             action = f"Last try   {q.options[s.last_choice]}   •   {q.prompt}"
         elif screen == "question":
@@ -134,6 +140,8 @@ class LabResume:
                 action = "Choose Next reading. " + s.lab.tasks[s.index + 1].goal
             elif n == filter_tuning.LEVEL:
                 action = "Choose Tune the filter to test parts."
+            elif n == power_audit.LEVEL:
+                action = "Choose Audit the supply to check a new circuit."
             elif s.lab.question:
                 action = "Choose Compare readings to answer the question."
             else:
@@ -204,7 +212,7 @@ class MeterBay:
         self.reviewing = None
         self.screen = "bench"
         self.bench_cover = None
-        self.sensor = self.tuning = None
+        self.sensor = self.tuning = self.audit = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -323,10 +331,10 @@ class MeterBay:
                 del self.session.history[self.session.index :]
                 self.session.message = ""
                 self.session.show_reference = True
-                self.sensor = self.tuning = None
+                self.sensor = self.tuning = self.audit = None
             return
         self.number = n
-        self.sensor = self.tuning = None
+        self.sensor = self.tuning = self.audit = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -344,6 +352,11 @@ class MeterBay:
                 self.tuning = filter_tuning.FilterTuning.from_record(record.get("filter_tuning"))
                 if self.screen == "question":
                     self.open_filter()
+            if n == power_audit.LEVEL and self.session.logged:
+                record = self.drafts.entries.get(n, {})
+                self.audit = power_audit.PowerAudit.from_record(record.get("power_audit"))
+                if self.screen == "question":
+                    self.open_power()
         self.indication = None
         if restart or n not in self.drafts.entries:
             if self.session.lab.meter_intro:
@@ -372,6 +385,8 @@ class MeterBay:
             return "Next reading  >", s.advance
         if self.number == filter_tuning.LEVEL:
             return "Tune the filter  >", self.open_filter
+        if self.number == power_audit.LEVEL:
+            return "Audit the supply  >", self.open_power
         if s.lab.question:
             return "Compare readings  >", self.ask
         return "Finish level  >", self.win
@@ -451,7 +466,7 @@ class MeterBay:
         s = self.session
         if not s.logged:
             return
-        if self.screen in ("question", "filter_tune"):
+        if self.screen in ("question", "filter_tune", "power_audit"):
             self.bench_cover = "question"
             self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
@@ -500,6 +515,26 @@ class MeterBay:
             self.win()
             self.c.targets.clear()
 
+    def open_power(self):
+        """Keep the worked measurements while auditing a separate supply."""
+        if not (self.session.logged and len(self.session.history) == len(self.session.lab.tasks)):
+            return
+        if self.audit is None:
+            self.audit = power_audit.PowerAudit()
+        self.session.last_choice = None
+        self.session.message = ""
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
+        self.screen = "power_audit"
+        self.game.drawn_mode = None
+        self.audit.drawn = None
+        self.c.targets.clear()
+
+    def finish_power(self):
+        """Award the score once the audited circuit is ready and the player signs off."""
+        if self.screen == "power_audit" and self.audit.ready:
+            self.win()
+            self.c.targets.clear()
+
     def finish_sensor(self):
         """Sign off on a recorded diagnosis through the visible Finish action."""
         if self.screen == "sensor_check" and self.sensor.tagged:
@@ -510,7 +545,8 @@ class MeterBay:
         """Store a separate field-test setup, keeping the original notebook unchanged."""
         field = self.sensor.capture() if self.sensor else None
         filter_job = self.tuning.capture() if self.tuning else None
-        self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job)
+        supply_job = self.audit.capture() if self.audit else None
+        self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job, audit=supply_job)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -820,6 +856,8 @@ class MeterBay:
             self.sensor.event(self, event)
         elif self.screen == "filter_tune":
             self.tuning.event(self, event)
+        elif self.screen == "power_audit":
+            self.audit.event(self, event)
         else:
             self._handle_event(event)
         if not self.session.next_tip:
@@ -929,6 +967,9 @@ class MeterBay:
             return
         if self.screen == "filter_tune":
             self.tuning.draw(self)
+            return
+        if self.screen == "power_audit":
+            self.audit.draw(self)
             return
         if self.screen in ("guide", "question"):
             if self.screen == "guide":
@@ -1486,11 +1527,12 @@ class MeterBay:
         note = notes.get(n, "I’ve got the readings I needed. Good work.")
         if self.hints:
             note = "Choose Start over to try for three stars without hints."
+        readings = len(s.history) + (len(self.audit.receipts) if self.audit else 0)
         draw_victory(
             self,
             f"Level {n}  /  {s.lab.title}",
             note,
-            readings=len(s.history),
+            readings=readings,
             guide=triple_t.NAME,
         )
         self.victory.draw(self.game.pointer)

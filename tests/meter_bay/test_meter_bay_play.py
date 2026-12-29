@@ -19,11 +19,13 @@ from battery_quest.island.island_art import FOAM, point_out
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
-from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, bench_map, filter_tuning, sensor_check, triple_t
+from battery_quest.meter_bay import (
+    bench_board, bench_instruments, bench_keys, bench_map, filter_tuning, power_audit, sensor_check, triple_t,
+)
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
 from battery_quest.meter_bay.bench_demo import HIGH, TRY
-from battery_quest.meter_bay.bench_drafts import LabDrafts, restore
+from battery_quest.meter_bay.bench_drafts import LabDrafts, restore, snapshot
 from battery_quest.meter_bay.bench_instruments import (
     GRID, MODE_KEYS, PANEL, POWER_SWITCH, SCOPE_FREEZE, SCOPE_LESS, SCOPE_MORE, crowded_trace, scope_gap,
     compact_value, scope_marks, scope_point, scope_sample,
@@ -58,7 +60,7 @@ BUTTONS = {
     "e16": point(hole(0, 15, 4)),  # A free hole in B's strip.
 }
 LOG_OR_NEXT = (1100, 738)
-ANSWERS = {5: 0, 10: 1, 15: 2, 17: 0, 18: 1}
+ANSWERS = {5: 0, 10: 1, 17: 0, 18: 1}
 
 
 def filter_peak(hz):
@@ -3789,6 +3791,123 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertEqual(writes, [bay.path, bay.drafts.path, bay.drafts.path])
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
+
+    def test_power_audit_logs_distinct_gaps_and_preserves_partial_results_on_resume(self):
+        """Upgrade the old quiz draft, reject an idle tray and resume before signing off."""
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 15), 3)), encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click_stop(15)
+            self.log_power_audit_readings()
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.screen, "power_audit")
+            history = bay.session.history.copy()
+            self.assertEqual(history, ["666.67 Ω", "7.50 mA"])
+
+            legacy = json.loads(bay.drafts.path.read_text(encoding="utf-8"))
+            legacy["15"].pop("power_audit")
+            legacy["15"]["last_choice"] = 1
+            bay.drafts.path.write_text(json.dumps(legacy), encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click_stop(15)
+            self.assertEqual((bay.screen, bay.session.history, bay.rating), ("power_audit", history, 3))
+            self.assertIsNone(bay.last_choice)
+            audit = bay.audit
+            self.app.draw()
+            for key in (pg.K_1, pg.K_RETURN, pg.K_2, pg.K_RETURN, pg.K_3, pg.K_RETURN):
+                self.key(key)
+            self.assertEqual(set(audit.receipts), {"feed", "A", "B"})
+            self.assertGreater(audit.receipts["feed"], power_audit.JOBS[audit.job].limit)
+            self.assertFalse(audit.ready)
+            self.assertNotIn(15, bay.best)
+
+            job = power_audit.JOBS[audit.job]
+            self.click(power_audit.SWITCHES[job.adjustable].center)
+            self.assertEqual(audit.receipts, {})
+            for gap in ("feed", "A", "B"):
+                self.click(power_audit.GAPS[gap].center)
+                self.click(power_audit.TEST.center)
+            self.assertLess(audit.receipts["feed"], job.limit)
+            self.assertAlmostEqual(audit.receipts[job.adjustable], 0)
+            self.assertFalse(audit.ready)
+
+            self.click(power_audit.SWITCHES[job.adjustable].center)
+            self.click(power_audit.LOADS[power_audit.LOAD_VALUES.index(1800)].center)
+            self.click(power_audit.GAPS["A"].center)
+            self.app.draw()
+            self.key(pg.K_KP_ENTER)
+            self.assertEqual(set(audit.receipts), {"A"})
+            progression = json.loads(json.dumps(audit.capture()))
+            self.click(power_audit.MAP.center)
+
+            bay = self.open_bay(directory)
+            self.click_stop(15)
+            self.assertEqual((bay.screen, bay.session.history), ("power_audit", history))
+            audit = bay.audit
+            self.assertEqual(json.loads(json.dumps(audit.capture())), progression)
+            self.assertEqual(set(audit.receipts), {"A"})
+            self.assertFalse(audit.ready)
+            self.click(power_audit.READINGS.center)
+            self.assertEqual(bay.screen, "bench")
+            self.assertEqual(bay.session.history, history)
+            self.click(LOG_OR_NEXT)
+            self.assertIs(bay.audit, audit)
+            self.assertEqual(set(audit.receipts), {"A"})
+
+            self.click(power_audit.GAPS["feed"].center)
+            self.app.draw()
+            self.key(pg.K_KP_ENTER)
+            self.click(power_audit.GAPS["B"].center)
+            self.app.advance(.28)
+            self.app.draw()
+            for key in (pg.K_RETURN, pg.K_KP_ENTER):
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0, repeat=False))
+            self.assertTrue(audit.ready)
+            self.assertNotIn(15, bay.best)
+            self.assertEqual(bay.current, 15)
+
+            self.app.advance(.28)
+            self.click(power_audit.TEST.center)
+            self.assertEqual((bay.screen, bay.best[15], bay.current), ("win", 3, 16))
+            with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
+                bay.draw_win()
+            self.assertEqual(draw.call_args.kwargs["readings"], 5)
+
+    def test_power_audit_legacy_win_preserves_its_grade_and_replays_the_last_setup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            scores = {**dict.fromkeys(range(1, 15), 3), 15: 2}
+            bay.path.write_text(json.dumps(scores), encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click_stop(15)
+            self.log_power_audit_readings()
+            last_reading = bay.session.settings()
+            legacy = {**snapshot(bay.session, "bench"), "completed": True}
+            bay.drafts.path.write_text(json.dumps({"15": legacy}), encoding="utf-8")
+
+            bay = self.open_bay(directory)
+            self.click_stop(15)
+            self.assertEqual((bay.screen, bay.best, bay.current), ("bench", scores, 16))
+            self.assertEqual(bay.session.history, ["666.67 Ω"])
+            self.assertEqual(bay.session.settings(), last_reading)
+            self.assertAlmostEqual(bay.session.read().value, 7.5)
+            self.click(LOG_OR_NEXT)
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.screen, "power_audit")
+            self.assertEqual(bay.best, scores)
+            self.assertEqual(bay.audit.receipts, {})
+
+    def log_power_audit_readings(self):
+        """Fill the original notebook on the regular Level 15 bench."""
+        readings = LAB_RUNS[14]
+        for i, (steps, *_values) in enumerate(readings):
+            for token in steps.split():
+                self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
+            self.click(LOG_OR_NEXT)
+            if i + 1 < len(readings):
+                self.click(LOG_OR_NEXT)
+
     def test_filter_measurements_and_tuning_receipt_survive_restart(self):
         """Migrate a pre-tuning quiz and keep the readings, parts and separate Finish."""
         with tempfile.TemporaryDirectory() as directory:
@@ -4292,6 +4411,16 @@ class MeterBayPlay(unittest.TestCase):
                     self.click((336 + 304 * answer, 420))
                     if number == sensor_check.LEVEL:
                         self.report_sensor_fault()
+                if number == power_audit.LEVEL:
+                    self.assertEqual(bay.screen, "power_audit")
+                    self.click(power_audit.LOADS[power_audit.LOAD_VALUES.index(1800)].center)
+                    for gap in ("B", "A", "feed"):
+                        self.click(power_audit.GAPS[gap].center)
+                        self.click(power_audit.TEST.center)
+                    self.assertTrue(bay.audit.ready)
+                    self.assertNotIn(number, bay.best)
+                    self.app.advance(.28)
+                    self.click(power_audit.TEST.center)
                 if number == filter_tuning.LEVEL:
                     self.assertEqual(bay.screen, "filter_tune")
                     r, c = ((1, 3), (2, 1))[bay.tuning.job]
