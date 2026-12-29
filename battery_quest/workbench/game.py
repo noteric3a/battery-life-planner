@@ -1264,7 +1264,7 @@ class Workbench:
                 self.drawn_hint = self.campaign.hint_visit
             field_test = self.campaign.mode == "bay" and self.campaign.bay.screen in (
                 "sensor_check", "filter_tune", "power_audit", "recorder_feed", "cargo_camera", "sensor_cartridge",
-                "display_voltage", "receiver_calibration",
+                "display_voltage", "pedal_resistors", "receiver_calibration",
             )
             if (self.campaign.mode in ("map", "reef_check", "rescue_clock") or field_test) and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
@@ -1526,6 +1526,8 @@ class Workbench:
             return "sensor cartridge", game.bay.cartridge.phase
         if game.mode == "bay" and game.bay.screen == "display_voltage":
             return "display voltage", game.bay.display_job.phase
+        if game.mode == "bay" and game.bay.screen == "pedal_resistors":
+            return "pedal resistors", game.bay.pedal_job.phase
         if game.mode == "bay" and game.bay.screen == "receiver_calibration":
             return "receiver calibration", game.bay.receiver.phase
         if game.mode == "bay" and (not self.workspace or self.workspace.panels) and game.bay.note_row:
@@ -1623,7 +1625,7 @@ class Workbench:
         game = self.campaign
         field_test = game and game.mode == "bay" and game.bay.screen in (
             "sensor_check", "filter_tune", "power_audit", "recorder_feed", "cargo_camera", "sensor_cartridge",
-            "display_voltage", "receiver_calibration",
+            "display_voltage", "pedal_resistors", "receiver_calibration",
         )
         if self.view == "island" and (field_test or game.mode in (
                 "fpga", "selector", "selector_diagnosis", "part_picker", "dock_inspection", "dock_transfer",

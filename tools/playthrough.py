@@ -79,7 +79,7 @@ from battery_quest.island import (
 from battery_quest.island import parcel_sorter, scale_bench, selector_xray, switch_control
 from battery_quest.island.scale_circuit import BALANCE_BRIDGE
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, display_voltage, filter_tuning, power_audit, receiver_calibration, recorder_feed,
+    bench_keys, cargo_camera, display_voltage, filter_tuning, pedal_resistors, power_audit, receiver_calibration, recorder_feed,
     sensor_cartridge,
     sensor_check,
 )
@@ -5387,6 +5387,28 @@ class Run:
         assert trial.ready and bay.number not in bay.best
         self.click(level.FINISH.center, .9)
 
+    def test_pedal_resistor(self):
+        bay = self.g.bay
+        level = pedal_resistors
+        trial = bay.pedal_job
+        assert bay.screen == level.SCREEN
+        self.video.mark("Two paths • Test one pedal resistor")
+        self.wait(1.3)
+        self.click(level.LOG.center, 1.5)
+        assert "both resistors" in trial.message and not trial.ready
+        self.click(level.LINKS[trial.job].center, .8)
+        self.click(level.CLEAR.center, .45)
+        for pad in (level.PADS["L"], level.PADS["B"]):
+            self.click(pad.center, .65)
+        self.click(level.LOG.center, 1.6)
+        assert level.ohms(level.read(trial.links, *trial.tips)) == "1.00 kΩ"
+        assert "other pedal" in trial.message and not trial.ready
+        self.click(level.RED_TIP.center, .6)
+        self.click(level.PADS[("A", "D")[trial.job]].center, .7)
+        self.click(level.LOG.center, 1.65)
+        assert trial.ready and bay.number not in bay.best
+        self.click(level.FINISH.center, .9)
+
     def labs(self):
         self.click((816, 35))
         self.enter()
@@ -5431,6 +5453,8 @@ class Run:
                 self.match_the_cartridge()
             elif number == display_voltage.LEVEL:
                 self.set_display_voltage()
+            elif number == pedal_resistors.LEVEL:
+                self.test_pedal_resistor()
             elif number == receiver_calibration.LEVEL:
                 self.calibrate_receiver()
             elif number in ANSWERS:
