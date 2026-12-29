@@ -2207,6 +2207,16 @@ class Campaign(BoardEditor):
         self.pointer = self.view.pointer()
         self.c.targets.clear()
 
+    def move_end(self, wire, end, *, marked=False):
+        """Keep a verified empty-strip diagnosis until the player drops the lead."""
+        checked = self.checked_hole
+        lead = None
+        if self.alert and self.selected == wire and (pin := open_memory_pin(self.circuit, checked)):
+            lead = self.circuit.empty_strip_lead(pin)
+        super().move_end(wire, end, marked=marked)
+        if lead and self.moving_wire == wire == lead.wire:
+            self.checked_hole = checked
+
     @staticmethod
     def memory_value(values, prefix="Q"):
         """Decode the low bit and optional high bit of the named register."""
@@ -2391,6 +2401,8 @@ class Campaign(BoardEditor):
                 if end[1] == self.page and board.point(end) == self.indication[0]:
                     return end
             return self.checked_hole
+        if self.moving_wire and open_memory_pin(self.circuit, self.checked_hole):
+            return self.checked_hole
         if self.start == self.checked_hole:
             return self.start
 
@@ -2467,8 +2479,12 @@ class Campaign(BoardEditor):
 
     def cancel_preview(self):
         """Keep a marked open terminal available for a second attempt."""
-        if self.checked_hole and self.start == self.checked_hole:
-            self.show_fault(memory_hole=self.checked_hole)
+        checked = self.checked_hole
+        if self.moving_wire and open_memory_pin(self.circuit, checked):
+            super().cancel_preview()
+            self.show_fault(memory_hole=checked)
+        elif checked and self.start == checked:
+            self.show_fault(memory_hole=checked)
             self.c.targets.clear()
         else:
             super().cancel_preview()
