@@ -2557,7 +2557,7 @@ class Run:
         assert before == (g.snapshot(), g.wire_marker, g.past, g.drafts.path.read_bytes())
 
     def repair_half_tide_lead(self):
-        """Show the real reference change and move the meter lead after a failed Check."""
+        """Compare a rail and unused strip before moving the meter lead to the divider."""
         g = self.g
         meter = next(i for i, part in enumerate(g.level.modules) if part.pins == ("M",))
         body = g.view.screen(board.body(g, meter).center)
@@ -2606,13 +2606,30 @@ class Run:
         self.wait(.45)
         self.click(rail_end, .55)
         assert g.moving_wire == wire and g.moving_end == rail
+
+        # The matching column across the trench is a separate, unpowered strip.
+        _, page, col, row = meter_pin
+        empty = hole(page, col, 7 if row < 5 else 2)
+        other_wires = set(g.wires) - {wire}
+        self.click(g.view.screen(board.point(empty)), 1.55, .6)
+        open_wire = normalized_wire(meter_pin, empty)
+        assert set(g.wires) == other_wires | {open_wire} and g.reading is None
+        self.check()
+        assert g.mode == "play" and g.checked_tide_lead.wire == open_wire and "unused strip" in g.message
+        self.wait(1.8)
+        self.key(pg.K_s)
+        self.wait(1)
+        assert g.selected == open_wire and g.moving_wire is None and g.start is None
+        self.click(WIRE_ENDS[open_wire.index(empty)].center, 1.15, .45)
+        assert g.moving_wire == open_wire and g.moving_end == empty and g.start == meter_pin
+
         _, page, col, row = g.pins["R2"]
         start = row // 5 * 5
         midpoint = next(hole(page, col, r) for r in range(start, start + 5)
                         if hole(page, col, r) not in g.pins.values())
         self.click(g.view.screen(board.point(midpoint)), 2.35, .9)
-        assert (g.ready and g.reading[0] == 2.5 and len(g.wires) == 4
-                and wire not in g.wires and normalized_wire(meter_pin, midpoint) in g.wires)
+        assert (g.ready and g.reading[0] == 2.5 and not g.hints
+                and set(g.wires) == other_wires | {normalized_wire(meter_pin, midpoint)})
 
     def inspect_bridge(self):
         """Trace a single jumper across the power rows, then relight the pier."""
