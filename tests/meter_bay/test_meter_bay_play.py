@@ -19,7 +19,7 @@ from battery_quest.island.island_art import FOAM, point_out
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
-from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, bench_map, sensor_check, triple_t
+from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, bench_map, filter_tuning, sensor_check, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
 from battery_quest.meter_bay.bench_demo import HIGH, TRY
@@ -58,7 +58,7 @@ BUTTONS = {
     "e16": point(hole(0, 15, 4)),  # A free hole in B's strip.
 }
 LOG_OR_NEXT = (1100, 738)
-ANSWERS = {5: 0, 10: 1, 15: 2, 17: 0, 18: 1, 20: 2}
+ANSWERS = {5: 0, 10: 1, 15: 2, 17: 0, 18: 1}
 
 
 def filter_peak(hz):
@@ -966,8 +966,12 @@ class MeterBayPlay(unittest.TestCase):
         self.assertIn("4.496 V minus low 0.504 V", self.bench_note())
         self.assertEqual(s.settings(), before)
         self.key(pg.K_RETURN)
-        self.assertEqual(bay.screen, "question")
-        self.key(pg.K_3)
+        self.assertEqual(bay.screen, "filter_tune")
+        keys = ((pg.K_2, pg.K_8), (pg.K_3, pg.K_6))[bay.tuning.job]
+        for key in (*keys, pg.K_RETURN):
+            self.key(key)
+        self.assertTrue(bay.tuning.ready)
+        self.key(pg.K_KP_ENTER)
         self.assertEqual(bay.best[20], 3)
 
     def test_hint_caption_tracks_ready_readings_repeats_and_stale_clicks(self):
@@ -3785,8 +3789,8 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertEqual(writes, [bay.path, bay.drafts.path, bay.drafts.path])
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
-    def test_filter_lab_freeze_question_and_hint_cost_survive_restart(self):
-        """Resume a frozen filter measurement and quiz with the original hint cost."""
+    def test_filter_measurements_and_tuning_receipt_survive_restart(self):
+        """Migrate a pre-tuning quiz and keep the readings, parts and separate Finish."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 20), 3)))
@@ -3803,31 +3807,71 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertTrue(bay.session.frozen)
                 self.click(LOG_OR_NEXT)
                 self.click(LOG_OR_NEXT)
-            self.assertEqual(bay.screen, "question")
-            history = bay.session.history
+            self.assertEqual(bay.screen, "filter_tune")
+            history = bay.session.history.copy()
+            for key in (pg.K_1, pg.K_2, pg.K_3, pg.K_RETURN, pg.K_KP_ENTER):
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=key, mod=0, repeat=False))
+            self.assertIsNone(bay.tuning.tested)
+            self.assertNotIn(20, bay.best)
+
+            old = json.loads(bay.drafts.path.read_text())
+            old["20"].pop("filter_tuning")
+            old["20"]["last_choice"] = 1
+            bay.drafts.path.write_text(json.dumps(old))
+            with patch.object(filter_tuning, "randrange", return_value=1):
+                bay = self.open_bay(directory)
+                self.click_stop(20)
+            self.assertEqual((bay.screen, bay.session.history, bay.rating), ("filter_tune", history, 1))
+            tuning = bay.tuning
+            self.assertEqual(tuning.job, 1)
+            self.app.draw()
+            for key in (pg.K_1, pg.K_2, pg.K_3):
+                self.key(key)
+            self.assertIsNone(tuning.tested)
+            self.assertNotIn(20, bay.best)
+
+            self.key(pg.K_KP_ENTER)
+            self.assertTrue(tuning.ready)
+            self.assertNotIn(20, bay.best)
+            receipt = tuning.result
+            self.click(filter_tuning.PARTS[0][1].center)
+            self.assertEqual(tuning.tested, (2, 1))
+            self.assertEqual(tuning.result, receipt)
+            self.assertFalse(tuning.ready)
+            self.click(filter_tuning.MAP.center)
             bay = self.open_bay(directory)
             self.click_stop(20)
-            self.assertEqual(bay.screen, "question")
-            self.assertEqual(bay.session.history, history)
-            self.assertEqual(bay.rating, 1)
-            self.click((336, 420))
-            self.assertTrue(bay.session.message)
+            tuning = bay.tuning
+            self.assertEqual((tuning.job, tuning.parts, tuning.tested), (1, (1, 1), (2, 1)))
+            self.assertEqual(tuning.result, receipt)
+            self.assertFalse(tuning.ready)
             self.app.draw()
-            self.assertEqual(self.game.hint_visit.lines, (bay.session.lab.question.clue,))
-            self.click((812, 191))
+            self.key(pg.K_RETURN)
+            self.assertTrue(tuning.result.pass_signal)
+            self.assertFalse(tuning.result.pass_noise)
+            self.assertNotIn(20, bay.best)
+
+            self.click(filter_tuning.READINGS.center)
             self.assertEqual(bay.screen, "bench")
             self.assertTrue(bay.session.logged)
-            self.assertFalse(bay.session.message)
             self.assertEqual(bay.session.history, history)
-            for key in (pg.K_UP, pg.K_m, pg.K_DOWN):
-                self.key(key)
-            self.assertIsNotNone(bay.scope_anchor)
-            self.assertIn(bay.session.lab.question.clue, self.bench_note())
-            self.assertEqual(bay.rating, 1)
             self.click(LOG_OR_NEXT)
-            self.assertEqual(bay.screen, "question")
-            self.click((944, 420))
-            self.assertEqual(bay.best[20], 1)
+            self.assertEqual(bay.screen, "filter_tune")
+            self.assertIs(bay.tuning, tuning)
+            self.app.draw()
+            self.key(pg.K_KP7)
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN, mod=0, repeat=False))
+            self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_KP_ENTER, mod=0, repeat=False))
+            self.assertTrue(tuning.ready)
+            self.assertNotIn(20, bay.best)
+            self.click(filter_tuning.MAP.center)
+            bay = self.open_bay(directory)
+            self.click_stop(20)
+            self.assertEqual((bay.screen, bay.session.history, bay.rating), ("filter_tune", history, 1))
+            self.assertTrue(bay.tuning.ready)
+            self.assertNotIn(20, bay.best)
+            self.click(filter_tuning.TEST.center)
+            self.assertEqual((bay.screen, bay.best[20]), ("win", 1))
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
     def test_scope_explains_reversed_tips_and_preserves_hint_after_correction(self):
@@ -4248,6 +4292,17 @@ class MeterBayPlay(unittest.TestCase):
                     self.click((336 + 304 * answer, 420))
                     if number == sensor_check.LEVEL:
                         self.report_sensor_fault()
+                if number == filter_tuning.LEVEL:
+                    self.assertEqual(bay.screen, "filter_tune")
+                    r, c = ((1, 3), (2, 1))[bay.tuning.job]
+                    for rect in (filter_tuning.PARTS[0][r], filter_tuning.PARTS[1][c], filter_tuning.TEST):
+                        self.click(rect.center)
+                    self.assertTrue(bay.tuning.ready)
+                    self.assertNotIn(number, bay.best)
+                    self.click(filter_tuning.TEST.center)
+                    self.assertNotIn(number, bay.best)
+                    self.app.advance(.28)
+                    self.click(filter_tuning.TEST.center)
                 self.assertEqual((bay.screen, bay.best.get(number)), ("win", 3))
                 self.assertFalse(bay.save_error)
                 self.click((790, 618))

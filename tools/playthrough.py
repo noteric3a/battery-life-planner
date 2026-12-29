@@ -76,7 +76,7 @@ from battery_quest.island import (
     replay_gates, rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
-from battery_quest.meter_bay import bench_keys, sensor_check
+from battery_quest.meter_bay import bench_keys, filter_tuning, sensor_check
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
 from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
@@ -4648,7 +4648,8 @@ class Run:
             self.dismiss()
             assert bay.screen == "question" and bay.last_choice == wrong_choices[number]
             self.wait(2.3)
-        self.click((460, 268), 2.15)
+        first_reading = filter_tuning.READINGS.center if number == filter_tuning.LEVEL else (460, 268)
+        self.click(first_reading, 2.15)
         assert bay.displayed.index == 0
         if number == 20:
             self.key(pg.K_UP)
@@ -4673,7 +4674,7 @@ class Run:
             assert bay.scope_cursor and bay.displayed.frequency == 2000
         self.key(pg.K_RETURN)
         self.wait(1.8)
-        assert bay.screen == "question"
+        assert bay.screen == ("filter_tune" if number == filter_tuning.LEVEL else "question")
         if number in wrong_choices:
             assert bay.last_choice == wrong_choices[number] and bay.session.message == bay.session.lab.question.clue
         assert (bay.session.settings(), bay.session.history, bay.hints) == saved
@@ -4744,6 +4745,27 @@ class Run:
         assert field.tagged and bay.number not in bay.best
         self.click(sensor_check.LOG.center, .85)
 
+    def tune_filter(self):
+        """Keep a useful signal and remove interference with one measured pair."""
+        bay = self.g.bay
+        assert bay.screen == "filter_tune"
+        trial = bay.tuning
+        self.video.mark("Filter test • Tune the receiver")
+        self.wait(2.2)
+        self.click(filter_tuning.TEST.center, 2)
+        assert trial.result.pass_signal and not trial.result.pass_noise
+        self.click(filter_tuning.PARTS[0][-1].center, .75)
+        self.click(filter_tuning.PARTS[1][-1].center, .85)
+        self.click(filter_tuning.TEST.center, 2.2)
+        assert not trial.result.pass_signal and trial.result.pass_noise
+        assert bay.number not in bay.best
+        r, cap = ((2, 2), (2, 1))[trial.job]
+        self.click(filter_tuning.PARTS[0][r].center, .9)
+        self.click(filter_tuning.PARTS[1][cap].center, 1.2)
+        self.click(filter_tuning.TEST.center, 2.3)
+        assert trial.ready and bay.number not in bay.best
+        self.click(filter_tuning.TEST.center, .9)
+
     def labs(self):
         self.click((816, 35))
         self.enter()
@@ -4767,9 +4789,13 @@ class Run:
                     assert not self.app.workspace.panels
             for reading in runs:
                 self.read_bench(number, *reading)
-            if number in ANSWERS:
+            if number == filter_tuning.LEVEL:
                 self.wait(1.7)
-                if number in (5, 10, 15, 20):
+                self.compare_bench(number)
+                self.tune_filter()
+            elif number in ANSWERS:
+                self.wait(1.7)
+                if number in (5, 10, 15):
                     self.compare_bench(number)
                 self.click((336 + 304 * ANSWERS[number], 420))
                 if number == sensor_check.LEVEL:

@@ -961,6 +961,8 @@ Triple T walks you through connecting the scope and recording your first wavefor
 
 **Filter test.** A is the input before the resistor. B is the output across the capacitor. If you try to log the held input, press **Space** or open **Scope [F2]** and choose **Resume**. Keep black on ground and use **Move red** or **Tab** to move red to B. The generator changes the signal frequency. The time scale changes how much of that signal you can see.
 
+After both readings, choose **Tune the filter**. Use **1–4** to choose a resistor and **5–8** for a capacitor, or click the parts. **Test both signals [Enter]** compares their heights with the dashed limits. The slow signal needs to stay tall, and the fast interference needs to get smaller. Choose **Finish level** once both checks pass with the same pair. **Readings [Esc]** returns to the original measurements. **Map [M]** keeps your tuning attempt for Resume.
+
 These instruments use ideal components. Switching off disconnects the source. The current meter acts as a wire and the simulation blocks unsafe connections. The scope shows steady-state sine waves at a fixed 1 V per division, so you can compare signal heights directly.
 
 ## Try a circuit
