@@ -28,6 +28,84 @@ class TraceLamps(BoardWindowFixture):
         return [call.args[1] for call in labels.call_args_list if call.args[1] in
                 ("ON", "OFF", "Tracing", "Unknown", "Unsafe")]
 
+    def device_replay_labels(self, phase):
+        g = self.g
+        g.time = g.flow_started + phase * g.flow_duration / g.flow.stages
+        with (patch.object(check, "center", wraps=check.center) as center,
+              patch.object(board_text, "show", wraps=board_text.show) as fitted):
+            self.app.draw()
+        return {call.args[1] for call in center.call_args_list} | {
+            call.args[2] for call in fitted.call_args_list
+        }
+
+    def test_recorder_replay_shows_the_checked_response_only_after_arrival(self):
+        plan = BUILDS[30]
+        for wires, motor, actual, outcome in (
+            (plan, 0, "1", "Recording"),
+            (plan, 1, "0", "Idle"),
+            (plan.replace("P L", "C L"), 1, "1", "Interference"),
+            (plan.replace("P L, ", ""), 0, "?", "Unknown"),
+            (plan.replace("K R1, R2 -", "K -"), 0, "!", "Unsafe"),
+        ):
+            with self.subTest(outcome=outcome):
+                self.begin(30)
+                g = self.g
+                for wire in build(g.pins, wires, alternate=bool(motor)):
+                    for end in wire:
+                        self.use(board.point(end))
+                self.key(pg.K_F2)
+                for pin, bit in (("A", motor), ("B", 0), ("C", 1)):
+                    if g.bits[pin] != bit:
+                        g.toggle(pin)
+                self.assertEqual(g.live.actual, actual)
+                before = g.snapshot(), g.live.inputs, g.stage, g.hints
+                self.key(pg.K_RETURN, .02)
+                self.assertEqual(g.mode, "flow")
+                if actual == "1":
+                    copy = self.device_replay_labels(g.flow.leds["L"] / 2)
+                    self.assertIn("Tracing", copy)
+                    self.assertIn("Follow the gold dot to the recorder.", copy)
+                    self.assertNotIn(outcome, copy)
+                self.assertIn(outcome, self.device_replay_labels(g.flow.stages))
+                if actual == "!":
+                    self.assertIn("A lamp has a path without a resistor.", self.device_replay_labels(g.flow.stages))
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((g.snapshot(), g.live.inputs, g.stage, g.hints), before)
+                self.key(pg.K_F2)
+
+    def test_receiver_replay_uses_actual_packet_result_with_reduced_motion(self):
+        plan = BUILDS[10]
+        for wires, actual, outcome in (
+            (plan, "1", "Accept"),
+            (plan.replace("C Y2", "- Y2"), "0", "Resend"),
+            (plan.replace("C Y2, ", ""), "?", "Unknown"),
+        ):
+            with self.subTest(outcome=outcome):
+                self.begin(10)
+                g = self.g
+                for wire in build(g.pins, wires):
+                    for end in wire:
+                        self.use(board.point(end))
+                for pin in "ABC":
+                    if g.bits[pin] == 0:
+                        g.toggle(pin)
+                self.assertEqual((g.live.inputs, g.live.target, g.live.actual), ("111", "1", actual))
+                before = g.snapshot(), g.live.inputs, g.stage, g.hints
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+                self.click(workspace.PRIMARY.center, delay=.02)
+                self.assertEqual(g.mode, "flow")
+                copy = self.device_replay_labels(0)
+                self.assertIn(outcome, copy)
+                if actual == "0":
+                    self.assertIn("The receiver input is low at 0 V.", copy)
+                if actual == "?":
+                    self.assertNotIn("Resend", copy)
+                    self.assertIn("The receiver has no signal yet. Follow its path back one step.", copy)
+                self.key(pg.K_3, .02)
+                self.assertEqual(g.live.inputs, "111")
+                self.click(workspace.QUICK.center)
+                self.assertEqual((g.snapshot(), g.live.inputs, g.stage, g.hints), before)
+
     def test_both_single_crates_and_the_pair_use_the_displayed_output_order(self):
         self.begin(CARGO_COUNT, wired=True)
         self.key(pg.K_F2)
