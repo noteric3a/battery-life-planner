@@ -195,6 +195,8 @@ Open **Current practice** with **Try current [C]** in a Pier lesson with a light
 
 **Try a break** in levels 1, 2, 4 and 6 and **Reef lights**. Once you’ve built a complete, protected circuit, press **B** to see what stays lit if a resistor disconnects. Click either copy of a resistor or press its number to open or reconnect it. Press **R** to restore all and **Esc** to return. The preview leaves your wiring and stars alone. In **Twin buoys**, a break should leave one buoy lit. If both go dark, compare your path with the goal. On the big board the free test appears above **Check circuit**. During the repair, **Find** zooms in on the rail while you hold the other end of the wire.
 
+If **Check circuit** finds parallel resistors in **Optical link**, choose **Compare paths [B]**. Open either resistor and watch which drawing keeps its beam. Return to the board to make your repair.
+
 **Split the loop.** If the two buoys share a single loop, choose **Check circuit**. When the middle wire separates two lamp and resistor pairs, the game marks it. Choose **Move** at either end, then **Find** to locate the correct power rail. Connect it to light one buoy. Close the last gap to light the other. If both resistors are together at one end, change the wiring so each branch includes its own resistor.
 
 **Count the gold lights** beside the center LED in **Coral fork** and **Reef lights**. Each marks a path carrying current. In the Reef lights drawing, press **T** to open the 1 kΩ branch. The pearl stays lit with one gold light beside it. Choose **Repair a board** and restore the other path. Press **B** and open the shared 100 Ω resistor to see why both paths go dark.

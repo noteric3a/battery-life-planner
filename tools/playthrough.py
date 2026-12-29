@@ -2155,6 +2155,7 @@ class Run:
                 assert g.first_path and g.pins["A"] in g.wire_marker
                 assert optical_bench.reading(g.circuit)[0] == "Drive too high"
                 self.wait(1.3)
+                self.try_optical_parallel()
                 self.video.mark("Optical link • Compare the beam before and after repair")
                 saved = g.snapshot(), g.past.copy(), g.wire_marker, g.hints
                 self.key(pg.K_h)
@@ -2644,6 +2645,47 @@ class Run:
         assert before == (g.snapshot(), g.past, g.drafts.path.read_bytes())
         self.click((820, 694), 2.1, .85)
         assert g.snapshot() == original and g.is_lit("A")
+
+    def try_optical_parallel(self):
+        """Try a second path and compare its breaks before making a one-path repair."""
+        g = self.g
+        original = g.snapshot()
+        self.video.mark("Optical link • What stays lit when a path opens?")
+        for left, right in (("R1", "S1"), ("R2", "S2")):
+            for pin in (left, right):
+                self.click(g.view.screen(board.point(g.pins[pin])), .62, .65)
+        self.check()
+        self.wait(2.55)
+        drive = optical_bench.reading(g.circuit)
+        assert g.checked_optical_parallel and round(drive[1], 2) == 45.09 and g.is_lit("A")
+        assert 2 not in g.best and not g.hints
+        before = g.snapshot(), g.past.copy(), g.indication, g.drafts.path.read_bytes()
+
+        self.click(EXPLORE.center, 2.25, .55)
+        comparison = g.preview
+        assert g.mode == "paths" and not comparison.opened
+        self.key(pg.K_1)
+        self.wait(2.65)
+        assert comparison.current.caption(2, comparison.opened) == "220 Ω"
+        assert comparison.goal.caption(2, comparison.opened) == "No path"
+        self.key(pg.K_r)
+        self.wait(.65)
+        self.key(pg.K_2)
+        self.wait(2.65)
+        assert comparison.current.caption(2, comparison.opened) == "100 Ω"
+        assert comparison.goal.caption(2, comparison.opened) == "No path"
+        self.key(pg.K_ESCAPE)
+        self.wait(1.15)
+        assert g.mode == "play" and g.checked_optical_parallel and not g.hints
+        assert before == (g.snapshot(), g.past, g.indication, g.drafts.path.read_bytes())
+
+        for _ in range(2):
+            self.key(pg.K_z, pg.KMOD_CTRL)
+            self.wait(.65)
+        assert g.snapshot() == original and round(optical_bench.reading(g.circuit)[1], 2) == 31.00
+        self.check()
+        self.wait(1.1)
+        assert g.first_path and g.pins["A"] in g.wire_marker
 
     def try_drawbridge_copy(self):
         """Test the checked bypass, then repair the original without carrying over the copy."""
