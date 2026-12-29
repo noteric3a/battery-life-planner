@@ -1294,6 +1294,17 @@ class Circuit:
         if len(leads) == 1:
             return leads[0]
 
+    def empty_strip_lead(self, pin):
+        """Identify the only lead at this input when its far strip reaches nothing else."""
+        lead = self.strip_lead(pin)
+        if not lead:
+            return
+        far = strip(lead.fixed)
+        if far[0] != "strip" or any(strip(h) == far for h in self.pins.values()):
+            return
+        if not any(strip(h) == far for wire in self.wires if wire != lead.wire for h in wire):
+            return lead
+
     def case_wire(self, case):
         """If a driver feeds several loads, select the jumper at the failing load."""
         if not case or self.failed_cases.get(case.inputs) is not case or self.program_fault:

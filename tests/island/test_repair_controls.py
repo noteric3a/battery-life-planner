@@ -436,6 +436,42 @@ class RepairControls(BoardWindowFixture):
         self.assertEqual(g.live.actual, "01")
         self.assertEqual(len(g.past), before[1] + 1)
 
+    def test_a_checked_open_memory_lead_can_be_selected_and_moved_without_an_extra_wire(self):
+        for select, row in (("button", 0), ("keyboard", 1)):
+            with self.subTest(select=select):
+                self.begin(49, True)
+                g = self.g
+                self.key(pg.K_t)
+                self.assertEqual(g.live.inputs, "01")
+                g.remove(normalized_wire(g.pins["D1"], g.pins["Q0"]))
+                self.frame()
+                empty = hole(0, 10, 9)
+                for contact in (g.pins["D1"], empty):
+                    self.use(board.point(contact))
+                self.check_wiring()
+                dangling = normalized_wire(g.pins["D1"], empty)
+                self.assertEqual(g.open_repair_lead.wire, dangling)
+                before = g.snapshot(), tuple(g.past), g.live.inputs, g.drafts.path.read_bytes()
+                self.key(pg.K_s, repeat=True)
+                self.assertIsNone(g.selected)
+                if select == "button":
+                    self.use(g.case_wire_button.center)
+                else:
+                    self.key(pg.K_s)
+                self.assertEqual(g.selected, dangling)
+                self.assertEqual((g.snapshot(), tuple(g.past), g.live.inputs, g.drafts.path.read_bytes()), before)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual(g.open_repair_lead.wire, dangling)
+                self.key(pg.K_s)
+                self.use(WIRE_ENDS[dangling.index(empty)].center)
+                self.assertEqual(g.start, g.pins["D1"])
+                target = hole(0, 8, row)
+                self.assertEqual(strip(target), strip(g.pins["Q0"]))
+                self.use(board.point(target))
+                self.assertEqual((len(g.wires), g.live.inputs, g.hints), (11, "01", 0))
+                self.assertFalse(g.circuit.error)
+                self.assertIsNone(g.open_repair_lead)
+
     def test_checked_wire_key_waits_for_the_visible_select_and_swap(self):
         for guide in (False, True):
             with self.subTest(guide=guide):

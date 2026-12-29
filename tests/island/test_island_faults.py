@@ -5,7 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole
+from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire
 from battery_quest.island.fixture_names import fixture_name as model_fixture_name
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.island_circuit import Circuit, pin_holes
@@ -82,6 +82,28 @@ class FaultTargets(unittest.TestCase):
         c = Circuit(level, pins, build(pins, plan, True))
         self.assertEqual(c.fault_hole, pins["U2"])
         self.assertIn("Switch the wires at U2 and R1", c.error)
+
+    def test_open_memory_wire_must_lead_directly_to_an_empty_terminal_strip(self):
+        level = ALL_LEVELS[49]
+        pins = pin_holes(level, range(len(level.modules)))
+        plan = BUILDS[49].replace("Q0 D1 L0", "Q0 L0")
+        wires = build(pins, plan)
+        empty = hole(0, 10, 9)
+        another_empty = hole(0, 12, 9)
+        direct = normalized_wire(pins["D1"], empty)
+        c = Circuit(level, pins, wires + [direct])
+        self.assertEqual(c.empty_strip_lead("D1").wire, direct)
+        cases = (
+            (),
+            (direct, normalized_wire(pins["D1"], another_empty)),
+            (direct, normalized_wire(hole(0, 10, 5), another_empty)),
+            (normalized_wire(pins["D1"], pins["D0"]),),
+            (normalized_wire(pins["D1"], hole(0, 10, LOWER_MINUS)),),
+        )
+        for additions in cases:
+            with self.subTest(additions=additions):
+                c = Circuit(level, pins, wires + list(additions))
+                self.assertIsNone(c.empty_strip_lead("D1"))
 
     def test_lit_but_incorrect_pier_builds_explain_the_actual_difference(self):
         """Identify the missing circuit requirement even when a pier LED already lights."""
