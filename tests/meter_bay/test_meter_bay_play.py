@@ -20,7 +20,7 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.meter_bay import (
-    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, filter_tuning, power_audit,
+    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, display_voltage, filter_tuning, power_audit,
     receiver_calibration, recorder_feed, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, pad
@@ -896,6 +896,68 @@ class MeterBayPlay(unittest.TestCase):
         self.assertNotIn(19, bay.best)
         self.app.advance(.28)
         self.click(receiver_calibration.LOG.center)
+
+    def fit_display_voltage(self, bay, return_pad=3):
+        check = bay.display_job
+        self.assertEqual(bay.screen, display_voltage.SCREEN)
+        if abs(display_voltage.read(check.order, "B", "-") - display_voltage.TARGETS[check.job]) > .001:
+            self.click(display_voltage.SWAP.center)
+        self.click(display_voltage.CLEAR.center)
+        self.click(display_voltage.PADS[1].center)
+        self.click(display_voltage.PADS[return_pad].center)
+        self.click(display_voltage.LOG.center)
+        self.assertTrue(check.ready)
+        self.app.advance(.28)
+        self.click(display_voltage.FINISH.center)
+
+    def test_display_voltage_rejects_the_right_number_on_the_wrong_pair_and_resumes(self):
+        for job, return_pad in ((0, 2), (1, 3)):
+            with self.subTest(job=job):
+                bay = self.start_lab(4)
+                directory = bay.path.parent
+                bay.path.write_text(json.dumps(bay.best), encoding="utf-8")
+                for pair in ("AB", "BC"):
+                    self.click(CLEAR_TIPS.center)
+                    for contact in pair:
+                        self.click(point(pad(contact)))
+                    self.click(LOG_OR_NEXT)
+                    self.assertTrue(bay.session.logged)
+                    self.app.advance(.28)
+                    with patch.object(display_voltage, "randrange", side_effect=(job, job)):
+                        self.click(LOG_OR_NEXT)
+                notebook = bay.session.history.copy()
+                self.assertEqual(bay.screen, display_voltage.SCREEN)
+                check = bay.display_job
+                for rect in display_voltage.PADS[:2]:
+                    self.click(rect.center)
+                self.app.advance(.28)
+                self.app.draw()
+                self.assertAlmostEqual(display_voltage.read(check.order, *check.tips), display_voltage.TARGETS[job])
+                self.key(pg.K_RETURN)
+                self.assertIn("does not measure the display input", check.message)
+                self.key(pg.K_f)
+                self.assertFalse(check.ready)
+                self.assertIsNone(check.recorded)
+                self.assertNotIn(4, bay.best)
+                for key in (pg.K_BACKSPACE, pg.K_c, pg.K_b, pg.K_RETURN):
+                    self.key(key)
+                self.assertIn("Swap the probes", check.message)
+                for key in (pg.K_s, pg.K_RETURN):
+                    self.key(key)
+                self.assertIsNotNone(check.recorded)
+                self.assertFalse(check.ready)
+                self.key(pg.K_x)
+                self.assertIsNone(check.recorded)
+                self.key(pg.K_m)
+                bay = self.open_bay(directory)
+                self.click_stop(4)
+                self.assertEqual((bay.screen, bay.session.history), (display_voltage.SCREEN, notebook))
+                self.assertIsNone(bay.display_job.recorded)
+                self.fit_display_voltage(bay, return_pad)
+                self.assertEqual((bay.screen, bay.best[4]), ("win", 3))
+                with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
+                    bay.draw_win()
+                self.assertEqual(draw.call_args.kwargs["readings"], 3)
 
     def test_receiver_requires_a_new_tap_measurement_after_reinstalling_a_tested_part(self):
         bay = self.start_lab(19)
@@ -4691,6 +4753,8 @@ class MeterBayPlay(unittest.TestCase):
                         self.click(rect.center)
                     self.assertTrue(check.ready)
                     self.click(sensor_cartridge.FINISH.center)
+                if number == display_voltage.LEVEL:
+                    self.fit_display_voltage(bay)
                 if number == receiver_calibration.LEVEL:
                     self.calibrate_receiver(bay)
                 if number == filter_tuning.LEVEL:

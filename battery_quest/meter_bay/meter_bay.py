@@ -23,8 +23,8 @@ from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, field_guide_art, filter_tuning, power_audit, receiver_calibration, recorder_feed,
-    rooftop, sensor_cartridge, sensor_check, triple_t,
+    bench_keys, cargo_camera, display_voltage, field_guide_art, filter_tuning, power_audit, receiver_calibration,
+    recorder_feed, rooftop, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
@@ -146,6 +146,14 @@ class LabResume:
             latest = "Matching spare installed" if cartridge and cartridge.ready else "Two bench readings saved"
             current = tips = ""
             action = cartridge.next_step() if cartridge else "Measure a spare's resistance."
+        elif screen == display_voltage.SCREEN:
+            display_job = display_voltage.DisplayVoltage.from_record(record.get(display_voltage.SCREEN))
+            progress = display_voltage.ACTION
+            latest = "Two bench readings saved"
+            if display_job and display_job.checked_tips:
+                latest = f"Tested {display_voltage.volts(display_job.recorded)}"
+            current = tips = ""
+            action = display_job.next_step() if display_job else "Test the display input against 0 V."
         elif screen == receiver_calibration.SCREEN:
             receiver = receiver_calibration.ReceiverCalibration.from_record(record.get(receiver_calibration.SCREEN))
             progress = receiver_calibration.ACTION
@@ -180,6 +188,8 @@ class LabResume:
                 action = "Choose Time the cargo camera to test its trigger."
             elif n == sensor_cartridge.LEVEL:
                 action = "Choose Match the sensor cartridge to test replacements."
+            elif n == display_voltage.LEVEL:
+                action = "Choose Set the display voltage to test a new setup."
             elif n == receiver_calibration.LEVEL:
                 action = "Choose Calibrate the receiver to test a new divider."
             elif s.lab.question:
@@ -253,6 +263,7 @@ class MeterBay:
         self.screen = "bench"
         self.bench_cover = None
         self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
+        self.display_job = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -372,10 +383,11 @@ class MeterBay:
                 self.session.message = ""
                 self.session.show_reference = True
                 self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = None
-                self.receiver = None
+                self.receiver = self.display_job = None
             return
         self.number = n
         self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
+        self.display_job = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -413,6 +425,11 @@ class MeterBay:
                 self.cartridge = sensor_cartridge.SensorCartridge.from_record(record.get("sensor_cartridge"))
                 if self.screen == "question":
                     self.open_cartridge()
+            if n == display_voltage.LEVEL and self.session.logged:
+                record = self.drafts.entries.get(n, {})
+                self.display_job = display_voltage.DisplayVoltage.from_record(record.get(display_voltage.SCREEN))
+                if self.screen == display_voltage.SCREEN:
+                    self.open_display_voltage()
             if n == receiver_calibration.LEVEL and self.session.logged:
                 record = self.drafts.entries.get(n, {})
                 self.receiver = receiver_calibration.ReceiverCalibration.from_record(record.get(receiver_calibration.SCREEN))
@@ -454,6 +471,8 @@ class MeterBay:
             return "Time the cargo camera  >", self.open_camera
         if self.number == sensor_cartridge.LEVEL:
             return "Match the sensor cartridge  >", self.open_cartridge
+        if self.number == display_voltage.LEVEL:
+            return display_voltage.ACTION + "  >", self.open_display_voltage
         if self.number == receiver_calibration.LEVEL:
             return receiver_calibration.ACTION + "  >", self.open_receiver
         if s.lab.question:
@@ -536,7 +555,7 @@ class MeterBay:
         if not s.logged:
             return
         if self.screen in ("question", "filter_tune", "power_audit", "recorder_feed", "cargo_camera",
-                           "sensor_cartridge", receiver_calibration.SCREEN):
+                           "sensor_cartridge", display_voltage.SCREEN, receiver_calibration.SCREEN):
             self.bench_cover = "question"
             self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
@@ -662,6 +681,24 @@ class MeterBay:
             self.win()
             self.c.targets.clear()
 
+    def open_display_voltage(self):
+        """Keep the two worked readings available while setting up a different divider."""
+        if self.number != display_voltage.LEVEL or len(self.session.history) != len(self.session.lab.tasks):
+            return
+        if self.display_job is None:
+            self.display_job = display_voltage.DisplayVoltage()
+        self.session.message = ""
+        self.reviewing = None
+        self.screen = display_voltage.SCREEN
+        self.game.drawn_mode = None
+        self.display_job.drawn = None
+        self.c.targets.clear()
+
+    def finish_display_voltage(self):
+        if self.screen == display_voltage.SCREEN and self.display_job.ready:
+            self.win()
+            self.c.targets.clear()
+
     def open_receiver(self):
         """Leave the two worked traces available while calibrating a separate divider."""
         if self.number != receiver_calibration.LEVEL or len(self.session.history) != len(self.session.lab.tasks):
@@ -695,8 +732,10 @@ class MeterBay:
         camera = self.camera.capture() if self.camera else None
         cartridge = self.cartridge.capture() if self.cartridge else None
         receiver = self.receiver.capture() if self.receiver else None
+        display_job = self.display_job.capture() if self.display_job else None
         self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job,
-                         audit=supply_job, recorder=recorder, camera=camera, cartridge=cartridge, receiver=receiver)
+                         audit=supply_job, recorder=recorder, camera=camera, cartridge=cartridge, receiver=receiver,
+                         display_job=display_job)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -1014,6 +1053,8 @@ class MeterBay:
             self.camera.event(self, event)
         elif self.screen == "sensor_cartridge":
             self.cartridge.event(self, event)
+        elif self.screen == display_voltage.SCREEN:
+            self.display_job.event(self, event)
         elif self.screen == receiver_calibration.SCREEN:
             self.receiver.event(self, event)
         else:
@@ -1137,6 +1178,9 @@ class MeterBay:
             return
         if self.screen == "sensor_cartridge":
             self.cartridge.draw(self)
+            return
+        if self.screen == display_voltage.SCREEN:
+            self.display_job.draw(self)
             return
         if self.screen == receiver_calibration.SCREEN:
             self.receiver.draw(self)
@@ -1689,6 +1733,7 @@ class MeterBay:
         """Animate the earned stars and offer the next unlocked destination."""
         n, s = self.number, self.session
         notes = {
+            4: "The display input matches its target.",
             5: "Next we’ll switch off the supply and measure resistance.",
             10: "Let’s power down, then put the meter in the current path.",
             15: "The scope is ready! Let’s follow a signal over time.",
@@ -1709,6 +1754,8 @@ class MeterBay:
             readings += 1
         if self.cartridge:
             readings += self.cartridge.accepted_readings
+        if self.display_job and self.display_job.ready:
+            readings += 1
         if self.receiver:
             readings += self.receiver.readings
         draw_victory(
