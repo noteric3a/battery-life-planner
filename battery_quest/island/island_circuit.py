@@ -754,6 +754,13 @@ class Circuit:
         """Identify the electrically common set of strips containing this hole."""
         return self.links.root(strip(h))
 
+    def unwired(self, pin):
+        """Check for a lone terminal with no jumper on its strip."""
+        pad = strip(self.pins[pin])
+        return self.pin_counts[self.nodes[pin]] == 1 and not any(
+            strip(end) == pad for wire in self.wires for end in wire
+        )
+
     def probe(self, h):
         """List named terminals electrically connected to a socket."""
         return [p for p, node in self.nodes.items() if node == self.net(h)]

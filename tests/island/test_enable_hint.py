@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
-from battery_quest.common.wiring import strip
+from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, hole, normalized_wire, strip
 from battery_quest.island import enable_hint, island_board as board, island_table, power_hint
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_editor import WIRE_ENDS
@@ -182,6 +182,78 @@ class EnableHintPlay(unittest.TestCase):
         self.assertEqual(play.state(), baseline)
         self.assertEqual(gate_values(g, gate), ((0, 1), (True, True)))
 
+    def test_move_existing_enable_wire_keeps_the_score_and_cancels_cleanly(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                self.start(steady=reverse)
+                play, g = self.play, self.game
+                pin = g.pins["N-"]
+                end = hole(0, pin[2], 0) if reverse else pin
+                landed = hole(0, 3, 8) if reverse else hole(0, 29, 0)
+                first, second = (landed, end) if reverse else (end, landed)
+                for h in first, second:
+                    play.player.click(board.point(h))
+                wire = normalized_wire(first, second)
+                self.assertEqual(wire.index(landed), 0 if reverse else 1)
+
+                play.player.check_circuit()
+                play.frame()
+                lead = g.checked_repair_lead
+                self.assertEqual((lead.hole, lead.fixed, lead.wire), (end, landed, wire))
+                self.assertIsNone(g.repair_socket)
+                baseline = g.snapshot(), g.past[:], g.stage, g.hints
+                for lift, cancel in ((end, True), (landed, True), (landed, False)):
+                    if reverse:
+                        play.key(pg.K_s)
+                    else:
+                        play.click(g.case_wire_button.center)
+                    self.assertEqual(g.selected, wire)
+                    play.frame()
+                    if reverse:
+                        play.key((pg.K_LEFT, pg.K_RIGHT)[wire.index(lift)])
+                    else:
+                        play.click(WIRE_ENDS[wire.index(lift)].center)
+                    self.assertEqual((g.moving_wire, g.moving_end), (wire, lift))
+                    self.assertIsNone(g.move_destination)
+                    self.assertEqual((g.snapshot(), g.past, g.stage, g.hints), baseline)
+                    if cancel:
+                        play.key(pg.K_ESCAPE)
+                        play.frame()
+                        self.assertEqual(g.checked_repair_lead, lead)
+                        self.assertIn("Follow the marked N-", g.indication[2])
+
+                play.player.click(board.point(hole(0, 12, TOP_MINUS)))
+                self.assertNotIn(wire, g.wires)
+                self.assertEqual(len(g.wires), len(baseline[0][0]))
+                self.assertTrue(g.is_lit("L"))
+                for _ in range(2):
+                    play.key(pg.K_1)
+                    play.player.check_circuit()
+                play.player.check_circuit()
+                self.assertEqual((g.mode, g.best[7]), ("win", 3))
+
+    def test_open_enable_with_two_leads_keeps_the_trace_without_guessing_an_end(self):
+        self.start()
+        play, g = self.play, self.game
+        for h in (hole(0, 29, 0), hole(0, 3, 8)):
+            for contact in (g.pins["N-"], h):
+                play.player.click(board.point(contact))
+        play.player.check_circuit()
+        self.assertIn("Follow the marked N-", g.indication[2])
+        self.assertIsNone(g.repair_socket)
+        self.assertIsNone(g.checked_repair_lead)
+
+    def test_enable_on_an_isolated_rail_keeps_the_rail_repair(self):
+        self.start()
+        play, g = self.play, self.game
+        landed = hole(0, 8, LOWER_MINUS)
+        for h in (g.pins["N-"], landed):
+            play.player.click(board.point(h))
+        play.player.check_circuit()
+        self.assertEqual(g.circuit.missing_feed, "-")
+        self.assertEqual(strip(g.repair_socket), strip(landed))
+        self.assertIsNone(g.checked_repair_lead)
+
     def test_check_diagnoses_open_enable_without_giving_the_rail(self):
         self.start(steady=True)
         play, g = self.play, self.game
@@ -189,7 +261,8 @@ class EnableHintPlay(unittest.TestCase):
         self.assertIn("No signal at N- (EN)", g.circuit.error)
         self.assertNotIn("B1 top −", g.circuit.error)
         self.assertIn("No signal at N- (EN)", g.message)
-        self.assertIn("Follow the marked N-", g.indication[2])
+        self.assertIn("Start a wire at N-", g.indication[2])
+        self.assertNotIn("0 V", g.indication[2])
         self.assertEqual(g.repair_socket, g.pins["N-"])
         with patch.object(g.c, "text", wraps=g.c.text) as text:
             play.frame()
@@ -200,7 +273,30 @@ class EnableHintPlay(unittest.TestCase):
         play.key(pg.K_h)
         self.assertIsInstance(g.hint_visit.illustration, enable_hint.EnablePractice)
         self.assertEqual(g.hint_visit.target, g.repair_socket)
+        self.assertIn("No wire reaches N- (EN)", g.hint_visit.lines[0])
+        self.assertIn("start a wire at N-", g.hint_visit.lines[2])
+        self.assertNotIn("0 V", g.hint_visit.lines[2])
         self.assertEqual(play.state(), before)
+
+    def test_open_enable_with_a_jumper_keeps_the_trace_directions(self):
+        self.start()
+        play, g = self.play, self.game
+        landed = hole(0, 29, 0)
+        for h in (g.pins["N-"], landed):
+            play.player.click(board.point(h))
+        self.assertEqual(g.circuit.probe(landed), ["N-"])
+        self.assertEqual(g.circuit.pin_counts[g.circuit.nodes["N-"]], 1)
+        visit, practice, baseline = self.lesson()
+        self.assertIsNone(practice.en)
+        self.assertIn("No signal at N- (EN)", g.message)
+        self.assertIn("Follow the marked N-", g.indication[2])
+        self.assertIn("has no signal at the marked connection", visit.lines[0])
+        self.assertIn("follow N- from the marker", visit.lines[2])
+        play.key(pg.K_ESCAPE)
+        play.frame(.73)
+        self.assertEqual(play.state(), baseline)
+        self.assertIsNone(g.repair_socket)
+        self.assertEqual(g.checked_repair_lead.fixed, landed)
 
     def test_unchecked_shelf_and_table_report_the_problem_without_naming_a_rail(self):
         self.start()
@@ -240,6 +336,8 @@ class EnableHintPlay(unittest.TestCase):
         self.assertIsNone(visit.illustration)
         self.assertIn("No signal at N- (EN)", g.message)
         self.assertNotIn("top −", g.message)
+        self.assertIn("No wire reaches N- (EN)", visit.lines[0])
+        self.assertIn("Start a wire at N-", visit.lines[2])
         play.key(pg.K_ESCAPE)
         play.frame(.73)
         play.connect("+ N-", alternate=True)

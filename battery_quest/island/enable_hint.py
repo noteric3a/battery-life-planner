@@ -57,23 +57,28 @@ def enable_at(game, target):
             if row.inputs != game.live.inputs:
                 inputs = zip(circuit.lesson.inputs.split(), row.inputs, strict=True)
                 example = " with " + ", ".join(f"{pin}={value}" for pin, value in inputs)
-            return EnablePractice(gate, signal, en, example)
+            return EnablePractice(gate, signal, en, example, unwired=circuit.unwired(gate.enable))
 
 
 class EnablePractice:
     """The example has fixed power and independently adjustable IN and EN."""
 
-    def __init__(self, gate, data, en, example):
+    def __init__(self, gate, data, en, example, *, unwired):
         self.gate, self.data, self.en = gate, data, en
         self.changed = None
         self.visible = False
         self.choice = None
-        fault = (f"{gate.enable} has no signal at the marked connection." if en is None
-                 else f"Check found {gate.enable} high in a test{example}.")
+        if unwired:
+            fault = f"No wire reaches {gate.enable} (EN)."
+            followup = f"Back on your board, start a wire at {gate.enable}."
+        else:
+            fault = (f"{gate.enable} has no signal at the marked connection." if en is None
+                     else f"Check found {gate.enable} high in a test{example}.")
+            followup = f"Back on your board, follow {gate.enable} from the marker."
         self.lines = (
             f"{fault} {gate.power} still powers NOT.",
             "Try EN Low, EN High, and Flip IN. When can OUT send a bit?",
-            f"Back on your board, follow {gate.enable} from the marker. What voltage enables NOT?",
+            f"{followup} What voltage enables NOT?",
         )
 
     @property
