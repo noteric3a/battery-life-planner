@@ -16,7 +16,7 @@ TRIALS = {
     7: (("1", "Turn A on. Does L go dark?"), ("0", "Turn A off to light L.")),
     8: (
         ("11", "Turn A and B on to open the lock. Use keys 1 and 2 or Shift-click the buttons on the board."),
-        ("10", "Leave A on. Press 2 or Shift-click B to release it. The lock closes."),
+        ("10", "Show that the lock stays closed with one key on."),
     ),
     9: (("001", "Ask for air from bench C alone."), ("101", "Keep C on and add bench A. See whether the fan keeps running.")),
     10: (("110", "Set A and B to 1, with C at 0. Does the receiver ask for a resend?"),
@@ -383,9 +383,13 @@ def current_trial(g, *, detailed=False):
     if "Q0" in g.bits or g.circuit.error or g.circuit.bare_leds:
         return pattern, text
     if g.can_record:
-        if g.number in (13, 37):
+        if g.number in (8, 13, 37):
             pattern = g.live.inputs
         return pattern, f"{observation(g)} Choose Check task."
+    if g.number == 8 and g.stage == 1:
+        if detailed:
+            text += " Press 1 for A or 2 for B."
+        return None, text
     if g.number == 3 and not g.switch_visible:
         return pattern, "Choose Find switch. " + text
     if g.number == 37:
@@ -412,7 +416,7 @@ def trial_matches(g):
     # A recovery instruction can ask for different buttons from the scored observation.
     pattern, _ = g.trials[g.stage]
     state = (int(g.switch_open),) if g.number == 3 else tuple(g.bits.values())
-    if g.number == 13 and not g.stage:
+    if (g.number == 8 and g.stage == 1) or (g.number == 13 and g.stage == 0):
         return sum(state) == 1
     if g.number == 37 and g.stage < 2:
         votes = sum(state)

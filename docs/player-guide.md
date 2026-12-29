@@ -675,9 +675,9 @@ On the wide board, the pictures on the task buttons show what to aim for. In Car
 
 **Read the meter in Tasks.** The meter subtracts the black probe's voltage from the red probe's voltage. Try swapping the probes and watch the sign. Two equal voltages give **0.00 V**. **OPEN** means the meter needs a connection. In Radio mixer, follow the gold square for the source **W** and the green dot for the meter **M**. They move together in time. How far does each one travel up and down?
 
-**Try Two keys.** Once the wiring works, press **1** to hold A, then **2** to hold B. Watch the lock open. Open **Tasks**, then click the gold arrow to record both buttons on. Press **2** again to release B and watch the lock close. Reopen **Tasks** and press **Enter** to record the second result. On boards with a third input, **3** controls C. For a memory task, press **T** when **Tick [T]** appears.
+**Try Two keys.** Once the wiring works, hold both keys and record the open lock using **Check task** or the gold arrow in **Tasks**. Release either key and watch the lock close. Record that second result with one key still on. Press **1** for A or **2** for B. On boards with a third input, **3** controls C. For a memory task, press **T** when **Tick [T]** appears.
 
-![Two keys after recording the open lock. Two mint checks are filled in. The gold arrow marks A on and B off.](../assets/task-arrow.png)
+![Two keys with the open-lock check complete. The gold arrow marks the closed lock with one key on.](../assets/task-arrow.png)
 
 **Test a button combination.** On the large board, open **Tasks [F4]**. Choose **Truth table / live test** or **Testbench** to compare the target with your board. You can also use Tab and Enter. Choose **Run all cases** or press Space to check every combination without changing your settings. A **?** means the signal is missing. A **!** marks an LED path without a series resistor.
 
