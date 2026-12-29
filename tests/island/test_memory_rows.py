@@ -7,6 +7,7 @@ from unittest.mock import patch
 from tests.island import test_campaign as play
 from battery_quest.common.console import font
 from battery_quest.island import clock_art, memory_rows, six_seven
+from battery_quest.island.island_guide import target_row_button
 from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_route import AURORA, MEMORY
 
@@ -117,7 +118,7 @@ class RowPlay(unittest.TestCase):
         self.frame()
         self.assertEqual(g.mode, "sheet")
         self.assertEqual((g.example.bits, g.snapshot(), g.pin_setting, g.pin_stored, g.drafts.path.read_bytes()), before)
-        self.key(pg.K_z)
+        self.click(target_row_button(g.level).center)
         self.frame()
         self.assertEqual(g.memory_rows.row, memory_rows.current_row(g))
         self.click(memory_rows.BACK.center)
@@ -213,6 +214,6 @@ class RowPlay(unittest.TestCase):
         self.g.begin(13)
         self.g.datasheet()
         self.frame()
-        self.assertNotIn(memory_rows.OPEN, [rect for rect, _ in self.g.c.targets])
+        self.assertNotIn(target_row_button(self.g.level), [rect for rect, _ in self.g.c.targets])
         self.key(pg.K_z)
         self.assertEqual(self.g.mode, "sheet")

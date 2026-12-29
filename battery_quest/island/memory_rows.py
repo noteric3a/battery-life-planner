@@ -14,7 +14,6 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import mounted_fixture, ordered_lamps
 from battery_quest.island.island_pulse import clock_wave
 
-OPEN = pg.Rect(288, 34, 241, 45)
 PREV = pg.Rect(418, 41, 105, 56)
 NEXT = pg.Rect(724, 41, 105, 56)
 RESET = pg.Rect(851, 41, 170, 56)
