@@ -359,7 +359,7 @@ LABS = (
                 "mA",
                 "+A",
                 "Measure the supply current before it splits between the two branches.",
-                "7.50 mA in the feed. I know the 1 kΩ branch takes 5 mA. The rest goes through the other branch.",
+                "The 5.00 mA and 2.50 mA branches add up to 7.50 mA in the feed. Try auditing a new supply.",
             ),
         ),
         Question(

@@ -148,11 +148,12 @@ class LabDrafts:
         record = self.entries.get(number) or self.completed.get(number)
         return bool(record) and any(step["tried_hint"] for step in record["steps"])
 
-    def save(self, s, screen, *, field_test=None, tuning=None):
+    def save(self, s, screen, *, field_test=None, tuning=None, audit=None):
         """Keep changed attempts and omit untouched instrument settings."""
         if screen == "win":
             return
-        phase = "question" if screen in ("question", "sensor_check", "filter_tune") else "logged" if s.logged else "bench"
+        followup = screen in ("question", "sensor_check", "filter_tune", "power_audit")
+        phase = "question" if followup else "logged" if s.logged else "bench"
         record = snapshot(s, phase)
         if field_test is not None:
             record["field_test"] = field_test
@@ -160,6 +161,8 @@ class LabDrafts:
                 record["field_test_open"] = True
         if tuning is not None:
             record["filter_tuning"] = tuning
+        if audit is not None:
+            record["power_audit"] = audit
         if not (s.previous or s.logged or record["steps"][-1] != s.initial):
             record = None
         save_attempt(self, s.number, record)
