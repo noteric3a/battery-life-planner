@@ -148,11 +148,13 @@ class LabDrafts:
         record = self.entries.get(number) or self.completed.get(number)
         return bool(record) and any(step["tried_hint"] for step in record["steps"])
 
-    def save(self, s, screen, *, field_test=None, tuning=None, audit=None, recorder=None, camera=None):
+    def save(self, s, screen, *, field_test=None, tuning=None, audit=None, recorder=None, camera=None,
+             cartridge=None):
         """Keep changed attempts and omit untouched instrument settings."""
         if screen == "win":
             return
-        followup = screen in ("question", "sensor_check", "filter_tune", "power_audit", "recorder_feed", "cargo_camera")
+        followup = screen in ("question", "sensor_check", "filter_tune", "power_audit", "recorder_feed",
+                              "cargo_camera", "sensor_cartridge")
         phase = "question" if followup else "logged" if s.logged else "bench"
         record = snapshot(s, phase)
         if field_test is not None:
@@ -167,6 +169,8 @@ class LabDrafts:
             record["recorder_feed"] = recorder
         if camera is not None:
             record["cargo_camera"] = camera
+        if cartridge is not None:
+            record["sensor_cartridge"] = cartridge
         if not (s.previous or s.logged or record["steps"][-1] != s.initial):
             record = None
         save_attempt(self, s.number, record)

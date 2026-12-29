@@ -21,7 +21,7 @@ from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.meter_bay import (
     bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, filter_tuning, power_audit, recorder_feed,
-    sensor_check, triple_t,
+    sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -61,7 +61,7 @@ BUTTONS = {
     "e16": point(hole(0, 15, 4)),  # A free hole in B's strip.
 }
 LOG_OR_NEXT = (1100, 738)
-ANSWERS = {5: 0, 10: 1}
+ANSWERS = {5: 0}
 
 
 def filter_peak(hz):
@@ -3798,6 +3798,72 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
 
+    def test_cartridge_does_not_accept_the_full_span_and_resumes_indirect_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 10), 3)), encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click_stop(10)
+            for target in (BUTTONS["power"], BUTTONS["Ω"], point(pad("A")), point(pad("C")),
+                           LOG_OR_NEXT, LOG_OR_NEXT, BUTTONS["move_red"], point(pad("B")), LOG_OR_NEXT):
+                self.click(target)
+            notebook = bay.session.history.copy()
+            self.assertEqual(notebook, ["5.70 kΩ", "4.70 kΩ"])
+            legacy = snapshot(bay.session, "question")
+            legacy["last_choice"] = 0
+            bay.drafts.path.write_text(json.dumps({"10": legacy}), encoding="utf-8")
+            with patch.object(sensor_cartridge, "randrange", return_value=0):
+                bay = self.open_bay(directory)
+                self.click_stop(10)
+            self.assertEqual((bay.screen, bay.session.history, bay.last_choice), ("sensor_cartridge", notebook, None))
+            self.app.draw()
+            check = bay.cartridge
+            for key in (pg.K_1, pg.K_2, pg.K_3, pg.K_i, pg.K_f):
+                self.key(key)
+            self.assertNotIn(10, bay.best)
+            for key in (pg.K_1, pg.K_a, pg.K_c, pg.K_p, pg.K_RETURN):
+                self.key(key)
+            self.assertEqual(check.spans[0], set())
+            for key in (pg.K_p, pg.K_KP_ENTER, pg.K_i):
+                self.key(key)
+            self.assertEqual(check.recorded(0, "AC"), 4700)
+            self.assertIsNone(check.inferred(0))
+            self.assertFalse(check.ready)
+            for key in (pg.K_k, pg.K_b, pg.K_RETURN, pg.K_i):
+                self.key(key)
+            self.assertEqual(check.inferred(0), 3300)
+            self.assertIsNone(check.installed)
+            for key in (pg.K_2, pg.K_k, pg.K_c, pg.K_RETURN, pg.K_i):
+                self.key(key)
+            self.assertTrue(check.ready)
+            self.assertIsNone(check.recorded(1, "BC"))
+            self.assertEqual(check.accepted_readings, 2)
+            self.assertNotIn(10, bay.best)
+            self.key(pg.K_1)
+            self.assertEqual((check.slot, check.installed), (0, 1))
+            self.assertTrue(check.ready)
+            self.key(pg.K_p)
+            self.assertFalse(check.ready)
+            self.key(pg.K_p)
+            self.assertTrue(check.ready)
+            saved = check.capture()
+            self.click(sensor_cartridge.MAP.center)
+
+            bay = self.open_bay(directory)
+            self.click_stop(10)
+            self.assertEqual(bay.cartridge.capture(), saved)
+            self.assertIn("Finish", bay.cartridge.next_step())
+            self.click(sensor_cartridge.READINGS.center)
+            self.assertEqual((bay.screen, bay.session.history), ("bench", notebook))
+            self.click(LOG_OR_NEXT)
+            self.app.advance(.28)
+            self.app.draw()
+            self.key(pg.K_f)
+            self.assertEqual((bay.screen, bay.best[10], bay.current), ("win", 3, 11))
+            with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
+                bay.draw_win()
+            self.assertEqual(draw.call_args.kwargs["readings"], 4)
+
     def test_camera_preserves_migration_and_rejects_stale_test_or_two_periods(self):
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
@@ -4569,6 +4635,15 @@ class MeterBayPlay(unittest.TestCase):
                     self.click(cargo_camera.TEST.center)
                     self.assertTrue(camera.ready)
                     self.click(cargo_camera.FINISH.center)
+                if number == sensor_cartridge.LEVEL:
+                    self.assertEqual(bay.screen, "sensor_cartridge")
+                    check = bay.cartridge
+                    right = check.plan.cartridges.index(check.plan.target)
+                    for rect in (sensor_cartridge.SLOTS[right], sensor_cartridge.POINTS[2],
+                                 sensor_cartridge.POINTS[1], sensor_cartridge.LOG, sensor_cartridge.INSTALL):
+                        self.click(rect.center)
+                    self.assertTrue(check.ready)
+                    self.click(sensor_cartridge.FINISH.center)
                 if number == filter_tuning.LEVEL:
                     self.assertEqual(bay.screen, "filter_tune")
                     r, c = ((1, 3), (2, 1))[bay.tuning.job]
