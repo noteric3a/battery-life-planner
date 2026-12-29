@@ -1,4 +1,4 @@
-"""Play every scored challenge, story page and digital practice lab with real UI events.
+"""Play every scored level, story page and digital practice activity with real UI events.
 
 Run with no arguments for verification only. Pass --video PATH.mp4 to capture
 the game surface (requires imageio-ffmpeg in the developer environment).
