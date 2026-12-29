@@ -73,6 +73,7 @@ from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
 from battery_quest.island import (
     extractor_station, feeder_station, ferry_lantern_goal, optical_bench, part_picker, radio_scanner, replay_gates,
+    rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys, sensor_check
@@ -3987,6 +3988,8 @@ class Run:
             self.check()
         if g.mode == "dock_transfer":
             self.play_dock_transfer()
+        elif i == rescue_clock.STOP:
+            self.play_rescue_clock()
         assert g.mode == "win" and g.best[i] == (3 if i else 0), (i, g.mode, g.message)
         if i == 0 and self.app.workspace and not g.c.reduced_motion:
             self.tutorial_victory()
@@ -4011,6 +4014,40 @@ class Run:
             assert g.entry and g.entry.label == "Level 7"
         else:
             self.click((751, 619))
+
+    def play_rescue_clock(self):
+        """Show why an overlapping edge fails before sampling the distress signal alone."""
+        g = self.g
+        assert g.mode == "rescue_clock" and g.ready and g.number not in g.best
+        transfer = g.rescue_clock
+        build = g.snapshot(), g.bits.copy(), g.stage, g.hints
+        fault = g.alert, g.checked_hole, g.missed_tick, g.circuit.error
+        score = g.path.read_bytes()
+        expected_grade = g.rating
+        signals = tuple(zip(*transfer.signals, strict=True))
+        self.video.mark("Freeze frame • Catch the rescue signal")
+        self.wait(2.6)
+
+        wrong = signals.index((1, 1))
+        self.window_click(rescue_clock.SLOTS[wrong].center, 1.15, .55)
+        self.window_click(rescue_clock.ACTION.center, 2.65, .45)
+        assert transfer.tested == wrong and not transfer.passed
+        assert tuple(trace[-1].lamp for trace in transfer.report) == ("1", "1")
+        assert g.path.read_bytes() == score
+
+        chosen = signals.index((1, 0))
+        self.window_click(rescue_clock.SLOTS[chosen].center, 1.45, .55)
+        self.window_click(rescue_clock.ACTION.center, 3.5, .45)
+        assert transfer.tested == chosen and transfer.phase == "finish"
+        distress, flash = (trace[-1] for trace in transfer.report)
+        assert (distress.data, distress.stored, distress.lamp) == (0, 1, "1")
+        assert (flash.data, flash.stored, flash.lamp) == (0, 0, "0")
+        assert build == (g.snapshot(), g.bits, g.stage, g.hints)
+        assert fault == (g.alert, g.checked_hole, g.missed_tick, g.circuit.error)
+        assert g.path.read_bytes() == score and g.number not in g.best
+        self.window_click(rescue_clock.ACTION.center, .95, .55)
+        assert g.mode == "win" and g.best[rescue_clock.STOP] == expected_grade
+        assert build == (g.snapshot(), g.bits, g.stage, g.hints)
 
     def play_parcel_sorter(self):
         """Retry a real wrong arrival, then send a parcel to each bay."""

@@ -65,6 +65,14 @@ def undriven_clock_inputs(outputs, row):
     return tuple(pin for pin in outputs if pin.startswith("D") and (not row or pin not in row.levels))
 
 
+def sample_memory(row, pins):
+    """Read all stored bits from one settled row, or hold the whole register."""
+    if row is not None:
+        bits = {pin: row.levels.get("D" + pin[1:]) for pin in pins if pin.startswith("Q")}
+        if bits and None not in bits.values():
+            return bits
+
+
 def open_memory_pin(circuit, hole):
     """A second D can be marked only if it too lacks a driver at its own socket."""
     if (not hole or circuit.floating_input not in ("D1", "D0") or circuit.short
