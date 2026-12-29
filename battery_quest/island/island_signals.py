@@ -7,7 +7,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
-from battery_quest.island import inspection_belt, message_receiver, tag_reader
+from battery_quest.island import feeder_station, inspection_belt, message_receiver, tag_reader
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT
 from battery_quest.island.extractor_station import COLORS as FAN_COLORS, STATES as FAN_STATES, fan
@@ -126,7 +126,7 @@ def digital_demo(c, demo, n, phase, *, age=None):
     elif n == 29:
         mooring_demo(c, demo, phase, age)
     elif n == 12:
-        storm_demo(c, demo, phase, age)
+        feeder_demo(c, demo, phase, age)
     elif n in DUAL_LAMPS:
         dual_demo(c, demo, n, phase, age)
     elif n == 37:
@@ -384,35 +384,35 @@ def dual_demo(c, demo, n, phase, age):
     output("L0", low, 1056, 437, "Ones" if cargo else "Downlink", 474)
 
 
-def storm_demo(c, demo, phase, age):
-    """Trace independent request and weather paths up to the same AND gate."""
-    a, b, storm = (demo.bits[p] for p in "ABC")
-    request, safe = a | b, 1 - storm if demo.powered else None
+def feeder_demo(c, demo, phase, age):
+    """Trace independent request and tray sensor paths to the same AND gate."""
+    a, b, full = (demo.bits[p] for p in "ABC")
+    request, room = a | b, 1 - full if demo.powered else None
     output = demo.result["L"]
     either, both = (m for m in demo.level.modules if m.op and not m.enable)
     send = partial(lesson_trace, c, phase)
     send(a, 0, .15, (709, 357), (733, 357), (733, 393), (765, 393), (765, 384))
     send(b, 0, .15, (709, 409), (815, 409), (815, 384))
-    send(storm, 0, .15, (709, 461), (753, 461))
+    send(full, 0, .15, (709, 461), (753, 461))
     send(request, .41, .58, (865, 384), (865, 397), (911, 397), (911, 384))
-    send(safe, .41, .58, (860, 461), (961, 461), (961, 384))
+    send(room, .41, .58, (860, 461), (961, 461), (961, 384))
     send(output, .84, .99, (1011, 384), (1011, 414), (1051, 414))
     practice_chip(c, either, 753, 342, (a, b, request), (phase - .15) / .26)
-    practice_chip(c, both, 899, 342, (request, safe, output), (phase - .58) / .26)
-    practice_inverter(c, demo, STORM_ENABLE, 753, 447, (storm, safe), (phase - .15) / .26)
+    practice_chip(c, both, 899, 342, (request, room, output), (phase - .58) / .26)
+    practice_inverter(c, demo, STORM_ENABLE, 753, 447, (full, room), (phase - .15) / .26)
     center(c, "O = A OR B", (815, 325), 15, WHITE)
     center(c, "P = O AND N", (961, 325), 15, WHITE)
     center(c, "N = NOT C", (806, 428), 15, WHITE)
-    center(c, f"Call {request}", (889, 415), 15, TRACE[request])
-    center(c, f"Safe {safe if safe is not None else '?'}", (914, 445), 15, TRACE[safe])
-    weather, label = watch_icon(12, "C", storm)
-    c.screen.blit(weather, weather.get_rect(center=(626, 511)))
-    center(c, label, (679, 511), 15, GOLD if storm else FOAM)
+    center(c, f"Ask {request}", (889, 415), 15, TRACE[request])
+    center(c, f"Room {room if room is not None else '?'}", (914, 445), 15, TRACE[room])
+    tray, label = watch_icon(12, "C", full)
+    c.screen.blit(tray, tray.get_rect(center=(626, 511)))
+    center(c, label, (679, 511), 15, GOLD if full else FOAM)
     center(c, f"L = {output if output is not None else '?'}", (1078, 375), 17, TRACE[output])
     signal_lamp(c, demo, 1078, 414, output == 1, phase >= .99, dim=not demo.powered,
                 frame=capture_frame(age) if output else 0)
-    status = "Launch!" if output else "Docked" if output == 0 else "No signal"
-    center(c, status, (1078, 455), 16, TRACE[output])
+    drive = str(output) if output is not None else "?"
+    center(c, feeder_station.status(drive, full), (1078, 455), 16, TRACE[output])
 
 
 def inverter_pair(c, demo, n, phase, age):

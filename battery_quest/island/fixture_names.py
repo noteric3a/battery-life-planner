@@ -8,7 +8,7 @@ NAMES = {
     "post": "Lamp post", "hydrophone": "Recorder", "red_tower": "Flat tower", "green_tower": "Peak tower",
     "fog": "Fog light", "lock": "Tide lock",
     "sign": "Exit sign", "quaver": "One note", "pair": "Two notes",
-    "sos": "SOS", "storm": "Launch", "pump_driver": "Driver LED",
+    "sos": "SOS", "feeder_driver": "Feeder drive", "pump_driver": "Driver LED",
     "tuner": "Tuner LED", "extractor_driver": "Fan driver", "message_receiver": "Receiver",
     "pack_one": "One carton", "pack_two": "Two cartons",
     "inspection_tag": "Queue tag", "recheck_gate": "Diverter",

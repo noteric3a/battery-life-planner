@@ -7,7 +7,8 @@ import pygame as pg
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
 from battery_quest.island import (
-    hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver, optical_bench, packing_counter, tag_reader,
+    feeder_station, hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver,
+    optical_bench, packing_counter, tag_reader,
 )
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
@@ -212,6 +213,14 @@ def hydrophone_resume(record):
     return {"L"} if drive == "1" else set(), f"Recorder · {label}"
 
 
+def feeder_resume(record):
+    circuit = saved_circuit(feeder_station.STOP, record)
+    row = saved_row(circuit, record["bits"])
+    drive = feeder_station.command(circuit, row)
+    full = row.levels.get("C") if row else None
+    return {"L"} if drive == "1" else set(), f"Feeder · {feeder_station.status(drive, full)}"
+
+
 def receiver_resume(record):
     """Preview the saved receiver and the next message test on a working circuit."""
     number = message_receiver.STOP
@@ -369,6 +378,8 @@ class LevelEntry:
             lights_on, self.held = pump_resume(record)
         elif world != 3 and number == 30 and verb == "Resume" and record:
             lights_on, self.held = hydrophone_resume(record)
+        elif world != 3 and number == feeder_station.STOP and verb == "Resume" and record:
+            lights_on, self.held = feeder_resume(record)
         elif world != 3 and number == message_receiver.STOP and verb == "Resume" and record:
             lights_on, self.held, next_step = receiver_resume(record)
             if best := game.best.get(number):

@@ -1,6 +1,6 @@
 """Small hands-on demonstrations after the circuit passes the full truth table."""
 
-from battery_quest.island import hydrophone_station
+from battery_quest.island import feeder_station, hydrophone_station
 from battery_quest.island.aurora_levels import TRIALS as AURORA_TRIALS, guide_trial, starting_bit
 from battery_quest.island.cove_levels import TRIALS as COVE_TRIALS
 from battery_quest.island.extractor_station import STATES as FAN_STATES, command as fan_command
@@ -23,8 +23,8 @@ TRIALS = {
          ("111", "Flip only C. Does the check pass now?")),
     11: (("11", "Clear both shores. Does the warning go dark?"), ("01", "Leave only B clear. Check the fog light.")),
     12: (
-        ("100", "Request a launch with A alone."),
-        ("101", "Turn on only A and C. See C block the launch."),
+        ("100", "Request a sample with A while the tray has room."),
+        ("101", "Keep A on and turn C on for a full tray. Does the feeder stop?"),
     ),
     13: (
         ("10", "Turn on A or B. Leave the other off."),
@@ -237,8 +237,14 @@ def observation(g):
         return harbor_conditions(g.number, g.bits)
     if g.number in COVE:
         return nano_result(g.number, g.bits)
-    if g.number == 12 and g.can_record:
-        return "The storm blocks A’s call. L off." if g.bits["C"] else "A calls in clear weather. L on."
+    if g.number == 12:
+        drive = feeder_station.command(g.circuit, g.live)
+        full = g.live.levels.get("C") if g.live else None
+        outcome = feeder_station.status(drive, full)
+        if g.can_record:
+            return f"Feeder · {outcome}."
+        inputs = signal_settings(g.bits, map(str, g.bits.values()))
+        return f"{inputs}. Feeder · {outcome}."
     if g.number == 35:
         return "A goes straight to green L1. Red L0 is off." if g.bits["A"] else "NOT sends 1. Only red L0 is lit."
     if g.number == 13:

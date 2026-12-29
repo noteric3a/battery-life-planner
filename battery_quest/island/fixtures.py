@@ -15,7 +15,7 @@ from battery_quest.island.fixture_names import NAMES as NAMES, fixture_name as f
 HOUSINGS = {
     0: "lantern", 1: "pier", 2: "emitter", 3: "bridge", 4: "port starboard",
     6: "coral", 7: "moon", 8: "padlock", 9: "extractor_driver", 10: "message_receiver",
-    11: "fog", 12: "storm", 13: "crate stack", 14: "signpost", 15: "beacon",
+    11: "fog", 12: "feeder_driver", 13: "crate stack", 14: "signpost", 15: "beacon",
     16: "pump_driver", 17: "antenna", 18: "heart", 19: "buoy", 20: "west east",
     21: "reef", 26: "berry", 27: "bell", 28: "ticket", 29: "mooring dock",
     30: "hydrophone", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
@@ -46,12 +46,13 @@ CLOCK_ART = {
 PIER_ART = {"lantern", "pier", "sail", "emitter", "bridge", "port", "starboard", "reef", "coral"}
 FLASH_ART = {
     "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post", "hydrophone",
-    "comet", "pass_reader", "boat", "repeater", "lifeboat", "message_receiver", "fog", "berth", "lock", "flags", "storm",
+    "comet", "pass_reader", "boat", "repeater", "lifeboat", "message_receiver", "fog", "berth", "lock", "flags",
+    "feeder_driver",
     "red_tower", "green_tower", "crate", "stack", "uplink", "downlink", "vote", "signpost",
     "beacon", "sign", "pump_driver", "extractor_driver", "curtain", "antenna",
 }
 FIXTURE_SPRITE = (14, 0, 27, 18)
-SIGNAL_ART = {"pump_driver", "extractor_driver", "curtain", "camera", "inspection_tag", "recheck_gate",
+SIGNAL_ART = {"pump_driver", "extractor_driver", "feeder_driver", "curtain", "camera", "inspection_tag", "recheck_gate",
               "message_receiver", "pass_reader"}
 
 
@@ -183,17 +184,13 @@ def watch_icon(n, pin, bit):
     if pin != "C":
         label = ("Down", "Up") if n == 34 else ("Idle", "Call")
         return input_icon(n == 34, bit), label[bit]
-    if n == 12 and not bit:
-        return harbor_icon(11, pin, 1)
     s = pg.Surface((17, 15), pg.SRCALPHA)
     if n == 12:
-        for x, y in ((4, 6), (8, 4), (12, 6)):
-            pg.draw.circle(s, GREY, (x, y), 3)
-        s.fill(WHITE, (3, 6, 11, 2))
-        pg.draw.polygon(s, GOLD, [(8, 6), (12, 6), (9, 10), (12, 10), (6, 15), (8, 11), (5, 11)])
-        for x in (2, 13):
-            s.fill(CYAN, (x, 10, 1, 3))
-        label = "Storm"
+        pg.draw.lines(s, ICE, False, [(2, 6), (2, 13), (14, 13), (14, 6)], 2)
+        if bit:
+            s.fill(TAN, (4, 2, 9, 10))
+            s.fill(GOLD, (4, 2, 9, 1))
+        label = "Full" if bit else "Room"
     elif bit:
         pg.draw.polygon(s, WHITE, [(0, 7), (5, 2), (11, 2), (16, 7), (11, 12), (5, 12)])
         pg.draw.circle(s, BLUE, (8, 7), 5)
@@ -833,24 +830,16 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 r(x - 2, y, 5, 1, GOLD)
                 r(x, y - 2, 1, 5, WHITE)
                 r(x - 1, y - 1, 2, 2, light)
-    elif name == "storm":
-        # L grants a launch. Lightning would imply that C (the storm) is high.
-        x = (5, 1, 1, 2, 3, 4, 5)[frame] if lit else 1
-        poly(INK, (x, 9), (x + 12, 9), (x + 20, 6), (x + 16, 14), (x + 3, 14))
-        poly(paint if lit else NAVY, (x + 2, 10), (x + 13, 10), (x + 18, 8),
-             (x + 15, 13), (x + 4, 13))
-        r(x + 4, 11, 11, 1, light)
-        panel(x + 4, 4, 10, 6, glass)
-        r(x + 5, 5, 4, 3, light)
-        r(x + 2, 3, 12, 2, INK)
-        r(x + 6, 1, 3, 2, light)
-        water()
+    elif name == "feeder_driver":
+        # The board part is the signal driver; the motor has its own supply.
+        panel(1, 4, 25, 12, "#396279")
+        panel(3, 2, 9, 8, "#105947" if lit else NAVY)
+        dot(7, 6, 3, GOLD if lit else "#41536b")
+        panel(14, 7, 10, 7, "#29364a")
+        for x in (15, 18, 21):
+            r(x, 8, 1, 4, ICE if lit else GREY)
         if lit:
-            for dx, y in ((0, 8), (2, 11), (0, 13)):
-                r(dx, y, x, 2, CYAN)
-                r(dx + 1, y, max(1, x - 2), 1, WHITE)
-            r(20, 4, 6, 1, GOLD)
-            r(21, 3, 3, 2, light)
+            r(3 + frame, 12, 5, 1, GOLD)
     elif name == "pass_reader":
         panel(1, 7, 25, 10, NAVY)
         panel(5, 2, 17, 8, "#65768f")

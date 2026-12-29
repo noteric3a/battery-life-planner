@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island import hydrophone_station, message_receiver
+from battery_quest.island import feeder_station, hydrophone_station, message_receiver
 from battery_quest.island import packing_counter, replay_controls, replay_gates, replay_guide, task_button, trace_key
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
@@ -24,9 +24,10 @@ CHECKLIST = pg.Rect(18, 75, 905, 73)
 def lit_lamp_summary(level, lit_pages):
     """Keep a split result legible, including densely populated Sandbox boards."""
     lamps = [(m, m.pins[0], lit_pages[m.pins[0]] + 1) for m in ordered_lamps(level) if m.pins[0] in lit_pages]
-    if len(lamps) == 1 and lamps[0][0].fixture == "hydrophone":
-        _, pin, page = lamps[0]
-        return f"Recorder drive {pin} on (Board {page})"
+    if len(lamps) == 1 and lamps[0][0].fixture in ("hydrophone", "feeder_driver"):
+        lamp, pin, page = lamps[0]
+        name = "Recorder" if lamp.fixture == "hydrophone" else "Feeder"
+        return f"{name} drive {pin} on (Board {page})"
     status = "Lit · " + " · ".join(f"{m.label} {pin} (Board {page})" for m, pin, page in lamps)
     size, lines, _, _ = board_text.layout(status, 861, 38, 24, 2)
     if size >= 18 and all(line.endswith(")") for line in lines):
@@ -55,7 +56,7 @@ def trial_label(g, pattern):
     if g.number == 33:
         return "A only · Open" if pattern == "10" else "Both on · Shut"
     if g.number == 12:
-        return "A only · Launch" if pattern == "100" else "A + C · Storm"
+        return "A only · Feed" if pattern == "100" else "A + C · Full tray"
     if g.number == 35:
         return "A on · Green L1" if pattern == "1" else "A off · Red L0"
     if g.number == 13:
@@ -283,6 +284,8 @@ def trace_lamp_state(g, lamp):
         actual = hydrophone_station.drive(g.circuit, row)
     elif lamp.fixture == "message_receiver":
         actual = message_receiver.command(g.circuit, row)
+    elif lamp.fixture == "feeder_driver":
+        actual = feeder_station.command(g.circuit, row)
     else:
         actual = row.actual[g.level.outputs.index(pin)] if row and pin in g.level.outputs else None
     if pin in reading.unprotected or actual == "!":
@@ -312,6 +315,8 @@ def trace_device_outcome(g, lamp, status):
     if lamp.fixture == "hydrophone":
         bits = dict(zip(g.bits, map(int, g.live.inputs), strict=True))
         return hydrophone_station.LABELS[hydrophone_station.state(bits, signal)]
+    if lamp.fixture == "feeder_driver":
+        return feeder_station.status(signal, g.live.levels.get("C") if g.live else None)
     return status
 
 
@@ -427,7 +432,8 @@ def draw_lamp_tip(g, lamps, warning):
         draw_saved_bits(g)
         return
     elif not c.reduced_motion and any(g.flow_phase < arrival for arrival in g.flow.leds.values()):
-        device = {"hydrophone": "the recorder", "message_receiver": "the receiver"}.get(lamps[0].fixture)
+        device = {"hydrophone": "the recorder", "message_receiver": "the receiver",
+                  "feeder_driver": "the feeder"}.get(lamps[0].fixture)
         tip = (f"Follow the gold dot to {device}." if device
                else "Follow the gold dot. When does the light turn on?")
     elif g.bits:
