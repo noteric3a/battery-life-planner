@@ -1459,10 +1459,12 @@ class Campaign(BoardEditor):
         if self.moving_wire:
             title = "Split loop" if self.pier_fix.split else f"Add {self.pier_fix.insert.ohms:g} Ω"
         center(c, f"{title}   •   {names.get(a, a)} to {names.get(b, b)}", (1101, 530), 17, GOLD)
-        held = self.circuit.net(self.start) if self.start else None
+        circuit = self.wiring_circuit
+        origin = circuit.net(self.start) if self.start else None
+        attached = "Stays " if self.moving_wire else "Holding "
         for rect, pin in zip(GAP_BUTTONS, (a, b)):
-            active = held == self.circuit.nodes[pin]
-            label = ("Holding " if active else "Find ") + names.get(pin, pin)
+            active = origin == circuit.nodes[pin]
+            label = (attached if active else "Find ") + names.get(pin, pin)
             c.button(rect, label, partial(self.find_gap_pin, pin), MINT if active else FOAM, INK)
         center(c, self.gap_instruction(), (1101, 607), 15, WHITE)
 
