@@ -1573,6 +1573,9 @@ def draw_datasheet(game):
 
         route_reference.draw(game)
         return
+    if game.sheet_practice:
+        memory_sheet.draw_focus(game)
+        return
     c, level = game.c, game.level
     c.board_buttons = True
     c.box((65, 22, 1150, 740), PAPER)
@@ -1587,6 +1590,8 @@ def draw_datasheet(game):
         c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
     if game.sheet_module.label == "D flip-flop":
         clock_control(c, clock_lab.OPEN, "Clock practice", game.compare_memory, "C", MINT, 24)
+        if memory_sheet.focus_available(game):
+            clock_control(c, memory_sheet.PART_PRACTICE, "Part practice", game.toggle_sheet_practice, "D", FOAM, 23)
     elif game.sheet_module.is_controller:
         clock_control(c, nano_lab.OPEN, "Nano pin map", game.explore_nano, "N", MINT, 23)
     elif gate_lab.available(game):
