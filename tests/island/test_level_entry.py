@@ -511,6 +511,39 @@ class EntryFlow(unittest.TestCase):
                 self.key(pg.K_ESCAPE)
                 self.app.draw()
 
+    def test_tag_reader_resume_shows_the_edited_reader_and_keeps_the_earned_stars(self):
+        pg, g = play.pg, self.g
+        self.app.settings["entry_animation"] = False
+        g.best = dict.fromkeys((*STORY[:display_number(47)], 47), 3)
+        g.begin(47)
+        self.player.place_wires(47)
+        self.key(pg.K_1)
+        lamp, = ordered_lamps(g.level)
+        for pulse, state in (("1", (True,)), ("0", (False,))):
+            self.assertEqual(g.live.actual[0], pulse)
+            g.show_map()
+            self.key(pg.K_RETURN)
+            self.assertIn("Tick tasks", g.entry.held)
+            self.assertIs(g.entry.icons[0][0], pixel_part(lamp, state, 2))
+            self.key(pg.K_RETURN)
+            if pulse == "1":
+                self.app.draw()
+                self.key(pg.K_t)
+
+        g.remove(normalized_wire(g.pins["L"], g.pins["P"]))
+        self.assertEqual(g.live.actual[0], "?")
+        saved = g.bits.copy(), g.wires.copy(), g.stage
+        g.show_map()
+        old_bytes = g.drafts.path.read_bytes()
+        self.key(pg.K_RETURN)
+        self.assertEqual(g.entry.verb, "Resume")
+        self.assertEqual(g.entry.held, "No L signal    •    Best 3 / 3 stars")
+        self.assertIs(g.entry.icons[0][0], pixel_part(lamp, (False, 0, None, True), 2))
+        self.assertEqual(g.drafts.path.read_bytes(), old_bytes)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.bits, g.wires, g.stage), saved)
+        self.assertEqual((g.live.actual[0], g.best[47]), ("?", 3))
+
     def test_repair_card_shows_the_surviving_reef_path_and_reopens_its_fault(self):
         pg, g = play.pg, self.g
         self.app.settings.update(entry_animation=False, reduced_motion=True)

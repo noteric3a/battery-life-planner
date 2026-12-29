@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
 from battery_quest.island import (
-    hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver, packing_counter,
+    hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver, packing_counter, tag_reader,
 )
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
@@ -373,18 +373,26 @@ class LevelEntry:
             if next_step and not record["hints"]:
                 goal = next_step
         elif world != 3 and verb == "Resume" and record:
-            belt = saved_circuit(number, record) if number == inspection_belt.STOP else None
-            if clock := clock_readings(number, record, circuit=belt):
+            device = number in (inspection_belt.STOP, tag_reader.STOP)
+            circuit = saved_circuit(number, record) if device else None
+            if clock := clock_readings(number, record, circuit=circuit):
                 lights_on, self.held, next_step = clock
                 if not record["hints"]:
                     goal = next_step
-            if belt:
-                row = saved_row(belt, record["bits"])
+            if number == inspection_belt.STOP:
+                row = saved_row(circuit, record["bits"])
                 lamp_states = {
-                    pin: inspection_belt.art_state(inspection_belt.output(belt, row, pin))
+                    pin: inspection_belt.art_state(inspection_belt.output(circuit, row, pin))
                     for pin in inspection_belt.FIXTURES
                 }
                 icons = objective_icons(level, number, False, lamp_states=lamp_states)
+            elif number == tag_reader.STOP and not self.held:
+                trigger = tag_reader.command(circuit, saved_row(circuit, record["bits"]))
+                lamp_states = {"L": (trigger == "1", 0, None, trigger == "?")}
+                icons = objective_icons(level, number, False, lamp_states=lamp_states)
+                self.held = tag_reader.STATES[trigger]
+                if best := game.best.get(number):
+                    self.held += f"    •    Best {best:g} / 3 stars"
         if number and verb in ("Replay", "Resume") and not self.held:
             best = (game.bay.best if world == 3 else game.best).get(number)
             if best:
