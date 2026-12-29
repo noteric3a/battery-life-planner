@@ -551,10 +551,12 @@ class LampHintPlay(unittest.TestCase):
                 target = self.check()
                 repair = g.pier_fix
                 self.assertEqual((repair.end, repair.insert.ohms), (target, missing))
+                self.assertIn("Find shows a current wire end. Move lifts that end.", g.indication[2])
                 if lift:
                     self.key(pg.K_TAB)
                     self.frame()
                     target = checked_contact(g)
+                    self.assertIn("Find shows a current wire end. Move lifts that end.", g.indication[2])
                 self.assertEqual(target, repair.wire[lift])
                 self.assertEqual(target not in g.pins.values(), spare)
                 before, saved = self.state(), g.drafts.path.read_bytes()
@@ -585,6 +587,7 @@ class LampHintPlay(unittest.TestCase):
 
                 first, second = repair.insert.pins
                 self.player.click(MOVE_MARKED[lift].center)
+                self.assertEqual(g.move_destination, g.pins[first])
                 self.player.click(board.point(g.pins[first]))
                 self.assertFalse(g.is_lit("A"))
                 self.assertIn("dark", g.speech())
