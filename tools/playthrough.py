@@ -1769,7 +1769,8 @@ class Run:
             self.wait(.65)
             assert math.isclose(g.reading[0], 1) and not g.hints
         elif i == 29:
-            # Reproduce the fault on the real board. Follow the open reading to N1.
+            self.video.mark("Mooring repair • Trace the loading ramp interlock")
+            # Both ropes are tied, but the disconnected ramp drive stays unknown.
             self.key(pg.K_1)
             self.wait(.85)
             self.key(pg.K_2)
