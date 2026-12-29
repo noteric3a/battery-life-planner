@@ -992,8 +992,8 @@ class Campaign(BoardEditor):
 
     @property
     def check_paused(self):
-        """Ask for a first jumper before running the opening tutorial circuit."""
-        return super().check_paused or bool(self.dock and self.dock.needs_first_wire)
+        """Wait for the tutorial player's jumper to be ready before checking."""
+        return super().check_paused or bool(self.dock and (self.start is not None or self.dock.needs_first_wire))
 
     @property
     def check_caption(self):
@@ -2138,8 +2138,11 @@ class Campaign(BoardEditor):
         """Run the actual layout once. The board is read-only until the check ends."""
         if self.mode != "play":
             return
+        if self.dock and self.start is not None:
+            self.message = "Choose the other end or press Esc to cancel."
+            return
         if self.dock and self.dock.needs_first_wire:
-            if not self.start and self.moving is None:
+            if self.moving is None:
                 self.dock.guide_open_path()
             return
         if self.moving_tip is not None:

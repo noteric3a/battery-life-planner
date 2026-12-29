@@ -5,7 +5,7 @@ from unittest.mock import patch
 from battery_quest.common import board_text
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole
 from battery_quest.island.island_editor import WIRE_ENDS
-from tests.island.test_board_workspace import BoardWindowFixture, board, pg
+from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 
 
 class RailGapCue(BoardWindowFixture):
@@ -74,6 +74,38 @@ class RailGapCue(BoardWindowFixture):
         self.click(self.gap()[0])
         self.assertEqual((self.state(), g.checked_hole), fault)
         self.assertIn("Click a square hole or the rail label", g.input_message)
+
+    def test_tutorial_check_after_a_miss_keeps_the_end_in_hand(self):
+        for guide in (False, True):
+            with self.subTest(guide=guide):
+                self.begin(0)
+                g = self.g
+                g.dock.prepare_wiring()
+                self.frame()
+                if guide:
+                    self.key(pg.K_F2)
+                for pin in ("+", "R1", "R2", "A"):
+                    self.use(board.point(g.pins[pin]))
+                self.assertFalse(g.check_paused)
+                self.use(board.point(g.pins["K"]))
+                for check in (lambda: self.key(pg.K_RETURN), lambda: self.use(ui.CHECK.center)):
+                    self.click(self.gap()[0])
+                    self.assertEqual(g.start, g.pins["K"])
+                    self.assertIn("first end is still in place", g.message)
+                    before = g.snapshot(), g.past[:], g.future[:], g.indication
+
+                    check()
+                    self.assertEqual(g.start, g.pins["K"])
+                    self.assertTrue(g.check_paused)
+                    self.assertIn("other end", g.message)
+                    self.assertEqual((g.snapshot(), g.past, g.future, g.indication), before)
+                    self.assertEqual(g.mode, "play")
+
+                self.use(board.point(g.pins["-"]))
+                self.assertTrue(g.ready)
+                self.assertFalse(g.check_paused)
+                self.key(pg.K_RETURN)
+                self.assertEqual(g.mode, "flow")
 
     def test_first_gap_click_keeps_the_selected_wire_and_its_edit_tools(self):
         self.begin(7, wired=True)
