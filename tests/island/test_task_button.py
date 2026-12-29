@@ -29,6 +29,33 @@ class TaskButtonChecks(BoardWindowFixture):
         self.assertTrue(self.g.can_record)
         self.assertEqual(self.g.stage, 0)
 
+    def test_focused_goal_names_check_before_enter_runs_it(self):
+        self.begin(8)
+        g, w = self.g, self.ui
+        with patch.object(board_text, "key_row", wraps=board_text.key_row) as keys:
+            self.key(pg.K_F4)
+        self.assertEqual(w.menu_keys.focus, self.current())
+        self.assertTrue(any(("ENTER", "Check circuit") in call.args[2] for call in keys.call_args_list))
+
+        with patch.object(board_text, "key_row", wraps=board_text.key_row) as keys:
+            self.key(pg.K_TAB)
+        self.assertNotEqual(w.menu_keys.focus, self.current())
+        self.assertTrue(any(("ENTER", "Select") in call.args[2] for call in keys.call_args_list))
+
+        self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+        self.assertEqual(w.menu_keys.focus, self.current())
+        with patch.object(g, "check", wraps=g.check) as check:
+            self.key(pg.K_RETURN, delay=.01)
+        check.assert_called_once_with()
+        self.assertIsNone(w.drawer)
+
+    def test_focused_ready_observation_names_check_task(self):
+        self.ready_row()
+        with patch.object(board_text, "key_row", wraps=board_text.key_row) as keys:
+            self.key(pg.K_F4)
+        self.assertEqual(self.ui.menu_keys.focus, self.current())
+        self.assertTrue(any(("ENTER", "Check task") in call.args[2] for call in keys.call_args_list))
+
     def test_mouse_opened_tasks_records_one_ready_observation_on_enter(self):
         self.ready_row()
         g = self.g

@@ -1459,12 +1459,13 @@ class BoardWorkspace:
             elif not g.moving_wire or not g.move_destination:
                 detail = f"Clock paused. Q stays at {saved}. {g.clock_instruction}"
         elif self.drawer == "tasks":
+            accept = drawer_keys.SELECT if sandbox else self.menu_keys.task_accept(g)
             if self.menu_keys.focus == HELP_BUTTON and not g.has_task_help and g.hints < 2:
                 detail = "Enter spends one star on a hint. Tab changes the choice. Esc goes back."
             elif not sandbox and g.hints:
-                legend = (("LEFT/RIGHT", "Hints"), ("TAB", "Choose"), drawer_keys.SELECT, drawer_keys.CLOSE)
+                legend = (("LEFT/RIGHT", "Hints"), ("TAB", "Choose"), accept, drawer_keys.CLOSE)
             elif drawer_keys.actions(c, "tasks", sandbox):
-                legend = (drawer_keys.CHOOSE, drawer_keys.SELECT, drawer_keys.CLOSE)
+                legend = (drawer_keys.CHOOSE, accept, drawer_keys.CLOSE)
             else:
                 legend = (("ESC", "Return to the board"),)
         elif self.drawer == "tools":

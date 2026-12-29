@@ -1,10 +1,13 @@
 """Keyboard navigation for the task sheet and the row of bench tools."""
 
+from functools import partial
+
 import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT
 from battery_quest.common.menu_motion import ease
+from battery_quest.island.island_check import check_item
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, REVIEW
 from battery_quest.island.island_table import TABLE_BUTTON
@@ -79,6 +82,14 @@ class DrawerKeys:
         self.focus = item
         self.changed = c.animation_time
         self.action_shown = False
+
+    def task_accept(self, g):
+        """Name a focused task check without changing how the row is activated."""
+        for rect, action in g.c.targets:
+            if rect == self.focus and isinstance(action, partial) and action.func == check_item:
+                if not action.args[1] or g.can_record or g.can_log_reading:
+                    return "ENTER", g.check_caption
+        return SELECT
 
     def key(self, workspace, app, g, event):
         k, mod = event.key, getattr(event, "mod", 0)
