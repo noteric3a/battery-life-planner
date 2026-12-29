@@ -8,6 +8,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.island.guide_buttons import keycap
 from battery_quest.island.island_art import FOAM, center
 from battery_quest.island.island_choices import MODIFIERS
 from battery_quest.meter_bay.bench_meter import measure
@@ -312,7 +313,8 @@ class DockPolarity:
         red, black = self.tips
         color = RED if red == contact else CYAN if black == contact else FOAM
         shape(c, (x, y - 15), contact == self.socket.square, color)
-        center(c, contact, (x, y + 38), 27, WHITE, True)
+        cap = pg.transform.scale_by(keycap(contact), 1.25)
+        c.screen.blit(cap, cap.get_rect(center=(x, y + 38)))
         if red == contact:
             pg.draw.circle(c.screen, RED, (x - 50, y - 15), 9)
         if black == contact:

@@ -909,6 +909,7 @@ class MeterBayPlay(unittest.TestCase):
             self.click(level.PREDICTIONS[int(trial.reading < 0)].center)
             self.click(level.COMMIT.center)
             self.assertTrue(trial.correct)
+            self.app.advance(.28)  # Let the Test press settle before using the same button again.
             self.click(level.COMMIT.center)
         self.assertEqual(bay.screen, "win")
 
