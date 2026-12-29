@@ -209,8 +209,8 @@ GATE_STEPS = {
     ),
     29: (
         ("10", "Tie just A. I expect a warning. Is red on?"),
-        ("11", "Tie B too. I’ve got both ropes. Do I get the green light?"),
-        ("01", "Untie A. I’m back to a loose rope. Watch red."),
+        ("11", "Tie B too. With both ropes tied, does the ramp lower?"),
+        ("01", "Untie A. Does the ramp rise and the warning return?"),
     ),
     30: (
         ("001", "C on. Motors off. Do I get the lookout’s light?"),
@@ -611,11 +611,11 @@ class Example:
             return "XOR sees equal inputs and sends 0. OR also gets 0 from C. Turn on C to override."
         if self.index == 29:
             if self.alternate:
-                return "N1 has no signal. NOT is green because it’s enabled. Press J to reconnect the missing wire."
+                return "N1 has no signal, so the ramp gets no command. NOT is still enabled. Reconnect with J."
             if self.next_input is None:
                 if self.result["L"]:
-                    return "NAND sends 1 to both the warning and N1. NOT flips it to 0. The green lamp is off."
-                return "NAND sends 0 to N1. NOT flips that to 1 and lights the dock. Lift the wire with J to compare."
+                    return "NAND sends 1 to the warning and N1. NOT flips it to 0 and the ramp stays up."
+                return "NOT flips 0 to 1 and the ramp lowers. Lift the wire with J to compare."
         if self.index == 30 and self.next_input is None:
             if self.bits["A"] or self.bits["B"]:
                 return "A single running motor makes NOR send 0. Even with C on, AND can’t light the post."

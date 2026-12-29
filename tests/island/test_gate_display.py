@@ -991,6 +991,33 @@ class GateDisplayTests(unittest.TestCase):
         self.assertEqual((g.live.actual, g.hints, g.stage), ("01", 0, 0))
         self.assertIn("Both tied", g.trial[1])
 
+    def test_mooring_ramp_reports_the_drive_even_when_the_warning_disagrees(self):
+        g = self.g
+        g.begin(29)
+        g.seed_mooring()
+        g.c.reduced_motion = True
+        g.toggle("A")
+        for source, warning, ramp, signal in (
+            (None, "ON", "?", "1?"),
+            ("B", "ON", "DOWN", "11"),
+            ("P", "ON", "UP", "10"),
+            ("P", "OFF", "DOWN", "01"),
+        ):
+            with self.subTest(source=source, signal=signal):
+                g.wires = g.wires.copy()
+                for pin in ("B", "P"):
+                    g.wires.pop(normalized_wire(g.pins[pin], g.pins["N1"]), None)
+                if source is not None:
+                    g.wires[normalized_wire(g.pins[source], g.pins["N1"])] = 0
+                if warning == "OFF":
+                    g.toggle("B")
+                g.update()
+                with patch.object(island_monitor, "center", wraps=island_monitor.center) as center:
+                    island_monitor.monitor(g, board.library_bottom(g))
+                self.assertEqual(g.live.actual, signal)
+                self.assertEqual([call.args[1] for call in center.call_args_list][-4:],
+                                 ["L", warning, "L1", ramp])
+
     def test_dock_gates_show_actual_pin_order_and_only_animate_working_lamps(self):
         """A resistor before the lamp and a reversed input pair are both legal."""
         for n, link in ((27, "P2"), (28, "O2"), (29, "N1"), (30, "P2")):

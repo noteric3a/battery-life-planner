@@ -4,7 +4,7 @@
 NAMES = {
     "pier": "Pier light", "sail": "Sailboat", "port": "Port buoy", "starboard": "Starboard buoy",
     "crate": "One crate", "stack": "Two crates", "east": "East light", "west": "West light",
-    "mooring": "Warning", "dock": "Safe dock", "boat": "Relay boat", "repeater": "Dock lamp",
+    "mooring": "Warning", "dock": "Ramp drive", "boat": "Relay boat", "repeater": "Dock lamp",
     "post": "Lamp post", "red_tower": "Flat tower", "green_tower": "Peak tower",
     "fog": "Fog light", "lock": "Tide lock",
     "sign": "Exit sign", "speaker": "Step", "quaver": "One note", "pair": "Two notes",

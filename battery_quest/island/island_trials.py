@@ -200,8 +200,8 @@ def dock_result(n, bits):
         return ("No requests. Boarding stays closed.", "One rider gets the ticket.",
                 "Two riders tie. Only the crew can open boarding.")[count]
     if n == 29:
-        return ("Both ropes are loose. Red warning on.", "One rope is loose. Red warning on.",
-                "Both tied. Red goes out and green comes on.")[count]
+        return ("Both ropes loose. Ramp up and warning on.", "One rope loose. Ramp up and warning on.",
+                "Both tied. Ramp down and warning off.")[count]
     if count:
         return "A running motor blocks the light." if count == 1 else "Both motors are running. Light off."
     return "Quiet water confirmed. Light on." if bits["C"] else "All quiet. Waiting for the lookout."
