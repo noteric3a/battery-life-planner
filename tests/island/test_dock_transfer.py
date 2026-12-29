@@ -33,6 +33,7 @@ class DockTransferChecks(BoardWindowFixture):
         self.ready_board()
         g = self.g
         snapshot = g.snapshot()
+        self.assertIn("for the spare lantern", g.dock.board_instruction(g.dock.next_step()))
         repair = self.open_repair()
         board_record = g.drafts.path.read_bytes()
 

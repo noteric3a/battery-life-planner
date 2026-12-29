@@ -344,8 +344,10 @@ class DockGuide:
         if step.title == "Edit a wire":
             return "Open Recolor [C] to pick a color. Press Esc to deselect."
         if step.number == 6:
-            return ("Lamp on! Click Check circuit or press Esc, then Enter." if g.c.keyboard_contact
-                    else "Lamp on! Click Check circuit to finish.")
+            if g.c.keyboard_contact:
+                return "Lamp on! Click Check circuit or press Esc, then Enter."
+            action = "for the spare lantern" if g.needs_dock_transfer else "to finish"
+            return f"Lamp on! Click Check circuit {action}."
         if step.number == 4:
             if step.pin:
                 return f"Point to {step.pin} or use Find [J] to trace the connected holes."

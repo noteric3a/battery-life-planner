@@ -212,6 +212,7 @@ class DockNavigation(BoardWindowFixture):
         self.key(pg.K_KP_ENTER, delay=.04)
         self.assertEqual(g.mode, "flow")
         self.key(pg.K_KP_ENTER)
+        self.player.finish_spare_lantern()
         self.assertEqual(g.mode, "win")
 
     def test_wide_dock_names_the_recolor_control_and_its_shortcut(self):
