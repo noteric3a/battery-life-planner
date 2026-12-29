@@ -20,7 +20,7 @@ Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm
 
 ## Signal Island
 
-The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test, the tutorial, 45 story levels, five Pier bonus levels, 20 Meter Bay levels, Clock practice, FPGA practice, and Battery Watch. Use the MP4 chapter menu or its matching Markdown file to find a stop.
+The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test, the tutorial, 45 story levels, five Pier bonus levels, 20 Meter Bay levels, Clock practice, FPGA practice, and Battery Watch. Use the MP4 chapter menu or its matching Markdown file to find a level or practice.
 
 For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At **Balance bridge**, open **Circuit drawing** from Tools to add cargo to a scale. Choose where the black probe goes and compare a zero with **OPEN** on the real board. Look for the rings where each lead touches.
 
@@ -32,7 +32,7 @@ The [Aurora Atoll chapter list](aurora-playthrough.md) and the [original 40-leve
 
 ### Circuits with real jobs
 
-Find these stops on the campaign map as you unlock them. Try the comparisons in the lesson or on your own wired board.
+Find these levels on the campaign map as you unlock them. Try the comparisons in the lesson or on your own wired board.
 
 - **Logic Grove · Level 13 · Quiet water.** Turn on request **C**, then start motor **A**. Stop it and try motor **B**. Watch the recorder switch between **Recording** and **Idle**. **Interference** means the recorder kept running while a motor was on. Use **Check** to trace the signal to the recorder.
 - **Logic Grove · Level 16 · Radio check.** Find a message the receiver accepts. Flip one switch, then another, and compare **Accept** and **Resend**. The third switch, **C**, represents an extra bit sent with the message to help detect a change.
@@ -47,13 +47,13 @@ Choose **Campaign** on the home screen, then select the tutorial marker on the p
 
 **See the circuit up close.** In any story lesson, click **Zoom** or press **Z**. The holes, switches, gates and labels double in size. Try a connection or flip a switch in this view. Press **Z** or **Esc** to bring the guide back with the same circuit and step.
 
-Use **Left** and **Right** to choose a mode on Home or follow the stops on the map. A spark follows the path and a white ring marks the selected stop. Use **Tab** and **Shift+Tab** to change worlds. **Enter** on a locked stop finds a playable challenge. On a fresh save, pressing **Enter** on Home, on the pier and in the preview takes you straight into the tutorial.
+Use **Left** and **Right** to choose a mode on Home or select levels on the map. A spark follows the path and a white ring marks the selected level. Use **Tab** and **Shift+Tab** to change worlds. **Enter** on a locked level finds a playable challenge. On a fresh save, pressing **Enter** on Home, on the pier and in the preview takes you straight into the tutorial.
 
-**Click the keys along the bottom of a map** to use the same controls with the mouse. Up and Down scroll the route. Left and Right move the white ring. A gold arrow and a short message tell you when you’ve reached an edge. The words beside **Enter** name the stop it will open or find.
+**Click the keys along the bottom of a map** to use the same controls with the mouse. Up and Down scroll the route. Left and Right move the white ring. A gold arrow and a short message tell you when you’ve reached an edge. The words beside **Enter** name the level it will open or find.
 
-![The Pier with the tutorial selected. The left arrow lights up beside First stop.](../assets/map-keys.png)
+![The Pier with the tutorial selected. The left arrow lights up beside First level.](../assets/map-keys.png)
 
-Click an unlocked stop or press **Enter** to preview the goal and see the lamp terminals or instrument for that stop. Choose the green **Play**, **Resume** or **Replay** button, or press **Enter** again. A quick double-click on the same stop leaves the preview open. **Esc** cancels the preview. The gear lets you change **Entry animations** and use **Confirm result shortcuts** to control the popup for Next and Replay on result screens.
+Click an unlocked level or press **Enter** to preview its goal and see the lamp terminals or instrument. Choose the green **Play**, **Resume** or **Replay** button, or press **Enter** again. A quick double-click on the same level leaves the preview open. **Esc** cancels the preview. The gear lets you change **Entry animations** and use **Confirm result shortcuts** to control the popup for Next and Replay on result screens.
 
 The tutorial’s **Resume** card names the next part to place. If a saved clock board has lost a signal, **Clock paused** shows the stored Q bits and names the D input that needs attention.
 
@@ -213,7 +213,7 @@ Once the wiring works, **Task help** or **Reading help** explains the next step 
 
 ![The pier map with a main route and five bonus levels](../assets/signal-island.png)
 
-The tutorial leads into **45 story levels**. Five optional Pier bonus levels and 20 Meter Bay levels bring the total to **70 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new stops for more stars.
+The tutorial leads into **45 story levels**. Five optional Pier bonus levels and 20 Meter Bay levels bring the total to **70 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new levels for more stars.
 
 | Destination | What you build |
 | --- | --- |
@@ -226,7 +226,7 @@ The tutorial leads into **45 story levels**. Five optional Pier bonus levels and
 | Aurora Atoll · levels 41–45 | Spot changes and rising edges, store an SOS and synchronize two launch beacons under storm control. |
 | Meter Bay · 20 measurement levels | Use a digital multimeter and an oscilloscope on prewired circuits, from a 5 V supply to a low-pass filter |
 
-Scroll down or drag the scrollbar to explore later stops in each world. The map brings the active or next level into view when you return from a level.
+Scroll down or drag the scrollbar to explore later levels in each world. The map brings the active or next level into view when you return from a level.
 
 ### Campaign routes and scores
 
@@ -236,7 +236,7 @@ Scroll down or drag the scrollbar to explore later stops in each world. The map 
 
 After level 6, take the **Ferry to Logic Grove** on the map or follow the gold trail to the five Pier bonus levels. Finish **Echo station** in the fifth bonus level to head straight to your next story level. Choose **Map** to stay at the pier. The first crossing to Logic Grove, Clockwork Hall, Meter Bay and Aurora Atoll includes a welcome from that world's guide. Choose **Continue** or **Skip** to land early. The game saves your welcomes so later trips use a brief ferry animation. **Reduced motion** shows a still welcome on the first visit and makes return trips immediate. Switch off **Entry animations** to travel instantly.
 
-After level 28, choose **Ferry to Meter Bay** on the victory screen to start measuring. Return to Clockwork Hall to continue with the memory levels. **Up next** points to the next unfinished story level and offers any remaining Pier bonus levels after Aurora launch. Choose a completed stop on the map to replay it.
+After level 28, choose **Ferry to Meter Bay** on the victory screen to start measuring. Return to Clockwork Hall to continue with the memory levels. **Up next** points to the next unfinished story level and offers any remaining Pier bonus levels after Aurora launch. Choose a completed level on the map to replay it.
 
 **Read the board.** In Twin buoys, the port buoy uses A1 and K1. The starboard buoy uses A2 and K2. Hover over a lamp, its library card or its live picture to highlight both contacts and the matching ON/OFF display. **?** means an output is undefined. A red **!** flags a short circuit or an unprotected lamp. Choose **Check circuit** to locate the problem. Hover over a gate to see its input names, output and rule. Use the round contacts to wire it.
 
@@ -597,7 +597,7 @@ With **Add gate**, each page holds eight parts cards so the lamp display stays v
 
 **Meet your guides.** Tralalero Tralala leads the island’s pier challenges. Strawberry Elephant teaches logic gates in the berry forest of **Logic Grove**. Ballerina Coppachina introduces controllers and clocked memory in the mechanical theater of **Clockwork Hall**. In **Meter Bay**, Triple T teaches measurement from a neon rooftop workshop. At **Aurora Atoll**, Six Seven shows how to use a changing signal to guide the sky ferry home.
 
-Each new stop starts with a short scene. Press **Space** or click the speech bubble to continue. Use **Backspace** to reread the last line or **Esc** to skip the scene.
+Each new story level starts with a short scene. Press **Space** or click the speech bubble to continue. Use **Backspace** to reread the last line or **Esc** to skip the scene.
 
 The lessons let you try inputs before wiring. **Enter** advances one step and **Backspace** takes you back. **Esc** takes you to the board. On a logic lesson, **D** opens the mini datasheet. Press **Esc** again from the sheet to pick up where you left off in practice. Open **Tools** to revisit **Story**, **Lesson**, **Mini datasheet** or **Circuit drawing** for free.
 
@@ -681,21 +681,21 @@ On the wide board, the pictures on the task buttons show what to aim for. In Car
 
 **Finish the challenge.** The level goal is the first row of the checklist and gets a check when the wiring meets it. A clock or meter task is checked after the required tick or reading. Once all tasks are checked, use the finish button. A minimum-wire solution goes straight to victory. With extra wires, choose **Keep editing** to try a shorter route or **Finish level** to save your score.
 
-**Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked stops are saved in `results/signal-island.json`, separately from your planner board.
+**Edit and score.** Choose a wire swatch before wiring, or select an existing wire to recolor it. Shift-click near an endpoint to select the wire. Right-click a wire to remove it, or a part to return it to inventory. Moving a part leaves its jumpers in their original holes. Three stars require a minimum-wire solution with no hints. Each new hint costs one star, and using extra wires costs half a star once. Wire length and board count do not affect the score. Every completed challenge earns at least one star. Best scores and unlocked levels are saved in `results/signal-island.json`, separately from your planner board.
 
 **Save a wire.** If a working circuit uses extra wires, the finish screen shows the target for your layout. When **Preview a shorter route** appears, press **F** to compare one free change. Press **1** for Now or **2** for After. Watch the old plugs pull back and the new route light up. The arrows switch between affected boards. In **Drawbridge**, the dotted line shows how two holes share a strip. A single wire can skip the stop there. Choose **Use this change** or press **U** to apply it, then check again. It counts as one edit for Undo. **Esc** leaves your wiring untouched.
 
 ### Saved circuits
 
-**Resume or replay a build.** The tutorial, main levels and optional Pier bonus levels save circuits in `results/signal-drafts.json`. The map confirms the save below **Resume** and tells you if a loose wire was canceled or a part or probe was returned. Green arrows mark unfinished builds and their world tabs. Click a tab or use **Tab** and **Shift+Tab** to find the most recent edit in that world. Maps you’ve visited turn in place. You can change direction or open the selected stop while the page is still turning. The preview counts saved parts and wires. Replay shows the saved lights and score alongside your best, even if your last run earned fewer stars. In Pier bonus levels with a meter, it also shows which readings counted. For example, once you record the crest in **Radio mixer**, press **Down** on the board to hold the trough. Choose **Resume** for an unfinished board or **Replay** for a completed one to recover its parts, jumpers, wire colors, hints and completed checks. Undo history starts fresh when you reopen a saved build. Choose **Start over** in the preview and confirm to clear just that build and its hint costs. Your best score stays saved.
+**Resume or replay a build.** The tutorial, main levels and optional Pier bonus levels save circuits in `results/signal-drafts.json`. The map confirms the save below **Resume** and tells you if a loose wire was canceled or a part or probe was returned. Green arrows mark unfinished builds and their world tabs. Click a tab or use **Tab** and **Shift+Tab** to find the most recent edit in that world. Maps you’ve visited turn in place. You can change direction or open the selected level while the page is still turning. The preview counts saved parts and wires. Replay shows the saved lights and score alongside your best, even if your last run earned fewer stars. In Pier bonus levels with a meter, it also shows which readings counted. For example, once you record the crest in **Radio mixer**, press **Down** on the board to hold the trough. Choose **Resume** for an unfinished board or **Replay** for a completed one to recover its parts, jumpers, wire colors, hints and completed checks. Undo history starts fresh when you reopen a saved build. Choose **Start over** in the preview and confirm to clear just that build and its hint costs. Your best score stays saved.
 
 The hand meter keeps the probes where you placed them, even if you only placed red. It measures the circuit again when you return. In a Pier bonus level, **Check circuit** keeps your probe positions while you work on the reading. If **Undo** or loading a build restores the right pair, choose **Log reading** to record it.
 
-**Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next stop immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1. After a paid hint, **Start over** lets you try for three stars from a fresh board.
+**Victory screen.** Your score saves before the stars land. Choose Map, Replay, or the next level immediately. Click the background or press Space or Enter to skip the celebration. Reduced motion shows the result right away. The tutorial awards a checkmark and unlocks level 1. After a paid hint, **Start over** lets you try for three stars from a fresh board.
 
-**Find a challenge in the Star Book.** Click the star counter on any map or press **S**. Each route lists open challenges first, followed by wins with stars left to earn. Click the arrows along the bottom or use **← →** to switch routes and **↑ ↓** to select a challenge. The wheel, **Prev**, **Next** and the Page keys turn pages. **Home** and **End** jump to the first and last stop. A gold edge sweeps across the new rows, and you can preview any visible row during the turn. **Reduced motion** switches lists immediately. Each route remembers its page and selection while the book is open.
+**Find a challenge in the Star Book.** Click the star counter on any map or press **S**. Each route lists open challenges first, followed by wins with stars left to earn. Click the arrows along the bottom or use **← →** to switch routes and **↑ ↓** to select a challenge. The wheel, **Prev**, **Next** and the Page keys turn pages. **Home** and **End** jump to the first and last level. A gold edge sweeps across the new rows, and you can preview any visible row during the turn. **Reduced motion** switches lists immediately. Each route remembers its page and selection while the book is open.
 
-Click a row or choose **Enter** to preview a stop. **Esc** returns to the same row. In a preview with a saved build, **R** opens the gold **Restart** confirmation. You can still cancel without losing any work. Restart clears that attempt and its paid hints. Your best score stays safe.
+Click a row or choose **Enter** to preview a level. **Esc** returns to the same row. In a preview with a saved build, **R** opens the gold **Restart** confirmation. You can still cancel without losing any work. Restart clears that attempt and its paid hints. Your best score stays safe.
 
 ![The Star Book shows the five Aurora Atoll objectives on page nine, with Aurora launch selected and the Pier bonus tab above the list.](../assets/star-book.png)
 
@@ -767,7 +767,7 @@ The battery workbench opens with the board at full width. **Parts & tools** or *
 
 ![The 4.7 kΩ button previews yellow, violet, black, brown and brown bands](../assets/resistor-preview.png)
 
-Choose **Sandbox** from Home or the Campaign map. Use **< Home** or **< Map** to return to the same screen. If you came from a map, your stop stays selected. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** or **Ctrl+S** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit.
+Choose **Sandbox** from Home or the Campaign map. Use **< Home** or **< Map** to return to the same screen. If you came from a map, your level stays selected. Place multiple copies of any catalog component or add a **Custom** load. You can build across multiple breadboards, choose a battery, and run a runtime test without clearing any campaign levels. **Save board** or **Ctrl+S** writes your project to `results/breadboard.json` and Sandbox opens it on your next visit.
 
 **Return to Home or the map.** If you have unsaved edits, use **Save & leave** to keep this board. **Cancel** returns to editing. **Discard edits** leaves the last save intact. If the save fails, the game keeps your changes open and offers **Retry save**.
 
@@ -878,7 +878,7 @@ When you change modes, the dial turns toward the selected setting. Small corners
 
 Choose **Campaign → Meter Bay**. The first level is open from the start. Triple T introduces one measurement at a time, then asks you to interpret your readings. The circuits arrive wired so you can focus on the instruments.
 
-**Try the first reading.** In **Bench notes**, click **+** for red and **−** for black, or press those keys. Check for **5.00 V** and choose **Log reading**. Press **F1** on the bench for the free guide. On the map, **R** follows the named return button to your saved work or the next stop.
+**Try the first reading.** In **Bench notes**, click **+** for red and **−** for black, or press those keys. Check for **5.00 V** and choose **Log reading**. Press **F1** on the bench for the free guide. On the map, **R** follows the named return button to your saved work or the next level.
 
 **Preview a pad.** Point at a button in **Bench notes** to see the socket and its connected holes. Click to place the tip. A gold marker matches the suggested pad in a guided step or hint. In **The fork**, point at **F** to see how it connects to **C** and the minus rail. This preview leaves both tips in place.
 

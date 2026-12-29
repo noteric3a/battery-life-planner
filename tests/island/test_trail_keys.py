@@ -72,8 +72,8 @@ class TrailChecks(BoardWindowFixture):
         view = g.map_view
         for steady in (False, True):
             g.c.reduced_motion = self.app.settings["reduced_motion"] = steady
-            for key, edge, first in ((pg.K_UP, "Top", True), (pg.K_LEFT, "First stop", True),
-                                     (pg.K_DOWN, "Bottom", False), (pg.K_RIGHT, "Last stop", False)):
+            for key, edge, first in ((pg.K_UP, "Top", True), (pg.K_LEFT, "First level", True),
+                                     (pg.K_DOWN, "Bottom", False), (pg.K_RIGHT, "Last level", False)):
                 g.visit(0, stop=tuple(view.stops)[0 if first else -1])
                 view.move(0 if first else view.limit)
                 before = g.focus, view.offset
