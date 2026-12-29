@@ -4,6 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from battery_quest.common.console import font
 from battery_quest.island import deck_guide, signal_deck, workshop, workshop_digit, workshop_swap, workshop_yard
 from tests.island import test_fpga_entry as entry
 
@@ -48,6 +49,36 @@ class WorkshopJourney(unittest.TestCase):
     def keys(self, sequence):
         for k in sequence:
             self.key(pg.key.key_code(k))
+
+    def test_returning_to_yard_explains_when_unfinished_practice_resets(self):
+        self.arrive(steady=True)
+        yard = self.yard
+
+        def band():
+            with patch.object(self.game.c, "text", wraps=self.game.c.text) as draw:
+                self.frame()
+            message, x, _, size, *_ = next(call.args for call in draw.call_args_list if call.args[1:3] == (362, 116))
+            self.assertLessEqual(x + font(size).size(message)[0], 1205)
+            return message
+
+        self.assertIn("Hover or use Left / Right", band())
+        self.win_swap()
+        badges = yard.path.read_bytes()
+        self.key(pg.K_ESCAPE)
+        self.frame()
+        self.key(pg.K_2)
+        self.frame()
+        self.keys("2lt")
+        self.frame()
+        route = yard.board
+        self.assertEqual(route.q, 1)
+        self.key(pg.K_ESCAPE)
+        self.frame()
+        self.assertIn("Practice resets when you close the game. Badges stay.", band())
+        self.click(workshop_yard.STOPS[1].center)
+        self.assertIs(yard.board, route)
+        self.assertEqual((route.active, route.route), ((1, 0, 0, 0), [0, 1]))
+        self.assertEqual(yard.path.read_bytes(), badges)
 
     def test_six_stations_preserve_the_five_mission_deck(self):
         before = self.r.map_state()
