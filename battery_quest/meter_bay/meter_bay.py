@@ -23,8 +23,8 @@ from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, display_voltage, field_guide_art, filter_tuning, pedal_resistors, power_audit, receiver_calibration,
-    recorder_feed, rooftop, sensor_cartridge, sensor_check, triple_t,
+    bench_keys, cargo_camera, display_voltage, dock_polarity, field_guide_art, filter_tuning, pedal_resistors,
+    power_audit, receiver_calibration, recorder_feed, rooftop, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
@@ -146,6 +146,12 @@ class LabResume:
             latest = "Matching spare installed" if cartridge and cartridge.ready else "Two bench readings saved"
             current = tips = ""
             action = cartridge.next_step() if cartridge else "Measure a spare's resistance."
+        elif screen == dock_polarity.SCREEN:
+            dock_job = dock_polarity.DockPolarity.from_record(record.get(dock_polarity.SCREEN))
+            progress = dock_polarity.ACTION
+            latest = f"{dock_job.readings}/2 sockets checked"
+            current = tips = ""
+            action = dock_job.next_step()
         elif screen == display_voltage.SCREEN:
             display_job = display_voltage.DisplayVoltage.from_record(record.get(display_voltage.SCREEN))
             progress = display_voltage.ACTION
@@ -197,6 +203,8 @@ class LabResume:
                 action = "Choose Time the cargo camera to test its trigger."
             elif n == sensor_cartridge.LEVEL:
                 action = "Choose Match the sensor cartridge to test replacements."
+            elif n == dock_polarity.LEVEL:
+                action = "Choose Test the dock sockets to check their wiring."
             elif n == display_voltage.LEVEL:
                 action = "Choose Set the display voltage to test a new setup."
             elif n == pedal_resistors.LEVEL:
@@ -274,7 +282,7 @@ class MeterBay:
         self.screen = "bench"
         self.bench_cover = None
         self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
-        self.display_job = self.pedal_job = None
+        self.display_job = self.pedal_job = self.dock_job = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -394,11 +402,11 @@ class MeterBay:
                 self.session.message = ""
                 self.session.show_reference = True
                 self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = None
-                self.receiver = self.display_job = self.pedal_job = None
+                self.receiver = self.display_job = self.pedal_job = self.dock_job = None
             return
         self.number = n
         self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
-        self.display_job = self.pedal_job = None
+        self.display_job = self.pedal_job = self.dock_job = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -436,6 +444,11 @@ class MeterBay:
                 self.cartridge = sensor_cartridge.SensorCartridge.from_record(record.get("sensor_cartridge"))
                 if self.screen == "question":
                     self.open_cartridge()
+            if n == dock_polarity.LEVEL and self.session.logged and len(self.session.history) == len(self.session.lab.tasks):
+                record = self.drafts.entries.get(n, {})
+                self.dock_job = dock_polarity.DockPolarity.from_record(record.get(dock_polarity.SCREEN))
+                if self.screen == dock_polarity.SCREEN:
+                    self.open_dock_polarity()
             if n == display_voltage.LEVEL and self.session.logged:
                 record = self.drafts.entries.get(n, {})
                 self.display_job = display_voltage.DisplayVoltage.from_record(record.get(display_voltage.SCREEN))
@@ -465,7 +478,10 @@ class MeterBay:
         self.focus = self.number
         if self.number < len(LABS):
             self.focus += 1
-        record_win(self, snapshot(self.session, "bench"))
+        record = snapshot(self.session, "bench")
+        if self.dock_job and self.dock_job.ready:
+            record[dock_polarity.SCREEN] = self.dock_job.capture()
+        record_win(self, record)
         self.drafts.unlock_through(self.current)
 
     def next_action(self):
@@ -487,6 +503,8 @@ class MeterBay:
             return "Time the cargo camera  >", self.open_camera
         if self.number == sensor_cartridge.LEVEL:
             return "Match the sensor cartridge  >", self.open_cartridge
+        if self.number == dock_polarity.LEVEL:
+            return dock_polarity.ACTION + "  >", self.open_dock_polarity
         if self.number == display_voltage.LEVEL:
             return display_voltage.ACTION + "  >", self.open_display_voltage
         if self.number == pedal_resistors.LEVEL:
@@ -573,7 +591,8 @@ class MeterBay:
         if not s.logged:
             return
         if self.screen in ("question", "filter_tune", "power_audit", "recorder_feed", "cargo_camera",
-                           "sensor_cartridge", display_voltage.SCREEN, pedal_resistors.SCREEN, receiver_calibration.SCREEN):
+                           "sensor_cartridge", display_voltage.SCREEN, dock_polarity.SCREEN, pedal_resistors.SCREEN,
+                           receiver_calibration.SCREEN):
             self.bench_cover = "question"
             self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
@@ -699,6 +718,20 @@ class MeterBay:
             self.win()
             self.c.targets.clear()
 
+    def open_dock_polarity(self):
+        """Keep the two worked readings while checking independently wired sockets."""
+        s = self.session
+        if self.number != dock_polarity.LEVEL or not s.logged or len(s.history) != len(s.lab.tasks):
+            return
+        if self.dock_job is None:
+            self.dock_job = dock_polarity.DockPolarity()
+        s.message = ""
+        self.reviewing = None
+        self.screen = dock_polarity.SCREEN
+        self.game.drawn_mode = None
+        self.dock_job.drawn = None
+        self.c.targets.clear()
+
     def open_display_voltage(self):
         """Keep the two worked readings available while setting up a different divider."""
         if self.number != display_voltage.LEVEL or len(self.session.history) != len(self.session.lab.tasks):
@@ -772,7 +805,8 @@ class MeterBay:
         pedal_job = self.pedal_job.capture() if self.pedal_job else None
         self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job,
                          audit=supply_job, recorder=recorder, camera=camera, cartridge=cartridge, receiver=receiver,
-                         display_job=display_job, pedal_job=pedal_job)
+                         display_job=display_job, pedal_job=pedal_job,
+                         dock_job=self.dock_job.capture() if self.dock_job else None)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -1090,6 +1124,8 @@ class MeterBay:
             self.camera.event(self, event)
         elif self.screen == "sensor_cartridge":
             self.cartridge.event(self, event)
+        elif self.screen == dock_polarity.SCREEN:
+            self.dock_job.event(self, event)
         elif self.screen == display_voltage.SCREEN:
             self.display_job.event(self, event)
         elif self.screen == pedal_resistors.SCREEN:
@@ -1217,6 +1253,9 @@ class MeterBay:
             return
         if self.screen == "sensor_cartridge":
             self.cartridge.draw(self)
+            return
+        if self.screen == dock_polarity.SCREEN:
+            self.dock_job.draw(self)
             return
         if self.screen == display_voltage.SCREEN:
             self.display_job.draw(self)
@@ -1775,6 +1814,7 @@ class MeterBay:
         """Animate the earned stars and offer the next unlocked destination."""
         n, s = self.number, self.session
         notes = {
+            2: "Both dock sockets checked. The sign tells us which way each socket is wired.",
             4: "The display input matches its target.",
             5: "Next we’ll switch off the supply and measure resistance.",
             8: "Now we know the reading belongs to one pedal.",
@@ -1789,6 +1829,8 @@ class MeterBay:
         if self.hints:
             note = "Choose Start over to try for three stars without hints."
         readings = len(s.history)
+        if self.dock_job:
+            readings += self.dock_job.readings
         if self.audit:
             readings += len(self.audit.receipts)
         if self.recorder:

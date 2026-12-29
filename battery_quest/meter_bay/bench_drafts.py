@@ -7,11 +7,13 @@ from battery_quest.island.island_progress import save_attempt, write_progress
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_session import MODE_NAMES, SCALES, Experiment
 from battery_quest.meter_bay.display_voltage import LEVEL as DISPLAY_LEVEL, SCREEN as DISPLAY_SCREEN
+from battery_quest.meter_bay.dock_polarity import DockPolarity, LEVEL as DOCK_LEVEL, SCREEN as DOCK_SCREEN
 from battery_quest.meter_bay.pedal_resistors import LEVEL as PEDALS_LEVEL, SCREEN as PEDALS_SCREEN
 from battery_quest.meter_bay.receiver_calibration import LEVEL as RECEIVER_LEVEL, SCREEN as RECEIVER_SCREEN
 
 
-TRANSFER_LEVELS = {DISPLAY_SCREEN: DISPLAY_LEVEL, PEDALS_SCREEN: PEDALS_LEVEL, RECEIVER_SCREEN: RECEIVER_LEVEL}
+TRANSFER_LEVELS = {DOCK_SCREEN: DOCK_LEVEL, DISPLAY_SCREEN: DISPLAY_LEVEL, PEDALS_SCREEN: PEDALS_LEVEL,
+                   RECEIVER_SCREEN: RECEIVER_LEVEL}
 
 
 def restore_probe(value):
@@ -79,6 +81,8 @@ def restore(number, data):
     transfer_level = TRANSFER_LEVELS.get(phase)
     if transfer_level and (number != transfer_level or len(rows) != len(s.lab.tasks)):
         raise ValueError("New test not reached")
+    if phase == DOCK_SCREEN and DockPolarity.from_record(data.get(DOCK_SCREEN)) is None:
+        phase = "logged"  # Keep valid worked readings if the socket record is damaged.
     if phase == "bench" and data.get("checked_pair") is True and s.black:
         s.check_pair()
     if not data.get("completed"):
@@ -158,7 +162,7 @@ class LabDrafts:
         return bool(record) and any(step["tried_hint"] for step in record["steps"])
 
     def save(self, s, screen, *, field_test=None, tuning=None, audit=None, recorder=None, camera=None,
-             cartridge=None, receiver=None, display_job=None, pedal_job=None):
+             cartridge=None, receiver=None, display_job=None, pedal_job=None, dock_job=None):
         """Keep changed attempts and omit untouched instrument settings."""
         if screen == "win":
             return
@@ -186,6 +190,8 @@ class LabDrafts:
             record["sensor_cartridge"] = cartridge
         if receiver is not None:
             record[RECEIVER_SCREEN] = receiver
+        if dock_job is not None:
+            record[DOCK_SCREEN] = dock_job
         if display_job is not None:
             record[DISPLAY_SCREEN] = display_job
         if pedal_job is not None:
