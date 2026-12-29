@@ -410,6 +410,8 @@ class LevelEntry:
             elif number == 40 and not self.held and not circuit.error and not circuit.bare_leds:
                 lights_on = saved_lights(circuit, record["bits"])
                 self.held = f"Stored Q0={record['bits']['Q0']}"
+                if best := game.best.get(number):
+                    self.held += f"    •    Best {best:g} / 3 stars"
             timing = record.get("rescue_clock") if number == 40 else None
             if isinstance(timing, dict) and timing.get("open") is True:
                 self.held = "Rescue signal test saved"
