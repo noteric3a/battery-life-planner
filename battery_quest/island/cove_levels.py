@@ -69,10 +69,9 @@ LEVELS = (
     ),
     digital(
         "Backbeat",
-        "Make L alternate on every Tick with no buttons. L shows Q0, and D0 must always be its opposite.",
-        "I set the opposite pose at D through NOT and hold Q until the tick. Then I get precisely one change on "
-        "the beat.",
-        "I’d keep the lamp on Q0. From the same Q0, go through NOT to prepare what D0 will take next.",
+        "Drive sensor clock L from Q0. Change L every Tick so the sensor samples once every two Ticks.",
+        "The sensor takes a reading when L rises from 0 to 1. When L goes back to 0, it gets ready for the next reading.",
+        "I’d keep sensor clock L on Q0. Which path can prepare the opposite bit at D0 for the next Tick?",
         "Wire Q0 to L and Q0 to N1. Join N to D0. Wire K to R1 and R2 to −. Press Tick twice.",
         (memory, inv, *light),
         "Q0",
@@ -141,7 +140,7 @@ TRIALS = {
         ("111", "Turn B on too. Watch it block the request."),
     ),
     40: (("11", "Turn A on and tick to store 1."), ("00", "Turn A off, then tick to store 0.")),
-    41: (("-", "Press Tick to flip the light."), ("-", "Tick again to bring it back.")),
+    41: (("-", "Press Tick and watch the sensor clock."), ("-", "Tick again to see the other edge.")),
     42: (
         ("10-", "Turn Scan A on with Listen B off, then Tick to change channel."),
         ("11-", "Turn Listen B on and Tick. The radio should stay on this channel."),
@@ -185,10 +184,9 @@ TOPICS = {
         "Turn A on. Compare D0 and Q0 before and after Tick.",
     ),
     41: (
-        "Clocked feedback",
-        "I return Q through NOT to prepare the opposite pose at D. The flip-flop takes that pose on my next "
-        "tick, so each beat brings one change.",
-        "Press Tick twice. What does D0 become each time Q0 changes?",
+        "A slower sensor clock",
+        "The sensor samples when L rises from 0 to 1. Try two Ticks. On which one does it take a reading?",
+        "Try another Tick. How many Ticks go by before the sensor takes another reading?",
     ),
     42: (
         "Tune and listen",
@@ -228,9 +226,8 @@ STORIES = {
         "My button prepares the change. My light waits for the beat. When you are ready, please press Tick.",
     ),
     41: (
-        "I shall let the light lead this phrase. A flash, a rest, and a flash in time.",
-        "I can prepare each new pose from the last one. Please call the beat twice and watch the light return to "
-        "its starting position.",
+        "The rehearsal room has a new temperature sensor. I'd like it to take a reading every other beat.",
+        "Give the sensor a slower beat. It takes a reading when its clock goes up and gets ready again when it goes down.",
     ),
     42: (
         "I’m taking calls on two channels. Scan between West and East so I can hear from both crews.",

@@ -8,7 +8,8 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
 from battery_quest.island import (
-    feeder_station, hydrophone_station, inspection_belt, message_receiver, optical_bench, radio_scanner, tag_reader,
+    feeder_station, hydrophone_station, inspection_belt, message_receiver, optical_bench, radio_scanner,
+    sensor_sampler, tag_reader,
 )
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
@@ -58,9 +59,10 @@ def monitor_area(g, bottom):
     if not g.dock and "W" not in g.level.pins and bottom <= (293 if compact else 302):
         if area := pair_window(g):
             return area
+        sensor_hold = g.number == sensor_sampler.STOP and g.circuit.memory_bypass
         if ((g.number in SINGLE_GOALS or g.number in SINGLE_MEMORY) and bottom <= (230 if compact else 237)
                 and g.mode == "play"
-                and g.inspected_gate is None and not g.circuit.error and not g.circuit.bare_leds):
+                and g.inspected_gate is None and not g.circuit.bare_leds and (sensor_hold or not g.circuit.error)):
             return TICK_WINDOW.move(0, -7 if compact else 0)
         return LAMP_WINDOW.move(0, -7 if compact else 0)
 
@@ -819,6 +821,10 @@ def monitor(g, bottom, focus=None, contact=None):
     if g.number == radio_scanner.STOP:
         lamp, = ordered_lamps(g.level)
         radio_scanner.draw_live(g.c, g, area, focus=lamp is focus)
+        return
+    if g.number == sensor_sampler.STOP:
+        lamp, = ordered_lamps(g.level)
+        sensor_sampler.draw_live(g.c, g, area, focus=lamp is focus)
         return
     if g.number in PAIRED and area.height > LAMP_WINDOW.height:
         compare_pair(g, ordered_lamps(g.level), focus, area)

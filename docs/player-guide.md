@@ -36,6 +36,7 @@ Find these stops on the campaign map as you unlock them. Try the comparisons in 
 
 - **Logic Grove · Level 13 · Quiet water.** Turn on request **C**, then start motor **A**. Stop it and try motor **B**. Watch the recorder switch between **Recording** and **Idle**. **Interference** means the recorder kept running while a motor was on. Use **Check** to trace the signal to the recorder.
 - **Logic Grove · Level 16 · Radio check.** Find a message the receiver accepts. Flip one switch, then another, and compare **Accept** and **Resend**. The third switch, **C**, represents an extra bit sent with the message to help detect a change.
+- **Clockwork Hall · Level 34 · Backbeat.** Start with a working board and L at 0. Press **Tick [T]** three times. The sensor takes a sample as its clock rises, gets ready as it falls, and takes the next sample on the third Tick. Compare the last event with the next expected one. A clock signal that stays high or low gives no new sample.
 - **Aurora Atoll · Level 42 · Dock tag reader.** Use **A** to put a pass in the slot and **Tick** to save whether it’s there. Try taking the pass out and putting it back between Ticks. Then try again with a Tick while the slot is empty. Compare the reader’s response.
 
 **No signal** means the device cannot read its input. A circuit can also send a valid **0 V** that leaves the recorder idle or tells the receiver to ask for a resend.
@@ -550,7 +551,7 @@ In **Cargo count**, choose **Select L1 wire [S]** and then **Move L1** with the 
 
 **Watch the clock.** In the Memory Stage lessons, use **1** for A and **2** for B. Try changing D and watch Q hold its value. Click **Tick** or press **T** to send one pulse. The green arrow marks the rising edge, when the clock goes from 0 to 1. Both flip-flops in a two-bit circuit copy D into Q at the same instant. If you go a step too far, **R** retries the current practice step. **Backspace** returns to the previous one. Your actual build stays put.
 
-**Follow one bit.** On the big board, hover over a **DFF** chip or either pin. Read the strip above the wires from left to right. **From A** tells you where the signal starts. **D** shows the input now. **Q** shows the bit the chip remembers. Try **Backbeat**. After Tick you can see **D0=0**, **Read 1** and **Q0=1** together. The clock read 1 before the NOT gate flipped the input back to 0. The drum follows Q.
+**Follow one bit.** On the big board, hover over a **DFF** chip or either pin. Read the strip above the wires from left to right. **From A** tells you where the signal starts. **D** shows the input now. **Q** shows the bit the chip remembers. Try **Backbeat**. After Tick you can see **D0=0**, **Read 1** and **Q0=1** together. The clock read 1 before the NOT gate flipped the input back to 0. The sensor takes a sample as Q makes L rise.
 
 **Compare both chips.** Tick copies D into Q on both chips at once. Look at **Stored** and **Next**. A rising arrow on a chip means 0 changed to 1. A falling arrow means 1 changed to 0. An equals sign means the bit stayed the same. Press **F2** while pointing at the chip to compare **Last Tick** and **Next Tick** in Guide.
 

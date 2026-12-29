@@ -20,7 +20,7 @@ HOUSINGS = {
     21: "reef", 26: "berry", 27: "bell", 28: "ticket", 29: "mooring dock",
     30: "hydrophone", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
     35: "red_tower green_tower", 36: "downlink uplink", 37: "vote",
-    38: "sign", 39: "curtain", 40: "camera", 41: "drum", 42: "tuner",
+    38: "sign", 39: "curtain", 40: "camera", 41: "sensor_clock", 42: "tuner",
     43: "quaver pair", 44: "inspection_tag recheck_gate", 45: "pack_one pack_two",
     46: "comet", 47: "pass_reader", 48: "sos", 49: "orbiter satellite",
     50: "rocket shuttle",
@@ -39,7 +39,7 @@ GOLD, TAN, WOOD, PINK = "#ffbd43", "#f89343", "#8a4440", "#ff709e"
 BLUE, CYAN, ICE, LEAF = "#1f70af", "#49cfdf", "#adffff", "#2baf67"
 
 CLOCK_ART = {
-    "camera", "heart", "drum", "buoy", "tuner", "quaver", "pair",
+    "camera", "heart", "sensor_clock", "buoy", "tuner", "quaver", "pair",
     "inspection_tag", "recheck_gate", "pack_one", "pack_two", "east", "west",
     "sos", "orbiter", "satellite", "rocket", "shuttle",
 }
@@ -1165,29 +1165,30 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
             panel(x, 5 - lift, 10, 8, glow if lit else deep)
             r(x + 2, 6 - lift, 2, 5, light if lit else GREY)
             r(x + 6, 9 - lift, 2, 2, INK if lit else NAVY)
-    elif name in ("quaver", "pair", "drum"):
-        if name == "drum":
-            panel(4, 5, 19, 12, paint)
-            for x in (7, 13, 19):
-                line(WHITE, (x - 2, 7), (x, 14), (x + 2, 7))
-            dip = (0, 0, 2, 1, 0, 0, 0)[frame]
-            panel(3, 3 + dip, 21, 6, light)
-            # Pivot at the handles. The sticks rebound as the drum skin relaxes.
-            y = (6, 3, 8, 5, 2, 3, 5)[frame]
-            for d in (-1, 1):
-                tip = (13 + d * (3 if y >= 6 else 2), y)
-                line(WOOD, (13 + d * 11, 0), tip, width=2)
-                dot(*tip, 2, TAN if lit else WOOD)
-        else:
-            lift = (0, 0, 1, 1, 0, -1, 0)[frame]
-            for x in ((7, 17) if name == "pair" else (10,)):
-                panel(x + 1, 1 - lift, 4, 12, paint)
-                lamp(x, 13 - lift)
-            panel(8 if name == "pair" else 11, 1 - lift, 14 if name == "pair" else 10, 5, glow if lit else deep)
-            if frame:
-                y = 14 - 2 * frame
-                r(4, y, 3, 1, WHITE)
-                r(5, y - 1, 1, 3, GOLD)
+    elif name == "sensor_clock":
+        panel(1, 3, 25, 14, BLUE)
+        r(3, 3, 21, 2, ICE)
+        r(4, 6, 14, 7, INK)
+        # The window shows a level. A sample is a separate edge on the workbench readout.
+        y = 8 if lit else 11
+        r(5, y - 1, 12, 2, GOLD if lit else ICE)
+        for x in (5, 10, 15):
+            r(x, 15, 2, 1, NAVY)
+        r(22, 0, 2, 12, INK)
+        r(22, 2, 1, 10, WHITE)
+        dot(22, 12, 3, TAN if lit else GREY)
+        if frame:
+            r(5 + 2 * (frame - 1), y - 1, 2, 3, WHITE)
+    elif name in ("quaver", "pair"):
+        lift = (0, 0, 1, 1, 0, -1, 0)[frame]
+        for x in ((7, 17) if name == "pair" else (10,)):
+            panel(x + 1, 1 - lift, 4, 12, paint)
+            lamp(x, 13 - lift)
+        panel(8 if name == "pair" else 11, 1 - lift, 14 if name == "pair" else 10, 5, glow if lit else deep)
+        if frame:
+            y = 14 - 2 * frame
+            r(4, y, 3, 1, WHITE)
+            r(5, y - 1, 1, 3, GOLD)
     elif name == "heart":
         pulse = (0, 0, 1, 0, -1, 1, 0)[frame]
         for x in (9, 17):
