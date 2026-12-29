@@ -80,6 +80,37 @@ class RowHintPlay(BoardWindowFixture):
         self.assertFalse(any(call.args[2] == "Board now" for call in text.call_args_list))
         self.assertEqual(g.live.inputs, "10")
 
+    def test_radio_names_the_checked_and_preview_receiver_decisions(self):
+        for pattern, checked, goal, expected, steady in (
+            ("111", "0", "1", ["Resend", "Accept", "Resend", "Resend"], True),
+            ("101", "1", "0", ["Accept", "Resend", "Accept", "Accept"], False),
+        ):
+            with self.subTest(pattern=pattern):
+                self.install(10, BUILDS[10].replace("C Y2", "- Y2"), alternate=steady)
+                g = self.g
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = steady
+                for pin, bit in zip("ABC", pattern, strict=True):
+                    if g.bits[pin] != int(bit):
+                        g.toggle(pin)
+                self.check()
+                self.assertEqual((g.marked_case.inputs, g.live.inputs), (pattern, pattern))
+                with patch.object(row_hint.board_text, "show", wraps=row_hint.board_text.show) as text:
+                    model = self.explore()
+                self.assertEqual((model.checked.actual, model.checked.target), (checked, goal))
+                self.assertIn(f"{expected[0]} ({checked})", [call.args[2] for call in text.call_args_list])
+                self.assertIn(f"{expected[1]} ({goal})", [call.args[2] for call in text.call_args_list])
+                with patch.object(row_hint.board_text, "show", wraps=row_hint.board_text.show) as text:
+                    if steady:
+                        self.key(pg.K_3)
+                    else:
+                        self.click(model.controls[2].center)
+                labels = [call.args[2] for call in text.call_args_list if call.args[2] in ("Accept", "Resend")]
+                self.assertEqual(labels[-4:], expected)
+                self.assertEqual((model.checked.inputs, model.preview.inputs), (pattern, pattern[:2] + "0"))
+                self.assertFalse(model.checked.passed)
+                self.assertTrue(model.preview.passed)
+                self.close()
+
     def test_quiet_water_keeps_the_original_failure_and_repairs_the_real_wire(self):
         self.install(30, BUILDS[30].replace("C P2", "B P2"))
         g = self.g

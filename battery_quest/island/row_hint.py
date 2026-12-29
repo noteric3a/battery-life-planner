@@ -4,6 +4,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, RED, TILE, WHITE
+from battery_quest.island import message_receiver
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.fixtures import capture_frame, flash_state
 from battery_quest.island.guide_buttons import keycap
@@ -326,7 +327,10 @@ def draw_tested_result(c, rect, name, lamp, row, bit, age):
         c.screen.blit(art, art.get_rect(midleft=area.midleft))
         area.x += 49
         area.width -= 49
-        label = "1 On" if bit == "1" else "0 Off"
+        if lamp.fixture == "message_receiver":
+            label = f"{message_receiver.STATES[bit]} ({bit})"
+        else:
+            label = "1 On" if bit == "1" else "0 Off"
     else:
         label = {"1": "1 High", "0": "0 Low", "?": "No reading", "!": "Unsafe"}[bit]
     tint = MINT if bit == "1" else FOAM if bit == "0" else RED
@@ -346,6 +350,12 @@ def draw_reading(c, lamp, x, y, row, bit, age):
         return
     if lamp:
         state = (bit == "1", capture_frame(age) if bit == "1" else 0, flash_state(lamp, row)[1])
+        if lamp.fixture == "message_receiver":
+            art = mounted_fixture(lamp, state, (92, 64))
+            c.screen.blit(art, art.get_rect(center=(x - 45, y)))
+            center(c, bit, (x + 50, y - 14), 28, ink, True)
+            board_text.show(c, (x + 8, y + 4, 84, 36), message_receiver.STATES[bit], WHITE, 25, centered=True)
+            return
         art = mounted_fixture(lamp, state, (108, 72))
         c.screen.blit(art, art.get_rect(center=(x - 35, y)))
         label = "On" if bit == "1" else "Off"
