@@ -2614,7 +2614,7 @@ class CampaignChecks(unittest.TestCase):
             ("Pier bonus level 5", "Pier bonus level 5", g.best, PIER_LABS[-1]),
             ("Meter Bay level 7", "Level 7", g.bay.best, 7),
         ):
-            self.assertEqual(g.next_star()[0].split("·")[0].strip(), destination)
+            self.assertEqual(g.next_star()[0], f"{destination} · Try for 3 stars")
             self.click((1113, 577))
             self.assertEqual(g.entry.label, label)
             self.click(CANCEL.center)

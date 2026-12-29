@@ -3301,7 +3301,7 @@ class Campaign(BoardEditor):
         """Offer a replay at the first imperfect stop in trail order."""
         for i in (*STORY[1:], *PIER_LABS):
             if self.best[i] < 3:
-                return f"{stop_name(i)}   ·   Try for 3 stars   >", partial(self.request_entry, i)
+                return f"{stop_name(i)} · Try for 3 stars", partial(self.request_entry, i)
         for i in range(1, len(LABS) + 1):
             if self.bay.best[i] < 3:
                 return f"Meter Bay level {i} · Try for 3 stars", partial(self.bay.request_entry, i)
