@@ -2,9 +2,9 @@
 
 The chapter times are for **Signal Island - Full Runthrough 2026-12-10.mp4**, recorded from build `2310d8fb`.
 
-The video starts with the character gallery and a Sandbox battery test, then covers the tutorial, all 40 story levels, five optional Pier Labs, and all 20 Meter Bay labs.
+The video starts with the character gallery and a Sandbox battery test, then covers the tutorial, all 40 story levels, five optional Pier bonus levels, and all 20 Meter Bay levels.
 
-Runtime 25:43. Open the MP4’s chapter menu or seek to a timestamp below.
+Runtime 25:43. Open the MP4’s chapter menu or seek to a timestamp below. The index uses the current level names. The older recording may show the original labels.
 
 ## Introduction
 
@@ -63,42 +63,42 @@ Runtime 25:43. Open the MP4’s chapter menu or seek to a timestamp below.
 - `17:00` Level 39 — Carry the beat
 - `17:35` Level 40 — Lighthouse FSM
 
-## Optional Pier Labs
+## Pier bonus levels
 
-- `18:20` Pier lab 1 — Reef lights
-- `18:40` Pier lab 2 — Tide sensor
-- `19:02` Pier lab 3 — Radio mixer
-- `19:23` Pier lab 4 — Balance bridge
-- `19:46` Pier lab 5 — Echo station
+- `18:20` Pier bonus level 1 — Reef lights
+- `18:40` Pier bonus level 2 — Tide sensor
+- `19:02` Pier bonus level 3 — Radio mixer
+- `19:23` Pier bonus level 4 — Balance bridge
+- `19:46` Pier bonus level 5 — Echo station
 
 ## Meter Bay / Voltage
 
-- `20:09` Lab 1 — First volts
-- `20:26` Lab 2 — Backwards
-- `20:41` Lab 3 — Halfway
-- `20:51` Lab 4 — Split the drop
-- `21:07` Lab 5 — Sensor check
+- `20:09` Meter Bay level 1 — First volts
+- `20:26` Meter Bay level 2 — Backwards
+- `20:41` Meter Bay level 3 — Halfway
+- `20:51` Meter Bay level 4 — Split the drop
+- `21:07` Meter Bay level 5 — Sensor check
 
 ## Meter Bay / Resistance
 
-- `21:26` Lab 6 — Power down
-- `21:40` Lab 7 — In a row
-- `21:58` Lab 8 — Two paths
-- `22:09` Lab 9 — The fork
-- `22:27` Lab 10 — Lost label
+- `21:26` Meter Bay level 6 — Power down
+- `21:40` Meter Bay level 7 — In a row
+- `21:58` Meter Bay level 8 — Two paths
+- `22:09` Meter Bay level 9 — The fork
+- `22:27` Meter Bay level 10 — Lost label
 
 ## Meter Bay / Current
 
-- `22:48` Lab 11 — Bridge the gap
-- `23:02` Lab 12 — Open the loop
-- `23:15` Lab 13 — Return trip
-- `23:35` Lab 14 — Branch patrol
-- `23:48` Lab 15 — Power audit
+- `22:48` Meter Bay level 11 — Bridge the gap
+- `23:02` Meter Bay level 12 — Open the loop
+- `23:15` Meter Bay level 13 — Return trip
+- `23:35` Meter Bay level 14 — Branch patrol
+- `23:48` Meter Bay level 15 — Power audit
 
 ## Meter Bay / Oscilloscope
 
-- `24:12` Lab 16 — First wave
-- `24:26` Lab 17 — Count cycles
-- `24:42` Lab 18 — Hidden ripple
-- `25:00` Lab 19 — Signal splitter
-- `25:17` Lab 20 — Filter lab
+- `24:12` Meter Bay level 16 — First wave
+- `24:26` Meter Bay level 17 — Count cycles
+- `24:42` Meter Bay level 18 — Hidden ripple
+- `25:00` Meter Bay level 19 — Signal splitter
+- `25:17` Meter Bay level 20 — Filter test

@@ -1145,7 +1145,7 @@ def draw_lesson(game):
         label = "Selector key" if n == 14 else "Datasheet"
         lesson_zoom.action(c, nav.sheet, label, game.datasheet, FOAM, key="D", picture="book")
     elif led_lab.available(game):
-        lesson_zoom.action(c, nav.sheet, "Current lab", game.compare_current, FOAM, key="C", picture="book")
+        lesson_zoom.action(c, nav.sheet, "Try current", game.compare_current, FOAM, key="C", picture="book")
     if demo.counting_active:
         counting = demo.counting
         lesson_dialogue(c, counting.heading, counting.prompt, counting.progress,
@@ -1586,13 +1586,13 @@ def draw_datasheet(game):
     if tick_replay.available(game):
         c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
     if game.sheet_module.label == "D flip-flop":
-        clock_control(c, clock_lab.OPEN, "Clock lab", game.compare_memory, "C", MINT, 26)
+        clock_control(c, clock_lab.OPEN, "Clock practice", game.compare_memory, "C", MINT, 24)
     elif game.sheet_module.is_controller:
         clock_control(c, nano_lab.OPEN, "Nano pin map", game.explore_nano, "N", MINT, 23)
     elif gate_lab.available(game):
-        clock_control(c, gate_lab.OPEN, "Gate lab", game.explore_gate, "G", MINT, 24)
+        clock_control(c, gate_lab.OPEN, "Gate practice", game.explore_gate, "G", MINT, 24)
     elif led_lab.available(game):
-        clock_control(c, led_lab.OPEN, "Current lab", game.compare_current, "C", MINT, 23)
+        clock_control(c, led_lab.OPEN, "Current practice", game.compare_current, "C", MINT, 22)
     else:
         c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")

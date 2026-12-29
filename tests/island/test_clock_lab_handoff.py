@@ -1,7 +1,9 @@
 """Use Clock Lab controls only after their chip has been painted."""
 
 import unittest
+from unittest.mock import patch
 
+from battery_quest.common.console import font
 from battery_quest.island import clock_lab, clock_prediction
 from tests.island import test_clock_lab as clock_play
 
@@ -49,6 +51,29 @@ class ClockLabHandoff(unittest.TestCase):
     def campaign_state(self):
         g = self.g
         return g.snapshot(), g.example.bits.copy(), g.past.copy(), g.drafts.boards.copy()
+
+    def test_practice_title_and_arrow_shortcut_fit_before_predict(self):
+        self.open_lab(True)
+        positions = {}
+        c = self.g.c
+        draw_text, draw_center = c.text, clock_lab.center
+
+        def record_title(label, x, y, size, color, pixel=False, width=None):
+            if label == "Clock practice":
+                positions["title"] = x + font(size, pixel).size(label)[0]
+            return draw_text(label, x, y, size, color, pixel, width)
+
+        def record_shortcut(canvas, label, point, size, *args):
+            if label == "Left / Right":
+                bounds = pg.Rect((0, 0), font(size).size(label))
+                bounds.center = point
+                positions["arrows"] = bounds
+            return draw_center(canvas, label, point, size, *args)
+
+        with patch.object(c, "text", record_title), patch.object(clock_lab, "center", record_shortcut):
+            self.frame()
+        self.assertLessEqual(positions["title"] + 12, positions["arrows"].left)
+        self.assertLessEqual(positions["arrows"].right + 10, clock_prediction.PREDICT.left)
 
     def test_clicks_on_the_painted_d_switch_and_tick_cannot_clock_unpainted_jk(self):
         for steady in (False, True):

@@ -20,7 +20,7 @@ from battery_quest.island.island_pulse import clock_wave
 KINDS = ("D", "T", "JK")
 TARGET = (1, 1, 0, 1)
 OPEN = pg.Rect(772, 34, 228, 45)
-FPGA = pg.Rect(780, 41, 210, 58)
+FPGA = pg.Rect(774, 41, 224, 58)
 BACK = pg.Rect(1009, 41, 213, 58)
 TICK = pg.Rect(135, 411, 214, 52)
 RESTART = pg.Rect(974, 411, 225, 52)
@@ -191,11 +191,11 @@ class ClockLab:
         if self.replay:
             self.replay.draw(game, partial(self.toggle_replay, game))
             return
-        c.text("Clock lab", 57, 54, 27, SUN, True)
-        center(c, "Left / Right", (411, 68), 25, FOAM)
+        c.text("Clock practice", 57, 56, 24, SUN, True)
+        center(c, "Left / Right", (455, 68), 18, FOAM)
         control(c, clock_prediction.PREDICT, "Predict ON" if self.predicting else "Predict Q",
                 self.toggle_prediction, "P", GOLD if self.predicting else TILE)
-        control(c, FPGA, "FPGA lab", game.open_deck, "F", FOAM)
+        control(c, FPGA, "FPGA practice", game.open_deck, "F", FOAM, 23)
         age = None if c.reduced_motion or self.last_tick is None else game.time - self.last_tick
         c.box((56, 195, 1167, 282), SEA, EDGE)
         for caption, x in (("Inputs", 242), ("Memory", 580), ("Light", 850), ("On each Tick", 1086)):

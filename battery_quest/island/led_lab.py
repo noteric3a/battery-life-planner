@@ -18,7 +18,7 @@ from battery_quest.island.island_pulse import YELLOW, pulse, resistor_body
 
 PARTS = tuple(resistance("R1 R2", value) for value in (330, 470, 680))
 LOW, HIGH = 3.5, 5.0
-OPEN = pg.Rect(774, 42, 224, 41)
+OPEN = pg.Rect(762, 42, 236, 41)
 BACK = pg.Rect(1004, 48, 185, 50)
 RESET = pg.Rect(815, 48, 172, 50)
 SWAP = pg.Rect(556, 48, 240, 50)
@@ -198,8 +198,7 @@ class CurrentLab:
         actions = {tuple(rect): action for rect, _, action in self.controls(game)}
         c.board_buttons = True
         c.box((54, 24, 1172, 736), DEEP, EDGE)
-        c.text("Current lab", 92, 60, 25, SUN, True)
-        c.text("5 V practice", 399, 62, 20, FOAM)
+        c.text("Current practice", 92, 60, 25, SUN, True)
         c.button(BACK, "Back  [Esc]", game.back, picture="back")
         c.button(RESET, "Reset  [R]", actions[tuple(RESET)], picture="replay")
         if len(self.lamps) > 1:

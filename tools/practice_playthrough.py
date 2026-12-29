@@ -78,18 +78,18 @@ class PracticeTour:
         assert g.mode == "sheet" and g.sheet_module.label == "D flip-flop"
         before = board_state()
         with patch.object(pg.mouse, "get_pos", lambda: self.cursor):
-            self.run.video.mark("Clock Lab • D copies an input")
+            self.run.video.mark("Clock practice • D copies an input")
             self.use(clock_lab.OPEN, 2.4)
             assert g.mode == "clock_lab"
             lab = g.clock_lab
             assert lab.chip.kind == "D" and not any(chip.samples for chip in lab.chips)
             self.use(clock_prediction.PREDICT)
             self.pattern((1, 1, 0, 1))
-            self.run.video.mark("Clock Lab • T holds or flips")
+            self.run.video.mark("Clock practice • T holds or flips")
             self.use(clock_lab.TABS[1], 2.35)
             assert lab.chip.kind == "T"
             self.pattern((1, 0, 1, 1))
-            self.run.video.mark("Clock Lab • JK sets, holds, resets and flips")
+            self.run.video.mark("Clock practice • JK sets, holds, resets and flips")
             self.use(clock_lab.TABS[2], 2.35)
             assert lab.chip.kind == "JK"
             self.pattern((2, 0, 1, 3))
@@ -102,7 +102,7 @@ class PracticeTour:
             for index, value in enumerate((0, 1, 3), 1):
                 self.use(clock_trace.COLUMNS[index], 2.05)
                 assert lab.replay.index == index and lab.replay.samples[index].edge.inputs == value
-            self.run.video.mark("Clock Lab • What if the JK switches changed?")
+            self.run.video.mark("Clock practice • What if the JK switches changed?")
             self.use(clock_copy.OPEN, 3.1)
             trial = lab.replay.trial
             assert trial.sample.edge == (3, 0, 1, None)

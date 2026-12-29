@@ -61,7 +61,7 @@ Check whether the current guide gives away the next input. Demonstrate one switc
 
 ### Freeze frame and beyond
 
-Let the player change D before and after a rising edge and watch a beacon hold Q. Then offer two input histories with the same final D and different stored Q. Challenge them to make a rescue beacon remember a brief signal that overlaps a sampling edge. Reuse Clock Lab and What if where suitable. Test reset, missing inputs and simultaneous updates from the same prior state.
+Let the player change D before and after a rising edge and watch a beacon hold Q. Then offer two input histories with the same final D and different stored Q. Challenge them to make a rescue beacon remember a brief signal that overlaps a sampling edge. Reuse Clock practice and What if where suitable. Test reset, missing inputs and simultaneous updates from the same prior state.
 
 ### Battery Quest
 

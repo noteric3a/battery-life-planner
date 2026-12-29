@@ -75,7 +75,7 @@ class LessonReadability(BoardWindowFixture):
                 (nav.zoom, "Zoom out", "Z", "lens"), (nav.skip, "Skip lesson", None, "speed"),
                 (nav.skip, "Exit practice", None, None), (nav.back, "Back", None, "back"),
                 (nav.retry, "Retry step", "R", None), (nav.sheet, "Selector key", "D", "book"),
-                (nav.sheet, "Current lab", "C", "book"), (nav.sheet, "Datasheet", "D", "book"),
+                (nav.sheet, "Try current", "C", "book"), (nav.sheet, "Datasheet", "D", "book"),
             )
             for label in ("Next", "See the adder", "Check answer", "Show me", "Go to board"):
                 controls += ((nav.next, label, None, "forward"),)
