@@ -49,15 +49,17 @@ def draw(c, demo):
     position = slide.value(c.animation_time)
     travel = slide.target - slide.origin
     progress = (position - slide.origin) / travel if travel else 1
-    for i, (ohms, current) in enumerate(((base, first), (base + extra, second))):
+    readings = ((base, first, "Above target", LAMP), (base + extra, second, "On target", MINT))
+    for i, (ohms, current, status, color) in enumerate(readings):
         row = pg.Rect(800, 474 + 37 * i, 294, 30)
         active = i == selected
-        color = MINT if active else "#83a5bf"
-        c.box(row, "#154a47" if active else DEEP, color if active else EDGE)
-        center(c, f"{ohms} Ω", (855, row.centery), 17, WHITE)
-        center(c, f"{round(current, 2):g} mA", (1043, row.centery), 19, WHITE)
-        track = pg.Rect(887, row.centery - 4, 105, 8)
-        c.box(track, TILE)
+        c.box(row, TILE if active else DEEP, FOAM if active else EDGE)
+        label_y = row.top + 11
+        center(c, f"{ohms} Ω", (850, label_y), 17, WHITE)
+        center(c, f"{round(current, 2):g} mA", (929, label_y), 18, WHITE)
+        center(c, status, (1030, label_y), 17, color)
+        track = pg.Rect(825, row.bottom - 7, 255, 5)
+        c.box(track, DEEP, EDGE)
         fill = pg.Rect(track.x, track.y, round(track.w * current / first), track.h)
         c.box(fill, color)
         if active and progress < 1:
