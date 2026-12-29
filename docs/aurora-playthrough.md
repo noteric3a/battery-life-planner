@@ -1,12 +1,12 @@
 # Signal Island · Aurora Atoll playthrough
 
-The full run takes 66 minutes and 41 seconds. It starts with the gallery and a Sandbox battery test, then plays the tutorial, 45 story levels, five optional Pier Labs, and 20 Meter Bay labs. Open the MP4 chapter menu or use the times below. The [December 10 recording](signal-island-walkthrough.md) covers the earlier campaign.
+The full run takes 66 minutes and 41 seconds. It starts with the gallery and a Sandbox battery test, then plays the tutorial, 45 story levels, five optional Pier bonus levels, and 20 Meter Bay levels. Open the MP4 chapter menu or use the times below. The [December 10 recording](signal-island-walkthrough.md) covers the earlier campaign.
 
-This silent recording uses the game's own controls with a temporary player profile. It demonstrates manual placement in the tutorial, Light the pier, Ferry bell and One ticket. The driver wires each circuit through clicks, performs the required observations, logs the lab readings and checks the resulting scores. It shortens optional dialogue and practice and accelerates the current trace during checks.
+This silent recording uses the game's own controls with a temporary player profile. It demonstrates manual placement in the tutorial, Light the pier, Ferry bell and One ticket. The driver wires each circuit through clicks, performs the required observations, logs the meter readings and checks the resulting scores. It shortens optional dialogue and practice and accelerates the current trace during checks.
 
 ## Replay and verification
 
-The chapter times below belong to this archived recording. The [recording instructions](player-guide.md#record-a-walkthrough) explain how to make a fresh playthrough. Each recording creates its own chapter list beside the MP4.
+The chapter times below belong to this archived recording. The index uses the current level names. The older recording may show the original labels. The [recording instructions](player-guide.md#record-a-walkthrough) explain how to make a fresh playthrough. Each recording creates its own chapter list beside the MP4.
 
 From the repository root with the game dependencies installed, run the following on Windows.
 
@@ -33,11 +33,11 @@ The second command checks the current route through the game. To capture a new M
 - `10:07`  Level 4 • Twin buoys
 - `11:10`  Level 5 • Half tide
 - `11:44`  Level 6 • Coral fork
-- `12:15`  Pier lab 1 • Reef lights
-- `12:48`  Pier lab 2 • Tide sensor
-- `13:47`  Pier lab 3 • Radio mixer
-- `14:41`  Pier lab 4 • Balance bridge
-- `15:54`  Pier lab 5 • Echo station
+- `12:15`  Pier bonus level 1 • Reef lights
+- `12:48`  Pier bonus level 2 • Tide sensor
+- `13:47`  Pier bonus level 3 • Radio mixer
+- `14:41`  Pier bonus level 4 • Balance bridge
+- `15:54`  Pier bonus level 5 • Echo station
 - `16:38`  Level 7 • First signal
 - `17:31`  Level 8 • Night watch
 - `18:44`  Level 9 • Two keys
@@ -78,24 +78,24 @@ The second command checks the current route through the game. To capture a new M
 - `51:10`  Level 44 • Polar orbit
 - `52:25`  Level 45 • Aurora launch
 - `54:25`  Homecoming
-- `54:47`  Meter Bay 1 • First volts
-- `55:35`  Meter Bay 2 • Backwards
-- `55:58`  Meter Bay 3 • Halfway
-- `56:26`  Meter Bay 4 • Split the drop
-- `57:00`  Meter Bay 5 • Sensor check
-- `57:35`  Meter Bay 6 • Power down
-- `58:13`  Meter Bay 7 • In a row
-- `58:37`  Meter Bay 8 • Two paths
-- `59:00`  Meter Bay 9 • The fork
-- `59:31`  Meter Bay 10 • Lost label
-- `60:08`  Meter Bay 11 • Bridge the gap
-- `60:47`  Meter Bay 12 • Open the loop
-- `61:24`  Meter Bay 13 • Return trip
-- `61:51`  Meter Bay 14 • Branch patrol
-- `62:18`  Meter Bay 15 • Power audit
-- `63:01`  Meter Bay 16 • First wave
-- `63:55`  Meter Bay 17 • Count cycles
-- `64:22`  Meter Bay 18 • Hidden ripple
-- `64:50`  Meter Bay 19 • Signal splitter
-- `65:22`  Meter Bay 20 • Filter lab
+- `54:47`  Meter Bay level 1 • First volts
+- `55:35`  Meter Bay level 2 • Backwards
+- `55:58`  Meter Bay level 3 • Halfway
+- `56:26`  Meter Bay level 4 • Split the drop
+- `57:00`  Meter Bay level 5 • Sensor check
+- `57:35`  Meter Bay level 6 • Power down
+- `58:13`  Meter Bay level 7 • In a row
+- `58:37`  Meter Bay level 8 • Two paths
+- `59:00`  Meter Bay level 9 • The fork
+- `59:31`  Meter Bay level 10 • Lost label
+- `60:08`  Meter Bay level 11 • Bridge the gap
+- `60:47`  Meter Bay level 12 • Open the loop
+- `61:24`  Meter Bay level 13 • Return trip
+- `61:51`  Meter Bay level 14 • Branch patrol
+- `62:18`  Meter Bay level 15 • Power audit
+- `63:01`  Meter Bay level 16 • First wave
+- `63:55`  Meter Bay level 17 • Count cycles
+- `64:22`  Meter Bay level 18 • Hidden ripple
+- `64:50`  Meter Bay level 19 • Signal splitter
+- `65:22`  Meter Bay level 20 • Filter test
 - `66:21`  All challenges complete

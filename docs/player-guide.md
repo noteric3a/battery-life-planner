@@ -20,7 +20,7 @@ Choose the gear on Home or the campaign map to set **Reduced motion**, **Confirm
 
 ## Signal Island
 
-The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test, the tutorial, 45 story levels, five Pier bonus levels, 20 Meter Bay levels, Clock Lab, FPGA practice, and Battery Watch. Use the MP4 chapter menu or its matching Markdown file to find a stop.
+The [full playthrough](#record-a-walkthrough) includes the Sandbox battery test, the tutorial, 45 story levels, five Pier bonus levels, 20 Meter Bay levels, Clock practice, FPGA practice, and Battery Watch. Use the MP4 chapter menu or its matching Markdown file to find a stop.
 
 For a closer look at the wiring, find the **Zoom** chapters. At the pier, follow both plugs on one jumper, then see how the blue row connects across the gaps. At **Balance bridge**, open **Circuit drawing** from Tools to add cargo to a scale. Choose where the black probe goes and compare a zero with **OPEN** on the real board. Look for the rings where each lead touches.
 
@@ -187,7 +187,7 @@ In the **Twin buoys** lesson, click a switch or press **1** for red and **2** fo
 
 **Which way does the resistor go?** Pick a striped resistor in the **Mini datasheet**. This practice loop has no lamp. Click the resistor or press **R** to swap its ends. Watch the current, then click the red **+** or press **1** to halve the supply from 5 V to 2.5 V. Which change makes the current smaller? Open the switch with **Space** to see what a gap does. Your breadboard stays as you left it.
 
-**Try the Current lab [C]** from a Pier lesson with a light, or select a lamp or resistor in a Mini datasheet. Aim for the green band first with one resistor and then with two. Tap a numbered value or press **1**, **2** or **3** to swap a wire for a resistor. The meter uses the selected LED's typical voltage drop in a separate 5 V loop. If you remove every resistor, the practice switch opens. Add one before pressing **S** to close the switch.
+Open **Current practice** with **Try current [C]** in a Pier lesson with a light. You can also select a lamp or resistor in a Mini datasheet and choose **Current practice [C]**. Aim for the green band first with one resistor and then with two. Tap a numbered value or press **1**, **2** or **3** to swap a wire for a resistor. The meter uses the selected LED's typical voltage drop in a separate 5 V loop. If you remove every resistor, the practice switch opens. Add one before pressing **S** to close the switch.
 
 **H** explains the reading one step at a time. **Tab** changes the lamp when two are available. **R** resets this activity. **Esc** returns to the same lesson or part sheet without changing your build.
 
@@ -201,9 +201,9 @@ Open **Tasks** or **Hints** to see the price before you spend a star. Choose **G
 
 **Try a gate on the Mini datasheet.** Tap the large switches on the left or press **1** and **2** to change the practice inputs. For NOT, **E** turns the gate on or off. Follow the colored lines to the output. **0** means the gate sends 0 V. **?** means it sends no signal. Compare that result with the real chip on the right. When **Copy inputs [B]** appears, it brings the board’s inputs and enable setting into practice. Your wiring stays put.
 
-**Want a closer look at a gate?** Select it in **Mini datasheet** and open **Gate lab [G]**. Try **1** or **2** to flip an input. Guess the output before you tap another row or use **Up** and **Down**. A dash means you haven't tried that row yet. On a NOT gate, press **E** to compare an output of **0** with **?** when the gate is off. The bottom strip shows the real signals on a mounted gate. Use **Copy [B]** when available to try those inputs in practice. **Esc** brings your practice inputs back to the sheet. Your wiring and saved bits stay put.
+**Want a closer look at a gate?** Select it in **Mini datasheet** and open **Gate practice [G]**. Try **1** or **2** to flip an input. Guess the output before you tap another row or use **Up** and **Down**. A dash means you haven't tried that row yet. On a NOT gate, press **E** to compare an output of **0** with **?** when the gate is off. The bottom strip shows the real signals on a mounted gate. Use **Copy [B]** when available to try those inputs in practice. **Esc** brings your practice inputs back to the sheet. Your wiring and saved bits stay put.
 
-**What happens inside?** Hover over a two-input gate in **Gate lab** for a peek. Click the gate or press **X** to keep the switch model open while you change inputs. Match a switch's label to close it. Can you trace a gold path from **1** to the output? If every gold path has a gap, the gate sends **0** through the blue path. That's a real 0 V signal. Press **X** again to return to the symbol.
+**What happens inside?** Hover over a two-input gate in **Gate practice** for a peek. Click the gate or press **X** to keep the switch model open while you change inputs. Match a switch's label to close it. Can you trace a gold path from **1** to the output? If every gold path has a gap, the gate sends **0** through the blue path. That's a real 0 V signal. Press **X** again to return to the symbol.
 
 **Why is the output a ?** If **Check circuit** marks a gate’s missing power or return, press **H** for a free practice copy. Press **1** for power, **2** for the return (or the NOT gate’s low enable signal) and **3** to change the sample inputs. Compare a real **0** with **?**. The practice switches leave your wiring and stored bits alone.
 
@@ -462,19 +462,19 @@ In **Practice [P]**, collect the readings under E. Gold marks the current readin
 
 **Try a row [Z].** In a memory level’s **Mini datasheet**, click any target row or press **Z** for the highlighted one. Compare the lights **Now** and **After Tick**. Use **1** or **2** to change a switch if there is one. Press **T** to copy the waiting D bits into Q together. The lights follow the level’s goal, even if your board has a missing wire. Use **Left** and **Right** for a different starting row, **R** to restore the first one you opened, and **Esc** to return. Your actual circuit and your practice chip stay unchanged.
 
-**Try three kinds of memory.** Select a **D flip-flop** in **Mini datasheet** and open **Clock lab [C]**. Pick a chip with the arrow keys. Change an input with **1** or **2**, then press **T** for one rising clock edge. Can you match the four lights with each chip? Watch the last five results. **R** resets just the selected chip. **Esc** leaves the lab and returns to the same practice part.
+**Try three kinds of memory.** Select a **D flip-flop** in **Mini datasheet** and open **Clock practice [C]**. Pick a chip with the arrow keys. Change an input with **1** or **2**, then press **T** for one rising clock edge. Can you match the four lights with each chip? Watch the last five results. **R** resets just the selected chip. **Esc** returns to the same practice part.
 
-**Predict the next bit.** Press **P** in Clock lab to hide the preview. Choose the inputs, then guess **0 [3]** or **1 [4]**. Press **T** and compare your guess with the bit the chip saved. A guess never changes what the chip stores. Try leaving both J and K on for two ticks. What changes the second time?
+**Predict the next bit.** Press **P** in Clock practice to hide the preview. Choose the inputs, then guess **0 [3]** or **1 [4]**. Press **T** and compare your guess with the bit the chip saved. A guess never changes what the chip stores. Try leaving both J and K on for two ticks. What changes the second time?
 
-**Replay ticks [W].** Click a column or press **Left** or **Right** to review any of your last five ticks. Read down from the inputs to the green up arrow. That’s when the chip reads its inputs and updates Q. Compare the old light, saved light, goal and guess. A check or cross in the history shows whether the saved light matched the goal. **Esc** takes you back without another tick. You can revisit the lab while the same datasheet is open. Closing the sheet ends that practice session.
+**Replay ticks [W].** Click a column or press **Left** or **Right** to review any of your last five ticks. Read down from the inputs to the green up arrow. That’s when the chip reads its inputs and updates Q. Compare the old light, saved light, goal and guess. A check or cross in the history shows whether the saved light matched the goal. **Esc** takes you back without another tick. You can revisit the practice screen while the same datasheet is open. Closing the sheet ends that practice session.
 
 **What if? [C]** Pick a Tick in Replay. Can two different JK settings light the same lamp? Change a switch with **1** or **2**, or click a card under the diagram. Press **Tick copy [T]** to test it. Each try starts from the same old Q. The cards show what you’ve tested so far. **Esc** returns to the recording with your real history, guess and pattern untouched.
 
-The clock lab uses ideal rising-edge flip-flops and built-in status lights. The lab draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.
+Clock practice uses ideal rising-edge flip-flops and built-in status lights. The practice circuit draws on sequential circuits and display exercises in the [ECE 270 lab archive](https://github.com/RobertoBeltran7/ECE270) and the [ECE 270 virtual FPGA board](https://github.com/norandomtechie/ece270-simulator). The slow animation helps you follow a capture. It does not measure chip timing.
 
 ### FPGA practice and Signal Yard
 
-**Program a chip with Pip.** Select **FPGA practice [F]** from the story map or Clock lab. In **Signal deck**, flip **A** or **B** and watch the highlighted row. **Now** follows that row. **Tick [T]** copies Now to **Saved** on the clock’s rising edge. Can you get the two lights to disagree?
+**Program a chip with Pip.** Select **FPGA practice [F]** from the story map or Clock practice. In **Signal deck**, flip **A** or **B** and watch the highlighted row. **Now** follows that row. **Tick [T]** copies Now to **Saved** on the clock’s rising edge. Can you get the two lights to disagree?
 
 **Which row did Tick read?** In the first four missions, click the card below **Saved** or press **V** after a Tick. Violet lines mark the A and B values at that moment. The green outline follows your switches now. Even if you load a different rule, the card remembers what happened until you tick again.
 
