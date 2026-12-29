@@ -17,6 +17,7 @@ BACK = pg.Rect(1010, 40, 192, 60)
 PREV = pg.Rect(596, 40, 102, 60)
 NEXT = pg.Rect(860, 40, 102, 60)
 ACCEPT = pg.Rect(911, 674, 291, 65)
+FULL_REFERENCE = pg.Rect(625, 674, 268, 65)
 PER_PAGE = 12
 
 
@@ -56,9 +57,10 @@ def labels(m):
 class PartPicker:
     """Only confirming a different part should start a new practice trace."""
 
-    def __init__(self, game):
+    def __init__(self, game, *, from_board=False):
         self.modules = game.level.modules
         self.focus = self.modules.index(game.sheet_module)
+        self.from_board = from_board
         self.drawn = None
 
     @property
@@ -86,7 +88,20 @@ class PartPicker:
         module = self.modules[index]
         if game.sheet_module is not module:
             game.select_pin_demo(module)
-        game.back()
+        if self.from_board:
+            game.part_reference = "part"
+            game.mode = "sheet"
+            game.c.targets.clear()
+        else:
+            game.back()
+
+    def open_full(self, game):
+        """Open the level table directly from the illustrated entry screen."""
+        if (self.from_board and game.mode == game.drawn_mode == "part_picker"
+                and game.part_picker is self and self.drawn is not None):
+            game.part_reference = "full"
+            game.mode = "sheet"
+            game.c.targets.clear()
 
     def turn(self, direction):
         if self.drawn is None or self.drawn // PER_PAGE != self.page:
@@ -99,6 +114,9 @@ class PartPicker:
         if key in (pg.K_ESCAPE, pg.K_F3):
             c.press(BACK.center)
             game.back()
+        elif key == pg.K_d and self.from_board:
+            c.press(FULL_REFERENCE.center)
+            self.open_full(game)
         elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
             if self.drawn == self.focus:
                 c.press(ACCEPT.center)
@@ -141,7 +159,9 @@ class PartPicker:
             text = f"On board B{game.pins[module.pins[0]][1] + 1}"
         else:
             text = "Off board"
-        center(c, text, (660, 706), 27, FOAM)
+        center(c, text, (513 if self.from_board else 660, 706), 25, FOAM)
+        if self.from_board:
+            control(c, FULL_REFERENCE, "Full datasheet", partial(self.open_full, game), "D", FOAM, 26)
         control(c, ACCEPT, "Open", partial(self.select, game, self.focus), "Enter", MINT, 27)
 
     def card(self, game, index, rect):
