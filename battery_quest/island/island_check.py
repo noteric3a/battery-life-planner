@@ -47,6 +47,8 @@ def trial_label(g, pattern):
     """Name a task by the switch or button settings the player controls."""
     if g.number == 3:
         return "Open switch" if pattern == "1" else "Close switch"
+    if g.number == 8 and pattern == "10":
+        return "One key · Lock closed"
     if g.number == 31:
         return "A on · Dock lit" if pattern == "1" else "A off · Boat lit"
     if g.number == 11:
@@ -186,11 +188,9 @@ def draw_checklist(g, *, status=None):
             elif g.pending_switch:
                 status = ("Click the marked switch or press 1." if g.switch_located and g.switch_visible
                           and not c.board_drawer_open else "Select the arrow to find the live switch.")
-            elif g.number == 13 and g.trial and g.trial[0] is None:
-                keys = "   ·   A [1] or B [2]" if g.numbered_buttons else ""
+            elif g.number in (8, 13, 37) and g.trial and g.trial[0] is None:
+                keys = "   ·   A [1] or B [2]" if g.number == 13 and g.numbered_buttons else ""
                 status = g.trial[1] + keys
-            elif g.number == 37 and g.trial and g.trial[0] is None:
-                status = g.trial[1]
             elif g.trial and g.bits and (action := input_action(g.bits, g.trial[0])):
                 pin, step = action
                 if pin == "Tick":
