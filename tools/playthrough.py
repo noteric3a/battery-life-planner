@@ -4718,6 +4718,21 @@ class Run:
         assert original == (g.snapshot(), g.bits, g.live.actual, g.stage, g.circuit)
         assert board.paths(g) == original_routes
 
+        self.video.mark("Aurora launch • Keep the power lead in hand")
+        self.click(g.view.screen(shapes[1][1]), 1.05)
+        assert g.selected == power
+        self.click(WIRE_ENDS[0].center, .85)
+        seated = g.start
+        assert seated is not None and g.moving_wire == power and g.check_paused and not g.c.keyboard_contact
+        self.window_click(PRIMARY.center, 1.8)
+        assert g.mode == "play" and (g.start, g.moving_wire) == (seated, power)
+        assert "Finish moving the wire" in g.input_message
+        self.key(pg.K_ESCAPE)
+        self.wait(.95)
+        assert g.start is None and g.moving_wire is None and not g.check_paused
+        assert original == (g.snapshot(), g.bits, g.live.actual, g.stage, g.circuit)
+        assert board.paths(g) == original_routes
+
     def tutorial_victory(self):
         """Use the onscreen Select key to choose Map and reach the same next stop."""
         g = self.g
