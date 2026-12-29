@@ -3784,8 +3784,13 @@ class Campaign(BoardEditor):
                 color = GOLD
             elif self.circuit.failed_cases:
                 matches = len(self.circuit.rows) - len(self.circuit.failed_cases)
-                result = "Next tick matches" if "Q0" in self.bits else "Live row passes"
-                text, color = f"{result}   •   {matches}/{len(self.circuit.rows)} correct", GOLD
+                total = len(self.circuit.rows)
+                if self.number == 49:
+                    text = f"Next Tick matches   •   {matches}/{total} cycle tests pass"
+                else:
+                    result = "Next tick matches" if "Q0" in self.bits else "Live row passes"
+                    text = f"{result}   •   {matches}/{total} correct"
+                color = GOLD
             elif self.number == 13:
                 count = int(row.actual, 2)
                 text = f"L1 L0 = {row.actual}    •    {count} {'crate' if count == 1 else 'crates'}"

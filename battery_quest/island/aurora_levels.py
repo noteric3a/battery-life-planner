@@ -34,7 +34,7 @@ LEVELS = (
     ),
     digital(
         "Polar orbit",
-        "Cycle L1 L0 through 00, 01, 11, 10. On Tick, copy Q0 to D1 and invert Q1 for D0.",
+        "Cycle 00, 01, 11, 10, one pair per Tick. L1 left, L0 right. 0 off, 1 on.",
         "Left flipper, right flipper. Watch the two satellites take turns. Just one changes on each beat.",
         "Use one inverter on the way back around the ring. Both flip-flops read the old pair at once.",
         "Connect Q0 to D1. Wire Q1 to N1 and N to D0.\n" + two_lamps,
@@ -225,6 +225,7 @@ TOPICS = {
     46: ("Spot a change", "Compare A with its saved copy Q0. XOR lights the comet only while they disagree. Tick updates Q0. Try changing A without ticking first.", "Compare now and then."),
     47: ("Read a new pass", "A shows whether a pass is here. Tick saves that in Q0. Compare a new pass with one still in the slot.", "Try an empty slot and a new pass."),
     48: ("Remember a call", "OR combines a new call with the stored one. The Nano lets the result through when B is off. Tick saves that result, even after the caller lets go.", "Send, hold and clear."),
-    49: ("One bit at a time", "L1 is on your left and L0 on your right. Each Tick copies Q0 to Q1 and the opposite of Q1 to Q0. Watch just one flipper change.", "Follow the orbit."),
+    49: ("One bit at a time", "L1 is on your left and L0 on your right. Look at both D inputs before Tick. "
+         "Each chip saves its own input. Watch one lamp change.", "Follow the orbit."),
     50: ("Launch interlock", "The Nano gives permission only for A on and B off. Use this signal to enable both orbit paths. Without permission both D inputs must be zero.", "Test a storm, then launch."),
 }
