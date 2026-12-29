@@ -464,7 +464,25 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
         poly(INK, (2, 4), (6, 2), (10, 0), (16, 0), (21, 2), (24, 4), (22, 5), (4, 5))
         line("#8fa3b0", (6, 3), (11, 1), (16, 1), (21, 3))
         r(11, 2, 5, 1, "#b98858")
-    elif name in ("lantern", "pier", "dock", "repeater"):
+    elif name == "dock":
+        # The protected signal drives the dock's hinged loading ramp.
+        water()
+        panel(1, 9, 9, 8, WOOD)
+        r(2, 9, 7, 2, GREY)
+        poly(INK, (15, 11), (26, 11), (24, 15), (18, 16))
+        r(16, 10, 10, 2, ICE)
+        r(19, 13, 5, 1, CYAN)
+        tip = (24, 9) if lit else (13, 2)
+        line(INK, (8, 9), tip, width=5)
+        line(GOLD, (8, 8), (tip[0], tip[1] - 1), width=2)
+        if lit:
+            r(10, 8, 14, 3, light)
+        dot(8, 9, 3, INK)
+        dot(8, 9, 2, TAN)
+        r(3, 12, 4, 2, light)
+        if lit and frame:
+            r(9 + 2 * frame, 7, 3, 1, glow)
+    elif name in ("lantern", "pier", "repeater"):
         if name == "lantern":
             line(INK, (9, 5), (9, 2), (11, 0), (15, 0), (17, 2), (17, 5), width=2)
             panel(6, 5, 15, 11, deep)
@@ -495,44 +513,30 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 for x in (4, 20):
                     r(x, 10, 3, 8, INK)
                     r(x, 11, 3, 1, WHITE)
-            if name == "dock":
-                panel(6, 2, 15, 8, paint)
-                r(8, 4, 11, 4, glass)
-                r(9, 4, 7, 3, light)
-                if lit:
-                    # Tie down both ropes at the green dock.
-                    for sign in (-1, 1):
-                        x = 13 + 10 * sign
-                        y = (13, 7, 9, 11, 13, 15, 12)[frame]
-                        panel(x - 1, 11, 3, 6, WOOD)
-                        line(INK, (13 + 5 * sign, 9), (x, y), width=3)
-                        line(GOLD, (13 + 5 * sign, 9), (x, y))
-                        r(x - 2, y, 5, 2, WHITE)
-            else:
-                tower(13, 4)
-                if name == "pier" and lit:
-                    # The green beacon sweeps the dock and lights the two end posts.
-                    y = (8, 3, 5, 7, 9, 11, 10)[frame]
-                    for x, side in ((5, -1), (21, 1)):
-                        tip = x + 3 * side
-                        poly(glow, (13 + 4 * side, 6), (tip, y - 2), (tip, y + 1))
-                        line(light, (13 + 4 * side, 6), (tip, y))
-                        if frame == 0 or frame >= 4:
-                            r(x - 1, 10, 3, 2, glow)
-                            r(x, 10, 1, 2, WHITE)
-                    r(7, 12, 13, 1, glow)
-                if name == "repeater":
-                    for x, d in ((5, -2), (21, 2)):
-                        line(CYAN if lit else NAVY, (x, 2), (x + d, 4), (x + d, 7), (x, 9))
-                        if lit:
-                            r(x, 4, 2, 4, light)
+            tower(13, 4)
+            if name == "pier" and lit:
+                # The green beacon sweeps the dock and lights the two end posts.
+                y = (8, 3, 5, 7, 9, 11, 10)[frame]
+                for x, side in ((5, -1), (21, 1)):
+                    tip = x + 3 * side
+                    poly(glow, (13 + 4 * side, 6), (tip, y - 2), (tip, y + 1))
+                    line(light, (13 + 4 * side, 6), (tip, y))
+                    if frame == 0 or frame >= 4:
+                        r(x - 1, 10, 3, 2, glow)
+                        r(x, 10, 1, 2, WHITE)
+                r(7, 12, 13, 1, glow)
+            if name == "repeater":
+                for x, d in ((5, -2), (21, 2)):
+                    line(CYAN if lit else NAVY, (x, 2), (x + d, 4), (x + d, 7), (x, 9))
                     if lit:
-                        # The dock sends one acknowledgement out from the beacon.
-                        radius = 11 if not frame else 5 + frame
-                        for direction in (-1, 1):
-                            x = 13 + direction * radius
-                            line(glow, (x, 3), (x + direction, 5), (x + direction, 7), (x, 9))
-                        r(8, 15, 11, 1, glow)
+                        r(x, 4, 2, 4, light)
+                if lit:
+                    # The dock sends one acknowledgement out from the beacon.
+                    radius = 11 if not frame else 5 + frame
+                    for direction in (-1, 1):
+                        x = 13 + direction * radius
+                        line(glow, (x, 3), (x + direction, 5), (x + direction, 7), (x, 9))
+                    r(8, 15, 11, 1, glow)
     elif name in ("west", "east"):
         # Distinguish the two headlands even before the beams switch on.
         west = name == "west"

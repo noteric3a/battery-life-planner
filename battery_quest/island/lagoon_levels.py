@@ -66,10 +66,10 @@ LEVELS = (
     ),
     digital(
         "Mooring repair",
-        "Repair the missing signal. The red warning L stays on until both ropes are tied. Then green L1 turns on.",
-        "Red works. Green doesn’t. Where does the signal stop? I’ll start at the warning output and follow it.",
-        "I’ve got one good clue, the red warning. I want green to show the reverse of that same signal.",
-        "Reconnect the warning output P to the inverter input N1. Green L1 follows N.",
+        "Restore ramp drive L1. Lower the ramp only with both ropes tied. Red L warns when a rope is loose.",
+        "The red warning tells me when a rope is loose. Does the ramp agree?",
+        "The ramp needs the opposite of the red warning. Follow that signal past the split.",
+        "Reconnect warning output P to inverter input N1. Its output N sends the ramp command to L1.",
         (buttons, part("NAND", "P1 P2 P", "NAND"), *buoy_light, inv, *safe_light),
         "A B",
         "L L1",
@@ -188,8 +188,8 @@ TRIALS = {
     ),
     28: (("110", "Make both riders request a seat. The boarding lamp stays off."),
          ("111", "Use C to override the tie."), ("010", "Let B request a seat alone.")),
-    29: (("11", "Tie both ropes. The green lamp should replace the warning."),
-         ("10", "Release rope B. Watch the warning return.")),
+    29: (("11", "Tie both ropes. Check that the ramp lowers."),
+         ("10", "Release rope B. Check that the ramp rises and the warning returns.")),
     30: (("001", "Confirm quiet water with C."),
          ("101", "Start motor A while C stays on.")),
     31: (("1", "Turn A on. The first NOT should darken the boat. The second should light the dock."),
@@ -231,9 +231,8 @@ TOPICS = {
     ),
     29: (
         "Trace a broken connection",
-        "Both ropes tied? I expect NAND to send 0. I flip that bit with NOT for the green lamp. If I lose green "
-        "alone, where do the two signals split?",
-        "Tie both ropes. Which light should come on?",
+        "The red warning stays on while a rope is loose. The ramp needs the opposite signal before it can lower.",
+        "Tie both ropes. What should the ramp do?",
     ),
     30: (
         "A quiet watch",
@@ -299,7 +298,7 @@ STORIES = {
         "I’ll test one rider first. Then two. If we tie, I want the crew to have a button of their own.",
     ),
     29: (
-        "I tied both ropes. No green light. Huh. Did a jumper come loose?",
+        "Both ropes are tied, but the loading ramp still won’t lower. Did a jumper come loose?",
         "Red still works. That’s my clue. I’ll follow the signal from there and look for a gap.",
     ),
     30: (

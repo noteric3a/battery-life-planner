@@ -2052,6 +2052,9 @@ class BoardWorkspace:
                 ink = RED
             else:
                 note = "Unknown means I can’t read a signal yet. Follow that lamp’s path back one step."
+                if any(lamp.fixture == "dock" and status == "Unknown"
+                       for lamp, status in zip(lamps, outcomes, strict=True)):
+                    note = "The ramp drive has no signal yet. Follow its path back one step."
                 ink = FOAM
             c.box((18, 739, 905, 39), SEA, EDGE)
             board_text.show(c, (40, 740, 861, 38), note, ink, 24, rows=2)

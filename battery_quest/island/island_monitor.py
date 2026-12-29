@@ -860,6 +860,8 @@ def monitor(g, bottom, focus=None, contact=None):
         lit = art[0]
         x = 999 + j * 146 if len(lamps) == 2 else 1023
         state = "ON" if lit else "OFF"
+        if m.fixture == "dock":
+            state = "DOWN" if lit else "UP"
         if pin not in g.pins:
             state = "–"
         elif g.circuit.short or pin in (g.live or g.circuit).unprotected:
@@ -867,7 +869,7 @@ def monitor(g, bottom, focus=None, contact=None):
         elif g.live and g.live.actual[g.level.outputs.index(pin)] == "?":
             state = "?"
         img = pixel_part(m, art, 3)
-        bob = round(sin(g.now * 3 + j * 2)) if lit else 0
+        bob = round(sin(g.now * 3 + j * 2)) if lit and m.fixture != "dock" else 0
         c.screen.blit(img, img.get_rect(center=(x, y + bob)))
         color = RED if state == "!" else GOLD if lit else FOAM
         if len(lamps) == 2:

@@ -155,9 +155,9 @@ class Repair:
         return result
 
 
-# Keep both lamps at the right so the broken control lead is easy to trace.
+# Keep the warning and ramp drive at the right so the broken control lead is easy to trace.
 MOORING_REPAIR = Repair(
-    "I’d try both rope buttons. I see the warning work, and the green lamp stays dark.",
+    "Try the two rope buttons. Compare the red warning and the ramp.",
     ((0, 3, 3), (0, 10, 3), (0, 18, 3), (0, 24, 3), (0, 15, 6), 10, 11),
     "+ PWR, + P+, - P-, + N+, - N-, A P1, B P2, P L, K R1, R2 -, N L1, K1 U1, U2 -",
 )
