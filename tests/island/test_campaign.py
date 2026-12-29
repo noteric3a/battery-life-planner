@@ -15,7 +15,9 @@ import pygame as pg
 from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
-from battery_quest.island import button_sheet, campaign, island_board, island_polarity, route_guide, selector_round
+from battery_quest.island import (
+    button_sheet, campaign, island_board, island_polarity, pier_practice, route_guide, selector_round,
+)
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.campaign import progress
 from battery_quest.island.island_art import FERRY, point_out
@@ -5005,6 +5007,41 @@ class CampaignChecks(unittest.TestCase):
                 self.check_circuit()
                 self.assertEqual(g.mode, "win")
                 self.assertEqual(g.rating, 3)
+
+    def test_polarity_lesson_names_the_restored_lamp_on_its_second_page(self):
+        g = self.g
+        g.begin(1)
+        self.place_wires(1)
+        before = g.snapshot(), g.bits.copy(), g.past[:], g.stage, g.best.copy()
+        g.teach()
+        opening = TOPICS[1][2]
+        demo = g.example
+        self.click(pier_practice.ACTION.center)
+        self.assertTrue(demo.alternate)
+        self.assertEqual(demo.step, 0)
+        self.click(pier_practice.ACTION.center)
+        self.assertFalse(demo.alternate)
+        self.assertEqual(demo.coach(opening), opening)
+
+        self.click(LESSON_NEXT.center)
+        self.assertEqual((demo.step, demo.alternate), (1, True))
+        self.assertIn("Flip it back", demo.coach(opening))
+        self.meter_key(pg.K_SPACE)
+        self.assertEqual((demo.step, demo.alternate), (1, False))
+        self.assertIn("lamp lights", demo.coach(opening))
+        self.assertIn("Go to board", demo.coach(opening))
+
+        self.click(LESSON_BACK.center)
+        self.assertEqual((demo.step, demo.alternate), (0, False))
+        self.meter_key(pg.K_RETURN)
+        self.meter_key(pg.K_SPACE)
+        self.assertEqual((demo.step, demo.alternate), (1, False))
+        self.assertIn("lamp lights", demo.coach(opening))
+        self.click(LESSON_NEXT.center)
+        self.assertEqual(g.mode, "play")
+        self.assertEqual((g.snapshot(), g.bits, g.past, g.stage, g.best), before)
+        g.teach()
+        self.assertEqual((g.example.step, g.example.alternate), (0, False))
 
     def test_passive_lesson_pulses_follow_only_complete_paths(self):
         """Animate closed branches and leave disconnected paths still."""

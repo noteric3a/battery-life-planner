@@ -362,7 +362,7 @@ PIER_SWITCHES = pier_practice.SWITCHES
 
 PASSIVE_RESULTS = (
     "There’s our passage, crew. I can follow the jumper between the two strips of this column.",
-    "We’ve turned the lamp round, and the current stops there. I’ll bring it back round to light it again.",
+    "The reversed LED blocks current. Choose Next.",
     "More resistance in our loop, less current through the lot. I’ll take out 220 Ω so we can compare.",
     "I’ve opened the switch and broken the loop. Close the gap and follow our current back to the lamp.",
     "One branch open, and I can still steer by the other light. That buoy has its own way across the supply.",
@@ -573,6 +573,9 @@ class Example:
             return self.vote.clue(self)
         if self.index == 0 and self.bridge_column is not None and self.contact[2] != self.bridge_column:
             return f"Only column {self.bridge_column + 1} has a jumper. Try a hole there to trace all ten contacts."
+        if self.index == 1 and self.step:
+            return ("The reversed LED blocks current. Flip it back."
+                    if self.alternate else "The lamp lights in this direction. Choose Go to board.")
         if self.index == 4:
             if self.alternate and self.second_open:
                 return "Both paths are open. Close either switch to light just its buoy."
