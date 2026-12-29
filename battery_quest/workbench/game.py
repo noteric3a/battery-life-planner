@@ -1480,6 +1480,9 @@ class Workbench:
             return "ferry goal"
         if game.mode == "parcel_sorter":
             return "parcel sorter"
+        if game.mode == "scale_bench":
+            bench = game.scale_bench
+            return "scale bench", bench.job, bench.phase
         if game.mode == "fpga":
             # A station sign may cover the next screen's Tick button.
             page = game.deck.workshop_page
@@ -1622,7 +1625,7 @@ class Workbench:
         )
         if self.view == "island" and (field_test or game.mode in (
                 "fpga", "selector", "selector_diagnosis", "part_picker", "dock_inspection", "dock_transfer",
-                "parcel_sorter", "reef_check", "rescue_clock")):
+                "parcel_sorter", "reef_check", "rescue_clock", "scale_bench")):
             # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:

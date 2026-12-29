@@ -56,6 +56,8 @@ def scene_key(app):
         if not game.bay.pending_dialogue:
             return (mode, game.bay.number, game.bay.screen)
         return None
+    if mode == "scale_bench":
+        return mode, game.number, game.scale_bench.job
     if mode in ("flow", "confirm"):
         mode = "play"
     if mode in CAMPAIGN_SCENES:
@@ -316,7 +318,7 @@ class SceneTransition:
                     "receiver_calibration",
                 )
                 keep_visible = finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question
-                if keep_visible or fpga_practice or {"selector", "reef_check", "rescue_clock"}.intersection(screens) or screens in (
+                if keep_visible or fpga_practice or {"selector", "reef_check", "rescue_clock", "scale_bench"}.intersection(screens) or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),
