@@ -1,10 +1,11 @@
 """Play the hand-meter exercise through the campaign and Sandbox window."""
 
+from unittest.mock import patch
 from zlib import crc32
 
 import pygame as pg
 
-from battery_quest.common.console import font
+from battery_quest.common.console import GOLD, font
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole
 from battery_quest.island import island_board as board, probe_practice as practice
 from battery_quest.island.island_gauges import measurement
@@ -32,6 +33,39 @@ class HandProbeChecks(BoardWindowFixture):
     def state(self, g):
         return (g.snapshot(), tuple(g.tips), g.manual_reading, g.moving_tip, g.view.crop.copy(),
                 g.hints, g.measured, g.probe_index, self.ui.contacts.target, len(g.past))
+
+    def test_echo_lifted_probe_marks_only_the_legal_contact_for_mouse_and_aim(self):
+        self.app.settings["reduced_motion"] = self.g.c.reduced_motion = True
+        g = self.meter(25)
+        test, other, target = (board.point(g.pins[pin]) for pin in ("6", "2", "3"))
+        self.use(test)
+        self.use(other)
+        self.use(other)
+        self.assertEqual(g.moving_tip, 1)
+        before = g.snapshot(), g.tips.copy(), g.manual_reading, g.measured, len(g.past)
+
+        def landings():
+            with patch.object(board, "draw_contacts", wraps=board.draw_contacts) as strokes:
+                self.frame()
+            return [rect.center for call in strokes.call_args_list
+                    for rect, color, lift in call.args[2] if color == GOLD and not lift]
+
+        self.move(self.ui.project(target))
+        self.assertEqual(landings(), [target])
+        self.key(pg.K_w)
+        self.key(pg.K_LEFT)
+        self.assertEqual(landings(), [other])
+        self.move(self.ui.project(test))
+        self.assertEqual(landings(), [other])  # A pointer pass does not clear keyboard Aim.
+        self.use(test)
+        self.assertTrue(g.tip_warning)
+        self.assertEqual(landings(), [])
+        self.assertEqual((g.snapshot(), g.tips, g.manual_reading, g.measured, len(g.past)), before)
+        self.use(target)
+        self.assertEqual(g.tips, [g.pins["6"], g.pins["3"]])
+        self.assertEqual(measurement(g)[-1], "0.00 V")
+        self.assertEqual(g.measured, 1)
+        self.assertEqual(landings(), [])
 
     def test_double_click_on_last_reading_preserves_zero_and_returns_to_held_tip(self):
         g = self.meter(22)

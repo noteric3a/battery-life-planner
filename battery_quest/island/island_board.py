@@ -1727,6 +1727,12 @@ def draw_board(g, targets, hover_target=(None, None), *, inventory_hover=True, p
         pg.draw.circle(screen, "#e79012", point(g.start), 15, 3)
     if g.tips:
         draw_probes(g)
+        if (getattr(g, "number", None) == 25 and hover and g.moving_tip is not None
+                and not (g.occupied_tip(hover) or c.board_drawer_open or g.view.space or g.view.pan_button)):
+            # Mark just the landing hole. The other rings show its entire electrical connection.
+            landing = pg.Rect(0, 0, 24, 24)
+            landing.center = point(hover)
+            draw_contacts(screen, 0, ((landing, GOLD, False),), ())
     # Contacts beside M can sit one pixel from the case. Their rings belong
     # behind the instrument, including when a probe or jumper is lifted.
     for rect in meters:
