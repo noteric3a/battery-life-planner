@@ -1520,6 +1520,18 @@ def practice_area(level):
     return pg.Rect(88, top + 1, 1104, 750 - top)
 
 
+def target_table_dimensions(level):
+    rows = min(8, len(level.table))
+    step = min(41, 224 // rows)
+    return rows, step, 211 + step * rows
+
+
+def target_row_button(level):
+    """Keep the row experiment next to the values it will use."""
+    _, _, bottom = target_table_dimensions(level)
+    return pg.Rect(990, bottom + 2, 192, 38)
+
+
 def target_table(game, explore):
     """Keep each real target index accessible, even with a wide practice loop below it."""
     c, level = game.c, game.level
@@ -1527,12 +1539,10 @@ def target_table(game, explore):
     settings = game.example.bits if game.sheet_return == "lesson" else game.bits
     current = "".join(str(settings[k]) for k in inputs)
     labels = [*inputs, *level.outputs]
-    rows = min(8, len(level.table))
+    rows, step, bottom = target_table_dimensions(level)
     banks = len(level.table) // rows
     width = (440 + 12) // banks - 12
-    step = min(41, 224 // rows)
     w = width / len(labels)
-    bottom = 211 + step * rows
     for bank in range(banks):
         left = 742 + bank * (width + 12)
         divider = left + round(w * len(inputs))
@@ -1559,7 +1569,8 @@ def target_table(game, explore):
         c.box((left, bottom, width, 1), RULE)
     note = "Black = inputs   Red = goals   0 low   1 high"
     if explore:
-        note = "Tap a row. Red = lamps and bits to save."
+        note = "Red = lights and next bits."
+        clock_control(c, target_row_button(level), "Try a row", game.open_memory_row, "Z", FOAM, 22)
     if game.number == 13:
         note = "Read L1 then L0. 10 means two crates."
     c.text(note, 742, bottom + 7, 18, PRINT)
@@ -1642,7 +1653,6 @@ def draw_datasheet(game):
     explore = memory_rows.available(level)
     if explore:
         c.text("DATASHEET", 98, 49, 17, RUBY, True)
-        clock_control(c, memory_rows.OPEN, "Try a row", game.open_memory_row, "Z", FOAM, 24)
     else:
         c.text("SIGNAL ISLAND    /    TRAINING MODULES", 98, 48, 15, RUBY, True)
     if tick_replay.available(game):

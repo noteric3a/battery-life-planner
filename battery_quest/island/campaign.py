@@ -74,7 +74,9 @@ from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
 from battery_quest.island import clock_lab, gate_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
 from battery_quest.island import dock_inspection, memory_sheet, not_sheet
-from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key, practice_area
+from battery_quest.island.island_guide import (
+    Example, draw_datasheet, draw_lesson, lesson_key, practice_area, target_row_button,
+)
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
 from battery_quest.island.island_labs import ALL_LEVELS, FIRST_LAB, MOORING_REPAIR, REPAIRS
@@ -3001,7 +3003,7 @@ class Campaign(BoardEditor):
                             if self.sheet_module.enable and not_sheet.key(self, event.key):
                                 return
                     if event.key == pg.K_z and memory_rows.available(self.level):
-                        self.c.press(memory_rows.OPEN.center)
+                        self.c.press(target_row_button(self.level).center)
                         self.open_memory_row()
                         return
                     if event.key == pg.K_v and tick_replay.available(self):
