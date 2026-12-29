@@ -19,7 +19,9 @@ from battery_quest.island.practice_choice import KEYS, choose, draw_choice
 
 
 PRACTICE_SWITCH = pg.Rect(461, 476, 358, 58)
+LOOP_PART_CENTERS = (395, 640, 885)
 CHECK = "Check circuit marks the issue. Explain gives free help at that spot."
+BYPASS_PROMPT = "Flip the switch. What happens to the lamp?"
 
 
 @lru_cache(maxsize=1)
@@ -83,6 +85,35 @@ def bridge_hint(game, number=1, *, practice=False):
     return BridgeHint(("Trace one loop through the lamp, resistor and switch.", CHECK), opened)
 
 
+def bypass_practice(game, lines):
+    """Copy only a checked switch bypass on a protected, conducting lamp loop."""
+    circuit = game.circuit
+    if (game.number != 3 or not game.marked_wire or game.marked_wire != circuit.fault_wire
+            or len(circuit.parts) != len(circuit.lesson.modules)):
+        return
+    copies = tuple(Circuit(circuit.lesson, circuit.pins, circuit.wires, opened, contacts=circuit.contacts)
+                   for opened in (False, True))
+    _, opened = copies
+    junction = opened.nodes["S1"]
+    if (junction != opened.nodes["S2"] or junction != opened.net(game.marked_wire[0])
+            or any(copy.short or copy.bare_leds or "A" not in copy.lit for copy in copies)):
+        return
+    routes = lamp_routes(opened)
+    if len(routes) != 1 or len(routes[0]) != 2:
+        return
+    path = routes[0]
+    nodes = [opened.nodes["+"]]
+    for part in path:
+        a, b = (opened.nodes[pin] for pin in part.pins)
+        nodes.append(b if a == nodes[-1] else a)
+    if junction not in nodes:
+        return
+    switch = next(part for part in circuit.parts if part.pins == ("S1", "S2"))
+    index = nodes.index(junction)
+    return BridgeHint((BYPASS_PROMPT, *lines[1:]), game.switch_open, 0,
+                      path[:index] + (switch,) + path[index:], practice=True, copies=copies)
+
+
 @dataclass
 class BridgeHint:
     lines: tuple
@@ -92,6 +123,7 @@ class BridgeHint:
     practice: bool = False
     preview_open: bool | None = None
     painted: bool = False
+    copies: tuple = ()
 
     @property
     def practice_keys(self):
@@ -101,15 +133,29 @@ class BridgeHint:
     def shown_open(self):
         return self.switch_open if self.preview_open is None else self.preview_open
 
+    @property
+    def switch_x(self):
+        return next(x for x, part in zip(LOOP_PART_CENTERS, self.path, strict=True) if part.pins == ("S1", "S2"))
+
+    @property
+    def copy_switch(self):
+        return pg.Rect(self.switch_x - 66, 251, 132, 132) if self.copies else None
+
     def event(self, c, page, event):
-        if (self.practice and page == 0 and self.painted
-                and choose(event, (PRACTICE_SWITCH,)) is not None):
+        if not (self.practice and page == 0 and self.painted):
+            return False
+        contacts = (contact,) if (contact := self.copy_switch) else ()
+        if choose(event, (PRACTICE_SWITCH,), contacts) is not None:
             self.preview_open = not self.shown_open
             c.press(PRACTICE_SWITCH.center)
             return True
         return False
 
     def reply(self):
+        if self.copies:
+            switch = "open" if self.shown_open else "closed"
+            lamp = "on" if "A" in self.copies[self.shown_open].lit else "off"
+            return Reaction(f"Switch {switch}. The lamp stays {lamp}.")
         return Reaction("In the copy, opening the switch stops current." if self.preview_open
                         else "In the copy, closing the switch lets current flow.")
 
@@ -144,38 +190,44 @@ class BridgeHint:
         center(c, "An open switch breaks the loop even when every wire is in place.", (640, 503), 28, FOAM)
 
     def draw_loop(self, c, age):
-        """Only energize the drawing when the switch blade reaches the contact."""
+        """Show the switch position separately from the path that lights the lamp."""
         y, left, right = 317, 204, 1076
-        xs = (395, 640, 885)
-        switch_x = next(x for x, part in zip(xs, self.path, strict=True) if part.label == "Closed switch")
+        switch_x = self.switch_x
         hinge, landing = switch_x - 49, switch_x + 49
         opened = self.shown_open
         position = c.menu.motion(c, ("bridge switch copy", id(self)), int(opened), .23).value(c.animation_time)
-        lit = position < .01
+        shut = position < .01
+        lit = "A" in self.copies[opened].lit if self.copies else shut
         ink = YELLOW if lit else LOW_TRACE
-        center(c, "Practice copy" if self.practice else "Your switch loop", (640, 191), 39, SUN, True)
-        pg.draw.line(c.screen, ink, (left, y), (hinge, y), 6)
-        pg.draw.line(c.screen, ink, (landing, y), (right, y), 6)
+        switch_ink = (FOAM if self.copies else YELLOW) if shut else LOW_TRACE
+        title = "Checked circuit copy" if self.copies else "Practice copy" if self.practice else "Your switch loop"
+        center(c, title, (640, 178 if self.copies else 191), 39, SUN, True)
+        points = self.draw_bypass(c, left, right, switch_x, y, ink) if self.copies else ((left, y), (right, y))
+        near, far = (points[1][0], points[-2][0]) if self.copies else (left, right)
+        pg.draw.line(c.screen, switch_ink, (near, y), (hinge, y), 6)
+        pg.draw.line(c.screen, switch_ink, (landing, y), (far, y), 6)
         angle = position * .65
         blade = (hinge + round(98 * cos(angle)), y - round(98 * sin(angle)))
-        pg.draw.line(c.screen, ink if lit else WHITE, (hinge, y), blade, 7)
+        pg.draw.line(c.screen, switch_ink if shut else WHITE, (hinge, y), blade, 7)
         for x in (hinge, landing):
             pg.draw.circle(c.screen, DEEP, (x, y), 11)
-            pg.draw.circle(c.screen, ink if lit else WHITE, (x, y), 9, 3)
+            pg.draw.circle(c.screen, switch_ink if shut else WHITE, (x, y), 9, 3)
         if lit:
-            if c.reduced_motion:
+            if self.copies and c.reduced_motion:
+                pulse(c.screen, points[2:4], 0, steady=True, radius=8)
+            elif c.reduced_motion:
                 for a, b in ((left + 37, 345), (455, 579), (701, 824), (943, right - 37)):
                     pulse(c.screen, ((a, y), (b, y)), 0, steady=True, radius=7)
             else:
-                pulse(c.screen, ((left, y), (right, y)), (age % 2.8) / 2.7, radius=7)
-        for x, part in zip(xs, self.path, strict=True):
+                pulse(c.screen, points, (age % 2.8) / 2.7, radius=7)
+        for x, part in zip(LOOP_PART_CENTERS, self.path, strict=True):
             if x == switch_x:
-                image = pixel_part(part, (not lit,), 2)
+                image = pixel_part(part, (not shut,), 2)
                 c.screen.blit(image, image.get_rect(center=(x, y + 50)))
                 if opened:
                     label = "Switch open" if position > .99 else "Opening…"
                 else:
-                    label = "Switch closed" if lit else "Closing…"
+                    label = "Switch closed" if shut else "Closing…"
             else:
                 image = pg.transform.scale_by(miniature(part, True, lit), 3 if part.led else 2)
                 c.screen.blit(image, image.get_rect(center=(x, y)))
@@ -184,6 +236,18 @@ class BridgeHint:
         supply(c, left, y, True)
         supply(c, right, y, False)
         if self.practice:
-            draw_choice(c, PRACTICE_SWITCH, 1, "Close switch" if opened else "Open switch", GOLD if opened else MINT)
+            draw_choice(c, PRACTICE_SWITCH, 1, "Close switch" if opened else "Open switch", GOLD if opened else MINT,
+                        contact=self.copy_switch)
         else:
             center(c, "Current flows" if lit else "Current stops at the switch", (640, 502), 29, MINT if lit else FOAM)
+
+    def draw_bypass(self, c, left, right, switch_x, y, ink):
+        """Draw the proved alternate connection around the copied switch."""
+        near, far = switch_x - 94, switch_x + 94
+        top = y - 86
+        points = ((left, y), (near, y), (near, top), (far, top), (far, y), (right, y))
+        pg.draw.lines(c.screen, ink, False, points, 6)
+        for x in (near, far):
+            c.box((x - 7, y - 7, 15, 15), ink)
+        center(c, "Other path", (switch_x, top - 17), 21, FOAM)
+        return points
