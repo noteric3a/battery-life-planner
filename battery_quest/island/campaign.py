@@ -12,6 +12,7 @@ import pygame as pg
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
 from battery_quest.common.wiring import hole, normalized_wire, strip
+from battery_quest.island.dock_transfer import DockTransfer
 from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note, wire_reshape, wire_shape_store
 from battery_quest.island.route_reference import Reference as SelectorReference
@@ -626,6 +627,7 @@ class Campaign(BoardEditor):
         self.level = self.base_level
         self.selector = None
         self.selector_diagnosis = None
+        self.dock_transfer = None
         self.extra_gates = ()
         self.inventory_page = 0
         self.program = "Copy"
@@ -1013,6 +1015,11 @@ class Campaign(BoardEditor):
         return self.number == selector_board.SELECTOR_STOP and (
             self.selector_diagnosis is None or not self.selector_diagnosis.done
         )
+
+    @property
+    def needs_dock_transfer(self):
+        return (self.number == 0 and self.ready and not self.best
+                and (self.dock_transfer is None or not self.dock_transfer.confirmed))
 
     @property
     def drawbridge_checked(self):
@@ -2418,6 +2425,13 @@ class Campaign(BoardEditor):
 
     def complete(self):
         """End the attempt, start the celebration and record its score."""
+        if self.needs_dock_transfer:
+            if self.dock_transfer is None:
+                self.dock_transfer = DockTransfer(self.level)
+            self.drafts.save(self)
+            self.mode = "dock_transfer"
+            self.c.targets.clear()
+            return
         if self.needs_selector_diagnosis:
             if self.selector_diagnosis is None:
                 self.selector_diagnosis = SelectorDiagnosis(self.base_level)
@@ -2452,6 +2466,8 @@ class Campaign(BoardEditor):
         elif self.mode == "dock_inspection":
             self.mode = "lesson"
             self.inspection = None
+        elif self.mode == "dock_transfer":
+            self.return_to_board()
         elif self.mode == "selector_diagnosis":
             self.mode = "play"
             if self.selector:
@@ -2506,7 +2522,7 @@ class Campaign(BoardEditor):
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
                 and {"fpga", "selector", "selector_diagnosis", "tick_replay", "memory_rows", "gate_lab",
-                     "part_picker", "dock_inspection", "parcel_sorter"}.intersection(
+                     "part_picker", "dock_inspection", "dock_transfer", "parcel_sorter"}.intersection(
                     (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
@@ -2544,6 +2560,9 @@ class Campaign(BoardEditor):
             return
         if self.mode == "dock_inspection":
             self.inspection.event(self, event)
+            return
+        if self.mode == "dock_transfer":
+            self.dock_transfer.event(self, event)
             return
         if self.mode == "selector_diagnosis":
             self.selector_diagnosis.event(self, event)
@@ -2903,6 +2922,8 @@ class Campaign(BoardEditor):
             self.selector_diagnosis.draw(self)
         elif self.mode == "dock_inspection":
             self.inspection.draw(self)
+        elif self.mode == "dock_transfer":
+            self.dock_transfer.draw(self)
         elif self.mode == "parcel_sorter":
             self.parcel_sorter.draw()
         elif self.mode == "flow":

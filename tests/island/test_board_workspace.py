@@ -628,6 +628,7 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertFalse(g.unlocked(1))
         self.key(pg.K_RETURN)
         self.frame(10)
+        self.player.finish_spare_lantern()
         self.assertEqual((g.mode, g.best), ("win", {0: 0}))
         self.click((750, 615), .8)
         self.player.skip_intro()
@@ -694,6 +695,7 @@ class BoardWindowChecks(BoardWindowFixture):
             self.use(board.point(g.pins[pin]))
         self.key(pg.K_RETURN)
         self.frame(10)
+        self.player.finish_spare_lantern()
         self.assertEqual((g.mode, g.best), ("win", {0: 0}))
 
     def test_dock_check_finds_a_shunt_at_spare_holes_across_the_resistor(self):

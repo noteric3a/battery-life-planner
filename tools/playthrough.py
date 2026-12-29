@@ -1629,7 +1629,7 @@ class Run:
         assert (g.snapshot(), tuple(g.tips), g.moving_tip, g.manual_reading, g.measured, len(g.past)) == before
 
     def bridge_practice(self):
-        """Practice the center gap and transfer the skill while a live jumper is parked."""
+        """See both halves of a strip while a live jumper is parked."""
         g, workspace = self.g, self.app.workspace
 
         def parked():
@@ -1647,24 +1647,37 @@ class Run:
             assert bool(sample.miss) == (row == 4)
         assert sample.end and sample.start == wire_practice.PADS[1]
 
-        self.video.mark("Spare holes • Move the plug across the gap")
-        self.window_click(wire_practice.MIDDLE.center, 1.9, .55)
-        repair = sample.repair
-        assert repair and not repair.start
-        first, wrong, corrected = hole(0, 5, 1), hole(0, 9, 4), hole(0, 9, 5)
-        self.window_click(wire_practice.point(first), 1.35, .55)
-        assert repair.start == first and not repair.end
-        self.window_click(wire_practice.point(wrong), 2.25, .55)
-        assert (repair.start, repair.end, repair.lit) == (first, wrong, False)
-        assert not repair.outcome.short and not repair.outcome.bare_leds
-        self.window_click(wire_practice.point(wrong), 1.4, .5)
-        assert repair.start == first and not repair.end
-        self.window_click(wire_practice.point(corrected), 3.15, .6)
-        assert (repair.start, repair.end, repair.lit) == (first, corrected, True)
-
         self.key(pg.K_ESCAPE)
         self.wait(1.35)
         assert g.mode == "play" and parked() == pending
+
+    def play_dock_transfer(self):
+        """Try the wrong side of the same column, then move to a free hole that works."""
+        from battery_quest.island import dock_transfer as transfer
+
+        g = self.g
+        assert g.mode == "dock_transfer" and g.ready and not g.unlocked(1)
+        before = g.snapshot()
+        repair = g.dock_transfer.repair
+        first, wrong, corrected = hole(0, 6, 6), hole(0, 8, 6), hole(0, 8, 3)
+        self.video.mark("First Jumper • Relight the spare lantern")
+        self.wait(1.5)
+        self.window_click(transfer.point(first), 1.15, .45)
+        assert repair.start == first and not repair.end
+        self.window_click(transfer.point(wrong), 2.3, .55)
+        assert repair.end == wrong and not repair.lit
+        assert not repair.outcome.short and not repair.outcome.bare_leds
+        self.window_click(transfer.point(wrong), 1.1, .5)
+        assert repair.start == first and not repair.end
+        self.key(pg.K_h)
+        self.point_at(transfer.point(wrong), 1.55)
+        self.point_at(transfer.point(corrected), 1.55)
+        assert g.dock_transfer.show_strip and repair.hover == corrected
+        self.key(pg.K_h)
+        self.window_click(transfer.point(corrected), 2.8, .55)
+        assert repair.lit and not g.unlocked(1) and g.snapshot() == before
+        self.window_click(transfer.ACTION.center, 1 / FPS, .55)
+        assert g.mode == "win" and g.unlocked(1)
 
     def recover_button_feed(self):
         """Show the warning and remove the short while leaving 5 V attached."""
@@ -3972,6 +3985,8 @@ class Run:
             self.compare_shorter_wire()
         else:
             self.check()
+        if g.mode == "dock_transfer":
+            self.play_dock_transfer()
         assert g.mode == "win" and g.best[i] == (3 if i else 0), (i, g.mode, g.message)
         if i == 0 and self.app.workspace and not g.c.reduced_motion:
             self.tutorial_victory()

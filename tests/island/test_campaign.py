@@ -16,7 +16,8 @@ from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import (
-    button_sheet, campaign, island_board, island_polarity, pier_practice, route_guide, selector_diagnosis, selector_round,
+    button_sheet, campaign, dock_transfer, island_board, island_polarity, pier_practice, route_guide,
+    selector_diagnosis, selector_round,
 )
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.campaign import progress
@@ -133,6 +134,18 @@ class CampaignChecks(unittest.TestCase):
         """Submit the build through the board controls and wait for a verdict."""
         self.click((1100, 676))
         self.wait_for_check()
+
+    def finish_spare_lantern(self):
+        """Apply the strip rule at the tutorial's next board through two free holes."""
+        g = self.g
+        self.assertEqual(g.mode, "dock_transfer")
+        self.assertNotIn(0, g.best)
+        for h in (hole(0, 6, 6), hole(0, 8, 3)):
+            self.click(dock_transfer.point(h))
+        self.assertTrue(g.dock_transfer.lit)
+        self.app.advance(.35)
+        self.click(dock_transfer.ACTION.center)
+        self.assertEqual((g.mode, g.best[0]), ("win", 0))
 
     def finish_selector_diagnosis(self):
         """Identify the failed lead from an actual test and verify the repair."""
@@ -332,7 +345,9 @@ class CampaignChecks(unittest.TestCase):
                     self.demonstrate()
                     if g.mode == "play":
                         self.check_circuit()
-                    if i == 14:
+                    if not i:
+                        self.finish_spare_lantern()
+                    elif i == 14:
                         self.finish_selector_diagnosis()
                     self.assertEqual(g.mode, "win", g.message)
                     self.assertEqual(g.rating, 3 if i else 0)
@@ -1475,6 +1490,7 @@ class CampaignChecks(unittest.TestCase):
         self.assert_dock_step(6)
         self.assertTrue(g.is_lit("A"))
         self.check_circuit()
+        self.finish_spare_lantern()
         self.assertEqual(g.mode, "win")
         self.assertEqual(progress(g.path), {0: 0})
 
@@ -1672,6 +1688,7 @@ class CampaignChecks(unittest.TestCase):
         self.click((132, 641))
         self.assertTrue(g.dock.next_step().focus.collidepoint(1100, 676))
         self.check_circuit()
+        self.finish_spare_lantern()
         self.assertEqual(g.mode, "win")
 
     def test_pier_controls_are_free_and_leave_meter_accessible(self):
@@ -2239,6 +2256,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertNotIn(0, g.best)
         self.place_wires(0)
         self.check_circuit()
+        self.finish_spare_lantern()
         self.click((751, 619))
         self.skip_intro()
         self.place_wires(1)
@@ -4766,6 +4784,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.wires[wire], "Auto")
         self.assertFalse(g.circuit.error)
         self.check_circuit()
+        self.finish_spare_lantern()
         self.assertEqual(g.mode, "win")
 
     def finish_counting_primer(self):

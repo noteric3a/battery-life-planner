@@ -129,7 +129,7 @@ The three pairs below the big board show the whole loop. Open **Guide** while wi
 
 A red preview shows that the two contacts need to stay separate. Move the loose end to a gold ring. If you have already made the connection, the picture shows the two ends to check. Choose **Check circuit** and **Remove wire** to keep the rest of your build.
 
-The LED lights up as soon as the circuit works. Choose **Check circuit** to follow the current and unlock the next stop. Press **F1** for illustrated controls and a separate wiring practice. Select the tutorial marker again to replay it.
+The LED lights up as soon as the circuit works. Choose **Check circuit** to follow the current. On your first finish, the **Spare lantern** moves the parts to a different board and covers their labeled holes. Use one jumper between two empty holes to relight it. **Show strip [H]** outlines the metal strip under your pointer or aiming cursor. Click a plug or use **Undo [Z]** to try a different hole. **Finish tutorial** opens Level 1 once the spare lantern is lit. Press **F1** on your regular board for illustrated controls and separate practice.
 
 In **Light the pier**, the lamp and the 330 Ω resistor need to share one path. If you connect both lamp legs straight to the rails, the picture shows the shortcut. **Check circuit** can find a wire to lift. If the resistor also has its own path between the rails, check again after lifting the first wire.
 
