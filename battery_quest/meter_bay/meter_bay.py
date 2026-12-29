@@ -23,7 +23,7 @@ from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, display_voltage, field_guide_art, filter_tuning, power_audit, receiver_calibration,
+    bench_keys, cargo_camera, display_voltage, field_guide_art, filter_tuning, pedal_resistors, power_audit, receiver_calibration,
     recorder_feed, rooftop, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
@@ -154,6 +154,15 @@ class LabResume:
                 latest = f"Tested {display_voltage.volts(display_job.recorded)}"
             current = tips = ""
             action = display_job.next_step() if display_job else "Test the display input against 0 V."
+        elif screen == pedal_resistors.SCREEN:
+            job = pedal_resistors.PedalResistors.from_record(record.get(pedal_resistors.SCREEN))
+            progress = pedal_resistors.ACTION
+            latest = "One bench reading saved"
+            current = tips = ""
+            action = "Log only the requested resistor."
+            if job and job.ready:
+                latest = f"Verified the {pedal_resistors.PEDALS[job.job].lower()} resistor"
+                action = "Choose Finish level to collect your stars."
         elif screen == receiver_calibration.SCREEN:
             receiver = receiver_calibration.ReceiverCalibration.from_record(record.get(receiver_calibration.SCREEN))
             progress = receiver_calibration.ACTION
@@ -190,6 +199,8 @@ class LabResume:
                 action = "Choose Match the sensor cartridge to test replacements."
             elif n == display_voltage.LEVEL:
                 action = "Choose Set the display voltage to test a new setup."
+            elif n == pedal_resistors.LEVEL:
+                action = "Choose Test one pedal resistor to open the service bench."
             elif n == receiver_calibration.LEVEL:
                 action = "Choose Calibrate the receiver to test a new divider."
             elif s.lab.question:
@@ -263,7 +274,7 @@ class MeterBay:
         self.screen = "bench"
         self.bench_cover = None
         self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
-        self.display_job = None
+        self.display_job = self.pedal_job = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -383,11 +394,11 @@ class MeterBay:
                 self.session.message = ""
                 self.session.show_reference = True
                 self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = None
-                self.receiver = self.display_job = None
+                self.receiver = self.display_job = self.pedal_job = None
             return
         self.number = n
         self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
-        self.display_job = None
+        self.display_job = self.pedal_job = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -430,6 +441,11 @@ class MeterBay:
                 self.display_job = display_voltage.DisplayVoltage.from_record(record.get(display_voltage.SCREEN))
                 if self.screen == display_voltage.SCREEN:
                     self.open_display_voltage()
+            if n == pedal_resistors.LEVEL and self.session.logged:
+                record = self.drafts.entries.get(n, {})
+                self.pedal_job = pedal_resistors.PedalResistors.from_record(record.get(pedal_resistors.SCREEN))
+                if self.screen == pedal_resistors.SCREEN:
+                    self.open_pedal_resistors()
             if n == receiver_calibration.LEVEL and self.session.logged:
                 record = self.drafts.entries.get(n, {})
                 self.receiver = receiver_calibration.ReceiverCalibration.from_record(record.get(receiver_calibration.SCREEN))
@@ -473,6 +489,8 @@ class MeterBay:
             return "Match the sensor cartridge  >", self.open_cartridge
         if self.number == display_voltage.LEVEL:
             return display_voltage.ACTION + "  >", self.open_display_voltage
+        if self.number == pedal_resistors.LEVEL:
+            return pedal_resistors.ACTION + "  >", self.open_pedal_resistors
         if self.number == receiver_calibration.LEVEL:
             return receiver_calibration.ACTION + "  >", self.open_receiver
         if s.lab.question:
@@ -555,7 +573,7 @@ class MeterBay:
         if not s.logged:
             return
         if self.screen in ("question", "filter_tune", "power_audit", "recorder_feed", "cargo_camera",
-                           "sensor_cartridge", display_voltage.SCREEN, receiver_calibration.SCREEN):
+                           "sensor_cartridge", display_voltage.SCREEN, pedal_resistors.SCREEN, receiver_calibration.SCREEN):
             self.bench_cover = "question"
             self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
@@ -699,6 +717,24 @@ class MeterBay:
             self.win()
             self.c.targets.clear()
 
+    def open_pedal_resistors(self):
+        """Keep the shared resistance reading while testing one part on a separate bench."""
+        if self.number != pedal_resistors.LEVEL or not self.session.logged:
+            return
+        if self.pedal_job is None:
+            self.pedal_job = pedal_resistors.PedalResistors()
+        self.session.message = ""
+        self.reviewing = None
+        self.screen = pedal_resistors.SCREEN
+        self.game.drawn_mode = None
+        self.pedal_job.drawn = None
+        self.c.targets.clear()
+
+    def finish_pedal_resistors(self):
+        if self.screen == pedal_resistors.SCREEN and self.pedal_job.ready:
+            self.win()
+            self.c.targets.clear()
+
     def open_receiver(self):
         """Leave the two worked traces available while calibrating a separate divider."""
         if self.number != receiver_calibration.LEVEL or len(self.session.history) != len(self.session.lab.tasks):
@@ -733,9 +769,10 @@ class MeterBay:
         cartridge = self.cartridge.capture() if self.cartridge else None
         receiver = self.receiver.capture() if self.receiver else None
         display_job = self.display_job.capture() if self.display_job else None
+        pedal_job = self.pedal_job.capture() if self.pedal_job else None
         self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job,
                          audit=supply_job, recorder=recorder, camera=camera, cartridge=cartridge, receiver=receiver,
-                         display_job=display_job)
+                         display_job=display_job, pedal_job=pedal_job)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -1055,6 +1092,8 @@ class MeterBay:
             self.cartridge.event(self, event)
         elif self.screen == display_voltage.SCREEN:
             self.display_job.event(self, event)
+        elif self.screen == pedal_resistors.SCREEN:
+            self.pedal_job.event(self, event)
         elif self.screen == receiver_calibration.SCREEN:
             self.receiver.event(self, event)
         else:
@@ -1181,6 +1220,9 @@ class MeterBay:
             return
         if self.screen == display_voltage.SCREEN:
             self.display_job.draw(self)
+            return
+        if self.screen == pedal_resistors.SCREEN:
+            self.pedal_job.draw(self)
             return
         if self.screen == receiver_calibration.SCREEN:
             self.receiver.draw(self)
@@ -1735,6 +1777,7 @@ class MeterBay:
         notes = {
             4: "The display input matches its target.",
             5: "Next we’ll switch off the supply and measure resistance.",
+            8: "Now we know the reading belongs to one pedal.",
             10: "Let’s power down, then put the meter in the current path.",
             15: "The scope is ready! Let’s follow a signal over time.",
             17: "The camera takes one photo per target flash.",
@@ -1755,6 +1798,8 @@ class MeterBay:
         if self.cartridge:
             readings += self.cartridge.accepted_readings
         if self.display_job and self.display_job.ready:
+            readings += 1
+        if self.pedal_job and self.pedal_job.ready:
             readings += 1
         if self.receiver:
             readings += self.receiver.readings

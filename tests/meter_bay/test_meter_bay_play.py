@@ -20,8 +20,8 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.meter_bay import (
-    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, display_voltage, filter_tuning, power_audit,
-    receiver_calibration, recorder_feed, sensor_cartridge, sensor_check, triple_t,
+    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, display_voltage, filter_tuning,
+    pedal_resistors, power_audit, receiver_calibration, recorder_feed, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -958,6 +958,52 @@ class MeterBayPlay(unittest.TestCase):
                 with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
                     bay.draw_win()
                 self.assertEqual(draw.call_args.kwargs["readings"], 3)
+
+    def test_pedal_resistors_keep_only_an_actual_isolated_reading_through_resume(self):
+        level = pedal_resistors
+        for job, contact in ((0, pg.K_a), (1, pg.K_d)):
+            with self.subTest(job=job):
+                bay = self.start_lab(level.LEVEL)
+                directory = bay.path.parent
+                bay.path.write_text(json.dumps(bay.best), encoding="utf-8")
+                for key in (pg.K_p, pg.K_2, pg.K_e, pg.K_d, pg.K_RETURN):
+                    self.key(key)
+                self.assertEqual(bay.session.history, ["500.00 Ω"])
+                with patch.object(level, "randrange", return_value=job):
+                    self.key(pg.K_RETURN)
+                check = bay.pedal_job
+                self.assertEqual(bay.screen, level.SCREEN)
+                self.key(pg.K_RETURN)
+                self.assertIn("both resistors", check.message)
+                for key in ((pg.K_1, pg.K_2)[job], pg.K_l, pg.K_b, pg.K_RETURN, pg.K_f):
+                    self.key(key)
+                self.assertEqual(level.ohms(level.read(check.links, *check.tips)), "1.00 kΩ")
+                self.assertIn("other pedal", check.message)
+                self.assertFalse(check.ready)
+                self.assertNotIn(level.LEVEL, bay.best)
+                self.key(pg.K_m)
+                bay = self.open_bay(directory)
+                self.click_stop(level.LEVEL)
+                self.assertEqual(bay.screen, level.SCREEN)
+                self.assertEqual(bay.pedal_job.tips, ["L", "B"])
+                self.assertFalse(bay.pedal_job.ready)
+                for key in (pg.K_BACKSPACE, pg.K_e, contact, pg.K_RETURN):
+                    self.key(key)
+                self.assertTrue(bay.pedal_job.ready)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual(bay.session.history, ["500.00 Ω"])
+                self.key(pg.K_RETURN)
+                self.key(pg.K_m)
+                bay = self.open_bay(directory)
+                self.click_stop(level.LEVEL)
+                self.assertTrue(bay.pedal_job.ready)
+                self.app.advance(.28)
+                self.app.draw()
+                self.key(pg.K_f)
+                self.assertEqual((bay.screen, bay.best[level.LEVEL]), ("win", 3))
+                with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
+                    bay.draw_win()
+                self.assertEqual(draw.call_args.kwargs["readings"], 2)
 
     def test_receiver_requires_a_new_tap_measurement_after_reinstalling_a_tested_part(self):
         bay = self.start_lab(19)
@@ -4755,6 +4801,14 @@ class MeterBayPlay(unittest.TestCase):
                     self.click(sensor_cartridge.FINISH.center)
                 if number == display_voltage.LEVEL:
                     self.fit_display_voltage(bay)
+                if number == pedal_resistors.LEVEL:
+                    level = pedal_resistors
+                    self.assertEqual(bay.screen, level.SCREEN)
+                    self.click(level.LINKS[1 - bay.pedal_job.job].center)
+                    self.click(level.PADS["L"].center)
+                    self.click(level.LOG.center)
+                    self.assertTrue(bay.pedal_job.ready)
+                    self.click(level.FINISH.center)
                 if number == receiver_calibration.LEVEL:
                     self.calibrate_receiver(bay)
                 if number == filter_tuning.LEVEL:

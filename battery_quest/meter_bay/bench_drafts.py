@@ -7,7 +7,11 @@ from battery_quest.island.island_progress import save_attempt, write_progress
 from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_session import MODE_NAMES, SCALES, Experiment
 from battery_quest.meter_bay.display_voltage import LEVEL as DISPLAY_LEVEL, SCREEN as DISPLAY_SCREEN
+from battery_quest.meter_bay.pedal_resistors import LEVEL as PEDALS_LEVEL, SCREEN as PEDALS_SCREEN
 from battery_quest.meter_bay.receiver_calibration import LEVEL as RECEIVER_LEVEL, SCREEN as RECEIVER_SCREEN
+
+
+TRANSFER_LEVELS = {DISPLAY_SCREEN: DISPLAY_LEVEL, PEDALS_SCREEN: PEDALS_LEVEL, RECEIVER_SCREEN: RECEIVER_LEVEL}
 
 
 def restore_probe(value):
@@ -60,7 +64,7 @@ def restore(number, data):
     rows, phase = data["steps"], data["phase"]
     if not isinstance(rows, list) or not 1 <= len(rows) <= len(s.lab.tasks):
         raise ValueError("Invalid reading count")
-    if phase not in ("bench", "logged", "question", DISPLAY_SCREEN, RECEIVER_SCREEN):
+    if phase not in ("bench", "logged", "question", *TRANSFER_LEVELS):
         raise ValueError("Invalid lab stage")
     for i, row in enumerate(rows):
         _apply(s, row)
@@ -72,7 +76,7 @@ def restore(number, data):
                 s.advance()
     if phase == "question" and (not s.lab.question or len(rows) != len(s.lab.tasks)):
         raise ValueError("Question not reached")
-    transfer_level = {DISPLAY_SCREEN: DISPLAY_LEVEL, RECEIVER_SCREEN: RECEIVER_LEVEL}.get(phase)
+    transfer_level = TRANSFER_LEVELS.get(phase)
     if transfer_level and (number != transfer_level or len(rows) != len(s.lab.tasks)):
         raise ValueError("New test not reached")
     if phase == "bench" and data.get("checked_pair") is True and s.black:
@@ -87,7 +91,7 @@ def restore(number, data):
             s.last_choice = tried
             if phase == "question":
                 s.message = question.clue
-    return s, phase if phase in ("question", DISPLAY_SCREEN, RECEIVER_SCREEN) else "bench"
+    return s, phase if phase == "question" or phase in TRANSFER_LEVELS else "bench"
 
 
 def snapshot(s, phase):
@@ -154,7 +158,7 @@ class LabDrafts:
         return bool(record) and any(step["tried_hint"] for step in record["steps"])
 
     def save(self, s, screen, *, field_test=None, tuning=None, audit=None, recorder=None, camera=None,
-             cartridge=None, receiver=None, display_job=None):
+             cartridge=None, receiver=None, display_job=None, pedal_job=None):
         """Keep changed attempts and omit untouched instrument settings."""
         if screen == "win":
             return
@@ -163,7 +167,7 @@ class LabDrafts:
         phase = "logged" if s.logged else "bench"
         if followup:
             phase = "question"
-        elif screen in (DISPLAY_SCREEN, RECEIVER_SCREEN):
+        elif screen in TRANSFER_LEVELS:
             phase = screen
         record = snapshot(s, phase)
         if field_test is not None:
@@ -184,6 +188,8 @@ class LabDrafts:
             record[RECEIVER_SCREEN] = receiver
         if display_job is not None:
             record[DISPLAY_SCREEN] = display_job
+        if pedal_job is not None:
+            record[PEDALS_SCREEN] = pedal_job
         if not (s.previous or s.logged or record["steps"][-1] != s.initial):
             record = None
         save_attempt(self, s.number, record)
