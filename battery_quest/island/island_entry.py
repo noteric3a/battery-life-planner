@@ -373,7 +373,7 @@ class LevelEntry:
             if next_step and not record["hints"]:
                 goal = next_step
         elif world != 3 and verb == "Resume" and record:
-            device = number in (inspection_belt.STOP, tag_reader.STOP)
+            device = number in (40, inspection_belt.STOP, tag_reader.STOP)
             circuit = saved_circuit(number, record) if device else None
             if clock := clock_readings(number, record, circuit=circuit):
                 lights_on, self.held, next_step = clock
@@ -391,6 +391,11 @@ class LevelEntry:
                 lamp_states = {"L": (trigger == "1", 0, None, trigger == "?")}
                 icons = objective_icons(level, number, False, lamp_states=lamp_states)
                 self.held = tag_reader.STATES[trigger]
+                if best := game.best.get(number):
+                    self.held += f"    •    Best {best:g} / 3 stars"
+            elif number == 40 and not self.held and not circuit.error and not circuit.bare_leds:
+                lights_on = saved_lights(circuit, record["bits"])
+                self.held = f"Stored Q0={record['bits']['Q0']}"
                 if best := game.best.get(number):
                     self.held += f"    •    Best {best:g} / 3 stars"
         if number and verb in ("Replay", "Resume") and not self.held:
