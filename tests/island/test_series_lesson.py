@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+from battery_quest.common.console import MINT
 from battery_quest.island import lesson_zoom, pier_practice, series_lesson
 from battery_quest.island.island_art import SUN
 from tests.island.test_board_workspace import BoardWindowFixture, pg
@@ -19,7 +20,7 @@ class SeriesLesson(BoardWindowFixture):
     def labels(self):
         with patch.object(series_lesson, "center", wraps=series_lesson.center) as drawn:
             self.frame()
-        return [args[1] for args, _ in drawn.call_args_list]
+        return {args[1]: args[4] for args, _ in drawn.call_args_list}
 
     def pixels(self, rect):
         return pg.image.tobytes(self.g.c.screen.subsurface(rect), "RGB")
@@ -32,6 +33,7 @@ class SeriesLesson(BoardWindowFixture):
         opening = self.labels()
         self.assertTrue(all(label in opening for label in common))
         self.assertIn("3.1 V ÷ 100 Ω", opening)
+        self.assertEqual((opening["Above target"], opening["On target"]), (series_lesson.LAMP, MINT))
         budget = self.pixels(series_lesson.VOLTAGES)
 
         self.key(pg.K_SPACE, repeat=True)
@@ -41,6 +43,7 @@ class SeriesLesson(BoardWindowFixture):
         added = self.labels()
         self.assertIn("3.1 V ÷ 320 Ω", added)
         self.assertTrue(all(label in added for label in common))
+        self.assertEqual((added["Above target"], added["On target"]), (series_lesson.LAMP, MINT))
         self.assertEqual(self.pixels(series_lesson.VOLTAGES), budget)
 
         self.key(pg.K_z)
