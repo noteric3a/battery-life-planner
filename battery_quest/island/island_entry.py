@@ -6,7 +6,9 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
-from battery_quest.island import hydrophone_station, inspection_belt, island_scenery as scenery, packing_counter
+from battery_quest.island import (
+    hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver, packing_counter,
+)
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
@@ -23,7 +25,7 @@ from battery_quest.island.island_meter import (
 )
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_route import ROUTES, difficulty
-from battery_quest.island.island_trials import TRIALS, tick_trace_label, undriven_clock_inputs
+from battery_quest.island.island_trials import TRIALS, signal_settings, tick_trace_label, undriven_clock_inputs
 from battery_quest.island.pier_instruments import station, station_preview, station_values
 from battery_quest.island.pump_station import pump_status
 from battery_quest.meter_bay.bench_badges import badge
@@ -207,6 +209,26 @@ def hydrophone_resume(record):
     return {"L"} if drive == "1" else set(), f"Recorder · {label}"
 
 
+def receiver_resume(record):
+    """Preview the saved receiver and the next message test on a working circuit."""
+    number = message_receiver.STOP
+    circuit = saved_circuit(number, record)
+    row = saved_row(circuit, record["bits"])
+    command = message_receiver.command(circuit, row)
+    lights = {"L"} if command == "1" else set()
+    status = f"Receiver · {message_receiver.STATES[command]}"
+    if command in ("?", "!") or circuit.error:
+        return lights, status, ""
+    trials, done = TRIALS[number], record["stage"]
+    status += f"    •    Message tests {done}/{len(trials)}"
+    if done == len(trials):
+        return lights, status, "Both message tests checked. Choose Finish level to save your stars."
+    target, _ = trials[done]
+    if row.inputs == target:
+        return lights, status, "Choose Check task to record this message."
+    return lights, status, f"Try the next message with {signal_settings(circuit.lesson.inputs.split(), target)}."
+
+
 def clock_readings(number, record, *, circuit=None):
     """Show the saved lights, even before the first task or just after a bad clock edge."""
     if "Q0" not in record["bits"] or not record["wires"]:
@@ -344,6 +366,12 @@ class LevelEntry:
             lights_on, self.held = pump_resume(record)
         elif world != 3 and number == 30 and verb == "Resume" and record:
             lights_on, self.held = hydrophone_resume(record)
+        elif world != 3 and number == message_receiver.STOP and verb == "Resume" and record:
+            lights_on, self.held, next_step = receiver_resume(record)
+            if best := game.best.get(number):
+                self.held += f"    •    Best {best:g} / 3 stars"
+            if next_step and not record["hints"]:
+                goal = next_step
         elif world != 3 and verb == "Resume" and record:
             belt = saved_circuit(number, record) if number == inspection_belt.STOP else None
             if clock := clock_readings(number, record, circuit=belt):

@@ -429,6 +429,65 @@ class EntryFlow(unittest.TestCase):
                 self.key(pg.K_RETURN)
                 self.assertEqual((g.bits, g.wires, g.stage, g.is_lit("L")), saved)
 
+    def test_radio_resume_uses_the_saved_message_and_accepted_tests(self):
+        pg, g = play.pg, self.g
+        self.app.settings["entry_animation"] = False
+        g.best = dict.fromkeys(STORY[:display_number(10)], 3)
+        g.begin(10)
+        g.place_all()
+        plan = "B X1, C X2, X Y2, A Y1, Y R2, R1 L, K -"
+        g.wires = dict.fromkeys(play.build(g.pins, plan, alternate=True), "Auto")
+        g.bits.update(A=1, B=1, C=1)
+        g.update()
+
+        for lit, status, action in (
+            (True, "Receiver · Accept", "C off"),
+            (False, "Receiver · Resend", "Check task"),
+            (False, "Receiver · Resend", "C on"),
+            (True, "Receiver · Accept", "Finish level"),
+        ):
+            with self.subTest(status=status, action=action):
+                lamp, = ordered_lamps(g.level)
+                expected = pixel_part(lamp, (lit,), 2)
+                saved = g.bits.copy(), g.wires.copy(), g.stage
+                g.show_map()
+                old_bytes = g.drafts.path.read_bytes()
+                self.key(pg.K_RETURN)
+                self.assertEqual(g.entry.verb, "Resume")
+                self.assertIn(status, g.entry.held)
+                self.assertIn(f"Message tests {saved[2]}/2", g.entry.held)
+                self.assertIn(action, g.entry.goal)
+                self.assertEqual(pg.image.tobytes(g.entry.icons[0][0], "RGBA"), pg.image.tobytes(expected, "RGBA"))
+                self.assertEqual(g.drafts.path.read_bytes(), old_bytes)
+                self.key(pg.K_RETURN)
+                self.assertEqual((g.bits, g.wires, g.stage), saved)
+                if action in ("C off", "C on"):
+                    self.key(pg.K_3)
+                if action in ("Check task", "C on"):
+                    self.player.check_circuit()
+
+    def test_radio_resume_preserves_a_checked_fault_over_the_receiver_status(self):
+        pg, g = play.pg, self.g
+        self.app.settings["entry_animation"] = False
+        g.best = dict.fromkeys((*STORY[:display_number(10)], 10), 3)
+        for tail, status in (("K R1, R2 -", "No signal"), ("Y L, K -", "Check wiring")):
+            with self.subTest(status=status):
+                g.begin(10)
+                g.place_all()
+                plan = "A X1, B X2, X Y1, C Y2, " + tail
+                g.wires = dict.fromkeys(play.build(g.pins, plan), "Auto")
+                g.bits.update(A=1)
+                g.update()
+                g.show_map()
+                self.key(pg.K_RETURN)
+                self.assertEqual(g.entry.held, f"Receiver · {status}    •    Best 3 / 3 stars")
+                self.key(pg.K_RETURN)
+                g.show_fault()
+                g.show_map()
+                self.key(pg.K_RETURN)
+                self.assertIn("Wiring check", g.entry.held)
+                self.key(pg.K_ESCAPE)
+
     def test_greenhouse_resume_preserves_checked_fault_priority(self):
         pg, g = play.pg, self.g
         self.app.settings["entry_animation"] = False
