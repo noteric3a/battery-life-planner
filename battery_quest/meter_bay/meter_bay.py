@@ -23,8 +23,8 @@ from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, field_guide_art, filter_tuning, power_audit, recorder_feed, rooftop, sensor_cartridge,
-    sensor_check, triple_t,
+    bench_keys, cargo_camera, field_guide_art, filter_tuning, power_audit, receiver_calibration, recorder_feed,
+    rooftop, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
@@ -146,6 +146,14 @@ class LabResume:
             latest = "Matching spare installed" if cartridge and cartridge.ready else "Two bench readings saved"
             current = tips = ""
             action = cartridge.next_step() if cartridge else "Measure a spare's resistance."
+        elif screen == receiver_calibration.SCREEN:
+            receiver = receiver_calibration.ReceiverCalibration.from_record(record.get(receiver_calibration.SCREEN))
+            progress = receiver_calibration.ACTION
+            latest = f"{receiver.readings}/2 receiver readings logged" if receiver else "Two bench readings saved"
+            if receiver and receiver.tap_part is not None and not receiver.tap_current:
+                latest = "Tap needs a new log"
+            current = tips = ""
+            action = receiver.next_step() if receiver else "Compare the input and tap."
         elif field:
             progress = "Field test"
             latest = "Test recorded" if field.witness else ""
@@ -172,6 +180,8 @@ class LabResume:
                 action = "Choose Time the cargo camera to test its trigger."
             elif n == sensor_cartridge.LEVEL:
                 action = "Choose Match the sensor cartridge to test replacements."
+            elif n == receiver_calibration.LEVEL:
+                action = "Choose Calibrate the receiver to test a new divider."
             elif s.lab.question:
                 action = "Choose Compare readings to answer the question."
             else:
@@ -242,7 +252,7 @@ class MeterBay:
         self.reviewing = None
         self.screen = "bench"
         self.bench_cover = None
-        self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = None
+        self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -362,9 +372,10 @@ class MeterBay:
                 self.session.message = ""
                 self.session.show_reference = True
                 self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = None
+                self.receiver = None
             return
         self.number = n
-        self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = None
+        self.sensor = self.tuning = self.audit = self.recorder = self.camera = self.cartridge = self.receiver = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -402,6 +413,11 @@ class MeterBay:
                 self.cartridge = sensor_cartridge.SensorCartridge.from_record(record.get("sensor_cartridge"))
                 if self.screen == "question":
                     self.open_cartridge()
+            if n == receiver_calibration.LEVEL and self.session.logged:
+                record = self.drafts.entries.get(n, {})
+                self.receiver = receiver_calibration.ReceiverCalibration.from_record(record.get(receiver_calibration.SCREEN))
+                if self.screen == receiver_calibration.SCREEN:
+                    self.open_receiver()
         self.indication = None
         if restart or n not in self.drafts.entries:
             if self.session.lab.meter_intro:
@@ -438,6 +454,8 @@ class MeterBay:
             return "Time the cargo camera  >", self.open_camera
         if self.number == sensor_cartridge.LEVEL:
             return "Match the sensor cartridge  >", self.open_cartridge
+        if self.number == receiver_calibration.LEVEL:
+            return receiver_calibration.ACTION + "  >", self.open_receiver
         if s.lab.question:
             return "Compare readings  >", self.ask
         return "Finish level  >", self.win
@@ -518,7 +536,7 @@ class MeterBay:
         if not s.logged:
             return
         if self.screen in ("question", "filter_tune", "power_audit", "recorder_feed", "cargo_camera",
-                           "sensor_cartridge"):
+                           "sensor_cartridge", receiver_calibration.SCREEN):
             self.bench_cover = "question"
             self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
@@ -644,6 +662,24 @@ class MeterBay:
             self.win()
             self.c.targets.clear()
 
+    def open_receiver(self):
+        """Leave the two worked traces available while calibrating a separate divider."""
+        if self.number != receiver_calibration.LEVEL or len(self.session.history) != len(self.session.lab.tasks):
+            return
+        if self.receiver is None:
+            self.receiver = receiver_calibration.ReceiverCalibration()
+        self.session.message = ""
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
+        self.screen = receiver_calibration.SCREEN
+        self.game.drawn_mode = None
+        self.receiver.drawn = None
+        self.c.targets.clear()
+
+    def finish_receiver(self):
+        if self.screen == receiver_calibration.SCREEN and self.receiver.ready:
+            self.win()
+            self.c.targets.clear()
+
     def finish_sensor(self):
         """Sign off on a recorded diagnosis through the visible Finish action."""
         if self.screen == "sensor_check" and self.sensor.tagged:
@@ -658,8 +694,9 @@ class MeterBay:
         recorder = self.recorder.capture() if self.recorder else None
         camera = self.camera.capture() if self.camera else None
         cartridge = self.cartridge.capture() if self.cartridge else None
+        receiver = self.receiver.capture() if self.receiver else None
         self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job,
-                         audit=supply_job, recorder=recorder, camera=camera, cartridge=cartridge)
+                         audit=supply_job, recorder=recorder, camera=camera, cartridge=cartridge, receiver=receiver)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -977,6 +1014,8 @@ class MeterBay:
             self.camera.event(self, event)
         elif self.screen == "sensor_cartridge":
             self.cartridge.event(self, event)
+        elif self.screen == receiver_calibration.SCREEN:
+            self.receiver.event(self, event)
         else:
             self._handle_event(event)
         if not self.session.next_tip:
@@ -1098,6 +1137,9 @@ class MeterBay:
             return
         if self.screen == "sensor_cartridge":
             self.cartridge.draw(self)
+            return
+        if self.screen == receiver_calibration.SCREEN:
+            self.receiver.draw(self)
             return
         if self.screen in ("guide", "question"):
             if self.screen == "guide":
@@ -1652,6 +1694,7 @@ class MeterBay:
             15: "The scope is ready! Let’s follow a signal over time.",
             17: "The camera takes one photo per target flash.",
             18: "The recorder stays powered. Next, let’s follow a signal through a splitter.",
+            19: "The receiver has the swing it needs. The signal keeps its timing.",
             20: "I’d sign off on that filter. That’s every level in Meter Bay.",
         }
         note = notes.get(n, "I’ve got the readings I needed. Good work.")
@@ -1666,6 +1709,8 @@ class MeterBay:
             readings += 1
         if self.cartridge:
             readings += self.cartridge.accepted_readings
+        if self.receiver:
+            readings += self.receiver.readings
         draw_victory(
             self,
             f"Level {n}  /  {s.lab.title}",

@@ -449,7 +449,7 @@ LABS = (
                 "Scope",
                 "B-",
                 "Measure the output at B with the same ground reference.",
-                "At B the wave is half as tall. The resistors split the voltage. The peaks still arrive as often.",
+                "At B the wave is half as tall. The peaks still arrive as often. Next, fit a signal to a receiver's range.",
             ),
         ),
     ),
