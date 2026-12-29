@@ -254,7 +254,7 @@ def trail_keys(g, selection):
         c.game_button(box, caption, partial(use_key, g, key), fill, picture=icon, age=age if current else -1)
     for x, width, title, controls in (
         (97, 64, "Scroll", (pg.K_UP, pg.K_DOWN)),
-        (255, 115, "Choose stop", (pg.K_LEFT, pg.K_RIGHT)),
+        (255, 115, "Choose level", (pg.K_LEFT, pg.K_RIGHT)),
         (438, 141, "Change world", (pg.K_TAB,)),
         (668, 146, selection, (pg.K_RETURN,)),
         (881, 60, "Home", (pg.K_ESCAPE,)),

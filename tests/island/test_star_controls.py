@@ -53,7 +53,7 @@ class StarControls(BoardWindowFixture):
         self.key(pg.K_s)
         book = self.g.star_book
         self.cap(pg.K_UP)
-        self.assertEqual(book.notice, "Only one stop")
+        self.assertEqual(book.notice, "Only one level")
         self.app.event(pg.event.Event(pg.MOUSEWHEEL, x=0, y=-1))
         self.assertEqual(book.notice, "Only one page")
         self.cap(pg.K_RIGHT)
@@ -71,9 +71,9 @@ class StarControls(BoardWindowFixture):
         book = self.g.star_book
         for steady in (False, True):
             self.g.c.reduced_motion = self.app.settings["reduced_motion"] = steady
-            for key, box, notice in ((pg.K_UP, BOOK_KEYS[pg.K_UP][0], "First stop"),
+            for key, box, notice in ((pg.K_UP, BOOK_KEYS[pg.K_UP][0], "First level"),
                                      (pg.K_PAGEUP, PREV, "First page"),
-                                     (pg.K_DOWN, BOOK_KEYS[pg.K_DOWN][0], "Last stop"),
+                                     (pg.K_DOWN, BOOK_KEYS[pg.K_DOWN][0], "Last level"),
                                      (pg.K_PAGEDOWN, NEXT, "Last page")):
                 self.key(pg.K_HOME if notice.startswith("First") else pg.K_END, delay=1.2)
                 before = book.index

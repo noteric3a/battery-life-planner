@@ -136,9 +136,9 @@ class StarBook:
             old = self.index
             self.move(-count if up else count)
             if self.index == old:
-                self.notice = "First stop" if up else "Last stop"
+                self.notice = "First level" if up else "Last level"
                 if len(self.stops) == 1:
-                    self.notice = "Only one stop"
+                    self.notice = "Only one level"
 
     def event(self, event):
         """Consume map gestures even at the ends of the list."""
@@ -243,7 +243,7 @@ class StarBook:
         board_text.show(c, (335, 657, 60, 41), "Route", MUTED, size)
         if not self.stops:
             return
-        board_text.show(c, (490, 657, 48, 41), "Stop", MUTED, size)
+        board_text.show(c, (490, 657, 48, 41), "Level", MUTED, size)
         board_text.show(c, (631, 657, 93, 41), "Preview", WHITE, size)
         pages = (len(self.stops) + len(ROWS) - 1) // len(ROWS)
         if pages > 1:

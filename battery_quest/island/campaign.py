@@ -432,7 +432,7 @@ class Campaign(BoardEditor):
             step = 1 if event.key == pg.K_RIGHT else -1
             index = min(len(route) - 1, max(0, route.index(focus) + step))
             self.visit(self.world, stop=route[index])
-            edge = ("First stop" if step < 0 else "Last stop") if route[index] == focus else ""
+            edge = ("First level" if step < 0 else "Last level") if route[index] == focus else ""
             self.map_view.press(self.c, event.key, edge)
 
     def remember_arrival(self, world):
@@ -3292,7 +3292,7 @@ class Campaign(BoardEditor):
         elif self.focus in self.drafts.completed:
             c.button((970, 691, 287, 44), f"Start over   ·   {stop_name(self.focus)}", self.restart)
         if not self.draw_onward_ferry():
-            center(c, "Select a stop to play it again.", (1113, 760), 14, FOAM)
+            center(c, "Select a level to play it again.", (1113, 760), 14, FOAM)
 
     def draw_onward_ferry(self):
         """Offer a visible onward route on the forest and theater maps."""
@@ -3402,9 +3402,9 @@ class Campaign(BoardEditor):
             if "Q1" in ALL_LEVELS[i].inputs:
                 intro = "Q1 counts twos and Q0 counts ones. I cue them both on one Tick."
         if STORY[-1] in self.best:
-            intro = "The sky ferry is home! Replay a stop or try your own circuits in Sandbox."
+            intro = "The sky ferry is home! Replay a level or try your own circuits in Sandbox."
             if self.current not in self.best:
-                intro = "The lighthouse is back! The new stops are open. Your previous stars are safe, and each new circuit can earn three more."
+                intro = "The lighthouse is back! The new levels are open. Your previous stars are safe, and each new circuit can earn three more."
             elif self.next_pier_lab() is not None:
                 intro = "The lighthouse is back! Follow the gold trail on the pier to find the remaining bonus levels."
         if i in PROBES and i in self.drafts.boards and self.unlocked(i):
@@ -4134,7 +4134,7 @@ class Campaign(BoardEditor):
         elif self.number == STORY[-1]:
             note = "Launch sequence complete! Bring the sky ferry home."
         elif self.number == PIER_LABS[-1] and following is not None:
-            note = f"All five Pier bonus levels cleared! Next stop, {ALL_LEVELS[following].title}."
+            note = f"All five Pier bonus levels cleared! Up next is {ALL_LEVELS[following].title}."
         elif self.first_win and self.number in (6, 14, 17, 20):
             note = f"New area unlocked!  {chapter(following)}"
         draw_victory(
