@@ -143,6 +143,34 @@ class RowPlay(unittest.TestCase):
             self.key(pg.K_ESCAPE)
             self.frame()
 
+    def test_tag_reader_practice_compares_the_read_signal_without_touching_the_sample(self):
+        g = self.g
+        g.begin(47)
+        self.p.place_wires(47)
+        g.toggle("A")
+        g.tick()
+        self.assertEqual((g.bits, g.live.actual), ({"A": 1, "Q0": 1}, "01"))
+        g.datasheet()
+        self.frame()
+        saved = g.snapshot(), g.bits.copy(), g.last_sample, g.stage, g.drafts.path.read_bytes()
+        self.key(pg.K_z)
+        self.frame()
+        self.key(pg.K_LEFT)
+        with patch.object(memory_rows, "center", wraps=memory_rows.center) as center:
+            self.frame()
+        drawn = [call.args[1] for call in center.call_args_list]
+        self.assertIn("Pass", drawn)
+        self.assertEqual(drawn.count("Reader L"), 2)
+        self.assertLess(drawn.index("1 · Read signal"), drawn.index("0 · Reader idle"))
+        self.click(memory_rows.TICK.center)
+        self.assertEqual(g.memory_rows.explain(47)[1][1], "Read signal before Tick. Reader idle now.")
+        self.key(pg.K_t)
+        self.assertEqual(g.memory_rows.explain(47)[1][1], "Reader idle before Tick and now.")
+        self.key(pg.K_ESCAPE)
+        self.frame()
+        self.assertEqual(g.mode, "sheet")
+        self.assertEqual((g.snapshot(), g.bits, g.last_sample, g.stage, g.drafts.path.read_bytes()), saved)
+
     def test_real_sheet_with_a_missing_wire_keeps_board_and_practice_separate(self):
         g = self.g
         g.begin(44)
