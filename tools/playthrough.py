@@ -4740,13 +4740,13 @@ class Run:
         power = normalized_wire(g.pins["+"], g.pins["PWR"])
         original_routes = board.paths(g)
         shapes = (
-            (signal, (448, 237), (400, 540), (559, 478)),
-            (power, (394, 191), (400, 575), (242, 575)),
+            (signal, (448, 237), (400, 540)),
+            (power, (394, 191), (400, 575)),
         )
         applied = {}
         self.video.mark("Aurora launch • Give two jumpers separate paths")
 
-        for wire, select, bend, _ in shapes:
+        for wire, select, bend in shapes:
             self.click(g.view.screen(select), .95, .6)
             assert g.selected == wire
             self.key(pg.K_q)
@@ -4764,11 +4764,11 @@ class Run:
             self.wait(.45)
 
         assert board.paths(g)[signal] == applied[signal]
-        for wire, _, _, select in shapes:
-            self.click(g.view.screen(select), 1.45, .55)
-            assert g.selected == wire
-            self.key(pg.K_ESCAPE)
-            self.wait(.35)
+        self.click(g.view.screen((559, 478)), 1.45, .55)
+        assert g.selected == signal
+        self.key(pg.K_ESCAPE)
+        self.wait(.35)
+        self.inspect_aurora_power_ends(power)
 
         for remaining in ((signal,), ()):
             self.key(pg.K_z, pg.KMOD_CTRL)
@@ -4791,6 +4791,29 @@ class Run:
         assert g.start is None and g.moving_wire is None and not g.check_paused
         assert original == (g.snapshot(), g.bits, g.live.actual, g.stage, g.circuit)
         assert board.paths(g) == original_routes
+
+    def inspect_aurora_power_ends(self, wire):
+        """Use the painted Aim shortcut and Find both plugs without lifting the jumper."""
+        g = self.g
+        socket = g.pins["PWR"]
+        before = (g.snapshot(), g.bits.copy(), g.live.actual, g.stage, g.past.copy(),
+                  g.future.copy(), g.drafts.path.read_bytes())
+        self.hover(g.view.screen(board.point(socket)), .5)
+        self.key(pg.K_w)
+        self.wait(1.6)
+        assert g.c.keyboard_contact == socket and g.drawn_trace_wire == (socket, wire)
+        self.key(pg.K_s)
+        self.wait(.9)
+        assert g.selected == wire and g.c.keyboard_contact is None and g.start is None
+        for end in wire:
+            self.key(pg.K_TAB)
+            self.wait(1.3)
+            assert g.located_end == end and g.selected == wire and g.start is None
+        self.key(pg.K_ESCAPE)
+        self.wait(.5)
+        assert g.mode == "play" and g.selected is None and g.located_end is None and g.start is None
+        assert before == (g.snapshot(), g.bits, g.live.actual, g.stage, g.past,
+                          g.future, g.drafts.path.read_bytes())
 
     def tutorial_victory(self):
         """Use the onscreen Select key to choose Map and reach the same next stop."""
