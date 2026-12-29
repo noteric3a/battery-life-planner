@@ -1923,6 +1923,9 @@ class Run:
             if i == 41:
                 # Repeat the saved bit instead of sending it through NOT.
                 plan = plan.replace("N D0", "Q0 D0")
+            if i == 49:
+                # Start with a self-feed that is indistinguishable on the first edge.
+                plan = plan.replace("Q0 D1 L0", "Q0 L0").replace("Q1 N1 L1", "Q1 N1 L1 D1")
             if i == 50:
                 # Let one branch respond to A even during a storm.
                 plan = plan.replace("E P1 T1", "A P1, E T1")
@@ -2355,6 +2358,8 @@ class Run:
                 self.click(board.point(g.pins["E"]), .8, .6)
                 self.click(board.point(g.pins["D0"]), 1.15, .55)
                 assert g.next_memory == {"Q0": 1} and not g.hints
+            elif i == 49:
+                self.repair_orbit()
             elif i == 50:
                 self.repair_launch()
         if i == 10:
@@ -2962,15 +2967,32 @@ class Run:
         self.check()
         assert g.alert and g.can_explore_paths and g.is_lit("A1") and g.is_lit("A2")
         self.wait(2.5)
+        self.video.mark("Twin buoys • Test a shared loop and separate paths")
+        before = g.snapshot(), tuple(g.past), g.wire_marker, g.hints, g.drafts.path.read_bytes()
+        self.key(pg.K_h)
+        self.wait(4.5)
+        visit = g.hint_visit
+        assert visit and not visit.paid and "Both buoys light on one loop" in visit.current_line
+        for page, line in ((1, "other buoy lit"), (2, "Try a break [B]")):
+            self.key(pg.K_RETURN)
+            self.wait(4.2)
+            assert visit.painted_page == page and line in visit.current_line
+        self.key(pg.K_ESCAPE)
+        self.wait(.85)
+        assert not g.hint_visit
         self.click(EXPLORE.center, 2.4)
         assert g.mode == "paths" and g.preview.goal
-        self.key(pg.K_1)
-        assert not any(g.preview.current.conducting(g.preview.opened))
-        assert sum(g.preview.goal.conducting(g.preview.opened)) == 1
-        self.wait(4.1)
-        self.click(RESTORE.center, 1.6)
+        for key, remaining in ((pg.K_1, "A2"), (pg.K_2, "A1")):
+            self.key(key)
+            self.wait(3.65)
+            assert not any(g.preview.current.conducting(g.preview.opened))
+            goal = g.preview.goal
+            live = [lane for lane, on in zip(goal.lanes, goal.conducting(g.preview.opened), strict=True) if on]
+            assert len(live) == 1 and any(part.led and part.pins[0] == remaining for part in live[0])
+            self.click(RESTORE.center, 1.4)
         self.key(pg.K_ESCAPE)
         self.wait(.48)
+        assert before == (g.snapshot(), tuple(g.past), g.wire_marker, g.hints, g.drafts.path.read_bytes())
         self.frame_board(True)
         self.click(MOVE_MARKED[g.wire_marker.index(g.pins["T1"])].center, 1.55, .8)
         assert g.guided_gap == ("K1", "-")
@@ -2983,6 +3005,40 @@ class Run:
         self.click((830, 694), .65)
         assert g.can_explore_paths and not g.circuit.error and not g.hints
         self.wait(1.6)
+
+    def repair_orbit(self):
+        """Show the first plausible edge and inspect the next edge that stalls."""
+        g = self.g
+        self.video.mark("Polar orbit • Trace a stalled Tick and repair the feedback")
+        self.frame_board(True)
+        assert g.live.passed and len(g.circuit.failed_cases) == 2 and g.next_memory == {"Q1": 0, "Q0": 1}
+        self.hover(board.point(g.pins["D0"]), 1.45)
+        assert g.inspect_pin == "D0"
+        self.key(pg.K_t)
+        self.wait(2.75)
+        assert g.live.inputs == "01" and not g.missed_tick and not g.stage
+        self.key(pg.K_t)
+        self.wait(3.65)
+        assert g.live.inputs == "01" and not g.stage and g.inspect_pin == "D0"
+        assert g.missed_tick and g.missed_tick.first_difference(g.level.outputs) == ("D1", "0", "1")
+        self.click(g.trace_tick_button.center, 3.75, .7)
+        assert g.live.inputs == g.marked_case.inputs == "01" and g.marked_case.pin == "D1"
+        self.click(g.case_wire_button.center, 1.55, .6)
+        bad_wire = normalized_wire(g.pins["Q1"], g.pins["D1"])
+        assert g.selected == bad_wire
+        self.click(WIRE_ENDS[bad_wire.index(g.pins["Q1"])].center, 2, .6)
+        assert g.start == g.pins["D1"] and g.live.inputs == "01"
+        _, page, column, _ = g.pins["Q0"]
+        spare = hole(page, column, 0)
+        assert strip(spare) == strip(g.pins["Q0"]) and spare != g.pins["Q0"]
+        self.click(board.point(spare), 2.65, 1.1)
+        assert bad_wire not in g.wires and normalized_wire(spare, g.pins["D1"]) in g.wires
+        assert not g.missed_tick and not g.circuit.error and not g.circuit.failed_cases and g.live.inputs == "01"
+        self.point_at((406, 59), .7)
+        for pair in ("11", "10", "00"):
+            self.key(pg.K_t)
+            self.wait(2.25)
+            assert g.live.inputs == pair and g.live.actual[:2] == pair and not g.stage and not g.hints
 
     def repair_launch(self):
         """Trace the previous tick, then repair only the branch that ignored the storm."""
