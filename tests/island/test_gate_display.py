@@ -21,6 +21,7 @@ from battery_quest.island.island_art import point_out
 from battery_quest.island.island_circuit import bay
 from battery_quest.island.island_drafts import fit_saved_slots, valid_slots
 from battery_quest.island.island_editor import pin_function, wire_preview
+from battery_quest.island.island_entry import objective_icons
 from battery_quest.island.fixtures import CLOCK_ART, clock_frame
 from battery_quest.island.island_flow import signal_chain
 from battery_quest.island.island_levels import part
@@ -1990,9 +1991,10 @@ class GateDisplayTests(unittest.TestCase):
             if g.level.open_gates:
                 self.assertLess(area.bottom, 357)
             self.assertIsNone(board.signal_at(g, area.center))
+            pins = ("L0", "L1") if n == 20 else ("L1", "L0")
             for j in (0, 1):
                 panel = island_monitor.tick_panel(area, j)
-                for k, pin in enumerate(("L1", "L0")):
+                for k, pin in enumerate(pins):
                     pos = island_monitor.lamp_cell(panel, 2, k).center
                     self.hover(pos)
                     lamp = board.lamp_at(g)
@@ -2011,7 +2013,7 @@ class GateDisplayTests(unittest.TestCase):
                 self.assertEqual((g.snapshot(), g.bits, g.stage, len(g.past)), before)
                 g.tick()
                 expected = []
-                for pin in ("L1", "L0"):
+                for pin in pins:
                     state = (g.is_lit(pin),)
                     if n == inspection_belt.STOP:
                         # A real low selects Pass or Clear, with no motion in a forecast.
@@ -2023,6 +2025,15 @@ class GateDisplayTests(unittest.TestCase):
             self.assertIsNone(g.next_memory)
             self.assertIsNone(island_monitor.pair_window(g))
             self.assertIsNone(board.signal_at(g, pos))
+            if n == 20:
+                bottom = board.library_bottom(g)
+                fallback = island_monitor.monitor_area(g, bottom)
+                with patch.object(island_monitor, "pixel_part", wraps=pixel_part) as icons:
+                    island_monitor.monitor(g, bottom)
+                self.assertEqual(tuple(call.args[0].pins[0] for call in icons.call_args_list), pins)
+                for k, pin in enumerate(pins):
+                    self.hover(island_monitor.lamp_cell(fallback, 2, k).center)
+                    self.assertEqual(g.level.modules[board.lamp_at(g)].pins[0], pin)
 
     def test_carry_follows_the_real_and_and_an_extra_count_during_the_hold(self):
         i, m, case = self.mounted(45, "AND")
@@ -2059,7 +2070,13 @@ class GateDisplayTests(unittest.TestCase):
         self.mounted(20, "D flip-flop")
         g = self.g
         saved = g.snapshot(), g.bits.copy(), len(g.past)
-        east, west = pg.Rect(780, 212, 108, 92), pg.Rect(942, 212, 108, 92)
+        west, east = pg.Rect(780, 212, 108, 92), pg.Rect(942, 212, 108, 92)
+        self.assertEqual(g.level.outputs, ("L1", "L0", "D1", "D0"))
+        icons = objective_icons(g.level, g.number, False, lights_on={"L0"})
+        self.assertEqual([label for _, label in icons], ["W L0 K0", "E L1 K1"])
+        for (sprite, label), lit in zip(icons, (True, False), strict=True):
+            lamp = next(m for m in g.level.modules if m.pins[0] == label.split()[1])
+            self.assertEqual(pg.image.tobytes(sprite, "RGBA"), pg.image.tobytes(pixel_part(lamp, (lit,), 2), "RGBA"))
         for still in (False, True):
             if g.c.reduced_motion != still:
                 preferences.toggle(self.app, "reduced_motion")
@@ -2072,10 +2089,10 @@ class GateDisplayTests(unittest.TestCase):
                 self.assertIn(f"Tick {pair} ({int(pair, 2)})", demo.result(demo.outputs))
                 self.key(pg.K_t)
                 self.assertEqual(demo.outputs["L1"] + demo.outputs["L0"], pair)
-                start = self.frame(east, 0), self.frame(west, 0)
-                end = self.frame(east, .29), self.frame(west, 0)
-                self.assertEqual(start[0] != end[0], rising == "L1" and not still)
-                self.assertEqual(start[1] != end[1], rising == "L0" and not still)
+                start = self.frame(west, 0), self.frame(east, 0)
+                end = self.frame(west, .29), self.frame(east, 0)
+                self.assertEqual(start[0] != end[0], rising == "L0" and not still)
+                self.assertEqual(start[1] != end[1], rising == "L1" and not still)
                 self.assertIn(f"Now {pair} ({int(pair, 2)})", demo.result(demo.outputs))
             self.key(pg.K_ESCAPE)
             self.assertEqual((g.snapshot(), g.bits, len(g.past)), saved)

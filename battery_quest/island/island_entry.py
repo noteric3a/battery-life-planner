@@ -24,7 +24,7 @@ from battery_quest.island.island_drafts import (
 from battery_quest.island.island_meter import (
     LIVE, PROBES, difference, joined_taps, lead_voltages, meter, preview_note, readout,
 )
-from battery_quest.island.island_parts import ordered_lamps, pixel_part
+from battery_quest.island.island_parts import ordered_lamps, pixel_part, scene_lamps
 from battery_quest.island.island_route import ROUTES, difficulty
 from battery_quest.island.island_trials import TRIALS, signal_settings, tick_trace_label, undriven_clock_inputs
 from battery_quest.island.pier_instruments import station, station_preview, station_values
@@ -294,7 +294,7 @@ def objective_icons(level, number, bay, *, lights_on=None, paths=None, display=N
     """Match the part art and pin order used in the live readout."""
     if bay:
         return [(pg.transform.scale(badge(number), (60, 60)), "")]
-    lights = ordered_lamps(level)
+    lights = scene_lamps(level, number)
     if lights:
         icons = []
         for m in lights:
@@ -303,7 +303,10 @@ def objective_icons(level, number, bay, *, lights_on=None, paths=None, display=N
                 state = lamp_states[m.pins[0]]
             elif paths is not None:
                 state += (0, paths)
-            icons.append((pixel_part(m, state, 2), "  ".join(m.pins)))
+            pins = "  ".join(m.pins)
+            if number == 20:
+                pins = f"{m.fixture[0].upper()} {' '.join(m.pins)}"
+            icons.append((pixel_part(m, state, 2), pins))
         return icons
     meter = next(m for m in level.modules if m.label == "Meter")
     return [(display or station_preview(number), f"Meter   {meter.pins[0]}")]

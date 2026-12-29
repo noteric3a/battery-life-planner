@@ -44,8 +44,8 @@ from battery_quest.island.island_parts import (
     icon_state,
     mounted_control,
     mounted_fixture,
-    ordered_lamps,
     pixel_part,
+    scene_lamps,
     symbol,
 )
 from battery_quest.island.island_pulse import (
@@ -2302,7 +2302,7 @@ def lamp_at(g):
             if area and area.collidepoint(g.pointer):
                 if pair_window(g):
                     return None  # The arrow between the two pictures is not a lamp.
-                lamps = ordered_lamps(g.level)
+                lamps = scene_lamps(g.level, g.number)
                 for j, m in enumerate(lamps):
                     rect = pump_cell(area) if g.number == 16 else lamp_cell(area, len(lamps), j)
                     if rect.collidepoint(g.pointer):
