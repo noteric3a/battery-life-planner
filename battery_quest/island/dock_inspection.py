@@ -107,6 +107,11 @@ class DockInspection:
         if self.verified:
             self.show_results = not self.show_results
 
+    def select_row(self, index):
+        """Set the live switches from a visible verification row."""
+        if self.show_results and self.verified:
+            self.bits = index
+
     def event(self, game, event):
         """Only painted controls receive a shortcut, click or keyboard focus."""
         c = game.c
@@ -244,7 +249,10 @@ class DockInspection:
             c.text(label, x, 278, 28, FOAM)
         for i, row in enumerate(self.verified):
             y = 320 + i * 51
-            c.box((80, y, 1113, 46), TILE if i % 2 == 0 else SEA, GOLD if i == self.bits else EDGE)
+            rect = pg.Rect(80, y, 1113, 46)
+            border = WHITE if rect.collidepoint(c.pointer) else EDGE
+            c.box(rect, TILE if i % 2 == 0 else SEA, GOLD if i == self.bits else border)
+            c.targets.append((rect, partial(self.select_row, i)))
             labels = (inputs(row.inputs), DOOR_STATES[row.target], DOOR_STATES[row.actual])
             for (x, _), label in zip(columns[:3], labels, strict=True):
                 c.text(label, x, y + 8, 26)
