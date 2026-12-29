@@ -873,6 +873,7 @@ class EntryFlow(unittest.TestCase):
         self.player.place_wires(6)
         g.hints = g.shown_hint = 1
         self.player.check_circuit()
+        self.player.finish_reef_check()
         snapshot = g.snapshot()
         self.assertEqual((g.mode, g.best[6]), ("win", 2))
 
@@ -963,7 +964,9 @@ class EntryFlow(unittest.TestCase):
         pg, g = play.pg, self.g
         g.best = {i: 3 if i else 0 for i in STORY[:6]}
         g.begin(6)
-        g.complete()
+        self.player.place_wires(6)
+        self.player.check_circuit()
+        self.player.finish_reef_check()
         self.key(pg.K_KP_ENTER)
         self.assertFalse(g.travel or g.entry)
         self.key(pg.K_SPACE)
@@ -1173,7 +1176,9 @@ class EntryFlow(unittest.TestCase):
         """Keep Cancel on the result and open the chosen level when the ferry docks."""
         self.g.best = {i: 3 if i else 0 for i in range(6)}
         self.g.begin(6)
-        self.g.complete()
+        self.player.place_wires(6)
+        self.player.check_circuit()
+        self.player.finish_reef_check()
         self.click((750, 615))
         self.assertIsNotNone(self.g.entry)
         self.click(CANCEL.center)

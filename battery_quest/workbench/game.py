@@ -1266,7 +1266,7 @@ class Workbench:
                 "sensor_check", "filter_tune", "power_audit", "recorder_feed", "cargo_camera", "sensor_cartridge",
                 "receiver_calibration",
             )
-            if (self.campaign.mode in ("map", "rescue_clock") or field_test) and not (
+            if (self.campaign.mode in ("map", "reef_check", "rescue_clock") or field_test) and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
             ):
                 preferences.draw(self, preferences.MAP_GEAR)
@@ -1474,6 +1474,8 @@ class Workbench:
             return "selector diagnosis", game.selector_diagnosis.phase
         if game.mode == "rescue_clock":
             return "rescue clock", game.rescue_clock.phase
+        if game.mode == "reef_check":
+            return "reef check", game.reef_check.state
         if game.mode == "ferry_goal":
             return "ferry goal"
         if game.mode == "parcel_sorter":
@@ -1620,7 +1622,7 @@ class Workbench:
         )
         if self.view == "island" and (field_test or game.mode in (
                 "fpga", "selector", "selector_diagnosis", "part_picker", "dock_inspection", "dock_transfer",
-                "parcel_sorter", "rescue_clock")):
+                "parcel_sorter", "reef_check", "rescue_clock")):
             # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:

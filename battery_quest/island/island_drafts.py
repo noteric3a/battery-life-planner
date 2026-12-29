@@ -396,6 +396,9 @@ def capture(g):
     timing = getattr(g, "rescue_clock", None)
     if timing and not g.won and g.ready and timing.same_board(g.circuit):
         data["rescue_clock"] = timing.capture(g.mode == "rescue_clock")
+    reef = getattr(g, "reef_check", None)
+    if reef and not g.won and g.ready and reef.same_board(g.circuit):
+        data["reef_check"] = reef.capture(g.mode == "reef_check")
     return data
 
 

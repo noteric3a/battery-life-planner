@@ -14,7 +14,7 @@ ROW_HEIGHT = 12
 # The crest repeats in stepped bands to match the island scenery.
 CREST = (0, 8, 16, 28, 36, 36, 28, 20, 12, 4, 0, -8, -16, -24, -28, -28, -20, -12, -4)
 CREST_PAD = max(abs(offset) for offset in CREST)
-CAMPAIGN_SCENES = {"brief", "dock_transfer", "lab", "lesson", "play", "rescue_clock", "sandbox", "selector",
+CAMPAIGN_SCENES = {"brief", "dock_transfer", "lab", "lesson", "play", "reef_check", "rescue_clock", "sandbox", "selector",
                    "selector_diagnosis", "story", "win"}
 REFERENCES = {"sheet", "clock_lab", "gate_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
               "schematic", "controls", "gates", "firmware", "paths", "part_picker"}
@@ -316,7 +316,7 @@ class SceneTransition:
                     "receiver_calibration",
                 )
                 keep_visible = finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question
-                if keep_visible or fpga_practice or {"selector", "rescue_clock"}.intersection(screens) or screens in (
+                if keep_visible or fpga_practice or {"selector", "reef_check", "rescue_clock"}.intersection(screens) or screens in (
                     ("editor", "feeds"), ("feeds", "editor"),
                     ("editor", "graph"), ("graph", "editor"),
                     ("batteries", "graph"), ("graph", "batteries"),

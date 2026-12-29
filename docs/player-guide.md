@@ -197,6 +197,8 @@ Open **Current practice** with **Try current [C]** in a Pier lesson with a light
 
 **Count the gold lights** beside the center LED in **Coral fork** and **Reef lights**. Each marks a path carrying current. In the Reef lights drawing, press **T** to open the 1 kΩ branch. The pearl stays lit with one gold light beside it. Choose **Repair a board** and restore the other path. Press **B** and open the shared 100 Ω resistor to see why both paths go dark.
 
+**Check both uses at Coral Fork.** After you repair the parallel circuit, **Check circuit** opens a test copy. Compare the live current with the targets for the inspection light and the boat signal. Click a branch resistor or use **1** or **2** to disconnect or reconnect it. Each **Test** button keeps a reading that fits its target. Once both readings are logged, choose **Finish level**. **Esc** returns to your saved board and **Map** saves your place in the test.
+
 Open **Tasks** or **Hints** to see the price before you spend a star. Choose **Get a hint** for a clue. The second hint shows one wiring example. On gate puzzles, read the red **+ 5 V** row and blue **− 0 V** row to see which pins share a rail. Each chip’s pins line up vertically.
 
 **Try a gate on the Mini datasheet.** Tap the large switches on the left or press **1** and **2** to change the practice inputs. For NOT, **E** turns the gate on or off. Follow the colored lines to the output. **0** means the gate sends 0 V. **?** means it sends no signal. Compare that result with the real chip on the right. When **Copy inputs [B]** appears, it brings the board’s inputs and enable setting into practice. Your wiring stays put.
