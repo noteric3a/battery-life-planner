@@ -51,7 +51,7 @@ def region(i):
 
 
 def stop_name(i):
-    """Format a saved stop ID as a tutorial, level number or optional lab."""
+    """Format a saved stop ID as a tutorial, story level or Pier bonus level."""
     if is_lab(i):
         return f"Pier bonus level {display_number(i)}"
     return f"Level {display_number(i)}" if i else "Tutorial"

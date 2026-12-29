@@ -4140,8 +4140,7 @@ class Campaign(BoardEditor):
         if self.first_win and not is_lab(self.number) and following in self.best:
             later = STORY[display_number(self.number) + 1 :]
             following = next((i for i in later if i not in self.best), following)
-        label = f"Bonus level {display_number(following)}" if is_lab(following) else stop_name(following)
-        return following, label, partial(self.request_entry, following)
+        return following, stop_name(following), partial(self.request_entry, following)
 
     def victory_buttons(self):
         """Offer the unlocked detour beside Start over when a hint cost a star."""
@@ -4156,13 +4155,13 @@ class Campaign(BoardEditor):
         elif self.number == SPLIT_CHANNEL:
             bonus = "Sort parcels", "parts", self.open_parcel_sorter
         elif self.number == 6:
-            lab = self.next_pier_lab()
-            name = "Try five bonus levels"
-            if lab is None:
-                name = "Replay the first bonus level"
-            elif lab != FIRST_LAB or lab in self.drafts.boards:
-                name = f"Continue bonus level {display_number(lab)}"
-            bonus = name, "lab", partial(self.request_entry, lab or FIRST_LAB)
+            level = self.next_pier_lab()
+            name = "Try Pier bonus levels"
+            if level is None:
+                name = f"Replay {stop_name(FIRST_LAB)}"
+            elif level != FIRST_LAB or level in self.drafts.boards:
+                name = f"Continue {stop_name(level)}"
+            bonus = name, "lab", partial(self.request_entry, level or FIRST_LAB)
         return choices(self, self.show_map, caption, action, finish=following is None,
                        restart=self.hints and self.number, bonus=bonus)
 
