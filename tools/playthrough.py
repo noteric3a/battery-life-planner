@@ -29,7 +29,7 @@ from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, 
 from battery_quest.island import island_board as board
 from battery_quest.island import (
     bridge_hint, capture_display, capture_hint, capture_pair, dock_inspection, lamp_hint, lesson_zoom, nano_hint, nano_lab,
-    memory_sheet, nano_sheet, open_hint,
+    island_sheet, memory_sheet, nano_sheet, not_sheet, open_hint,
     probe_hint, probe_practice, short_hint, wire_practice,
 )
 from battery_quest.island.campaign import progress, stop_name
@@ -1403,6 +1403,7 @@ class Run:
                 self.click(demo.controls.zoom.center, 1.25)
                 assert demo.controls is lesson_zoom.GUIDE
                 assert demo.result["L"] == 1
+                self.record_not_part_practice()
                 self.click(LESSON_SKIP.center)
             elif i == 8:
                 # The practice row and number keys operate the same two switches.
@@ -1624,6 +1625,35 @@ class Run:
         self.wait(2.1)
         assert g.mode == "lesson"
         assert (g.snapshot(), demo.bits, demo.step, demo.stored, tuple(g.past)) == before
+
+    def record_not_part_practice(self):
+        """Compare a driven 0 with high and open enable in the isolated part sheet."""
+        g, demo = self.g, self.g.example
+        before = g.snapshot(), demo.bits.copy(), demo.result.copy(), demo.step, tuple(g.past)
+        self.video.mark("Night watch • Compare three enable settings")
+        self.wait(.7)
+        self.key(pg.K_d)
+        self.wait(1.5)
+        assert g.mode == "sheet" and g.sheet_practice and g.sheet_module.enable == "N-"
+        assert (g.pin_setting, g.pin_enable_level, g.pin_enabled) == (0, 0, True)
+        self.click(not_sheet.FLIP.center, 2.45, .65)
+        assert (g.pin_setting, g.pin_enable_level, g.pin_enabled) == (1, 0, True)
+        self.click(not_sheet.ENABLE[1].center, 2.7, .65)
+        assert (g.pin_setting, g.pin_enable_level, g.pin_enabled) == (1, 1, False)
+        self.click(island_sheet.FULL_REFERENCE.center, 2.3, .65)
+        assert not g.sheet_practice and g.pin_enable_level == 1
+        self.click(island_sheet.PART_PRACTICE.center, 2.2, .65)
+        assert g.sheet_practice and g.pin_enable_level == 1
+        self.click(not_sheet.ENABLE[2].center, 2.65, .65)
+        assert (g.pin_setting, g.pin_enable_level, g.pin_enabled) == (1, None, False)
+        self.click(not_sheet.FLIP.center, 2.3, .65)
+        assert (g.pin_setting, g.pin_enable_level, g.pin_enabled) == (0, None, False)
+        self.click(not_sheet.ENABLE[0].center, 2.65, .65)
+        assert (g.pin_setting, g.pin_enable_level, g.pin_enabled) == (0, 0, True)
+        self.key(pg.K_ESCAPE)
+        self.wait(2.1)
+        assert g.mode == "lesson"
+        assert (g.snapshot(), demo.bits, demo.result, demo.step, tuple(g.past)) == before
 
     def compare_contact(self, visit, chapter):
         """Show the actual contact beside its diagram, then return to the same clue."""
