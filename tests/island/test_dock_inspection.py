@@ -105,6 +105,47 @@ class DockInspectionChecks(BoardWindowFixture):
                 self.click(dock.BACK.center)
                 self.assertEqual(g.mode, "lesson")
 
+    def test_verification_row_selects_live_inputs_without_changing_the_result(self):
+        self.begin(8)
+        self.lesson_end()
+        before = self.campaign_state()
+        self.key(pg.K_i)
+        panel = self.g.inspection
+        for key in (pg.K_a, pg.K_RETURN, pg.K_2, pg.K_RETURN):
+            self.key(key)
+        previous = panel.difference, panel.verified, panel.tests.copy()
+        b_only = (110, 393)
+        both_on = (110, 495)
+
+        self.click(b_only)
+        self.assertEqual((panel.bits, panel.show_results), (1, True))
+        self.assertEqual((panel.difference, panel.verified, panel.tests), previous)
+        self.player.meter_key(pg.K_v)
+        self.press(both_on)  # The previous table is still painted.
+        self.release(both_on)
+        self.assertEqual((panel.bits, panel.show_results), (1, False))
+        self.frame()
+        self.assertEqual([panel.circuits[kind].rows[panel.bits].actual for kind in ("AND", "OR")], ["0", "1"])
+
+        self.key(pg.K_a)
+        self.key(pg.K_b)
+        self.assertEqual(panel.bits, 2)
+        self.key(pg.K_v)
+        self.player.meter_key(pg.K_1)
+        self.press(both_on)  # Fitting another gate must retire the old row.
+        self.release(both_on)
+        self.assertEqual((panel.bits, panel.verified, panel.show_results), (2, (), False))
+        self.frame()
+        self.key(pg.K_KP_ENTER)
+        passed = panel.verified
+        self.click(both_on)
+        self.assertEqual((panel.bits, panel.stage, panel.show_results), (3, "complete", True))
+        self.assertIs(panel.verified, passed)
+        self.key(pg.K_v)
+        self.assertEqual(panel.circuits["AND"].rows[panel.bits].actual, "1")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(self.campaign_state(), before)
+
     def test_resumed_board_and_exact_lesson_page_survive_both_return_paths(self):
         self.begin(8)
         g = self.g
