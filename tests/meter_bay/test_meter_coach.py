@@ -155,20 +155,22 @@ class MeterCoach(unittest.TestCase):
         self.assertEqual(s.history, ["1.25 V", "3.75 V"])
 
     def test_try_again_cannot_answer_the_covered_quiz(self):
-        s = self.lab(17)
-        for code in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RIGHT, pg.K_SPACE, pg.K_RETURN, pg.K_RETURN):
+        s = self.lab(10)
+        for code in (pg.K_p, pg.K_2, pg.K_a, pg.K_c, pg.K_RETURN, pg.K_RETURN,
+                     pg.K_TAB, pg.K_b, pg.K_RETURN, pg.K_RETURN):
             self.player.key(code)
-        self.press(pg.K_2)
+        self.assertEqual(self.bay.screen, "question")
+        self.press(pg.K_1)
         self.draw()
         self.draw(.9)
         v = self.player.game.hint_visit
         self.assertEqual(v.title, "Try again")
         self.click(v.controls[2].center)
-        self.press(pg.K_1)
+        self.press(pg.K_2)
         self.draw(.9)
-        self.assertEqual((s.last_choice, self.bay.screen), (1, "question"))
-        self.press(pg.K_1)
-        self.assertEqual((self.bay.screen, self.bay.best[17]), ("win", 3))
+        self.assertEqual((s.last_choice, self.bay.screen), (0, "question"))
+        self.press(pg.K_2)
+        self.assertEqual((self.bay.screen, self.bay.best[10]), ("win", 3))
 
     def test_visible_instrument_tab_is_live_as_the_guide_walks_out(self):
         self.lab(3)

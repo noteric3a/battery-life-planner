@@ -20,7 +20,7 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.meter_bay import (
-    bench_board, bench_instruments, bench_keys, bench_map, filter_tuning, power_audit, recorder_feed,
+    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, filter_tuning, power_audit, recorder_feed,
     sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, pad
@@ -61,7 +61,7 @@ BUTTONS = {
     "e16": point(hole(0, 15, 4)),  # A free hole in B's strip.
 }
 LOG_OR_NEXT = (1100, 738)
-ANSWERS = {5: 0, 10: 1, 17: 0}
+ANSWERS = {5: 0, 10: 1}
 
 
 def filter_peak(hz):
@@ -601,7 +601,7 @@ class MeterBayPlay(unittest.TestCase):
                 for key in (pg.K_4, pg.K_a, pg.K_MINUS, pg.K_RIGHT, pg.K_SPACE, pg.K_RETURN,
                             pg.K_RETURN, pg.K_2):
                     self.key(key)
-                self.assertEqual((bay.screen, bay.last_choice), ("question", 1))
+                self.assertEqual((bay.screen, bay.camera.ratio), ("cargo_camera", 2))
                 self.assertEqual(s.history, ["4.00 Vpp  ·  500 Hz"])
                 before = s.settings(), s.history.copy(), s.previous.copy(), s.hints
                 saved_steps = bay.drafts.entries[17]["steps"]
@@ -615,11 +615,11 @@ class MeterBayPlay(unittest.TestCase):
                     for kind in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP):
                         app.event(pg.event.Event(kind, pos=pos, button=1))
 
-                click_target((1047, 267))
+                click_target(cargo_camera.READINGS.center)
                 saved = bay.drafts.path.read_bytes()
                 for key in (pg.K_KP_ENTER, pg.K_UP, pg.K_m, pg.K_ESCAPE):
                     key_pair(key)
-                    self.assertEqual((self.game.mode, bay.screen, bay.last_choice), ("bay", "bench", 1))
+                    self.assertEqual((self.game.mode, bay.screen, bay.camera.ratio), ("bay", "bench", 2))
                     self.assertIsNone(bay.scope_anchor)
                     self.assertIsNone(bay.scope_cursor)
                     self.assertEqual(bay.drafts.path.read_bytes(), saved)
@@ -649,8 +649,13 @@ class MeterBayPlay(unittest.TestCase):
                 self.key(pg.K_m)
                 self.assertEqual(bay.scope_anchor, high)
                 self.key(pg.K_RETURN)
-                self.assertEqual((bay.screen, bay.last_choice), ("question", 1))
-                self.key(pg.K_KP1)
+                self.assertEqual((bay.screen, bay.camera.ratio), ("cargo_camera", 2))
+                camera = bay.camera
+                for slot in camera.plan.target[:2]:
+                    self.click((camera.x(slot), cargo_camera.ROW_TARGET))
+                self.click(cargo_camera.DIAL[camera.plan.interval - 1].center)
+                self.click(cargo_camera.TEST.center)
+                self.click(cargo_camera.FINISH.center)
                 self.assertEqual((bay.screen, bay.best[17]), ("win", 3))
                 self.assertEqual((s.settings(), s.history, s.previous, s.hints), before)
                 self.assertEqual(bay.drafts.completed[17]["steps"], saved_steps)
@@ -3793,6 +3798,68 @@ class MeterBayPlay(unittest.TestCase):
             self.assertFalse(self.open_bay(directory).drafts.entries)
 
 
+    def test_camera_preserves_migration_and_rejects_stale_test_or_two_periods(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 17), 3)), encoding="utf-8")
+            bay = self.open_bay(directory)
+            self.click_stop(17)
+            for target in (BUTTONS["scope"], point(pad("A")), point(pad("-")), BUTTONS["scale"],
+                           BUTTONS["freeze"], LOG_OR_NEXT):
+                self.click(target)
+            notebook = bay.session.history.copy()
+            self.assertEqual((notebook, bay.session.scale), (["4.00 Vpp  ·  500 Hz"], .2))
+            legacy = snapshot(bay.session, "question")
+            legacy["last_choice"] = 2
+            bay.drafts.path.write_text(json.dumps({"17": legacy}), encoding="utf-8")
+            with patch.object(cargo_camera, "randrange", return_value=0):
+                bay = self.open_bay(directory)
+                self.click_stop(17)
+            self.assertEqual((bay.screen, bay.session.history, bay.last_choice), ("cargo_camera", notebook, None))
+            camera = bay.camera
+
+            self.app.draw()
+            for key in (pg.K_1, pg.K_2, pg.K_3, pg.K_RETURN, pg.K_f):
+                self.key(key)
+            self.assertEqual(camera.last_capture, camera.plan.target)
+            self.assertFalse(camera.ready)
+            self.assertNotIn(17, bay.best)
+            for slot in (1, 7):
+                self.click((camera.x(slot), cargo_camera.ROW_TARGET))
+            self.assertFalse(camera.measured)
+
+            for key in (pg.K_r, pg.K_LEFT, pg.K_LEFT, pg.K_LEFT, pg.K_SPACE,
+                        pg.K_LEFT, pg.K_LEFT, pg.K_LEFT, pg.K_SPACE):
+                self.key(key)
+            self.assertEqual(camera.marks, (4, 1))
+            self.assertTrue(camera.ready)
+
+            self.key(pg.K_4)
+            self.assertFalse(camera.ready)
+            self.assertEqual(camera.last_test, 3)
+            self.key(pg.K_f)
+            self.assertNotIn(17, bay.best)
+            saved = camera.capture()
+            self.click(cargo_camera.MAP.center)
+
+            bay = self.open_bay(directory)
+            self.click_stop(17)
+            self.assertEqual(bay.camera.capture(), saved)
+            self.click(cargo_camera.READINGS.center)
+            self.assertEqual((bay.screen, bay.session.history), ("bench", notebook))
+            self.click(LOG_OR_NEXT)
+            self.assertEqual(bay.camera.capture(), saved)
+            self.app.advance(.28)
+            self.app.draw()
+            self.key(pg.K_KP3)
+            self.key(pg.K_KP_ENTER)
+            self.assertTrue(bay.camera.ready)
+            self.key(pg.K_f)
+            self.assertEqual((bay.screen, bay.best[17], bay.current), ("win", 3, 18))
+            with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
+                bay.draw_win()
+            self.assertEqual(draw.call_args.kwargs["readings"], 2)
+
     def test_recorder_requires_a_real_out_of_range_sample_and_preserves_it_on_resume(self):
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
@@ -4493,6 +4560,15 @@ class MeterBayPlay(unittest.TestCase):
                     self.click(recorder_feed.SIGNALS[1 - bad].center)
                     self.click(recorder_feed.POWER.center)
                     self.click(recorder_feed.FINISH.center)
+                if number == cargo_camera.LEVEL:
+                    self.assertEqual(bay.screen, "cargo_camera")
+                    camera = bay.camera
+                    for slot in camera.plan.target[:2]:
+                        self.click((camera.x(slot), cargo_camera.ROW_TARGET))
+                    self.click(cargo_camera.DIAL[camera.plan.interval - 1].center)
+                    self.click(cargo_camera.TEST.center)
+                    self.assertTrue(camera.ready)
+                    self.click(cargo_camera.FINISH.center)
                 if number == filter_tuning.LEVEL:
                     self.assertEqual(bay.screen, "filter_tune")
                     r, c = ((1, 3), (2, 1))[bay.tuning.job]

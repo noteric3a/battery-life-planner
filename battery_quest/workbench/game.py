@@ -1263,7 +1263,7 @@ class Workbench:
                 # Meter Bay can start a visit while drawing the new reading.
                 self.drawn_hint = self.campaign.hint_visit
             field_test = self.campaign.mode == "bay" and self.campaign.bay.screen in (
-                "sensor_check", "filter_tune", "power_audit", "recorder_feed",
+                "sensor_check", "filter_tune", "power_audit", "recorder_feed", "cargo_camera",
             )
             if (self.campaign.mode in ("map", "rescue_clock") or field_test) and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
@@ -1514,6 +1514,8 @@ class Workbench:
             return "power audit", game.bay.audit.phase
         if game.mode == "bay" and game.bay.screen == "recorder_feed":
             return "recorder feed", game.bay.recorder.phase
+        if game.mode == "bay" and game.bay.screen == "cargo_camera":
+            return "cargo camera", game.bay.camera.phase
         if game.mode == "bay" and (not self.workspace or self.workspace.panels) and game.bay.note_row:
             # A newly seated probe can expose Clear where a pad key just was.
             return "bench keys", game.bay.note_row
@@ -1608,7 +1610,7 @@ class Workbench:
             return False
         game = self.campaign
         field_test = game and game.mode == "bay" and game.bay.screen in (
-            "sensor_check", "filter_tune", "power_audit", "recorder_feed",
+            "sensor_check", "filter_tune", "power_audit", "recorder_feed", "cargo_camera",
         )
         if self.view == "island" and (field_test or game.mode in (
                 "fpga", "selector", "selector_diagnosis", "part_picker", "dock_inspection", "dock_transfer",

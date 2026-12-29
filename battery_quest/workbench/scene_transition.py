@@ -306,10 +306,11 @@ class SceneTransition:
                                                      ("sensor_check", "question"), ("win", "sensor_check"),
                                                      ("bench", "filter_tune"), ("win", "filter_tune"),
                                                      ("bench", "power_audit"), ("win", "power_audit"),
-                                                     ("bench", "recorder_feed"), ("win", "recorder_feed"))
+                                                     ("bench", "recorder_feed"), ("win", "recorder_feed"),
+                                                     ("bench", "cargo_camera"), ("win", "cargo_camera"))
                 )
                 opening_bay_question = scene[0] == "bay" and scene[2] in (
-                    "question", "filter_tune", "power_audit", "recorder_feed",
+                    "question", "filter_tune", "power_audit", "recorder_feed", "cargo_camera",
                 )
                 keep_visible = finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question
                 if keep_visible or fpga_practice or {"selector", "rescue_clock"}.intersection(screens) or screens in (
