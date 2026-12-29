@@ -71,7 +71,7 @@ from battery_quest.island.island_troubleshooting import checked_contact, marked_
 from battery_quest.island.packing_counter import packing_state
 from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
-from battery_quest.island import extractor_station, ferry_lantern_goal, part_picker, radio_scanner, replay_gates
+from battery_quest.island import extractor_station, ferry_lantern_goal, optical_bench, part_picker, radio_scanner, replay_gates
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
@@ -2090,7 +2090,7 @@ class Run:
                         assert pier_links(g.circuit, g.start, h).conflict
                         lead = 2
                     if i == 2 and g.start and g.pins["-"] in wire:
-                        self.video.mark("Safe passage • Compare the proposed path with 320 Ω")
+                        self.video.mark("Optical link • Compare the proposed path with 320 Ω")
                         assert safe_passage_preview(g.wiring_circuit, g.start, h) == 100
                         lead = 2.3
                     if i == 0 and g.start:
@@ -2121,15 +2121,16 @@ class Run:
                 self.inspect_bridge()
                 self.inspect_shared_row()
             elif i == 2:
-                # A glowing sailboat with just 100 Ω still draws too much for the goal.
+                # The optical emitter can shine while its drive exceeds the target.
                 self.wait(1.3)
                 self.check()
                 self.wait(2.3)
                 assert g.first_path and g.pins["A"] in g.wire_marker
-                self.resume_board("Sailboat on", "Missing 220 Ω")
+                self.resume_board("Drive too high · 31.00 mA", "Missing 220 Ω")
                 assert g.first_path and g.pins["A"] in g.wire_marker
+                assert optical_bench.reading(g.circuit)[0] == "Drive too high"
                 self.wait(1.3)
-                self.video.mark("Safe passage • Why the lamp goes dark during the repair")
+                self.video.mark("Optical link • Compare the beam before and after repair")
                 saved = g.snapshot(), g.past.copy(), g.wire_marker, g.hints
                 self.key(pg.K_h)
                 self.wait(4.85)
@@ -2146,12 +2147,14 @@ class Run:
                 self.click(MOVE_MARKED[g.wire_marker.index(g.pins["A"])].center, 1.55, .65)
                 self.click(board.point(g.pins["S1"]), 1.6, 1.1)
                 assert g.series_gap == ("S2", "A") and not g.is_lit("A")
+                assert optical_bench.reading(g.circuit)[0] == "No beam"
                 self.click(board.point(g.pins["S2"]), .75)
                 self.click((1176, 569), 1.25, .65)
                 assert g.start == g.pins["S2"] and g.view.zoom > 1
                 self.click(g.view.screen(board.point(g.pins["A"])), 1.6, .85)
                 self.click((830, 694), .5)
                 assert not g.series_gap and g.can_explore_paths and not g.hints
+                assert optical_bench.reading(g.circuit)[0] == "On target"
             elif i == 4:
                 self.separate_buoys()
             elif i == 6:

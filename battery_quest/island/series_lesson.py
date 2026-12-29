@@ -43,7 +43,7 @@ def draw(c, demo):
     center(c, "Resistor volts ÷ ohms", (684, 451), 16, FOAM)
     center(c, f"{drop:g} V ÷ {total} Ω", (684, 474), 20, SUN)
     c.box(COMPARISON, "#122c40", EDGE)
-    center(c, "Current through the LED", (COMPARISON.centerx, 460), 19, WHITE)
+    center(c, f"Emitter drive · Aim {second:.2f} mA", (COMPARISON.centerx, 460), 18, WHITE)
     selected = int(demo.alternate)
     slide = c.menu.motion(c, (demo, "series-current"), selected, .22)
     position = slide.value(c.animation_time)

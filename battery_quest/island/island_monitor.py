@@ -7,7 +7,7 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
-from battery_quest.island import hydrophone_station, inspection_belt, message_receiver, radio_scanner, tag_reader
+from battery_quest.island import hydrophone_station, inspection_belt, message_receiver, optical_bench, radio_scanner, tag_reader
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
 from battery_quest.island.extractor_station import draw_extractor, request_badge
@@ -807,6 +807,10 @@ def monitor(g, bottom, focus=None, contact=None):
     """Pair each world object with its named live signal, even on a zoomed board."""
     area = monitor_area(g, bottom)
     if not area:
+        return
+    if g.number == optical_bench.STOP:
+        lamp, = ordered_lamps(g.level)
+        optical_bench.draw(g.c, area, g.circuit, focused=lamp is focus)
         return
     if (i := carry_gate(g)) is not None:
         draw_carry(g, i)

@@ -7,7 +7,7 @@ import pygame as pg
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
 from battery_quest.island import (
-    hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver, packing_counter, tag_reader,
+    hydrophone_station, inspection_belt, island_scenery as scenery, message_receiver, optical_bench, packing_counter, tag_reader,
 )
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
@@ -128,6 +128,9 @@ def pier_resume(number, record, circuit=None):
             action = preview_note(circuit, probe, reading)
     elif number == 4 and len(circuit.unprotected) == 2:
         status = "Both buoys need resistors"
+    elif number == optical_bench.STOP:
+        label, current, _ = optical_bench.reading(circuit)
+        status = label if current is None else f"{label} · {current:.2f} mA"
     elif display is None:
         values = []
         for lamp in ordered_lamps(circuit.lesson):
