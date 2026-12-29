@@ -2558,10 +2558,10 @@ class Run:
         saved = g.snapshot()
         self.video.mark("Half Tide • Find the meter input and move its lead")
         self.hover(body, 1.8)
-        self.click(body, .75, .35)
+        self.click(body, 1, .35)
         assert g.moving == meter and g.start is None and not g.wires
         self.key(pg.K_ESCAPE)
-        self.wait(.6)
+        self.wait(1)
         assert g.moving is None and g.snapshot() == saved
 
         self.key(pg.K_m)
@@ -2585,6 +2585,7 @@ class Run:
         assert len(g.wires) == 4 and wire in g.wires and g.reading[0] == 5
         self.check()
         assert g.checked_tide_lead and g.mode == "play" and 5 not in g.best
+        self.wait(2)
         before = g.snapshot(), g.message
         rail_end = WIRE_ENDS[wire.index(rail)].center
         self.key(pg.K_s)
