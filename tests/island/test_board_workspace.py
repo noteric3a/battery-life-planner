@@ -2179,7 +2179,7 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertTrue(g.is_lit("L"))
         self.assertNotIn("lit on B", g.trial[1])
 
-    def test_first_light_trial_names_the_remote_sun_in_each_valid_phase(self):
+    def test_tag_reader_trial_names_the_remote_reader_in_each_valid_phase(self):
         g = self.g
         g.begin(47)
         self.frame()
@@ -2204,39 +2204,39 @@ class BoardWindowChecks(BoardWindowFixture):
         self.assertFalse(g.circuit.error or g.is_lit("L"))
         self.assertIn("Turn A on", g.trial[1])
         self.key(pg.K_1, delay=.016)
-        dawn = "Sun lit on B2. Use > [PgDn] to see it. Tick saves 1."
-        self.assertEqual(g.trial[1], dawn)
+        pulse = "Read signal on B2. Use > [PgDn] to see it. Tick saves 1."
+        self.assertEqual(g.trial[1], pulse)
         self.use(board.point(g.pins["A"]))
         self.key(pg.K_t)
         self.assertEqual((g.stage, g.bits["Q0"], g.start), (0, 0, g.pins["A"]))
         self.assertIn("Finish the wire", g.clock_instruction)
-        self.assertNotEqual(g.trial[1], dawn)
+        self.assertNotEqual(g.trial[1], pulse)
         self.key(pg.K_ESCAPE)
-        self.assertEqual(g.trial[1], dawn)
+        self.assertEqual(g.trial[1], pulse)
         self.use(board_pages.NEXT.center)
-        self.assertIn("The sun is up.", g.trial[1])
+        self.assertIn("The pass is here.", g.trial[1])
         self.key(pg.K_t)
         self.assertEqual((g.stage, g.bits["Q0"]), (1, 1))
         self.use(board_pages.NEXT.center)
         self.assertIn("Turn A off", g.trial[1])
         self.key(pg.K_1, delay=.016)
         self.assertFalse(g.is_lit("L"))
-        sunset = "Sun dark on B2. Use < [PgUp] to see it. Tick saves 0."
-        self.assertEqual(g.trial[1], sunset)
+        idle = "Reader idle on B2. Use < [PgUp] to see it. Tick saves 0."
+        self.assertEqual(g.trial[1], idle)
 
         lamp = next(wire for wire in g.wires if strip(g.pins["L"]) in map(strip, wire))
         g.remove(lamp)
         self.assertTrue(g.circuit.error)
-        self.assertNotIn("Sun dark on B", g.trial[1])
+        self.assertNotIn("Reader idle on B", g.trial[1])
         self.key(pg.K_z, mod=pg.KMOD_CTRL)
-        self.assertEqual((g.stage, g.trial[1]), (1, sunset))
+        self.assertEqual((g.stage, g.trial[1]), (1, idle))
         self.key(pg.K_t)
         self.assertEqual((g.stage, g.bits["Q0"]), (2, 0))
         self.use(board_pages.PREVIOUS.center)
         self.use(board_pages.PREVIOUS.center)
         self.key(pg.K_1, delay=.016)
         self.assertTrue(g.is_lit("L"))
-        self.assertEqual(g.trial[1], dawn)
+        self.assertEqual(g.trial[1], pulse)
         self.key(pg.K_t)
         self.assertTrue(g.ready)
 

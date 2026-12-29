@@ -146,6 +146,12 @@ The earlier lesson used two lights to show a step and its echo. An agent compare
 
 The lesson leaves enough room to try an agreement first, see a recheck queued after a disagreement, then predict what the next Tick does when both inspectors agree. A built circuit can accept either inspector as the lone high input, even though the scored practice asks for a particular row. A student test still needs to check whether players can predict both stages without following the suggested switches.
 
+## Dock tag reader
+
+Aurora Atoll Level 42 uses the previous sample of the slot sensor to decide whether to send a signal to a stationary ferry pass reader. A read command is due when the slot is occupied now and the previous sample was empty. Tick remembers occupancy. Holding a pass in place should leave the reader idle after the first Tick. The player can remove and replace a pass without a Tick to see why the circuit needs to sample an empty slot before recognizing the next one. This is a simplified external trigger. There is no simulated barcode decoding, sensor delay or scanner timing. [Cognex on external triggering and single-image mode](https://docs.cognex.com/dmst_2530/web/EN/DM260_Manual/Content/Topics/DataMan/TriggerTypes.htm?TocPath=Using+Your+DataMan+260%7C_____5)
+
+The earlier lesson showed a sun during the first bright interval. The reader scene separates the input sensor, the live command, and the reading from the last Tick. The art-only comparison uses a pass, a scan window and a check mark. Short labels connect the three images to A, L and the sampled state. The protected driver must show no signal when a wire opens, even when a pass is in the slot. The layout, truth table, and scored trials still check the first arrival, the sampled empty slot, and the next arrival.
+
 ## Packing counter
 
 Clockwork Hall Level 39 uses the same two-bit counter to pack cartons in groups of four. An enabled Tick represents a carton passing a detector. An idle Tick holds the current number. The design borrows the event-counting principle from industrial controllers and uses a two-bit rollover for this particular four-carton job. It gives the player manual control of the events and leaves out detector timing and conveyor safety logic. [Rockwell Automation on counters triggered by part detectors](https://support.rockwellautomation.com/ci/okcsFattach/get/59191_4#page=47)

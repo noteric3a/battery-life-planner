@@ -10,7 +10,7 @@ from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
 from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, part_picker
-from battery_quest.island import dock_inspection, inspection_belt, radio_scanner
+from battery_quest.island import dock_inspection, inspection_belt, radio_scanner, tag_reader
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -478,6 +478,10 @@ class Example:
             channel = radio_scanner.CHANNELS[lights["L"]]
             action = "held" if self.before_lamp == lights["L"] else "tuned to"
             return f"The radio {action} {channel}. Q0 now holds {stored}. Choose Next."
+        if self.index == tag_reader.STOP:
+            reader = tag_reader.STATES[str(lights["L"])]
+            memory = f"Q0 saved {stored}." if self.clocked else f"Q0 still holds {stored}."
+            return f"{memory} {reader}. Choose Next."
         if not self.clocked:
             # A live lamp can react to a new input even while the register holds.
             if "Q1" in self.bits:
@@ -1068,6 +1072,11 @@ def guide_intro(game):
             age = (game.now - demo.started
                    if demo.clocked and demo.started is not None and not c.reduced_motion else None)
             inspection_belt.draw_practice(c, (76, 474, 451, 106), demo, age)
+        elif n == tag_reader.STOP:
+            wrap(c, words, (76, 378, 451, 95), 24, WHITE, 3, dialogue=True)
+            age = (game.now - demo.started if demo.started is not None and not c.reduced_motion else None)
+            last = str(demo.before_lamp) if demo.sampled_inputs is not None else None
+            tag_reader.station(c, (76, 477, 451, 108), demo.bits["A"], str(demo.result["L"]), last, age=age)
         else:
             wrap(c, words, (76, 380, 451, 231), 26, WHITE, 3, dialogue=True)
     if demo.counting_active:

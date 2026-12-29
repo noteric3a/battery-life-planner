@@ -15,10 +15,11 @@ LEVELS = (
         (button, memory, xor, *light), "A Q0", "L D0", "00 10 11 01",
     ),
     digital(
-        "First light",
-        "Light L only for a new sunrise (A=1, Q0=0). Store A on each Tick.",
-        "A goes high at dawn. I only want one flash, even if the sun stays up. Tick to save the new sky.",
-        "Look for a bright sky now AND a dark sky in memory. Invert the old photo before comparing.",
+        "Dock tag reader",
+        "Send a read pulse at L for a newly presented pass. Store sensor A on each Tick.",
+        "A tells us when a ferry pass is in the reader. Send a pulse on arrival and let the reader go idle "
+        "while the same pass stays. Tick saves whether the slot is occupied.",
+        "Compare the slot now with Q0. Look for a pass now and an empty slot in memory.",
         "Connect A to D0 and P1. Join Q0 to N1, then N to P2.\nWire P to L, K to R1 and R2 to −.",
         (button, memory, inv, both, *light), "A Q0", "L D0", "00 00 11 01",
     ),
@@ -55,7 +56,7 @@ LEVELS = (
 STORIES = {
     46: ("Yo, I’m Six Seven! I followed your lighthouse beam all the way north.",
          "Our sky ferry is lost in the aurora. My camera has to catch its moving lights. Give me a flash every time the sky changes."),
-    47: ("I got two flashes. One was the ferry. The other was its shadow. Can you catch just the moment it gets bright?",),
+    47: ("The ferry office needs its pass reader. Can it send one read pulse for a new pass and wait while that pass stays?",),
     48: ("There! A distress call from the ferry. Keep the SOS on my radio until I send back an all clear.",),
     49: ("Copy my flippers! Right up, left up, right down, left down. One satellite changes on each beat.",),
     50: ("Last run. Put the orbit lights on our launch pad. If a storm rolls in, bring both back to dark on the next tick.",
@@ -72,16 +73,16 @@ SINGLE_GOALS = {46: "110", 47: "101", 48: "110"}
 # These tasks can ask for the same switch settings with different starting memories.
 SINGLE_LABELS = {
     46: ("A on · Flash", "A on · Stay dark", "A off · Flash"),
-    47: ("A on · Sunrise", "A off · Sunset", "A on · Next dawn"),
+    47: ("A on · Read pulse", "A off · Slot empty", "A on · Next pass"),
     48: ("A only · Save SOS", "Both off · Hold", "Both on · Clear"),
 }
 READY_NOTES = {
     46: ("A is 1 and Q0 is 0. The comet is lit. Tick to save 1 and clear the trail.",
          "A and Q0 match. Tick again with A on. The comet should stay dark.",
          "A is 0 and Q0 is 1. The comet lights for either change. Tick to save 0."),
-    47: ("A rose from 0 to 1. The sun is up. Tick to store 1 and end the flash.",
-         "A fell from 1 to 0 at sunset. The sun stays dark. Tick saves 0.",
-         "A rose again. Compare the sun now and after Tick, then press Tick."),
+    47: ("The pass is here. Check for a read pulse, then Tick to save A = 1.",
+         "The slot is empty. The reader stays idle. Tick to save A = 0.",
+         "A new pass is here. Compare the reader now and after Tick, then press Tick."),
     48: ("The call is waiting at D0. Tick to store 1 in Q0 and light the SOS.",
          "Both buttons are off. The saved call feeds itself back. Tick to see it stay lit.",
          "A calls and B clears at the same time. B wins. Tick to turn off the SOS."),
@@ -92,9 +93,9 @@ STEPS = {
     46: (("1", "Turn A on to make the comet flash. Leave Q0 unchanged until you see the light."),
          ("1", "Keep A on and tick. No change means no flash."),
          ("0", "Turn A off. Check for a flash, then tick.")),
-    47: (("1", "Turn A on. Watch the sun, then tick."),
-         ("0", "Turn A off. No flash at sunset. Tick."),
-         ("1", "Turn A on again. Tick to end the flash.")),
+    47: (("1", "Turn A on to place a pass. Watch the reader, then Tick."),
+         ("0", "Turn A off to remove the pass. Tick to remember the empty slot."),
+         ("1", "Turn A on again. Watch for a new read pulse, then Tick.")),
     48: (("10", "Turn on A alone. Tick to save the call."),
          ("00", "Turn both off and tick. The SOS should stay lit."),
          ("11", "Turn both on. Tick to clear the SOS.")),
@@ -118,12 +119,12 @@ def free_practice(number, bits, result):
         return "Change A in either direction. The comet spots a change before you press Tick."
     if number == 47:
         if result["L"]:
-            return "It’s dawn. Press Tick to save 1. Will a second Tick with A still on light the sun again?"
+            return "Press Tick to save that a pass is here. Will another Tick with the same pass send a pulse?"
         if bits["A"]:
-            return "A and Q0 are both 1. Turn A off to see why a falling edge stays dark."
+            return "The last sample had a pass. Try removing it. Will the reader send a pulse when A falls?"
         if bits["Q0"]:
-            return "Sunset leaves the lamp dark. Press Tick to save 0 before you try another sunrise."
-        return "Turn on A. Look for light before you press Tick."
+            return "The slot is empty now. Tick to remember that before trying another pass."
+        return "Place a pass with A. Check whether the reader sends a pulse before Tick."
     if number == 48:
         if bits["B"]:
             if bits["Q0"]:
@@ -222,7 +223,7 @@ def guide_trial(number, stage, bits, *, detailed=False):
 
 TOPICS = {
     46: ("Spot a change", "Compare A with its saved copy Q0. XOR lights the comet only while they disagree. Tick updates Q0. Try changing A without ticking first.", "Compare now and then."),
-    47: ("Catch a rising edge", "A rising edge goes from 0 to 1. A AND NOT Q0 catches that moment. Turn A off after the tick and compare sunset with dawn.", "Look for a new 1."),
+    47: ("Read a new pass", "A shows whether a pass is here. Tick saves that in Q0. Compare a new pass with one still in the slot.", "Try an empty slot and a new pass."),
     48: ("Remember a call", "OR combines a new call with the stored one. The Nano lets the result through when B is off. Tick saves that result, even after the caller lets go.", "Send, hold and clear."),
     49: ("One bit at a time", "L1 is on your left and L0 on your right. Each Tick copies Q0 to Q1 and the opposite of Q1 to Q0. Watch just one flipper change.", "Follow the orbit."),
     50: ("Launch interlock", "The Nano gives permission only for A on and B off. Use this signal to enable both orbit paths. Without permission both D inputs must be zero.", "Test a storm, then launch."),

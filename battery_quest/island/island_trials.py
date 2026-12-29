@@ -311,9 +311,11 @@ def remote_aurora_lamp_note(g, pattern):
         return
     if g.number == 47 and g.bits["Q0"] != starting_bit(g.number, g.stage):
         return
-    name = "Comet" if g.number == 46 else "Sun"
-    state = "lit" if lit else "dark"
-    return f"{name} {state} {location} Tick saves {pending['Q0']}."
+    if g.number == 46:
+        signal = "Comet lit" if lit else "Comet dark"
+    else:
+        signal = "Read signal" if lit else "Reader idle"
+    return f"{signal} {location} Tick saves {pending['Q0']}."
 
 
 def crew_vote_step(g, pattern, text):

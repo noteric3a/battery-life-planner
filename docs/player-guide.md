@@ -558,6 +558,8 @@ Try **Inspection belt** from `00` with A on and B off. The first Tick saves `01`
 
 **Route a parcel.** In **Inspection belt** at level 38, turn on A alone and press **T** to queue a recheck. Turn B on too. Under **Now**, L0 still shows the mark and the exit is still set to **Pass**. Compare **After Tick**, then press **T** to see L1 select **Recheck** while L0 clears. Click either picture of L1 to find its driver on the board. If you sent the mark early, follow **Restore L0** to queue it again.
 
+**Read a ferry pass.** In **Dock tag reader** at level 42, A represents the sensor at the slot. The protected LED at L signals a separately powered reader. Turn on A while Q0 holds 0 and check the **Now** picture. Press **T** to remember that a pass is present. Leave A on and the reader stays idle. If you remove and replace the pass between two Ticks, the chip still remembers the previous pass. Tick while the slot is empty before trying again.
+
 **Count with a carry.** In **Packing counter**, turn A on and press **T** to count a carton. Open **Guide** to see the two LEDs and click the **Carry** reading to find the AND gate. When Q0 is already 1, the next count flips both bits. Turn A off and try a Tick to hold the current count. With A on, the fourth carton seals the batch and returns both bits to `00`.
 
 **Try the lighthouse.** In **Lighthouse FSM**, the goal preview starts with A on. Press **T** to count. Press **2** to turn on B and pause, then press **T** again. The count stays put. Release B and the next tick advances. The two digits beside each count show which beams will be lit. Trying the preview leaves your wiring and stored bits unchanged.

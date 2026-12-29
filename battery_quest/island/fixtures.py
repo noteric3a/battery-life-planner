@@ -22,7 +22,7 @@ HOUSINGS = {
     35: "red_tower green_tower", 36: "downlink uplink", 37: "vote",
     38: "sign", 39: "curtain", 40: "camera", 41: "drum", 42: "tuner",
     43: "quaver pair", 44: "inspection_tag recheck_gate", 45: "pack_one pack_two",
-    46: "comet", 47: "sunrise", 48: "sos", 49: "orbiter satellite",
+    46: "comet", 47: "pass_reader", 48: "sos", 49: "orbiter satellite",
     50: "rocket shuttle",
 }
 
@@ -46,13 +46,13 @@ CLOCK_ART = {
 PIER_ART = {"lantern", "pier", "sail", "bridge", "port", "starboard", "reef", "coral"}
 FLASH_ART = {
     "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post", "hydrophone",
-    "comet", "sunrise", "boat", "repeater", "lifeboat", "message_receiver", "fog", "berth", "lock", "flags", "storm",
+    "comet", "pass_reader", "boat", "repeater", "lifeboat", "message_receiver", "fog", "berth", "lock", "flags", "storm",
     "red_tower", "green_tower", "crate", "stack", "uplink", "downlink", "vote", "signpost",
     "beacon", "sign", "pump_driver", "extractor_driver", "curtain", "antenna",
 }
 FIXTURE_SPRITE = (14, 0, 27, 18)
 SIGNAL_ART = {"pump_driver", "extractor_driver", "curtain", "camera", "inspection_tag", "recheck_gate",
-              "message_receiver"}
+              "message_receiver", "pass_reader"}
 
 
 @cache
@@ -840,7 +840,17 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 r(dx + 1, y, max(1, x - 2), 1, WHITE)
             r(20, 4, 6, 1, GOLD)
             r(21, 3, 3, 2, light)
-    elif name in ("fog", "moon", "sunrise"):
+    elif name == "pass_reader":
+        panel(1, 7, 25, 10, NAVY)
+        panel(5, 2, 17, 8, "#65768f")
+        r(7, 3, 13, 2, "#99b4c5")
+        panel(5, 11, 17, 5, "#445a78")
+        if lit:
+            r(8, 6, 11, 3, GOLD)
+            r(8, 12, 11, 3, "#ffed9e")
+            x = (8, 8, 10, 12, 14, 16, 18)[frame]
+            r(x, 8, 2, 6, WHITE)
+    elif name in ("fog", "moon"):
         if name == "moon":
             dot(13, 9, 8, INK)
             dot(13, 9, 7, light)
@@ -859,23 +869,6 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 r(9, 13, 3, 1, GOLD)
             else:
                 r(16, 4, 2, 2, GREY)
-        elif name == "sunrise":
-            # The disk rises once when the input goes high. Water masks its bottom edge.
-            y = (10, 14, 13, 12, 10, 9, 10)[frame] if lit else 14
-            if lit:
-                for side in (-1, 1):
-                    line(GOLD, (13 + side * 6, y - 5), (13 + side * 9, y - 8), width=2)
-                    r(12 + side * 10, y - 1, 3, 2, GOLD)
-                r(12, y - 10, 3, 2, GOLD)
-            dot(13, y, 8, INK)
-            dot(13, y, 7, glass)
-            dot(13, y, 5, light)
-            r(2, 12, 23, 3, BLUE)
-            water()
-            if lit:
-                r(9, 12, 9, 1, GOLD)
-                r(10 + frame % 3, 14, 5, 1, WHITE)
-                r(12, 16, 3, 1, GOLD)
         else:
             # A revolving warning light above two staggered banks of fog.
             for x, y in ((4, 12), (8, 10), (19, 10), (23, 12)):

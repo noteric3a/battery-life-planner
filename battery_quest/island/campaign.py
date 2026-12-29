@@ -17,7 +17,7 @@ from battery_quest.island import island_polarity, selector_board, short_result, 
 from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
-from battery_quest.island import switch_control
+from battery_quest.island import switch_control, tag_reader
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -2047,6 +2047,10 @@ class Campaign(BoardEditor):
             if channel is not None:
                 action = "held" if channel == radio_scanner.channel(self, sampled) else "tuned to"
                 self.message = f"Radio {action} {radio_scanner.CHANNELS[channel]}. Q0 = {new}."
+        elif self.number == tag_reader.STOP:
+            pulse = tag_reader.command(self.circuit, sampled)
+            if pulse in ("0", "1"):
+                self.message = f"{tag_reader.STATES[pulse]} before Tick. Q0 is {new}."
         if checked:
             self.message += " All tasks checked." if self.ready else " Task checked."
         elif self.number in SINGLE_GOALS and self.has_task_help and not self.ready:
@@ -3600,7 +3604,8 @@ class Campaign(BoardEditor):
                     marked = self.marked_hole if self.alert and self.indication else None
                     if marked and self.indication[0] == board.point(marked):
                         pins = next((p for p, h in self.pins.items() if h == marked), pins)
-                    path = {10: "receiver path", 30: "recorder drive"}.get(self.number, "lamp path")
+                    path = {10: "receiver path", 30: "recorder drive", tag_reader.STOP: "reader drive"}.get(
+                        self.number, "lamp path")
                     text = f"Check the {path} at {pins}."
             elif self.circuit.error and all(r.passed for r in self.circuit.rows):
                 text, color = self.circuit.error.split(".")[0] + ". Check wiring.", GOLD
