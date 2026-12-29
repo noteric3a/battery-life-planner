@@ -1055,6 +1055,56 @@ class Run:
         assert g.mode == "win" and g.rating == g.best[47] == 3 and progress(g.path) == score
         self.wait(2.35)
 
+    def repair_radio_check(self):
+        """Compare the receiver's checked decision with a one-bit practice change."""
+        g = self.g
+        self.video.mark("Radio check • Find why the receiver asks for a resend")
+        # A message with one high bit looked right even with the check input tied low.
+        self.frame_board(True)
+        self.key(pg.K_1)
+        self.wait(2.4)
+        assert g.live.inputs == "100" and g.live.actual == "1"
+        self.key(pg.K_2)
+        self.wait(1.4)
+        self.key(pg.K_3)
+        self.wait(2.55)
+        assert g.live.inputs == "111" and g.live.actual == "0" and g.live.target == "1"
+        self.check(keyboard=True)
+        self.wait(2.2)
+        assert g.mode == "play" and not g.stage and g.marked_case.inputs == "111"
+        before = self.board_state()
+        self.key(pg.K_h)
+        self.wait(3.4)
+        visit = g.hint_visit
+        assert visit and not visit.paid
+        practice = visit.illustration
+        assert practice.checked.inputs == "111" and not practice.checked.passed
+        self.window_click(visit.controls[2].center, 2.85, .55)
+        self.window_click(practice.controls[2].center, 3.6, .65)
+        assert practice.checked.inputs == "111" and not practice.checked.passed
+        assert practice.preview.inputs == "110" and practice.preview.actual == "0" and practice.preview.passed
+        self.key(pg.K_ESCAPE)
+        self.wait(1.2)
+        assert self.board_state() == before
+
+        wrong = normalized_wire(g.pins["-"], g.pins["Y2"])
+        for end in wrong:
+            self.click(board.point(end), .65)
+        assert g.selected == wrong
+        self.key(pg.K_DELETE)
+        self.wait(1.35)
+        assert wrong not in g.wires and g.live.actual == "?"
+        for pin in ("C", "Y2"):
+            self.click(board.point(g.pins[pin]), 1.1, .6)
+        self.wait(2.1)
+        assert g.live.inputs == "111" and g.live.actual == "1" and not g.hints and not g.stage
+        # Return the data switches to the first accepted message before the scored checks.
+        self.point_at((925, 42), .55)
+        self.key(pg.K_2)
+        self.key(pg.K_3)
+        self.wait(.7)
+        assert g.live.inputs == "100" and g.live.actual == "1"
+
     def stop(self, i):
         v = self.g.map_view
         for _ in range(28):
@@ -1859,6 +1909,9 @@ class Run:
             if i == 4:
                 # Both lamps glow even if a single break could extinguish them both.
                 plan = "+ R1, R2 A1, K1 T1, T2 A2, K2 -"
+            if i == 10:
+                # The receiver initially ignores the actual check bit.
+                plan = plan.replace("C Y2", "- Y2")
             if i == 26:
                 # Put the resistor before the lamp and leave a long ground return.
                 plan = "A R2, R1 L, K -"
@@ -2296,6 +2349,8 @@ class Run:
                 assert g.next_memory == {"Q0": 1} and not g.hints
             elif i == 50:
                 self.repair_launch()
+        if i == 10:
+            self.repair_radio_check()
         if g.level.programmable:
             # A reaches I, but Copy gives the opposite of the requested sign.
             self.check()
@@ -3235,11 +3290,6 @@ class Run:
             # Open the live instrument for the upcoming comparison.
             self.point_at((410, 34), .12)
             self.frame_board(False)
-        if i == 10:
-            # Start with one accepted message before the existing two checks.
-            self.key(pg.K_1)
-            self.wait(2.4)
-            assert g.live.inputs == "100" and g.live.actual == "1"
         if i == 46:
             # Tick before touching A. Nothing changed, so the first check should still be open.
             self.hover((1141, 532), .65)
