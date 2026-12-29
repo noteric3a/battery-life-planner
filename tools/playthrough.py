@@ -984,24 +984,54 @@ class Run:
         return card
 
     def resume_orbit(self):
-        """Save the paused clock and restore the lead while keeping the first observation."""
+        """Resume a checked open lead, cancel a lift, then move the same plug."""
         g = self.g
+        self.video.mark("Polar orbit • Resume and move an open lead")
         self.frame_board(True)
         held = g.memory_value(g.bits)
-        wire = next(w for w in g.wires if g.pins["D1"] in w)
+        data = g.pins["D1"]
+        wire = next(w for w in g.wires if data in w)
         for end in wire:
             self.click(board.point(end), .55)
         assert g.selected == wire
-        self.key(pg.K_DELETE)
-        self.wait(.85)
+        old_source = next(h for h in wire if h != data)
+        dead_end = hole(g.page, 10, 9)
+        self.click(WIRE_ENDS[wire.index(old_source)].center, .95)
+        assert g.moving_wire == wire and g.start == data
+        self.click(board.point(dead_end), 1.2)
+        open_wire = normalized_wire(data, dead_end)
+        assert open_wire in g.wires and wire not in g.wires
         assert g.next_memory is None and g.missing_data == "D1"
-        self.click(board.point(g.pins["D1"]), .82)
-        assert g.start == g.pins["D1"]
-        self.resume_board("Clock paused", "D1", show_map_turns=True)
-        assert not g.start
-        for end in wire:
-            self.click(board.point(end), .64)
-        assert not g.circuit.error and g.stage == 1 and g.memory_value(g.bits) == held
+        self.check(keyboard=True)
+        self.wait(2.35)
+        assert checked_contact(g) == data and g.open_repair_lead.wire == open_wire
+        self.resume_board("Wiring check", "D1", show_map_turns=True)
+        self.frame_board(True)
+        assert checked_contact(g) == data and g.open_repair_lead.wire == open_wire
+        assert not g.stage and g.memory_value(g.bits) == held == 1 and not g.start
+        before_wires = g.wires.copy()
+        before = g.snapshot(), g.stage, g.hints, g.drafts.path.read_bytes(), g.path.read_bytes()
+        _, page, column, _ = g.pins["Q0"]
+        spare = hole(page, column, 2)
+        assert strip(spare) == strip(g.pins["Q0"]) and spare != old_source and spare not in g.pins.values()
+        for landing in (None, spare):
+            self.key(pg.K_s)
+            self.wait(1.95)
+            assert g.selected == open_wire and not g.start and not g.moving_wire
+            assert before == (g.snapshot(), g.stage, g.hints, g.drafts.path.read_bytes(), g.path.read_bytes())
+            self.click(WIRE_ENDS[open_wire.index(dead_end)].center, 1.7, .45)
+            assert g.start == data and g.moving_wire == open_wire and g.memory_value(g.bits) == held
+            if landing is None:
+                self.key(pg.K_ESCAPE)
+                self.wait(2.25)
+                assert not g.start and checked_contact(g) == data and g.open_repair_lead.wire == open_wire
+                assert before == (g.snapshot(), g.stage, g.hints, g.drafts.path.read_bytes(), g.path.read_bytes())
+            else:
+                self.click(board.point(landing), 2.35, .7)
+        fixed = normalized_wire(data, spare)
+        assert g.wires.keys() == (before_wires.keys() - {open_wire}) | {fixed}
+        assert not g.circuit.error and g.stage == 1 and g.memory_value(g.bits) == held and not g.hints
+        assert g.next_memory == {"Q1": 1, "Q0": 1}
 
     def resume_tag_reader(self):
         """Reopen a completed reader, then save and repair its open drive."""
@@ -3021,8 +3051,17 @@ class Run:
         self.wait(3.65)
         assert g.live.inputs == "01" and not g.stage and g.inspect_pin == "D0"
         assert g.missed_tick and g.missed_tick.first_difference(g.level.outputs) == ("D1", "0", "1")
-        self.click(g.trace_tick_button.center, 3.75, .7)
+        assert g.free_help_control() == g.trace_tick_button
+        self.key(pg.K_h)
+        self.wait(3.55)
         assert g.live.inputs == g.marked_case.inputs == "01" and g.marked_case.pin == "D1"
+        self.key(pg.K_h)
+        self.wait(4.1)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.target == g.pins["D1"] and visit.painted_page == 0
+        self.key(pg.K_ESCAPE)
+        self.wait(.85)
+        assert not g.hint_visit and g.marked_case.pin == "D1" and not g.hints
         self.click(g.case_wire_button.center, 1.55, .6)
         bad_wire = normalized_wire(g.pins["Q1"], g.pins["D1"])
         assert g.selected == bad_wire
@@ -3859,6 +3898,7 @@ class Run:
                 self.frame_board(True)
                 self.key(pg.K_t)
                 self.wait(2.25)
+                assert g.live.inputs == "11" and g.live.actual[:2] == "11"
                 self.click((830, 694), .45)
                 assert g.view.crop == board.BOARD
             elif i == 43 and stage == 1:
