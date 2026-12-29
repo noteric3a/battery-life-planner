@@ -182,7 +182,7 @@ def draw_completion(c, scores, next_star, show_stars):
     perfect = earned == 3 * count
     c.box((968, 319, 291, 290), DEEP, EDGE)
     c.box((971, 322, 285, 38), "#19395b")
-    center(c, f"ALL {count} COMPLETE", (1113, 342), 16, MINT, True)
+    center(c, f"{count} LEVELS COMPLETE", (1113, 342), 14, MINT, True)
     c.screen.blit(trophy(perfect), (978, 365))
     sparkle(c.screen, 1054, 373, 1, SUN)
     sparkle(c.screen, 989, 419, 1, WHITE)

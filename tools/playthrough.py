@@ -5320,7 +5320,7 @@ class Run:
         self.video.section("Battery Watch")
         self.battery_watch()
         self.video.section("Final score")
-        self.video.mark("All challenges complete")
+        self.video.mark("All levels complete")
         self.click((910, 34))
         self.enter()
         self.wait(1.8)

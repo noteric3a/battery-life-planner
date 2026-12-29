@@ -2600,7 +2600,7 @@ class CampaignChecks(unittest.TestCase):
         self.assertEqual(g.mode, "sandbox")
 
     def test_combined_stars_and_replay_shortcut_respect_route_keys_and_half_stars(self):
-        """Count each scored challenge once, including the independent Meter Bay lab IDs."""
+        """Count each level once and name its route before opening a star replay."""
         g = self.g
         g.best = {i: 3 if i else 0 for i in (*STORY, *PIER_LABS)}
         g.visit(4)
@@ -2609,11 +2609,12 @@ class CampaignChecks(unittest.TestCase):
         g.best[PIER_LABS[-1]] = 1.5
         g.bay.best[7] = 2
         self.assertEqual(g.star_totals(), (("Story", 45, 134.5), ("Pier bonus", 5, 13.5), ("Meter Bay", 20, 59)))
-        for label, scores, key in (
-            ("Level 7", g.best, LAGOON[0]),
-            ("Pier bonus level 5", g.best, PIER_LABS[-1]),
-            ("Level 7", g.bay.best, 7),
+        for destination, label, scores, key in (
+            ("Level 7", "Level 7", g.best, LAGOON[0]),
+            ("Pier bonus level 5", "Pier bonus level 5", g.best, PIER_LABS[-1]),
+            ("Meter Bay level 7", "Level 7", g.bay.best, 7),
         ):
+            self.assertEqual(g.next_star()[0], f"{destination} · Try for 3 stars")
             self.click((1113, 577))
             self.assertEqual(g.entry.label, label)
             self.click(CANCEL.center)

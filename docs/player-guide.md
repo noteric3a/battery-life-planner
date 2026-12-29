@@ -217,7 +217,7 @@ Once the wiring works, **Task help** or **Reading help** explains the next step 
 
 ![The pier map with a main route and five bonus levels](../assets/signal-island.png)
 
-The tutorial leads into **45 story levels**. Five optional Pier bonus levels and 20 Meter Bay levels bring the total to **70 scored challenges**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new levels for more stars.
+The tutorial leads into **45 story levels**. Five optional Pier bonus levels and 20 Meter Bay levels bring the total to **70 scored levels**. Your earlier builds and stars stay with their original puzzles. If you reached a later puzzle in an older save, you can return to the new levels for more stars.
 
 | Destination | What you build |
 | --- | --- |
