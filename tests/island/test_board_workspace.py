@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from battery_quest.common import board_buttons, board_text
 from battery_quest.common.console import GOLD, MINT
-from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
+from battery_quest.common.wiring import LOWER_MINUS, LOWER_PLUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, strip
 from battery_quest.island import board_pages, radio_scanner, switch_control, wire_controls
 from battery_quest.island import island_board as board
 from battery_quest.island.island_drafts import Drafts, wiring_preview
@@ -639,6 +639,41 @@ class BoardWindowChecks(BoardWindowFixture):
         with patch.object(g, "start_flow", wraps=g.start_flow) as run:
             self.key(pg.K_RETURN)
             run.assert_called_once()
+
+    def test_first_jumper_names_an_unpowered_rail_and_marks_the_actual_wire(self):
+        self.player.click_stop(0)
+        self.frame()
+        self.key(pg.K_ESCAPE, .8)
+        g = self.g
+        free = hole(0, 1, LOWER_PLUS)
+        _, page, col, row = g.pins["R1"]
+        same_strip = hole(page, col, row - 1)
+
+        self.use(board.point(free))
+        self.assertEqual(g.start, free)
+        self.assertIn("no supply", g.dock.next_step().action)
+        self.use(board.point(same_strip))
+        attempt = g.snapshot()
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertEqual(g.snapshot(), attempt)
+        self.assertIn("no supply", g.message)
+        self.assertEqual(g.wire_marker, normalized_wire(free, same_strip))
+        self.key(pg.K_DELETE)
+        self.assertTrue(g.dock.needs_first_wire)
+        self.assertFalse(g.wires)
+
+        powered = hole(0, 2, LOWER_PLUS)
+        for contact in (g.pins["+"], free, powered):
+            self.use(board.point(contact))
+        self.assertEqual(g.start, powered)
+        self.assertEqual(g.circuit.rail_label(powered), "5 V")
+        self.assertNotIn("no supply", g.dock.next_step().action)
+        self.use(board.point(same_strip))
+        self.key(pg.K_RETURN)
+        self.frame(10)
+        self.assertNotIn("no supply", g.message)
+        self.assertFalse(g.wire_marker)
 
     def test_first_jumper_counts_distinct_strips_even_when_the_first_wire_is_a_short(self):
         self.player.click_stop(0)

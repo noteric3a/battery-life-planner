@@ -63,9 +63,10 @@ def shown_loop(game, step):
     return min(choices, key=lambda option: len(option[1]), default=None)
 
 
-def missing_pairs(game):
-    """Coach the shortest remaining route without ruling out other solutions."""
-    return min(compatible_paths(game), key=len, default=())
+def unsupplied_rail(circuit, contact):
+    """Use the same supply state shown on the printed rail's badge."""
+    return (contact is not None and strip(contact)[0] == "bus"
+            and circuit.rail_label(contact) in ("FREE", "OPEN", "LINK"))
 
 
 def next_pair(game, missing, alternatives=()):
@@ -434,6 +435,18 @@ class DockGuide:
             g.frame_part(index)
         g.c.targets.clear()
 
+    def unpowered_first_jumper(self, paths):
+        """Identify an unsupplied first jumper only if its rail sign fits a valid loop."""
+        g = self.g
+        if len(g.wires) != 1:
+            return
+        wire, = g.wires
+        for rail, contact in (wire, wire[::-1]):
+            if unsupplied_rail(g.circuit, rail):
+                source = "+" if rail[-1] % 2 == 0 else "-"
+                if matching_pair(g.circuit, paths, g.circuit.nodes[source], g.circuit.net(contact)):
+                    return rail, wire
+
     def guide_open_path(self):
         """On an early check, point to the same jumper the player is learning to add."""
         g = self.g
@@ -443,9 +456,16 @@ class DockGuide:
             # A missing part during Redo is intentional.
             g.message = "The loop is open. Finish this practice step or choose Skip this step to keep building."
             return True
-        missing = missing_pairs(g)
+        paths = compatible_paths(g)
+        missing = min(paths, key=len, default=())
         if not missing or g.circuit.bare_leds or step.number != 5:
             return False
+        if jumper := self.unpowered_first_jumper(paths):
+            rail, wire = jumper
+            g.alert = True
+            g.message = "This rail has no supply. Remove this wire or use Undo."
+            g.indicate(rail, g.message, wire=wire)
+            return True
         start, end = next_pair(g, missing)
         destination = "the top blue − rail" if end == "-" else end
         g.alert = True
@@ -494,6 +514,18 @@ class DockGuide:
         shared = self.shared_pins()
         end = self.preview_contact()
         option = self.held_option(end) if end and (end != g.start or g.c.keyboard_contact) else None
+        if self.needs_first_wire and unsupplied_rail(g.circuit, g.start):
+            if option:
+                return replace(option, action=f"This rail has no supply. {option.action}")
+            return Step(5, "Unpowered rail", "This rail has no supply. Pick a second hole or press Esc.",
+                        "The holes share one metal strip. The printed sign alone does not power it.",
+                        "You can still connect to this row. Esc lets go of the loose end.")
+        if not g.start and g.wire_marker:
+            jumper = self.unpowered_first_jumper(paths)
+            if jumper and g.wire_marker == jumper[1]:
+                return Step(5, "Unpowered rail", "Remove the marked wire or use Undo.",
+                            "This rail has no supply. The printed sign only labels the row.",
+                            "Undo brings the jumper back if you want to try it again.", REMOVE_MARKED)
         if not missing:
             if option:
                 return option
