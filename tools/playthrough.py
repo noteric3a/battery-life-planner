@@ -75,7 +75,7 @@ from battery_quest.island import (
     extractor_station, feeder_station, ferry_lantern_goal, optical_bench, part_picker, radio_scanner, replay_gates,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
-from battery_quest.meter_bay import bench_keys
+from battery_quest.meter_bay import bench_keys, sensor_check
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
 from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
@@ -4650,6 +4650,33 @@ class Run:
         assert not self.g.hint_visit
         assert (real.settings(), real.history, real.hints) == initial
 
+    def sensor_field_test(self):
+        """Move the red probe from the supply to an informative sensor tap."""
+        bay = self.g.bay
+        assert bay.screen == "sensor_check"
+        field = bay.sensor
+        bench = field.bench
+        self.video.mark("Sensor check • Find the faulty tap")
+        self.wait(2.8)
+
+        self.click(board.point(pad("+")), .82)
+        self.click(board.point(pad("-")), 1.12)
+        assert math.isclose(bench.read().value, 5)
+        self.click(sensor_check.LOG.center, 2.25)
+        assert not field.witness and bay.number not in bay.best
+
+        self.click(sensor_check.MOVE["red"].center, .78)
+        self.click(board.point(pad("B")), 1.45)
+        assert (bench.red, bench.black) == (pad("B"), pad("-"))
+        measured = bench.read().value
+        self.click(sensor_check.LOG.center, 2.3)
+        assert field.witness and bay.number not in bay.best
+
+        suspect = 0 if measured > 2.5 else 1
+        self.click(sensor_check.TAGS[suspect].center, 1.6)
+        assert field.tagged and bay.number not in bay.best
+        self.click(sensor_check.LOG.center, .85)
+
     def labs(self):
         self.click((816, 35))
         self.enter()
@@ -4678,6 +4705,8 @@ class Run:
                 if number in (5, 10, 15, 20):
                     self.compare_bench(number)
                 self.click((336 + 304 * ANSWERS[number], 420))
+                if number == sensor_check.LEVEL:
+                    self.sensor_field_test()
             assert bay.screen == "win" and bay.best[number] == 3
             self.wait(2.2)
             if number == 3:

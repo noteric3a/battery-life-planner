@@ -188,4 +188,5 @@ class BenchKeys(unittest.TestCase):
         self.assertEqual((s.settings(), s.history, s.previous, s.hints), before)
         self.player.click((336, 375))
         self.tick()
+        self.player.report_sensor_fault()
         self.assertEqual(self.bay.best[5], 3)

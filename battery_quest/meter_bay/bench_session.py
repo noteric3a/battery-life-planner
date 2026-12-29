@@ -18,11 +18,11 @@ def shifted_scale(scale, step):
 class Experiment:
     """Track the current instrument, probes, readings and remaining lab tasks."""
 
-    def __init__(self, number):
+    def __init__(self, number, *, rig=None):
         """Set up the numbered lab and capture its starting settings for draft tracking."""
         self.number = number
         self.lab = LABS[number - 1]
-        self.rig = self.lab.rig
+        self.rig = self.lab.rig if rig is None else rig
         self.index = self.hints = 0
         self.history = []
         self.previous = []

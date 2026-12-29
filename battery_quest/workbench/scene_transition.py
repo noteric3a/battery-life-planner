@@ -301,7 +301,8 @@ class SceneTransition:
                 finished_bay = scene == ("map",) and self.scene == ("bay", len(LABS), "win")
                 bay_bench_turn = (
                     scene[0] == "bay" and self.scene[:2] == scene[:2]
-                    and (scene[2], self.scene[2]) in (("bench", "guide"), ("guide", "bench"), ("bench", "question"))
+                    and (scene[2], self.scene[2]) in (("bench", "guide"), ("guide", "bench"), ("bench", "question"),
+                                                     ("sensor_check", "question"), ("win", "sensor_check"))
                 )
                 opening_bay_question = scene[0] == "bay" and scene[2] == "question"
                 keep_visible = finished_homecoming or finished_bay or bay_bench_turn or opening_bay_question

@@ -14,7 +14,7 @@ class Rig:
     capacitor: tuple | None = None
     volts: float = 5
     hz: int = 0
-    hidden: bool = False
+    hidden: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -171,7 +171,7 @@ LABS = (
     Lab(
         "Sensor check",
         "I’ll check the full supply first. Then I’ll keep black on − and move red to the sensor at B.",
-        divider(3000, 1000, hidden=True),
+        divider(3000, 1000, hidden=(1,)),
         (
             Task(
                 "V",
@@ -262,7 +262,7 @@ LABS = (
     Lab(
         "Lost label",
         "One label rubbed off. I’ll measure the whole chain and subtract the value I know.",
-        divider(1000, 4700, hidden=True),
+        divider(1000, 4700, hidden=(1,)),
         (
             Task(
                 "Ω",
