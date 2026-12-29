@@ -119,7 +119,7 @@ class ReadingHelp(BoardWindowFixture):
         self.key(pg.K_F4)
         self.use(ui.HELP_BUTTON.center, delay=.85)
         line = g.hint_visit.current_line
-        self.assertLess(line.index("Cancel move"), line.index("Return to lab meter"))
+        self.assertLess(line.index("Cancel move"), line.index("Return to meter"))
         self.key(pg.K_ESCAPE, delay=.8)
         self.assertEqual(g.moving_tip, 1)
         self.assertEqual(before, (g.snapshot(), g.tips, g.drafts.path.read_bytes()))

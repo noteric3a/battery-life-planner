@@ -247,9 +247,9 @@ class BalanceHint:
         name = "Across 330 Ω" if self.across else "M to ground"
         if self.actual.link:
             draw_bridge(c, LEFT, self.actual, "Your bridge", age)
-            center(c, f"Lab meter · {name}   {self.display}", (LEFT.centerx, LEFT.bottom - 24), 22, MINT)
+            center(c, f"Board meter · {name}   {self.display}", (LEFT.centerx, LEFT.bottom - 24), 22, MINT)
         else:
-            center(c, "Your lab meter", (LEFT.centerx, LEFT.top + 36), 28, SUN, True)
+            center(c, "Your board meter", (LEFT.centerx, LEFT.top + 36), 28, SUN, True)
             instrument(c, pg.Rect(LEFT.centerx - 169, LEFT.top + 153, 338, 132), name, self.volts, self.display)
         if self.task:
             self.references(c)
@@ -261,7 +261,7 @@ class BalanceHint:
     def references(self, c):
         rect = RIGHT
         x = rect.centerx
-        center(c, "Lab readings", (x, rect.y + 36), 28, SUN, True)
+        center(c, "Meter readings", (x, rect.y + 36), 28, SUN, True)
         for i, (label, value) in enumerate((("M to 0 V", self.actual.ground_voltage),
                                              ("Across 330 Ω", self.bridge_voltage))):
             y = rect.y + 114 + i * 126

@@ -3961,9 +3961,9 @@ class Run:
             # Take the optional route using the same highlighted key a player sees.
             self.click(RESULT_KEYS[pg.K_DOWN].center, 1.25)
             self.click(RESULT_KEYS[pg.K_RETURN].center, .45)
-            assert g.entry and g.entry.label == "Pier lab 1"
+            assert g.entry and g.entry.label == "Pier bonus level 1"
         elif i == PIER_LABS[-1]:
-            # Follow the victory shortcut back to the story after all five bonus labs.
+            # Follow the victory shortcut back to the story after all five bonus levels.
             self.wait(1.25)
             self.key(pg.K_RETURN)
             self.wait(.45)
@@ -4196,21 +4196,21 @@ class Run:
             self.wait(.4)
             pause -= .4
             assert not workspace.panels and workspace.extent == 1
-            print(f"Filter lab board expansion frames {first}-{self.video.frames - 1}", flush=True)
+            print(f"Filter test board expansion frames {first}-{self.video.frames - 1}", flush=True)
         self.click(LOG_OR_NEXT, pause)
         assert s.frozen and not s.logged and "input before" in s.message
         assert s.settings() == held and not s.hints
         if workspace:
             assert self.g.bay.compact_bench_note[0].startswith("Press Space or open Scope [F2]")
             first = self.video.frames - round(pause * FPS)
-            print(f"Filter lab rejected reading frames {first}-{self.video.frames - 1}", flush=True)
+            print(f"Filter test rejected reading frames {first}-{self.video.frames - 1}", flush=True)
         first = self.video.frames
         self.key(pg.K_SPACE)
         self.wait(1.8)
         assert not s.frozen and s.black == pad("-")
         if workspace:
             assert workspace.panels
-            print(f"Filter lab Space recovery frames {first}-{self.video.frames - 1}", flush=True)
+            print(f"Filter test Space recovery frames {first}-{self.video.frames - 1}", flush=True)
         self.key(pg.K_TAB)
         self.wait(.85)
         assert s.moving == "red"
@@ -4617,7 +4617,7 @@ class Run:
         self.stop(1)
         bay = self.g.bay
         for number, runs in enumerate(LAB_RUNS, 1):
-            self.video.mark(f"Meter Bay {number} • {LABS[number-1].title}")
+            self.video.mark(f"Meter Bay level {number} • {LABS[number-1].title}")
             self.enter()
             assert bay.screen == "bench" and bay.number == number
             if number in (1, 6, 11, 16):
@@ -4644,7 +4644,7 @@ class Run:
                 self.key(pg.K_RIGHT)
                 self.wait(.95)
                 self.click(RESULT_KEYS[pg.K_RETURN].center, .45)
-                assert self.g.entry and self.g.entry.label == "Lab 4"
+                assert self.g.entry and self.g.entry.label == "Level 4"
             else:
                 self.click((790, 618))
         assert self.g.mode == "map" and sum(bay.best.values()) == 60
@@ -4796,7 +4796,7 @@ class Run:
                 self.video.section(regions[i])
             self.solve(i)
             if i == PIER[-1]:
-                self.video.section("Pier Labs")
+                self.video.section("Pier Bonus Levels")
                 for lab in PIER_LABS:
                     self.solve(lab)
         self.video.mark("Homecoming")
@@ -4820,7 +4820,7 @@ class Run:
         assert self.g.world == 4
         assert self.g.next_destination() is None and self.g.next_star() is None
         assert sum(score for _, _, score in self.g.star_totals()) == TOTAL_STARS + self.g.bay.total
-        print(f"Verified {len(STORY)-1} levels, tutorial, {len(PIER_LABS)} Pier Labs and {len(LABS)} Meter Bay labs.")
+        print(f"Verified {len(STORY)-1} levels, tutorial, {len(PIER_LABS)} Pier bonus levels and {len(LABS)} Meter Bay levels.")
         print(f"Scored {TOTAL_STARS + 60} stars in {self.video.frames / FPS:.1f} seconds of play.")
         self.video.finish()
 

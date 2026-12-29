@@ -317,7 +317,7 @@ class ProbeGuideChecks(BoardWindowFixture):
         self.use(board.point(g.pins["M"]))
         self.use(board.point(hole(0, 29, 9)))
         self.assertIn("Black", g.meter_instruction().text)
-        self.assertIn("Return to lab meter", g.meter_instruction().text)
+        self.assertIn("Return to meter", g.meter_instruction().text)
         for steady in (False, True):
             g.c.reduced_motion = steady
             self.player.meter_key(pg.K_F4)

@@ -1695,7 +1695,7 @@ class BoardWorkspace:
         elif g.bits:
             self.fragment(c, (940, g.input_y - 4, 322, 43), (940, 687))
         elif g.tips is not None:
-            label = "Return to lab meter" if g.number == 23 else "Back to wiring"
+            label = "Return to meter" if g.number == 23 else "Back to wiring"
             self.button(c, QUICK, label + shortcut, source=g.meter_button, muted=g.moving_tip is not None)
         elif (g.moving_wire or g.wire_marker) and g.number in PROBES and "M" in g.pins:
             label, _, reading = measurement(g)
@@ -2099,7 +2099,7 @@ class BoardWorkspace:
             # Free space for the zoom control without covering the lab title or field guide.
             c.box((123, 8, 650, 55), c.screen.get_at((0, 0)))
             if not self.save_status.draw(c, (126, 17, 110, 40), self.cursor):
-                c.text(f"Bay {bay.number:02}", 132, 29, 16, FOAM, True)
+                board_text.show(c, (132, 17, 104, 40), f"Level {bay.number:02}", FOAM, 20)
             c.screen.blit(badge(bay.number), (241, 18))
             c.text(s.lab.title, 292, 28, 16, SUN, True, width=311)
             self.button(c, BIG_BENCH, "Big board   F2", name="guide", accent=True, picture="board")
@@ -2117,7 +2117,7 @@ class BoardWorkspace:
             c.screen.fill(DEEP)
             self.fragment(c, (15, 11, 104, 52), (10, 6))
             if not self.save_status.draw(c, (126, 4, 204, 25), self.cursor):
-                name = f"Bay {bay.number:02}   ·   {s.index + 1}/{len(s.lab.tasks)}"
+                name = f"Level {bay.number:02}   ·   {s.index + 1}/{len(s.lab.tasks)}"
                 if c.small_window:
                     board_text.show(c, (130, 4, 198, 25), name, FOAM, 20)
                 else:
@@ -2140,9 +2140,9 @@ class BoardWorkspace:
             text, color = bay.compact_bench_note
             if self.drawer == "help":
                 used = "1 hint used" if bay.hints == 1 else f"{bay.hints} hints used"
-                text, color = f"{used}. Resume returns to the same reading. Esc closes Lab help.", FOAM
+                text, color = f"{used}. Resume returns to the same reading. Esc closes Level help.", FOAM
             elif bay.drafts.error:
-                text, color = "Autosave failed. Click Retry above or press Ctrl+S to save this lab.", GOLD
+                text, color = "Autosave failed. Click Retry above or press Ctrl+S to save this level.", GOLD
             elif bay.compact_instrument_focus:
                 pg.draw.rect(c.screen, GOLD, INSTRUMENT.inflate(6, 6), 2, border_radius=4)
             note = (18, 736, 580 if aiming else 703, 46)
@@ -2154,7 +2154,7 @@ class BoardWorkspace:
                 wrap(c, text, note, 16, color, 2)
             if aiming:
                 self.button(c, BENCH_LENS, "Hide Z" if self.lens.enabled else "Zoom Z", name="lens", picture="lens")
-            self.button(c, BENCH_HELP, "Lab help F4", name="help")
+            self.button(c, BENCH_HELP, "Level help F4", name="help")
             self.controls["reading"] = BENCH_VALUE
             compact_meter(c, BENCH_VALUE, bay, BENCH_VALUE.collidepoint(self.cursor))
             if self.drawer == "help":

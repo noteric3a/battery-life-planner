@@ -60,7 +60,7 @@ def radio_hint(game, number=1, *, task=False):
     label = "IN PARTS" if "M" not in circuit.nodes else "OPEN" if reading is None else voltage(reading)
     reading_note = f"{state} at M reads {label}."
     if game.tips is not None:
-        reading_note = f"Lab {state.lower()} at M reads {label}. The board shows your hand probes."
+        reading_note = f"The scope’s {state.lower()} at M reads {label}. The board shows your hand probes."
     if "M" not in circuit.nodes:
         lines = ("Place the meter from Parts to see the mix at M.",
                  "Each source needs a resistor on its way to the point the meter reads.")
@@ -87,7 +87,7 @@ def radio_hint(game, number=1, *, task=False):
         low, high = signal[0] - abs(signal[1]), signal[0] + abs(signal[1])
         cue = ("Ground is the third input. Its resistor needs a path to M." if number == 1
                else "Trace the ground branch. Where does that path stop before the mix?")
-        span = f"The lab trace runs from {voltage(low)} to {voltage(high)}."
+        span = f"The scope trace runs from {voltage(low)} to {voltage(high)}."
         if game.tips is not None:
             span += " Your hand probes have their own trace."
         lines = (span, cue)
@@ -128,7 +128,7 @@ class RadioHint:
         center(c, "Radio mixer", (640, 100), 31, SUN, True)
         for rect in (LEFT, RIGHT):
             c.box(rect, DEEP, EDGE)
-        title = "Lab trace at M" if self.hand else "Your trace at M"
+        title = "Board trace at M" if self.hand else "Your trace at M"
         instant = self.phase
         if instant is None:
             instant = 0 if c.reduced_motion else (self.instant + age) % 4

@@ -120,7 +120,7 @@ class LabResume:
             elif s.lab.question:
                 action = "Choose Compare readings to answer the question."
             else:
-                action = "Choose Finish lab to collect your stars."
+                action = "Choose Finish level to collect your stars."
         elif s.frozen and (correction := s.guidance(reading)):
             # Resume on the map opens the lab. The scope needs its own action.
             reason = correction.removeprefix("Press Resume first. ")
@@ -223,10 +223,10 @@ class MeterBay:
         if self.focus == len(LABS) and self.focus in self.best and self.focus not in self.drafts.entries:
             return None  # The completed route has its own destination and replay buttons.
         if self.focus != self.current:
-            return f"Find current lab  ·  {self.current}", partial(self.focus_lab, self.current)
+            return f"Find current level  ·  {self.current}", partial(self.focus_lab, self.current)
         other = next((n for n in reversed(self.drafts.entries) if n != self.focus and n <= self.current), None)
         if other:
-            return f"Find saved lab {other}", partial(self.focus_lab, other)
+            return f"Find saved level {other}", partial(self.focus_lab, other)
         return self.game.island_return()
 
     def resume_info(self, n):
@@ -317,7 +317,7 @@ class MeterBay:
             if self.session.lab.meter_intro:
                 self.teach_meter(self.session.task.mode)
             else:
-                self.speak("Lab briefing", self.session.lab.intro)
+                self.speak("Level briefing", self.session.lab.intro)
 
     def win(self):
         """Record the completion, start the star reveal and unlock the next draft."""
@@ -340,7 +340,7 @@ class MeterBay:
             return "Next reading  >", s.advance
         if s.lab.question:
             return "Compare readings  >", self.ask
-        return "Finish lab  >", self.win
+        return "Finish level  >", self.win
 
     @property
     def aim_icon(self):
@@ -885,7 +885,7 @@ class MeterBay:
         c.box((18, 66, 99, 2), PINK)
         c.box((FIELD_GUIDE.x, 66, FIELD_GUIDE.w, 2), CYAN)
         c.button((18, 18, 99, 40), "< Map", self.leave)
-        c.text(f"METER BAY  {self.number:02}/{len(LABS)}", 137, 28, 16, CYAN, True)
+        board_text.show(c, (137, 18, 248, 40), f"METER BAY · LEVEL {self.number:02}/{len(LABS)}", CYAN, 19)
         c.screen.blit(badge(self.number), (400, 18))
         c.text(s.lab.title, 451, 25, 20, SUN, True)
         c.button(FIELD_GUIDE, "Field guide F1", self.guide, picture="book")
@@ -1076,7 +1076,7 @@ class MeterBay:
         c.box((18, 676, 905, 92), PANEL, EDGE)
         c.text("BENCH NOTES", 35, 688, 14, FOAM, True)
         if self.drafts.error:
-            c.text("Autosave failed. Keep the game open to preserve this lab.", 345, 687, 16, GOLD)
+            c.text("Autosave failed. Keep the game open to preserve this level.", 345, 687, 16, GOLD)
         else:
             self.show_probe_keys(marks)
             if self.scope_anchor:
@@ -1356,7 +1356,7 @@ class MeterBay:
         c, s = self.c, self.session
         q = s.lab.question
         rooftop.frame(c, (150, 144, 980, 484), 1087, 191)
-        c.text("LAB NOTES", 192, 180, 22, SUN, True)
+        c.text("LEVEL NOTES", 192, 180, 22, SUN, True)
         c.game_button((706, 171, 213, 40), "Review reading [Esc]", self.review, picture="back")
         self.draw_observations()
         center(c, q.prompt, (640, 346), 21, WHITE)
@@ -1387,7 +1387,7 @@ class MeterBay:
     def victory_buttons(self):
         """After the last experiment, lead back to the completed lab map."""
         final = self.number == len(LABS)
-        label = "Finish Meter Bay" if final else f"Lab {self.number + 1}"
+        label = "Finish Meter Bay" if final else f"Level {self.number + 1}"
         return choices(self, self.leave, label, self.onward, finish=final, restart=True)
 
     def draw_win(self):
@@ -1397,14 +1397,14 @@ class MeterBay:
             5: "Next we’ll switch off the supply and measure resistance.",
             10: "Let’s power down, then put the meter in the current path.",
             15: "The scope is ready! Let’s follow a signal over time.",
-            20: "I’d sign off on that filter. That’s every lab in Meter Bay.",
+            20: "I’d sign off on that filter. That’s every level in Meter Bay.",
         }
         note = notes.get(n, "I’ve got the readings I needed. Good work.")
         if self.hints:
             note = "Choose Start over to try for three stars without hints."
         draw_victory(
             self,
-            f"Lab {n}  /  {s.lab.title}",
+            f"Level {n}  /  {s.lab.title}",
             note,
             readings=len(s.history),
             guide=triple_t.NAME,

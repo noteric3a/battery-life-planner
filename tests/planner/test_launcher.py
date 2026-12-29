@@ -493,7 +493,7 @@ class LauncherChecks(unittest.TestCase):
         self.assertEqual((self.app.view, g.world, g.bay.focus), ("island", 3, 2))
         self.click(1195, 32)
         self.assertEqual(self.app.view, "home")
-        self.assertIn("Meter Bay   •   Lab 2", destinations(self.app)[0][1])
+        self.assertIn("Meter Bay   •   Level 2", destinations(self.app)[0][1])
         self.assertIn("saved battery board", destinations(self.app)[1][1])
         self.click(640, 584)
         self.assertEqual(self.app.design(), design)

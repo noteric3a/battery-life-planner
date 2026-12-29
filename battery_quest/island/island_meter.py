@@ -88,13 +88,13 @@ def meter_cue(g, *, local_supply=None):
         meaning = "highest" if not g.measured else "lowest"
         if g.tips is not None:
             if g.moving_tip is not None:
-                return MeterCue("Place the probe or choose Cancel move. Then choose Return to lab meter.",
+                return MeterCue("Place the probe or choose Cancel move. Then choose Return to meter.",
                                 control="Cancel move")
             if g.red_open:
-                return MeterCue(open_tip_note(g) + " Choose Clear tips or Return to lab meter.", control="Clear tips")
+                return MeterCue(open_tip_note(g) + " Choose Clear tips or Return to meter.", control="Clear tips")
             if g.open_tips:
-                return MeterCue(f"{open_tip_note(g)} Return to lab meter to {target.action.lower()}.")
-            return MeterCue(f"Choose Return to lab meter. {target.action} to measure the wave’s {meaning} voltage.")
+                return MeterCue(f"{open_tip_note(g)} Return to meter to {target.action.lower()}.")
+            return MeterCue(f"Choose Return to meter. {target.action} to measure the wave’s {meaning} voltage.")
         arrow = "Up" if not g.measured else "Down"
         return MeterCue(f"Click the gold ring or press {arrow} to {target.action.lower()} and read the {meaning} voltage.")
     if g.tips is None:

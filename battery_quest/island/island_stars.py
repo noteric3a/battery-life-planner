@@ -122,7 +122,7 @@ class StarBook:
         if key in (pg.K_LEFT, pg.K_RIGHT):
             self.select(self.route + (-1 if key == pg.K_LEFT else 1))
         elif not self.stops:
-            self.notice = "Pier labs locked"
+            self.notice = "Pier bonus levels locked"
         elif key in (pg.K_PAGEUP, pg.K_PAGEDOWN):
             self.turn_page(-1 if key == pg.K_PAGEUP else 1)
             if len(self.stops) <= len(ROWS):
@@ -217,7 +217,7 @@ class StarBook:
         for offset, number in enumerate(self.stops[first:first + len(ROWS)]):
             self.draw_row(c, ROWS[offset], first + offset, number)
         if not self.stops:
-            center(c, "Finish level 6 to open the pier labs.", (640, 388), 21, SUN)
+            center(c, "Finish level 6 to open the Pier bonus levels.", (640, 388), 21, SUN)
             c.game_button((505, 438, 270, 48), "View story", partial(self.select, 0), MINT, INK, picture="map")
         elif first == 0 and len(self.stops) < 3:
             hint = "Use only the wires you need and skip paid hints for three stars."
@@ -275,7 +275,7 @@ class StarBook:
             x = 320 + offset + (2 * i - len(icons) + 1) * 33
             c.screen.blit(sprite, sprite.get_rect(center=(x, y)))
         if bay:
-            label = f"Lab {number}   /   {CHAPTERS[(number - 1) // 5][0]}"
+            label = f"Level {number}   /   {CHAPTERS[(number - 1) // 5][0]}"
         else:
             label = stop_name(number)
             if not self.route:

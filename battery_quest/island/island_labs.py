@@ -172,12 +172,12 @@ REPAIRS = (
         "+ R1, R2 T1, T2 U2, T2 A, K -",
     ),
     Repair(
-        "The crew saw 1.67 V instead of 1 V. Open Lab drawing and choose Try fault to see why one branch is idle.",
+        "The crew saw 1.67 V instead of 1 V. Open Circuit drawing and choose Try fault to see why one branch is idle.",
         (0, 2, 4, 10, 8),
         "+ R1, R2 T1, T2 U1, T2 M, U2 S2, S2 -, S1 S2",
     ),
     Repair(
-        "The scope went flat. Open Lab drawing and choose Flat signal. Check each source and the return to ground.",
+        "The scope went flat. Open Circuit drawing and choose Flat signal. Check each source and the return to ground.",
         (10, 0, 9, 4, 2),
         "+ R1, + T1, R2 T2, T2 U2, U2 M",
     ),

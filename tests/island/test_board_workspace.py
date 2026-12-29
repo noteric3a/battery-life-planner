@@ -853,14 +853,14 @@ class BoardWindowChecks(BoardWindowFixture):
         self.click((62, 33))
         self.key(pg.K_RETURN)
         self.assertEqual(g.entry.verb, "Resume")
-        self.assertIn("Return to the lab meter", g.entry.goal)
+        self.assertIn("Return to the meter", g.entry.goal)
         self.click(ENTER.center)
         self.assertEqual((g.mode, g.tips, g.snapshot()), ("play", parked, circuit))
         self.assertFalse(self.ui.panels)
         with patch.object(board_buttons, "draw", wraps=board_buttons.draw) as buttons:
             self.frame(0)
         labels = [call.args[2] for call in buttons.call_args_list if call.args[1] == ui.QUICK]
-        self.assertEqual(labels, ["Return to lab meter   [M]"])
+        self.assertEqual(labels, ["Return to meter   [M]"])
 
         self.click(ui.QUICK.center)
         self.assertIsNone(g.tips)

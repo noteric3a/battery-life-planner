@@ -167,7 +167,7 @@ def bench(bay, contacts):
     c, s = bay.c, bay.displayed
     c.box(BENCH, NIGHT, EDGE)
     c.text("NOTEBOOK" if s.logged else "YOUR BENCH", 89, 581, 18, CYAN, True)
-    center(c, f"Lab {s.number}   ·   {s.mode}", (181, 629), 24, WHITE)
+    center(c, f"Level {s.number}   ·   {s.mode}", (181, 629), 24, WHITE)
     for i, color in enumerate(("red", "black")):
         x = 298 + 185 * i
         picked = color == s.moving
