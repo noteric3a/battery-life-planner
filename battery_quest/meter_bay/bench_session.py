@@ -73,9 +73,9 @@ class Experiment:
         """Keep a rejected measurement through a canceled move, only for this exact setup."""
         return self.last_miss is not None and self.last_miss == (self.index, self.settings())
 
-    def check_pair(self):
+    def check_pair(self, *, for_log=False):
         """Recompute feedback from the circuit. This alone never logs a reading."""
-        self.message = self.guidance()
+        self.message = self.guidance(for_log=for_log)
         self.last_miss = (self.index, self.settings()) if self.message and self.black else None
 
     def reconnect(self):
@@ -398,9 +398,9 @@ class Experiment:
             return
         self.frozen = not self.frozen
 
-    def guidance(self, reading=None):
+    def guidance(self, reading=None, *, for_log=False):
         """Explain the next correction, including when to resume a frozen trace."""
-        reason = self._correction(reading)
+        reason = self._correction(reading, for_log=for_log)
         if reason and self.frozen:
             return "Press Resume first. " + reason
         return reason
@@ -561,7 +561,7 @@ class Experiment:
                     f"Use {arrow} arrow or click {button} on Scope to {direction} ms/div.")
         return f"{period} The trace fits. Press Freeze, then Log reading."
 
-    def _correction(self, reading):
+    def _correction(self, reading, *, for_log=False):
         """Return the first unmet condition for logging the requested reading."""
         task = self.task
         if correction := self.setup_correction():
@@ -594,6 +594,8 @@ class Experiment:
                 return "A strip or jumper joins both tips. Move one tip to the other side of the part."
             if self.matches(task.pair[::-1]):
                 if self.mode == "mA":
+                    if for_log and self.number == 13 and reading.value < 0:
+                        return "This log needs current entering red. Power down, choose Swap tips, then power on."
                     return f"{reading.value:.2f} mA. Current enters black. Power down, choose Swap tips, then power on."
                 return "The tips are reversed. Choose Swap tips or press S to flip the sign."
             return "That reading is from a different part of the circuit. Follow the connected strips or ask for a hint."
@@ -611,7 +613,7 @@ class Experiment:
             return
         if self.move_pending():
             return
-        self.check_pair()
+        self.check_pair(for_log=True)
         if self.message:
             return
         reading = self.read()
