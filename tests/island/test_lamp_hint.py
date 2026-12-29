@@ -324,6 +324,55 @@ class LampHintPlay(unittest.TestCase):
                         plate.center = art.get_rect().centerx + side * polarity.PRACTICE_SPACING, 36
                         self.assertFalse(plate.colliderect(body), (lamp.fixture, frame, side))
 
+    def test_coral_fork_free_explain_distinguishes_a_lit_chain_from_an_open_branch(self):
+        series = (
+            ("+ R1, R2 T1, T2 A, K -", "+ R1 T1, R2 T2 A, K -", False),
+            ("+ A, K T2, T1 R2, R1 -", "+ A, K T2 R2, T1 R1 -", True),
+        )
+        g = self.game
+        for plan, corrected, spare in series:
+            with self.subTest(plan=plan):
+                self.start_level(6, plan, spare=spare, steady=spare)
+                self.assertTrue(g.is_lit("A"))
+                self.assertEqual(self.check(), g.pins["T1"])
+                before = self.state()
+                self.key(pg.K_h)
+                visit = g.hint_visit
+                self.assertFalse(visit.paid)
+                self.assertIn("one path", visit.lines[0])
+                self.assertIn("split", visit.lines[1])
+                self.assertIn("Try a break [B]", visit.lines[2])
+                self.key(pg.K_ESCAPE)
+                self.frame(.8)
+                self.assertIsNone(g.hint_visit)
+                self.assertEqual(self.state(), before)
+
+                self.key(pg.K_b)
+                self.frame()
+                self.assertEqual(g.mode, "paths")
+                self.key(pg.K_1)
+                self.frame()
+                self.assertFalse(any(g.preview.current.conducting(g.preview.opened)))
+                self.assertEqual(sum(g.preview.goal.conducting(g.preview.opened)), 1)
+                self.key(pg.K_ESCAPE)
+                self.frame()
+                self.assertEqual((g.snapshot(), g.hints), (before[0], 0))
+                self.repair(corrected, spare=spare)
+                self.player.check_circuit()
+                self.assertEqual((g.mode, g.best[6]), ("win", 3))
+
+        self.start_level(6, "+ R1, R2 A, K -, + T1")
+        self.assertTrue(g.is_lit("A"))
+        self.assertEqual(self.check(), g.pins["T2"])
+        before = self.state()
+        self.key(pg.K_h)
+        self.assertIn("complete path", g.hint_visit.lines[1])
+        self.assertNotIn("Try a break", " ".join(g.hint_visit.lines))
+        self.key(pg.K_ESCAPE)
+        self.frame(.8)
+        self.assertIsNone(g.hint_visit)
+        self.assertEqual(self.state(), before)
+
     def test_coral_fork_paid_hints_restore_the_working_branch_and_follow_its_repair(self):
         cases = (
             ("+ A, K R2, R1 -, K T1", "T2", "T2 -", False),

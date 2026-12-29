@@ -129,6 +129,13 @@ def lessons(game, target):
             "A jumper joins whole strips. Its effect depends on every part connected to either strip.",
             "Trace both ends before moving anything. Try one change, then check the result again.",
         )
+    if (game.number == 6 and len(circuit.parts) == len(circuit.lesson.modules)
+            and circuit.lit and circuit.single_chain()):
+        return (
+            "Both resistors sit on one path through the lit coral. In series, their resistance adds.",
+            "In parallel, the paths split before the resistors and join again afterward.",
+            "On the board, choose Try a break [B]. What stays lit if you open one resistor?",
+        )
     if any(part.ohms and pin in part.pins for part in circuit.parts):
         return (
             f"Check marked {pin}, one end of a resistor.",
