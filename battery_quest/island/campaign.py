@@ -2394,11 +2394,12 @@ class Campaign(BoardEditor):
             self.shown_hint = self.hint_page = 0
         if record_trial(self):
             self.drafts.save(self)
-            self.message = (
-                "Task checked. The checklist shows what to try next."
-                if self.trial
-                else f"All tasks checked. Choose {self.check_caption}."
-            )
+            if self.trial:
+                self.message = "Task checked. The checklist shows what to try next."
+            elif self.needs_selector_diagnosis:
+                self.message = "Both routes checked. Inspect the relay to finish."
+            else:
+                self.message = f"All tasks checked. Choose {self.check_caption}."
             return
         if self.trial:
             # Teach the first action, then compare a different test result with the guide's target.

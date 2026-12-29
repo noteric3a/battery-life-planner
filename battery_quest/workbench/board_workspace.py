@@ -1303,6 +1303,10 @@ class BoardWorkspace:
             labels, done = task_list(g)
             task = f"Tasks   {done}/{len(labels)}"
             detail = labels[done] if done < len(labels) else f"All tasks complete. Choose {g.check_caption}."
+            if g.needs_selector_diagnosis:
+                task = f"Checks   {done}/{len(labels)}"
+                if done == len(labels):
+                    detail = "Both routes checked. Inspect the relay to finish."
             if g.dock:
                 step = g.dock.next_step()
                 task, done, total = g.dock.progress(step)
