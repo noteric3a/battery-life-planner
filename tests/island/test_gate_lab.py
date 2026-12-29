@@ -2,7 +2,8 @@
 
 from unittest.mock import patch
 
-from battery_quest.island import gate_lab, gate_paths
+from battery_quest.island import gate_lab, gate_paths, gate_practice, island_sheet, not_sheet
+from battery_quest.island.island_circuit import Circuit
 from battery_quest.island.gate_display import gate_values
 from battery_quest.island.island_sheet import practice_setup
 from tests.island.test_board_workspace import BoardWindowFixture, board, build, pg
@@ -225,6 +226,53 @@ class GateLabPlay(BoardWindowFixture):
                 self.assertEqual(g.pin_enabled, not enable)
                 self.key(pg.K_ESCAPE)
                 self.key(pg.K_ESCAPE)
+
+    def test_lesson_not_practice_matches_wired_low_high_and_open_enable(self):
+        self.begin(7, wired=True)
+        g = self.g
+        g.teach()
+        self.frame()
+        before = self.state(), g.example.bits.copy()
+        self.key(pg.K_d)
+        self.assertTrue(g.sheet_practice)
+
+        plan = "A N1, + N+, N L, K R1, R2 -"
+        for level, feed, socket in zip(not_sheet.LEVELS, (", - N-", ", + N-", ""), not_sheet.ENABLE, strict=True):
+            wires = build(g.pins, plan + feed, alternate=True, power_gates=False)
+            expected = [row.levels.get("N") for row in Circuit(g.level, g.pins, wires).rows]
+            self.click(socket.center)
+            self.assertEqual(g.pin_enable_level, level)
+            for bit, out in enumerate(expected):
+                if g.pin_setting != bit:
+                    self.key(pg.K_1)
+                with patch.object(not_sheet, "signal", wraps=not_sheet.signal) as signal:
+                    self.frame()
+                self.assertEqual([call.args[3] for call in signal.call_args_list], [bit, out])
+
+        self.key(pg.K_e)
+        self.assertEqual((g.pin_setting, g.pin_enable_level), (1, 0))
+        self.key(pg.K_e)
+        self.assertEqual(g.pin_enable_level, 1)
+        self.key(pg.K_g)
+        self.assertTrue(g.sheet_practice)
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_d, mod=0))
+        self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_g, mod=0))
+        self.assertEqual((g.mode, g.sheet_practice), ("sheet", False))
+        with patch.object(gate_practice, "center", wraps=gate_practice.center) as text:
+            self.frame()
+        self.assertIn("5 V   •   Off", [call.args[1] for call in text.call_args_list])
+        self.key(pg.K_g)
+        self.assertEqual((g.mode, g.pin_enable_level), ("gate_lab", 1))
+        self.key(pg.K_e)
+        self.key(pg.K_e)
+        self.key(pg.K_ESCAPE)
+        self.key(pg.K_d)
+        self.assertTrue(g.sheet_practice)
+        self.assertIsNone(g.pin_enable_level)
+        self.assertFalse(g.pin_enabled)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.mode, "lesson")
+        self.assertEqual((self.state(), g.example.bits), before)
 
     def test_copy_uses_swapped_wires_and_an_unknown_lead_never_becomes_a_zero(self):
         for second in (", B P1", ""):

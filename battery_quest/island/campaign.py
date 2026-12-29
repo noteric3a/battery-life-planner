@@ -73,7 +73,7 @@ from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, TRY_TEST
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
 from battery_quest.island import clock_lab, gate_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
-from battery_quest.island import dock_inspection, memory_sheet
+from battery_quest.island import dock_inspection, memory_sheet, not_sheet
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key, practice_area
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -884,14 +884,18 @@ class Campaign(BoardEditor):
         self.clock_lab = None
         self.gate_rows = {}
         self.select_pin_demo(module)
-        self.sheet_practice = memory_sheet.focus_available(self)
+        self.sheet_practice = self.focused_practice_available
         self.mode = "sheet"
         self.c.targets.clear()
+
+    @property
+    def focused_practice_available(self):
+        return memory_sheet.focus_available(self) or not_sheet.focus_available(self)
 
     def toggle_sheet_practice(self):
         """Change the presentation without resetting the selected part or its sample."""
         if (self.mode == self.drawn_mode == "sheet" and self.sheet_module is self.drawn_sheet_module
-                and memory_sheet.focus_available(self)):
+                and self.focused_practice_available):
             self.sheet_practice = not self.sheet_practice
             self.drawn_sheet_module = None
             self.c.targets.clear()
@@ -1013,6 +1017,7 @@ class Campaign(BoardEditor):
             self.c.targets.clear()  # A second click must not activate the old part's Copy button.
         self.sheet_module = module
         self.pin_setting, self.pin_enabled = practice_setup(self, module) or (0, True)
+        self.pin_enable_level = 0 if self.pin_enabled else None
         # An open D lead stops the clock without clearing the stored Q.
         mounted_memory = module.label == "D flip-flop" and has_board_view(self, module)
         self.pin_stored = self.bits[module.pins[1]] if mounted_memory else 0
@@ -2956,14 +2961,17 @@ class Campaign(BoardEditor):
                     if self.number == 14 and self.sheet_return in ("lesson", "selector"):
                         self.selector_reference.key(self.c, event.key)
                         return
-                    if memory_sheet.focus_available(self):
+                    if self.focused_practice_available:
                         if self.sheet_module is not self.drawn_sheet_module:
                             return
                         if event.key == pg.K_d:
                             self.toggle_sheet_practice()
                             return
-                        if self.sheet_practice and event.key in (pg.K_z, pg.K_F3, pg.K_UP, pg.K_DOWN):
-                            return
+                        if self.sheet_practice:
+                            if event.key in (pg.K_z, pg.K_F3, pg.K_UP, pg.K_DOWN, pg.K_g):
+                                return
+                            if self.sheet_module.enable and not_sheet.key(self, event.key):
+                                return
                     if event.key == pg.K_z and memory_rows.available(self.level):
                         self.c.press(memory_rows.OPEN.center)
                         self.open_memory_row()
@@ -3020,6 +3028,8 @@ class Campaign(BoardEditor):
                             rect = (button_sheet.cards(top, module)[int(key) - 1] if control[1]
                                     else button_sheet.power(top))
                             self.c.press(rect.center)
+                        elif gate and self.sheet_practice:
+                            self.c.press(not_sheet.FLIP.center)
                         elif gate:
                             top = practice_area(self.level).top + 64
                             rect = (gate_practice.input_rects(top, module)[int(key) - 1] if control[1]

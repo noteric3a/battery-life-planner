@@ -82,7 +82,8 @@ def draw_switch(game, rect, pin, key, value, mask):
 
     y += rect.h * 9 // 20
     if not mask:
-        center(c, "0 V   •   On" if value else "Off", (rect.centerx, y), 23, MINT if value else GOLD)
+        text = "0 V   •   On" if value else "5 V   •   Off" if game.pin_enable_level == 1 else "Off"
+        center(c, text, (rect.centerx, y), 23, MINT if value else GOLD)
         return
     track = pg.Rect(rect.x + 21, y - 16, 139, 32)
     pg.draw.rect(c.screen, DEEP, track, border_radius=6)

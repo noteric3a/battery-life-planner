@@ -14,13 +14,12 @@ from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
 from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_pinout import PAPER, PRINT, RUBY
 from battery_quest.island.island_pulse import CLOCK_RISE, LOW_TRACE, clock_wave
-from battery_quest.island.island_sheet import draw_memory_result, flip_pin, has_board_view, practice_setup
+from battery_quest.island.island_sheet import FULL_REFERENCE, draw_memory_result, flip_pin, has_board_view, practice_setup
+from battery_quest.island.island_sheet import PART_PRACTICE as PART_PRACTICE
 
 
 BOTTOM = 693
 WIDTH = 59
-FULL_REFERENCE = pg.Rect(760, 43, 254, 48)
-PART_PRACTICE = pg.Rect(541, 34, 221, 45)
 FOCUSED_FLIP = pg.Rect(142, 508, 251, 70)
 FOCUSED_TICK = pg.Rect(520, 508, 240, 70)
 FOCUSED_CLOCK = pg.Rect(922, 634, 245, 48)

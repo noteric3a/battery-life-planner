@@ -13,6 +13,18 @@ from battery_quest.island.island_parts import ordered_lamps, pixel_part
 from battery_quest.island.island_pinout import PAPER, PRINT, RUBY, RULE, TINT, trainer_pins
 
 
+FULL_REFERENCE = pg.Rect(760, 43, 254, 48)
+PART_PRACTICE = pg.Rect(541, 34, 221, 45)
+
+
+def set_enable(game, module, level):
+    """Apply one active-low enable level to the selected practice chip."""
+    if game.sheet_module is module:
+        game.pin_enable_level = level
+        game.pin_enabled = level == 0
+        game.pin_started = game.now
+
+
 def sheet_keys(module):
     """Use board pin names for a chip, even if its sources have been swapped."""
     if module.led:
@@ -51,6 +63,9 @@ def flip_pin(game, module, mask):
         # A toggle and a Tick can arrive before the next frame is drawn.
         game.pin_stored = game.pin_setting
         game.pin_tick_at = game.time
+    elif module.enable:
+        set_enable(game, module, None if game.pin_enabled else 0)
+        return
     else:
         game.pin_enabled = not game.pin_enabled
     if module.label == "D flip-flop":
