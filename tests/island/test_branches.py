@@ -73,7 +73,7 @@ class LampPaths(unittest.TestCase):
                     self.assertIsInstance(diagram, BuoyBanks)
                     self.assertIsNone(goal)
                     parts = tuple(part for part in circuit.parts if part.ohms)
-                    for broken in ((), (parts[0],), (parts[1],), parts):
+                    for broken in (set(), {parts[0]}, {parts[1]}, set(parts)):
                         open_pins = {pin for part in broken for pin in part.pins}
                         pins = {pin: pad for pin, pad in circuit.pins.items() if pin not in open_pins}
                         remaining = Circuit(circuit.lesson, pins, circuit.wires)
